@@ -35,13 +35,13 @@ The operator can list which repositories on the machine have an isSWF setup and 
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Objective: Setup records each set-up project in a per-user local inventory, and a read-only command lists the projects with their state directory, pinned or observed version and whether the path still exists.
 - Depends on: J001
 - Size: M (new tool, setup-skill hook, packaging and bilingual docs; focused tests).
 - Brief: [brief-r2.md](jobs/J002/brief-r2.md)
 - Blocker: None.
-- Next step: Background worker in a separate worktree (operator start 2026-11-28).
+- Next step: None.
 
 ### Acceptance
 
@@ -53,6 +53,7 @@ The operator can list which repositories on the machine have an isSWF setup and 
 ### Evidence
 
 None.
+- PR #438 merged at bd6c53ca; CI green (portable, ubuntu, windows); review V002 pass after V001 fail corrected in A002
 
 ## J003
 
