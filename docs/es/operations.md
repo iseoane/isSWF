@@ -2,7 +2,7 @@
 
 [Inicio](../../README.es.md) · [Documentación](index.md) · [English](../en/operations.md)
 
-Utiliza el coordinador para entender el siguiente paso. Los comandos siguientes consultan el trabajo registrado o abren su panel local; no llaman a ningún modelo. Sustituye las rutas y los identificadores de iniciativa por valores existentes. No inicializan un repositorio ni crean un plan.
+Utiliza el coordinador para entender el siguiente paso. Los comandos siguientes consultan el trabajo registrado; no llaman a ningún modelo. Sustituye las rutas y los identificadores de iniciativa por valores existentes. No inicializan un repositorio ni crean un plan.
 
 ## Trabajo normal con delegación del host
 
@@ -17,14 +17,11 @@ Ejecuta desde la raíz del repositorio de isSWF:
 ```bash
 node tools/isswf-status.mjs --project /absolute/project --initiative I0001
 node tools/isswf-snapshot.mjs --project /absolute/project
-node tools/isswf-panel.mjs --project /absolute/project --port 0
 ```
 
-El primer comando lee el plan de una iniciativa y sus registros de apoyo. Termina con código 1, con el mismo JSON, cuando el plan no es válido o cambia mientras se lee (`reason: invalid-or-changing-plan`, con `planError` cuando el analizador indica dónde); cualquier otro resultado, incluido `unreadable-or-unsafe-plan`, termina con 0, porque ese resultado puede deberse al entorno (por ejemplo, un proyecto que no es la raíz de Git) y no al plan. El segundo muestra una instantánea JSON de todas las iniciativas abiertas; consulta [instantánea de iniciativas](#instantánea-de-iniciativas). El tercero inicia un servidor en primer plano en `127.0.0.1` y muestra su dirección. Deténlo con Ctrl-C. Permite consultar las iniciativas, sus trabajos, las evidencias y las decisiones registradas.
+El primer comando lee el plan de una iniciativa y sus registros de apoyo. Termina con código 1, con el mismo JSON, cuando el plan no es válido o cambia mientras se lee (`reason: invalid-or-changing-plan`, con `planError` cuando el analizador indica dónde); cualquier otro resultado, incluido `unreadable-or-unsafe-plan`, termina con 0, porque ese resultado puede deberse al entorno (por ejemplo, un proyecto que no es la raíz de Git) y no al plan. El segundo muestra una instantánea JSON de todas las iniciativas abiertas; consulta [instantánea de iniciativas](#instantánea-de-iniciativas).
 
 Añade `--next` a `isswf-status` para imprimir solo el trabajo que toca empezar: el primer trabajo pendiente cuyas dependencias estén todas en `completed` (`eligible`), o el motivo de que no haya ninguno (`awaiting-human`, `in-flight`, `blocked`, `waiting-on-dependencies` o `none`) con los trabajos implicados. Solo lee el estado declarado en el plan y no autoriza ninguna ejecución.
-
-El panel puede guardar notas locales si las evidencias mostradas siguen coincidiendo. Una nota no se aplica automáticamente, no autentica la aceptación del operador ni permite despachar trabajo. No expongas el panel públicamente ni incluyas secretos en sus registros.
 
 ## Comprobación de registros
 
@@ -353,7 +350,6 @@ En Windows, utiliza `bin/isswf.exe`. Para una release Node heredada conservada, 
 RELEASE/bin/isswf inspect --project /absolute/project
 RELEASE/bin/isswf locate --project /absolute/project
 RELEASE/bin/isswf exec --project /absolute/project -- isswf-status --initiative I0001
-RELEASE/bin/isswf exec --project /absolute/project -- isswf-panel --port 0
 ```
 
 `inspect` muestra información de instalación y migración sin modificar el proyecto ni el almacén. Su lista `blockers` incluye los intentos heredados abiertos, cada uno con la versión fijada original con la que hay que reconciliarlo antes de migrar. `locate` verifica y localiza el runtime conservado que se ha seleccionado. `exec` utiliza el runtime fijado para ese proyecto, no necesariamente el paquete global más reciente. Si falta el código conservado o está dañado, la operación se bloquea.
@@ -456,7 +452,7 @@ La instantánea (`mode: "observed-snapshot"`) enumera cada serie observada y los
 
 ## Interpretar el resultado
 
-`awaiting-human` significa que hace falta una decisión concreta, ya sea durante la definición, la configuración, la aceptación o la integración de una PR. El registro debe indicar la pregunta y qué respuesta permite continuar; una pregunta de definición no necesita una entrega previa. `blocked` describe una condición técnica pendiente de resolver, no necesariamente una petición de aprobación. Las notas del panel no aplican esas decisiones; el coordinador reconcilia tu instrucción real.
+`awaiting-human` significa que hace falta una decisión concreta, ya sea durante la definición, la configuración, la aceptación o la integración de una PR. El registro debe indicar la pregunta y qué respuesta permite continuar; una pregunta de definición no necesita una entrega previa. `blocked` describe una condición técnica pendiente de resolver, no necesariamente una petición de aprobación. Las notas registradas antes no aplican esas decisiones; el coordinador reconcilia tu instrucción real.
 
 El estado de un plan describe trabajo registrado; no es una señal de actividad ni una consulta reciente a GitHub. Las evidencias ausentes o incoherentes siguen siendo desconocidas. Que un worker termine no demuestra revisión independiente, aceptación del operador, publicación ni merge.
 

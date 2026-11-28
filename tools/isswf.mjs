@@ -15,7 +15,7 @@ const jsonBytes = value => Buffer.from(JSON.stringify(value, null, 2) + '\n');
 const idPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/u;
 const runtimePattern = /^[a-f0-9]{64}$/u;
 const pinPath = '.isswf/install.json';
-const executableTools = ['isswf-plan', 'isswf-status', 'isswf-panel', 'isswf-response', 'isswf-intake', 'project-quality'];
+const executableTools = ['isswf-plan', 'isswf-status', 'isswf-response', 'isswf-intake', 'project-quality'];
 function fail(message) { throw Error(message); }
 function inside(parent, child) { const part = relative(parent, child); return part === '' || (!part.startsWith('..' + sep) && part !== '..' && !isAbsolute(part)); }
 async function exists(path) { try { await lstat(path); return true; } catch (error) { if (error.code === 'ENOENT') return false; throw error; } }

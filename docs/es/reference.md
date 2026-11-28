@@ -234,13 +234,13 @@ Mientras trabajas en un repositorio puedes encontrar un error, o una idea, que p
 
 ## El panel de iniciativas
 
-Claude Code tiene un panel de iniciativas opcional, desactivado por defecto, que muestra el trabajo registrado en tarjetas. Lee los archivos de tu proyecto y no inicia agentes; su interruptor opcional AutoWakeUp, desactivado por defecto, puede programar un prompt que pide al coordinador conciliar el estado. Pronto habrá un panel similar para Pi. Actívalo con **Initiatives pane** del plugin `isswf` en `/config`. Se abre cuando se carga la skill del coordinador, y `/isswf-initiatives` lo vuelve a abrir. Tiene tres pestañas:
+Claude Code tiene un panel de iniciativas opcional, desactivado por defecto, que muestra el trabajo registrado en tarjetas. Lee los archivos de tu proyecto y no inicia agentes; su interruptor opcional AutoWakeUp, desactivado por defecto, puede programar un prompt que pide al coordinador conciliar el estado. Actívalo con **Initiatives pane** del plugin `isswf` en `/config`. Se abre cuando se carga la skill del coordinador, y `/isswf-initiatives` lo vuelve a abrir. Tiene tres pestañas:
 
 - **Initiatives.** Una tarjeta por iniciativa con sus trabajos y rondas de revisión. El borde de un registro muestra su resultado: verde para una revisión superada o un intento completo, amarillo para cambios solicitados o trabajo parcial, rojo para fallido, bloqueado o cancelado, y gris cuando no indica ninguno.
 - **Files.** El plan, los briefs y los registros de la iniciativa como árbol, cada uno legible como Markdown.
 - **Agents.** El coordinador y una fila por rol delegado, con el número de ejecuciones y qué skills y referencias usaron.
 
-Una fila bajo el título indica si Engram y Codegraph están disponibles en la sesión. El panel muestra trabajo registrado, no una prueba en directo de cada proceso. Todo lo que hace se describe en el [panel de iniciativas](installation.md#panel-de-iniciativas). Un panel local distinto en el navegador (`tools/isswf-panel.mjs`) muestra los mismos planes como un tablero Kanban; consulta [consultar el trabajo](operations.md).
+Una fila bajo el título indica si Engram y Codegraph están disponibles en la sesión. El panel muestra trabajo registrado, no una prueba en directo de cada proceso. Todo lo que hace se describe en el [panel de iniciativas](installation.md#panel-de-iniciativas).
 
 ## Versiones y actualizaciones
 
@@ -269,9 +269,9 @@ Siguen siendo importantes estos límites:
 
 ## ¿Salen datos de mi equipo?
 
-Los archivos del proyecto y el panel local están en tu equipo, pero el asistente de programación puede enviar instrucciones y contenido del código a su proveedor de modelos. Las operaciones autorizadas de GitHub utilizan la cuenta configurada. Las integraciones opcionales tienen sus propios límites de datos.
+Los archivos del proyecto están en tu equipo, pero el asistente de programación puede enviar instrucciones y contenido del código a su proveedor de modelos. Las operaciones autorizadas de GitHub utilizan la cuenta configurada. Las integraciones opcionales tienen sus propios límites de datos.
 
-No incluyas credenciales en encargos, notas ni evidencias compartidas. Un panel local no es un servicio seguro para publicarlo en Internet.
+No incluyas credenciales en encargos, notas ni evidencias compartidas.
 
 ## ¿Dónde están los contratos técnicos?
 

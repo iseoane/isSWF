@@ -147,7 +147,6 @@ A newer globally installed package can coexist with an older project pin. Locate
 ```sh
 RELEASE/bin/isswf locate --project /absolute/project
 RELEASE/bin/isswf exec --project /absolute/project -- isswf-status --initiative I0001
-RELEASE/bin/isswf exec --project /absolute/project -- isswf-panel --port 0
 ```
 
 The launcher verifies the retained package and selects the project's pinned runtime, not the latest global runtime. Use the selected runtime's own guides and profiles when preparing work. The launcher supplies the target project; forwarding a different `--project` or `--repo` is refused.

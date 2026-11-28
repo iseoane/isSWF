@@ -48,7 +48,7 @@ El coordinador recoge los resultados de los workers y las revisiones y continúa
 
 Una incidencia posterior, una comprobación fallida, la capacidad de ejecución ocupada o un estado de proceso desconocido pueden detener un paso afectado. El coordinador registra el motivo técnico real y avanza en trabajo independiente cuando es posible. Te pregunta solo por una decisión concreta o una acción no cubierta, no por un permiso genérico para continuar. Que caduque una credencial no demuestra que haya que repetir toda la configuración inicial.
 
-El panel local muestra planes, evidencias y decisiones registrados. No es telemetría de procesos en vivo, un planificador automático ni un modo de autorizar trabajo mediante una nota.
+El panel de iniciativas y `isswf-status` muestran planes, evidencias y decisiones registrados. No son telemetría de procesos en vivo, un planificador automático ni un modo de autorizar trabajo mediante una nota.
 
 ## 5. Decide qué hacer con la PR entregada
 

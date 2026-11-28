@@ -1,6 +1,6 @@
 import { cloneRepository, initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
-import { execFile, spawn, spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { mkdtemp, mkdir, cp, readFile, writeFile, readdir, rm, symlink, chmod } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -146,18 +146,6 @@ console.log('PASS external SDK exports and transitive dependency');\n`);
     assert.equal(observed.status, 'observed'); assert.equal(observed.jobs.length, 1);
     run(executable, ['__tool', 'not-a-tool'], false, noRuntime);
     cli('inspect', ['--wrong', 'option'], false);
-    const child = spawn(executable, ['__tool', 'isswf-panel', '--project', project, '--port', '0'], { env: noRuntime, stdio: ['ignore', 'pipe', 'pipe'] });
-    try {
-      const origin = await new Promise((done, reject) => {
-        const timer = setTimeout(() => { child.kill('SIGKILL'); reject(Error('Panel startup timed out')); }, 15000);
-        let text = ''; child.stdout.on('data', chunk => { text += chunk; if (text.includes('\n')) { clearTimeout(timer); done(new URL(text.trim()).origin); } });
-        child.once('error', reject); child.once('exit', code => { clearTimeout(timer); reject(Error('Panel exited ' + code)); });
-      });
-      const response = await fetch(origin + '/api/status/I0001'); assert.equal(response.status, 200); assert.equal((await response.json()).jobs.length, 1);
-      assert.equal((await fetch(origin + '/api/status', { headers: { Origin: 'https://invalid.example' } })).status, 403);
-    } finally {
-      child.kill('SIGTERM'); await new Promise(done => { if (child.exitCode !== null) return done(); const timer = setTimeout(() => child.kill('SIGKILL'), 5000); child.once('exit', () => { clearTimeout(timer); done(); }); });
-    }
     const [newerResult] = await newerBuild;
     if (newerResult.status === 'rejected') throw newerResult.reason;
     const executableB = join(releaseB, manifest.bin.isswf);
@@ -192,7 +180,7 @@ console.log('PASS external SDK exports and transitive dependency');\n`);
     if (legacyResult.status === 'rejected') throw legacyResult.reason;
     passed = true;
     if (process.env.ISSWF_KEEP_BUN_RELEASE === '1') console.log(JSON.stringify({ fixture: temp, revisionA, revisionB, runtimeId: receiptA.runtimeId, artifactId: receiptA.artifactId, executableSha256: receiptA.files[manifest.bin.isswf], target: manifest.isswfRuntime.target }));
-    console.log('PASS Bun packed executable: standalone CLI/panel, exact pinned binary selection, migration/rollback, legacy Node refusal and integrity; no live provider or host execution');
+    console.log('PASS Bun packed executable: standalone CLI, exact pinned binary selection, migration/rollback, legacy Node refusal and integrity; no live provider or host execution');
   } finally {
     await Promise.all([installation, newerBuild, legacyCheck].filter(Boolean));
     if (passed && process.env.ISSWF_KEEP_BUN_RELEASE !== '1') await rm(temp, { recursive: true, force: true });
