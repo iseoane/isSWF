@@ -57,13 +57,13 @@ None.
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Objective: A read-only command reports installed isSWF versions per host (Claude cache versions with active and orphaned state and expected host sweep date; Pi's single checkout) and inventoried projects whose recorded version differs, without deleting anything.
 - Depends on: J001, J002
 - Size: S (read-only report over known paths and the J002 inventory).
 - Brief: [brief-r3.md](jobs/J003/brief-r3.md)
 - Blocker: None.
-- Next step: Background worker in a separate worktree (operator start 2026-11-28).
+- Next step: None.
 
 ### Acceptance
 
@@ -74,4 +74,4 @@ None.
 
 ### Evidence
 
-None.
+- PR #439 merged at a57180a5 (head 76b46aec); CI green on the PR head and on main (run 46194876537); review V002 pass after V001 fail corrected in A002; live Windows `versions` run matched the observed cache. Known limit V002 N1 (unscoped npm source with version is dropped).
