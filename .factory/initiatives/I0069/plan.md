@@ -57,13 +57,13 @@ None.
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Objective: A read-only command reports installed isSWF versions per host (Claude cache versions with active and orphaned state and expected host sweep date; Pi's single checkout) and inventoried projects whose recorded version differs, without deleting anything.
 - Depends on: J001, J002
 - Size: S (read-only report over known paths and the J002 inventory).
-- Brief: [brief-r2.md](jobs/J003/brief-r2.md)
-- Blocker: Awaiting J002 and an explicit operator start.
-- Next step: Prepare brief r3 with the J002 tool contract. Scope narrowed by operator decision 2026-11-28 (J001 found no isSWF-owned deletable version).
+- Brief: [brief-r3.md](jobs/J003/brief-r3.md)
+- Blocker: None.
+- Next step: Background worker in a separate worktree (operator start 2026-11-28).
 
 ### Acceptance
 
