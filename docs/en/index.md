@@ -9,7 +9,7 @@ Start with the current guides below. The implementation and its tests establish 
 - [Installation and updates](installation.md): prepare a local package, choose a host and initialise a repository.
 - [Getting started](getting-started.md): make a bounded request through the coordinator.
 - [How the factory works](reference.md): roles, project records, versions and limits.
-- [Inspect work](operations.md): read initiative status and use the local panel without starting agents.
+- [Inspect work](operations.md): read initiative status without starting agents.
 
 ## Develop isSWF
 

@@ -31,7 +31,7 @@ La imagen de la derecha es un resumen: las cajas son pasos y las flechas muestra
    > ```
 
 5. **El coordinador planifica y registra.** Escribe un plan y un brief corto (las instrucciones de un trabajo) como archivos Markdown en tu proyecto, y un worker, un agente que cambia el código y lo comprueba, hace cada trabajo. Los registros de una iniciativa, una pieza de trabajo con seguimiento, se describen en [cómo se registra una iniciativa](docs/es/reference.md#cómo-se-registra-una-iniciativa).
-6. **Sigue el avance.** En Claude Code, activa el [panel de iniciativas](docs/es/reference.md#el-panel-de-iniciativas) para ver planes, trabajos y revisiones como tarjetas. Pronto habrá un panel similar para Pi (consulta las [posibles acciones futuras](docs/es/future-actions.md)).
+6. **Sigue el avance.** En Claude Code, activa el [panel de iniciativas](docs/es/reference.md#el-panel-de-iniciativas) para ver planes, trabajos y revisiones como tarjetas.
 
    ![Una vista simulada del panel de iniciativas de Claude Code con datos de demostración: una iniciativa empieza como no activa y luego un trabajo pasa de en curso a en revisión y a completado.](docs/es/initiatives-panel.svg)
 

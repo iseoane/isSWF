@@ -234,13 +234,13 @@ While working in one repository you may find a bug, or an idea, that belongs els
 
 ## The initiatives panel
 
-Claude Code has an optional initiatives panel, off by default, that shows the recorded work as cards. It reads your project's files and does not start agents; its optional AutoWakeUp switch, off by default, can schedule one prompt asking the coordinator to reconcile state. A similar panel for Pi is coming soon. Turn it on with **Initiatives pane** for the `isswf` plugin in `/config`. It opens when the coordinator skill loads, and `/isswf-initiatives` reopens it. It has three tabs:
+Claude Code has an optional initiatives panel, off by default, that shows the recorded work as cards. It reads your project's files and does not start agents; its optional AutoWakeUp switch, off by default, can schedule one prompt asking the coordinator to reconcile state. Turn it on with **Initiatives pane** for the `isswf` plugin in `/config`. It opens when the coordinator skill loads, and `/isswf-initiatives` reopens it. It has three tabs:
 
 - **Initiatives.** A card per initiative with its jobs and review rounds. A record's border shows its result: green for a passed review or complete attempt, yellow for requested changes or partial work, red for failed, blocked or cancelled, and grey when it states none.
 - **Files.** The initiative's plan, briefs and records as a tree, each readable as Markdown.
 - **Agents.** The coordinator and one row per delegated role, with the number of runs and which skills and references they used.
 
-A row under the title shows whether Engram and Codegraph are available in the session. The panel shows recorded work, not live proof of every process. Everything it does is described in [initiatives pane](installation.md#initiatives-pane). A separate local browser panel (`tools/isswf-panel.mjs`) shows the same plans as a Kanban board; see [inspect work](operations.md).
+A row under the title shows whether Engram and Codegraph are available in the session. The panel shows recorded work, not live proof of every process. Everything it does is described in [initiatives pane](installation.md#initiatives-pane).
 
 ## Versions and updates
 
@@ -269,9 +269,9 @@ The following limits remain important:
 
 ## Does data leave my machine?
 
-Project files and the local panel are on your machine, but your coding assistant may send instructions and source content to its model provider. Authorised GitHub operations use the configured account. Optional integrations have their own data boundaries.
+Project files are on your machine, but your coding assistant may send instructions and source content to its model provider. Authorised GitHub operations use the configured account. Optional integrations have their own data boundaries.
 
-Keep credentials out of briefs, notes, and shared evidence. A local panel is not a secure public hosting service.
+Keep credentials out of briefs, notes, and shared evidence.
 
 ## Where are the technical contracts?
 

@@ -2,7 +2,7 @@
 
 [Home](../../README.md) · [Documentation](index.md) · [Español de España](../es/operations.md)
 
-Use the coordinator to understand the next step. The commands below inspect recorded work or open its local panel; they do not call a model. Replace example paths and initiative IDs with existing values. They do not initialise a repository or create a plan.
+Use the coordinator to understand the next step. The commands below inspect recorded work; they do not call a model. Replace example paths and initiative IDs with existing values. They do not initialise a repository or create a plan.
 
 ## Normal host-native work
 
@@ -17,14 +17,11 @@ Run from the isSWF repository root:
 ```bash
 node tools/isswf-status.mjs --project /absolute/project --initiative I0001
 node tools/isswf-snapshot.mjs --project /absolute/project
-node tools/isswf-panel.mjs --project /absolute/project --port 0
 ```
 
-The first command reads an initiative's plan and supporting records. It exits 1, with the same JSON, when the plan is invalid or changes while it is read (`reason: invalid-or-changing-plan`, with `planError` when the parser says where); every other result, including `unreadable-or-unsafe-plan`, exits 0, because that result can come from the environment (for example a project that is not a Git root) rather than from the plan. The second prints a JSON snapshot of every open initiative; see [initiative snapshot](#initiative-snapshot). The third starts a foreground server on `127.0.0.1` and prints its URL. Stop it with Ctrl-C. It lists initiatives and lets you inspect their jobs, evidence, and recorded decisions.
+The first command reads an initiative's plan and supporting records. It exits 1, with the same JSON, when the plan is invalid or changes while it is read (`reason: invalid-or-changing-plan`, with `planError` when the parser says where); every other result, including `unreadable-or-unsafe-plan`, exits 0, because that result can come from the environment (for example a project that is not a Git root) rather than from the plan. The second prints a JSON snapshot of every open initiative; see [initiative snapshot](#initiative-snapshot).
 
 Add `--next` to `isswf-status` to print only the job to start next: the first pending job whose dependencies are all `completed` (`eligible`), or the reason none is (`awaiting-human`, `in-flight`, `blocked`, `waiting-on-dependencies` or `none`) with the jobs involved. It reads reported plan state only and grants no execution.
-
-The panel can record local notes when the displayed evidence still matches. A note is not automatically applied, authenticated operator acceptance, or permission to dispatch work. Do not expose the panel publicly or put secrets in its records.
 
 ## Record check
 
@@ -353,7 +350,6 @@ Use `bin/isswf.exe` on Windows. For a retained legacy Node release, follow that 
 RELEASE/bin/isswf inspect --project /absolute/project
 RELEASE/bin/isswf locate --project /absolute/project
 RELEASE/bin/isswf exec --project /absolute/project -- isswf-status --initiative I0001
-RELEASE/bin/isswf exec --project /absolute/project -- isswf-panel --port 0
 ```
 
 `inspect` shows installation and migration information without changing the project or store. Its `blockers` list includes open legacy attempts, each with the original pin to reconcile them under before migrating. `locate` verifies and locates the selected retained runtime. `exec` uses that project's pinned runtime, not automatically the newest globally installed package. Missing or damaged retained code blocks the operation.
@@ -456,7 +452,7 @@ The snapshot (`mode: "observed-snapshot"`) lists each observed series and per so
 
 ## Understand the result
 
-`awaiting-human` means a specific decision is needed, whether during definition, setup, acceptance or PR integration. The record should name the question and what answer allows work to resume; a definition question does not need a delivery first. `blocked` describes a technical condition needing resolution, not automatically a request for your approval. Notes in the panel do not apply either decision; the coordinator reconciles your actual instruction.
+`awaiting-human` means a specific decision is needed, whether during definition, setup, acceptance or PR integration. The record should name the question and what answer allows work to resume; a definition question does not need a delivery first. `blocked` describes a technical condition needing resolution, not automatically a request for your approval. Earlier recorded notes do not apply either decision; the coordinator reconciles your actual instruction.
 
 A plan status describes recorded work, not a heartbeat or a fresh GitHub query. Missing or inconsistent evidence remains unknown. A completed worker does not prove independent review, operator acceptance, publication, or merge.
 

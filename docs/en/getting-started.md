@@ -48,7 +48,7 @@ The coordinator consumes worker and review results and continues covered actions
 
 A later outage, failed check, full execution capacity or unknown process state can still stop an affected step. The coordinator records the real technical reason and continues independent work when possible. It asks you only for a concrete decision or uncovered action, not generic permission to continue. An expired credential is not proof that initial setup should be repeated in full.
 
-The local panel shows reported plans, evidence and decisions. It is not live process telemetry, an automatic scheduler or a way to authorize work by recording a note.
+The initiatives panel and `isswf-status` show reported plans, evidence and decisions. It is not live process telemetry, an automatic scheduler or a way to authorize work by recording a note.
 
 ## 5. Decide what to do with the delivered PR
 
