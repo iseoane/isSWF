@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { lstat, mkdir, open, readFile, realpath, rename, unlink } from 'node:fs/promises';
+import { lstat, mkdir, open, readdir, readFile, realpath, rename, unlink } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +10,9 @@ const MAX_BYTES = 1024 * 1024;
 const HOSTS = ['claude', 'pi'];
 const VERSION = /^(?:unknown|\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)$/u;
 const INCOMPLETE_REASON = 'Projects set up before the inventory existed are not listed.';
+const SWEEP_MS = 14 * 24 * 60 * 60 * 1000;
+const SWEEP_BASIS = 'documented host behavior, not guaranteed';
+const PI_NOTE = 'Pi updates the checkout in place and keeps no previous copy';
 const fail = code => Object.assign(Error(code), { code });
 
 /** The per-user inventory file: `ISSWF_INVENTORY` when set, else the platform's state directory. Windows and Linux share no default. */
@@ -90,22 +93,137 @@ export async function listProjects({ file = inventoryPath() } = {}) {
   return { ok: true, inventory: file, complete: false, reason: INCOMPLETE_REASON, projects: listed };
 }
 
+/** A small file's text, or the reason there is none: `absent` when the path or a parent is missing, else `unreadable`. */
+async function readText(file) {
+  try {
+    const info = await lstat(file);
+    if (!info.isFile() || info.size > MAX_BYTES) return { status: 'unreadable' };
+    return { text: await readFile(file, 'utf8') };
+  } catch (error) { return { status: ['ENOENT', 'ENOTDIR'].includes(error.code) ? 'absent' : 'unreadable' }; }
+}
+
+async function readJson(file) {
+  const { text, status } = await readText(file);
+  if (text === undefined) return { status };
+  try { return { data: JSON.parse(text) }; } catch { return { status: 'unreadable' }; }
+}
+
+const onlyValue = values => (new Set(values).size === 1 ? values[0] : null);
+/** A source without its protocol, `user@` prefix and `@ref` suffix; the ref is everything from the first `@` that is not a scope's leading one, so it may contain `/`. */
+const withoutRef = source => source.replace(/^(?:https?|ssh|git):\/\//u, '').replace(/^[^/:@]+@/u, '').replace(/(?!^)@.*$/su, '');
+/** The package a source names: its last path segment without the ref or a `.git` suffix. */
+const packageName = source => withoutRef(source.replace(/^(?:git|npm):(?!\/\/)/u, '')).replace(/\.git$/u, '').split(/[/\\:]/u).pop().toLowerCase();
+
+/** The Claude plugin cache's isSWF versions, from the host's registration file; reads only and never creates a directory. */
+async function claudeVersions(home, platform) {
+  const parsed = await readJson(join(home, 'plugins', 'installed_plugins.json'));
+  if (parsed.status) return parsed;
+  const { version, plugins } = parsed.data ?? {};
+  if (version !== 2 || plugins === null || typeof plugins !== 'object') return { status: 'unreadable' };
+  const entries = Object.entries(plugins).filter(([id]) => id.split('@')[0] === 'isswf').flatMap(([, list]) => (Array.isArray(list) ? list : [null]));
+  if (!entries.every(entry => typeof entry?.installPath === 'string' && isAbsolute(entry.installPath))) return { status: 'unreadable' };
+  if (entries.length === 0) return { status: 'absent' };
+  const registrations = key => entries.filter(entry => projectKey(resolve(entry.installPath), platform) === key);
+  const versions = [];
+  for (const cache of new Set(entries.map(entry => dirname(resolve(entry.installPath))))) {
+    const children = await readdir(cache, { withFileTypes: true }).catch(() => []);
+    for (const child of children.filter(candidate => candidate.isDirectory()).sort((a, b) => a.name.localeCompare(b.name))) {
+      const active = registrations(projectKey(join(cache, child.name), platform));
+      const marker = (await readText(join(cache, child.name, '.orphaned_at'))).text;
+      const orphanedMs = marker === undefined ? undefined : Number(marker.trim());
+      const usable = Number.isSafeInteger(orphanedMs) && orphanedMs > 0 && Number.isFinite(new Date(orphanedMs + SWEEP_MS).getTime());
+      versions.push({
+        version: child.name,
+        active: active.length > 0,
+        scopes: [...new Set(active.map(entry => entry.scope).filter(scope => typeof scope === 'string'))].sort(),
+        ...(marker !== undefined && { orphanedAt: usable ? new Date(orphanedMs).toISOString() : null, expectedSweepAt: usable ? new Date(orphanedMs + SWEEP_MS).toISOString() : null }),
+        ...(usable && { basis: SWEEP_BASIS }),
+      });
+    }
+  }
+  return { status: 'present', activeVersion: onlyValue(entries.map(entry => entry.version).filter(item => typeof item === 'string')), versions };
+}
+
+/** The managed checkout path segments for a `git:` source such as `git:github.com/owner/repo@ref`, or null when the source is not one. */
+function managedCheckout(source) {
+  if (!source.startsWith('git:')) return null;
+  const rest = withoutRef(source.slice(4)).replace(/^([^/:]+):/u, '$1/').replace(/\.git$/u, '');
+  const segments = rest.split('/');
+  return segments.length >= 2 && segments.every(segment => segment && segment !== '.' && segment !== '..') ? segments : null;
+}
+
+/** The commit a checkout's `.git/HEAD` names, read as files so no `git` runs; null when it cannot be resolved that way. */
+async function checkoutCommit(checkout) {
+  const sha = /^[0-9a-f]{40}$/u;
+  const head = (await readText(join(checkout, '.git', 'HEAD'))).text?.trim();
+  if (head === undefined) return null;
+  if (sha.test(head)) return head;
+  const ref = /^ref: (refs\/\S+)$/u.exec(head)?.[1];
+  if (!ref || ref.split('/').includes('..')) return null;
+  const loose = (await readText(join(checkout, '.git', ...ref.split('/')))).text?.trim();
+  if (loose !== undefined && sha.test(loose)) return loose;
+  const packed = (await readText(join(checkout, '.git', 'packed-refs'))).text ?? '';
+  return packed.split(/\r?\n/u).map(line => /^([0-9a-f]{40}) (\S+)$/u.exec(line)).find(match => match?.[2] === ref)?.[1] ?? null;
+}
+
+async function piPackage(home, source) {
+  const location = managedCheckout(source);
+  if (!location) return { source, status: 'unsupported-source' };
+  const checkout = join(home, 'agent', 'git', ...location);
+  if (!(await isDirectory(checkout))) return { source, checkout, status: 'absent' };
+  const version = (await readJson(join(checkout, 'package.json'))).data?.version;
+  return { source, checkout, status: 'present', version: VERSION.test(version) ? version : 'unknown', commit: await checkoutCommit(checkout), previousCopies: 0, note: PI_NOTE };
+}
+
+/** Pi's registered isSWF packages and their managed checkouts. */
+async function piVersions(home) {
+  const parsed = await readJson(join(home, 'agent', 'settings.json'));
+  if (parsed.status) return parsed;
+  const { packages = [] } = parsed.data ?? {};
+  if (!Array.isArray(packages)) return { status: 'unreadable' };
+  const sources = packages.map(entry => (typeof entry === 'string' ? entry : entry?.source)).filter(source => typeof source === 'string' && packageName(source) === 'isswf');
+  if (sources.length === 0) return { status: 'absent' };
+  const found = await Promise.all(sources.map(source => piPackage(home, source)));
+  return { status: 'present', activeVersion: onlyValue(found.map(item => item.version).filter(item => item && item !== 'unknown')), packages: found };
+}
+
+const compareVersions = (recorded, installed) => ([recorded, installed].every(version => typeof version === 'string' && version !== 'unknown') ? (recorded === installed ? 'matches' : 'differs') : 'unknown');
+
+/**
+ * Reports the isSWF versions each host has installed and whether each inventoried project recorded the active one. It only reads
+ * the named host files and the inventory; it never runs `claude`, `pi` or `git`, and never creates, moves or deletes anything.
+ */
+export async function versionReport({ file = inventoryPath(), claudeHome = join(homedir(), '.claude'), piHome = join(homedir(), '.pi'), platform = process.platform } = {}) {
+  if (!isAbsolute(claudeHome) || !isAbsolute(piHome)) throw fail('invalid-home-path');
+  const { projects } = await readInventory(file);
+  const claude = await claudeVersions(claudeHome, platform);
+  const pi = await piVersions(piHome);
+  const installed = { claude: claude.activeVersion ?? null, pi: pi.activeVersion ?? null };
+  const compared = projects.map(({ path, hosts }) => ({
+    path,
+    hosts: Object.fromEntries(HOSTS.filter(host => hosts[host]).map(host => [host, { recorded: hosts[host].version, installed: installed[host], status: compareVersions(hosts[host].version, installed[host]) }])),
+  }));
+  return { ok: true, inventory: file, complete: false, reason: INCOMPLETE_REASON, claude, pi, projects: compared };
+}
+
 function parseArgs([command, ...parts]) {
-  const flags = { record: ['--project', '--host', '--version'], list: [] }[command];
-  if (!flags) throw fail('usage');
+  const spec = { record: ['--project', '--host', '--version'], list: [], versions: [] }[command];
+  if (!spec) throw fail('usage');
+  const optional = command === 'versions' ? ['--claude-home', '--pi-home'] : [];
   const args = {};
   for (let i = 0; i < parts.length; i += 2) {
     const [flag, value] = [parts[i], parts[i + 1]];
-    if (!flags.includes(flag) || value === undefined || Object.hasOwn(args, flag)) throw fail('usage');
+    if (![...spec, ...optional].includes(flag) || value === undefined || Object.hasOwn(args, flag)) throw fail('usage');
     args[flag] = value;
   }
-  if (flags.some(flag => args[flag] === undefined)) throw fail('usage');
+  if (spec.some(flag => args[flag] === undefined)) throw fail('usage');
   return { command, args };
 }
 
 async function run(argv) {
   const { command, args } = parseArgs(argv);
   if (command === 'list') return listProjects();
+  if (command === 'versions') return versionReport({ claudeHome: args['--claude-home'], piHome: args['--pi-home'] });
   return recordProject({ project: args['--project'], host: args['--host'], version: args['--version'] });
 }
 
