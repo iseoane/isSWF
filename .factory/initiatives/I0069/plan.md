@@ -16,12 +16,12 @@ The operator can list which repositories on the machine have an isSWF setup and 
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Objective: Re-ground where isSWF versions accumulate per host and OS today, whether the host manager prunes them, and what a deletion may safely touch.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
-- Blocker: Awaiting explicit operator start.
-- Next step: Operator start; then one read-only researcher call.
+- Blocker: None.
+- Next step: One read-only researcher call (operator start 2026-11-28).
 
 ### Acceptance
 
