@@ -35,12 +35,13 @@ The operator can list which repositories on the machine have an isSWF setup and 
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Objective: Setup records each set-up project in a per-user local inventory, and a read-only command lists the projects with their state directory, pinned or observed version and whether the path still exists.
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
-- Blocker: Awaiting J001 and an explicit operator start.
-- Next step: Refine the brief with J001 findings.
+- Size: M (new tool, setup-skill hook, packaging and bilingual docs; focused tests).
+- Brief: [brief-r2.md](jobs/J002/brief-r2.md)
+- Blocker: None.
+- Next step: Background worker in a separate worktree (operator start 2026-11-28).
 
 ### Acceptance
 
@@ -56,18 +57,19 @@ None.
 ## J003
 
 - Status: pending
-- Objective: A confirmed cleanup lists the obsolete isSWF versions no inventoried project uses and removes only those whose deletion J001 proved safe, keeping the immediately previous version.
+- Objective: A read-only command reports installed isSWF versions per host (Claude cache versions with active and orphaned state and expected host sweep date; Pi's single checkout) and inventoried projects whose recorded version differs, without deleting anything.
 - Depends on: J001, J002
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
-- Blocker: Awaiting J002, an explicit operator start, and an operator decision: J001 found isSWF owns no deletable version (Claude's host sweeps orphaned versions after 14 days; Pi keeps no copy; legacy store deletion unsupported), so keeping the previous version and deleting it both conflict with host ownership.
-- Next step: Operator chooses (a) narrow J003 to a read-only report of orphaned/unused versions and their sweep date, or (b) drop J003.
+- Size: S (read-only report over known paths and the J002 inventory).
+- Brief: [brief-r2.md](jobs/J003/brief-r2.md)
+- Blocker: Awaiting J002 and an explicit operator start.
+- Next step: Prepare brief r3 with the J002 tool contract. Scope narrowed by operator decision 2026-11-28 (J001 found no isSWF-owned deletable version).
 
 ### Acceptance
 
-- Cleanup shows the candidates, the kept versions and why before confirmation; without confirmation nothing changes.
-- The running version, the immediately previous one and any version used by an inventoried project or of unknown usage are never removed.
-- Unsupported host locations are reported, not deleted.
-- Focused tests cover refusal, confirmation, in-use and unknown-usage cases on Windows and Linux paths.
+- The report lists each Claude cache version with active or orphaned state, the `.orphaned_at` date and the expected sweep date, and Pi's installed version and commit with the note that Pi keeps no previous copy.
+- Inventoried projects whose recorded version differs from the installed one are listed; unknown usage is reported as unknown.
+- The command never deletes, moves or edits anything; missing host locations are reported, not created.
+- Focused tests cover active, orphaned, missing-location and unknown-usage cases with injected Windows and Linux paths.
 
 ### Evidence
 
