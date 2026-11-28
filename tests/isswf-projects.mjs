@@ -72,10 +72,13 @@ try {
   {
     const before = await readFile(inventory, 'utf8');
     const noState = await repository('no-state');
+    const both = await repository('both-state', '.isswf');
+    await mkdir(join(both, '.factory'));
     const notGit = join(root, 'not-git');
     await mkdir(join(notGit, '.isswf'), { recursive: true });
     const refusals = [
       [record(noState), 'state-not-found'],
+      [record(both), 'state-ambiguous'],
       [record(notGit), 'not-a-git-root'],
       [record(join(root, 'missing')), 'project-not-found'],
       [record('relative/path'), 'invalid-project'],

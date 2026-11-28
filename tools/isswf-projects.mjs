@@ -59,7 +59,7 @@ async function writeInventory(file, data) {
 
 /**
  * Adds or updates the entry of the Git root `project` with the host's version. Nothing is written for a path that is not a Git root
- * with a state directory, or when the inventory file is unreadable. Two setups racing on the file can lose one update; the next setup restores it.
+ * with a state directory, or when the inventory file is unreadable. Two setups racing on the file can lose one update; the next setup of that project restores it.
  */
 export async function recordProject({ project, host, version, file = inventoryPath(), platform = process.platform, now = new Date() }) {
   if (typeof project !== 'string' || !isAbsolute(project)) throw fail('invalid-project');
@@ -68,6 +68,7 @@ export async function recordProject({ project, host, version, file = inventoryPa
   const root = await realpath(resolve(project)).catch(() => { throw fail('project-not-found'); });
   if (!(await lstat(join(root, '.git')).catch(() => undefined))) throw fail('not-a-git-root');
   if (!(await isDirectory(join(root, '.isswf'))) && !(await isDirectory(join(root, '.factory')))) throw fail('state-not-found');
+  if (await isDirectory(join(root, '.isswf')) && await isDirectory(join(root, '.factory'))) throw fail('state-ambiguous');
   const stateDir = stateDirectory(root);
   const data = await readInventory(file);
   const key = projectKey(root, platform);
