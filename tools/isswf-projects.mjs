@@ -109,8 +109,10 @@ async function readJson(file) {
 }
 
 const onlyValue = values => (new Set(values).size === 1 ? values[0] : null);
-/** The package a source names: its last path segment without a `@ref` or `.git` suffix. */
-const packageName = source => source.replace(/@[^/]*$/u, '').replace(/\.git$/u, '').split(/[/\\:]/u).pop().toLowerCase();
+/** A source without its protocol, `user@` prefix and `@ref` suffix; the ref is everything from the first `@` that is not a scope's leading one, so it may contain `/`. */
+const withoutRef = source => source.replace(/^(?:https?|ssh|git):\/\//u, '').replace(/^[^/:@]+@/u, '').replace(/(?!^)@.*$/su, '');
+/** The package a source names: its last path segment without the ref or a `.git` suffix. */
+const packageName = source => withoutRef(source.replace(/^(?:git|npm):(?!\/\/)/u, '')).replace(/\.git$/u, '').split(/[/\\:]/u).pop().toLowerCase();
 
 /** The Claude plugin cache's isSWF versions, from the host's registration file; reads only and never creates a directory. */
 async function claudeVersions(home, platform) {
@@ -121,21 +123,21 @@ async function claudeVersions(home, platform) {
   const entries = Object.entries(plugins).filter(([id]) => id.split('@')[0] === 'isswf').flatMap(([, list]) => (Array.isArray(list) ? list : [null]));
   if (!entries.every(entry => typeof entry?.installPath === 'string' && isAbsolute(entry.installPath))) return { status: 'unreadable' };
   if (entries.length === 0) return { status: 'absent' };
-  const activeKeys = new Map(entries.map(entry => [projectKey(resolve(entry.installPath), platform), entry]));
+  const registrations = key => entries.filter(entry => projectKey(resolve(entry.installPath), platform) === key);
   const versions = [];
   for (const cache of new Set(entries.map(entry => dirname(resolve(entry.installPath))))) {
     const children = await readdir(cache, { withFileTypes: true }).catch(() => []);
     for (const child of children.filter(candidate => candidate.isDirectory()).sort((a, b) => a.name.localeCompare(b.name))) {
-      const active = activeKeys.get(projectKey(join(cache, child.name), platform));
+      const active = registrations(projectKey(join(cache, child.name), platform));
       const marker = (await readText(join(cache, child.name, '.orphaned_at'))).text;
       const orphanedMs = marker === undefined ? undefined : Number(marker.trim());
-      const orphanedAt = Number.isSafeInteger(orphanedMs) && orphanedMs > 0 ? new Date(orphanedMs) : null;
+      const usable = Number.isSafeInteger(orphanedMs) && orphanedMs > 0 && Number.isFinite(new Date(orphanedMs + SWEEP_MS).getTime());
       versions.push({
         version: child.name,
-        active: active !== undefined,
-        scope: active?.scope ?? null,
-        ...(marker !== undefined && { orphanedAt: orphanedAt?.toISOString() ?? null }),
-        ...(orphanedAt && { expectedSweepAt: new Date(+orphanedAt + SWEEP_MS).toISOString(), basis: SWEEP_BASIS }),
+        active: active.length > 0,
+        scopes: [...new Set(active.map(entry => entry.scope).filter(scope => typeof scope === 'string'))].sort(),
+        ...(marker !== undefined && { orphanedAt: usable ? new Date(orphanedMs).toISOString() : null, expectedSweepAt: usable ? new Date(orphanedMs + SWEEP_MS).toISOString() : null }),
+        ...(usable && { basis: SWEEP_BASIS }),
       });
     }
   }
@@ -145,7 +147,7 @@ async function claudeVersions(home, platform) {
 /** The managed checkout path segments for a `git:` source such as `git:github.com/owner/repo@ref`, or null when the source is not one. */
 function managedCheckout(source) {
   if (!source.startsWith('git:')) return null;
-  const rest = source.slice(4).replace(/^(?:https?|ssh|git):\/\//u, '').replace(/^[^/:@]+@/u, '').replace(/^([^/:]+):/u, '$1/').replace(/@[^/]*$/u, '').replace(/\.git$/u, '');
+  const rest = withoutRef(source.slice(4)).replace(/^([^/:]+):/u, '$1/').replace(/\.git$/u, '');
   const segments = rest.split('/');
   return segments.length >= 2 && segments.every(segment => segment && segment !== '.' && segment !== '..') ? segments : null;
 }

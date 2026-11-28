@@ -147,7 +147,7 @@ try {
   {
     const cache = join(claudeHome, 'plugins', 'cache', 'isswf', 'isswf');
     const registration = (version, scope) => ({ scope, installPath: join(cache, version), version, gitCommitSha: 'f'.repeat(40) });
-    await put(join(claudeHome, 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'isswf@isswf': [registration('1.9.17', 'user')], 'other@isswf': [{ scope: 'user', installPath: join(root, 'elsewhere', '9.9.9'), version: '9.9.9' }] } }));
+    await put(join(claudeHome, 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'isswf@isswf': [registration('1.9.17', 'user'), registration('1.9.17', 'project')], 'other@isswf': [{ scope: 'user', installPath: join(root, 'elsewhere', '9.9.9'), version: '9.9.9' }] } }));
     await put(join(cache, '1.9.15', '.orphaned_at'), '1794824428689');
     await put(join(cache, '1.9.16', '.orphaned_at'), '1794900000000\n');
     await put(join(cache, '1.9.17', 'plugin.json'), '{}');
@@ -169,9 +169,9 @@ try {
       status: 'present',
       activeVersion: '1.9.17',
       versions: [
-        { version: '1.9.15', active: false, scope: null, orphanedAt: '2026-11-16T10:20:28.689Z', expectedSweepAt: swept(1794824428689), basis: 'documented host behavior, not guaranteed' },
-        { version: '1.9.16', active: false, scope: null, orphanedAt: new Date(1794900000000).toISOString(), expectedSweepAt: swept(1794900000000), basis: 'documented host behavior, not guaranteed' },
-        { version: '1.9.17', active: true, scope: 'user' },
+        { version: '1.9.15', active: false, scopes: [], orphanedAt: '2026-11-16T10:20:28.689Z', expectedSweepAt: swept(1794824428689), basis: 'documented host behavior, not guaranteed' },
+        { version: '1.9.16', active: false, scopes: [], orphanedAt: new Date(1794900000000).toISOString(), expectedSweepAt: swept(1794900000000), basis: 'documented host behavior, not guaranteed' },
+        { version: '1.9.17', active: true, scopes: ['project', 'user'] },
       ],
     });
     assert.equal(out.claude.versions[0].expectedSweepAt, '2026-11-30T10:20:28.689Z');
@@ -190,27 +190,32 @@ try {
   {
     const home = join(root, 'pi-forms');
     const [packed, direct] = ['a'.repeat(40), 'b'.repeat(40)];
-    await put(join(home, 'agent', 'settings.json'), JSON.stringify({ packages: ['git:https://github.com/o/isswf.git', 'git:git@gitlab.com:grp/isswf@v1', 'git:github.com/missing/isswf', 'git:github.com/../isswf', 'npm:@scope/isswf'] }));
+    await put(join(home, 'agent', 'settings.json'), JSON.stringify({ packages: ['git:https://github.com/o/isswf.git', 'git:git@gitlab.com:grp/isswf@v1', 'git:github.com/missing/isswf', 'git:github.com/../isswf', 'npm:@scope/isswf', 'git:github.com/p/isswf@feature/x'] }));
     const hub = join(home, 'agent', 'git', 'github.com', 'o', 'isswf');
     await put(join(hub, 'package.json'), JSON.stringify({ version: '1.9.18' }));
     await put(join(hub, '.git', 'HEAD'), 'ref: refs/heads/dev\n');
     await put(join(hub, '.git', 'packed-refs'), `# pack-refs with: peeled\n${'c'.repeat(40)} refs/heads/main\n${packed} refs/heads/dev\n^${'d'.repeat(40)}\n`);
+    const feature = join(home, 'agent', 'git', 'github.com', 'p', 'isswf');
+    await put(join(feature, 'package.json'), JSON.stringify({ version: '1.9.19' }));
+    await put(join(feature, '.git', 'HEAD'), `${direct}
+`);
     const lab = join(home, 'agent', 'git', 'gitlab.com', 'grp', 'isswf');
     await put(join(lab, '.git', 'HEAD'), `${direct}\n`);
     const { packages } = (await versionReport({ file: inventory, claudeHome, piHome: home })).pi;
-    assert.deepEqual(packages.map(({ status, version, commit }) => [status, version, commit]), [['present', '1.9.18', packed], ['present', 'unknown', direct], ['absent', undefined, undefined], ['unsupported-source', undefined, undefined], ['unsupported-source', undefined, undefined]]);
+    assert.deepEqual(packages.map(({ status, version, commit }) => [status, version, commit]), [['present', '1.9.18', packed], ['present', 'unknown', direct], ['absent', undefined, undefined], ['unsupported-source', undefined, undefined], ['unsupported-source', undefined, undefined], ['present', '1.9.19', direct]]);
   }
 
-  // Windows compares the registered install path without case and Linux does; a marker that is not a time is reported without a sweep date.
+  // Windows compares the registered install path without case and Linux does; a marker that is not a time, or is too large for a date, is reported without a sweep date.
   {
     const home = join(root, 'claude-case');
     const cache = join(home, 'plugins', 'cache', 'market', 'isswf');
     await put(join(home, 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'isswf@market': [{ scope: 'project', installPath: join(cache, '1.0.0-rc1'), version: '1.0.0-rc1' }] } }));
     await put(join(cache, '1.0.0-RC1', 'plugin.json'), '{}');
     await put(join(cache, '0.9.0', '.orphaned_at'), 'soon');
+    await put(join(cache, '0.8.0', '.orphaned_at'), '9007199254740991');
     const report = platform => versionReport({ file: inventory, claudeHome: home, piHome, platform }).then(({ claude }) => claude.versions);
-    assert.deepEqual(await report('win32'), [{ version: '0.9.0', active: false, scope: null, orphanedAt: null }, { version: '1.0.0-RC1', active: true, scope: 'project' }]);
-    assert.deepEqual((await report('linux')).map(({ version, active }) => [version, active]), [['0.9.0', false], ['1.0.0-RC1', false]]);
+    assert.deepEqual(await report('win32'), [{ version: '0.8.0', active: false, scopes: [], orphanedAt: null, expectedSweepAt: null }, { version: '0.9.0', active: false, scopes: [], orphanedAt: null, expectedSweepAt: null }, { version: '1.0.0-RC1', active: true, scopes: ['project'] }]);
+    assert.deepEqual((await report('linux')).map(({ version, active }) => [version, active]), [['0.8.0', false], ['0.9.0', false], ['1.0.0-RC1', false]]);
   }
 
   // Unreadable host files are reported `unreadable`, and a relative home or an unknown flag is refused.
