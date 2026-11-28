@@ -16,12 +16,12 @@ The operator can list which repositories on the machine have an isSWF setup and 
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Objective: Re-ground where isSWF versions accumulate per host and OS today, whether the host manager prunes them, and what a deletion may safely touch.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: One read-only researcher call (operator start 2026-11-28).
+- Next step: None.
 
 ### Acceptance
 
@@ -31,7 +31,7 @@ The operator can list which repositories on the machine have an isSWF setup and 
 
 ### Evidence
 
-None.
+- [A001](jobs/J001/A001.md): researcher report with coordinator correction. Claude cache: old versions carry `.orphaned_at` and await the host's 14-day sweep (oldest 12 days on 2026-11-28); Pi resets in place; legacy store absent and has no store-wide serialization. isSWF owns no deletable version today.
 
 ## J002
 
@@ -59,8 +59,8 @@ None.
 - Objective: A confirmed cleanup lists the obsolete isSWF versions no inventoried project uses and removes only those whose deletion J001 proved safe, keeping the immediately previous version.
 - Depends on: J001, J002
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
-- Blocker: Awaiting J001 feasibility, J002 and an explicit operator start.
-- Next step: Decide the deletion scope from J001; ask the operator if feasibility narrows it.
+- Blocker: Awaiting J002, an explicit operator start, and an operator decision: J001 found isSWF owns no deletable version (Claude's host sweeps orphaned versions after 14 days; Pi keeps no copy; legacy store deletion unsupported), so keeping the previous version and deleting it both conflict with host ownership.
+- Next step: Operator chooses (a) narrow J003 to a read-only report of orphaned/unused versions and their sweep date, or (b) drop J003.
 
 ### Acceptance
 
