@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { initRepository } from './support/git-fixture.mjs';
 
 const source = resolve(process.argv[2] || '.');
-const { inventoryPath, projectKey } = await import(pathToFileURL(join(source, 'tools/isswf-projects.mjs')));
+const { inventoryPath, projectKey, versionReport } = await import(pathToFileURL(join(source, 'tools/isswf-projects.mjs')));
 const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-projects-')));
 const inventory = join(root, 'state', 'projects.json');
 
@@ -19,6 +19,24 @@ const tool = (...args) => {
 };
 const record = (project, host = 'claude', version = '1.9.16') => tool('record', '--project', project, '--host', host, '--version', version);
 const read = async () => JSON.parse(await readFile(inventory, 'utf8'));
+const claudeHome = join(root, 'claude-home');
+const piHome = join(root, 'pi-home');
+const versions = (...extra) => tool('versions', '--claude-home', claudeHome, '--pi-home', piHome, ...extra);
+
+/** Every path under a directory with its bytes, so a test can compare a tree before and after a command. */
+async function snapshot(dir) {
+  const entries = await readdir(dir, { withFileTypes: true, recursive: true });
+  const list = await Promise.all(entries.map(async entry => {
+    const path = join(entry.parentPath, entry.name);
+    return [path, entry.isFile() ? (await readFile(path)).toString('base64') : 'dir'];
+  }));
+  return list.sort(([a], [b]) => a.localeCompare(b));
+}
+
+async function put(path, text) {
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, text);
+}
 
 async function repository(name, state) {
   const path = join(root, name);
@@ -114,10 +132,103 @@ try {
     assert.equal(await readFile(inventory, 'utf8'), before);
   }
 
+  // `versions` reports missing host locations as absent, creates neither home, and marks a project's unobserved versions unknown.
+  {
+    const { status, out } = versions();
+    assert.equal(status, 0);
+    assert.deepEqual([out.claude, out.pi], [{ status: 'absent' }, { status: 'absent' }]);
+    assert.equal(out.complete, false);
+    assert.deepEqual(out.projects[0], { path: first, hosts: { claude: { recorded: '1.9.17', installed: null, status: 'unknown' }, pi: { recorded: 'unknown', installed: null, status: 'unknown' } } });
+    assert.equal(await stat(claudeHome).catch(() => undefined), undefined);
+    assert.equal(await stat(piHome).catch(() => undefined), undefined);
+  }
+
+  // Active and orphaned Claude versions with their sweep expectation, Pi's checkout and project comparison, and a tree left byte for byte as it was.
+  {
+    const cache = join(claudeHome, 'plugins', 'cache', 'isswf', 'isswf');
+    const registration = (version, scope) => ({ scope, installPath: join(cache, version), version, gitCommitSha: 'f'.repeat(40) });
+    await put(join(claudeHome, 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'isswf@isswf': [registration('1.9.17', 'user')], 'other@isswf': [{ scope: 'user', installPath: join(root, 'elsewhere', '9.9.9'), version: '9.9.9' }] } }));
+    await put(join(cache, '1.9.15', '.orphaned_at'), '1794824428689');
+    await put(join(cache, '1.9.16', '.orphaned_at'), '1794900000000\n');
+    await put(join(cache, '1.9.17', 'plugin.json'), '{}');
+    await put(join(cache, 'notes.txt'), 'not a version directory');
+    const sha = '0123456789abcdef0123456789abcdef01234567';
+    const checkout = join(piHome, 'agent', 'git', 'github.com', 'iseoane', 'isSWF');
+    await put(join(piHome, 'agent', 'settings.json'), JSON.stringify({ packages: ['git:github.com/iseoane/isSWF@main', { source: 'npm:unrelated' }] }));
+    await put(join(checkout, 'package.json'), JSON.stringify({ version: '1.9.16' }));
+    await put(join(checkout, '.git', 'HEAD'), 'ref: refs/heads/main\n');
+    await put(join(checkout, '.git', 'refs', 'heads', 'main'), `${sha}\n`);
+
+    const before = await snapshot(root);
+    const { status, out } = versions();
+    assert.equal(status, 0);
+    assert.deepEqual(await snapshot(root), before);
+
+    const swept = ms => new Date(ms + 14 * 24 * 60 * 60 * 1000).toISOString();
+    assert.deepEqual(out.claude, {
+      status: 'present',
+      activeVersion: '1.9.17',
+      versions: [
+        { version: '1.9.15', active: false, scope: null, orphanedAt: '2026-11-16T10:20:28.689Z', expectedSweepAt: swept(1794824428689), basis: 'documented host behavior, not guaranteed' },
+        { version: '1.9.16', active: false, scope: null, orphanedAt: new Date(1794900000000).toISOString(), expectedSweepAt: swept(1794900000000), basis: 'documented host behavior, not guaranteed' },
+        { version: '1.9.17', active: true, scope: 'user' },
+      ],
+    });
+    assert.equal(out.claude.versions[0].expectedSweepAt, '2026-11-30T10:20:28.689Z');
+    assert.deepEqual(out.pi, {
+      status: 'present',
+      activeVersion: '1.9.16',
+      packages: [{ source: 'git:github.com/iseoane/isSWF@main', checkout, status: 'present', version: '1.9.16', commit: sha, previousCopies: 0, note: 'Pi updates the checkout in place and keeps no previous copy' }],
+    });
+    assert.deepEqual(out.projects.map(({ path, hosts }) => [path, Object.fromEntries(Object.entries(hosts).map(([host, { status: result }]) => [host, result]))]), [
+      [first, { claude: 'matches', pi: 'unknown' }],
+      [legacy, { claude: 'differs' }],
+    ]);
+  }
+
+  // Pi source forms, ref resolution through packed-refs, a direct SHA, a missing checkout and an unsupported source.
+  {
+    const home = join(root, 'pi-forms');
+    const [packed, direct] = ['a'.repeat(40), 'b'.repeat(40)];
+    await put(join(home, 'agent', 'settings.json'), JSON.stringify({ packages: ['git:https://github.com/o/isswf.git', 'git:git@gitlab.com:grp/isswf@v1', 'git:github.com/missing/isswf', 'git:github.com/../isswf', 'npm:@scope/isswf'] }));
+    const hub = join(home, 'agent', 'git', 'github.com', 'o', 'isswf');
+    await put(join(hub, 'package.json'), JSON.stringify({ version: '1.9.18' }));
+    await put(join(hub, '.git', 'HEAD'), 'ref: refs/heads/dev\n');
+    await put(join(hub, '.git', 'packed-refs'), `# pack-refs with: peeled\n${'c'.repeat(40)} refs/heads/main\n${packed} refs/heads/dev\n^${'d'.repeat(40)}\n`);
+    const lab = join(home, 'agent', 'git', 'gitlab.com', 'grp', 'isswf');
+    await put(join(lab, '.git', 'HEAD'), `${direct}\n`);
+    const { packages } = (await versionReport({ file: inventory, claudeHome, piHome: home })).pi;
+    assert.deepEqual(packages.map(({ status, version, commit }) => [status, version, commit]), [['present', '1.9.18', packed], ['present', 'unknown', direct], ['absent', undefined, undefined], ['unsupported-source', undefined, undefined], ['unsupported-source', undefined, undefined]]);
+  }
+
+  // Windows compares the registered install path without case and Linux does; a marker that is not a time is reported without a sweep date.
+  {
+    const home = join(root, 'claude-case');
+    const cache = join(home, 'plugins', 'cache', 'market', 'isswf');
+    await put(join(home, 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'isswf@market': [{ scope: 'project', installPath: join(cache, '1.0.0-rc1'), version: '1.0.0-rc1' }] } }));
+    await put(join(cache, '1.0.0-RC1', 'plugin.json'), '{}');
+    await put(join(cache, '0.9.0', '.orphaned_at'), 'soon');
+    const report = platform => versionReport({ file: inventory, claudeHome: home, piHome, platform }).then(({ claude }) => claude.versions);
+    assert.deepEqual(await report('win32'), [{ version: '0.9.0', active: false, scope: null, orphanedAt: null }, { version: '1.0.0-RC1', active: true, scope: 'project' }]);
+    assert.deepEqual((await report('linux')).map(({ version, active }) => [version, active]), [['0.9.0', false], ['1.0.0-RC1', false]]);
+  }
+
+  // Unreadable host files are reported `unreadable`, and a relative home or an unknown flag is refused.
+  {
+    await put(join(root, 'bad-claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 1, plugins: {} }));
+    await put(join(root, 'bad-pi', 'agent', 'settings.json'), JSON.stringify({ packages: 'isswf' }));
+    const report = await versionReport({ file: inventory, claudeHome: join(root, 'bad-claude'), piHome: join(root, 'bad-pi') });
+    assert.deepEqual([report.claude, report.pi], [{ status: 'unreadable' }, { status: 'unreadable' }]);
+    for (const [result, code] of [[tool('versions', '--claude-home', 'relative'), 'invalid-home-path'], [tool('versions', '--bogus', 'x'), 'usage']]) {
+      assert.equal(result.status, 1);
+      assert.equal(result.out.code, code);
+    }
+  }
+
   // An unreadable or unknown-schema inventory is refused and never overwritten.
   for (const text of ['{ not json', JSON.stringify({ schemaVersion: 2, projects: [] }), JSON.stringify({ schemaVersion: 1, projects: [{ path: 3 }] })]) {
     await writeFile(inventory, text);
-    for (const result of [record(first), tool('list')]) {
+    for (const result of [record(first), tool('list'), versions()]) {
       assert.equal(result.status, 1);
       assert.equal(result.out.code, 'inventory-unreadable');
     }
