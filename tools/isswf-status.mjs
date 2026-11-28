@@ -1,12 +1,11 @@
 #!/usr/bin/env node
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { lstat, open, opendir, readdir } from 'node:fs/promises';
+import { lstat, open, readdir } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { stateDirectory } from './project-state.mjs';
 import { plan, parsePlan } from './isswf-plan.mjs';
-import { deriveJobState, inFlightStates, jobStates as states, planErrorDetail } from './isswf-plan-core.mjs';
+import { deriveJobState, inFlightStates, planErrorDetail } from './isswf-plan-core.mjs';
 import { RECORD_NAME } from './isswf-snapshot-core.mjs';
 import { intake as readIntake } from './isswf-intake.mjs';
 import { readResponses } from './isswf-response.mjs';
@@ -137,15 +136,6 @@ async function artifacts(root, job) {
     } catch (error) { if (error.code !== 'ENOENT') intake = { status: 'unknown', reason: 'invalid-or-unsafe-intake' }; }
     return { status: 'recorded', brief: { path: brief.path, sha256: brief.sha256, modifiedAt: brief.modifiedAt }, intake, reports, delivery: await deliveryAt(path), responses: await readResponses({ project: resolve(root, '../../..'), initiative: job.initiative, jobId: job.id }) };
   } catch (error) { return { status: error.code === 'ENOENT' ? 'not-prepared' : 'unknown', reason: error.code === 'ENOENT' ? 'missing-job-or-brief' : 'invalid-or-unsafe-artifact' }; }
-}
-// The attempt and review counts of a job, from its record file names alone, so the listing derives each job's state without reading records.
-async function recordCounts(root, jobId) {
-  try {
-    const path = join(root, 'jobs', jobId);
-    await directory(join(root, 'jobs')); await directory(path);
-    const names = (await readdir(path)).filter(name => RECORD_NAME.test(name));
-    return { attempts: names.filter(name => name.startsWith('A')).length, reviews: names.filter(name => name.startsWith('V')).length };
-  } catch { return {}; }
 }
 export async function status({ project, initiative }) {
   const observedAt = new Date().toISOString();
