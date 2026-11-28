@@ -60,3 +60,7 @@ Split from I0046 by the operator on 2026-11-11. Consumes the packaged snapshot f
 ### Evidence
 
 - [Gap list](jobs/J003/gap-list.md) with the operator decision; attempt [A001](jobs/J003/A001.md); review [V001](jobs/J003/V001.md) pass; docs-only coordinator fix of S1 and S2 recorded as an override; known limit I1.
+
+## Close
+
+- All jobs completed; last merged in #435 as a4da008466dbd11a38dd0ec97a9c13cdef811c73. Full local check at a4da008466dbd11a38dd0ec97a9c13cdef811c73 passed (check-quality: 1474 s); CI passed (close-verification.json).
