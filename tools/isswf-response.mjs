@@ -1,7 +1,7 @@
 import { stateDirectory } from './project-state.mjs';
 import assert from 'node:assert/strict';
 import { constants } from 'node:fs';
-import { lstat, mkdir, open, opendir } from 'node:fs/promises';
+import { lstat, open, opendir } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 
 const id = value => typeof value === 'string' && /^[A-Z][A-Z0-9-]{0,63}$/u.test(value);
@@ -35,16 +35,4 @@ export async function readResponses(scope) {
     }
     return { status: 'recorded', records, provenance: 'local browser-session submissions; unverified author, not applied decisions or grants' };
   } catch (error) { return { status: error.code === 'ENOENT' ? 'absent' : 'unknown', records: [], reason: error.code === 'ENOENT' ? 'no-response-records' : 'invalid-unsafe-or-oversized-responses' }; }
-}
-export async function recordResponse({ project, initiative, jobId, responseId, note, planSha256, briefSha256, deliverySha256 }) {
-  const record = { version: 1, responseId, initiative, jobId, note, planSha256, briefSha256, deliverySha256, recordedAt: new Date().toISOString(), applied: false };
-  assert(valid(record), 'invalid-response');
-  const root = await responseRoot({ project, initiative, jobId });
-  try { await mkdir(root, { mode: 0o700 }); } catch (error) { if (error.code !== 'EEXIST') throw error; }
-  await directory(root);
-  const existing = await readResponses({ project, initiative, jobId });
-  assert(existing.status === 'recorded' && existing.records.length < 50, 'response-store-unavailable-or-full');
-  const handle = await open(join(root, responseId + '.json'), constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
-  try { await handle.writeFile(JSON.stringify(record) + '\n'); await handle.sync(); } finally { await handle.close(); }
-  return { status: 'recorded-not-applied', responseId, applied: false, executionAuthorized: false };
 }

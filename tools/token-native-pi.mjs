@@ -122,7 +122,7 @@ async function ensureCaptureDirectory(destination, cwd, stateRoot) {
   }
 }
 
-// Windows refuses to replace a file while another handle (a reader, the panel,
+// Windows refuses to replace a file while another handle (a reader,
 // antivirus) has it open. The capture lock is held, so a bounded retry is safe.
 async function replaceFile(temporary, path) {
   for (let attempt = 1; ; attempt++) {

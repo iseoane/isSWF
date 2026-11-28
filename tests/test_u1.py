@@ -1,4 +1,3 @@
-import http.client
 import json
 import os
 import subprocess
@@ -6,14 +5,11 @@ import sys
 import tempfile
 import threading
 import unittest
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from isswf.intake import IntakeError, authorize, decide, prepare, show
-from isswf.panel import make_server
 
 class U1Test(unittest.TestCase):
     def setUp(self):
@@ -144,56 +140,6 @@ class U1Test(unittest.TestCase):
         self.assertEqual([item["revision"] for item in outcomes], [1, 1])
         self.assertEqual(len(show(self.state)), 1)
 
-    def test_real_panel_snapshot_and_security(self):
-        snapshot = prepare(self.state, self.write(self.proposal))
-        title = "<script>alert(1)</script>"
-        changed = json.loads(json.dumps(self.proposal))
-        changed["expected_revision"] = 1
-        changed["source"]["title"] = title
-        snapshot = prepare(self.state, self.write(changed))
-        server = make_server(str(self.state), 0)
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
-            base = f"http://127.0.0.1:{server.server_port}"
-            with urllib.request.urlopen(base + "/api/work/" + snapshot["id"]) as response:
-                api = json.loads(response.read())
-                self.assertEqual(api, show(self.state, snapshot["id"]))
-                self.assertIn("frame-ancestors 'none'", response.headers["Content-Security-Policy"])
-                self.assertIn("style-src 'self'", response.headers["Content-Security-Policy"])
-            with urllib.request.urlopen(base + "/") as response:
-                page = response.read().decode()
-                self.assertNotIn(title, page)
-                self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", page)
-            request = urllib.request.Request(base + "/", headers={"Origin": "http://evil.example"})
-            with self.assertRaises(urllib.error.HTTPError) as error:
-                urllib.request.urlopen(request)
-            self.assertEqual(error.exception.code, 403)
-            error.exception.close()
-            request = urllib.request.Request(base + "/", headers={"Sec-Fetch-Site": "cross-site"})
-            with self.assertRaises(urllib.error.HTTPError) as error:
-                urllib.request.urlopen(request)
-            self.assertEqual(error.exception.code, 403)
-            error.exception.close()
-            connection = http.client.HTTPConnection("127.0.0.1", server.server_port)
-            connection.request("GET", "/", headers={"Host": "evil.example"})
-            self.assertEqual(connection.getresponse().status, 400)
-            connection.request("HEAD", "/")
-            self.assertEqual(connection.getresponse().status, 405)
-            connection.request("POST", "/")
-            self.assertEqual(connection.getresponse().status, 405)
-            connection.request("PUT", "/")
-            self.assertEqual(connection.getresponse().status, 405)
-            connection.request("OPTIONS", "/")
-            self.assertEqual(connection.getresponse().status, 405)
-            connection.request("GET", "/%2e%2e/etc/passwd")
-            self.assertEqual(connection.getresponse().status, 404)
-            connection.close()
-        finally:
-            server.shutdown()
-            thread.join(timeout=2)
-            server.server_close()
-
     def test_show_missing_state_is_read_only_and_reports_missing_state(self):
         missing = Path(self.temp.name) / "absent"
         with self.assertRaisesRegex(IntakeError, "estado.*no disponible|no existe"):
@@ -206,7 +152,7 @@ class U1Test(unittest.TestCase):
         self.assertEqual(self.state.stat().st_mode & 0o777, 0o750)
         self.assertEqual(database.stat().st_mode & 0o777, 0o640)
 
-    def test_corrupt_valid_json_snapshot_is_rejected_by_show_and_panel(self):
+    def test_corrupt_valid_json_snapshot_is_rejected_by_show(self):
         snapshot = prepare(self.state, self.write(self.proposal))
         import sqlite3
         db = sqlite3.connect(self.state / "isswf.sqlite3")
@@ -217,19 +163,6 @@ class U1Test(unittest.TestCase):
             db.close()
         with self.assertRaisesRegex(IntakeError, "snapshot|Campos no admitidos"):
             show(self.state, snapshot["id"])
-        server = make_server(str(self.state), 0)
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
-            for path in ("/api/work", "/"):
-                with self.assertRaises(urllib.error.HTTPError) as error:
-                    urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}{path}")
-                self.assertEqual(error.exception.code, 503)
-                error.exception.close()
-        finally:
-            server.shutdown()
-            thread.join(timeout=2)
-            server.server_close()
         bad_date = dict(snapshot, updated_at="not-a-date")
         db = sqlite3.connect(self.state / "isswf.sqlite3")
         try:
@@ -240,81 +173,13 @@ class U1Test(unittest.TestCase):
         with self.assertRaisesRegex(IntakeError, "updated_at"):
             show(self.state, snapshot["id"])
 
-    def test_malformed_origin_is_rejected_before_reading_state(self):
-        missing = Path(self.temp.name) / "absent"
-        server = make_server(str(missing), 0)
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
-            request = urllib.request.Request(f"http://127.0.0.1:{server.server_port}/", headers={"Origin": "http://["})
-            with self.assertRaises(urllib.error.HTTPError) as error:
-                urllib.request.urlopen(request)
-            self.assertEqual(error.exception.code, 403)
-            try:
-                self.assertIn("Origin no local", error.exception.read().decode())
-            finally:
-                error.exception.close()
-            self.assertFalse(missing.exists())
-        finally:
-            server.shutdown()
-            thread.join(timeout=2)
-            server.server_close()
-
-    def test_panel_displays_brief_fields_escaped_without_private_inputs(self):
-        snapshot = prepare(self.state, self.write(self.proposal))
-        server = make_server(str(self.state), 0)
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
-            base = f"http://127.0.0.1:{server.server_port}"
-            with urllib.request.urlopen(base + "/work/" + snapshot["id"]) as response:
-                page = response.read().decode()
-                self.assertEqual(response.headers["Content-Type"], "text/html; charset=utf-8")
-            for value in (
-                snapshot["repo"], str(snapshot["issue"]), str(snapshot["revision"]),
-                snapshot["motive"], snapshot["next_step"], snapshot["category"],
-                snapshot["preparation"], *snapshot["brief"]["acceptance"],
-                *snapshot["brief"]["exclusions"], *snapshot["brief"]["risks"],
-                *snapshot["brief"]["dependencies"], *snapshot["brief"]["context"],
-                *snapshot["brief"]["checks"], *snapshot["brief"]["reviews"],
-                snapshot["brief"]["base"], snapshot["brief"]["configuration"],
-                snapshot["brief"]["limits"], snapshot["brief"]["checkpoints"],
-            ):
-                self.assertIn(value, page)
-            self.assertNotIn(self.proposal["source"]["body"], page)
-            self.assertNotIn(self.grant["id"], page)
-            with urllib.request.urlopen(base + "/panel.css") as response:
-                self.assertEqual(response.headers["Content-Type"], "text/css; charset=utf-8")
-                self.assertIn(b"article", response.read())
-            with self.assertRaises(urllib.error.HTTPError) as error:
-                urllib.request.urlopen(base + "/panel.css?v=1")
-            self.assertEqual(error.exception.code, 404)
-            error.exception.close()
-        finally:
-            server.shutdown()
-            thread.join(timeout=2)
-            server.server_close()
-
-    def test_pending_product_question_is_saved_and_rendered(self):
+    def test_pending_product_question_is_saved(self):
         value = self.pending_proposal()
         snapshot = prepare(self.state, self.write(value))
         self.assertEqual(snapshot["preparation"], "needs-info")
         self.assertEqual(snapshot["brief"]["acceptance"], [])
         self.assertEqual(snapshot["questions"][0]["owner"], "operator")
         self.assertEqual(snapshot["revision"], 1)
-        server = make_server(str(self.state), 0)
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}/work/{snapshot['id']}") as response:
-                page = response.read().decode()
-            self.assertIn("¿Qué cambios cuentan como actualización?", page)
-            self.assertIn("La aceptación define los cambios que se muestran.", page)
-            self.assertIn("Responsable: operator", page)
-        finally:
-            server.shutdown()
-            thread.join(timeout=2)
-            server.server_close()
 
     def test_decide_reconcile_preserves_answer_and_publishes_history(self):
         first = prepare(self.state, self.write(self.pending_proposal()))
@@ -372,7 +237,7 @@ class U1Test(unittest.TestCase):
             self.assertEqual(snapshot["questions"], [])
             self.assertIn("no autoriza cambios", snapshot["next_step"])
 
-    def test_decide_is_operator_cli_and_panel_shows_trusted_answer(self):
+    def test_decide_is_operator_cli(self):
         with tempfile.TemporaryDirectory() as state:
             command = [sys.executable, "-m", "isswf", "--state", state]
             grant = json.loads(subprocess.run(command + ["authorize", str(ROOT / "examples/u1/authorization.json")], cwd=ROOT, text=True, capture_output=True, check=True).stdout)
@@ -394,20 +259,6 @@ class U1Test(unittest.TestCase):
             ready = json.loads(subprocess.run(command + ["prepare", str(reconciled_path)], cwd=ROOT, text=True, capture_output=True, check=True).stdout)
             self.assertEqual(ready["preparation"], "ready-for-agent")
             self.assertEqual(ready["revision"], 3)
-            server = make_server(state, 0)
-            thread = threading.Thread(target=server.serve_forever, daemon=True)
-            thread.start()
-            try:
-                with urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}/work/{first['id']}") as response:
-                    page = response.read().decode()
-                self.assertIn("Respuestas registradas", page)
-                self.assertIn("Solo un cambio de estado cuenta como actualización.", page)
-                self.assertIn("operador-local", page)
-                self.assertIn("revisión 1", page)
-            finally:
-                server.shutdown()
-                thread.join(timeout=2)
-                server.server_close()
 
     def test_decide_rejects_wrong_reference_scope_and_duplicate_without_write(self):
         first = prepare(self.state, self.write(self.pending_proposal()))
@@ -511,18 +362,6 @@ class U1Test(unittest.TestCase):
         self.assertEqual(snapshot["brief"]["acceptance"], [])
         self.assertEqual(snapshot["resolution"]["kind"], "duplicate")
         self.assertNotIn("implementation", snapshot["next_step"].lower())
-        server = make_server(str(self.state), 0)
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}/work/{snapshot['id']}") as response:
-                page = response.read().decode()
-            self.assertIn("Same accepted behavior.", page)
-            self.assertIn("issue #12", page)
-        finally:
-            server.shutdown()
-            thread.join(timeout=2)
-            server.server_close()
 
     def test_technical_question_is_not_an_operator_question(self):
         value = json.loads(json.dumps(self.proposal))
@@ -697,22 +536,6 @@ class U1Test(unittest.TestCase):
             from isswf.contracts import parse_snapshot
             parse_snapshot(invalid_snapshot)
         self.assertEqual(show(self.state, valid["id"]), valid)
-
-    def test_read_failure_is_not_stale_success(self):
-        prepare(self.state, self.write(self.proposal))
-        (self.state / "isswf.sqlite3").write_bytes(b"not a sqlite database")
-        server = make_server(str(self.state), 0)
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
-            with self.assertRaises(urllib.error.HTTPError) as error:
-                urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}/api/work")
-            self.assertEqual(error.exception.code, 503)
-            error.exception.close()
-        finally:
-            server.shutdown()
-            thread.join(timeout=2)
-            server.server_close()
 
 if __name__ == "__main__":
     unittest.main()
