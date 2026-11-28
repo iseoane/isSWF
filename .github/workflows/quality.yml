@@ -94,8 +94,6 @@ jobs:
         run: node tests/initiative-snapshot.mjs .
       - name: Verify run usage resolution
         run: node tests/run-usage.mjs .
-      - name: Verify readonly malformed-plan panel
-        run: node tests/initiative-panel.mjs .
       - name: Verify repository plan records parse
         run: node tests/plan-records.mjs .
       - name: Verify derived job states and transitions

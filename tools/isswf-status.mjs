@@ -1,12 +1,11 @@
 #!/usr/bin/env node
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { lstat, open, opendir, readdir } from 'node:fs/promises';
+import { lstat, open, readdir } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { stateDirectory } from './project-state.mjs';
 import { plan, parsePlan } from './isswf-plan.mjs';
-import { deriveJobState, inFlightStates, jobStates as states, planErrorDetail } from './isswf-plan-core.mjs';
+import { deriveJobState, inFlightStates, planErrorDetail } from './isswf-plan-core.mjs';
 import { RECORD_NAME } from './isswf-snapshot-core.mjs';
 import { intake as readIntake } from './isswf-intake.mjs';
 import { readResponses } from './isswf-response.mjs';
@@ -137,43 +136,6 @@ async function artifacts(root, job) {
     } catch (error) { if (error.code !== 'ENOENT') intake = { status: 'unknown', reason: 'invalid-or-unsafe-intake' }; }
     return { status: 'recorded', brief: { path: brief.path, sha256: brief.sha256, modifiedAt: brief.modifiedAt }, intake, reports, delivery: await deliveryAt(path), responses: await readResponses({ project: resolve(root, '../../..'), initiative: job.initiative, jobId: job.id }) };
   } catch (error) { return { status: error.code === 'ENOENT' ? 'not-prepared' : 'unknown', reason: error.code === 'ENOENT' ? 'missing-job-or-brief' : 'invalid-or-unsafe-artifact' }; }
-}
-// The attempt and review counts of a job, from its record file names alone, so the listing derives each job's state without reading records.
-async function recordCounts(root, jobId) {
-  try {
-    const path = join(root, 'jobs', jobId);
-    await directory(join(root, 'jobs')); await directory(path);
-    const names = (await readdir(path)).filter(name => RECORD_NAME.test(name));
-    return { attempts: names.filter(name => name.startsWith('A')).length, reviews: names.filter(name => name.startsWith('V')).length };
-  } catch { return {}; }
-}
-export async function initiatives({ project }) {
-  const observedAt = new Date().toISOString(), entries = [];
-  try {
-    await directory(join(project, stateDirectory(project))); await directory(join(project, stateDirectory(project), 'initiatives'));
-    const dir = await opendir(join(project, stateDirectory(project), 'initiatives'));
-    for await (const entry of dir) {
-      if (entries.length >= 100) throw Error('too-many-initiatives');
-      entries.push(entry.name);
-    }
-  } catch (error) { return { status: error.code === 'ENOENT' ? 'absent' : 'unknown', observedAt, reason: error.code === 'ENOENT' ? 'no-initiative-directory' : 'unsafe-or-oversized-initiative-directory', initiatives: [] }; }
-  const items = [];
-  for (const initiative of entries.sort()) {
-    if (!/^[A-Z][A-Z0-9-]{0,63}$/u.test(initiative)) continue;
-    try {
-      const record = await plan({ action: 'read', project, initiative });
-      if (record.status === 'absent') { items.push({ initiative, status: 'absent', reason: 'missing-plan' }); continue; }
-      const file = await snapshot(record.path);
-      if (file.sha256 !== record.sha256) throw Error('changed-plan');
-      const prefix = '# ' + initiative + ': ', heading = record.markdown.split(/\r?\n/u, 1)[0];
-      const title = heading.startsWith(prefix) ? heading.slice(prefix.length) : '';
-      if (!title.trim() || title.length > 4000 || /[\x00-\x1f\x7f]/u.test(title)) throw Error('invalid-title');
-      const jobs = [];
-      for (const job of parsePlan(record.markdown)) jobs.push({ ...job, status: deriveJobState(job.reportedStatus, await recordCounts(dirname(record.path), job.id)) });
-      items.push({ initiative, status: 'observed', title, label: initiative + ' · ' + title, counts: Object.fromEntries(states.map(state => [state, jobs.filter(job => job.status === state).length])), jobs: jobs.length, recommendation: recommendation(jobs), blockers: jobs.filter(job => job.status === 'blocked').map(job => ({ id: job.id, blocker: job.blocker })), planModifiedAt: file.modifiedAt });
-    } catch { items.push({ initiative, status: 'unknown', reason: 'invalid-changing-or-unsafe-plan' }); }
-  }
-  return { status: 'observed', observedAt, initiatives: items, limits: 'Plan states raised by the attempt and review record files each job holds (counted by file name, not read); no live process, remote PR, freshness or dependency verification. Records are read separately.' };
 }
 export async function status({ project, initiative }) {
   const observedAt = new Date().toISOString();

@@ -67,7 +67,7 @@ const scanned = [
   ...(await readdir(join(source, 'hooks'))).filter(name => name.endsWith('.tsx') && !name.endsWith('.test.tsx')).map(name => `hooks/${name}`),
   'tools/isswf-plan.mjs',
   'tools/isswf-intake.mjs',
-  ...(await readdir(join(source, 'tools'))).filter(name => /guard|pi-extension|parallel-workers|panel|verify|record-check/u.test(name)).map(name => `tools/${name}`),
+  ...(await readdir(join(source, 'tools'))).filter(name => /guard|pi-extension|parallel-workers|verify|record-check/u.test(name)).map(name => `tools/${name}`),
 ];
 const violations = [];
 for (const file of scanned) violations.push(...unlockedSpawns(file, await readFile(join(source, file), 'utf8')));

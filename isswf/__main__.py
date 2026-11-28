@@ -4,7 +4,6 @@ import json
 import sys
 
 from .intake import IntakeError, authorize, decide, prepare, show
-from .panel import serve
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -19,8 +18,6 @@ def main(argv: list[str] | None = None) -> int:
     decision.add_argument("file")
     display = commands.add_parser("show")
     display.add_argument("id", nargs="?")
-    panel = commands.add_parser("serve")
-    panel.add_argument("--port", type=int, default=8765)
     args = parser.parse_args(argv)
     try:
         if args.command == "authorize":
@@ -29,13 +26,8 @@ def main(argv: list[str] | None = None) -> int:
             result = prepare(args.state, args.file)
         elif args.command == "decide":
             result = decide(args.state, args.file)
-        elif args.command == "show":
-            result = show(args.state, args.id)
         else:
-            if not 0 <= args.port <= 65535:
-                raise IntakeError("port debe estar entre 0 y 65535")
-            serve(args.state, args.port)
-            return 0
+            result = show(args.state, args.id)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
     except IntakeError as exc:

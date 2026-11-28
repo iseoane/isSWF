@@ -45,14 +45,18 @@ Split from I0046 by the operator on 2026-11-11. Consumes the packaged snapshot f
 ## J003
 
 - Size: M
-- Status: in-progress
+- Status: completed
 - Objective: Retire the loopback panel tools/isswf-panel.mjs once both host views cover its use.
 - Depends on: J002
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: J002 and I0046 J008 completed; operator start 2026-11-28 ("Coordinador encárgate de la iniciativa") covers the gap list; operator accepted the gap list and the removal 2026-11-28 (gap-list.md, Operator decision).
-- Next step: Dispatch the removal worker.
+- Next step: None.
 
 ### Acceptance
 
 - Gap list reviewed by the operator; no unique capability lost without explicit acceptance.
 - Panel code, tests, package entries and en/es docs removed or migrated together; quality checks and CI pass.
+
+### Evidence
+
+- [Gap list](jobs/J003/gap-list.md) with the operator decision; attempt [A001](jobs/J003/A001.md); review [V001](jobs/J003/V001.md) pass; docs-only coordinator fix of S1 and S2 recorded as an override; known limit I1.
