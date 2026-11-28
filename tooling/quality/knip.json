@@ -11,6 +11,7 @@
     "tools/isswf-plan-edit-core.mjs",
     "tools/isswf-record-new.mjs",
     "tools/isswf-record-new-core.mjs",
+    "tools/isswf-projects.mjs",
     "tools/isswf-handoff.mjs",
     "tools/isswf-handoff-core.mjs",
     "tools/isswf-handoff-coverage-core.mjs",
