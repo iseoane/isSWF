@@ -74,7 +74,7 @@ async function scenario(options = {}) {
   children.add(launcher);
   let output = '', settled = null;
   for (const stream of [launcher.stdout, launcher.stderr]) stream.on('data', bytes => { output += bytes; });
-  const exited = new Promise((done, reject) => { launcher.once('error', reject); launcher.once('exit', (code, signal) => { settled = { code, signal }; done(settled); }); });
+  const exited = new Promise((done, reject) => { launcher.once('error', reject); launcher.once('close', (code, signal) => { settled = { code, signal }; done(settled); }); });
   if (options.failSpawn) return { project, cli, launcher, exited, settled: () => settled, output: () => output };
   const toolPid = Number(await until('the tool child to start', async () => existsSync(files.ready) && await readFile(files.ready, 'utf8')));
   const leaseDir = join(project, '.isswf/local/leases');
