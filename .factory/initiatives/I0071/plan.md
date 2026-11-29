@@ -101,7 +101,7 @@ None.
 ## J005
 
 - Status: pending
-- Objective: The next slowest scripts (initially `isswf-integration-gate`, `isswf-record-new`, `isswf-verify` and the guard tests, re-ranked with J004's report) are split like J003 so the full check approaches its parallel ceiling.
+- Objective: The next slowest scripts (initially `release-package`, `isswf-integration-gate`, `isswf-record-new`, `isswf-verify` and the guard tests, re-ranked with J004's report) are split like J003 so the full check approaches its parallel ceiling. Where a split brings a script back under 80 % of its default timeout, J004's raised Windows timeouts (integration-gate 450 s, release-package 900 s) return to 300 s and 600 s.
 - Depends on: J004
 - Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
