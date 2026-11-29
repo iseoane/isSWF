@@ -1,0 +1,13 @@
+{
+  "schema": "isswf.close-verification",
+  "schemaVersion": 1,
+  "source": "ci",
+  "initiative": "I0070",
+  "head": "84b8365c79c07ed67c5e674636e034bf8f74de05",
+  "runUrl": "https://github.com/iseoane/isSWF/actions/runs/46258304537",
+  "checks": [
+    { "id": "Portable checks", "status": "passed" },
+    { "id": "Package and host discovery (ubuntu-latest)", "status": "passed" },
+    { "id": "Package and host discovery (windows-latest)", "status": "passed" }
+  ]
+}
