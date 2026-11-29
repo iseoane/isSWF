@@ -57,12 +57,12 @@ Type: enhancement
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Objective: `tests/isswf-integrate.mjs` and `tests/isswf-handoff.mjs` are split into smaller test files that `check-quality` can schedule in parallel, so no single script sits near the 300 s child timeout and the default concurrency can rise again.
 - Depends on: J001, J002
 - Brief: [brief-r2.md](jobs/J003/brief-r2.md)
 - Blocker: None.
-- Next step: Worker implements; then review and PR.
+- Next step: None.
 
 ### Acceptance
 
@@ -73,7 +73,10 @@ Type: enhancement
 
 ### Evidence
 
-None.
+- PR #447 merged (1befdbbe); CI green on Linux and Windows at d18b5326. Reviews [V001](jobs/J003/V001.md) fail (unused exports, newline), [V002](jobs/J003/V002.md) pass, [V003](jobs/J003/V003.md) pass; attempts [A001](jobs/J003/A001.md), [A002](jobs/J003/A002.md).
+- Quiet Windows: split files 31-56 s each (originals 192 s and 201 s). Full check at cap 4: 631 s and 649 s; against the J001 head at cap 2 (835/858 s) this covers J002 and J003 together.
+- Scope widened by the coordinator: tests/token-native-auto-pi.mjs waited a fixed 25 ms and failed CI under the parallel gate; it now waits for the settled outcome (V003).
+- Known limit: a failing lifecycle assertion in isswf-integrate.mjs leaves its temp dir.
 
 ## J004
 
@@ -82,7 +85,7 @@ None.
 - Depends on: J003
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief after J003 merges.
+- Next step: Refine the brief (base main) and dispatch.
 
 ### Acceptance
 
