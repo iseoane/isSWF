@@ -1,0 +1,52 @@
+# I0071: Faster full quality check
+
+Type: enhancement
+
+## Objective and authority
+
+`node tools/check-quality.mjs` finishes in a fraction of today's wall-clock time with the same tests and the same pass/fail meaning. Operator request 2026-11-29 ("Adelante coordinador! Vamos con J1+J2") after a measured baseline: about 1216 s summed process time on Windows 11, Node 24, one sequential pass; eight tests take about 73 % (integrate 211 s, handoff 201 s, integration-gate 143 s, verify 94 s, record-new 89 s, plan-commit-guard 61 s, branch-guard 49 s, records-push-guard 43 s). The cost is sequential `spawnSync` of git and node, not code size.
+
+## Decisions
+
+- confirmed by operator 2026-11-29: J1 (parallel runner) and J2 (template fixture repositories) start now; the `node --check` removal (16 s) is not worth a job.
+- Coordinator recommendation: no rewrite in another language; the bottleneck is process spawning, which any language would still pay.
+- Coordinator recommendation: J1 and J2 touch disjoint files and run in parallel worktrees.
+
+## J001
+
+- Status: in-progress
+- Objective: `check-quality` runs its test scripts concurrently in a bounded worker pool instead of one sequential `spawnSync` chain.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
+- Blocker: None.
+- Next step: Worker implements; then review and PR.
+
+### Acceptance
+
+- Same set of scripts and arguments run; any failure still fails the check with that script's output.
+- Concurrency bounded (default `availableParallelism() - 1`, at least 1, overridable by an environment variable; 1 restores sequential order).
+- Final JSON keeps every existing key; per-result values are bounded summaries, not unbounded stdout.
+- Measured wall clock before/after on Windows, at least 2 runs each, recorded in the attempt.
+
+### Evidence
+
+None.
+
+## J002
+
+- Status: in-progress
+- Objective: The slowest Git-fixture tests build their base repository once and copy it per case instead of re-running `git init`/config/commit per case.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
+- Blocker: None.
+- Next step: Worker implements; then review and PR.
+
+### Acceptance
+
+- `tests/isswf-integrate.mjs`, `tests/isswf-handoff.mjs`, `tests/isswf-verify.mjs` keep every assertion and case; each case still gets an isolated repository.
+- Each test's wall-clock time and git spawn count measured before/after on Windows, at least 2 runs each.
+- No change under `tools/`.
+
+### Evidence
+
+None.
