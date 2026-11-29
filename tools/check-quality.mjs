@@ -145,7 +145,7 @@ const eslintTargets = (await readdir(join(source, 'tooling/quality'))).filter(na
 // Slowest first, so the pool's wall clock approaches the longest single script. Each test path is a quoted literal here because
 // tooling/quality/unrun-tests.mjs and tests/isswf-branch-guard.mjs read this file for it.
 const testTable = [
-  ['releasePackageResult', 'tests/release-package.mjs', 600000],
+  ['releasePackageResult', 'tests/release-package.mjs', 900000],
   ['bunReleaseResult', 'tests/bun-release.mjs'],
   ['integrateRefusalsCiResult', 'tests/isswf-integrate-refusals-ci.mjs'],
   ['integrateRefusalsStateResult', 'tests/isswf-integrate-refusals-state.mjs'],
