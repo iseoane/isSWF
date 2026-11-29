@@ -44,11 +44,11 @@ The picture on the right is a summary: boxes are steps and arrows show where the
 ## Coordinator or director
 
 - **Coordinator: work inside one project.** Use it from a session opened in that project. It plans, dispatches workers and reviews, opens the PR and applies that project's own rules and guards.
-- **Director: an overview across projects.** Use it from any session when you juggle several projects: `/isswf:isswf-director` in Claude Code or `/skill:isswf-director` in Pi. It shows, read-only, every inventoried isSWF project with its open initiatives, the next job and what awaits your decision. It grants nothing and changes nothing. Handing a task to a project's coordinator is planned (I0070/J003); until then, open that project's coordinator yourself.
+- **Director: an overview across projects.** Use it from any session when you juggle several projects: `/isswf:isswf-director` in Claude Code or `/skill:isswf-director` in Pi. It shows, read-only, every inventoried isSWF project with its open initiatives, the next job and what awaits your decision. The view grants nothing and changes nothing. When you state a task and its grant in that session, the director can also hand it to one project's coordinator, which runs as its own headless session in that project (on Windows, live runs on both hosts saw the project's command guard refuse a package install inside that session; other guards and hooks were not exercised), with at most the session limit you chose in setup (default 2) on the machine; see [Handing a task to a project's coordinator](docs/en/operations.md#handing-a-task-to-a-projects-coordinator).
 
 The inventory lists only projects set up after it existed; see [Project inventory](docs/en/operations.md#project-inventory).
 
-![A diagram: you reach the director from any session, which only shows a read-only view of every project; each project has its own coordinator, used from a session in that project, which hands work to workers and reviewers. The arrow from the director to the coordinators is dashed and planned, not available yet.](docs/en/director.svg)
+![A diagram: you reach the director from any session, which shows a read-only view of every project; each project has its own coordinator, used from a session in that project, which hands work to workers and reviewers. An arrow from the director to the coordinators shows the optional handing of one granted task.](docs/en/director.svg)
 
 ## How it works, in four lines
 
