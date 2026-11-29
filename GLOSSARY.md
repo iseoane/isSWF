@@ -19,7 +19,7 @@ The role responsible for project context, procedure selection, and supervision o
 _Avoid_: boss, manager, orchestrator as alternative names for this role.
 
 **Director**:
-The role that shows the operator every isSWF project on the machine, with its initiatives and what awaits a decision. It shows read-only and grants no authority; on the operator's explicit request it can hand one granted task to a project's coordinator, which runs as its own headless session under that project's own rules and guards (the I0070/J003 live runs on Windows saw its command guard act in that session on both hosts). It never works in a project itself, and each project keeps its own coordinator.
+The role that shows the operator every isSWF project on the machine, with its initiatives and what awaits a decision. It shows read-only and grants no authority; on the operator's explicit request it can hand one granted task to a project's coordinator, which runs as its own headless session under that project's own rules and guards (the I0070/J003 live runs on Windows saw the project's command guard act in that session on both hosts; other guards and hooks were not exercised). It never works in a project itself, and each project keeps its own coordinator.
 _Avoid_: manager, boss or orchestrator as alternative names for this role; it is not a second coordinator.
 
 **Assignment**:
