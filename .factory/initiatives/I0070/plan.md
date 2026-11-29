@@ -60,12 +60,12 @@ None.
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Objective: The director hands an operator-granted task to the right project's coordinator session and reports its result, without granting authority of its own.
 - Depends on: J001, J002
 - Brief: [brief-r2.md](jobs/J003/brief-r2.md)
 - Blocker: None.
-- Next step: Worker A001 in a separate worktree; live observations by the coordinator after review.
+- Next step: None.
 
 ### Acceptance
 
@@ -77,3 +77,6 @@ None.
 ### Evidence
 
 None.
+- PR #443: isswf-director launch/status/list/config, machine-wide session limit (setup, default 2), Pi stream parsing; V005 pass; CI green on 84b8365c; operator approved the merge 2026-11-29 with Linux live runs unobserved (known limit).
+- Live runs on Windows 2026-11-29 in a disposable test project: Claude Code and Pi children started in the project and the isSWF command guard refused `npm install` inside them; results returned through status.
+- Live runs on Linux (WSL Debian) 2026-11-29 after the merge: the Claude Code child started in the project with isSWF loaded; the command guard refused `npm install left-pad` inside it; the result returned through status; run files were 700/600. The Pi child started in the project but its configured model was unavailable for the WSL account, and the director reported `failed` (`no-successful-terminal`); Pi on Linux stays unobserved past session start (environment blocker, not a director defect).
