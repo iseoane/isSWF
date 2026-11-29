@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -65,10 +65,11 @@ async function addBranch(f, name, { brief = true, attempt = true, review = true,
   return { ...f, worktree, branch, head: git(worktree, 'rev-parse', 'HEAD') };
 }
 
-// A bare origin, the primary checkout on main, a forge clone and one complete job branch.
-async function fixture() {
-  counter += 1;
-  const dir = join(temp, `case${counter}`);
+// The repositories every case starts from: a bare origin, the primary checkout on main with the plan, setup record and brief pushed, and a forge clone.
+// They are built once; each case copies them and points the copies' remotes at its own origin.
+let template;
+async function buildTemplate() {
+  const dir = join(temp, 'template');
   const origin = join(dir, 'origin.git'), project = join(dir, 'project'), forge = join(dir, 'forge');
   await mkdir(dir);
   initRepository(origin, ['--bare', '-b', 'main']);
@@ -81,7 +82,19 @@ async function fixture() {
   git(project, 'push', '-q', 'origin', 'main');
   initRepository(forge, []);
   git(forge, 'remote', 'add', 'origin', origin);
-  return addBranch({ dir, origin, project, forge, base: git(project, 'rev-parse', 'HEAD') }, 'i0001-j001');
+  return { dir, base: git(project, 'rev-parse', 'HEAD') };
+}
+
+// An isolated copy of the template and one complete job branch.
+async function fixture() {
+  counter += 1;
+  template ??= await buildTemplate();
+  const dir = join(temp, `case${counter}`);
+  const origin = join(dir, 'origin.git'), project = join(dir, 'project'), forge = join(dir, 'forge');
+  await cp(template.dir, dir, { recursive: true });
+  git(project, 'remote', 'set-url', 'origin', origin);
+  git(forge, 'remote', 'set-url', 'origin', origin);
+  return addBranch({ dir, origin, project, forge, base: template.base }, 'i0001-j001');
 }
 
 // A change the forge pushes to origin/main, as another contributor would.
