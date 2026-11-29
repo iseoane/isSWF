@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { verifyPackage } from './factory-package.mjs';
 import { unrunTests } from '../tooling/quality/unrun-tests.mjs';
+import { BUDGET_FILE, budgetsEnforced, countingEnvironment, countSpawns, evaluateScripts } from '../tooling/quality/test-budgets.mjs';
 
 const execFileAsync = promisify(execFile);
 const source = resolve(process.argv[2] || dirname(dirname(fileURLToPath(import.meta.url))));
@@ -20,13 +21,21 @@ if (override !== undefined && !/^[1-9]\d*$/u.test(override)) {
   console.error(`ISSWF_CHECK_CONCURRENCY must be a positive integer, got ${JSON.stringify(override)}`);
   process.exit(1);
 }
+let enforceBudgets;
+try {
+  enforceBudgets = budgetsEnforced(process.env);
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
+}
 const concurrency = override === undefined ? Math.max(1, Math.min(DEFAULT_CONCURRENCY_CAP, availableParallelism() - 1)) : Number(override);
 
-async function run(binary, args, win32Timeout = 300000) {
+const timeoutFor = win32Timeout => (process.platform === 'win32' ? win32Timeout : 60000);
+async function run(binary, args, win32Timeout = 300000, env = {}) {
   try {
     const { stdout } = await execFileAsync(binary, args, {
-      cwd: source, encoding: 'utf8', timeout: process.platform === 'win32' ? win32Timeout : 60000, maxBuffer: 4 * 1024 * 1024,
-      env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' },
+      cwd: source, encoding: 'utf8', timeout: timeoutFor(win32Timeout), maxBuffer: 4 * 1024 * 1024,
+      env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', ...env },
     });
     return stdout.trim();
   } catch (error) {
@@ -59,7 +68,23 @@ function reportFailures(failures) {
   console.error(`${failures.length} check(s) failed:\n\n${failures.join('\n\n')}`);
   process.exit(1);
 }
-const nodeTask = (key, script, ...args) => ({ key, label: script, run: () => run(process.execPath, [join(source, script), ...args]) });
+// Time and process starts (over the script's whole process tree) of each script, keyed by script path.
+const measurements = {};
+function scriptTask(key, script, args = [], win32Timeout = 300000, budgeted = false) {
+  return {
+    key, label: script,
+    run: async () => {
+      const logFile = join(spawnLogs, `${key}.log`);
+      const started = performance.now();
+      try {
+        return await run(process.execPath, [join(source, script), ...args], win32Timeout, countingEnvironment(source, logFile, process.env));
+      } finally {
+        measurements[script] = { ms: Math.round(performance.now() - started), spawns: await countSpawns(logFile), timeoutMs: timeoutFor(win32Timeout), budgeted };
+      }
+    },
+  };
+}
+const nodeTask = (key, script, ...args) => scriptTask(key, script, args, 300000, script.startsWith('tests/'));
 
 async function filesUnder(directory) {
   const files = [];
@@ -120,7 +145,7 @@ const eslintTargets = (await readdir(join(source, 'tooling/quality'))).filter(na
 // Slowest first, so the pool's wall clock approaches the longest single script. Each test path is a quoted literal here because
 // tooling/quality/unrun-tests.mjs and tests/isswf-branch-guard.mjs read this file for it.
 const testTable = [
-  ['releasePackageResult', 'tests/release-package.mjs', 600000],
+  ['releasePackageResult', 'tests/release-package.mjs', 900000],
   ['bunReleaseResult', 'tests/bun-release.mjs'],
   ['integrateRefusalsCiResult', 'tests/isswf-integrate-refusals-ci.mjs'],
   ['integrateRefusalsStateResult', 'tests/isswf-integrate-refusals-state.mjs'],
@@ -132,7 +157,7 @@ const testTable = [
   ['handoffResult', 'tests/isswf-handoff.mjs'],
   ['handoffCoverageResult', 'tests/isswf-handoff-coverage.mjs'],
   ['handoffCoverageRangesResult', 'tests/isswf-handoff-coverage-ranges.mjs'],
-  ['integrationGateResult', 'tests/isswf-integration-gate.mjs'],
+  ['integrationGateResult', 'tests/isswf-integration-gate.mjs', 450000],
   ['verifyResult', 'tests/isswf-verify.mjs'],
   ['recordNewResult', 'tests/isswf-record-new.mjs'],
   ['planCommitGuardResult', 'tests/isswf-plan-commit-guard.mjs'],
@@ -193,10 +218,12 @@ const testTable = [
   ['parallelWorkersResult', 'tests/isswf-parallel-workers.mjs'],
   ['fsmonitorOrphansResult', 'tests/fsmonitor-orphans.mjs'],
   ['pathWithinResult', 'tests/path-within.mjs'],
-  ['ciStateResult', 'tests/isswf-ci-state.mjs'],];
+  ['ciStateResult', 'tests/isswf-ci-state.mjs'],
+  ['checkBudgetsResult', 'tests/check-budgets.mjs'],];
+const spawnLogs = await mkdtemp(join(tmpdir(), 'isswf-quality-spawns-'));
 const tasks = [
   { key: 'package', label: 'materialize and verify the committed package', run: verifyMaterializedPackage },
-  ...testTable.map(([key, script, timeout]) => ({ key, label: script, run: () => run(process.execPath, [join(source, script), source], timeout) })),
+  ...testTable.map(([key, script, timeout]) => scriptTask(key, script, [source], timeout, true)),
   nodeTask('docsResult', 'tooling/quality/check-docs.mjs', source),
   nodeTask('workflowFlowTest', 'tests/workflow-flow.mjs', source),
   nodeTask('workflowFlowCheck', 'tooling/maintenance/workflow-flow.mjs', '--check', '--root', source),
@@ -209,13 +236,17 @@ const tasks = [
   optionalTool('knipResult', 'knip', ['--config', 'tooling/quality/knip.json', '--no-progress']),
 ];
 const { results, failures } = await runPool(tasks, concurrency);
-reportFailures(failures);
+await rm(spawnLogs, { recursive: true, force: true, maxRetries: 5 });
+const budgets = JSON.parse(await readFile(join(source, BUDGET_FILE), 'utf8'));
+const evaluation = evaluateScripts(measurements, budgets, { enforce: enforceBudgets });
+if (evaluation.warnings.length > 0) console.error(['budget warnings:', ...evaluation.warnings].join('\n'));
+reportFailures([...failures, ...evaluation.failures.map(failure => `FAILED budget ${failure}`)]);
 console.log(results.get('packageMetadataResult'));
-const reported = ['unrunTestsResult', 'planCommitGuardResult', 'verificationGuardResult', 'recordsPushGuardResult', 'integrationGateResult', 'undispatchedResult', 'parallelWorkersResult', 'ciStateResult', 'integrateResult', 'integrateRecoveryResult', 'integrateRefusalsResult', 'integrateRefusalsCiResult', 'integrateRefusalsStateResult', 'fsmonitorOrphansResult', 'pathWithinResult', 'eslintResult', 'knipResult', 'docsResult', 'documentationResult', 'releaseSourceBatchResult', 'toolsInstallResult', 'statusResult', 'snapshotResult', 'planEditResult', 'recordCheckResult', 'recordNewResult', 'projectsResult', 'directorResult', 'recordGuardResult', 'dispatchGuardResult', 'handoffResult', 'handoffCoverageResult', 'handoffCoverageRangesResult', 'handoffCoverageMergesResult', 'handoffCoverageResolutionsResult', 'reviewPrepareResult', 'verifyResult', 'coverageResult', 'commandGuardResult', 'branchGuardResult', 'compactionResult', 'initiativesPiResult', 'runUsageResult', 'pathContainmentResult', 'directorySyncResult', 'literalPathspecsResult', 'tokenReportResult', 'tokenNativeUsageResult', 'tokenNativeClaudeResult', 'tokenNativeClaudeTranscriptResult', 'tokenNativeAutoPiResult', 'nextActionResult', 'gitFixtureResult', 'gitOptionalLocksResult', 'fixtureRepositoriesResult', 'gitIdentityResult', 'gitContentResult', 'reviewChecksResult', 'reviewLaunchResult', 'gitMcpResult', 'planGrantBoundaryResult', 'planPublicationResult', 'reviewGuidanceResult', 'planResult', 'dependencyPlanResult', 'inventoryResult', 'auditArchiveResult', 'intakeResult', 'methodologyResult', 'checkoutLineEndingsResult', 'hostPortabilityResult', 'staleStatementsResult', 'skillWrapperResult', 'worktreeLocationResult', 'releasePackageResult', 'bunReleaseResult'];
+const reported = ['unrunTestsResult', 'planCommitGuardResult', 'verificationGuardResult', 'recordsPushGuardResult', 'integrationGateResult', 'undispatchedResult', 'parallelWorkersResult', 'ciStateResult', 'integrateResult', 'integrateRecoveryResult', 'integrateRefusalsResult', 'integrateRefusalsCiResult', 'integrateRefusalsStateResult', 'fsmonitorOrphansResult', 'pathWithinResult', 'eslintResult', 'knipResult', 'docsResult', 'documentationResult', 'releaseSourceBatchResult', 'toolsInstallResult', 'statusResult', 'snapshotResult', 'planEditResult', 'recordCheckResult', 'recordNewResult', 'projectsResult', 'directorResult', 'recordGuardResult', 'dispatchGuardResult', 'handoffResult', 'handoffCoverageResult', 'handoffCoverageRangesResult', 'handoffCoverageMergesResult', 'handoffCoverageResolutionsResult', 'reviewPrepareResult', 'verifyResult', 'coverageResult', 'commandGuardResult', 'branchGuardResult', 'compactionResult', 'initiativesPiResult', 'runUsageResult', 'pathContainmentResult', 'directorySyncResult', 'literalPathspecsResult', 'tokenReportResult', 'tokenNativeUsageResult', 'tokenNativeClaudeResult', 'tokenNativeClaudeTranscriptResult', 'tokenNativeAutoPiResult', 'nextActionResult', 'gitFixtureResult', 'gitOptionalLocksResult', 'fixtureRepositoriesResult', 'gitIdentityResult', 'gitContentResult', 'reviewChecksResult', 'reviewLaunchResult', 'gitMcpResult', 'planGrantBoundaryResult', 'planPublicationResult', 'reviewGuidanceResult', 'planResult', 'dependencyPlanResult', 'inventoryResult', 'auditArchiveResult', 'intakeResult', 'methodologyResult', 'checkoutLineEndingsResult', 'hostPortabilityResult', 'staleStatementsResult', 'skillWrapperResult', 'worktreeLocationResult', 'releasePackageResult', 'bunReleaseResult', 'checkBudgetsResult'];
 console.log(JSON.stringify({
   status: 'PASS',
   ...Object.fromEntries(reported.map(key => [key, results.get(key)])),
-  revision, syntaxFiles: syntaxFiles.length, markdownFiles: markdownFiles.length, checkedLinks,
+  revision, scripts: evaluation.scripts, warnings: evaluation.warnings, syntaxFiles: syntaxFiles.length, markdownFiles: markdownFiles.length, checkedLinks,
   package: 'materialized committed HEAD and verified receipt/payload',
   hostPrerequisiteResult: results.get('hostPrerequisiteResult'),
   nativeHostDelegation: { status: 'NOT_RUN', reason: 'Required separate host-native CI check; not covered by portable quality run' },
