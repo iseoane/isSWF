@@ -80,12 +80,12 @@ Type: enhancement
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Objective: `check-quality` reports each script's wall-clock time and process-spawn count, and fails when a script exceeds its committed spawn budget or nears its per-script timeout, so slow tests cannot creep back unnoticed.
 - Depends on: J003
 - Brief: [brief-r2.md](jobs/J004/brief-r2.md)
 - Blocker: None.
-- Next step: Worker implements; then review and PR.
+- Next step: None.
 
 ### Acceptance
 
@@ -96,7 +96,10 @@ Type: enhancement
 
 ### Evidence
 
-None.
+- PR #448 merged (2e89cb29); CI green on Linux and Windows at ac874f0c. Reviews [V001](jobs/J004/V001.md) fail (Windows-only budgets, history-dependent coverage count), [V002](jobs/J004/V002.md) pass, [V003](jobs/J004/V003.md) pass; attempts [A001](jobs/J004/A001.md), [A002](jobs/J004/A002.md).
+- Windows full check PASS 675 s; counting overhead about 19 s (3 %): 661/661 s against 641/643 s at the base. Negative control produced the named budget failure.
+- Per-platform budgets from Linux CI run 46317273760. Raised Windows timeouts (integration-gate 450 s, release-package 900 s) are tied to J005.
+- Slowest on Windows: release-package ~470 s, integration-gate ~255 s, record-new ~165 s, verify ~140 s, plan-commit-guard ~110 s.
 
 ## J005
 
