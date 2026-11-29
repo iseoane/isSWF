@@ -14,7 +14,7 @@ export const tool = (args, env = {}) => {
   assert.ifError(result.error);
   return { ...JSON.parse(result.stdout), exitCode: result.status };
 };
-export const job = (id, status) => `## ${id}\n\n- Status: ${status}\n- Objective: Synthetic\n- Depends on: None\n- Brief: [brief-r1.md](jobs/${id}/brief-r1.md)\n- Blocker: None.\n- Next step: None.\n\n### Acceptance\n\n- Observable outcome\n\n### Evidence\n\n- None.\n`;
+const job = (id, status) => `## ${id}\n\n- Status: ${status}\n- Objective: Synthetic\n- Depends on: None\n- Brief: [brief-r1.md](jobs/${id}/brief-r1.md)\n- Blocker: None.\n- Next step: None.\n\n### Acceptance\n\n- Observable outcome\n\n### Evidence\n\n- None.\n`;
 export const plan = status => `# I0001: Synthetic\n\nType: bug\n\n${job('J001', status)}`;
 export const jobDir = job => `.factory/initiatives/I0001/jobs/${job}`;
 // A review covers the commits from its base to its candidate; the base defaults to `reviewDefaults.base`, which a script sets to the start of its range.
