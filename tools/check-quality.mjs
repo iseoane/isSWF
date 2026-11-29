@@ -84,7 +84,7 @@ function scriptTask(key, script, args = [], win32Timeout = 300000, budgeted = fa
     },
   };
 }
-const nodeTask = (key, script, ...args) => scriptTask(key, script, args);
+const nodeTask = (key, script, ...args) => scriptTask(key, script, args, 300000, script.startsWith('tests/'));
 
 async function filesUnder(directory) {
   const files = [];
