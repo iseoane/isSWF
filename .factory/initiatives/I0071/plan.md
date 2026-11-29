@@ -14,12 +14,12 @@ Type: enhancement
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Objective: `check-quality` runs its test scripts concurrently in a bounded worker pool instead of one sequential `spawnSync` chain.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Worker implements; then review and PR.
+- Next step: None.
 
 ### Acceptance
 
@@ -30,16 +30,18 @@ Type: enhancement
 
 ### Evidence
 
-None.
+- PR #445 merged (55e5fc5e); CI green on Linux and Windows. Reviews [V001](jobs/J001/V001.md) fail on records, [V002](jobs/J001/V002.md) pass.
+- Quiet Windows 11, Node 24, sequential full runs: main a995b6b8 1411 s and 1419 s; candidate 835 s and 858 s (about -40 %). Concurrency 4 and 11 time out isswf-integrate and isswf-handoff at the 300 s per-script limit; J003 addresses it.
+- Known limit: a timed-out script may leave grandchild git processes running until the pool ends; only after a timeout, which already fails the run.
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Objective: The slowest Git-fixture tests build their base repository once and copy it per case instead of re-running `git init`/config/commit per case.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Worker implements; then review and PR.
+- Next step: None.
 
 ### Acceptance
 
@@ -49,7 +51,9 @@ None.
 
 ### Evidence
 
-None.
+- PR #446 merged (8dfaf325); CI green. Review [V001](jobs/J002/V001.md) pass; attempt [A001](jobs/J002/A001.md).
+- Quiet Windows runs: verify 100/93 s to 83/80 s; integrate 229/206 s to 189/188 s. Git spawns: verify 522 to 410, integrate 363 to 295.
+- Known limit: tests/isswf-handoff.mjs left unchanged; the same template gave no measured gain (199/198 s to 197/198 s).
 
 ## J003
 
@@ -58,7 +62,7 @@ None.
 - Depends on: J001, J002
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Refine the brief after J001 is integrated and J002 is decided (both edit these files or their scheduling).
+- Next step: Refine the brief (base main 8dfaf325) and dispatch.
 
 ### Acceptance
 
