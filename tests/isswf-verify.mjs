@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -20,13 +20,23 @@ const node = (...argv) => ['node', ...argv];
 const file = (checks, derivedFrom = []) => `${JSON.stringify({ schemaVersion: 1, derivedFrom, checks }, null, 2)}\n`;
 const check = (id, argv, extra = {}) => ({ id, argv, platforms: [process.platform], cost: 'job', covers: ['tools/'], timeoutSeconds: 20, ...extra });
 
+// An empty repository on main with the commit identity set, built once; each case starts from a copy.
+let template;
+function newRepository(repo) {
+  if (!template) {
+    template = join(temp, 'template');
+    mkdirSync(template);
+    initRepository(template, ['-b', 'main']);
+    git(template, 'config', 'user.email', 't@example.invalid');
+    git(template, 'config', 'user.name', 'T');
+  }
+  cpSync(template, repo, { recursive: true });
+}
+
 // A repository whose HEAD commit holds `.factory/verification.json` with `checks`.
 function makeRepo(name, checks, derivedFrom = [], files = {}) {
   const repo = join(temp, name);
-  mkdirSync(repo, { recursive: true });
-  initRepository(repo, ['-b', 'main']);
-  git(repo, 'config', 'user.email', 't@example.invalid');
-  git(repo, 'config', 'user.name', 'T');
+  newRepository(repo);
   for (const [path, text] of Object.entries(files)) write(repo, path, text);
   write(repo, '.factory/verification.json', file(checks, derivedFrom));
   git(repo, 'add', '-A');
@@ -188,10 +198,7 @@ try {
 
   // A missing or malformed file is refused with a code, never read as an empty check list.
   const bare = join(temp, 'bare');
-  mkdirSync(bare);
-  initRepository(bare, ['-b', 'main']);
-  git(bare, 'config', 'user.email', 't@example.invalid');
-  git(bare, 'config', 'user.name', 'T');
+  newRepository(bare);
   write(bare, '.factory/keep', 'x');
   git(bare, 'add', '-A');
   git(bare, 'commit', '-qm', 'no verification file');
