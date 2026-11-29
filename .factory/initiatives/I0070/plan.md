@@ -38,12 +38,12 @@ From one session the operator works with a director that sees every isSWF projec
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Objective: A read-only director portfolio lists every inventoried project with its initiatives, the next eligible job, and what awaits the operator.
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J002/brief-r2.md)
 - Blocker: None.
-- Next step: Worker A001 in a separate worktree (operator start 2026-11-29).
+- Next step: None.
 
 ### Acceptance
 
@@ -55,6 +55,7 @@ From one session the operator works with a director that sees every isSWF projec
 ### Evidence
 
 None.
+- PR #442: portfolio command, isswf-director skill, Director glossary, README section and director diagram; V003 pass; CI green on 3aa39505
 
 ## J003
 
