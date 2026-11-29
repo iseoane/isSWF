@@ -70,7 +70,7 @@ function reportFailures(failures) {
 }
 // Time and process starts (over the script's whole process tree) of each script, keyed by script path.
 const measurements = {};
-function scriptTask(key, script, args = [], win32Timeout = 300000) {
+function scriptTask(key, script, args = [], win32Timeout = 300000, budgeted = false) {
   return {
     key, label: script,
     run: async () => {
@@ -79,7 +79,7 @@ function scriptTask(key, script, args = [], win32Timeout = 300000) {
       try {
         return await run(process.execPath, [join(source, script), ...args], win32Timeout, countingEnvironment(source, logFile, process.env));
       } finally {
-        measurements[script] = { ms: Math.round(performance.now() - started), spawns: await countSpawns(logFile), timeoutMs: timeoutFor(win32Timeout) };
+        measurements[script] = { ms: Math.round(performance.now() - started), spawns: await countSpawns(logFile), timeoutMs: timeoutFor(win32Timeout), budgeted };
       }
     },
   };
@@ -223,7 +223,7 @@ const testTable = [
 const spawnLogs = await mkdtemp(join(tmpdir(), 'isswf-quality-spawns-'));
 const tasks = [
   { key: 'package', label: 'materialize and verify the committed package', run: verifyMaterializedPackage },
-  ...testTable.map(([key, script, timeout]) => scriptTask(key, script, [source], timeout)),
+  ...testTable.map(([key, script, timeout]) => scriptTask(key, script, [source], timeout, true)),
   nodeTask('docsResult', 'tooling/quality/check-docs.mjs', source),
   nodeTask('workflowFlowTest', 'tests/workflow-flow.mjs', source),
   nodeTask('workflowFlowCheck', 'tooling/maintenance/workflow-flow.mjs', '--check', '--root', source),
@@ -236,7 +236,7 @@ const tasks = [
   optionalTool('knipResult', 'knip', ['--config', 'tooling/quality/knip.json', '--no-progress']),
 ];
 const { results, failures } = await runPool(tasks, concurrency);
-await rm(spawnLogs, { recursive: true, force: true });
+await rm(spawnLogs, { recursive: true, force: true, maxRetries: 5 });
 const budgets = JSON.parse(await readFile(join(source, BUDGET_FILE), 'utf8'));
 const evaluation = evaluateScripts(measurements, budgets, { enforce: enforceBudgets });
 if (evaluation.warnings.length > 0) console.error(['budget warnings:', ...evaluation.warnings].join('\n'));

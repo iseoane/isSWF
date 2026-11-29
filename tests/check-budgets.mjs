@@ -25,7 +25,7 @@ await promisify(execFile)(process.execPath, ['-e', '0']);
   assert.equal(await countSpawns(join(directory, 'never-written.log')), 0);
 
   // A budget allows the larger of 10 % and 5 spawns.
-  const measure = (spawns, ms = 1000, timeoutMs = 60000) => ({ 'tests/x.mjs': { ms, spawns, timeoutMs } });
+  const measure = (spawns, ms = 1000, timeoutMs = 60000) => ({ 'tests/x.mjs': { ms, spawns, timeoutMs, budgeted: true } });
   const evaluate = (measurements, budgets = { 'tests/x.mjs': 100 }, options) => evaluateScripts(measurements, budgets, options);
   assert.deepEqual(evaluate(measure(110)).failures, []);
   const over = evaluate(measure(111)).failures;
@@ -53,10 +53,23 @@ await promisify(execFile)(process.execPath, ['-e', '0']);
   assert.equal(evaluate(measure(100, 240001, 300000)).failures.length, 1);
 
   // With enforcement off the same violations are reported as warnings.
-  const off = evaluate({ 'tests/x.mjs': { ms: 55000, spawns: 500, timeoutMs: 60000 }, 'tests/y.mjs': { ms: 1, spawns: 1, timeoutMs: 60000 } }, { 'tests/x.mjs': 100 }, { enforce: false });
+  const off = evaluate({ 'tests/x.mjs': { ms: 55000, spawns: 500, timeoutMs: 60000, budgeted: true }, 'tests/y.mjs': { ms: 1, spawns: 1, timeoutMs: 60000, budgeted: true } }, { 'tests/x.mjs': 100 }, { enforce: false });
   assert.deepEqual(off.failures, []);
   assert.equal(off.warnings.length, 3);
   assert.equal(off.scripts['tests/y.mjs'].budget, null);
+
+  // A per-platform budget uses the running platform's value; any platform without its own entry uses the linux value.
+  const perPlatform = { 'tests/x.mjs': { win32: 10, linux: 100 } };
+  assert.deepEqual(evaluate(measure(100), perPlatform, { platform: 'linux' }).failures, []);
+  assert.deepEqual(evaluate(measure(100), perPlatform, { platform: 'darwin' }).failures, []);
+  assert.equal(evaluate(measure(100), perPlatform, { platform: 'win32' }).failures.length, 1);
+  assert.equal(evaluate(measure(100), perPlatform, { platform: 'win32' }).scripts['tests/x.mjs'].budget, 10);
+  assert.deepEqual(evaluate(measure(15), perPlatform, { platform: 'win32' }).failures, []);
+
+  // A script that is not budgeted keeps its spawn count with a null budget and neither needs an entry nor can exceed one.
+  const unbudgeted = evaluate({ 'tools/x.mjs': { ms: 1000, spawns: 500, timeoutMs: 60000, budgeted: false } }, { 'tools/x.mjs': 1 });
+  assert.deepEqual(unbudgeted, { scripts: { 'tools/x.mjs': { ms: 1000, spawns: 500, budget: null, timeoutShare: 0.017 } }, failures: [], warnings: [] });
+  assert.equal(evaluate({ 'tools/x.mjs': { ms: 55000, spawns: 500, timeoutMs: 60000, budgeted: false } }, {}).failures.length, 1);
 
   assert.equal(budgetsEnforced({}), true);
   assert.equal(budgetsEnforced({ ISSWF_CHECK_BUDGETS: 'off' }), false);
