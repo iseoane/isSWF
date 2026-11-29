@@ -63,7 +63,7 @@ None.
 - Status: in-progress
 - Objective: The director hands an operator-granted task to the right project's coordinator session and reports its result, without granting authority of its own.
 - Depends on: J001, J002
-- Brief: [brief-r1.md](jobs/J003/brief-r2.md)
+- Brief: [brief-r2.md](jobs/J003/brief-r2.md)
 - Blocker: None.
 - Next step: Worker A001 in a separate worktree; live observations by the coordinator after review.
 
