@@ -57,12 +57,12 @@ Type: enhancement
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Objective: `tests/isswf-integrate.mjs` and `tests/isswf-handoff.mjs` are split into smaller test files that `check-quality` can schedule in parallel, so no single script sits near the 300 s child timeout and the default concurrency can rise again.
 - Depends on: J001, J002
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J003/brief-r2.md)
 - Blocker: None.
-- Next step: Refine the brief (base main 8dfaf325) and dispatch.
+- Next step: Worker implements; then review and PR.
 
 ### Acceptance
 
