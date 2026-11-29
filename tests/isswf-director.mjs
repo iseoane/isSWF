@@ -239,6 +239,21 @@ try {
     await fixtureRun({ id: '20261129T100012Z-00000012', host: 'pi', pid: livePid, stream: piStream({ type: 'session', cwd: project }, piMessage('thinking')) });
     await fixtureRun({ id: '20261129T100013Z-00000013', host: 'pi', pid: deadPid, stream: piStream({ type: 'session', cwd: project }, piMessage('x', { stopReason: 'error', errorMessage: 'boom' }), { type: 'agent_settled', aborted: false }) });
     await fixtureRun({ id: '20261129T100014Z-00000014', host: 'pi', pid: deadPid, stream: piStream({ type: 'session', cwd: project }, piMessage('x'), { type: 'agent_settled', aborted: true }) });
+    // A coordinator's real Pi stream holds more than a reviewer's: system and tool-result messages and tool calls next to thinking. Synthetic shapes, not a recorded stream.
+    const turn = (role, content, extra = {}) => ({ type: 'message_end', message: { role, content, ...extra } });
+    await fixtureRun({ id: '20261129T100040Z-00000040', host: 'pi', pid: deadPid, stream: piStream(
+      { type: 'session', cwd: project },
+      turn('system', 'You are a coding assistant.', { sections: [{ name: 'rules' }] }),
+      turn('user', [{ type: 'text', text: 'the prompt' }]),
+      { type: 'message_update', delta: 'x' },
+      turn('assistant', [{ type: 'thinking', thinking: 'plan' }, { type: 'toolCall', id: 'c1', name: 'bash', arguments: { command: 'npm install' } }], { stopReason: 'toolUse' }),
+      turn('toolResult', [{ type: 'text', text: 'refused by the guard' }], { isError: true }),
+      turn('assistant', [{ type: 'thinking', thinking: 'done' }, { type: 'text', text: 'Final ' }, { type: 'text', text: 'answer.' }], { stopReason: 'stop' }),
+      { type: 'agent_settled', aborted: false }) });
+    // The rules still hold with those shapes: a tool-call turn last, or no text, is not a result.
+    await fixtureRun({ id: '20261129T100041Z-00000041', host: 'pi', pid: deadPid, stream: piStream({ type: 'session', cwd: project }, turn('assistant', [{ type: 'toolCall', id: 'c1', name: 'bash', arguments: {} }], { stopReason: 'toolUse' }), { type: 'agent_settled', aborted: false }) });
+    await fixtureRun({ id: '20261129T100042Z-00000042', host: 'pi', pid: deadPid, stream: piStream({ type: 'session', cwd: project }, turn('assistant', [{ type: 'text', text: 'ok' }], { stopReason: 'stop' }), turn('toolResult', [{ type: 'text', text: 'late' }]), { type: 'agent_settled', aborted: false }) });
+    await fixtureRun({ id: '20261129T100043Z-00000043', host: 'pi', pid: deadPid, stream: `${piStream({ type: 'session', cwd: project })}[1]\n` });
     // Pi must have run in the project the director chose: one session event whose cwd is that project.
     const settledAt = (...sessions) => piStream(...sessions, piMessage('ok'), { type: 'agent_settled', aborted: false });
     await fixtureRun({ id: '20261129T100030Z-00000030', host: 'pi', pid: deadPid, stream: settledAt({ type: 'session', cwd: other }) });
@@ -260,6 +275,10 @@ try {
     assert.deepEqual([by['20261129T100010Z-00000010'].state, by['20261129T100010Z-00000010'].reason], ['failed', 'terminal-missing']);
     assert.deepEqual([by['20261129T100011Z-00000011'].state, by['20261129T100011Z-00000011'].reason], ['failed', 'malformed-stream']);
     assert.equal(by['20261129T100012Z-00000012'].state, 'running');
+    assert.deepEqual([by['20261129T100040Z-00000040'].state, by['20261129T100040Z-00000040'].result], ['finished', 'Final answer.']);
+    assert.deepEqual([by['20261129T100041Z-00000041'].state, by['20261129T100041Z-00000041'].reason], ['failed', 'no-successful-terminal']);
+    assert.deepEqual([by['20261129T100042Z-00000042'].state, by['20261129T100042Z-00000042'].result], ['finished', 'ok']);
+    assert.deepEqual([by['20261129T100043Z-00000043'].state, by['20261129T100043Z-00000043'].reason], ['failed', 'malformed-stream']);
     for (const mismatch of ['30', '31', '32']) assert.deepEqual([by[`20261129T1000${mismatch}Z-000000${mismatch}`].state, by[`20261129T1000${mismatch}Z-000000${mismatch}`].reason], ['failed', 'session-cwd-mismatch']);
     assert.equal(by['20261129T100033Z-00000033'].state, 'finished');
     for (const late of ['13', '14']) assert.deepEqual([by[`20261129T1000${late}Z-000000${late}`].state, by[`20261129T1000${late}Z-000000${late}`].reason], ['failed', 'no-successful-terminal']);

@@ -2,7 +2,7 @@
 // Hands one operator-granted task to the coordinator of an inventoried project by starting a headless host session in that
 // project's checkout, keeps at most the configured number of such sessions running on the machine and reports each one's state and final result.
 // It never edits, commits, pushes or merges in a project: the child's own project rules and guards are the only authority there.
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { closeSync, openSync } from 'node:fs';
 import { lstat, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
@@ -22,7 +22,6 @@ const MAX_RESULT_CHARS = 32 * 1024;
 const HOSTS = { claude: '/isswf:isswf-coordinator', pi: '/skill:isswf-coordinator' };
 const RUN_ID = /^\d{8}T\d{6}Z-[0-9a-f]{8}$/u;
 const NO_AUTHORITY = 'The director that started this session grants nothing beyond the operator grant above. This project\'s own rules, guards and approvals apply.';
-const PROJECTION = join(dirname(fileURLToPath(import.meta.url)), 'pi-jsonl-projection.mjs');
 const fail = code => Object.assign(Error(code), { code });
 const sha256 = text => createHash('sha256').update(text).digest('hex');
 
@@ -223,20 +222,29 @@ function claudeOutcome(text) {
   return ok ? { terminal: 'finished', ...clip(last.result) } : { terminal: 'failed', reason: `result-${last.subtype ?? 'error'}` };
 }
 
-/** Pi's terminal follows the reverse-route success rules, read through the canonical projection filter. */
+/**
+ * Pi's terminal, read from its JSON-mode stream directly. The reverse-review projection accepts only the text and thinking blocks of a tool-less reviewer,
+ * but a coordinator's assistant messages also carry `toolCall` blocks, and the stream has system and toolResult messages, so those rules would reject a good run.
+ * The rules kept: one `session` event in the project, no retry, compaction or error event, exactly one `agent_settled` that is not aborted, and the text blocks
+ * of the last assistant message, which stopped normally without an error. Thinking and tool-call blocks and other roles are ignored.
+ */
 function piOutcome(text, project) {
-  const projected = spawnSync(process.execPath, [PROJECTION], { input: text, encoding: 'utf8', windowsHide: true, timeout: 30000 });
-  if (projected.status !== 0) return { terminal: 'failed', reason: 'malformed-stream' };
-  const records = projected.stdout.split('\n').filter(Boolean).map(line => JSON.parse(line));
-  if (records.some(record => /retry|compaction|error/u.test(record.type))) return { terminal: 'failed', reason: 'error-event' };
-  const settled = records.filter(record => record.type === 'agent_settled');
+  const events = [];
+  for (const line of text.split('\n').filter(candidate => candidate.trim() !== '')) {
+    let event;
+    try { event = JSON.parse(line); } catch { return { terminal: 'failed', reason: 'malformed-stream' }; }
+    if (event === null || typeof event !== 'object' || Array.isArray(event)) return { terminal: 'failed', reason: 'malformed-stream' };
+    events.push(event);
+  }
+  if (events.some(event => /retry|compaction|error/u.test(typeof event.type === 'string' ? event.type : JSON.stringify(event.type)))) return { terminal: 'failed', reason: 'error-event' };
+  const settled = events.filter(event => event.type === 'agent_settled');
   if (settled.length === 0) return { terminal: 'none' };
   // The child must have run in the project the director chose: exactly one session event, whose cwd is that project.
-  const sessions = records.filter(record => record.type === 'session');
+  const sessions = events.filter(event => event.type === 'session');
   if (sessions.length !== 1 || typeof sessions[0].cwd !== 'string' || projectKey(resolve(sessions[0].cwd)) !== projectKey(resolve(project))) return { terminal: 'failed', reason: 'session-cwd-mismatch' };
-  const final = records.filter(record => record.type === 'message_end').at(-1)?.message;
-  const answer = final?.content.map(block => block.text).join('') ?? '';
-  if (settled.length !== 1 || settled[0].aborted !== false || final?.stopReason !== 'stop' || final.errorMessage !== null || answer === '') return { terminal: 'failed', reason: 'no-successful-terminal' };
+  const final = events.filter(event => event.type === 'message_end' && event.message?.role === 'assistant').at(-1)?.message;
+  const answer = Array.isArray(final?.content) ? final.content.filter(block => block?.type === 'text' && typeof block.text === 'string').map(block => block.text).join('') : '';
+  if (settled.length !== 1 || settled[0].aborted !== false || final?.stopReason !== 'stop' || (final.errorMessage ?? null) !== null || answer === '') return { terminal: 'failed', reason: 'no-successful-terminal' };
   return { terminal: 'finished', ...clip(answer) };
 }
 
