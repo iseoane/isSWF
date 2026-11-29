@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { planErrorDetail } from './isswf-plan-core.mjs';
+import { nextJob, status } from './isswf-status.mjs';
 import { stateDirectory } from './project-state.mjs';
 
 const MAX_BYTES = 1024 * 1024;
@@ -91,6 +92,49 @@ export async function listProjects({ file = inventoryPath() } = {}) {
     return { ...entry, exists, stale: !exists };
   }));
   return { ok: true, inventory: file, complete: false, reason: INCOMPLETE_REASON, projects: listed };
+}
+
+const INITIATIVE_ID = /^I\d+$/u;
+const NO_BLOCKER = 'None.';
+
+/** The initiative ids under a state directory that hold a plan, in numeric order; the reason when the directory cannot be read. */
+async function planIds(root) {
+  let entries;
+  try { entries = await readdir(join(root, 'initiatives'), { withFileTypes: true }); } catch (error) { return { reason: error.code === 'ENOENT' ? 'no-initiatives-directory' : 'initiatives-unreadable' }; }
+  const candidates = entries.filter(entry => entry.isDirectory() && INITIATIVE_ID.test(entry.name)).map(entry => entry.name);
+  const withPlan = await Promise.all(candidates.map(async id => ((await lstat(join(root, 'initiatives', id, 'plan.md')).catch(() => undefined))?.isFile() ? id : null)));
+  return { ids: withPlan.filter(Boolean).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1))) };
+}
+
+/** One initiative as `status` observes it. An unreadable or absent plan keeps its status and reason, never repaired. */
+async function initiativeView(project, id) {
+  const result = await status({ project, initiative: id });
+  if (result.status !== 'observed') return { id, status: result.status, ...(result.reason && { reason: result.reason }) };
+  const counts = {};
+  for (const job of result.jobs) counts[job.status] = (counts[job.status] ?? 0) + 1;
+  const open = result.jobs.some(job => job.status !== 'completed');
+  const awaitingOperator = result.jobs.filter(job => job.status !== 'completed' && job.blocker !== NO_BLOCKER).map(({ id: jobId, status: jobStatus, blocker }) => ({ id: jobId, status: jobStatus, blocker }));
+  return { id, title: result.title, status: result.status, open, counts, ...(open && { next: nextJob(result.jobs), awaitingOperator }) };
+}
+
+/**
+ * Lists each inventoried project with its initiatives, the next eligible job of the open ones and the jobs that report a blocker.
+ * It reads the inventory and each project's plan and record files through `status`; it never writes, dispatches or runs `claude`, `pi` or the network; only the read-only local `git` queries that `status` makes run.
+ * A stale project, or one whose initiatives cannot be read, is listed with the reason. Blocker text is untrusted data copied as written.
+ */
+export async function portfolio({ file = inventoryPath() } = {}) {
+  const { projects } = await listProjects({ file });
+  const viewed = [];
+  for (const { path, stateDir, hosts, exists, stale } of projects) {
+    const entry = { path, stateDir, hosts, exists, stale };
+    if (stale) { viewed.push({ ...entry, initiatives: [], reason: 'project-or-state-missing' }); continue; }
+    const { ids, reason } = await planIds(join(path, stateDir));
+    if (reason) { viewed.push({ ...entry, initiatives: [], reason }); continue; }
+    const initiatives = [];
+    for (const id of ids) initiatives.push(await initiativeView(path, id));
+    viewed.push({ ...entry, initiatives });
+  }
+  return { ok: true, inventory: file, complete: false, reason: INCOMPLETE_REASON, projects: viewed };
 }
 
 /** A small file's text, or the reason there is none: `absent` when the path or a parent is missing, else `unreadable`. */
@@ -207,7 +251,7 @@ export async function versionReport({ file = inventoryPath(), claudeHome = join(
 }
 
 function parseArgs([command, ...parts]) {
-  const spec = { record: ['--project', '--host', '--version'], list: [], versions: [] }[command];
+  const spec = { record: ['--project', '--host', '--version'], list: [], portfolio: [], versions: [] }[command];
   if (!spec) throw fail('usage');
   const optional = command === 'versions' ? ['--claude-home', '--pi-home'] : [];
   const args = {};
@@ -223,6 +267,7 @@ function parseArgs([command, ...parts]) {
 async function run(argv) {
   const { command, args } = parseArgs(argv);
   if (command === 'list') return listProjects();
+  if (command === 'portfolio') return portfolio();
   if (command === 'versions') return versionReport({ claudeHome: args['--claude-home'], piHome: args['--pi-home'] });
   return recordProject({ project: args['--project'], host: args['--host'], version: args['--version'] });
 }

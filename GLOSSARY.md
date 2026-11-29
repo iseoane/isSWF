@@ -18,6 +18,10 @@ _Avoid_: customer when referring to the person directing the factory.
 The role responsible for project context, procedure selection, and supervision of delegated jobs.
 _Avoid_: boss, manager, orchestrator as alternative names for this role.
 
+**Director**:
+The role that shows the operator every isSWF project on the machine, with its initiatives and what awaits a decision. It only reads and shows: it grants no authority and starts no work, and each project keeps its own coordinator.
+_Avoid_: manager, boss or orchestrator as alternative names for this role; it is not a second coordinator.
+
 **Assignment**:
 An authorised objective with scope and success criteria that may require one or more jobs.
 

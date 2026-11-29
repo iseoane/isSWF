@@ -41,6 +41,15 @@ The picture on the right is a summary: boxes are steps and arrows show where the
 7. **Review, PR and your approval.** When the risk calls for it, a reviewer, a separate agent, checks the change, including a small change the coordinator made itself (a code-only review against your request). In a project that uses GitHub, the coordinator then opens a pull request (PR) and waits for continuous integration (CI), the automatic checks, to pass; a project with no remote keeps the work local. You decide whether to merge. Nothing is merged or published without you. See [how changes reach main](docs/en/reference.md#how-changes-reach-main).
 8. **Close with a retrospective.** When the work is finished, the coordinator runs the `isswf-retrospective` skill, which looks back at what happened and proposes improvements as drafts. You decide which to keep.
 
+## Coordinator or director
+
+- **Coordinator: work inside one project.** Use it from a session opened in that project. It plans, dispatches workers and reviews, opens the PR and applies that project's own rules and guards.
+- **Director: an overview across projects.** Use it from any session when you juggle several projects: `/isswf:isswf-director` in Claude Code or `/skill:isswf-director` in Pi. It shows, read-only, every inventoried isSWF project with its open initiatives, the next job and what awaits your decision. It grants nothing and changes nothing. Handing a task to a project's coordinator is planned (I0070/J003); until then, open that project's coordinator yourself.
+
+The inventory lists only projects set up after it existed; see [Project inventory](docs/en/operations.md#project-inventory).
+
+![A diagram: you reach the director from any session, which only shows a read-only view of every project; each project has its own coordinator, used from a session in that project, which hands work to workers and reviewers. The arrow from the director to the coordinators is dashed and planned, not available yet.](docs/en/director.svg)
+
 ## How it works, in four lines
 
 - **Small, verifiable jobs.** Each job is sized by how hard it is to check, and a large one is split. [Splitting work into jobs](docs/en/reference.md#splitting-work-into-jobs-by-size).

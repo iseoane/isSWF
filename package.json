@@ -28,6 +28,7 @@
     ".agents/skills/isswf-triage",
     ".agents/skills/isswf-interview",
     ".agents/skills/isswf-howto",
+    ".agents/skills/isswf-director",
     ".agents/skills/isswf-handoff",
     ".claude-plugin",
     ".factory/templates",
@@ -66,6 +67,7 @@
       "./.agents/skills/isswf-triage",
       "./.agents/skills/isswf-interview",
       "./.agents/skills/isswf-howto",
+      "./.agents/skills/isswf-director",
       "./.agents/skills/isswf-handoff"
     ]
   }

@@ -18,6 +18,10 @@ _Avoid_: cliente cuando se habla de quien dirige la factory.
 El responsable del contexto del proyecto, la selección de procedimientos y la supervisión de los trabajos delegados.
 _Avoid_: jefe, encargado, orquestador como nombres alternativos del mismo rol.
 
+**Director**:
+El rol que muestra al operador todos los proyectos de isSWF de la máquina, con sus iniciativas y lo que espera una decisión. Solo lee y muestra: no concede autoridad ni inicia trabajo, y cada proyecto conserva su propio coordinador.
+_Avoid_: jefe, encargado u orquestador como nombres alternativos del mismo rol; no es un segundo coordinador.
+
 **Encargo**:
 Un objetivo autorizado con alcance y criterios de éxito que puede requerir uno o varios trabajos.
 
