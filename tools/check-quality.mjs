@@ -12,9 +12,9 @@ import { unrunTests } from '../tooling/quality/unrun-tests.mjs';
 const execFileAsync = promisify(execFile);
 const source = resolve(process.argv[2] || dirname(dirname(fileURLToPath(import.meta.url))));
 const SUMMARY_LIMIT = 400;
-// ISSWF_CHECK_CONCURRENCY=1 runs the checks one at a time in table order. The default stops at 2: with 11 scripts at once on a 12-core
+// ISSWF_CHECK_CONCURRENCY=1 runs the checks one at a time in table order. The default stops at 4: with 11 scripts at once on a 12-core
 // Windows machine the Git-heavy scripts outran the 300 s per-script timeout.
-const DEFAULT_CONCURRENCY_CAP = 2;
+const DEFAULT_CONCURRENCY_CAP = 4;
 const override = process.env.ISSWF_CHECK_CONCURRENCY;
 if (override !== undefined && !/^[1-9]\d*$/u.test(override)) {
   console.error(`ISSWF_CHECK_CONCURRENCY must be a positive integer, got ${JSON.stringify(override)}`);
@@ -122,8 +122,16 @@ const eslintTargets = (await readdir(join(source, 'tooling/quality'))).filter(na
 const testTable = [
   ['releasePackageResult', 'tests/release-package.mjs', 600000],
   ['bunReleaseResult', 'tests/bun-release.mjs'],
+  ['integrateRefusalsCiResult', 'tests/isswf-integrate-refusals-ci.mjs'],
+  ['integrateRefusalsStateResult', 'tests/isswf-integrate-refusals-state.mjs'],
   ['integrateResult', 'tests/isswf-integrate.mjs'],
+  ['integrateRecoveryResult', 'tests/isswf-integrate-recovery.mjs'],
+  ['integrateRefusalsResult', 'tests/isswf-integrate-refusals.mjs'],
+  ['handoffCoverageMergesResult', 'tests/isswf-handoff-coverage-merges.mjs'],
+  ['handoffCoverageResolutionsResult', 'tests/isswf-handoff-coverage-resolutions.mjs'],
   ['handoffResult', 'tests/isswf-handoff.mjs'],
+  ['handoffCoverageResult', 'tests/isswf-handoff-coverage.mjs'],
+  ['handoffCoverageRangesResult', 'tests/isswf-handoff-coverage-ranges.mjs'],
   ['integrationGateResult', 'tests/isswf-integration-gate.mjs'],
   ['verifyResult', 'tests/isswf-verify.mjs'],
   ['recordNewResult', 'tests/isswf-record-new.mjs'],
@@ -203,7 +211,7 @@ const tasks = [
 const { results, failures } = await runPool(tasks, concurrency);
 reportFailures(failures);
 console.log(results.get('packageMetadataResult'));
-const reported = ['unrunTestsResult', 'planCommitGuardResult', 'verificationGuardResult', 'recordsPushGuardResult', 'integrationGateResult', 'undispatchedResult', 'parallelWorkersResult', 'ciStateResult', 'integrateResult', 'fsmonitorOrphansResult', 'pathWithinResult', 'eslintResult', 'knipResult', 'docsResult', 'documentationResult', 'releaseSourceBatchResult', 'toolsInstallResult', 'statusResult', 'snapshotResult', 'planEditResult', 'recordCheckResult', 'recordNewResult', 'projectsResult', 'directorResult', 'recordGuardResult', 'dispatchGuardResult', 'handoffResult', 'reviewPrepareResult', 'verifyResult', 'coverageResult', 'commandGuardResult', 'branchGuardResult', 'compactionResult', 'initiativesPiResult', 'runUsageResult', 'pathContainmentResult', 'directorySyncResult', 'literalPathspecsResult', 'tokenReportResult', 'tokenNativeUsageResult', 'tokenNativeClaudeResult', 'tokenNativeClaudeTranscriptResult', 'tokenNativeAutoPiResult', 'nextActionResult', 'gitFixtureResult', 'gitOptionalLocksResult', 'fixtureRepositoriesResult', 'gitIdentityResult', 'gitContentResult', 'reviewChecksResult', 'reviewLaunchResult', 'gitMcpResult', 'planGrantBoundaryResult', 'planPublicationResult', 'reviewGuidanceResult', 'planResult', 'dependencyPlanResult', 'inventoryResult', 'auditArchiveResult', 'intakeResult', 'methodologyResult', 'checkoutLineEndingsResult', 'hostPortabilityResult', 'staleStatementsResult', 'skillWrapperResult', 'worktreeLocationResult', 'releasePackageResult', 'bunReleaseResult'];
+const reported = ['unrunTestsResult', 'planCommitGuardResult', 'verificationGuardResult', 'recordsPushGuardResult', 'integrationGateResult', 'undispatchedResult', 'parallelWorkersResult', 'ciStateResult', 'integrateResult', 'integrateRecoveryResult', 'integrateRefusalsResult', 'integrateRefusalsCiResult', 'integrateRefusalsStateResult', 'fsmonitorOrphansResult', 'pathWithinResult', 'eslintResult', 'knipResult', 'docsResult', 'documentationResult', 'releaseSourceBatchResult', 'toolsInstallResult', 'statusResult', 'snapshotResult', 'planEditResult', 'recordCheckResult', 'recordNewResult', 'projectsResult', 'directorResult', 'recordGuardResult', 'dispatchGuardResult', 'handoffResult', 'handoffCoverageResult', 'handoffCoverageRangesResult', 'handoffCoverageMergesResult', 'handoffCoverageResolutionsResult', 'reviewPrepareResult', 'verifyResult', 'coverageResult', 'commandGuardResult', 'branchGuardResult', 'compactionResult', 'initiativesPiResult', 'runUsageResult', 'pathContainmentResult', 'directorySyncResult', 'literalPathspecsResult', 'tokenReportResult', 'tokenNativeUsageResult', 'tokenNativeClaudeResult', 'tokenNativeClaudeTranscriptResult', 'tokenNativeAutoPiResult', 'nextActionResult', 'gitFixtureResult', 'gitOptionalLocksResult', 'fixtureRepositoriesResult', 'gitIdentityResult', 'gitContentResult', 'reviewChecksResult', 'reviewLaunchResult', 'gitMcpResult', 'planGrantBoundaryResult', 'planPublicationResult', 'reviewGuidanceResult', 'planResult', 'dependencyPlanResult', 'inventoryResult', 'auditArchiveResult', 'intakeResult', 'methodologyResult', 'checkoutLineEndingsResult', 'hostPortabilityResult', 'staleStatementsResult', 'skillWrapperResult', 'worktreeLocationResult', 'releasePackageResult', 'bunReleaseResult'];
 console.log(JSON.stringify({
   status: 'PASS',
   ...Object.fromEntries(reported.map(key => [key, results.get(key)])),
