@@ -38,12 +38,12 @@ None.
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Objective: A read-only director portfolio lists every inventoried project with its initiatives, the next eligible job, and what awaits the operator.
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
-- Blocker: Awaiting the I0069/J002 inventory (cross-initiative dependency, not expressible in Depends on) and an explicit operator start.
-- Next step: Refine the brief once the inventory format exists.
+- Brief: [brief-r2.md](jobs/J002/brief-r2.md)
+- Blocker: None.
+- Next step: Worker A001 in a separate worktree (operator start 2026-11-29).
 
 ### Acceptance
 
