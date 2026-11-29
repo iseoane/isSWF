@@ -2,8 +2,7 @@ import { initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { rmSync } from 'node:fs';
-import { cp, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -32,17 +31,6 @@ const git = (cwd, ...args) => {
   assert.equal(result.status, 0, result.stderr);
   return result.stdout.trim();
 };
-// An empty repository on main, built once; each case copies it instead of running `git init` again.
-const templateRoot = await realpath(await mkdtemp(join(tmpdir(), 'isswf-handoff-template-')));
-process.on('exit', () => rmSync(templateRoot, { recursive: true, force: true }));
-let template;
-const copyRepository = async directory => {
-  if (!template) {
-    template = join(templateRoot, 'repo');
-    initRepository(template, ['-b', 'main']);
-  }
-  await cp(template, directory, { recursive: true });
-};
 const tool = (args, env = {}) => {
   const result = spawnSync(process.execPath, [join(source, 'tools/isswf-handoff.mjs'), ...args], { encoding: 'utf8', timeout: 60000, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, ...env } });
   assert.ifError(result.error);
@@ -63,7 +51,7 @@ try {
     await writeFile(join(root, path), content);
   };
   await mkdir(root);
-  await copyRepository(root);
+  initRepository(root, ['-b', 'main']);
   await write('.factory/initiatives/I0001/plan.md', plan('in-progress'));
   await write(BRIEF, '# brief\n');
   await write('.factory/initiatives/I0001/jobs/J001/V001.md', '# earlier review\n');
@@ -235,7 +223,7 @@ const coverTemp = await realpath(await mkdtemp(join(tmpdir(), 'isswf-coverage-')
 try {
   const repo = join(coverTemp, 'repo');
   await mkdir(repo);
-  await copyRepository(repo);
+  initRepository(repo, ['-b', 'main']);
   const jobDir = job => `.factory/initiatives/I0001/jobs/${job}`;
   const commit = async (files, message) => {
     for (const [path, content] of Object.entries(files)) {
@@ -329,7 +317,7 @@ try {
   // Two jobs in one range: a commit that a later job's review covers is not unreviewed for the earlier job.
   const pair = join(coverTemp, 'pair');
   await mkdir(pair);
-  await copyRepository(pair);
+  initRepository(pair, ['-b', 'main']);
   const keep = async (files, message) => {
     for (const [path, content] of Object.entries(files)) {
       await mkdir(join(pair, path, '..'), { recursive: true });
@@ -355,7 +343,7 @@ try {
   // A delta review chains to the review whose candidate is its base, so their ranges together cover the job; an unchained earlier review covers nothing.
   const chain = join(coverTemp, 'chain');
   await mkdir(chain);
-  await copyRepository(chain);
+  initRepository(chain, ['-b', 'main']);
   const chainCommit = async (files, message) => {
     for (const [path, content] of Object.entries(files)) {
       await mkdir(join(chain, path, '..'), { recursive: true });
@@ -376,7 +364,7 @@ try {
   // A delta review whose base is the earlier review's record commit still chains: the commits between that candidate and the base change only records.
   const recordsGap = join(coverTemp, 'records-gap');
   await mkdir(recordsGap);
-  await copyRepository(recordsGap);
+  initRepository(recordsGap, ['-b', 'main']);
   const gapCommit = async (files, message) => {
     for (const [path, content] of Object.entries(files)) {
       await mkdir(join(recordsGap, path, '..'), { recursive: true });
@@ -416,7 +404,7 @@ try {
   // The PR322 shape across jobs: an unreviewed correction of one job lies before another job's candidate but outside that job's reviewed range.
   const shape = join(coverTemp, 'shape');
   await mkdir(shape);
-  await copyRepository(shape);
+  initRepository(shape, ['-b', 'main']);
   const stage = async (files, message) => {
     for (const [path, content] of Object.entries(files)) {
       await mkdir(join(shape, path, '..'), { recursive: true });
@@ -438,7 +426,7 @@ try {
   // The override lines of every reviewed job apply to the one commit list: a documentation commit named by one job's record is excused for both.
   const overrideRepo = join(coverTemp, 'override');
   await mkdir(overrideRepo);
-  await copyRepository(overrideRepo);
+  initRepository(overrideRepo, ['-b', 'main']);
   const lay = async (files, message) => {
     for (const [path, content] of Object.entries(files)) {
       await mkdir(join(overrideRepo, path, '..'), { recursive: true });
@@ -460,7 +448,7 @@ try {
   // A pull request's merge commit has no changes of its own: the commits it brings in are what counts, and a reviewed one passes.
   const merged = join(coverTemp, 'merged');
   await mkdir(merged);
-  await copyRepository(merged);
+  initRepository(merged, ['-b', 'main']);
   const put = async (path, content) => {
     await mkdir(join(merged, path, '..'), { recursive: true });
     await writeFile(join(merged, path), content);
@@ -493,7 +481,7 @@ try {
   const mergeShape = async (name, between, { resolve: resolution, reviewed = true, edits, octopus = false } = {}) => {
     const dir = join(coverTemp, name);
     await mkdir(dir);
-    await copyRepository(dir);
+    initRepository(dir, ['-b', 'main']);
     const save = async (files, message) => {
       for (const [path, content] of Object.entries(files)) {
         await mkdir(join(dir, path, '..'), { recursive: true });
