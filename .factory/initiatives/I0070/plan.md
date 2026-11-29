@@ -14,7 +14,8 @@ From one session the operator works with a director that sees every isSWF projec
 - Coordinator recommendation: deliver the read-only portfolio view before any delegation.
 - From the home repo pattern, only the repo list and cross-repo session are taken; skills are already distributed by the plugin/package, so no shared-skill home repo.
 - The project list comes from the I0069/J002 inventory; no second registry.
-- assumption: the 2-concurrent-worker limit applies machine-wide when the director delegates; J003 confirms with the operator. J001 found the existing ledger is per clone and does not count headless sessions.
+- confirmed by operator 2026-11-29: the limit of 2 concurrent workers applies machine-wide when the director delegates. J001 found the existing ledger is per clone and does not count headless sessions, so J003 adds the director's own count.
+- confirmed by operator 2026-11-29: J003 may launch one live headless coordinator per host (Claude Code and Pi, Windows) in a test project or disposable clone to observe that its hooks and guards apply.
 
 ## J001
 
@@ -63,8 +64,8 @@ None.
 - Objective: The director hands an operator-granted task to the right project's coordinator session and reports its result, without granting authority of its own.
 - Depends on: J001, J002
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
-- Blocker: Awaiting J001 feasibility, J002 and an explicit operator start.
-- Next step: Choose the mechanism from J001; ask the operator about machine-wide concurrency.
+- Blocker: None.
+- Next step: Write brief r2 from the J001 mechanism and the operator decisions.
 
 ### Acceptance
 
