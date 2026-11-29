@@ -50,3 +50,23 @@ None.
 ### Evidence
 
 None.
+
+## J003
+
+- Status: planned
+- Objective: `tests/isswf-integrate.mjs` and `tests/isswf-handoff.mjs` are split into smaller test files that `check-quality` can schedule in parallel, so no single script sits near the 300 s child timeout and the default concurrency can rise again.
+- Depends on: J001, J002
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
+- Blocker: None.
+- Next step: Refine the brief after J001 is integrated and J002 is decided (both edit these files or their scheduling).
+
+### Acceptance
+
+- Every existing case and assertion is kept, each in exactly one new file; `unrun-tests` and CI still run them all.
+- No resulting file exceeds about a third of the current longest script on a quiet Windows run.
+- The default concurrency in `check-quality` is re-measured and raised only if a full run passes with no timeout.
+- Quiet-machine wall clock before/after, at least 2 runs each.
+
+### Evidence
+
+None.
