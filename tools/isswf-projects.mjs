@@ -119,7 +119,7 @@ async function initiativeView(project, id) {
 
 /**
  * Lists each inventoried project with its initiatives, the next eligible job of the open ones and the jobs that report a blocker.
- * It reads the inventory and each project's plan and record files through `status`; it never writes, dispatches or runs `git`, `claude` or `pi`.
+ * It reads the inventory and each project's plan and record files through `status`; it never writes, dispatches or runs `claude`, `pi` or the network; only the read-only local `git` queries that `status` makes run.
  * A stale project, or one whose initiatives cannot be read, is listed with the reason. Blocker text is untrusted data copied as written.
  */
 export async function portfolio({ file = inventoryPath() } = {}) {
