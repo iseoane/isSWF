@@ -24,9 +24,9 @@ Type: enhancement
 ### Acceptance
 
 - Same set of scripts and arguments run; any failure still fails the check with that script's output.
-- Concurrency bounded (default `availableParallelism() - 1`, at least 1, overridable by an environment variable; 1 restores sequential order).
+- Concurrency bounded (default `max(1, min(2, availableParallelism() - 1))`, overridable by an environment variable; 1 runs one script at a time). Amended 2026-11-29 under the operator's approval of the coordinator proposal ("Me parece bien tu propuesta"): uncapped (11) and 4-way runs timed out isswf-integrate and isswf-handoff at the 300 s child limit, also on a quiet machine; J003 splits them before the cap rises.
 - Final JSON keeps every existing key; per-result values are bounded summaries, not unbounded stdout.
-- Measured wall clock before/after on Windows, at least 2 runs each, recorded in the attempt.
+- Measured wall clock before/after on Windows on a quiet machine, at least 2 runs each, recorded in the job evidence. Concurrency 1 is not timed separately: it is the sequential baseline.
 
 ### Evidence
 
