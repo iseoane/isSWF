@@ -1,0 +1,304 @@
+#!/usr/bin/env node
+// Hands one operator-granted task to the coordinator of an inventoried project by starting a headless host session in that
+// project's checkout, keeps at most two such sessions running on the machine and reports each one's state and final result.
+// It never edits, commits, pushes or merges in a project: the child's own project rules and guards are the only authority there.
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash, randomBytes } from 'node:crypto';
+import { closeSync, openSync } from 'node:fs';
+import { lstat, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { planErrorDetail } from './isswf-plan-core.mjs';
+import { inventoryPath, listProjects, projectKey } from './isswf-projects.mjs';
+
+const DEFAULT_SESSIONS = 2;
+const SESSIONS = /^[1-9]d{0,2}$/u;
+const MAX_TEXT_BYTES = 16 * 1024;
+const MAX_STREAM_BYTES = 8 * 1024 * 1024;
+const CLAUDE_TAIL_BYTES = 1024 * 1024;
+const MAX_RESULT_CHARS = 32 * 1024;
+const HOSTS = { claude: '/isswf:isswf-coordinator', pi: '/skill:isswf-coordinator' };
+const RUN_ID = /^\d{8}T\d{6}Z-[0-9a-f]{8}$/u;
+const NO_AUTHORITY = 'The director that started this session grants nothing beyond the operator grant above. This project\'s own rules, guards and approvals apply.';
+const PROJECTION = join(dirname(fileURLToPath(import.meta.url)), 'pi-jsonl-projection.mjs');
+const fail = code => Object.assign(Error(code), { code });
+const sha256 = text => createHash('sha256').update(text).digest('hex');
+
+/** The director's state directory: `ISSWF_DIRECTOR_STATE` when set (tests), else `director/` beside the inventory. */
+export function directorState({ env = process.env } = {}) {
+  if (env.ISSWF_DIRECTOR_STATE) {
+    if (!isAbsolute(env.ISSWF_DIRECTOR_STATE)) throw fail('invalid-director-state');
+    return env.ISSWF_DIRECTOR_STATE;
+  }
+  return join(dirname(inventoryPath({ env })), 'director');
+}
+
+/** The machine-wide session limit from the per-user config: 2 when the file is absent; an unreadable or invalid file is refused, never replaced. */
+export async function sessionLimit({ state = directorState() } = {}) {
+  const file = join(state, 'config.json');
+  let text;
+  try { text = await readFile(file, 'utf8'); } catch (error) {
+    if (error.code === 'ENOENT') return DEFAULT_SESSIONS;
+    throw Object.assign(fail('director-config-unreadable'), { path: file });
+  }
+  let data;
+  try { data = JSON.parse(text); } catch { data = undefined; }
+  if (data?.schemaVersion !== 1 || !Number.isSafeInteger(data.maxSessions) || !SESSIONS.test(String(data.maxSessions))) throw Object.assign(fail('director-config-unreadable'), { path: file });
+  return data.maxSessions;
+}
+
+/** Writes the limit atomically. An existing file that cannot be read is not overwritten. */
+export async function configure({ maxSessions, state = directorState() }) {
+  if (typeof maxSessions !== 'string' || !SESSIONS.test(maxSessions)) throw fail('invalid-max-sessions');
+  await sessionLimit({ state });
+  await mkdir(state, { recursive: true });
+  const file = join(state, 'config.json');
+  const temp = join(state, `.config.${randomBytes(6).toString('hex')}.tmp`);
+  try {
+    const handle = await open(temp, 'wx');
+    try { await handle.writeFile(`${JSON.stringify({ schemaVersion: 1, maxSessions: Number(maxSessions) }, null, 2)}
+`); await handle.sync(); } finally { await handle.close(); }
+    await rename(temp, file);
+  } catch (error) { await rm(temp, { force: true }); throw error; }
+  return { ok: true, config: file, maxSessions: Number(maxSessions) };
+}
+
+/** A grant or task file's text. Both are operator input, so a symlink, a non-UTF-8 file, a NUL byte, an empty or an oversized file is refused. */
+async function readOperatorText(file, label) {
+  if (typeof file !== 'string' || !isAbsolute(file)) throw fail(`${label}-file-invalid`);
+  const info = await lstat(file).catch(() => undefined);
+  if (!info?.isFile()) throw fail(`${label}-file-invalid`);
+  if (info.size > MAX_TEXT_BYTES) throw fail(`${label}-too-large`);
+  let text;
+  try { text = new TextDecoder('utf-8', { fatal: true }).decode(await readFile(file)); } catch { throw fail(`${label}-file-invalid`); }
+  if (text.trim() === '' || text.includes('\0')) throw fail(`${label}-file-invalid`);
+  return text;
+}
+
+const positive = (value, pattern, code) => {
+  if (value !== undefined && !pattern.test(value)) throw fail(code);
+  return value;
+};
+
+/** The command that starts a host: the real `claude.exe` or Pi's `.exe` on Windows, never a `.cmd` shim, which cannot start without a shell. */
+export async function resolveHost(host, { platform = process.platform, env = process.env } = {}) {
+  if (platform !== 'win32') return { command: host, prefix: [] };
+  const path = Object.entries(env).find(([key]) => key.toUpperCase() === 'PATH')?.[1] ?? '';
+  const isFile = async file => (await stat(file).catch(() => undefined))?.isFile() === true;
+  for (const directory of path.split(';').filter(Boolean)) {
+    if (await isFile(join(directory, `${host}.exe`))) return { command: join(directory, `${host}.exe`), prefix: [] };
+    // Pi's installer writes `pi.cmd`, a one-line wrapper around `node pi-launcher.js`; run that script with Node instead.
+    const launcher = join(directory, 'pi-launcher.js');
+    if (host === 'pi' && await isFile(join(directory, 'pi.cmd')) && await isFile(launcher)) return { command: process.execPath, prefix: [launcher] };
+  }
+  throw fail('host-executable-not-found');
+}
+
+export const buildPrompt = ({ host, grant, task }) => `${HOSTS[host]}\n\nOperator grant (verbatim, from the director's session):\n${grant.trimEnd()}\n\nTask:\n${task.trimEnd()}\n\n${NO_AUTHORITY}\n`;
+
+function hostArgv(host, { maxTurns, maxBudgetUsd, promptFile }) {
+  if (host === 'pi') return { args: ['-p', '--mode', 'json', `@${promptFile}`], stdin: 'ignore' };
+  // No `--bare`, permission-bypass mode, `--add-dir` or `--settings`: the project's own settings decide what the child may do.
+  const ceilings = [...maxTurns === undefined ? [] : ['--max-turns', maxTurns], ...maxBudgetUsd === undefined ? [] : ['--max-budget-usd', maxBudgetUsd]];
+  return { args: ['-p', '--output-format', 'stream-json', '--verbose', ...ceilings], stdin: 'file' };
+}
+
+/** Starts the child detached with its streams in files, so it outlives the director; resolves once the process exists. */
+const detachedSpawn = (command, args, { cwd, stdio }) => new Promise((done, reject) => {
+  const child = spawn(command, args, { cwd, stdio, detached: true, windowsHide: true, shell: false });
+  child.once('error', reject);
+  child.once('spawn', () => { child.unref(); done({ pid: child.pid }); });
+});
+
+const pidAlive = pid => {
+  try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; }
+};
+
+/** The exclusive lock under which the running count is taken and the new run recorded. A stale lock is reported, never broken. */
+async function withLock(state, action) {
+  await mkdir(state, { recursive: true });
+  const lock = join(state, 'launch.lock');
+  let handle;
+  try { handle = await open(lock, 'wx'); } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+    const holder = Number.parseInt((await readFile(lock, 'utf8').catch(() => '')).trim(), 10);
+    throw Object.assign(fail(Number.isSafeInteger(holder) && !pidAlive(holder) ? 'stale-lock' : 'lock-busy'), { lock });
+  }
+  try {
+    await handle.writeFile(`${process.pid}\n`);
+    return await action();
+  } finally {
+    await handle.close();
+    await rm(lock, { force: true });
+  }
+}
+
+async function runIds(state) {
+  const entries = await readdir(join(state, 'runs'), { withFileTypes: true }).catch(() => []);
+  return entries.filter(entry => entry.isDirectory() && RUN_ID.test(entry.name)).map(entry => entry.name).sort();
+}
+
+/**
+ * Hands the task to the project's coordinator. The project must be an existing inventory entry and is the child's only directory. With `dryRun`
+ * nothing is written or started. Otherwise the running count is taken and the run recorded under one lock, and `capacity-reached` refuses a run beyond the configured limit.
+ */
+export async function launch({ project, host, taskFile, grantFile, maxTurns, maxBudgetUsd, dryRun = false, inventory = inventoryPath(), state = directorState(), env = process.env, platform = process.platform, spawner = detachedSpawn, now = new Date() }) {
+  if (!Object.hasOwn(HOSTS, host)) throw fail('invalid-host');
+  if (host === 'pi' && (maxTurns !== undefined || maxBudgetUsd !== undefined)) throw fail('ceiling-unsupported');
+  positive(maxTurns, /^[1-9]\d{0,3}$/u, 'invalid-max-turns');
+  positive(maxBudgetUsd, /^(?:[1-9]\d{0,3}|0)(?:\.\d{1,2})?$/u, 'invalid-max-budget');
+  if (maxBudgetUsd !== undefined && Number(maxBudgetUsd) === 0) throw fail('invalid-max-budget');
+  if (typeof project !== 'string' || !isAbsolute(project)) throw fail('project-not-inventoried');
+  const entry = (await listProjects({ file: inventory })).projects.find(candidate => projectKey(candidate.path, platform) === projectKey(resolve(project), platform));
+  if (!entry || entry.stale) throw fail('project-not-inventoried');
+  const [grant, task] = [await readOperatorText(grantFile, 'grant'), await readOperatorText(taskFile, 'task')];
+  const prompt = buildPrompt({ host, grant, task });
+  const { command, prefix } = await resolveHost(host, { platform, env });
+  const plan = { host, cwd: entry.path, project: entry.path };
+  if (dryRun) {
+    const { args } = hostArgv(host, { maxTurns, maxBudgetUsd, promptFile: '<run-directory>/prompt.md' });
+    return { ok: true, dryRun: true, ...plan, argv: [command, ...prefix, ...args], prompt };
+  }
+  return withLock(state, async () => {
+    const limit = await sessionLimit({ state });
+    const running = await Promise.all((await runIds(state)).map(id => runState(state, id)));
+    if (running.filter(run => run.state === 'running').length >= limit) throw fail('capacity-reached');
+    const runId = `${now.toISOString().replace(/[-:]|\.\d+/gu, '')}-${randomBytes(4).toString('hex')}`;
+    const directory = join(state, 'runs', runId);
+    await mkdir(directory, { recursive: true });
+    const promptFile = join(directory, 'prompt.md');
+    await writeFile(promptFile, prompt);
+    const { args, stdin } = hostArgv(host, { maxTurns, maxBudgetUsd, promptFile });
+    const fds = [];
+    const closeAll = () => { for (const fd of fds.splice(0)) if (typeof fd === 'number') closeSync(fd); };
+    let meta;
+    try {
+      fds.push(stdin === 'file' ? openSync(promptFile, 'r') : 'ignore', openSync(join(directory, 'stream.jsonl'), 'w'), openSync(join(directory, 'stderr.log'), 'w'));
+      const { pid } = await spawner(command, [...prefix, ...args], { cwd: entry.path, stdio: fds });
+      meta = { version: 1, runId, host, project: entry.path, argv: [command, ...prefix, ...args], pid, startedAt: now.toISOString(), grantSha256: sha256(grant), taskSha256: sha256(task) };
+    } catch {
+      // The files must be closed before Windows lets the directory go.
+      closeAll();
+      await rm(directory, { recursive: true, force: true });
+      throw fail('host-spawn-failed');
+    }
+    closeAll();
+    await writeFile(join(directory, 'run.json'), `${JSON.stringify(meta, null, 2)}\n`);
+    return { ok: true, runId, directory, ...meta };
+  });
+}
+
+/** The last `bytes` of a file, without a leading partial line, and whether the start was cut. */
+async function readTail(file, bytes) {
+  const handle = await open(file, 'r');
+  try {
+    const { size } = await handle.stat();
+    const length = Math.min(size, bytes);
+    const buffer = Buffer.alloc(length);
+    await handle.read(buffer, 0, length, size - length);
+    const text = buffer.toString('utf8');
+    return size > length ? text.slice(text.indexOf('\n') + 1) : text;
+  } finally { await handle.close(); }
+}
+
+const clip = text => (text.length > MAX_RESULT_CHARS ? { result: text.slice(0, MAX_RESULT_CHARS), truncated: true } : { result: text });
+
+/** Claude's terminal is the stream's last `result` event; a malformed line or an error result is a failure. */
+function claudeOutcome(text) {
+  let last;
+  for (const line of text.split('\n').filter(candidate => candidate.trim() !== '')) {
+    let event;
+    try { event = JSON.parse(line); } catch { return { terminal: 'failed', reason: 'malformed-stream' }; }
+    if (event?.type === 'result') last = event;
+  }
+  if (!last) return { terminal: 'none' };
+  const ok = last.subtype === 'success' && last.is_error === false && typeof last.result === 'string';
+  return ok ? { terminal: 'finished', ...clip(last.result) } : { terminal: 'failed', reason: `result-${last.subtype ?? 'error'}` };
+}
+
+/** Pi's terminal follows the reverse-route success rules, read through the canonical projection filter. */
+function piOutcome(text) {
+  const projected = spawnSync(process.execPath, [PROJECTION], { input: text, encoding: 'utf8', windowsHide: true, timeout: 30000 });
+  if (projected.status !== 0) return { terminal: 'failed', reason: 'malformed-stream' };
+  const records = projected.stdout.split('\n').filter(Boolean).map(line => JSON.parse(line));
+  if (records.some(record => /retry|compaction|error/u.test(record.type))) return { terminal: 'failed', reason: 'error-event' };
+  const settled = records.filter(record => record.type === 'agent_settled');
+  if (settled.length === 0) return { terminal: 'none' };
+  const final = records.filter(record => record.type === 'message_end').at(-1)?.message;
+  const answer = final?.content.map(block => block.text).join('') ?? '';
+  if (settled.length !== 1 || settled[0].aborted !== false || final?.stopReason !== 'stop' || final.errorMessage !== null || answer === '') return { terminal: 'failed', reason: 'no-successful-terminal' };
+  return { terminal: 'finished', ...clip(answer) };
+}
+
+/** One run's state: `running` (process alive, no terminal), `finished`, `failed` or `unknown` when its records cannot be read. */
+export async function runState(state, runId) {
+  const directory = join(state, 'runs', runId);
+  let meta;
+  try { meta = JSON.parse(await readFile(join(directory, 'run.json'), 'utf8')); } catch { return { runId, state: 'unknown', reason: 'run-record-unreadable' }; }
+  if (!Number.isSafeInteger(meta?.pid) || !Object.hasOwn(HOSTS, meta.host)) return { runId, state: 'unknown', reason: 'run-record-unreadable' };
+  const base = { runId, project: meta.project, host: meta.host, startedAt: meta.startedAt };
+  const stream = join(directory, 'stream.jsonl');
+  const info = await stat(stream).catch(() => undefined);
+  if (!info) return { ...base, state: 'unknown', reason: 'stream-missing' };
+  const alive = pidAlive(meta.pid);
+  let text;
+  if (meta.host === 'pi' && info.size > MAX_STREAM_BYTES) return { ...base, state: alive ? 'running' : 'unknown', reason: 'stream-too-large' };
+  try { text = meta.host === 'pi' ? await readFile(stream, 'utf8') : await readTail(stream, CLAUDE_TAIL_BYTES); } catch { return { ...base, state: 'unknown', reason: 'stream-unreadable' }; }
+  // A line still being written is not an event yet.
+  if (alive) text = text.slice(0, text.lastIndexOf('\n') + 1);
+  const outcome = meta.host === 'pi' ? piOutcome(text) : claudeOutcome(text);
+  if (outcome.terminal === 'none') return alive ? { ...base, state: 'running' } : { ...base, state: 'failed', reason: 'terminal-missing', endedAt: info.mtime.toISOString() };
+  return { ...base, state: outcome.terminal, endedAt: info.mtime.toISOString(), ...(outcome.reason && { reason: outcome.reason }), ...(outcome.result !== undefined && { result: outcome.result, ...(outcome.truncated && { truncated: true }) }) };
+}
+
+/** Every run, or the one named; read-only. `result` text is the child's untrusted output. */
+export async function status({ run, state = directorState() } = {}) {
+  if (run !== undefined && !RUN_ID.test(run)) throw fail('invalid-run-id');
+  const ids = run === undefined ? await runIds(state) : [run];
+  return { ok: true, state, runs: await Promise.all(ids.map(id => runState(state, id))) };
+}
+
+/** Runs without their result text. */
+export async function list({ state = directorState() } = {}) {
+  const { runs } = await status({ state });
+  return { ok: true, state, runs: runs.map(({ result, truncated, ...rest }) => rest) };
+}
+
+const SPECS = {
+  launch: { values: ['--project', '--host', '--task-file', '--grant-file'], optional: ['--max-turns', '--max-budget-usd'], flags: ['--dry-run'] },
+  status: { values: [], optional: ['--run'], flags: [] },
+  list: { values: [], optional: [], flags: [] },
+  config: { values: ['--max-sessions'], optional: [], flags: [] },
+};
+
+function parseArgs([command, ...parts]) {
+  const spec = Object.hasOwn(SPECS, command) ? SPECS[command] : undefined;
+  if (!spec) throw fail('usage');
+  const args = {};
+  for (let i = 0; i < parts.length; i += 1) {
+    const flag = parts[i];
+    const known = [...spec.values, ...spec.optional, ...spec.flags];
+    if (!known.includes(flag) || Object.hasOwn(args, flag)) throw fail('usage');
+    if (spec.flags.includes(flag)) { args[flag] = true; continue; }
+    i += 1;
+    if (parts[i] === undefined) throw fail('usage');
+    args[flag] = parts[i];
+  }
+  if (spec.values.some(flag => args[flag] === undefined)) throw fail('usage');
+  return { command, args };
+}
+
+async function main(argv) {
+  const { command, args } = parseArgs(argv);
+  if (command === 'status') return status({ run: args['--run'] });
+  if (command === 'list') return list();
+  if (command === 'config') return configure({ maxSessions: args['--max-sessions'] });
+  return launch({ project: args['--project'], host: args['--host'], taskFile: args['--task-file'], grantFile: args['--grant-file'], maxTurns: args['--max-turns'], maxBudgetUsd: args['--max-budget-usd'], dryRun: args['--dry-run'] === true });
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try { console.log(JSON.stringify(await main(process.argv.slice(2)))); } catch (error) {
+    console.log(JSON.stringify({ ok: false, ...planErrorDetail(error), ...(error.lock && { lock: error.lock }), ...(error.path && { path: error.path }) }));
+    process.exitCode = 1;
+  }
+}

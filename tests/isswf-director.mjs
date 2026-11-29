@@ -1,0 +1,260 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const source = resolve(process.argv[2] || '.');
+const director = await import(pathToFileURL(join(source, 'tools/isswf-director.mjs')));
+const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-director-')));
+const inventory = join(root, 'inventory', 'projects.json');
+const state = join(root, 'director-state');
+const bin = join(root, 'bin');
+const project = join(root, 'project-a');
+const other = join(root, 'project-b');
+
+const put = async (path, text) => { await mkdir(dirname(path), { recursive: true }); await writeFile(path, text); };
+const code = async promise => promise.then(() => 'resolved', error => error.code);
+const deadPid = spawnSync(process.execPath, ['-e', '']).pid;
+const livePid = process.pid;
+
+// Every call carries its own inventory, state and environment, so no test reads or writes the operator's files.
+const env = { PATH: bin };
+const base = { inventory, state, env, platform: 'linux' };
+const files = { grantFile: join(root, 'grant.md'), taskFile: join(root, 'task.md') };
+const call = (extra = {}) => director.launch({ project, host: 'claude', ...files, ...base, ...extra });
+const fakeSpawner = (pid = livePid) => { const calls = []; const spawner = async (command, args, options) => { calls.push({ command, args, options: { ...options, stdio: [...options.stdio] } }); return { pid }; }; return Object.assign(spawner, { calls }); };
+
+const runDirectory = id => join(state, 'runs', id);
+const claudeResult = (extra = {}) => JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'Done: the harmless task finished.', ...extra });
+async function fixtureRun({ id, host, pid, stream, projectPath = project }) {
+  await put(join(runDirectory(id), 'run.json'), JSON.stringify({ version: 1, runId: id, host, project: projectPath, pid, startedAt: '2026-11-29T10:00:00.000Z' }));
+  if (stream !== undefined) await put(join(runDirectory(id), 'stream.jsonl'), stream);
+}
+const piStream = (...events) => `${events.map(event => JSON.stringify(event)).join('\n')}\n`;
+const piMessage = (text, extra = {}) => ({ type: 'message_end', message: { role: 'assistant', provider: 'p', model: 'm', stopReason: 'stop', errorMessage: null, content: [{ type: 'text', text }], ...extra } });
+const piOk = piStream({ type: 'session', cwd: project }, { type: 'turn_start' }, piMessage('Pi finished.'), { type: 'agent_settled', aborted: false });
+
+try {
+  await mkdir(join(project, '.isswf'), { recursive: true });
+  await mkdir(join(other, '.isswf'), { recursive: true });
+  await mkdir(bin, { recursive: true });
+  await put(inventory, JSON.stringify({ schemaVersion: 1, projects: [
+    { path: project, stateDir: '.isswf', hosts: { claude: { version: '1.0.0', recordedAt: '2026-11-29T00:00:00Z' } } },
+    { path: join(root, 'gone'), stateDir: '.isswf', hosts: { claude: { version: '1.0.0', recordedAt: '2026-11-29T00:00:00Z' } } },
+  ] }));
+  await put(files.grantFile, 'You may run the read-only status command.\n');
+  await put(files.taskFile, 'Report the open initiatives.\n');
+
+  // The dry run builds the fixed prompt template and each host's argv, starts nothing and writes no state.
+  {
+    const result = await call({ dryRun: true, maxTurns: '20', maxBudgetUsd: '1.50' });
+    assert.deepEqual(result.argv, ['claude', '-p', '--output-format', 'stream-json', '--verbose', '--max-turns', '20', '--max-budget-usd', '1.50']);
+    assert.equal(result.cwd, project);
+    assert.equal(result.prompt, `/isswf:isswf-coordinator\n\nOperator grant (verbatim, from the director's session):\nYou may run the read-only status command.\n\nTask:\nReport the open initiatives.\n\nThe director that started this session grants nothing beyond the operator grant above. This project's own rules, guards and approvals apply.\n`);
+    for (const forbidden of ['--bare', '--dangerously-skip-permissions', '--permission-mode', '--add-dir', '--settings', '--allowedTools']) assert.ok(!result.argv.includes(forbidden), forbidden);
+    assert.deepEqual((await call({ dryRun: true })).argv, ['claude', '-p', '--output-format', 'stream-json', '--verbose']);
+    const pi = await call({ dryRun: true, host: 'pi' });
+    assert.deepEqual(pi.argv, ['pi', '-p', '--mode', 'json', '@<run-directory>/prompt.md']);
+    assert.ok(pi.prompt.startsWith('/skill:isswf-coordinator\n'));
+    assert.deepEqual(await readdir(root).then(names => names.filter(name => name === 'director-state')), []);
+  }
+
+  // Windows runs the real executable, never a `.cmd` shim, and Pi's wrapper script through Node.
+  {
+    const win = { ...base, platform: 'win32', env: { Path: bin } };
+    assert.equal(await code(call({ ...win, dryRun: true })), 'host-executable-not-found');
+    await put(join(bin, 'claude.cmd'), '');
+    assert.equal(await code(call({ ...win, dryRun: true })), 'host-executable-not-found');
+    await put(join(bin, 'claude.exe'), '');
+    assert.equal((await call({ ...win, dryRun: true })).argv[0], join(bin, 'claude.exe'));
+    await put(join(bin, 'pi.cmd'), '');
+    assert.equal(await code(call({ ...win, host: 'pi', dryRun: true })), 'host-executable-not-found');
+    await put(join(bin, 'pi-launcher.js'), '');
+    assert.deepEqual((await call({ ...win, host: 'pi', dryRun: true })).argv.slice(0, 2), [process.execPath, join(bin, 'pi-launcher.js')]);
+  }
+
+  // Refusals leave nothing behind.
+  {
+    assert.equal(await code(call({ project: other, dryRun: true })), 'project-not-inventoried');
+    assert.equal(await code(call({ project: join(root, 'gone'), dryRun: true })), 'project-not-inventoried');
+    assert.equal(await code(call({ project: 'relative/project', dryRun: true })), 'project-not-inventoried');
+    assert.equal(await code(call({ host: 'codex', dryRun: true })), 'invalid-host');
+    assert.equal(await code(call({ host: 'pi', maxTurns: '5', dryRun: true })), 'ceiling-unsupported');
+    for (const bad of ['0', '-1', '1e3', '20 --bare', '']) assert.equal(await code(call({ maxTurns: bad, dryRun: true })), 'invalid-max-turns', bad);
+    for (const bad of ['0', '0.00', '-2', '1,5', '$3']) assert.equal(await code(call({ maxBudgetUsd: bad, dryRun: true })), 'invalid-max-budget', bad);
+    await put(join(root, 'empty.md'), '  \n');
+    await put(join(root, 'big.md'), 'x'.repeat(16 * 1024 + 1));
+    await put(join(root, 'nul.md'), 'a\0b');
+    await writeFile(join(root, 'latin1.md'), Buffer.from([0xff, 0xfe, 0x41]));
+    await put(join(root, 'max.md'), 'y'.repeat(16 * 1024));
+    for (const bad of ['empty.md', 'nul.md', 'latin1.md', 'missing.md']) {
+      assert.equal(await code(call({ taskFile: join(root, bad), dryRun: true })), 'task-file-invalid', bad);
+      assert.equal(await code(call({ grantFile: join(root, bad), dryRun: true })), 'grant-file-invalid', bad);
+    }
+    assert.equal(await code(call({ taskFile: 'task.md', dryRun: true })), 'task-file-invalid');
+    assert.equal(await code(call({ taskFile: join(root, 'big.md'), dryRun: true })), 'task-too-large');
+    assert.equal(await code(call({ grantFile: join(root, 'big.md'), dryRun: true })), 'grant-too-large');
+    assert.equal(await code(call({ taskFile: root, dryRun: true })), 'task-file-invalid');
+    assert.equal(await code(call({ taskFile: join(root, 'max.md'), dryRun: true })), 'resolved');
+    const linked = await symlink(files.taskFile, join(root, 'link.md')).then(() => true, () => false);
+    if (linked) assert.equal(await code(call({ taskFile: join(root, 'link.md'), dryRun: true })), 'task-file-invalid');
+  }
+
+  // A launch records the run, passes only the project as cwd and detaches the child's streams to files.
+  let first;
+  {
+    const spawner = fakeSpawner();
+    first = await call({ spawner, maxTurns: '10', now: new Date('2026-11-29T10:00:00.000Z') });
+    assert.equal(spawner.calls.length, 1);
+    assert.equal(spawner.calls[0].options.cwd, project);
+    assert.equal(spawner.calls[0].options.stdio.length, 3);
+    assert.deepEqual(spawner.calls[0].args, ['-p', '--output-format', 'stream-json', '--verbose', '--max-turns', '10']);
+    assert.match(first.runId, /^20261129T100000Z-[0-9a-f]{8}$/u);
+    const meta = JSON.parse(await readFile(join(runDirectory(first.runId), 'run.json'), 'utf8'));
+    assert.deepEqual(Object.keys(meta).sort(), ['argv', 'grantSha256', 'host', 'pid', 'project', 'runId', 'startedAt', 'taskSha256', 'version']);
+    assert.equal(meta.project, project);
+    assert.equal(meta.pid, livePid);
+    assert.match(meta.grantSha256, /^[0-9a-f]{64}$/u);
+    assert.ok((await readFile(join(runDirectory(first.runId), 'prompt.md'), 'utf8')).includes('Report the open initiatives.'));
+    assert.equal(await code(readFile(join(state, 'launch.lock'))), 'ENOENT');
+  }
+
+  // The machine-wide limit counts running sessions: the second launch fits, the third is refused and records nothing.
+  {
+    await call({ spawner: fakeSpawner(), now: new Date('2026-11-29T10:00:01.000Z') });
+    const before = (await readdir(join(state, 'runs'))).length;
+    const refused = fakeSpawner();
+    assert.equal(await code(call({ spawner: refused, host: 'pi' })), 'capacity-reached');
+    assert.equal(refused.calls.length, 0);
+    assert.equal((await readdir(join(state, 'runs'))).length, before);
+    assert.equal(await code(readFile(join(state, 'launch.lock'))), 'ENOENT');
+    // A run that finished frees a slot.
+    await writeFile(join(runDirectory(first.runId), 'stream.jsonl'), `${claudeResult()}\n`);
+    assert.equal(await code(call({ spawner: fakeSpawner() })), 'resolved');
+  }
+
+  // The lock: a stale holder is reported and kept, a live holder refuses, and a failed spawn leaves no run behind.
+  {
+    await rm(state, { recursive: true });
+    await put(join(state, 'launch.lock'), `${deadPid}\n`);
+    assert.equal(await code(call({ spawner: fakeSpawner() })), 'stale-lock');
+    assert.equal((await readFile(join(state, 'launch.lock'), 'utf8')).trim(), String(deadPid));
+    await writeFile(join(state, 'launch.lock'), `${livePid}\n`);
+    assert.equal(await code(call({ spawner: fakeSpawner() })), 'lock-busy');
+    assert.equal((await readFile(join(state, 'launch.lock'), 'utf8')).trim(), String(livePid));
+    await rm(join(state, 'launch.lock'));
+    const broken = async () => { throw Error('spawn ENOENT'); };
+    assert.equal(await code(call({ spawner: broken })), 'host-spawn-failed');
+    assert.deepEqual(await readdir(join(state, 'runs')), []);
+    assert.equal(await code(readFile(join(state, 'launch.lock'))), 'ENOENT');
+  }
+
+  // The session limit is the operator's setup choice: 2 without a config, the configured value otherwise, and a bad config is refused and kept.
+  {
+    const own = join(root, 'config-state');
+    const at = { state: own };
+    assert.equal(await director.sessionLimit(at), 2);
+    for (const bad of ['0', '-1', 'two', '', '1000', '1.5']) assert.equal(await code(director.configure({ ...at, maxSessions: bad })), 'invalid-max-sessions', bad);
+    assert.equal(await code(readFile(join(own, 'config.json'))), 'ENOENT');
+    const written = await director.configure({ ...at, maxSessions: '1' });
+    assert.deepEqual(JSON.parse(await readFile(join(own, 'config.json'), 'utf8')), { schemaVersion: 1, maxSessions: 1 });
+    assert.equal(written.maxSessions, 1);
+    assert.deepEqual((await readdir(own)).filter(name => name.endsWith('.tmp')), []);
+    assert.equal(await code(call({ ...at, spawner: fakeSpawner() })), 'resolved');
+    assert.equal(await code(call({ ...at, spawner: fakeSpawner() })), 'capacity-reached');
+    await director.configure({ ...at, maxSessions: '3' });
+    assert.equal(await code(call({ ...at, spawner: fakeSpawner() })), 'resolved');
+    assert.equal(await code(call({ ...at, spawner: fakeSpawner() })), 'resolved');
+    assert.equal(await code(call({ ...at, spawner: fakeSpawner() })), 'capacity-reached');
+    for (const bad of ['{broken', '{"schemaVersion":1,"maxSessions":0}', '{"schemaVersion":1,"maxSessions":"2"}', '{"schemaVersion":2,"maxSessions":2}', '{"schemaVersion":1}', '[]']) {
+      await writeFile(join(own, 'config.json'), bad);
+      assert.equal(await code(director.sessionLimit(at)), 'director-config-unreadable', bad);
+      assert.equal(await code(call({ ...at, spawner: fakeSpawner() })), 'director-config-unreadable', bad);
+      assert.equal(await code(director.configure({ ...at, maxSessions: '2' })), 'director-config-unreadable', bad);
+      assert.equal(await readFile(join(own, 'config.json'), 'utf8'), bad);
+    }
+    await rm(own, { recursive: true });
+  }
+
+  // Status reads each run's stream: Claude's `result` event and Pi's projected terminal decide, and nothing else does.
+  {
+    await rm(state, { recursive: true });
+    const id = n => `20261129T10000${n}Z-0000000${n}`;
+    await fixtureRun({ id: id(1), host: 'claude', pid: deadPid, stream: `{"type":"system"}\n${claudeResult()}\n` });
+    await fixtureRun({ id: id(2), host: 'claude', pid: deadPid, stream: `{"type":"system"}\n${claudeResult({ subtype: 'error_max_turns', is_error: true })}\n` });
+    await fixtureRun({ id: id(3), host: 'claude', pid: deadPid, stream: '{"type":"system"}\n{"type":"assistant"' });
+    await fixtureRun({ id: '20261129T100015Z-00000015', host: 'claude', pid: deadPid, stream: '{"type":"system"}\n' });
+    await fixtureRun({ id: id(4), host: 'claude', pid: deadPid, stream: `{"type":"system"}\nnot json\n${claudeResult()}\n` });
+    await fixtureRun({ id: id(5), host: 'claude', pid: livePid, stream: '{"type":"system"}\n{"type":"assis' });
+    await fixtureRun({ id: id(6), host: 'claude', pid: deadPid });
+    await put(join(runDirectory(id(7)), 'run.json'), '{broken');
+    await fixtureRun({ id: id(8), host: 'pi', pid: deadPid, stream: piOk });
+    await fixtureRun({ id: id(9), host: 'pi', pid: deadPid, stream: piStream({ type: 'session', cwd: project }, piMessage('ok'), { type: 'auto_retry_start' }, { type: 'agent_settled', aborted: false }) });
+    await fixtureRun({ id: '20261129T100010Z-00000010', host: 'pi', pid: deadPid, stream: piStream({ type: 'session', cwd: project }, piMessage('partial')) });
+    await fixtureRun({ id: '20261129T100011Z-00000011', host: 'pi', pid: deadPid, stream: `${piOk}{"type":"agent_se` });
+    await fixtureRun({ id: '20261129T100012Z-00000012', host: 'pi', pid: livePid, stream: piStream({ type: 'session', cwd: project }, piMessage('thinking')) });
+    await fixtureRun({ id: '20261129T100013Z-00000013', host: 'pi', pid: deadPid, stream: piStream({ type: 'session', cwd: project }, piMessage('x', { stopReason: 'error', errorMessage: 'boom' }), { type: 'agent_settled', aborted: false }) });
+    await fixtureRun({ id: '20261129T100014Z-00000014', host: 'pi', pid: deadPid, stream: piStream({ type: 'session', cwd: project }, piMessage('x'), { type: 'agent_settled', aborted: true }) });
+    const { runs } = await director.status({ state });
+    const by = Object.fromEntries(runs.map(run => [run.runId, run]));
+    assert.deepEqual([by[id(1)].state, by[id(1)].result], ['finished', 'Done: the harmless task finished.']);
+    assert.deepEqual([by[id(2)].state, by[id(2)].reason], ['failed', 'result-error_max_turns']);
+    assert.deepEqual([by[id(3)].state, by[id(3)].reason], ['failed', 'malformed-stream']);
+    assert.deepEqual([by['20261129T100015Z-00000015'].state, by['20261129T100015Z-00000015'].reason], ['failed', 'terminal-missing']);
+    assert.deepEqual([by[id(4)].state, by[id(4)].reason], ['failed', 'malformed-stream']);
+    assert.equal(by[id(5)].state, 'running');
+    assert.deepEqual([by[id(6)].state, by[id(6)].reason], ['unknown', 'stream-missing']);
+    assert.deepEqual([by[id(7)].state, by[id(7)].reason], ['unknown', 'run-record-unreadable']);
+    assert.deepEqual([by[id(8)].state, by[id(8)].result], ['finished', 'Pi finished.']);
+    assert.deepEqual([by[id(9)].state, by[id(9)].reason], ['failed', 'error-event']);
+    assert.deepEqual([by['20261129T100010Z-00000010'].state, by['20261129T100010Z-00000010'].reason], ['failed', 'terminal-missing']);
+    assert.deepEqual([by['20261129T100011Z-00000011'].state, by['20261129T100011Z-00000011'].reason], ['failed', 'malformed-stream']);
+    assert.equal(by['20261129T100012Z-00000012'].state, 'running');
+    for (const late of ['13', '14']) assert.deepEqual([by[`20261129T1000${late}Z-000000${late}`].state, by[`20261129T1000${late}Z-000000${late}`].reason], ['failed', 'no-successful-terminal']);
+    assert.equal(by[id(1)].project, project);
+    assert.equal(by[id(1)].endedAt, (await stat(join(runDirectory(id(1)), 'stream.jsonl'))).mtime.toISOString());
+    // A single run is selectable, a malformed id is refused before any path is built, and `list` omits the result text.
+    assert.deepEqual((await director.status({ state, run: id(1) })).runs.map(run => run.runId), [id(1)]);
+    assert.equal(await code(director.status({ state, run: '../x' })), 'invalid-run-id');
+    assert.ok(!('result' in (await director.list({ state })).runs.find(run => run.runId === id(1))));
+    // A long result is clipped and says so.
+    await fixtureRun({ id: '20261129T100020Z-00000020', host: 'claude', pid: deadPid, stream: `${claudeResult({ result: 'z'.repeat(40000) })}\n` });
+    const clipped = (await director.status({ state, run: '20261129T100020Z-00000020' })).runs[0];
+    assert.equal(clipped.result.length, 32768);
+    assert.equal(clipped.truncated, true);
+    // Only the tail of a large Claude stream is read, and an old file is not misread.
+    await put(join(runDirectory('20261129T100021Z-00000021'), 'stream.jsonl'), `${'{"type":"assistant"}\n'.repeat(80000)}${claudeResult()}\n`);
+    await put(join(runDirectory('20261129T100021Z-00000021'), 'run.json'), JSON.stringify({ host: 'claude', pid: deadPid, project, startedAt: 'x' }));
+    assert.equal((await director.status({ state, run: '20261129T100021Z-00000021' })).runs[0].state, 'finished');
+  }
+
+  // The command line prints JSON, refuses unknown input, and its dry run leaves the director state absent.
+  {
+    const cli = (...args) => {
+      const result = spawnSync(process.execPath, [join(source, 'tools/isswf-director.mjs'), ...args], { encoding: 'utf8', env: { ...process.env, PATH: bin, ISSWF_INVENTORY: inventory, ISSWF_DIRECTOR_STATE: join(root, 'cli-state') }, timeout: 20000 });
+      assert.equal(result.stderr, '');
+      return { status: result.status, out: JSON.parse(result.stdout) };
+    };
+    await put(join(bin, 'claude.exe'), '');
+    const dry = cli('launch', '--project', project, '--host', 'claude', '--task-file', files.taskFile, '--grant-file', files.grantFile, '--dry-run');
+    assert.equal(dry.status, 0);
+    assert.equal(dry.out.dryRun, true);
+    assert.equal(dry.out.cwd, project);
+    assert.equal(await code(readdir(join(root, 'cli-state'))), 'ENOENT');
+    assert.deepEqual(cli('launch', '--project', other, '--host', 'claude', '--task-file', files.taskFile, '--grant-file', files.grantFile), { status: 1, out: { ok: false, code: 'project-not-inventoried' } });
+    assert.equal(cli('launch', '--host', 'claude').out.code, 'usage');
+    assert.equal(cli('launch', '--dry-run', '--dry-run').out.code, 'usage');
+    assert.equal(cli('status', '--run').out.code, 'usage');
+    assert.equal(cli('rebuild').out.code, 'usage');
+    assert.equal(cli('config').out.code, 'usage');
+    assert.equal(cli('config', '--max-sessions', '0').out.code, 'invalid-max-sessions');
+    assert.equal(cli('config', '--max-sessions', '2').out.maxSessions, 2);
+    assert.deepEqual(cli('list').out.runs, []);
+  }
+
+  console.log('isswf-director test ok');
+} finally {
+  await rm(root, { recursive: true, force: true });
+}
