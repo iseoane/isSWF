@@ -74,3 +74,59 @@ Type: enhancement
 ### Evidence
 
 None.
+
+## J004
+
+- Status: pending
+- Objective: `check-quality` reports each script's wall-clock time and process-spawn count, and fails when a script exceeds its committed spawn budget or nears its per-script timeout, so slow tests cannot creep back unnoticed.
+- Depends on: J003
+- Brief: None yet.
+- Blocker: None.
+- Next step: Write the brief after J003 merges.
+
+### Acceptance
+
+- Per-script time and spawn count appear in the final JSON.
+- A committed budget file (spawns per script) is enforced: exceeding it by more than a small tolerance fails with the script name, the count and the budget; lowering it is a one-line change.
+- A script above 50 % of its per-script timeout is reported; above 80 % fails, on each platform's own timeout.
+- Counting adds no meaningful time (measured).
+
+### Evidence
+
+None.
+
+## J005
+
+- Status: pending
+- Objective: The next slowest scripts (initially `isswf-integration-gate`, `isswf-record-new`, `isswf-verify` and the guard tests, re-ranked with J004's report) are split like J003 so the full check approaches its parallel ceiling.
+- Depends on: J004
+- Brief: None yet.
+- Blocker: None.
+- Next step: Rank with J004's per-script report.
+
+### Acceptance
+
+- Every case and assertion kept in exactly one file; budgets updated.
+- Quiet-machine full-run wall clock before/after, at least 2 runs each, against the J004 head.
+
+### Evidence
+
+None.
+
+## J006
+
+- Status: pending
+- Objective: Tests that exercise logic through a `node tools/x.mjs` subprocess per case call the exported core in process instead, keeping one or two real CLI runs per tool.
+- Depends on: J005
+- Brief: None yet.
+- Blocker: None.
+- Next step: Select candidates with the test-value skill and J004's spawn counts.
+
+### Acceptance
+
+- Each tool keeps at least one end-to-end CLI case; the cases moved in process assert the same results.
+- Spawn budgets lowered to the new counts; quiet-machine before/after, at least 2 runs each.
+
+### Evidence
+
+None.
