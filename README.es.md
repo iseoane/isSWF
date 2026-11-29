@@ -44,11 +44,11 @@ La imagen de la derecha es un resumen: las cajas son pasos y las flechas muestra
 ## ¿Coordinador o director?
 
 - **Coordinador: trabajo dentro de un proyecto.** Úsalo desde una sesión abierta en ese proyecto. Planifica, despacha implementadores y revisiones, abre la PR y aplica las reglas y guardas propias de ese proyecto.
-- **Director: vista general de varios proyectos.** Úsalo desde cualquier sesión cuando llevas varios proyectos a la vez: `/isswf:isswf-director` en Claude Code o `/skill:isswf-director` en Pi. Muestra, solo en lectura, todos los proyectos de isSWF del inventario con sus iniciativas abiertas, el siguiente trabajo y lo que espera tu decisión. No concede nada y no cambia nada. Encargar una tarea al coordinador de un proyecto está previsto (I0070/J003); hasta entonces, abre tú el coordinador de ese proyecto.
+- **Director: vista general de varios proyectos.** Úsalo desde cualquier sesión cuando llevas varios proyectos a la vez: `/isswf:isswf-director` en Claude Code o `/skill:isswf-director` en Pi. Muestra, solo en lectura, todos los proyectos de isSWF del inventario con sus iniciativas abiertas, el siguiente trabajo y lo que espera tu decisión. La vista no concede nada y no cambia nada. Cuando indicas en esa sesión una tarea y su concesión, el director también puede encargarla al coordinador de un proyecto, que se ejecuta como su propia sesión sin interfaz en ese proyecto, con como máximo el límite de sesiones que elegiste en la configuración (2 por defecto) en la máquina; consulta [Encargar una tarea al coordinador de un proyecto](docs/es/operations.md#encargar-una-tarea-al-coordinador-de-un-proyecto).
 
 El inventario solo lista los proyectos configurados después de que existiera; consulta el [inventario de proyectos](docs/es/operations.md#inventario-de-proyectos).
 
-![Un diagrama: llegas al director desde cualquier sesión, que solo muestra una vista de lectura de todos los proyectos; cada proyecto tiene su propio coordinador, que se usa desde una sesión de ese proyecto y reparte el trabajo a implementadores y revisores. La flecha del director a los coordinadores es discontinua y está prevista, todavía no disponible.](docs/es/director.svg)
+![Un diagrama: llegas al director desde cualquier sesión, que muestra una vista de lectura de todos los proyectos; cada proyecto tiene su propio coordinador, que se usa desde una sesión de ese proyecto y reparte el trabajo a implementadores y revisores. Una flecha del director a los coordinadores muestra el encargo opcional de una tarea concedida.](docs/es/director.svg)
 
 ## Cómo funciona, en cuatro líneas
 

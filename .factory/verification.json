@@ -211,6 +211,23 @@
       "timeoutSeconds": 300
     },
     {
+      "id": "isswf-director",
+      "argv": [
+        "node",
+        "tests/isswf-director.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/isswf-director.mjs"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
       "id": "fsmonitor-orphans",
       "argv": [
         "node",
