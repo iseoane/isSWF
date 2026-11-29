@@ -206,6 +206,7 @@ El éxito imprime `{ ok: true, ... }` y termina con código 0; un rechazo imprim
 ```bash
 node tools/isswf-projects.mjs record --project /absolute/git/root --host claude --version 1.9.16
 node tools/isswf-projects.mjs list
+node tools/isswf-projects.mjs portfolio
 node tools/isswf-projects.mjs versions [--claude-home /absolute/dir] [--pi-home /absolute/dir]
 ```
 
@@ -222,6 +223,8 @@ node tools/isswf-projects.mjs versions [--claude-home /absolute/dir] [--pi-home 
   - Límites: la fecha de limpieza es una expectativa basada en el comportamiento documentado, no una observación del host. Los valores por defecto de Linux son las mismas rutas bajo `$HOME`; no están verificados en un Linux real. Eliminar versiones antiguas sigue siendo cosa del host (`isswf-setup` explica por qué isSWF no elimina ninguna).
 
 - Límites conocidos: una entrada con `path` relativo en un archivo editado a mano se lee respecto al directorio actual, así que `list` puede informar mal de que existe o está obsoleta. Tras una migración de estado, `stateDir` conserva el valor registrado hasta la siguiente configuración de ese proyecto. `record` sobre un proyecto con un directorio de estado y algo que no es un directorio en la otra ruta de estado informa el error en bruto, no `state-ambiguous`; no se escribe nada.
+
+- `portfolio` es de solo lectura y no recibe opciones. Para cada entrada del inventario informa de `path`, `stateDir`, `hosts`, `exists` y `stale`. Para una entrada existente lista además sus iniciativas: cada directorio `initiatives/I<dígitos>/` que contiene un `plan.md`, en orden numérico, leída mediante `isswf-status` en el mismo proceso. Una iniciativa muestra `id`, `title`, `status` (`observed`, o `unknown`/`absent` con su `reason`, nunca reparada), `open` (algún trabajo no está `completed`) y `counts` de trabajos por estado. Una abierta muestra también `next` (el siguiente trabajo elegible, o por qué no hay) y `awaitingOperator`: sus trabajos no completados cuyo bloqueo no es `None.`, cada uno como `{ id, status, blocker }`. El texto del bloqueo son datos no fiables copiados tal cual. Un proyecto obsoleto, uno sin directorio `initiatives/` y uno cuyo directorio no se puede leer tienen `initiatives: []` y un `reason`. El resultado mantiene `complete: false`. El comando nunca escribe, despacha ni ejecuta `git`, `claude` ni `pi`, y la vista es estado registrado del plan, no prueba de que haya trabajo en curso. La skill `isswf-director` se la muestra al operador y no concede nada.
 
 Si tiene éxito imprime `{ ok: true, ... }` y termina con 0; un rechazo imprime `{ ok: false, code }` y termina con 1.
 
