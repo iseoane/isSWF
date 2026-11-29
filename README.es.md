@@ -41,6 +41,15 @@ La imagen de la derecha es un resumen: las cajas son pasos y las flechas muestra
 7. **Revisión, PR y tu aprobación.** Cuando el riesgo lo pide, un revisor, un agente distinto, comprueba el cambio, también un cambio pequeño que hizo el propio coordinador (una revisión de solo código frente a tu petición). En un proyecto que usa GitHub, el coordinador abre después una pull request (PR) y espera a que pase la integración continua (CI), las comprobaciones automáticas; un proyecto sin remoto mantiene el trabajo en local. Tú decides si se fusiona. Nada se fusiona ni se publica sin ti. Consulta [cómo llegan los cambios a main](docs/es/reference.md#cómo-llegan-los-cambios-a-main).
 8. **Cierra con una retrospectiva.** Cuando el trabajo termina, el coordinador ejecuta la skill `isswf-retrospective`, que repasa lo ocurrido y propone mejoras como borradores. Tú decides cuáles conservar.
 
+## ¿Coordinador o director?
+
+- **Coordinador: trabajo dentro de un proyecto.** Úsalo desde una sesión abierta en ese proyecto. Planifica, despacha implementadores y revisiones, abre la PR y aplica las reglas y guardas propias de ese proyecto.
+- **Director: vista general de varios proyectos.** Úsalo desde cualquier sesión cuando llevas varios proyectos a la vez: `/isswf:isswf-director` en Claude Code o `/skill:isswf-director` en Pi. Muestra, solo en lectura, todos los proyectos de isSWF del inventario con sus iniciativas abiertas, el siguiente trabajo y lo que espera tu decisión. No concede nada y no cambia nada. Encargar una tarea al coordinador de un proyecto está previsto (I0070/J003); hasta entonces, abre tú el coordinador de ese proyecto.
+
+El inventario solo lista los proyectos configurados después de que existiera; consulta el [inventario de proyectos](docs/es/operations.md#inventario-de-proyectos).
+
+![Un diagrama: llegas al director desde cualquier sesión, que solo muestra una vista de lectura de todos los proyectos; cada proyecto tiene su propio coordinador, que se usa desde una sesión de ese proyecto y reparte el trabajo a implementadores y revisores. La flecha del director a los coordinadores es discontinua y está prevista, todavía no disponible.](docs/es/director.svg)
+
 ## Cómo funciona, en cuatro líneas
 
 - **Trabajos pequeños y verificables.** Cada trabajo recibe un tamaño según lo difícil que sea comprobarlo, y uno grande se divide. [Dividir el trabajo](docs/es/reference.md#dividir-el-trabajo-en-trabajos-por-tamaño).

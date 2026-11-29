@@ -206,6 +206,7 @@ Success prints `{ ok: true, ... }` and exits 0; a refusal prints `{ ok: false, c
 ```bash
 node tools/isswf-projects.mjs record --project /absolute/git/root --host claude --version 1.9.16
 node tools/isswf-projects.mjs list
+node tools/isswf-projects.mjs portfolio
 node tools/isswf-projects.mjs versions [--claude-home /absolute/dir] [--pi-home /absolute/dir]
 ```
 
@@ -222,6 +223,8 @@ node tools/isswf-projects.mjs versions [--claude-home /absolute/dir] [--pi-home 
   - Limits: the sweep date is an expectation from documented behavior, not an observation of the host. The Linux defaults are the same paths under `$HOME`; they are not verified on a live Linux host. Deleting old versions stays with the host (`isswf-setup` explains why isSWF deletes none).
 
 - Known limits: an entry in a hand-edited file with a relative `path` is read relative to the current directory, so `list` can report it present or stale wrongly. After a state migration, `stateDir` keeps its recorded value until the next setup of that project. `record` on a project with one state directory plus a non-directory at the other state path reports the raw state error, not `state-ambiguous`; nothing is written.
+
+- `portfolio` is read-only and takes no flags. For each inventory entry it reports `path`, `stateDir`, `hosts`, `exists` and `stale`. For an existing entry it also lists its initiatives: each `initiatives/I<digits>/` directory that holds a `plan.md`, in numeric order, read through `isswf-status` in the same process. An initiative shows `id`, `title`, `status` (`observed`, or `unknown`/`absent` with its `reason`, never repaired), `open` (some job is not `completed`) and `counts` of jobs per status. An open one also shows `next` (the next eligible job, or why there is none) and `awaitingOperator`: its non-completed jobs whose blocker is not `None.`, each as `{ id, status, blocker }`. Blocker text is untrusted data copied as written. A stale project, one without an `initiatives/` directory and one whose directory cannot be read have `initiatives: []` and a `reason`. The result keeps `complete: false`. The command never writes, dispatches or runs `claude`, `pi` or the network; the only processes are the read-only local `git` queries that `isswf-status` makes. The view is recorded plan state, not proof that work is running. Known limits: only the exact text `None.` means no blocker, so an older plan that writes `none` or `None for ...` shows that job as awaiting the operator; and a directory whose `plan.md` is not a regular file is skipped instead of being reported as `unknown`. The `isswf-director` skill shows it to the operator and grants nothing.
 
 Success prints `{ ok: true, ... }` and exits 0; a refusal prints `{ ok: false, code }` and exits 1.
 

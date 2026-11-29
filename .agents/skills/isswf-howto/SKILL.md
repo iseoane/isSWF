@@ -34,6 +34,7 @@ Open the canonical file before you name or quote it. Never answer from memory, a
 | Close-out lessons | [isswf-retrospective](../isswf-retrospective/SKILL.md) |
 | Prepare or update a project | [isswf-setup](../isswf-setup/SKILL.md) |
 | Which role does what | [worker](../../roles/worker.md), [reviewer](../../roles/reviewer.md), [planner](../../roles/planner.md), [researcher](../../roles/researcher.md), [diagnostician](../../roles/diagnostician.md), [delivery](../../roles/delivery.md), [retrospective](../../roles/retrospective.md) |
+| What is open across all projects, which initiative is next, or what awaits a decision in each project | [isswf-director](../isswf-director/SKILL.md) (`isswf-projects portfolio`, read-only; it grants nothing) |
 | Inspect work without starting agents, or run with the project's pinned version | [installation](../../../docs/installation.md#run-with-the-projects-version) |
 | Which projects have isSWF set up, which versions are installed, or whether old versions can be removed | `isswf-projects list` and `isswf-projects versions` (read-only; the operations guide, "Project inventory", explains them) |
 
