@@ -18,12 +18,12 @@ From one session the operator works with a director that sees every isSWF projec
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Objective: Ground how a session can start, message and collect results from a coordinator session in another checkout, on Claude Code and Pi, Windows and Linux.
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
-- Blocker: Awaiting explicit operator start.
-- Next step: Operator start; then one read-only researcher call.
+- Brief: [brief-r2.md](jobs/J001/brief-r2.md)
+- Blocker: None.
+- Next step: Researcher call A001 (operator start 2026-11-29).
 
 ### Acceptance
 
