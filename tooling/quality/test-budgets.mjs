@@ -30,18 +30,26 @@ export async function countSpawns(logFile) {
   return text.split('\n').length - 1;
 }
 
-// measurements: { [script]: { ms, spawns, timeoutMs } }; budgets: { [script]: max spawns }.
-export function evaluateScripts(measurements, budgets, { enforce = true } = {}) {
+// A budget is a number, or { win32, linux } when the count differs by platform (for example, Bun-only paths); other platforms use the linux value.
+function budgetFor(budgets, script, platform) {
+  if (!Object.hasOwn(budgets, script)) return null;
+  const entry = budgets[script];
+  return typeof entry === 'number' ? entry : (entry[platform] ?? entry.linux ?? null);
+}
+
+// measurements: { [script]: { ms, spawns, timeoutMs, budgeted } }; budgets: { [script]: max spawns | { win32, linux } }.
+// A script that is not budgeted (a tool or check whose spawn count depends on Git history or the environment) reports its spawns and timeout share only.
+export function evaluateScripts(measurements, budgets, { enforce = true, platform = process.platform } = {}) {
   const scripts = {};
   const violations = [];
   const warnings = [];
-  for (const [script, { ms, spawns, timeoutMs }] of Object.entries(measurements)) {
-    const budget = Object.hasOwn(budgets, script) ? budgets[script] : null;
+  for (const [script, { ms, spawns, timeoutMs, budgeted }] of Object.entries(measurements)) {
+    const budget = budgeted ? budgetFor(budgets, script, platform) : null;
     const share = ms / timeoutMs;
     scripts[script] = { ms, spawns, budget, timeoutShare: Math.round(share * 1000) / 1000 };
-    if (budget === null) {
+    if (budgeted && budget === null) {
       violations.push(`${script}: ${spawns} spawns and no entry in ${BUDGET_FILE}; add "${script}": ${spawns}`);
-    } else if (spawns > Math.floor(budget + Math.max(budget * TOLERANCE_RATIO, TOLERANCE_MINIMUM))) {
+    } else if (budgeted && spawns > Math.floor(budget + Math.max(budget * TOLERANCE_RATIO, TOLERANCE_MINIMUM))) {
       violations.push(`${script}: ${spawns} spawns exceed its budget of ${budget} by more than ${TOLERANCE_RATIO * 100} % or ${TOLERANCE_MINIMUM} spawns, whichever is larger; remove the extra spawns, or raise "${script}" in ${BUDGET_FILE} when the increase is intended`);
     }
     const percent = `${Math.round(share * 100)} % of its ${timeoutMs / 1000} s timeout`;
