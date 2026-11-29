@@ -14,7 +14,7 @@ From one session the operator works with a director that sees every isSWF projec
 - Coordinator recommendation: deliver the read-only portfolio view before any delegation.
 - From the home repo pattern, only the repo list and cross-repo session are taken; skills are already distributed by the plugin/package, so no shared-skill home repo.
 - The project list comes from the I0069/J002 inventory; no second registry.
-- confirmed by operator 2026-11-29: the limit of 2 concurrent workers applies machine-wide when the director delegates. J001 found the existing ledger is per clone and does not count headless sessions, so J003 adds the director's own count.
+- confirmed by operator 2026-11-29: the limit of 2 concurrent workers applies machine-wide when the director delegates. J001 found the existing ledger is per clone and does not count headless sessions, so J003 adds the director's own count. Operator refinement 2026-11-29: the machine-wide session limit is configurable in setup, default 2.
 - confirmed by operator 2026-11-29: J003 may launch one live headless coordinator per host (Claude Code and Pi, Windows) in a test project or disposable clone to observe that its hooks and guards apply.
 
 ## J001
