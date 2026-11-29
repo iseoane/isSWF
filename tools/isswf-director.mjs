@@ -224,7 +224,7 @@ function claudeOutcome(text) {
 
 /**
  * Pi's terminal, read from its JSON-mode stream directly. The reverse-review projection accepts only the text and thinking blocks of a tool-less reviewer,
- * but a coordinator's assistant messages also carry `toolCall` blocks, and the stream has system and toolResult messages, so those rules would reject a good run.
+ * but a coordinator's assistant messages also carry `toolCall` blocks, which that filter rejects, so it would fail a good run.
  * The rules kept: one `session` event in the project, no retry, compaction or error event, exactly one `agent_settled` that is not aborted, and the text blocks
  * of the last assistant message, which stopped normally without an error. Thinking and tool-call blocks and other roles are ignored.
  */
