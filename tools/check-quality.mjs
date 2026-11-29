@@ -15,8 +15,12 @@ const SUMMARY_LIMIT = 400;
 // ISSWF_CHECK_CONCURRENCY=1 runs the checks one at a time in table order. The default stops at 2: with 11 scripts at once on a 12-core
 // Windows machine the Git-heavy scripts outran the 300 s per-script timeout.
 const DEFAULT_CONCURRENCY_CAP = 2;
-const requested = Number.parseInt(process.env.ISSWF_CHECK_CONCURRENCY ?? '', 10);
-const concurrency = requested >= 1 ? requested : Math.max(1, Math.min(DEFAULT_CONCURRENCY_CAP, availableParallelism() - 1));
+const override = process.env.ISSWF_CHECK_CONCURRENCY;
+if (override !== undefined && !/^[1-9]\d*$/u.test(override)) {
+  console.error(`ISSWF_CHECK_CONCURRENCY must be a positive integer, got ${JSON.stringify(override)}`);
+  process.exit(1);
+}
+const concurrency = override === undefined ? Math.max(1, Math.min(DEFAULT_CONCURRENCY_CAP, availableParallelism() - 1)) : Number(override);
 
 async function run(binary, args, win32Timeout = 300000) {
   try {
@@ -26,7 +30,8 @@ async function run(binary, args, win32Timeout = 300000) {
     });
     return stdout.trim();
   } catch (error) {
-    throw new Error(`${binary} ${args.join(' ')}\n${error.killed ? `timed out (signal ${error.signal})\n` : ''}${error.stderr ?? ''}\n${error.stdout ?? error.message}`, { cause: error });
+    const reason = error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' ? 'output exceeded the 4 MiB buffer\n' : error.killed ? `timed out (signal ${error.signal})\n` : '';
+    throw new Error(`${binary} ${args.join(' ')}\n${reason}${error.message}\n${error.stderr ?? ''}\n${error.stdout ?? ''}`, { cause: error });
   }
 }
 const summarize = text => (text.length > SUMMARY_LIMIT ? `${text.slice(0, SUMMARY_LIMIT)}... (${text.length - SUMMARY_LIMIT} more characters)` : text);
