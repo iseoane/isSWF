@@ -1,23 +1,61 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { verifyPackage } from './factory-package.mjs';
 import { unrunTests } from '../tooling/quality/unrun-tests.mjs';
-import { existsSync } from 'node:fs';
 
+const execFileAsync = promisify(execFile);
 const source = resolve(process.argv[2] || dirname(dirname(fileURLToPath(import.meta.url))));
-function run(binary, args, win32Timeout = 300000) {
-  const result = spawnSync(binary, args, {
-    cwd: source, encoding: 'utf8', timeout: process.platform === 'win32' ? win32Timeout : 60000, maxBuffer: 4 * 1024 * 1024,
-    env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' },
-  });
-  assert.ifError(result.error);
-  assert.equal(result.status, 0, `${binary} ${args.join(' ')}\n${result.stderr}\n${result.stdout}`);
-  return result.stdout.trim();
+const SUMMARY_LIMIT = 400;
+// ISSWF_CHECK_CONCURRENCY=1 runs the checks one at a time in table order. The default stops at 2: with 11 scripts at once on a 12-core
+// Windows machine the Git-heavy scripts outran the 300 s per-script timeout.
+const DEFAULT_CONCURRENCY_CAP = 2;
+const requested = Number.parseInt(process.env.ISSWF_CHECK_CONCURRENCY ?? '', 10);
+const concurrency = requested >= 1 ? requested : Math.max(1, Math.min(DEFAULT_CONCURRENCY_CAP, availableParallelism() - 1));
+
+async function run(binary, args, win32Timeout = 300000) {
+  try {
+    const { stdout } = await execFileAsync(binary, args, {
+      cwd: source, encoding: 'utf8', timeout: process.platform === 'win32' ? win32Timeout : 60000, maxBuffer: 4 * 1024 * 1024,
+      env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' },
+    });
+    return stdout.trim();
+  } catch (error) {
+    throw new Error(`${binary} ${args.join(' ')}\n${error.killed ? `timed out (signal ${error.signal})\n` : ''}${error.stderr ?? ''}\n${error.stdout ?? error.message}`, { cause: error });
+  }
 }
+const summarize = text => (text.length > SUMMARY_LIMIT ? `${text.slice(0, SUMMARY_LIMIT)}... (${text.length - SUMMARY_LIMIT} more characters)` : text);
+
+// Runs every task through a pool of `limit` workers. A failed task never stops the others, so one run reports every failure.
+async function runPool(tasks, limit) {
+  const results = new Map();
+  const failures = [];
+  let next = 0;
+  async function worker() {
+    while (next < tasks.length) {
+      const task = tasks[next++];
+      try {
+        results.set(task.key, summarize(await task.run()));
+      } catch (error) {
+        failures.push(`FAILED ${task.label}\n${error.message}`);
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker));
+  return { results, failures };
+}
+function reportFailures(failures) {
+  if (failures.length === 0) return;
+  console.error(`${failures.length} check(s) failed:\n\n${failures.join('\n\n')}`);
+  process.exit(1);
+}
+const nodeTask = (key, script, ...args) => ({ key, label: script, run: () => run(process.execPath, [join(source, script), ...args]) });
+
 async function filesUnder(directory) {
   const files = [];
   for (const entry of await readdir(directory, { withFileTypes: true })) {
@@ -31,7 +69,7 @@ const unrun = await unrunTests(source);
 assert.deepEqual(unrun, [], `tests run by neither check-quality nor CI (add them to a check, or exempt them with a reason in tooling/quality/unrun-tests.mjs): ${unrun.join(', ')}`);
 const syntaxFiles = (await Promise.all(['tools', 'tests'].map(path => filesUnder(join(source, path)))))
   .flat().filter(path => path.endsWith('.mjs')).sort();
-for (const path of syntaxFiles) run(process.execPath, ['--check', path]);
+reportFailures((await runPool(syntaxFiles.map(path => ({ key: path, label: `--check ${path}`, run: () => run(process.execPath, ['--check', path]) })), concurrency)).failures);
 const markdownFiles = (await filesUnder(join(source, '.agents'))).filter(path => path.endsWith('.md'));
 let checkedLinks = 0;
 for (const path of markdownFiles) {
@@ -48,96 +86,125 @@ for (const path of markdownFiles) {
     checkedLinks++;
   }
 }
-const docsResult = run(process.execPath, [join(source, 'tooling/quality/check-docs.mjs'), source]);
-const documentationResult = run(process.execPath, [join(source, 'tests/documentation.mjs'), source]);
-run(process.execPath, [join(source, 'tests/workflow-flow.mjs'), source]);
-run(process.execPath, [join(source, 'tooling/maintenance/workflow-flow.mjs'), '--check', '--root', source]);
-run(process.execPath, [join(source, 'tests/first-session.mjs'), source]);
-run(process.execPath, [join(source, 'tooling/maintenance/first-session.mjs'), '--check', '--root', source]);
-run(process.execPath, [join(source, 'tests/ci-minutes.mjs'), source]);
-const packageMetadataResult = run(process.execPath, [join(source, 'tests/package-metadata.mjs'), source]);
-console.log(packageMetadataResult);
-const revision = run('git', ['rev-parse', 'HEAD']);
-const store = await mkdtemp(join(tmpdir(), 'isswf-quality-package-'));
-try {
-  run(process.execPath, [join(source, 'tools/factory-package.mjs'), 'materialize', '--source', source, '--revision', revision, '--store', store]);
-  await verifyPackage(join(store, revision), revision);
-} finally {
-  await rm(store, { recursive: true, force: true });
+const revision = await run('git', ['rev-parse', 'HEAD']);
+// The package check needs the committed HEAD, so it reads the revision resolved above.
+async function verifyMaterializedPackage() {
+  const store = await mkdtemp(join(tmpdir(), 'isswf-quality-package-'));
+  try {
+    await run(process.execPath, [join(source, 'tools/factory-package.mjs'), 'materialize', '--source', source, '--revision', revision, '--store', store]);
+    await verifyPackage(join(store, revision), revision);
+    return 'PASS';
+  } finally {
+    await rm(store, { recursive: true, force: true });
+  }
 }
-const releaseSourceBatchResult = run(process.execPath, [join(source, 'tests/release-source-batch.mjs'), source]);
-const toolsInstallResult = run(process.execPath, [join(source, 'tests/factory-tools-install.mjs'), source]);
-const statusResult = run(process.execPath, [join(source, 'tests/initiative-status.mjs'), source]);
-const snapshotResult = run(process.execPath, [join(source, 'tests/initiative-snapshot.mjs'), source]);
-const planEditResult = run(process.execPath, [join(source, 'tests/isswf-plan-edit.mjs'), source]);
-const recordCheckResult = run(process.execPath, [join(source, 'tests/isswf-record-check.mjs'), source]);
-const recordNewResult = run(process.execPath, [join(source, 'tests/isswf-record-new.mjs'), source]);
-const projectsResult = run(process.execPath, [join(source, 'tests/isswf-projects.mjs'), source]);
-const directorResult = run(process.execPath, [join(source, 'tests/isswf-director.mjs'), source]);
-const recordGuardResult = run(process.execPath, [join(source, 'tests/isswf-record-guard.mjs'), source]);
-const dispatchGuardResult = run(process.execPath, [join(source, 'tests/isswf-dispatch-guard.mjs'), source]);
-const handoffResult = run(process.execPath, [join(source, 'tests/isswf-handoff.mjs'), source]);
-const reviewPrepareResult = run(process.execPath, [join(source, 'tests/isswf-review-prepare.mjs'), source]);
-const verifyResult = run(process.execPath, [join(source, 'tests/isswf-verify.mjs'), source]);
-// Fails when a commit after a job's last reviewed candidate is not covered by a review; CI fetches the full history this reads.
-const coverageResult = run(process.execPath, [join(source, 'tools/isswf-handoff.mjs'), 'coverage', '--project', source]);
-const commandGuardResult = run(process.execPath, [join(source, 'tests/isswf-command-guard.mjs'), source]);
-const branchGuardResult = run(process.execPath, [join(source, 'tests/isswf-branch-guard.mjs'), source]);
-const compactionResult = run(process.execPath, [join(source, 'tests/isswf-compaction.mjs'), source]);
-const initiativesPiResult = run(process.execPath, [join(source, 'tests/isswf-initiatives-pi.mjs'), source]);
-const runUsageResult = run(process.execPath, [join(source, 'tests/run-usage.mjs'), source]);
-const pathContainmentResult = run(process.execPath, [join(source, 'tests/path-containment-portability.mjs'), source]);
-const directorySyncResult = run(process.execPath, [join(source, 'tests/directory-sync-portability.mjs'), source]);
-const literalPathspecsResult = run(process.execPath, [join(source, 'tests/git-literal-pathspecs.mjs'), source]);
-const tokenReportResult = run(process.execPath, [join(source, 'tests/token-report.mjs'), source]);
-const tokenNativeUsageResult = run(process.execPath, [join(source, 'tests/token-native-usage.mjs'), source]);
-const tokenNativeClaudeResult = run(process.execPath, [join(source, 'tests/token-native-claude.mjs'), source]);
-const tokenNativeClaudeTranscriptResult = run(process.execPath, [join(source, 'tests/token-native-claude-transcript.mjs'), source]);
-const tokenNativeAutoPiResult = run(process.execPath, [join(source, 'tests/token-native-auto-pi.mjs'), source]);
-const nextActionResult = run(process.execPath, [join(source, 'tests/initiative-next-action.mjs'), source]);
-const gitFixtureResult = run(process.execPath, [join(source, 'tests/git-fixture-helper.mjs'), source]);
-const gitOptionalLocksResult = run(process.execPath, [join(source, 'tests/git-optional-locks.mjs'), source]);
-const fixtureRepositoriesResult = run(process.execPath, [join(source, 'tests/fixture-repositories.mjs'), source]);
-const gitIdentityResult = run(process.execPath, [join(source, 'tests/git-evidence.mjs'), source]);
-const gitContentResult = run(process.execPath, [join(source, 'tests/git-content.mjs'), source]);
-const reviewChecksResult = run(process.execPath, [join(source, 'tests/review-checks.mjs'), source]);
-const reviewLaunchResult = run(process.execPath, [join(source, 'tests/isswf-review-launch.mjs'), source]);
-const gitMcpResult = run(process.execPath, [join(source, 'tests/git-evidence-mcp.mjs'), source]);
-const planGrantBoundaryResult = run(process.execPath, [join(source, 'tests/plan-grant-boundary.mjs'), source]);
-const planPublicationResult = run(process.execPath, [join(source, 'tests/plan-publication.mjs'), source]);
-const reviewGuidanceResult = run(process.execPath, [join(source, 'tests/review-guidance.mjs'), source]);
-const planResult = run(process.execPath, [join(source, 'tests/initiative-plan.mjs'), source]);
-const dependencyPlanResult = run(process.execPath, [join(source, 'tests/initiative-dependencies.mjs'), source]);
-const inventoryResult = run(process.execPath, [join(source, 'tests/project-quality.mjs'), source]);
-const auditArchiveResult = run(process.execPath, [join(source, 'tests/audit-archive.mjs'), source]);
-const intakeResult = run(process.execPath, [join(source, 'tests/issue-intake.mjs'), source]);
-const methodologyResult = run(process.execPath, [join(source, 'tests/worker-methodology.mjs'), source]);
-const checkoutLineEndingsResult = run(process.execPath, [join(source, 'tests/checkout-line-endings.mjs'), source]);
-const staleStatementsResult = run(process.execPath, [join(source, 'tests/stale-statements.mjs'), source]);
-const hostPortabilityResult = run(process.execPath, [join(source, 'tests/host-portability.mjs'), source]);
-const skillWrapperResult = run(process.execPath, [join(source, 'tests/skill-wrapper-descriptions.mjs'), source]);
-const hostPrerequisiteResult = run(process.execPath, [join(source, 'tests/host-prerequisites.mjs'), source]);
-const worktreeLocationResult = run(process.execPath, [join(source, 'tests/worktree-location.mjs'), source]);
-const releasePackageResult = run(process.execPath, [join(source, 'tests/release-package.mjs'), source], 600000);
-const unrunTestsResult = run(process.execPath, [join(source, 'tests/unrun-tests.mjs'), source]);
-const planCommitGuardResult = run(process.execPath, [join(source, 'tests/isswf-plan-commit-guard.mjs'), source]);
-const verificationGuardResult = run(process.execPath, [join(source, 'tests/isswf-verification-guard.mjs'), source]);
-const recordsPushGuardResult = run(process.execPath, [join(source, 'tests/isswf-records-push-guard.mjs'), source]);
-const integrationGateResult = run(process.execPath, [join(source, 'tests/isswf-integration-gate.mjs'), source]);
-const undispatchedResult = run(process.execPath, [join(source, 'tests/isswf-undispatched.mjs'), source]);
-const parallelWorkersResult = run(process.execPath, [join(source, 'tests/isswf-parallel-workers.mjs'), source]);
-const fsmonitorOrphansResult = run(process.execPath, [join(source, 'tests/fsmonitor-orphans.mjs'), source]);
-const pathWithinResult = run(process.execPath, [join(source, 'tests/path-within.mjs'), source]);
-const ciStateResult = run(process.execPath, [join(source, 'tests/isswf-ci-state.mjs'), source]);
-const integrateResult = run(process.execPath, [join(source, 'tests/isswf-integrate.mjs'), source]);
-const bunReleaseResult = run(process.execPath, [join(source, 'tests/bun-release.mjs'), source]);
 const qualityModules = join(source, 'tooling/quality/node_modules');
-function optionalTool(name, args) {
+function optionalTool(key, name, args) {
   const binary = join(qualityModules, name, 'bin', `${name}.js`);
-  if (!existsSync(binary)) return `SKIPPED: ${name} is not installed; run npm ci --prefix tooling/quality --ignore-scripts`;
-  run(process.execPath, [binary, ...args]);
-  return 'PASS';
+  return {
+    key, label: name,
+    run: async () => {
+      if (!existsSync(binary)) return `SKIPPED: ${name} is not installed; run npm ci --prefix tooling/quality --ignore-scripts`;
+      await run(process.execPath, [binary, ...args]);
+      return 'PASS';
+    },
+  };
 }
-const eslintResult = optionalTool('eslint', ['--config', 'tooling/quality/eslint.config.mjs', 'tools', 'tests', ...(await readdir(join(source, 'tooling/quality'))).filter(name => name.endsWith('.mjs')).map(name => `tooling/quality/${name}`)]);
-const knipResult = optionalTool('knip', ['--config', 'tooling/quality/knip.json', '--no-progress']);
-console.log(JSON.stringify({ status: 'PASS', unrunTestsResult, planCommitGuardResult, verificationGuardResult, recordsPushGuardResult, integrationGateResult, undispatchedResult, parallelWorkersResult, ciStateResult, integrateResult, fsmonitorOrphansResult, pathWithinResult, eslintResult, knipResult, docsResult, documentationResult, releaseSourceBatchResult, toolsInstallResult, statusResult, snapshotResult, planEditResult, recordCheckResult, recordNewResult, projectsResult, directorResult, recordGuardResult, dispatchGuardResult, handoffResult, reviewPrepareResult, verifyResult, coverageResult, commandGuardResult, branchGuardResult, compactionResult, initiativesPiResult, runUsageResult, pathContainmentResult, directorySyncResult, literalPathspecsResult, tokenReportResult, tokenNativeUsageResult, tokenNativeClaudeResult, tokenNativeClaudeTranscriptResult, tokenNativeAutoPiResult, nextActionResult, gitFixtureResult, gitOptionalLocksResult, fixtureRepositoriesResult, gitIdentityResult, gitContentResult, reviewChecksResult, reviewLaunchResult, gitMcpResult, planGrantBoundaryResult, planPublicationResult, reviewGuidanceResult, planResult, dependencyPlanResult, inventoryResult, auditArchiveResult, intakeResult, methodologyResult, checkoutLineEndingsResult, hostPortabilityResult, staleStatementsResult, skillWrapperResult, worktreeLocationResult, releasePackageResult, bunReleaseResult, revision, syntaxFiles: syntaxFiles.length, markdownFiles: markdownFiles.length, checkedLinks, package: 'materialized committed HEAD and verified receipt/payload', hostPrerequisiteResult, nativeHostDelegation: { status: 'NOT_RUN', reason: 'Required separate host-native CI check; not covered by portable quality run' }, limits: 'ESLint and Knip run only when installed under tooling/quality; otherwise eslintResult and knipResult say SKIPPED. Providers, Python and external-service behavior are not checked. The required host-native delegation check is separate and NOT_RUN here; a BLOCKED result from that check is nonzero and is not a pass. When Bun is available, bunReleaseResult checks a real compiled artifact; otherwise that artifact check is explicitly skipped. Optional real Pi package-manager installation is reported by releasePackageResult.' }, null, 2));
+const eslintTargets = (await readdir(join(source, 'tooling/quality'))).filter(name => name.endsWith('.mjs')).map(name => `tooling/quality/${name}`);
+
+// Slowest first, so the pool's wall clock approaches the longest single script. Each test path is a quoted literal here because
+// tooling/quality/unrun-tests.mjs and tests/isswf-branch-guard.mjs read this file for it.
+const testTable = [
+  ['releasePackageResult', 'tests/release-package.mjs', 600000],
+  ['bunReleaseResult', 'tests/bun-release.mjs'],
+  ['integrateResult', 'tests/isswf-integrate.mjs'],
+  ['handoffResult', 'tests/isswf-handoff.mjs'],
+  ['integrationGateResult', 'tests/isswf-integration-gate.mjs'],
+  ['verifyResult', 'tests/isswf-verify.mjs'],
+  ['recordNewResult', 'tests/isswf-record-new.mjs'],
+  ['planCommitGuardResult', 'tests/isswf-plan-commit-guard.mjs'],
+  ['branchGuardResult', 'tests/isswf-branch-guard.mjs'],
+  ['recordsPushGuardResult', 'tests/isswf-records-push-guard.mjs'],
+  ['gitMcpResult', 'tests/git-evidence-mcp.mjs'],
+  ['toolsInstallResult', 'tests/factory-tools-install.mjs'],
+  ['documentationResult', 'tests/documentation.mjs'],
+  ['packageMetadataResult', 'tests/package-metadata.mjs'],
+  ['releaseSourceBatchResult', 'tests/release-source-batch.mjs'],
+  ['statusResult', 'tests/initiative-status.mjs'],
+  ['snapshotResult', 'tests/initiative-snapshot.mjs'],
+  ['planEditResult', 'tests/isswf-plan-edit.mjs'],
+  ['recordCheckResult', 'tests/isswf-record-check.mjs'],
+  ['projectsResult', 'tests/isswf-projects.mjs'],
+  ['directorResult', 'tests/isswf-director.mjs'],
+  ['recordGuardResult', 'tests/isswf-record-guard.mjs'],
+  ['dispatchGuardResult', 'tests/isswf-dispatch-guard.mjs'],
+  ['reviewPrepareResult', 'tests/isswf-review-prepare.mjs'],
+  ['commandGuardResult', 'tests/isswf-command-guard.mjs'],
+  ['compactionResult', 'tests/isswf-compaction.mjs'],
+  ['initiativesPiResult', 'tests/isswf-initiatives-pi.mjs'],
+  ['runUsageResult', 'tests/run-usage.mjs'],
+  ['pathContainmentResult', 'tests/path-containment-portability.mjs'],
+  ['directorySyncResult', 'tests/directory-sync-portability.mjs'],
+  ['literalPathspecsResult', 'tests/git-literal-pathspecs.mjs'],
+  ['tokenReportResult', 'tests/token-report.mjs'],
+  ['tokenNativeUsageResult', 'tests/token-native-usage.mjs'],
+  ['tokenNativeClaudeResult', 'tests/token-native-claude.mjs'],
+  ['tokenNativeClaudeTranscriptResult', 'tests/token-native-claude-transcript.mjs'],
+  ['tokenNativeAutoPiResult', 'tests/token-native-auto-pi.mjs'],
+  ['nextActionResult', 'tests/initiative-next-action.mjs'],
+  ['gitFixtureResult', 'tests/git-fixture-helper.mjs'],
+  ['gitOptionalLocksResult', 'tests/git-optional-locks.mjs'],
+  ['fixtureRepositoriesResult', 'tests/fixture-repositories.mjs'],
+  ['gitIdentityResult', 'tests/git-evidence.mjs'],
+  ['gitContentResult', 'tests/git-content.mjs'],
+  ['reviewChecksResult', 'tests/review-checks.mjs'],
+  ['reviewLaunchResult', 'tests/isswf-review-launch.mjs'],
+  ['planGrantBoundaryResult', 'tests/plan-grant-boundary.mjs'],
+  ['planPublicationResult', 'tests/plan-publication.mjs'],
+  ['reviewGuidanceResult', 'tests/review-guidance.mjs'],
+  ['planResult', 'tests/initiative-plan.mjs'],
+  ['dependencyPlanResult', 'tests/initiative-dependencies.mjs'],
+  ['inventoryResult', 'tests/project-quality.mjs'],
+  ['auditArchiveResult', 'tests/audit-archive.mjs'],
+  ['intakeResult', 'tests/issue-intake.mjs'],
+  ['methodologyResult', 'tests/worker-methodology.mjs'],
+  ['checkoutLineEndingsResult', 'tests/checkout-line-endings.mjs'],
+  ['staleStatementsResult', 'tests/stale-statements.mjs'],
+  ['hostPortabilityResult', 'tests/host-portability.mjs'],
+  ['skillWrapperResult', 'tests/skill-wrapper-descriptions.mjs'],
+  ['hostPrerequisiteResult', 'tests/host-prerequisites.mjs'],
+  ['worktreeLocationResult', 'tests/worktree-location.mjs'],
+  ['unrunTestsResult', 'tests/unrun-tests.mjs'],
+  ['verificationGuardResult', 'tests/isswf-verification-guard.mjs'],
+  ['undispatchedResult', 'tests/isswf-undispatched.mjs'],
+  ['parallelWorkersResult', 'tests/isswf-parallel-workers.mjs'],
+  ['fsmonitorOrphansResult', 'tests/fsmonitor-orphans.mjs'],
+  ['pathWithinResult', 'tests/path-within.mjs'],
+  ['ciStateResult', 'tests/isswf-ci-state.mjs'],];
+const tasks = [
+  { key: 'package', label: 'materialize and verify the committed package', run: verifyMaterializedPackage },
+  ...testTable.map(([key, script, timeout]) => ({ key, label: script, run: () => run(process.execPath, [join(source, script), source], timeout) })),
+  nodeTask('docsResult', 'tooling/quality/check-docs.mjs', source),
+  nodeTask('workflowFlowTest', 'tests/workflow-flow.mjs', source),
+  nodeTask('workflowFlowCheck', 'tooling/maintenance/workflow-flow.mjs', '--check', '--root', source),
+  nodeTask('firstSessionTest', 'tests/first-session.mjs', source),
+  nodeTask('firstSessionCheck', 'tooling/maintenance/first-session.mjs', '--check', '--root', source),
+  nodeTask('ciMinutesTest', 'tests/ci-minutes.mjs', source),
+  // Fails when a commit after a job's last reviewed candidate is not covered by a review; CI fetches the full history this reads. It only reads Git state.
+  nodeTask('coverageResult', 'tools/isswf-handoff.mjs', 'coverage', '--project', source),
+  optionalTool('eslintResult', 'eslint', ['--config', 'tooling/quality/eslint.config.mjs', 'tools', 'tests', ...eslintTargets]),
+  optionalTool('knipResult', 'knip', ['--config', 'tooling/quality/knip.json', '--no-progress']),
+];
+const { results, failures } = await runPool(tasks, concurrency);
+reportFailures(failures);
+console.log(results.get('packageMetadataResult'));
+const reported = ['unrunTestsResult', 'planCommitGuardResult', 'verificationGuardResult', 'recordsPushGuardResult', 'integrationGateResult', 'undispatchedResult', 'parallelWorkersResult', 'ciStateResult', 'integrateResult', 'fsmonitorOrphansResult', 'pathWithinResult', 'eslintResult', 'knipResult', 'docsResult', 'documentationResult', 'releaseSourceBatchResult', 'toolsInstallResult', 'statusResult', 'snapshotResult', 'planEditResult', 'recordCheckResult', 'recordNewResult', 'projectsResult', 'directorResult', 'recordGuardResult', 'dispatchGuardResult', 'handoffResult', 'reviewPrepareResult', 'verifyResult', 'coverageResult', 'commandGuardResult', 'branchGuardResult', 'compactionResult', 'initiativesPiResult', 'runUsageResult', 'pathContainmentResult', 'directorySyncResult', 'literalPathspecsResult', 'tokenReportResult', 'tokenNativeUsageResult', 'tokenNativeClaudeResult', 'tokenNativeClaudeTranscriptResult', 'tokenNativeAutoPiResult', 'nextActionResult', 'gitFixtureResult', 'gitOptionalLocksResult', 'fixtureRepositoriesResult', 'gitIdentityResult', 'gitContentResult', 'reviewChecksResult', 'reviewLaunchResult', 'gitMcpResult', 'planGrantBoundaryResult', 'planPublicationResult', 'reviewGuidanceResult', 'planResult', 'dependencyPlanResult', 'inventoryResult', 'auditArchiveResult', 'intakeResult', 'methodologyResult', 'checkoutLineEndingsResult', 'hostPortabilityResult', 'staleStatementsResult', 'skillWrapperResult', 'worktreeLocationResult', 'releasePackageResult', 'bunReleaseResult'];
+console.log(JSON.stringify({
+  status: 'PASS',
+  ...Object.fromEntries(reported.map(key => [key, results.get(key)])),
+  revision, syntaxFiles: syntaxFiles.length, markdownFiles: markdownFiles.length, checkedLinks,
+  package: 'materialized committed HEAD and verified receipt/payload',
+  hostPrerequisiteResult: results.get('hostPrerequisiteResult'),
+  nativeHostDelegation: { status: 'NOT_RUN', reason: 'Required separate host-native CI check; not covered by portable quality run' },
+  limits: 'ESLint and Knip run only when installed under tooling/quality; otherwise eslintResult and knipResult say SKIPPED. Providers, Python and external-service behavior are not checked. The required host-native delegation check is separate and NOT_RUN here; a BLOCKED result from that check is nonzero and is not a pass. When Bun is available, bunReleaseResult checks a real compiled artifact; otherwise that artifact check is explicitly skipped. Optional real Pi package-manager installation is reported by releasePackageResult.',
+}, null, 2));
