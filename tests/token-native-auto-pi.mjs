@@ -211,11 +211,12 @@ try {
   await waitFile(interleavePath);
   writerA.emitCompletion('run-a');
   writerB.emitCompletion('run-b');
-  await waitUntil(async () => {
-    const state = JSON.parse(await readFile(interleavePath, 'utf8'));
-    return state.records.some(record => record.event === 'async-complete') || interleaveStatuses.includes('Automatic usage capture failed');
-  }, 'interleaved writers either serialize or expose a fail-closed conflict');
-  await new Promise(resolve => setTimeout(resolve, 25));
+  // Wait for the settled outcome, not a fixed delay: under load the second writer can land after any short sleep. A silent clobber never settles and fails here.
+  const interleaveSettled = async () => {
+    const count = JSON.parse(await readFile(interleavePath, 'utf8')).records.filter(record => record.event === 'async-complete').length;
+    return count === 2 || (count === 1 && interleaveStatuses.includes('Automatic usage capture failed'));
+  };
+  await waitUntil(interleaveSettled, 'interleaved writers never silently clobber a competing snapshot');
   const interleaved = JSON.parse(await readFile(interleavePath, 'utf8'));
   const asyncRecords = interleaved.records.filter(record => record.event === 'async-complete');
   assert.ok(asyncRecords.length === 2 || (asyncRecords.length === 1 && interleaveStatuses.includes('Automatic usage capture failed')), 'interleaved writers never silently clobber a competing snapshot');
