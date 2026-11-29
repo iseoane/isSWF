@@ -21,7 +21,7 @@ export const git = (cwd, ...args) => {
 };
 export const PLAN = (second = 'pending') => `# I0001: Synthetic\n\nType: bug\n\n${[['J001', 'in-progress'], ['J002', second]].map(([id, status]) => `## ${id}\n\n- Status: ${status}\n- Objective: Synthetic\n- Depends on: None\n- Brief: [brief-r1.md](jobs/${id}/brief-r1.md)\n- Blocker: None.\n- Next step: Review.\n\n### Acceptance\n\n- Observable outcome\n\n### Evidence\n\n- ${status === 'completed' ? 'Done.' : 'None.'}\n`).join('\n')}`;
 export const SETUP = '# setup\n\n- Records-only direct push: granted\n';
-export const JOB = '.factory/initiatives/I0001/jobs/J001';
+const JOB = '.factory/initiatives/I0001/jobs/J001';
 export const PLAN_PATH = '.factory/initiatives/I0001/plan.md';
 export const put = async (root, path, text) => { await mkdir(join(root, path, '..'), { recursive: true }); await writeFile(join(root, path), text); };
 let counter = 0;
