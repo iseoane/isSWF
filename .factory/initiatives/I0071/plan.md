@@ -80,7 +80,7 @@ None.
 - Status: pending
 - Objective: `check-quality` reports each script's wall-clock time and process-spawn count, and fails when a script exceeds its committed spawn budget or nears its per-script timeout, so slow tests cannot creep back unnoticed.
 - Depends on: J003
-- Brief: None yet.
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
 - Next step: Write the brief after J003 merges.
 
@@ -100,7 +100,7 @@ None.
 - Status: pending
 - Objective: The next slowest scripts (initially `isswf-integration-gate`, `isswf-record-new`, `isswf-verify` and the guard tests, re-ranked with J004's report) are split like J003 so the full check approaches its parallel ceiling.
 - Depends on: J004
-- Brief: None yet.
+- Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
 - Next step: Rank with J004's per-script report.
 
@@ -118,7 +118,7 @@ None.
 - Status: pending
 - Objective: Tests that exercise logic through a `node tools/x.mjs` subprocess per case call the exported core in process instead, keeping one or two real CLI runs per tool.
 - Depends on: J005
-- Brief: None yet.
+- Brief: [brief-r1.md](jobs/J006/brief-r1.md)
 - Blocker: None.
 - Next step: Select candidates with the test-value skill and J004's spawn counts.
 
