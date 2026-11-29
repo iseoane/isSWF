@@ -80,12 +80,12 @@ Type: enhancement
 
 ## J004
 
-- Status: pending
+- Status: in-progress
 - Objective: `check-quality` reports each script's wall-clock time and process-spawn count, and fails when a script exceeds its committed spawn budget or nears its per-script timeout, so slow tests cannot creep back unnoticed.
 - Depends on: J003
-- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J004/brief-r2.md)
 - Blocker: None.
-- Next step: Refine the brief (base main) and dispatch.
+- Next step: Worker implements; then review and PR.
 
 ### Acceptance
 
