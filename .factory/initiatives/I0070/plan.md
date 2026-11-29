@@ -14,16 +14,16 @@ From one session the operator works with a director that sees every isSWF projec
 - Coordinator recommendation: deliver the read-only portfolio view before any delegation.
 - From the home repo pattern, only the repo list and cross-repo session are taken; skills are already distributed by the plugin/package, so no shared-skill home repo.
 - The project list comes from the I0069/J002 inventory; no second registry.
-- assumption: the 2-concurrent-worker limit applies machine-wide when the director delegates; J003 confirms with the operator.
+- assumption: the 2-concurrent-worker limit applies machine-wide when the director delegates; J003 confirms with the operator. J001 found the existing ledger is per clone and does not count headless sessions.
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Objective: Ground how a session can start, message and collect results from a coordinator session in another checkout, on Claude Code and Pi, Windows and Linux.
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J001/brief-r2.md)
 - Blocker: None.
-- Next step: Researcher call A001 (operator start 2026-11-29).
+- Next step: None.
 
 ### Acceptance
 
@@ -34,7 +34,7 @@ From one session the operator works with a director that sees every isSWF projec
 
 ### Evidence
 
-None.
+- [A001](jobs/J001/A001.md): researcher report. Claude and Pi: one headless process per checkout (process cwd, task on stdin or @packet, stream/JSONL result); no cross-process messaging; guards in a headless coordinator unobserved; remote sessions blocked. Corrections: Claude subagent depth defaults to 3; the parallel-worker ledger is per clone and does not count headless sessions.
 
 ## J002
 
