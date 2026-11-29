@@ -12,9 +12,9 @@ import { unrunTests } from '../tooling/quality/unrun-tests.mjs';
 const execFileAsync = promisify(execFile);
 const source = resolve(process.argv[2] || dirname(dirname(fileURLToPath(import.meta.url))));
 const SUMMARY_LIMIT = 400;
-// ISSWF_CHECK_CONCURRENCY=1 runs the checks one at a time in table order. The default stops at 2: with 11 scripts at once on a 12-core
+// ISSWF_CHECK_CONCURRENCY=1 runs the checks one at a time in table order. The default stops at 4: with 11 scripts at once on a 12-core
 // Windows machine the Git-heavy scripts outran the 300 s per-script timeout.
-const DEFAULT_CONCURRENCY_CAP = 2;
+const DEFAULT_CONCURRENCY_CAP = 4;
 const override = process.env.ISSWF_CHECK_CONCURRENCY;
 if (override !== undefined && !/^[1-9]\d*$/u.test(override)) {
   console.error(`ISSWF_CHECK_CONCURRENCY must be a positive integer, got ${JSON.stringify(override)}`);
