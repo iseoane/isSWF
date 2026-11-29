@@ -35,7 +35,7 @@ Open the canonical file before you name or quote it. Never answer from memory, a
 | Prepare or update a project | [isswf-setup](../isswf-setup/SKILL.md) |
 | Which role does what | [worker](../../roles/worker.md), [reviewer](../../roles/reviewer.md), [planner](../../roles/planner.md), [researcher](../../roles/researcher.md), [diagnostician](../../roles/diagnostician.md), [delivery](../../roles/delivery.md), [retrospective](../../roles/retrospective.md) |
 | Inspect work without starting agents, or run with the project's pinned version | [installation](../../../docs/installation.md#run-with-the-projects-version) |
-| Which projects have isSWF set up, which versions are installed, or whether old versions can be removed | [project inventory](../../../docs/en/operations.md#project-inventory) |
+| Which projects have isSWF set up, which versions are installed, or whether old versions can be removed | `isswf-projects list` and `isswf-projects versions` (read-only; the operations guide, "Project inventory", explains them) |
 
 If nothing fits, say so and suggest the coordinator. Do not invent a skill or flow.
 
