@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const source = resolve(process.argv[2] ?? dirname(dirname(fileURLToPath(import.meta.url))));
+const { budgetsEnforced, countingEnvironment, countSpawns, evaluateScripts } = await import(pathToFileURL(join(source, 'tooling/quality/test-budgets.mjs')).href);
+
+const directory = await mkdtemp(join(tmpdir(), 'isswf-check-budgets-'));
+try {
+  // Spawns are counted over the whole process tree: the parent starts a child synchronously and one asynchronously;
+  // the synchronous child starts a grandchild.
+  const grandchild = "require('node:child_process').spawnSync(process.execPath, ['-e', '0'])";
+  const parent = join(directory, 'parent.mjs');
+  await writeFile(parent, `import { execFile, execFileSync } from 'node:child_process';
+import { promisify } from 'node:util';
+execFileSync(process.execPath, ['-e', ${JSON.stringify(grandchild)}]);
+await promisify(execFile)(process.execPath, ['-e', '0']);
+`);
+  const logFile = join(directory, 'spawns.log');
+  execFileSync(process.execPath, [parent], { env: { ...process.env, ...countingEnvironment(source, logFile, process.env) } });
+  assert.equal(await countSpawns(logFile), 3);
+  assert.equal(await countSpawns(join(directory, 'never-written.log')), 0);
+
+  // A budget allows the larger of 10 % and 5 spawns.
+  const measure = (spawns, ms = 1000, timeoutMs = 60000) => ({ 'tests/x.mjs': { ms, spawns, timeoutMs } });
+  const evaluate = (measurements, budgets = { 'tests/x.mjs': 100 }, options) => evaluateScripts(measurements, budgets, options);
+  assert.deepEqual(evaluate(measure(110)).failures, []);
+  const over = evaluate(measure(111)).failures;
+  assert.equal(over.length, 1);
+  for (const part of ['tests/x.mjs', '111', '100', 'tooling/quality/test-budgets.json']) assert.ok(over[0].includes(part), `${part} in ${over[0]}`);
+  assert.deepEqual(evaluate(measure(25), { 'tests/x.mjs': 20 }).failures, []);
+  assert.equal(evaluate(measure(26), { 'tests/x.mjs': 20 }).failures.length, 1);
+  assert.deepEqual(evaluate(measure(5), { 'tests/x.mjs': 0 }).failures, []);
+  assert.equal(evaluate(measure(6), { 'tests/x.mjs': 0 }).failures.length, 1);
+
+  const missing = evaluate(measure(42), {}).failures;
+  assert.equal(missing.length, 1);
+  assert.ok(missing[0].includes('tests/x.mjs') && missing[0].includes('42') && missing[0].includes('add'), missing[0]);
+
+  // Elapsed time against the script's own timeout: warning above 50 %, failure above 80 %.
+  assert.deepEqual(evaluate(measure(100, 29999)), { scripts: { 'tests/x.mjs': { ms: 29999, spawns: 100, budget: 100, timeoutShare: 0.5 } }, failures: [], warnings: [] });
+  const warned = evaluate(measure(100, 30001));
+  assert.deepEqual(warned.failures, []);
+  assert.equal(warned.warnings.length, 1);
+  assert.ok(warned.warnings[0].includes('tests/x.mjs') && warned.warnings[0].includes('50'), warned.warnings[0]);
+  const late = evaluate(measure(100, 48001));
+  assert.equal(late.failures.length, 1);
+  assert.deepEqual(late.warnings, []);
+  assert.deepEqual(evaluate(measure(100, 240000, 300000)).failures, []);
+  assert.equal(evaluate(measure(100, 240001, 300000)).failures.length, 1);
+
+  // With enforcement off the same violations are reported as warnings.
+  const off = evaluate({ 'tests/x.mjs': { ms: 55000, spawns: 500, timeoutMs: 60000 }, 'tests/y.mjs': { ms: 1, spawns: 1, timeoutMs: 60000 } }, { 'tests/x.mjs': 100 }, { enforce: false });
+  assert.deepEqual(off.failures, []);
+  assert.equal(off.warnings.length, 3);
+  assert.equal(off.scripts['tests/y.mjs'].budget, null);
+
+  assert.equal(budgetsEnforced({}), true);
+  assert.equal(budgetsEnforced({ ISSWF_CHECK_BUDGETS: 'off' }), false);
+  assert.throws(() => budgetsEnforced({ ISSWF_CHECK_BUDGETS: 'on' }), /ISSWF_CHECK_BUDGETS/u);
+} finally {
+  await rm(directory, { recursive: true, force: true });
+}
+console.log('check-budgets: PASS');
