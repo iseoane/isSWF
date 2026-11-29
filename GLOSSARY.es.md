@@ -19,7 +19,7 @@ El responsable del contexto del proyecto, la selección de procedimientos y la s
 _Avoid_: jefe, encargado, orquestador como nombres alternativos del mismo rol.
 
 **Director**:
-El rol que muestra al operador todos los proyectos de isSWF de la máquina, con sus iniciativas y lo que espera una decisión. Muestra en solo lectura y no concede autoridad; a petición explícita del operador puede encargar una tarea concedida al coordinador de un proyecto, que se ejecuta como su propia sesión sin interfaz, bajo las reglas y guardas de ese proyecto (que se carguen en esa sesión todavía no está observado; lo registrarán las ejecuciones reales de I0070/J003). Nunca trabaja en un proyecto por sí mismo, y cada proyecto conserva su propio coordinador.
+El rol que muestra al operador todos los proyectos de isSWF de la máquina, con sus iniciativas y lo que espera una decisión. Muestra en solo lectura y no concede autoridad; a petición explícita del operador puede encargar una tarea concedida al coordinador de un proyecto, que se ejecuta como su propia sesión sin interfaz, bajo las reglas y guardas de ese proyecto (las ejecuciones reales de I0070/J003 en Windows vieron actuar su guarda de comandos en esa sesión en ambos hosts). Nunca trabaja en un proyecto por sí mismo, y cada proyecto conserva su propio coordinador.
 _Avoid_: jefe, encargado u orquestador como nombres alternativos del mismo rol; no es un segundo coordinador.
 
 **Encargo**:
