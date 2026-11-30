@@ -86,7 +86,7 @@ jobs:
         run: node tests/isswf-verify.mjs .
       - name: Verify stale-check reporting of the verification runner
         run: node tests/isswf-verify-stale.mjs .
-      - name: Verify the verification runner against job records
+      - name: Verify close records, stamps and the platform notice of the verification runner
         run: node tests/isswf-verify-records.mjs .
       - name: Verify initiative plan boundaries
         run: node tests/initiative-plan.mjs .
