@@ -203,6 +203,7 @@ try {
   const outer = join(temp, 'outer');
   newRepository(outer);
   git(outer, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', inner.repo, 'sub');
+  git(join(outer, 'sub'), 'config', 'core.fsmonitor', 'false');
   git(outer, 'commit', '-qm', 'add submodule');
   assert.equal(await rootOf(join(outer, 'sub')), join(outer, 'sub'), 'a submodule checkout');
 
