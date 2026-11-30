@@ -42,7 +42,7 @@ Resolve issue #456: a `verification.json` check can name an interpreter that exi
 
 ### Acceptance
 
-- From the primary checkout and from a linked worktree of a `--separate-git-dir` checkout, and from a submodule checkout, `{primaryRoot}` resolves to that primary checkout's working tree (tested on Linux; Windows covered by the same tests in CI or stated as a limit).
+- From a primary checkout (ordinary or `--separate-git-dir`), a linked worktree of an ordinary checkout, and a submodule checkout, `{primaryRoot}` resolves to that primary checkout's working tree (tested on Linux; Windows covered by the same tests in CI or stated as a limit). A linked worktree of a `--separate-git-dir` checkout is `refused` with a clear message and documented as a limit (operator decision 2026-11-30: "Si"; Git records no pointer to that working tree).
 - A bare repository with linked worktrees has no primary working tree: the check is `refused` with a clear message, not run against a wrong path.
 - A root path containing `$&`, `$$`, `` $` `` or `$'` is substituted literally.
 - `argvSha256` is unchanged (unresolved argv). Docs EN/ES updated; check-docs passes.
