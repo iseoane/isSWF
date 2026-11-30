@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { execFile, spawnSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { mkdtemp, mkdir, cp, readFile, writeFile, readdir, rm, symlink, chmod } from 'node:fs/promises';
+import { realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -16,7 +17,7 @@ if (available.error || available.status !== 0) {
   console.log('SKIP Bun artifact checks: compiler unavailable');
 } else {
   const temporaryBase = resolve(process.env.ISSWF_TEST_BUN_TMPDIR || tmpdir());
-  const source = resolve(process.argv[2] || '.'), temp = await mkdtemp(join(temporaryBase, 'isswf-bun-release-'));
+  const source = resolve(process.argv[2] || '.'), temp = realpathSync.native(await mkdtemp(join(temporaryBase, 'isswf-bun-release-')));
   const fixture = join(temp, 'source'), project = join(temp, 'project spaces ñ'), store = join(temp, 'store');
   const env = { ...process.env, TMPDIR: temporaryBase, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', npm_config_cache: join(temp, 'npm-cache') };
   const hash = bytes => createHash('sha256').update(bytes).digest('hex');

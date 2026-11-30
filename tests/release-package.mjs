@@ -4,13 +4,14 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readReleaseSource, verifyRelease } from '../tools/release-source.mjs';
 
 const source = resolve(process.argv[2] || dirname(dirname(fileURLToPath(import.meta.url))));
-const temp = await mkdtemp(join(tmpdir(), 'isswf-release-'));
+// `realpathSync.native` expands Windows 8.3 short names (RUNNER~1) that `os.tmpdir()` returns; the tool under test reports the long form.
+const temp = realpathSync.native(await mkdtemp(join(tmpdir(), 'isswf-release-')));
 const fixture = join(temp, 'source'), store = join(temp, 'store');
 let project = join(temp, 'project');
 const npm = [process.env.npm_execpath, join(dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js'), resolve(dirname(process.execPath), '../lib/node_modules/npm/bin/npm-cli.js')].find(path => path && isAbsolute(path) && existsSync(path));

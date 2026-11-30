@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawnSync, spawn } from 'node:child_process';
 import { mkdtemp, mkdir, writeFile, readFile, readdir, rm, symlink } from 'node:fs/promises';
+import { realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] ?? dirname(dirname(fileURLToPath(import.meta.url))));
-const root = await mkdtemp(join(tmpdir(), 'isswf-intake-test-')), project = join(root, 'project');
+const root = realpathSync.native(await mkdtemp(join(tmpdir(), 'isswf-intake-test-'))), project = join(root, 'project');
 const tool = join(source, 'tools/isswf-intake.mjs');
 const json = async (path, value) => writeFile(path, JSON.stringify(value) + '\n');
 const command = (binary, args) => spawnSync(binary, args, { encoding: 'utf8', timeout: 15000, env: { PATH: process.env.PATH, HOME: root } });
