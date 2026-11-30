@@ -14,13 +14,13 @@ Type: research
 
 ## J001
 
-- Status: in-progress
+- Status: blocked
 - Size: S (measurement and report, no tool behavior)
 - Objective: a reproducible Windows baseline of `check-quality` that names the scripts and causes that dominate wall-clock time.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
-- Blocker: None.
-- Next step: worker adds a manual Windows measurement workflow; after merge the coordinator dispatches it and writes the report.
+- Blocker: All three Windows runs failed on five tests, so check-quality printed no per-script data; the operator chooses the next probe.
+- Next step: operator decision on the next discriminating probe (see Evidence).
 
 ### Acceptance
 
