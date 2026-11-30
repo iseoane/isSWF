@@ -5,6 +5,7 @@
     "linux": 619
   },
   "tests/check-budgets.mjs": 1,
+  "tests/check-coverage-mode.mjs": 1,
   "tests/checkout-line-endings.mjs": 22,
   "tests/ci-minutes.mjs": 3,
   "tests/directory-sync-portability.mjs": 0,
