@@ -178,20 +178,32 @@ function renderTable(checks) {
 
 const RECORD_SCHEMA = 'isswf.close-verification';
 
+/** Whether `base` is the merge base of HEAD and origin/main or an ancestor of it; false when that merge base does not resolve. */
+function coversDefaultBase(project, base) {
+  const defaultBase = gitText(project, ['merge-base', 'HEAD', 'refs/remotes/origin/main']);
+  return defaultBase !== undefined && defaultBase !== '' && (base === defaultBase || git(project, ['merge-base', '--is-ancestor', base, defaultBase]).status === 0);
+}
+
 /**
  * Records that this head passed the checks of its tier, in the store under the common git directory that every worktree of the repository shares; the integration gate reads it.
  * Nothing is written for a dirty or unknown tree, a stale manifest or a check that failed or did not run where it should have (a platform skip is fine), so a stamp
- * means every check the tier selected ran clean at exactly this commit; a check left out because no changed path is under its `covers` is recorded as `not run`. A write fault is reported on stderr and never changes the run's result.
+ * means every check the tier selected ran clean at exactly this commit; a check left out because no changed path is under its `covers` is recorded as `not run`.
+ * A job-tier stamp also records its `base` and is written only for the default base (the merge base with origin/main) or an ancestor of it, because a narrower base such as `HEAD`
+ * selects no check and would vouch for nothing. A write fault is reported on stderr and never changes the run's result.
  */
-function writeStamp({ project, candidate, tier, costs, selected, unselected, results, verificationSha256, warn }) {
+function writeStamp({ project, candidate, base, tier, costs, selected, unselected, results, verificationSha256, warn }) {
   const ran = selected.every((check, index) => !costs.includes(check.cost) || !check.platforms.includes(process.platform) || unselected.has(check.id) || results[index].status === 'passed');
   const common = gitText(project, ['rev-parse', '--git-common-dir']);
   const tree = gitText(project, ['rev-parse', 'HEAD^{tree}']);
   if (!ran || common === undefined || tree === undefined) return;
+  if (tier === 'job' && !coversDefaultBase(project, base)) {
+    warn('no verification stamp written: a job stamp needs the default base (the merge base with origin/main) or an ancestor of it; run without --base');
+    return;
+  }
   const directory = join(resolve(project, common), 'isswf', 'verification-stamps');
   try {
     mkdirSync(directory, { recursive: true });
-    const stamp = { candidate, tree, platform: process.platform, tier, verificationSha256, checks: results.map(({ checkId, status }) => ({ id: checkId, status })) };
+    const stamp = { candidate, tree, platform: process.platform, tier, base, verificationSha256, checks: results.map(({ checkId, status }) => ({ id: checkId, status })) };
     writeFileSync(join(directory, `${candidate}.json`), `${JSON.stringify(stamp, null, 2)}
 `);
   } catch (error) {
@@ -261,7 +273,7 @@ async function verify(options, warn) {
     const record = { schema: RECORD_SCHEMA, schemaVersion: 1, source: 'local', initiative: options.record, head: candidate, verificationSha256, checks: results.map(({ checkId, status }) => ({ id: checkId, status })) };
     writeFileSync(resolve(project, recordPath), `${JSON.stringify(record, null, 2)}\n`);
   }
-  if (!refused && dirty === false && options.tier !== undefined && options.only === undefined && stale.length === 0) writeStamp({ project, candidate, tier: options.tier, costs, selected, unselected, results, verificationSha256, warn });
+  if (!refused && dirty === false && options.tier !== undefined && options.only === undefined && stale.length === 0) writeStamp({ project, candidate, base, tier: options.tier, costs, selected, unselected, results, verificationSha256, warn });
   return { ok: !refused, ...(refused ? { code: 'stale', message: 'verification.json is stale; refresh it from its derivedFrom files or pass --allow-stale' } : {}), base, tier: options.tier ?? null, ...(narrowed ? { selection: paths === undefined ? 'all: changed paths could not be listed' : 'covers' } : {}), ...(recordPath !== undefined && !refused ? { record: recordPath } : {}), stale, results };
 }
 
