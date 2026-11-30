@@ -26,11 +26,11 @@ try {
   await keep({ [`${jobDir('J001')}/V001.md`]: reviewText(codeOne, '', pairBase) }, 'records: J001 V001');
   const codeTwo = await keep({ 'src/two.mjs': 'two\n' }, 'job two code');
   const reviewTwo = await keep({ [`${jobDir('J002')}/V001.md`]: reviewText(codeTwo, '', pairBase) }, 'records: J002 V001');
-  const both = tool(['coverage', '--project', pair, '--base', pairBase, '--head', reviewTwo]);
+  const both = await tool(['coverage', '--project', pair, '--base', pairBase, '--head', reviewTwo]);
   assert.equal(both.ok, true, JSON.stringify(both));
   assert.deepEqual(both.jobs.map(entry => [entry.job, entry.uncovered]), [['J001', []], ['J002', []]]);
   const extra = await keep({ 'src/three.mjs': 'three\n' }, 'code nobody reviewed');
-  const unreviewed = tool(['coverage', '--project', pair, '--base', pairBase, '--head', extra]);
+  const unreviewed = await tool(['coverage', '--project', pair, '--base', pairBase, '--head', extra]);
   assert.equal(unreviewed.ok, false);
   assert.deepEqual(unreviewed.jobs.map(entry => entry.uncovered.map(item => item.commit)), [[extra], [extra]], 'a commit no job reviewed stays uncovered for each');
 
@@ -52,7 +52,7 @@ try {
   await chainCommit({ [`${jobDir('J001')}/V001.md`]: reviewText(firstCode, '', chainBase) }, 'records: V001');
   const fix = await chainCommit({ 'src/a.mjs': 'b\n' }, 'correction');
   const delta = await chainCommit({ [`${jobDir('J001')}/V002.md`]: reviewText(fix, '', firstCode) }, 'records: V002 delta');
-  const chained = tool(['coverage', '--project', chain, '--base', chainBase, '--head', delta]);
+  const chained = await tool(['coverage', '--project', chain, '--base', chainBase, '--head', delta]);
   assert.equal(chained.ok, true, JSON.stringify(chained));
   assert.equal(chained.jobs[0].record, 'V002');
   // A delta review whose base is the earlier review's record commit still chains: the commits between that candidate and the base change only records.
@@ -73,25 +73,25 @@ try {
   const gapRecord = await gapCommit({ [`${jobDir('J001')}/V001.md`]: reviewText(gapCode, '', gapBase) }, 'records: V001');
   const gapFix = await gapCommit({ 'src/a.mjs': 'b\n' }, 'correction');
   const gapDelta = await gapCommit({ [`${jobDir('J001')}/V002.md`]: reviewText(gapFix, '', gapRecord) }, 'records: V002 delta from the record commit');
-  const gapChained = tool(['coverage', '--project', recordsGap, '--base', gapBase, '--head', gapDelta]);
+  const gapChained = await tool(['coverage', '--project', recordsGap, '--base', gapBase, '--head', gapDelta]);
   assert.equal(gapChained.ok, true, JSON.stringify(gapChained));
   // A code commit in that gap was reviewed by neither round, so the chain breaks there.
   const gapCode2 = await gapCommit({ 'src/b.mjs': 'b\n' }, 'code between the rounds');
   const gapFix2 = await gapCommit({ 'src/a.mjs': 'c\n' }, 'second correction');
   const gapBroken = await gapCommit({ [`${jobDir('J001')}/V003.md`]: reviewText(gapFix2, '', gapCode2) }, 'records: V003');
-  const gapOpen = tool(['coverage', '--project', recordsGap, '--base', gapBase, '--head', gapBroken]);
+  const gapOpen = await tool(['coverage', '--project', recordsGap, '--base', gapBase, '--head', gapBroken]);
   assert.equal(gapOpen.ok, false, JSON.stringify(gapOpen));
   assert.deepEqual(gapOpen.jobs[0].uncovered.map(entry => entry.commit), [gapCode, gapFix, gapCode2]);
   // An override line in an earlier review of the chain still excuses its documentation commit.
   const docsFix = await chainCommit({ 'docs/en/a.md': 'a\n' }, 'docs: fix');
   const earlyOverride = await chainCommit({ [`${jobDir('J001')}/V001.md`]: reviewText(firstCode, override(docsFix), chainBase) }, 'records: V001 override');
-  const excusedEarly = tool(['coverage', '--project', chain, '--base', chainBase, '--head', earlyOverride]);
+  const excusedEarly = await tool(['coverage', '--project', chain, '--base', chainBase, '--head', earlyOverride]);
   assert.equal(excusedEarly.ok, true, JSON.stringify(excusedEarly));
   assert.deepEqual(excusedEarly.jobs[0].overridden.map(entry => entry.commit), [docsFix]);
   // A later round whose base is not the delta's candidate breaks the chain: it covers only its own range, and the earlier ranges and overrides drop out.
   const more = await chainCommit({ 'src/c.mjs': 'c\n' }, 'more code');
   const unchained = await chainCommit({ [`${jobDir('J001')}/V003.md`]: reviewText(more, '', earlyOverride) }, 'records: V003 not chained');
-  const broken = tool(['coverage', '--project', chain, '--base', chainBase, '--head', unchained]);
+  const broken = await tool(['coverage', '--project', chain, '--base', chainBase, '--head', unchained]);
   assert.equal(broken.ok, false, JSON.stringify(broken));
   assert.deepEqual(broken.jobs[0].uncovered.map(entry => entry.commit), [firstCode, fix, docsFix]);
 
@@ -113,7 +113,7 @@ try {
   const c2 = await stage({ 'src/one.mjs': 'one corrected' + String.fromCharCode(10) }, 'job one correction, never reviewed');
   const c3 = await stage({ 'src/two.mjs': 'two' + String.fromCharCode(10) }, 'job two code');
   const shaped = await stage({ [`${jobDir('J001')}/V001.md`]: reviewText(c1, '', shapeBase), [`${jobDir('J002')}/V001.md`]: reviewText(c3, '', c2) }, 'records: both reviews');
-  const gap = tool(['coverage', '--project', shape, '--base', shapeBase, '--head', shaped]);
+  const gap = await tool(['coverage', '--project', shape, '--base', shapeBase, '--head', shaped]);
   assert.equal(gap.ok, false, JSON.stringify(gap));
   assert.deepEqual(gap.jobs.map(entry => entry.uncovered.map(item => item.commit)), [[c2], [c2]], 'c2 is in no reviewed base..candidate range');
 
@@ -135,7 +135,7 @@ try {
   const note = await lay({ 'docs/en/note.md': 'note' + String.fromCharCode(10) }, 'docs by the coordinator');
   const codeB = await lay({ 'src/two.mjs': 'two' + String.fromCharCode(10) }, 'job two code');
   const both2 = await lay({ [`${jobDir('J001')}/V001.md`]: reviewText(codeA, override(note), overrideBase), [`${jobDir('J002')}/V001.md`]: reviewText(codeB, '', note) }, 'records: both reviews');
-  const excused = tool(['coverage', '--project', overrideRepo, '--base', overrideBase, '--head', both2]);
+  const excused = await tool(['coverage', '--project', overrideRepo, '--base', overrideBase, '--head', both2]);
   assert.equal(excused.ok, true, JSON.stringify(excused));
   assert.deepEqual(excused.jobs.map(entry => entry.overridden.map(item => item.commit)), [[note], [note]], 'the override applies to both jobs');
 
@@ -165,7 +165,7 @@ try {
   git(merged, 'add', '-A');
   git(merged, 'commit', '-qm', 'docs on main');
   git(merged, 'merge', '--no-ff', '-q', '-m', 'merge feature', 'feature');
-  const viaMerge = tool(['coverage', '--project', merged, '--base', origin, '--head', git(merged, 'rev-parse', 'HEAD')]);
+  const viaMerge = await tool(['coverage', '--project', merged, '--base', origin, '--head', git(merged, 'rev-parse', 'HEAD')]);
   assert.equal(viaMerge.ok, false, 'the docs commit made on main after the base is not reviewed');
   assert.deepEqual(viaMerge.jobs[0].uncovered.map(entry => entry.paths), [['docs/en/other.md']], 'only the docs commit, not the merge commit that brings in the reviewed one');
 } finally {

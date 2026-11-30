@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { check, git, makeRepo, node, recorded, runner, sha256, statusOf, temp, verify, write } from './support/verify-fixture.mjs';
+import { check, git, makeRepo, node, recorded, runner, sha256, statusOf, temp, verify, verifyProcess, write } from './support/verify-fixture.mjs';
 
 try {
   // --record writes the close record for an initiative: the whole suite, ci-cost checks included, at the verified head.
@@ -13,7 +13,7 @@ try {
     check('elsewhere', node('-e', ''), { platforms: ['plan9'] }),
   ], [], { '.factory/initiatives/I0001/plan.md': '# I0001: x\n' });
   const recordPath = join(closing.repo, '.factory/initiatives/I0001/close-verification.json');
-  const closed = verify(closing.repo, '--base', closing.head, '--tier', 'initiative', '--record', 'I0001');
+  const closed = await verify(closing.repo, '--base', closing.head, '--tier', 'initiative', '--record', 'I0001');
   assert.equal(closed.status, 1, 'a record with a check that did not run exits non-zero');
   assert.match(closed.stderr, /elsewhere/u);
   assert.equal(closed.out.record, '.factory/initiatives/I0001/close-verification.json');
@@ -28,14 +28,14 @@ try {
     checks: [{ id: 'job-one', status: 'passed' }, { id: 'init-one', status: 'passed' }, { id: 'ci-one', status: 'passed' }, { id: 'elsewhere', status: 'not run' }],
   });
   // The record is an initiatives file, so it does not make the tree dirty for the next run, and a failed check is recorded as failed.
-  assert.equal(verify(closing.repo, '--base', closing.head, '--tier', 'initiative', '--record', 'I0001').out.ok, true);
+  assert.equal((await verify(closing.repo, '--base', closing.head, '--tier', 'initiative', '--record', 'I0001')).out.ok, true);
   const failing = makeRepo('closing-failed', [check('bad', node('-e', 'process.exit(1)'), { cost: 'ci' })], [], { '.factory/initiatives/I0001/plan.md': '# I0001: x\n' });
-  const failed = verify(failing.repo, '--base', failing.head, '--tier', 'initiative', '--record', 'I0001');
+  const failed = await verify(failing.repo, '--base', failing.head, '--tier', 'initiative', '--record', 'I0001');
   assert.equal(failed.status, 1);
   assert.deepEqual(JSON.parse(readFileSync(join(failing.repo, '.factory/initiatives/I0001/close-verification.json'), 'utf8')).checks, [{ id: 'bad', status: 'failed' }]);
   // Without --record the run writes nothing and ci-cost checks stay out of the initiative tier.
   const unrecorded = makeRepo('closing-plain', [check('ci-one', node('-e', ''), { cost: 'ci' })], [], { '.factory/initiatives/I0001/plan.md': '# I0001: x\n' });
-  assert.deepEqual(statusOf(verify(unrecorded.repo, '--base', unrecorded.head, '--tier', 'initiative').out), { 'ci-one': 'not run' });
+  assert.deepEqual(statusOf((await verify(unrecorded.repo, '--base', unrecorded.head, '--tier', 'initiative')).out), { 'ci-one': 'not run' });
   assert.equal(existsSync(join(unrecorded.repo, '.factory/initiatives/I0001/close-verification.json')), false);
   // Refusals write nothing: the wrong tier, a malformed or unknown initiative, a dirty tree outside the initiatives and a stale manifest.
   for (const [label, args, code] of [
@@ -44,24 +44,24 @@ try {
     ['id', ['--tier', 'initiative', '--record', '../I0001'], 'invalid-initiative'],
     ['unknown', ['--tier', 'initiative', '--record', 'I0002'], 'initiative-not-found'],
   ]) {
-    const refused = verify(unrecorded.repo, '--base', unrecorded.head, ...args);
+    const refused = await verify(unrecorded.repo, '--base', unrecorded.head, ...args);
     assert.deepEqual([refused.status, refused.out.code], [1, code], label);
   }
-  assert.equal(verify(unrecorded.repo, '--base', unrecorded.head, '--tier', 'initiative', '--record', 'I0001', '--allow-stale').out.code, 'record-needs-initiative-tier', '--allow-stale would record a stale manifest');
+  assert.equal((await verify(unrecorded.repo, '--base', unrecorded.head, '--tier', 'initiative', '--record', 'I0001', '--allow-stale')).out.code, 'record-needs-initiative-tier', '--allow-stale would record a stale manifest');
   // An untracked file belongs to the operator and does not block a record; a tracked change outside the initiatives does.
   const tracked = makeRepo('closing-dirty', [check('ok', node('-e', ''))], [], { 'tools/t.txt': 'one', '.factory/initiatives/I0001/plan.md': '# I0001: x\n' });
   write(tracked.repo, 'tools/untracked.txt', 'x');
-  assert.equal(verify(tracked.repo, '--base', tracked.head, '--tier', 'initiative', '--record', 'I0001').status, 0, 'untracked files do not block');
+  assert.equal((await verify(tracked.repo, '--base', tracked.head, '--tier', 'initiative', '--record', 'I0001')).status, 0, 'untracked files do not block');
   write(tracked.repo, 'tools/t.txt', 'two');
-  const dirtyRun = verify(tracked.repo, '--base', tracked.head, '--tier', 'initiative', '--record', 'I0001');
+  const dirtyRun = await verify(tracked.repo, '--base', tracked.head, '--tier', 'initiative', '--record', 'I0001');
   assert.deepEqual([dirtyRun.status, dirtyRun.out.code], [1, 'dirty-tree']);
   write(tracked.repo, 'tools/t.txt', 'one');
   rmSync(join(tracked.repo, '.factory/initiatives/I0001/close-verification.json'));
   write(tracked.repo, '.factory/initiatives/I0001/plan.md', '# I0001: y\n');
-  assert.equal(verify(tracked.repo, '--base', tracked.head, '--tier', 'initiative', '--record', 'I0001').status, 0, 'a changed record file does not block');
+  assert.equal((await verify(tracked.repo, '--base', tracked.head, '--tier', 'initiative', '--record', 'I0001')).status, 0, 'a changed record file does not block');
   // A stale manifest is refused before any check runs, so a stale record run costs nothing.
   const staleRecord = makeRepo('closing-stale', [check('ok', node('-e', 'require("fs").writeFileSync("ran.txt", "x")'))], [recorded('tools/a.txt')], { 'tools/a.txt': 'two', '.factory/initiatives/I0001/plan.md': '# I0001: x\n' });
-  const staleRun = verify(staleRecord.repo, '--base', staleRecord.head, '--tier', 'initiative', '--record', 'I0001');
+  const staleRun = await verify(staleRecord.repo, '--base', staleRecord.head, '--tier', 'initiative', '--record', 'I0001');
   assert.deepEqual([staleRun.status, staleRun.out.code, staleRun.out.results], [2, 'stale', []]);
   assert.equal(existsSync(join(staleRecord.repo, 'ran.txt')), false, 'no check ran');
   assert.equal(existsSync(join(staleRecord.repo, '.factory/initiatives/I0001/close-verification.json')), false);
@@ -73,7 +73,7 @@ try {
     return join(resolve(repo, common), 'isswf', 'verification-stamps', `${sha}.json`);
   };
   const stamped = makeRepo('stamp', [check('ok', node('-e', '')), check('elsewhere', node('-e', 'process.exit(1)'), { platforms: ['plan9'] }), check('ci-only', node('-e', 'process.exit(1)'), { cost: 'ci' })]);
-  const stampRun = verify(stamped.repo, '--base', stamped.head, '--tier', 'job');
+  const stampRun = await verify(stamped.repo, '--base', stamped.head, '--tier', 'job');
   assert.equal(stampRun.status, 0);
   assert.equal(stampRun.out.stamp, undefined, 'stdout is unchanged');
   assert.deepEqual(JSON.parse(readFileSync(stampPath(stamped.repo, stamped.head), 'utf8')), {
@@ -84,23 +84,23 @@ try {
     verificationSha256: sha256(git(stamped.repo, 'show', 'HEAD:.factory/verification.json') + '\n'),
     checks: [{ id: 'ok', status: 'passed' }, { id: 'elsewhere', status: 'not run' }, { id: 'ci-only', status: 'not run' }],
   });
-  assert.equal(verify(stamped.repo, '--base', stamped.head, '--tier', 'initiative').status, 0);
+  assert.equal((await verify(stamped.repo, '--base', stamped.head, '--tier', 'initiative')).status, 0);
   assert.equal(JSON.parse(readFileSync(stampPath(stamped.repo, stamped.head), 'utf8')).tier, 'initiative');
 
   // No stamp for a failed check, a dirty tree, --only, a stale manifest or a stale record run.
-  const unstamped = (label, repo, head, ...args) => {
-    verify(repo, '--base', head, ...args);
+  const unstamped = async (label, repo, head, ...args) => {
+    await verify(repo, '--base', head, ...args);
     assert.equal(existsSync(stampPath(repo, head)), false, label);
   };
   const failing2 = makeRepo('stamp-failed', [check('ok', node('-e', '')), check('bad', node('-e', 'process.exit(1)'))]);
-  unstamped('failed check', failing2.repo, failing2.head, '--tier', 'job');
+  await unstamped('failed check', failing2.repo, failing2.head, '--tier', 'job');
   const dirty2 = makeRepo('stamp-dirty', [check('ok', node('-e', ''))]);
   write(dirty2.repo, 'untracked.txt', 'x');
-  unstamped('dirty tree', dirty2.repo, dirty2.head, '--tier', 'job');
+  await unstamped('dirty tree', dirty2.repo, dirty2.head, '--tier', 'job');
   const only = makeRepo('stamp-only', [check('ok', node('-e', '')), check('other', node('-e', ''))]);
-  unstamped('--only', only.repo, only.head, '--only', 'ok');
+  await unstamped('--only', only.repo, only.head, '--only', 'ok');
   const stale2 = makeRepo('stamp-stale', [check('ok', node('-e', ''))], [recorded('tools/a.txt')], { 'tools/a.txt': 'two' });
-  unstamped('stale manifest', stale2.repo, stale2.head, '--tier', 'job');
+  await unstamped('stale manifest', stale2.repo, stale2.head, '--tier', 'job');
 
   // A linked worktree writes to the store of the main repository, so either checkout finds it.
   const linkedDir = join(temp, 'stamp-linked');
@@ -111,7 +111,7 @@ try {
   git(linkedDir, 'add', '-A');
   git(linkedDir, 'commit', '-qm', 'w');
   const linkedHead = git(linkedDir, 'rev-parse', 'HEAD');
-  assert.equal(verify(linkedDir, '--base', stamped.head, '--tier', 'job').status, 0);
+  assert.equal((await verify(linkedDir, '--base', stamped.head, '--tier', 'job')).status, 0);
   assert.ok(existsSync(stampPath(stamped.repo, linkedHead)), 'the main checkout sees the stamp of the linked worktree');
 
   // On win32 the initiative tier says up front which checks cannot run there and how to record the CI route; other platforms and tiers say nothing.
@@ -132,7 +132,7 @@ try {
 
   // Through the CLI: a platform-limited initiative check puts the notice on stderr on win32 only, and stdout stays one JSON document.
   const limited = makeRepo('platform-limited', [check('only-elsewhere', node('-e', '0'), { platforms: ['plan9'], cost: 'initiative' })]);
-  const cli = verify(limited.repo, '--base', limited.head, '--tier', 'initiative');
+  const cli = verifyProcess(limited.repo, '--base', limited.head, '--tier', 'initiative');
   if (process.platform === 'win32') {
     assert.match(cli.stderr, /not run.*only-elsewhere|only-elsewhere.*not run/su);
     assert.match(cli.stderr, /schemaVersion 1/u);

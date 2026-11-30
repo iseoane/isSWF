@@ -245,7 +245,14 @@ async function run(argv) {
   });
 }
 
+/** The command's outcome: the object it prints as one JSON line on stdout and its exit code. */
+export async function cliResult(argv) {
+  try { return { exitCode: 0, out: await run(argv) }; }
+  catch (error) { return { exitCode: 1, out: { ok: false, ...planErrorDetail(error), ...(error.expected && { expected: error.expected }), ...(error.planError && { planError: error.planError }), ...(error.violations && { violations: error.violations }) } }; }
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try { console.log(JSON.stringify(await run(process.argv.slice(2)))); }
-  catch (error) { console.log(JSON.stringify({ ok: false, ...planErrorDetail(error), ...(error.expected && { expected: error.expected }), ...(error.planError && { planError: error.planError }), ...(error.violations && { violations: error.violations }) })); process.exitCode = 1; }
+  const { exitCode, out } = await cliResult(process.argv.slice(2));
+  console.log(JSON.stringify(out));
+  if (exitCode) process.exitCode = exitCode;
 }

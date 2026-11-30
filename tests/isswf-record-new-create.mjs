@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { access, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { git, load, planText, root, source } from './support/record-new-fixture.mjs';
+import { cliProcess, git, inProcess, load, planText, root, source } from './support/record-new-fixture.mjs';
 import { initRepository } from './support/git-fixture.mjs';
 
 try {
@@ -35,10 +34,9 @@ try {
     const candidate = git(project, 'rev-parse', 'HEAD');
     const blob = (rev, path) => git(project, 'rev-parse', `${rev}:${path}`);
 
-    const cli = (command, args) => {
-      const result = spawnSync(process.execPath, [join(source, 'tools/isswf-record-new.mjs'), command, ...Object.entries(args).flat()], { encoding: 'utf8', timeout: 30000 });
-      return { status: result.status, out: JSON.parse(result.stdout || 'null'), stderr: result.stderr };
-    };
+    const command = (name, args) => [name, ...Object.entries(args).flat()];
+    const cli = (name, args) => inProcess(command(name, args));
+    const cliViaProcess = (name, args) => cliProcess(command(name, args));
     const target = { '--project': project, '--initiative': 'I0001', '--job': 'J001' };
     const attemptArgs = { ...target, '--kind': 'attempt', '--id': 'A001', '--role': 'worker', '--brief': `${jobRel}/brief-r1.md`, '--checkpoint': checkpoint, '--base': base, '--model': 'sonnet', '--effort': 'medium' };
     const reviewArgs = { ...target, '--kind': 'review', '--id': 'V001', '--role': 'reviewer', '--brief': `${jobRel}/brief-r1.md`, '--checkpoint': checkpoint, '--base': base, '--model': 'haiku', '--effort': 'high', '--candidate': candidate };
@@ -59,7 +57,7 @@ try {
     const read = async name => stamp(await readFile(join(jobDir, name), 'utf8'));
 
     // An attempt with every optional input.
-    const full = cli('create', { ...attemptArgs, '--run': 'claude agent=a1b2c3', '--round': '2', '--checkout': project, '--branch': 'feat/x', '--candidate': candidate });
+    const full = cliViaProcess('create', { ...attemptArgs, '--run': 'claude agent=a1b2c3', '--round': '2', '--checkout': project, '--branch': 'feat/x', '--candidate': candidate });
     assert.equal(full.status, 0, JSON.stringify(full));
     assert.deepEqual(full.out, { ok: true, initiative: 'I0001', job: 'J001', kind: 'attempt', id: 'A001', path: join(jobDir, 'A001.md'), violations: [] });
     const brief = `${jobRel}/brief-r1.md`;
@@ -81,7 +79,7 @@ try {
 
     // Without the optional inputs the round and Run lines go, the checkout and branch come from the project, and an untracked file is said so.
     // The brief may be given as an absolute path in the platform's own form.
-    const minimal = cli('create', { ...attemptArgs, '--id': 'A002', '--role': 'researcher', '--checkpoint': base, '--brief': join(jobDir, 'brief-r1.md') });
+    const minimal = await cli('create', { ...attemptArgs, '--id': 'A002', '--role': 'researcher', '--checkpoint': base, '--brief': join(jobDir, 'brief-r1.md') });
     assert.equal(minimal.status, 0, JSON.stringify(minimal));
     assert.equal(await read('A002.md'), await expected('attempt.md', {
       'Job ID and attempt ID:': ' I0001/J001, A002',
@@ -99,7 +97,7 @@ try {
     }));
 
     // A review fills its candidate, REVIEW.md at the base (absent here although the candidate has it), the round and the earlier reviews of the job.
-    const review1 = cli('create', { ...reviewArgs, '--run': 'claude session=s-9', '--round': '1' });
+    const review1 = await cli('create', { ...reviewArgs, '--run': 'claude session=s-9', '--round': '1' });
     assert.equal(review1.status, 0, JSON.stringify(review1));
     assert.equal(await read('V001.md'), await expected('review.md', {
       'Job ID and review ID:': ' I0001/J001, V001',
@@ -112,7 +110,7 @@ try {
       'Reviewer profile, model, and effort:': ` .agents/roles/reviewer.md, blob ${blob(checkpoint, '.agents/roles/reviewer.md')}, requested \`haiku\`/\`high\``,
       'Review timestamp:': ' <now>',
     }));
-    const review2 = cli('create', { ...reviewArgs, '--id': 'V002', '--round': '2', '--base': candidate, '--candidate': candidate });
+    const review2 = await cli('create', { ...reviewArgs, '--id': 'V002', '--round': '2', '--base': candidate, '--candidate': candidate });
     assert.equal(review2.status, 0, JSON.stringify(review2));
     const second = await read('V002.md');
     assert.ok(second.includes('- Review round in this job, and prior review IDs: 2; prior reviews: V001\n'));
@@ -138,32 +136,32 @@ try {
 
     // Refusals leave no file behind.
     const before = (await readdir(jobDir)).sort();
-    const refuse = (args, code, field) => {
-      const done = cli('create', args);
+    const refuse = async (args, code, field, run = cli) => {
+      const done = await run('create', args);
       assert.deepEqual([done.status, done.out.ok, done.out.code, done.out.field], [1, false, code, field], JSON.stringify(args));
     };
     const next = { ...attemptArgs, '--id': 'A003' };
-    refuse({ ...next, '--id': 'A009' }, 'id-not-next');
-    refuse({ ...next, '--id': 'A001' }, 'id-not-next');
-    refuse({ ...next, '--id': 'V003' }, 'invalid-id');
-    refuse({ ...next, '--kind': 'review', '--id': 'A003' }, 'invalid-id');
-    refuse({ ...next, '--role': 'reviewer' }, 'invalid-role');
-    refuse({ ...reviewArgs, '--id': 'V003', '--role': 'worker' }, 'invalid-role');
-    refuse({ ...next, '--job': 'J002', '--brief': brief.replace('J001', 'J002') }, 'job-not-in-progress');
-    refuse({ ...next, '--job': 'J003', '--brief': brief.replace('J001', 'J003') }, 'job-not-found');
+    await refuse({ ...next, '--id': 'A009' }, 'id-not-next', undefined, cliViaProcess);
+    await refuse({ ...next, '--id': 'A001' }, 'id-not-next');
+    await refuse({ ...next, '--id': 'V003' }, 'invalid-id');
+    await refuse({ ...next, '--kind': 'review', '--id': 'A003' }, 'invalid-id');
+    await refuse({ ...next, '--role': 'reviewer' }, 'invalid-role');
+    await refuse({ ...reviewArgs, '--id': 'V003', '--role': 'worker' }, 'invalid-role');
+    await refuse({ ...next, '--job': 'J002', '--brief': brief.replace('J001', 'J002') }, 'job-not-in-progress');
+    await refuse({ ...next, '--job': 'J003', '--brief': brief.replace('J001', 'J003') }, 'job-not-found');
     for (const flag of ['checkpoint', 'base', 'candidate']) {
       for (const bad of ['abc123', 'A'.repeat(40), 'a'.repeat(39), `${'a'.repeat(40)}0`]) refuse({ ...next, [`--${flag}`]: bad }, `invalid-${flag}`);
-      refuse({ ...next, [`--${flag}`]: 'f'.repeat(40) }, 'commit-not-found', flag);
+      await refuse({ ...next, [`--${flag}`]: 'f'.repeat(40) }, 'commit-not-found', flag);
     }
-    refuse({ ...next, '--model': 'two words' }, 'invalid-model');
-    refuse({ ...next, '--effort': '' }, 'invalid-effort');
-    refuse({ ...next, '--run': 'claude agent=<id> note' }, 'invalid-run');
-    refuse({ ...next, '--round': '0' }, 'invalid-round');
-    refuse({ ...next, '--brief': '.factory/initiatives/I0001/jobs/J002/brief-r1.md' }, 'invalid-brief');
-    refuse({ ...next, '--brief': '../outside/brief-r1.md' }, 'invalid-brief');
-    refuse({ ...next, '--brief': brief.replace('brief-r1', 'brief-r9') }, 'brief-not-found');
-    refuse({ ...next, '--checkout': 'relative' }, 'invalid-checkout');
-    refuse({ ...next, '--branch': 'two words' }, 'invalid-branch');
+    await refuse({ ...next, '--model': 'two words' }, 'invalid-model');
+    await refuse({ ...next, '--effort': '' }, 'invalid-effort');
+    await refuse({ ...next, '--run': 'claude agent=<id> note' }, 'invalid-run');
+    await refuse({ ...next, '--round': '0' }, 'invalid-round');
+    await refuse({ ...next, '--brief': '.factory/initiatives/I0001/jobs/J002/brief-r1.md' }, 'invalid-brief');
+    await refuse({ ...next, '--brief': '../outside/brief-r1.md' }, 'invalid-brief');
+    await refuse({ ...next, '--brief': brief.replace('brief-r1', 'brief-r9') }, 'brief-not-found');
+    await refuse({ ...next, '--checkout': 'relative' }, 'invalid-checkout');
+    await refuse({ ...next, '--branch': 'two words' }, 'invalid-branch');
     assert.deepEqual((await readdir(jobDir)).sort(), before, 'a refusal creates nothing');
 
     // A record that appears between the check and the publication is not replaced.
@@ -206,16 +204,12 @@ try {
     const sidePending = await sideCommit('side-pending', planText('pending'));
     const sideUnparsable = await sideCommit('side-unparsable', 'not a plan\n');
     const args = (id, at = checkpoint) => ['create', '--project', project, '--initiative', 'I0001', '--job', 'J001', '--kind', 'attempt', '--id', id, '--role', 'worker', '--brief', `${jobRel}/brief-r1.md`, '--checkpoint', at, '--base', bare, '--model', 'sonnet', '--effort', 'medium'];
-    const cli = argv => {
-      const result = spawnSync(process.execPath, [join(source, 'tools/isswf-record-new.mjs'), ...argv], { encoding: 'utf8', timeout: 30000 });
-      return { status: result.status, out: JSON.parse(result.stdout || 'null') };
-    };
-    const created = (id, at, label) => {
-      const done = cli(args(id, at));
+    const created = async (id, at, label) => {
+      const done = await inProcess(args(id, at));
       assert.deepEqual([done.status, done.out.ok, done.out.id], [0, true, id], `${label}: ${JSON.stringify(done)}`);
     };
-    const refuses = (at, code, label) => {
-      const done = cli(args('A003', at));
+    const refuses = async (at, code, label) => {
+      const done = await inProcess(args('A003', at));
       assert.deepEqual([done.status, done.out.ok, done.out.code], [1, false, code], `${label}: ${JSON.stringify(done)}`);
     };
     const attempts = async () => (await readdir(join(project, jobRel))).filter(name => /^A\d{3}\.md$/u.test(name)).sort();
@@ -223,23 +217,23 @@ try {
     // The brief is only at the checkpoint, and the skeleton is written in the project tree.
     await writeFile(planPath, planText());
     await rm(briefPath);
-    created('A001', checkpoint, 'brief only at the checkpoint');
+    await created('A001', checkpoint, 'brief only at the checkpoint');
     assert.ok((await readFile(join(project, jobRel, 'A001.md'), 'utf8')).includes(`- Brief path, revision, and input checkpoint (full Git SHA): ${jobRel}/brief-r1.md, r1, ${checkpoint}\n`));
     // The tree's plan lists the job as pending (the branch was cut before the coordinator started it): a checkpoint that is not in the tree's history may start it.
     await writeFile(briefPath, '# Brief\n');
     await writeFile(planPath, planText('pending'));
-    created('A002', sideInProgress, 'plan in progress only at a checkpoint outside the tree history');
+    await created('A002', sideInProgress, 'plan in progress only at a checkpoint outside the tree history');
     // A checkpoint already in the tree's history is older than the tree's plan, so its in-progress plan does not override it.
-    refuses(checkpoint, 'job-not-in-progress', 'stale checkpoint');
+    await refuses(checkpoint, 'job-not-in-progress', 'stale checkpoint');
     // A checkpoint plan that lists the job as pending, or cannot be parsed, grants nothing.
-    refuses(sidePending, 'job-not-in-progress', 'checkpoint lists the job pending');
-    refuses(sideUnparsable, 'job-not-in-progress', 'checkpoint plan unparsable');
+    await refuses(sidePending, 'job-not-in-progress', 'checkpoint lists the job pending');
+    await refuses(sideUnparsable, 'job-not-in-progress', 'checkpoint plan unparsable');
     // A checkpoint that is not a commit is refused as such, before the plan or the brief is looked up.
-    refuses('f'.repeat(40), 'commit-not-found', 'checkpoint not a commit');
+    await refuses('f'.repeat(40), 'commit-not-found', 'checkpoint not a commit');
     // Neither the tree nor the checkpoint has the brief.
     await writeFile(planPath, planText());
     await rm(briefPath);
-    refuses(bare, 'brief-not-found', 'neither has the brief');
+    await refuses(bare, 'brief-not-found', 'neither has the brief');
     assert.deepEqual(await attempts(), ['A001.md', 'A002.md'], 'a refusal creates nothing');
   }
   console.log('isswf-record-new create test ok');

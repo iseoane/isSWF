@@ -34,7 +34,7 @@ try {
   assert.deepEqual(evilOpen.result.jobs[0].uncovered, [{ commit: evilOpen.merge, paths: ['src/evil.mjs'] }]);
   // Without an origin/main ref no merge can be shown to bring in only main's commits, so the chain breaks.
   git(throughMain.dir, 'update-ref', '-d', 'refs/remotes/origin/main');
-  const noMain = tool(['coverage', '--project', throughMain.dir, '--base', throughMain.root]);
+  const noMain = await tool(['coverage', '--project', throughMain.dir, '--base', throughMain.root]);
   assert.equal(noMain.ok, false, JSON.stringify(noMain));
   assert.ok(noMain.jobs[0].uncovered.some(entry => entry.commit === throughMain.code), 'the first candidate is no longer covered');
 } finally {
