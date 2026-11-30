@@ -55,7 +55,8 @@ async function projectRoot(path) {
   const root = await realpath(path);
   stateDirectory(root);
   const git = spawnSync('git', ['-C', root, 'rev-parse', '--show-toplevel'], { encoding: 'utf8', timeout: 10000 });
-  if (git.error || git.status !== 0 || await realpath(git.stdout.trim()) !== root) fail('--project must name a Git root');
+  // Git prints `C:/...` on Windows and Bun's `realpath` may keep those forward slashes, so `resolve` normalizes separators on both sides; the comparison stays exact and case-sensitive.
+  if (git.error || git.status !== 0 || resolve(await realpath(git.stdout.trim())) !== resolve(root)) fail('--project must name a Git root');
   await safeParents(root, join(root, '.isswf', 'local', 'placeholder'));
   if (await exists(join(root, '.isswf/local'))) await directory(join(root, '.isswf/local'));
   return root;
