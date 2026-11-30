@@ -119,8 +119,11 @@ try {
 
   // No stamp for a failed check, a dirty tree, --only, a stale manifest or a stale record run.
   const unstamped = async (label, repo, head, ...args) => {
-    await verify(repo, '--base', head, ...args);
+    // The head is the default base here, so only the named condition can withhold the stamp.
+    git(repo, 'update-ref', 'refs/remotes/origin/main', head);
+    const run = await verify(repo, '--base', head, ...args);
     assert.equal(existsSync(stampPath(repo, head)), false, label);
+    assert.doesNotMatch(run.stderr, /default base/u, `${label}: not withheld for the base`);
   };
   const failing2 = makeRepo('stamp-failed', [check('ok', node('-e', '')), check('bad', node('-e', 'process.exit(1)'))]);
   await unstamped('failed check', failing2.repo, failing2.head, '--tier', 'job');

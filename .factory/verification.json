@@ -427,11 +427,7 @@
         "package.json",
         ".claude-plugin/",
         ".factory/templates/",
-        "tests/release-package.mjs",
-        "hooks/register.test.tsx",
-        "hooks/register.tsx",
-        "tests/support/git-fixture.mjs",
-        "tools/"
+        "tests/release-package.mjs"
       ],
       "timeoutSeconds": 900
     },
