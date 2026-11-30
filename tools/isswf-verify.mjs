@@ -248,12 +248,17 @@ async function verify(options, warn) {
 
 const FAILURES = new Set(['failed', 'timeout', 'refused', 'unavailable']);
 
-/** The command's outcome: what it prints on stdout and stderr and its exit code. An error without a code is a defect and is thrown. */
-export async function cliResult(argv) {
+/**
+ * The command's outcome: what it prints on stdout and stderr and its exit code. An error without a code is a defect and is thrown.
+ * Warnings are held into `stderr` unless the caller passes `warn`; the entry passes one that writes at once, so the platform notice
+ * reaches stderr before the checks run. Held warnings are flushed to stderr before a defect is thrown.
+ */
+export async function cliResult(argv, { warn: emit } = {}) {
   const lines = [];
-  const warn = line => lines.push(line);
-  const outcome = (exitCode, stdout) => ({ exitCode, stdout, stderr: lines.map(line => `${line}
-`).join('') });
+  const warn = emit ?? (line => lines.push(line));
+  const held = () => lines.map(line => `${line}
+`).join('');
+  const outcome = (exitCode, stdout) => ({ exitCode, stdout, stderr: held() });
   try {
     const options = parseArguments(argv);
     if (options.table) return outcome(0, renderTable(parseVerification(readApproved(options).blob.stdout).checks));
@@ -263,13 +268,17 @@ export async function cliResult(argv) {
     if (unrun.length) warn(`the close record lists checks that did not run: ${unrun.map(result => result.checkId).join(', ')}; the close gate refuses it until a passing CI run or a run on a platform where they run is recorded`);
     return outcome(report.results.some(result => FAILURES.has(result.status)) || unrun.length ? 1 : report.ok ? 0 : 2, JSON.stringify(report, null, 2));
   } catch (error) {
-    if (!error.code) throw error;
+    if (!error.code) {
+      process.stderr.write(held());
+      throw error;
+    }
     return outcome(1, JSON.stringify({ ok: false, code: error.code, message: error.message }, null, 2));
   }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const { exitCode, stdout, stderr } = await cliResult(process.argv.slice(2));
+  const { exitCode, stdout, stderr } = await cliResult(process.argv.slice(2), { warn: line => process.stderr.write(`${line}
+`) });
   console.log(stdout);
   process.stderr.write(stderr);
   if (exitCode) process.exitCode = exitCode;

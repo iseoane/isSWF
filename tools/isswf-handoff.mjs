@@ -221,18 +221,19 @@ async function run(argv) {
   });
 }
 
-/** The command's outcome: the object it prints as one JSON line on stdout and its exit code. */
+/** The command's outcome: the object it prints, as that object and as the one JSON line `text` for stdout, and its exit code. The line is built inside the try so a failure to serialize reports like any other error. */
 export async function cliResult(argv) {
   try {
     const out = await run(argv);
-    return { exitCode: out.ok === false ? 1 : 0, out };
+    return { exitCode: out.ok === false ? 1 : 0, out, text: JSON.stringify(out) };
   } catch (error) {
-    return { exitCode: 1, out: { ok: false, ...planErrorDetail(error), ...(error.field && { field: error.field }), ...(error.planError && { planError: error.planError }) } };
+    const out = { ok: false, ...planErrorDetail(error), ...(error.field && { field: error.field }), ...(error.planError && { planError: error.planError }) };
+    return { exitCode: 1, out, text: JSON.stringify(out) };
   }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { exitCode, out } = await cliResult(process.argv.slice(2));
-  console.log(JSON.stringify(out));
+  const { exitCode, text } = await cliResult(process.argv.slice(2));
+  console.log(text);
   if (exitCode) process.exitCode = exitCode;
 }

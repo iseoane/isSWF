@@ -150,7 +150,7 @@ try {
     await refuse({ ...next, '--job': 'J002', '--brief': brief.replace('J001', 'J002') }, 'job-not-in-progress');
     await refuse({ ...next, '--job': 'J003', '--brief': brief.replace('J001', 'J003') }, 'job-not-found');
     for (const flag of ['checkpoint', 'base', 'candidate']) {
-      for (const bad of ['abc123', 'A'.repeat(40), 'a'.repeat(39), `${'a'.repeat(40)}0`]) refuse({ ...next, [`--${flag}`]: bad }, `invalid-${flag}`);
+      for (const bad of ['abc123', 'A'.repeat(40), 'a'.repeat(39), `${'a'.repeat(40)}0`]) await refuse({ ...next, [`--${flag}`]: bad }, `invalid-${flag}`);
       await refuse({ ...next, [`--${flag}`]: 'f'.repeat(40) }, 'commit-not-found', flag);
     }
     await refuse({ ...next, '--model': 'two words' }, 'invalid-model');
