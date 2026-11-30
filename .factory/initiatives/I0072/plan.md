@@ -57,9 +57,9 @@ None.
 - Size: M (selection logic in isswf-verify and its tests)
 - Objective: `isswf-verify --tier job` runs a job-cost check only when the diff against the base touches one of its `covers` paths, and a `release-package` row runs for packaging and state-migration changes.
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J003/brief-r2.md)
 - Blocker: None.
-- Next step: brief r2 then worker after J001 merges.
+- Next step: worker after J001 merges.
 
 ### Acceptance
 
