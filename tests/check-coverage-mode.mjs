@@ -8,13 +8,15 @@ const { coverageEnforced, coverageRefusal } = await import(pathToFileURL(join(so
 
 // The error `run` in tools/check-quality.mjs throws for a script that exits nonzero: the child's exit code and stdout sit on `cause`.
 const failure = (code, stdout) => Object.assign(new Error('node tools/isswf-handoff.mjs coverage'), { cause: { code, stdout } });
-const refusal = failure(1, JSON.stringify({ ok: false, code: 'unreviewed-commits', jobs: [{ initiative: 'I0001', job: 'J001', commits: ['a'.repeat(40)] }] }));
+const refusal = failure(1, JSON.stringify({ ok: false, code: 'unreviewed-commits', jobs: [{ initiative: 'I0001', job: 'J001', uncovered: [{ commit: 'a'.repeat(40), paths: ['tools/x.mjs'] }] }] }));
 const crashes = [failure(1, ''), failure(1, 'not json'), failure(1, JSON.stringify({ ok: false, code: 'base-not-found' })), failure(2, refusal.cause.stdout), failure(null, '')];
 
 assert.equal(coverageEnforced({ ISSWF_COVERAGE: 'enforce' }), true);
 assert.equal(coverageEnforced({}), false);
 assert.throws(() => coverageEnforced({ ISSWF_COVERAGE: 'warn' }), /ISSWF_COVERAGE must be "enforce" when set, got "warn"/u);
-assert.throws(() => coverageEnforced({ ISSWF_COVERAGE: '' }), /ISSWF_COVERAGE must be "enforce"/u);
+// CI sets the variable to an empty string on a draft pull request.
+assert.equal(coverageEnforced({ ISSWF_COVERAGE: '' }), false);
+assert.throws(() => coverageEnforced({ ISSWF_COVERAGE: 'off' }), /ISSWF_COVERAGE must be "enforce"/u);
 
 // With enforcement a refusal fails the run; without it the refusal becomes a warning that names the commits.
 assert.throws(() => coverageRefusal(true, refusal), error => error === refusal);
