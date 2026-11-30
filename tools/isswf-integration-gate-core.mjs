@@ -141,7 +141,7 @@ async function unstampedCommit(root, sha, baseRef, state, git, read) {
 
 /**
  * Warns about, or refuses, an integration command whose branch head has no verification stamp, before it runs: `git merge <branch>`, a `git push` of a branch other than
- * the base, and `gh pr create`. The stamp is the file `isswf-verify --tier job` writes for a clean, fully passing run at that commit. A head that is already on
+ * the base, and `gh pr create`. The stamp is the file `isswf-verify --tier job` writes for a clean run at that commit in which every check selected by the diff against the default base passed. A head that is already on
  * `<remote>/<base>` is integrated; a records-only head is covered by the stamp of the first commit below it that changes anything but work records.
  * The mode is the `- Integration gate: off|observe|enforce` line of the selected state's `project-setup.md` on `<remote>/<base>`, or at HEAD when that ref is missing (a missing line is `observe`): `observe` returns a
  * `note` for the caller to show after the run, `enforce` a `deny`. It fails open on a git fault: this guard enforces a process rule, not an authority.
@@ -171,7 +171,7 @@ export async function checkIntegrationGate({ command, cwd, git, read, coverage }
     }
     if (!problems.length && !unreviewed.length) return {};
     const reasons = [];
-    if (problems.length) reasons.push(`No verification stamp for ${problems.map(({ kind, sha }) => `${kind}: ${sha.slice(0, 7)}`).join('; ')}. Run \`node tools/isswf-verify.mjs --project <project> --tier job\` on a clean tree at that commit, which writes the stamp, then repeat the command.`);
+    if (problems.length) reasons.push(`No verification stamp for ${problems.map(({ kind, sha }) => `${kind}: ${sha.slice(0, 7)}`).join('; ')}. Run \`node tools/isswf-verify.mjs --project <project> --tier job\` without \`--base\` on a clean tree at that commit, which writes the stamp when the checks selected by the diff pass, then repeat the command.`);
     if (unreviewed.length) reasons.push(`Unreviewed commits: ${unreviewed.map(({ sha }) => sha.slice(0, 7)).join(', ')}. Run \`node tools/isswf-handoff.mjs coverage --project <project>\`, obtain a delta review of them and record it, then repeat the command.`);
     const all = [...problems, ...unreviewed];
     if (all.some(problem => problem.mode === 'enforce')) return { deny: `isSWF integration gate: refused. ${reasons.join(' ')} This is a process rule, not a retry signal: do not rephrase the command to get past it.` };
