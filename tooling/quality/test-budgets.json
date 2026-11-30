@@ -76,6 +76,7 @@
   "tests/package-metadata.mjs": 74,
   "tests/path-containment-portability.mjs": 0,
   "tests/path-within.mjs": 0,
+  "tests/verification-covers.mjs": 0,
   "tests/plan-grant-boundary.mjs": 14,
   "tests/plan-publication.mjs": {
     "win32": 32,
