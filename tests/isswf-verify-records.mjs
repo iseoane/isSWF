@@ -88,6 +88,15 @@ try {
   assert.equal((await verify(stamped.repo, '--base', stamped.head, '--tier', 'initiative')).status, 0);
   assert.equal(JSON.parse(readFileSync(stampPath(stamped.repo, stamped.head), 'utf8')).tier, 'initiative');
 
+  // A check the job tier leaves out because no changed path is under its covers does not block the stamp; the stamp lists it as not run.
+  const narrowedRepo = makeRepo('stamp-covers', [check('docs', node('-e', ''), { covers: ['docs/'] }), check('tool', node('-e', ''), { covers: ['tools/'] })], [], { 'tools/a.txt': 'one' });
+  write(narrowedRepo.repo, 'docs/a.md', 'x');
+  git(narrowedRepo.repo, 'add', '-A');
+  git(narrowedRepo.repo, 'commit', '-qm', 'docs');
+  const narrowedHead = git(narrowedRepo.repo, 'rev-parse', 'HEAD');
+  assert.equal((await verify(narrowedRepo.repo, '--base', narrowedRepo.head, '--tier', 'job')).status, 0);
+  assert.deepEqual(JSON.parse(readFileSync(stampPath(narrowedRepo.repo, narrowedHead), 'utf8')).checks, [{ id: 'docs', status: 'passed' }, { id: 'tool', status: 'not run' }]);
+
   // No stamp for a failed check, a dirty tree, --only, a stale manifest or a stale record run.
   const unstamped = async (label, repo, head, ...args) => {
     await verify(repo, '--base', head, ...args);
