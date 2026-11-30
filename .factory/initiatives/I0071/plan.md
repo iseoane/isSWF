@@ -103,12 +103,12 @@ Type: enhancement
 
 ## J005
 
-- Status: in-progress
+- Status: completed
 - Objective: The next slowest scripts (initially `release-package`, `isswf-integration-gate`, `isswf-record-new`, `isswf-verify` and the guard tests, re-ranked with J004's report) are split like J003 so the full check approaches its parallel ceiling. Where a split brings a script back under 80 % of its default timeout, J004's raised Windows timeouts (integration-gate 450 s, release-package 900 s) return to 300 s and 600 s.
 - Depends on: J004
 - Brief: [brief-r2.md](jobs/J005/brief-r2.md)
 - Blocker: None.
-- Next step: Worker splits; then review and PR.
+- Next step: None.
 
 ### Acceptance
 
@@ -117,7 +117,9 @@ Type: enhancement
 
 ### Evidence
 
-None.
+- PR #449 merged (a3ec9ce6); CI green on Linux and Windows at 141eb11e. Reviews [V001](jobs/J005/V001.md) fail, [V002](jobs/J005/V002.md) pass; attempts [A001](jobs/J005/A001.md), [A002](jobs/J005/A002.md), [A003](jobs/J005/A003.md).
+- Windows full check: 654 s and 661 s against 661/675 s at the J004 head. Every split file back on 300 s; release-package kept whole with 900 s (a split added 176 s of script time).
+- Known limit, objective clause not met: the check does not approach its parallel ceiling. At cap 4 it is bound by total script time (about 2600 s), which splitting cannot lower; J006 targets that.
 
 ## J006
 
@@ -126,7 +128,7 @@ None.
 - Depends on: J005
 - Brief: [brief-r1.md](jobs/J006/brief-r1.md)
 - Blocker: None.
-- Next step: Select candidates with the test-value skill and J004's spawn counts.
+- Next step: Refine the brief (base main) and dispatch.
 
 ### Acceptance
 
