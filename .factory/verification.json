@@ -27,7 +27,8 @@
         "README.md",
         "README.es.md",
         "GLOSSARY.md",
-        "GLOSSARY.es.md"
+        "GLOSSARY.es.md",
+        "tooling/quality/check-docs.mjs"
       ],
       "timeoutSeconds": 120
     },
@@ -100,7 +101,8 @@
       "cost": "job",
       "covers": [
         "tools/factory-package.mjs",
-        "tools/"
+        "tools/",
+        "tests/factory-tools-install.mjs"
       ],
       "timeoutSeconds": 180
     },
@@ -117,7 +119,9 @@
       ],
       "cost": "job",
       "covers": [
-        "tools/isswf-verify.mjs"
+        "tools/isswf-verify.mjs",
+        "tests/isswf-verify.mjs",
+        "tests/support/verify-fixture.mjs"
       ],
       "timeoutSeconds": 180
     },
@@ -134,7 +138,9 @@
       ],
       "cost": "job",
       "covers": [
-        "tools/isswf-verify.mjs"
+        "tools/isswf-verify.mjs",
+        "tests/isswf-verify-stale.mjs",
+        "tests/support/verify-fixture.mjs"
       ],
       "timeoutSeconds": 180
     },
@@ -151,7 +157,9 @@
       ],
       "cost": "job",
       "covers": [
-        "tools/isswf-verify.mjs"
+        "tools/isswf-verify.mjs",
+        "tests/isswf-verify-records.mjs",
+        "tests/support/verify-fixture.mjs"
       ],
       "timeoutSeconds": 180
     },
@@ -168,7 +176,8 @@
       ],
       "cost": "job",
       "covers": [
-        "tools/isswf-verification-guard-core.mjs"
+        "tools/isswf-verification-guard-core.mjs",
+        "tests/isswf-verification-guard.mjs"
       ],
       "timeoutSeconds": 180
     },
@@ -187,7 +196,8 @@
       "covers": [
         "tools/isswf-integration-gate-core.mjs",
         "tools/isswf-command-guard-pi-extension.mjs",
-        "hooks/register.tsx"
+        "hooks/register.tsx",
+        "tests/isswf-integration-gate.mjs"
       ],
       "timeoutSeconds": 300
     },
@@ -206,7 +216,8 @@
       "covers": [
         "tools/isswf-integration-gate-core.mjs",
         "tools/isswf-command-guard-pi-extension.mjs",
-        "hooks/register.tsx"
+        "hooks/register.tsx",
+        "tests/isswf-integration-gate-config.mjs"
       ],
       "timeoutSeconds": 300
     },
@@ -225,7 +236,8 @@
       "covers": [
         "tools/isswf-integration-gate-core.mjs",
         "tools/isswf-command-guard-pi-extension.mjs",
-        "hooks/register.tsx"
+        "hooks/register.tsx",
+        "tests/isswf-integration-gate-pi.mjs"
       ],
       "timeoutSeconds": 300
     },
@@ -243,7 +255,8 @@
       "cost": "job",
       "covers": [
         "tools/isswf-undispatched-core.mjs",
-        "hooks/register.tsx"
+        "hooks/register.tsx",
+        "tests/isswf-undispatched.mjs"
       ],
       "timeoutSeconds": 300
     },
@@ -261,7 +274,8 @@
       "cost": "job",
       "covers": [
         "tools/isswf-parallel-workers-core.mjs",
-        "tools/isswf-parallel-workers.mjs"
+        "tools/isswf-parallel-workers.mjs",
+        "tests/isswf-parallel-workers.mjs"
       ],
       "timeoutSeconds": 300
     },
@@ -278,7 +292,8 @@
       ],
       "cost": "job",
       "covers": [
-        "tools/isswf-projects.mjs"
+        "tools/isswf-projects.mjs",
+        "tests/isswf-projects.mjs"
       ],
       "timeoutSeconds": 300
     },
@@ -295,7 +310,8 @@
       ],
       "cost": "job",
       "covers": [
-        "tools/isswf-director.mjs"
+        "tools/isswf-director.mjs",
+        "tests/isswf-director.mjs"
       ],
       "timeoutSeconds": 300
     },
@@ -312,7 +328,8 @@
       ],
       "cost": "job",
       "covers": [
-        "tooling/quality/fsmonitor-orphans.mjs"
+        "tooling/quality/fsmonitor-orphans.mjs",
+        "tests/fsmonitor-orphans.mjs"
       ],
       "timeoutSeconds": 60
     },
@@ -330,9 +347,37 @@
       "cost": "job",
       "covers": [
         "tools/factory-package.mjs",
-        "tools/build-release.mjs"
+        "tools/build-release.mjs",
+        "tests/path-within.mjs"
       ],
       "timeoutSeconds": 60
+    },
+    {
+      "id": "release-package",
+      "argv": [
+        "node",
+        "tests/release-package.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/state-migration.mjs",
+        "tools/build-release.mjs",
+        "tools/release-source.mjs",
+        "tools/bun-release.mjs",
+        "tools/factory-package.mjs",
+        "tools/project-state.mjs",
+        "tools/isswf.mjs",
+        "package.json",
+        ".claude-plugin/",
+        ".factory/templates/",
+        "tests/release-package.mjs"
+      ],
+      "timeoutSeconds": 900
     },
     {
       "id": "isswf-ci-state",
@@ -348,7 +393,8 @@
       "cost": "job",
       "covers": [
         "tools/isswf-ci-state-core.mjs",
-        "tools/isswf-ci-state.mjs"
+        "tools/isswf-ci-state.mjs",
+        "tests/isswf-ci-state.mjs"
       ],
       "timeoutSeconds": 120
     },
@@ -366,7 +412,8 @@
       "cost": "job",
       "covers": [
         "tools/isswf-command-core.mjs",
-        "tools/isswf-command-guard-pi-extension.mjs"
+        "tools/isswf-command-guard-pi-extension.mjs",
+        "tests/isswf-command-guard.mjs"
       ],
       "timeoutSeconds": 120
     },
@@ -386,7 +433,8 @@
         "tools/isswf-dispatch-guard-core.mjs",
         "tools/isswf-dispatch-guard-pi-extension.mjs",
         "tools/isswf-parallel-workers-core.mjs",
-        "hooks/register.tsx"
+        "hooks/register.tsx",
+        "tests/isswf-dispatch-guard.mjs"
       ],
       "timeoutSeconds": 300
     },
@@ -405,7 +453,8 @@
       "covers": [
         "tools/isswf-compaction-core.mjs",
         "tools/isswf-compaction-pi-extension.mjs",
-        "tools/isswf-undispatched-core.mjs"
+        "tools/isswf-undispatched-core.mjs",
+        "tests/isswf-compaction.mjs"
       ],
       "timeoutSeconds": 300
     },
@@ -423,7 +472,8 @@
       "cost": "job",
       "covers": [
         "tools/isswf-initiatives-pi-extension.mjs",
-        "tools/isswf-snapshot-core.mjs"
+        "tools/isswf-snapshot-core.mjs",
+        "tests/isswf-initiatives-pi.mjs"
       ],
       "timeoutSeconds": 300
     },
@@ -441,7 +491,8 @@
       "cost": "job",
       "covers": [
         "hooks/",
-        "tools/"
+        "tools/",
+        "tests/git-optional-locks.mjs"
       ],
       "timeoutSeconds": 120
     },
@@ -477,7 +528,8 @@
       "covers": [
         "tools/",
         "hooks/",
-        ".agents/hosts/"
+        ".agents/hosts/",
+        "tests/host-portability.mjs"
       ],
       "timeoutSeconds": 120
     },
@@ -499,7 +551,8 @@
         "docs/es/first-session.svg",
         "docs/en/initiatives-panel.svg",
         "docs/es/initiatives-panel.svg",
-        "tooling/maintenance/first-session.mjs"
+        "tooling/maintenance/first-session.mjs",
+        "tests/first-session.mjs"
       ],
       "timeoutSeconds": 120
     },
@@ -522,7 +575,8 @@
         ".agents/",
         "agents/",
         "skills/",
-        "docs/"
+        "docs/",
+        "tests/stale-statements.mjs"
       ],
       "timeoutSeconds": 120
     },

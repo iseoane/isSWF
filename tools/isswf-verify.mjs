@@ -88,6 +88,19 @@ function staleEntries(derivedFrom, project) {
   return stale;
 }
 
+/**
+ * The paths changed between `base` and HEAD plus tracked changes in the working tree, with a rename counted under both names, or undefined when Git cannot list them.
+ * An unreadable list makes the caller run every check, so a fault selects more checks, never fewer.
+ */
+function changedPaths(project, base) {
+  const lists = [['diff', '--name-only', '--no-renames', '-z', base, 'HEAD'], ['diff', '--name-only', '--no-renames', '-z', 'HEAD']].map(args => git(project, args));
+  if (lists.some(list => list.status !== 0)) return undefined;
+  return lists.flatMap(list => list.stdout.toString('utf8').split('\0').filter(Boolean));
+}
+
+// A `covers` entry ending in `/` is a directory; any other entry is one file. No entry means the check judges every change.
+const touches = (covers, paths) => covers.length === 0 || paths.some(path => covers.some(entry => (entry.endsWith('/') ? path.startsWith(entry) : path === entry)));
+
 const tail = bytes => (bytes ?? Buffer.alloc(0)).subarray(-TAIL_BYTES).toString('utf8');
 
 // Checks overlap because each one is dominated by process start-up (Git, Node), which is far slower on Windows than on Linux and
@@ -168,10 +181,10 @@ const RECORD_SCHEMA = 'isswf.close-verification';
 /**
  * Records that this head passed the checks of its tier, in the store under the common git directory that every worktree of the repository shares; the integration gate reads it.
  * Nothing is written for a dirty or unknown tree, a stale manifest or a check that failed or did not run where it should have (a platform skip is fine), so a stamp
- * means the whole tier ran clean at exactly this commit. A write fault is reported on stderr and never changes the run's result.
+ * means every check the tier selected ran clean at exactly this commit; a check left out because no changed path is under its `covers` is recorded as `not run`. A write fault is reported on stderr and never changes the run's result.
  */
-function writeStamp({ project, candidate, tier, costs, selected, results, verificationSha256, warn }) {
-  const ran = selected.every((check, index) => !costs.includes(check.cost) || !check.platforms.includes(process.platform) || results[index].status === 'passed');
+function writeStamp({ project, candidate, tier, costs, selected, unselected, results, verificationSha256, warn }) {
+  const ran = selected.every((check, index) => !costs.includes(check.cost) || !check.platforms.includes(process.platform) || unselected.has(check.id) || results[index].status === 'passed');
   const common = gitText(project, ['rev-parse', '--git-common-dir']);
   const tree = gitText(project, ['rev-parse', 'HEAD^{tree}']);
   if (!ran || common === undefined || tree === undefined) return;
@@ -231,9 +244,15 @@ async function verify(options, warn) {
   const selected = options.only === undefined ? checks : checks.filter(entry => entry.id === options.only);
   const notice = options.tier === 'initiative' ? platformNotice({ selected, costs, platform: process.platform }) : undefined;
   if (notice) warn(notice);
+  // Only the job tier narrows by diff; `--only` names its check and the initiative tier and `--record` keep every check of their costs.
+  const narrowed = options.tier === 'job' && options.only === undefined;
+  const paths = narrowed ? changedPaths(project, base) : undefined;
+  if (narrowed && paths === undefined) warn('could not list the changed paths; running every job check');
+  const unselected = new Set(paths === undefined ? [] : selected.filter(check => costs.includes(check.cost) && check.platforms.includes(process.platform) && !touches(check.covers, paths)).map(check => check.id));
   const jobs = options.jobs === undefined ? defaultJobs() : Number(options.jobs);
   const results = await mapLimit(selected, jobs, async check => {
     const stamp = { checkId: check.id, platform: process.platform, argvSha256: sha256(JSON.stringify(check.argv)), candidate, dirty, verificationSha256 };
+    if (unselected.has(check.id)) return { ...stamp, status: 'not run', exitCode: null, message: 'no changed path under its covers' };
     const applies = check.platforms.includes(process.platform) && (options.only !== undefined || costs.includes(check.cost));
     return { ...stamp, ...(applies ? await execute(check, project) : { status: 'not run', exitCode: null }) };
   });
@@ -242,8 +261,8 @@ async function verify(options, warn) {
     const record = { schema: RECORD_SCHEMA, schemaVersion: 1, source: 'local', initiative: options.record, head: candidate, verificationSha256, checks: results.map(({ checkId, status }) => ({ id: checkId, status })) };
     writeFileSync(resolve(project, recordPath), `${JSON.stringify(record, null, 2)}\n`);
   }
-  if (!refused && dirty === false && options.tier !== undefined && options.only === undefined && stale.length === 0) writeStamp({ project, candidate, tier: options.tier, costs, selected, results, verificationSha256, warn });
-  return { ok: !refused, ...(refused ? { code: 'stale', message: 'verification.json is stale; refresh it from its derivedFrom files or pass --allow-stale' } : {}), base, tier: options.tier ?? null, ...(recordPath !== undefined && !refused ? { record: recordPath } : {}), stale, results };
+  if (!refused && dirty === false && options.tier !== undefined && options.only === undefined && stale.length === 0) writeStamp({ project, candidate, tier: options.tier, costs, selected, unselected, results, verificationSha256, warn });
+  return { ok: !refused, ...(refused ? { code: 'stale', message: 'verification.json is stale; refresh it from its derivedFrom files or pass --allow-stale' } : {}), base, tier: options.tier ?? null, ...(narrowed ? { selection: paths === undefined ? 'all: changed paths could not be listed' : 'covers' } : {}), ...(recordPath !== undefined && !refused ? { record: recordPath } : {}), stale, results };
 }
 
 const FAILURES = new Set(['failed', 'timeout', 'refused', 'unavailable']);

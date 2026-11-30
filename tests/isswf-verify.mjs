@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { check, file, git, makeRepo, node, sha256, statusOf, temp, verify, verifyProcess, write } from './support/verify-fixture.mjs';
 
@@ -93,11 +93,12 @@ try {
   const working = selecting('select-working');
   write(working.repo, 'package.json', '{"a":1}');
   write(working.repo, 'docs/untracked.md', 'x');
-  assert.deepEqual((await selectedBy(working.repo, working.head)).ran, ['manifest', 'always']);
+  assert.deepEqual((await selectedBy(working.repo, working.head)).ran, ['always', 'manifest']);
   git(working.repo, 'add', 'package.json');
-  assert.deepEqual((await selectedBy(working.repo, working.head)).ran, ['manifest', 'always'], 'a staged change counts as well');
+  assert.deepEqual((await selectedBy(working.repo, working.head)).ran, ['always', 'manifest'], 'a staged change counts as well');
   // A rename counts under both names.
   const renamed = selecting('select-rename');
+  mkdirSync(join(renamed.repo, 'docs'));
   git(renamed.repo, 'mv', 'tools/state-migration.mjs', 'docs/state-migration.md');
   git(renamed.repo, 'commit', '-qm', 'rename');
   assert.deepEqual((await selectedBy(renamed.repo, renamed.head)).ran, ['by-file', 'by-dir', 'always']);
