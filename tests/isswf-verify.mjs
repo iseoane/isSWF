@@ -57,6 +57,70 @@ try {
   assert.deepEqual(statusOf((await verify(tiers.repo, '--base', tiers.head, '--only', 'init-one')).out), { 'init-one': 'passed' });
   assert.equal((await verify(tiers.repo, '--base', tiers.head, '--only', 'nope')).out.code, 'check-not-found');
 
+  // The job tier runs a check only when a changed path (base..HEAD, or a tracked working-tree change) is under its covers; a directory entry ends in "/", any other entry is one file.
+  const selecting = name => makeRepo(name, [
+    check('by-file', node('-e', ''), { covers: ['tools/state-migration.mjs'] }),
+    check('by-dir', node('-e', ''), { covers: ['docs/'] }),
+    check('always', node('-e', '')),
+    check('manifest', node('-e', ''), { covers: ['package.json'] }),
+  ], [], { 'tools/state-migration.mjs': 'one', 'package.json': '{}' });
+  const selectedBy = async (repo, base) => {
+    const result = await verify(repo, '--base', base, '--tier', 'job');
+    return { result, ran: Object.entries(statusOf(result.out)).filter(([, status]) => status === 'passed').map(([id]) => id) };
+  };
+  const docsOnly = selecting('select-docs');
+  write(docsOnly.repo, 'docs/a.md', 'x');
+  git(docsOnly.repo, 'add', '-A');
+  git(docsOnly.repo, 'commit', '-qm', 'docs');
+  const docsRun = await selectedBy(docsOnly.repo, docsOnly.head);
+  assert.deepEqual(docsRun.ran, ['by-dir', 'always'], 'a docs-only diff selects the docs and the always-run checks');
+  const skipped = docsRun.result.out.results.find(result => result.checkId === 'by-file');
+  assert.deepEqual([skipped.status, skipped.exitCode, skipped.message], ['not run', null, 'no changed path under its covers']);
+  assert.equal(docsRun.result.out.selection, 'covers');
+  assert.equal(docsRun.result.status, 0, 'a check left out by selection does not fail the run');
+  // An exact entry does not match a longer name, and a directory entry does not match a sibling that shares its prefix.
+  const lookalike = selecting('select-lookalike');
+  write(lookalike.repo, 'tools/state-migration.mjs.bak', 'x');
+  write(lookalike.repo, 'docs-extra/a.md', 'x');
+  git(lookalike.repo, 'add', '-A');
+  git(lookalike.repo, 'commit', '-qm', 'lookalikes');
+  assert.deepEqual((await selectedBy(lookalike.repo, lookalike.head)).ran, ['always']);
+  const exact = selecting('select-exact');
+  write(exact.repo, 'tools/state-migration.mjs', 'two');
+  git(exact.repo, 'commit', '-qam', 'tool');
+  assert.deepEqual((await selectedBy(exact.repo, exact.head)).ran, ['by-file', 'always'], 'a committed change to a covered file selects its check');
+  // A tracked working-tree change counts, staged or not; an untracked file does not.
+  const working = selecting('select-working');
+  write(working.repo, 'package.json', '{"a":1}');
+  write(working.repo, 'docs/untracked.md', 'x');
+  assert.deepEqual((await selectedBy(working.repo, working.head)).ran, ['manifest', 'always']);
+  git(working.repo, 'add', 'package.json');
+  assert.deepEqual((await selectedBy(working.repo, working.head)).ran, ['manifest', 'always'], 'a staged change counts as well');
+  // A rename counts under both names.
+  const renamed = selecting('select-rename');
+  git(renamed.repo, 'mv', 'tools/state-migration.mjs', 'docs/state-migration.md');
+  git(renamed.repo, 'commit', '-qm', 'rename');
+  assert.deepEqual((await selectedBy(renamed.repo, renamed.head)).ran, ['by-file', 'by-dir', 'always']);
+  // With no change, only a check with no covers runs.
+  const unchanged = selecting('select-none');
+  assert.deepEqual((await selectedBy(unchanged.repo, unchanged.head)).ran, ['always']);
+  // Changed paths that cannot be listed run every check and say so.
+  const unreadable = selecting('select-unreadable');
+  writeFileSync(join(unreadable.repo, '.git/index'), 'not an index');
+  const everything = await verify(unreadable.repo, '--base', unreadable.head, '--tier', 'job');
+  assert.deepEqual(Object.values(statusOf(everything.out)), ['passed', 'passed', 'passed', 'passed']);
+  assert.match(everything.out.selection, /^all: /u);
+  assert.match(everything.stderr, /could not list the changed paths/u);
+  // The initiative tier and --only keep every check they name, whatever the diff.
+  const unrelated = selecting('select-tiers');
+  write(unrelated.repo, 'README.md', 'x');
+  git(unrelated.repo, 'add', '-A');
+  git(unrelated.repo, 'commit', '-qm', 'readme');
+  const wide = await verify(unrelated.repo, '--base', unrelated.head, '--tier', 'initiative');
+  assert.deepEqual(Object.values(statusOf(wide.out)), ['passed', 'passed', 'passed', 'passed']);
+  assert.equal(wide.out.selection, undefined);
+  assert.deepEqual(statusOf((await verify(unrelated.repo, '--base', unrelated.head, '--only', 'by-file')).out), { 'by-file': 'passed' });
+
   // Checks overlap by default and keep their listed order: each of two checks waits for the other to start, so a one-at-a-time run times both out.
   const rendezvous = (mine, theirs) => node('-e', `const fs = require('fs'); fs.writeFileSync(${JSON.stringify(mine)}, ''); const end = Date.now() + 6000; while (!fs.existsSync(${JSON.stringify(theirs)})) { if (Date.now() > end) process.exit(9); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); }`);
   const flagA = join(temp, 'overlap-a.flag'), flagB = join(temp, 'overlap-b.flag');

@@ -20,7 +20,7 @@ export const write = (repo, path, text) => {
 };
 export const node = (...argv) => ['node', ...argv];
 export const file = (checks, derivedFrom = []) => `${JSON.stringify({ schemaVersion: 1, derivedFrom, checks }, null, 2)}\n`;
-export const check = (id, argv, extra = {}) => ({ id, argv, platforms: [process.platform], cost: 'job', covers: ['tools/'], timeoutSeconds: 20, ...extra });
+export const check = (id, argv, extra = {}) => ({ id, argv, platforms: [process.platform], cost: 'job', covers: [], timeoutSeconds: 20, ...extra });
 
 // An empty repository on main with the commit identity set, built once; each case starts from a copy.
 let template;
