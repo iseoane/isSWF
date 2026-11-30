@@ -11,7 +11,7 @@ import { gitFixtureArgs, initRepository } from './git-fixture.mjs';
 
 const source = resolve(process.argv[2] || '.');
 export const runner = join(source, 'tools/isswf-verify.mjs');
-export const temp = realpathSync(mkdtempSync(join(tmpdir(), 'isswf-verify-')));
+export const temp = realpathSync.native(mkdtempSync(join(tmpdir(), 'isswf-verify-')));
 export const sha256 = text => createHash('sha256').update(text).digest('hex');
 export const git = (cwd, ...args) => execFileSync('git', gitFixtureArgs(args), { cwd, encoding: 'utf8' }).trim();
 export const write = (repo, path, text) => {

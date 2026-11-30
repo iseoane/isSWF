@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { check, file, git, makeRepo, node, sha256, statusOf, temp, verify, verifyProcess, write } from './support/verify-fixture.mjs';
+import { join, resolve } from 'node:path';
+import { cloneRepository, initRepository } from './support/git-fixture.mjs';
+import { check, file, newRepository, git, makeRepo, node, sha256, statusOf, temp, verify, verifyProcess, write } from './support/verify-fixture.mjs';
 
 try {
   // Every status a check can end in, from one file.
@@ -177,6 +178,45 @@ try {
     assert.equal((await verify(bad.repo, '--base', bad.head, '--tier', 'job')).out.code, 'verification-invalid', argv.join(' '));
     rmSync(bad.repo, { recursive: true, force: true });
   }
+
+  // {primaryRoot} names the main working tree in every layout Git supports for it, and the root path is substituted literally.
+  const printRoot = [check('root', node('-e', 'process.stdout.write(process.argv[1])', '{primaryRoot}'))];
+  const rootOf = async project => {
+    const { out } = await verify(project, '--base', git(project, 'rev-parse', 'HEAD'), '--tier', 'job');
+    return out.results[0].status === 'passed' ? resolve(out.results[0].stdoutTail) : out.results[0];
+  };
+
+  const separate = join(temp, 'separate');
+  initRepository(separate, ['--separate-git-dir', join(temp, 'separate.git')]);
+  git(separate, 'config', 'user.email', 't@example.invalid');
+  git(separate, 'config', 'user.name', 'T');
+  write(separate, '.factory/verification.json', file(printRoot));
+  git(separate, 'add', '-A');
+  git(separate, 'commit', '-qm', 'base');
+  git(separate, 'worktree', 'add', '-q', '--detach', join(temp, 'separate-linked'));
+  assert.equal(await rootOf(separate), separate, 'a --separate-git-dir checkout');
+  const separateLinked = await rootOf(join(temp, 'separate-linked'));
+  assert.equal(separateLinked.status, 'refused', 'Git keeps no pointer from the git directory back to a primary working tree, so a wrong path is never guessed');
+  assert.match(separateLinked.message, /cannot be derived/u);
+
+  const inner = makeRepo('inner', printRoot);
+  const outer = join(temp, 'outer');
+  newRepository(outer);
+  git(outer, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', inner.repo, 'sub');
+  git(join(outer, 'sub'), 'config', 'core.fsmonitor', 'false');
+  git(outer, 'commit', '-qm', 'add submodule');
+  assert.equal(await rootOf(join(outer, 'sub')), join(outer, 'sub'), 'a submodule checkout');
+
+  const bare = join(temp, 'bare.git');
+  cloneRepository(inner.repo, bare, ['--bare']);
+  git(bare, 'worktree', 'add', '-q', '--detach', join(temp, 'bare-linked'), 'HEAD');
+  const refused = await rootOf(join(temp, 'bare-linked'));
+  assert.equal(refused.status, 'refused', 'a bare repository has no primary working tree');
+  assert.match(refused.message, /bare/u);
+
+  // "$&", "$$", "$`" and "$'" in the root would be expanded by String.replace.
+  const dollars = makeRepo("dollar-$&-$$-$`-$'", printRoot);
+  assert.equal(await rootOf(dollars.repo), dollars.repo, 'a root path with replacement patterns');
 
   console.log('PASS isswf-verify statuses, tiers, base-read file, bounded output and refusals');
 } finally {
