@@ -10,16 +10,17 @@ Type: research
 
 - Coordinator decision: J001 only measures (diagnose); the remedy job is planned from its evidence, not before.
 - Coordinator decision: no change to the AGENTS.md closing-check rule without an explicit operator decision.
+- Operator decision 2026-11-30: measure on a GitHub-hosted Windows runner ("Runner Windows de CI"), through a manual workflow; runner timings are indicative of, not identical to, the operator's machine.
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Size: S (measurement and report, no tool behavior)
 - Objective: a reproducible Windows baseline of `check-quality` that names the scripts and causes that dominate wall-clock time.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: write the brief and dispatch a worker.
+- Next step: worker adds a manual Windows measurement workflow; after merge the coordinator dispatches it and writes the report.
 
 ### Acceptance
 
