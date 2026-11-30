@@ -321,7 +321,7 @@ node tools/isswf-verify.mjs --project /absolute/project --base HEAD --table
 
 `--table` runs nothing: it prints the approved checks as a Markdown table keyed by path class (E2E harness, packaging or CI, docs or records only, tests, code, initiative close), derived from each check's `covers` and `cost`. A cover path counts for the first class it matches, and the initiative-close row lists every check, because `--record` runs the `ci` ones too. Pass `--base HEAD` when the approved file may not be on the default base yet; setup offers the table as the project's check rule.
 
-The skill `isswf-setup` proposes the file from the project's quality inventory and writes it only when the operator approves it; the approved digest goes in `project-setup.md`. `tools/check-quality.mjs` and the platform CI job run `tests/isswf-verify.mjs`.
+The skill `isswf-setup` proposes the file from the project's quality inventory and writes it only when the operator approves it; the approved digest goes in `project-setup.md`. `tools/check-quality.mjs` and the platform CI job run `tests/isswf-verify.mjs`, `tests/isswf-verify-stale.mjs` and `tests/isswf-verify-records.mjs`.
 
 ### Verification commit guard
 
