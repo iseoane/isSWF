@@ -33,7 +33,7 @@ Act on the proposals P1, P2 and P4 of [the 2026-11-30 retrospective](../../retro
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: M (CI workflow and check-quality behavior)
 - Objective: review coverage fails CI only on a ready-for-review pull request or on `main`; on a draft pull request and in local `check-quality` it is reported as a warning.
 - Depends on: J003
@@ -53,13 +53,13 @@ None.
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: M (selection logic in isswf-verify and its tests)
 - Objective: `isswf-verify --tier job` runs a job-cost check only when the diff against the base touches one of its `covers` paths, and a `release-package` row runs for packaging and state-migration changes.
 - Depends on: J001
 - Brief: [brief-r2.md](jobs/J003/brief-r2.md)
 - Blocker: None.
-- Next step: worker after J001 merges.
+- Next step: None.
 
 ### Acceptance
 
@@ -69,4 +69,6 @@ None.
 
 ### Evidence
 
-None.
+- PR #453 merged (057fda4b); CI green on Linux and Windows. Reviews [V001](jobs/J003/V001.md) fail (vacuous stamp over a caller base; covers missing imports), [V002](jobs/J003/V002.md) fail (negative stamp tests passed for the wrong reason), [V003](jobs/J003/V003.md) pass; attempts A001-A003. Second correction round and release-package option b approved by the operator 2026-11-30.
+- `tests/verification-covers.mjs` checks every row against its test import closure (279 gaps fixed); release-package is a declared exemption.
+- Sizing miss: M with one correction round planned; it needed two, because the covers became load-bearing.
