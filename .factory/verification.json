@@ -581,12 +581,15 @@
         "--no-progress"
       ],
       "platforms": [
-        "linux"
+        "linux",
+        "win32"
       ],
-      "cost": "ci",
+      "cost": "job",
       "covers": [
         "tools/",
-        "tests/"
+        "tests/",
+        "tooling/quality/",
+        "tooling/maintenance/"
       ],
       "timeoutSeconds": 300
     },
