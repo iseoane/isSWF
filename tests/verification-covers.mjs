@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 // The job tier runs a check only when a changed path is under its `covers`, so a row must cover every file its test can load.
 // For each row that runs `node tests/<name>.mjs`, this follows the test's static and dynamic relative imports, re-exports and
 // literal repository paths (`tools/x.mjs` in a string) through every repository file they reach, and lists the files no `covers` entry matches.
+// The NARROW rows are exempt, each with its reason.
 // It does not see a path built at run time, a file read as data (JSON, Markdown, templates), a program found on PATH, or a script named only by a variable.
 const source = resolve(process.argv[2] ?? dirname(dirname(fileURLToPath(import.meta.url))));
 const { checks } = JSON.parse(readFileSync(join(source, '.factory/verification.json'), 'utf8'));
@@ -42,11 +43,20 @@ const sample = references('tests/x.mjs', "import a from '../tools/isswf-verify.m
 assert.deepEqual(sample.sort(), ['tools/isswf-verify.mjs', 'tests/support/verify-fixture.mjs', 'tools/project-state.mjs', 'tooling/quality/check-docs.mjs'].sort());
 assert.deepEqual(references('tools/x.mjs', "run('tools/isswf-verify.mjs')"), [], 'a string in a tool is not a load');
 
+// Rows whose covers are deliberately narrower than their test's closure, each with its reason.
+const NARROW = {
+  'release-package': 'builds the whole package; runs in check-quality and CI',
+};
+for (const [id, reason] of Object.entries(NARROW)) {
+  assert.ok(checks.some(check => check.id === id), `the exemption for ${id} names no row`);
+  assert.ok(reason.trim(), `the exemption for ${id} needs a reason`);
+}
+
 const gaps = [];
 for (const check of checks) {
   const [command, script] = check.argv;
   if (command !== 'node' || !/^tests\/[^/]+\.mjs$/u.test(script ?? '')) continue;
-  if (check.covers.length === 0) continue;
+  if (check.covers.length === 0 || Object.hasOwn(NARROW, check.id)) continue;
   for (const path of closure(script)) if (!covered(check.covers, path)) gaps.push(`${check.id}: ${path}`);
 }
 assert.deepEqual(gaps, [], `covers miss files that a check's test loads:\n${gaps.join('\n')}`);

@@ -197,7 +197,7 @@ function writeStamp({ project, candidate, base, tier, costs, selected, unselecte
   const tree = gitText(project, ['rev-parse', 'HEAD^{tree}']);
   if (!ran || common === undefined || tree === undefined) return;
   if (tier === 'job' && !coversDefaultBase(project, base)) {
-    warn('no verification stamp written: a job stamp needs the default base (the merge base with origin/main) or an ancestor of it; run without --base');
+    warn('no verification stamp written: a job stamp needs the default base (the merge base with origin/main, which must resolve) or an ancestor of it; run without --base, and fetch origin/main when it is missing');
     return;
   }
   const directory = join(resolve(project, common), 'isswf', 'verification-stamps');
