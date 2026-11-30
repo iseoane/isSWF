@@ -335,6 +335,33 @@
       "timeoutSeconds": 60
     },
     {
+      "id": "release-package",
+      "argv": [
+        "node",
+        "tests/release-package.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/state-migration.mjs",
+        "tools/build-release.mjs",
+        "tools/release-source.mjs",
+        "tools/bun-release.mjs",
+        "tools/factory-package.mjs",
+        "tools/project-state.mjs",
+        "tools/isswf.mjs",
+        "package.json",
+        ".claude-plugin/",
+        ".factory/templates/",
+        "tests/release-package.mjs"
+      ],
+      "timeoutSeconds": 900
+    },
+    {
       "id": "isswf-ci-state",
       "argv": [
         "node",
@@ -581,12 +608,15 @@
         "--no-progress"
       ],
       "platforms": [
-        "linux"
+        "linux",
+        "win32"
       ],
-      "cost": "ci",
+      "cost": "job",
       "covers": [
         "tools/",
-        "tests/"
+        "tests/",
+        "tooling/quality/",
+        "tooling/maintenance/"
       ],
       "timeoutSeconds": 300
     },
