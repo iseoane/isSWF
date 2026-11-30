@@ -68,11 +68,11 @@
   "tests/isswf-undispatched.mjs": 0,
   "tests/isswf-verification-guard.mjs": 118,
   "tests/isswf-verify-records.mjs": {
-    "win32": 200,
-    "linux": 189
+    "win32": 247,
+    "linux": 236
   },
-  "tests/isswf-verify-stale.mjs": 186,
-  "tests/isswf-verify.mjs": 274,
+  "tests/isswf-verify-stale.mjs": 189,
+  "tests/isswf-verify.mjs": 287,
   "tests/package-metadata.mjs": 74,
   "tests/path-containment-portability.mjs": 0,
   "tests/path-within.mjs": 0,
