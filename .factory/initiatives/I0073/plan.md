@@ -32,13 +32,13 @@ Resolve issue #456: a `verification.json` check can name an interpreter that exi
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: S (primary-root derivation and placeholder substitution in isswf-verify, tests, docs)
 - Objective: `{primaryRoot}` resolves to the primary checkout root also for `--separate-git-dir` checkouts and submodules, and substitution never interprets `$` patterns in the root path (issue #458, I0073 J001 V001 F1/F2).
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch a background worker in a job worktree.
+- Next step: None.
 
 ### Acceptance
 
@@ -49,4 +49,5 @@ Resolve issue #456: a `verification.json` check can name an interpreter that exi
 
 ### Evidence
 
-- None.
+- PR #460 merged (d82a7fa17163b7de890539105efc1e8537906000) after CI passed on head ad3834bcc5c7b7bb189a0158af558a04c830f6c9 (run 46501082722: Linux, Windows, portable). Attempts [A001](jobs/J002/A001.md), [A002](jobs/J002/A002.md), [A003](jobs/J002/A003.md); reviews [V001](jobs/J002/V001.md) fail (records), [V002](jobs/J002/V002.md) pass, [V003](jobs/J002/V003.md) pass. Issue #458 closed. Accepted limits: separate-git-dir linked worktree refused; V001 F4.
+- Local check times: tests/isswf-verify.mjs 9.6 s; check-docs 0.1 s; isswf-verify --tier job 11.2 s (exec-interruption fails locally on main too: no npm CLI beside Node; no stamp). Full check-quality ran in CI only.
