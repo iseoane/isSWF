@@ -2,6 +2,7 @@ import { initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
+import { realpathSync } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,7 +11,7 @@ import { fileSymlinkOrSkip } from './support/file-symlink.mjs';
 
 const roots = [];
 async function fixture({ ignore = true } = {}) {
-  const root = await mkdtemp(join(tmpdir(), 'isswf-audit-archive-')); roots.push(root);
+  const root = realpathSync.native(await mkdtemp(join(tmpdir(), 'isswf-audit-archive-'))); roots.push(root);
   const git = (...args) => { const r = spawnSync('git', ['-C', root, ...args], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
   initRepository(root); git('remote', 'add', 'origin', 'https://github.com/fixture/repo.git'); await fs.mkdir(join(root, '.audit'));
   await fs.mkdir(join(root, 'docs'));
