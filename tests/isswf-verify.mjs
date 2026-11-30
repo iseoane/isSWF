@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { check, file, git, makeRepo, node, sha256, statusOf, temp, verify, verifyProcess, write } from './support/verify-fixture.mjs';
 
@@ -156,6 +156,27 @@ try {
   // Without --base the base is the merge base with origin/main.
   git(approved.repo, 'update-ref', 'refs/remotes/origin/main', approved.head);
   assert.equal((await verify(approved.repo, '--tier', 'job')).out.base, approved.head);
+
+  // {primaryRoot} reaches an interpreter that exists only in the primary checkout, from the primary and from a linked worktree alike.
+  const interpreter = process.platform === 'win32' ? 'bin/node-copy.exe' : 'bin/node-copy';
+  const sameBinary = `const {realpathSync:r}=require('fs');process.exit(r(process.execPath)===r(process.argv[1])?0:7)`;
+  const rooted = makeRepo('rooted', [check('rooted', [`{primaryRoot}/${interpreter}`, '-e', sameBinary, `{primaryRoot}/${interpreter}`])]);
+  mkdirSync(join(rooted.repo, 'bin'));
+  copyFileSync(process.execPath, join(rooted.repo, interpreter));
+  const linked = join(temp, 'rooted-linked');
+  git(rooted.repo, 'worktree', 'add', '-q', '--detach', linked);
+  const fromPrimary = await verify(rooted.repo, '--base', rooted.head, '--tier', 'job');
+  const fromLinked = await verify(linked, '--base', rooted.head, '--tier', 'job');
+  assert.equal(fromPrimary.out.results[0].status, 'passed', 'the placeholder resolves to the primary checkout itself');
+  assert.equal(fromLinked.out.results[0].status, 'passed', 'a linked worktree runs the primary checkout interpreter');
+  assert.equal(fromLinked.out.results[0].argvSha256, fromPrimary.out.results[0].argvSha256, 'the stamp hashes the unresolved argv');
+  assert.equal(fromPrimary.out.results[0].argvSha256, sha256(JSON.stringify([`{primaryRoot}/${interpreter}`, '-e', sameBinary, `{primaryRoot}/${interpreter}`])));
+  // A placeholder that does not lead its element names no path under the primary checkout, so the manifest is invalid.
+  for (const argv of [['node', 'x{primaryRoot}'], ['node', '{primaryRoot}x'], ['node', '{primaryRoot}/a{primaryRoot}']]) {
+    const bad = makeRepo('bad-root', [check('bad-root', argv)]);
+    assert.equal((await verify(bad.repo, '--base', bad.head, '--tier', 'job')).out.code, 'verification-invalid', argv.join(' '));
+    rmSync(bad.repo, { recursive: true, force: true });
+  }
 
   console.log('PASS isswf-verify statuses, tiers, base-read file, bounded output and refusals');
 } finally {
