@@ -3,7 +3,7 @@ import { execFile, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { stateDirectory } from './project-state.mjs';
 
@@ -112,17 +112,35 @@ const tail = bytes => (bytes ?? Buffer.alloc(0)).subarray(-TAIL_BYTES).toString(
 // leaves the CPU idle; `--jobs 1` restores strictly one-at-a-time runs.
 const defaultJobs = () => Math.min(4, availableParallelism());
 
-/** The primary worktree root: the parent of the git common directory, which every linked worktree shares; undefined when Git cannot say. */
+/**
+ * The primary working tree, from the common directory every worktree shares. `git worktree list` reports the git directory itself for a
+ * `--separate-git-dir` checkout and for a submodule, so it is not used. Order: `core.worktree` (a submodule sets it); no working tree in a
+ * bare repository; the checkout's own top level when it is the primary one (any layout); the parent of a common directory named `.git`
+ * (a linked worktree of an ordinary checkout). A linked worktree of a `--separate-git-dir` checkout keeps no pointer to its primary
+ * working tree anywhere in Git's data, so it has no answer. Returns `{ root }` or `{ message }`.
+ */
 function primaryRoot(project) {
   const common = gitText(project, ['rev-parse', '--git-common-dir']);
-  return common === undefined || common === '' ? undefined : dirname(resolve(project, common));
+  const gitDir = gitText(project, ['rev-parse', '--git-dir']);
+  if (!common || !gitDir) return { message: 'the primary checkout root could not be resolved for {primaryRoot}' };
+  const commonDir = resolve(project, common);
+  const setting = key => gitText(project, ['config', '--file', join(commonDir, 'config'), '--get', key]);
+  const configured = setting('core.worktree');
+  if (configured) return { root: resolve(commonDir, configured) };
+  if (setting('core.bare') === 'true') return { message: 'the repository is bare, so {primaryRoot} has no primary working tree' };
+  if (resolve(project, gitDir) === commonDir) {
+    const top = gitText(project, ['rev-parse', '--show-toplevel']);
+    if (top) return { root: resolve(project, top) };
+  } else if (basename(commonDir) === '.git') return { root: dirname(commonDir) };
+  return { message: 'the primary working tree cannot be derived from this linked worktree (its repository keeps the git directory apart from the working tree); run from the primary checkout' };
 }
 
 function execute(check, project) {
   const usesRoot = check.argv.some(element => element.includes(PRIMARY_ROOT));
-  const root = usesRoot ? primaryRoot(project) : undefined;
-  if (usesRoot && root === undefined) return Promise.resolve({ status: 'refused', exitCode: null, message: 'the primary checkout root could not be resolved for {primaryRoot}' });
-  const [command, ...args] = check.argv.map(element => (root === undefined ? element : element.replace(PRIMARY_ROOT, root)));
+  const primary = usesRoot ? primaryRoot(project) : undefined;
+  if (primary?.message !== undefined) return Promise.resolve({ status: 'refused', exitCode: null, message: primary.message });
+  const root = primary?.root;
+  const [command, ...args] = check.argv.map(element => (root !== undefined && element.startsWith(PRIMARY_ROOT) ? root + element.slice(PRIMARY_ROOT.length) : element));
   if (isLauncher(command)) return Promise.resolve({ status: 'refused', exitCode: null, message: `${command} needs a shell on Windows; call \`node <cli.js>\` instead` });
   const started = Date.now();
   return new Promise(done => {
