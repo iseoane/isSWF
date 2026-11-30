@@ -15,13 +15,13 @@ Act on the proposals P1, P2 and P4 of [the 2026-11-30 retrospective](../../retro
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: S (two verification rows, no tool behavior)
 - Objective: a job's local verification runs Knip on Windows and Linux.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: worker attempt.
+- Next step: None.
 
 ### Acceptance
 
@@ -29,7 +29,7 @@ Act on the proposals P1, P2 and P4 of [the 2026-11-30 retrospective](../../retro
 
 ### Evidence
 
-None.
+- PR #452 merged (6cd29df8); CI green on Linux and Windows. Review [V001](jobs/J001/V001.md) pass; attempts [A001](jobs/J001/A001.md) (with the release-package row, 258 s on Windows), [A002](jobs/J001/A002.md) (Knip only, 3 s).
 
 ## J002
 
@@ -53,7 +53,7 @@ None.
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: M (selection logic in isswf-verify and its tests)
 - Objective: `isswf-verify --tier job` runs a job-cost check only when the diff against the base touches one of its `covers` paths, and a `release-package` row runs for packaging and state-migration changes.
 - Depends on: J001
