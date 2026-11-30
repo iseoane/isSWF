@@ -14,29 +14,33 @@ Type: research
 
 ## J001
 
-- Status: blocked
+- Status: in-progress
 - Size: S (measurement and report, no tool behavior)
 - Objective: a reproducible Windows baseline of `check-quality` that names the scripts and causes that dominate wall-clock time.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
-- Blocker: J002 must make check-quality pass on windows-latest before the measurement can be repeated.
-- Next step: after J002, redispatch the measurement workflow (runs=3) and write the report. Operator decision 2026-11-30: fix the five tests first ("Arreglar los 5 tests").
+- Blocker: None.
+- Next step: operator choice of the remedy scope (release-package and bun-release dominate the critical path); then a remedy job.
 
 ### Acceptance
 
 - At least three full runs on Windows at one recorded head, with machine, Node and Git versions, concurrency and cache state; total wall-clock with spread.
 - Per-script time and spawn counts ranked; the top scripts covering most of the critical path identified, with the limiting work (process spawns, git fixtures, release packaging, timeouts) supported by observations.
 - A bounded remedy proposal per bottleneck with its expected effect, or an inconclusive result naming the next discriminating probe.
+- Run 46517095646 (2026-11-30) at main b6d8ffa23a468554e248b05815e7e10ad4e9d698, windows-latest 4 vCPU, default concurrency, ISSWF_CHECK_BUDGETS=off: 3/3 PASS; wall-clock 308.6 s, 318.5 s, 301.3 s. 93 scripts, 9723 spawns per run; summed script time 903 s, so about 2.9 scripts run in parallel on average.
+- Ranked mean script time (min-max): release-package 130.7 s (123-142, 824 spawns); bun-release 88.2 s (83-97, 621 spawns); isswf-verify 40.5 s; isswf-integrate 32.0 s; isswf-integrate-recovery 31.3 s; integration-gate 27.4 s; integration-gate-pi 27.2 s; branch-guard 25.9 s; records-push-guard 25.0 s; handoff-coverage 24.8 s; integrate-refusals-ci 24.1 s; integration-gate-config 22.6 s.
+- Reading: the tail is release-package plus bun-release (both build and install release packages); the rest is spawn-bound Git fixture tests at about 25-40 s each. The runner's 5 min is below the operator's reported 10+ min locally; the local machine was not measured.
+
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: S-M (Windows portability of five tests or the code they cover; no behavior change on Linux)
 - Objective: `node tools/check-quality.mjs` passes on windows-latest: tests/audit-archive.mjs, tests/bun-release.mjs, tests/initiative-next-action.mjs, tests/issue-intake.mjs and tests/release-package.mjs no longer fail there.
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch a background worker in a job worktree.
+- Next step: None.
 
 ### Acceptance
 
@@ -46,4 +50,5 @@ Type: research
 
 ### Evidence
 
-- None.
+- PR #462 merged as b6d8ffa23a468554e248b05815e7e10ad4e9d698; Quality CI passed on head 223bafec76e233c524234275255cf5ec08bdd80f.
+- Windows runs=1 PASS 320 s (run 46513904868); review V001 pass with S1/S2 known limits. No product code change (A002's tools/isswf.mjs change was disproved by probe run 46512637052 and reverted).
