@@ -12,7 +12,7 @@ Resolve issue #456: a `verification.json` check can name an interpreter that exi
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Size: S (argv resolution in isswf-verify, tests, docs)
 - Objective: `isswf-verify` resolves a `{primaryRoot}` placeholder in a check's `argv` to the primary checkout root, so a check runs from a linked worktree.
 - Depends on: None
