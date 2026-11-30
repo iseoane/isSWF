@@ -79,19 +79,7 @@
     "linux": 44
   },
   "tests/project-quality.mjs": 0,
-  "tests/release-package-install.mjs": {
-    "win32": 243,
-    "linux": 235
-  },
-  "tests/release-package-migration.mjs": {
-    "win32": 657,
-    "linux": 632
-  },
-  "tests/release-package-state.mjs": {
-    "win32": 224,
-    "linux": 215
-  },
-  "tests/release-package.mjs": 285,
+  "tests/release-package.mjs": 824,
   "tests/release-source-batch.mjs": 0,
   "tests/review-checks.mjs": 31,
   "tests/review-guidance.mjs": 16,
