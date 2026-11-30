@@ -321,7 +321,7 @@ node tools/isswf-verify.mjs --project /absolute/project --base HEAD --table
 
 `--table` no ejecuta nada: imprime las comprobaciones aprobadas como una tabla Markdown por clase de ruta (arnés E2E, empaquetado o CI, solo documentación o registros, tests, código, cierre de iniciativa), derivada de `covers` y `cost` de cada comprobación. Una ruta de `covers` cuenta para la primera clase que coincide, y la fila de cierre de iniciativa lista todas las comprobaciones, porque `--record` ejecuta también las `ci`. Pasa `--base HEAD` cuando el archivo aprobado puede no estar aún en la base por defecto; setup ofrece la tabla como regla de comprobaciones del proyecto.
 
-La skill `isswf-setup` propone el archivo a partir del inventario de calidad del proyecto y lo escribe solo cuando el operador lo aprueba; el resumen aprobado va en `project-setup.md`. `tools/check-quality.mjs` y el trabajo de CI de plataformas ejecutan `tests/isswf-verify.mjs`.
+La skill `isswf-setup` propone el archivo a partir del inventario de calidad del proyecto y lo escribe solo cuando el operador lo aprueba; el resumen aprobado va en `project-setup.md`. `tools/check-quality.mjs` y el trabajo de CI de plataformas ejecutan `tests/isswf-verify.mjs`, `tests/isswf-verify-stale.mjs` y `tests/isswf-verify-records.mjs`.
 
 ### Guarda de commit de verificación
 
