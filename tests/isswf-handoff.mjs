@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs
 import { tmpdir } from 'node:os';
 import { isAbsolute, resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { git, plan, source, tool } from './support/handoff-fixture.mjs';
+import { git, plan, source, tool, toolProcess } from './support/handoff-fixture.mjs';
 
 const { sha256Hex } = await import(pathToFileURL(join(source, 'tools/isswf-handoff-core.mjs')));
 
@@ -64,13 +64,13 @@ try {
   const candidate = git(root, 'rev-parse', 'HEAD');
   const checkpoint = candidate;
   const out = join(temp, 'out');
-  const review = (extra = [], overrides = {}) => {
+  const review = (extra = [], overrides = {}, run = tool) => {
     const flags = { '--project': root, '--initiative': 'I0001', '--job': 'J001', '--brief': BRIEF, '--checkpoint': checkpoint, '--base': base, '--candidate': candidate, '--out': out, ...overrides };
-    return tool(['review', ...Object.entries(flags).flatMap(([flag, value]) => (value === undefined ? [] : [flag, value])), ...extra]);
+    return run(['review', ...Object.entries(flags).flatMap(([flag, value]) => (value === undefined ? [] : [flag, value])), ...extra]);
   };
 
   // The handoff names the diff, its length and digest, and the files hold what the envelope says.
-  const made = review();
+  const made = await review([], {}, toolProcess);
   assert.equal(made.ok, true, JSON.stringify(made));
   assert.equal(made.exitCode, 0);
   const diffFile = join(out, `J001-${candidate.slice(0, 12)}.diff`);
@@ -115,8 +115,8 @@ try {
     assert.equal(resolve(resource.absolutePath), join(source, ...resource.path.split('/')), 'resolved from the factory root that holds the tool');
   }
   const elsewhere = join(temp, 'out-prior');
-  assert.deepEqual(review(['--prior', 'V001', 'V002'], { '--out': elsewhere }).envelope.priorReviews, ['V001', 'V002']);
-  assert.equal(review(['--prior', 'V001', 'V002'], { '--out': elsewhere }).envelope.round, 3);
+  assert.deepEqual((await review(['--prior', 'V001', 'V002'], { '--out': elsewhere })).envelope.priorReviews, ['V001', 'V002']);
+  assert.equal((await review(['--prior', 'V001', 'V002'], { '--out': elsewhere })).envelope.round, 3);
 
   const refuses = (result, code) => {
     assert.equal(result.ok, false, JSON.stringify(result));
@@ -124,42 +124,42 @@ try {
     assert.equal(result.code, code, JSON.stringify(result));
   };
   // Running it again with the same arguments is harmless; a different base for the same candidate never overwrites the first handoff.
-  assert.deepEqual(review().handoff, made.handoff);
-  refuses(review([], { '--base': mid }), 'handoff-exists');
+  assert.deepEqual((await review()).handoff, made.handoff);
+  refuses(await review([], { '--base': mid }), 'handoff-exists');
   // The handoff file is write-once too: other bytes for the same candidate are refused and the first file stays.
-  refuses(review(['--prior', 'V001', 'V002']), 'handoff-exists');
+  refuses(await review(['--prior', 'V001', 'V002']), 'handoff-exists');
   assert.deepEqual(await readFile(handoffFile), handoffBytes, 'the first handoff is unchanged');
 
   // Refusals leave nothing written and name the cause.
-  refuses(review([], { '--candidate': candidate.slice(0, 12) }), 'invalid-candidate');
-  refuses(review([], { '--candidate': candidate.toUpperCase() }), 'invalid-candidate');
-  refuses(review([], { '--base': `${base}0` }), 'invalid-base');
-  refuses(review([], { '--checkpoint': 'HEAD' }), 'invalid-checkpoint');
-  refuses(review([], { '--candidate': 'c3'.repeat(20) }), 'commit-not-found');
-  refuses(review([], { '--base': candidate, '--candidate': base }), 'candidate-not-descendant');
-  refuses(review([], { '--base': candidate, '--candidate': candidate }), 'diff-empty');
-  refuses(review([], { '--brief': '.factory/initiatives/I0001/jobs/J001/brief-r2.md' }), 'brief-not-found');
-  refuses(review([], { '--job': 'J002', '--brief': '.factory/initiatives/I0001/jobs/J002/brief-r1.md' }), 'job-not-found');
-  refuses(review([], { '--out': join(root, 'handoffs') }), 'out-inside-project');
-  refuses(review([], { '--out': join(root, 'src', '..', 'src') }), 'out-inside-project');
-  refuses(review([], { '--out': 'relative' }), 'invalid-out');
-  refuses(review(['--host', 'pi']), 'reviewer-selection-missing');
+  refuses(await review([], { '--candidate': candidate.slice(0, 12) }), 'invalid-candidate');
+  refuses(await review([], { '--candidate': candidate.toUpperCase() }), 'invalid-candidate');
+  refuses(await review([], { '--base': `${base}0` }), 'invalid-base');
+  refuses(await review([], { '--checkpoint': 'HEAD' }), 'invalid-checkpoint');
+  refuses(await review([], { '--candidate': 'c3'.repeat(20) }), 'commit-not-found');
+  refuses(await review([], { '--base': candidate, '--candidate': base }), 'candidate-not-descendant');
+  refuses(await review([], { '--base': candidate, '--candidate': candidate }), 'diff-empty');
+  refuses(await review([], { '--brief': '.factory/initiatives/I0001/jobs/J001/brief-r2.md' }), 'brief-not-found');
+  refuses(await review([], { '--job': 'J002', '--brief': '.factory/initiatives/I0001/jobs/J002/brief-r1.md' }), 'job-not-found');
+  refuses(await review([], { '--out': join(root, 'handoffs') }), 'out-inside-project');
+  refuses(await review([], { '--out': join(root, 'src', '..', 'src') }), 'out-inside-project');
+  refuses(await review([], { '--out': 'relative' }), 'invalid-out');
+  refuses(await review(['--host', 'pi']), 'reviewer-selection-missing');
   // J007 V002 F8: an incomplete entry under the first reviewer spelling is refused; the complete second spelling is not tried instead.
   await write('.factory/dispatch-selection.json', JSON.stringify({ schemaVersion: 1, agents: { claude: { 'isswf:isswf-reviewer': { model: 'opus' }, 'isswf-reviewer': { model: 'opus', effort: 'medium' } } } }));
-  refuses(review(), 'reviewer-selection-missing');
+  refuses(await review(), 'reviewer-selection-missing');
   await write('.factory/dispatch-selection.json', JSON.stringify(selection));
-  refuses(tool(['review', '--project', root]), 'usage');
-  refuses(tool(['frobnicate']), 'usage');
+  refuses(await tool(['review', '--project', root]), 'usage');
+  refuses(toolProcess(['frobnicate']), 'usage');
   await assert.rejects(stat(join(root, 'handoffs')), 'a refused --out is not created inside the project');
   // A checkout without the brief is served from the checkpoint, as `isswf-record-new create` does.
   await rm(join(root, BRIEF));
-  assert.deepEqual(review().handoff, made.handoff, 'the brief is read at the checkpoint');
+  assert.deepEqual((await review()).handoff, made.handoff, 'the brief is read at the checkpoint');
   await write(BRIEF, '# brief\n');
   // A plan that lists the job as pending yields to the checkpoint only when the checkpoint is not in the tree's history; an older checkpoint in that history is refused.
   await write('.factory/initiatives/I0001/plan.md', plan('pending'));
-  refuses(review(), 'job-not-in-progress');
+  refuses(await review(), 'job-not-in-progress');
   const sibling = git(root, 'commit-tree', `${candidate}^{tree}`, '-p', base, '-m', 'checkpoint outside the tree history');
-  const sideOut = review([], { '--checkpoint': sibling, '--out': join(temp, 'out-side') });
+  const sideOut = await review([], { '--checkpoint': sibling, '--out': join(temp, 'out-side') });
   assert.equal(sideOut.ok, true, JSON.stringify(sideOut));
   await write('.factory/initiatives/I0001/plan.md', plan('in-progress'));
 
@@ -170,20 +170,20 @@ try {
       const flags = { '--project': root, '--base': base, '--candidate': candidate, '--request': 'Scope the guard.', '--out': codeOut, ...overrides };
       return tool(['code-only', ...Object.entries(flags).flatMap(([flag, value]) => (value === undefined ? [] : [flag, value]))]);
     };
-    const made = code();
+    const made = await code();
     assert.equal(made.ok, true, JSON.stringify(made));
     const envelope = JSON.parse(await readFile(made.handoff.path, 'utf8'));
     assert.deepEqual([envelope.mode, envelope.initiative, envelope.job, envelope.brief, envelope.request, envelope.round], ['code-only', null, null, null, 'Scope the guard.', 1]);
     assert.equal(envelope.diff.sha256, sha256(await readFile(envelope.diff.path)));
     assert.deepEqual(made.promptLines.slice(0, 5), [`handoff: ${made.handoff.path}`, `handoff-sha256: ${made.handoff.sha256}`, `candidate ${candidate}`, `base ${base}`, 'review-mode: code-only']);
-    refuses(code({ '--request': ' ' }), 'invalid-request');
-    refuses(code({ '--out': join(root, 'inside') }), 'out-inside-project');
-    assert.equal(tool(['code-only', '--project', root, '--base', base, '--candidate', candidate]).code, 'usage');
+    refuses(await code({ '--request': ' ' }), 'invalid-request');
+    refuses(await code({ '--out': join(root, 'inside') }), 'out-inside-project');
+    assert.equal((await tool(['code-only', '--project', root, '--base', base, '--candidate', candidate])).code, 'usage');
     // A range that changes job records is a job's change and is refused.
     await write('.factory/initiatives/I0001/jobs/J001/A001.md', '# attempt\n');
     git(root, 'add', '-A');
     git(root, 'commit', '-qm', 'job record');
-    refuses(code({ '--candidate': git(root, 'rev-parse', 'HEAD') }), 'job-records-in-range');
+    refuses(await code({ '--candidate': git(root, 'rev-parse', 'HEAD') }), 'job-records-in-range');
     git(root, 'reset', '-q', '--hard', candidate);
   }
 
@@ -192,14 +192,14 @@ try {
     const scratch = join(temp, 'tmp');
     await mkdir(scratch);
     const env = { TMPDIR: scratch, TMP: scratch, TEMP: scratch };
-    const viaTemp = tool(['review', '--project', root, '--initiative', 'I0001', '--job', 'J001', '--brief', BRIEF, '--checkpoint', checkpoint, '--base', base, '--candidate', candidate], env);
+    const viaTemp = toolProcess(['review', '--project', root, '--initiative', 'I0001', '--job', 'J001', '--brief', BRIEF, '--checkpoint', checkpoint, '--base', base, '--candidate', candidate], env);
     assert.equal(viaTemp.ok, true, JSON.stringify(viaTemp));
     assert.ok(isAbsolute(viaTemp.handoff.path) && viaTemp.handoff.path.startsWith(scratch), viaTemp.handoff.path);
     await write('src/huge.txt', randomBytes(3 * 1024 * 1024).toString('hex'));
     git(root, 'add', '-A');
     git(root, 'commit', '-qm', 'huge');
     const huge = git(root, 'rev-parse', 'HEAD');
-    refuses(review([], { '--candidate': huge, '--checkpoint': huge }), 'diff-too-large');
+    refuses(await review([], { '--candidate': huge, '--checkpoint': huge }), 'diff-too-large');
   }
 } finally {
   await rm(temp, { recursive: true, force: true });

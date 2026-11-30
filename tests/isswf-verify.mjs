@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { check, file, git, makeRepo, node, sha256, statusOf, temp, verify, write } from './support/verify-fixture.mjs';
+import { check, file, git, makeRepo, node, sha256, statusOf, temp, verify, verifyProcess, write } from './support/verify-fixture.mjs';
 
 try {
   // Every status a check can end in, from one file.
@@ -17,7 +17,7 @@ try {
     check('missing', ['isswf-no-such-executable-xyz']),
     check('elsewhere', node('-e', 'process.exit(0)'), { platforms: ['plan9'] }),
   ]);
-  const ran = verify(all.repo, '--base', all.head, '--tier', 'job');
+  const ran = verifyProcess(all.repo, '--base', all.head, '--tier', 'job');
   assert.equal(ran.out.ok, true);
   assert.deepEqual(ran.out.results.map(result => result.checkId), ['ok', 'bad', 'slow', 'launcher', 'unix-npm', 'win-npx', 'exe-npm', 'batch', 'missing', 'elsewhere']);
   assert.deepEqual(statusOf(ran.out), {
@@ -42,7 +42,7 @@ try {
   // A git status that cannot be read is unknown, not clean.
   const broken = makeRepo('broken-status', [check('ok', node('-e', ''))]);
   writeFileSync(join(broken.repo, '.git/index'), 'not an index');
-  assert.equal(verify(broken.repo, '--base', broken.head, '--tier', 'job').out.results[0].dirty, null);
+  assert.equal((await verify(broken.repo, '--base', broken.head, '--tier', 'job')).out.results[0].dirty, null);
 
   // Tiers select by cost; a check outside the tier is reported as not run.
   const tiers = makeRepo('tiers', [
@@ -50,12 +50,12 @@ try {
     check('init-one', node('-e', ''), { cost: 'initiative' }),
     check('ci-one', node('-e', ''), { cost: 'ci' }),
   ]);
-  assert.deepEqual(statusOf(verify(tiers.repo, '--base', tiers.head, '--tier', 'job').out), { 'job-one': 'passed', 'init-one': 'not run', 'ci-one': 'not run' });
-  const initiative = verify(tiers.repo, '--base', tiers.head, '--tier', 'initiative');
+  assert.deepEqual(statusOf((await verify(tiers.repo, '--base', tiers.head, '--tier', 'job')).out), { 'job-one': 'passed', 'init-one': 'not run', 'ci-one': 'not run' });
+  const initiative = await verify(tiers.repo, '--base', tiers.head, '--tier', 'initiative');
   assert.deepEqual(statusOf(initiative.out), { 'job-one': 'passed', 'init-one': 'passed', 'ci-one': 'not run' });
   assert.equal(initiative.status, 0, 'checks left not run do not fail the run');
-  assert.deepEqual(statusOf(verify(tiers.repo, '--base', tiers.head, '--only', 'init-one').out), { 'init-one': 'passed' });
-  assert.equal(verify(tiers.repo, '--base', tiers.head, '--only', 'nope').out.code, 'check-not-found');
+  assert.deepEqual(statusOf((await verify(tiers.repo, '--base', tiers.head, '--only', 'init-one')).out), { 'init-one': 'passed' });
+  assert.equal((await verify(tiers.repo, '--base', tiers.head, '--only', 'nope')).out.code, 'check-not-found');
 
   // Checks overlap by default and keep their listed order: each of two checks waits for the other to start, so a one-at-a-time run times both out.
   const rendezvous = (mine, theirs) => node('-e', `const fs = require('fs'); fs.writeFileSync(${JSON.stringify(mine)}, ''); const end = Date.now() + 6000; while (!fs.existsSync(${JSON.stringify(theirs)})) { if (Date.now() > end) process.exit(9); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); }`);
@@ -64,33 +64,33 @@ try {
     check('first', rendezvous(flagA, flagB), { timeoutSeconds: 30 }),
     check('second', rendezvous(flagB, flagA), { timeoutSeconds: 30 }),
   ]);
-  const together = verify(overlap.repo, '--base', overlap.head, '--tier', 'job', '--jobs', '2');
+  const together = await verify(overlap.repo, '--base', overlap.head, '--tier', 'job', '--jobs', '2');
   assert.deepEqual(together.out.results.map(result => [result.checkId, result.status]), [['first', 'passed'], ['second', 'passed']]);
   rmSync(flagA); rmSync(flagB);
-  const serial = verify(overlap.repo, '--base', overlap.head, '--tier', 'job', '--jobs', '1');
+  const serial = await verify(overlap.repo, '--base', overlap.head, '--tier', 'job', '--jobs', '1');
   assert.deepEqual(serial.out.results.map(result => [result.checkId, result.exitCode]), [['first', 9], ['second', 0]], '--jobs 1 runs one check at a time');
   rmSync(flagA); rmSync(flagB);
-  const byDefault = verify(overlap.repo, '--base', overlap.head, '--tier', 'job');
+  const byDefault = await verify(overlap.repo, '--base', overlap.head, '--tier', 'job');
   assert.deepEqual(byDefault.out.results.map(result => [result.checkId, result.status]), [['first', 'passed'], ['second', 'passed']], 'checks overlap with no --jobs');
-  for (const good of ['1', '12', '999']) assert.deepEqual(statusOf(verify(tiers.repo, '--base', tiers.head, '--tier', 'job', '--jobs', good).out), { 'job-one': 'passed', 'init-one': 'not run', 'ci-one': 'not run' }, `--jobs ${good}`);
-  for (const bad of ['0', '-1', 'x', '1d', '1000']) assert.equal(verify(overlap.repo, '--base', overlap.head, '--tier', 'job', '--jobs', bad).out.code, 'invalid-jobs', `--jobs ${bad}`);
+  for (const good of ['1', '12', '999']) assert.deepEqual(statusOf((await verify(tiers.repo, '--base', tiers.head, '--tier', 'job', '--jobs', good)).out), { 'job-one': 'passed', 'init-one': 'not run', 'ci-one': 'not run' }, `--jobs ${good}`);
+  for (const bad of ['0', '-1', 'x', '1d', '1000']) assert.equal((await verify(overlap.repo, '--base', overlap.head, '--tier', 'job', '--jobs', bad)).out.code, 'invalid-jobs', `--jobs ${bad}`);
 
   // The approved file comes from the base, not from the candidate that may rewrite it.
   const approved = makeRepo('approved', [check('real', node('-e', 'process.exit(0)'))]);
   write(approved.repo, '.factory/verification.json', file([check('real', node('-e', 'process.exit(5)'))]));
-  const edited = verify(approved.repo, '--base', approved.head, '--tier', 'job');
+  const edited = await verify(approved.repo, '--base', approved.head, '--tier', 'job');
   assert.equal(edited.out.results[0].status, 'passed');
   assert.equal(edited.out.results[0].dirty, true);
   git(approved.repo, 'add', '-A');
   git(approved.repo, 'commit', '-qm', 'candidate rewrites the approved file');
-  const committed = verify(approved.repo, '--base', approved.head, '--tier', 'job');
+  const committed = await verify(approved.repo, '--base', approved.head, '--tier', 'job');
   assert.equal(committed.out.results[0].status, 'passed');
   assert.equal(committed.out.results[0].dirty, false);
   assert.notEqual(committed.out.results[0].candidate, approved.head);
 
   // Without --base the base is the merge base with origin/main.
   git(approved.repo, 'update-ref', 'refs/remotes/origin/main', approved.head);
-  assert.equal(verify(approved.repo, '--tier', 'job').out.base, approved.head);
+  assert.equal((await verify(approved.repo, '--tier', 'job')).out.base, approved.head);
 
   console.log('PASS isswf-verify statuses, tiers, base-read file, bounded output and refusals');
 } finally {

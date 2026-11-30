@@ -170,7 +170,7 @@ const RECORD_SCHEMA = 'isswf.close-verification';
  * Nothing is written for a dirty or unknown tree, a stale manifest or a check that failed or did not run where it should have (a platform skip is fine), so a stamp
  * means the whole tier ran clean at exactly this commit. A write fault is reported on stderr and never changes the run's result.
  */
-function writeStamp({ project, candidate, tier, costs, selected, results, verificationSha256 }) {
+function writeStamp({ project, candidate, tier, costs, selected, results, verificationSha256, warn }) {
   const ran = selected.every((check, index) => !costs.includes(check.cost) || !check.platforms.includes(process.platform) || results[index].status === 'passed');
   const common = gitText(project, ['rev-parse', '--git-common-dir']);
   const tree = gitText(project, ['rev-parse', 'HEAD^{tree}']);
@@ -182,7 +182,7 @@ function writeStamp({ project, candidate, tier, costs, selected, results, verifi
     writeFileSync(join(directory, `${candidate}.json`), `${JSON.stringify(stamp, null, 2)}
 `);
   } catch (error) {
-    console.error(`could not write the verification stamp: ${error.message}`);
+    warn(`could not write the verification stamp: ${error.message}`);
   }
 }
 
@@ -210,7 +210,7 @@ export function platformNotice({ selected, costs, platform }) {
 }
 
 /** Runs the checks the base ref approved for this platform and returns one stamp-ready result per check. With `record`, runs every cost and writes the initiative's close record. */
-async function verify(options) {
+async function verify(options, warn) {
   const { project, candidate, base, path, blob, state } = readApproved(options);
   const { checks } = parseVerification(blob.stdout);
   // Staleness compares the candidate's own derivedFrom, so a branch that refreshes the file is fresh; the base file falls back when the candidate has none.
@@ -230,7 +230,7 @@ async function verify(options) {
   const costs = options.record === undefined ? TIER_COSTS[options.tier] : COSTS;
   const selected = options.only === undefined ? checks : checks.filter(entry => entry.id === options.only);
   const notice = options.tier === 'initiative' ? platformNotice({ selected, costs, platform: process.platform }) : undefined;
-  if (notice) console.error(notice);
+  if (notice) warn(notice);
   const jobs = options.jobs === undefined ? defaultJobs() : Number(options.jobs);
   const results = await mapLimit(selected, jobs, async check => {
     const stamp = { checkId: check.id, platform: process.platform, argvSha256: sha256(JSON.stringify(check.argv)), candidate, dirty, verificationSha256 };
@@ -242,28 +242,44 @@ async function verify(options) {
     const record = { schema: RECORD_SCHEMA, schemaVersion: 1, source: 'local', initiative: options.record, head: candidate, verificationSha256, checks: results.map(({ checkId, status }) => ({ id: checkId, status })) };
     writeFileSync(resolve(project, recordPath), `${JSON.stringify(record, null, 2)}\n`);
   }
-  if (!refused && dirty === false && options.tier !== undefined && options.only === undefined && stale.length === 0) writeStamp({ project, candidate, tier: options.tier, costs, selected, results, verificationSha256 });
+  if (!refused && dirty === false && options.tier !== undefined && options.only === undefined && stale.length === 0) writeStamp({ project, candidate, tier: options.tier, costs, selected, results, verificationSha256, warn });
   return { ok: !refused, ...(refused ? { code: 'stale', message: 'verification.json is stale; refresh it from its derivedFrom files or pass --allow-stale' } : {}), base, tier: options.tier ?? null, ...(recordPath !== undefined && !refused ? { record: recordPath } : {}), stale, results };
 }
 
 const FAILURES = new Set(['failed', 'timeout', 'refused', 'unavailable']);
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+/**
+ * The command's outcome: what it prints on stdout and stderr and its exit code. An error without a code is a defect and is thrown.
+ * Warnings are held into `stderr` unless the caller passes `warn`; the entry passes one that writes at once, so the platform notice
+ * reaches stderr before the checks run. Held warnings are flushed to stderr before a defect is thrown.
+ */
+export async function cliResult(argv, { warn: emit } = {}) {
+  const lines = [];
+  const warn = emit ?? (line => lines.push(line));
+  const held = () => lines.map(line => `${line}
+`).join('');
+  const outcome = (exitCode, stdout) => ({ exitCode, stdout, stderr: held() });
   try {
-    const options = parseArguments(process.argv.slice(2));
-    if (options.table) {
-      console.log(renderTable(parseVerification(readApproved(options).blob.stdout).checks));
-    } else {
-      const report = await verify(options);
-      console.log(JSON.stringify(report, null, 2));
-      // 1 for a failed check, or for a recorded check that did not run (the close gate refuses that record), 2 for staleness alone.
-      const unrun = report.record === undefined ? [] : report.results.filter(result => result.status === 'not run');
-      if (unrun.length) console.error(`the close record lists checks that did not run: ${unrun.map(result => result.checkId).join(', ')}; the close gate refuses it until a passing CI run or a run on a platform where they run is recorded`);
-      process.exitCode = report.results.some(result => FAILURES.has(result.status)) || unrun.length ? 1 : report.ok ? 0 : 2;
-    }
+    const options = parseArguments(argv);
+    if (options.table) return outcome(0, renderTable(parseVerification(readApproved(options).blob.stdout).checks));
+    const report = await verify(options, warn);
+    // 1 for a failed check, or for a recorded check that did not run (the close gate refuses that record), 2 for staleness alone.
+    const unrun = report.record === undefined ? [] : report.results.filter(result => result.status === 'not run');
+    if (unrun.length) warn(`the close record lists checks that did not run: ${unrun.map(result => result.checkId).join(', ')}; the close gate refuses it until a passing CI run or a run on a platform where they run is recorded`);
+    return outcome(report.results.some(result => FAILURES.has(result.status)) || unrun.length ? 1 : report.ok ? 0 : 2, JSON.stringify(report, null, 2));
   } catch (error) {
-    if (!error.code) throw error;
-    console.log(JSON.stringify({ ok: false, code: error.code, message: error.message }, null, 2));
-    process.exitCode = 1;
+    if (!error.code) {
+      process.stderr.write(held());
+      throw error;
+    }
+    return outcome(1, JSON.stringify({ ok: false, code: error.code, message: error.message }, null, 2));
   }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  const { exitCode, stdout, stderr } = await cliResult(process.argv.slice(2), { warn: line => process.stderr.write(`${line}
+`) });
+  console.log(stdout);
+  process.stderr.write(stderr);
+  if (exitCode) process.exitCode = exitCode;
 }

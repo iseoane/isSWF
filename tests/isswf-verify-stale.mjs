@@ -7,56 +7,56 @@ import { check, file, git, makeRepo, newRepository, node, recorded, runner, sha2
 try {
   // Staleness: a derivedFrom file whose working-tree hash differs from the recorded one, or is missing, is reported with both hashes.
   const fresh = makeRepo('stale', [check('ok', node('-e', ''))], [recorded('tools/a.txt'), recorded('tools/b.txt')], { 'tools/a.txt': 'one', 'tools/b.txt': 'one' });
-  const current = verify(fresh.repo, '--base', fresh.head, '--tier', 'job');
+  const current = await verify(fresh.repo, '--base', fresh.head, '--tier', 'job');
   assert.deepEqual([current.status, current.out.ok, current.out.stale], [0, true, []]);
   write(fresh.repo, 'tools/a.txt', 'two');
   rmSync(join(fresh.repo, 'tools/b.txt'));
-  const stale = verify(fresh.repo, '--base', fresh.head, '--tier', 'job');
+  const stale = await verify(fresh.repo, '--base', fresh.head, '--tier', 'job');
   assert.deepEqual(stale.out.stale, [
     { path: 'tools/a.txt', recorded: sha256('one'), current: sha256('two') },
     { path: 'tools/b.txt', recorded: sha256('one'), current: null },
   ]);
   assert.deepEqual([stale.status, stale.out.ok, stale.out.code], [2, false, 'stale']);
   assert.equal(stale.out.results[0].status, 'passed', 'results still print when stale');
-  const allowed = verify(fresh.repo, '--base', fresh.head, '--tier', 'job', '--allow-stale');
+  const allowed = await verify(fresh.repo, '--base', fresh.head, '--tier', 'job', '--allow-stale');
   assert.deepEqual([allowed.status, allowed.out.ok, allowed.out.stale.length], [0, true, 2]);
   // --stale reports the verdict alone: no tier, no checks run.
-  const verdict = verify(fresh.repo, '--base', fresh.head, '--stale');
+  const verdict = await verify(fresh.repo, '--base', fresh.head, '--stale');
   assert.deepEqual([verdict.status, verdict.out.code, verdict.out.stale.length, verdict.out.results], [2, 'stale', 2, []]);
   write(fresh.repo, 'tools/a.txt', 'one');
   write(fresh.repo, 'tools/b.txt', 'one');
-  assert.deepEqual([verify(fresh.repo, '--base', fresh.head, '--stale').status, verify(fresh.repo, '--base', fresh.head, '--stale').out.ok], [0, true]);
+  assert.deepEqual([(await verify(fresh.repo, '--base', fresh.head, '--stale')).status, (await verify(fresh.repo, '--base', fresh.head, '--stale')).out.ok], [0, true]);
   // A manifest change whose refreshed file is committed is fresh: derivedFrom comes from the candidate, the checks from the base.
   write(fresh.repo, 'tools/a.txt', 'two');
   write(fresh.repo, '.factory/verification.json', file([check('other', node('-e', 'process.exit(7)'))], [{ path: 'tools/a.txt', sha256: sha256('two') }, recorded('tools/b.txt')]));
   git(fresh.repo, 'add', '-A');
   git(fresh.repo, 'commit', '-qm', 'manifest changed and file refreshed');
-  const refreshed = verify(fresh.repo, '--base', fresh.head, '--stale');
+  const refreshed = await verify(fresh.repo, '--base', fresh.head, '--stale');
   assert.deepEqual([refreshed.status, refreshed.out.ok, refreshed.out.stale], [0, true, []]);
-  assert.deepEqual(statusOf(verify(fresh.repo, '--base', fresh.head, '--tier', 'job').out), { ok: 'passed' }, 'the checks still come from the base');
+  assert.deepEqual(statusOf((await verify(fresh.repo, '--base', fresh.head, '--tier', 'job')).out), { ok: 'passed' }, 'the checks still come from the base');
   write(fresh.repo, 'tools/a.txt', 'three');
-  assert.equal(verify(fresh.repo, '--base', fresh.head, '--stale').out.stale[0].path, 'tools/a.txt');
+  assert.equal((await verify(fresh.repo, '--base', fresh.head, '--stale')).out.stale[0].path, 'tools/a.txt');
   write(fresh.repo, 'tools/a.txt', 'two');
   // A nested path with two-character segments is valid; the unreadable and non-canonical spellings are refused.
   const nested = makeRepo('nested', [check('ok', node('-e', ''))], [recorded('docs/en/x.md')], { 'docs/en/x.md': 'one' });
-  assert.deepEqual([verify(nested.repo, '--base', nested.head, '--stale').status, verify(nested.repo, '--base', nested.head, '--stale').out.ok], [0, true]);
+  assert.deepEqual([(await verify(nested.repo, '--base', nested.head, '--stale')).status, (await verify(nested.repo, '--base', nested.head, '--stale')).out.ok], [0, true]);
   const unreadable = makeRepo('unreadable', [check('ok', node('-e', ''))], [recorded('a\0b')]);
-  assert.equal(verify(unreadable.repo, '--base', unreadable.head, '--stale').out.code, 'derivedfrom-unreadable');
+  assert.equal((await verify(unreadable.repo, '--base', unreadable.head, '--stale')).out.code, 'derivedfrom-unreadable');
   for (const path of ['..\\x', 'docs\\..\\..\\x', './tools/a.txt', 'tools\\a.txt']) {
     const odd = makeRepo('odd', [check('ok', node('-e', ''))], [recorded(path)]);
-    assert.equal(verify(odd.repo, '--base', odd.head, '--stale').out.code, 'verification-invalid', path);
+    assert.equal((await verify(odd.repo, '--base', odd.head, '--stale')).out.code, 'verification-invalid', path);
     rmSync(odd.repo, { recursive: true, force: true });
   }
   // A derivedFrom path must stay inside the project.
   for (const path of ['../outside.txt', '/etc/passwd', 'C:/Windows/win.ini']) {
     const escaping = makeRepo('escape', [check('ok', node('-e', ''))], [recorded(path)]);
-    assert.equal(verify(escaping.repo, '--base', escaping.head, '--stale').out.code, 'verification-invalid', path);
+    assert.equal((await verify(escaping.repo, '--base', escaping.head, '--stale')).out.code, 'verification-invalid', path);
     rmSync(escaping.repo, { recursive: true, force: true });
   }
 
   // Output is bounded to tails.
   const noisy = makeRepo('noisy', [check('noisy', node('-e', 'process.stdout.write("a".repeat(500000) + "END")'))]);
-  const tail = verify(noisy.repo, '--base', noisy.head, '--tier', 'job').out.results[0].stdoutTail;
+  const tail = (await verify(noisy.repo, '--base', noisy.head, '--tier', 'job')).out.results[0].stdoutTail;
   assert.ok(tail.endsWith('END') && tail.length <= 4096, `tail length ${tail.length}`);
 
   // A missing or malformed file is refused with a code, never read as an empty check list.
@@ -66,7 +66,7 @@ try {
   git(bare, 'add', '-A');
   git(bare, 'commit', '-qm', 'no verification file');
   const bareHead = git(bare, 'rev-parse', 'HEAD');
-  const missing = verify(bare, '--base', bareHead, '--tier', 'job');
+  const missing = await verify(bare, '--base', bareHead, '--tier', 'job');
   assert.deepEqual([missing.status, missing.out.ok, missing.out.code], [1, false, 'verification-not-found']);
   for (const [label, text] of [
     ['not json', '{'],
@@ -80,11 +80,11 @@ try {
     write(bare, '.factory/verification.json', text);
     git(bare, 'add', '-A');
     git(bare, 'commit', '-qm', label);
-    const refused = verify(bare, '--base', git(bare, 'rev-parse', 'HEAD'), '--tier', 'job');
+    const refused = await verify(bare, '--base', git(bare, 'rev-parse', 'HEAD'), '--tier', 'job');
     assert.deepEqual([refused.status, refused.out.ok, refused.out.code], [1, false, 'verification-invalid'], label);
   }
-  assert.equal(verify(bare, '--tier', 'job').out.code, 'base-not-found');
-  const required = verify(bare, '--base', bareHead).out;
+  assert.equal((await verify(bare, '--tier', 'job')).out.code, 'base-not-found');
+  const required = (await verify(bare, '--base', bareHead)).out;
   assert.equal(required.code, 'tier-required');
   assert.match(required.message, /--stale/u, 'the message lists every selector');
   // --table prints the approved checks as a Markdown table keyed by path class, from `covers` and `cost`.
@@ -106,7 +106,7 @@ try {
   assert.equal(rows['packaging or CI'], 'pack (initiative)');
   assert.equal(rows['docs or records only'], 'docs-lint (job)');
   assert.equal(rows['initiative close'], 'unit (job), docs-lint (job), pack (initiative), e2e-run (ci)', 'the close suite includes ci-cost checks such as E2E');
-  assert.equal(verify(bare, '--base', git(bare, 'rev-parse', 'HEAD'), '--table').out.code, 'verification-invalid', 'the last bare commit holds a malformed file');
+  assert.equal((await verify(bare, '--base', git(bare, 'rev-parse', 'HEAD'), '--table')).out.code, 'verification-invalid', 'the last bare commit holds a malformed file');
 
   console.log('PASS isswf-verify staleness, bounded output, malformed files and the table');
 } finally {

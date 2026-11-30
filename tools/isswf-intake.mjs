@@ -269,15 +269,22 @@ export async function intake({ action, project, repository: repo, issue, sourceP
   return summary(await load(root, id, initiative), source, grant, proposal);
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+/** The command's outcome: the text it prints on stdout and stderr and its exit code. */
+export async function cliResult(argv) {
   try {
-    const [action, ...values] = process.argv.slice(2), args = {};
+    const [action, ...values] = argv, args = {};
     for (let i = 0; i < values.length; i += 2) {
       if (!['--project', '--repository', '--issue', '--source', '--grant', '--proposal', '--initiative', '--job', '--type', '--revision', '--reconciliation', '--duplicate'].includes(values[i]) || !values[i + 1] || Object.hasOwn(args, values[i])) throw Error('invalid intake option');
       args[values[i]] = values[i + 1];
     }
     const result = await intake({ action, project: args['--project'], repository: args['--repository'], issue: Number(args['--issue']), sourcePath: args['--source'], grantPath: args['--grant'], proposalPath: args['--proposal'], initiative: args['--initiative'], jobId: args['--job'], type: args['--type'], revision: args['--revision'] === undefined ? 1 : Number(args['--revision']), reconciliationPath: args['--reconciliation'], duplicatePath: args['--duplicate'] });
-    console.log(JSON.stringify(result, null, 2));
-    if (action !== 'read' && !(action === 'link-duplicate' && result.status === 'duplicate-linked') && !['prepared', 'reused', 'reconciled'].includes(result.status)) process.exitCode = 2;
-  } catch (error) { console.error(error.message); process.exitCode = 1; }
+    return { exitCode: action !== 'read' && !(action === 'link-duplicate' && result.status === 'duplicate-linked') && !['prepared', 'reused', 'reconciled'].includes(result.status) ? 2 : 0, stdout: JSON.stringify(result, null, 2), stderr: '' };
+  } catch (error) { return { exitCode: 1, stdout: '', stderr: `${error.message}\n` }; }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const { exitCode, stdout, stderr } = await cliResult(process.argv.slice(2));
+  if (stdout) console.log(stdout);
+  process.stderr.write(stderr);
+  if (exitCode) process.exitCode = exitCode;
 }
