@@ -3,7 +3,7 @@ import { execFile, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
-import { isAbsolute, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { stateDirectory } from './project-state.mjs';
 
@@ -53,6 +53,10 @@ function parseArguments(argv) {
 // A project-relative path spelled one way, with `/` and no `.` or `..` segment, so equal paths compare equal.
 const isCanonicalPath = path => !isAbsolute(path) && !/^[A-Za-z]:|\\/u.test(path) && path.split('/').every(segment => segment !== '' && segment !== '.' && segment !== '..');
 
+// `{primaryRoot}` leads an argv element and is followed by `/` or nothing, so it always names a path under the primary checkout.
+const PRIMARY_ROOT = '{primaryRoot}';
+const isPrimaryRootUse = element => !element.includes(PRIMARY_ROOT) || (element.startsWith(PRIMARY_ROOT) && (element.length === PRIMARY_ROOT.length || element[PRIMARY_ROOT.length] === '/') && !element.includes(PRIMARY_ROOT, PRIMARY_ROOT.length));
+
 const isStrings = value => Array.isArray(value) && value.every(item => typeof item === 'string');
 
 /** Returns the `derivedFrom` entries and checks of an `isswf.verification` schemaVersion 1 file, or throws `verification-invalid` naming the first fault. */
@@ -69,6 +73,7 @@ function parseVerification(bytes) {
     if (typeof id !== 'string' || !ID.test(id) || seen.has(id)) throw invalid(`check id ${JSON.stringify(id)} is missing, malformed or repeated`);
     seen.add(id);
     if (!isStrings(entry.argv) || entry.argv[0] === undefined || entry.argv[0] === '') throw invalid(`${id}: argv must be an array of strings with a command first`);
+    if (!entry.argv.every(isPrimaryRootUse)) throw invalid(`${id}: {primaryRoot} must start an argv element and be followed by / or end it`);
     if (!isStrings(entry.platforms) || entry.platforms.length === 0) throw invalid(`${id}: platforms must be a non-empty array of process.platform names`);
     if (!COSTS.includes(entry.cost)) throw invalid(`${id}: cost must be one of ${COSTS.join(', ')}`);
     if (!isStrings(entry.covers)) throw invalid(`${id}: covers must be an array of paths`);
@@ -107,8 +112,17 @@ const tail = bytes => (bytes ?? Buffer.alloc(0)).subarray(-TAIL_BYTES).toString(
 // leaves the CPU idle; `--jobs 1` restores strictly one-at-a-time runs.
 const defaultJobs = () => Math.min(4, availableParallelism());
 
+/** The primary worktree root: the parent of the git common directory, which every linked worktree shares; undefined when Git cannot say. */
+function primaryRoot(project) {
+  const common = gitText(project, ['rev-parse', '--git-common-dir']);
+  return common === undefined || common === '' ? undefined : dirname(resolve(project, common));
+}
+
 function execute(check, project) {
-  const [command, ...args] = check.argv;
+  const usesRoot = check.argv.some(element => element.includes(PRIMARY_ROOT));
+  const root = usesRoot ? primaryRoot(project) : undefined;
+  if (usesRoot && root === undefined) return Promise.resolve({ status: 'refused', exitCode: null, message: 'the primary checkout root could not be resolved for {primaryRoot}' });
+  const [command, ...args] = check.argv.map(element => (root === undefined ? element : element.replace(PRIMARY_ROOT, root)));
   if (isLauncher(command)) return Promise.resolve({ status: 'refused', exitCode: null, message: `${command} needs a shell on Windows; call \`node <cli.js>\` instead` });
   const started = Date.now();
   return new Promise(done => {
