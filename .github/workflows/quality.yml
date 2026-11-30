@@ -2,6 +2,7 @@ name: Quality
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main, 'ci/**']
     paths-ignore:
@@ -34,6 +35,8 @@ jobs:
       - run: node tools/check-quality.mjs
         env:
           ISSWF_TEST_BUN: bun
+          # A draft pull request reports unreviewed commits as a warning; a ready one and pushes enforce them. The empty value counts as unset.
+          ISSWF_COVERAGE: ${{ (github.event_name == 'push' || github.event.pull_request.draft == false) && 'enforce' || '' }}
       - name: Install locked local analysis tools
         run: npm ci --prefix tooling/quality --ignore-scripts --no-audit --no-fund
       - name: Lint
