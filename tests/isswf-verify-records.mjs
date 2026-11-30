@@ -74,6 +74,7 @@ try {
     return join(resolve(repo, common), 'isswf', 'verification-stamps', `${sha}.json`);
   };
   const stamped = makeRepo('stamp', [check('ok', node('-e', '')), check('elsewhere', node('-e', 'process.exit(1)'), { platforms: ['plan9'] }), check('ci-only', node('-e', 'process.exit(1)'), { cost: 'ci' })]);
+  git(stamped.repo, 'update-ref', 'refs/remotes/origin/main', stamped.head);
   const stampRun = await verify(stamped.repo, '--base', stamped.head, '--tier', 'job');
   assert.equal(stampRun.status, 0);
   assert.equal(stampRun.out.stamp, undefined, 'stdout is unchanged');
@@ -82,6 +83,7 @@ try {
     tree: git(stamped.repo, 'rev-parse', 'HEAD^{tree}'),
     platform: process.platform,
     tier: 'job',
+    base: stamped.head,
     verificationSha256: sha256(git(stamped.repo, 'show', 'HEAD:.factory/verification.json') + '\n'),
     checks: [{ id: 'ok', status: 'passed' }, { id: 'elsewhere', status: 'not run' }, { id: 'ci-only', status: 'not run' }],
   });
@@ -90,12 +92,30 @@ try {
 
   // A check the job tier leaves out because no changed path is under its covers does not block the stamp; the stamp lists it as not run.
   const narrowedRepo = makeRepo('stamp-covers', [check('docs', node('-e', ''), { covers: ['docs/'] }), check('tool', node('-e', ''), { covers: ['tools/'] })], [], { 'tools/a.txt': 'one' });
+  git(narrowedRepo.repo, 'update-ref', 'refs/remotes/origin/main', narrowedRepo.head);
   write(narrowedRepo.repo, 'docs/a.md', 'x');
   git(narrowedRepo.repo, 'add', '-A');
   git(narrowedRepo.repo, 'commit', '-qm', 'docs');
   const narrowedHead = git(narrowedRepo.repo, 'rev-parse', 'HEAD');
   assert.equal((await verify(narrowedRepo.repo, '--base', narrowedRepo.head, '--tier', 'job')).status, 0);
   assert.deepEqual(JSON.parse(readFileSync(stampPath(narrowedRepo.repo, narrowedHead), 'utf8')).checks, [{ id: 'docs', status: 'passed' }, { id: 'tool', status: 'not run' }]);
+
+  // A job-tier stamp vouches only for a run against the default base (the merge base with origin/main) or an ancestor of it: a narrower base such as HEAD selects no check at all.
+  const narrow = makeRepo('stamp-narrow', [check('ok', node('-e', ''), { covers: ['tools/'] })], [], { 'tools/a.txt': 'one' });
+  git(narrow.repo, 'update-ref', 'refs/remotes/origin/main', narrow.head);
+  write(narrow.repo, 'docs/a.md', 'x');
+  git(narrow.repo, 'add', '-A');
+  git(narrow.repo, 'commit', '-qm', 'docs');
+  const narrowHead = git(narrow.repo, 'rev-parse', 'HEAD');
+  const headBase = await verify(narrow.repo, '--base', 'HEAD', '--tier', 'job');
+  assert.equal(headBase.status, 0);
+  assert.equal(existsSync(stampPath(narrow.repo, narrowHead)), false, '--base HEAD writes no job stamp');
+  assert.match(headBase.stderr, /no verification stamp.*default base/su);
+  assert.equal((await verify(narrow.repo, '--tier', 'job')).status, 0);
+  assert.equal(JSON.parse(readFileSync(stampPath(narrow.repo, narrowHead), 'utf8')).base, narrow.head, 'the default base is recorded');
+  const noOrigin = makeRepo('stamp-no-origin', [check('ok', node('-e', ''))]);
+  assert.equal((await verify(noOrigin.repo, '--base', noOrigin.head, '--tier', 'job')).status, 0);
+  assert.equal(existsSync(stampPath(noOrigin.repo, noOrigin.head)), false, 'no default base, no job stamp');
 
   // No stamp for a failed check, a dirty tree, --only, a stale manifest or a stale record run.
   const unstamped = async (label, repo, head, ...args) => {
