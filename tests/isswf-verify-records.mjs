@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -140,6 +141,24 @@ try {
     assert.doesNotMatch(cli.stderr, /docs\//u);
   } else assert.equal(cli.stderr, '');
   assert.equal(cli.out.results[0].status, 'not run');
+
+  // The notice is written while the checks still run, not held until the end: with a check that takes a while, it arrives well before the process exits.
+  if (process.platform === 'win32') {
+    const slow = makeRepo('platform-limited-slow', [check('only-elsewhere', node('-e', '0'), { platforms: ['plan9'], cost: 'initiative' }), check('slow', node('-e', 'setTimeout(() => {}, 2000)'), { cost: 'initiative' })]);
+    const child = spawn(process.execPath, [runner, '--project', slow.repo, '--base', slow.head, '--tier', 'initiative'], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let noticeAt;
+    child.stderr.on('data', () => { noticeAt ??= Date.now(); });
+    child.stdout.resume();
+    await new Promise(done => child.on('close', done));
+    const closedAt = Date.now();
+    assert.ok(noticeAt !== undefined && closedAt - noticeAt > 1000, 'the notice reaches stderr while the slow check is still running');
+  }
+
+  // A coded refusal through the real command: exit 1 with the JSON refusal on stdout and nothing on stderr.
+  const refused = verifyProcess(limited.repo, '--jobs', '0');
+  assert.equal(refused.status, 1);
+  assert.equal(refused.out.code, 'invalid-jobs');
+  assert.equal(refused.stderr, '');
 
   console.log('PASS isswf-verify close records, stamps and the platform notice');
 } finally {

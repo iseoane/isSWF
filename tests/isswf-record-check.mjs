@@ -252,6 +252,11 @@ try {
     assert.equal(refused.status, 1, args.join(' '));
     assert.equal(refused.stdout, '', args.join(' '));
   }
+  // The real command fails a usage error with the message on stderr, nothing on stdout and exit 1.
+  const usage = cliProcess();
+  assert.equal(usage.status, 1);
+  assert.equal(usage.stdout, '');
+  assert.notEqual(usage.stderr, '', 'the usage error is explained on stderr');
   // `--base REV` marks the records absent at REV as new: only they must use the resolution vocabulary.
   const git = (...args) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-C', root, ...args], { encoding: 'utf8', timeout: 15000 });
   const oldReview = join(state, 'jobs/J001/V001.md');
