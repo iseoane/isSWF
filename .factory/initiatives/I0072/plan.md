@@ -33,13 +33,13 @@ Act on the proposals P1, P2 and P4 of [the 2026-11-30 retrospective](../../retro
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: M (CI workflow and check-quality behavior)
 - Objective: review coverage fails CI only on a ready-for-review pull request or on `main`; on a draft pull request and in local `check-quality` it is reported as a warning.
 - Depends on: J003
 - Brief: [brief-r2.md](jobs/J002/brief-r2.md)
 - Blocker: None.
-- Next step: worker after J003 merges.
+- Next step: None.
 
 ### Acceptance
 
@@ -49,7 +49,7 @@ Act on the proposals P1, P2 and P4 of [the 2026-11-30 retrospective](../../retro
 
 ### Evidence
 
-None.
+- PR #454 merged (a89a3e83). Review [V001](jobs/J002/V001.md) pass (3 suggestions). CI observed: draft synchronize run had ISSWF_COVERAGE empty (warning), ready_for_review run 46371233129 had enforce and passed.
 
 ## J003
 
