@@ -1,0 +1,132 @@
+name: Measure check-quality (Windows)
+
+# Manual baseline of `node tools/check-quality.mjs` on a Windows runner. Timings describe the GitHub runner, not any other Windows machine.
+on:
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: Number of consecutive check-quality runs (1 to 10)
+        default: '3'
+      concurrency:
+        description: Optional ISSWF_CHECK_CONCURRENCY override (positive integer); empty keeps the default
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    name: Measure check-quality (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: 'true'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: '1.4.3'
+      - name: Install locked local analysis tools
+        run: npm ci --prefix tooling/quality --ignore-scripts --no-audit --no-fund
+      - name: Run check-quality and record timings
+        shell: node {0}
+        env:
+          INPUT_RUNS: ${{ inputs.runs }}
+          INPUT_CONCURRENCY: ${{ inputs.concurrency }}
+          MEASURE_DIR: ${{ runner.temp }}/check-quality-measurement
+          ISSWF_TEST_BUN: bun
+        run: |
+          const { spawnSync } = require('node:child_process');
+          const fs = require('node:fs');
+          const os = require('node:os');
+          const path = require('node:path');
+
+          const runs = Number(process.env.INPUT_RUNS);
+          if (!Number.isInteger(runs) || runs < 1 || runs > 10) throw new Error(`runs must be an integer from 1 to 10, got ${JSON.stringify(process.env.INPUT_RUNS)}`);
+          const concurrency = process.env.INPUT_CONCURRENCY.trim();
+          const dir = process.env.MEASURE_DIR;
+          fs.mkdirSync(dir, { recursive: true });
+
+          const childEnv = { ...process.env };
+          delete childEnv.INPUT_RUNS;
+          delete childEnv.INPUT_CONCURRENCY;
+          delete childEnv.MEASURE_DIR;
+          // An empty ISSWF_CHECK_CONCURRENCY is invalid for check-quality, so the default is expressed by leaving it unset.
+          if (concurrency === '') delete childEnv.ISSWF_CHECK_CONCURRENCY;
+          else childEnv.ISSWF_CHECK_CONCURRENCY = concurrency;
+
+          const tool = (command, args) => {
+            const result = spawnSync(command, args, { encoding: 'utf8', shell: false });
+            return result.error ? `unavailable: ${result.error.message}` : result.stdout.trim();
+          };
+          const environment = {
+            runnerOs: process.env.RUNNER_OS,
+            runnerImage: process.env.ImageVersion ?? null,
+            platform: `${os.platform()} ${os.release()}`,
+            cpuCount: os.cpus().length,
+            cpuModel: os.cpus()[0]?.model ?? null,
+            totalMemoryMb: Math.round(os.totalmem() / 1048576),
+            node: process.version,
+            git: tool('git', ['--version']),
+            bun: tool('bun', ['--version']),
+            concurrency: concurrency === '' ? 'default' : concurrency,
+            revision: tool('git', ['rev-parse', 'HEAD']),
+          };
+
+          // The last line that is exactly "{" starts check-quality's final JSON report; earlier stdout lines are plain text.
+          const parseReport = stdout => {
+            const starts = [...stdout.matchAll(/^\{\r?$/gm)];
+            if (starts.length === 0) return null;
+            try { return JSON.parse(stdout.slice(starts[starts.length - 1].index)); } catch { return null; }
+          };
+
+          const records = [];
+          for (let index = 1; index <= runs; index += 1) {
+            const started = process.hrtime.bigint();
+            const result = spawnSync(process.execPath, ['tools/check-quality.mjs'], { encoding: 'utf8', env: childEnv, maxBuffer: 256 * 1024 * 1024, timeout: 30 * 60 * 1000 });
+            const wallClockMs = Number((process.hrtime.bigint() - started) / 1000000n);
+            const stdout = result.stdout ?? '';
+            const stderr = result.stderr ?? '';
+            fs.writeFileSync(path.join(dir, `run-${index}.stdout.txt`), stdout);
+            fs.writeFileSync(path.join(dir, `run-${index}.stderr.txt`), stderr);
+            const report = parseReport(stdout);
+            const record = {
+              run: index,
+              cacheState: index === 1 ? 'first run (cold file and tool caches)' : 'later run (warm file and tool caches)',
+              wallClockMs,
+              exitCode: result.status,
+              signal: result.signal,
+              spawnError: result.error ? result.error.message : null,
+              status: report?.status ?? 'NO_REPORT',
+              scripts: report?.scripts ?? null,
+              warnings: report?.warnings ?? null,
+              stderrTail: result.status === 0 ? null : stderr.slice(-4000),
+            };
+            records.push(record);
+            fs.writeFileSync(path.join(dir, `run-${index}.json`), `${JSON.stringify(record, null, 2)}\n`);
+            console.log(`run ${index}/${runs}: ${wallClockMs} ms, exit ${result.status}, status ${record.status}`);
+          }
+
+          const totals = records.map(record => record.wallClockMs);
+          const failed = records.filter(record => record.exitCode !== 0);
+          const summary = { environment, requestedRuns: runs, failedRuns: failed.map(record => record.run), wallClockMs: totals };
+          fs.writeFileSync(path.join(dir, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
+          console.log(JSON.stringify(summary, null, 2));
+          // The artifact is uploaded either way; a failing run still fails the step so it is not mistaken for a clean baseline.
+          if (failed.length > 0) process.exitCode = 1;
+      - name: Retain measurements
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: check-quality-measurement-windows
+          path: ${{ runner.temp }}/check-quality-measurement
+          if-no-files-found: warn
+          retention-days: 14
