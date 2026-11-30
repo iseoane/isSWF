@@ -8,7 +8,7 @@ const TOLERANCE_MINIMUM = 5;
 const WARN_SHARE = 0.5;
 const FAIL_SHARE = 0.8;
 
-// ISSWF_CHECK_BUDGETS=off turns budget and timeout-margin failures into warnings; CI never sets it.
+// ISSWF_CHECK_BUDGETS=off turns budget and timeout-margin failures into warnings; the quality workflow never sets it, and the manual measure-check-quality workflow does so to keep `scripts` in the report.
 export function budgetsEnforced(env) {
   const value = env.ISSWF_CHECK_BUDGETS;
   if (value === undefined) return true;
