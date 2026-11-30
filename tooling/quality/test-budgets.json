@@ -38,7 +38,7 @@
   "tests/isswf-dispatch-guard.mjs": 146,
   "tests/isswf-handoff-coverage-merges.mjs": 283,
   "tests/isswf-handoff-coverage-ranges.mjs": 302,
-  "tests/isswf-handoff-coverage-resolutions.mjs": 182,
+  "tests/isswf-handoff-coverage-resolutions.mjs": 178,
   "tests/isswf-handoff-coverage.mjs": 406,
   "tests/isswf-handoff.mjs": 327,
   "tests/isswf-initiatives-pi.mjs": 0,
