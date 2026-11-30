@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
 const { parsePlan } = await import(pathToFileURL(join(source, 'tools/isswf-plan-core.mjs')));
-const { createPlanFile, editPlanFile } = await import(pathToFileURL(join(source, 'tools/isswf-plan-edit.mjs')));
+const { cliResult, createPlanFile, editPlanFile } = await import(pathToFileURL(join(source, 'tools/isswf-plan-edit.mjs')));
 const { setField, appendEvidence, addJob, newPlan } = await import(pathToFileURL(join(source, 'tools/isswf-plan-edit-core.mjs')));
 
 // One job in the plan format the coordinator writes, so expectations differ from the input only in the field under test.
@@ -78,16 +78,22 @@ try {
   const project = join(root, 'project');
   const planPath = join(project, '.factory/initiatives/I0001/plan.md');
   await mkdir(join(project, '.factory/initiatives/I0001'), { recursive: true });
-  const cli = (...args) => {
+  // Most cases call the command's function; the first pass of the loop below and one refusal run the real process.
+  const cliProcess = (...args) => {
     const run = spawnSync(process.execPath, [join(source, 'tools/isswf-plan-edit.mjs'), ...args], { encoding: 'utf8', timeout: 15000 });
     return { status: run.status, out: run.stdout.trim() ? JSON.parse(run.stdout) : undefined, stderr: run.stderr };
   };
+  const cli = async (...args) => {
+    const { exitCode, out } = await cliResult(args);
+    return { status: exitCode, out: JSON.parse(JSON.stringify(out)), stderr: '' };
+  };
   const spellings = [project, ...(process.platform === 'win32' ? [project.replaceAll('\\', '/')] : [])];
   for (const eol of ['\n', '\r\n']) for (const spelled of spellings) {
+    const first = eol === '\n' && spelled === project;
     const withEol = text => text.replaceAll('\n', eol);
     const target = ['--project', spelled, '--initiative', 'I0001'];
     const run = async (args, expected, result) => {
-      const done = cli(...args);
+      const done = await (first ? cliProcess : cli)(...args);
       assert.equal(done.status, 0, done.stderr);
       assert.deepEqual(done.out, result);
       assert.equal(await readFile(planPath, 'utf8'), withEol(expected), args[0]);
@@ -99,7 +105,7 @@ try {
       `${plan(block('J001', { evidence: ['ran it'] }), block('J002', { status: 'in-progress' }))}\n${block('J003', { deps: 'J001, J002', size: 'S (one flow)', objective: 'Add the thing', next: 'Prepare the brief.', acceptance: ['First outcome', 'Second outcome'], pending: ' (pending until prepared)' })}`, { ok: true, initiative: 'I0001', job: 'J003', action: 'add-job' });
   }
 
-  const created = cli('new-plan', '--project', project, '--initiative', 'I0002', '--title', 'Fresh plan', '--type', 'enhancement', '--job', 'J001', '--objective', 'Add the thing', '--depends-on', 'None', '--size', 'S (one flow)', '--next-step', 'Prepare the brief.', '--acceptance', 'First outcome', '--acceptance', 'Second outcome');
+  const created = cliProcess('new-plan', '--project', project, '--initiative', 'I0002', '--title', 'Fresh plan', '--type', 'enhancement', '--job', 'J001', '--objective', 'Add the thing', '--depends-on', 'None', '--size', 'S (one flow)', '--next-step', 'Prepare the brief.', '--acceptance', 'First outcome', '--acceptance', 'Second outcome');
   assert.equal(created.status, 0, created.stderr);
   assert.deepEqual(created.out, { ok: true, initiative: 'I0002', job: 'J001', action: 'new-plan' });
   assert.equal(await readFile(join(project, '.factory/initiatives/I0002/plan.md'), 'utf8'), fresh);
@@ -111,7 +117,7 @@ try {
   const addArgs = (job, deps = 'J001') => ['add-job', ...target, '--job', job, '--objective', 'Add', '--depends-on', deps, '--size', 'S', '--next-step', 'Go', '--acceptance', 'Outcome'];
   const refused = async (args, code, where = {}) => {
     const before = await readFile(planPath);
-    const done = cli(...args);
+    const done = await cli(...args);
     assert.equal(done.status, 1, `${args.join(' ')} ${done.stderr}`);
     assert.equal(done.out.ok, false, args.join(' '));
     assert.equal(done.out.code, code, args.join(' '));
@@ -127,7 +133,7 @@ try {
   await writeFile(planPath, plan(block('J001', { evidence: ['ran it'], status: 'completed' }), block('J002', { status: 'blocked' })));
   await refused(['set', ...target, '--job', 'J001', '--field', 'Status', '--value', 'in-progress'], 'invalid-transition', { job: 'J001', field: 'Status' });
   for (const value of ['awaiting-human', 'in-progress']) {
-    assert.equal(cli('set', ...target, '--job', 'J002', '--field', 'Status', '--value', value).status, 0, value);
+    assert.equal((await cli('set', ...target, '--job', 'J002', '--field', 'Status', '--value', value)).status, 0, value);
     assert.match(await readFile(planPath, 'utf8'), new RegExp('- Status: ' + value));
   }
   await writeFile(planPath, current);
@@ -158,11 +164,11 @@ try {
   // new-plan refuses an existing plan and an invalid request without writing anything.
   const newArgs = (initiative, type = 'bug') => ['new-plan', '--project', project, '--initiative', initiative, '--title', 'Another', '--type', type, '--job', 'J001', '--objective', 'Add', '--depends-on', 'None', '--size', 'S', '--next-step', 'Go', '--acceptance', 'Outcome'];
   const existing = await readFile(planPath);
-  const exists = cli(...newArgs('I0001'));
+  const exists = cliProcess(...newArgs('I0001'));
   assert.deepEqual([exists.status, exists.out.code], [1, 'plan-exists']);
   assert.deepEqual(await readFile(planPath), existing);
   for (const [args, code] of [[newArgs('I0003', 'chore'), 'invalid-plan-type'], [newArgs('i0003'), 'invalid-initiative'], [[...newArgs('I0003'), '--job', 'J001'], 'usage']]) {
-    const done = cli(...args);
+    const done = await cli(...args);
     assert.deepEqual([done.status, done.out.ok, done.out.code], [1, false, code], code);
     assert.equal(await readFile(join(project, '.factory/initiatives/I0003/plan.md')).catch(error => error.code), 'ENOENT', code);
   }
@@ -187,7 +193,7 @@ try {
   const entries = await readdir(root);
   for (const absent of [join(root, 'missing'), join(root, 'bare')]) {
     for (const args of [newArgs('I0003'), ['set', ...target, '--job', 'J001', '--field', 'Status', '--value', 'pending'], ['append-evidence', ...target, '--job', 'J001', '--value', 'x']]) {
-      const done = cli(...args.map(value => (value === project ? absent : value)));
+      const done = await cli(...args.map(value => (value === project ? absent : value)));
       assert.deepEqual([done.status, done.out.ok, done.out.code], [1, false, 'state-not-found'], `${absent} ${args[0]}`);
     }
   }

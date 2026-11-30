@@ -48,9 +48,9 @@ export const mergeShapeIn = coverTemp => async (name, between, { resolve: resolu
   const merge = git(dir, 'rev-parse', 'HEAD');
   if (!reviewed) {
     await save({ [`${jobDir('J001')}/A001.md`]: '# attempt\n' }, 'records: attempt');
-    return { dir, code, extra, merge, root, result: tool(['coverage', '--project', dir]) };
+    return { dir, code, extra, merge, root, result: await tool(['coverage', '--project', dir]) };
   }
   const fix = await save({ 'src/a.mjs': 'b\n' }, 'job fix');
   await save({ [`${jobDir('J001')}/V003.md`]: reviewText(fix, '', merge) }, 'records: V003 based on the merge');
-  return { dir, code, extra, merge, root, result: tool(['coverage', '--project', dir]) };
+  return { dir, code, extra, merge, root, result: await tool(['coverage', '--project', dir]) };
 };
