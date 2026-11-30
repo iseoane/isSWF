@@ -126,9 +126,13 @@ console.log('PASS external SDK exports and transitive dependency');\n`);
     const installed = join(consumer, 'node_modules/isswf-pi-resources');
     assert.equal(verifyRelease(installed).runtimeId, receiptA.runtimeId);
     const executable = join(installed, manifest.bin.isswf);
+    // The restricted PATH holds Git and no Node. On Windows a symlink named `git` is not an executable Bun resolves and `which` is absent, so the PATH is Git's own directory (it holds no Node); the environment also keeps one PATH key, because `Path` and `PATH` would coexist there.
     const restricted = join(temp, 'path'); await mkdir(restricted);
-    await symlink(run('which', ['git']).stdout.trim(), join(restricted, 'git'));
-    const noRuntime = { ...env, PATH: restricted };
+    let restrictedPath = restricted;
+    if (process.platform === 'win32') restrictedPath = dirname(run('where', ['git']).stdout.split(/\r?\n/u)[0].trim());
+    else await symlink(run('which', ['git']).stdout.trim(), join(restricted, 'git'));
+    const noRuntime = Object.fromEntries(Object.entries(env).filter(([key]) => key.toUpperCase() !== 'PATH'));
+    noRuntime.PATH = restrictedPath;
     legacyCheck = Promise.allSettled([verifyLegacy(builder, revisionA, executable, noRuntime)]);
     await mkdir(project); initRepository(project);
     const cli = (command, args = [], ok = true, binary = executable) => run(binary, [command, '--project', project, '--store', store, ...args], ok, noRuntime);
