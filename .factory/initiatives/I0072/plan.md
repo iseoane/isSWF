@@ -37,9 +37,9 @@ None.
 - Size: M (CI workflow and check-quality behavior)
 - Objective: review coverage fails CI only on a ready-for-review pull request or on `main`; on a draft pull request and in local `check-quality` it is reported as a warning.
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J002/brief-r2.md)
 - Blocker: None.
-- Next step: brief r1 then worker after J001.
+- Next step: worker after J001 merges.
 
 ### Acceptance
 
