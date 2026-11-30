@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { execFile, spawnSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { mkdtemp, mkdir, cp, readFile, writeFile, readdir, rm, symlink, chmod } from 'node:fs/promises';
+import { realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -16,7 +17,7 @@ if (available.error || available.status !== 0) {
   console.log('SKIP Bun artifact checks: compiler unavailable');
 } else {
   const temporaryBase = resolve(process.env.ISSWF_TEST_BUN_TMPDIR || tmpdir());
-  const source = resolve(process.argv[2] || '.'), temp = await mkdtemp(join(temporaryBase, 'isswf-bun-release-'));
+  const source = resolve(process.argv[2] || '.'), temp = realpathSync.native(await mkdtemp(join(temporaryBase, 'isswf-bun-release-')));
   const fixture = join(temp, 'source'), project = join(temp, 'project spaces ñ'), store = join(temp, 'store');
   const env = { ...process.env, TMPDIR: temporaryBase, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', npm_config_cache: join(temp, 'npm-cache') };
   const hash = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -125,9 +126,13 @@ console.log('PASS external SDK exports and transitive dependency');\n`);
     const installed = join(consumer, 'node_modules/isswf-pi-resources');
     assert.equal(verifyRelease(installed).runtimeId, receiptA.runtimeId);
     const executable = join(installed, manifest.bin.isswf);
+    // The restricted PATH holds Git and no Node. On Windows a symlink named `git` is not an executable Bun resolves and `which` is absent, so the PATH is Git's own directory (it holds no Node); the environment also keeps one PATH key, because `Path` and `PATH` would coexist there.
     const restricted = join(temp, 'path'); await mkdir(restricted);
-    await symlink(run('which', ['git']).stdout.trim(), join(restricted, 'git'));
-    const noRuntime = { ...env, PATH: restricted };
+    let restrictedPath = restricted;
+    if (process.platform === 'win32') restrictedPath = dirname(run('where', ['git']).stdout.split(/\r?\n/u)[0].trim());
+    else await symlink(run('which', ['git']).stdout.trim(), join(restricted, 'git'));
+    const noRuntime = Object.fromEntries(Object.entries(env).filter(([key]) => key.toUpperCase() !== 'PATH'));
+    noRuntime.PATH = restrictedPath;
     legacyCheck = Promise.allSettled([verifyLegacy(builder, revisionA, executable, noRuntime)]);
     await mkdir(project); initRepository(project);
     const cli = (command, args = [], ok = true, binary = executable) => run(binary, [command, '--project', project, '--store', store, ...args], ok, noRuntime);
