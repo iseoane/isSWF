@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { verifyPackage } from './factory-package.mjs';
 import { unrunTests } from '../tooling/quality/unrun-tests.mjs';
+import { coverageEnforced, coverageRefusal } from '../tooling/quality/coverage-mode.mjs';
 import { BUDGET_FILE, budgetsEnforced, countingEnvironment, countSpawns, evaluateScripts } from '../tooling/quality/test-budgets.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -22,8 +23,10 @@ if (override !== undefined && !/^[1-9]\d*$/u.test(override)) {
   process.exit(1);
 }
 let enforceBudgets;
+let enforceCoverage;
 try {
   enforceBudgets = budgetsEnforced(process.env);
+  enforceCoverage = coverageEnforced(process.env);
 } catch (error) {
   console.error(error.message);
   process.exit(1);
@@ -85,6 +88,23 @@ function scriptTask(key, script, args = [], win32Timeout = 300000, budgeted = fa
   };
 }
 const nodeTask = (key, script, ...args) => scriptTask(key, script, args, 300000, script.startsWith('tests/'));
+// A commit after a job's last reviewed candidate that no review covers fails the run only with ISSWF_COVERAGE=enforce (CI on ready pull requests and main);
+// otherwise it is a warning, since the push-time guard and isswf-integrate enforce it. It only reads Git state; CI fetches the full history this reads.
+function coverageTask() {
+  const task = nodeTask('coverageResult', 'tools/isswf-handoff.mjs', 'coverage', '--project', source);
+  return {
+    ...task,
+    run: async () => {
+      try {
+        return await task.run();
+      } catch (error) {
+        const warning = coverageRefusal(enforceCoverage, error);
+        console.error(warning);
+        return warning;
+      }
+    },
+  };
+}
 
 async function filesUnder(directory) {
   const files = [];
@@ -229,7 +249,8 @@ const testTable = [
   ['pathWithinResult', 'tests/path-within.mjs'],
   ['verificationCoversResult', 'tests/verification-covers.mjs'],
   ['ciStateResult', 'tests/isswf-ci-state.mjs'],
-  ['checkBudgetsResult', 'tests/check-budgets.mjs'],];
+  ['checkBudgetsResult', 'tests/check-budgets.mjs'],
+  ['coverageModeResult', 'tests/check-coverage-mode.mjs'],];
 const spawnLogs = await mkdtemp(join(tmpdir(), 'isswf-quality-spawns-'));
 const tasks = [
   { key: 'package', label: 'materialize and verify the committed package', run: verifyMaterializedPackage },
@@ -240,8 +261,7 @@ const tasks = [
   nodeTask('firstSessionTest', 'tests/first-session.mjs', source),
   nodeTask('firstSessionCheck', 'tooling/maintenance/first-session.mjs', '--check', '--root', source),
   nodeTask('ciMinutesTest', 'tests/ci-minutes.mjs', source),
-  // Fails when a commit after a job's last reviewed candidate is not covered by a review; CI fetches the full history this reads. It only reads Git state.
-  nodeTask('coverageResult', 'tools/isswf-handoff.mjs', 'coverage', '--project', source),
+  coverageTask(),
   optionalTool('eslintResult', 'eslint', ['--config', 'tooling/quality/eslint.config.mjs', 'tools', 'tests', ...eslintTargets]),
   optionalTool('knipResult', 'knip', ['--config', 'tooling/quality/knip.json', '--no-progress']),
 ];
