@@ -123,12 +123,12 @@ Type: enhancement
 
 ## J006
 
-- Status: in-progress
+- Status: completed
 - Objective: Tests that exercise logic through a `node tools/x.mjs` subprocess per case call the exported core in process instead, keeping one or two real CLI runs per tool.
 - Depends on: J005
 - Brief: [brief-r2.md](jobs/J006/brief-r2.md)
 - Blocker: None.
-- Next step: Worker measures and moves cases in process; then review and PR.
+- Next step: None.
 
 ### Acceptance
 
@@ -137,4 +137,6 @@ Type: enhancement
 
 ### Evidence
 
-None.
+- PR #450 merged (1dc82924); CI green on Linux and Windows at 0d883a51. Reviews [V001](jobs/J006/V001.md) fail, [V002](jobs/J006/V002.md) pass; attempts [A001](jobs/J006/A001.md), [A002](jobs/J006/A002.md).
+- Alternating quiet Windows full runs: base 534f7be4 663/645 s, candidate 17bf9246 621/623 s (about 32 s, 5 %). Counted spawns 8972 to 8717; about 335 Node tool spawns removed.
+- Remaining time is mostly git spawns and release-package (about 460-480 s alone).
