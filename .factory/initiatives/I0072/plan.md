@@ -33,7 +33,7 @@ None.
 
 ## J002
 
-- Status: ready
+- Status: pending
 - Size: M (CI workflow and check-quality behavior)
 - Objective: review coverage fails CI only on a ready-for-review pull request or on `main`; on a draft pull request and in local `check-quality` it is reported as a warning.
 - Depends on: J001
