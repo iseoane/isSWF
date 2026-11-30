@@ -9,14 +9,15 @@ Act on the proposals P1, P2 and P4 of [the 2026-11-30 retrospective](../../retro
 ## Decisions
 
 - confirmed by operator 2026-11-30: P1 and P4 form one job; P2 makes CI enforce review coverage only once everything is pushed.
-- Coordinator decision: J002 follows J001, because both touch `.factory/verification.json`.
+- Coordinator decision: J001, J003 and J002 run in that order, because all touch `.factory/verification.json`.
+- confirmed by operator 2026-11-30 (option 2): `isswf-verify --tier job` runs every job-cost check, so a `release-package` row would add about 258 s to every job; J003 makes job-tier selection follow `covers` and the diff, and adds the row. J001 keeps only the Knip change.
 - Coordinator decision: for P2, "everything pushed" means the pull request is ready for review (not a draft). A draft PR reports coverage without failing; a ready PR and pushes to `main` enforce it. Local `check-quality` reports it as a warning, since the push-time guard and integrate already enforce it.
 
 ## J001
 
 - Status: in-progress
 - Size: S (two verification rows, no tool behavior)
-- Objective: a job's local verification runs `tests/release-package.mjs` when it touches packaging or state migration, and Knip when it touches `tools/`, `tests/` or `tooling/`.
+- Objective: a job's local verification runs Knip on Windows and Linux.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
@@ -24,7 +25,6 @@ Act on the proposals P1, P2 and P4 of [the 2026-11-30 retrospective](../../retro
 
 ### Acceptance
 
-- `.factory/verification.json` has a `release-package` row of cost `job` covering the state-migration and packaging paths; `isswf-verify --tier job` selects it for such a diff and not for an unrelated one.
 - The `dead-code` row has cost `job` and runs on Windows and Linux if Knip passes on both; otherwise the reason is recorded.
 
 ### Evidence
@@ -36,16 +36,36 @@ None.
 - Status: pending
 - Size: M (CI workflow and check-quality behavior)
 - Objective: review coverage fails CI only on a ready-for-review pull request or on `main`; on a draft pull request and in local `check-quality` it is reported as a warning.
-- Depends on: J001
+- Depends on: J003
 - Brief: [brief-r2.md](jobs/J002/brief-r2.md)
 - Blocker: None.
-- Next step: worker after J001 merges.
+- Next step: worker after J003 merges.
 
 ### Acceptance
 
 - A draft PR whose latest review record is not yet committed passes CI and shows the coverage warning; marking it ready re-runs CI and fails until the record is pushed.
 - Pushes to `main` still fail on unreviewed commits. The push-time guard and `isswf-integrate` are unchanged.
 - Docs (EN/ES) state where coverage is enforced.
+
+### Evidence
+
+None.
+
+## J003
+
+- Status: pending
+- Size: M (selection logic in isswf-verify and its tests)
+- Objective: `isswf-verify --tier job` runs a job-cost check only when the diff against the base touches one of its `covers` paths, and a `release-package` row runs for packaging and state-migration changes.
+- Depends on: J001
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
+- Blocker: None.
+- Next step: brief r2 then worker after J001 merges.
+
+### Acceptance
+
+- A diff touching `tools/state-migration.mjs` selects `release-package`; a docs-only diff does not. A check without `covers` keeps running on every job tier.
+- The result JSON names skipped checks and why; `--only` and the initiative tier are unchanged.
+- Docs EN/ES describe the selection.
 
 ### Evidence
 
