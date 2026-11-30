@@ -220,9 +220,15 @@ try {
     [join(state, 'jobs/J002/A001.md')]: attempt(['claude agent=a1']),
   };
   for (const [file, text] of Object.entries(files)) await writeFile(file, text);
-  const cli = (...args) => spawnSync(process.execPath, [join(source, 'tools/isswf-record-check.mjs'), ...args], { encoding: 'utf8', timeout: 15000 });
+  // `cliProcess` starts the real command; `cli` calls its function, which yields the same status, stdout and stderr.
+  const cliProcess = (...args) => spawnSync(process.execPath, [join(source, 'tools/isswf-record-check.mjs'), ...args], { encoding: 'utf8', timeout: 15000 });
+  const cli = async (...args) => {
+    const { cliResult } = await import(pathToFileURL(join(source, 'tools/isswf-record-check.mjs')));
+    const { exitCode, stdout, stderr } = await cliResult(args);
+    return { status: exitCode, stdout, stderr };
+  };
   const flat = [...Object.keys(files)].flatMap(file => ['--file', file]);
-  const found = cli('--project', root, ...flat);
+  const found = cliProcess('--project', root, ...flat);
   assert.equal(found.status, 1, found.stderr);
   const report = JSON.parse(found.stdout);
   assert.equal(report.ok, false);
@@ -231,18 +237,18 @@ try {
     [join(state, 'jobs/J001/A001.md'), [['run-id-unknown', 'Run:'], ['missing-field', 'Deviations from required procedure and consequence:']]],
     [join(state, 'jobs/J002/A001.md'), []],
   ]);
-  const clean = cli('--project', root, '--file', join(state, 'jobs/J002/A001.md'));
+  const clean = cliProcess('--project', root, '--file', join(state, 'jobs/J002/A001.md'));
   assert.equal(clean.status, 0, clean.stderr);
   assert.deepEqual(JSON.parse(clean.stdout), { ok: true, files: [{ file: join(state, 'jobs/J002/A001.md'), ok: true, violations: [] }] });
   // The other separator style names the same file. Windows-only by design: a backslash is an ordinary filename character on POSIX, so the swap is skipped there.
   const swapped = process.platform === 'win32' ? join(state, 'jobs/J002/A001.md').replaceAll('\\', '/') : join(state, 'jobs/J002/A001.md');
-  assert.equal(cli('--project', root.replaceAll('\\', '/'), '--file', swapped).status, 0);
+  assert.equal((await cli('--project', root.replaceAll('\\', '/'), '--file', swapped)).status, 0);
   const before = JSON.stringify(await Promise.all(Object.keys(files).map(file => readFile(file, 'utf8'))));
-  cli('--project', root, ...flat);
+  await cli('--project', root, ...flat);
   assert.equal(JSON.stringify(await Promise.all(Object.keys(files).map(file => readFile(file, 'utf8')))), before, 'the check never edits files');
   // Usage errors and files outside the project fail without a report.
   for (const args of [[], ['--project', root], ['--file', join(state, 'plan.md')], ['--project', 'relative', '--file', join(state, 'plan.md')], ['--project', root, '--file', join(tmpdir(), 'elsewhere.md')], ['--project', root, '--file', join(state, 'missing.md')], ['--project', root, '--bogus', 'x']]) {
-    const refused = cli(...args);
+    const refused = await cli(...args);
     assert.equal(refused.status, 1, args.join(' '));
     assert.equal(refused.stdout, '', args.join(' '));
   }
@@ -256,16 +262,16 @@ try {
   assert.equal(git('commit', '-q', '-m', 'base').status, 0);
   await writeFile(newReview, reviewWith('F1 intentional: kept'));
   const checked = (...files) => cli('--project', root, '--base', 'HEAD', ...files.flatMap(file => ['--file', file]));
-  const judged = checked(oldReview, newReview);
+  const judged = await checked(oldReview, newReview);
   assert.equal(judged.status, 1, judged.stderr);
   assert.deepEqual(JSON.parse(judged.stdout).files.map(({ file, violations }) => [file, violations.map(({ code }) => code)]), [[oldReview, []], [newReview, ['finding-resolution-invalid']]]);
   await writeFile(newReview, reviewWith('F1 fixed: kept'));
-  assert.equal(checked(oldReview, newReview).status, 0);
-  assert.equal(cli('--project', root, '--file', newReview).status, 0, 'without --base nothing is new');
+  assert.equal((await checked(oldReview, newReview)).status, 0);
+  assert.equal((await cli('--project', root, '--file', newReview)).status, 0, 'without --base nothing is new');
   // The round sequence reads the job's other records: V002 states round 2 though no earlier review failed.
   const roundReview = join(state, 'jobs/J001/V003.md');
   await writeFile(roundReview, `${reviewWith('None.')}- Review round in this job, and prior review IDs: 2; prior reviews: V002\n`);
-  const sequenced = checked(roundReview);
+  const sequenced = await checked(roundReview);
   assert.equal(sequenced.status, 1, sequenced.stderr);
   assert.deepEqual(JSON.parse(sequenced.stdout).files[0].violations.map(({ code }) => code), ['review-round-without-prior']);
   await rm(roundReview);
@@ -276,7 +282,7 @@ try {
   assert.equal(git('add', '-A').status, 0);
   assert.equal(git('commit', '-q', '-m', 'attempt base').status, 0);
   await writeFile(newAttempt, withChecks(': node tests/x.mjs . exit 0'));
-  const attempts = checked(oldAttempt, newAttempt);
+  const attempts = await checked(oldAttempt, newAttempt);
   assert.equal(attempts.status, 1, attempts.stderr);
   assert.deepEqual(JSON.parse(attempts.stdout).files.map(({ violations }) => violations.map(({ code }) => code)), [[], ['check-without-commit']]);
   // A project below the repository top level resolves its records from the project directory, not the top level.
@@ -289,10 +295,10 @@ try {
   assert.equal(git('add', '-A').status, 0);
   assert.equal(git('commit', '-q', '-m', 'nested base').status, 0);
   await writeFile(nestedNew, reviewWith('F1 intentional: kept'));
-  const nestedRun = cli('--project', nested, '--base', 'HEAD', '--file', nestedOld, '--file', nestedNew);
+  const nestedRun = await cli('--project', nested, '--base', 'HEAD', '--file', nestedOld, '--file', nestedNew);
   assert.equal(nestedRun.status, 1, nestedRun.stderr);
   assert.deepEqual(JSON.parse(nestedRun.stdout).files.map(({ violations }) => violations.map(({ code }) => code)), [[], ['finding-resolution-invalid']]);
-  for (const base of ['no-such-rev', '--file']) assert.equal(cli('--project', root, '--base', base, '--file', newReview).status, 1, `refuses base ${base}`);
+  for (const base of ['no-such-rev', '--file']) assert.equal((await cli('--project', root, '--base', base, '--file', newReview)).status, 1, `refuses base ${base}`);
 } finally { await rm(root, { recursive: true, force: true }); }
 
 // A record for a brief with an accepted launch that returned a run identity needs the matching `Run:` line (the launch note is the coordinator session's, as tools/isswf-compaction-core.mjs keeps it).
@@ -332,12 +338,12 @@ try {
     await writeFile(join(dir, 'claude/isswf/compaction/session1.json'), JSON.stringify({ version: 1, assignments: [launch('isswf:isswf-worker', 'w1')] }));
     const file = join(jobDir, 'A001.md');
     await writeFile(file, record('A001.md').text);
-    const cli = (...args) => spawnSync(process.execPath, [join(source, 'tools/isswf-record-check.mjs'), '--project', project, ...args], { encoding: 'utf8', timeout: 15000, env: { ...process.env, CLAUDE_CONFIG_DIR: join(dir, 'claude') } });
-    const refused = cli('--file', file);
+    const cliWithConfig = (...args) => spawnSync(process.execPath, [join(source, 'tools/isswf-record-check.mjs'), '--project', project, ...args], { encoding: 'utf8', timeout: 15000, env: { ...process.env, CLAUDE_CONFIG_DIR: join(dir, 'claude') } });
+    const refused = cliWithConfig('--file', file);
     assert.equal(refused.status, 1, refused.stderr);
     assert.deepEqual(JSON.parse(refused.stdout).files[0].violations.map(({ code }) => code), ['run-line-missing']);
     await writeFile(file, record('A001.md', { run: 'w1' }).text);
-    assert.equal(cli('--file', file).status, 0);
+    assert.equal(cliWithConfig('--file', file).status, 0);
   } finally { await rm(dir, { recursive: true, force: true }); }
 }
 

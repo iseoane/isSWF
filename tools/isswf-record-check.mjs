@@ -70,13 +70,20 @@ function parseArgs(parts) {
   return args;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+/** The command's outcome: the text it prints on stdout and stderr and its exit code. */
+export async function cliResult(argv) {
   try {
-    const { project, base, files } = parseArgs(process.argv.slice(2));
+    const { project, base, files } = parseArgs(argv);
     const isNew = base === undefined ? undefined : newAt(resolve(project), base);
     const results = [];
     for (const file of files) results.push(await checkFile(resolve(project), file, isNew));
-    console.log(JSON.stringify({ ok: results.every(({ ok }) => ok), files: results }, null, 2));
-    if (results.some(({ ok }) => !ok)) process.exitCode = 1;
-  } catch (error) { console.error(error.message); process.exitCode = 1; }
+    return { exitCode: results.some(({ ok }) => !ok) ? 1 : 0, stdout: JSON.stringify({ ok: results.every(({ ok }) => ok), files: results }, null, 2), stderr: '' };
+  } catch (error) { return { exitCode: 1, stdout: '', stderr: `${error.message}\n` }; }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const { exitCode, stdout, stderr } = await cliResult(process.argv.slice(2));
+  if (stdout) console.log(stdout);
+  process.stderr.write(stderr);
+  if (exitCode) process.exitCode = exitCode;
 }

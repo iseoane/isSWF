@@ -19,3 +19,15 @@ export const git = (cwd, ...args) => {
 
 // One job in the plan format the coordinator writes.
 export const planText = (status = 'in-progress') => ['# I0001: Records', '', 'Type: bug', '', '## J001', '', `- Status: ${status}`, '- Size: S (synthetic)', '- Objective: Records', '- Depends on: None', '- Brief: [brief-r1.md](jobs/J001/brief-r1.md)', '- Blocker: None.', '- Next step: None.', '', '### Acceptance', '', '- Observable outcome', '', '### Evidence', '', '- None.', ''].join('\n');
+
+// `cliProcess` starts the real command (exit status, stdout and stderr as a caller sees them); `inProcess` calls the command's function, which yields the same object and status.
+// Cases that test what the command writes use `inProcess`; each script keeps one `cliProcess` case, and a case that sets the environment uses it too.
+export const cliProcess = (argv, env = process.env) => {
+  const result = spawnSync(process.execPath, [join(source, 'tools/isswf-record-new.mjs'), ...argv], { encoding: 'utf8', timeout: 30000, env });
+  return { status: result.status, out: JSON.parse(result.stdout || 'null'), stderr: result.stderr };
+};
+export const inProcess = async argv => {
+  const { cliResult } = await load('isswf-record-new.mjs');
+  const { exitCode, out } = await cliResult(argv);
+  return { status: exitCode, out: JSON.parse(JSON.stringify(out)), stderr: '' };
+};

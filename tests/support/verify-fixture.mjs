@@ -4,6 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { gitFixtureArgs, initRepository } from './git-fixture.mjs';
 
 // Shared by tests/isswf-verify*.mjs: each script imports this module, which creates the script's own temporary directory (`temp`); the script removes it when it ends.
@@ -44,12 +45,18 @@ export function makeRepo(name, checks, derivedFrom = [], files = {}) {
   git(repo, 'commit', '-qm', 'base');
   return { repo, head: git(repo, 'rev-parse', 'HEAD') };
 }
-export function verify(repo, ...args) {
+// `verifyProcess` starts the real command; `verify` calls its function and yields the same status, parsed stdout and stderr text.
+export function verifyProcess(repo, ...args) {
   const result = spawnSync(process.execPath, [runner, '--project', repo, ...args], { encoding: 'utf8', timeout: 60000 });
   assert.equal(result.error, undefined);
   let out;
   try { out = JSON.parse(result.stdout); } catch { assert.fail(`no JSON output (exit ${result.status}): ${result.stderr}`); }
   return { status: result.status, out, stderr: result.stderr };
+}
+export async function verify(repo, ...args) {
+  const { cliResult } = await import(pathToFileURL(runner));
+  const { exitCode, stdout, stderr } = await cliResult(['--project', repo, ...args]);
+  return { status: exitCode, out: JSON.parse(stdout), stderr };
 }
 export const statusOf = out => Object.fromEntries(out.results.map(result => [result.checkId, result.status]));
 
