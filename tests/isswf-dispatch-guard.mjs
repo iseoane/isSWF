@@ -180,7 +180,7 @@ assert.deepEqual(await claude(claudeCall(), memoryIo(project({}, 'C:\\work\\proj
 // Condition 3: the prompt names a brief path and two full SHAs.
 {
   const io = () => memoryIo(project());
-  refused(await claude(claudeCall({ prompt: `checkpoint ${CHECKPOINT} base ${BASE}` }), io()), 'references', 'brief');
+  refused(await claude(claudeCall({ prompt: `checkpoint ${CHECKPOINT} base ${BASE}` }), io()), 'references', 'brief', 'isswf-handoff code-only', 'review-mode: code-only');
   refused(await claude(claudeCall({ prompt: `${BRIEF} base ${BASE}` }), io()), 'references', 'checkpoint');
   refused(await claude(claudeCall({ prompt: `${BRIEF} checkpoint ${CHECKPOINT}` }), io()), 'references', 'base');
   refused(await claude(claudeCall({ prompt: `${BRIEF} checkpoint ${CHECKPOINT.slice(0, 12)} base ${BASE}` }), io()), 'references', 'checkpoint');
