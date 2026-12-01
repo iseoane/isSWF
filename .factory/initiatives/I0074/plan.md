@@ -20,7 +20,7 @@ Type: research
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: operator choice of the remedy scope (release-package and bun-release dominate the critical path); then a remedy job.
+- Next step: operator measures check-quality on the local Windows machine (decision 2026-12-01: "Medir antes tu máquina") to explain 10+ min locally against 5 min on the runner; then choose the remedy.
 
 ### Acceptance
 
