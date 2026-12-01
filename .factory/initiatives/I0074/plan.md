@@ -85,7 +85,7 @@ Type: research
 - Size: S (operator-run measurement and comparison)
 - Objective: explain why check-quality takes 10+ min on the operator's Windows machine against about 5 min on windows-latest.
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J004/brief-r2.md)
 - Blocker: needs the operator to run three local measurements (ISSWF_CHECK_BUDGETS=off, per-run JSON) and, optionally, a run with Defender exclusions for the repo and %TEMP%.
 - Next step: the coordinator compares per-script times with J001's baseline and names the cause or the next probe.
 
