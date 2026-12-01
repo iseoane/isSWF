@@ -2,7 +2,8 @@
 import { targetDir } from './isswf-branch-guard-core.mjs';
 import { tokenize } from './isswf-command-core.mjs';
 
-const GRANT_LINE = /^- Records-only direct push: granted\s*$/mu;
+// Only a trailing ISO grant date is allowed, so a note such as "(revoked)" can never read as a grant (#466).
+export const GRANT_LINE = /^- Records-only direct push: granted(?:[ \t]+\(\d{4}-\d{2}-\d{2}\))?[^\S\n]*$/mu;
 const VALUE_OPTIONS = new Set(['--repo', '-o', '--push-option', '--receive-pack', '--exec']);
 // These push no branch to the base: a delete, tags, or every branch (which the guard leaves alone).
 const SKIPPED_OPTIONS = new Set(['-d', '--delete', '--tags', '--mirror', '--all', '--branches']);

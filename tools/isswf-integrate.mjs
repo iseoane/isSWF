@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import { deriveState, refusalFor } from './isswf-delivery-core.mjs';
 import { coverage } from './isswf-handoff.mjs';
 import { readCiState } from './isswf-ci-state-core.mjs';
+import { GRANT_LINE } from './isswf-records-push-guard-core.mjs';
 import { editPlanFile } from './isswf-plan-edit.mjs';
 import { appendEvidence, isIdentifier, setField } from './isswf-plan-edit-core.mjs';
 import { parsePlan } from './isswf-plan-core.mjs';
@@ -16,7 +17,6 @@ import { locateGit } from './trusted-git.mjs';
 
 const execFileAsync = promisify(execFile);
 const SHA = /^[0-9a-f]{40}$/u;
-const GRANT = /^- Records-only direct push: granted\s*$/mu;
 const REMOTE = /^[\w][\w.-]*$/u;
 const CI_ONLY_BLOCK = /^- Kind: ci-only\s*$/mu;
 const refuse = (code, detail = {}) => ({ ok: false, code, ...detail });
@@ -191,7 +191,7 @@ export async function integrate(request) {
     if (diverged) return refuse('primary-diverged', diverged);
     // The push below bypasses the shell guard, so the records-only grant the guard reads is checked here on the remote's base, before anything is merged.
     const setup = git(root, ['show', `${upstream}:${found.stateDir}/project-setup.md`], { check: false });
-    if (setup.status !== 0 || !GRANT.test(setup.stdout)) return refuse('records-push-not-granted');
+    if (setup.status !== 0 || !GRANT_LINE.test(setup.stdout)) return refuse('records-push-not-granted');
     const worktree = worktreeOf(git, root, branch);
     if (worktree && resolve(worktree) !== root && git(worktree, ['status', '--porcelain']).stdout) return refuse('worktree-dirty');
 
