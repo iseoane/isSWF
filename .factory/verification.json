@@ -377,6 +377,7 @@
       "covers": [
         "tools/factory-package.mjs",
         "tools/build-release.mjs",
+        "tools/git-blobs.mjs",
         "tests/path-within.mjs",
         "tools/project-state.mjs",
         "tools/release-source.mjs"
@@ -419,6 +420,7 @@
       "covers": [
         "tools/state-migration.mjs",
         "tools/build-release.mjs",
+        "tools/git-blobs.mjs",
         "tools/release-source.mjs",
         "tools/bun-release.mjs",
         "tools/factory-package.mjs",

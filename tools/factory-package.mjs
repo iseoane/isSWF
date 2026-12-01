@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
+import { readBlobs } from "./git-blobs.mjs";
 import {
   lstat,
   mkdir,
@@ -290,7 +291,9 @@ async function materialize({ source, revision, store }) {
   }
   const manifestEntry = entries.get("package.json");
   if (!manifestEntry || manifestEntry.type !== "blob" || !["100644", "100755"].includes(manifestEntry.mode)) fail("Missing regular package.json");
-  const manifestBytes = runGit(sourceRoot, ["cat-file", "blob", manifestEntry.object], null);
+  const coordinatorEntry = entries.get(coordinatorPath);
+  const leadingBlobs = readBlobs(sourceRoot, [manifestEntry.object, ...(coordinatorEntry?.type === "blob" ? [coordinatorEntry.object] : [])]);
+  const manifestBytes = leadingBlobs.get(manifestEntry.object);
   validateManifest(manifestBytes);
   const hasWriting = JSON.parse(manifestBytes).pi.skills.includes("./.agents/skills/isswf-writing");
   const hasUnderstanding = JSON.parse(manifestBytes).pi.skills.includes("./.agents/skills/isswf-understanding");
@@ -306,17 +309,17 @@ async function materialize({ source, revision, store }) {
     ...taskSkills.filter(name => JSON.parse(manifestBytes).pi.skills.includes(`./.agents/skills/isswf-${name}`)).flatMap(name => taskPayloadPaths[name]),
   ];
   if (JSON.parse(manifestBytes).pi.subagents) selectedPaths.push(...nativePiResources);
-  const coordinatorEntry = entries.get(coordinatorPath);
   if (!coordinatorEntry || coordinatorEntry.type !== "blob" || !["100644", "100755"].includes(coordinatorEntry.mode)) fail("Missing regular coordinator skill");
-  if (runGit(sourceRoot, ["cat-file", "blob", coordinatorEntry.object]).includes(featureDeliveryLink)) selectedPaths.push(featureDeliveryPath);
-  const payload = new Map();
-  for (const path of selectedPaths) {
+  if (leadingBlobs.get(coordinatorEntry.object).toString("utf8").includes(featureDeliveryLink)) selectedPaths.push(featureDeliveryPath);
+  const objects = selectedPaths.map((path) => {
     const entry = entries.get(path);
     if (!entry || entry.type !== "blob" || !["100644", "100755"].includes(entry.mode)) {
       fail(`Required path is missing or is not a regular committed file: ${path}`);
     }
-    payload.set(path, runGit(sourceRoot, ["cat-file", "blob", entry.object], null));
-  }
+    return entry.object;
+  });
+  const blobs = readBlobs(sourceRoot, objects);
+  const payload = new Map(selectedPaths.map((path) => [path, blobs.get(entries.get(path).object)]));
   validateManifest(payload.get("package.json"));
   const hashes = Object.fromEntries([...payload].map(([path, bytes]) => [path, digest(bytes)]));
   const receipt = `${JSON.stringify({ format: 1, revision, files: hashes }, null, 2)}\n`;
