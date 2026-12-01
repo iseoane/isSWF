@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { releaseReceiptName, verifyRelease } from './release-source.mjs';
 import { canonicalPath, isWithin, nativePiResources } from './factory-package.mjs';
 import { compileBunRelease, bunTargets } from './bun-release.mjs';
+import { readBlobs } from './git-blobs.mjs';
 
 const legacyMethodologySha = '37a56ebc902e94f21fc10666f33fceac44946af7';
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -143,10 +144,10 @@ function treeEntries(source, revision) {
   }
   return entries;
 }
-function committedBlob(source, entries, revision, path) {
+function committedEntry(entries, revision, path) {
   const entry = entries.get(path);
   if (!entry || entry.type !== 'blob' || !['100644', '100755'].includes(entry.mode)) fail(`Required path is missing or is not a regular committed file: ${path} @ ${revision}`);
-  return runGit(source, ['cat-file', 'blob', entry.object]);
+  return entry;
 }
 function validateManifest(bytes) {
   let manifest;
@@ -179,12 +180,14 @@ async function build({ '--source': source, '--revision': revision, '--output': o
   catch (error) { if (error.code !== 'ENOENT') throw error; }
   if (isWithin(sourceRoot, outputRoot) || isWithin(outputRoot, sourceRoot)) fail('The source repository and release output must be separate trees');
   const entries = treeEntries(sourceRoot, revision);
-  const inventory = new Map();
+  const inventoryEntries = new Map();
   for (const [path, entry] of entries) {
     if (!isInventoryPath(path)) continue;
     if (entry.type !== 'blob' || !['100644', '100755'].includes(entry.mode)) fail(`Release path is not a regular committed blob: ${path}`);
-    inventory.set(path, { bytes: committedBlob(sourceRoot, entries, revision, path), oid: entry.object, mode: entry.mode });
+    inventoryEntries.set(path, entry);
   }
+  const inventoryBlobs = readBlobs(sourceRoot, [...inventoryEntries.values()].map(entry => entry.object));
+  const inventory = new Map([...inventoryEntries].map(([path, entry]) => [path, { bytes: inventoryBlobs.get(entry.object), oid: entry.object, mode: entry.mode }]));
   const manifest = validateManifest(inventory.get('package.json')?.bytes ?? fail('Required path is missing or is not a regular committed file: package.json'));
   if (!inventory.has('tools/isswf.mjs')) fail('The release bin target tools/isswf.mjs must be committed');
   const plugin = JSON.parse(inventory.get('.claude-plugin/plugin.json').bytes.toString('utf8'));
@@ -193,8 +196,9 @@ async function build({ '--source': source, '--revision': revision, '--output': o
   runGit(sourceRoot, ['rev-parse', '--verify', `${legacyMethodologySha}^{commit}`]);
   const historicalEntries = treeEntries(sourceRoot, legacyMethodologySha);
   const historical = new Map();
+  const historicalBlobs = readBlobs(sourceRoot, historicalMethodProfiles.map(path => committedEntry(historicalEntries, legacyMethodologySha, path).object));
   for (const path of historicalMethodProfiles) {
-    const bytes = committedBlob(sourceRoot, historicalEntries, legacyMethodologySha, path);
+    const bytes = historicalBlobs.get(historicalEntries.get(path).object);
     historical.set(path, { bytes, oid: blobOid(bytes) });
   }
   const methodologySha = revision;

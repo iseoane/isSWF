@@ -250,7 +250,8 @@ const testTable = [
   ['verificationCoversResult', 'tests/verification-covers.mjs'],
   ['ciStateResult', 'tests/isswf-ci-state.mjs'],
   ['checkBudgetsResult', 'tests/check-budgets.mjs'],
-  ['coverageModeResult', 'tests/check-coverage-mode.mjs'],];
+  ['coverageModeResult', 'tests/check-coverage-mode.mjs'],
+  ['gitBlobsResult', 'tests/git-blobs.mjs'],];
 const spawnLogs = await mkdtemp(join(tmpdir(), 'isswf-quality-spawns-'));
 const tasks = [
   { key: 'package', label: 'materialize and verify the committed package', run: verifyMaterializedPackage },
