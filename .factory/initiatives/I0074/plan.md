@@ -97,3 +97,23 @@ Type: research
 
 - None.
 
+
+## J005
+
+- Status: in-progress
+- Size: S (one product function plus tests)
+- Objective: Windows process identity lookup in tools/isswf.mjs no longer fails under load, and its error names the cause (issue #463).
+- Depends on: J003
+- Brief: [brief-r1.md](jobs/J005/brief-r1.md)
+- Blocker: None.
+- Next step: Dispatch a background worker in a job worktree.
+
+### Acceptance
+
+- The PowerShell lookup timeout is long enough for a loaded machine (60 s), and a failure message distinguishes timeout, spawn error, non-zero exit (with bounded stderr) and invalid output.
+- The PID plus creation-time plus boot-time binding and ceased()'s fail-closed behavior are unchanged; a test covers the new error causes where it can run.
+- measure-check-quality.yml runs=3 on the job branch passes on windows-latest; Linux CI passes; the operator approves the merge.
+
+### Evidence
+
+- None.
