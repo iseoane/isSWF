@@ -58,13 +58,13 @@ Type: research
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: M (test performance; no product behavior change)
 - Objective: cut the Windows critical path of check-quality by reducing tests/release-package.mjs (131 s) and tests/bun-release.mjs (88 s) wall-clock without losing coverage.
 - Depends on: J001
 - Brief: [brief-r2.md](jobs/J003/brief-r2.md)
 - Blocker: None.
-- Next step: Dispatch a background worker in a job worktree.
+- Next step: None.
 
 ### Acceptance
 
@@ -75,7 +75,9 @@ Type: research
 
 ### Evidence
 
-- None.
+- PR #464 merged as a383d2841e6843c1ba6a4d2185c82899e498d6be with operator approval 2026-12-01; Quality CI passed on head 52f1f6a8c7171e33c6bfd391cb3dde22550af2ba.
+- windows-latest runs=3 (run 46582746346): 3/3 PASS, total 258.5/255.2/276.3 s (baseline 309 s mean); slowest release-package 77.6/70.6/98.9 s (baseline 131 s); spawns release-package 824 to 377, bun-release 621 to 81. Runner speed varies between runs (isswf-verify 26-40 s untouched).
+- Review V001: Standards pass, Spec closed by the coordinator with that run; F1 tied to issue #463, F2 (architecture.md ownership map) deferred to the I0074 close.
 
 ## J004
 
