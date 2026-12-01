@@ -1,12 +1,13 @@
 import { cloneRepository, initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { existsSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
 import { readReleaseSource, verifyRelease } from '../tools/release-source.mjs';
 
 const source = resolve(process.argv[2] || dirname(dirname(fileURLToPath(import.meta.url))));
@@ -17,18 +18,28 @@ let project = join(temp, 'project');
 const npm = [process.env.npm_execpath, join(dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js'), resolve(dirname(process.execPath), '../lib/node_modules/npm/bin/npm-cli.js')].find(path => path && isAbsolute(path) && existsSync(path));
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', npm_config_cache: join(temp, 'npm-cache') };
+function resolveCommand(binary, args) {
+  if (binary !== 'npm' || process.platform !== 'win32') return [binary, args];
+  assert.ok(npm, 'Node installation must provide npm CLI without a command shell');
+  return [process.execPath, [npm, ...args]];
+}
 function run(binary, args, ok = true, cwd = temp) {
-  if (binary === 'npm' && process.platform === 'win32') {
-    assert.ok(npm, 'Node installation must provide npm CLI without a command shell');
-    args = [npm, ...args];
-    binary = process.execPath;
-  }
+  [binary, args] = resolveCommand(binary, args);
   const result = spawnSync(binary, args, { cwd, encoding: 'utf8', timeout: 45000, maxBuffer: 4 * 1024 * 1024, env });
   assert.ifError(result.error);
   if (ok) assert.equal(result.status, 0, `${binary} ${args.join(' ')}\n${result.stderr}\n${result.stdout}`);
   else assert.notEqual(result.status, 0, 'Expected command refusal');
   return result;
 }
+// A background task runs a command that touches only its own output, so it overlaps another task's process waits; `pending` lets the cleanup wait for every task, and the returned function rethrows the task's failure where its result is needed.
+const pending = [];
+const execFileAsync = promisify(execFile);
+const background = work => {
+  const task = work.then(value => ({ value }), error => ({ error }));
+  pending.push(task);
+  return async () => { const { value, error } = await task; if (error) throw error; return value; };
+};
+const runAsync = (binary, args) => execFileAsync(...resolveCommand(binary, args), { cwd: temp, encoding: 'utf8', timeout: 120000, maxBuffer: 4 * 1024 * 1024, env });
 const git = (...args) => run('git', ['-C', fixture, ...args]).stdout.trim();
 const commit = message => { git('add', '-A'); git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-qm', message); return git('rev-parse', 'HEAD'); };
 const readJSON = async path => JSON.parse(await readFile(path, 'utf8'));
@@ -54,16 +65,24 @@ try {
   cloneRepository(source, fixture, ['--shared']);
   for (const path of ['tools', '.agents', 'agents', 'skills', 'hooks', 'types', '.claude-plugin', 'package.json', 'docs', '.factory/templates']) await cp(join(source, path), join(fixture, path), { recursive: true, force: true });
   const revisionA = commit('Fixture installable release A');
-  const releaseA = join(temp, 'release-a');
-  run(process.execPath, [join(source, 'tools/build-release.mjs'), '--source', fixture, '--revision', revisionA, '--output', releaseA, '--runtime', 'node']);
+  const releaseA = join(temp, 'release-a'), markdownStore = join(temp, 'markdown-packages');
+  // Builds and materialization read one committed revision and write their own output, so they overlap; the legacy build also owns its clone.
+  const legacyRevision = 'c8259b9b7699bf7afdf1be9895f97d6d69b39e38', legacySource = join(temp, 'legacy-source'), releaseL = join(temp, 'release-legacy');
+  const builtA = background(runAsync(process.execPath, [join(source, 'tools/build-release.mjs'), '--source', fixture, '--revision', revisionA, '--output', releaseA, '--runtime', 'node']));
+  const materialized = background(runAsync(process.execPath, [join(source, 'tools/factory-package.mjs'), 'materialize', '--source', fixture, '--revision', revisionA, '--store', markdownStore]));
+  const builtLegacy = background((async () => {
+    cloneRepository(source, legacySource, ['--shared', '--no-checkout']);
+    run('git', ['-C', legacySource, 'checkout', '-q', legacyRevision]);
+    await runAsync(process.execPath, [join(legacySource, 'tools/build-release.mjs'), '--source', legacySource, '--revision', legacyRevision, '--output', releaseL, '--runtime', 'node']);
+  })());
+  await builtA();
   const receiptA = verifyRelease(releaseA);
   assert.equal(receiptA.revision, revisionA);
   assert.equal(receiptA.methodologySha, revisionA, 'New releases pin their current English methodology');
   const legacyMethodology = '37a56ebc902e94f21fc10666f33fceac44946af7';
   assert.match(readReleaseSource(releaseA, revisionA, '.agents/roles/references/design-principles.md').toString(), /^# Design principles/u);
   assert.match(readReleaseSource(releaseA, legacyMethodology, '.agents/roles/references/design-principles.md').toString(), /^# Principios de diseño/u);
-  const markdownStore = join(temp, 'markdown-packages');
-  run(process.execPath, [join(source, 'tools/factory-package.mjs'), 'materialize', '--source', fixture, '--revision', revisionA, '--store', markdownStore]);
+  await materialized();
   const { verifyPackage } = await import(pathToFileURL(join(source, 'tools/factory-package.mjs')));
   const markdownRoot = join(markdownStore, revisionA), workflowPath = '.agents/roles/references/feature-delivery.md';
   await verifyPackage(markdownRoot, revisionA);
@@ -108,10 +127,19 @@ try {
     assert.deepEqual(await readFile(join(releaseA, path)), await readFile(join(source, path)), 'Current working-tree templates must be packaged, not silently taken from earlier HEAD');
   }
   const packageFiles = await inventory(releaseA);
-  const packed = JSON.parse(run('npm', ['pack', releaseA, '--ignore-scripts', '--json', '--pack-destination', temp]).stdout);
-  const packedEntry = Array.isArray(packed) ? packed[0] : Object.values(packed)[0];
-  const tarball = join(temp, packedEntry.filename), consumer = join(temp, 'consumer');
-  run('npm', ['install', '--prefix', consumer, '--ignore-scripts', '--no-audit', '--no-fund', '--offline', tarball]);
+  const consumer = join(temp, 'consumer');
+  const installedPackage = background((async () => {
+    const packed = JSON.parse((await runAsync('npm', ['pack', releaseA, '--ignore-scripts', '--json', '--pack-destination', temp])).stdout);
+    const packedEntry = Array.isArray(packed) ? packed[0] : Object.values(packed)[0];
+    await runAsync('npm', ['install', '--prefix', consumer, '--ignore-scripts', '--no-audit', '--no-fund', '--offline', join(temp, packedEntry.filename)]);
+  })());
+  // Release B is committed here and built while the package installs; the fixture is not read again until the migration cases.
+  const manifestB = await readJSON(join(fixture, 'package.json')); manifestB.version = '1.1.1'; await writeJSON(join(fixture, 'package.json'), manifestB);
+  const pluginB = await readJSON(join(fixture, '.claude-plugin/plugin.json')); pluginB.version = '1.1.1'; await writeJSON(join(fixture, '.claude-plugin/plugin.json'), pluginB);
+  const revisionB = commit('Fixture release B');
+  const releaseB = join(temp, 'release-b');
+  const builtB = background(runAsync(process.execPath, [join(source, 'tools/build-release.mjs'), '--source', fixture, '--revision', revisionB, '--output', releaseB, '--runtime', 'node']));
+  await installedPackage();
   const installed = join(consumer, 'node_modules/isswf-pi-resources');
   assert.equal(verifyRelease(installed).runtimeId, receiptA.runtimeId, 'Packed npm package must retain exact inventory');
   for (const name of ['git-evidence-mcp.mjs', 'git-evidence-invoke.mjs', 'git-evidence.mjs']) assert.ok(existsSync(join(installed, 'tools', name)), `${name} ships in the installed npm package`);
@@ -224,10 +252,7 @@ try {
   assert.deepEqual(await readFile(freshPin), freshPinBytes);
   // An existing project pinned to a historical release that still shipped the legacy executor (J002 merge on main)
   // must update to the current release; its gate loads the legacy effect and cessation modules from that retained runtime.
-  const legacyRevision = 'c8259b9b7699bf7afdf1be9895f97d6d69b39e38', legacySource = join(temp, 'legacy-source'), releaseL = join(temp, 'release-legacy');
-  cloneRepository(source, legacySource, ['--shared', '--no-checkout']);
-  run('git', ['-C', legacySource, 'checkout', '-q', legacyRevision]);
-  run(process.execPath, [join(legacySource, 'tools/build-release.mjs'), '--source', legacySource, '--revision', legacyRevision, '--output', releaseL, '--runtime', 'node']);
+  await builtLegacy();
   const receiptL = verifyRelease(releaseL);
   for (const path of removedPaths) assert.ok(receiptL.files[path], `Positive control: the historical release ships ${path}`);
   project = join(temp, 'legacy-project');
@@ -251,11 +276,7 @@ try {
   const history = join(project, '.isswf/initiatives/I0001/jobs/J001/A001.md');
   await writeFile(history, 'Historical .factory/input.md remains pinned at its original Git SHA.\n');
   const historyBytes = await readFile(history);
-  const manifestB = await readJSON(join(fixture, 'package.json')); manifestB.version = '1.1.1'; await writeJSON(join(fixture, 'package.json'), manifestB);
-  const pluginB = await readJSON(join(fixture, '.claude-plugin/plugin.json')); pluginB.version = '1.1.1'; await writeJSON(join(fixture, '.claude-plugin/plugin.json'), pluginB);
-  const revisionB = commit('Fixture release B');
-  const releaseB = join(temp, 'release-b');
-  run(process.execPath, [join(source, 'tools/build-release.mjs'), '--source', fixture, '--revision', revisionB, '--output', releaseB, '--runtime', 'node']);
+  await builtB();
   const receiptB = verifyRelease(releaseB);
   const beforeUpdate = await inventory(project), beforeStore = await inventory(store);
   const preview = JSON.parse(cli(releaseB, 'inspect').stdout);
@@ -404,4 +425,7 @@ ${raceError}`);
   assert.deepEqual(await readFile(join(project, '.isswf/initiatives/I0002/jobs/J001/brief-r1.md')), legacyBytes);
   console.log('PASS actual committed release, offline npm tarball install, own-source pins, shared versions, .isswf init, retained runtime selection, preview no writes, explicit migration, active/dirty/tamper/symlink guards, rollback, interrupted recovery, migration from a legacy-executor release with its retained gate, retired legacy paths absent from the package and byte-preserving .factory move; no Claude or provider invocation');
 } catch (error) { keep = true; console.error('Retained failing fixture: ' + temp); throw error; }
-finally { if (!keep) await rm(temp, { recursive: true, force: true }); }
+finally {
+  await Promise.all(pending);
+  if (!keep) await rm(temp, { recursive: true, force: true });
+}
