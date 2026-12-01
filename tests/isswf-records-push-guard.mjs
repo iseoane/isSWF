@@ -68,6 +68,16 @@ try {
   assert.ok((await check('git push -u origin HEAD')).deny);
   assert.ok((await check('git push origin @')).deny);
   assert.ok((await check('git status && git push origin main')).deny, 'a chained push is checked');
+  // A trailing parenthesized note such as the grant date still grants; other suffixes do not (#466).
+  const { GRANT_LINE } = await import('../tools/isswf-records-push-guard-core.mjs');
+  for (const line of ['- Records-only direct push: granted', '- Records-only direct push: granted (2026-11-30)', '- Records-only direct push: granted (2026-11-30)  \r']) assert.ok(GRANT_LINE.test(`# S\n${line}\n`), line);
+  for (const line of ['- Records-only direct push: granted no', '- Records-only direct push: granted (x) revoked', '- Records-only direct push: grantedx']) assert.ok(!GRANT_LINE.test(`# S\n${line}\n`), line);
+  write(granted, '.factory/project-setup.md', '# Setup\n\n- Records-only direct push: granted (2026-11-30)\n');
+  commit(granted, 'dated grant');
+  run(granted, 'push', '-q', 'origin', 'HEAD:main');
+  write(granted, record, 'dated\n');
+  commit(granted, 'records after dated grant');
+  assert.equal((await check('git push origin main')).deny, undefined, 'a dated grant line still grants');
   // The setup record itself is not a work record, so changing it keeps the PR path.
   run(granted, 'reset', '-q', '--hard', 'origin/main');
   write(granted, '.factory/project-setup.md', `# Setup\n\n${GRANT}more\n`);

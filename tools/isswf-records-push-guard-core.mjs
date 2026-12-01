@@ -2,7 +2,8 @@
 import { targetDir } from './isswf-branch-guard-core.mjs';
 import { tokenize } from './isswf-command-core.mjs';
 
-const GRANT_LINE = /^- Records-only direct push: granted\s*$/mu;
+// A trailing parenthesized note, such as the grant date, is allowed; any other suffix is not a grant.
+export const GRANT_LINE = /^- Records-only direct push: granted(?:[ \t]+\([^()\n]*\))?[ \t]*\r?$/mu;
 const VALUE_OPTIONS = new Set(['--repo', '-o', '--push-option', '--receive-pack', '--exec']);
 // These push no branch to the base: a delete, tags, or every branch (which the guard leaves alone).
 const SKIPPED_OPTIONS = new Set(['-d', '--delete', '--tags', '--mirror', '--all', '--branches']);
