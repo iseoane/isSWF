@@ -42,12 +42,15 @@ if (available.error || available.status !== 0) {
   const npmAsync = args => runAsync(process.platform === 'win32' ? process.execPath : 'npm', process.platform === 'win32' ? [join(dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js'), ...args] : args);
   const git = (...args) => run('git', ['-C', fixture, ...args]).stdout.trim();
   const commit = message => { git('add', '-A'); git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@invalid', '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-qm', message); return git('rev-parse', 'HEAD'); };
-  async function verifyLegacy(builder, revisionA, executable, noRuntime) {
-    // Independent project/store; never shares mutable state with modern migration or worker checks.
-    const legacy = join(temp, 'legacy-release'), legacyProject = join(temp, 'legacy-project'), legacyStore = join(temp, 'legacy-store');
+  // Independent project/store; never shares mutable state with modern migration or worker checks. Building the Node release and pinning the legacy project need no packed executable, so they run while the package builds and installs.
+  const legacyProject = join(temp, 'legacy-project'), legacyStore = join(temp, 'legacy-store');
+  async function prepareLegacy(builder, revisionA) {
+    const legacy = join(temp, 'legacy-release');
     await runAsync(process.execPath, [builder, '--source', fixture, '--revision', revisionA, '--output', legacy, '--runtime', 'node']);
     await mkdir(legacyProject); initRepository(legacyProject);
     await runAsync(process.execPath, [join(legacy, 'tools/isswf.mjs'), 'init', '--project', legacyProject, '--store', legacyStore, '--tracking', 'local']);
+  }
+  async function verifyLegacy(executable, noRuntime) {
     const legacyArgs = ['exec', '--project', legacyProject, '--store', legacyStore, '--', 'isswf-status', '--initiative', 'I0001'];
     assert.equal(JSON.parse((await runAsync(executable, legacyArgs)).stdout).status, 'absent');
     const legacyCli = (command, args = []) => runAsync(executable, [command, '--project', legacyProject, '--store', legacyStore, ...args], true, noRuntime);
@@ -65,24 +68,27 @@ if (available.error || available.status !== 0) {
     assert((await readFile(join(legacyProject, '.isswf/install.json'))).equals(oldLegacyPin));
     assert.match((await runAsync(executable, legacyArgs, false, noRuntime)).stderr, /node/u, 'Legacy Node pins require Node rather than silently changing their engine');
   }
-  let passed = false, installation, newerBuild, legacyCheck;
+  let passed = false, installation, newerBuild, legacyPreparation, legacyCheck;
   try {
     cloneRepository(source, fixture, ['--shared']);
     for (const path of ['tools', '.agents', 'agents', 'skills', 'hooks', 'types', '.claude-plugin', 'package.json', 'docs', '.factory/templates']) await cp(join(source, path), join(fixture, path), { recursive: true, force: true });
     const revisionA = commit('Bun release candidate A'), releaseA = join(temp, 'release-a');
     const builder = join(source, 'tools/build-release.mjs');
-    run(process.execPath, [builder, '--source', fixture, '--revision', revisionA, '--output', releaseA, '--runtime', 'bun', '--bun', compiler]);
+    const marker = join(fixture, 'tools/isswf-status.mjs');
+    const original = await readFile(marker, 'utf8');
+    await writeFile(marker, original.replace('Reported plan progress and artifact snapshots only.', 'BINARY REVISION B. Reported plan progress and artifact snapshots only.'));
+    const revisionB = commit('Bun release candidate B'), releaseB = join(temp, 'release-b');
+    // Explicit immutable revision pins and exclusive output roots permit concurrent compilation: both revisions are committed before any build starts.
+    const builtA = Promise.allSettled([runAsync(process.execPath, [builder, '--source', fixture, '--revision', revisionA, '--output', releaseA, '--runtime', 'bun', '--bun', compiler])]);
+    newerBuild = Promise.allSettled([runAsync(process.execPath, [builder, '--source', fixture, '--revision', revisionB, '--output', releaseB, '--runtime', 'bun', '--bun', compiler])]);
+    legacyPreparation = Promise.allSettled([prepareLegacy(builder, revisionA)]);
+    const [builtAResult] = await builtA;
+    if (builtAResult.status === 'rejected') throw builtAResult.reason;
     const receiptA = verifyRelease(releaseA), manifest = JSON.parse(await readFile(join(releaseA, 'package.json'), 'utf8'));
     assert.equal(manifest.isswfRuntime.engine, 'bun');
     assert.equal(manifest.version, JSON.parse(await readFile(join(releaseA, '.claude-plugin/plugin.json'), 'utf8')).version);
     assert(receiptA.files[manifest.bin.isswf]);
     assert.equal(receiptA.format, 2);
-    const marker = join(fixture, 'tools/isswf-status.mjs');
-    const original = await readFile(marker, 'utf8');
-    await writeFile(marker, original.replace('Reported plan progress and artifact snapshots only.', 'BINARY REVISION B. Reported plan progress and artifact snapshots only.'));
-    const revisionB = commit('Bun release candidate B'), releaseB = join(temp, 'release-b');
-    // Explicit immutable revision pins and exclusive output roots permit concurrent compilation.
-    newerBuild = Promise.allSettled([runAsync(process.execPath, [builder, '--source', fixture, '--revision', revisionB, '--output', releaseB, '--runtime', 'bun', '--bun', compiler])]);
     const consumer = join(temp, 'consumer');
     // Only the immutable release is shared; installation owns a separate consumer.
     installation = Promise.allSettled([(async () => {
@@ -133,45 +139,47 @@ console.log('PASS external SDK exports and transitive dependency');\n`);
     else await symlink(run('which', ['git']).stdout.trim(), join(restricted, 'git'));
     const noRuntime = Object.fromEntries(Object.entries(env).filter(([key]) => key.toUpperCase() !== 'PATH'));
     noRuntime.PATH = restrictedPath;
-    legacyCheck = Promise.allSettled([verifyLegacy(builder, revisionA, executable, noRuntime)]);
+    const [preparedResult] = await legacyPreparation;
+    if (preparedResult.status === 'rejected') throw preparedResult.reason;
+    legacyCheck = Promise.allSettled([verifyLegacy(executable, noRuntime)]);
     await mkdir(project); initRepository(project);
-    const cli = (command, args = [], ok = true, binary = executable) => run(binary, [command, '--project', project, '--store', store, ...args], ok, noRuntime);
-    assert.equal(JSON.parse(cli('inspect').stdout).status, 'not-initialized');
+    const cli = async (command, args = [], ok = true, binary = executable) => runAsync(binary, [command, '--project', project, '--store', store, ...args], ok, noRuntime);
+    assert.equal(JSON.parse((await cli('inspect')).stdout).status, 'not-initialized');
     assert.deepEqual(await readdir(project), ['.git']);
-    assert.equal(JSON.parse(cli('init', ['--tracking', 'local']).stdout).status, 'initialized');
-    const located = JSON.parse(cli('locate').stdout);
+    assert.equal(JSON.parse((await cli('init', ['--tracking', 'local'])).stdout).status, 'initialized');
+    const located = JSON.parse((await cli('locate')).stdout);
     assert.equal(located.pin.revision, revisionA);
     assert.equal(located.pin.runtimeFormat, 2);
     assert.equal(located.runtimeRoot, join(store, 'releases', receiptA.runtimeId, `${process.platform}-${process.arch}`));
     assert.equal((await readFile(located.runtimeRoot + '.sha256', 'utf8')).trim(), receiptA.artifactId);
-    assert.equal(JSON.parse(cli('exec', ['--', 'isswf-status', '--initiative', 'I0001']).stdout).status, 'absent');
+    assert.equal(JSON.parse((await cli('exec', ['--', 'isswf-status', '--initiative', 'I0001'])).stdout).status, 'absent');
     const plan = join(project, '.isswf/initiatives/I0001'); await mkdir(plan, { recursive: true });
     await writeFile(join(plan, 'plan.md'), '# I0001: Binary fixture\n\nType: research\n\n## J001\n\n- Status: pending\n- Objective: A fixture\n- Depends on: None\n- Brief: [brief-r1.md](jobs/J001/brief-r1.md)\n- Blocker: None\n- Next step: Read\n\n### Acceptance\n\n- One job\n\n### Evidence\n\n- Fixture\n');
-    const observed = JSON.parse(cli('exec', ['--', 'isswf-status', '--initiative', 'I0001']).stdout);
+    const observed = JSON.parse((await cli('exec', ['--', 'isswf-status', '--initiative', 'I0001'])).stdout);
     assert.equal(observed.status, 'observed'); assert.equal(observed.jobs.length, 1);
-    run(executable, ['__tool', 'not-a-tool'], false, noRuntime);
-    cli('inspect', ['--wrong', 'option'], false);
+    await runAsync(executable, ['__tool', 'not-a-tool'], false, noRuntime);
+    await cli('inspect', ['--wrong', 'option'], false);
     const [newerResult] = await newerBuild;
     if (newerResult.status === 'rejected') throw newerResult.reason;
     const executableB = join(releaseB, manifest.bin.isswf);
-    const oldFromNew = JSON.parse(cli('exec', ['--', 'isswf-status', '--initiative', 'I0001'], true, executableB).stdout);
+    const oldFromNew = JSON.parse((await cli('exec', ['--', 'isswf-status', '--initiative', 'I0001'], true, executableB)).stdout);
     assert(!oldFromNew.limits.includes('BINARY REVISION B'), 'New launcher must execute the pinned older executable');
-    assert.equal(JSON.parse(cli('locate', [], true, executableB).stdout).pin.revision, revisionA);
+    assert.equal(JSON.parse((await cli('locate', [], true, executableB)).stdout).pin.revision, revisionA);
     const selected = releaseInvocation(located.runtimeRoot, 'isswf-status', []); assert.equal(selected.command, join(located.runtimeRoot, manifest.bin.isswf));
     const originalPin = await readFile(join(project, '.isswf/install.json'));
     const checkpointProject = () => { run('git', ['-C', project, 'add', '.']); run('git', ['-C', project, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@invalid', '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-qm', 'Checkpoint binary migration fixture']); };
     checkpointProject();
-    const preview = JSON.parse(cli('inspect', [], true, executableB).stdout);
-    cli('migrate', ['--id', 'M0001', '--expected', preview.expected, '--quiescent-ref', 'synthetic-fixture-no-external-writers'], true, executableB);
-    const newFromOld = JSON.parse(cli('exec', ['--', 'isswf-status', '--initiative', 'I0001']).stdout);
+    const preview = JSON.parse((await cli('inspect', [], true, executableB)).stdout);
+    await cli('migrate', ['--id', 'M0001', '--expected', preview.expected, '--quiescent-ref', 'synthetic-fixture-no-external-writers'], true, executableB);
+    const newFromOld = JSON.parse((await cli('exec', ['--', 'isswf-status', '--initiative', 'I0001'])).stdout);
     assert(newFromOld.limits.includes('BINARY REVISION B'), 'Older launcher must execute the explicitly migrated newer pin');
     checkpointProject();
-    cli('rollback', ['--id', 'M0001', '--quiescent-ref', 'synthetic-fixture-no-external-writers'], true, executableB);
+    await cli('rollback', ['--id', 'M0001', '--quiescent-ref', 'synthetic-fixture-no-external-writers'], true, executableB);
     assert((await readFile(join(project, '.isswf/install.json'))).equals(originalPin));
     const pin = await readFile(join(project, '.isswf/install.json'));
     const retainedTool = join(located.runtimeRoot, 'tools/isswf-status.mjs');
     const saved = await readFile(retainedTool); await writeFile(retainedTool, Buffer.concat([saved, Buffer.from('\n')]));
-    cli('exec', ['--', 'isswf-status', '--initiative', 'I0001'], false);
+    await cli('exec', ['--', 'isswf-status', '--initiative', 'I0001'], false);
     await writeFile(retainedTool, saved); assert((await readFile(join(project, '.isswf/install.json'))).equals(pin));
     const retainedBinary = join(located.runtimeRoot, manifest.bin.isswf), retainedReceipt = join(located.runtimeRoot, '.isswf-release.json');
     const binaryBytes = await readFile(retainedBinary), receiptBytes = await readFile(retainedReceipt);
@@ -179,7 +187,7 @@ console.log('PASS external SDK exports and transitive dependency');\n`);
     const alteredReceipt = JSON.parse(receiptBytes); alteredReceipt.files[manifest.bin.isswf] = hash(alteredBinary);
     await writeFile(retainedBinary, alteredBinary); await chmod(retainedReceipt, 0o644); await writeFile(retainedReceipt, JSON.stringify(alteredReceipt, null, 2) + '\n');
     assert.equal(verifyRelease(located.runtimeRoot).runtimeId, receiptA.runtimeId);
-    assert.match(cli('locate', [], false).stderr, /immutable local anchor/u, 'A self-consistent changed binary and receipt must not bypass the local artifact binding');
+    assert.match((await cli('locate', [], false)).stderr, /immutable local anchor/u, 'A self-consistent changed binary and receipt must not bypass the local artifact binding');
     await writeFile(retainedBinary, binaryBytes); await writeFile(retainedReceipt, receiptBytes); await chmod(retainedReceipt, 0o444);
     const [legacyResult] = await legacyCheck;
     if (legacyResult.status === 'rejected') throw legacyResult.reason;
@@ -187,7 +195,7 @@ console.log('PASS external SDK exports and transitive dependency');\n`);
     if (process.env.ISSWF_KEEP_BUN_RELEASE === '1') console.log(JSON.stringify({ fixture: temp, revisionA, revisionB, runtimeId: receiptA.runtimeId, artifactId: receiptA.artifactId, executableSha256: receiptA.files[manifest.bin.isswf], target: manifest.isswfRuntime.target }));
     console.log('PASS Bun packed executable: standalone CLI, exact pinned binary selection, migration/rollback, legacy Node refusal and integrity; no live provider or host execution');
   } finally {
-    await Promise.all([installation, newerBuild, legacyCheck].filter(Boolean));
+    await Promise.all([installation, newerBuild, legacyPreparation, legacyCheck].filter(Boolean));
     if (passed && process.env.ISSWF_KEEP_BUN_RELEASE !== '1') await rm(temp, { recursive: true, force: true });
     else console.error((passed ? 'Retained verified Bun fixture: ' : 'Retained failing Bun fixture: ') + temp);
   }
