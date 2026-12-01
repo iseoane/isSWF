@@ -2,7 +2,7 @@
   "tests/audit-archive.mjs": 116,
   "tests/bun-release.mjs": {
     "win32": 1,
-    "linux": 619
+    "linux": 79
   },
   "tests/check-budgets.mjs": 1,
   "tests/check-coverage-mode.mjs": 1,
@@ -18,6 +18,7 @@
   "tests/git-evidence-mcp.mjs": 38,
   "tests/git-evidence.mjs": 52,
   "tests/git-fixture-helper.mjs": 17,
+  "tests/git-blobs.mjs": 19,
   "tests/git-literal-pathspecs.mjs": 18,
   "tests/git-optional-locks.mjs": 0,
   "tests/host-portability.mjs": 1,
@@ -84,7 +85,10 @@
     "linux": 44
   },
   "tests/project-quality.mjs": 0,
-  "tests/release-package.mjs": 824,
+  "tests/release-package.mjs": {
+    "win32": 380,
+    "linux": 336
+  },
   "tests/release-source-batch.mjs": 0,
   "tests/review-checks.mjs": 31,
   "tests/review-guidance.mjs": 16,
