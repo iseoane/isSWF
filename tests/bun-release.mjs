@@ -42,11 +42,12 @@ if (available.error || available.status !== 0) {
   const npmAsync = args => runAsync(process.platform === 'win32' ? process.execPath : 'npm', process.platform === 'win32' ? [join(dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js'), ...args] : args);
   const git = (...args) => run('git', ['-C', fixture, ...args]).stdout.trim();
   const commit = message => { git('add', '-A'); git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@invalid', '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-qm', message); return git('rev-parse', 'HEAD'); };
-  // Independent project/store; never shares mutable state with modern migration or worker checks. Building the Node release and pinning the legacy project need no packed executable, so they run while the package builds and installs.
+  // Independent project/store; never shares mutable state with modern migration or worker checks. Building the Node release needs no packed executable, so it overlaps the other builds; pinning the legacy project looks up the Windows process identity (a PowerShell query with a 15 s limit), so it starts only after every build has finished.
   const legacyProject = join(temp, 'legacy-project'), legacyStore = join(temp, 'legacy-store');
-  async function prepareLegacy(builder, revisionA) {
+  async function prepareLegacy(builder, revisionA, otherBuilds) {
     const legacy = join(temp, 'legacy-release');
     await runAsync(process.execPath, [builder, '--source', fixture, '--revision', revisionA, '--output', legacy, '--runtime', 'node']);
+    await Promise.all(otherBuilds);
     await mkdir(legacyProject); initRepository(legacyProject);
     await runAsync(process.execPath, [join(legacy, 'tools/isswf.mjs'), 'init', '--project', legacyProject, '--store', legacyStore, '--tracking', 'local']);
   }
@@ -81,7 +82,7 @@ if (available.error || available.status !== 0) {
     // Explicit immutable revision pins and exclusive output roots permit concurrent compilation: both revisions are committed before any build starts.
     const builtA = Promise.allSettled([runAsync(process.execPath, [builder, '--source', fixture, '--revision', revisionA, '--output', releaseA, '--runtime', 'bun', '--bun', compiler])]);
     newerBuild = Promise.allSettled([runAsync(process.execPath, [builder, '--source', fixture, '--revision', revisionB, '--output', releaseB, '--runtime', 'bun', '--bun', compiler])]);
-    legacyPreparation = Promise.allSettled([prepareLegacy(builder, revisionA)]);
+    legacyPreparation = Promise.allSettled([prepareLegacy(builder, revisionA, [builtA, newerBuild])]);
     const [builtAResult] = await builtA;
     if (builtAResult.status === 'rejected') throw builtAResult.reason;
     const receiptA = verifyRelease(releaseA), manifest = JSON.parse(await readFile(join(releaseA, 'package.json'), 'utf8'));
