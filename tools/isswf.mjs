@@ -129,14 +129,27 @@ function windowsTimestamp(value) {
   const time = Date.parse(value);
   return Number.isFinite(time) && new Date(time).toISOString() === value.replace(/(\.\d{3})\d{4}Z$/u, '$1Z');
 }
+const windowsIdentityTimeoutMs = 60000;
+// Names why a PowerShell identity lookup failed, so a blocked recovery is diagnosable; null when it succeeded.
+export function windowsIdentityFailure(result) {
+  const cause = result.error?.code === 'ETIMEDOUT' ? `timed out after ${windowsIdentityTimeoutMs / 1000} s`
+    : result.error ? `spawn failed (${result.error.code ?? result.error.message})`
+    : result.status !== 0 ? `exit status ${result.status ?? 'none'}${result.signal ? ` (signal ${result.signal})` : ''}: ${String(result.stderr ?? '').trim().slice(0, 200)}`
+    : null;
+  return cause && `Windows process identity unavailable; recovery remains blocked: ${cause}`;
+}
 // A Windows PID is reusable; bind it to process creation and OS boot times.
+// The 60 s timeout covers PowerShell and CIM start-up on a loaded machine; ceased() treats a timeout as not ceased.
 function windowsProcessIdentity(pid) {
   if (!Number.isSafeInteger(pid) || pid <= 0) fail('Invalid Windows process identity PID');
   const script = `$ErrorActionPreference = 'Stop'; $p = Get-CimInstance Win32_Process -Filter 'ProcessId = ${pid}'; $boot = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime().ToString('o'); if ($null -eq $p) { @{bootId=$boot; process=$null} | ConvertTo-Json -Compress } else { @{bootId=$boot; process=@{pid=[int]$p.ProcessId; startTime=$p.CreationDate.ToUniversalTime().ToString('o')}} | ConvertTo-Json -Compress }`;
   const executable = join(process.env.SystemRoot || 'C:\\Windows', 'System32/WindowsPowerShell/v1.0/powershell.exe');
-  const result = spawnSync(executable, ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { encoding: 'utf8', timeout: 15000, maxBuffer: 16384, windowsHide: true });
-  if (result.error || result.status !== 0) fail('Windows process identity unavailable; recovery remains blocked');
-  const value = JSON.parse(result.stdout.replace(/^\uFEFF/u, '').trim());
+  const result = spawnSync(executable, ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { encoding: 'utf8', timeout: windowsIdentityTimeoutMs, maxBuffer: 16384, windowsHide: true });
+  const failure = windowsIdentityFailure(result);
+  if (failure) fail(failure);
+  let value;
+  try { value = JSON.parse(result.stdout.replace(/^\uFEFF/u, '').trim()); }
+  catch { fail('Windows process identity unavailable; recovery remains blocked: unparsable output'); }
   if (!windowsTimestamp(value.bootId) || value.process !== null && (value.process?.pid !== pid || !windowsTimestamp(value.process.startTime))) fail('Invalid Windows process identity evidence');
   return value;
 }
