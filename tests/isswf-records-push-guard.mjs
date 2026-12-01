@@ -69,9 +69,7 @@ try {
   assert.ok((await check('git push origin @')).deny);
   assert.ok((await check('git status && git push origin main')).deny, 'a chained push is checked');
   // A trailing ISO grant date still grants; any other suffix, including a note inside parentheses, does not (#466).
-  for (const line of ['- Records-only direct push: granted', '- Records-only direct push: granted (2026-11-30)', '- Records-only direct push: granted (2026-11-30)  \r', '- Records-only direct push: granted ']) assert.ok(GRANT_LINE.test(`# S
-${line}
-`), line);
+  for (const line of ['- Records-only direct push: granted', '- Records-only direct push: granted (2026-11-30)', '- Records-only direct push: granted (2026-11-30)  \r', '- Records-only direct push: granted\u00a0', '- Records-only direct push: granted (2026-11-30)\u00a0']) assert.ok(GRANT_LINE.test(`# S\n${line}\n`), line);
   for (const line of ['- Records-only direct push: granted no', '- Records-only direct push: granted (revoked)', '- Records-only direct push: granted (revoked 2026-12-01)', '- Records-only direct push: granted (pending)', '- Records-only direct push: granted (2026-11-30) revoked', '- Records-only direct push: granted (2026-11-30 (x))', '- Records-only direct push: grantedx']) assert.ok(!GRANT_LINE.test(`# S\n${line}\n`), line);
   const dated = makeRepo('dated', '# Setup\n\n- Records-only direct push: granted (2026-11-30)\n');
   write(dated, record, 'dated\n');
@@ -80,7 +78,7 @@ ${line}
   const revoked = makeRepo('revoked', '# Setup\n\n- Records-only direct push: granted (revoked)\n');
   write(revoked, record, 'revoked\n');
   commit(revoked, 'records after revoked note');
-  assert.match((await checker(revoked)('git push origin main')).deny ?? '', /records push guard/u, 'a note in parentheses is not a grant');
+  assert.match((await checker(revoked)('git push origin main')).deny ?? '', /does not record the grant/u, 'a note in parentheses is not a grant');
   // The setup record itself is not a work record, so changing it keeps the PR path.
   run(granted, 'reset', '-q', '--hard', 'origin/main');
   write(granted, '.factory/project-setup.md', `# Setup\n\n${GRANT}more\n`);
