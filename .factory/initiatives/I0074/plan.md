@@ -86,8 +86,8 @@ Type: research
 - Objective: explain why check-quality takes 10+ min on the operator's Windows machine against about 5 min on windows-latest.
 - Depends on: J001
 - Brief: [brief-r2.md](jobs/J004/brief-r2.md)
-- Blocker: the cause needs a discriminating run the operator controls: Sophos on-access exclusions (repository, %TEMP%, node.exe, git.exe; likely managed centrally by IT) or the same check inside WSL's Linux filesystem.
-- Next step: the operator runs check-quality in WSL (`~/isSWF`, not `/mnt/c`) or after IT grants Sophos exclusions; a total near 4-5 min confirms on-access scanning as the cause.
+- Blocker: isolating Sophos from Windows process cost needs on-access exclusions (repository, %TEMP%, node.exe, git.exe) granted by IT.
+- Next step: operator decision: request Sophos exclusions for a final native run, or accept the WSL result and use WSL for fast local checks while CI keeps covering native Windows.
 
 ### Acceptance
 
@@ -99,6 +99,7 @@ Type: research
 - Totals: 813 s, 758 s, 776 s, all exit 0 (baseline 258/275/252 s, about 3.0x). 94 scripts, 8673 spawns per run; summed script time 3188/2957/3056 s, so about 3.9 scripts in parallel: parallelism is not the limit.
 - Top 14 baseline scripts are all 3.7x-5.8x slower (median 4.3x), no outlier except release-package (5.8x, 1175 ms/spawn vs 204). Mean ms per spawn 340-367 locally vs about 53-124 on the runner.
 - Reading: uniform slowdown with ms per spawn about 4x the runner's points to per-process start cost; with Defender off and Sophos active, on-access scanning is the likely cause. Not yet confirmed by a discriminating run.
+- 2026-12-01 WSL2 (Debian, same machine, clone in ~/isSWF at 1f86bfec, Node v24.22.3, Git 2.47.3, Bun present): 58 s, 54 s, 55 s, all exit 0; 8710 spawns, 22-23 ms per spawn (vs about 350 on native Windows); bun-release 31-33 s; top scripts 0.10x-0.36x the windows-latest baseline. This shows the cost is Windows process start on this machine, not the tests' own work. It does not by itself separate Sophos from Windows process cost; the comparison with windows-latest (about 260 s on 4 CPU without Sophos vs about 780 s here on 12 CPU) attributes the local surplus to this machine, with Sophos the only identified difference.
 
 
 ## J005
