@@ -7,7 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
-const { checkRecordsPush } = await import(pathToFileURL(join(source, 'tools/isswf-records-push-guard-core.mjs')));
+const { checkRecordsPush, GRANT_LINE } = await import(pathToFileURL(join(source, 'tools/isswf-records-push-guard-core.mjs')));
 
 const temp = realpathSync(mkdtempSync(join(tmpdir(), 'isswf-records-push-')));
 const run = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' });
@@ -68,16 +68,19 @@ try {
   assert.ok((await check('git push -u origin HEAD')).deny);
   assert.ok((await check('git push origin @')).deny);
   assert.ok((await check('git status && git push origin main')).deny, 'a chained push is checked');
-  // A trailing parenthesized note such as the grant date still grants; other suffixes do not (#466).
-  const { GRANT_LINE } = await import('../tools/isswf-records-push-guard-core.mjs');
-  for (const line of ['- Records-only direct push: granted', '- Records-only direct push: granted (2026-11-30)', '- Records-only direct push: granted (2026-11-30)  \r']) assert.ok(GRANT_LINE.test(`# S\n${line}\n`), line);
-  for (const line of ['- Records-only direct push: granted no', '- Records-only direct push: granted (x) revoked', '- Records-only direct push: grantedx']) assert.ok(!GRANT_LINE.test(`# S\n${line}\n`), line);
-  write(granted, '.factory/project-setup.md', '# Setup\n\n- Records-only direct push: granted (2026-11-30)\n');
-  commit(granted, 'dated grant');
-  run(granted, 'push', '-q', 'origin', 'HEAD:main');
-  write(granted, record, 'dated\n');
-  commit(granted, 'records after dated grant');
-  assert.equal((await check('git push origin main')).deny, undefined, 'a dated grant line still grants');
+  // A trailing ISO grant date still grants; any other suffix, including a note inside parentheses, does not (#466).
+  for (const line of ['- Records-only direct push: granted', '- Records-only direct push: granted (2026-11-30)', '- Records-only direct push: granted (2026-11-30)  \r', '- Records-only direct push: granted ']) assert.ok(GRANT_LINE.test(`# S
+${line}
+`), line);
+  for (const line of ['- Records-only direct push: granted no', '- Records-only direct push: granted (revoked)', '- Records-only direct push: granted (revoked 2026-12-01)', '- Records-only direct push: granted (pending)', '- Records-only direct push: granted (2026-11-30) revoked', '- Records-only direct push: granted (2026-11-30 (x))', '- Records-only direct push: grantedx']) assert.ok(!GRANT_LINE.test(`# S\n${line}\n`), line);
+  const dated = makeRepo('dated', '# Setup\n\n- Records-only direct push: granted (2026-11-30)\n');
+  write(dated, record, 'dated\n');
+  commit(dated, 'records after dated grant');
+  assert.equal((await checker(dated)('git push origin main')).deny, undefined, 'a dated grant line still grants');
+  const revoked = makeRepo('revoked', '# Setup\n\n- Records-only direct push: granted (revoked)\n');
+  write(revoked, record, 'revoked\n');
+  commit(revoked, 'records after revoked note');
+  assert.match((await checker(revoked)('git push origin main')).deny ?? '', /records push guard/u, 'a note in parentheses is not a grant');
   // The setup record itself is not a work record, so changing it keeps the PR path.
   run(granted, 'reset', '-q', '--hard', 'origin/main');
   write(granted, '.factory/project-setup.md', `# Setup\n\n${GRANT}more\n`);

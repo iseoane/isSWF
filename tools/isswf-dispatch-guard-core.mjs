@@ -145,7 +145,7 @@ async function checkSelection(host, call, state, file, io) {
 export function checkReferences(prompt) {
   const body = typeof prompt === 'string' ? prompt : '';
   const brief = BRIEF_PATH.exec(body);
-  if (!brief) refuse(3, 'the prompt does not name the job brief as .../initiatives/<I>/jobs/<J>/brief-r<n>.md');
+  if (!brief) refuse(3, 'the prompt does not name the job brief as .../initiatives/<I>/jobs/<J>/brief-r<n>.md (to review a small change without an initiative, prepare it with `isswf-handoff code-only` and pass its prompt lines, including `review-mode: code-only`)');
   const shas = {};
   for (const [word, label] of [['checkpoint', 'document-input checkpoint'], ['base', 'target base']]) {
     shas[word] = fullShaAfter(body, word);
