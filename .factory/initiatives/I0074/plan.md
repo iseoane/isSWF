@@ -100,13 +100,13 @@ Type: research
 
 ## J005
 
-- Status: in-progress
+- Status: completed
 - Size: S (one product function plus tests)
 - Objective: Windows process identity lookup in tools/isswf.mjs no longer fails under load, and its error names the cause (issue #463).
 - Depends on: J003
 - Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch a background worker in a job worktree.
+- Next step: None.
 
 ### Acceptance
 
@@ -116,4 +116,6 @@ Type: research
 
 ### Evidence
 
-- None.
+- PR #465 merged as f7eb0e35cd0ef57014ae4e8d4c49abaf48deaa0e with operator approval 2026-12-01; Quality CI passed on head a1293c944c56fa8270734d52cfc4f9a37c3c0c00; closes #463.
+- windows-latest runs=3 (run 46586028042): 3/3 PASS (258.1, 275.0, 252.0 s).
+- Review V001: Standards pass; known limits: ENOBUFS labelled spawn failed (code named), unparsable branch untested, recovery refusals keep the generic message.
