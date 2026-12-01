@@ -27,10 +27,13 @@ Type: research
 - At least three full runs on Windows at one recorded head, with machine, Node and Git versions, concurrency and cache state; total wall-clock with spread.
 - Per-script time and spawn counts ranked; the top scripts covering most of the critical path identified, with the limiting work (process spawns, git fixtures, release packaging, timeouts) supported by observations.
 - A bounded remedy proposal per bottleneck with its expected effect, or an inconclusive result naming the next discriminating probe.
+
+### Evidence
+
+- Measurement workflow merged in PR #461 (41fff63929f7c3d5169e2085242479b3690a9348); first Windows run 46507389726 failed on five tests, fixed by J002.
 - Run 46517095646 (2026-11-30) at main b6d8ffa23a468554e248b05815e7e10ad4e9d698, windows-latest 4 vCPU, default concurrency, ISSWF_CHECK_BUDGETS=off: 3/3 PASS; wall-clock 308.6 s, 318.5 s, 301.3 s. 93 scripts, 9723 spawns per run; summed script time 903 s, so about 2.9 scripts run in parallel on average.
 - Ranked mean script time (min-max): release-package 130.7 s (123-142, 824 spawns); bun-release 88.2 s (83-97, 621 spawns); isswf-verify 40.5 s; isswf-integrate 32.0 s; isswf-integrate-recovery 31.3 s; integration-gate 27.4 s; integration-gate-pi 27.2 s; branch-guard 25.9 s; records-push-guard 25.0 s; handoff-coverage 24.8 s; integrate-refusals-ci 24.1 s; integration-gate-config 22.6 s.
 - Reading: the tail is release-package plus bun-release (both build and install release packages); the rest is spawn-bound Git fixture tests at about 25-40 s each. The runner's 5 min is below the operator's reported 10+ min locally; the local machine was not measured.
-
 
 ## J002
 
