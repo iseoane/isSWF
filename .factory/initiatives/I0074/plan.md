@@ -62,7 +62,7 @@ Type: research
 - Size: M (test performance; no product behavior change)
 - Objective: cut the Windows critical path of check-quality by reducing tests/release-package.mjs (131 s) and tests/bun-release.mjs (88 s) wall-clock without losing coverage.
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J003/brief-r2.md)
 - Blocker: None.
 - Next step: Dispatch a background worker in a job worktree.
 
