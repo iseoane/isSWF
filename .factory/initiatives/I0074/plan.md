@@ -86,8 +86,8 @@ Type: research
 - Objective: explain why check-quality takes 10+ min on the operator's Windows machine against about 5 min on windows-latest.
 - Depends on: J001
 - Brief: [brief-r2.md](jobs/J004/brief-r2.md)
-- Blocker: needs the operator to run three local measurements (ISSWF_CHECK_BUDGETS=off, per-run JSON) and, optionally, a run with Defender exclusions for the repo and %TEMP%.
-- Next step: the coordinator compares per-script times with J001's baseline and names the cause or the next probe.
+- Blocker: the cause needs a discriminating run the operator controls: Sophos on-access exclusions (repository, %TEMP%, node.exe, git.exe; likely managed centrally by IT) or the same check inside WSL's Linux filesystem.
+- Next step: the operator runs check-quality in WSL (`~/isSWF`, not `/mnt/c`) or after IT grants Sophos exclusions; a total near 4-5 min confirms on-access scanning as the cause.
 
 ### Acceptance
 
@@ -95,7 +95,10 @@ Type: research
 
 ### Evidence
 
-- None.
+- 2026-12-01 local runs at f49d63c9ab3405fc74190d06ab2dfcfab1697c21: AMD Ryzen 5 5500U, 12 CPU, 15694 MB, Node v26.12.1, Git 2.56.0.windows.4, default concurrency, ISSWF_CHECK_BUDGETS=off, Bun absent (bun-release skipped). Defender real-time protection off; Sophos endpoint active (operator).
+- Totals: 813 s, 758 s, 776 s, all exit 0 (baseline 258/275/252 s, about 3.0x). 94 scripts, 8673 spawns per run; summed script time 3188/2957/3056 s, so about 3.9 scripts in parallel: parallelism is not the limit.
+- Top 14 baseline scripts are all 3.7x-5.8x slower (median 4.3x), no outlier except release-package (5.8x, 1175 ms/spawn vs 204). Mean ms per spawn 340-367 locally vs about 53-124 on the runner.
+- Reading: uniform slowdown with ms per spawn about 4x the runner's points to per-process start cost; with Defender off and Sophos active, on-access scanning is the likely cause. Not yet confirmed by a discriminating run.
 
 
 ## J005
