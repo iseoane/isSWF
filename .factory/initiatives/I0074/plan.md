@@ -14,13 +14,13 @@ Type: research
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: S (measurement and report, no tool behavior)
 - Objective: a reproducible Windows baseline of `check-quality` that names the scripts and causes that dominate wall-clock time.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: operator measures check-quality on the local Windows machine (decision 2026-12-01: "Medir antes tu máquina") to explain 10+ min locally against 5 min on the runner; then choose the remedy.
+- Next step: None; report complete. Remedy in J003, local Windows measurement in J004 (operator decision 2026-12-01).
 
 ### Acceptance
 
@@ -52,3 +52,43 @@ Type: research
 
 - PR #462 merged as b6d8ffa23a468554e248b05815e7e10ad4e9d698; Quality CI passed on head 223bafec76e233c524234275255cf5ec08bdd80f.
 - Windows runs=1 PASS 320 s (run 46513904868); review V001 pass with S1/S2 known limits. No product code change (A002's tools/isswf.mjs change was disproved by probe run 46512637052 and reverted).
+
+## J003
+
+- Status: in-progress
+- Size: M (test performance; no product behavior change)
+- Objective: cut the Windows critical path of check-quality by reducing tests/release-package.mjs (131 s) and tests/bun-release.mjs (88 s) wall-clock without losing coverage.
+- Depends on: J001
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
+- Blocker: None.
+- Next step: Dispatch a background worker in a job worktree.
+
+### Acceptance
+
+- The limiting work in each of the two tests is identified from measurement (builds, installs, spawns), and the fix targets it: shared or cached builds, fewer spawns, or splitting into scripts that run in parallel.
+- Every assertion still runs (coverage unchanged; list any moved assertion); budgets in tooling/quality/test-budgets.json updated to the new values.
+- measure-check-quality.yml runs=3 on the job branch: all PASS, and mean total wall-clock and the slowest script both below J001's baseline (309 s; 131 s), stated with spread.
+- Linux CI passes.
+
+### Evidence
+
+- None.
+
+## J004
+
+- Status: blocked
+- Size: S (operator-run measurement and comparison)
+- Objective: explain why check-quality takes 10+ min on the operator's Windows machine against about 5 min on windows-latest.
+- Depends on: J001
+- Brief: None (operator-run; the commands are in the coordinator's message of 2026-12-01).
+- Blocker: needs the operator to run three local measurements (ISSWF_CHECK_BUDGETS=off, per-run JSON) and, optionally, a run with Defender exclusions for the repo and %TEMP%.
+- Next step: the coordinator compares per-script times with J001's baseline and names the cause or the next probe.
+
+### Acceptance
+
+- Three local runs with machine, CPU count, Node and Git versions; per-script comparison with J001; a stated cause (for example antivirus, disk, CPU) supported by a discriminating run, or an inconclusive result naming the next probe.
+
+### Evidence
+
+- None.
+
