@@ -1,0 +1,49 @@
+# I0075: Stricter job sizing and Windows worker continuation
+
+Type: enhancement
+
+## Objective and authority
+
+Close issues #472 (no L job dispatched whole; M+ split too) and #473 (verify Agent-tool worker continuation with SendMessage on Windows). Operator request 2026-12-02 ("ok crea el plan para todas las issues") after triage. Plan only; dispatch needs the operator's start.
+
+## Decisions
+
+- Coordinator recommendation: J001 and J002 touch disjoint files and can run in parallel.
+- Coordinator recommendation: J001 keeps a narrow escape only as an explicit operator decision recorded in the plan, as #472 allows.
+
+## J001
+
+- Status: pending
+- Objective: The planning rules no longer let an L job, or an M close to L, reach dispatch whole.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
+- Blocker: None.
+- Next step: Start J001 on the operator's go.
+
+### Acceptance
+
+- `planning.md`, the coordinator skill and the planner role say every L and M+ job is split into independently useful S/M parts.
+- Keeping one whole is allowed only by an explicit operator decision recorded in the plan.
+- A stale-statement entry covers the removed sentence; Spanish mirrors match.
+
+### Evidence
+
+- None.
+
+## J002
+
+- Status: pending
+- Objective: The Claude Code host guide records observed SendMessage continuation behavior on Windows with the current Claude Code version.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
+- Blocker: None.
+- Next step: Start J002 on the operator's go.
+
+### Acceptance
+
+- Live, completed, TaskStop-ped exited and user-cancelled children each observed on Windows with the exact agent ID, version and date.
+- `.agents/hosts/claude-code.md` states what is supported and what the coordinator does otherwise; unverified cases stay blocked.
+
+### Evidence
+
+- None.
