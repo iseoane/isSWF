@@ -52,12 +52,12 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Objective: A research report compares an interactive launch against a question relay for asking the operator while a launched coordinator runs.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Start J003 on the operator's go.
+- Next step: Researcher report; then the operator selects the J004 option.
 
 ### Acceptance
 
