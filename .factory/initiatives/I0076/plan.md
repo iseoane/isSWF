@@ -33,16 +33,16 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ## J002
 
-- Status: awaiting-human
+- Status: pending
 - Objective: The director continues a recorded run's child session instead of relaunching from scratch.
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
-- Blocker: Operator decision: `launch --resume <runId>` or a `continue` subcommand.
-- Next step: Operator chooses the command form.
+- Blocker: None.
+- Next step: Start after J001 on the operator's go.
 
 ### Acceptance
 
-- The continuation reuses the recorded session where the host supports it, else refuses with a clear limit.
+- `isswf-director continue <runId>` reuses the recorded session where the host supports it, else refuses with a clear limit.
 - Inventory, capacity lock and a newly recorded grant still apply to every continuation.
 - Tests cover success, missing session and missing grant on Windows and Linux.
 
