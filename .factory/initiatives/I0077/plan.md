@@ -53,13 +53,13 @@ Find out why factory runs often stop mid-work to ask the operator questions that
 
 ## J003
 
-- Status: in-progress
+- Status: awaiting-human
 - Size: S
 - Objective: The dispatch guard notes, in observe mode, when a brief's scope names paths REVIEW.md marks as needing a person or a HIGH-risk brief carries the one-round correction budget.
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Running; consume the worker's result.
+- Next step: Operator reviews and merges PR #477 (dispatch-authority code needs a person).
 
 ### Acceptance
 
@@ -68,7 +68,7 @@ Find out why factory runs often stop mid-work to ask the operator questions that
 
 ### Evidence
 
-- None.
+- PR #477 opened at cbb37dcb after V003 pass at candidate eb7d0fca; V003-F1/F2 not material.
 
 ## J004
 
