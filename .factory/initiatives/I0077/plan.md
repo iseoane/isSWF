@@ -8,6 +8,7 @@ Find out why factory runs often stop mid-work to ask the operator questions that
 
 ## Decisions
 
+- confirmed by operator 2026-12-03: "Acabemos las iniciativas arrancadas" — the coordinator runs the remaining jobs in dependency order without asking per job; stops only for product decisions, blockers, person-approval paths and merges.
 - The researcher default moved from haiku/high to sonnet/high (PR #474) as a separate change; this research does not assume it fixes the problem.
 - Include in scope a "stop the line" stage: research or triage ends before a worker starts when it finds an open decision, so questions arrive together at the start (source: poteto, "Loops You Can Trust").
 - "Show me your work" artifacts (video, screenshots, traces) stay a per-project decision, not a factory default; out of scope here.

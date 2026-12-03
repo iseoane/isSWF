@@ -8,6 +8,7 @@ When Engram or Codegraph is installed, factory agents use them, and the factory 
 
 ## Decisions
 
+- confirmed by operator 2026-12-03: "Acabemos las iniciativas arrancadas" — the coordinator runs the remaining jobs in dependency order without asking per job; stops only for product decisions, blockers, person-approval paths and merges.
 - Source review 2026-12-03 (Engram docs PLUGINS.md and AGENT-SETUP.md; gentle-ai docs agents.md and engram.md): Engram enforces mechanically only session binding (Claude/Codex PreToolUse) and lifecycle capture (SessionStart, UserPromptSubmit, SubagentStop, SessionEnd); using memory is prose in its Memory Protocol. gentle-ai installs no Engram hooks and passes subagents task context, not memory. Claude Code hooks on Windows need Git Bash, `jq` and `curl`, and under Git Bash skip prompt persistence: a likely cause of projmgm's 0 prompts, unverified.
 - isSWF cannot force a model to call a tool; it can verify the installation, pass identity and tools to every child, require a usage line in records and detect non-use mechanically. Detection reports first (observe), like the other guards.
 - Order: J001 and J002 are independent; J003 after J002; J004 after J003.
