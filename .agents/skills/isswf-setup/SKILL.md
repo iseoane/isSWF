@@ -76,7 +76,7 @@ Run `node <factory-root>/tools/isswf-memory-check.mjs --host claude-code|pi --pr
 
 - **Claude Code.** The `engram` plugin's registration and enabled flag (user, project and local settings), each Engram hook the plugin must supply (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `SubagentStop`, `SessionEnd`) present or missing, the scripts those hooks call, the `engram` executable, and on Windows Git Bash (not the WSL launcher in `System32`), `jq` and `curl`.
 - **Pi.** Whether the `gentle-engram` package is registered in user or project Pi settings, or filtered out by `extensions: []`. Registered is not loaded; the session check in the table below still decides "Wired and used".
-- **Both.** The Engram identity in `.engram/config.json` (`set`, `absent` or `malformed`) and the Codegraph index (`absent`, `incomplete` without `codegraph.db`, or `indexed`), read at the primary checkout for a linked worktree.
+- **Both.** The Engram identity in `.engram/config.json` (`set`, `absent` or `malformed`) read at the checkout root of the given `--project` (found by walking up to the first `.git`), and the Codegraph index (`absent`, `incomplete` without `codegraph.db`, or `indexed`), read at the primary checkout for a linked worktree. Only the index is read at the primary: a linked worktree reports its own identity file, which stays `absent` until the committed file reaches its branch.
 
 Each `gaps` entry names one missing piece. Report the gaps per host and point to the tool's own installer; do not install, enable or repair anything. A host that is not selected is not checked. Not observed: that a hook actually fires, which only a session with the plugin loaded shows.
 

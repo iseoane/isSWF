@@ -106,6 +106,25 @@ for (const os of [linux, windows]) {
   assert.equal((await run(linux, configured(linux, indexed(linux, claudeFiles(linux))))).engram.windows, null);
 }
 
+// Git for Windows' default PATH holds only `Git\cmd`; Git Bash is derived from git.exe and the install directories.
+{
+  const cmdOnly = { ...windows, env: { ...windows.env, PATH: String.raw`C:\Windows\System32;C:\Program Files\Git\cmd` } };
+  const withGit = () => configured(cmdOnly, indexed(cmdOnly, claudeFiles(cmdOnly, { bash: false, tools: ['engram', 'codegraph', 'jq', 'curl', 'git'] })));
+  const viaGit = Object.assign(withGit(), { [String.raw`C:\Program Files\Git\bin\bash.exe`]: '' });
+  const found = await run(cmdOnly, viaGit);
+  assert.deepEqual(ids(found), []);
+  assert.equal(found.engram.windows.gitBash, String.raw`C:\Program Files\Git\bin\bash.exe`);
+  const installDir = { ...windows, env: { ...cmdOnly.env, ProgramFiles: String.raw`C:\Program Files` } };
+  const noGit = configured(installDir, indexed(installDir, claudeFiles(installDir, { bash: false, tools: ['engram', 'codegraph', 'jq', 'curl'] })));
+  assert.deepEqual(ids(await run(installDir, noGit)), ['windows-git-bash-missing'], 'no git.exe and no install directory entry');
+  assert.equal((await run(installDir, { ...noGit, [String.raw`C:\Program Files\Git\bin\bash.exe`]: '' })).engram.windows.gitBash, String.raw`C:\Program Files\Git\bin\bash.exe`);
+  const apps = String.raw`C:\Users\u\AppData\Local\Microsoft\WindowsApps`;
+  const alias = { ...windows, env: { ...windows.env, LOCALAPPDATA: String.raw`C:\Users\u\AppData\Local`, PATH: `C:\\Windows\\System32;${apps}` } };
+  const wslAlias = configured(alias, indexed(alias, claudeFiles(alias, { bash: false })));
+  wslAlias[`${apps}\\bash.EXE`] = '';
+  assert.deepEqual(ids(await run(alias, wslAlias)), ['windows-git-bash-missing'], 'the WindowsApps bash is the WSL alias');
+}
+
 // A linked worktree reads the primary checkout's index and never reports its own as missing.
 {
   const files = configured(linux, claudeFiles(linux, { extra: {
@@ -116,6 +135,24 @@ for (const os of [linux, windows]) {
   assert.equal(report.codegraph.index, 'indexed');
   assert.equal(report.codegraph.linkedWorktree, true);
   assert.equal(report.codegraph.indexRoot, '/work/main');
+}
+
+// A subdirectory of a checkout resolves to the checkout root for the linked check, the index and the identity.
+{
+  const sub = { ...linux, project: '/work/p/packages/app' };
+  const linkedFiles = configured(linux, claudeFiles(linux, { extra: {
+    '/work/p/.git': 'gitdir: /work/main/.git/worktrees/p\n',
+    '/work/main/.codegraph/codegraph.db': '', '/work/main/.codegraph': '',
+  } }));
+  await assert.rejects(writeEngramConfig({ project: sub.project, name: 'demo', platform: 'linux', io: stub(linkedFiles) }), /primary checkout/u);
+  assert.ok(!('/work/p/packages/app/.engram/config.json' in linkedFiles));
+  const primaryFiles = configured(linux, claudeFiles(linux, { extra: { '/work/p/.git': '', '/work/p/.codegraph/codegraph.db': '', '/work/p/.codegraph': '' } }));
+  const report = await run(sub, primaryFiles);
+  assert.equal(report.codegraph.index, 'indexed');
+  assert.equal(report.codegraph.indexRoot, '/work/p');
+  assert.equal(report.engram.identity.projectName, 'demo');
+  const files = { '/work/p/.git': '' };
+  assert.equal((await writeEngramConfig({ project: sub.project, name: 'demo', platform: 'linux', io: stub(files) })).written, '/work/p/.engram/config.json');
 }
 
 // Writing the identity: validated, never overwrites, never in a linked worktree.

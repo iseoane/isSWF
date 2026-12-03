@@ -25,21 +25,40 @@ async function findAll({ name, platform, env, io, path }) {
   return found;
 }
 
-// Git Bash, not the WSL launcher that also answers to `bash` from System32.
+// Git Bash, not the WSL launcher that answers to `bash` from System32 or the WindowsApps alias folder.
+// Git for Windows' default PATH holds only `Git\cmd`, so Git Bash is also derived from `git.exe` and the standard install directories.
 async function findGitBash({ platform, env, io, path }) {
   if (env.CLAUDE_CODE_GIT_BASH_PATH && await io.exists(env.CLAUDE_CODE_GIT_BASH_PATH)) return env.CLAUDE_CODE_GIT_BASH_PATH;
-  const system32 = path.join(env.SystemRoot ?? env.SYSTEMROOT ?? 'C:\\Windows', 'System32').toLowerCase();
-  const matches = await findAll({ name: 'bash', platform, env, io, path });
-  return matches.find(file => !path.dirname(file).toLowerCase().startsWith(system32)) ?? null;
+  const lower = name => String(env[name] ?? env[name.toUpperCase()] ?? '');
+  const excluded = [path.join(lower('SystemRoot') || 'C:\\Windows', 'System32')];
+  if (lower('LOCALAPPDATA')) excluded.push(path.join(lower('LOCALAPPDATA'), 'Microsoft', 'WindowsApps'));
+  const usable = file => !excluded.some(dir => path.dirname(file).toLowerCase().startsWith(dir.toLowerCase()));
+  const candidates = (await findAll({ name: 'bash', platform, env, io, path })).filter(usable);
+  for (const git of await findAll({ name: 'git', platform, env, io, path })) {
+    const dir = path.dirname(git);
+    candidates.push(path.join(dir, '..', 'bin', 'bash.exe'), path.join(dir, 'bash.exe'), path.join(dir, '..', '..', 'bin', 'bash.exe'));
+  }
+  for (const root of [lower('ProgramFiles'), lower('ProgramFiles(x86)'), lower('LOCALAPPDATA') && path.join(lower('LOCALAPPDATA'), 'Programs')]) {
+    if (root) candidates.push(path.join(root, 'Git', 'bin', 'bash.exe'));
+  }
+  for (const file of candidates) if (await io.exists(file)) return file;
+  return null;
 }
 
+// Git keeps metadata at the checkout root; `--project` may be a subdirectory, so walk up to the first `.git` (file or directory).
 // The primary checkout holds the only Codegraph index; a linked worktree's `.git` file points back at it.
 async function locateCheckout({ project, io, path }) {
-  const pointer = await io.read(path.join(project, '.git'));
+  let root = project;
+  while (!await io.exists(path.join(root, '.git'))) {
+    const parent = path.dirname(root);
+    if (parent === root) return { linked: false, root: project, primary: project };
+    root = parent;
+  }
+  const pointer = await io.read(path.join(root, '.git'));
   const gitdir = /^gitdir:\s*(.+?)\s*$/mu.exec(pointer ?? '')?.[1];
   const linked = gitdir && /[\\/]worktrees[\\/][^\\/]+$/u.test(gitdir);
-  if (!linked) return { linked: false, primary: project };
-  return { linked: true, primary: path.dirname(path.dirname(path.dirname(path.resolve(project, gitdir)))) };
+  if (!linked) return { linked: false, root, primary: root };
+  return { linked: true, root, primary: path.dirname(path.dirname(path.dirname(path.resolve(root, gitdir)))) };
 }
 
 async function checkCodegraph({ checkout, platform, env, io, path }) {
@@ -123,8 +142,8 @@ async function checkPi({ project, platform, env, home, io, path }) {
   return { installed: Boolean(executable) || package_ !== 'missing', executable, package: package_, gaps };
 }
 
-async function checkIdentity({ project, io, path }) {
-  const config = await readJson(io, path.join(project, '.engram', 'config.json'));
+async function checkIdentity({ checkout, io, path }) {
+  const config = await readJson(io, path.join(checkout.root, '.engram', 'config.json'));
   if (config.state !== 'ok') return { source: '.engram/config.json', state: config.state, projectName: null };
   const name = config.value?.project_name;
   return typeof name === 'string' && name ? { source: '.engram/config.json', state: 'set', projectName: name } : { source: '.engram/config.json', state: 'malformed', projectName: null };
@@ -136,7 +155,7 @@ export async function checkMemoryTools({ host, project, platform, env, home, io 
   const context = { project, platform, env, home, io, path };
   const checkout = await locateCheckout(context);
   const engram = host === 'pi' ? await checkPi(context) : await checkClaude(context);
-  const identity = await checkIdentity(context);
+  const identity = await checkIdentity({ ...context, checkout });
   if (engram.installed && identity.state !== 'set') engram.gaps.push({ id: 'engram-project-name-unset', detail: `.engram/config.json is ${identity.state}; the operator can approve --write-engram-config` });
   const codegraph = await checkCodegraph({ ...context, checkout });
   return { host, platform, project, engram: { ...engram, identity }, codegraph };
@@ -146,8 +165,9 @@ export async function checkMemoryTools({ host, project, platform, env, home, io 
 export async function writeEngramConfig({ project, name, platform, io }) {
   if (!NAME_PATTERN.test(String(name))) throw Error('project name must be 1 to 64 letters, digits, dots, underscores or hyphens, starting with a letter or digit');
   const path = platform === 'win32' ? win32 : posix;
-  if ((await locateCheckout({ project, io, path })).linked) throw Error('run this at the primary checkout, not in a linked worktree');
-  const file = path.join(project, '.engram', 'config.json');
+  const checkout = await locateCheckout({ project, io, path });
+  if (checkout.linked) throw Error('run this at the primary checkout, not in a linked worktree');
+  const file = path.join(checkout.root, '.engram', 'config.json');
   if (await io.read(file) !== null || await io.exists(file)) throw Error(`${file} already exists; it is never overwritten`);
   await io.writeNew(file, `${JSON.stringify({ project_name: name }, null, 2)}\n`);
   return { written: file, projectName: name };
