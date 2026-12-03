@@ -72,6 +72,14 @@ For every setup running in Claude Code, when reporting plugin readiness, tell th
 
 On setup, and again after an observed host package update, report Engram and Codegraph for this project. isSWF never installs, upgrades or reindexes them and never registers their servers with a host; their own installers add their hooks and instructions. Pi role tool overrides for detected providers still follow [factory defaults](#confirm-portable-factory-defaults). Read only configuration and project markers: make no model call and start no server.
 
+Run `node <factory-root>/tools/isswf-memory-check.mjs --host claude-code|pi --project <checkout>` for the selected host and report its JSON. It reads files and PATH only and starts no process. Per host it reports:
+
+- **Claude Code.** The `engram` plugin's registration and enabled flag (user, project and local settings), each Engram hook the plugin must supply (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `SubagentStop`, `SessionEnd`) present or missing, the scripts those hooks call, the `engram` executable, and on Windows Git Bash (not the WSL launcher in `System32`), `jq` and `curl`.
+- **Pi.** Whether the `gentle-engram` package is registered in user or project Pi settings, or filtered out by `extensions: []`. Registered is not loaded; the session check in the table below still decides "Wired and used".
+- **Both.** The Engram identity in `.engram/config.json` (`set`, `absent` or `malformed`) read at the checkout root of the given `--project` (found by walking up to the first `.git`), and the Codegraph index (`absent`, `incomplete` without `codegraph.db`, or `indexed`), read at the primary checkout for a linked worktree. Only the index is read at the primary: a linked worktree reports its own identity file, which stays `absent` until the committed file reaches its branch.
+
+Each `gaps` entry names one missing piece. Report the gaps per host and point to the tool's own installer; do not install, enable or repair anything. A host that is not selected is not checked. Not observed: that a hook actually fires, which only a session with the plugin loaded shows.
+
 For each tool, report exactly one state. A wired Codegraph in a repository without `.codegraph/` reports "Installed, repository not initialised"; a Codegraph that is neither wired nor initialised reports "Installed, not wired for this host" and still gets the init offer below.
 
 | State | Evidence |
@@ -81,10 +89,10 @@ For each tool, report exactly one state. A wired Codegraph in a repository witho
 | Installed, repository not initialised | Codegraph only: wired or installed, but the primary checkout has no `.codegraph/` directory. |
 | Not installed | Neither the server nor the executable is found. Recommend it once as optional; never require it. |
 
-- **Engram.** Ask the operator for the project's Engram identity, or confirm an existing recorded one, and record it; never derive it from a directory or worktree name. Until it is recorded the coordinator skips Engram lookups. When Engram is absent, recommend it once for project memory.
+- **Engram.** Ask the operator for the project's Engram identity, or confirm an existing recorded one, and record it; never derive it from a directory or worktree name. When the check reports `.engram/config.json` with a `project_name`, offer that name as the identity and record it. When the file is `absent`, ask once: **Write `.engram/config.json` with this project name?** Only on an explicit yes with the name the operator gave, run `node <factory-root>/tools/isswf-memory-check.mjs --write-engram-config <name> --project <primary-checkout>`; it refuses an existing file and a linked worktree, and the operator commits the file so every checkout resolves the same project. Leave a `malformed` file for the operator to fix. Until an identity is recorded the coordinator skips Engram lookups. When Engram is absent, recommend it once for project memory.
 - **Codegraph.** When the repository is not initialised, ask once: **Initialise Codegraph for this repository?** Only on an explicit yes, run `codegraph init` at the primary checkout root, never in a linked worktree, and record the decision. Preserve an existing index and never re-run init or reindex as a side effect. Codegraph's MCP server watcher keeps the index current. Linked worktrees have no index of their own: on Claude Code the coordinator queries the primary checkout's index (Codegraph `projectPath`); where a host's Codegraph tool cannot select it, report the gap.
 
-Record each state, the Engram project identity, the Codegraph decision and the date in `<selected-state>/project-setup.md`. Repeat setup with no change is a no-op.
+Record each state, the Engram project identity (name and source: `.engram/config.json` or operator), the selected host's open gaps from the check, the Codegraph decision and the date in `<selected-state>/project-setup.md`. Repeat setup with no change is a no-op.
 
 ### Select the writing-workspace policy and local location
 

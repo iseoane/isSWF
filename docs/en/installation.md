@@ -97,6 +97,8 @@ The plugin also includes an optional initiatives pane, which is off by default. 
 
 Setup reports Engram and Codegraph: for each, whether it is wired and used, installed but not wired, not initialised for the repository (Codegraph), or not installed, and recommends the missing ones as optional. When Codegraph is installed but the repository has no index, setup asks whether to run `codegraph init` and runs it only if you agree.
 
+For the host you use, setup also runs `node tools/isswf-memory-check.mjs --host claude-code` (or `--host pi`). The tool only reads files and the executable path: it starts no process and makes no model call. It lists each missing piece, such as an Engram hook the Claude plugin should supply (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `SubagentStop`, `SessionEnd`), a disabled plugin, a `gentle-engram` package that Pi does not register, an absent Codegraph index, or, on Windows, a missing Git Bash, `jq` or `curl` that the Claude hooks need. It cannot show that a hook fires in a session. Setup records the Engram project name in the setup record. When the repository has no `.engram/config.json`, setup offers to write one with the name you give (`node tools/isswf-memory-check.mjs --write-engram-config <name>`); it never overwrites a file, never derives the name from a folder, and you commit the file so every checkout resolves the same project.
+
 Open the target repository and invoke the setup skill:
 
 | Host | Command |
