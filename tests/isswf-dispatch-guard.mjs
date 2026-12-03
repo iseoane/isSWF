@@ -129,7 +129,7 @@ for (const subagent_type of ['isswf:isswf-worker', 'isswf-worker']) {
   const briefText = ({ scope = '- In: `tools/a.mjs`, `docs/en/x.md`.\n- Out: `.github/workflows/ci.yml` stays untouched.', risk = 'Risk MEDIUM', budget = 'Correction budget: 2 cycles.' } = {}) => `# Job brief\n\n- Authorization: implement. ${risk}.\n- ${budget}\n\n## Scope\n\n${scope}\n\n## Grounding\n\n- \`.github/workflows/ci.yml\` is only context.\n`;
   const noted = (text, { review = REVIEW, root = '/work/project', crlf = false } = {}) => {
     const files = { [`${root}/${BRIEF}`]: crlf ? text.replaceAll('\n', '\r\n') : text };
-    if (review !== undefined) files[`${root}/REVIEW.md`] = crlf ? review.replaceAll('\n', '\r\n') : review;
+    if (review !== null) files[`${root}/REVIEW.md`] = crlf ? review.replaceAll('\n', '\r\n') : review;
     const base = project({}, root);
     return claude(claudeCall(), memoryIo({ ...base, files: { ...base.files, ...files } }));
   };
@@ -146,16 +146,16 @@ for (const subagent_type of ['isswf:isswf-worker', 'isswf-worker']) {
   }
   const crlf = await noted(briefText({ scope: '- In: `.github/workflows/quality.yml`.' }), { crlf: true, root: 'C:\\work\\project' });
   assert.ok(crlf.note?.includes('.github/workflows/**'), `CRLF files and a drive-letter root: ${JSON.stringify(crlf)}`);
-  assert.deepEqual(await noted(briefText({ scope: '- In: `.github/workflows/quality.yml`.' }), { review: undefined }), { allow: true }, 'no REVIEW.md, no note');
+  assert.deepEqual(await noted(briefText({ scope: '- In: `.github/workflows/quality.yml`.' }), { review: null }), { allow: true }, 'no REVIEW.md, no note');
   assert.deepEqual(await noted(briefText({ scope: '- In: what the acceptance names.' })), { allow: true }, 'a vague scope gives no note');
   for (const [risk, budget] of [['Risk HIGH', 'Correction budget: 1.'], ['Risk HIGH (the tool starts sessions)', 'Budget: one worker call plus at most one correction round.'], ['Risk: HIGH', 'Correction budget: one round.']]) {
     const verdict = await noted(briefText({ risk, budget }));
-    assert.ok(verdict.allow && verdict.note.includes('HIGH') && verdict.note.includes('one correction round'), `${risk} / ${budget}: ${JSON.stringify(verdict)}`);
+    assert.ok(verdict.allow && verdict.note.includes('HIGH') && verdict.note.includes('one-round correction budget'), `${risk} / ${budget}: ${JSON.stringify(verdict)}`);
   }
   assert.deepEqual(await noted(briefText({ risk: 'Risk HIGH', budget: 'Correction budget: 2 cycles.' })), { allow: true }, 'HIGH with two rounds');
   assert.deepEqual(await noted(briefText({ risk: 'Risk MEDIUM', budget: 'Correction budget: 1.' })), { allow: true }, 'one round at MEDIUM risk');
   const both = await noted(briefText({ scope: '- In: `.agents/hosts/claude-code.md`.', risk: 'Risk HIGH', budget: 'Correction budget: 1.' }));
-  assert.ok(both.note.includes('.agents/hosts/**') && both.note.includes('one correction round'), 'both notes are kept');
+  assert.ok(both.note.includes('.agents/hosts/**') && both.note.includes('one-round correction budget'), 'both notes are kept');
   // Only a worker call is noted, and a note joins the parallel-limit note instead of replacing it.
   const flagged = briefText({ scope: '- In: `.agents/hosts/claude-code.md`.' });
   const reviewerFiles = { ...project().files, [`/work/project/${BRIEF}`]: flagged, '/work/project/REVIEW.md': REVIEW };

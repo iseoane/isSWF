@@ -228,6 +228,50 @@ async function checkBrief(project, relative, checkpoint, join, io, label = 'brie
   if (committed !== 0) refuse(5, `the ${label} ${relative} is not committed at the checkpoint ${checkpoint}`);
 }
 
+// Observe-mode notes from a brief the guard has already accepted; a read or parse fault gives no note, never a refusal.
+const PERSON_SECTION = /^##[ \t]+Always needs a person[ \t]*$/mu;
+const HIGH_RISK = /\b(?:Risk:?[ \t]+HIGH|HIGH[ -]risk)\b/u;
+const ONE_ROUND = /\b(?:Correction budget:?[ \t]+(?:1|one)\b|(?:at most )?one correction round)/iu;
+const backtickSpans = markdown => [...markdown.matchAll(/`([^`\n]+)`/gu)].map(match => match[1].trim().replaceAll('\\', '/').replace(/^\.\//u, ''));
+const sectionOf = (markdown, heading) => {
+  const start = heading.exec(markdown);
+  if (!start) return '';
+  const rest = markdown.slice(start.index + start[0].length);
+  const next = rest.search(/^##[ \t]/mu);
+  return next < 0 ? rest : rest.slice(0, next);
+};
+const globRegex = glob => new RegExp(`^${glob.replace(/[.+^${}()|[\]]/gu, '\\$&').replaceAll('**', '\0').replaceAll('*', '[^/]*').replaceAll('\0', '.*')}$`, 'iu');
+
+// The scope's `In:` paths: backticked tokens that look like paths, up to the `Out:` bullet. A vague scope has none.
+function scopePaths(brief) {
+  const scope = sectionOf(brief, /^##[ \t]+Scope[ \t]*$/mu);
+  const out = scope.search(/^(?:[-*][ \t]+)?Out:/mu);
+  return backtickSpans(out < 0 ? scope : scope.slice(0, out)).filter(token => !/\s/u.test(token) && /[/]|\.\w+$/u.test(token));
+}
+
+async function briefNotes(project, state, references, join, io) {
+  try {
+    const { initiative, job, revision } = references;
+    const brief = await io.read(join(project, ...`${state}/initiatives/${initiative}/jobs/${job}/brief-r${revision}.md`.split('/')));
+    if (typeof brief !== 'string' || brief.length > MAX_CHARS) return [];
+    const notes = [];
+    const review = await io.read(join(project, 'REVIEW.md')).catch(() => undefined);
+    if (typeof review === 'string' && review.length <= MAX_CHARS) {
+      const globs = backtickSpans(sectionOf(review, PERSON_SECTION)).map(glob => ({ glob, pattern: globRegex(glob) }));
+      const hits = scopePaths(brief).flatMap(path => {
+        const probe = path.replaceAll('*', 'x') + (path.endsWith('/') ? 'x' : '');
+        const found = globs.find(({ pattern }) => pattern.test(probe));
+        return found ? [`${path} (${found.glob})`] : [];
+      });
+      if (hits.length) notes.push(`Brief note: its scope names paths that REVIEW.md lists under "Always needs a person": ${hits.join(', ')}. Integration needs a person's approval; this is not a refusal.`);
+    }
+    if (HIGH_RISK.test(brief) && ONE_ROUND.test(brief)) notes.push('Brief note: the brief is Risk HIGH with a one-round correction budget; check that the budget fits the risk. This is not a refusal.');
+    return notes;
+  } catch {
+    return [];
+  }
+}
+
 async function checkCall(host, call, io) {
   const project = await io.project();
   const join = joiner(project);
@@ -252,6 +296,7 @@ async function checkCall(host, call, io) {
     const reason = await verifyHandoff({ prompt: call.prompt, host, agent: call.agent, references, io });
     if (reason) refuse(6, reason);
   }
+  return WORKER_AGENT.test(call.agent) ? briefNotes(project, state, references, join, io) : [];
 }
 
 /**
@@ -260,13 +305,14 @@ async function checkCall(host, call, io) {
  * `model` with an optional `:level` suffix, and the `tasks` and `chain` forms). `io` supplies `project()`,
  * `read(path)`, `readBytes(path)` (the file's bytes, for a reviewer's handoff), `list(dir)` as `{ name, kind }` entries, `stat(path)` as `{ kind }` and `git(argv, cwd)`, which resolves with the
  * exit code. Another agent is allowed without reading anything. A failure of the guard itself refuses the isSWF
- * role call, never any other. The verdict only refuses: `{ allow: true }` is not an authorization to dispatch. A worker call also counts the clone's open workers (`io.gitOut(argv, cwd)` as `{ exitCode, stdout }`); over the limit, `observe` mode allows with a `note` and `enforce` mode refuses with condition `parallel-limit`.
+ * role call, never any other. The verdict only refuses: `{ allow: true }` is not an authorization to dispatch. A worker call also counts the clone's open workers (`io.gitOut(argv, cwd)` as `{ exitCode, stdout }`); over the limit, `observe` mode allows with a `note` and `enforce` mode refuses with condition `parallel-limit`. A worker call whose brief scope names a REVIEW.md person-approval path, or whose brief is Risk HIGH with a one-round correction budget, adds a `note` too; notes are joined and never refuse.
  * @returns {Promise<{ allow: true, note?: string } | { deny: string, condition: string }>}
  */
 export async function guardDispatch({ host, input, io } = {}) {
+  const notes = [];
   for (const call of callsOf(host, input).filter(candidate => isRoleAgent(candidate.agent))) {
     try {
-      await checkCall(host, call, io);
+      notes.push(...((await checkCall(host, call, io)) ?? []));
     } catch (error) {
       if (error instanceof Refusal) return { deny: `isSWF dispatch refused for ${call.agent}: condition ${error.condition} (${CONDITION_NAMES[error.condition]}): ${error.message}. Fix it and dispatch again.`, condition: CONDITION_NAMES[error.condition] };
       return { deny: `isSWF dispatch refused for ${call.agent}: dispatch guard error: ${error?.message ?? error}`, condition: 'error' };
@@ -278,7 +324,7 @@ export async function guardDispatch({ host, input, io } = {}) {
     // The project was resolved above for each role call, so a fault here is the count's own and observe mode never refuses on it.
     const verdict = await (async () => checkWorkerLimit({ count: workers.length, cwd: await io.project(), io }))().catch(() => ({}));
     if (verdict.deny !== undefined) return { deny: `isSWF dispatch refused for ${workers[0].agent}: ${verdict.deny}`, condition: 'parallel-limit' };
-    if (verdict.note !== undefined) return { allow: true, note: verdict.note };
+    if (verdict.note !== undefined) notes.push(verdict.note);
   }
-  return { allow: true };
+  return notes.length ? { allow: true, note: notes.join('\n') } : { allow: true };
 }

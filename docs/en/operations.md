@@ -82,6 +82,8 @@ A reviewer may also review a small change without an initiative (code-only revie
 
 A line that starts with `Override: model=<m> effort=<e>` in the prompt replaces the entry's model and effort for that one call. Only one such line is accepted, and conditions 3 to 6 still apply.
 
+For a worker dispatch that passes, the guard also reads the brief and the project's `REVIEW.md` and, in observe mode only, adds a note; neither note refuses the call. The first names the scope paths (the backticked paths of the brief's `## Scope` section, before its `Out:` bullet) that match a path listed under "Always needs a person" in `REVIEW.md`, because integration then needs a person's approval. The second appears when the brief says `Risk HIGH` (or `HIGH risk`) and also carries a one-round correction budget (`Correction budget: 1` or `one`, or `one correction round`), so the coordinator can check that the budget fits the risk. A missing `REVIEW.md`, a scope without backticked paths or a brief the guard cannot read gives no note. Both hosts show the note next to the parallel-worker note, and the notes are joined when both apply.
+
 The guard only refuses. Passing it is not an authorization and is never recorded or reported as one: the grant, the budget and the other coordinator rules still apply. It does not check that the SHAs exist or that the brief is unchanged since the checkpoint. The project is the session's working directory. If the guard itself fails, it refuses the isSWF role call with `dispatch guard error: <message>` and never affects another agent (in Pi, a failure blocks the whole call that names an isSWF role). Pi management actions that name no isSWF role agent, workflow scripts and slash commands do not go through it.
 
 ## Shell command guard
