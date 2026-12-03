@@ -371,7 +371,7 @@ try {
   assert.deepEqual(memoryCodes(attempt([]), '# Job brief\n\nNo such line.\n'), [], 'a brief without the line does not require one');
   assert.deepEqual(memoryCodes(attempt([]), undefined), [], 'no brief to read');
   assert.deepEqual(memoryCodes(attempt([]), available, false), [], 'a record that existed at the base keeps its wording');
-  assert.deepEqual(memoryCodes(attempt([]), available, undefined), [], 'without a base nothing is new');
+  assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: attempt([]), brief: available }).violations, [], 'without a base nothing is new');
   for (const template of ['attempt.md', 'review.md']) assert.ok((await readFile(join(source, '.factory/templates', template), 'utf8')).includes(memoryLabel), `${template} carries the label the check reads`);
   assert.ok((await readFile(join(source, '.factory/templates/job-brief.md'), 'utf8')).includes(memoryLabel), 'the brief template carries the identity line');
 

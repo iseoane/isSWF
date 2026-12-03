@@ -75,6 +75,18 @@ function fieldViolations(kind, text) {
     .map(label => ({ code: 'missing-field', field: label, message: `record lacks the template field "${label}"` }));
 }
 
+const MEMORY_LABEL = /^\s*(?:[-*]\s+)?Memory and index\b[^:]*:(.*)$/u;
+const TOOL_AVAILABLE = /\b(?:Engram|Codegraph) available:\s*yes\b/iu;
+
+// A new record states its memory and index use when the brief it cites says a tool was available. An empty value or the
+// template's unfilled placeholder states nothing.
+function memoryViolations(text, brief) {
+  const briefLine = brief?.split('\n').map(line => MEMORY_LABEL.exec(line)?.[1]).find(value => value !== undefined);
+  if (briefLine === undefined || !TOOL_AVAILABLE.test(briefLine)) return [];
+  const stated = text.split('\n').some(line => { const value = MEMORY_LABEL.exec(line)?.[1].trim(); return value && !value.startsWith('<'); });
+  return stated ? [] : [{ code: 'memory-line-missing', field: 'Memory and index:', message: 'the brief says Engram or Codegraph was available and the record has no filled "Memory and index:" line (consulted, saved, unavailable, or not useful with a reason)' }];
+}
+
 export const RESOLUTIONS = ['fixed', 'wrong', 'known-limit', 'not-material', 'dismissed'];
 const RESOLUTION_LABEL = /^\s*(?:[-*]\s+)?Finding resolutions\b[^:]*:/u;
 const RESOLUTION_ENTRY = new RegExp(`^[A-Z]+\\d+ (?:${RESOLUTIONS.join('|')}): \\S`, 'u');
@@ -168,14 +180,15 @@ function roundViolations({ text, name, jobRecords }) {
  * `path` may use `\` or `/`. `jobFiles` maps a job ID to the file names in its directory and is
  * only read when `path` is a plan. `newRecord` is true for a record absent at the base; only a new
  * review is held to the finding resolution vocabulary and only a new attempt to naming the commit of each check it reports as run.
+ * `brief` is the text of the brief the record cites; a new record must carry a "Memory and index:" line when it says a tool was available.
  * `jobRecords` are the job's other records as `{ name, text }`; only a new review's round sequence reads them.
  * `launches` are the accepted dispatches with their run identity (see compaction notes) and `siblings` the texts of the job's other records.
  * @returns {{ ok: boolean, violations: { code: string, job?: string, field?: string, line?: number, message: string }[] }}
  */
-export function checkRecord({ path, text, jobFiles, newRecord, launches, siblings, jobRecords }) {
+export function checkRecord({ path, text, jobFiles, newRecord, launches, siblings, jobRecords, brief }) {
   const name = baseName(path);
   let violations = [];
   if (name === 'plan.md') violations = planViolations(text, jobFiles);
-  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...resolutionViolations(text), ...roundViolations({ text, name, jobRecords })] : []), ...(newRecord === true && name[0] === 'A' ? checkViolations(text) : [])];
+  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...resolutionViolations(text), ...roundViolations({ text, name, jobRecords })] : []), ...(newRecord === true && name[0] === 'A' ? checkViolations(text) : []), ...(newRecord === true ? memoryViolations(text, brief) : [])];
   return { ok: violations.length === 0, violations };
 }

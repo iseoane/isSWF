@@ -27,6 +27,7 @@
 - Retained substitute evidence assessment, when used for missing RED: `<verify what the attempt template's Retained substitute evidence field requires: the harness and run log retained in committed tests/ evidence or ignored tooling/.local/<job>/, their linked paths, the archived commit, the unmutated baseline run, the injected change and the result. Evidence left only in disposable scratch space does not satisfy it. Record personal verification or attribute supplied observations>`
 - Required-resource consumption: `<record each resource as the attempt template's Required-resource consumption field defines; do not infer understanding or application from a read trace>`
 - Reference-application outcomes: `<for each required engineering reference, record exactly one: “observed in candidate” (the claimed application is visible in the diff; cite it), “claimed, not visible” (no application is visible; cite the claim and inspect the diff, and only a concrete violation of the reference is a finding), or “not applicable accepted” (the stated reason is sound). This is evidence mapping, not a line-by-line checklist>`
+- Memory and index: `<consulted, saved, unavailable, or not useful with a reason; name the tool (Engram or Codegraph). Required when the brief says a tool was available>`
 - Checks run and observed results:
 
 ## Spec

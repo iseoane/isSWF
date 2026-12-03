@@ -11,6 +11,7 @@
 - Operation ownership: `<coordinator-owned Git/PR/CI; bounded worker/reviewer operations>`.
 - Profile path and applicable skills:
 - Coordinator-assigned ID; do not reuse it:
+- Memory and index: `<Engram project <explicit key>; Engram available: yes|no; Codegraph available: yes|no, as this session shows (tools/isswf-memory-check.mjs may supply it). The child uses an available tool as the coordinator skill's Engram and Codegraph rule says, and reports its use in its record's "Memory and index" line>`
 
 ## Objective
 
