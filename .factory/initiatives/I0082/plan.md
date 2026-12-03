@@ -1,0 +1,88 @@
+# I0082: Retrospective as a learning loop
+
+Type: enhancement
+
+## Objective and authority
+
+The retrospective feeds the factory's own improvement instead of producing drafts nobody revisits: this repository holds two retrospective records for more than seventy initiatives. Operator request 2026-12-03 ("la 1,2,3 pásalo a iniciativas"), moving the proposal from `docs/en/future-actions.md` (PR #474). Plan only; dispatch needs the operator's start.
+
+## Decisions
+
+- Start with mechanical miss detection (J001) and the closed loop (J002).
+- The retrospective stays optional; J003 makes the coordinator propose it, not run it.
+
+## J001
+
+- Status: pending
+- Objective: A tool detects misses from Git and CI data and records them, instead of relying on the coordinator remembering.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
+- Blocker: None.
+- Next step: Start J001 on the operator's go.
+
+### Acceptance
+
+- Detects a red CI run on a reviewed candidate, a revert of a reviewed commit and a commit no review covered
+- Writes or proposes the miss block in the job's records, marked as tool-detected
+- Tests include a negative control for each kind
+
+### Evidence
+
+- None.
+
+## J002
+
+- Status: pending
+- Objective: Each accepted retrospective proposal keeps the check that shows whether it helped, and the next retrospective reruns it.
+- Depends on: J001
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
+- Blocker: None.
+- Next step: Start J002 on the operator's go.
+
+### Acceptance
+
+- Accepted proposals record their effect check
+- The retrospective procedure reruns open effect checks and reopens a change when the same kind of miss recurs
+- Template and bilingual guides updated
+
+### Evidence
+
+- None.
+
+## J003
+
+- Status: pending
+- Objective: The coordinator proposes a short retrospective when an initiative closes.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
+- Blocker: None.
+- Next step: Start J003 on the operator's go.
+
+### Acceptance
+
+- The coordinator skill proposes it in one line at initiative close
+- skipping is recorded
+- No retrospective runs without the operator accepting
+
+### Evidence
+
+- None.
+
+## J004
+
+- Status: pending
+- Objective: A cumulative friction ledger and per-job measures feed the retrospective with repetition data.
+- Depends on: J001
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
+- Blocker: Friction entries come from I0081 J002; until then the ledger counts misses only.
+- Next step: Start J004 on the operator's go.
+
+### Acceptance
+
+- One ledger counts each friction or miss kind with sources
+- Per-job measures (correction rounds, estimated vs actual size, check times, uninspected review parts) are aggregated from existing records
+- A proposal cites the ledger count that justifies it
+
+### Evidence
+
+- None.
