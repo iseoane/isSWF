@@ -18,7 +18,7 @@ Close issues #472 (no L job dispatched whole; M+ split too) and #473 (verify Age
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Operator reviews and merges PR #475 after CI passes.
+- Next step: None; merged in PR #475 (1352268a) after CI passed on bae28163, operator merge approval 2026-12-03.
 
 ### Acceptance
 

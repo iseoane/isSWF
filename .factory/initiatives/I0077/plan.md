@@ -19,7 +19,7 @@ Find out why factory runs often stop mid-work to ask the operator questions that
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Operator decides whether to start the recommended jobs J-A (brief grounding and batched decisions after research), J-B (dispatch-time protected-path and budget note, observe mode) and J-C (record the question when asking), sequenced after I0080 J001; see jobs/J001/research-report.md.
+- Next step: None; operator accepted the recommendation 2026-12-03 ("ok al I0077"); follow-up jobs J002-J004.
 
 ### Acceptance
 
@@ -30,3 +30,59 @@ Find out why factory runs often stop mid-work to ask the operator questions that
 ### Evidence
 
 - A001 (researcher sonnet/high, run claude agent=a272a4b38f7dd474b): partial; register of 10 mid-attempt items, 3 avoidable by brief grounding, recommends J-A/J-B/J-C, no mandatory research stage. Report: jobs/J001/research-report.md.
+
+## J002
+
+- Status: pending
+- Size: S
+- Objective: Briefs ground each code-dependent acceptance assumption with a path:line read or list it under Pending decisions, and decisions surfaced by research or a probe reach the operator together before a writer starts.
+- Depends on: J001
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Blocker: I0080 J001 map must be approved first, to avoid editing SKILL.md before its split.
+- Next step: Wait for the I0080 J001 coordinator map (blocker), then prepare the brief.
+
+### Acceptance
+
+- The coordinator skill and job-brief template require a cited path:line or a Pending decisions entry for every acceptance assumption that depends on current code or Git behaviour.
+- Reclassify after research tells the coordinator to batch open decisions to the operator, with a recommended option, before writer dispatch.
+
+### Evidence
+
+- None.
+
+## J003
+
+- Status: pending
+- Size: S
+- Objective: The dispatch guard notes, in observe mode, when a brief's scope names paths REVIEW.md marks as needing a person or a HIGH-risk brief carries the one-round correction budget.
+- Depends on: J001
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief after reading hooks/register.tsx, REVIEW.md and the guard's brief parsing; needs the operator's start.
+
+### Acceptance
+
+- A dispatch whose brief scope matches a REVIEW.md person-approval path, or is HIGH risk with one correction round, produces a note and is not refused.
+- Tests cover both notes and a clean brief on Linux and Windows path forms; Pi and Claude dispatch paths are considered.
+
+### Evidence
+
+- None.
+
+## J004
+
+- Status: pending
+- Size: S
+- Objective: When the coordinator asks the operator a question, the exact question is recorded in the plan or brief even if answered in the same turn.
+- Depends on: J001
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
+- Blocker: I0080 J001 map must be approved first, to avoid editing SKILL.md before its split.
+- Next step: Wait for the I0080 J001 coordinator map (blocker); may fold into J002.
+
+### Acceptance
+
+- The coordinator skill requires recording the exact question, options and answer in the plan Decisions or the job's record when it asks.
+
+### Evidence
+
+- None.
