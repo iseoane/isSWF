@@ -52,12 +52,12 @@ When Engram or Codegraph is installed, factory agents use them, and the factory 
 
 ## J003
 
-- Status: in-progress
+- Status: awaiting-human
 - Objective: Every child brief carries the Engram identity and tool availability, and each attempt, research and review record states what memory and index use happened.
 - Depends on: J002
 - Brief: [brief-r2.md](jobs/J003/brief-r2.md)
 - Blocker: None.
-- Next step: Running; consume the worker's result.
+- Next step: Operator reviews and merges PR #478 (.agents/roles edits need a person).
 
 ### Acceptance
 
@@ -66,7 +66,7 @@ When Engram or Codegraph is installed, factory agents use them, and the factory 
 
 ### Evidence
 
-- None.
+- PR #478 opened after V002 pass at candidate 4889e804 (V001 fail fixed in A002).
 
 ## J004
 
