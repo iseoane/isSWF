@@ -372,6 +372,23 @@ try {
   assert.deepEqual(memoryCodes(attempt([]), undefined), [], 'no brief to read');
   assert.deepEqual(memoryCodes(attempt([]), available, false), [], 'a record that existed at the base keeps its wording');
   assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: attempt([]), brief: available }).violations, [], 'without a base nothing is new');
+  // The real template lines wrap their placeholder in backticks; a skeleton keeps them until the author fills them.
+  const templateLine = async file => (await readFile(join(source, '.factory/templates', file), 'utf8')).split('\n').find(line => line.includes(memoryLabel));
+  for (const [file, name] of [['attempt.md', 'A001.md'], ['review.md', 'V001.md']]) {
+    const base = name[0] === 'A' ? attempt([]) : attempt([], reviewFields);
+    assert.deepEqual(memoryCodes(`${base}${await templateLine(file)}\n`, available, true, name), ['memory-line-missing'], `${file}: the untouched template line states nothing`);
+  }
+  assert.deepEqual(memoryCodes(attempt([]), briefWith(await templateLine('job-brief.md')), true), [], 'an unfilled brief placeholder is not "available"');
+
+  // CRLF briefs and records read as their LF form.
+  const crlf = text => text.replaceAll('\n', '\r\n');
+  for (const name of ['A001.md', 'V001.md']) {
+    const none = name[0] === 'A' ? attempt([]) : attempt([], reviewFields);
+    assert.deepEqual(memoryCodes(crlf(none), crlf(available), true, name), ['memory-line-missing'], `${name}: CRLF brief and record, no line`);
+    assert.deepEqual(memoryCodes(none, crlf(available), true, name), ['memory-line-missing'], `${name}: CRLF brief alone is not skipped`);
+    assert.deepEqual(memoryCodes(crlf(withMemory(' consulted Engram', name)), available, true, name), [], `${name}: CRLF filled line`);
+    assert.deepEqual(memoryCodes(crlf(withMemory(' consulted Engram', name)), crlf(available), true, name), [], `${name}: CRLF record and brief filled`);
+  }
   for (const template of ['attempt.md', 'review.md']) assert.ok((await readFile(join(source, '.factory/templates', template), 'utf8')).includes(memoryLabel), `${template} carries the label the check reads`);
   assert.ok((await readFile(join(source, '.factory/templates/job-brief.md'), 'utf8')).includes(memoryLabel), 'the brief template carries the identity line');
 
