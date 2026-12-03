@@ -23,3 +23,15 @@ Dividir el skill del coordinador en un hilo conductor breve y referencias por et
 Ejecutar un bucle de uso propio: agentes que recorren los recorridos de usuario de isSWF en Pi y Claude Code, en Linux y Windows, con `isswf-e2e`, y abren issues con `needs-triage` mediante `isswf-issue` cuando un recorrido falla. Añadir un canal de fricciones para que un agente informe de lo que le ha costado en el momento en que ocurre, y no solo en una retrospectiva. Ninguno de los dos concede envío, merge ni publicación.
 
 Ampliar la aceptación delegada solo con un criterio medible: la tasa de defectos escapados, según el conjunto de regresión del revisor y los fallos registrados, se mantiene por debajo de un umbral acordado durante N jobs, y el rollback se ha ejercitado. Mantener una puerta humana para los cambios en los guards, checks y reglas de autorización de la propia fábrica, porque si los agentes integran esos cambios pueden debilitar lo que los supervisa. Fuente: un informe externo de agentes que integran directamente en main con validación de extremo a extremo, uso propio y rollback a cargo de agentes; no aportaba datos de defectos.
+
+## La retrospectiva como bucle de aprendizaje
+
+Hoy la retrospectiva solo se ejecuta cuando el operador la pide: este repositorio tiene dos registros de retrospectiva para más de setenta iniciativas, y sus propuestas se quedan como borradores que nadie retoma. Hacer que alimente la mejora de la propia fábrica:
+
+- Detectar los fallos escapados de forma mecánica. Un CI en rojo sobre un candidato revisado, un revert o un commit sin revisión se encuentran con datos de Git y CI, así que un check puede registrarlos en lugar de depender de que el coordinador se acuerde.
+- Cerrar el bucle. Cada propuesta aceptada conserva el check que muestra si ayudó, y la siguiente retrospectiva lo vuelve a ejecutar; si el mismo tipo de fallo se repite, el cambio se reabre.
+- Que el coordinador proponga una retrospectiva breve al cerrar cada iniciativa, sin hacerla obligatoria.
+- Mantener un único registro acumulado de fricciones con el número de veces y las fuentes de cada problema, para que una propuesta surja de la repetición y no de un caso aislado. Alimentarlo desde el canal de fricciones de los agentes, y llevar los fallos escapados confirmados al conjunto de regresión del revisor.
+- Agregar las medidas por job que ya están en los registros: rondas de corrección, tamaño estimado frente a real, tiempos de los checks y partes que la revisión no inspeccionó.
+
+Empezar por la detección mecánica de fallos escapados y el cierre del bucle.

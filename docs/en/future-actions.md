@@ -23,3 +23,15 @@ Split the coordinator skill into a short backbone and per-stage references. Toda
 Run a dogfooding loop: agents walk isSWF's own user journeys in Pi and Claude Code, on Linux and Windows, with `isswf-e2e`, and open issues with `needs-triage` through `isswf-issue` when a journey fails. Add a friction channel so an agent can report what cost it effort at the moment it happens, instead of only at a retrospective. Neither grants dispatch, merge or release.
 
 Widen delegated acceptance only against a measurable criterion: the escaped-defect rate, from the reviewer regression set and recorded misses, stays under an agreed threshold for N jobs, and rollback has been exercised. Keep a human gate for changes to the factory's own guards, checks and authorization rules, since agents merging those could weaken what supervises them. Source: an external report of agents merging straight to main with end-to-end validation, dogfooding and agent-run rollback; it gave no defect data.
+
+## Retrospective as a learning loop
+
+Today the retrospective runs only when the operator asks for it: this repository holds two retrospective records for more than seventy initiatives, and its proposals stay as drafts nobody revisits. Make it feed the factory's own improvement:
+
+- Detect misses mechanically. A red CI run on a reviewed candidate, a revert or a commit no review covered can be found from Git and CI data, so a check can record them instead of relying on the coordinator remembering.
+- Close the loop. Each accepted proposal keeps the check that shows whether it helped, and the next retrospective reruns it; when the same kind of miss recurs, the change is reopened.
+- Have the coordinator propose a short retrospective at each initiative close, without making it mandatory.
+- Keep one cumulative friction ledger with the count and sources of each problem, so a proposal comes from repetition rather than from one event. Feed it from the agent friction channel, and feed confirmed misses to the reviewer regression set.
+- Aggregate per-job measures already in the records: correction rounds, estimated against actual size, check times and uninspected review parts.
+
+Start with mechanical miss detection and the closed loop.
