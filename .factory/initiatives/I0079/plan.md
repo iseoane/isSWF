@@ -32,12 +32,12 @@ When Engram or Codegraph is installed, factory agents use them, and the factory 
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Objective: Setup verifies that installed Engram and Codegraph are actually working for the selected host and pins the project's Engram identity.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Start J002 on the operator's go.
+- Next step: Running; consume the child's result.
 
 ### Acceptance
 

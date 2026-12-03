@@ -14,12 +14,12 @@ Find out why factory runs often stop mid-work to ask the operator questions that
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Objective: A research report classifies recent operator questions by cause and recommends where in the flow each avoidable kind should be settled.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Start J001 on the operator's go.
+- Next step: Running; consume the child's result.
 
 ### Acceptance
 
