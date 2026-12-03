@@ -126,7 +126,7 @@ for (const subagent_type of ['isswf:isswf-worker', 'isswf-worker']) {
 // Brief notes (observe mode): a scope path REVIEW.md marks as needing a person, or a HIGH-risk brief with a one-round correction budget, is noted and never refused.
 {
   const REVIEW = '# Review\n\n## Always needs a person\n\nWhen the candidate touches one of these paths, say so.\n\n- `.github/workflows/**`\n- Host boundaries: `.agents/hosts/**`, `tools/build-release.mjs`\n- Grant code: any change\n\n## Skip unless\n\n- `docs/**`\n';
-  const briefText = ({ scope = '- In: `tools/a.mjs`, `docs/en/x.md`.\n- Out: `.github/workflows/ci.yml` stays untouched.', risk = 'Risk MEDIUM', budget = 'Correction budget: 2 cycles.' } = {}) => `# Job brief\n\n## Identity and authorization\n\n- Authorization: implement. ${risk}.\n- ${budget}\n\n## Scope\n\n${scope}\n\n## Grounding\n\n- \`.github/workflows/ci.yml\` is only context.\n`;
+  const briefText = ({ scope = '- In: `tools/a.mjs`, `docs/en/x.md`.\n- Out: `.github/workflows/ci.yml` stays untouched.', risk = 'Risk MEDIUM', budget = 'Correction budget: 2 cycles.' } = {}) => `# Job brief\n\n## Identity and authorization\n\n- Authorization: implement. ${risk}.\n- Profile: worker, separate worktree. ${budget}\n\n## Scope\n\n${scope}\n\n## Grounding\n\n- \`.github/workflows/ci.yml\` is only context.\n`;
   const noted = (text, { review = REVIEW, root = '/work/project', crlf = false } = {}) => {
     const files = { [`${root}/${BRIEF}`]: crlf ? text.replaceAll('\n', '\r\n') : text };
     if (review !== null) files[`${root}/REVIEW.md`] = crlf ? review.replaceAll('\n', '\r\n') : review;
@@ -158,15 +158,21 @@ for (const subagent_type of ['isswf:isswf-worker', 'isswf-worker']) {
   assert.ok(cased.note?.includes('one-round correction budget'), `a lowercase risk word: ${JSON.stringify(cased)}`);
   // Only the declaration lines count: mentions elsewhere, negations and "more than one round" give no note.
   const withIdentity = (lines, rest = '') => `# Job brief\n\n## Identity and authorization\n\n${lines}\n\n## Scope\n\n- In: \`tools/a.mjs\`.\n\n## Notes\n\n${rest}\n`;
-  const j003 = withIdentity('- Source: research recommendation.\n- Authorization: implement, commit, push and open a PR. Merge stays with the operator. Risk MEDIUM (dispatch guard, both hosts).\n- Correction budget: 2 cycles.', 'Risk HIGH tools need at most one correction round when reviewed.');
+  const j003 = withIdentity('- Source: research recommendation.\n- Authorization: implement, commit, push and open a PR. Merge stays with the operator. Risk MEDIUM (dispatch guard, both hosts).\n- Profile: worker, separate worktree. Correction budget: 2 cycles.', 'Risk HIGH tools need at most one correction round when reviewed.');
   assert.deepEqual(await noted(j003), { allow: true }, 'the J003 brief wording');
-  assert.deepEqual(await noted(withIdentity('- Authorization: implement, merge unless HIGH risk.\n- Correction budget: 1.')), { allow: true }, 'a negated risk');
-  assert.deepEqual(await noted(withIdentity('- Authorization: implement. This is not HIGH risk.\n- Correction budget: 1.')), { allow: true }, 'not HIGH risk');
-  assert.deepEqual(await noted(withIdentity('- Authorization: implement. Risk HIGH.\n- Correction budget: more than one correction round.')), { allow: true }, 'more than one correction round');
-  assert.deepEqual(await noted(withIdentity('- Authorization: implement. Risk MEDIUM, see `Risk HIGH` below.\n- Correction budget: 1.')), { allow: true }, 'a quoted mention');
-  assert.deepEqual(await noted(withIdentity('- Authorization: implement. Risk MEDIUM.\n- Correction budget: 1.', 'Risk HIGH elsewhere.')), { allow: true }, 'a mention outside the identity bullets');
+  assert.deepEqual(await noted(withIdentity('- Authorization: implement, merge unless HIGH risk.\n- Profile: worker, separate worktree. Correction budget: 1.')), { allow: true }, 'a negated risk');
+  assert.deepEqual(await noted(withIdentity('- Authorization: implement. This is not HIGH risk.\n- Profile: worker, separate worktree. Correction budget: 1.')), { allow: true }, 'not HIGH risk');
+  assert.deepEqual(await noted(withIdentity('- Authorization: implement. Risk HIGH.\n- Profile: worker, separate worktree. Correction budget: more than one correction round.')), { allow: true }, 'more than one correction round');
+  assert.deepEqual(await noted(withIdentity('- Authorization: implement. Risk MEDIUM, see `Risk HIGH` below.\n- Profile: worker, separate worktree. Correction budget: 1.')), { allow: true }, 'a quoted mention');
+  assert.deepEqual(await noted(withIdentity('- Authorization: implement. Risk MEDIUM.\n- Profile: worker, separate worktree. Correction budget: 1.', 'Risk HIGH elsewhere.')), { allow: true }, 'a mention outside the identity bullets');
   assert.deepEqual(await noted(briefText({ risk: 'Risk HIGH', budget: 'Correction budget: 2 cycles.' })), { allow: true }, 'HIGH with two rounds');
   assert.deepEqual(await noted(briefText({ risk: 'Risk MEDIUM', budget: 'Correction budget: 1.' })), { allow: true }, 'one round at MEDIUM risk');
+  // The real shape: the budget sits mid-bullet after the profile (I0070/J003 brief-r2.md, lines 8-9, verbatim).
+  const i0070 = withIdentity("- Authorization: feature-to-PR start (`.agents/roles/references/feature-delivery.md`). Risk HIGH (the tool starts autonomous sessions in other checkouts), so the merge needs the operator's explicit approval.\n- Profile: worker (`.agents/roles/worker.md`), separate worktree, background, sonnet/medium. Budget: one worker call plus at most one correction round. The worker launches no live session; the coordinator runs the live observations after review.");
+  const i0070Verdict = await noted(i0070);
+  assert.ok(i0070Verdict.allow && i0070Verdict.note?.includes('one-round correction budget'), `the I0070/J003 brief: ${JSON.stringify(i0070Verdict)}`);
+  assert.deepEqual(await noted(i0070.replace('at most one correction round', 'at most more than one correction round')), { allow: true }, 'more than one round mid-bullet');
+  assert.deepEqual(await noted(i0070.replace('Budget: one worker call plus at most one correction round', 'Budget: two rounds, not `Budget: one correction round`')), { allow: true }, 'a quoted budget mid-bullet');
   const both = await noted(briefText({ scope: '- In: `.agents/hosts/claude-code.md`.', risk: 'Risk HIGH', budget: 'Correction budget: 1.' }));
   assert.ok(both.note.includes('.agents/hosts/**') && both.note.includes('one-round correction budget'), 'both notes are kept');
   // Only a worker call is noted, and a note joins the parallel-limit note instead of replacing it.
