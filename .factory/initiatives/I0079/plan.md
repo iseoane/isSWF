@@ -1,0 +1,86 @@
+# I0079: Use Engram and Codegraph when they are installed
+
+Type: enhancement
+
+## Objective and authority
+
+When Engram or Codegraph is installed, factory agents use them, and the factory can show whether they did. Today the factory only detects them (pane indicator) and asks in prose; the operator found that projmgm (Windows) recorded 51 observations, 3 sessions and 0 prompts with nothing since 2026-11-09 despite heavy use, and this coordinator skipped its own Engram rule on 2026-12-03. Operator request 2026-12-03 ("es la factoría quien tiene que forzar que los hooks de engram se usen si está instalado"; "de nada sirve saber que tenemos engram o codegraph si no hacemos uso de ellos"; "propónmelo en una iniciativa directamente"). Plan only; dispatch needs the operator's start.
+
+## Decisions
+
+- Source review 2026-12-03 (Engram docs PLUGINS.md and AGENT-SETUP.md; gentle-ai docs agents.md and engram.md): Engram enforces mechanically only session binding (Claude/Codex PreToolUse) and lifecycle capture (SessionStart, UserPromptSubmit, SubagentStop, SessionEnd); using memory is prose in its Memory Protocol. gentle-ai installs no Engram hooks and passes subagents task context, not memory. Claude Code hooks on Windows need Git Bash, `jq` and `curl`, and under Git Bash skip prompt persistence: a likely cause of projmgm's 0 prompts, unverified.
+- isSWF cannot force a model to call a tool; it can verify the installation, pass identity and tools to every child, require a usage line in records and detect non-use mechanically. Detection reports first (observe), like the other guards.
+- Order: J001 and J002 are independent; J003 after J002; J004 after J003.
+
+## J001
+
+- Status: pending
+- Objective: A diagnosis on the Windows machine explains why projmgm stopped recording Engram sessions and prompts, with the fix applied or named.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
+- Blocker: Needs the Windows machine; run by the operator or the agent there.
+- Next step: Start J001 on the operator's go on Windows.
+
+### Acceptance
+
+- Report shows `engram doctor`, the loaded Engram plugin or package and its hooks for the host used, `jq`/`curl`/Git Bash availability, and the project name Engram resolves in projmgm.
+- The cause is evidenced or stays explicitly unknown; no workaround is claimed without a new session recorded under `projmgm`.
+
+### Evidence
+
+- None.
+
+## J002
+
+- Status: pending
+- Objective: Setup verifies that installed Engram and Codegraph are actually working for the selected host and pins the project's Engram identity.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
+- Blocker: None.
+- Next step: Start J002 on the operator's go.
+
+### Acceptance
+
+- `isswf-setup` reports, per host, Engram lifecycle hooks present or missing (Claude plugin hooks, Pi `gentle-engram`), Windows prerequisites, and the Codegraph index state, without installing anything.
+- The setup record stores the Engram project identity; setup offers to write `.engram/config.json` `project_name` when missing.
+- Bilingual guides updated; tests cover Linux and Windows paths.
+
+### Evidence
+
+- None.
+
+## J003
+
+- Status: pending
+- Objective: Every child brief carries the Engram identity and tool availability, and each attempt, research and review record states what memory and index use happened.
+- Depends on: J002
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
+- Blocker: None.
+- Next step: Start after J002 on the operator's go.
+
+### Acceptance
+
+- Briefs name the Engram project and whether Engram and Codegraph are available; worker, researcher and planner profiles require a "Memory and index" line (consulted, saved, unavailable, or not useful with a reason).
+- `isswf-record-check` reports a missing line when the brief said the tools were available.
+
+### Evidence
+
+- None.
+
+## J004
+
+- Status: pending
+- Objective: A hook detects a coordinator or child session that had Engram or Codegraph available and never called them, and reports it.
+- Depends on: J003
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
+- Blocker: None.
+- Next step: Start after J003 on the operator's go.
+
+### Acceptance
+
+- At turn end (coordinator) and subagent stop (children), the hook compares available tools with the calls in the transcript and reports non-use in the status line or record check; observe mode by default, enforce optional.
+- Works for Claude Code and Pi on Linux and Windows, or names the host limit explicitly.
+
+### Evidence
+
+- None.
