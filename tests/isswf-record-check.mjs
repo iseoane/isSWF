@@ -388,7 +388,7 @@ try {
     await writeFile(file, cite(attempt([])));
     assert.equal(cli('--file', file).status, 0, 'without --base nothing is new');
     const git = (...args) => spawnSync('git', ['-C', project, ...args], { encoding: 'utf8' });
-    git('init', '-q'); git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'base');
+    initRepository(project); git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'base');
     const refused = cli('--base', 'HEAD', '--file', file);
     assert.equal(refused.status, 1, refused.stderr);
     assert.deepEqual(JSON.parse(refused.stdout).files[0].violations.map(({ code }) => code), ['memory-line-missing']);
