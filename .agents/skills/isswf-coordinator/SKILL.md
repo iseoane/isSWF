@@ -96,7 +96,7 @@ After writer start, count each material scope or acceptance revision. Typos, for
 
 ### Size and split jobs
 
-Whenever a job is added to the canonical plan or re-planned, including when the coordinator plans without a planner, the job states an S/M/L size with a one-line reason, judged by verification cost as described in the [planning guidance](../../roles/references/planning.md#size-units-by-verification-cost). Dispatch S and M jobs as they are; split an L job into independently useful functional parts. When re-planning, re-size affected jobs. Record each job's size and reason in the plan, and for an L job that stays whole, record in the plan why it cannot be split.
+Whenever a job is added to the canonical plan or re-planned, including when the coordinator plans without a planner, the job states an S/M/L size with a one-line reason, judged by verification cost as described in the [planning guidance](../../roles/references/planning.md#size-units-by-verification-cost). Dispatch S and plain M jobs as they are; split every L job, and every M job close to L, into independently useful S or M parts before dispatch. When re-planning, re-size affected jobs. Record each job's size and reason in the plan. Keep a job whole only on an explicit operator decision, recorded in the plan; do not dispatch an L job without it.
 
 ### Check cross-host feasibility
 
