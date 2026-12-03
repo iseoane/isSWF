@@ -8,6 +8,7 @@ Close issues #472 (no L job dispatched whole; M+ split too) and #473 (verify Age
 
 ## Decisions
 
+- confirmed by operator 2026-12-03: "Acabemos las iniciativas arrancadas" — the coordinator runs the remaining jobs in dependency order without asking per job; stops only for product decisions, blockers, person-approval paths and merges.
 - Coordinator recommendation: J001 and J002 touch disjoint files and can run in parallel.
 - Coordinator recommendation: J001 keeps a narrow escape only as an explicit operator decision recorded in the plan, as #472 allows.
 
