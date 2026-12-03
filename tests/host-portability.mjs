@@ -467,7 +467,7 @@ for (const row of [
   '| Coordinator | `opus` / `low` | `openai-codex/gpt-6.1-sol` / `low` |',
   '| Planner | `opus` / `low` | `openai-codex/gpt-6.1-sol` / `low` |',
   '| Worker | `sonnet` / `medium` | `openai-codex/gpt-6-luna` / `high` |',
-  '| Researcher | `haiku` / `high` | `openai-codex/gpt-6-luna` / `high` |',
+  '| Researcher | `sonnet` / `high` | `openai-codex/gpt-6-luna` / `high` |',
   '| Reviewer | `opus` / `medium` | `openai-codex/gpt-6.1-sol` / `medium` |',
 ]) assert.ok(preset.includes(row), 'Complete confirmed factory role preset: ' + row);
 for (const pattern of [/Accept these defaults, keep the existing selections, or customize/u, /up to three review rounds per functional unit/u, /ceiling, not three mandatory reviews/u, /Beyond three rounds, stop/u, /does not reset spent actors/u, /never silently substitute, inherit or clamp/u, /Installation alone makes no settings changes or model calls/u, /\.pi\/settings\.json/u, /Do not change user-global defaults or legacy/u]) assert.match(preset, pattern);

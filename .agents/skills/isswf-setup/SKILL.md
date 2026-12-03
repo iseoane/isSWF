@@ -23,7 +23,7 @@ The installed factory ships this preset as setup instructions, not an install-ti
 | Coordinator | `opus` / `low` | `openai-codex/gpt-6.1-sol` / `low` |
 | Planner | `opus` / `low` | `openai-codex/gpt-6.1-sol` / `low` |
 | Worker | `sonnet` / `medium` | `openai-codex/gpt-6-luna` / `high` |
-| Researcher | `haiku` / `high` | `openai-codex/gpt-6-luna` / `high` |
+| Researcher | `sonnet` / `high` | `openai-codex/gpt-6-luna` / `high` |
 | Reviewer | `opus` / `medium` | `openai-codex/gpt-6.1-sol` / `medium` |
 
 These are requested defaults, not proof of availability. Resolve exact model identity and supported effort through the actual host without model calls. Unavailable models, unsupported efforts or unverified persistence leave the affected role pending; report the specific gap and ask for a supported selection, never silently substitute, inherit or clamp. Keep conditional roles conditional; diagnosis uses the selected worker and debug methodology unless a separate supported assignment is approved.
