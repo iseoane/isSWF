@@ -52,12 +52,12 @@ When Engram or Codegraph is installed, factory agents use them, and the factory 
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Objective: Every child brief carries the Engram identity and tool availability, and each attempt, research and review record states what memory and index use happened.
 - Depends on: J002
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J003/brief-r2.md)
 - Blocker: None.
-- Next step: Start after J002 on the operator's go.
+- Next step: Running; consume the worker's result.
 
 ### Acceptance
 
