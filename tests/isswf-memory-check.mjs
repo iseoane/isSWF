@@ -151,6 +151,8 @@ for (const os of [linux, windows]) {
   assert.equal(report.codegraph.index, 'indexed');
   assert.equal(report.codegraph.indexRoot, '/work/p');
   assert.equal(report.engram.identity.projectName, 'demo');
+  const rootOff = { ...primaryFiles, '/work/p/.claude/settings.local.json': JSON.stringify({ enabledPlugins: { 'engram@engram': false } }) };
+  assert.equal((await run(sub, rootOff)).engram.plugin.enabled, false, 'project settings at the checkout root apply from a subdirectory');
   const files = { '/work/p/.git': '' };
   assert.equal((await writeEngramConfig({ project: sub.project, name: 'demo', platform: 'linux', io: stub(files) })).written, '/work/p/.engram/config.json');
 }
@@ -177,7 +179,7 @@ for (const os of [linux, windows]) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-memory-check-')));
   try {
     const project = join(root, 'project');
-    await mkdir(project);
+    await mkdir(join(project, '.git'), { recursive: true });
     const env = { PATH: '', HOME: join(root, 'home'), USERPROFILE: join(root, 'home') };
     const cli = (...args) => spawnSync(process.execPath, [join(source, 'tools/isswf-memory-check.mjs'), ...args, '--project', project], { encoding: 'utf8', timeout: 20000, env });
     const checked = cli('--host', 'claude-code');

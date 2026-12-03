@@ -80,7 +80,10 @@ async function enabledState({ pluginId, settingsFiles, io }) {
   return enabled;
 }
 
-async function checkClaude({ project, platform, env, home, io, path }) {
+// Project settings live at the launch directory and, from a subdirectory, at the checkout root too.
+const projectDirs = (project, checkout, path) => [...new Set([project, checkout.root].map(dir => path.normalize(dir)))];
+
+async function checkClaude({ project, checkout, platform, env, home, io, path }) {
   const configDir = env.CLAUDE_CONFIG_DIR || path.join(home, '.claude');
   const gaps = [];
   const executable = (await findAll({ name: 'engram', platform, env, io, path }))[0] ?? null;
@@ -94,7 +97,7 @@ async function checkClaude({ project, platform, env, home, io, path }) {
   }
   result.plugin.enabled = await enabledState({
     pluginId,
-    settingsFiles: [path.join(configDir, 'settings.json'), path.join(project, '.claude', 'settings.json'), path.join(project, '.claude', 'settings.local.json')],
+    settingsFiles: [path.join(configDir, 'settings.json'), ...projectDirs(project, checkout, path).flatMap(dir => [path.join(dir, '.claude', 'settings.json'), path.join(dir, '.claude', 'settings.local.json')])],
     io,
   });
   if (result.plugin.enabled !== true) gaps.push({ id: 'engram-plugin-not-enabled', detail: result.plugin.enabled === false ? 'disabled in user or project settings' : 'not enabled in any settings file' });
@@ -124,11 +127,11 @@ async function checkClaude({ project, platform, env, home, io, path }) {
 }
 
 // A package listed with `extensions: []` registers but loads nothing. Whether the session loaded it stays the skill's session check.
-async function checkPi({ project, platform, env, home, io, path }) {
+async function checkPi({ project, checkout, platform, env, home, io, path }) {
   const gaps = [];
   const executable = (await findAll({ name: 'engram', platform, env, io, path }))[0] ?? null;
   let package_ = 'missing';
-  const files = [path.join(home, '.pi', 'agent', 'settings.json'), path.join(project, '.pi', 'settings.json')];
+  const files = [path.join(home, '.pi', 'agent', 'settings.json'), ...projectDirs(project, checkout, path).map(dir => path.join(dir, '.pi', 'settings.json'))];
   for (const file of files) {
     const packages = (await readJson(io, file)).value?.packages;
     for (const entry of Array.isArray(packages) ? packages : []) {
@@ -154,7 +157,7 @@ export async function checkMemoryTools({ host, project, platform, env, home, io 
   const path = platform === 'win32' ? win32 : posix;
   const context = { project, platform, env, home, io, path };
   const checkout = await locateCheckout(context);
-  const engram = host === 'pi' ? await checkPi(context) : await checkClaude(context);
+  const engram = host === 'pi' ? await checkPi({ ...context, checkout }) : await checkClaude({ ...context, checkout });
   const identity = await checkIdentity({ ...context, checkout });
   if (engram.installed && identity.state !== 'set') engram.gaps.push({ id: 'engram-project-name-unset', detail: `.engram/config.json is ${identity.state}; the operator can approve --write-engram-config` });
   const codegraph = await checkCodegraph({ ...context, checkout });
