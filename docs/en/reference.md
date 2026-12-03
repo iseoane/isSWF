@@ -30,8 +30,8 @@ The coordinator splits an assignment into jobs, small slices that each deliver s
 | Size | Meaning | What happens |
 | --- | --- | --- |
 | S | One flow, no special risk, one review pass. | Dispatched as it is. |
-| M | Two or three related flows, or one well-bounded special risk. | Dispatched as it is. |
-| L | Anything else. | Split into independently useful parts, or the plan records why it cannot be split. |
+| M | Two or three related flows, or one well-bounded special risk. | Dispatched as it is, unless it is close to L; then split like an L. |
+| L | Anything else. | Split into independently useful S or M parts. Only an explicit operator decision, recorded in the plan, keeps one whole. |
 
 No line count or other number decides the size, and when in doubt the smaller size is chosen. Sizing is part of the plan text and adds no approval step. See [planning guidance](../../.agents/roles/references/planning.md#size-units-by-verification-cost).
 
