@@ -13,12 +13,12 @@ Close issues #472 (no L job dispatched whole; M+ split too) and #473 (verify Age
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Objective: The planning rules no longer let an L job, or an M close to L, reach dispatch whole.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Start J001 on the operator's go.
+- Next step: Running; consume the child's result.
 
 ### Acceptance
 
