@@ -230,9 +230,13 @@ async function checkBrief(project, relative, checkpoint, join, io, label = 'brie
 
 // Observe-mode notes from a brief the guard has already accepted; a read or parse fault gives no note, never a refusal.
 const PERSON_SECTION = /^##[ \t]+Always needs a person[ \t]*$/mu;
-const HIGH_RISK = /\b(?:Risk:?[ \t]+HIGH|HIGH[ -]risk)\b/u;
-const ONE_ROUND = /\b(?:Correction budget:?[ \t]+(?:1|one)\b|(?:at most )?one correction round)/iu;
+const IDENTITY_SECTION = /^##[ \t]+Identity and authorization[ \t]*$/mu;
+const HIGH_RISK = /\b(?:Risk:?[ \t]+HIGH|HIGH[ -]risk)\b/iu;
+const NEGATED = /\b(?:unless|not|except|without|if)\b[^.;]*$/iu;
+const BUDGET_LINE = /^[ \t]*[-*][ \t]+(?:Correction budget|Budget)\b(.*)$/gmu;
+const ONE_ROUND = /\b(?:Correction budget:?[ \t]+(?:1|one)\b|(?<!more than )(?:at most )?one correction round)/iu;
 const backtickSpans = markdown => [...markdown.matchAll(/`([^`\n]+)`/gu)].map(match => match[1].trim().replaceAll('\\', '/').replace(/^\.\//u, ''));
+const unquoted = text => text.replace(/`[^`]*`|"[^"]*"|“[^”]*”/gu, '');
 const sectionOf = (markdown, heading) => {
   const start = heading.exec(markdown);
   if (!start) return '';
@@ -242,11 +246,22 @@ const sectionOf = (markdown, heading) => {
 };
 const globRegex = glob => new RegExp(`^${glob.replace(/[.+^${}()|[\]]/gu, '\\$&').replaceAll('**', '\0').replaceAll('*', '[^/]*').replaceAll('\0', '.*')}$`, 'iu');
 
-// The scope's `In:` paths: backticked tokens that look like paths, up to the `Out:` bullet. A vague scope has none.
+// The scope's included paths: backticked tokens that look like paths, up to the exclusions (`Out:` or the template's `Explicit exclusions:`) or the acceptance criteria. A vague scope has none.
 function scopePaths(brief) {
-  const scope = sectionOf(brief, /^##[ \t]+Scope[ \t]*$/mu);
-  const out = scope.search(/^(?:[-*][ \t]+)?Out:/mu);
-  return backtickSpans(out < 0 ? scope : scope.slice(0, out)).filter(token => !/\s/u.test(token) && /[/]|\.\w+$/u.test(token));
+  const scope = sectionOf(brief, /^##[ \t]+Scope(?: and acceptance)?[ \t]*$/miu);
+  const end = scope.search(/^(?:[-*][ \t]+)?(?:Out|Explicit exclusions|Acceptance criteria):/mu);
+  return backtickSpans(end < 0 ? scope : scope.slice(0, end)).filter(token => !/\s/u.test(token) && /[/]|\.\w+$/u.test(token));
+}
+
+// A HIGH risk declared on a bullet of the brief's identity section (quoted or backticked text and negated mentions do not count) and a one-round budget declared on a budget bullet.
+function highRiskWithOneRound(brief) {
+  const bullets = sectionOf(brief, IDENTITY_SECTION).split(/\r?\n/u).flatMap(line => /^[ \t]*[-*][ \t]+(.*)$/u.exec(line)?.[1] ?? []);
+  const declared = bullets.some(bullet => {
+    const plain = unquoted(bullet);
+    const match = HIGH_RISK.exec(plain);
+    return match !== null && !NEGATED.test(plain.slice(0, match.index));
+  });
+  return declared && [...brief.matchAll(BUDGET_LINE)].some(([line]) => ONE_ROUND.test(unquoted(line)));
 }
 
 async function briefNotes(project, state, references, join, io) {
@@ -265,7 +280,7 @@ async function briefNotes(project, state, references, join, io) {
       });
       if (hits.length) notes.push(`Brief note: its scope names paths that REVIEW.md lists under "Always needs a person": ${hits.join(', ')}. Integration needs a person's approval; this is not a refusal.`);
     }
-    if (HIGH_RISK.test(brief) && ONE_ROUND.test(brief)) notes.push('Brief note: the brief is Risk HIGH with a one-round correction budget; check that the budget fits the risk. This is not a refusal.');
+    if (highRiskWithOneRound(brief)) notes.push('Brief note: the brief is Risk HIGH with a one-round correction budget; check that the budget fits the risk. This is not a refusal.');
     return notes;
   } catch {
     return [];
