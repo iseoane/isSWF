@@ -75,15 +75,18 @@ function fieldViolations(kind, text) {
     .map(label => ({ code: 'missing-field', field: label, message: `record lacks the template field "${label}"` }));
 }
 
-const MEMORY_LABEL = /^\s*(?:[-*]\s+)?Memory and index\b[^:]*:(.*)$/u;
+const MEMORY_LABEL = /^\s*(?:[-*]\s+)?Memory and index\b[^:]*:([^\r\n]*)/u;
 const TOOL_AVAILABLE = /\b(?:Engram|Codegraph) available:\s*yes\b/iu;
 
+// The templates wrap their placeholder in backticks; a filled value is neither empty nor such a placeholder.
+const filledValue = value => { const text = value?.trim().replace(/^`([^`]*)`\.?$/u, '$1'); return Boolean(text) && !text.startsWith('<'); };
+
 // A new record states its memory and index use when the brief it cites says a tool was available. An empty value or the
-// template's unfilled placeholder states nothing.
+// template's unfilled placeholder states nothing, in the brief as in the record.
 function memoryViolations(text, brief) {
-  const briefLine = brief?.split('\n').map(line => MEMORY_LABEL.exec(line)?.[1]).find(value => value !== undefined);
-  if (briefLine === undefined || !TOOL_AVAILABLE.test(briefLine)) return [];
-  const stated = text.split('\n').some(line => { const value = MEMORY_LABEL.exec(line)?.[1].trim(); return value && !value.startsWith('<'); });
+  const briefLine = brief?.split(/\r?\n/u).map(line => MEMORY_LABEL.exec(line)?.[1]).find(value => value !== undefined);
+  if (!filledValue(briefLine) || !TOOL_AVAILABLE.test(briefLine)) return [];
+  const stated = text.split(/\r?\n/u).some(line => filledValue(MEMORY_LABEL.exec(line)?.[1]));
   return stated ? [] : [{ code: 'memory-line-missing', field: 'Memory and index:', message: 'the brief says Engram or Codegraph was available and the record has no filled "Memory and index:" line (consulted, saved, unavailable, or not useful with a reason)' }];
 }
 
