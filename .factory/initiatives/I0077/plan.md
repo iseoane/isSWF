@@ -14,7 +14,7 @@ Find out why factory runs often stop mid-work to ask the operator questions that
 
 ## J001
 
-- Status: awaiting-human
+- Status: completed
 - Objective: A research report classifies recent operator questions by cause and recommends where in the flow each avoidable kind should be settled.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
