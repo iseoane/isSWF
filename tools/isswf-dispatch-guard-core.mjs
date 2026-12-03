@@ -228,12 +228,12 @@ async function checkBrief(project, relative, checkpoint, join, io, label = 'brie
   if (committed !== 0) refuse(5, `the ${label} ${relative} is not committed at the checkpoint ${checkpoint}`);
 }
 
-// Observe-mode notes from a brief the guard has already accepted; a read or parse fault gives no note, never a refusal.
+// Advisory notes, whatever the parallel-worker mode, from a brief the guard has already accepted; a read or parse fault gives no note, never a refusal.
 const PERSON_SECTION = /^##[ \t]+Always needs a person[ \t]*$/mu;
 const IDENTITY_SECTION = /^##[ \t]+Identity and authorization[ \t]*$/mu;
 const HIGH_RISK = /\b(?:Risk:?[ \t]+HIGH|HIGH[ -]risk)\b/iu;
 const NEGATED = /\b(?:unless|not|except|without|if)\b[^.;]*$/iu;
-const BUDGET_LINE = /^[ \t]*[-*][ \t]+(?:Correction budget|Budget)\b(.*)$/gmu;
+const BUDGET = /\b(?:Correction budget|Budget):.*/u;
 const ONE_ROUND = /\b(?:Correction budget:?[ \t]+(?:1|one)\b|(?<!more than )(?:at most )?one correction round)/iu;
 const backtickSpans = markdown => [...markdown.matchAll(/`([^`\n]+)`/gu)].map(match => match[1].trim().replaceAll('\\', '/').replace(/^\.\//u, ''));
 const unquoted = text => text.replace(/`[^`]*`|"[^"]*"|“[^”]*”/gu, '');
@@ -253,15 +253,14 @@ function scopePaths(brief) {
   return backtickSpans(end < 0 ? scope : scope.slice(0, end)).filter(token => !/\s/u.test(token) && /[/]|\.\w+$/u.test(token));
 }
 
-// A HIGH risk declared on a bullet of the brief's identity section (quoted or backticked text and negated mentions do not count) and a one-round budget declared on a budget bullet.
+// A HIGH risk and a one-round budget, each declared in a bullet of the brief's identity section (quoted or backticked text and negated mentions do not count). The budget label may sit anywhere in its bullet, as in "- Profile: worker, .... Budget: ...".
 function highRiskWithOneRound(brief) {
-  const bullets = sectionOf(brief, IDENTITY_SECTION).split(/\r?\n/u).flatMap(line => /^[ \t]*[-*][ \t]+(.*)$/u.exec(line)?.[1] ?? []);
-  const declared = bullets.some(bullet => {
-    const plain = unquoted(bullet);
+  const bullets = sectionOf(brief, IDENTITY_SECTION).split(/\r?\n/u).flatMap(line => /^[ \t]*[-*][ \t]+(.*)$/u.exec(line)?.[1] ?? []).map(unquoted);
+  const declared = bullets.some(plain => {
     const match = HIGH_RISK.exec(plain);
     return match !== null && !NEGATED.test(plain.slice(0, match.index));
   });
-  return declared && [...brief.matchAll(BUDGET_LINE)].some(([line]) => ONE_ROUND.test(unquoted(line)));
+  return declared && bullets.some(plain => ONE_ROUND.test(BUDGET.exec(plain)?.[0] ?? ''));
 }
 
 async function briefNotes(project, state, references, join, io) {
