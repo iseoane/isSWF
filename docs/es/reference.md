@@ -30,8 +30,8 @@ El coordinador divide un encargo en trabajos: porciones pequeñas que entregan a
 | Tamaño | Qué significa | Qué ocurre |
 | --- | --- | --- |
 | S | Un flujo, sin riesgo especial, una pasada de revisión. | Se despacha tal cual. |
-| M | Dos o tres flujos relacionados, o un riesgo especial bien acotado. | Se despacha tal cual. |
-| L | Cualquier otro caso. | Se divide en partes útiles por sí mismas, o el plan registra por qué no puede dividirse. |
+| M | Dos o tres flujos relacionados, o un riesgo especial bien acotado. | Se despacha tal cual, salvo que se acerque a L; entonces se divide como un L. |
+| L | Cualquier otro caso. | Se divide en partes S o M útiles por sí mismas. Solo una decisión explícita del operador, registrada en el plan, mantiene uno entero. |
 
 Ningún número de líneas ni otra cifra decide el tamaño, y en caso de duda se elige el más pequeño. El tamaño forma parte del texto del plan y no añade ningún paso de aprobación. Consulta la [guía de planificación](../../.agents/roles/references/planning.md#size-units-by-verification-cost), en inglés.
 
