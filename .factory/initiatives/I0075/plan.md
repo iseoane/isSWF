@@ -18,7 +18,7 @@ Close issues #472 (no L job dispatched whole; M+ split too) and #473 (verify Age
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Running; consume the child's result.
+- Next step: Operator reviews and merges PR #475 after CI passes.
 
 ### Acceptance
 
@@ -28,7 +28,7 @@ Close issues #472 (no L job dispatched whole; M+ split too) and #473 (verify Age
 
 ### Evidence
 
-- None.
+- 2026-12-03: A001 complete at bae28163; PR #475; isswf-verify job tier 0 failures (3 s) after locked lint install
 
 ## J002
 
