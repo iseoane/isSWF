@@ -14,12 +14,12 @@ Find out why factory runs often stop mid-work to ask the operator questions that
 
 ## J001
 
-- Status: in-progress
+- Status: awaiting-human
 - Objective: A research report classifies recent operator questions by cause and recommends where in the flow each avoidable kind should be settled.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Running; consume the child's result.
+- Next step: Operator decides whether to start the recommended jobs J-A (brief grounding and batched decisions after research), J-B (dispatch-time protected-path and budget note, observe mode) and J-C (record the question when asking), sequenced after I0080 J001; see jobs/J001/research-report.md.
 
 ### Acceptance
 
@@ -29,4 +29,4 @@ Find out why factory runs often stop mid-work to ask the operator questions that
 
 ### Evidence
 
-- None.
+- A001 (researcher sonnet/high, run claude agent=a272a4b38f7dd474b): partial; register of 10 mid-attempt items, 3 avoidable by brief grounding, recommends J-A/J-B/J-C, no mandatory research stage. Report: jobs/J001/research-report.md.
