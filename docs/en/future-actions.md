@@ -13,3 +13,13 @@ Pilot formal verification for one high-risk invariant, after the empirical revie
 Let a target project declare numeric quality gates for changed code in its `REVIEW.md` or setup record: a complexity score such as CRAP, duplication, and differential mutation testing. The worker would run them before hand-off and the reviewer would check the results. Costs: new locked development dependencies, slow mutation runs with noise from equivalent mutants, and thresholds that can be gamed. Pilot on `tools/` first. Source: [unclebob/ub-mode](https://github.com/unclebob/ub-mode) (3da62bf3) and [unclebob/swarm-forge](https://github.com/unclebob/swarm-forge) (f4f5fbca).
 
 Offer an optional refactor assignment after the tests pass, selected by the coordinator for larger features, with behavior pinned by the existing tests. Costs: an extra model call and code churn. It would never be a mandatory stage. Source: the same repositories.
+
+## Coordinator structure
+
+Split the coordinator skill into a short backbone and per-stage references. Today `.agents/skills/isswf-coordinator/SKILL.md` holds about 7,800 words in one file, and every activation loads all of it even when only one stage is in play. The backbone would keep the stage sequence, authorization boundaries and pre-dispatch refusal conditions, which must always apply, and link one reference per stage: choosing a path and methodology, preparing the brief, dispatch and parallel jobs, review, and reporting and delivery. Measure before and after: words loaded per activation and whether checked rules are still followed. Risk: a rule moved into a reference that a stage never opens stops being applied.
+
+## Self-improving loops
+
+Run a dogfooding loop: agents walk isSWF's own user journeys in Pi and Claude Code, on Linux and Windows, with `isswf-e2e`, and open issues with `needs-triage` through `isswf-issue` when a journey fails. Add a friction channel so an agent can report what cost it effort at the moment it happens, instead of only at a retrospective. Neither grants dispatch, merge or release.
+
+Widen delegated acceptance only against a measurable criterion: the escaped-defect rate, from the reviewer regression set and recorded misses, stays under an agreed threshold for N jobs, and rollback has been exercised. Keep a human gate for changes to the factory's own guards, checks and authorization rules, since agents merging those could weaken what supervises them. Source: an external report of agents merging straight to main with end-to-end validation, dogfooding and agent-run rollback; it gave no defect data.
