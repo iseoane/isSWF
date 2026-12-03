@@ -294,7 +294,8 @@ for (const state of ['Wired and used', 'Installed, not wired for this host', 'In
 assert.match(indexSetup, /never installs, upgrades or reindexes them and never registers their servers/u);
 assert.match(indexSetup, /Only on an explicit yes, run `codegraph init` at the primary checkout root, never in a linked worktree/u);
 assert.match(indexSetup, /Ask the operator for the project's Engram identity.*never derive it from a directory or worktree name/u);
-assert.match(indexSetup, /Record each state, the Engram project identity, the Codegraph decision/u);
+assert.match(indexSetup, /Record each state, the Engram project identity \(name and source[^)]*\), the selected host.s open gaps from the check, the Codegraph decision/u);
+assert.match(indexSetup, /tools\/isswf-memory-check\.mjs --host claude-code\|pi/u);
 assert.match(piHost, /async: false/);
 assert.match(piHost, /contact_supervisor/);
 assert.match(piHost, /does not install.*automatically/i);

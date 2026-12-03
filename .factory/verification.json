@@ -453,6 +453,25 @@
       "timeoutSeconds": 120
     },
     {
+      "id": "isswf-memory-check",
+      "argv": [
+        "node",
+        "tests/isswf-memory-check.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/isswf-memory-check-core.mjs",
+        "tools/isswf-memory-check.mjs",
+        "tests/isswf-memory-check.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
       "id": "isswf-command-guard",
       "argv": [
         "node",
