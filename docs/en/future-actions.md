@@ -35,3 +35,7 @@ Today the retrospective runs only when the operator asks for it: this repository
 - Aggregate per-job measures already in the records: correction rounds, estimated against actual size, check times and uninspected review parts.
 
 Start with mechanical miss detection and the closed loop.
+
+## Gate tamper guard
+
+Flag a writer's diff that touches the checks that judge it: `.github/workflows/`, `tooling/quality/`, the check and guard tools under `tools/`, or the hooks that run them. Such a change would require independent review or operator approval before integration. A second check would report weakened tests in a diff: skipped tests, removed assertions or deleted test files. Both read only the diff's paths and content. Source: a public agent-reliability playbook whose anti-patterns include agents editing tests or gate configuration.

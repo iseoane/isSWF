@@ -35,3 +35,7 @@ Hoy la retrospectiva solo se ejecuta cuando el operador la pide: este repositori
 - Agregar las medidas por job que ya están en los registros: rondas de corrección, tamaño estimado frente a real, tiempos de los checks y partes que la revisión no inspeccionó.
 
 Empezar por la detección mecánica de fallos escapados y el cierre del bucle.
+
+## Guard contra la manipulación de los gates
+
+Señalar el diff de un escritor que toca los checks que lo juzgan: `.github/workflows/`, `tooling/quality/`, las herramientas de checks y guards de `tools/` o los hooks que las ejecutan. Ese cambio exigiría revisión independiente o aprobación del operador antes de integrarse. Un segundo check informaría de tests debilitados en un diff: tests omitidos, aserciones eliminadas o ficheros de test borrados. Ambos leen solo las rutas y el contenido del diff. Fuente: una guía pública de fiabilidad de agentes cuyos antipatrones incluyen que los agentes editen los tests o la configuración de los gates.
