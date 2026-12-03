@@ -38,7 +38,7 @@ When Engram or Codegraph is installed, factory agents use them, and the factory 
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Running; consume the child's result.
+- Next step: PR #476 open; awaits CI and the operator's merge approval (.agents/hosts/pi.md needs a person).
 
 ### Acceptance
 
@@ -48,7 +48,7 @@ When Engram or Codegraph is installed, factory agents use them, and the factory 
 
 ### Evidence
 
-- None.
+- A001-A003 and V001-V003 on branch i0079-j002-setup-engram-check; reviewed candidate 7f323860e718b6338ea05aaf1528e0dc15533cbe; job tier and focused test ok (coordinator); PR #476.
 
 ## J003
 
