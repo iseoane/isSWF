@@ -352,4 +352,49 @@ try {
   } finally { await rm(dir, { recursive: true, force: true }); }
 }
 
+// A new attempt or review states its "Memory and index" use when the brief it cites says Engram or Codegraph was available.
+{
+  const memoryLabel = 'Memory and index:';
+  const briefWith = line => `# Job brief\n\n## Identity and authorization\n\n${line}\n`;
+  const available = briefWith('- Memory and index: Engram project `isswf`; Engram available: yes; Codegraph available: no');
+  const memoryCodes = (text, brief, newRecord = true, name = 'A001.md') => checkRecord({ path: recordPaths(name)[0], text, brief, newRecord }).violations.map(({ code }) => code);
+  const withMemory = (value, name = 'A001.md') => `${name[0] === 'A' ? attempt([]) : attempt([], reviewFields)}- ${memoryLabel}${value}\n`;
+  for (const name of ['A001.md', 'V001.md']) {
+    assert.deepEqual(memoryCodes(name[0] === 'A' ? attempt([]) : attempt([], reviewFields), available, true, name), ['memory-line-missing'], `${name}: tools available, no line`);
+    assert.deepEqual(memoryCodes(withMemory(' consulted Engram for the project decisions', name), available, true, name), [], `${name}: line stated`);
+    assert.deepEqual(memoryCodes(withMemory(' not useful: the change touches one template line', name), available, true, name), [], `${name}: not useful with a reason`);
+    assert.deepEqual(memoryCodes(withMemory(' <consulted, saved, unavailable or not useful with a reason>', name), available, true, name), ['memory-line-missing'], `${name}: unfilled placeholder`);
+    assert.deepEqual(memoryCodes(withMemory('', name), available, true, name), ['memory-line-missing'], `${name}: empty value`);
+  }
+  assert.deepEqual(memoryCodes(attempt([]), briefWith('- Memory and index: Engram project `isswf`; Engram available: no; Codegraph available: no')), [], 'neither tool available');
+  assert.deepEqual(memoryCodes(attempt([]), briefWith('- Memory and index: Engram project `isswf`; Engram available: no; Codegraph available: yes')), ['memory-line-missing'], 'Codegraph alone counts');
+  assert.deepEqual(memoryCodes(attempt([]), '# Job brief\n\nNo such line.\n'), [], 'a brief without the line does not require one');
+  assert.deepEqual(memoryCodes(attempt([]), undefined), [], 'no brief to read');
+  assert.deepEqual(memoryCodes(attempt([]), available, false), [], 'a record that existed at the base keeps its wording');
+  assert.deepEqual(memoryCodes(attempt([]), available, undefined), [], 'without a base nothing is new');
+  for (const template of ['attempt.md', 'review.md']) assert.ok((await readFile(join(source, '.factory/templates', template), 'utf8')).includes(memoryLabel), `${template} carries the label the check reads`);
+  assert.ok((await readFile(join(source, '.factory/templates/job-brief.md'), 'utf8')).includes(memoryLabel), 'the brief template carries the identity line');
+
+  // Through the CLI the brief is the file the record cites.
+  const dir = await mkdtemp(join(tmpdir(), 'isswf-memory-'));
+  try {
+    const project = join(dir, 'project');
+    const jobDir = join(project, '.factory/initiatives/I0001/jobs/J001');
+    await mkdir(jobDir, { recursive: true });
+    await writeFile(join(jobDir, 'brief-r2.md'), available);
+    const file = join(jobDir, 'A001.md');
+    const cite = text => text.replace('- Reported status', '- Brief path, revision, and input checkpoint (full Git SHA): jobs/J001/brief-r2.md\n- Reported status');
+    const cli = (...args) => spawnSync(process.execPath, [join(source, 'tools/isswf-record-check.mjs'), '--project', project, ...args], { encoding: 'utf8', timeout: 15000, env: { ...process.env, CLAUDE_CONFIG_DIR: join(dir, 'claude') } });
+    await writeFile(file, cite(attempt([])));
+    assert.equal(cli('--file', file).status, 0, 'without --base nothing is new');
+    const git = (...args) => spawnSync('git', ['-C', project, ...args], { encoding: 'utf8' });
+    git('init', '-q'); git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'base');
+    const refused = cli('--base', 'HEAD', '--file', file);
+    assert.equal(refused.status, 1, refused.stderr);
+    assert.deepEqual(JSON.parse(refused.stdout).files[0].violations.map(({ code }) => code), ['memory-line-missing']);
+    await writeFile(file, cite(withMemory(' unavailable: Engram did not answer')));
+    assert.equal(cli('--base', 'HEAD', '--file', file).status, 0);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+}
+
 console.log('record check tests passed');
