@@ -71,12 +71,12 @@ When Engram or Codegraph is installed, factory agents use them, and the factory 
 
 ## J004
 
-- Status: pending
+- Status: in-progress
 - Objective: A hook detects a coordinator or child session that had Engram or Codegraph available and never called them, and reports it.
 - Depends on: J003
-- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J004/brief-r2.md)
 - Blocker: None.
-- Next step: Start after J003 on the operator's go.
+- Next step: Worker running on brief-r2.
 
 ### Acceptance
 
