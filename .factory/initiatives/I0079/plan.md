@@ -52,12 +52,12 @@ When Engram or Codegraph is installed, factory agents use them, and the factory 
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Objective: Every child brief carries the Engram identity and tool availability, and each attempt, research and review record states what memory and index use happened.
 - Depends on: J002
 - Brief: [brief-r2.md](jobs/J003/brief-r2.md)
 - Blocker: None.
-- Next step: Correction A003: PR #478 CI spawn budget for tests/isswf-record-check.mjs (39 vs 29); then delta review.
+- Next step: None.
 
 ### Acceptance
 
@@ -67,6 +67,7 @@ When Engram or Codegraph is installed, factory agents use them, and the factory 
 ### Evidence
 
 - PR #478 opened after V002 pass at candidate 4889e804 (V001 fail fixed in A002).
+- V003 pass at 3b11057c; CI green at 4408dcd3; merged as PR #478 on operator authorization 2026-12-04.
 
 ## J004
 
