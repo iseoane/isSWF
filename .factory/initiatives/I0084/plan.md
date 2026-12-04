@@ -2,6 +2,10 @@
 
 Type: enhancement
 
+## Decisions
+
+- Operator start 2026-12-04, first priority because it speeds up the rest: "debemos poner el I0084 lo primero para continuar ya que acelerará el resto". The start grants all jobs and their merges after a passing review and green CI.
+
 ## J001
 
 - Status: pending
