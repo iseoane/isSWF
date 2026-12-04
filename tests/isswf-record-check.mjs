@@ -273,6 +273,19 @@ try {
   await writeFile(newReview, reviewWith('F1 fixed: kept'));
   assert.equal((await checked(oldReview, newReview)).status, 0);
   assert.equal((await cli('--project', root, '--file', newReview)).status, 0, 'without --base nothing is new');
+  // Through the CLI the brief is the file the record cites; the existing fixture repository supplies the base.
+  const memoryBrief = join(state, 'jobs/J002/brief-r2.md');
+  const memoryAttempt = join(state, 'jobs/J002/A002.md');
+  const cite = text => text.replace('- Reported status', '- Brief path, revision, and input checkpoint (full Git SHA): jobs/J002/brief-r2.md\n- Reported status');
+  await writeFile(memoryBrief, '# Job brief\n\n## Identity and authorization\n\n- Memory and index: Engram project `isswf`; Engram available: yes; Codegraph available: no\n');
+  await writeFile(memoryAttempt, cite(attempt([])));
+  const memoryRefused = await checked(memoryAttempt);
+  assert.equal(memoryRefused.status, 1, memoryRefused.stderr);
+  assert.deepEqual(JSON.parse(memoryRefused.stdout).files[0].violations.map(({ code }) => code), ['memory-line-missing']);
+  await writeFile(memoryAttempt, cite(`${attempt([])}- Memory and index: unavailable: Engram did not answer\n`));
+  assert.equal((await checked(memoryAttempt)).status, 0);
+  await rm(memoryBrief);
+  await rm(memoryAttempt);
   // The round sequence reads the job's other records: V002 states round 2 though no earlier review failed.
   const roundReview = join(state, 'jobs/J001/V003.md');
   await writeFile(roundReview, `${reviewWith('None.')}- Review round in this job, and prior review IDs: 2; prior reviews: V002\n`);
@@ -350,6 +363,47 @@ try {
     await writeFile(file, record('A001.md', { run: 'w1' }).text);
     assert.equal(cliWithConfig('--file', file).status, 0);
   } finally { await rm(dir, { recursive: true, force: true }); }
+}
+
+// A new attempt or review states its "Memory and index" use when the brief it cites says Engram or Codegraph was available.
+{
+  const memoryLabel = 'Memory and index:';
+  const briefWith = line => `# Job brief\n\n## Identity and authorization\n\n${line}\n`;
+  const available = briefWith('- Memory and index: Engram project `isswf`; Engram available: yes; Codegraph available: no');
+  const memoryCodes = (text, brief, newRecord = true, name = 'A001.md') => checkRecord({ path: recordPaths(name)[0], text, brief, newRecord }).violations.map(({ code }) => code);
+  const withMemory = (value, name = 'A001.md') => `${name[0] === 'A' ? attempt([]) : attempt([], reviewFields)}- ${memoryLabel}${value}\n`;
+  for (const name of ['A001.md', 'V001.md']) {
+    assert.deepEqual(memoryCodes(name[0] === 'A' ? attempt([]) : attempt([], reviewFields), available, true, name), ['memory-line-missing'], `${name}: tools available, no line`);
+    assert.deepEqual(memoryCodes(withMemory(' consulted Engram for the project decisions', name), available, true, name), [], `${name}: line stated`);
+    assert.deepEqual(memoryCodes(withMemory(' not useful: the change touches one template line', name), available, true, name), [], `${name}: not useful with a reason`);
+    assert.deepEqual(memoryCodes(withMemory(' <consulted, saved, unavailable or not useful with a reason>', name), available, true, name), ['memory-line-missing'], `${name}: unfilled placeholder`);
+    assert.deepEqual(memoryCodes(withMemory('', name), available, true, name), ['memory-line-missing'], `${name}: empty value`);
+  }
+  assert.deepEqual(memoryCodes(attempt([]), briefWith('- Memory and index: Engram project `isswf`; Engram available: no; Codegraph available: no')), [], 'neither tool available');
+  assert.deepEqual(memoryCodes(attempt([]), briefWith('- Memory and index: Engram project `isswf`; Engram available: no; Codegraph available: yes')), ['memory-line-missing'], 'Codegraph alone counts');
+  assert.deepEqual(memoryCodes(attempt([]), '# Job brief\n\nNo such line.\n'), [], 'a brief without the line does not require one');
+  assert.deepEqual(memoryCodes(attempt([]), undefined), [], 'no brief to read');
+  assert.deepEqual(memoryCodes(attempt([]), available, false), [], 'a record that existed at the base keeps its wording');
+  assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: attempt([]), brief: available }).violations, [], 'without a base nothing is new');
+  // The real template lines wrap their placeholder in backticks; a skeleton keeps them until the author fills them.
+  const templateLine = async file => (await readFile(join(source, '.factory/templates', file), 'utf8')).split('\n').find(line => line.includes(memoryLabel));
+  for (const [file, name] of [['attempt.md', 'A001.md'], ['review.md', 'V001.md']]) {
+    const base = name[0] === 'A' ? attempt([]) : attempt([], reviewFields);
+    assert.deepEqual(memoryCodes(`${base}${await templateLine(file)}\n`, available, true, name), ['memory-line-missing'], `${file}: the untouched template line states nothing`);
+  }
+  assert.deepEqual(memoryCodes(attempt([]), briefWith(await templateLine('job-brief.md')), true), [], 'an unfilled brief placeholder is not "available"');
+
+  // CRLF briefs and records read as their LF form.
+  const crlf = text => text.replaceAll('\n', '\r\n');
+  for (const name of ['A001.md', 'V001.md']) {
+    const none = name[0] === 'A' ? attempt([]) : attempt([], reviewFields);
+    assert.deepEqual(memoryCodes(crlf(none), crlf(available), true, name), ['memory-line-missing'], `${name}: CRLF brief and record, no line`);
+    assert.deepEqual(memoryCodes(none, crlf(available), true, name), ['memory-line-missing'], `${name}: CRLF brief alone is not skipped`);
+    assert.deepEqual(memoryCodes(crlf(withMemory(' consulted Engram', name)), available, true, name), [], `${name}: CRLF filled line`);
+    assert.deepEqual(memoryCodes(crlf(withMemory(' consulted Engram', name)), crlf(available), true, name), [], `${name}: CRLF record and brief filled`);
+  }
+  for (const template of ['attempt.md', 'review.md']) assert.ok((await readFile(join(source, '.factory/templates', template), 'utf8')).includes(memoryLabel), `${template} carries the label the check reads`);
+  assert.ok((await readFile(join(source, '.factory/templates/job-brief.md'), 'utf8')).includes(memoryLabel), 'the brief template carries the identity line');
 }
 
 console.log('record check tests passed');
