@@ -273,6 +273,19 @@ try {
   await writeFile(newReview, reviewWith('F1 fixed: kept'));
   assert.equal((await checked(oldReview, newReview)).status, 0);
   assert.equal((await cli('--project', root, '--file', newReview)).status, 0, 'without --base nothing is new');
+  // Through the CLI the brief is the file the record cites; the existing fixture repository supplies the base.
+  const memoryBrief = join(state, 'jobs/J002/brief-r2.md');
+  const memoryAttempt = join(state, 'jobs/J002/A002.md');
+  const cite = text => text.replace('- Reported status', '- Brief path, revision, and input checkpoint (full Git SHA): jobs/J002/brief-r2.md\n- Reported status');
+  await writeFile(memoryBrief, '# Job brief\n\n## Identity and authorization\n\n- Memory and index: Engram project `isswf`; Engram available: yes; Codegraph available: no\n');
+  await writeFile(memoryAttempt, cite(attempt([])));
+  const memoryRefused = await checked(memoryAttempt);
+  assert.equal(memoryRefused.status, 1, memoryRefused.stderr);
+  assert.deepEqual(JSON.parse(memoryRefused.stdout).files[0].violations.map(({ code }) => code), ['memory-line-missing']);
+  await writeFile(memoryAttempt, cite(`${attempt([])}- Memory and index: unavailable: Engram did not answer\n`));
+  assert.equal((await checked(memoryAttempt)).status, 0);
+  await rm(memoryBrief);
+  await rm(memoryAttempt);
   // The round sequence reads the job's other records: V002 states round 2 though no earlier review failed.
   const roundReview = join(state, 'jobs/J001/V003.md');
   await writeFile(roundReview, `${reviewWith('None.')}- Review round in this job, and prior review IDs: 2; prior reviews: V002\n`);
@@ -391,27 +404,6 @@ try {
   }
   for (const template of ['attempt.md', 'review.md']) assert.ok((await readFile(join(source, '.factory/templates', template), 'utf8')).includes(memoryLabel), `${template} carries the label the check reads`);
   assert.ok((await readFile(join(source, '.factory/templates/job-brief.md'), 'utf8')).includes(memoryLabel), 'the brief template carries the identity line');
-
-  // Through the CLI the brief is the file the record cites.
-  const dir = await mkdtemp(join(tmpdir(), 'isswf-memory-'));
-  try {
-    const project = join(dir, 'project');
-    const jobDir = join(project, '.factory/initiatives/I0001/jobs/J001');
-    await mkdir(jobDir, { recursive: true });
-    await writeFile(join(jobDir, 'brief-r2.md'), available);
-    const file = join(jobDir, 'A001.md');
-    const cite = text => text.replace('- Reported status', '- Brief path, revision, and input checkpoint (full Git SHA): jobs/J001/brief-r2.md\n- Reported status');
-    const cli = (...args) => spawnSync(process.execPath, [join(source, 'tools/isswf-record-check.mjs'), '--project', project, ...args], { encoding: 'utf8', timeout: 15000, env: { ...process.env, CLAUDE_CONFIG_DIR: join(dir, 'claude') } });
-    await writeFile(file, cite(attempt([])));
-    assert.equal(cli('--file', file).status, 0, 'without --base nothing is new');
-    const git = (...args) => spawnSync('git', ['-C', project, ...args], { encoding: 'utf8' });
-    initRepository(project); git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'base');
-    const refused = cli('--base', 'HEAD', '--file', file);
-    assert.equal(refused.status, 1, refused.stderr);
-    assert.deepEqual(JSON.parse(refused.stdout).files[0].violations.map(({ code }) => code), ['memory-line-missing']);
-    await writeFile(file, cite(withMemory(' unavailable: Engram did not answer')));
-    assert.equal(cli('--base', 'HEAD', '--file', file).status, 0);
-  } finally { await rm(dir, { recursive: true, force: true }); }
 }
 
 console.log('record check tests passed');
