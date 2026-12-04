@@ -15,6 +15,8 @@ Code owners maintain this file. Reviewers apply it under Standards as defined in
 
 When the candidate touches one of these paths, state under Limits that integration requires a person's approval.
 
+The operator's start of an initiative is that approval for its jobs: once the review passes and CI is green on the exact head, the coordinator merges without asking again. The operator still approves, separately, any change to this file, to grant and authority code, to `.agents/roles/references/feature-delivery.md`, and to the release procedure, as well as publications and product decisions.
+
 - `.github/workflows/**`
 - Packaging, release and installation: `tools/factory-package.mjs`, `tools/build-release.mjs`, `tools/bun-release.mjs`, `tools/release-source.mjs`
 - Host boundaries and role profiles: `.agents/hosts/**`, `.agents/roles/*.md`
