@@ -69,3 +69,60 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 ### Evidence
 
 - None.
+
+## J004
+
+- Status: pending
+- Size: S
+- Objective: The integration gate recognizes a recorded passing review that covers the pushed commits and the job-tier verification of the reviewed candidate, so pushes after a review are not flagged as unreviewed or unstamped.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief.
+
+### Acceptance
+
+- A push of a branch whose candidate passed a recorded review, followed only by job-record commits, produces no unreviewed-commit or missing-stamp warning.
+- Commits not covered by any recorded review are still flagged; Linux and Windows paths and both hosts are considered.
+
+### Evidence
+
+- None.
+
+## J005
+
+- Status: pending
+- Size: S
+- Objective: Record check accepts a correction attempt whose Candidate commit SHA is an ancestor of the review candidate when the commits between them change only that job's records, so the coordinator no longer hand-copies the record-inclusive SHA.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J005/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief.
+
+### Acceptance
+
+- review-candidate-mismatch is not reported when only job records changed between the attempt's candidate and the review candidate.
+- It is still reported when any non-record path changed in between.
+
+### Evidence
+
+- None.
+
+## J006
+
+- Status: pending
+- Size: S
+- Objective: The verification commit guard refuses a commit that leaves any derivedFrom hash in .factory/verification.json stale against its source file.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J006/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief.
+
+### Acceptance
+
+- Changing a derivedFrom source without refreshing its hash is refused with a named diagnostic; a refreshed hash passes.
+- Recurrence evidence (I0071 J005, I0079 J002) is cited in the brief.
+
+### Evidence
+
+- None.
