@@ -1,0 +1,76 @@
+# I0084: Fewer CI runs: one PR per initiative and no CI for docs-only changes, measured
+
+Type: enhancement
+
+## J001
+
+- Status: pending
+- Size: S
+- Objective: Baseline: measure CI runs, runner minutes and wall time per job and per initiative over the last initiatives (I0070-I0079) from GitHub Actions history.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Collect the baseline.
+
+### Acceptance
+
+- A table per initiative with PRs, CI runs, runner minutes and wall-clock CI wait, with the method to reproduce it.
+
+### Evidence
+
+- None.
+
+## J002
+
+- Status: pending
+- Size: S
+- Objective: Pull requests that change only documentation or initiative records skip the Quality workflow, with a required-check-safe mechanism.
+- Depends on: J001
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief.
+
+### Acceptance
+
+- A docs/records-only PR does not run the full checks and can still merge; any code change still runs them.
+
+### Evidence
+
+- None.
+
+## J003
+
+- Status: pending
+- Size: M
+- Objective: Jobs of an initiative integrate into an initiative branch after review, without a PR or CI each; CI runs once on the initiative's PR to main, and the coordinator and integrate tool support it.
+- Depends on: J001
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief.
+
+### Acceptance
+
+- A reviewed job merges into the initiative branch with focused checks only; main receives one PR per initiative whose CI must pass.
+- Docs (EN/ES) and the coordinator skill describe the flow; Linux and Windows, Pi and Claude are considered.
+
+### Evidence
+
+- None.
+
+## J004
+
+- Status: pending
+- Size: S
+- Objective: Measure the new flow against the J001 baseline on the next initiatives and recommend keeping, adjusting or reverting it.
+- Depends on: J002, J003
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Wait for initiatives run under the new flow.
+
+### Acceptance
+
+- Same metrics as J001 for at least one initiative under the new flow, plus late-failure cost (CI failures found only at the initiative PR), and a recommendation for the operator.
+
+### Evidence
+
+- None.
