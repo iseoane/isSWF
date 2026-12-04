@@ -53,8 +53,10 @@ async function checkFile(project, file, isNew) {
   const jobFiles = basename(path) === 'plan.md' ? await jobFilesFor(path) : undefined;
   const text = await readFile(path, 'utf8');
   const notes = await notesFor(project, path, text);
+  const round = /^\W*brief\b.*brief-r(\d+)\.md/imu.exec(text)?.[1];
+  const brief = RECORD_NAME.test(basename(path)) && round ? await readFile(join(dirname(path), `brief-r${round}.md`), 'utf8').catch(() => undefined) : undefined;
   const launches = RECORD_NAME.test(basename(path)) ? await launchesFor() : [];
-  return { file: path, ...checkRecord({ path, text, jobFiles, newRecord: isNew?.(path), ...(/^V\d{3}\.md$/u.test(basename(path)) && { jobRecords: await siblingRecordsOf(path) }), ...(launches.length && { launches, siblings: await siblingsOf(path) }) }), ...(notes.length && { notes }) };
+  return { file: path, ...checkRecord({ path, text, jobFiles, newRecord: isNew?.(path), brief, ...(/^V\d{3}\.md$/u.test(basename(path)) && { jobRecords: await siblingRecordsOf(path) }), ...(launches.length && { launches, siblings: await siblingsOf(path) }) }), ...(notes.length && { notes }) };
 }
 
 /** Parses `--project ABS [--base REV] --file ABS [--file ABS ...]`. */
