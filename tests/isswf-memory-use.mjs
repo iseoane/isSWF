@@ -1,0 +1,124 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { delimiter, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const source = resolve(process.argv[2] || '.');
+const load = file => import(pathToFileURL(join(source, file)));
+const { callsFromTranscript, hookScope, memoryAvailability, memoryUseNote, unusedMemoryTools } = await load('tools/isswf-memory-use-core.mjs');
+const { default: registerCompaction } = await load('tools/isswf-compaction-pi-extension.mjs');
+
+const both = { engram: true, codegraph: true };
+const use = (name, input = {}) => ({ type: 'tool_use', name, input });
+const entry = (...blocks) => JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: blocks } });
+
+// The transcript the host writes is JSONL; a Windows checkout writes CRLF, and a torn or foreign line must not hide the rest.
+const transcript = (...lines) => `${lines.join('\r\n')}\r\n`;
+const winRead = use('Bash', { command: String.raw`type C:\work\p\README.md` });
+const calls = callsFromTranscript(transcript(entry(winRead), 'not json', entry(use('mcp__engram__mem_search')), JSON.stringify({ type: 'user', message: { content: 'hello' } })));
+assert.deepEqual(calls, [{ tool: 'Bash', command: String.raw`type C:\work\p\README.md` }, { tool: 'mcp__engram__mem_search' }]);
+assert.deepEqual(callsFromTranscript(''), []);
+
+// Negative controls: nothing available reports nothing, and a session that called both tools reports nothing.
+assert.deepEqual(unusedMemoryTools({ available: { engram: false, codegraph: false }, calls: [] }), []);
+assert.deepEqual(unusedMemoryTools({ available: both, calls: [{ tool: 'mcp__engram__mem_context' }, { tool: 'mcp__codegraph__codegraph_explore' }] }), []);
+assert.deepEqual(unusedMemoryTools({ available: both, calls: [winRead.input].map(input => ({ tool: 'Bash', ...input })) }), ['Engram', 'Codegraph']);
+assert.deepEqual(unusedMemoryTools({ available: both, calls: [{ tool: 'mcp__plugin_engram_engram__mem_save' }] }), ['Codegraph']);
+assert.deepEqual(unusedMemoryTools({ available: { engram: false, codegraph: true }, calls: [] }), ['Codegraph']);
+// Pi names its memory tools without the MCP prefix; the shell reaches Codegraph by command in both hosts, with or without a Windows suffix or path.
+assert.deepEqual(unusedMemoryTools({ available: both, calls: [{ tool: 'mem_search' }, { tool: 'bash', command: 'codegraph explore "where is X"' }] }), []);
+for (const command of ['cd p && codegraph.exe explore x', String.raw`"C:\Program Files\cg\codegraph.cmd" explore x`, '/usr/local/bin/codegraph explore x']) {
+  assert.deepEqual(unusedMemoryTools({ available: { engram: false, codegraph: true }, calls: [{ tool: 'Bash', command }] }), [], command);
+}
+// A command that only mentions the word, or a file whose name contains it, is not a call.
+for (const command of ['grep codegraph README.md', 'cat tools/codegraph-notes.md', 'echo not-codegraph']) {
+  assert.deepEqual(unusedMemoryTools({ available: { engram: false, codegraph: true }, calls: [{ tool: 'Bash', command }] }), ['Codegraph'], command);
+}
+
+assert.deepEqual(memoryAvailability({ engram: { installed: true, gaps: [] }, codegraph: { installed: true, index: 'indexed', gaps: [] } }), both);
+assert.deepEqual(memoryAvailability({ engram: { installed: true, gaps: [{ id: 'engram-plugin-not-enabled' }] }, codegraph: { installed: true, index: 'absent', gaps: [] } }), { engram: false, codegraph: false });
+assert.deepEqual(memoryAvailability({ engram: { installed: false, gaps: [] }, codegraph: { installed: false, index: 'absent', gaps: [] } }), { engram: false, codegraph: false });
+
+assert.equal(memoryUseNote({ scope: 'coordinator', unused: [] }), undefined);
+assert.match(memoryUseNote({ scope: 'coordinator', unused: ['Engram', 'Codegraph'] }), /coordinator session.*Engram and Codegraph.*observe mode/su);
+assert.match(memoryUseNote({ scope: 'child', unused: ['Codegraph'] }), /child session.*Codegraph/su);
+
+// Only the roles whose agent definition lists the memory tools are expected to use them; the reviewer reads the bound candidate instead.
+for (const agentType of ['isswf:isswf-worker', 'isswf-researcher', 'isswf:isswf-planner']) assert.equal(hookScope({ event: 'SubagentStop', agentType, coordinatorNote: false }), 'child', agentType);
+for (const agentType of ['isswf:isswf-reviewer', 'general-purpose', undefined]) assert.equal(hookScope({ event: 'SubagentStop', agentType, coordinatorNote: true }), undefined, String(agentType));
+assert.equal(hookScope({ event: 'Stop', coordinatorNote: true }), 'coordinator');
+assert.equal(hookScope({ event: 'Stop', coordinatorNote: false }), undefined, 'a session that never loaded the coordinator skill is not reported');
+
+// The Claude settings hook, run as the host runs it: stdin JSON, a Claude config directory and a PATH.
+const root = await mkdtemp(join(tmpdir(), 'isswf-memory-use-'));
+try {
+  const project = join(root, 'p');
+  const bin = join(root, 'bin');
+  const claudeDir = join(root, 'home', '.claude');
+  await mkdir(join(project, '.git'), { recursive: true });
+  await mkdir(join(project, '.codegraph'), { recursive: true });
+  await mkdir(bin, { recursive: true });
+  await writeFile(join(project, '.codegraph', 'codegraph.db'), '');
+  await writeFile(join(bin, process.platform === 'win32' ? 'codegraph.exe' : 'codegraph'), '');
+  const idle = join(root, 'idle.jsonl');
+  const used = join(root, 'used.jsonl');
+  await writeFile(idle, transcript(entry(winRead)));
+  await writeFile(used, transcript(entry(winRead), entry(use('Bash', { command: 'codegraph explore "x"' }))));
+
+  const hook = input => {
+    const run = spawnSync(process.execPath, [join(source, 'tools/isswf-memory-use-claude-hook.mjs')], {
+      input: JSON.stringify({ session_id: 'sess-1', cwd: project, ...input }), encoding: 'utf8',
+      env: { ...process.env, PATH: bin, Path: bin, HOME: join(root, 'home'), USERPROFILE: join(root, 'home'), CLAUDE_CONFIG_DIR: claudeDir },
+    });
+    assert.equal(run.status, 0, run.stderr);
+    return run.stdout;
+  };
+
+  const child = { hook_event_name: 'SubagentStop', agent_type: 'isswf:isswf-worker' };
+  const reported = JSON.parse(hook({ ...child, agent_transcript_path: idle }));
+  assert.match(reported.systemMessage, /child session.*Codegraph/su);
+  assert.doesNotMatch(reported.systemMessage, /Engram/u, 'Engram is not installed here, so it is not reported');
+  assert.equal(reported.decision, undefined, 'observe mode never blocks the stop');
+  assert.equal(hook({ ...child, agent_transcript_path: used }), '', 'a child that called Codegraph reports nothing');
+  assert.equal(hook({ ...child, agent_transcript_path: join(root, 'missing.jsonl') }), '', 'an unreadable transcript fails open');
+
+  const stop = { hook_event_name: 'Stop', transcript_path: idle };
+  assert.equal(hook(stop), '', 'no coordinator note, no report');
+  await mkdir(join(claudeDir, 'isswf', 'compaction'), { recursive: true });
+  await writeFile(join(claudeDir, 'isswf', 'compaction', 'sess-1.json'), '{}');
+  assert.match(JSON.parse(hook(stop)).systemMessage, /coordinator session.*Codegraph/su);
+  assert.equal(hook(stop), '', 'the coordinator is told once per session');
+
+  // Pi: the compaction extension already follows the coordinator session; it reports through the status line when a run settles.
+  const saved = { ...process.env };
+  Object.assign(process.env, { PATH: bin, Path: bin, HOME: join(root, 'home'), USERPROFILE: join(root, 'home') });
+  try {
+    const session = async (...commands) => {
+      const handlers = new Map();
+      registerCompaction({ on: (name, handler) => handlers.set(name, handler) });
+      const statuses = [];
+      const ctx = { cwd: project, ui: { setStatus: (key, text) => statuses.push([key, text]) } };
+      await handlers.get('input')({ text: '/skill:isswf-coordinator' });
+      for (const command of commands) await handlers.get('tool_call')({ toolName: 'bash', input: { command } });
+      return { settle: event => handlers.get('agent_settled')(event, ctx), memory: () => statuses.filter(([key]) => key === 'isswf-memory-use').map(([, text]) => text) };
+    };
+    const idleSession = await session(String.raw`type C:\work\p\README.md`);
+    await idleSession.settle({ aborted: true });
+    assert.deepEqual(idleSession.memory(), [], 'an aborted run is not reported');
+    await idleSession.settle({ aborted: false });
+    assert.match(idleSession.memory()[0], /coordinator session.*Codegraph/su);
+    await idleSession.settle({ aborted: false });
+    assert.equal(idleSession.memory().length, 1, 'once per session');
+    const busy = await session('codegraph explore "x"');
+    await busy.settle({ aborted: false });
+    assert.deepEqual(busy.memory(), [], 'a session that called Codegraph reports nothing');
+  } finally {
+    for (const key of ['PATH', 'Path', 'HOME', 'USERPROFILE']) if (saved[key] === undefined) delete process.env[key]; else process.env[key] = saved[key];
+  }
+} finally {
+  await rm(root, { recursive: true, force: true });
+}
+
+assert.match(await readFile(join(source, 'hooks/hooks.json'), 'utf8'), /"Stop"[\s\S]*"SubagentStop"[\s\S]*isswf-memory-use-claude-hook\.mjs/u);
