@@ -173,6 +173,8 @@ jobs:
         run: node tests/review-checks.mjs .
       - name: Verify bound review launch preparation, preset and trace reading
         run: node tests/isswf-review-launch.mjs .
+      - name: Verify the guarded Pi researcher launcher with a stand-in Pi
+        run: node tests/isswf-pi-launch.mjs .
       - name: Install locked host test dependencies without lifecycle scripts
         run: npm ci --prefix tooling/host-tests --ignore-scripts --no-audit --no-fund
       - name: Verify native Pi bound identity, diff and content invokers

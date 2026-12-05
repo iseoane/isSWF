@@ -1,0 +1,167 @@
+import { initRepository } from './support/git-fixture.mjs';
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { delimiter, dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const source = resolve(process.argv[2] || '.');
+const { launch } = await import(pathToFileURL(join(source, 'tools/isswf-pi-launch.mjs')));
+const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-pi-launch-')));
+const project = join(root, 'project');
+const stub = join(root, 'stub-pi.mjs');
+const BRIEF = '.factory/initiatives/I0001/jobs/J001/brief-r1.md';
+const MODEL = 'test/model';
+
+const put = async (path, text) => { await mkdir(dirname(path), { recursive: true }); await writeFile(path, text); };
+const git = (...args) => {
+  const result = spawnSync('git', ['-C', project, ...args], { encoding: 'utf8', windowsHide: true });
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout.trim();
+};
+const job = status => `## J001\n\n- Status: ${status}\n- Objective: Synthetic\n- Depends on: None\n- Brief: [brief-r1.md](jobs/J001/brief-r1.md)\n- Blocker: None.\n- Next step: None.\n\n### Acceptance\n\n- Observable outcome\n\n### Evidence\n\n- None.\n`;
+const selection = agents => JSON.stringify({ schemaVersion: 1, agents: { pi: agents } });
+const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
+const gone = async pid => { for (let i = 0; i < 40 && alive(pid); i += 1) await new Promise(done => setTimeout(done, 50)); return !alive(pid); };
+const exists = path => stat(path).then(() => true, () => false);
+
+// A stand-in for Pi: it records its argv, working directory and standard input, then behaves as `STUB_MODE` says.
+const stubSource = `
+import { spawn } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+const mode = process.env.STUB_MODE;
+writeFileSync(process.env.STUB_RECORD, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd() }));
+const emit = (...events) => process.stdout.write(events.map(event => JSON.stringify(event)).join('\\n') + '\\n');
+const message = text => ({ type: 'message_end', message: { role: 'assistant', provider: 'p', model: 'm', stopReason: 'stop', errorMessage: null, content: [{ type: 'text', text }] } });
+const finish = (cwd = process.cwd()) => emit({ type: 'session', id: 'sess-1', cwd }, { type: 'message_end', message: { role: 'system', content: '' } }, message('Findings.'), { type: 'agent_settled', aborted: false });
+if (mode === 'ok') finish();
+else if (mode === 'stdin') { process.stdin.resume(); process.stdin.on('end', () => finish()); }
+else if (mode === 'elsewhere') finish('/somewhere/else');
+else if (mode === 'retry') emit({ type: 'session', id: 'sess-1', cwd: process.cwd() }, { type: 'auto_retry_start' }, { type: 'agent_settled', aborted: false });
+else if (mode === 'silent') emit({ type: 'session', id: 'sess-1', cwd: process.cwd() });
+else if (mode === 'hang') {
+  const grandchild = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  writeFileSync(process.env.STUB_PID, String(grandchild.pid));
+  setInterval(() => {}, 1000);
+}
+`;
+
+const trace = name => join(root, `${name}.jsonl`);
+const env = (mode, name) => ({ ...process.env, STUB_MODE: mode, STUB_RECORD: join(root, `${name}.record.json`), STUB_PID: join(root, `${name}.pid`) });
+const recorded = async name => JSON.parse(await readFile(join(root, `${name}.record.json`), 'utf8'));
+const dispatch = (extra = '') => `Research ${BRIEF}.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${checkpoint}\n${extra}`;
+const host = { command: process.execPath, prefix: [stub] };
+const run = (name, mode, extra = {}) => launch({ project, task: dispatch(), trace: trace(name), factoryRoot: source, host, env: env(mode, name), timeoutMs: 20000, ...extra });
+const refusal = async promise => promise.then(() => 'resolved', error => error.code);
+
+let checkpoint;
+try {
+  await put(stub, stubSource);
+  await put(join(project, '.factory/dispatch-selection.json'), selection({ 'isswf-researcher': { model: MODEL, effort: 'high' } }));
+  await put(join(project, '.factory/initiatives/I0001/plan.md'), `# I0001: Synthetic\n\nType: bug\n\n${job('in-progress')}`);
+  await put(join(project, BRIEF), '# brief\n');
+  initRepository(project);
+  git('add', '-A');
+  git('commit', '-qm', 'fixture');
+  checkpoint = git('rev-parse', 'HEAD');
+  await put(join(project, '.factory/initiatives/I0001/jobs/J001/brief-r2.md'), '# untracked\n');
+
+  // An accepted task starts Pi once, in the checkout, with the role profile, only the researcher's tools, the isSWF extensions named explicitly and no ambient resources.
+  {
+    const result = await run('ok', 'ok');
+    assert.equal(result.ok, true);
+    assert.equal(result.status, 'finished');
+    assert.equal(result.result, 'Findings.');
+    assert.equal(result.sessionId, 'sess-1');
+    assert.equal(result.observedModel, 'p/m');
+    const { argv, cwd } = await recorded('ok');
+    assert.equal(cwd, project);
+    const value = flag => argv[argv.indexOf(flag) + 1];
+    assert.equal(value('--model'), `${MODEL}:high`);
+    assert.equal(value('--tools'), 'read,grep,find,ls,isswf_git_identity,isswf_git_diff,isswf_git_content');
+    assert.ok(value('--append-system-prompt').startsWith('Before task work, Read the shared `.agents/roles/researcher.md`'));
+    assert.ok(!value('--append-system-prompt').includes('subagentOnlyExtensions'), 'the profile frontmatter is not passed on');
+    assert.deepEqual(argv.flatMap((arg, i) => (arg === '-e' ? [argv[i + 1]] : [])), ['record-guard', 'command-guard', 'git-evidence'].map(name => join(source, 'tools', `${name === 'git-evidence' ? name : `isswf-${name}`}-pi-extension.mjs`)));
+    assert.ok(argv.includes('--no-extensions') && argv.indexOf('--no-extensions') < argv.indexOf('-e'));
+    for (const flag of ['--no-mcp', '--no-skills', '--no-prompt-templates', '--no-themes', '--no-context-files', '--no-approve', '--offline', '--no-session']) assert.ok(argv.includes(flag), flag);
+    for (const forbidden of ['--approve', '-a', '--continue', '--resume', '--session']) assert.ok(!argv.includes(forbidden), forbidden);
+    assert.equal(argv.at(-2), '--');
+    assert.equal(argv.at(-1), `${dispatch().trimEnd()}\n\nTrusted factory root: ${source}\n`);
+    const launched = JSON.parse(await readFile(`${trace('ok')}.launch.json`, 'utf8'));
+    assert.deepEqual([launched.kind, launched.model, launched.effort, launched.timeoutMs], ['isswf.pi-launch', MODEL, 'high', 20000]);
+    assert.ok(!JSON.stringify(launched.argv).includes('Trusted factory root'), 'the launch record omits the prompt');
+  }
+
+  // Pi in print mode waits for a non-terminal standard input to end; the child gets a closed one, so a stand-in that reads to the end finishes.
+  assert.equal((await run('stdin', 'stdin', { timeoutMs: 8000 })).status, 'finished');
+
+  // Each refusal happens before anything starts: no child, no trace.
+  {
+    const untouched = async name => assert.ok(!(await exists(join(root, `${name}.record.json`))) && !(await exists(trace(name))), name);
+    const refused = async (name, expected, extra) => { assert.equal(await refusal(run(name, 'ok', extra)), expected, name); await untouched(name); };
+    await refused('no-brief', 'refused-references', { task: `Research with no brief.\ncheckpoint ${checkpoint}\nbase ${checkpoint}\n` });
+    await refused('short-sha', 'refused-references', { task: dispatch().replace(`checkpoint ${checkpoint}`, `checkpoint ${checkpoint.slice(0, 12)}`) });
+    await refused('untracked-brief', 'refused-brief', { task: dispatch().replaceAll('brief-r1', 'brief-r2') });
+    await refused('wrong-model', 'refused-selection', { task: dispatch('Override: model=other/model effort=low') });
+    await put(join(project, '.factory/initiatives/I0001/plan.md'), `# I0001: Synthetic\n\nType: bug\n\n${job('planned')}`);
+    await refused('not-in-progress', 'refused-plan');
+    await put(join(project, '.factory/initiatives/I0001/plan.md'), `# I0001: Synthetic\n\nType: bug\n\n${job('in-progress')}`);
+    await put(join(project, '.factory/dispatch-selection.json'), selection({ 'isswf-worker': { model: MODEL, effort: 'high' } }));
+    await refused('no-entry', 'selection-refused');
+    await put(join(project, '.factory/dispatch-selection.json'), selection({ 'isswf-researcher': { model: MODEL, effort: 'high' } }));
+    await refused('empty-task', 'invalid-task', { task: '  \n' });
+    await refused('large-task', 'invalid-task', { task: `${dispatch()}${'x'.repeat(16 * 1024)}` });
+    await refused('relative-trace', 'absolute-project-and-trace-required', { trace: 'trace.jsonl' });
+    await refused('no-profile', 'profile-not-found', { factoryRoot: root });
+    await refused('bad-timeout', 'invalid-timeout', { timeoutMs: 0 });
+  }
+
+  // The result is judged from the events, not from Pi's exit code, which is 0 in each of these.
+  for (const [mode, reason] of [['retry', 'error-event'], ['silent', 'terminal-missing'], ['elsewhere', 'session-cwd-mismatch']]) {
+    const result = await run(mode, mode);
+    assert.deepEqual([result.ok, result.status, result.reason], [false, 'failed', reason], mode);
+  }
+
+  // A timeout stops the child and the process it started, then reports `timeout`.
+  {
+    const result = await run('hang', 'hang', { timeoutMs: 1500 });
+    assert.deepEqual([result.ok, result.status, result.stopped], [false, 'timeout', true]);
+    const pid = Number(await readFile(join(root, 'hang.pid'), 'utf8'));
+    assert.ok(await gone(pid), 'the grandchild is stopped with its parent');
+  }
+
+  // The command line: a refusal prints a JSON error and exits 2; on POSIX an interrupt stops the whole process group.
+  {
+    const cli = (...args) => spawnSync(process.execPath, [join(source, 'tools/isswf-pi-launch.mjs'), ...args], { encoding: 'utf8', windowsHide: true });
+    const usage = cli('--project', project);
+    assert.equal(usage.status, 2);
+    assert.equal(JSON.parse(usage.stdout).code, 'usage');
+    await put(join(root, 'task.md'), 'no references\n');
+    const refused = cli('--project', project, '--task-file', join(root, 'task.md'), '--trace', trace('cli-refused'));
+    assert.equal(refused.status, 2);
+    assert.equal(JSON.parse(refused.stdout).code, 'refused-references');
+  }
+  if (process.platform !== 'win32') {
+    const bin = join(root, 'bin');
+    await put(join(bin, 'pi'), `#!${process.execPath}\nawait import(${JSON.stringify(pathToFileURL(stub).href)});\n`);
+    await chmod(join(bin, 'pi'), 0o755);
+    await put(join(root, 'task-cli.md'), dispatch());
+    const cli = (name, mode) => spawn(process.execPath, [join(source, 'tools/isswf-pi-launch.mjs'), '--project', project, '--task-file', join(root, 'task-cli.md'), '--trace', trace(name)], { env: { ...env(mode, name), PATH: `${bin}${delimiter}${process.env.PATH}` }, stdio: ['ignore', 'pipe', 'inherit'] });
+    const ended = child => new Promise(done => { let out = ''; child.stdout.on('data', chunk => { out += chunk; }); child.once('close', (code, signal) => done({ code, signal, out })); });
+    const ok = await ended(cli('cli-ok', 'ok'));
+    assert.equal(ok.code, 0);
+    assert.equal(JSON.parse(ok.out).status, 'finished');
+    const child = cli('cli-hang', 'hang');
+    const done = ended(child);
+    for (let i = 0; i < 100 && !(await exists(join(root, 'cli-hang.pid'))); i += 1) await new Promise(wait => setTimeout(wait, 50));
+    const pid = Number(await readFile(join(root, 'cli-hang.pid'), 'utf8'));
+    child.kill('SIGTERM');
+    await done;
+    assert.ok(await gone(pid), 'an interrupted launcher stops the child it started');
+  }
+
+  console.log('isswf-pi-launch tests passed');
+} finally {
+  await rm(root, { recursive: true, force: true, maxRetries: 5 });
+}
