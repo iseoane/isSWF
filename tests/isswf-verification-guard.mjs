@@ -97,6 +97,19 @@ try {
   write(broken, 'tools/check.mjs', 'two');
   run(broken, 'add', '-A');
   assert.equal((await checkVerificationCommit({ command: 'git commit -m x', cwd: broken, git, read })).deny, undefined);
+  // Checkout converts line endings (Windows autocrlf), so the commit records what isswf-verify hashes from the working tree.
+  const eol = start('eol', '.factory');
+  run(eol, 'config', 'core.autocrlf', 'true');
+  write(eol, 'tools/check.mjs', 'a\r\nb\r\n');
+  write(eol, '.factory/verification.json', manifest('eol', 'a\r\nb\r\n'));
+  run(eol, 'add', '-A');
+  assert.equal((await checkVerificationCommit({ command: 'git commit -m x', cwd: eol, git, read })).deny, undefined, 'a fresh hash of the checkout bytes is allowed');
+  write(eol, '.factory/verification.json', manifest('eol2', 'a\nb\n'));
+  run(eol, 'add', '-A');
+  assert.ok((await checkVerificationCommit({ command: 'git commit -m x', cwd: eol, git, read })).deny, 'a stale hash is refused');
+  // A failed index read is a fault, not a deleted source: the guard fails open.
+  const faulty = async (argv, cwd) => (argv[0] === 'cat-file' ? { exitCode: 128, stdout: '' } : git(argv, cwd));
+  assert.equal((await checkVerificationCommit({ command: 'git commit -m x', cwd: eol, git: faulty, read })).deny, undefined);
   console.log('PASS verification commit guard');
 } finally {
   rmSync(temp, { recursive: true, force: true });
