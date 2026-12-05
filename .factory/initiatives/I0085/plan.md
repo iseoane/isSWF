@@ -7,16 +7,17 @@ Type: enhancement
 - Operator 2026-12-05: from a Claude Code session, the researcher should run as a Pi subagent on `nan/deepseek-v4-flash` with high thinking and the worker as a Pi subagent on `nan/deepseek-v4-flash` with medium thinking. Today `.agents/hosts/claude-code.md` forbids dispatching through Pi from Claude; the only Claude-to-Pi route is the no-tools reverse reviewer. This initiative decides whether and how to add a tool-bearing Claude-to-Pi route.
 - Operator 2026-12-05: the Pi-coordinator side is configured now, outside this initiative (`.pi/settings.json` overrides and `pi` entries in `.factory/dispatch-selection.json`).
 - Operator start 2026-12-05: "arranca la I0085".
+- Operator 2026-12-05 ("ok! adelante!"): approved the researcher-first staging and live probes with real `nan/deepseek-v4-flash` calls (three short probe launches and one end-to-end researcher run). The worker route follows only if the probes show the guards bind.
 
 ## J001
 
-- Status: awaiting-human
+- Status: completed
 - Size: M
 - Objective: Research a Claude-to-Pi dispatch route for tool-bearing worker and researcher children: launch and model/effort selection, checkout binding and the branch guard, permission and approval route, report retrieval into attempt records, cancellation and recovery, dispatch-guard and `dispatch-selection.json` integration, and Linux plus Windows Git Bash parity. Recommend go/no-go and the smallest viable design.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
 - Blocker: None.
-- Next step: Operator go/no-go on the researcher-first launcher and the live-probe authorization.
+- Next step: None.
 
 ### Acceptance
 
@@ -25,3 +26,24 @@ Type: enhancement
 ### Evidence
 
 - [research.md](jobs/J001/research.md): conditional GO, researcher first.
+
+## J002
+
+- Status: in-progress
+- Size: M
+- Objective: A guarded launcher `tools/isswf-pi-launch.mjs` lets a Claude coordinator run the isSWF researcher as a direct headless Pi child on its `pi` selection, documented as an operator-authorized route in the Claude host guide.
+- Depends on: J001
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
+- Blocker: None.
+- Next step: Worker attempt.
+
+### Acceptance
+
+- The launcher refuses unless `guardDispatch` with host `pi` passes (selection entry, brief, checkpoint, base), spawns Pi with `shell:false`, the role profile, only the researcher tools, explicit isSWF extensions and no ambient resources, enforces a timeout, writes a trace and returns the final report judged from JSON events.
+- `tests/isswf-pi-launch.mjs` covers argv, refusals, outcome reading and timeout with a stubbed producer, on Linux and Windows.
+- `.agents/hosts/claude-code.md` and `docs/en/operations.md` with their Spanish mirrors describe the route, its limits (Claude approvals do not cover the child; no worker yet) and the `Run:` form.
+- Live probes on Linux are recorded: CLI prompt reaches the extension `input` event, `-e` with `--no-extensions` loads the extensions, timeout kill stops the child, and one researcher run completes. Windows is a stated pending item if not run.
+
+### Evidence
+
+- None yet.
