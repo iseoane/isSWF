@@ -197,15 +197,21 @@ export const splitChangedPaths = stdout => stdout.split('\0').filter(Boolean);
 // Git prints `/` paths without `./`; an author on Windows may write either style.
 const normalPath = path => path.trim().replaceAll('\\', '/').replace(/^(?:\.\/)+/u, '');
 
-// The Markdown code spans of the label's line and the indented lines under it: the form `isswf-record-new complete` writes. Inline text without
-// code spans is prose and names no path.
+// The paths the field lists in the form `isswf-record-new complete` writes: one bullet per path whose whole content is a single code span, under the
+// label's line. The label's own line counts only when it holds nothing but code spans and separators. A bullet or line with other text is a note and names no path.
+const SPAN = /`([^`]+)`/u;
+const WHOLE_SPAN = new RegExp(`^${SPAN.source}$`, 'u');
 function listedPaths(text) {
   const lines = text.split('\n');
   const start = lines.findIndex(line => line.replace(/^\s*(?:[-*]\s+)?/u, '').startsWith(CHANGED_PATHS_LABEL));
   if (start < 0) return undefined;
   let end = start + 1;
   while (end < lines.length && /^\s+\S/u.test(lines[end])) end += 1;
-  return lines.slice(start, end).flatMap(line => [...line.matchAll(/`([^`]+)`/gu)].map(match => match[1])).filter(path => !path.startsWith('<')).map(normalPath);
+  const inline = lines[start].replace(/^\s*(?:[-*]\s+)?/u, '').slice(CHANGED_PATHS_LABEL.length).trim();
+  const spans = inline.match(/`[^`]+`/gu) ?? [];
+  const inlinePaths = spans.length && inline.replaceAll(/`[^`]+`/gu, '').replaceAll(/[\s,;]/gu, '') === '' ? spans : [];
+  const bullets = lines.slice(start + 1, end).map(line => line.replace(/^\s+[-*]\s+/u, '').trim());
+  return [...inlinePaths, ...bullets.filter(bullet => WHOLE_SPAN.test(bullet))].map(span => normalPath(span.replaceAll('`', ''))).filter(path => !path.startsWith('<'));
 }
 
 // A record path is the coordinator's commit between attempts, or this record itself, so no attempt controls it and neither side is compared.
@@ -218,7 +224,7 @@ function changedPathViolations(text, diffPaths) {
   const names = paths => `${paths.slice(0, MAX_LISTED).join(', ')}${paths.length > MAX_LISTED ? ` and ${paths.length - MAX_LISTED} more` : ''}`;
   const violation = (code, paths, message) => (paths.length ? [{ code, field: 'Changed paths', line, message: `${message}: ${names(paths)}` }] : []);
   return [
-    ...violation('changed-path-missing', [...actual].filter(path => !claimed.has(path)), 'Changed paths omits files of the base..candidate diff'),
+    ...violation('changed-path-missing', [...actual].filter(path => !claimed.has(path)), 'Changed paths omits files of the base..candidate diff (paths are read only from Markdown code spans; isswf-record-new complete fills the field)'),
     ...violation('changed-path-extra', [...claimed].filter(path => !actual.has(path)), 'Changed paths lists files outside the base..candidate diff'),
   ];
 }
