@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Read-only Engram and Codegraph check for one host (skill isswf-setup); `--write-engram-config` is the only write.
+// Read-only Engram and Codegraph check for one host (skill isswf-setup); `--write-engram-config` and `--enable-engram-prompt-capture` are the only writes.
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, resolve } from 'node:path';
-import { checkMemoryTools, writeEngramConfig } from './isswf-memory-check-core.mjs';
+import { checkMemoryTools, enableEngramPromptCapture, writeEngramConfig } from './isswf-memory-check-core.mjs';
 
-const USAGE = 'Usage: node tools/isswf-memory-check.mjs --host claude-code|pi [--project <dir>] [--write-engram-config <name>]';
+const USAGE = 'Usage: node tools/isswf-memory-check.mjs --host claude-code|pi [--project <dir>] [--write-engram-config <name> | --enable-engram-prompt-capture]';
 const fail = (message, code = 2) => {
   console.error(message);
   process.exit(code);
@@ -27,13 +27,19 @@ const io = {
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, text, { flag: 'wx' });
   },
+  write: async (file, text) => {
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, text);
+  },
 };
 const project = resolve(option('--project') ?? process.cwd());
 const platform = process.platform;
 
 try {
   const name = option('--write-engram-config');
-  if (name !== undefined) {
+  if (args.includes('--enable-engram-prompt-capture')) {
+    console.log(JSON.stringify(await enableEngramPromptCapture({ project, platform, io }), null, 2));
+  } else if (name !== undefined) {
     console.log(JSON.stringify(await writeEngramConfig({ project, name, platform, io }), null, 2));
   } else {
     const host = option('--host') ?? fail(USAGE);
