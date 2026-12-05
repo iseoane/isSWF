@@ -33,13 +33,13 @@ Type: enhancement
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: A guarded launcher `tools/isswf-pi-launch.mjs` lets a Claude coordinator run the isSWF researcher as a direct headless Pi child on its `pi` selection, documented as an operator-authorized route in the Claude host guide.
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt.
+- Next step: None.
 
 ### Acceptance
 
@@ -51,6 +51,7 @@ Type: enhancement
 ### Evidence
 
 - V004 pass on 8f103e46 (V001-V003 findings resolved; A003 and A004 coordinator corrections); job-tier isswf-verify passed at 2051117a (34 s).
+- V005 pass on 0738976c (coverage of a358d6c1 and setup record, A005); V006 pass on ced66363 (CI fixture git identity, A006). Merged as PR #487 (3827158b) after green CI on Linux and Windows; integration approved by the operator.
 
 ## J003
 
