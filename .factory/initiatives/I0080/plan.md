@@ -13,15 +13,17 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 - confirmed by operator 2026-12-03: starting an initiative grants all its jobs; the coordinator must not ask per job ("Una iniciativa y no un Job concreto deberías seguir con los jobs sin parar a pedirme permiso"). J003 adds the rule after the split.
 - The backbone keeps the stage sequence, authorization boundaries and pre-dispatch refusal conditions; they must always apply.
 - Risk: a rule moved to a reference a stage never opens stops applying; J001 maps every rule before anything moves.
+- Operator 2026-12-05 approved the J001 design map as proposed ("Así, veamos cómo funciona y si a futuro necesita algo"): eight stage references (review renamed review-dispatch), no report reference, trigger table and version advisory in the backbone.
+- Coordinator 2026-12-05 (J005, V001): the accepted gap between a correction candidate and its review candidate is any initiative-record commit plus clean merges of `origin/main`, wider than "that job's records" in the J005 objective and acceptance 2. Reason: no code can enter unreviewed (main commits were gated on main, and a merge's own changes or conflicts are refused). The docs state this rule.
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Objective: A design maps every coordinator rule to the backbone or one stage reference and measures words loaded per activation.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Planner drafts the map; operator approves it before J002.
+- Next step: None.
 
 ### Acceptance
 
@@ -31,16 +33,16 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 
 ### Evidence
 
-- None.
+- [design-map.md](jobs/J001/design-map.md) (planner run aa7a2cb37a69e9940, commit ae1ee107); operator approval 2026-12-05 (Decisions).
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Objective: The coordinator skill is split as the approved J001 map says, with no rule lost.
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J002/brief-r2.md)
 - Blocker: None.
-- Next step: Start J002 on the operator's go.
+- Next step: Worker splits SKILL.md per design-map.md.
 
 ### Acceptance
 
@@ -74,13 +76,13 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: The integration gate recognizes a recorded passing review that covers the pushed commits and the job-tier verification of the reviewed candidate, so pushes after a review are not flagged as unreviewed or unstamped.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Worker on brief-r1 in parallel batch.
+- Next step: None.
 
 ### Acceptance
 
@@ -89,17 +91,17 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 
 ### Evidence
 
-- None.
+- V003 pass on merge dc747931 (V002 pass on 3a1edacf); job-tier stamp at dc747931; F4 known-limit; F9 guard second-parent records follow-up
 
 ## J005
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: Record check accepts a correction attempt whose Candidate commit SHA is an ancestor of the review candidate when the commits between them change only that job's records, so the coordinator no longer hand-copies the record-inclusive SHA.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: Worker on brief-r1 in parallel batch.
+- Next step: None.
 
 ### Acceptance
 
@@ -108,17 +110,17 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 
 ### Evidence
 
-- None.
+- V002 pass on A002 980ef04f; job-tier stamp at 980ef04f; F5 not-material
 
 ## J006
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: The verification commit guard refuses a commit that leaves any derivedFrom hash in .factory/verification.json stale against its source file.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J006/brief-r1.md)
 - Blocker: None.
-- Next step: Worker on brief-r1 in parallel batch.
+- Next step: None.
 
 ### Acceptance
 
@@ -127,4 +129,4 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 
 ### Evidence
 
-- None.
+- V003 pass on A003 9f55df09; job-tier stamp at 9f55df09; F4-F6 known limits (F5: indexed source missing from working tree fails open)

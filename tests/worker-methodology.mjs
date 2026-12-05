@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readCoordinator } from './support/coordinator-text.mjs';
 
 const source = resolve(process.argv[2] ?? dirname(dirname(fileURLToPath(import.meta.url))));
 const actualWorker = await readFile(join(source, '.agents/roles/worker.md'), 'utf8');
@@ -24,9 +25,10 @@ assert.match(reviewTemplate, /Reviewer limits for this round \(self-reported[\s\
 assert.match(actualWorker, /`Process deviations observed:` field as the template defines it \(self-reported, not observed evidence\)[\s\S]*Deviations from required procedure and consequence:/u);
 assert.match(reviewerRole, /In every round, including a delta round[\s\S]*`Convergence advice:`[\s\S]*`Process deviations observed:`[\s\S]*self-reported, not observed evidence/u);
 assert.match(reviewConvergence, /Repeat the reviewer limits and convergence advice for the delta round/u);
-const coordinatorSkill = await readFile(join(source, '.agents/skills/isswf-coordinator/SKILL.md'), 'utf8');
-assert.match(coordinatorSkill, /For each selected method[\s\S]*observed failing regression before implementation[\s\S]*disclosure does not waive/u);
-assert.match(coordinatorSkill, /For an unbound Agent-tool review, supply the exact base\/candidate diff[\s\S]*reviewer\.md#required-input[\s\S]*reject any complete pass or fail report/u);
+const coordinator = await readCoordinator(source);
+const coordinatorSkill = coordinator.backbone;
+assert.match(coordinator.references.brief, /For each selected method[\s\S]*observed failing regression before implementation[\s\S]*disclosure does not waive/u);
+assert.match(coordinator.references['review-dispatch'], /For an unbound Agent-tool review, supply the exact base\/candidate diff[\s\S]*reviewer\.md#required-input[\s\S]*reject any complete pass or fail report/u);
 assert.match(coordinatorSkill, /### Apply methodology across the coordinator lifecycle[\s\S]*grounding\/design, assignment, consuming a result, review, PR\/delivery, or resuming/u);
 assert.match(coordinatorSkill, /evaluate the existing trigger table for both the coordinator's action and any child action[\s\S]*unassessed optional trigger remains minor/u);
 assert.match(coordinatorSkill, /For a selected resource governing the coordinator's own action, consume its canonical content before acting[\s\S]*selection, reading, a checklist, or an unrelated passing test is not application/u);
@@ -48,7 +50,7 @@ const fieldDefinitions = [
   [reviewTemplate, 'Required-resource consumption', /Required-resource consumption:[^\n]*attempt template's Required-resource consumption field defines[^\n]*do not infer understanding or application from a read trace/u],
   [reviewGuidance, 'Selected-method evidence', /### Selected-method evidence[\s\S]*not re-run[\s\S]*disclosure is not a waiver[\s\S]*do not silently pass[\s\S]*inconclusive/u],
   [reviewTemplate, 'Selected-method evidence assessment', /Selected-method evidence assessment:[^\n]*review guide's Selected-method evidence section defines[^\n]*not re-run/u],
-  [coordinatorSkill, 'Base worktree', /detached worktree at the brief's base \(`git worktree add --detach[^\n]*passes it as the child's checkout, and removes it after the child returns\. The base worktree is not write-protected; the researcher's and planner's tool lists have no file-writing tool/u],
+  [coordinator.references.dispatch, 'Base worktree', /detached worktree at the brief's base \(`git worktree add --detach[^\n]*passes it as the child's checkout, and removes it after the child returns\. The base worktree is not write-protected; the researcher's and planner's tool lists have no file-writing tool/u],
 ];
 for (const [text, field, pattern] of fieldDefinitions) assert.match(text, pattern, `canonical definition of ${field}`);
 for (const [path, names] of [
