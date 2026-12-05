@@ -9,6 +9,7 @@ Type: enhancement
 - Operator start 2026-12-05: "arranca la I0085".
 - Operator 2026-12-05 ("ok! adelante!"): approved the researcher-first staging and live probes with real `nan/deepseek-v4-flash` calls (three short probe launches and one end-to-end researcher run). The worker route follows only if the probes show the guards bind.
 - Operator 2026-12-05: integration of J002 approved although it touches `.agents/hosts/**` and `.github/workflows/**` ("tienes aprobada la integracion").
+- Operator 2026-12-05 ("ok ¿no podemos arrancarlo ya??"): start J003 now, in parallel with J002 delivery, branched from the J002 head; live Pi probes for the guard checks are authorized as a few short launches.
 
 ## J001
 
@@ -48,3 +49,24 @@ Type: enhancement
 ### Evidence
 
 - V004 pass on 8f103e46 (V001-V003 findings resolved; A003 and A004 coordinator corrections); job-tier isswf-verify passed at 2051117a (34 s).
+
+## J003
+
+- Status: in-progress
+- Size: M
+- Objective: The Pi launcher also runs the isSWF worker for a Claude coordinator, only after its guard extensions are shown to load and to refuse.
+- Depends on: J002
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
+- Blocker: None.
+- Next step: Worker attempt.
+
+### Acceptance
+
+- The launcher's extensions load in a checkout without its own `node_modules` (or the launcher resolves them from the factory root), and the launcher fails a run when a required extension does not load, with a stubbed test.
+- Live Linux probes through the launcher show the command guard refusing a `git commit` outside the assigned checkout or branch and the record guard refusing an attempt-record write outside the assigned checkout.
+- Only if both probes pass: the launcher accepts the worker role with the worker profile tools (`read`, `bash`, `edit`, `write`) on its `pi` selection, requires `checkout:` and `branch:` lines, and the host guide and operations EN/ES describe the worker route and its limits. If a probe fails, the worker route is not added and the failure is recorded.
+- Focused tests and docs check pass; Windows is a stated pending item if not run.
+
+### Evidence
+
+- None yet.
