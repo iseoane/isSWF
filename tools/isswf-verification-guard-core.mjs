@@ -28,13 +28,17 @@ export async function checkVerificationCommit({ command, cwd, git, read }) {
       if (top.exitCode !== 0) continue;
       const root = top.stdout.trim();
       // The text the commit records for a path, or undefined when it records none (a deletion).
-      // The index text goes through checkout's conversion (line endings, filters), the bytes `isswf-verify` hashes from the working tree.
+      // A path whose working-tree file matches its index entry is read from the working tree, the bytes `isswf-verify` hashes.
+      // Otherwise (unstaged changes) the index text goes through checkout's conversion (line endings, filters).
       // A failed git read throws, so the outer catch fails open instead of counting a deletion.
       const recorded = async path => {
         if (!all) {
           const entry = await git(['ls-files', '--stage', '--', path], root);
           if (entry.exitCode !== 0) throw new Error('git-read-fault');
           if (entry.stdout.trim() === '') return undefined;
+          const hashed = await git(['hash-object', '--', path], root);
+          if (hashed.exitCode !== 0) throw new Error('git-read-fault');
+          if (hashed.stdout.trim() === entry.stdout.split(/\s+/u)[1]) return read(`${root}/${path}`);
           const blob = await git(['cat-file', '--filters', `:${path}`], root);
           if (blob.exitCode !== 0) throw new Error('git-read-fault');
           return blob.stdout;
