@@ -490,13 +490,14 @@ try {
     ]], 'the real diff decides');
     const noBase = await cli(record(['a.txt']), 'HEAD');
     assert.equal(noBase.entry.violations.some(({ code: id }) => id === 'changed-path-missing'), true, 'a record absent at that --base is new');
+    const skipped = {};
     for (const [label, args] of [['an unknown candidate', { candidate: 'd'.repeat(40) }], ['an unknown base', { base: 'e'.repeat(40) }], ['an unfilled candidate', { candidate: '' }]]) {
       const unresolved = await cli(record(['nothing.txt'], args));
       assert.deepEqual([label, unresolved.status, unresolved.entry.violations.filter(({ code: id }) => id.startsWith('changed-path'))], [label, 0, []], `${label} is skipped`);
+      skipped[label] = unresolved;
     }
-    const unknown = await cli(record(['nothing.txt'], { candidate: 'd'.repeat(40) }));
+    const { ['an unknown candidate']: unknown, ['an unfilled candidate']: unfilled } = skipped;
     assert.match(unknown.entry.notes.join('\n'), /Changed paths were not compared: git diff of the record's base and candidate did not resolve/u, 'a skipped comparison says so');
-    const unfilled = await cli(record(['nothing.txt'], { candidate: '' }));
     assert.equal(unfilled.entry.notes, undefined, 'a record not yet completed has nothing to compare');
   } finally { await rm(dir, { recursive: true, force: true }); }
 }
