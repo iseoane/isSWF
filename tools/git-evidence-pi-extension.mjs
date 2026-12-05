@@ -1,9 +1,10 @@
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Type } from '@earendil-works/pi-ai';
 import { captureBinding, checkArguments, invokeEvidence } from './git-evidence-invoke.mjs';
 
 const cli = join(dirname(fileURLToPath(import.meta.url)), 'git-evidence.mjs');
+// Pi takes a tool's parameters as a JSON Schema object; writing it out keeps this file free of `@earendil-works/pi-ai`, which a checkout without `node_modules` cannot resolve.
+const noArguments = { type: 'object', properties: {}, additionalProperties: false };
 
 export default function (pi) {
   const capture = operation => captureBinding(process.env.PI_SUBAGENT_EXTENSION_BINDINGS, operation, 'trusted Pi launch binding is missing');
@@ -19,7 +20,7 @@ export default function (pi) {
     name: 'isswf_git_identity',
     label: 'Bound Git identity',
     description: 'Return only the coordinator-bound repository, base commit, candidate commit, observed HEAD, and bounded identity errors. No arguments are accepted.',
-    parameters: Type.Object({}, { additionalProperties: false }),
+    parameters: noArguments,
     async execute(_toolCallId, params) { return run('identity', 'Identity evidence unavailable', params); },
   });
 
@@ -27,7 +28,12 @@ export default function (pi) {
     name: 'isswf_git_content',
     label: 'Bound committed file content',
     description: 'Return exact bytes for one allowlisted regular file from the coordinator-bound base or candidate commit. Select only a bound path and slot, plus an optional byte `offset` and `length` (given together) to read part of a large file; no repository or revision can be supplied.',
-    parameters: Type.Object({ slot: Type.String(), path: Type.String(), offset: Type.Optional(Type.Integer({ minimum: 0 })), length: Type.Optional(Type.Integer({ minimum: 1 })) }, { additionalProperties: false }),
+    parameters: {
+      type: 'object',
+      properties: { slot: { type: 'string' }, path: { type: 'string' }, offset: { type: 'integer', minimum: 0 }, length: { type: 'integer', minimum: 1 } },
+      required: ['slot', 'path'],
+      additionalProperties: false,
+    },
     async execute(_toolCallId, params) { return run('content', 'Committed content unavailable', params); },
   });
 
@@ -35,7 +41,7 @@ export default function (pi) {
     name: 'isswf_git_diff',
     label: 'Bound committed Git diff',
     description: 'Return the exact bounded committed patch between the coordinator-bound commits. The patch is base64-encoded bytes with length and SHA-256; no arguments are accepted.',
-    parameters: Type.Object({}, { additionalProperties: false }),
+    parameters: noArguments,
     async execute(_toolCallId, params) { return run('diff', 'Diff evidence unavailable', params); },
   });
 }

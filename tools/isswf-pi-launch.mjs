@@ -74,11 +74,11 @@ function observed(text) {
   return { sessionId: events.find(event => event?.type === 'session')?.id, model: final && `${final.provider}/${final.model}` };
 }
 
-/** Pi drops an extension that fails to load without a word in its JSON events, so the launcher imports each guard first; a run does not start without them. */
+/** Pi drops an extension that fails to load without a word in its JSON events, so the launcher imports each extension first; a run does not start without them. */
 async function requireLoadable(paths) {
   for (const path of paths) {
-    const loaded = await import(pathToFileURL(path).href).catch(error => { throw fail('extension-load-failed', `the guard extension ${path} does not load: ${error.message}`); });
-    if (typeof loaded.default !== 'function') throw fail('extension-load-failed', `the guard extension ${path} exports no extension function`);
+    const loaded = await import(pathToFileURL(path).href).catch(error => { throw fail('extension-load-failed', `the extension ${path} does not load: ${error.message}`); });
+    if (typeof loaded.default !== 'function') throw fail('extension-load-failed', `the extension ${path} exports no extension function`);
   }
 }
 
@@ -113,7 +113,7 @@ export async function launch({ project, task, trace, agent = DEFAULT_AGENT, time
   const guards = GUARD_EXTENSIONS.map(path => join(factoryRoot, path));
   const extensions = [...new Set([...guards, ...profile.extensions])];
   for (const path of extensions) if (!(await stat(path).catch(() => undefined))?.isFile()) throw fail('extension-not-found', `the extension ${path} does not exist`);
-  await requireLoadable(guards);
+  await requireLoadable(extensions);
   const { command, prefix } = host ?? await resolveHost('pi', { platform, env });
   const args = ['--mode', 'json', '-p', '--model', model, '--tools', profile.tools.join(','), '--append-system-prompt', profile.instructions, '--no-extensions', ...extensions.flatMap(path => ['-e', path]),
     '--no-mcp', '--no-skills', '--no-prompt-templates', '--no-themes', '--no-context-files', '--no-approve', '--offline', '--no-session', '--', prompt];
@@ -122,11 +122,13 @@ export async function launch({ project, task, trace, agent = DEFAULT_AGENT, time
   const launched = { version: 1, kind: 'isswf.pi-launch', agent, project: checkout, model: entry.model, effort: entry.effort, startedAt, timeoutMs, argv: argv.slice(0, -1) };
   await writeFile(`${trace}.launch.json`, `${JSON.stringify(launched, null, 2)}\n`, { mode: PRIVATE_FILE });
 
+  // The git evidence tools read their bindings from this variable, and this launcher binds none, so the child must not use one inherited from the coordinator's own environment.
+  const { PI_SUBAGENT_EXTENSION_BINDINGS: _inherited, ...childEnv } = env;
   // Standard input is closed: Pi in print mode waits for a non-terminal stdin to end, so an open pipe hangs it.
   const fds = [openSync(trace, 'w', PRIVATE_FILE), openSync(`${trace}.stderr.log`, 'w', PRIVATE_FILE)];
   let child;
   try {
-    child = spawn(command, [...prefix, ...args], { cwd: checkout, stdio: ['ignore', ...fds], env, detached: platform !== 'win32', windowsHide: true, shell: false });
+    child = spawn(command, [...prefix, ...args], { cwd: checkout, stdio: ['ignore', ...fds], env: childEnv, detached: platform !== 'win32', windowsHide: true, shell: false });
   } catch {
     for (const fd of fds) closeSync(fd);
     throw fail('host-spawn-failed');

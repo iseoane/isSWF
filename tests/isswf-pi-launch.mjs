@@ -31,7 +31,7 @@ const stubSource = `
 import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 const mode = process.env.STUB_MODE;
-writeFileSync(process.env.STUB_RECORD, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd() }));
+writeFileSync(process.env.STUB_RECORD, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(), bindings: process.env.PI_SUBAGENT_EXTENSION_BINDINGS }));
 const emit = (...events) => process.stdout.write(events.map(event => JSON.stringify(event)).join('\\n') + '\\n');
 const message = text => ({ type: 'message_end', message: { role: 'assistant', provider: 'p', model: 'm', stopReason: 'stop', errorMessage: null, content: [{ type: 'text', text }] } });
 const finish = (cwd = process.cwd()) => emit({ type: 'session', id: 'sess-1', cwd }, { type: 'message_end', message: { role: 'system', content: '' } }, message('Findings.'), { type: 'agent_settled', aborted: false });
@@ -48,7 +48,7 @@ else if (mode === 'hang') {
 `;
 
 const trace = name => join(root, `${name}.jsonl`);
-const env = (mode, name) => ({ ...process.env, STUB_MODE: mode, STUB_RECORD: join(root, `${name}.record.json`), STUB_PID: join(root, `${name}.pid`) });
+const env = (mode, name) => ({ ...process.env, PI_SUBAGENT_EXTENSION_BINDINGS: 'coordinator-binding', STUB_MODE: mode, STUB_RECORD: join(root, `${name}.record.json`), STUB_PID: join(root, `${name}.pid`) });
 const recorded = async name => JSON.parse(await readFile(join(root, `${name}.record.json`), 'utf8'));
 const dispatch = (extra = '') => `Research ${BRIEF}.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${checkpoint}\n${extra}`;
 const host = { command: process.execPath, prefix: [stub] };
@@ -88,6 +88,7 @@ try {
     for (const forbidden of ['--approve', '-a', '--continue', '--resume', '--session']) assert.ok(!argv.includes(forbidden), forbidden);
     assert.equal(argv.at(-2), '--');
     assert.equal(argv.at(-1), `${dispatch().trimEnd()}\n\nTrusted factory root: ${source}\n`);
+    assert.equal((await recorded('ok')).bindings, undefined, "the coordinator's evidence bindings do not reach the child");
     const launched = JSON.parse(await readFile(`${trace('ok')}.launch.json`, 'utf8'));
     assert.deepEqual([launched.kind, launched.model, launched.effort, launched.timeoutMs], ['isswf.pi-launch', MODEL, 'high', 20000]);
     assert.ok(!JSON.stringify(launched.argv).includes('Trusted factory root'), 'the launch record omits the prompt');
@@ -157,6 +158,29 @@ try {
     await refused('guard-broken', 'extension-load-failed', { factoryRoot: factory });
     await put(join(factory, 'tools/isswf-record-guard-pi-extension.mjs'), 'export const notAnExtension = 1;\n');
     await refused('guard-no-default', 'extension-load-failed', { factoryRoot: factory });
+
+    // The researcher's git evidence extension is held to the same check.
+    await put(join(factory, '.agents/hosts/pi/agents/isswf-researcher.md'), await readFile(join(source, '.agents/hosts/pi/agents/isswf-researcher.md'), 'utf8'));
+    await put(join(factory, 'tools/isswf-record-guard-pi-extension.mjs'), 'export default function () {}\n');
+    await put(join(factory, 'tools/git-evidence-pi-extension.mjs'), "import '@earendil-works/pi-ai';\nexport default function () {}\n");
+    const evidence = await refusal(run('evidence-broken', 'ok', { factoryRoot: factory }));
+    assert.equal(evidence, 'extension-load-failed');
+    await untouched('evidence-broken');
+
+    // The real extension and every relative module it reaches import only `node:` built-ins or relative files (multi-line static imports and `import()` included), so it loads in a checkout with no node_modules.
+    const pending = [join(source, 'tools/git-evidence-pi-extension.mjs')];
+    const seen = new Set();
+    while (pending.length > 0) {
+      const file = pending.pop();
+      if (seen.has(file)) continue;
+      seen.add(file);
+      for (const [, staticSpecifier, dynamicSpecifier] of (await readFile(file, 'utf8')).matchAll(/(?:^|[\s;}])(?:import|export)\s*(?:[^'"();]*?\s*from\s*)?['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]/gu)) {
+        const specifier = staticSpecifier ?? dynamicSpecifier;
+        if (specifier.startsWith('.')) pending.push(resolve(dirname(file), specifier));
+        else assert.ok(specifier.startsWith('node:'), `${file} imports ${specifier}`);
+      }
+    }
+    assert.deepEqual([...seen].map(file => file.slice(source.length + 1).replaceAll('\\', '/')).sort(), ['tools/git-evidence-invoke.mjs', 'tools/git-evidence-pi-extension.mjs', 'tools/git-evidence.mjs', 'tools/isswf-handoff-core.mjs']);
   }
 
   // The result is judged from the events, not from Pi's exit code, which is 0 in each of these.
