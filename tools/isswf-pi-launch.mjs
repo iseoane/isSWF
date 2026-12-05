@@ -1,0 +1,166 @@
+#!/usr/bin/env node
+// Runs the isSWF researcher as one headless Pi child for a Claude coordinator, after the dispatch guard accepts the task, and judges the result from Pi's JSON events.
+// The Claude hooks never see this child, so Claude's approvals do not cover it: its only limits are the researcher tool list and the guards loaded here.
+import { execFile, spawn } from 'node:child_process';
+import { closeSync, openSync } from 'node:fs';
+import { readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { piOutcome, resolveHost } from './isswf-director.mjs';
+import { guardDispatch, selectionEntry } from './isswf-dispatch-guard-core.mjs';
+import { planErrorDetail } from './isswf-plan-core.mjs';
+import { stateDirectory } from './project-state.mjs';
+
+const AGENT = 'isswf-researcher';
+const PROFILE = '.agents/hosts/pi/agents/isswf-researcher.md';
+// Loaded explicitly because `--no-extensions` drops every other one; the researcher has no shell or write tool, so these two only bind a task's `checkout:` and `branch:` lines.
+const GUARD_EXTENSIONS = ['tools/isswf-record-guard-pi-extension.mjs', 'tools/isswf-command-guard-pi-extension.mjs'];
+const DEFAULT_TIMEOUT_MS = 20 * 60 * 1000;
+const MAX_TASK_BYTES = 16 * 1024;
+const MAX_STREAM_BYTES = 8 * 1024 * 1024;
+const KILL_GRACE_MS = 5000;
+const GIT_TIMEOUT_MS = 20_000;
+const PRIVATE_FILE = 0o600;
+const fail = (code, detail) => Object.assign(Error(detail ?? code), { code });
+
+const kindOf = info => (info.isDirectory() ? 'dir' : info.isFile() ? 'file' : 'other');
+// A Git exit code answers the guard's question; failing to run Git at all rejects, which the guard turns into a refusal.
+const git = (argv, cwd) => new Promise((done, reject) => {
+  execFile('git', argv, { cwd, timeout: GIT_TIMEOUT_MS, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }, error => (!error ? done(0) : typeof error.code === 'number' ? done(error.code) : reject(error)));
+});
+const guardIo = project => ({
+  project: () => project,
+  read: file => readFile(file, 'utf8'),
+  readBytes: file => readFile(file),
+  list: async dir => (await readdir(dir, { withFileTypes: true })).map(entry => ({ name: entry.name, kind: kindOf(entry) })),
+  stat: async file => ({ kind: kindOf(await stat(file)) }),
+  git,
+});
+
+/** The role profile's tool list, its subagent-only extension and its instructions; the frontmatter is not passed to Pi. */
+async function readProfile(factoryRoot) {
+  const file = join(factoryRoot, PROFILE);
+  let text;
+  try { text = await readFile(file, 'utf8'); } catch { throw fail('profile-not-found', `the researcher profile ${file} is unreadable`); }
+  const parsed = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/u.exec(text.replaceAll('\r\n', '\n'));
+  const field = name => new RegExp(`^${name}:[ \\t]*(.+?)[ \\t]*$`, 'mu').exec(parsed?.[1] ?? '')?.[1];
+  const tools = field('tools')?.split(',').map(tool => tool.trim()).filter(Boolean);
+  const extension = field('subagentOnlyExtensions');
+  if (!parsed || !tools?.length || !extension || parsed[2].trim() === '') throw fail('profile-invalid', `${file} needs tools, subagentOnlyExtensions and instructions`);
+  return { tools, extension: resolve(dirname(file), extension), instructions: parsed[2].trim() };
+}
+
+/** The signal that stops a child and everything it started: its process group on POSIX, `taskkill /T` on Windows. */
+function killTree(child, platform) {
+  if (platform === 'win32') {
+    return new Promise(done => {
+      const killer = spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true, shell: false });
+      killer.once('error', done);
+      killer.once('close', done);
+    });
+  }
+  try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ }
+  return Promise.resolve();
+}
+
+/** The session id and model Pi reported, for the report; the success judgement stays with `piOutcome`. */
+function observed(text) {
+  const events = text.split('\n').flatMap(line => { try { return line.trim() ? [JSON.parse(line)] : []; } catch { return []; } });
+  const final = events.filter(event => event?.type === 'message_end' && event.message?.role === 'assistant').at(-1)?.message;
+  return { sessionId: events.find(event => event?.type === 'session')?.id, model: final && `${final.provider}/${final.model}` };
+}
+
+/**
+ * Runs the researcher on the task in `project`, a checkout whose state holds the plan, brief and `dispatch-selection.json` that `guardDispatch` checks for host `pi`.
+ * The model and thinking level come from that selection. Writes `trace` (Pi's JSON events), `trace.stderr.log` and `trace.launch.json` (argv without the prompt).
+ * `host` replaces the Pi executable (tests). Returns `{ ok, status, ... }`: `finished`, `failed` (with `reason`) or `timeout`; a refusal throws with a `code` before anything starts.
+ */
+export async function launch({ project, task, trace, timeoutMs = DEFAULT_TIMEOUT_MS, factoryRoot = dirname(dirname(fileURLToPath(import.meta.url))), host, env = process.env, platform = process.platform }) {
+  if (typeof project !== 'string' || !isAbsolute(project) || typeof trace !== 'string' || !isAbsolute(trace)) throw fail('absolute-project-and-trace-required');
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1) throw fail('invalid-timeout');
+  if (typeof task !== 'string' || task.trim() === '' || task.includes('\0') || Buffer.byteLength(task) > MAX_TASK_BYTES) throw fail('invalid-task', `the task must be non-empty text of at most ${MAX_TASK_BYTES} bytes`);
+  const checkout = await realpath(project);
+  const prompt = `${task.trimEnd()}\n\nTrusted factory root: ${factoryRoot}\n`;
+
+  let entry;
+  try { entry = selectionEntry(JSON.parse(await readFile(join(checkout, stateDirectory(checkout), 'dispatch-selection.json'), 'utf8')), 'pi', [AGENT], 'dispatch-selection.json'); } catch (error) { throw fail('selection-refused', error.message); }
+  const model = `${entry.model}:${entry.effort}`;
+  const verdict = await guardDispatch({ host: 'pi', input: { agent: AGENT, task: prompt, model }, io: guardIo(checkout) });
+  if (verdict.deny !== undefined) throw fail(`refused-${verdict.condition}`, verdict.deny);
+
+  const profile = await readProfile(factoryRoot);
+  const extensions = [...GUARD_EXTENSIONS.map(path => join(factoryRoot, path)), profile.extension];
+  for (const path of extensions) if (!(await stat(path).catch(() => undefined))?.isFile()) throw fail('extension-not-found', `the extension ${path} does not exist`);
+  const { command, prefix } = host ?? await resolveHost('pi', { platform, env });
+  const args = ['--mode', 'json', '-p', '--model', model, '--tools', profile.tools.join(','), '--append-system-prompt', profile.instructions, '--no-extensions', ...extensions.flatMap(path => ['-e', path]),
+    '--no-mcp', '--no-skills', '--no-prompt-templates', '--no-themes', '--no-context-files', '--no-approve', '--offline', '--no-session', '--', prompt];
+  const argv = [command, ...prefix, ...args];
+  const startedAt = new Date().toISOString();
+  const launched = { version: 1, kind: 'isswf.pi-launch', agent: AGENT, project: checkout, model: entry.model, effort: entry.effort, startedAt, timeoutMs, argv: argv.slice(0, -1) };
+  await writeFile(`${trace}.launch.json`, `${JSON.stringify(launched, null, 2)}\n`, { mode: PRIVATE_FILE });
+
+  // Standard input is closed: Pi in print mode waits for a non-terminal stdin to end, so an open pipe hangs it.
+  const fds = [openSync(trace, 'w', PRIVATE_FILE), openSync(`${trace}.stderr.log`, 'w', PRIVATE_FILE)];
+  let child;
+  try {
+    child = spawn(command, [...prefix, ...args], { cwd: checkout, stdio: ['ignore', ...fds], env, detached: platform !== 'win32', windowsHide: true, shell: false });
+  } catch {
+    for (const fd of fds) closeSync(fd);
+    throw fail('host-spawn-failed');
+  }
+  for (const fd of fds) closeSync(fd);
+  const closed = new Promise(done => { child.once('error', error => done({ error })); child.once('close', code => done({ code })); });
+  let timedOut = false;
+  let giveUp;
+  const stuck = new Promise(done => { giveUp = done; });
+  const timer = setTimeout(() => {
+    timedOut = true;
+    killTree(child, platform);
+    // A child that survives the kill must not hang the launcher.
+    setTimeout(() => giveUp({ stuck: true }), KILL_GRACE_MS).unref();
+  }, timeoutMs);
+  const interrupt = () => killTree(child, platform);
+  process.once('SIGINT', interrupt);
+  process.once('SIGTERM', interrupt);
+  const end = await Promise.race([closed, stuck]);
+  clearTimeout(timer);
+  process.off('SIGINT', interrupt);
+  process.off('SIGTERM', interrupt);
+
+  const base = { trace, startedAt, model: entry.model, effort: entry.effort };
+  if (timedOut) return { ok: false, status: 'timeout', timeoutMs, stopped: end.stuck !== true, ...base };
+  if (end.error) return { ok: false, status: 'failed', reason: 'host-spawn-failed', ...base };
+  const size = (await stat(trace)).size;
+  if (size > MAX_STREAM_BYTES) return { ok: false, status: 'failed', reason: 'stream-too-large', ...base };
+  const text = await readFile(trace, 'utf8');
+  const outcome = piOutcome(text, checkout);
+  const { sessionId, model: observedModel } = observed(text);
+  const ok = outcome.terminal === 'finished';
+  return { ok, status: ok ? 'finished' : 'failed', ...(outcome.reason && { reason: outcome.reason }), ...(outcome.terminal === 'none' && { reason: 'terminal-missing' }), ...base, sessionId, observedModel, ...(outcome.result !== undefined && { result: outcome.result, ...(outcome.truncated && { truncated: true }) }) };
+}
+
+const USAGE = 'Usage: node tools/isswf-pi-launch.mjs --project <absolute checkout> --task-file <absolute task.md> --trace <absolute trace.jsonl> [--timeout-ms N]';
+
+async function main(argv) {
+  const args = {};
+  for (let i = 0; i < argv.length; i += 2) {
+    if (!['--project', '--task-file', '--trace', '--timeout-ms'].includes(argv[i]) || argv[i + 1] === undefined || Object.hasOwn(args, argv[i])) throw fail('usage', USAGE);
+    args[argv[i]] = argv[i + 1];
+  }
+  if (!args['--project'] || !args['--task-file'] || !args['--trace']) throw fail('usage', USAGE);
+  if (!isAbsolute(args['--task-file'])) throw fail('absolute-task-file-required');
+  if (args['--timeout-ms'] !== undefined && !/^[1-9]\d{0,9}$/u.test(args['--timeout-ms'])) throw fail('invalid-timeout');
+  const task = await readFile(args['--task-file'], 'utf8').catch(() => { throw fail('invalid-task', 'the task file is unreadable'); });
+  return launch({ project: args['--project'], task, trace: args['--trace'], ...args['--timeout-ms'] && { timeoutMs: Number(args['--timeout-ms']) } });
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    const result = await main(process.argv.slice(2));
+    console.log(JSON.stringify(result));
+    process.exitCode = result.ok ? 0 : 1;
+  } catch (error) {
+    console.log(JSON.stringify({ ok: false, ...planErrorDetail(error), detail: error.message }));
+    process.exitCode = 2;
+  }
+}

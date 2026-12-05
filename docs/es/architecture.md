@@ -24,6 +24,7 @@ Estas herramientas empaquetan la fábrica, gestionan la instalación de un proye
 | Crear registros de intento y de revisión | `tools/isswf-record-new.mjs`, `tools/isswf-record-new-core.mjs` |
 | Registrar los proyectos con una configuración de isSWF | `tools/isswf-projects.mjs` |
 | Encargar una tarea concedida al coordinador de un proyecto e informar de sus sesiones | `tools/isswf-director.mjs` |
+| Ejecutar al investigador como hijo de Pi con guardas para un coordinador de Claude | `tools/isswf-pi-launch.mjs` |
 | Ejecutar las comprobaciones de verificación aprobadas e imprimir la tabla de comprobaciones | `tools/isswf-verify.mjs` |
 | Dar al revisor el diff exacto y comprobar que todo commit está revisado | `tools/isswf-handoff.mjs`, `tools/isswf-review-prepare.mjs`, `tools/isswf-handoff-core.mjs`, `tools/isswf-dispatch-guard-core.mjs`, `tools/check-quality.mjs` |
 | Leer registros | `tools/isswf-status.mjs`, `tools/isswf-snapshot.mjs`, `tools/isswf-snapshot-core.mjs`, `tools/isswf-record-check.mjs`, `tools/isswf-record-check-core.mjs`, `tools/isswf-record-guard-core.mjs`, `tools/isswf-record-guard-pi-extension.mjs`, `tools/isswf-run-usage-core.mjs`, `tools/isswf-prices.mjs`, `tools/isswf-response.mjs` |
