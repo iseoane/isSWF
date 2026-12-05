@@ -20,7 +20,7 @@ for (const paths of [
 for (const paths of [
   [],
   ['package.json'],
-  ['tools/isswf-integrate.mjs'],
+  ['tools/example.mjs'],
   ['.github/workflows/quality.yml'],
   ['.claude-plugin/plugin.json'],
   ['tests/docs-only.mjs'],

@@ -3,11 +3,11 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "dc75c21660d39ec894ab3412b799d452207c7818dac03b10e42cebd320a6293b"
+      "sha256": "82fd443395a1273d5580c4443897fd69c9bbdf49f5b3cd3e19113d14ea89a621"
     },
     {
       "path": ".github/workflows/quality.yml",
-      "sha256": "d1cd941bebe08551f7c64afc692ab8ee3434467c9fdc0007af594fe1048a7ec5"
+      "sha256": "d4d6a8ac4a5e72cdc1de14a3be8044a83300ed11bb73fdc9683d22688f26a3e3"
     }
   ],
   "checks": [
@@ -449,6 +449,25 @@
         "tools/isswf-ci-state-core.mjs",
         "tools/isswf-ci-state.mjs",
         "tests/isswf-ci-state.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "docs-only",
+      "argv": [
+        "node",
+        "tests/docs-only.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tooling/quality/docs-only.mjs",
+        "tests/docs-only.mjs",
+        ".github/workflows/quality.yml"
       ],
       "timeoutSeconds": 120
     },

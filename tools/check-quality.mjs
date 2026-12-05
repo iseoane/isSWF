@@ -252,6 +252,7 @@ const testTable = [
   ['memoryCheckResult', 'tests/isswf-memory-check.mjs'],
   ['checkBudgetsResult', 'tests/check-budgets.mjs'],
   ['coverageModeResult', 'tests/check-coverage-mode.mjs'],
+  ['docsOnlyResult', 'tests/docs-only.mjs'],
   ['gitBlobsResult', 'tests/git-blobs.mjs'],];
 const spawnLogs = await mkdtemp(join(tmpdir(), 'isswf-quality-spawns-'));
 const tasks = [
