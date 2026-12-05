@@ -50,6 +50,28 @@ try {
   assert.match((await recCheck('git commit -m edit')).deny ?? '', /A002\.md/u, 'an edit that adds a violation is refused');
   run(recRepo, 'reset', '-q', '--hard');
 
+  // A review of round 2 may name a candidate that follows the correction attempt's candidate through commits that change only records; a code commit in between refuses.
+  const secondReview = join(recDir, 'V002.md');
+  const review = (round, candidate, verdict) => `${validRecord}- Unreviewed areas and evidence limits: None.\n- Convergence advice: None.\n- Review round in this job, and prior review IDs: ${round}; prior reviews: none\n- Base commit SHA: ${'1'.repeat(40)}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Aggregate verdict, copied verbatim from the reviewer's report header: ${verdict}\n`;
+  writeFileSync(join(recRepo, 'code.txt'), 'code\n');
+  run(recRepo, 'add', '-A');
+  run(recRepo, 'commit', '-qm', 'code');
+  const corrected = run(recRepo, 'rev-parse', 'HEAD').trim();
+  writeFileSync(join(recDir, 'V001.md'), review(1, '2'.repeat(40), 'fail'));
+  writeFileSync(join(recDir, 'A002.md'), `${validRecord}- Review round: 2\n- Candidate commit SHA: ${corrected}\n`);
+  run(recRepo, 'add', '-A');
+  run(recRepo, 'commit', '-qm', 'records');
+  writeFileSync(secondReview, review(2, run(recRepo, 'rev-parse', 'HEAD').trim(), 'pass'));
+  run(recRepo, 'add', '-A');
+  assert.equal((await recCheck('git commit -m review')).deny, undefined, 'a records-only gap after the correction candidate commits');
+  run(recRepo, 'reset', '-q');
+  writeFileSync(join(recRepo, 'code.txt'), 'more code\n');
+  run(recRepo, 'add', '-A');
+  run(recRepo, 'commit', '-qm', 'more code');
+  writeFileSync(secondReview, review(2, run(recRepo, 'rev-parse', 'HEAD').trim(), 'pass'));
+  run(recRepo, 'add', '-A');
+  assert.match((await recCheck('git commit -m review')).deny ?? '', /review-candidate-mismatch/u, 'a code commit after the correction candidate is refused');
+
   console.log('PASS plan commit guard records');
 } finally {
   rmSync(temp, { recursive: true, force: true });

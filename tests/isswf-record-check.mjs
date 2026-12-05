@@ -316,6 +316,26 @@ try {
   const nestedRun = await cli('--project', nested, '--base', 'HEAD', '--file', nestedOld, '--file', nestedNew);
   assert.equal(nestedRun.status, 1, nestedRun.stderr);
   assert.deepEqual(JSON.parse(nestedRun.stdout).files.map(({ violations }) => violations.map(({ code }) => code)), [[], ['finding-resolution-invalid']]);
+  // A correction attempt's candidate may be an ancestor of the review candidate when only records changed in between; a code commit in between refuses.
+  const head = () => git('rev-parse', 'HEAD').stdout.trim();
+  const roundLabel = 'Review round in this job, and prior review IDs:';
+  for (const [jobId, interveningCode, expected] of [['J003', false, []], ['J004', true, ['review-candidate-mismatch']]]) {
+    const dir = join(state, 'jobs', jobId);
+    await mkdir(dir, { recursive: true });
+    const commitAll = message => { assert.equal(git('add', '-A').status, 0); assert.equal(git('commit', '-q', '-m', message).status, 0); };
+    const review = (round, candidate, aggregate) => `${attempt([], reviewFields).replace('# Attempt report', '# Review report')}- ${roundLabel} ${round}; prior reviews: none\n- Base commit SHA: ${'1'.repeat(40)}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Aggregate verdict, copied verbatim from the reviewer's report header: ${aggregate}\n`;
+    await writeFile(join(root, `${jobId}.txt`), 'code\n');
+    commitAll(`${jobId} code`);
+    const corrected = head();
+    await writeFile(join(dir, 'V001.md'), review(1, '2'.repeat(40), 'fail'));
+    await writeFile(join(dir, 'A002.md'), `${attempt([])}- Review round: 2\n- Candidate commit SHA: ${corrected}\n`);
+    commitAll(`${jobId} records`);
+    if (interveningCode) { await writeFile(join(root, `${jobId}.txt`), 'more code\n'); commitAll(`${jobId} more code`); }
+    const candidate = join(dir, 'V002.md');
+    await writeFile(candidate, review(2, head(), 'pass'));
+    const judgedRound = await checked(candidate);
+    assert.deepEqual(JSON.parse(judgedRound.stdout).files[0].violations.map(({ code }) => code), expected, `${jobId}: a gap of ${interveningCode ? 'code' : 'records only'} after the correction candidate`);
+  }
   for (const base of ['no-such-rev', '--file']) assert.equal((await cli('--project', root, '--base', base, '--file', newReview)).status, 1, `refuses base ${base}`);
 } finally { await rm(root, { recursive: true, force: true }); }
 
