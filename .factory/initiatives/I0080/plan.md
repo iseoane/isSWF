@@ -75,13 +75,13 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: The integration gate recognizes a recorded passing review that covers the pushed commits and the job-tier verification of the reviewed candidate, so pushes after a review are not flagged as unreviewed or unstamped.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Worker on brief-r1 in parallel batch.
+- Next step: None.
 
 ### Acceptance
 
@@ -90,7 +90,7 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 
 ### Evidence
 
-- None.
+- V003 pass on merge dc747931 (V002 pass on 3a1edacf); job-tier stamp at dc747931; F4 known-limit; F9 guard second-parent records follow-up
 
 ## J005
 
