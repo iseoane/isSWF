@@ -269,7 +269,7 @@ export async function integrate(request) {
 
 /**
  * Merges the one pull request of an opted-in initiative's branch into the base branch with a merge commit pinned to `head`, so the reviewed commits stay in the base branch's history.
- * It needs the exact-head CI state `success`; a failure at the head is a miss whose `ci-only` block must name the branch's code tip in the initiative's records at `head` first.
+ * It needs the exact-head CI state `success`; a failure at the head is a miss whose `ci-only` block must name the branch's code tip in the initiative's `ci-misses.md` or job records at `head` first.
  * Nothing is changed locally, and a pull request already merged at `head` answers `ok`.
  */
 export async function integrateInitiative(request) {
@@ -299,8 +299,8 @@ export async function integrateInitiative(request) {
     if (ci.state !== 'success') {
       if (ci.state === 'failure') {
         const tipOfCode = codeTip({ git, root, head, upstream, stateDir });
-        const directory = `${stateDir}/initiatives/${initiative}/jobs/`;
-        const records = git(root, ['ls-tree', '-r', '--name-only', head, directory]).stdout.split(/\r?\n/u).filter(path => /\/[AV]\d{3}\.md$/u.test(path));
+        // The job records already sit on the base branch, so the miss goes in `ci-misses.md`, a new file of the initiative folder that merges without a conflict.
+        const records = git(root, ['ls-tree', '-r', '--name-only', head, `${stateDir}/initiatives/${initiative}/`]).stdout.split(/\r?\n/u).filter(path => /\/jobs\/[^/]+\/[AV]\d{3}\.md$|\/ci-misses\.md$/u.test(path));
         if (!records.some(path => hasCiOnlyBlock(git(root, ['show', `${head}:${path}`]).stdout, tipOfCode))) return refuse('ci-miss-unrecorded', { ci: ci.state });
       }
       return refuse('ci-not-green', { ci: ci.state });
