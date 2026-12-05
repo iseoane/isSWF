@@ -157,6 +157,14 @@ try {
     await refused('guard-broken', 'extension-load-failed', { factoryRoot: factory });
     await put(join(factory, 'tools/isswf-record-guard-pi-extension.mjs'), 'export const notAnExtension = 1;\n');
     await refused('guard-no-default', 'extension-load-failed', { factoryRoot: factory });
+
+    // The researcher's git evidence extension is held to the same check, and the real one loads from a checkout with no node_modules above it.
+    await put(join(factory, '.agents/hosts/pi/agents/isswf-researcher.md'), await readFile(join(source, '.agents/hosts/pi/agents/isswf-researcher.md'), 'utf8'));
+    await put(join(factory, 'tools/isswf-record-guard-pi-extension.mjs'), 'export default function () {}\n');
+    await put(join(factory, 'tools/git-evidence-pi-extension.mjs'), "import '@earendil-works/pi-ai';\nexport default function () {}\n");
+    const evidence = await refusal(run('evidence-broken', 'ok', { factoryRoot: factory }));
+    assert.equal(evidence, 'extension-load-failed');
+    await untouched('evidence-broken');
   }
 
   // The result is judged from the events, not from Pi's exit code, which is 0 in each of these.
