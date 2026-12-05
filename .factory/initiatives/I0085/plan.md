@@ -14,6 +14,7 @@ Type: enhancement
 - Operator 2026-12-05 ("Ok"): add J004 so the researcher's git evidence extension loads in Pi from a checkout without `node_modules`.
 - Operator 2026-12-05 ("corrige, recuerda no dejamos deuda tecnica"): fix review suggestions instead of parking them; ("Ok"): add J006, a REVIEW.md rule that drive-path case claims need a component-case test.
 - Operator 2026-12-05 ("Ok"): start J004, J005 and J006; J004 may make live Pi calls.
+- Operator 2026-12-05 ("Ok la tienes"): approved integrating J006 although it changes `REVIEW.md`.
 
 ## J001
 
@@ -119,13 +120,13 @@ Type: enhancement
 
 ## J006
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: `REVIEW.md` tells reviewers that a documented path-case claim (drive-letter or component case) needs a test that changes the case of a path component, not only the drive letter, after four instances in I0085 J003 (V004 F14, V005 F16, F17, V006 F18).
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J006/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt.
+- Next step: None.
 
 ### Acceptance
 
@@ -134,4 +135,4 @@ Type: enhancement
 
 ### Evidence
 
-- None yet.
+- V001 pass (F1, F2 suggestions, F3 information, fixed in A002); V002 pass. Merged as PR #489 (6dd090db) after green CI; REVIEW.md change approved by the operator.
