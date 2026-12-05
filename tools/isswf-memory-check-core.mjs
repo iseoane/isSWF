@@ -5,6 +5,8 @@ import { posix, win32 } from 'node:path';
 const CLAUDE_ENGRAM_HOOKS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'SubagentStop', 'SessionEnd'];
 const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u;
 const DEFAULT_PATHEXT = '.COM;.EXE;.BAT;.CMD';
+// engram plugin 0.1.21: under Git Bash its UserPromptSubmit script exits before saving the prompt unless this is "0".
+const SAFE_MODE_VAR = 'ENGRAM_CLAUDE_WINDOWS_BASH_SAFE_MODE';
 
 // `io.read(file)` returns the file's text, or null when it is absent or unreadable; `io.exists(path)` is a boolean.
 async function readJson(io, file) {
@@ -95,11 +97,8 @@ async function checkClaude({ project, checkout, platform, env, home, io, path })
     if (executable) gaps.push({ id: 'engram-plugin-missing', detail: `no engram plugin in ${path.join(configDir, 'plugins', 'installed_plugins.json')} (${registry.state})` });
     return { ...result, installed: Boolean(executable) };
   }
-  result.plugin.enabled = await enabledState({
-    pluginId,
-    settingsFiles: [path.join(configDir, 'settings.json'), ...projectDirs(project, checkout, path).flatMap(dir => [path.join(dir, '.claude', 'settings.json'), path.join(dir, '.claude', 'settings.local.json')])],
-    io,
-  });
+  const settingsFiles = [path.join(configDir, 'settings.json'), ...projectDirs(project, checkout, path).flatMap(dir => [path.join(dir, '.claude', 'settings.json'), path.join(dir, '.claude', 'settings.local.json')])];
+  result.plugin.enabled = await enabledState({ pluginId, settingsFiles, io });
   if (result.plugin.enabled !== true) gaps.push({ id: 'engram-plugin-not-enabled', detail: result.plugin.enabled === false ? 'disabled in user or project settings' : 'not enabled in any settings file' });
 
   const hooksFile = await readJson(io, path.join(installPath, 'hooks', 'hooks.json'));
@@ -122,8 +121,25 @@ async function checkClaude({ project, checkout, platform, env, home, io, path })
     if (!bash) gaps.push({ id: 'windows-git-bash-missing', detail: 'Claude Engram hooks run through Git Bash (System32 bash is the WSL launcher)' });
     if (!jq) gaps.push({ id: 'windows-jq-missing', detail: 'not on PATH' });
     if (!curl) gaps.push({ id: 'windows-curl-missing', detail: 'not on PATH' });
+    const promptScript = await io.read(path.join(installPath, 'scripts', 'user-prompt-submit.sh'));
+    if (promptScript?.includes(SAFE_MODE_VAR)) {
+      const safeMode = await safeModeSetting({ settingsFiles, env, io });
+      result.windows.promptCapture = safeMode.value === '0' ? 'on' : 'off';
+      result.windows.safeMode = safeMode;
+      if (safeMode.value !== '0') gaps.push({ id: 'windows-engram-prompt-capture-off', detail: `the plugin's Git Bash safe mode skips saving prompts while ${SAFE_MODE_VAR} is not "0"; setup can offer --enable-engram-prompt-capture` });
+    }
   }
   return { ...result, installed: true };
+}
+
+// Claude passes a settings `env` value to its hooks; the last settings file that sets it wins, then the process environment.
+async function safeModeSetting({ settingsFiles, env, io }) {
+  let found = null;
+  for (const file of settingsFiles) {
+    const value = (await readJson(io, file)).value?.env?.[SAFE_MODE_VAR];
+    if (value !== undefined) found = { value: String(value), source: file };
+  }
+  return found ?? (env[SAFE_MODE_VAR] !== undefined ? { value: String(env[SAFE_MODE_VAR]), source: 'environment' } : { value: null, source: null });
 }
 
 // A package listed with `extensions: []` registers but loads nothing. Whether the session loaded it stays the skill's session check.
@@ -174,4 +190,20 @@ export async function writeEngramConfig({ project, name, platform, io }) {
   if (await io.read(file) !== null || await io.exists(file)) throw Error(`${file} already exists; it is never overwritten`);
   await io.writeNew(file, `${JSON.stringify({ project_name: name }, null, 2)}\n`);
   return { written: file, projectName: name };
+}
+
+// Sets the safe-mode variable to "0" in the project's shared Claude settings, keeping every other key; only on operator approval.
+export async function enableEngramPromptCapture({ project, platform, io }) {
+  const path = platform === 'win32' ? win32 : posix;
+  const checkout = await locateCheckout({ project, io, path });
+  const file = path.join(checkout.root, '.claude', 'settings.json');
+  const settings = await readJson(io, file);
+  if (settings.state === 'absent' && await io.exists(file)) throw Error(`${file} exists but cannot be read; fix it by hand`);
+  if (settings.state === 'malformed' || (settings.state === 'ok' && (typeof settings.value !== 'object' || settings.value === null || Array.isArray(settings.value)))) throw Error(`${file} is not a JSON object; fix it by hand`);
+  const value = settings.state === 'ok' ? settings.value : {};
+  if (value.env !== undefined && (typeof value.env !== 'object' || value.env === null || Array.isArray(value.env))) throw Error(`${file} has an "env" that is not an object; fix it by hand`);
+  if (value.env?.[SAFE_MODE_VAR] === '0') return { written: null, file, unchanged: true };
+  value.env = { ...value.env, [SAFE_MODE_VAR]: '0' };
+  await io.write(file, `${JSON.stringify(value, null, 2)}\n`);
+  return { written: file, variable: SAFE_MODE_VAR, value: '0' };
 }
