@@ -15,12 +15,12 @@ When Engram or Codegraph is installed, factory agents use them, and the factory 
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Objective: A diagnosis on the Windows machine explains why projmgm stopped recording Engram sessions and prompts, with the fix applied or named.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
-- Blocker: Needs the Windows machine; run by the operator or the agent there.
-- Next step: Start J001 on the operator's go on Windows.
+- Blocker: None.
+- Next step: Coordinator diagnoses Engram recording in projmgm on Windows.
 
 ### Acceptance
 
