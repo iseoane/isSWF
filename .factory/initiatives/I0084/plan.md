@@ -26,13 +26,13 @@ Type: enhancement
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: Pull requests that change only documentation or initiative records skip the Quality workflow, with a required-check-safe mechanism.
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief.
+- Next step: Worker running on brief-r1.
 
 ### Acceptance
 
