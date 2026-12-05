@@ -12,6 +12,7 @@ Type: enhancement
 - Operator 2026-12-05 ("ok ¿no podemos arrancarlo ya??"): start J003 now, in parallel with J002 delivery, branched from the J002 head; live Pi probes for the guard checks are authorized as a few short launches.
 - Operator 2026-12-05 ("autorizado!"): taken as approval to integrate J003 (touches `.agents/hosts/**`).
 - Operator 2026-12-05 ("Ok"): add J004 so the researcher's git evidence extension loads in Pi from a checkout without `node_modules`.
+- Operator 2026-12-05 ("corrige, recuerda no dejamos deuda tecnica"): fix review suggestions instead of parking them; ("Ok"): add J006, a REVIEW.md rule that drive-path case claims need a component-case test.
 
 ## J001
 
@@ -110,6 +111,25 @@ Type: enhancement
 - `tools/isswf-record-check.mjs` compares an attempt's Changed paths with `git diff --name-only <base>..<candidate>` when both SHAs resolve, and reports a named violation for a missing or extra path; records whose SHAs do not resolve are skipped with a note.
 - Focused tests cover match, missing, extra and unresolvable cases on Linux and Windows path forms.
 - Docs (durable-work) describe the rule; focused tests and docs check pass.
+
+### Evidence
+
+- None yet.
+
+## J006
+
+- Status: pending
+- Size: S
+- Objective: `REVIEW.md` tells reviewers that a documented path-case claim (drive-letter or component case) needs a test that changes the case of a path component, not only the drive letter, after four instances in I0085 J003 (V004 F14, V005 F16, F17, V006 F18).
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J006/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Brief.
+
+### Acceptance
+
+- `REVIEW.md` names the rule under its path evidence class, with the reason; if the condition can be checked mechanically from data Git exposes, a check is added instead or as well, or the record says why not.
+- Docs check passes.
 
 ### Evidence
 
