@@ -122,11 +122,13 @@ export async function launch({ project, task, trace, agent = DEFAULT_AGENT, time
   const launched = { version: 1, kind: 'isswf.pi-launch', agent, project: checkout, model: entry.model, effort: entry.effort, startedAt, timeoutMs, argv: argv.slice(0, -1) };
   await writeFile(`${trace}.launch.json`, `${JSON.stringify(launched, null, 2)}\n`, { mode: PRIVATE_FILE });
 
+  // The git evidence tools read their bindings from this variable, and this launcher binds none, so the child must not use one inherited from the coordinator's own environment.
+  const { PI_SUBAGENT_EXTENSION_BINDINGS: _inherited, ...childEnv } = env;
   // Standard input is closed: Pi in print mode waits for a non-terminal stdin to end, so an open pipe hangs it.
   const fds = [openSync(trace, 'w', PRIVATE_FILE), openSync(`${trace}.stderr.log`, 'w', PRIVATE_FILE)];
   let child;
   try {
-    child = spawn(command, [...prefix, ...args], { cwd: checkout, stdio: ['ignore', ...fds], env, detached: platform !== 'win32', windowsHide: true, shell: false });
+    child = spawn(command, [...prefix, ...args], { cwd: checkout, stdio: ['ignore', ...fds], env: childEnv, detached: platform !== 'win32', windowsHide: true, shell: false });
   } catch {
     for (const fd of fds) closeSync(fd);
     throw fail('host-spawn-failed');
