@@ -69,7 +69,7 @@
   "tests/isswf-record-new-create.mjs": 187,
   "tests/isswf-record-new.mjs": 120,
   "tests/isswf-records-push-guard.mjs": 345,
-  "tests/isswf-pi-launch.mjs": 49,
+  "tests/isswf-pi-launch.mjs": 67,
   "tests/isswf-review-launch.mjs": 39,
   "tests/isswf-review-prepare.mjs": 188,
   "tests/isswf-undispatched.mjs": 0,
