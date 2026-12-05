@@ -47,6 +47,14 @@ try {
     await parity('A010.md', checks(`node tests/x.mjs . exit 0 at ${sha}`), false, 'a new attempt naming the commit of its check');
     await parity('A010.md', `# Report\n\n- Brief: ${rel('brief-r1.md')} at ${sha}\n${attemptLabels}`, true, 'a new attempt without the Run line of an accepted launch');
     await parity('A010.md', `# Report\n\n- Run: claude agent=w1\n- Brief: ${rel('brief-r1.md')} at ${sha}\n${attemptLabels}`, false, 'a new attempt with that Run line');
+    // Changed paths are compared with the base..candidate diff, which the guard reads through its own `git`.
+    writeFileSync(join(recRepo, 'src.txt'), 'changed\n');
+    run(recRepo, 'add', 'src.txt');
+    run(recRepo, 'commit', '-qm', 'candidate');
+    const [diffBase, diffCandidate] = ['HEAD~1', 'HEAD'].map(rev => run(recRepo, 'rev-parse', rev).trim());
+    const changed = paths => `# Report\n\n- Run: claude agent=w1\n- Brief: ${rel('brief-r1.md')} at ${sha}\n- Target codebase base (full Git SHA): ${diffBase}\n- Candidate commit SHA: ${diffCandidate}\n- Changed paths:\n${paths.map(path => `  - \`${path}\`\n`).join('')}${attemptLabels}`;
+    await parity('A010.md', changed(['src.txt']), false, 'a new attempt listing the paths of its diff');
+    await parity('A010.md', changed(['other.txt']), true, 'a new attempt listing a path outside its diff');
     const round = n => review(`- Review round in this job, and prior review IDs: ${n}; prior reviews: none\n`);
     await parity('V010.md', round(2), true, 'a round 2 review with no earlier review');
     writeFileSync(join(recRepo, rel('V009.md')), review(`- Review round in this job, and prior review IDs: 1; prior reviews: none\n- Aggregate verdict, copied verbatim from the reviewer's report header: fail\n`));
