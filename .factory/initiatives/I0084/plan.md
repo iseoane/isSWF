@@ -46,13 +46,13 @@ Type: enhancement
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: Jobs of an initiative integrate into an initiative branch after review, without a PR or CI each; CI runs once on the initiative's PR to main, and the coordinator and integrate tool support it.
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief.
+- Next step: Worker running on brief-r1 (tools only; docs, skill and REVIEW.md in J005).
 
 ### Acceptance
 
@@ -68,7 +68,7 @@ Type: enhancement
 - Status: pending
 - Size: S
 - Objective: Measure the new flow against the J001 baseline on the next initiatives and recommend keeping, adjusting or reverting it.
-- Depends on: J002, J003
+- Depends on: J002, J003, J005
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
 - Blocker: None.
 - Next step: Wait for initiatives run under the new flow.
@@ -76,6 +76,24 @@ Type: enhancement
 ### Acceptance
 
 - Same metrics as J001 for at least one initiative under the new flow, plus late-failure cost (CI failures found only at the initiative PR), and a recommendation for the operator.
+
+### Evidence
+
+- None.
+
+## J005
+
+- Status: pending
+- Size: S (docs and skill)
+- Objective: Describe the opt-in initiative-branch flow: one REVIEW.md sentence (operator-approved 2026-12-05), the coordinator skill, and the EN/ES operations and development guides.
+- Depends on: J003
+- Brief: [brief-r1.md](jobs/J005/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare a brief after J003 merges.
+
+### Acceptance
+
+- REVIEW.md, the coordinator skill and the EN/ES guides describe the opt-in flow and the unchanged default; check-docs passes.
 
 ### Evidence
 
