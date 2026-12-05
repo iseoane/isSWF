@@ -9,6 +9,7 @@
   "tests/checkout-line-endings.mjs": 22,
   "tests/ci-minutes.mjs": 3,
   "tests/directory-sync-portability.mjs": 0,
+  "tests/docs-only.mjs": 3,
   "tests/documentation.mjs": 4,
   "tests/factory-tools-install.mjs": 246,
   "tests/first-session.mjs": 29,
