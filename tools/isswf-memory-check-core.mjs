@@ -204,7 +204,6 @@ export async function enableEngramPromptCapture({ project, platform, io }) {
   if (value.env !== undefined && (typeof value.env !== 'object' || value.env === null || Array.isArray(value.env))) throw Error(`${file} has an "env" that is not an object; fix it by hand`);
   if (value.env?.[SAFE_MODE_VAR] === '0') return { written: null, file, unchanged: true };
   value.env = { ...value.env, [SAFE_MODE_VAR]: '0' };
-  await io.write(file, `${JSON.stringify(value, null, 2)}
-`);
+  await io.write(file, `${JSON.stringify(value, null, 2)}\n`);
   return { written: file, variable: SAFE_MODE_VAR, value: '0' };
 }
