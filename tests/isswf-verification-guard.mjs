@@ -2,7 +2,7 @@ import { initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -20,7 +20,9 @@ const write = (repo, path, text) => {
   mkdirSync(dirname(join(repo, path)), { recursive: true });
   writeFileSync(join(repo, path), text);
 };
-const manifest = state => `${JSON.stringify({ schemaVersion: 1, derivedFrom: [{ path: 'tools/check.mjs', sha256: createHash('sha256').update('one').digest('hex') }], checks: [], state }, null, 2)}\n`;
+// The manifest records the hash of `tools/check.mjs` holding `text`; `state` only makes two manifests differ.
+const manifest = (state, text = 'one') => `${JSON.stringify({ schemaVersion: 1, derivedFrom: [{ path: 'tools/check.mjs', sha256: createHash('sha256').update(text).digest('hex') }], checks: [], state }, null, 2)}\n`;
+const read = async path => readFileSync(path, 'utf8');
 const start = (name, state) => {
   const repo = join(temp, name);
   mkdirSync(repo, { recursive: true });
@@ -37,7 +39,7 @@ const start = (name, state) => {
 try {
   for (const state of ['.factory', '.isswf']) {
     const repo = start(`repo${state}`, state);
-    const check = command => checkVerificationCommit({ command, cwd: repo, git });
+    const check = command => checkVerificationCommit({ command, cwd: repo, git, read });
 
     // A staged change to a derivedFrom path without the manifest is refused, naming the manifest and the refresh.
     write(repo, 'tools/check.mjs', 'two');
@@ -47,8 +49,14 @@ try {
     assert.match(refused.deny, new RegExp(`${state}/verification\.json`, 'u'));
     assert.match(refused.deny, /tools\/check\.mjs/u);
     assert.match(refused.deny, /isswf-verify/u);
-    // Staging the manifest too lets the commit through.
-    write(repo, `${state}/verification.json`, manifest('refreshed'));
+    // Staging the manifest with a hash that is still stale is refused, naming the path and the fix.
+    write(repo, `${state}/verification.json`, manifest('unrefreshed'));
+    run(repo, 'add', '-A');
+    const stale = await check('git commit -m unrefreshed');
+    assert.match(stale.deny ?? '', /tools\/check\.mjs/u);
+    assert.match(stale.deny, /recompute/iu);
+    // Recomputing the hash lets the commit through.
+    write(repo, `${state}/verification.json`, manifest('refreshed', 'two'));
     run(repo, 'add', '-A');
     assert.equal((await check('git commit -m refreshed')).deny, undefined);
     run(repo, 'commit', '-qm', 'refreshed');
@@ -74,21 +82,21 @@ try {
     write(repo, 'tools/check.mjs', 'four');
     run(repo, 'add', '-A');
     assert.equal((await check('git status')).deny, undefined);
-    assert.equal((await checkVerificationCommit({ command: 'git commit -m x', cwd: repo, git: async () => { throw Error('no git'); } })).deny, undefined);
+    assert.equal((await checkVerificationCommit({ command: 'git commit -m x', cwd: repo, git: async () => { throw Error('no git'); }, read })).deny, undefined);
   }
 
   // No verification file at HEAD means allow, and an unreadable one fails open.
   const bare = start('bare', undefined);
   write(bare, 'tools/check.mjs', 'two');
   run(bare, 'add', '-A');
-  assert.equal((await checkVerificationCommit({ command: 'git commit -m x', cwd: bare, git })).deny, undefined);
+  assert.equal((await checkVerificationCommit({ command: 'git commit -m x', cwd: bare, git, read })).deny, undefined);
   const broken = start('broken', '.factory');
   write(broken, '.factory/verification.json', '{');
   run(broken, 'add', '-A');
   run(broken, 'commit', '-qm', 'broken manifest');
   write(broken, 'tools/check.mjs', 'two');
   run(broken, 'add', '-A');
-  assert.equal((await checkVerificationCommit({ command: 'git commit -m x', cwd: broken, git })).deny, undefined);
+  assert.equal((await checkVerificationCommit({ command: 'git commit -m x', cwd: broken, git, read })).deny, undefined);
   console.log('PASS verification commit guard');
 } finally {
   rmSync(temp, { recursive: true, force: true });
