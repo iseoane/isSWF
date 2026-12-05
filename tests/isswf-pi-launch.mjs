@@ -167,14 +167,15 @@ try {
     assert.equal(evidence, 'extension-load-failed');
     await untouched('evidence-broken');
 
-    // The real extension and every relative module it reaches import only `node:` built-ins or relative files, so it loads in a checkout with no node_modules.
+    // The real extension and every relative module it reaches import only `node:` built-ins or relative files (multi-line static imports and `import()` included), so it loads in a checkout with no node_modules.
     const pending = [join(source, 'tools/git-evidence-pi-extension.mjs')];
     const seen = new Set();
     while (pending.length > 0) {
       const file = pending.pop();
       if (seen.has(file)) continue;
       seen.add(file);
-      for (const [, specifier] of (await readFile(file, 'utf8')).matchAll(/^\s*(?:import\s+(?:[^'"\n]*?\s+from\s+)?|export\s+[^'"\n]*?\s+from\s+)['"]([^'"]+)['"]/gmu)) {
+      for (const [, staticSpecifier, dynamicSpecifier] of (await readFile(file, 'utf8')).matchAll(/(?:^|[\s;}])(?:import|export)\s*(?:[^'"();]*?\s*from\s*)?['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]/gu)) {
+        const specifier = staticSpecifier ?? dynamicSpecifier;
         if (specifier.startsWith('.')) pending.push(resolve(dirname(file), specifier));
         else assert.ok(specifier.startsWith('node:'), `${file} imports ${specifier}`);
       }
