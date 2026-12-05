@@ -10,13 +10,13 @@ Type: enhancement
 
 ## J001
 
-- Status: in-progress
+- Status: awaiting-human
 - Size: M
 - Objective: Research a Claude-to-Pi dispatch route for tool-bearing worker and researcher children: launch and model/effort selection, checkout binding and the branch guard, permission and approval route, report retrieval into attempt records, cancellation and recovery, dispatch-guard and `dispatch-selection.json` integration, and Linux plus Windows Git Bash parity. Recommend go/no-go and the smallest viable design.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
 - Blocker: None.
-- Next step: Researcher report.
+- Next step: Operator go/no-go on the researcher-first launcher and the live-probe authorization.
 
 ### Acceptance
 
@@ -24,4 +24,4 @@ Type: enhancement
 
 ### Evidence
 
-- None yet.
+- [research.md](jobs/J001/research.md): conditional GO, researcher first.
