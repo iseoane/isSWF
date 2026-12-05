@@ -136,7 +136,7 @@ async function carriedByMerge({ path, text, root, git }) {
 /**
  * The violations `checkRecord` finds in the attempt or review record at `path` as the commit would record it, the same ones
  * `isswf-record-check --base HEAD` reports for that content: a record absent from HEAD is new (the rules that hold a new record to the current template apply),
- * except one the merge in progress carries unchanged from its first `MERGE_HEAD` parent, which is not checked because that parent's history already holds it;
+ * except one the merge in progress carries unchanged, apart from line endings, from its first `MERGE_HEAD` parent, which is not checked because that parent's history already holds it;
  * a review reads its job's other records (as the commit would record them), and the accepted launches of the host sessions are checked against the record.
  * A violation the HEAD version of an existing record already has is not reported, so editing a historical record that predates a newer rule is not refused;
  * each earlier violation excuses one equal violation, whatever its line. A fault in any lookup returns [] (the commit is allowed).

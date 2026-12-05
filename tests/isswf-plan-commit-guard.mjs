@@ -70,7 +70,7 @@ try {
   rmSync(newDir, { recursive: true });
   run(repo, 'reset', '-q');
 
-  // A record the merge brings unchanged from its other parent is part of that parent's history, not a new record; one the merge edits stays judged, as does a plain commit.
+  // A record the merge brings unchanged from its other parent is not checked, because that parent's history holds it; one the merge edits stays judged, as does a plain commit.
   const recordDir = join(repo, '.factory/initiatives/I0001/jobs/J001'), recordPath = join(recordDir, 'A001.md');
   mkdirSync(recordDir, { recursive: true });
   const badRecord = '# Report\n\n- Run: claude agent=a1 (resumed)\n\n- Deviations from required procedure and consequence: None.\n- Process deviations observed: None.\n';
@@ -83,7 +83,7 @@ try {
   run(repo, 'add', '-A');
   run(repo, 'commit', '-qm', 'main change');
   run(repo, 'merge', '--no-ff', '--no-commit', 'side');
-  assert.equal((await check('git commit -m merge')).deny, undefined, 'a record the other merge parent carries is not new');
+  assert.equal((await check('git commit -m merge')).deny, undefined, 'a record the other merge parent carries is not checked');
   assert.equal((await check('git add -A && git commit -m merge')).deny, undefined, 'a record added by a chained add is not checked');
   // The working-tree form reads the file itself; a CRLF checkout of an LF blob is the same content.
   writeFileSync(recordPath, badRecord.replace(/\n/gu, '\r\n'));
