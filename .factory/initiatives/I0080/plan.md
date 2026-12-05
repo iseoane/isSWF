@@ -58,13 +58,13 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: An operator start that names an initiative grants all its jobs: the coordinator runs them in dependency order, through brief, dispatch, review, corrections and PR, without asking per job; a start that names one job grants only that job.
 - Depends on: J002
 - Brief: [brief-r2.md](jobs/J003/brief-r2.md)
 - Blocker: None.
-- Next step: Merged into initiative/I0080 (998eec95); closes with the initiative PR #493 after J008.
+- Next step: None.
 
 ### Acceptance
 
@@ -74,7 +74,7 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 
 ### Evidence
 
-- None.
+- Integrated through initiative PR #493 (08aa3932) after V002 pass on 93f46e9a and green CI.
 
 ## J004
 
@@ -171,13 +171,13 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 
 ## J009
 
-- Status: in-progress
+- Status: completed
 - Size: XS
 - Objective: The merge of origin/main into initiative/I0080 carries J008 onto the initiative-side refactor of the coverage core without changing either side's behavior.
 - Depends on: J008
 - Brief: [brief-r1.md](jobs/J009/brief-r1.md)
 - Blocker: None.
-- Next step: Review of the merge resolution 64dc48e2.
+- Next step: None.
 
 ### Acceptance
 
@@ -185,4 +185,4 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 
 ### Evidence
 
-- None yet.
+- V001 pass on 64dc48e2; integrated through PR #493 (08aa3932), green CI.
