@@ -15,6 +15,7 @@ Type: enhancement
 - Operator 2026-12-05 ("corrige, recuerda no dejamos deuda tecnica"): fix review suggestions instead of parking them; ("Ok"): add J006, a REVIEW.md rule that drive-path case claims need a component-case test.
 - Operator 2026-12-05 ("Ok"): start J004, J005 and J006; J004 may make live Pi calls.
 - Operator 2026-12-05 ("Ok la tienes"): approved integrating J006 although it changes `REVIEW.md`.
+- Operator 2026-12-05 ("Ya te di el ok"): the Pi researcher launched from Claude stays without git evidence bindings by design, at parity with the Claude-native researcher; no binding job is planned.
 
 ## J001
 
