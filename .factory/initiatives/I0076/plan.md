@@ -12,6 +12,7 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 - Pending operator decision (J002): \`launch --resume <runId>\` or a separate \`continue\` subcommand.
 - Pending operator decision (J004): which J003 option to build.
 - #470 and #471 were sized L; split here into S/M jobs.
+- Operator 2026-12-05: the director gets the same improvements as the coordinator (I0080): not one Markdown with everything, but a backbone plus per-stage references. Added as J007, after I0080's split.
 
 ## J001
 
@@ -116,6 +117,24 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 - Each run shows project, runId, host, times and state; a finished run whose result holds questions is marked waiting for operator.
 - A running run shows its last activity; the section refreshes on run state change, not on a fixed poll.
+
+### Evidence
+
+- None.
+
+## J007
+
+- Status: pending
+- Size: M
+- Objective: Apply the I0080 structure to the director: a short skill backbone plus per-stage references loaded on demand, instead of one Markdown file holding everything; include the director rules added by J001-J006.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J007/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Wait for I0080 J002 (coordinator split) to merge; then brief from its approved map.
+
+### Acceptance
+
+- The director skill is a backbone plus stage references following the I0080 pattern, with no rule lost and words loaded per activation measured as in I0080 J001.
 
 ### Evidence
 
