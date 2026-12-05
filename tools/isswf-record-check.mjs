@@ -5,7 +5,7 @@ import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { correctionChains } from './isswf-handoff-coverage-core.mjs';
 import { launchesFor, siblingRecordsOf, siblingsOf } from './isswf-launch-notes.mjs';
-import { checkRecord, reportedChecks } from './isswf-record-check-core.mjs';
+import { changedPathsArgs, checkRecord, reportedChecks, splitChangedPaths } from './isswf-record-check-core.mjs';
 import { attemptUsages, briefNote, commandNotes, compareBrief } from './isswf-run-usage-core.mjs';
 import { RECORD_NAME } from './isswf-snapshot-core.mjs';
 import { nodeFs } from './isswf-snapshot.mjs';
@@ -54,6 +54,14 @@ async function chainsFor(project, text, jobRecords) {
   try { return await correctionChains({ git, text, jobRecords }); } catch { return []; }
 }
 
+// The diff of the base and candidate an attempt names. An unresolved SHA or a failed Git run is a note and never a violation.
+function diffFor(project, text) {
+  const args = changedPathsArgs(text);
+  if (!args) return {};
+  const result = spawnSync('git', ['-C', project, ...args], { encoding: 'utf8', timeout: 15000, maxBuffer: 16 * MAX_BYTES, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
+  return result.status === 0 ? { diffPaths: splitChangedPaths(result.stdout) } : { note: "Changed paths were not compared: git diff of the record's base and candidate did not resolve" };
+}
+
 async function checkFile(project, file, isNew) {
   const path = resolve(file);
   const inside = relative(project, path);
@@ -62,13 +70,15 @@ async function checkFile(project, file, isNew) {
   if (!stat.isFile() || stat.size > MAX_BYTES) throw Error(`file must be a regular file of at most ${MAX_BYTES} bytes: ${file}`);
   const jobFiles = basename(path) === 'plan.md' ? await jobFilesFor(path) : undefined;
   const text = await readFile(path, 'utf8');
-  const notes = await notesFor(project, path, text);
+  const newRecord = isNew?.(path);
+  const { diffPaths, note } = newRecord === true && /^A\d{3}\.md$/u.test(basename(path)) ? diffFor(project, text) : {};
+  const notes = [...await notesFor(project, path, text), ...(note ? [note] : [])];
   const round = /^\W*brief\b.*brief-r(\d+)\.md/imu.exec(text)?.[1];
   const brief = RECORD_NAME.test(basename(path)) && round ? await readFile(join(dirname(path), `brief-r${round}.md`), 'utf8').catch(() => undefined) : undefined;
   const launches = RECORD_NAME.test(basename(path)) ? await launchesFor() : [];
   const jobRecords = /^V\d{3}\.md$/u.test(basename(path)) ? await siblingRecordsOf(path) : undefined;
-  const chainsFrom = jobRecords && isNew?.(path) ? await chainsFor(project, text, jobRecords) : undefined;
-  return { file: path, ...checkRecord({ path, text, jobFiles, newRecord: isNew?.(path), brief, jobRecords, chainsFrom, ...(launches.length && { launches, siblings: await siblingsOf(path) }) }), ...(notes.length && { notes }) };
+  const chainsFrom = jobRecords && newRecord ? await chainsFor(project, text, jobRecords) : undefined;
+  return { file: path, ...checkRecord({ path, text, jobFiles, newRecord, brief, diffPaths, jobRecords, chainsFrom, ...(launches.length && { launches, siblings: await siblingsOf(path) }) }), ...(notes.length && { notes }) };
 }
 
 /** Parses `--project ABS [--base REV] --file ABS [--file ABS ...]`. */
