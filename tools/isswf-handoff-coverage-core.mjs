@@ -11,7 +11,7 @@ const MAIN_REF = 'refs/remotes/origin/main';
 export const reviewIds = names => [...names].filter(name => /^V\d{3}\.md$/u.test(name)).map(name => name.slice(0, 4)).sort();
 
 /**
- * The correction candidates among the job's records that reach a new review's candidate through records-only commits, as `checkRecord` takes them in `chainsFrom`.
+ * The correction candidates among the job's records that reach a new review's candidate through initiative-record commits and clean merges of origin/main, as `checkRecord` takes them in `chainsFrom`.
  * A git failure rejects; the caller decides whether a lookup that cannot run blocks.
  */
 export async function correctionChains({ git, text, jobRecords }) {
