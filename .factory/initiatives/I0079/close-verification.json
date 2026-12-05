@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "source": "ci",
   "initiative": "I0079",
-  "head": "9fd572fe2bb0cb6ce8ccd49cc56a50fca86ebd31",
+  "head": "9fd572fe1a2181a55cc21635089be15ed7a7ece8",
   "runUrl": "https://github.com/iseoane/isSWF/actions/runs/47487877867",
   "checks": [
     { "id": "Portable checks", "status": "passed" },
