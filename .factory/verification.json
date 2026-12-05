@@ -7,7 +7,7 @@
     },
     {
       "path": ".github/workflows/quality.yml",
-      "sha256": "9d2d076d0a0ab6ca2487851f3e3cf713caeee14e970b3d30fc6621be0d72cfd7"
+      "sha256": "b585a46576c3e42ec262391206a88d5a811bc6e80c8beac0e2c3f04b87b89ca1"
     }
   ],
   "checks": [
@@ -512,6 +512,49 @@
         "tools/isswf-memory-check-core.mjs",
         "tools/isswf-memory-check.mjs",
         "tests/isswf-memory-check.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "isswf-record-check",
+      "argv": [
+        "node",
+        "tests/isswf-record-check.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/isswf-record-check-core.mjs",
+        "tools/isswf-record-check.mjs",
+        "tests/isswf-record-check.mjs",
+        "tests/support/git-fixture.mjs",
+        "tools/"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "isswf-plan-commit-guard-parity",
+      "argv": [
+        "node",
+        "tests/isswf-plan-commit-guard-parity.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/isswf-plan-commit-guard-core.mjs",
+        "tools/isswf-record-check-core.mjs",
+        "tests/isswf-plan-commit-guard-parity.mjs",
+        "tests/support/plan-commit-guard-fixture.mjs",
+        "tests/support/git-fixture.mjs",
+        "tools/"
       ],
       "timeoutSeconds": 120
     },
