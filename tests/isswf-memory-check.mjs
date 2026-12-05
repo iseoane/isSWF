@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
-const { checkMemoryTools, writeEngramConfig } = await import(pathToFileURL(join(source, 'tools/isswf-memory-check-core.mjs')));
+const { checkMemoryTools, enableEngramPromptCapture, writeEngramConfig } = await import(pathToFileURL(join(source, 'tools/isswf-memory-check-core.mjs')));
 
 const CLAUDE_ENGRAM_HOOKS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'SubagentStop', 'SessionEnd'];
 
@@ -106,6 +106,45 @@ for (const os of [linux, windows]) {
   assert.equal((await run(linux, configured(linux, indexed(linux, claudeFiles(linux))))).engram.windows, null);
 }
 
+// Windows prompt capture: the plugin's Git Bash safe mode drops prompts unless the variable is "0".
+{
+  const V = 'ENGRAM_CLAUDE_WINDOWS_BASH_SAFE_MODE';
+  const script = windows.p(windows.home, '.claude', 'plugins', 'cache', 'engram', 'engram', '0.1', 'scripts', 'user-prompt-submit.sh');
+  const guarded = (extra = {}) => configured(windows, indexed(windows, claudeFiles(windows, { extra: { [script]: `if [ "$${V}" != "0" ]; then exit 0; fi`, ...extra } })));
+  const off = await run(windows, guarded());
+  assert.deepEqual(ids(off), ['windows-engram-prompt-capture-off']);
+  assert.equal(off.engram.windows.promptCapture, 'off');
+  const user = windows.p(windows.home, '.claude', 'settings.json');
+  const projectFile = windows.p(windows.project, '.claude', 'settings.json');
+  const local = windows.p(windows.project, '.claude', 'settings.local.json');
+  const onProject = await run(windows, guarded({ [projectFile]: JSON.stringify({ env: { [V]: '0' } }) }));
+  assert.deepEqual(ids(onProject), []);
+  assert.deepEqual(onProject.engram.windows.safeMode, { value: '0', source: projectFile });
+  const localWins = await run(windows, guarded({ [projectFile]: JSON.stringify({ env: { [V]: '0' } }), [local]: JSON.stringify({ env: { [V]: 'auto' } }) }));
+  assert.deepEqual(ids(localWins), ['windows-engram-prompt-capture-off'], 'the local file overrides the project file');
+  const viaUser = guarded();
+  viaUser[user] = JSON.stringify({ enabledPlugins: { 'engram@engram': true }, env: { [V]: '0' } });
+  assert.deepEqual(ids(await run(windows, viaUser)), [], 'user settings env');
+  assert.deepEqual(ids(await run(windows, guarded(), 'claude-code', { env: { ...windows.env, [V]: '0' } })), [], 'process environment');
+  assert.deepEqual(ids(await run(windows, guarded(), 'claude-code', { env: { ...windows.env, [V]: '1' } })), ['windows-engram-prompt-capture-off']);
+  const linuxScript = linux.p(linux.home, '.claude', 'plugins', 'cache', 'engram', 'engram', '0.1', 'scripts', 'user-prompt-submit.sh');
+  assert.deepEqual(ids(await run(linux, configured(linux, indexed(linux, claudeFiles(linux, { extra: { [linuxScript]: V } }))))), [], 'Linux has no safe mode');
+
+  // Writing the setting keeps other keys, is idempotent and refuses files that are not JSON objects.
+  const writable = files => ({ ...stub(files), write: async (file, text) => { files[file] = text; } });
+  const store = { [windows.p(windows.project, '.git')]: '', [projectFile]: JSON.stringify({ permissions: { allow: ['x'] }, env: { OTHER: '1' } }) };
+  assert.equal((await enableEngramPromptCapture({ project: windows.project, platform: 'win32', io: writable(store) })).written, projectFile);
+  assert.deepEqual(JSON.parse(store[projectFile]), { permissions: { allow: ['x'] }, env: { OTHER: '1', [V]: '0' } });
+  assert.equal((await enableEngramPromptCapture({ project: windows.project, platform: 'win32', io: writable(store) })).unchanged, true);
+  const fresh = {};
+  await enableEngramPromptCapture({ project: '/work/p', platform: 'linux', io: writable(fresh) });
+  assert.deepEqual(JSON.parse(fresh['/work/p/.claude/settings.json']), { env: { [V]: '0' } });
+  for (const bad of ['{nope', '[]', '{"env":[]}']) {
+    const files = { '/work/p/.claude/settings.json': bad };
+    await assert.rejects(enableEngramPromptCapture({ project: '/work/p', platform: 'linux', io: { ...stub(files), write: async () => assert.fail('wrote') } }), /fix it by hand/u);
+  }
+}
+
 // Git for Windows' default PATH holds only `Git\cmd`; Git Bash is derived from git.exe and the install directories.
 {
   const cmdOnly = { ...windows, env: { ...windows.env, PATH: String.raw`C:\Windows\System32;C:\Program Files\Git\cmd` } };
@@ -192,6 +231,8 @@ for (const os of [linux, windows]) {
     const again = cli('--write-engram-config', 'other');
     assert.equal(again.status, 1);
     assert.match(again.stderr, /already exists/u);
+    assert.equal(cli('--enable-engram-prompt-capture').status, 0);
+    assert.deepEqual(JSON.parse(await readFile(join(project, '.claude', 'settings.json'), 'utf8')), { env: { ENGRAM_CLAUDE_WINDOWS_BASH_SAFE_MODE: '0' } });
   } finally {
     await rm(root, { recursive: true, force: true });
   }
