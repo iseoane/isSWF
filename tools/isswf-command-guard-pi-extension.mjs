@@ -70,7 +70,7 @@ export default function (pi) {
     if (branch.deny !== undefined) return { block: true, reason: branch.deny };
     const plans = await checkPlanCommit({ command, cwd: ctx.cwd, git, read: path => readFile(path, 'utf8'), launches: () => acceptedLaunches({ claudeDir: process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), list: dir => readdir(dir), read: path => readFile(path, 'utf8') }) });
     if (plans.deny !== undefined) return { block: true, reason: plans.deny };
-    const verification = await checkVerificationCommit({ command, cwd: ctx.cwd, git });
+    const verification = await checkVerificationCommit({ command, cwd: ctx.cwd, git, read: path => readFile(path, 'utf8') });
     if (verification.deny !== undefined) return { block: true, reason: verification.deny };
     const pushes = await checkRecordsPush({ command, cwd: ctx.cwd, git });
     if (pushes.deny !== undefined) return { block: true, reason: pushes.deny };

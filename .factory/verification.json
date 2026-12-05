@@ -3,7 +3,7 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "3045e6adcbb83d1c6693872822183ea433956615ff24d3731433f24c5ad7fb2b"
+      "sha256": "77012b27842cf318e6cb92d07c0d5c7bb80b7d6b0d4717aaabdb79fe2306ec29"
     },
     {
       "path": ".github/workflows/quality.yml",
@@ -721,7 +721,28 @@
         "hooks/",
         ".agents/hosts/",
         "tests/host-portability.mjs",
-        "tests/worker-method-evidence.mjs"
+        "tests/worker-method-evidence.mjs",
+        "tests/support/coordinator-text.mjs",
+        ".agents/skills/isswf-coordinator/"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "coordinator-split",
+      "argv": [
+        "node",
+        "tests/coordinator-split.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        ".agents/skills/isswf-coordinator/",
+        "tests/coordinator-split.mjs",
+        "tests/fixtures/coordinator-presplit/"
       ],
       "timeoutSeconds": 120
     },

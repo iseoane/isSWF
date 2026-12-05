@@ -198,6 +198,14 @@ try {
     '.agents/skills/isswf-handoff/SKILL.md',
     'skills/isswf-handoff/SKILL.md',
     '.agents/skills/isswf-coordinator/references/version-advisory.md',
+    '.agents/skills/isswf-coordinator/references/planning.md',
+    '.agents/skills/isswf-coordinator/references/records.md',
+    '.agents/skills/isswf-coordinator/references/brief.md',
+    '.agents/skills/isswf-coordinator/references/dispatch.md',
+    '.agents/skills/isswf-coordinator/references/review-dispatch.md',
+    '.agents/skills/isswf-coordinator/references/integration.md',
+    '.agents/skills/isswf-coordinator/references/recovery.md',
+    '.agents/skills/isswf-coordinator/references/issues.md',
   ]) {
     assert.ok(receiptA.files[path], `Utility resource missing from release: ${path}`);
     assert.equal(await readFile(join(installed, path), 'utf8'), await readFile(join(source, path), 'utf8'));

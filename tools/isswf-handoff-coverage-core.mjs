@@ -1,5 +1,6 @@
 // No Node imports and no `process` access: the Claude hook runtime and Pi extension load this module. The caller passes `git(argv)`, which resolves to `{ exitCode, stdout }` in the repository.
 import { overrideCommitsOf, reviewBaseOf, reviewCandidateOf, uncoveredCommits } from './isswf-handoff-core.mjs';
+import { correctionChainRequest } from './isswf-record-check-core.mjs';
 import { isInitiativePath } from './isswf-snapshot-core.mjs';
 
 const INITIATIVE = /^\.(?:isswf|factory)\/initiatives\/(I\d+)\//u;
@@ -10,10 +11,36 @@ const MAIN_REF = 'refs/remotes/origin/main';
 export const reviewIds = names => [...names].filter(name => /^V\d{3}\.md$/u.test(name)).map(name => name.slice(0, 4)).sort();
 
 /**
- * Reads, for every job directory at `head` under each initiative the range `base`..`head` changes, the commits outside its review chain's ranges that change more than records. A merge counts by what it adds beyond the automatic merge of its parents, so a clean merge adds nothing and a conflict resolution that adds code is listed.
- * `base` and `head` are commit SHAs the caller resolved. A git command that exits nonzero rejects with `git-failed` and one that cannot run rejects with the runner's error, except where the code judges the failure.
+ * The paths `commit` changes by itself, given its `parents`. A merge counts by what it adds beyond the automatic merge of its parents, with the conflicted files counted as changed so that their resolution is
+ * reviewed; a merge of more than two parents, or one the automatic merge cannot be computed for, has unknown changes and yields a path that is no record. A git command that exits nonzero rejects with `git-failed`.
  */
-export async function reviewCoverage({ git, base, head, initiative, job }) {
+export async function commitOwnPaths(git, commit, parents) {
+  const out = async argv => {
+    const result = await git(argv);
+    if (result.exitCode !== 0) throw new Error('git-failed');
+    return result.stdout;
+  };
+  if (parents.length < 2) return (await out(['diff-tree', '-r', '--root', '--name-only', '--no-commit-id', '-z', commit])).split('\0').filter(Boolean);
+  if (parents.length > 2) return [UNJUDGED_MERGE];
+  try {
+    const auto = await git(['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', ...parents]);
+    if (auto.exitCode !== 0 && auto.exitCode !== 1) return [UNJUDGED_MERGE];
+    const [tree, ...conflicted] = auto.stdout.split('\0').filter(Boolean);
+    return [...new Set([...conflicted, ...(await out(['diff', '--no-renames', '--name-only', '-z', tree, commit])).split('\0').filter(Boolean)])];
+  } catch { return [UNJUDGED_MERGE]; }
+}
+
+/**
+ * The correction candidates among the job's records that reach a new review's candidate through initiative-record commits and clean merges of origin/main, as `checkRecord` takes them in `chainsFrom`.
+ * A git failure rejects; the caller decides whether a lookup that cannot run blocks.
+ */
+export async function correctionChains({ git, text, jobRecords }) {
+  const request = correctionChainRequest({ text, jobRecords });
+  return request ? chainingCommits({ git, ...request }) : [];
+}
+
+/** The judgments over history that a review chain and a record check share, over `git(argv)`. */
+async function historyJudgments(git) {
   const out = async argv => {
     const result = await git(argv);
     if (result.exitCode !== 0) throw new Error('git-failed');
@@ -24,6 +51,48 @@ export async function reviewCoverage({ git, base, head, initiative, job }) {
     try { return (await git(argv)).exitCode === 0; } catch { return false; }
   };
   const isAncestor = (ancestor, descendant) => probe(['merge-base', '--is-ancestor', ancestor, descendant]);
+
+  // Each job's review chain: the latest review, then each earlier review whose candidate is the base of the review after it. A delta review carries the
+  // earlier round forward, so the chain together reviewed its ranges; the first review that does not chain ends it. A base after the earlier candidate
+  // still chains when the commits between them change only records, such as the earlier review's own record. Merges of main are allowed too: a merge whose other
+  // parents are on main and whose own changes are records only, and the commits it brings in from main, change nothing the job branch needs reviewed.
+  // A merge's own changes are its difference from the automatic merge of its two parents, with the conflicted files counted as changed so that their resolution
+  // is reviewed. A merge of more than two parents, or one the automatic merge cannot be computed for, has unknown changes and counts as unreviewed.
+  const ownPaths = (commit, parents) => commitOwnPaths(git, commit, parents);
+  const hasMain = await probe(['rev-parse', '--verify', '--quiet', `${MAIN_REF}^{commit}`]);
+  const onlyRecordsOrMainMerges = async (candidate, laterBase) => {
+    const lines = (await out(['rev-list', '--parents', `${candidate}..${laterBase}`, ...(hasMain ? ['--not', MAIN_REF] : [])])).split('\n').filter(Boolean);
+    for (const line of lines) {
+      const [commit, first, ...otherParents] = line.split(' ');
+      if (otherParents.length) {
+        for (const parent of otherParents) if (!hasMain || !(await isAncestor(parent, MAIN_REF))) return false;
+      }
+      if (!(await ownPaths(commit, first ? [first, ...otherParents] : [])).every(isInitiativePath)) return false;
+    }
+    return true;
+  };
+  const chainsTo = async (candidate, laterBase) => candidate !== undefined && laterBase !== undefined && (candidate === laterBase || (await isAncestor(candidate, laterBase)
+    && await onlyRecordsOrMainMerges(candidate, laterBase)));
+  return { out, isAncestor, ownPaths, chainsTo };
+}
+
+/**
+ * The `commits` that chain to `candidate`: the commit itself, or an ancestor of it with only record changes (and merges of main) between them, as a review chain judges a later base.
+ * A git command that exits nonzero rejects with `git-failed`.
+ */
+export async function chainingCommits({ git, candidate, commits }) {
+  const { chainsTo } = await historyJudgments(git);
+  const chained = [];
+  for (const commit of commits) if (await chainsTo(commit, candidate)) chained.push(commit);
+  return chained;
+}
+
+/**
+ * Reads, for every job directory at `head` under each initiative the range `base`..`head` changes, the commits outside its review chain's ranges that change more than records. A merge counts by what it adds beyond the automatic merge of its parents, so a clean merge adds nothing and a conflict resolution that adds code is listed.
+ * `base` and `head` are commit SHAs the caller resolved. A git command that exits nonzero rejects with `git-failed` and one that cannot run rejects with the runner's error, except where the code judges the failure.
+ */
+export async function reviewCoverage({ git, base, head, initiative, job }) {
+  const { out, isAncestor, ownPaths, chainsTo } = await historyJudgments(git);
 
   // Every job of every initiative the range changes counts as a reviewer of the commits it names, even when initiative or job leaves it out of the report.
   // A job closed on the base branch keeps its records unchanged while the ranges it reviewed carry only its code, so the jobs read at `head` are all the
@@ -40,36 +109,6 @@ export async function reviewCoverage({ git, base, head, initiative, job }) {
       touched.set(`${path}/`, { initiative, job: path.slice(prefix.length), directory: `${path}/` });
     }
   }
-  // Each job's review chain: the latest review, then each earlier review whose candidate is the base of the review after it. A delta review carries the
-  // earlier round forward, so the chain together reviewed its ranges; the first review that does not chain ends it. A base after the earlier candidate
-  // still chains when the commits between them change only records, such as the earlier review's own record. Merges of main are allowed too: a merge whose other
-  // parents are on main and whose own changes are records only, and the commits it brings in from main, change nothing the job branch needs reviewed.
-  // A merge's own changes are its difference from the automatic merge of its two parents, with the conflicted files counted as changed so that their resolution
-  // is reviewed. A merge of more than two parents, or one the automatic merge cannot be computed for, has unknown changes and counts as unreviewed.
-  const ownPaths = async (commit, parents) => {
-    if (parents.length < 2) return (await out(['diff-tree', '-r', '--root', '--name-only', '--no-commit-id', '-z', commit])).split('\0').filter(Boolean);
-    if (parents.length > 2) return [UNJUDGED_MERGE];
-    try {
-      const auto = await git(['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', ...parents]);
-      if (auto.exitCode !== 0 && auto.exitCode !== 1) return [UNJUDGED_MERGE];
-      const [tree, ...conflicted] = auto.stdout.split('\0').filter(Boolean);
-      return [...new Set([...conflicted, ...(await out(['diff', '--no-renames', '--name-only', '-z', tree, commit])).split('\0').filter(Boolean)])];
-    } catch { return [UNJUDGED_MERGE]; }
-  };
-  const hasMain = await probe(['rev-parse', '--verify', '--quiet', `${MAIN_REF}^{commit}`]);
-  const onlyRecordsOrMainMerges = async (candidate, laterBase) => {
-    const lines = (await out(['rev-list', '--parents', `${candidate}..${laterBase}`, ...(hasMain ? ['--not', MAIN_REF] : [])])).split('\n').filter(Boolean);
-    for (const line of lines) {
-      const [commit, first, ...otherParents] = line.split(' ');
-      if (otherParents.length) {
-        for (const parent of otherParents) if (!hasMain || !(await isAncestor(parent, MAIN_REF))) return false;
-      }
-      if (!(await ownPaths(commit, first ? [first, ...otherParents] : [])).every(isInitiativePath)) return false;
-    }
-    return true;
-  };
-  const chainsTo = async (candidate, laterBase) => candidate !== undefined && laterBase !== undefined && (candidate === laterBase || (await isAncestor(candidate, laterBase)
-    && await onlyRecordsOrMainMerges(candidate, laterBase)));
   const reviews = [];
   for (const entry of [...touched.values()].sort((a, b) => a.directory.localeCompare(b.directory))) {
     const listed = (await out(['ls-tree', '--name-only', '-z', head, '--', entry.directory])).split('\0').filter(Boolean).map(path => path.split('/').at(-1));
