@@ -11,6 +11,11 @@
       "isswf:isswf-planner": { "model": "opus", "effort": "low" },
       "isswf-planner": { "model": "opus", "effort": "low" }
     },
-    "pi": {}
+    "pi": {
+      "isswf-worker": { "model": "nan/deepseek-v4-flash", "effort": "medium" },
+      "isswf-researcher": { "model": "nan/deepseek-v4-flash", "effort": "high" },
+      "isswf-reviewer": { "model": "openai-codex/gpt-6.1-sol", "effort": "medium" },
+      "isswf-planner": { "model": "openai-codex/gpt-6.1-sol", "effort": "low" }
+    }
   }
 }

@@ -228,7 +228,7 @@ function claudeOutcome(text) {
  * The rules kept: one `session` event in the project, no retry, compaction or error event, exactly one `agent_settled` that is not aborted, and the text blocks
  * of the last assistant message, which stopped normally without an error. Thinking and tool-call blocks and other roles are ignored.
  */
-function piOutcome(text, project) {
+export function piOutcome(text, project) {
   const events = [];
   for (const line of text.split('\n').filter(candidate => candidate.trim() !== '')) {
     let event;

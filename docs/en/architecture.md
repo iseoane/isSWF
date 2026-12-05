@@ -24,6 +24,7 @@ These tools package the factory, manage a project's installation and read or pre
 | Create attempt and review records | `tools/isswf-record-new.mjs`, `tools/isswf-record-new-core.mjs` |
 | Record projects with an isSWF setup | `tools/isswf-projects.mjs` |
 | Hand one granted task to a project's coordinator and report its sessions | `tools/isswf-director.mjs` |
+| Run the researcher or worker as a guarded Pi child for a Claude coordinator | `tools/isswf-pi-launch.mjs` |
 | Run the approved verification checks and print the check table | `tools/isswf-verify.mjs` |
 | Hand a reviewer the exact diff and check that every commit is reviewed | `tools/isswf-handoff.mjs`, `tools/isswf-review-prepare.mjs`, `tools/isswf-handoff-core.mjs`, `tools/isswf-dispatch-guard-core.mjs`, `tools/check-quality.mjs` |
 | Read records | `tools/isswf-status.mjs`, `tools/isswf-snapshot.mjs`, `tools/isswf-snapshot-core.mjs`, `tools/isswf-record-check.mjs`, `tools/isswf-record-check-core.mjs`, `tools/isswf-record-guard-core.mjs`, `tools/isswf-record-guard-pi-extension.mjs`, `tools/isswf-run-usage-core.mjs`, `tools/isswf-prices.mjs`, `tools/isswf-response.mjs` |

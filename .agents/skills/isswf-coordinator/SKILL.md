@@ -33,6 +33,21 @@ Summarize the requested outcome in one sentence. Derive edit scope from the expl
 
 For an explicitly authorized native issue preparation, an existing issue to assess, an independent finding, tracking-label work or any remote tracking operation, read [issues](references/issues.md); it directs you to the tracking choice in `project-setup.md` before a remote operation. A proposal never authorizes execution.
 
+### What an operator start grants
+
+Read which jobs the operator's explicit start instruction names:
+
+- **Initiative start** (it names an initiative, for example "start I0080"): it grants every job of that initiative. Run the jobs in dependency order, chosen with `isswf-status --next`, through brief, dispatch, review, corrections and integration, and do not ask before each job. This start is the operator's integration decision for the initiative's jobs, as `REVIEW.md` "Always needs a person" records. Once a review passes and CI is green on the exact head (in an initiative opted in to the initiative-branch flow, after its job-tier stamp, with CI on the initiative's pull request), merge the job, including paths `REVIEW.md` lists under "Always needs a person" except the changes reserved below. Report to the operator when the initiative closes or at one of the stops below, not after each step.
+- **Job start** (it names one job): it grants only that job. When it ends, report the next eligible job and wait for another start.
+- **Not a start:** answering a design question, approving a brief or asking for one prepares work and starts nothing.
+
+Inside a started initiative, stop for these cases only, and keep running independent jobs while one waits:
+
+- a product decision that only the operator can make;
+- a real blocker, such as a missing capability, a check that fails after the correction budget, or an unknown writer state;
+- a path `REVIEW.md` marks as needing a person that the start's approval does not cover;
+- a change the operator reserves: `REVIEW.md`, grant and authority code, `.agents/roles/references/feature-delivery.md`, the release procedure, and any publication that no current grant covers.
+
 ## Default feature-to-PR contract
 
 For a trusted explicit request to start or implement a feature in a prepared project, follow [the default feature workflow](../../roles/references/feature-delivery.md). The current feature start selects implementation, checks, required review/corrections, commits, feature-branch push, PR publication and exact-head CI without repeated permissions for those covered steps. Record its actual scope, destination, actor/correction budgets and operation ownership in the effective brief and grants before dispatch. Explicit prepare-only, read-only, local-only or other limits override it; issue labels, setup records and this policy alone grant nothing. Do not retroactively apply it to pending work or to this policy's own installation.
@@ -137,7 +152,7 @@ At the end, return the brief or result, blockers, observed evidence, and the nex
 
 ## Unit boundary handoff
 
-For multi-unit work, close each functional unit with the [compact handoff](../../roles/references/feature-delivery.md#close-each-functional-unit-with-a-compact-handoff) and continue the next unit in a fresh coordinator context. To choose that unit, run the initiative status command with `--next`: it prints the next `eligible` job (pending, every dependency completed), or why none is (`awaiting-human`, `in-flight`, `blocked`, `waiting-on-dependencies` or `none`) with the jobs involved. Start an eligible job when the current grant covers it, without asking again; otherwise report that state. The operator's start of an initiative grants all its jobs and, once review passes and CI is green on the exact head, their merges, including paths `REVIEW.md` lists under "Always needs a person" except the ones it reserves; starting a single job grants only that job. Under that grant, continue job after job and report to the operator at the initiative's close or at a real blocker, product decision or reserved approval, not after each step.
+For multi-unit work, close each functional unit with the [compact handoff](../../roles/references/feature-delivery.md#close-each-functional-unit-with-a-compact-handoff) and continue the next unit in a fresh coordinator context. To choose that unit, run the initiative status command with `--next`: it prints the next `eligible` job (pending, every dependency completed), or why none is (`awaiting-human`, `in-flight`, `blocked`, `waiting-on-dependencies` or `none`) with the jobs involved. Start an eligible job when the current grant covers it, without asking again; otherwise report that state. [What an operator start grants](#what-an-operator-start-grants) says which jobs a start covers.
 
 ## Independent findings and new proposals
 
@@ -145,4 +160,4 @@ Report a blocking independent finding to the operator without expanding scope. C
 
 ## Initiative tracking and issue preparation labels
 
-Before label work or a remote operation, read [issues](references/issues.md). A missing tracking choice is a setup decision, not implicit GitHub permission.
+Before label work or a remote tracking operation, read [issues](references/issues.md). A missing tracking choice is a setup decision, not implicit GitHub permission.

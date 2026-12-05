@@ -110,7 +110,7 @@ export function assignmentOf(text) {
 }
 
 // Windows paths (a drive letter) are case-insensitive and git reports its own spelling; other paths compare exactly.
-const samePath = (a, b) => (/^[a-z]:/u.test(a) ? a.toLowerCase() === b.toLowerCase() : a === b);
+export const samePath = (a, b) => (/^[a-z]:/u.test(a) ? a.toLowerCase() === b.toLowerCase() : a === b);
 
 function assignmentRefusal(top, current, assigned) {
   return `isSWF branch guard: git commit refused in ${top}. This session is assigned checkout ${assigned.top} on branch "${assigned.branch}", but the commit would land in ${top} on ${describe(current)}. The guard switches, stashes or resets nothing. Commit in the assigned checkout on the assigned branch, or ask the coordinator to change the assignment. This is a process rule, not a retry signal: do not rephrase the command to get past it.`;
