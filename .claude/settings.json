@@ -1,5 +1,8 @@
 {
   "enabledPlugins": {
     "isswf@isswf": false
+  },
+  "env": {
+    "ENGRAM_CLAUDE_WINDOWS_BASH_SAFE_MODE": "0"
   }
 }
