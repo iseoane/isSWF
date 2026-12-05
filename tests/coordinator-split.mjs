@@ -33,9 +33,10 @@ const BACKBONE_RULES = [
   'A missing tracking choice is a setup decision, not implicit GitHub permission.',
 ];
 
-// Link targets change when text moves one directory deeper; only the link text is compared.
-const normalize = text => text.replace(/\]\([^)]*\)/gu, ']').replace(/\s+/gu, ' ').trim();
-const sentencesOf = text => text.split('\n').flatMap(line => normalize(line).split(/(?<=[.?!])\s(?=[A-Z])/u)).filter(Boolean);
+// Link targets change when text moves one directory deeper, and a moved heading may change level; only the link text and the words are compared.
+const normalizeLine = line => line.replace(/\]\([^)]*\)/gu, ']').replace(/^\s*(#+|-)\s+/u, '');
+const normalize = text => text.split('\n').map(normalizeLine).join(' ').replace(/\s+/gu, ' ').trim();
+const sentencesOf = text => text.split('\n').flatMap(line => normalizeLine(line).replace(/\s+/gu, ' ').trim().split(/(?<=[.?!])\s(?=[A-Z])/u)).filter(Boolean);
 
 const readOrNull = async path => readFile(path, 'utf8').catch(() => null);
 

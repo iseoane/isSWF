@@ -5,6 +5,7 @@
     "linux": 79
   },
   "tests/check-budgets.mjs": 1,
+  "tests/coordinator-split.mjs": 0,
   "tests/check-coverage-mode.mjs": 1,
   "tests/checkout-line-endings.mjs": 22,
   "tests/ci-minutes.mjs": 3,

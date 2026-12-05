@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readCoordinator } from './support/coordinator-text.mjs';
 
 const root = resolve(process.argv[2] ?? dirname(dirname(fileURLToPath(import.meta.url))));
 const read = (path) => readFile(join(root, path), 'utf8');
@@ -12,7 +13,7 @@ const [brief, attempt, review, worker, tdd, reviewer, coordinator, pi, claude, d
   read('.agents/roles/worker.md'),
   read('.agents/roles/references/tdd.md'),
   read('.agents/roles/references/review.md'),
-  read('.agents/skills/isswf-coordinator/SKILL.md'),
+  readCoordinator(root).then(text => text.all),
   read('.agents/hosts/pi.md'),
   read('.agents/hosts/claude-code.md'),
   read('docs/en/development.md'),
