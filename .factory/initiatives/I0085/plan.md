@@ -41,7 +41,7 @@ Type: enhancement
 
 - The launcher refuses unless `guardDispatch` with host `pi` passes (selection entry, brief, checkpoint, base), spawns Pi with `shell:false`, the role profile, only the researcher tools, explicit isSWF extensions and no ambient resources, enforces a timeout, writes a trace and returns the final report judged from JSON events.
 - `tests/isswf-pi-launch.mjs` covers argv, refusals, outcome reading and timeout with a stubbed producer, on Linux and Windows.
-- `.agents/hosts/claude-code.md` and `docs/en/operations.md` with their Spanish mirrors describe the route, its limits (Claude approvals do not cover the child; no worker yet) and the `Run:` form.
+- `.agents/hosts/claude-code.md` and `docs/en/operations.md` with their Spanish mirrors describe the route and its limits (Claude approvals do not cover the child; no worker yet). A direct Pi session gets no `Run:` line; its record names the trace path and session id in the body (amended 2026-12-05 after V001 S1: the record parsers accept no direct-Pi form).
 - Live probes on Linux are recorded: CLI prompt reaches the extension `input` event, `-e` with `--no-extensions` loads the extensions, timeout kill stops the child, and one researcher run completes. Windows is a stated pending item if not run.
 
 ### Evidence
