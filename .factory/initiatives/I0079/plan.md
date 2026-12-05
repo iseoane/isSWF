@@ -15,12 +15,12 @@ When Engram or Codegraph is installed, factory agents use them, and the factory 
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Objective: A diagnosis on the Windows machine explains why projmgm stopped recording Engram sessions and prompts, with the fix applied or named.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Coordinator diagnoses Engram recording in projmgm on Windows.
+- Next step: Operator decides whether to set ENGRAM_CLAUDE_WINDOWS_BASH_SAFE_MODE=0.
 
 ### Acceptance
 
@@ -29,7 +29,7 @@ When Engram or Codegraph is installed, factory agents use them, and the factory 
 
 ### Evidence
 
-- None.
+- 2026-12-05 A001: sessions recorded (32 for projmgm through 2026-12-02); prompts lost on Windows because the plugin's Git Bash safe mode exits before persisting; ENGRAM_CLAUDE_WINDOWS_BASH_SAFE_MODE=0 stored a probe prompt under projmgm. Fix named, not applied (user-global).
 
 ## J002
 
