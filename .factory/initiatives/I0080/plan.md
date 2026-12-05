@@ -94,13 +94,13 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 
 ## J005
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: Record check accepts a correction attempt whose Candidate commit SHA is an ancestor of the review candidate when the commits between them change only that job's records, so the coordinator no longer hand-copies the record-inclusive SHA.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: Worker on brief-r1 in parallel batch.
+- Next step: None.
 
 ### Acceptance
 
@@ -109,7 +109,7 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 
 ### Evidence
 
-- None.
+- V002 pass on A002 980ef04f; job-tier stamp at 980ef04f; F5 not-material
 
 ## J006
 
