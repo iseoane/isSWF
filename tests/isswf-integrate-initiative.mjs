@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -9,6 +11,7 @@ import { fixture, forgeCommit, git, integrate, originMain, PLAN, PLAN_PATH, put,
 const tools = name => import(pathToFileURL(join(source, 'tools', name)).href);
 const { integrateInitiative } = await tools('isswf-integrate.mjs');
 const { coverage } = await tools('isswf-handoff.mjs');
+const { unstampedCommit } = await tools('isswf-integration-gate-core.mjs');
 const { planIntegration } = await tools('isswf-plan-core.mjs');
 
 const BRANCH = 'initiative/I0001';
@@ -17,10 +20,10 @@ const JOBS = '.factory/initiatives/I0001/jobs';
 const noGh = () => { const calls = []; return { calls, gh: async argv => { calls.push(argv); return { exitCode: 1, stdout: '' }; } }; };
 
 // A fixture whose plan on origin/main opts in, with the initiative branch published at the job's branch point.
-async function optedIn({ branch = true, stamp = true } = {}) {
+async function optedIn({ stamp = true } = {}) {
   const f = await fixture();
   forgeCommit(f, { [PLAN_PATH]: OPTED_IN }, 'docs: opt in');
-  if (branch) git(f.project, 'push', '-q', 'origin', `${f.base}:refs/heads/${BRANCH}`);
+  git(f.project, 'push', '-q', 'origin', `${f.base}:refs/heads/${BRANCH}`);
   // The stamp is keyed by the code commit; the head above it holds records only.
   if (stamp) await put(f.project, `.git/isswf/verification-stamps/${git(f.worktree, 'rev-parse', 'HEAD~1')}.json`, JSON.stringify({ candidate: git(f.worktree, 'rev-parse', 'HEAD~1'), tier: 'job', checks: [] }));
   return f;
@@ -46,23 +49,19 @@ try {
     assert.equal(git(f.project, 'branch', '--list', f.branch), '');
   }
 
-  // Without a job-tier stamp the review alone does not integrate; nothing is merged or pushed.
+  // Refusals change nothing: without a job-tier stamp the review alone does not integrate, a job of an opted-in initiative takes no --pr, and the initiative branch must exist.
   {
     const f = await optedIn({ stamp: false }), before = initiativeTip(f), main = originMain(f);
+    assert.equal((await integrate(request(f, noGh().gh))).code, 'pr-not-accepted');
     const result = await integrate({ ...asJob(f), gh: noGh().gh });
     assert.equal(result.ok, false);
     assert.equal(result.code, 'not-stamped', JSON.stringify(result));
     assert.equal(initiativeTip(f), before);
     assert.equal(originMain(f), main);
     assert.equal(existsSync(f.worktree), true);
-  }
-  // A job of an opted-in initiative takes no --pr, and the initiative branch must exist.
-  {
-    const f = await optedIn();
-    const result = await integrate(request(f, noGh().gh));
-    assert.equal(result.code, 'pr-not-accepted', JSON.stringify(result));
-    const lone = await optedIn({ branch: false });
-    assert.equal((await integrate({ ...asJob(lone), gh: noGh().gh })).code, 'initiative-branch-not-found');
+    git(f.project, 'push', '-q', 'origin', `:refs/heads/${BRANCH}`);
+    git(f.project, 'fetch', '-q', '--prune', 'origin');
+    assert.equal((await integrate({ ...asJob(f), gh: noGh().gh })).code, 'initiative-branch-not-found');
   }
   // The default flow still asks for its PR.
   {
@@ -89,6 +88,12 @@ try {
     // A coverage run over the PR's range accepts the merge commits and the reviewed job commits.
     const report = await coverage({ project: f.project, initiative: 'I0001', head, base: git(f.project, 'rev-parse', 'origin/main') });
     assert.deepEqual(report.jobs.map(item => item.uncovered), [[]], JSON.stringify(report));
+
+    // The integration gate on the branch's head: integrate's merge commit carries no stamp of its own, so `gh pr create` is covered by an initiative-tier stamp at the head.
+    const gate = () => unstampedCommit(f.project, head, 'origin/main', '.factory', async (argv, cwd) => { const run = spawnSync('git', ['-C', cwd, ...argv], { encoding: 'utf8' }); return { exitCode: run.status, stdout: run.stdout }; }, path => readFile(path, 'utf8'));
+    assert.equal(await gate(), head);
+    await put(f.project, `.git/isswf/verification-stamps/${head}.json`, JSON.stringify({ candidate: head, tier: 'initiative', checks: [] }));
+    assert.equal(await gate(), undefined);
 
     for (const [name, options] of [['pending', { ci: 'PENDING' }], ['stale head', { ciHead: 'b'.repeat(40) }]]) {
       const fake = prGh(options), result = await finish(fake);

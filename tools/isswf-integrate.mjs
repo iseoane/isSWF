@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Integrates a reviewed job: checks review coverage and exact-head CI, merges with the head pinned, records the close in the plan, pushes that
 // records-only commit and removes the job worktree and branch (docs/en/operations.md, "Job integration"). It never judges risk or acceptance.
+// A job of an initiative whose plan opts in (`Integration: initiative-branch`) merges into `initiative/<ID>` on its job-tier stamp instead, and `integrateInitiative` merges that branch's one PR.
 import { execFile, spawnSync } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
 import { isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -11,7 +13,8 @@ import { readCiState } from './isswf-ci-state-core.mjs';
 import { GRANT_LINE } from './isswf-records-push-guard-core.mjs';
 import { editPlanFile } from './isswf-plan-edit.mjs';
 import { appendEvidence, isIdentifier, setField } from './isswf-plan-edit-core.mjs';
-import { parsePlan } from './isswf-plan-core.mjs';
+import { parsePlan, planIntegration } from './isswf-plan-core.mjs';
+import { unstampedCommit } from './isswf-integration-gate-core.mjs';
 import { stateDirectory } from './project-state.mjs';
 import { locateGit } from './trusted-git.mjs';
 
@@ -73,16 +76,31 @@ function cleanupSteps({ git, root, branch, head }) {
   return steps.length ? { next: steps.join(' && ') } : {};
 }
 
+// The branch an opted-in initiative's jobs merge into, as `<remote>/<branch>`. It is not under `ci/**`, whose pushes trigger CI.
+const initiativeTarget = (initiative, remote) => ({ branch: `initiative/${initiative}`, upstream: `${remote}/initiative/${initiative}` });
+
+// Merges `head` into the initiative branch without checking it out: the merged tree, a merge commit of the remote tip and the head, and a plain push that a concurrent update rejects.
+// Returns a refusal, or undefined once the push succeeded.
+function mergeIntoInitiative({ git, root, remote, target, head, job, branch }) {
+  const tip = git(root, ['rev-parse', `refs/remotes/${target.upstream}^{commit}`]).stdout;
+  const merged = git(root, ['merge-tree', '--write-tree', tip, head], { check: false });
+  if (merged.status === 1) return refuse('merge-conflict', { branch: target.branch });
+  if (merged.status !== 0) return refuse('merge-refused', { branch: target.branch });
+  const commit = git(root, ['commit-tree', merged.stdout.split(/\r?\n/u)[0], '-p', tip, '-p', head, '-m', `Merge ${job} (${branch}) into ${target.branch}`]).stdout;
+  const pushed = git(root, ['push', '-q', remote, `${commit}:refs/heads/${target.branch}`], { check: false });
+  return pushed.status === 0 ? undefined : refuse('merge-refused', { branch: target.branch });
+}
+
 function checkRequest({ project, initiative, job, branch, head, pr, repo, remote }) {
   const good = typeof project === 'string' && isAbsolute(project) && /^I\d+$/u.test(initiative ?? '') && isIdentifier(job ?? '')
-    && /^[\w][\w./-]*$/u.test(branch ?? '') && SHA.test(head ?? '') && /^[1-9]\d*$/u.test(pr ?? '') && (remote === undefined || REMOTE.test(remote)) && (repo === undefined || /^[\w.-]+\/[\w.-]+$/u.test(repo));
+    && /^[\w][\w./-]*$/u.test(branch ?? '') && SHA.test(head ?? '') && (pr === undefined || /^[1-9]\d*$/u.test(pr)) && (remote === undefined || REMOTE.test(remote)) && (repo === undefined || /^[\w.-]+\/[\w.-]+$/u.test(repo));
   return good ? undefined : refuse('usage');
 }
 
 // The pull request's state and head, or undefined when gh cannot read it. A squash merge never puts the head in the base branch's history, so this is how a merge is seen.
 async function readPr({ pr, repo, gh }) {
   try {
-    const result = await gh(['pr', 'view', pr, '--json', 'state,headRefOid', ...(repo ? ['--repo', repo] : [])]);
+    const result = await gh(['pr', 'view', pr, '--json', 'state,headRefOid,baseRefName,headRefName', ...(repo ? ['--repo', repo] : [])]);
     return result.exitCode === 0 ? JSON.parse(result.stdout) : undefined;
   } catch { return undefined; }
 }
@@ -119,17 +137,23 @@ export async function jobState({ project, initiative, job, branch, head, pr, rep
   git(root, ['fetch', '-q', remote]);
   const planText = git(root, ['show', `${upstream}:${stateDir}/initiatives/${initiative}/plan.md`], { check: false });
   const jobs = planText.status === 0 ? parsePlan(planText.stdout) : [];
+  // An opted-in initiative merges its jobs into its own branch; the plan and its closes stay on the base branch.
+  const target = planText.status === 0 && planIntegration(planText.stdout) === 'initiative-branch' ? initiativeTarget(initiative, remote) : undefined;
   const entry = jobs.find(item => item.id === job);
   if (!entry) return { error: refuse('job-not-found') };
   const facts = { closed: entry.reportedStatus === 'completed' };
   // Closing the last open job completes the initiative, which the plan commit guard gates and this command cannot.
-  const found = { root, base, upstream, git, stateDir, closesInitiative: jobs.every(item => item.id === job || item.reportedStatus === 'completed') };
+  const found = { root, base, upstream, target, git, stateDir, closesInitiative: jobs.every(item => item.id === job || item.reportedStatus === 'completed') };
   if (facts.closed) return { ...found, facts: { ...facts, brief: true, attempt: true, review: true, covered: true, ciGreen: true, merged: true }, state: 'closed' };
 
   const tip = git(root, ['rev-parse', '--verify', '-q', `refs/heads/${branch}^{commit}`], { check: false });
   if (tip.status !== 0) return { error: refuse('branch-not-found') };
   if (tip.stdout !== head) return { error: refuse('head-mismatch', { branch: tip.stdout }) };
-  facts.merged = git(root, ['merge-base', '--is-ancestor', head, upstream], { check: false }).status === 0 || (pr !== undefined && mergedAt(await readPr({ pr, repo, gh }), head));
+  if (target && pr !== undefined) return { error: refuse('pr-not-accepted') };
+  if (target && git(root, ['rev-parse', '--verify', '-q', `refs/remotes/${target.upstream}^{commit}`], { check: false }).status !== 0) return { error: refuse('initiative-branch-not-found', { branch: target.branch }) };
+  // The ref a merged job is judged against: the initiative branch for an opted-in job, else the base branch.
+  const into = target?.upstream ?? upstream;
+  facts.merged = git(root, ['merge-base', '--is-ancestor', head, into], { check: false }).status === 0 || (!target && pr !== undefined && mergedAt(await readPr({ pr, repo, gh }), head));
   if (facts.merged) {
     const localBase = `refs/heads/${base}`;
     const hasLocalBase = git(root, ['rev-parse', '--verify', '-q', localBase], { check: false }).status === 0;
@@ -143,13 +167,18 @@ export async function jobState({ project, initiative, job, branch, head, pr, rep
   const detail = {};
   if (facts.brief && facts.attempt && facts.review) {
     try {
-      const from = git(root, ['merge-base', head, upstream], { check: false });
+      const from = git(root, ['merge-base', head, into], { check: false });
       const report = (await coverage({ project: root, initiative, job, head, base: from.status === 0 ? from.stdout : undefined })).jobs.find(item => item.job === job);
       facts.covered = report !== undefined && report.uncovered.length === 0;
       if (!facts.covered) detail.uncovered = report?.uncovered.map(item => item.commit);
     } catch (error) { facts.covered = false; detail.coverage = error.code ?? error.message; }
   }
-  if (facts.covered && pr !== undefined) {
+  if (facts.covered && target) {
+    // The gate's own stamp lookup: a records-only head is covered by the stamp of the code commit below it.
+    const unstamped = await unstampedCommit(root, head, into, stateDir, async (argv, cwd) => { const run = git(cwd, argv, { check: false }); return { exitCode: run.status, stdout: run.stdout }; }, path => readFile(path, 'utf8'));
+    facts.ciGreen = unstamped === undefined;
+    if (!facts.ciGreen) detail.unstamped = unstamped;
+  } else if (facts.covered && pr !== undefined) {
     try {
       const ci = await readCiState({ pr, repo, gh });
       facts.ciGreen = ci.state === 'success' && ci.head === head;
@@ -181,10 +210,12 @@ export async function integrate(request) {
     const gh = argv => (request.gh ?? realGh)(argv, { cwd: root });
     found = await jobState({ project, initiative, job, branch, head, pr, repo, remote, gh });
     if (found.error) return found.error;
+    if (!found.target && pr === undefined) return refuse('usage');
     // A pull request already merged at this head resumes after the merge; any other state needs the merge first.
     const resuming = found.state === 'merged';
     const reason = resuming ? refusalFor('merged', 'closed') : refusalFor(found.state, 'merged');
-    if (reason) return refuse(reason === 'ci-not-green' && found.detail.missUnrecorded ? 'ci-miss-unrecorded' : reason, { state: found.state, ...found.detail, ...(reason === 'already-closed' ? cleanupSteps({ git, root, branch, head }) : {}) });
+    const named = reason === 'ci-not-green' ? (found.target ? 'not-stamped' : found.detail.missUnrecorded ? 'ci-miss-unrecorded' : reason) : reason;
+    if (reason) return refuse(named, { state: found.state, ...found.detail, ...(reason === 'already-closed' ? cleanupSteps({ git, root, branch, head }) : {}) });
     if (found.closesInitiative) return refuse('initiative-close-required', { state: found.state });
     const { upstream } = found;
     const diverged = localDivergence({ git, root, ref: 'HEAD', upstream, remote, base });
@@ -196,7 +227,10 @@ export async function integrate(request) {
     if (worktree && resolve(worktree) !== root && git(worktree, ['status', '--porcelain']).stdout) return refuse('worktree-dirty');
 
     // From here the merge is out of this command's hands: a later failure leaves the merge done and names the step to finish by hand.
-    if (!resuming) {
+    if (!resuming && found.target) {
+      const refusal = mergeIntoInitiative({ git, root, remote, target: found.target, head, job, branch });
+      if (refusal) return { ...refusal, state: found.state };
+    } else if (!resuming) {
       let merge;
       try { merge = await gh(['pr', 'merge', pr, '--squash', '--match-head-commit', head, ...(repo ? ['--repo', repo] : [])]); } catch { merge = { exitCode: 1 }; }
       // A merge that failed or timed out may still have happened: the pull request says.
@@ -224,8 +258,55 @@ export async function integrate(request) {
   }
 }
 
+/**
+ * Merges the one pull request of an opted-in initiative's branch into the base branch with a merge commit pinned to `head`, so the reviewed commits stay in the base branch's history.
+ * It needs the exact-head CI state `success`; a failure at the head is a miss whose `ci-only` block must name the branch's code tip in the initiative's records at `head` first.
+ * Nothing is changed locally, and a pull request already merged at `head` answers `ok`.
+ */
+export async function integrateInitiative(request) {
+  const { project, initiative, head, pr, repo, remote = 'origin' } = request;
+  const good = typeof project === 'string' && isAbsolute(project) && /^I\d+$/u.test(initiative ?? '') && SHA.test(head ?? '') && /^[1-9]\d*$/u.test(pr ?? '')
+    && REMOTE.test(remote) && (repo === undefined || /^[\w.-]+\/[\w.-]+$/u.test(repo));
+  if (!good) return refuse('usage');
+  try {
+    const root = resolve(project), stateDir = stateDirectory(root), git = gitRunner(await locateGit());
+    const gh = argv => (request.gh ?? realGh)(argv, { cwd: root });
+    const configured = git(root, ['config', '--get', 'isswf.baseBranch'], { check: false });
+    const base = configured.status === 0 && configured.stdout ? configured.stdout : 'main';
+    const upstream = `${remote}/${base}`, target = initiativeTarget(initiative, remote);
+    git(root, ['fetch', '-q', remote]);
+    const plan = git(root, ['show', `${upstream}:${stateDir}/initiatives/${initiative}/plan.md`], { check: false });
+    if (plan.status !== 0) return refuse('initiative-not-found');
+    if (planIntegration(plan.stdout) !== 'initiative-branch') return refuse('not-initiative-branch');
+    const tip = git(root, ['rev-parse', '--verify', '-q', `refs/remotes/${target.upstream}^{commit}`], { check: false });
+    if (tip.status !== 0) return refuse('initiative-branch-not-found', { branch: target.branch });
+    if (tip.stdout !== head) return refuse('head-mismatch', { branch: tip.stdout });
+    const view = await readPr({ pr, repo, gh });
+    if (view?.baseRefName !== base || view.headRefName !== target.branch) return refuse('pr-mismatch', { base, branch: target.branch });
+    if (mergedAt(view, head)) return { ok: true, state: 'merged', head };
+    let ci;
+    try { ci = await readCiState({ pr, repo, gh }); } catch (error) { return refuse('ci-not-green', { ci: error.message }); }
+    if (ci.head !== head) return refuse('ci-not-green', { ci: `head ${ci.head}` });
+    if (ci.state !== 'success') {
+      if (ci.state === 'failure') {
+        const tipOfCode = codeTip({ git, root, head, upstream, stateDir });
+        const directory = `${stateDir}/initiatives/${initiative}/jobs/`;
+        const records = git(root, ['ls-tree', '-r', '--name-only', head, directory]).stdout.split(/\r?\n/u).filter(path => /\/[AV]\d{3}\.md$/u.test(path));
+        if (!records.some(path => hasCiOnlyBlock(git(root, ['show', `${head}:${path}`]).stdout, tipOfCode))) return refuse('ci-miss-unrecorded', { ci: ci.state });
+      }
+      return refuse('ci-not-green', { ci: ci.state });
+    }
+    let merge;
+    try { merge = await gh(['pr', 'merge', pr, '--merge', '--match-head-commit', head, ...(repo ? ['--repo', repo] : [])]); } catch { merge = { exitCode: 1 }; }
+    if (!mergedAt(await readPr({ pr, repo, gh }), head)) return refuse(merge.exitCode === 0 ? 'merge-unconfirmed' : 'merge-refused');
+    return { ok: true, state: 'merged', head };
+  } catch (error) {
+    return refuse(error.code ?? 'integration-failed', { message: error.message });
+  }
+}
+
 const FLAGS = { '--project': 'project', '--initiative': 'initiative', '--job': 'job', '--branch': 'branch', '--head': 'head', '--pr': 'pr', '--repo': 'repo', '--remote': 'remote', '--evidence': 'evidence' };
-const REQUIRED = { integrate: ['project', 'initiative', 'job', 'branch', 'head', 'pr', 'evidence'], state: ['project', 'initiative', 'job', 'branch', 'head'] };
+const REQUIRED = { integrate: ['project', 'initiative', 'job', 'branch', 'head', 'evidence'], initiative: ['project', 'initiative', 'head', 'pr'], state: ['project', 'initiative', 'job', 'branch', 'head'] };
 
 function parseArgs([command, ...parts]) {
   if (!Object.hasOwn(REQUIRED, command)) return undefined;
@@ -243,6 +324,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   let result;
   if (!parsed) result = refuse('usage');
   else if (parsed.command === 'integrate') result = await integrate(parsed.request);
+  else if (parsed.command === 'initiative') result = await integrateInitiative(parsed.request);
   else {
     try {
       const found = await jobState(parsed.request);

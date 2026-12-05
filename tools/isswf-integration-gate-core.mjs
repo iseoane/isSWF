@@ -124,7 +124,7 @@ async function hasStamp(root, sha, git, read) {
 }
 
 /** The first commit that needs a stamp and has none on the first-parent history of `sha` above `baseRef`, or undefined when the head is covered. */
-async function unstampedCommit(root, sha, baseRef, state, git, read) {
+export async function unstampedCommit(root, sha, baseRef, state, git, read) {
   const onBase = await git(['merge-base', '--is-ancestor', sha, baseRef], root);
   if (onBase.exitCode === 0) return undefined;
   const walk = await git(['rev-list', '--first-parent', ...(onBase.exitCode === 1 ? [sha, '--not', baseRef] : ['-n', String(WALK_LIMIT), sha])], root);

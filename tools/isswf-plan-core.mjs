@@ -43,6 +43,20 @@ export function validateDependencyGraph(jobs) {
   }
   for (const job of jobs) visit(job);
 }
+/**
+ * The plan's `Integration:` value, read from the lines above the first job like `Type:`: `initiative-branch` when the initiative opts in to merging reviewed jobs into `initiative/<ID>`,
+ * undefined when the line is absent (the default flow). Any other value is `invalid-plan-integration`, so a typo cannot silently route jobs to the default flow.
+ */
+export function planIntegration(markdown) {
+  let found;
+  for (const [index, line] of markdown.replaceAll('\r\n', '\n').split('\n').entries()) {
+    if (/^## [A-Z][A-Z0-9-]{0,63}$/u.test(line)) break;
+    if (!line.startsWith('Integration:')) continue;
+    if (found !== undefined || line.slice('Integration:'.length).trim() !== 'initiative-branch') throw planError('invalid-plan-integration', { field: 'Integration', line: index + 1 });
+    found = 'initiative-branch';
+  }
+  return found;
+}
 const FIELDS = ['Objective', 'Depends on', 'Brief', 'Blocker', 'Next step'];
 export function parsePlan(markdown) {
   const jobs = [], seen = new Set(); let current, section, type, typeLine;
