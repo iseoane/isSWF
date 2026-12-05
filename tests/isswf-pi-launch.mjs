@@ -63,7 +63,7 @@ try {
   await put(join(project, BRIEF), '# brief\n');
   initRepository(project);
   git('add', '-A');
-  git('commit', '-qm', 'fixture');
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'fixture');
   checkpoint = git('rev-parse', 'HEAD');
   await put(join(project, '.factory/initiatives/I0001/jobs/J001/brief-r2.md'), '# untracked\n');
 
