@@ -35,6 +35,7 @@
     "tools/isswf-compaction-pi-extension.mjs",
     "tools/isswf-initiatives-pi-extension.mjs",
     "tools/isswf-compaction-claude-hook.mjs",
+    "tools/isswf-memory-use-claude-hook.mjs",
     "tools/isswf-command-core.mjs",
     "tools/isswf-branch-guard-core.mjs",
     "tools/isswf-plan-commit-guard-core.mjs",
