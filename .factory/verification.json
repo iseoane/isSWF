@@ -467,7 +467,11 @@
       "covers": [
         "tooling/quality/docs-only.mjs",
         "tests/docs-only.mjs",
-        ".github/workflows/quality.yml"
+        ".github/workflows/quality.yml",
+        "tools/factory-package.mjs",
+        "tools/git-blobs.mjs",
+        "tools/project-state.mjs",
+        "tools/release-source.mjs"
       ],
       "timeoutSeconds": 120
     },
