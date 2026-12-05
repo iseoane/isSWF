@@ -107,8 +107,17 @@ try {
   write(eol, '.factory/verification.json', manifest('eol2', 'a\nb\n'));
   run(eol, 'add', '-A');
   assert.ok((await checkVerificationCommit({ command: 'git commit -m x', cwd: eol, git, read })).deny, 'a stale hash is refused');
-  // A failed index read is a fault, not a deleted source: the guard fails open.
-  const faulty = async (argv, cwd) => (argv[0] === 'cat-file' ? { exitCode: 128, stdout: '' } : git(argv, cwd));
+  // A working-tree file that holds LF under autocrlf is hashed as isswf-verify does, whatever the commit mode.
+  const lf = start('lf', '.factory');
+  run(lf, 'config', 'core.autocrlf', 'true');
+  write(lf, 'tools/check.mjs', 'a\nb\n');
+  write(lf, '.factory/verification.json', manifest('lf', 'a\nb\n'));
+  run(lf, 'add', '-A');
+  for (const command of ['git commit -m x', 'git commit -a -m x']) {
+    assert.equal((await checkVerificationCommit({ command, cwd: lf, git, read })).deny, undefined, `${command} allows the hash isswf-verify reports`);
+  }
+  // A failed read of the source is a fault, not a deleted source: the guard fails open.
+  const faulty = async (argv, cwd) => (['cat-file', 'hash-object'].includes(argv[0]) && argv.at(-1).endsWith('tools/check.mjs') ? { exitCode: 128, stdout: '' } : git(argv, cwd));
   assert.equal((await checkVerificationCommit({ command: 'git commit -m x', cwd: eol, git: faulty, read })).deny, undefined);
   console.log('PASS verification commit guard');
 } finally {
