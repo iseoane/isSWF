@@ -160,7 +160,7 @@ const coverageGit = (root, gitExecutable) => async argv => {
   return { exitCode: result.status ?? 1, stdout: result.stdout };
 };
 
-/** Reads, for every job whose records the range changed, the commits outside its review chain's ranges that change more than records; `reviewCoverage` holds the rules. */
+/** Reads, for every job directory at the head under each initiative the range changes, the commits outside its review chain's ranges that change more than records; `reviewCoverage` holds the rules. */
 export async function coverage({ project, initiative, job, base, head }) {
   if (typeof project !== 'string' || !isAbsolute(project)) throw recordError('invalid-project');
   checkSha(base, 'base', { optional: true });
