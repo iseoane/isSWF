@@ -1,19 +1,22 @@
 #!/usr/bin/env node
-// Runs the isSWF researcher as one headless Pi child for a Claude coordinator, after the dispatch guard accepts the task, and judges the result from Pi's JSON events.
-// The Claude hooks never see this child, so Claude's approvals do not cover it: its only limits are the researcher tool list and the guards loaded here.
+// Runs the isSWF researcher or worker as one headless Pi child for a Claude coordinator, after the dispatch guard accepts the task, and judges the result from Pi's JSON events.
+// The Claude hooks never see this child, so Claude's approvals do not cover it: its only limits are the role's tool list and the guards loaded here.
 import { execFile, spawn } from 'node:child_process';
 import { closeSync, openSync } from 'node:fs';
 import { readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { piOutcome, resolveHost } from './isswf-director.mjs';
+import { assignmentOf, resolveDir, samePath } from './isswf-branch-guard-core.mjs';
 import { guardDispatch, selectionEntry } from './isswf-dispatch-guard-core.mjs';
 import { planErrorDetail } from './isswf-plan-core.mjs';
 import { stateDirectory } from './project-state.mjs';
 
-const AGENT = 'isswf-researcher';
-const PROFILE = '.agents/hosts/pi/agents/isswf-researcher.md';
-// Loaded explicitly because `--no-extensions` drops every other one; the researcher has no shell or write tool, so these two only bind a task's `checkout:` and `branch:` lines.
+const DEFAULT_AGENT = 'isswf-researcher';
+// The worker has a shell and write tools, so its guards are its only limit; its task must carry `checkout:` and `branch:` lines that name the checkout it runs in.
+const AGENTS = { 'isswf-researcher': { assigned: false }, 'isswf-worker': { assigned: true } };
+const profilePath = agent => `.agents/hosts/pi/agents/${agent}.md`;
+// Loaded explicitly because `--no-extensions` drops every other one; for the researcher, which has no shell or write tool, these two only bind a task's `checkout:` and `branch:` lines.
 const GUARD_EXTENSIONS = ['tools/isswf-record-guard-pi-extension.mjs', 'tools/isswf-command-guard-pi-extension.mjs'];
 // Below the 600000 ms maximum explicit timeout of one Claude Bash call (BASH_MAX_TIMEOUT_MS raises it); the call must pass that timeout.
 const DEFAULT_TIMEOUT_MS = 9 * 60 * 1000;
@@ -38,17 +41,17 @@ const guardIo = project => ({
   git,
 });
 
-/** The role profile's tool list, its subagent-only extension and its instructions; the frontmatter is not passed to Pi. */
-async function readProfile(factoryRoot) {
-  const file = join(factoryRoot, PROFILE);
+/** The role profile's tool list, its subagent-only extensions and its instructions; the frontmatter is not passed to Pi. */
+async function readProfile(factoryRoot, agent) {
+  const file = join(factoryRoot, profilePath(agent));
   let text;
-  try { text = await readFile(file, 'utf8'); } catch { throw fail('profile-not-found', `the researcher profile ${file} is unreadable`); }
+  try { text = await readFile(file, 'utf8'); } catch { throw fail('profile-not-found', `the ${agent} profile ${file} is unreadable`); }
   const parsed = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/u.exec(text.replaceAll('\r\n', '\n'));
   const field = name => new RegExp(`^${name}:[ \\t]*(.+?)[ \\t]*$`, 'mu').exec(parsed?.[1] ?? '')?.[1];
   const tools = field('tools')?.split(',').map(tool => tool.trim()).filter(Boolean);
-  const extension = field('subagentOnlyExtensions');
-  if (!parsed || !tools?.length || !extension || parsed[2].trim() === '') throw fail('profile-invalid', `${file} needs tools, subagentOnlyExtensions and instructions`);
-  return { tools, extension: resolve(dirname(file), extension), instructions: parsed[2].trim() };
+  const extensions = field('subagentOnlyExtensions')?.split(',').map(path => path.trim()).filter(Boolean);
+  if (!parsed || !tools?.length || !extensions?.length || parsed[2].trim() === '') throw fail('profile-invalid', `${file} needs tools, subagentOnlyExtensions and instructions`);
+  return { tools, extensions: extensions.map(path => resolve(dirname(file), path)), instructions: parsed[2].trim() };
 }
 
 /** The signal that stops a child and everything it started: its process group on POSIX, `taskkill /T` on Windows. */
@@ -71,33 +74,52 @@ function observed(text) {
   return { sessionId: events.find(event => event?.type === 'session')?.id, model: final && `${final.provider}/${final.model}` };
 }
 
+/** Pi drops an extension that fails to load without a word in its JSON events, so the launcher imports each guard first; a run does not start without them. */
+async function requireLoadable(paths) {
+  for (const path of paths) {
+    const loaded = await import(pathToFileURL(path).href).catch(error => { throw fail('extension-load-failed', `the guard extension ${path} does not load: ${error.message}`); });
+    if (typeof loaded.default !== 'function') throw fail('extension-load-failed', `the guard extension ${path} exports no extension function`);
+  }
+}
+
 /**
- * Runs the researcher on the task in `project`, a checkout whose state holds the plan, brief and `dispatch-selection.json` that `guardDispatch` checks for host `pi`.
+ * Runs the researcher (default) or the worker on the task in `project`, a checkout whose state holds the plan, brief and `dispatch-selection.json` that `guardDispatch` checks for host `pi`.
+ * A worker task must carry `checkout:` and `branch:` lines, and its `checkout:` must name `project`'s real path, in the form the branch guard compares.
+ * `note` is the dispatch guard's advisory text for the brief, when it has one.
  * The model and thinking level come from that selection. Writes `trace` (Pi's JSON events), `trace.stderr.log` and `trace.launch.json` (argv without the prompt).
  * `host` replaces the Pi executable (tests). Returns `{ ok, status, ... }`: `finished`, `failed` (with `reason`) or `timeout`; a refusal throws with a `code` before anything starts.
  */
-export async function launch({ project, task, trace, timeoutMs = DEFAULT_TIMEOUT_MS, factoryRoot = dirname(dirname(fileURLToPath(import.meta.url))), host, env = process.env, platform = process.platform }) {
+export async function launch({ project, task, trace, agent = DEFAULT_AGENT, timeoutMs = DEFAULT_TIMEOUT_MS, factoryRoot = dirname(dirname(fileURLToPath(import.meta.url))), host, env = process.env, platform = process.platform }) {
   if (typeof project !== 'string' || !isAbsolute(project) || typeof trace !== 'string' || !isAbsolute(trace)) throw fail('absolute-project-and-trace-required');
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1) throw fail('invalid-timeout');
   if (typeof task !== 'string' || task.trim() === '' || task.includes('\0') || Buffer.byteLength(task) > MAX_TASK_BYTES) throw fail('invalid-task', `the task must be non-empty text of at most ${MAX_TASK_BYTES} bytes`);
+  if (!Object.hasOwn(AGENTS, agent)) throw fail('invalid-agent', `the agent must be one of ${Object.keys(AGENTS).join(', ')}`);
   const checkout = await realpath(project);
+  if (AGENTS[agent].assigned) {
+    const assigned = assignmentOf(task);
+    if (assigned === undefined) throw fail('assignment-required', 'a worker task needs `checkout: <absolute path>` and `branch: <name>` lines');
+    // The branch guard compares the lexical form of the `checkout:` line, so a symlink or junction alias of the project would pass a real-path comparison here and then fail closed in the guard.
+    if (!samePath(resolveDir(assigned.checkout, '.'), resolveDir(checkout, '.'))) throw fail('assignment-mismatch', `the task's checkout line ${assigned.checkout} is not the project's real path ${checkout}`);
+  }
   const prompt = `${task.trimEnd()}\n\nTrusted factory root: ${factoryRoot}\n`;
 
   let entry;
-  try { entry = selectionEntry(JSON.parse(await readFile(join(checkout, stateDirectory(checkout), 'dispatch-selection.json'), 'utf8')), 'pi', [AGENT], 'dispatch-selection.json'); } catch (error) { throw fail('selection-refused', error.message); }
+  try { entry = selectionEntry(JSON.parse(await readFile(join(checkout, stateDirectory(checkout), 'dispatch-selection.json'), 'utf8')), 'pi', [agent], 'dispatch-selection.json'); } catch (error) { throw fail('selection-refused', error.message); }
   const model = `${entry.model}:${entry.effort}`;
-  const verdict = await guardDispatch({ host: 'pi', input: { agent: AGENT, task: prompt, model }, io: guardIo(checkout) });
+  const verdict = await guardDispatch({ host: 'pi', input: { agent, task: prompt, model }, io: guardIo(checkout) });
   if (verdict.deny !== undefined) throw fail(`refused-${verdict.condition}`, verdict.deny);
 
-  const profile = await readProfile(factoryRoot);
-  const extensions = [...GUARD_EXTENSIONS.map(path => join(factoryRoot, path)), profile.extension];
+  const profile = await readProfile(factoryRoot, agent);
+  const guards = GUARD_EXTENSIONS.map(path => join(factoryRoot, path));
+  const extensions = [...new Set([...guards, ...profile.extensions])];
   for (const path of extensions) if (!(await stat(path).catch(() => undefined))?.isFile()) throw fail('extension-not-found', `the extension ${path} does not exist`);
+  await requireLoadable(guards);
   const { command, prefix } = host ?? await resolveHost('pi', { platform, env });
   const args = ['--mode', 'json', '-p', '--model', model, '--tools', profile.tools.join(','), '--append-system-prompt', profile.instructions, '--no-extensions', ...extensions.flatMap(path => ['-e', path]),
     '--no-mcp', '--no-skills', '--no-prompt-templates', '--no-themes', '--no-context-files', '--no-approve', '--offline', '--no-session', '--', prompt];
   const argv = [command, ...prefix, ...args];
   const startedAt = new Date().toISOString();
-  const launched = { version: 1, kind: 'isswf.pi-launch', agent: AGENT, project: checkout, model: entry.model, effort: entry.effort, startedAt, timeoutMs, argv: argv.slice(0, -1) };
+  const launched = { version: 1, kind: 'isswf.pi-launch', agent, project: checkout, model: entry.model, effort: entry.effort, startedAt, timeoutMs, argv: argv.slice(0, -1) };
   await writeFile(`${trace}.launch.json`, `${JSON.stringify(launched, null, 2)}\n`, { mode: PRIVATE_FILE });
 
   // Standard input is closed: Pi in print mode waits for a non-terminal stdin to end, so an open pipe hangs it.
@@ -128,7 +150,7 @@ export async function launch({ project, task, trace, timeoutMs = DEFAULT_TIMEOUT
   process.off('SIGINT', interrupt);
   process.off('SIGTERM', interrupt);
 
-  const base = { trace, startedAt, model: entry.model, effort: entry.effort };
+  const base = { trace, startedAt, model: entry.model, effort: entry.effort, ...(verdict.note !== undefined && { note: verdict.note }) };
   if (timedOut) return { ok: false, status: 'timeout', timeoutMs, stopped: end.stuck !== true, ...base };
   if (end.error) return { ok: false, status: 'failed', reason: 'host-spawn-failed', ...base };
   const size = (await stat(trace)).size;
@@ -140,19 +162,19 @@ export async function launch({ project, task, trace, timeoutMs = DEFAULT_TIMEOUT
   return { ok, status: ok ? 'finished' : 'failed', ...(outcome.reason && { reason: outcome.reason }), ...(outcome.terminal === 'none' && { reason: 'terminal-missing' }), ...base, sessionId, observedModel, ...(outcome.result !== undefined && { result: outcome.result, ...(outcome.truncated && { truncated: true }) }) };
 }
 
-const USAGE = 'Usage: node tools/isswf-pi-launch.mjs --project <absolute checkout> --task-file <absolute task.md> --trace <absolute trace.jsonl> [--timeout-ms N]';
+const USAGE = 'Usage: node tools/isswf-pi-launch.mjs [--agent isswf-researcher|isswf-worker] --project <absolute checkout> --task-file <absolute task.md> --trace <absolute trace.jsonl> [--timeout-ms N]';
 
 async function main(argv) {
   const args = {};
   for (let i = 0; i < argv.length; i += 2) {
-    if (!['--project', '--task-file', '--trace', '--timeout-ms'].includes(argv[i]) || argv[i + 1] === undefined || Object.hasOwn(args, argv[i])) throw fail('usage', USAGE);
+    if (!['--agent', '--project', '--task-file', '--trace', '--timeout-ms'].includes(argv[i]) || argv[i + 1] === undefined || Object.hasOwn(args, argv[i])) throw fail('usage', USAGE);
     args[argv[i]] = argv[i + 1];
   }
   if (!args['--project'] || !args['--task-file'] || !args['--trace']) throw fail('usage', USAGE);
   if (!isAbsolute(args['--task-file'])) throw fail('absolute-task-file-required');
   if (args['--timeout-ms'] !== undefined && !/^[1-9]\d{0,9}$/u.test(args['--timeout-ms'])) throw fail('invalid-timeout');
   const task = await readFile(args['--task-file'], 'utf8').catch(() => { throw fail('invalid-task', 'the task file is unreadable'); });
-  return launch({ project: args['--project'], task, trace: args['--trace'], ...args['--timeout-ms'] && { timeoutMs: Number(args['--timeout-ms']) } });
+  return launch({ ...args['--agent'] && { agent: args['--agent'] }, project: args['--project'], task, trace: args['--trace'], ...args['--timeout-ms'] && { timeoutMs: Number(args['--timeout-ms']) } });
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
