@@ -1,6 +1,7 @@
 # I0080: Coordinator backbone with per-stage references
 
 Type: enhancement
+Integration: initiative-branch
 
 ## Objective and authority
 
@@ -8,18 +9,19 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 
 ## Decisions
 
+- Operator 2026-12-05: start I0080 ("adelante, coordinador te dejo al mando"), parallel batches allowed; first initiative under the opt-in initiative-branch flow and the I0084 J004 sample.
 - confirmed by operator 2026-12-03: starting an initiative grants all its jobs; the coordinator must not ask per job ("Una iniciativa y no un Job concreto deberías seguir con los jobs sin parar a pedirme permiso"). J003 adds the rule after the split.
 - The backbone keeps the stage sequence, authorization boundaries and pre-dispatch refusal conditions; they must always apply.
 - Risk: a rule moved to a reference a stage never opens stops applying; J001 maps every rule before anything moves.
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Objective: A design maps every coordinator rule to the backbone or one stage reference and measures words loaded per activation.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Start J001 on the operator's go.
+- Next step: Planner drafts the map; operator approves it before J002.
 
 ### Acceptance
 
@@ -72,13 +74,13 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 
 ## J004
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: The integration gate recognizes a recorded passing review that covers the pushed commits and the job-tier verification of the reviewed candidate, so pushes after a review are not flagged as unreviewed or unstamped.
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief.
+- Next step: Worker on brief-r1 in parallel batch.
 
 ### Acceptance
 
@@ -91,13 +93,13 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 
 ## J005
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: Record check accepts a correction attempt whose Candidate commit SHA is an ancestor of the review candidate when the commits between them change only that job's records, so the coordinator no longer hand-copies the record-inclusive SHA.
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J005/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief.
+- Next step: Worker on brief-r1 in parallel batch.
 
 ### Acceptance
 
@@ -110,13 +112,13 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 
 ## J006
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: The verification commit guard refuses a commit that leaves any derivedFrom hash in .factory/verification.json stale against its source file.
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J006/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J006/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief.
+- Next step: Worker on brief-r1 in parallel batch.
 
 ### Acceptance
 
