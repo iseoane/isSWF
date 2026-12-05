@@ -121,6 +121,8 @@ node tests/review-guidance.mjs . /absolute/absent/review-fixtures
 
 Keep `oracle.json` and `probes/` out of a blinded review package. Live comparisons require separately authorized native calls with the same candidate, context, model and effort. Report missed defects and false alarms, preserve inconclusive results, and do not infer general improvement from one small sample.
 
+An initiative that opts in to the initiative-branch flow (`Integration: initiative-branch` in its plan) opens no pull request per job: each reviewed job merges into `initiative/<ID>` after a local job-tier verification stamp, and CI runs once, on the initiative's pull request to `main`. See [Initiative-branch integration (opt-in)](operations.md#initiative-branch-integration-opt-in). Other initiatives keep one pull request and one exact-head CI run per job.
+
 ### Documentation-only pull requests
 
 A pull request whose changed paths are all documentation or initiative records skips the heavy `Quality` jobs. The first job, `Classify changed paths`, lists the paths between the pull request's base and head (`base...head`, renames as two paths) and runs `tooling/quality/docs-only.mjs`, which prints `docs_only=true` only when every path is under `docs/`, a Markdown file at the repository root (`*.md`, including `GLOSSARY*.md`) or under `.factory/initiatives/` or `.isswf/initiatives/`, and none is a file the release package ships (such as `docs/durable-work.md`). Any other path, a `..` segment, an empty list or a push answers `false`, and then `Portable checks` and `Package and host discovery` run as before.
