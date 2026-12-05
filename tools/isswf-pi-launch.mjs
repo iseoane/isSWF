@@ -99,7 +99,7 @@ export async function launch({ project, task, trace, agent = DEFAULT_AGENT, time
     const assigned = assignmentOf(task);
     if (assigned === undefined) throw fail('assignment-required', 'a worker task needs `checkout: <absolute path>` and `branch: <name>` lines');
     // The branch guard compares the lexical form of the `checkout:` line, so a symlink or junction alias of the project would pass a real-path comparison here and then fail closed in the guard.
-    if (!samePath(resolveDir(assigned.checkout, '.'), resolveDir(checkout.replaceAll('\\', '/'), '.'))) throw fail('assignment-mismatch', `the task's checkout line ${assigned.checkout} is not the project's real path ${checkout}`);
+    if (!samePath(resolveDir(assigned.checkout, '.'), resolveDir(checkout, '.'))) throw fail('assignment-mismatch', `the task's checkout line ${assigned.checkout} is not the project's real path ${checkout}`);
   }
   const prompt = `${task.trimEnd()}\n\nTrusted factory root: ${factoryRoot}\n`;
 

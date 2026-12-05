@@ -139,6 +139,12 @@ try {
     await symlink(project, alias, 'junction');
     await refused('worker-alias', 'assignment-mismatch', { task: dispatch(`checkout: ${alias}\nbranch: feature\n`) });
     for (const [name, spelling] of [['slash', `${project}/`], ['dots', `${project}/sub/..`]]) assert.equal((await run(`worker-${name}`, 'ok', { agent: 'isswf-worker', task: dispatch(`checkout: ${spelling}\nbranch: feature\n`) })).status, 'finished', name);
+    await refused('worker-sub', 'assignment-mismatch', { task: dispatch(`checkout: ${project}/sub\nbranch: feature\n`) });
+    await refused('worker-sibling', 'assignment-mismatch', { task: dispatch(`checkout: ${project}x\nbranch: feature\n`) });
+    if (process.platform === 'win32') {
+      const spelled = project.replace(/^[A-Z]:/u, drive => drive.toLowerCase()).replaceAll('\\', '/');
+      assert.equal((await run('worker-drive', 'ok', { agent: 'isswf-worker', task: dispatch(`checkout: ${spelled}\nbranch: feature\n`) })).status, 'finished', 'drive-letter case and separators');
+    }
     await refused('worker-elsewhere', 'assignment-mismatch', { task: dispatch(`checkout: ${root}\nbranch: feature\n`) });
     await refused('unknown-agent', 'invalid-agent', { agent: 'isswf-reviewer' });
 
