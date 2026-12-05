@@ -26,7 +26,7 @@ Type: enhancement
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: Pull requests that change only documentation or initiative records skip the Quality workflow, with a required-check-safe mechanism.
 - Depends on: J001
@@ -40,7 +40,7 @@ Type: enhancement
 
 ### Evidence
 
-- None.
+- Merged PR #481 (85086a24) after V003 pass and green CI on d8eb70c0; classify ran, docs-only answered false for this code PR so all heavy jobs ran. V002-F9 (stale pointer) goes to J003.
 
 ## J003
 
