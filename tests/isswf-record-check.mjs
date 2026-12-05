@@ -406,4 +406,96 @@ try {
   assert.ok((await readFile(join(source, '.factory/templates/job-brief.md'), 'utf8')).includes(memoryLabel), 'the brief template carries the identity line');
 }
 
+// A new attempt's Changed paths match the files of its base..candidate diff, which the caller supplies as `diffPaths`; record paths are exempt on both sides.
+{
+  const baseSha = 'b'.repeat(40);
+  const candidateSha = 'c'.repeat(40);
+  const withPaths = (listed, { inline = '', label = '- Changed paths:' } = {}) => `${attempt([])}- Target codebase base (full Git SHA): ${baseSha}\n- Candidate commit SHA: ${candidateSha}\n${label}${inline}\n${listed.map(path => `  - ${path}`).join('\n')}${listed.length ? '\n' : ''}`;
+  const code = path => `\`${path}\``;
+  const pathChecks = (text, diffPaths, { path = recordPaths('A001.md')[0], newRecord = true } = {}) => checkRecord({ path, text, newRecord, diffPaths }).violations;
+  const diff = ['tests/x.mjs', 'tools/y.mjs'];
+  const listed = diff.map(code);
+
+  for (const path of recordPaths('A001.md')) assert.deepEqual(pathChecks(withPaths(listed), diff, { path }), [], `match at ${path}`);
+  assert.deepEqual(pathChecks(withPaths([...listed].reverse()), diff), [], 'order does not matter');
+
+  assert.deepEqual(pathChecks(withPaths([code('tests/x.mjs')]), diff).map(({ code: id, field, message }) => [id, field, message]), [['changed-path-missing', 'Changed paths', 'Changed paths omits files of the base..candidate diff: tools/y.mjs']], 'missing');
+  const extra = pathChecks(withPaths([...listed, code('docs/z.md')]), diff);
+  assert.deepEqual(extra.map(({ code: id, message }) => [id, message]), [['changed-path-extra', 'Changed paths lists files outside the base..candidate diff: docs/z.md']], 'extra');
+  assert.equal(extra[0].line, lineOf(withPaths([...listed, code('docs/z.md')]), '- Changed paths:'), 'the violation names the field line');
+  assert.deepEqual(pathChecks(withPaths([code('tools/y.mjs'), code('docs/z.md')]), diff).map(({ code: id }) => id), ['changed-path-missing', 'changed-path-extra'], 'both');
+  const many = Array.from({ length: 12 }, (_, index) => `src/f${index}.mjs`);
+  assert.match(pathChecks(withPaths([]), many)[0].message, /src\/f0\.mjs, .*src\/f7\.mjs and 4 more$/u, 'a long list is cut');
+
+  // Paths are compared as Git prints them, so a Windows author's separators and a leading `./` still match, and letter case does not fold.
+  assert.deepEqual(pathChecks(withPaths([code('tests\\x.mjs'), code('./tools/y.mjs')]), diff), [], 'backslash and ./');
+  assert.deepEqual(pathChecks(withPaths([code('Tests/x.mjs'), code('tools/y.mjs')]), diff).map(({ code: id }) => id), ['changed-path-missing', 'changed-path-extra'], 'case differs');
+  assert.deepEqual(pathChecks(withPaths(listed).replaceAll('\n', '\r\n'), diff), [], 'CRLF record');
+
+  // Record paths are the coordinator's commits between attempts and this record itself, so neither side is compared.
+  const records = ['.factory/initiatives/I0001/jobs/J001/A001.md', '.isswf/initiatives/I0001/jobs/J001/V001.md'];
+  assert.deepEqual(pathChecks(withPaths(listed), [...diff, ...records]), [], 'records in the diff need not be listed');
+  assert.deepEqual(pathChecks(withPaths([...listed, '  - Record paths:'.trim(), ...records.map(code)]), diff), [], 'listed records need not be in the diff');
+
+  // Inline prose is not a path list; the backticked paths of the label's lines are.
+  assert.deepEqual(pathChecks(withPaths(listed, { inline: ' tests/x.mjs, nothing else; this record' }), diff), [], 'prose beside a complete list');
+  assert.deepEqual(pathChecks(withPaths([], { inline: ` ${listed.join(', ')}` }), diff), [], 'backticked inline paths');
+  assert.deepEqual(pathChecks(withPaths([], { inline: ' tests/x.mjs, tools/y.mjs' }), diff).map(({ code: id }) => id), ['changed-path-missing'], 'bare inline paths list nothing');
+  assert.deepEqual(pathChecks(withPaths(['None.']), []), [], 'None. for an empty diff');
+  assert.deepEqual(pathChecks(withPaths(['None.']), diff).map(({ code: id }) => id), ['changed-path-missing'], 'None. for a non-empty diff');
+  assert.deepEqual(pathChecks(withPaths(listed), []).map(({ code: id }) => id), ['changed-path-extra'], 'a list for an empty diff');
+
+  // Without the diff, a record already present at the base, or the field, there is nothing to compare.
+  assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: withPaths([]), newRecord: true }).violations, [], 'no diff supplied');
+  assert.deepEqual(pathChecks(withPaths([]), diff, { newRecord: false }), [], 'a record present at the base');
+  assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: withPaths([]), diffPaths: diff }).violations, [], 'without a base nothing is new');
+  assert.deepEqual(pathChecks(attempt([]), diff), [], 'no Changed paths field');
+  assert.deepEqual(pathChecks(withPaths(listed), diff, { path: recordPaths('V001.md')[0] }).filter(({ code: id }) => id.startsWith('changed-path')), [], 'a review has no Changed paths');
+  assert.ok((await readFile(join(source, '.factory/templates/attempt.md'), 'utf8')).split('\n').includes('- Changed paths:'), 'the template carries the label the check reads, empty so isswf-record-new complete can fill it');
+
+  // The command: Git supplies the diff from the record's own base and candidate; an unresolved SHA is a note, never a violation.
+  const dir = await mkdtemp(join(tmpdir(), 'isswf-changed-paths-'));
+  try {
+    const repo = join(dir, 'repo');
+    const state = join(repo, '.factory/initiatives/I0001/jobs/J001');
+    await mkdir(state, { recursive: true });
+    await mkdir(join(repo, 'docs'), { recursive: true });
+    initRepository(repo);
+    const git = (...args) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-C', repo, ...args], { encoding: 'utf8', timeout: 15000 });
+    const commit = async (files, message) => {
+      for (const [name, text] of Object.entries(files)) await writeFile(join(repo, name), text);
+      assert.equal(git('add', '-A').status, 0);
+      assert.equal(git('commit', '-q', '-m', message).status, 0);
+      return git('rev-parse', 'HEAD').stdout.trim();
+    };
+    const start = await commit({ 'a.txt': 'a\n', 'docs/old.md': 'old\n' }, 'base');
+    const head = await commit({ 'a.txt': 'a2\n', 'docs/é.md': 'accent\n', '.factory/initiatives/I0001/jobs/J001/A001.md': 'earlier\n' }, 'candidate');
+    const cli = async (text, baseRev = start) => {
+      const file = join(state, 'A002.md');
+      await writeFile(file, text);
+      const { cliResult } = await import(pathToFileURL(join(source, 'tools/isswf-record-check.mjs')));
+      const result = await cliResult(['--project', repo, '--base', baseRev, '--file', file]);
+      return { status: result.exitCode, entry: JSON.parse(result.stdout).files[0] };
+    };
+    const record = (paths, { base = start, candidate = head } = {}) => `${attempt([])}- Target codebase base (full Git SHA): ${base}\n- Candidate commit SHA: ${candidate}\n- Changed paths:\n${paths.map(path => `  - ${code(path)}`).join('\n')}\n`;
+    const good = await cli(record(['a.txt', 'docs/é.md']));
+    assert.deepEqual([good.status, good.entry.violations, good.entry.notes], [0, [], undefined], 'a matching list, with a non-ASCII path');
+    const wrong = await cli(record(['a.txt', 'docs/old.md']));
+    assert.deepEqual([wrong.status, wrong.entry.violations.map(({ code: id, message }) => [id, message])], [1, [
+      ['changed-path-missing', 'Changed paths omits files of the base..candidate diff: docs/é.md'],
+      ['changed-path-extra', 'Changed paths lists files outside the base..candidate diff: docs/old.md'],
+    ]], 'the real diff decides');
+    const noBase = await cli(record(['a.txt']), 'HEAD');
+    assert.equal(noBase.entry.violations.some(({ code: id }) => id === 'changed-path-missing'), true, 'a record absent at that --base is new');
+    for (const [label, args] of [['an unknown candidate', { candidate: 'd'.repeat(40) }], ['an unknown base', { base: 'e'.repeat(40) }], ['an unfilled candidate', { candidate: '' }]]) {
+      const unresolved = await cli(record(['nothing.txt'], args));
+      assert.deepEqual([label, unresolved.status, unresolved.entry.violations.filter(({ code: id }) => id.startsWith('changed-path'))], [label, 0, []], `${label} is skipped`);
+    }
+    const unknown = await cli(record(['nothing.txt'], { candidate: 'd'.repeat(40) }));
+    assert.match(unknown.entry.notes.join('\n'), /Changed paths were not compared: git diff of the record's base and candidate did not resolve/u, 'a skipped comparison says so');
+    const unfilled = await cli(record(['nothing.txt'], { candidate: '' }));
+    assert.equal(unfilled.entry.notes, undefined, 'a record not yet completed has nothing to compare');
+  } finally { await rm(dir, { recursive: true, force: true }); }
+}
+
 console.log('record check tests passed');
