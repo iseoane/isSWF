@@ -102,13 +102,13 @@ Type: enhancement
 
 ## J005
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: The record check refuses an attempt record whose Changed paths do not match its base..candidate diff, so the recurring mismatch (J002 V006 F14, J003 V003 F13) is caught mechanically.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt.
+- Next step: None.
 
 ### Acceptance
 
@@ -118,7 +118,7 @@ Type: enhancement
 
 ### Evidence
 
-- None yet.
+- Reviews V001 fail (F1 absent-SHA claim), V002-V005 pass; corrections A002-A005 fixed every suggestion, including the Windows test wiring and the spawn budgets. Merged as PR #491 (ca87d2c1) after green CI on Linux and Windows; integration approved by the operator.
 
 ## J006
 
