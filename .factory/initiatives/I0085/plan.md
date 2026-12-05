@@ -16,6 +16,7 @@ Type: enhancement
 - Operator 2026-12-05 ("Ok"): start J004, J005 and J006; J004 may make live Pi calls.
 - Operator 2026-12-05 ("Ok la tienes"): approved integrating J006 although it changes `REVIEW.md`.
 - Operator 2026-12-05 ("Ya te di el ok"): the Pi researcher launched from Claude stays without git evidence bindings by design, at parity with the Claude-native researcher; no binding job is planned.
+- Operator 2026-12-05 ("Si"): approved integrating J004 (touches `.agents/hosts/**`) and J005 (touches `.github/workflows/**`) once CI is green.
 
 ## J001
 
@@ -80,13 +81,13 @@ Type: enhancement
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: The Pi researcher launched from Claude has the isSWF git evidence tools (identity, diff, content) in a checkout without its own `node_modules`.
 - Depends on: J003
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt.
+- Next step: None.
 
 ### Acceptance
 
@@ -97,7 +98,7 @@ Type: enhancement
 
 ### Evidence
 
-- None yet.
+- Reviews V001-V004 pass; corrections A002-A004 fixed every suggestion. Two live Linux researcher runs showed the `isswf_git_*` tools registered and failing closed (unbound by design). Merged as PR #490 (bde528ea) after green CI on Linux and Windows; integration approved by the operator.
 
 ## J005
 
