@@ -17,6 +17,7 @@ Type: enhancement
 - Operator 2026-12-05 ("Ok la tienes"): approved integrating J006 although it changes `REVIEW.md`.
 - Operator 2026-12-05 ("Ya te di el ok"): the Pi researcher launched from Claude stays without git evidence bindings by design, at parity with the Claude-native researcher; no binding job is planned.
 - Operator 2026-12-05 ("Si"): approved integrating J004 (touches `.agents/hosts/**`) and J005 (touches `.github/workflows/**`) once CI is green.
+- Closed 2026-12-05: J001-J006 completed; full `node tools/check-quality.mjs` passed on main at 60890d8f (62 s); host-native delegation check not run.
 
 ## J001
 
