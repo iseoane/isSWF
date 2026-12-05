@@ -102,7 +102,7 @@ try {
       const ctx = { cwd: project, ui: { setStatus: (key, text) => statuses.push([key, text]) } };
       await handlers.get('input')({ text: '/skill:isswf-coordinator' });
       for (const command of commands) await handlers.get('tool_call')({ toolName: 'bash', input: { command } });
-      return { settle: event => handlers.get('agent_settled')(event, ctx), memory: () => statuses.filter(([key]) => key === 'isswf-memory-use').map(([, text]) => text) };
+      return { call: command => handlers.get('tool_call')({ toolName: 'bash', input: { command } }), restart: () => handlers.get('session_start')({}, ctx), settle: event => handlers.get('agent_settled')(event, ctx), memory: () => statuses.filter(([key]) => key === 'isswf-memory-use').map(([, text]) => text) };
     };
     const idleSession = await session(String.raw`type C:\work\p\README.md`);
     await idleSession.settle({ aborted: true });
@@ -111,6 +111,15 @@ try {
     assert.match(idleSession.memory()[0], /coordinator session.*Codegraph/su);
     await idleSession.settle({ aborted: false });
     assert.equal(idleSession.memory().length, 1, 'once per session');
+    await idleSession.call('codegraph explore "x"');
+    await idleSession.settle({ aborted: false });
+    assert.deepEqual(idleSession.memory().slice(1), [undefined], 'a later call clears the note');
+    await idleSession.settle({ aborted: false });
+    assert.equal(idleSession.memory().length, 2, 'a cleared note is not reported again');
+    const stale = await session();
+    await stale.settle({ aborted: false });
+    await stale.restart();
+    assert.deepEqual(stale.memory().slice(1), [undefined], 'a new session clears the previous note');
     const busy = await session('codegraph explore "x"');
     await busy.settle({ aborted: false });
     assert.deepEqual(busy.memory(), [], 'a session that called Codegraph reports nothing');
