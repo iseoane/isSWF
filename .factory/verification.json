@@ -3,11 +3,11 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "b52f7f141ddad25f0c4adbff64d301377acdbe5941c99287203e16361f730e8b"
+      "sha256": "77012b27842cf318e6cb92d07c0d5c7bb80b7d6b0d4717aaabdb79fe2306ec29"
     },
     {
       "path": ".github/workflows/quality.yml",
-      "sha256": "872a157663e40c55c4064baddb6407d3a92e09f28497315a35956eaab9d93f38"
+      "sha256": "359ca230d549bedf5cbbb7fab74eb6a551f76ca8473c16159babc653a7b19625"
     }
   ],
   "checks": [
@@ -345,6 +345,27 @@
       "timeoutSeconds": 300
     },
     {
+      "id": "isswf-pi-launch",
+      "argv": [
+        "node",
+        "tests/isswf-pi-launch.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/isswf-pi-launch.mjs",
+        "tools/isswf-director.mjs",
+        "tests/isswf-pi-launch.mjs",
+        "tests/support/git-fixture.mjs",
+        "tools/"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
       "id": "fsmonitor-orphans",
       "argv": [
         "node",
@@ -491,6 +512,72 @@
         "tools/isswf-memory-check-core.mjs",
         "tools/isswf-memory-check.mjs",
         "tests/isswf-memory-check.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "isswf-record-check",
+      "argv": [
+        "node",
+        "tests/isswf-record-check.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/isswf-record-check-core.mjs",
+        "tools/isswf-record-check.mjs",
+        "tests/isswf-record-check.mjs",
+        "tests/support/git-fixture.mjs",
+        "tools/"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "isswf-plan-commit-guard-parity",
+      "argv": [
+        "node",
+        "tests/isswf-plan-commit-guard-parity.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/isswf-plan-commit-guard-core.mjs",
+        "tools/isswf-record-check-core.mjs",
+        "tests/isswf-plan-commit-guard-parity.mjs",
+        "tests/support/plan-commit-guard-fixture.mjs",
+        "tests/support/git-fixture.mjs",
+        "tools/"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "isswf-record-new-complete",
+      "argv": [
+        "node",
+        "tests/isswf-record-new-complete.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/isswf-record-new.mjs",
+        "tools/isswf-record-new-core.mjs",
+        "tools/isswf-record-check-core.mjs",
+        "tests/isswf-record-new-complete.mjs",
+        "tests/support/record-new-fixture.mjs",
+        "tests/support/git-fixture.mjs",
+        "tools/"
       ],
       "timeoutSeconds": 120
     },

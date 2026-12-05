@@ -3,7 +3,7 @@ import { targetDir } from './isswf-branch-guard-core.mjs';
 import { tokenize } from './isswf-command-core.mjs';
 import { parsePlan, planErrorDetail } from './isswf-plan-core.mjs';
 import { correctionChains } from './isswf-handoff-coverage-core.mjs';
-import { checkRecord } from './isswf-record-check-core.mjs';
+import { changedPathsArgs, checkRecord, splitChangedPaths } from './isswf-record-check-core.mjs';
 import { NOTE_DIR, parseNote } from './isswf-compaction-core.mjs';
 import { isRecordPath, joiner, RECORD_NAME } from './isswf-snapshot-core.mjs';
 
@@ -121,9 +121,23 @@ export async function acceptedLaunches({ claudeDir, list, read }) {
 
 const violationKey = ({ code, job, field, message }) => JSON.stringify([code, job, field, message]);
 
+const normalizeEol = text => text.replace(/\r\n/gu, '\n');
+
+/**
+ * True when the merge in progress carries `text` at `path` unchanged, apart from line endings, from its first `MERGE_HEAD` parent.
+ * MERGE_HEAD lists a merge's parents after HEAD, so that parent is not HEAD itself.
+ */
+async function carriedByMerge({ path, text, root, git }) {
+  const merge = await git(['rev-parse', '--verify', '--quiet', 'MERGE_HEAD'], root);
+  if (merge.exitCode !== 0) return false;
+  const found = await git(['show', `${merge.stdout.trim()}:${path}`], root);
+  return found.exitCode === 0 && normalizeEol(found.stdout) === normalizeEol(text);
+}
+
 /**
  * The violations `checkRecord` finds in the attempt or review record at `path` as the commit would record it, the same ones
  * `isswf-record-check --base HEAD` reports for that content: a record absent from HEAD is new (the rules that hold a new record to the current template apply),
+ * except one the merge in progress carries unchanged, apart from line endings, from its first `MERGE_HEAD` parent, which is not checked because that parent's history already holds it;
  * a review reads its job's other records (as the commit would record them), and the accepted launches of the host sessions are checked against the record.
  * A violation the HEAD version of an existing record already has is not reported, so editing a historical record that predates a newer rule is not refused;
  * each earlier violation excuses one equal violation, whatever its line. A fault in any lookup returns [] (the commit is allowed).
@@ -140,6 +154,7 @@ async function recordViolations({ path, text, all, root, git, read, untracked, l
       if (head.exitCode !== 0 || head.stdout.length > MAX_RECORD_CHARS) return [];
       before = head.stdout;
     }
+    if (isNew && await carriedByMerge({ path, text, root, git })) return [];
     const slash = path.lastIndexOf('/'), dir = path.slice(0, slash + 1), name = path.slice(slash + 1);
     const listing = await git(['ls-files', '-z', '--', dir], root);
     if (listing.exitCode !== 0) return [];
@@ -152,12 +167,15 @@ async function recordViolations({ path, text, all, root, git, read, untracked, l
       } catch { /* deleted in the working tree: not recorded */ }
     }
     const accepted = (await launches?.()) ?? [];
+    // The base..candidate diff of a new attempt; an unresolved SHA leaves its Changed paths uncompared, as in the command.
+    const diffArgs = isNew && name[0] === 'A' ? changedPathsArgs(text) : undefined;
+    const diff = diffArgs && await git(diffArgs, root);
     const inputs = { path, ...(accepted.length && { launches: accepted, siblings: siblings.map(sibling => sibling.text) }) };
     const known = new Map();
     if (before !== undefined) for (const violation of checkRecord({ ...inputs, text: before, newRecord: false }).violations) known.set(violationKey(violation), (known.get(violationKey(violation)) ?? 0) + 1);
     // A lookup git cannot answer leaves no chained candidate, so the review is judged by its candidate alone.
     const chainsFrom = name[0] === 'V' && isNew ? await correctionChains({ git: argv => git(argv, root), text, jobRecords: siblings }).catch(() => []) : undefined;
-    return checkRecord({ ...inputs, text, newRecord: isNew, ...(name[0] === 'V' && { jobRecords: siblings, chainsFrom }) }).violations.filter(violation => {
+    return checkRecord({ ...inputs, text, newRecord: isNew, ...(diff?.exitCode === 0 && { diffPaths: splitChangedPaths(diff.stdout) }), ...(name[0] === 'V' && { jobRecords: siblings, chainsFrom }) }).violations.filter(violation => {
       const key = violationKey(violation), left = known.get(key) ?? 0;
       if (left > 0) known.set(key, left - 1);
       return left === 0;
