@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -16,6 +16,7 @@ const { planIntegration } = await tools('isswf-plan-core.mjs');
 const BRANCH = 'initiative/I0001';
 const OPTED_IN = PLAN().replace('Type: bug\n', 'Type: bug\n\nIntegration: initiative-branch\n');
 const JOBS = '.factory/initiatives/I0001/jobs';
+const MISSES = '.factory/initiatives/I0001/ci-misses.md';
 const noGh = () => { const calls = []; return { calls, gh: async argv => { calls.push(argv); return { exitCode: 1, stdout: '' }; } }; };
 
 // A fixture whose plan on origin/main opts in, with the initiative branch published at the job's branch point.
@@ -100,9 +101,9 @@ try {
     };
     const finish = (fake, extra = {}) => integrateInitiative({ project: f.project, initiative: 'I0001', head, pr: '7', gh: fake.gh, ...extra });
 
-    // The job records are already on main, so the PR's range touches no job and a coverage run over it has nothing to judge: it accepts the range, and the per-job review was enforced at integrate.
-    const report = await coverage({ project: f.project, initiative: 'I0001', head, base: git(f.project, 'rev-parse', 'origin/main') });
-    assert.deepEqual([report.ok, report.jobs], [true, []], JSON.stringify(report));
+    // Coverage over the PR's range with its default base (the merge base with origin/main) judges the job, and the job's commits are all covered.
+    const report = await coverage({ project: f.project, initiative: 'I0001', head });
+    assert.deepEqual([report.ok, report.jobs.map(item => [item.job, item.uncovered])], [true, [['J001', []]]], JSON.stringify(report));
 
     // The integration gate on the branch's head: integrate's merge commit carries no stamp of its own, so `gh pr create` is covered by an initiative-tier stamp at the head.
     const gate = () => unstampedCommit(f.project, head, 'origin/main', '.factory', async (argv, cwd) => { const run = spawnSync('git', ['-C', cwd, ...argv], { encoding: 'utf8' }); return { exitCode: run.status, stdout: run.stdout }; }, path => readFile(path, 'utf8'));
@@ -123,12 +124,15 @@ try {
     assert.equal((await finish(red)).code, 'ci-miss-unrecorded');
     assert.equal(red.calls.some(argv => argv[1] === 'merge'), false);
 
-    // Recording the miss moves the head with a records-only commit; the block names the merge commit that CI ran on.
+    // Recording the miss moves the head with a records-only commit; the block names the merge commit that CI ran on. It goes in a new file of the initiative folder, because main already holds the job's records and an edit of them would conflict.
     git(f.forge, 'fetch', '-q', 'origin', BRANCH);
     git(f.forge, 'checkout', '-q', '-B', 'initiative', `origin/${BRANCH}`);
-    await put(f.forge, `${JOBS}/J001/V001.md`, `${readFileSync(join(f.forge, JOBS, 'J001/V001.md'), 'utf8')}\n## Misses\n\n- Kind: ci-only\n- Candidate SHA that passed and passing review (verdict quoted): ${mergeCommit}\n`);
+    await put(f.forge, MISSES, `# CI misses\n\n- Kind: ci-only\n- Candidate SHA that passed and passing review (verdict quoted): ${mergeCommit}\n`);
     git(f.forge, 'add', '-A'); git(f.forge, 'commit', '-qm', 'docs: record the initiative PR miss'); git(f.forge, 'push', '-q', 'origin', `initiative:${BRANCH}`);
     const recorded = initiativeTip(f);
+    // The fake gh cannot see a conflict, so the PR's merge into main is computed here.
+    git(f.project, 'fetch', '-q', 'origin');
+    assert.equal(spawnSync('git', ['-C', f.project, 'merge-tree', '--write-tree', 'origin/main', recorded], { encoding: 'utf8' }).status, 0, 'the recorded head merges into main cleanly');
     const stillRed = prGh({ ci: 'FAILURE', ciHead: recorded });
     assert.equal((await finish(stillRed, { head: recorded })).code, 'ci-not-green');
 
