@@ -678,6 +678,7 @@ export const register: Register = (on, options) => {
             const { exitCode, stdout } = await gitRun($, argv, cwd)
             return { exitCode, stdout }
           },
+          read: (file: string) => $.fs.read(file),
         })
         if (verification.deny !== undefined) return { deny: verification.deny }
         const pushes = await checkRecordsPush({
