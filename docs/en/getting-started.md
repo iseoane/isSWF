@@ -26,6 +26,8 @@ In Claude Code, replace the command prefix with `/isswf:isswf-coordinator` and k
 
 In a prepared project this feature start selects the bounded default path: define the outcome, implement, test, obtain required review, correct findings, commit on the feature branch, push that branch, open or update its PR, verify required CI and deliver the PR. You do not need to append those operations to every feature request. The coordinator records the current authorization, destination and finite budgets; the feature start does not authorize integration into `main`, auto-merge, deployment or release.
 
+When the work is an initiative with several jobs, what you name decides how far the coordinator goes. If you start the initiative (for example, "start I0080"), the coordinator runs all its jobs in dependency order and merges each one once its review passes and its CI is green on the exact head, without asking before each job. It stops only for a product decision that only you can make, a real blocker, a path that `REVIEW.md` says needs a person and your start does not cover, or a change you reserve: `REVIEW.md`, grant and authority code, the feature-delivery policy, the release procedure and publications no current grant covers. If you start one job, the coordinator runs only that job and then tells you which is next. Answering a design question or asking for a brief does not start anything.
+
 If a decision only you can make is missing, the affected work becomes `awaiting-human` with the specific question and the answer needed to resume. This can happen during definition, before any implementation or delivery exists. Technical facts that can be investigated are the coordinator's job, not an opening questionnaire for you.
 
 ## 3. State any narrower boundary
