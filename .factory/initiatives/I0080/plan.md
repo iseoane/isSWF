@@ -113,13 +113,13 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 
 ## J006
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: The verification commit guard refuses a commit that leaves any derivedFrom hash in .factory/verification.json stale against its source file.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J006/brief-r1.md)
 - Blocker: None.
-- Next step: Worker on brief-r1 in parallel batch.
+- Next step: None.
 
 ### Acceptance
 
@@ -128,4 +128,4 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 
 ### Evidence
 
-- None.
+- V003 pass on A003 9f55df09; job-tier stamp at 9f55df09; F4-F6 known limits (F5: indexed source missing from working tree fails open)
