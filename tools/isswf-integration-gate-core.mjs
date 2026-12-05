@@ -1,6 +1,7 @@
 // No Node imports, like isswf-records-push-guard-core.mjs: the caller passes a `git` runner and a `read` function.
 import { targetDir } from './isswf-branch-guard-core.mjs';
 import { tokenize } from './isswf-command-core.mjs';
+import { commitOwnPaths } from './isswf-handoff-coverage-core.mjs';
 import { parsePush } from './isswf-records-push-guard-core.mjs';
 
 const MODE_LINE = /^- Integration gate: (off|observe|enforce)\s*$/mu;
@@ -131,10 +132,26 @@ export async function unstampedCommit(root, sha, baseRef, state, git, read) {
   if (walk.exitCode !== 0) return undefined;
   for (const commit of walk.stdout.split('\n').filter(Boolean)) {
     if (await hasStamp(root, commit, git, read)) return undefined;
-    const listed = await git(['diff-tree', '-r', '--root', '--name-only', '--no-commit-id', '-z', '-m', commit], root);
-    if (listed.exitCode !== 0) return undefined;
+    const line = await git(['rev-list', '--parents', '-n', '1', commit], root);
+    if (line.exitCode !== 0) return undefined;
+    const [, ...parents] = line.stdout.trim().split(' ');
+    // A merge of the base brings in code that is already integrated, so it counts by what it adds beyond its parents; any other merge brings in the code of every parent.
+    let ofBase = parents.length > 1;
+    for (const parent of parents.slice(1)) ofBase &&= (await git(['merge-base', '--is-ancestor', parent, baseRef], root)).exitCode === 0;
+    let changed;
+    if (ofBase) {
+      try {
+        changed = await commitOwnPaths(argv => git(argv, root), commit, parents);
+      } catch {
+        return undefined;
+      }
+    } else {
+      const listed = await git(['diff-tree', '-r', '--root', '--name-only', '--no-commit-id', '-z', '-m', commit], root);
+      if (listed.exitCode !== 0) return undefined;
+      changed = listed.stdout.split('\0').filter(Boolean);
+    }
     // A records-only commit needs no stamp of its own when the code commit below it has one.
-    if (listed.stdout.split('\0').some(path => path && !path.startsWith(`${state}/initiatives/`))) return commit;
+    if (changed.some(path => !path.startsWith(`${state}/initiatives/`))) return commit;
   }
   return undefined;
 }
@@ -142,7 +159,7 @@ export async function unstampedCommit(root, sha, baseRef, state, git, read) {
 /**
  * Warns about, or refuses, an integration command whose branch head has no verification stamp, before it runs: `git merge <branch>`, a `git push` of a branch other than
  * the base, and `gh pr create`. The stamp is the file `isswf-verify --tier job` writes for a clean run at that commit in which every check selected by the diff against the default base passed. A head that is already on
- * `<remote>/<base>` is integrated; a records-only head is covered by the stamp of the first commit below it that changes anything but work records.
+ * `<remote>/<base>` is integrated; a records-only head is covered by the stamp of the first commit below it that changes anything but work records, and a merge of the base counts only by what it adds beyond its parents.
  * The mode is the `- Integration gate: off|observe|enforce` line of the selected state's `project-setup.md` on `<remote>/<base>`, or at HEAD when that ref is missing (a missing line is `observe`): `observe` returns a
  * `note` for the caller to show after the run, `enforce` a `deny`. It fails open on a git fault: this guard enforces a process rule, not an authority.
  * `git(argv, cwd)` resolves to `{ exitCode, stdout }`; `read(path)` resolves to a file's text or rejects.

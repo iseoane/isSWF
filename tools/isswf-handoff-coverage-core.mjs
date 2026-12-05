@@ -10,6 +10,26 @@ const MAIN_REF = 'refs/remotes/origin/main';
 export const reviewIds = names => [...names].filter(name => /^V\d{3}\.md$/u.test(name)).map(name => name.slice(0, 4)).sort();
 
 /**
+ * The paths `commit` changes by itself, given its `parents`. A merge counts by what it adds beyond the automatic merge of its parents, with the conflicted files counted as changed so that their resolution is
+ * reviewed; a merge of more than two parents, or one the automatic merge cannot be computed for, has unknown changes and yields a path that is no record. A git command that exits nonzero rejects with `git-failed`.
+ */
+export async function commitOwnPaths(git, commit, parents) {
+  const out = async argv => {
+    const result = await git(argv);
+    if (result.exitCode !== 0) throw new Error('git-failed');
+    return result.stdout;
+  };
+  if (parents.length < 2) return (await out(['diff-tree', '-r', '--root', '--name-only', '--no-commit-id', '-z', commit])).split('\0').filter(Boolean);
+  if (parents.length > 2) return [UNJUDGED_MERGE];
+  try {
+    const auto = await git(['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', ...parents]);
+    if (auto.exitCode !== 0 && auto.exitCode !== 1) return [UNJUDGED_MERGE];
+    const [tree, ...conflicted] = auto.stdout.split('\0').filter(Boolean);
+    return [...new Set([...conflicted, ...(await out(['diff', '--no-renames', '--name-only', '-z', tree, commit])).split('\0').filter(Boolean)])];
+  } catch { return [UNJUDGED_MERGE]; }
+}
+
+/**
  * Reads, for every job whose records the range `base`..`head` changed, the commits outside its review chain's ranges that change more than records. A merge counts by what it adds beyond the automatic merge of its parents, so a clean merge adds nothing and a conflict resolution that adds code is listed.
  * `base` and `head` are commit SHAs the caller resolved. A git command that exits nonzero rejects with `git-failed` and one that cannot run rejects with the runner's error, except where the code judges the failure.
  */
@@ -37,16 +57,7 @@ export async function reviewCoverage({ git, base, head, initiative, job }) {
   // parents are on main and whose own changes are records only, and the commits it brings in from main, change nothing the job branch needs reviewed.
   // A merge's own changes are its difference from the automatic merge of its two parents, with the conflicted files counted as changed so that their resolution
   // is reviewed. A merge of more than two parents, or one the automatic merge cannot be computed for, has unknown changes and counts as unreviewed.
-  const ownPaths = async (commit, parents) => {
-    if (parents.length < 2) return (await out(['diff-tree', '-r', '--root', '--name-only', '--no-commit-id', '-z', commit])).split('\0').filter(Boolean);
-    if (parents.length > 2) return [UNJUDGED_MERGE];
-    try {
-      const auto = await git(['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', ...parents]);
-      if (auto.exitCode !== 0 && auto.exitCode !== 1) return [UNJUDGED_MERGE];
-      const [tree, ...conflicted] = auto.stdout.split('\0').filter(Boolean);
-      return [...new Set([...conflicted, ...(await out(['diff', '--no-renames', '--name-only', '-z', tree, commit])).split('\0').filter(Boolean)])];
-    } catch { return [UNJUDGED_MERGE]; }
-  };
+  const ownPaths = (commit, parents) => commitOwnPaths(git, commit, parents);
   const hasMain = await probe(['rev-parse', '--verify', '--quiet', `${MAIN_REF}^{commit}`]);
   const onlyRecordsOrMainMerges = async (candidate, laterBase) => {
     const lines = (await out(['rev-list', '--parents', `${candidate}..${laterBase}`, ...(hasMain ? ['--not', MAIN_REF] : [])])).split('\n').filter(Boolean);
