@@ -121,6 +121,12 @@ node tests/review-guidance.mjs . /absolute/absent/review-fixtures
 
 Keep `oracle.json` and `probes/` out of a blinded review package. Live comparisons require separately authorized native calls with the same candidate, context, model and effort. Report missed defects and false alarms, preserve inconclusive results, and do not infer general improvement from one small sample.
 
+### Documentation-only pull requests
+
+A pull request whose changed paths are all documentation or initiative records skips the heavy `Quality` jobs. The first job, `Classify changed paths`, lists the paths between the pull request's base and head (`base...head`, renames as two paths) and runs `tooling/quality/docs-only.mjs`, which prints `docs_only=true` only when every path is under `docs/`, a Markdown file at the repository root (`*.md`, including `GLOSSARY*.md`) or under `.factory/initiatives/` or `.isswf/initiatives/`, and none is a file the release package ships (such as `docs/durable-work.md`). Any other path, a `..` segment, an empty list or a push answers `false`, and then `Portable checks` and `Package and host discovery` run as before.
+
+When the answer is `true`, `Portable checks` and `Package and host discovery` show as `skipped`, and the `Documentation checks` job runs `node tooling/quality/check-docs.mjs` and `git diff --check` on the same range. The run still concludes `success` on the exact head, and `tools/isswf-ci-state.mjs` and `tools/isswf-integrate.mjs` read a `skipped` check as successful, so the exact-head CI requirement holds. If the classifier itself fails, the run fails and no heavy job reports green; the step runs with `pipefail`, so a failed path listing also fails it. A docs-only pull request does not run the portable test suite, so a test that reads a documentation or record file, such as the plan record check, runs only in the next run of the heavy jobs: a pull request that changes code, or a push to `main` that is not records-only (the workflow ignores pushes that only change initiative records). `main` has no branch protection or ruleset (checked 2026-12-05), so a skipped job blocks nothing on GitHub; adding a required check later needs a skip-aware design, such as requiring only `Classify changed paths` and `Documentation checks`.
+
 ## Tiered CI for private repositories
 
 Private repositories pay for runner minutes, so run the full suite once instead of on every push. A tiered layout keeps feedback fast:
@@ -145,12 +151,6 @@ jobs:
 ```
 
 The placeholder stands for the pinned launcher form that the operations guide describes for installed projects; the source-checkout path is not a version-selection shortcut. A record written in the runner is discarded with it: after the run passes, the coordinator writes the `source: "ci"` record in the project and commits it. Use the project's own full-suite and E2E commands in place of the `isswf-verify` step when they do not fit the approved checks, and add Windows or macOS jobs only when the close needs them. The per-pull-request fast tier stays automatic. This repository's own workflows are unchanged by this guide.
-
-### Documentation-only pull requests
-
-A pull request whose changed paths are all documentation or initiative records skips the heavy `Quality` jobs. The first job, `Classify changed paths`, lists the paths between the pull request's base and head (`base...head`, renames as two paths) and runs `tooling/quality/docs-only.mjs`, which prints `docs_only=true` only when every path is under `docs/`, a Markdown file at the repository root (`*.md`, including `GLOSSARY*.md`) or under `.factory/initiatives/` or `.isswf/initiatives/`. Any other path, a `..` segment, an empty list or a push answers `false`, and then `Portable checks` and `Package and host discovery` run as before.
-
-When the answer is `true`, `Portable checks` and `Package and host discovery` show as `skipped`, and the `Documentation checks` job runs `node tooling/quality/check-docs.mjs` and `git diff --check` on the same range. The run still concludes `success` on the exact head, and `tools/isswf-ci-state.mjs` and `tools/isswf-integrate.mjs` read a `skipped` check as successful, so the exact-head CI requirement holds. If the classifier itself fails, the run fails and no heavy job reports green. A docs-only pull request does not run the portable test suite, so a test that reads a documentation or record file, such as the plan record check, runs only on the next pull request that changes code and on pushes to `main`. `main` has no branch protection or ruleset (checked 2026-12-05), so a skipped job blocks nothing on GitHub; adding a required check later needs a skip-aware design, such as requiring only `Classify changed paths` and `Documentation checks`.
 
 ## Platform and host discovery checks
 

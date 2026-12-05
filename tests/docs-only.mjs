@@ -33,6 +33,8 @@ for (const paths of [
   ['GLOSSARY.txt'],
   ['.factory/initiatives/I0084/../../../package.json'],
   ['docs/../package.json'],
+  ['docs/durable-work.md'],
+  ['docs/en/index.md', 'docs/installation.md'],
   ['docs/en/index.md', 'tools/x.mjs'],
 ]) assert.equal(docsOnly(paths), false, paths.join(', '));
 

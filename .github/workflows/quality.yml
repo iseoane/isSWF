@@ -33,6 +33,7 @@ jobs:
           node-version: '24'
       # Only a pull request can be docs-only; a push always runs every check. A failure here fails the run: the dependent jobs are then skipped, never reported green.
       - id: classify
+        shell: bash
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
