@@ -10,6 +10,8 @@ Type: enhancement
 - Operator 2026-12-05 ("ok! adelante!"): approved the researcher-first staging and live probes with real `nan/deepseek-v4-flash` calls (three short probe launches and one end-to-end researcher run). The worker route follows only if the probes show the guards bind.
 - Operator 2026-12-05: integration of J002 approved although it touches `.agents/hosts/**` and `.github/workflows/**` ("tienes aprobada la integracion").
 - Operator 2026-12-05 ("ok ¿no podemos arrancarlo ya??"): start J003 now, in parallel with J002 delivery, branched from the J002 head; live Pi probes for the guard checks are authorized as a few short launches.
+- Operator 2026-12-05 ("autorizado!"): taken as approval to integrate J003 (touches `.agents/hosts/**`).
+- Operator 2026-12-05 ("Ok"): add J004 so the researcher's git evidence extension loads in Pi from a checkout without `node_modules`.
 
 ## J001
 
@@ -65,6 +67,27 @@ Type: enhancement
 - The launcher's extensions load in a checkout without its own `node_modules` (or the launcher resolves them from the factory root), and the launcher fails a run when a required extension does not load, with a stubbed test.
 - Live Linux probes through the launcher show the command guard refusing a `git commit` outside the assigned checkout or branch and the record guard refusing an attempt-record write outside the assigned checkout.
 - Only if both probes pass: the launcher accepts the worker role with the worker profile tools (`read`, `bash`, `edit`, `write`) on its `pi` selection, requires `checkout:` and `branch:` lines, and the host guide and operations EN/ES describe the worker route and its limits. If a probe fails, the worker route is not added and the failure is recorded.
+- Focused tests and docs check pass; Windows is a stated pending item if not run.
+
+### Evidence
+
+- None yet.
+
+## J004
+
+- Status: pending
+- Size: S
+- Objective: The Pi researcher launched from Claude has the isSWF git evidence tools (identity, diff, content) in a checkout without its own `node_modules`.
+- Depends on: J003
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Brief after J003 integrates.
+
+### Acceptance
+
+- `tools/git-evidence-pi-extension.mjs` imports nothing outside Node built-ins and relative modules (or the launcher resolves its dependency from the factory root), and loads in a checkout without `node_modules`.
+- The launcher import-checks it like the guard extensions and refuses with `extension-load-failed` when it does not load, with a stubbed test.
+- One live researcher launch shows the `isswf_git_*` tools registered; host guide and operations EN/ES drop the known limit.
 - Focused tests and docs check pass; Windows is a stated pending item if not run.
 
 ### Evidence
