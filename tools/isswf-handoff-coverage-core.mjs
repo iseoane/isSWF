@@ -1,5 +1,6 @@
 // No Node imports and no `process` access: the Claude hook runtime and Pi extension load this module. The caller passes `git(argv)`, which resolves to `{ exitCode, stdout }` in the repository.
 import { overrideCommitsOf, reviewBaseOf, reviewCandidateOf, uncoveredCommits } from './isswf-handoff-core.mjs';
+import { correctionChainRequest } from './isswf-record-check-core.mjs';
 import { isInitiativePath } from './isswf-snapshot-core.mjs';
 
 const INITIATIVE_JOB = /^\.(?:isswf|factory)\/initiatives\/(I\d+)\/jobs\/([^/]+)\//u;
@@ -10,10 +11,16 @@ const MAIN_REF = 'refs/remotes/origin/main';
 export const reviewIds = names => [...names].filter(name => /^V\d{3}\.md$/u.test(name)).map(name => name.slice(0, 4)).sort();
 
 /**
- * Reads, for every job whose records the range `base`..`head` changed, the commits outside its review chain's ranges that change more than records. A merge counts by what it adds beyond the automatic merge of its parents, so a clean merge adds nothing and a conflict resolution that adds code is listed.
- * `base` and `head` are commit SHAs the caller resolved. A git command that exits nonzero rejects with `git-failed` and one that cannot run rejects with the runner's error, except where the code judges the failure.
+ * The correction candidates among the job's records that reach a new review's candidate through initiative-record commits and clean merges of origin/main, as `checkRecord` takes them in `chainsFrom`.
+ * A git failure rejects; the caller decides whether a lookup that cannot run blocks.
  */
-export async function reviewCoverage({ git, base, head, initiative, job }) {
+export async function correctionChains({ git, text, jobRecords }) {
+  const request = correctionChainRequest({ text, jobRecords });
+  return request ? chainingCommits({ git, ...request }) : [];
+}
+
+/** The judgments over history that a review chain and a record check share, over `git(argv)`. */
+async function historyJudgments(git) {
   const out = async argv => {
     const result = await git(argv);
     if (result.exitCode !== 0) throw new Error('git-failed');
@@ -25,12 +32,6 @@ export async function reviewCoverage({ git, base, head, initiative, job }) {
   };
   const isAncestor = (ancestor, descendant) => probe(['merge-base', '--is-ancestor', ancestor, descendant]);
 
-  // Every job whose records the range changes counts as a reviewer of the commits it names, even when initiative or job leaves it out of the report.
-  const touched = new Map();
-  for (const path of (await out(['diff', '--name-only', '-z', base, head])).split('\0')) {
-    const match = INITIATIVE_JOB.exec(path);
-    if (match) touched.set(match[0], { initiative: match[1], job: match[2], directory: match[0] });
-  }
   // Each job's review chain: the latest review, then each earlier review whose candidate is the base of the review after it. A delta review carries the
   // earlier round forward, so the chain together reviewed its ranges; the first review that does not chain ends it. A base after the earlier candidate
   // still chains when the commits between them change only records, such as the earlier review's own record. Merges of main are allowed too: a merge whose other
@@ -61,6 +62,33 @@ export async function reviewCoverage({ git, base, head, initiative, job }) {
   };
   const chainsTo = async (candidate, laterBase) => candidate !== undefined && laterBase !== undefined && (candidate === laterBase || (await isAncestor(candidate, laterBase)
     && await onlyRecordsOrMainMerges(candidate, laterBase)));
+  return { out, isAncestor, ownPaths, chainsTo };
+}
+
+/**
+ * The `commits` that chain to `candidate`: the commit itself, or an ancestor of it with only record changes (and merges of main) between them, as a review chain judges a later base.
+ * A git command that exits nonzero rejects with `git-failed`.
+ */
+export async function chainingCommits({ git, candidate, commits }) {
+  const { chainsTo } = await historyJudgments(git);
+  const chained = [];
+  for (const commit of commits) if (await chainsTo(commit, candidate)) chained.push(commit);
+  return chained;
+}
+
+/**
+ * Reads, for every job whose records the range `base`..`head` changed, the commits outside its review chain's ranges that change more than records. A merge counts by what it adds beyond the automatic merge of its parents, so a clean merge adds nothing and a conflict resolution that adds code is listed.
+ * `base` and `head` are commit SHAs the caller resolved. A git command that exits nonzero rejects with `git-failed` and one that cannot run rejects with the runner's error, except where the code judges the failure.
+ */
+export async function reviewCoverage({ git, base, head, initiative, job }) {
+  const { out, isAncestor, ownPaths, chainsTo } = await historyJudgments(git);
+
+  // Every job whose records the range changes counts as a reviewer of the commits it names, even when initiative or job leaves it out of the report.
+  const touched = new Map();
+  for (const path of (await out(['diff', '--name-only', '-z', base, head])).split('\0')) {
+    const match = INITIATIVE_JOB.exec(path);
+    if (match) touched.set(match[0], { initiative: match[1], job: match[2], directory: match[0] });
+  }
   const reviews = [];
   for (const entry of [...touched.values()].sort((a, b) => a.directory.localeCompare(b.directory))) {
     const listed = (await out(['ls-tree', '--name-only', '-z', head, '--', entry.directory])).split('\0').filter(Boolean).map(path => path.split('/').at(-1));
