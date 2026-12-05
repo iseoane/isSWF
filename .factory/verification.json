@@ -563,6 +563,7 @@
       "argv": [
         "node",
         "tests/isswf-record-new-complete.mjs",
+        "tests/support/record-new-fixture.mjs",
         "."
       ],
       "platforms": [
@@ -575,6 +576,7 @@
         "tools/isswf-record-new-core.mjs",
         "tools/isswf-record-check-core.mjs",
         "tests/isswf-record-new-complete.mjs",
+        "tests/support/record-new-fixture.mjs",
         "tests/support/git-fixture.mjs",
         "tools/"
       ],
