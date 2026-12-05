@@ -1,0 +1,19 @@
+# Integrate work
+
+Read this reference from the [coordinator skill](../SKILL.md) before a push, a pull request, a CI wait, a merge or a job integration, and before the first job branch of an opted-in initiative. The rules that apply in every stage stay in the skill.
+
+## CI wait
+
+Follow the shared [feature-delivery CI wait and exact-head contract](../../../roles/references/feature-delivery.md#drive-the-work-through-delivery).
+
+## Parallel jobs: stamps and batch pull requests
+
+The integration gate expects a job-tier stamp (written by `isswf-verify --tier job`) on each branch head before integration, and a batch branch head (a merge commit) needs its own job-tier run before its push or PR. Then open one PR per job, or one batched PR: merge the reviewed branches into a batch branch with merge commits, fix a CI failure forward on a new branch added to the batch, and never rewrite a reviewed branch. Run `coverage` on the batch, and remove each worktree after the merge (a finished child's shell can hold the directory on Windows, so check that it is gone). See the operations guide, Parallel work.
+
+### Initiative-branch integration (opt-in)
+
+Before the first job, publish the branch `initiative/<ID>` from the base. For each reviewed job, stamp its head with `isswf-verify --tier job` and run `isswf-integrate integrate` without `--pr`: it checks review coverage for that job, merges it into the initiative branch with a merge commit and closes it on the base with its records. The last job merges and then refuses with `initiative-close-required`; leave it open. Stamp the initiative branch head with `isswf-verify --tier initiative`, open one pull request from `initiative/<ID>` to the base and merge it with `isswf-integrate initiative` on green CI at its exact head. Only then close the last job by hand, bringing its job folder to the base, with the initiative close verification at the base's head. Record a CI failure on that pull request as a `ci-only` block in `<initiative>/ci-misses.md` on the initiative branch, fix it forward on a new job, and do not edit a closed job's records on the base afterwards, which can make the pull request conflict. See the operations guide, Initiative-branch integration (opt-in).
+
+## Job integration
+
+It refuses with a named `code` and changes nothing when the brief, attempt, review, review coverage, exact-head CI, base branch, worktree or records-only push grant is not as required, or when closing the job would complete the initiative (close that last job by hand, with the initiative close verification); otherwise it merges with the head pinned, records the close in the plan, pushes that records-only commit and removes the job worktree and branch. `node <factory-root>/tools/isswf-integrate.mjs state ...` (same flags without `--evidence`; `--pr` is optional) prints the derived lifecycle state without writing. The sequence is in `docs/en/operations.md` under "Job integration".

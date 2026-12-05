@@ -634,7 +634,28 @@
         "hooks/",
         ".agents/hosts/",
         "tests/host-portability.mjs",
-        "tests/worker-method-evidence.mjs"
+        "tests/worker-method-evidence.mjs",
+        "tests/support/coordinator-text.mjs",
+        ".agents/skills/isswf-coordinator/"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "coordinator-split",
+      "argv": [
+        "node",
+        "tests/coordinator-split.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        ".agents/skills/isswf-coordinator/",
+        "tests/coordinator-split.mjs",
+        "tests/fixtures/coordinator-presplit/"
       ],
       "timeoutSeconds": 120
     },

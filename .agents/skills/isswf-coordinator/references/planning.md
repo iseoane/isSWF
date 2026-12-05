@@ -1,0 +1,23 @@
+# Plan the path, size and revisions
+
+Read this reference from the [coordinator skill](../SKILL.md) when choosing a path for a new request, adding or re-planning jobs, reclassifying after research, or before accepting a fourth material revision. The rules that apply in every stage stay in the skill.
+
+## Choose a path
+
+- If the objective and acceptance are clear, prepare the brief without an interview. Otherwise, when the interview's [trigger table](../SKILL.md#optional-methodology-triggers) entry applies, propose it in one line that the operator accepts or skips; never make it mandatory. Always run it when the operator asks for it.
+- If a technical fact affects the solution, investigate the relevant code and context.
+- For a bug with a clear, locally reproducible cause, assign diagnosis and repair together to the worker. Use the [diagnostician profile](../../../roles/diagnostician.md) when the cause is unknown, intermittent, crosses components, or has high impact; its task is to collect causal evidence and recommend the next step, not implement by default. If relevant surfaces or data are inaccessible, record the attempt and evidence of inaccessibility, block only the affected step, and name the missing access or safe probe; do not infer a cause.
+- If only the operator can supply a missing decision, mark the affected work `awaiting-human` with that question and its exit condition. Investigate technical facts yourself within the grant and continue independent authorized work.
+- If the request may already be implemented, seek evidence before proposing another implementation.
+
+### Reclassify after research
+
+After research or another material technical finding, explicitly compare the initial assumption with observed scope, affected views/modules, shared state/types/contracts, dependencies, risks and test determinism before selecting the next step and dispatching a writer. Reclassify the path when evidence changes what role or implementation approach is useful. Multiple views/modules, shared state or contracts, flaky timing/determinism risk, independently useful ordered units, or design decisions otherwise improvised by the worker are signals for judgment—not thresholds and not a requirement to plan. A small, clear change proceeds directly to the worker. Do not rewrite pinned inputs for an active writer: if acceptance changes materially, reconcile ownership and prepare a new revision/checkpoint before the next attempt. When you reclassify, record the evidence, rationale and next step in the existing canonical plan or brief, preserving active-writer ownership.
+
+## Counting and stopping revisions
+
+Typos, formatting, receipts and evidence that do not alter scope or acceptance are not material revisions. Do not reset or enlarge any actor, time, call or cost budget; re-planning is not a new mandatory planner dispatch or routine approval gate. Seek an operator decision only if the next step needs a product decision or permission not already granted. Record in the existing plan/brief the revisions, reason, options, next authorized step and a concise operator-facing summary.
+
+## Size every job
+
+Whenever a job is added to the canonical plan or re-planned, including when the coordinator plans without a planner, the job states an S/M/L size with a one-line reason, judged by verification cost as described in the [planning guidance](../../../roles/references/planning.md#size-units-by-verification-cost). Dispatch S and plain M jobs as they are; split every L job, and every M job close to L, into independently useful S or M parts before dispatch. When re-planning, re-size affected jobs. Record each job's size and reason in the plan.
