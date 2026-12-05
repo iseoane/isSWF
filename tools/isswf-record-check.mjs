@@ -3,6 +3,7 @@ import { lstat, readdir, readFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { correctionChains } from './isswf-handoff-coverage-core.mjs';
 import { launchesFor, siblingRecordsOf, siblingsOf } from './isswf-launch-notes.mjs';
 import { checkRecord, reportedChecks } from './isswf-record-check-core.mjs';
 import { attemptUsages, briefNote, commandNotes, compareBrief } from './isswf-run-usage-core.mjs';
@@ -44,6 +45,15 @@ async function notesFor(project, path, text) {
   } catch { return []; }
 }
 
+// The correction candidates that reach a new review's candidate through initiative-record commits and clean merges of origin/main; a lookup git cannot answer leaves none, so the review is judged by its candidate alone.
+async function chainsFor(project, text, jobRecords) {
+  const git = async argv => {
+    const result = spawnSync('git', ['-C', project, ...argv], { encoding: 'utf8', timeout: 15000, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
+    return { exitCode: result.status ?? 1, stdout: result.stdout ?? '' };
+  };
+  try { return await correctionChains({ git, text, jobRecords }); } catch { return []; }
+}
+
 async function checkFile(project, file, isNew) {
   const path = resolve(file);
   const inside = relative(project, path);
@@ -56,7 +66,9 @@ async function checkFile(project, file, isNew) {
   const round = /^\W*brief\b.*brief-r(\d+)\.md/imu.exec(text)?.[1];
   const brief = RECORD_NAME.test(basename(path)) && round ? await readFile(join(dirname(path), `brief-r${round}.md`), 'utf8').catch(() => undefined) : undefined;
   const launches = RECORD_NAME.test(basename(path)) ? await launchesFor() : [];
-  return { file: path, ...checkRecord({ path, text, jobFiles, newRecord: isNew?.(path), brief, ...(/^V\d{3}\.md$/u.test(basename(path)) && { jobRecords: await siblingRecordsOf(path) }), ...(launches.length && { launches, siblings: await siblingsOf(path) }) }), ...(notes.length && { notes }) };
+  const jobRecords = /^V\d{3}\.md$/u.test(basename(path)) ? await siblingRecordsOf(path) : undefined;
+  const chainsFrom = jobRecords && isNew?.(path) ? await chainsFor(project, text, jobRecords) : undefined;
+  return { file: path, ...checkRecord({ path, text, jobFiles, newRecord: isNew?.(path), brief, jobRecords, chainsFrom, ...(launches.length && { launches, siblings: await siblingsOf(path) }) }), ...(notes.length && { notes }) };
 }
 
 /** Parses `--project ABS [--base REV] --file ABS [--file ABS ...]`. */
