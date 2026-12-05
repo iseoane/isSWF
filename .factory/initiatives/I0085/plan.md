@@ -56,13 +56,13 @@ Type: enhancement
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: The Pi launcher also runs the isSWF worker for a Claude coordinator, only after its guard extensions are shown to load and to refuse.
 - Depends on: J002
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt.
+- Next step: None.
 
 ### Acceptance
 
@@ -73,7 +73,7 @@ Type: enhancement
 
 ### Evidence
 
-- None yet.
+- Live Linux probes refused a commit and a record write outside the assigned checkout (A001, A002). Reviews V001 fail (F1 trust-boundary overclaim), V002-V007 pass; corrections A002-A007 fixed every suggestion except F3 (git evidence extension, J004) and F13 (Changed paths, J005). Merged as PR #488 after green CI on Linux and Windows; integration approved by the operator.
 
 ## J004
 
