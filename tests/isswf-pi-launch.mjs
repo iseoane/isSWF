@@ -58,7 +58,7 @@ const refusal = async promise => promise.then(() => 'resolved', error => error.c
 let checkpoint;
 try {
   await put(stub, stubSource);
-  await put(join(project, '.factory/dispatch-selection.json'), selection({ 'isswf-researcher': { model: MODEL, effort: 'high' } }));
+  await put(join(project, '.factory/dispatch-selection.json'), selection({ 'isswf-researcher': { model: MODEL, effort: 'high' }, 'isswf-worker': { model: MODEL, effort: 'medium' } }));
   await put(join(project, '.factory/initiatives/I0001/plan.md'), `# I0001: Synthetic\n\nType: bug\n\n${job('in-progress')}`);
   await put(join(project, BRIEF), '# brief\n');
   initRepository(project);
@@ -109,12 +109,42 @@ try {
     await put(join(project, '.factory/initiatives/I0001/plan.md'), `# I0001: Synthetic\n\nType: bug\n\n${job('in-progress')}`);
     await put(join(project, '.factory/dispatch-selection.json'), selection({ 'isswf-worker': { model: MODEL, effort: 'high' } }));
     await refused('no-entry', 'selection-refused');
-    await put(join(project, '.factory/dispatch-selection.json'), selection({ 'isswf-researcher': { model: MODEL, effort: 'high' } }));
+    await put(join(project, '.factory/dispatch-selection.json'), selection({ 'isswf-researcher': { model: MODEL, effort: 'high' }, 'isswf-worker': { model: MODEL, effort: 'medium' } }));
     await refused('empty-task', 'invalid-task', { task: '  \n' });
     await refused('large-task', 'invalid-task', { task: `${dispatch()}${'x'.repeat(16 * 1024)}` });
     await refused('relative-trace', 'absolute-project-and-trace-required', { trace: 'trace.jsonl' });
     await refused('no-profile', 'profile-not-found', { factoryRoot: root });
     await refused('bad-timeout', 'invalid-timeout', { timeoutMs: 0 });
+  }
+
+  // The worker runs with the shell and write tools and only the two guards, and only when its task binds it to the checkout it runs in.
+  {
+    const assigned = `checkout: ${project}\nbranch: feature\n`;
+    const result = await run('worker', 'ok', { agent: 'isswf-worker', task: dispatch(assigned) });
+    assert.equal(result.status, 'finished');
+    const { argv } = await recorded('worker');
+    const value = flag => argv[argv.indexOf(flag) + 1];
+    assert.equal(value('--model'), `${MODEL}:medium`);
+    assert.equal(value('--tools'), 'read,bash,edit,write');
+    assert.ok(value('--append-system-prompt').includes('.agents/roles/worker.md'));
+    assert.deepEqual(argv.flatMap((arg, i) => (arg === '-e' ? [argv[i + 1]] : [])), ['record-guard', 'command-guard'].map(name => join(source, 'tools', `isswf-${name}-pi-extension.mjs`)));
+    assert.equal(JSON.parse(await readFile(`${trace('worker')}.launch.json`, 'utf8')).agent, 'isswf-worker');
+
+    const untouched = async name => assert.ok(!(await exists(join(root, `${name}.record.json`))) && !(await exists(trace(name))), name);
+    const refused = async (name, expected, extra) => { assert.equal(await refusal(run(name, 'ok', { agent: 'isswf-worker', task: dispatch(assigned), ...extra })), expected, name); await untouched(name); };
+    await refused('worker-no-lines', 'assignment-required', { task: dispatch() });
+    await refused('worker-no-branch', 'assignment-required', { task: dispatch(`checkout: ${project}\n`) });
+    await refused('worker-elsewhere', 'assignment-mismatch', { task: dispatch(`checkout: ${root}\nbranch: feature\n`) });
+    await refused('unknown-agent', 'invalid-agent', { agent: 'isswf-reviewer' });
+
+    // Pi drops an extension that fails to load without a word, so a guard that does not import stops the run before Pi starts.
+    const factory = join(root, 'factory');
+    await put(join(factory, '.agents/hosts/pi/agents/isswf-worker.md'), await readFile(join(source, '.agents/hosts/pi/agents/isswf-worker.md'), 'utf8'));
+    await put(join(factory, 'tools/isswf-command-guard-pi-extension.mjs'), 'export default function () {}\n');
+    await put(join(factory, 'tools/isswf-record-guard-pi-extension.mjs'), "import './missing-dependency.mjs';\nexport default function () {}\n");
+    await refused('guard-broken', 'extension-load-failed', { factoryRoot: factory });
+    await put(join(factory, 'tools/isswf-record-guard-pi-extension.mjs'), 'export const notAnExtension = 1;\n');
+    await refused('guard-no-default', 'extension-load-failed', { factoryRoot: factory });
   }
 
   // The result is judged from the events, not from Pi's exit code, which is 0 in each of these.
