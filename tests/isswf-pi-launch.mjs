@@ -1,7 +1,7 @@
 import { initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, symlink, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -60,10 +60,10 @@ try {
   await put(stub, stubSource);
   await put(join(project, '.factory/dispatch-selection.json'), selection({ 'isswf-researcher': { model: MODEL, effort: 'high' }, 'isswf-worker': { model: MODEL, effort: 'medium' } }));
   await put(join(project, '.factory/initiatives/I0001/plan.md'), `# I0001: Synthetic\n\nType: bug\n\n${job('in-progress')}`);
-  await put(join(project, BRIEF), '# brief\n');
+  await put(join(project, BRIEF), '# brief\n\n## Identity and authorization\n\n- Risk: HIGH. Correction budget: 1.\n');
   initRepository(project);
   git('add', '-A');
-  git('commit', '-qm', 'fixture');
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'fixture');
   checkpoint = git('rev-parse', 'HEAD');
   await put(join(project, '.factory/initiatives/I0001/jobs/J001/brief-r2.md'), '# untracked\n');
 
@@ -122,6 +122,7 @@ try {
     const assigned = `checkout: ${project}\nbranch: feature\n`;
     const result = await run('worker', 'ok', { agent: 'isswf-worker', task: dispatch(assigned) });
     assert.equal(result.status, 'finished');
+    assert.match(result.note, /Risk HIGH with a one-round correction budget/u, "the dispatch guard's advisory note reaches the result");
     const { argv } = await recorded('worker');
     const value = flag => argv[argv.indexOf(flag) + 1];
     assert.equal(value('--model'), `${MODEL}:medium`);
@@ -134,6 +135,9 @@ try {
     const refused = async (name, expected, extra) => { assert.equal(await refusal(run(name, 'ok', { agent: 'isswf-worker', task: dispatch(assigned), ...extra })), expected, name); await untouched(name); };
     await refused('worker-no-lines', 'assignment-required', { task: dispatch() });
     await refused('worker-no-branch', 'assignment-required', { task: dispatch(`checkout: ${project}\n`) });
+    const alias = join(root, 'alias');
+    await symlink(project, alias, 'junction');
+    await refused('worker-alias', 'assignment-mismatch', { task: dispatch(`checkout: ${alias}\nbranch: feature\n`) });
     await refused('worker-elsewhere', 'assignment-mismatch', { task: dispatch(`checkout: ${root}\nbranch: feature\n`) });
     await refused('unknown-agent', 'invalid-agent', { agent: 'isswf-reviewer' });
 

@@ -84,7 +84,8 @@ async function requireLoadable(paths) {
 
 /**
  * Runs the researcher (default) or the worker on the task in `project`, a checkout whose state holds the plan, brief and `dispatch-selection.json` that `guardDispatch` checks for host `pi`.
- * A worker task must carry `checkout:` and `branch:` lines, and its `checkout:` must be `project`.
+ * A worker task must carry `checkout:` and `branch:` lines, and its `checkout:` must spell `project`'s real path.
+ * `note` is the dispatch guard's advisory text for the brief, when it has one.
  * The model and thinking level come from that selection. Writes `trace` (Pi's JSON events), `trace.stderr.log` and `trace.launch.json` (argv without the prompt).
  * `host` replaces the Pi executable (tests). Returns `{ ok, status, ... }`: `finished`, `failed` (with `reason`) or `timeout`; a refusal throws with a `code` before anything starts.
  */
@@ -97,7 +98,8 @@ export async function launch({ project, task, trace, agent = DEFAULT_AGENT, time
   if (AGENTS[agent].assigned) {
     const assigned = assignmentOf(task);
     if (assigned === undefined) throw fail('assignment-required', 'a worker task needs `checkout: <absolute path>` and `branch: <name>` lines');
-    if (await realpath(assigned.checkout).catch(() => undefined) !== checkout) throw fail('assignment-mismatch', `the task's checkout ${assigned.checkout} is not the project ${checkout}`);
+    // The guards compare the `checkout:` text lexically, so any other spelling of the same directory would pass here and then fail closed in them.
+    if (assigned.checkout !== checkout) throw fail('assignment-mismatch', `the task's checkout line ${assigned.checkout} is not the project's real path ${checkout}`);
   }
   const prompt = `${task.trimEnd()}\n\nTrusted factory root: ${factoryRoot}\n`;
 
@@ -148,7 +150,7 @@ export async function launch({ project, task, trace, agent = DEFAULT_AGENT, time
   process.off('SIGINT', interrupt);
   process.off('SIGTERM', interrupt);
 
-  const base = { trace, startedAt, model: entry.model, effort: entry.effort };
+  const base = { trace, startedAt, model: entry.model, effort: entry.effort, ...(verdict.note !== undefined && { note: verdict.note }) };
   if (timedOut) return { ok: false, status: 'timeout', timeoutMs, stopped: end.stuck !== true, ...base };
   if (end.error) return { ok: false, status: 'failed', reason: 'host-spawn-failed', ...base };
   const size = (await stat(trace)).size;
