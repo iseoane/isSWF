@@ -17,6 +17,8 @@ When the candidate touches one of these paths, state under Limits that integrati
 
 The operator's start of an initiative is that approval for its jobs: once the review passes and CI is green on the exact head, the coordinator merges without asking again. The operator still approves, separately, any change to this file, to grant and authority code, to `.agents/roles/references/feature-delivery.md`, and to the release procedure, as well as publications and product decisions.
 
+For an initiative that opts in with `Integration: initiative-branch`, a job merges into the initiative branch after a passing review and a job-tier verification stamp, and green CI is required on the exact head of the initiative's pull request to `main`.
+
 - `.github/workflows/**`
 - Packaging, release and installation: `tools/factory-package.mjs`, `tools/build-release.mjs`, `tools/bun-release.mjs`, `tools/release-source.mjs`
 - Host boundaries and role profiles: `.agents/hosts/**`, `.agents/roles/*.md`
