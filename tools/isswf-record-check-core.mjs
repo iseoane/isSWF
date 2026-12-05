@@ -1,7 +1,7 @@
 // No Node imports and no `process` access, like tools/isswf-snapshot-core.mjs: runtimes that only offer
 // an injected fs load this module. tools/isswf-record-check.mjs is the Node wrapper.
 import { parsePlan, planErrorDetail } from './isswf-plan-core.mjs';
-import { parseRole, parseRunLine, RECORD_NAME, roleOfAgent } from './isswf-snapshot-core.mjs';
+import { isInitiativePath, parseRole, parseRunLine, RECORD_NAME, roleOfAgent } from './isswf-snapshot-core.mjs';
 
 // Callers pass Windows or POSIX paths, so the file name is split on both separators.
 const baseName = path => path.split(/[\\/]/).pop();
@@ -178,6 +178,57 @@ function roundViolations({ text, name, jobRecords }) {
   return violation('review-round-unchained', `round ${round} follows the ${verdict} ${prior.name} and is neither a delta (base ${priorCandidate}, a different candidate) nor a re-run after an inconclusive result nor the review of a round ${round} correction attempt`);
 }
 
+const CHANGED_PATHS_LABEL = 'Changed paths:';
+const BASE_LABEL = 'Target codebase base (full Git SHA):';
+const CANDIDATE_LABEL = 'Candidate commit SHA:';
+const MAX_LISTED = 8;
+
+/**
+ * The Git arguments (run in the repository) whose `-z` output `splitChangedPaths` reads, for the base and candidate an attempt names, or
+ * undefined when it names no two full SHAs yet. They are the arguments `isswf-record-new complete` fills the field with.
+ */
+export function changedPathsArgs(text) {
+  const [base, candidate] = [BASE_LABEL, CANDIDATE_LABEL].map(label => COMMIT.exec(labelValue(text, label))?.[0]);
+  return base && candidate ? ['-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', '-z', base, candidate] : undefined;
+}
+
+export const splitChangedPaths = stdout => stdout.split('\0').filter(Boolean);
+
+// Git prints `/` paths without `./`; an author on Windows may write either style.
+const normalPath = path => path.trim().replaceAll('\\', '/').replace(/^(?:\.\/)+/u, '');
+
+// The paths the field lists in the form `isswf-record-new complete` writes: one bullet per path whose whole content is a single code span, under the
+// label's line. The label's own line counts only when it holds nothing but code spans and separators. A bullet or line with other text is a note and names no path.
+const SPAN = /`([^`]+)`/u;
+const WHOLE_SPAN = new RegExp(`^${SPAN.source}$`, 'u');
+function listedPaths(text) {
+  const lines = text.split('\n');
+  const start = lines.findIndex(line => line.replace(/^\s*(?:[-*]\s+)?/u, '').startsWith(CHANGED_PATHS_LABEL));
+  if (start < 0) return undefined;
+  let end = start + 1;
+  while (end < lines.length && /^\s+\S/u.test(lines[end])) end += 1;
+  const inline = lines[start].replace(/^\s*(?:[-*]\s+)?/u, '').slice(CHANGED_PATHS_LABEL.length).trim();
+  const spans = inline.match(/`[^`]+`/gu) ?? [];
+  const inlinePaths = spans.length && inline.replaceAll(/`[^`]+`/gu, '').replaceAll(/[\s,;]/gu, '') === '' ? spans : [];
+  const bullets = lines.slice(start + 1, end).map(line => line.replace(/^\s+[-*]\s+/u, '').trim());
+  return [...inlinePaths, ...bullets.filter(bullet => WHOLE_SPAN.test(bullet))].map(span => normalPath(span.replaceAll('`', ''))).filter(path => !path.startsWith('<'));
+}
+
+// A record path is the coordinator's commit between attempts, or this record itself, so no attempt controls it and neither side is compared.
+function changedPathViolations(text, diffPaths) {
+  const listed = listedPaths(text);
+  if (!diffPaths || !listed) return [];
+  const compared = paths => new Set(paths.filter(path => !isInitiativePath(path)));
+  const [claimed, actual] = [compared(listed), compared(diffPaths)];
+  const line = recordLines(text).findIndex(entry => entry.startsWith(CHANGED_PATHS_LABEL)) + 1;
+  const names = paths => `${paths.slice(0, MAX_LISTED).join(', ')}${paths.length > MAX_LISTED ? ` and ${paths.length - MAX_LISTED} more` : ''}`;
+  const violation = (code, paths, message) => (paths.length ? [{ code, field: 'Changed paths', line, message: `${message}: ${names(paths)}` }] : []);
+  return [
+    ...violation('changed-path-missing', [...actual].filter(path => !claimed.has(path)), 'Changed paths omits files of the base..candidate diff (paths are read only from Markdown code spans; isswf-record-new complete fills the field)'),
+    ...violation('changed-path-extra', [...claimed].filter(path => !actual.has(path)), 'Changed paths lists files outside the base..candidate diff'),
+  ];
+}
+
 /**
  * Checks one plan or record file and only reports: it never edits, grants or starts anything.
  * `path` may use `\` or `/`. `jobFiles` maps a job ID to the file names in its directory and is
@@ -185,13 +236,14 @@ function roundViolations({ text, name, jobRecords }) {
  * review is held to the finding resolution vocabulary and only a new attempt to naming the commit of each check it reports as run.
  * `brief` is the text of the brief the record cites; a new record must carry a "Memory and index:" line when it says a tool was available.
  * `jobRecords` are the job's other records as `{ name, text }`; only a new review's round sequence reads them.
+ * `diffPaths` are the files of the base..candidate diff the attempt names (see `changedPathsArgs`); only a new attempt's Changed paths are compared with them.
  * `launches` are the accepted dispatches with their run identity (see compaction notes) and `siblings` the texts of the job's other records.
  * @returns {{ ok: boolean, violations: { code: string, job?: string, field?: string, line?: number, message: string }[] }}
  */
-export function checkRecord({ path, text, jobFiles, newRecord, launches, siblings, jobRecords, brief }) {
+export function checkRecord({ path, text, jobFiles, newRecord, launches, siblings, jobRecords, brief, diffPaths }) {
   const name = baseName(path);
   let violations = [];
   if (name === 'plan.md') violations = planViolations(text, jobFiles);
-  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...resolutionViolations(text), ...roundViolations({ text, name, jobRecords })] : []), ...(newRecord === true && name[0] === 'A' ? checkViolations(text) : []), ...(newRecord === true ? memoryViolations(text, brief) : [])];
+  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...resolutionViolations(text), ...roundViolations({ text, name, jobRecords })] : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...changedPathViolations(text, diffPaths)] : []), ...(newRecord === true ? memoryViolations(text, brief) : [])];
   return { ok: violations.length === 0, violations };
 }
