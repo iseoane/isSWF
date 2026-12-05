@@ -21,7 +21,7 @@ try {
     git(repo, 'commit', '-qm', message);
     return git(repo, 'rev-parse', 'HEAD');
   };
-  // J003 was reviewed before this range began, and the range changes none of its records.
+  // J003 was reviewed before this range began, and the range changes none of its records; it is still read, because it belongs to a touched initiative.
   const start = await commit({ 'README.md': 'start\n', [`${jobDir('J003')}/V001.md`]: reviewText('0'.repeat(40), '', '0'.repeat(40)), '.factory/initiatives/I0001/plan.md': plan('in-progress') }, 'main');
   reviewDefaults.base = start;
   git(repo, 'update-ref', 'refs/remotes/origin/main', start);
@@ -30,11 +30,12 @@ try {
   const check = (head, extra = []) => tool(['coverage', '--project', repo, '--base', start, '--head', head, ...extra]);
   const jobOf = (result, name = 'J001') => result.jobs.find(entry => entry.job === name);
 
-  // Records after the reviewed candidate need no review, and a job whose records the range does not touch is not read.
+  // Records after the reviewed candidate need no review; a job whose records the range leaves alone is read from the initiative, and its review outside
+  // this history covers nothing.
   const clean = await check(reviewed);
   assert.equal(clean.ok, true, JSON.stringify(clean));
   assert.equal(clean.exitCode, 0);
-  assert.deepEqual(clean.jobs.map(entry => [entry.job, entry.record, entry.candidate, entry.uncovered]), [['J001', 'V001', feature, []]]);
+  assert.deepEqual(clean.jobs.map(entry => [entry.job, entry.record, entry.candidate, entry.uncovered]), [['J001', 'V001', feature, []], ['J003', 'V001', '0'.repeat(40), []]]);
   const records = await commit({ [`${jobDir('J001')}/A001.md`]: '# attempt\n', '.factory/initiatives/I0001/plan.md': plan('in-review') }, 'records: attempt and plan');
   assert.equal((await check(records)).ok, true, 'a records-only commit after the candidate');
 
