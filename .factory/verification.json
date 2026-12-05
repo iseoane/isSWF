@@ -7,7 +7,7 @@
     },
     {
       "path": ".github/workflows/quality.yml",
-      "sha256": "b585a46576c3e42ec262391206a88d5a811bc6e80c8beac0e2c3f04b87b89ca1"
+      "sha256": "359ca230d549bedf5cbbb7fab74eb6a551f76ca8473c16159babc653a7b19625"
     }
   ],
   "checks": [
@@ -553,6 +553,28 @@
         "tools/isswf-record-check-core.mjs",
         "tests/isswf-plan-commit-guard-parity.mjs",
         "tests/support/plan-commit-guard-fixture.mjs",
+        "tests/support/git-fixture.mjs",
+        "tools/"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "isswf-record-new-complete",
+      "argv": [
+        "node",
+        "tests/isswf-record-new-complete.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/isswf-record-new.mjs",
+        "tools/isswf-record-new-core.mjs",
+        "tools/isswf-record-check-core.mjs",
+        "tests/isswf-record-new-complete.mjs",
         "tests/support/git-fixture.mjs",
         "tools/"
       ],
