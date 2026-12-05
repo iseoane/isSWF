@@ -168,3 +168,21 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 ### Evidence
 
 - PR #494 merged (40b9254e) after V002 pass on f40f38ec (V001 F1 stale skill/CLI descriptions fixed by the coordinator) and green CI at b1c72509; Pi worker nan/deepseek-v4-flash.
+
+## J009
+
+- Status: in-progress
+- Size: XS
+- Objective: The merge of origin/main into initiative/I0080 carries J008 onto the initiative-side refactor of the coverage core without changing either side's behavior.
+- Depends on: J008
+- Brief: [brief-r1.md](jobs/J009/brief-r1.md)
+- Blocker: None.
+- Next step: Review of the merge resolution 64dc48e2.
+
+### Acceptance
+
+- `isswf-handoff coverage` on the initiative head reports no uncovered commit, and the coverage tests pass.
+
+### Evidence
+
+- None yet.
