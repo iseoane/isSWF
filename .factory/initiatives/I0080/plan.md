@@ -9,6 +9,7 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 
 ## Decisions
 
+- Operator 2026-12-05 (option 1): add J007 to fix the plan commit guard treating merge-carried records as new (J004 V003 F9), which blocks merging origin/main into i0080-j003; J007 goes to main through its own PR because the guard runs from main.
 - Operator 2026-12-05: start I0080 ("adelante, coordinador te dejo al mando"), parallel batches allowed; first initiative under the opt-in initiative-branch flow and the I0084 J004 sample.
 - confirmed by operator 2026-12-03: starting an initiative grants all its jobs; the coordinator must not ask per job ("Una iniciativa y no un Job concreto deberías seguir con los jobs sin parar a pedirme permiso"). J003 adds the rule after the split.
 - The backbone keeps the stage sequence, authorization boundaries and pre-dispatch refusal conditions; they must always apply.
@@ -62,7 +63,7 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 - Depends on: J002
 - Brief: [brief-r2.md](jobs/J003/brief-r2.md)
 - Blocker: None.
-- Next step: Worker running on brief-r2 from initiative tip 5f61654465dd5514643aa966fe7cd78e785d5c43.
+- Next step: Blocked until J007 merges to main; then merge origin/main into i0080-j003, restore the stashed work and finish.
 
 ### Acceptance
 
@@ -130,3 +131,21 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 ### Evidence
 
 - V003 pass on A003 9f55df09; job-tier stamp at 9f55df09; F4-F6 known limits (F5: indexed source missing from working tree fails open)
+
+## J007
+
+- Status: in-progress
+- Size: S
+- Objective: The plan commit guard judges a record a merge parent already carries, unchanged, as not new, so merging origin/main into a job branch is not refused for records main accepted.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J007/brief-r1.md)
+- Blocker: None.
+- Next step: Worker running; merges to main through its own PR (the guard is loaded from main).
+
+### Acceptance
+
+- A merge commit that brings reviewed records unchanged from the other parent passes the guard; an edited record is still judged; non-merge commits are unchanged.
+
+### Evidence
+
+- None.
