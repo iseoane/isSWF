@@ -9,6 +9,7 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 
 ## Decisions
 
+- Coordinator 2026-12-06 (within the I0080 start, as J007): add J008 to fix review coverage ignoring jobs whose records are already on main, which fails CI on the initiative PR #493; J008 goes to main through its own PR.
 - Operator 2026-12-05 (option 1): add J007 to fix the plan commit guard treating merge-carried records as new (J004 V003 F9), which blocks merging origin/main into i0080-j003; J007 goes to main through its own PR because the guard runs from main.
 - Operator 2026-12-05: start I0080 ("adelante, coordinador te dejo al mando"), parallel batches allowed; first initiative under the opt-in initiative-branch flow and the I0084 J004 sample.
 - confirmed by operator 2026-12-03: starting an initiative grants all its jobs; the coordinator must not ask per job ("Una iniciativa y no un Job concreto deberías seguir con los jobs sin parar a pedirme permiso"). J003 adds the rule after the split.
@@ -63,7 +64,7 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 - Depends on: J002
 - Brief: [brief-r2.md](jobs/J003/brief-r2.md)
 - Blocker: None.
-- Next step: Blocked until J007 merges to main; then merge origin/main into i0080-j003, restore the stashed work and finish.
+- Next step: Merged into initiative/I0080 (998eec95); closes with the initiative PR #493 after J008.
 
 ### Acceptance
 
@@ -149,3 +150,21 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 ### Evidence
 
 - PR #492 merged (f7d25303) after V003 pass on f609dcf1 and green CI at 69882c99; Pi worker nan/deepseek-v4-flash. Known limit: only the first MERGE_HEAD parent is checked; a record from a later octopus parent is still judged (fails closed).
+
+## J008
+
+- Status: in-progress
+- Size: S
+- Objective: Review coverage counts the reviews of every job of a touched initiative, so a job closed on main before the initiative PR still covers the code it reviewed on the initiative branch.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J008/brief-r1.md)
+- Blocker: None.
+- Next step: Pi worker dispatch from origin/main.
+
+### Acceptance
+
+- `isswf-handoff coverage` on the I0080 initiative head against main reports no J002, J004 or J006 commit; a commit outside every review range is still reported.
+
+### Evidence
+
+- None yet.
