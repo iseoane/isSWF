@@ -158,7 +158,7 @@ const isRecord = (record, kind) => new RegExp(`^${kind}\\d+\\.md$`, 'u').test(re
 // matching correction (a correction attempt stating that round, whose candidate is the review's), or when it chains from that review: its base is the
 // earlier candidate and its candidate differs (a delta after a pass or an inconclusive result), or an inconclusive review's candidate repeats (a re-run).
 // A candidate that names no 40-hex commit (a snapshot identity) has nothing to compare, so only a correction attempt of the round can justify it.
-// A correction's candidate also matches a later review candidate when `chainsFrom` lists it: the caller found only records changed between them.
+// A correction's candidate also matches a later review candidate when `chainsFrom` lists it: the caller found only initiative-record commits and clean merges of origin/main between them.
 function roundViolations({ text, name, jobRecords, chainsFrom = [] }) {
   const round = Number(/^\d+/u.exec(labelValue(text, ROUND_LABEL))?.[0]);
   if (!jobRecords || !(round > 1)) return [];
@@ -175,7 +175,7 @@ function roundViolations({ text, name, jobRecords, chainsFrom = [] }) {
   const rerun = verdict === 'inconclusive' && candidate === priorCandidate;
   if (verdict === 'fail' ? corrected : corrected || chained || rerun) return [];
   if (verdict === 'fail' && !corrections.length) return violation('review-round-without-correction', `round ${round} follows the failed ${prior.name} and has no correction attempt that states "Review round: ${round}"`);
-  if (corrections.length) return violation('review-candidate-mismatch', `candidate ${candidate} is not the candidate of a round ${round} correction attempt (${corrections.map(record => record.name).join(', ')}); a merge after a correction needs its own chained delta round`);
+  if (corrections.length) return violation('review-candidate-mismatch', `candidate ${candidate} is not the candidate of a round ${round} correction attempt (${corrections.map(record => record.name).join(', ')}); initiative-record commits and clean merges of origin/main after a correction are accepted; a merge that resolves conflicts, merges another branch or adds code needs its own chained delta round`);
   return violation('review-round-unchained', `round ${round} follows the ${verdict} ${prior.name} and is neither a delta (base ${priorCandidate}, a different candidate) nor a re-run after an inconclusive result nor the review of a round ${round} correction attempt`);
 }
 
@@ -196,7 +196,7 @@ export function correctionChainRequest({ text, jobRecords }) {
  * only read when `path` is a plan. `newRecord` is true for a record absent at the base; only a new
  * review is held to the finding resolution vocabulary and only a new attempt to naming the commit of each check it reports as run.
  * `brief` is the text of the brief the record cites; a new record must carry a "Memory and index:" line when it says a tool was available.
- * `jobRecords` are the job's other records as `{ name, text }`; only a new review's round sequence reads them. `chainsFrom` are the correction candidates that reach the review's candidate through records-only commits.
+ * `jobRecords` are the job's other records as `{ name, text }`; only a new review's round sequence reads them. `chainsFrom` are the correction candidates that reach the review's candidate through initiative-record commits and clean merges of origin/main.
  * `launches` are the accepted dispatches with their run identity (see compaction notes) and `siblings` the texts of the job's other records.
  * @returns {{ ok: boolean, violations: { code: string, job?: string, field?: string, line?: number, message: string }[] }}
  */

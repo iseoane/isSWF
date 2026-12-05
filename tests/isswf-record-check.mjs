@@ -38,6 +38,10 @@ const attemptFields = ['Deviations from required procedure and consequence:', 'P
 const reviewFields = ['Unreviewed areas and evidence limits:', 'Convergence advice:', 'Process deviations observed:'];
 const withFields = fields => fields.map(label => `- ${label} None.\n`).join('');
 const attempt = (runs, fields = [...attemptFields, ...reviewFields]) => `# Attempt report\n\n## Identity and pinned inputs\n\n- Job ID and attempt ID: J001 A001\n${runs.map(run => `- Run: ${run}\n`).join('')}- Reported status: complete\n\n## Technical result\n\n${withFields(fields)}`;
+
+const roundLabel = 'Review round in this job, and prior review IDs:';
+const review = (round, candidate, aggregate, base = '1'.repeat(40)) => `${attempt([], reviewFields).replace('# Attempt report', '# Review report')}- ${roundLabel} ${round}; prior reviews: none\n- Base commit SHA: ${base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Aggregate verdict, copied verbatim from the reviewer's report header: ${aggregate}\n`;
+const correction = (round, candidate) => `${attempt([])}${round ? `- Review round: ${round}\n` : ''}- Candidate commit SHA: ${candidate}\n`;
 const recordPaths = name => paths(`jobs/J001/${name}`).map((path, index) => (index ? path.replaceAll('/', '\\') : path));
 const codes = (path, text) => checkRecord({ path, text }).violations.map(({ code }) => code);
 
@@ -173,9 +177,6 @@ assert.deepEqual(checkRecord({ path: recordPaths('V001.md')[0], text: `${attempt
 // prior review passed and a matching correction attempt re-reviews. Older records keep their wording.
 {
   const [c1, c2, c3, c4] = ['1', '2', '3', '4'].map(digit => digit.repeat(40));
-  const roundLabel = 'Review round in this job, and prior review IDs:';
-  const review = (round, candidate, aggregate, base = c1) => `${attempt([], reviewFields).replace('# Attempt report', '# Review report')}- ${roundLabel} ${round}; prior reviews: none\n- Base commit SHA: ${base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Aggregate verdict, copied verbatim from the reviewer's report header: ${aggregate}\n`;
-  const correction = (round, candidate) => `${attempt([])}${round ? `- Review round: ${round}\n` : ''}- Candidate commit SHA: ${candidate}\n`;
   const records = (...entries) => entries.map(([name, text]) => ({ name, text }));
   const judge = (text, jobRecords, newRecord = true) => checkRecord({ path: recordPaths('V002.md')[0], text, newRecord, jobRecords }).violations.map(({ code }) => code);
   const after = (aggregate, ...more) => records(['A001.md', correction(null, c1)], ['V001.md', review(1, c1, aggregate)], ...more);
@@ -318,17 +319,15 @@ try {
   assert.deepEqual(JSON.parse(nestedRun.stdout).files.map(({ violations }) => violations.map(({ code }) => code)), [[], ['finding-resolution-invalid']]);
   // A correction attempt's candidate may be an ancestor of the review candidate when only records changed in between; a code commit in between refuses.
   const head = () => git('rev-parse', 'HEAD').stdout.trim();
-  const roundLabel = 'Review round in this job, and prior review IDs:';
   for (const [jobId, interveningCode, expected] of [['J003', false, []], ['J004', true, ['review-candidate-mismatch']]]) {
     const dir = join(state, 'jobs', jobId);
     await mkdir(dir, { recursive: true });
     const commitAll = message => { assert.equal(git('add', '-A').status, 0); assert.equal(git('commit', '-q', '-m', message).status, 0); };
-    const review = (round, candidate, aggregate) => `${attempt([], reviewFields).replace('# Attempt report', '# Review report')}- ${roundLabel} ${round}; prior reviews: none\n- Base commit SHA: ${'1'.repeat(40)}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Aggregate verdict, copied verbatim from the reviewer's report header: ${aggregate}\n`;
     await writeFile(join(root, `${jobId}.txt`), 'code\n');
     commitAll(`${jobId} code`);
     const corrected = head();
     await writeFile(join(dir, 'V001.md'), review(1, '2'.repeat(40), 'fail'));
-    await writeFile(join(dir, 'A002.md'), `${attempt([])}- Review round: 2\n- Candidate commit SHA: ${corrected}\n`);
+    await writeFile(join(dir, 'A002.md'), correction(2, corrected));
     commitAll(`${jobId} records`);
     if (interveningCode) { await writeFile(join(root, `${jobId}.txt`), 'more code\n'); commitAll(`${jobId} more code`); }
     const candidate = join(dir, 'V002.md');
