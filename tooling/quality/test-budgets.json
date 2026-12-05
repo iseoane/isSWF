@@ -54,7 +54,7 @@
   "tests/isswf-integrate.mjs": 217,
   "tests/isswf-integration-gate-config.mjs": 316,
   "tests/isswf-integration-gate-pi.mjs": 378,
-  "tests/isswf-integration-gate.mjs": 413,
+  "tests/isswf-integration-gate.mjs": 492,
   "tests/isswf-memory-check.mjs": 5,
   "tests/isswf-memory-use.mjs": 6,
   "tests/isswf-parallel-workers.mjs": 99,
