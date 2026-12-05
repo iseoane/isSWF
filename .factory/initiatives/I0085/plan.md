@@ -8,6 +8,7 @@ Type: enhancement
 - Operator 2026-12-05: the Pi-coordinator side is configured now, outside this initiative (`.pi/settings.json` overrides and `pi` entries in `.factory/dispatch-selection.json`).
 - Operator start 2026-12-05: "arranca la I0085".
 - Operator 2026-12-05 ("ok! adelante!"): approved the researcher-first staging and live probes with real `nan/deepseek-v4-flash` calls (three short probe launches and one end-to-end researcher run). The worker route follows only if the probes show the guards bind.
+- Operator 2026-12-05: integration of J002 approved although it touches `.agents/hosts/**` and `.github/workflows/**` ("tienes aprobada la integracion").
 
 ## J001
 
@@ -46,4 +47,4 @@ Type: enhancement
 
 ### Evidence
 
-- None yet.
+- V004 pass on 8f103e46 (V001-V003 findings resolved; A003 and A004 coordinator corrections); job-tier isswf-verify passed at 2051117a (34 s).
