@@ -6,6 +6,7 @@ Type: enhancement
 
 - Operator start 2026-12-04, first priority because it speeds up the rest: "debemos poner el I0084 lo primero para continuar ya que acelerará el resto". The start grants all jobs and their merges after a passing review and green CI.
 - Operator 2026-12-05: J003 is opt-in per initiative. The default flow stays; an opted-in initiative merges reviewed jobs into its own branch after a job-tier isswf-verify stamp, and CI must pass on the initiative PR to main. REVIEW.md gets one sentence and the integrate gate changes to match.
+- Operator 2026-12-05: I0080 is the first initiative run under the initiative-branch flow (opted in after J003 and J005 merge) and is the J004 measurement sample; it is not started before the operator returns from I0079 J001 on Windows.
 
 ## J001
 
