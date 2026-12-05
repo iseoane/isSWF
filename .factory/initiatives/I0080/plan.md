@@ -134,13 +134,13 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 
 ## J007
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: The plan commit guard judges a record a merge parent already carries, unchanged, as not new, so merging origin/main into a job branch is not refused for records main accepted.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J007/brief-r1.md)
 - Blocker: None.
-- Next step: Worker running; merges to main through its own PR (the guard is loaded from main).
+- Next step: None.
 
 ### Acceptance
 
@@ -148,4 +148,4 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 
 ### Evidence
 
-- None.
+- PR #492 merged (f7d25303) after V003 pass on f609dcf1 and green CI at 69882c99; Pi worker nan/deepseek-v4-flash. Known limit: only the first MERGE_HEAD parent is checked; a record from a later octopus parent is still judged (fails closed).
