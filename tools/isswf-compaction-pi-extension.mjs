@@ -1,6 +1,9 @@
 import { execFile } from 'node:child_process';
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { compactionReminder, isCoordinatorSkill, rememberDispatch } from './isswf-compaction-core.mjs';
+import { checkMemoryTools } from './isswf-memory-check-core.mjs';
+import { memoryAvailability, memoryUseNote, unusedMemoryTools, usedMemoryTools } from './isswf-memory-use-core.mjs';
 import { findUndispatched, freshUndispatched, undispatchedWarning } from './isswf-undispatched-core.mjs';
 
 // `/skill:name` as typed, before Pi expands it; the model loads a skill by reading its SKILL.md.
@@ -14,6 +17,8 @@ const git = (argv, cwd) => new Promise((resolve, reject) => {
   execFile('git', argv, { cwd, timeout: GIT_TIMEOUT_MS, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }, error => (!error ? resolve(0) : typeof error.code === 'number' ? resolve(error.code) : reject(error)));
 });
 
+const memoryIo = { read: file => readFile(file, 'utf8').catch(() => null), exists: file => stat(file).then(() => true, () => false) };
+
 // After a compaction of a session whose coordinator skill was loaded, the first run gets a message that tells the model to reload the
 // skill and lists the last accepted dispatches. Pi's own summarizer cannot be steered, so that message is all this extension adds.
 // It is registered through the package for the main session only, and each handler fails open: a fault never reaches Pi.
@@ -22,12 +27,21 @@ export default function (pi) {
   let assignments = [];
   let remind = false;
   let warned = new Set();
+  let memoryUsed = new Set();
+  // `memoryAvailable` is set by the one availability check per session; `memoryNote` is the text shown, if any.
+  let memoryAvailable;
+  let memoryNote;
 
-  pi.on('session_start', () => {
+  pi.on('session_start', (_event, ctx) => {
+    // Pi keeps a status line until it is cleared, so a note from the previous session must not carry over.
+    if (memoryNote) try { ctx?.ui?.setStatus('isswf-memory-use', undefined); } catch {}
     active = false;
     assignments = [];
     remind = false;
     warned = new Set();
+    memoryUsed = new Set();
+    memoryAvailable = undefined;
+    memoryNote = undefined;
   });
 
   pi.on('input', event => {
@@ -40,6 +54,8 @@ export default function (pi) {
   pi.on('tool_call', event => {
     try {
       if (event?.toolName === 'read' && COORDINATOR_FILE.test(event.input?.path)) active = true;
+      const command = event?.input?.command;
+      for (const name of usedMemoryTools([{ tool: String(event?.toolName), ...(typeof command === 'string' ? { command } : {}) }])) memoryUsed.add(name);
     } catch {}
     return undefined;
   });
@@ -54,7 +70,24 @@ export default function (pi) {
 
   // When a settled run of a coordinator session was not aborted or failed, a status line tells once about an in-progress job whose committed
   // brief has no attempt record and no accepted dispatch (isswf-undispatched-core). A fault never reaches Pi.
+  // The same settled run of a coordinator session also reports, once, an Engram or Codegraph that was available and never called (observe mode).
+  // Only this session's own calls are seen, so a Pi child run is not reported here.
   pi.on('agent_settled', async (event, ctx) => {
+    try {
+      // The note is shown at most once per session; while shown it is recomputed at each settle, so it never names a tool called since.
+      const unused = () => memoryUseNote({ scope: 'coordinator', unused: unusedMemoryTools({ available: memoryAvailable, used: [...memoryUsed] }) });
+      if (memoryNote) {
+        const note = unused();
+        if (note !== memoryNote) {
+          memoryNote = note;
+          ctx.ui.setStatus('isswf-memory-use', note);
+        }
+      } else if (active && memoryAvailable === undefined && event?.aborted !== true && event?.error == null) {
+        memoryAvailable = memoryAvailability(await checkMemoryTools({ host: 'pi', project: ctx.cwd, platform: process.platform, env: process.env, home: homedir(), io: memoryIo }));
+        memoryNote = unused();
+        if (memoryNote) ctx.ui.setStatus('isswf-memory-use', memoryNote);
+      }
+    } catch {}
     try {
       if (!active || event?.aborted === true || event?.error != null) return;
       const found = await findUndispatched({ assignments, warned, io: { project: () => ctx.cwd, list, read: file => readFile(file, 'utf8'), git } });
