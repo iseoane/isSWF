@@ -65,7 +65,7 @@ const TRIGGERS = [
   'when the operator asks for a direct change outside a job',
   'after a completed feature or bug, and at an explicit operator session close',
   'tracking-label work or any remote tracking operation, read [issues]',
-  'Before label work or a remote operation, read [issues]',
+  'Before label work or a remote tracking operation, read [issues]',
   '[Engram and Codegraph rule](references/records.md#engram-and-codegraph-usage)',
 ];
 for (const trigger of TRIGGERS) assert.ok(backbone.includes(trigger), `the backbone opens its reference: ${trigger}`);

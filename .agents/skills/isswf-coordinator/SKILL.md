@@ -160,4 +160,4 @@ Report a blocking independent finding to the operator without expanding scope. C
 
 ## Initiative tracking and issue preparation labels
 
-Before label work or a remote operation, read [issues](references/issues.md). A missing tracking choice is a setup decision, not implicit GitHub permission.
+Before label work or a remote tracking operation, read [issues](references/issues.md). A missing tracking choice is a setup decision, not implicit GitHub permission.
