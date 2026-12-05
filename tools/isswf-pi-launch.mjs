@@ -15,7 +15,7 @@ const AGENT = 'isswf-researcher';
 const PROFILE = '.agents/hosts/pi/agents/isswf-researcher.md';
 // Loaded explicitly because `--no-extensions` drops every other one; the researcher has no shell or write tool, so these two only bind a task's `checkout:` and `branch:` lines.
 const GUARD_EXTENSIONS = ['tools/isswf-record-guard-pi-extension.mjs', 'tools/isswf-command-guard-pi-extension.mjs'];
-// Below the 600000 ms ceiling the Claude Bash tool puts on one call unless BASH_MAX_TIMEOUT_MS is raised.
+// Below the 600000 ms maximum explicit timeout of one Claude Bash call (BASH_MAX_TIMEOUT_MS raises it); the call must pass that timeout.
 const DEFAULT_TIMEOUT_MS = 9 * 60 * 1000;
 const MAX_TASK_BYTES = 16 * 1024;
 const MAX_STREAM_BYTES = 8 * 1024 * 1024;
