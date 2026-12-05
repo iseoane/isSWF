@@ -13,16 +13,17 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 - confirmed by operator 2026-12-03: starting an initiative grants all its jobs; the coordinator must not ask per job ("Una iniciativa y no un Job concreto deberías seguir con los jobs sin parar a pedirme permiso"). J003 adds the rule after the split.
 - The backbone keeps the stage sequence, authorization boundaries and pre-dispatch refusal conditions; they must always apply.
 - Risk: a rule moved to a reference a stage never opens stops applying; J001 maps every rule before anything moves.
+- Operator 2026-12-05 approved the J001 design map as proposed ("Así, veamos cómo funciona y si a futuro necesita algo"): eight stage references (review renamed review-dispatch), no report reference, trigger table and version advisory in the backbone.
 - Coordinator 2026-12-05 (J005, V001): the accepted gap between a correction candidate and its review candidate is any initiative-record commit plus clean merges of `origin/main`, wider than "that job's records" in the J005 objective and acceptance 2. Reason: no code can enter unreviewed (main commits were gated on main, and a merge's own changes or conflicts are refused). The docs state this rule.
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Objective: A design maps every coordinator rule to the backbone or one stage reference and measures words loaded per activation.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Operator approves design-map.md (reference names, no report reference, trigger table in backbone) before J002.
+- Next step: None.
 
 ### Acceptance
 
@@ -32,16 +33,16 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 
 ### Evidence
 
-- None.
+- [design-map.md](jobs/J001/design-map.md) (planner run aa7a2cb37a69e9940, commit ae1ee107); operator approval 2026-12-05 (Decisions).
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Objective: The coordinator skill is split as the approved J001 map says, with no rule lost.
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J002/brief-r2.md)
 - Blocker: None.
-- Next step: Start J002 on the operator's go.
+- Next step: Worker splits SKILL.md per design-map.md.
 
 ### Acceptance
 
