@@ -13,6 +13,7 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 - confirmed by operator 2026-12-03: starting an initiative grants all its jobs; the coordinator must not ask per job ("Una iniciativa y no un Job concreto deberías seguir con los jobs sin parar a pedirme permiso"). J003 adds the rule after the split.
 - The backbone keeps the stage sequence, authorization boundaries and pre-dispatch refusal conditions; they must always apply.
 - Risk: a rule moved to a reference a stage never opens stops applying; J001 maps every rule before anything moves.
+- Coordinator 2026-12-05 (J005, V001): the accepted gap between a correction candidate and its review candidate is any initiative-record commit plus clean merges of `origin/main`, wider than "that job's records" in the J005 objective and acceptance 2. Reason: no code can enter unreviewed (main commits were gated on main, and a merge's own changes or conflicts are refused). The docs state this rule.
 
 ## J001
 
