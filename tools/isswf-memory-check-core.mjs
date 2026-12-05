@@ -198,6 +198,7 @@ export async function enableEngramPromptCapture({ project, platform, io }) {
   const checkout = await locateCheckout({ project, io, path });
   const file = path.join(checkout.root, '.claude', 'settings.json');
   const settings = await readJson(io, file);
+  if (settings.state === 'absent' && await io.exists(file)) throw Error(`${file} exists but cannot be read; fix it by hand`);
   if (settings.state === 'malformed' || (settings.state === 'ok' && (typeof settings.value !== 'object' || settings.value === null || Array.isArray(settings.value)))) throw Error(`${file} is not a JSON object; fix it by hand`);
   const value = settings.state === 'ok' ? settings.value : {};
   if (value.env !== undefined && (typeof value.env !== 'object' || value.env === null || Array.isArray(value.env))) throw Error(`${file} has an "env" that is not an object; fix it by hand`);

@@ -139,6 +139,12 @@ for (const os of [linux, windows]) {
   const fresh = {};
   await enableEngramPromptCapture({ project: '/work/p', platform: 'linux', io: writable(fresh) });
   assert.deepEqual(JSON.parse(fresh['/work/p/.claude/settings.json']), { env: { [V]: '0' } });
+  // Settings env beats the process environment; a subdirectory writes at the checkout root.
+  assert.deepEqual(ids(await run(windows, guarded({ [projectFile]: JSON.stringify({ env: { [V]: 'auto' } }) }), 'claude-code', { env: { ...windows.env, [V]: '0' } })), ['windows-engram-prompt-capture-off']);
+  const rooted = { '/work/p/.git': '' };
+  assert.equal((await enableEngramPromptCapture({ project: '/work/p/sub', platform: 'linux', io: writable(rooted) })).written, '/work/p/.claude/settings.json');
+  // A file that exists but cannot be read (locked, denied) is never replaced.
+  await assert.rejects(enableEngramPromptCapture({ project: '/work/p', platform: 'linux', io: { read: async () => null, exists: async file => file === '/work/p/.claude/settings.json', write: async () => assert.fail('wrote') } }), /cannot be read/u);
   for (const bad of ['{nope', '[]', '{"env":[]}']) {
     const files = { '/work/p/.claude/settings.json': bad };
     await assert.rejects(enableEngramPromptCapture({ project: '/work/p', platform: 'linux', io: { ...stub(files), write: async () => assert.fail('wrote') } }), /fix it by hand/u);
