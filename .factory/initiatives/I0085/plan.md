@@ -94,3 +94,23 @@ Type: enhancement
 ### Evidence
 
 - None yet.
+
+## J005
+
+- Status: pending
+- Size: S
+- Objective: The record check refuses an attempt record whose Changed paths do not match its base..candidate diff, so the recurring mismatch (J002 V006 F14, J003 V003 F13) is caught mechanically.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J005/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Brief.
+
+### Acceptance
+
+- `tools/isswf-record-check.mjs` compares an attempt's Changed paths with `git diff --name-only <base>..<candidate>` when both SHAs resolve, and reports a named violation for a missing or extra path; records whose SHAs do not resolve are skipped with a note.
+- Focused tests cover match, missing, extra and unresolvable cases on Linux and Windows path forms.
+- Docs (durable-work) describe the rule; focused tests and docs check pass.
+
+### Evidence
+
+- None yet.
