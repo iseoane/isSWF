@@ -47,13 +47,13 @@ Type: enhancement
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: Jobs of an initiative integrate into an initiative branch after review, without a PR or CI each; CI runs once on the initiative's PR to main, and the coordinator and integrate tool support it.
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Worker running on brief-r1 (tools only; docs, skill and REVIEW.md in J005).
+- Next step: None.
 
 ### Acceptance
 
@@ -62,7 +62,7 @@ Type: enhancement
 
 ### Evidence
 
-- None.
+- PR #484 merged (d8200795) after V003 pass and green CI at a5828caf. Opt-in via plan line Integration: initiative-branch; CI misses on the initiative PR go to <initiative>/ci-misses.md (J004 must count them, V003 F12). Known limit: post-close edits on main to an opted-in job's records conflict with the initiative PR (fails safe).
 
 ## J004
 
@@ -84,13 +84,13 @@ Type: enhancement
 
 ## J005
 
-- Status: pending
+- Status: in-progress
 - Size: S (docs and skill)
 - Objective: Describe the opt-in initiative-branch flow: one REVIEW.md sentence (operator-approved 2026-12-05), the coordinator skill, and the EN/ES operations and development guides.
 - Depends on: J003
-- Brief: [brief-r1.md](jobs/J005/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare a brief after J003 merges.
+- Next step: Coordinator writes the docs on brief-r1, then review.
 
 ### Acceptance
 
