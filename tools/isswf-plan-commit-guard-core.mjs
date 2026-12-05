@@ -121,8 +121,23 @@ export async function acceptedLaunches({ claudeDir, list, read }) {
 const violationKey = ({ code, job, field, message }) => JSON.stringify([code, job, field, message]);
 
 /**
+ * True when the merge in progress carries `text` at `path` unchanged from one of its parents.
+ * MERGE_HEAD lists a merge's parents after HEAD, so none of them is HEAD itself.
+ */
+async function carriedByMerge({ path, text, root, git }) {
+  const merge = await git(['rev-parse', '--verify', '--quiet', 'MERGE_HEAD'], root);
+  if (merge.exitCode !== 0) return false;
+  for (const parent of merge.stdout.trim().split(/\s+/u).filter(Boolean)) {
+    const found = await git(['show', `${parent}:${path}`], root);
+    if (found.exitCode === 0 && found.stdout === text) return true;
+  }
+  return false;
+}
+
+/**
  * The violations `checkRecord` finds in the attempt or review record at `path` as the commit would record it, the same ones
  * `isswf-record-check --base HEAD` reports for that content: a record absent from HEAD is new (the rules that hold a new record to the current template apply),
+ * except one the merge in progress carries unchanged from a parent other than HEAD, which that parent's history already holds;
  * a review reads its job's other records (as the commit would record them), and the accepted launches of the host sessions are checked against the record.
  * A violation the HEAD version of an existing record already has is not reported, so editing a historical record that predates a newer rule is not refused;
  * each earlier violation excuses one equal violation, whatever its line. A fault in any lookup returns [] (the commit is allowed).
@@ -139,6 +154,7 @@ async function recordViolations({ path, text, all, root, git, read, untracked, l
       if (head.exitCode !== 0 || head.stdout.length > MAX_RECORD_CHARS) return [];
       before = head.stdout;
     }
+    if (isNew && await carriedByMerge({ path, text, root, git })) return [];
     const slash = path.lastIndexOf('/'), dir = path.slice(0, slash + 1), name = path.slice(slash + 1);
     const listing = await git(['ls-files', '-z', '--', dir], root);
     if (listing.exitCode !== 0) return [];
