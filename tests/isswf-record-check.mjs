@@ -419,7 +419,7 @@ try {
   for (const path of recordPaths('A001.md')) assert.deepEqual(pathChecks(withPaths(listed), diff, { path }), [], `match at ${path}`);
   assert.deepEqual(pathChecks(withPaths([...listed].reverse()), diff), [], 'order does not matter');
 
-  assert.deepEqual(pathChecks(withPaths([code('tests/x.mjs')]), diff).map(({ code: id, field, message }) => [id, field, message]), [['changed-path-missing', 'Changed paths', 'Changed paths omits files of the base..candidate diff: tools/y.mjs']], 'missing');
+  assert.deepEqual(pathChecks(withPaths([code('tests/x.mjs')]), diff).map(({ code: id, field, message }) => [id, field, message]), [['changed-path-missing', 'Changed paths', 'Changed paths omits files of the base..candidate diff (paths are read only from Markdown code spans; isswf-record-new complete fills the field): tools/y.mjs']], 'missing');
   const extra = pathChecks(withPaths([...listed, code('docs/z.md')]), diff);
   assert.deepEqual(extra.map(({ code: id, message }) => [id, message]), [['changed-path-extra', 'Changed paths lists files outside the base..candidate diff: docs/z.md']], 'extra');
   assert.equal(extra[0].line, lineOf(withPaths([...listed, code('docs/z.md')]), '- Changed paths:'), 'the violation names the field line');
@@ -441,6 +441,9 @@ try {
   assert.deepEqual(pathChecks(withPaths(listed, { inline: ' tests/x.mjs, nothing else; this record' }), diff), [], 'prose beside a complete list');
   assert.deepEqual(pathChecks(withPaths([], { inline: ` ${listed.join(', ')}` }), diff), [], 'backticked inline paths');
   assert.deepEqual(pathChecks(withPaths([], { inline: ' tests/x.mjs, tools/y.mjs' }), diff).map(({ code: id }) => id), ['changed-path-missing'], 'bare inline paths list nothing');
+  assert.deepEqual(pathChecks(withPaths([...listed, 'Note: `docs/z.md` was reviewed, not changed']), diff), [], 'a nested note with a code span names no path');
+  assert.deepEqual(pathChecks(withPaths([...listed, '`docs/z.md` was reviewed, not changed']), diff), [], 'a nested bullet that starts with a code span but holds more names no path');
+  assert.deepEqual(pathChecks(withPaths(listed, { inline: ' see `docs/z.md` for context' }), diff), [], 'inline prose with a code span names no path');
   assert.deepEqual(pathChecks(withPaths(['None.']), []), [], 'None. for an empty diff');
   assert.deepEqual(pathChecks(withPaths(['None.']), diff).map(({ code: id }) => id), ['changed-path-missing'], 'None. for a non-empty diff');
   assert.deepEqual(pathChecks(withPaths(listed), []).map(({ code: id }) => id), ['changed-path-extra'], 'a list for an empty diff');
@@ -482,7 +485,7 @@ try {
     assert.deepEqual([good.status, good.entry.violations, good.entry.notes], [0, [], undefined], 'a matching list, with a non-ASCII path');
     const wrong = await cli(record(['a.txt', 'docs/old.md']));
     assert.deepEqual([wrong.status, wrong.entry.violations.map(({ code: id, message }) => [id, message])], [1, [
-      ['changed-path-missing', 'Changed paths omits files of the base..candidate diff: docs/é.md'],
+      ['changed-path-missing', 'Changed paths omits files of the base..candidate diff (paths are read only from Markdown code spans; isswf-record-new complete fills the field): docs/é.md'],
       ['changed-path-extra', 'Changed paths lists files outside the base..candidate diff: docs/old.md'],
     ]], 'the real diff decides');
     const noBase = await cli(record(['a.txt']), 'HEAD');
