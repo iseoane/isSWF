@@ -1,8 +1,7 @@
 // Rule preservation for the coordinator skill split into a backbone and stage references.
 // tests/fixtures/coordinator-presplit/SKILL.txt is the coordinator SKILL.md as it stood at
 // f52a35caa0df34dd2703c6a792cc3938f3106934 (the merge base the split started from). Every sentence of it must
-// still appear in the backbone or in one stage reference. A sentence that is dropped on purpose is listed in
-// INTENTIONALLY_REMOVED, so the removal shows in review.
+// still appear in the backbone or in one stage reference. A reworded sentence is listed in REWORDED with its replacement, and a sentence dropped on purpose in REMOVED with its reason.
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -12,14 +11,18 @@ const source = resolve(process.argv[2] ?? dirname(dirname(fileURLToPath(import.m
 const skillDir = join(source, '.agents/skills/isswf-coordinator');
 
 const REFERENCES = ['planning', 'records', 'brief', 'dispatch', 'review-dispatch', 'integration', 'recovery', 'issues'];
-// Each entry is a pre-split sentence whose antecedent ("above", "that guide", "it") moved to another file; its linking replacement is in the backbone or a reference.
-const INTENTIONALLY_REMOVED = [
-  "On activation and on resume, before planning or dispatch, apply the [Engram and Codegraph rule]: recover the project's context with Engram when it is available, and use Codegraph first for the first structural code question.",
-  'Use the guide for the actual host selected above.',
-  'In a new worktree, first install the quality tools with `npm ci --prefix tooling/quality --ignore-scripts --no-audit --no-fund` (lint is a job-tier check); then, instead of the per-row choice above, run `isswf-verify --tier job` and the focused tests of the change on each branch, and review each job on its own branch; a delta review takes the earlier candidate as its base.',
-  'Then open one PR per job, or one batched PR: merge the reviewed branches into a batch branch with merge commits, fix a CI failure forward on a new branch added to the batch, and never rewrite a reviewed branch.',
-  'It refuses with a named `code` and changes nothing when the brief, attempt, review, review coverage, exact-head CI, base branch, worktree or records-only push grant is not as required, or when closing the job would complete the initiative (close that last job by hand, with the initiative close verification); otherwise it merges with the head pinned, records the close in the plan, pushes that records-only commit and removes the job worktree and branch. `node <factory-root>/tools/isswf-integrate.mjs state ...` (same flags without `--evidence`; `--pr` is optional) prints the derived lifecycle state without writing.',
-];
+// Pre-split sentences that were reworded, not dropped: their antecedent ("above", "that guide", "it") moved to another file. Each maps to a distinctive phrase of its replacement, which must be present in the backbone or a reference.
+const REWORDED = new Map([
+  ["On activation and on resume, before planning or dispatch, apply the [Engram and Codegraph rule]: recover the project's context with Engram when it is available, and use Codegraph first for the first structural code question.", 'apply the [Engram and Codegraph rule]'],
+  ['Use the guide for the actual host selected above.', 'the actual host that the coordinator skill selects (Pi or Claude Code)'],
+  ['In a new worktree, first install the quality tools with `npm ci --prefix tooling/quality --ignore-scripts --no-audit --no-fund` (lint is a job-tier check); then, instead of the per-row choice above, run `isswf-verify --tier job` and the focused tests of the change on each branch, and review each job on its own branch; a delta review takes the earlier candidate as its base.', 'first install the quality tools with `npm ci --prefix tooling/quality --ignore-scripts --no-audit --no-fund`'],
+  ['Then open one PR per job, or one batched PR: merge the reviewed branches into a batch branch with merge commits, fix a CI failure forward on a new branch added to the batch, and never rewrite a reviewed branch.', 'never rewrite a reviewed branch'],
+  ['It refuses with a named `code` and changes nothing when the brief, attempt, review, review coverage, exact-head CI, base branch, worktree or records-only push grant is not as required, or when closing the job would complete the initiative (close that last job by hand, with the initiative close verification); otherwise it merges with the head pinned, records the close in the plan, pushes that records-only commit and removes the job worktree and branch. `node <factory-root>/tools/isswf-integrate.mjs state ...` (same flags without `--evidence`; `--pr` is optional) prints the derived lifecycle state without writing.', 'pushes that records-only commit and removes the job worktree and branch'],
+  ["The operator's start of an initiative grants all its jobs and, once review passes and CI is green on the exact head, their merges, including paths `REVIEW.md` lists under \"Always needs a person\" except the ones it reserves; starting a single job grants only that job.", '**Job start** (it names one job): it grants only that job.'],
+  ["Under that grant, continue job after job and report to the operator at the initiative's close or at a real blocker, product decision or reserved approval, not after each step.", 'Report to the operator when the initiative closes or at one of the stops below, not after each step.'],
+]);
+// Pre-split sentences dropped on purpose, each with its reason, so the removal shows in review.
+const REMOVED = new Map();
 
 // Rules that apply across stages stay in the backbone, because a stage may never open the reference that would hold them.
 const BACKBONE_RULES = [
@@ -76,9 +79,14 @@ for (const heading of ['## 3. Ground the work in verifiable references and durab
 }
 
 const homes = [backboneText, ...REFERENCES.map(name => normalize(referenceTexts.get(name)))];
-const removed = new Set(INTENTIONALLY_REMOVED.map(normalize));
-const missing = sentencesOf(fixture).filter(sentence => !removed.has(sentence) && !homes.some(home => home.includes(sentence)));
-assert.deepEqual(missing, [], 'every pre-split sentence is in the backbone or a reference, or listed as intentionally removed');
+const reworded = new Map([...REWORDED].map(([original, replacement]) => [normalize(original), normalize(replacement)]));
+const removed = new Set([...REMOVED.keys()].map(normalize));
+const missing = sentencesOf(fixture).filter(sentence => !removed.has(sentence) && !reworded.has(sentence) && !homes.some(home => home.includes(sentence)));
+assert.deepEqual(missing, [], 'every pre-split sentence is in the backbone or a reference, or listed as reworded or removed');
+const lost = [...reworded].filter(([, replacement]) => !homes.some(home => home.includes(replacement))).map(([original]) => original);
+assert.deepEqual(lost, [], 'every reworded pre-split sentence has its replacement in the backbone or a reference');
+const unused = [...reworded.keys(), ...removed].filter(sentence => !sentencesOf(fixture).includes(sentence));
+assert.deepEqual(unused, [], 'every reworded or removed sentence is a pre-split sentence');
 
 // A relative link or anchor that no longer resolves leaves a moved rule unreachable.
 const slugOf = heading => heading.trim().toLowerCase().replace(/[`*_]/gu, '').replace(/[^\p{L}\p{N}\s-]/gu, '').replace(/\s/gu, '-');
