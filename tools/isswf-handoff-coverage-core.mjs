@@ -3,7 +3,7 @@ import { overrideCommitsOf, reviewBaseOf, reviewCandidateOf, uncoveredCommits } 
 import { correctionChainRequest } from './isswf-record-check-core.mjs';
 import { isInitiativePath } from './isswf-snapshot-core.mjs';
 
-const INITIATIVE_JOB = /^\.(?:isswf|factory)\/initiatives\/(I\d+)\/jobs\/([^/]+)\//u;
+const INITIATIVE = /^\.(?:isswf|factory)\/initiatives\/(I\d+)\//u;
 const UNJUDGED_MERGE = '(merge not judged)';
 const MAIN_REF = 'refs/remotes/origin/main';
 
@@ -88,17 +88,26 @@ export async function chainingCommits({ git, candidate, commits }) {
 }
 
 /**
- * Reads, for every job whose records the range `base`..`head` changed, the commits outside its review chain's ranges that change more than records. A merge counts by what it adds beyond the automatic merge of its parents, so a clean merge adds nothing and a conflict resolution that adds code is listed.
+ * Reads, for every job directory at `head` under each initiative the range `base`..`head` changes, the commits outside its review chain's ranges that change more than records. A merge counts by what it adds beyond the automatic merge of its parents, so a clean merge adds nothing and a conflict resolution that adds code is listed.
  * `base` and `head` are commit SHAs the caller resolved. A git command that exits nonzero rejects with `git-failed` and one that cannot run rejects with the runner's error, except where the code judges the failure.
  */
 export async function reviewCoverage({ git, base, head, initiative, job }) {
   const { out, isAncestor, ownPaths, chainsTo } = await historyJudgments(git);
 
-  // Every job whose records the range changes counts as a reviewer of the commits it names, even when initiative or job leaves it out of the report.
-  const touched = new Map();
+  // Every job of every initiative the range changes counts as a reviewer of the commits it names, even when initiative or job leaves it out of the report.
+  // A job closed on the base branch keeps its records unchanged while the ranges it reviewed carry only its code, so the jobs read at `head` are all the
+  // directories of the touched initiatives, not only those the diff names.
+  const initiatives = new Map();
   for (const path of (await out(['diff', '--name-only', '-z', base, head])).split('\0')) {
-    const match = INITIATIVE_JOB.exec(path);
-    if (match) touched.set(match[0], { initiative: match[1], job: match[2], directory: match[0] });
+    const match = INITIATIVE.exec(path);
+    if (match) initiatives.set(match[0], { initiative: match[1], root: match[0] });
+  }
+  const touched = new Map();
+  for (const { initiative, root } of [...initiatives.values()].sort((a, b) => a.root.localeCompare(b.root))) {
+    const prefix = `${root}jobs/`;
+    for (const path of (await out(['ls-tree', '-d', '--name-only', '-z', head, '--', prefix])).split('\0').filter(Boolean)) {
+      touched.set(`${path}/`, { initiative, job: path.slice(prefix.length), directory: `${path}/` });
+    }
   }
   const reviews = [];
   for (const entry of [...touched.values()].sort((a, b) => a.directory.localeCompare(b.directory))) {
