@@ -1,0 +1,50 @@
+# I0085: Claude coordinator dispatches worker and researcher as Pi subagents
+
+Type: enhancement
+
+## Decisions
+
+- Operator 2026-12-05: from a Claude Code session, the researcher should run as a Pi subagent on `nan/deepseek-v4-flash` with high thinking and the worker as a Pi subagent on `nan/deepseek-v4-flash` with medium thinking. Today `.agents/hosts/claude-code.md` forbids dispatching through Pi from Claude; the only Claude-to-Pi route is the no-tools reverse reviewer. This initiative decides whether and how to add a tool-bearing Claude-to-Pi route.
+- Operator 2026-12-05: the Pi-coordinator side is configured now, outside this initiative (`.pi/settings.json` overrides and `pi` entries in `.factory/dispatch-selection.json`).
+- Operator start 2026-12-05: "arranca la I0085".
+- Operator 2026-12-05 ("ok! adelante!"): approved the researcher-first staging and live probes with real `nan/deepseek-v4-flash` calls (three short probe launches and one end-to-end researcher run). The worker route follows only if the probes show the guards bind.
+- Operator 2026-12-05: integration of J002 approved although it touches `.agents/hosts/**` and `.github/workflows/**` ("tienes aprobada la integracion").
+
+## J001
+
+- Status: completed
+- Size: M
+- Objective: Research a Claude-to-Pi dispatch route for tool-bearing worker and researcher children: launch and model/effort selection, checkout binding and the branch guard, permission and approval route, report retrieval into attempt records, cancellation and recovery, dispatch-guard and `dispatch-selection.json` integration, and Linux plus Windows Git Bash parity. Recommend go/no-go and the smallest viable design.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: None.
+
+### Acceptance
+
+- A research report grounded in current code and the Pi CLI/pi-subagents behavior, with open risks and a go/no-go recommendation that the operator can decide on.
+
+### Evidence
+
+- [research.md](jobs/J001/research.md): conditional GO, researcher first.
+
+## J002
+
+- Status: in-progress
+- Size: M
+- Objective: A guarded launcher `tools/isswf-pi-launch.mjs` lets a Claude coordinator run the isSWF researcher as a direct headless Pi child on its `pi` selection, documented as an operator-authorized route in the Claude host guide.
+- Depends on: J001
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
+- Blocker: None.
+- Next step: Worker attempt.
+
+### Acceptance
+
+- The launcher refuses unless `guardDispatch` with host `pi` passes (selection entry, brief, checkpoint, base), spawns Pi with `shell:false`, the role profile, only the researcher tools, explicit isSWF extensions and no ambient resources, enforces a timeout, writes a trace and returns the final report judged from JSON events.
+- `tests/isswf-pi-launch.mjs` covers argv, refusals, outcome reading and timeout with a stubbed producer, on Linux and Windows.
+- `.agents/hosts/claude-code.md` and `docs/en/operations.md` with their Spanish mirrors describe the route and its limits (Claude approvals do not cover the child; no worker yet). A direct Pi session gets no `Run:` line; its record names the trace path and session id in the body (amended 2026-12-05 after V001 S1: the record parsers accept no direct-Pi form).
+- Live probes on Linux are recorded: CLI prompt reaches the extension `input` event, `-e` with `--no-extensions` loads the extensions, timeout kill stops the child, and one researcher run completes. Windows is a stated pending item if not run.
+
+### Evidence
+
+- V004 pass on 8f103e46 (V001-V003 findings resolved; A003 and A004 coordinator corrections); job-tier isswf-verify passed at 2051117a (34 s).
