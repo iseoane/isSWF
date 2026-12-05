@@ -168,6 +168,37 @@ try {
   const viaMerge = await tool(['coverage', '--project', merged, '--base', origin, '--head', git(merged, 'rev-parse', 'HEAD')]);
   assert.equal(viaMerge.ok, false, 'the docs commit made on main after the base is not reviewed');
   assert.deepEqual(viaMerge.jobs[0].uncovered.map(entry => entry.paths), [['docs/en/other.md']], 'only the docs commit, not the merge commit that brings in the reviewed one');
+
+  // A job closed on main before the initiative branch: its records are on the base and the code they reviewed is only on the head, so the range
+  // covers it through a job whose own records it changes.
+  const settled = join(coverTemp, 'settled');
+  await mkdir(settled);
+  initRepository(settled, ['-b', 'main']);
+  const settle = async (files, message) => {
+    for (const [path, content] of Object.entries(files)) {
+      await mkdir(join(settled, path, '..'), { recursive: true });
+      await writeFile(join(settled, path), content);
+    }
+    git(settled, 'add', '-A');
+    git(settled, 'commit', '-qm', message);
+    return git(settled, 'rev-parse', 'HEAD');
+  };
+  const settledBase = await settle({ 'README.md': 'start' + String.fromCharCode(10), '.factory/initiatives/I0001/plan.md': plan('in-progress') }, 'main');
+  git(settled, 'checkout', '-q', '-b', 'job');
+  const settledCode = await settle({ 'src/settled.mjs': 'settled' + String.fromCharCode(10) }, 'job code');
+  git(settled, 'checkout', '-q', 'main');
+  const settledRecord = await settle({ [`${jobDir('J001')}/V001.md`]: reviewText(settledCode, '', settledBase) }, 'records: J001 V001 on main');
+  git(settled, 'merge', '--no-ff', '-q', '-m', 'merge job', 'job');
+  const settledMerge = git(settled, 'rev-parse', 'HEAD');
+  const laterJob = await settle({ [`${jobDir('J002')}/V001.md`]: reviewText(settledMerge, '', settledMerge) }, 'records: J002 V001 of the merge');
+  const settledCheck = await tool(['coverage', '--project', settled, '--base', settledRecord, '--head', laterJob]);
+  assert.equal(settledCheck.ok, true, JSON.stringify(settledCheck));
+  assert.deepEqual(settledCheck.jobs.map(entry => [entry.job, entry.uncovered]), [['J001', []], ['J002', []]], 'the closed job review covers the code the range only carries');
+  // A commit outside every review range stays reported: the closed job's review covers only its own range.
+  const late = await settle({ 'src/late.mjs': 'late' + String.fromCharCode(10) }, 'unreviewed code');
+  const lateCheck = await tool(['coverage', '--project', settled, '--base', settledRecord, '--head', late]);
+  assert.equal(lateCheck.ok, false, JSON.stringify(lateCheck));
+  assert.deepEqual(lateCheck.jobs.map(entry => [entry.job, entry.uncovered.map(item => item.commit)]), [['J001', [late]], ['J002', [late]]]);
 } finally {
   await rm(coverTemp, { recursive: true, force: true });
 }
