@@ -13,6 +13,7 @@ Type: enhancement
 - Operator 2026-12-05 ("autorizado!"): taken as approval to integrate J003 (touches `.agents/hosts/**`).
 - Operator 2026-12-05 ("Ok"): add J004 so the researcher's git evidence extension loads in Pi from a checkout without `node_modules`.
 - Operator 2026-12-05 ("corrige, recuerda no dejamos deuda tecnica"): fix review suggestions instead of parking them; ("Ok"): add J006, a REVIEW.md rule that drive-path case claims need a component-case test.
+- Operator 2026-12-05 ("Ok"): start J004, J005 and J006; J004 may make live Pi calls.
 
 ## J001
 
@@ -77,13 +78,13 @@ Type: enhancement
 
 ## J004
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: The Pi researcher launched from Claude has the isSWF git evidence tools (identity, diff, content) in a checkout without its own `node_modules`.
 - Depends on: J003
-- Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Brief after J003 integrates.
+- Next step: Worker attempt.
 
 ### Acceptance
 
@@ -98,13 +99,13 @@ Type: enhancement
 
 ## J005
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: The record check refuses an attempt record whose Changed paths do not match its base..candidate diff, so the recurring mismatch (J002 V006 F14, J003 V003 F13) is caught mechanically.
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J005/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: Brief.
+- Next step: Worker attempt.
 
 ### Acceptance
 
@@ -118,13 +119,13 @@ Type: enhancement
 
 ## J006
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: `REVIEW.md` tells reviewers that a documented path-case claim (drive-letter or component case) needs a test that changes the case of a path component, not only the drive letter, after four instances in I0085 J003 (V004 F14, V005 F16, F17, V006 F18).
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J006/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J006/brief-r1.md)
 - Blocker: None.
-- Next step: Brief.
+- Next step: Worker attempt.
 
 ### Acceptance
 
