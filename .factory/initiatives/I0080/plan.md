@@ -37,12 +37,12 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Objective: The coordinator skill is split as the approved J001 map says, with no rule lost.
 - Depends on: J001
 - Brief: [brief-r2.md](jobs/J002/brief-r2.md)
 - Blocker: None.
-- Next step: Worker splits SKILL.md per design-map.md.
+- Next step: None.
 
 ### Acceptance
 
@@ -52,7 +52,7 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 
 ### Evidence
 
-- None.
+- V002 pass on f9b4c205 (A002 fixed V001 F1-F4); job-tier stamp at f9b4c205; F5-F7 known limits folded into J003
 
 ## J003
 
