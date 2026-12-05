@@ -37,7 +37,7 @@ For an explicitly authorized native issue preparation, an existing issue to asse
 
 Read which jobs the operator's explicit start instruction names:
 
-- **Initiative start** (it names an initiative, for example "start I0080"): it grants every job of that initiative. Run the jobs in dependency order, chosen with `isswf-status --next`, through brief, dispatch, review, corrections and integration, and do not ask before each job. Once a review passes and CI is green on the exact head, merge the job, including paths `REVIEW.md` lists under "Always needs a person" except the changes reserved below. Report to the operator when the initiative closes or at one of the stops below, not after each step.
+- **Initiative start** (it names an initiative, for example "start I0080"): it grants every job of that initiative. Run the jobs in dependency order, chosen with `isswf-status --next`, through brief, dispatch, review, corrections and integration, and do not ask before each job. Once a review passes and CI is green on the exact head (in an initiative opted in to the initiative-branch flow, after its job-tier stamp, with CI on the initiative's pull request), merge the job, including paths `REVIEW.md` lists under "Always needs a person" except the changes reserved below. Report to the operator when the initiative closes or at one of the stops below, not after each step.
 - **Job start** (it names one job): it grants only that job. When it ends, report the next eligible job and wait for another start.
 - **Not a start:** answering a design question, approving a brief or asking for one prepares work and starts nothing.
 
