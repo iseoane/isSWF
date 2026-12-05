@@ -7,7 +7,7 @@ import { readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { piOutcome, resolveHost } from './isswf-director.mjs';
-import { assignmentOf } from './isswf-branch-guard-core.mjs';
+import { assignmentOf, resolveDir, samePath } from './isswf-branch-guard-core.mjs';
 import { guardDispatch, selectionEntry } from './isswf-dispatch-guard-core.mjs';
 import { planErrorDetail } from './isswf-plan-core.mjs';
 import { stateDirectory } from './project-state.mjs';
@@ -84,7 +84,7 @@ async function requireLoadable(paths) {
 
 /**
  * Runs the researcher (default) or the worker on the task in `project`, a checkout whose state holds the plan, brief and `dispatch-selection.json` that `guardDispatch` checks for host `pi`.
- * A worker task must carry `checkout:` and `branch:` lines, and its `checkout:` must spell `project`'s real path.
+ * A worker task must carry `checkout:` and `branch:` lines, and its `checkout:` must name `project`'s real path, in the form the branch guard compares.
  * `note` is the dispatch guard's advisory text for the brief, when it has one.
  * The model and thinking level come from that selection. Writes `trace` (Pi's JSON events), `trace.stderr.log` and `trace.launch.json` (argv without the prompt).
  * `host` replaces the Pi executable (tests). Returns `{ ok, status, ... }`: `finished`, `failed` (with `reason`) or `timeout`; a refusal throws with a `code` before anything starts.
@@ -98,8 +98,8 @@ export async function launch({ project, task, trace, agent = DEFAULT_AGENT, time
   if (AGENTS[agent].assigned) {
     const assigned = assignmentOf(task);
     if (assigned === undefined) throw fail('assignment-required', 'a worker task needs `checkout: <absolute path>` and `branch: <name>` lines');
-    // The guards compare the `checkout:` text lexically, so any other spelling of the same directory would pass here and then fail closed in them.
-    if (assigned.checkout !== checkout) throw fail('assignment-mismatch', `the task's checkout line ${assigned.checkout} is not the project's real path ${checkout}`);
+    // The branch guard compares the lexical form of the `checkout:` line, so a symlink or junction alias of the project would pass a real-path comparison here and then fail closed in the guard.
+    if (!samePath(resolveDir(assigned.checkout, '.'), resolveDir(checkout.replaceAll('\\', '/'), '.'))) throw fail('assignment-mismatch', `the task's checkout line ${assigned.checkout} is not the project's real path ${checkout}`);
   }
   const prompt = `${task.trimEnd()}\n\nTrusted factory root: ${factoryRoot}\n`;
 
