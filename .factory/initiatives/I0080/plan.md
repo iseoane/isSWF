@@ -60,7 +60,7 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 - Size: S
 - Objective: An operator start that names an initiative grants all its jobs: the coordinator runs them in dependency order, through brief, dispatch, review, corrections and PR, without asking per job; a start that names one job grants only that job.
 - Depends on: J002
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
 - Next step: After J002, add the rule to the backbone or the stage reference that owns authorization.
 
