@@ -674,10 +674,13 @@ export const register: Register = (on, options) => {
         const verification = await checkVerificationCommit({
           command,
           cwd: await $.session.cwd(),
+          // A truncated blob would hash wrong, so it rejects and the guard fails open.
           git: async (argv: string[], cwd: string) => {
-            const { exitCode, stdout } = await gitRun($, argv, cwd)
+            const { exitCode, stdout, isStdoutTruncated } = await gitRun($, argv, cwd)
+            if (isStdoutTruncated) throw new Error('git-output-limit')
             return { exitCode, stdout }
           },
+          read: (file: string) => $.fs.read(file),
         })
         if (verification.deny !== undefined) return { deny: verification.deny }
         const pushes = await checkRecordsPush({

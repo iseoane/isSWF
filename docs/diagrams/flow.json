@@ -73,7 +73,7 @@
             "es": "Busca pruebas en el código antes de proponer hacerlo otra vez."
           },
           "no": { "en": "It moves on to the next question.", "es": "Pasa a la siguiente pregunta." },
-          "cites": [{ "label": "isswf-coordinator §2", "path": ".agents/skills/isswf-coordinator/SKILL.md" }]
+          "cites": [{ "label": "isswf-coordinator planning", "path": ".agents/skills/isswf-coordinator/references/planning.md" }]
         },
         {
           "id": "coord-interview", "to": "interview",
@@ -88,7 +88,7 @@
           },
           "cites": [
             { "label": "isswf-interview", "path": ".agents/skills/isswf-interview/SKILL.md" },
-            { "label": "isswf-coordinator §2", "path": ".agents/skills/isswf-coordinator/SKILL.md" }
+            { "label": "isswf-coordinator planning", "path": ".agents/skills/isswf-coordinator/references/planning.md" }
           ]
         },
         {
@@ -101,7 +101,7 @@
           "no": { "en": "Reading the code is enough, so it does that itself.", "es": "Basta con leer el código, así que lo hace él mismo." },
           "cites": [
             { "label": "researcher.md", "path": ".agents/roles/researcher.md" },
-            { "label": "isswf-coordinator §2", "path": ".agents/skills/isswf-coordinator/SKILL.md" }
+            { "label": "isswf-coordinator planning", "path": ".agents/skills/isswf-coordinator/references/planning.md" }
           ]
         },
         {
@@ -120,7 +120,7 @@
           },
           "cites": [
             { "label": "diagnostician.md", "path": ".agents/roles/diagnostician.md" },
-            { "label": "isswf-coordinator §2", "path": ".agents/skills/isswf-coordinator/SKILL.md" }
+            { "label": "isswf-coordinator planning", "path": ".agents/skills/isswf-coordinator/references/planning.md" }
           ]
         },
         {
@@ -131,7 +131,7 @@
           },
           "yes": { "en": "It goes straight to preparing the brief.", "es": "Pasa directamente a preparar el brief." },
           "no": { "en": "It takes the matching detour above first.", "es": "Antes hace el desvío que corresponda de los de arriba." },
-          "cites": [{ "label": "isswf-coordinator §2", "path": ".agents/skills/isswf-coordinator/SKILL.md" }]
+          "cites": [{ "label": "isswf-coordinator planning", "path": ".agents/skills/isswf-coordinator/references/planning.md" }]
         },
         {
           "id": "coord-human",
@@ -280,7 +280,7 @@
             "es": "Un cambio pequeño y claro va directo al implementador."
           },
           "cites": [
-            { "label": "Reclassify after research", "path": ".agents/skills/isswf-coordinator/SKILL.md" },
+            { "label": "Reclassify after research", "path": ".agents/skills/isswf-coordinator/references/planning.md" },
             { "label": "planner.md", "path": ".agents/roles/planner.md" }
           ]
         },
@@ -367,7 +367,10 @@
             "en": "It keeps preparing and records what is missing.",
             "es": "Sigue preparándolo y anota lo que falta."
           },
-          "cites": [{ "label": "isswf-coordinator §4-5", "path": ".agents/skills/isswf-coordinator/SKILL.md" }]
+          "cites": [
+            { "label": "isswf-coordinator brief", "path": ".agents/skills/isswf-coordinator/references/brief.md" },
+            { "label": "isswf-coordinator §5", "path": ".agents/skills/isswf-coordinator/SKILL.md" }
+          ]
         }
       ],
       "guards": [

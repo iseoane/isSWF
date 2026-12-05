@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
-import { checker, edit, ENFORCE, FROM_FEAT, makeRepo, record, run, stamp, temp } from './support/integration-gate-fixture.mjs';
+import { checker, commit, edit, ENFORCE, FROM_FEAT, makeRepo, record, run, stamp, temp, write } from './support/integration-gate-fixture.mjs';
 
 try {
   // A repository without any isSWF state directory is not an isSWF project: the gate is off and adds no note.
@@ -63,6 +63,24 @@ try {
   const recordsOnly = makeRepo('records-only', ENFORCE);
   edit(recordsOnly, record, 'b\n', 'records');
   assert.deepEqual(await checker(recordsOnly)('git push origin feat'), {}, 'a branch of records alone has nothing to stamp');
+
+  // A merge of the base into a stamped branch brings in the base's code, which the branch's stamp need not cover; code the merge itself adds is unstamped.
+  const merged = makeRepo('merged', ENFORCE);
+  stamp(merged, edit(merged, 'tools/a.mjs', 'a\n', 'a'));
+  run(merged, 'switch', '-q', 'main');
+  edit(merged, 'tools/m.mjs', 'm\n', 'main moves');
+  run(merged, 'push', '-q', 'origin', 'main');
+  run(merged, 'switch', '-q', 'feat');
+  run(merged, 'merge', '-q', '--no-edit', 'main');
+  assert.deepEqual(await checker(merged)('git push origin feat'), {}, 'a clean merge of the base after a stamped commit');
+  run(merged, 'switch', '-q', 'main');
+  edit(merged, 'tools/n.mjs', 'n\n', 'main moves again');
+  run(merged, 'push', '-q', 'origin', 'main');
+  run(merged, 'switch', '-q', 'feat');
+  run(merged, 'merge', '-q', '--no-commit', '--no-ff', 'main');
+  write(merged, 'tools/extra.mjs', 'extra\n');
+  const resolved = commit(merged, 'merge with its own code');
+  assert.match((await checker(merged)('git push origin feat')).deny ?? '', new RegExp(resolved.slice(0, 7), 'u'), 'code a merge adds itself needs a stamp');
 
   // Pushes to the base branch stay with the records push guard; a head already on origin/main needs no stamp.
   const base = makeRepo('base', ENFORCE);

@@ -1,0 +1,34 @@
+# Brief preparation
+
+Read this reference from the [coordinator skill](../SKILL.md) when preparing or revising a brief. The rules that apply in every stage stay in the skill.
+
+## Ground the brief in the current base
+
+Read the relevant files and contracts at the current base. Load the principle references whose [trigger](../SKILL.md#optional-methodology-triggers) applies. Use Codegraph when available to locate symbols and relationships; otherwise search and read the code directly. Do not invent search results. For each finding, record the path, symbol if present, current line range, and reason to read it. Include reusable helpers or contracts, affected consumers, and relevant tests.
+
+Verify paths and lines against the base that would be implemented. Before editing, the implementer reopens those locations and confirms they still apply. If the base or code changed, relocate affected references. Distinguish observed facts, inferences, and open questions.
+
+## Brief contents
+
+Before preparing a new brief, record the five quality areas that [isswf-setup](../../isswf-setup/SKILL.md#tracking-and-project-checks) inspects (lint, tests, build, dead code and duplicated logic) with observed evidence, missing checks and proportional recommendations. Do not claim configured checks passed, force a clone detector, or install tools implicitly. Immutable prepared briefs keep their original inventory; a material change uses explicit reconciliation rather than editing old inputs. When the project has a verification file, run `node <factory-root>/tools/isswf-verify.mjs --project <project> --stale` first and refresh the file before the brief if it reports stale (`docs/en/operations.md`, Verification runner).
+
+Write a concise brief. Link earlier briefs, the plan and prior reports instead of copying their history; a revised brief states what changed. It contains:
+
+- The observable outcome and reason.
+- Authorized scope and exclusions.
+- Verifiable acceptance criteria, written in proportion to real use: state the behavior required for expected inputs and name the edge cases that matter, instead of absolutes such as "always" or "any input" that turn extremely unlikely cases into required work.
+- The "Memory and index" line: the explicit Engram project key and whether Engram and Codegraph are available in this session (`tools/isswf-memory-check.mjs` may supply it), so the child uses them and reports their use.
+- Examined base and a reading map with paths, symbols, and current lines.
+- Dependencies, risks, and pending decisions.
+- Checks that would demonstrate the result: the focused checks for the changed behavior and those the project's documented check rule requires locally (for isSWF itself, `AGENTS.md` and `docs/en/development.md`). Name the full suite only when that rule requires it for the worker; otherwise leave it out. Name the behaviors and risks new tests must cover, not only a list of cases, because a worker adds a test only for a named behavior or risk. Ask for a mutation or sensitivity experiment only when a concrete doubt about test detection justifies it.
+- For each selected method, state the observable application evidence required by its canonical skill and applicable references, with observer and candidate/attempt provenance. For selected TDD, require an observed failing regression before implementation: a test-only behavioral RED commit before production changes and a separate GREEN commit for each new behavioral contract. The attempt template's `Method application report` defines the record the coordinator and reviewer rerun. For wording-only, refactor-only or otherwise no-honest-RED work, require a declared reason and consequence; disclosure does not waive the requirement. For debug, require the reproduction and discriminating causal check; for E2E, the selected journey/surface and that skill's required sensitivity or boundary checks. Require the worker to report evidence or explicitly disclose a deviation and its consequence. Do not impose evidence for methods not selected or fabricate missing red evidence retrospectively. List only engineering references required for this task and require the attempt template's `Required-reference application map` entries. Review application under Standards using [selected-method evidence](../../../roles/references/review.md#selected-method-evidence), separately from Spec.
+- When the task changes a documented contract in the isSWF source checkout, require the change to add the old statement to `tooling/quality/stale-statements.json` so `tests/stale-statements.mjs` searches every packaged text for it.
+- For each required resource, require the attempt template's `Required-resource consumption` entry. When a child tool-call trace is available, the coordinator may verify resource reads and record only resource → observed/self-reported; Pi session records and Claude `claude -p` stream-json may expose reads depending on host/path. A missing trace leaves consumption self-reported, not failed. Do not retain transcripts or secrets.
+- Methodology considered: for each resource whose [trigger](../SKILL.md#optional-methodology-triggers) applies, `selected` or `not selected: <reason>`. This records a decision; it does not require loading anything.
+- Implementation units, each with its outcome, scope, dependency, check, and commit point.
+
+Define each unit by a verifiable functional outcome. Group its code, tests, necessary documentation, and delivery evidence in the same unit and PR. Split only for an independently useful outcome, a real dependency, or a risk requiring separate ownership. Recovery commits are internal checkpoints, not new deliveries or reasons to review every commit separately. A later acceptance record may be its own unit when it documents an actual operator decision.
+
+Name the check that allows the unit to close and the independent work that can proceed if it blocks. If necessary context does not fit the review transport, resolve scope or representation before calling the model; keep remaining criteria visible. Do not reduce acceptance or split one feature into layers merely to fit that limit.
+
+Mark the brief **Brief ready** (see [§6](../SKILL.md#6-report-state-with-evidence)) only when objective, scope, authorization, acceptance, and next step are clear. This describes preparation, not execution permission by itself, completed implementation, or verified delivery. Retain blockers if anything essential is missing.

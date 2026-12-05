@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { readCoordinator } from './support/coordinator-text.mjs';
 
 const root = path.resolve(process.argv[2] ?? '.');
 const read = (file) => readFile(path.join(root, file), 'utf8');
@@ -37,12 +38,15 @@ for (const [file, role] of [['agents/isswf-worker.md','worker'],['agents/isswf-r
     assert.match(profile, /working-tree sources/u, `${role} reports working-tree sources`);
   }
 }
-const skill = await read('.agents/skills/isswf-coordinator/SKILL.md');
-const completionGate = skill.slice(skill.indexOf('A candidate commit is not terminal execution status'), skill.indexOf('\n\nA plan, partial commit'));
+const coordinator = await readCoordinator(root);
+const skill = coordinator.all;
+// The completion rule is the backbone's sentence plus the recovery reference's ordinary-completion section.
+const backbone = coordinator.backbone;
+const completionGate = backbone.slice(backbone.indexOf('A candidate commit is not terminal execution status'), backbone.indexOf('\n\nA plan, partial commit')) + '\n\n' + coordinator.references.recovery;
 for (const pattern of [/terminal execution status/u, /returned required report/u, /retained curated evidence/u, /supported interface/u, /consume any known returned completion\/result references/u, /before elective successful-path stopping/u, /Do not infer a lost report solely/u, /inspect known accessible result artifacts/u, /not private transcripts/u, /safety stop.*denial\/no-retry.*timeout.*cancellation.*exhausted budget/u, /must not delay cessation/u, /authorize extra calls or replacement/u, /Preserve partial work/u, /Never fabricate retrospective RED/u]) assert.match(completionGate, pattern);
 // Static contract walkthrough: ordinary result/commit-before-report completion requires result consumption and retention;
 // interruption/denial skips retention work that would delay stopping; missing results are searched for within scope, then disclosed.
-assert.ok(skill.includes('[isswf-issue](../isswf-issue/SKILL.md)'), 'Coordinator must route independent reports to the shared issue skill');
+assert.ok(coordinator.references.issues.includes('[isswf-issue](../../isswf-issue/SKILL.md)'), 'Coordinator must route independent reports to the shared issue skill');
 assert.match(skill, /actually running in Claude Code/);
 assert.match(skill, /Windows and Linux, Pi and Claude Code are equal/);
 assert.match(skill, /No|Neither|Neither path requires/u);
@@ -55,7 +59,8 @@ assert.match(reviewGuidance, /Standards.*inconclusive/u, 'Unread required proced
 assert.match(reviewGuidance, /budget.*does not waive/u);
 assert.match(reviewGuidance, /optional.*does not/u, 'Do not turn optional tools or references into mandatory gates');
 for (const pattern of [/changed candidate.*delta/u, /affected checks/u, /explicit requirement mandates independence/u, /fresh model review merely because the candidate identity changed/u, /candidate identity, provenance/u, /prior adverse or inconclusive verdicts/u]) assert.match(reviewGuidance, pattern, 'Review guidance must define proportionate, candidate-pinned delta verification');
-const coordinatorDelta = skill.slice(skill.indexOf('For review, select'), skill.indexOf('For assigned review'));
+const reviewDispatch = coordinator.references['review-dispatch'];
+const coordinatorDelta = reviewDispatch.slice(reviewDispatch.indexOf('For review, select'), reviewDispatch.indexOf('For assigned review'));
 assert.match(coordinatorDelta, /changed candidate.*affected delta/u);
 assert.match(coordinatorDelta, /explicit requirement calls for it/u);
 assert.match(coordinatorDelta, /do not demand a fresh model call solely/u);
@@ -72,9 +77,9 @@ assert.match(durableWork, /Source checkout: from the repository root, `node tool
 assert.match(durableWork, /Claude Code plugin or Pi resource package: `node <trusted-package-root>\/tools\/isswf-status\.mjs/u);
 assert.match(durableWork, /Exit code 0 is not a pass.*Only `status: observed`/u);
 assert.doesNotMatch(durableWork, /source-checkout CLI, not part of the Markdown resource package/u);
-for (const path of ['docs/issue-intake.md', '.agents/skills/isswf-setup/SKILL.md', '.agents/skills/isswf-coordinator/SKILL.md']) assert.doesNotMatch(await read(path), /not the Markdown resource package|Markdown resource package does not contain|Markdown package alone supplies no executable/u, path);
+for (const [path, text] of [['docs/issue-intake.md', await read('docs/issue-intake.md')], ['.agents/skills/isswf-setup/SKILL.md', await read('.agents/skills/isswf-setup/SKILL.md')], ['coordinator backbone and references', coordinator.all]]) assert.doesNotMatch(text, /not the Markdown resource package|Markdown resource package does not contain|Markdown package alone supplies no executable/u, path);
 assert.match(await read('docs/issue-intake.md'), /node <trusted-package-root>\/tools\/isswf-intake\.mjs/u);
-const coordinatorDispatch = await read('.agents/skills/isswf-coordinator/SKILL.md');
+const coordinatorDispatch = coordinator.backbone;
 assert.doesNotMatch(coordinatorDispatch, /through the pinned launcher in installed projects/u);
 assert.match(coordinatorDispatch, /### Pre-dispatch refusal conditions/u);
 assert.match(coordinatorDispatch, /`status` is anything other than `observed`\. Exit code 0 alone is not sufficient/u);
@@ -112,7 +117,7 @@ const workerWorkspace = await read('.agents/roles/worker.md');
 assert.match(workerWorkspace, /Before ordinary edits, verify the effective writing-workspace policy/u);
 assert.match(workerWorkspace, /blocks the writer without fallback/u);
 assert.match(workerWorkspace, /one writer at a time/u);
-const coordinatorWorkspace = await read('.agents/skills/isswf-coordinator/SKILL.md');
+const coordinatorWorkspace = coordinator.all;
 assert.match(coordinatorWorkspace, /Setup records a settled project writing policy/u);
 assert.match(coordinatorWorkspace, /Missing required worktree binding blocks the writer with no checkout\/root\/host\/dispatcher or serialization fallback/u);
 for (const file of ['.agents/hosts/pi.md', '.agents/hosts/claude-code.md']) {
@@ -143,7 +148,8 @@ assert.match(skill, /Before the first native dispatch for new work/u);
 assert.match(skill, /Read-only planner\/researcher\/reviewer results may arrive in the handoff/u);
 assert.match(skill, /operator authority\/budget rules/u);
 // Static scenario coverage for evidence-triggered reclassification; this does not evaluate live coordinator behavior.
-const reclassification = skill.slice(skill.indexOf('After research or another material technical finding'), skill.indexOf('\n\n## 3. Ground'));
+// The path rules live in the planning and dispatch references and in the backbone's revision and size rules.
+const reclassification = [coordinator.references.planning, coordinator.references.dispatch, backbone.slice(backbone.indexOf('### Stop churn'), backbone.indexOf('\n\n## 3. Ground'))].join('\n\n');
 for (const pattern of [
   /compare the initial assumption with observed scope/u,
   /affected views\/modules, shared state\/types\/contracts, dependencies, risks and test determinism/u,
@@ -196,8 +202,8 @@ assert.match(skill, /If both exist or the selected entry is unsafe, stop and rec
 assert.match(skill, /The source `tools\/isswf-plan\.mjs` is optional/u);
 const reviewSkill = await read('.agents/skills/isswf-review/SKILL.md');
 assert.ok(reviewSkill.includes('../../roles/references/review.md#required-methodology'));
-assert.match(skill, /check required methodology coverage/u);
-assert.match(skill, /Do not accept.*pass.*required procedure/u);
+assert.match(reviewDispatch, /check required methodology coverage/u);
+assert.match(reviewDispatch, /Do not accept.*pass.*required procedure/u);
 const claudeSkill = await read('skills/isswf-coordinator/SKILL.md');
 assert.match(claudeSkill, /Required child context/);
 assert.doesNotMatch(claudeSkill, /locate|runtimeId|artifactId/);
@@ -304,7 +310,7 @@ assert.match(piHost, /absolute path or full canonical contents/u);
 assert.match(piHost, /actually read or supplied in full/u);
 assert.match(piHost, /selection alone is not consumption/u);
 const docs = await read('docs/host-portability.md');
-const coordinatorFlow = await read('.agents/skills/isswf-coordinator/SKILL.md');
+const coordinatorFlow = coordinator.backbone;
 assert.match(coordinatorFlow, /keeps the operator conversation available while long work runs/u);
 assert.match(coordinatorFlow, /Duplicate, late or stale notices trigger reconciliation/u);
 assert.match(coordinatorFlow, /no automatic retry or budget reset/u);
@@ -342,9 +348,9 @@ for (const role of ['worker', 'reviewer', 'researcher', 'planner']) {
   }
 }
 {
-  const coordinator = await read('.agents/skills/isswf-coordinator/SKILL.md');
-  assert.ok(coordinator.includes('An [interview](../isswf-interview/SKILL.md) is not needed when the specification has no gaps, meaning the agent does not have to presume, infer or decide anything itself.'));
-  assert.ok(coordinator.includes('propose it in one line that the operator accepts or skips; never make it mandatory. Always run it when the operator asks for it.'));
+  const { backbone, references } = await readCoordinator(root);
+  assert.ok(backbone.includes('An [interview](../isswf-interview/SKILL.md) is not needed when the specification has no gaps, meaning the agent does not have to presume, infer or decide anything itself.'));
+  assert.ok(references.planning.includes('propose it in one line that the operator accepts or skips; never make it mandatory. Always run it when the operator asks for it.'));
   const interview = await read('.agents/skills/isswf-interview/SKILL.md');
   for (const phrase of ['Ask exactly one question', 'Give a recommended answer', 'There is no fixed question count.', 'Never ask what can be found locally', '"enough, decide"', '`confirmed by operator`', 'explicit `assumption`', "the project's glossary files named by its instructions", 'If no initiative plan exists, return the outcome to the coordinator to record.', 'canonical plan (`<state>/initiatives/<ID>/plan.md`)']) assert.ok(interview.includes(phrase), phrase);
 }

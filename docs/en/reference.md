@@ -85,7 +85,7 @@ Independent jobs can run at the same time, each in its own Git worktree (a secon
 
 How many workers run at once is a limit local to your clone: `git config --local isswf.maxParallelWorkers`, which is 2 when absent or invalid. Setup asks for it. In the default `observe` mode a dispatch over the limit is allowed with a note; `isswf.parallelWorkersMode` set to `enforce` makes the dispatch guard refuse it. Each background worker is told its checkout and branch, and the branch guard refuses its commits anywhere else. Each branch is checked and reviewed on its own, then integrated as one PR per job or one batched PR.
 
-This was observed with Claude Code background workers on Windows. Foreground workers, live Linux and Pi were not observed. See [parallel work](operations.md#parallel-work), [the worker limit](operations.md#parallel-worker-limit), the [installation guide](installation.md#initialise-a-project) and the coordinator's "Parallel jobs" section in its [skill](../../.agents/skills/isswf-coordinator/SKILL.md#parallel-jobs).
+This was observed with Claude Code background workers on Windows. Foreground workers, live Linux and Pi were not observed. See [parallel work](operations.md#parallel-work), [the worker limit](operations.md#parallel-worker-limit), the [installation guide](installation.md#initialise-a-project) and the coordinator's "Parallel jobs" section in its [dispatch reference](../../.agents/skills/isswf-coordinator/references/dispatch.md#parallel-jobs).
 
 ## How changes reach main
 
