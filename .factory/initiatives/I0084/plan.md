@@ -5,6 +5,7 @@ Type: enhancement
 ## Decisions
 
 - Operator start 2026-12-04, first priority because it speeds up the rest: "debemos poner el I0084 lo primero para continuar ya que acelerará el resto". The start grants all jobs and their merges after a passing review and green CI.
+- Operator 2026-12-05: J003 is opt-in per initiative. The default flow stays; an opted-in initiative merges reviewed jobs into its own branch after a job-tier isswf-verify stamp, and CI must pass on the initiative PR to main. REVIEW.md gets one sentence and the integrate gate changes to match.
 
 ## J001
 
@@ -40,7 +41,8 @@ Type: enhancement
 
 ### Evidence
 
-- Merged PR #481 (85086a24) after V003 pass and green CI on d8eb70c0; classify ran, docs-only answered false for this code PR so all heavy jobs ran. V002-F9 (stale pointer) goes to J003.
+- Merged PR #481 (85086a24) after V003 pass and green CI on d8eb70c0; classify ran, docs-only answered false for this code PR so all heavy jobs ran. V002-F9 fixed in PR #482.
+- Live docs-only check: PR #482 (V002-F9 pointer fix) ran Classify (docs_only=true) and Documentation checks only, Portable and Package skipped, about 12 s; isswf-ci-state read success on head 6872887a; merged.
 
 ## J003
 
