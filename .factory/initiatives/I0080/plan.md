@@ -21,7 +21,7 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Planner drafts the map; operator approves it before J002.
+- Next step: Operator approves design-map.md (reference names, no report reference, trigger table in backbone) before J002.
 
 ### Acceptance
 
