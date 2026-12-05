@@ -775,6 +775,28 @@
         "tests/support/git-fixture.mjs"
       ],
       "timeoutSeconds": 120
+    },
+    {
+      "id": "isswf-integrate-initiative",
+      "argv": [
+        "node",
+        "tests/isswf-integrate-initiative.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/isswf-integrate.mjs",
+        "tools/isswf-plan-core.mjs",
+        "tools/isswf-integration-gate-core.mjs",
+        "tools/isswf-handoff.mjs",
+        "tests/isswf-integrate-initiative.mjs",
+        "tests/support/"
+      ],
+      "timeoutSeconds": 120
     }
   ]
 }

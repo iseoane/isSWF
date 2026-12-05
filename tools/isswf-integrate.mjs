@@ -216,7 +216,8 @@ export async function integrate(request) {
     const reason = resuming ? refusalFor('merged', 'closed') : refusalFor(found.state, 'merged');
     const named = reason === 'ci-not-green' ? (found.target ? 'not-stamped' : found.detail.missUnrecorded ? 'ci-miss-unrecorded' : reason) : reason;
     if (reason) return refuse(named, { state: found.state, ...found.detail, ...(reason === 'already-closed' ? cleanupSteps({ git, root, branch, head }) : {}) });
-    if (found.closesInitiative) return refuse('initiative-close-required', { state: found.state });
+    // An opted-in job still merges into its branch; only its close is left to the operator.
+    if (found.closesInitiative && (!found.target || resuming)) return refuse('initiative-close-required', { state: found.state });
     const { upstream } = found;
     const diverged = localDivergence({ git, root, ref: 'HEAD', upstream, remote, base });
     if (diverged) return refuse('primary-diverged', diverged);
@@ -230,6 +231,7 @@ export async function integrate(request) {
     if (!resuming && found.target) {
       const refusal = mergeIntoInitiative({ git, root, remote, target: found.target, head, job, branch });
       if (refusal) return { ...refusal, state: found.state };
+      if (found.closesInitiative) return refuse('initiative-close-required', { state: 'merged', merged: true });
     } else if (!resuming) {
       let merge;
       try { merge = await gh(['pr', 'merge', pr, '--squash', '--match-head-commit', head, ...(repo ? ['--repo', repo] : [])]); } catch { merge = { exitCode: 1 }; }
@@ -244,7 +246,14 @@ export async function integrate(request) {
       step = 'plan';
       await editPlanFile({ project: root, initiative, edit: text => setField(setField(setField(appendEvidence(text, { job, value: evidence }), { job, field: 'Status', value: 'completed' }), { job, field: 'Next step', value: 'None.' }), { job, field: 'Blocker', value: 'None.' }) });
       step = 'commit';
-      git(root, ['add', '--', `${found.stateDir}/initiatives/${initiative}/plan.md`]);
+      const paths = [`${found.stateDir}/initiatives/${initiative}/plan.md`];
+      // The initiative branch carries the job's records to the base only with its PR, so the close brings them now: the job's folder as it is at its head.
+      if (found.target) {
+        const folder = `${found.stateDir}/initiatives/${initiative}/jobs/${job}/`;
+        git(root, ['checkout', head, '--', folder]);
+        paths.push(folder);
+      }
+      git(root, ['add', '--', ...paths]);
       git(root, ['commit', '-q', '-m', `docs(${initiative.toLowerCase()}): close ${job}`]);
       step = 'push'; git(root, ['push', '-q', remote, `HEAD:refs/heads/${base}`]);
       step = 'remove-worktree'; if (worktree && resolve(worktree) !== root) git(root, ['worktree', 'remove', worktree]);
