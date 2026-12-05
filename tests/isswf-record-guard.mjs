@@ -111,9 +111,14 @@ for (const [checkout, inside, outside] of [
   assert.equal(typeof verdict.deny, 'string', outside);
   assert.ok(verdict.deny.includes(checkout.replaceAll('\\', '/')), `names the bound checkout\n${verdict.deny}`);
   assert.deepEqual(await checkRecordLocation({ path: inside, assignment }), {}, inside);
-  // A sibling that shares the checkout's prefix is outside it, and a drive letter's case does not matter.
+  // A sibling that shares the checkout's prefix is outside it, and letter case in a drive-letter path does not matter.
   assert.equal(typeof (await checkRecordLocation({ path: `${checkout}-other${inside.slice(checkout.length)}`, assignment })).deny, 'string', 'prefix sibling');
   assert.deepEqual(await checkRecordLocation({ path: inside.replace(/^C:/u, 'c:'), assignment: { checkout: checkout.replace(/^C:/u, 'c:'), branch: 'b' } }), {});
+  if (/^C:/u.test(checkout)) {
+    const upper = `c:${checkout.slice(2).toUpperCase()}${inside.slice(checkout.length)}`;
+    assert.deepEqual(await checkRecordLocation({ path: upper, assignment: { checkout: checkout.replace(/^C:/u, 'c:'), branch: 'b' } }), {}, 'letter case in a drive-letter path');
+    assert.equal(typeof (await checkRecordLocation({ path: `c:${checkout.slice(2).toUpperCase()}-other${inside.slice(checkout.length)}`, assignment })).deny, 'string', 'case-folded prefix sibling');
+  }
   assert.deepEqual(await checkRecordLocation({ path: outside }), {}, 'no binding is a coordinator or unknown child');
   assert.deepEqual(await checkRecordLocation({ path: outside, assignment: undefined }), {});
   assert.deepEqual(await checkRecordLocation({ path: outside.replace(/A001\.md$|V002\.md$/u, 'plan.md'), assignment }), {}, 'a plan is not a child record');
