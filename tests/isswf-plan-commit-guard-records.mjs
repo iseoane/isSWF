@@ -65,6 +65,7 @@ try {
   run(recRepo, 'add', '-A');
   assert.equal((await recCheck('git commit -m review')).deny, undefined, 'a records-only gap after the correction candidate commits');
   run(recRepo, 'reset', '-q');
+  rmSync(secondReview);
   writeFileSync(join(recRepo, 'code.txt'), 'more code\n');
   run(recRepo, 'add', '-A');
   run(recRepo, 'commit', '-qm', 'more code');

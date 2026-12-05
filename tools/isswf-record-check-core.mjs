@@ -158,7 +158,8 @@ const isRecord = (record, kind) => new RegExp(`^${kind}\\d+\\.md$`, 'u').test(re
 // matching correction (a correction attempt stating that round, whose candidate is the review's), or when it chains from that review: its base is the
 // earlier candidate and its candidate differs (a delta after a pass or an inconclusive result), or an inconclusive review's candidate repeats (a re-run).
 // A candidate that names no 40-hex commit (a snapshot identity) has nothing to compare, so only a correction attempt of the round can justify it.
-function roundViolations({ text, name, jobRecords }) {
+// A correction's candidate also matches a later review candidate when `chainsFrom` lists it: the caller found only records changed between them.
+function roundViolations({ text, name, jobRecords, chainsFrom = [] }) {
   const round = Number(/^\d+/u.exec(labelValue(text, ROUND_LABEL))?.[0]);
   if (!jobRecords || !(round > 1)) return [];
   const violation = (code, message) => [{ code, field: ROUND_LABEL, line: recordLines(text).findIndex(line => line.startsWith(ROUND_LABEL)) + 1, message }];
@@ -168,7 +169,7 @@ function roundViolations({ text, name, jobRecords }) {
   const commit = (record, label) => COMMIT.exec(labelValue(record, label))?.[0];
   const candidate = commit(text, 'Candidate commit SHA, or reproducible snapshot identity:');
   const corrections = jobRecords.filter(record => isRecord(record, 'A') && Number(/^\d+/u.exec(labelValue(record.text, 'Review round:'))?.[0]) === round);
-  const corrected = corrections.some(record => !candidate || commit(record.text, 'Candidate commit SHA:') === candidate);
+  const corrected = corrections.some(record => !candidate || [candidate, ...chainsFrom].includes(commit(record.text, 'Candidate commit SHA:')));
   const priorCandidate = commit(prior.text, 'Candidate commit SHA, or reproducible snapshot identity:');
   const chained = candidate && commit(text, 'Base commit SHA:') === priorCandidate && candidate !== priorCandidate;
   const rerun = verdict === 'inconclusive' && candidate === priorCandidate;
@@ -179,19 +180,30 @@ function roundViolations({ text, name, jobRecords }) {
 }
 
 /**
+ * What a caller asks git before checking a new review: the review's candidate and the correction attempts' candidates, or undefined when no correction
+ * candidate could differ from it. Its answer goes back to `checkRecord` as `chainsFrom`.
+ * @returns {{ candidate: string, commits: string[] } | undefined}
+ */
+export function correctionChainRequest({ text, jobRecords }) {
+  const candidate = COMMIT.exec(labelValue(text, 'Candidate commit SHA, or reproducible snapshot identity:'))?.[0];
+  const commits = [...new Set((jobRecords ?? []).filter(record => isRecord(record, 'A')).map(record => COMMIT.exec(labelValue(record.text, 'Candidate commit SHA:'))?.[0]).filter(commit => commit && commit !== candidate))];
+  return candidate && commits.length ? { candidate, commits } : undefined;
+}
+
+/**
  * Checks one plan or record file and only reports: it never edits, grants or starts anything.
  * `path` may use `\` or `/`. `jobFiles` maps a job ID to the file names in its directory and is
  * only read when `path` is a plan. `newRecord` is true for a record absent at the base; only a new
  * review is held to the finding resolution vocabulary and only a new attempt to naming the commit of each check it reports as run.
  * `brief` is the text of the brief the record cites; a new record must carry a "Memory and index:" line when it says a tool was available.
- * `jobRecords` are the job's other records as `{ name, text }`; only a new review's round sequence reads them.
+ * `jobRecords` are the job's other records as `{ name, text }`; only a new review's round sequence reads them. `chainsFrom` are the correction candidates that reach the review's candidate through records-only commits.
  * `launches` are the accepted dispatches with their run identity (see compaction notes) and `siblings` the texts of the job's other records.
  * @returns {{ ok: boolean, violations: { code: string, job?: string, field?: string, line?: number, message: string }[] }}
  */
-export function checkRecord({ path, text, jobFiles, newRecord, launches, siblings, jobRecords, brief }) {
+export function checkRecord({ path, text, jobFiles, newRecord, launches, siblings, jobRecords, chainsFrom, brief }) {
   const name = baseName(path);
   let violations = [];
   if (name === 'plan.md') violations = planViolations(text, jobFiles);
-  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...resolutionViolations(text), ...roundViolations({ text, name, jobRecords })] : []), ...(newRecord === true && name[0] === 'A' ? checkViolations(text) : []), ...(newRecord === true ? memoryViolations(text, brief) : [])];
+  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true && name[0] === 'A' ? checkViolations(text) : []), ...(newRecord === true ? memoryViolations(text, brief) : [])];
   return { ok: violations.length === 0, violations };
 }
