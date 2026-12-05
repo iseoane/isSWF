@@ -74,11 +74,11 @@ function observed(text) {
   return { sessionId: events.find(event => event?.type === 'session')?.id, model: final && `${final.provider}/${final.model}` };
 }
 
-/** Pi drops an extension that fails to load without a word in its JSON events, so the launcher imports each guard first; a run does not start without them. */
+/** Pi drops an extension that fails to load without a word in its JSON events, so the launcher imports each extension first; a run does not start without them. */
 async function requireLoadable(paths) {
   for (const path of paths) {
-    const loaded = await import(pathToFileURL(path).href).catch(error => { throw fail('extension-load-failed', `the guard extension ${path} does not load: ${error.message}`); });
-    if (typeof loaded.default !== 'function') throw fail('extension-load-failed', `the guard extension ${path} exports no extension function`);
+    const loaded = await import(pathToFileURL(path).href).catch(error => { throw fail('extension-load-failed', `the extension ${path} does not load: ${error.message}`); });
+    if (typeof loaded.default !== 'function') throw fail('extension-load-failed', `the extension ${path} exports no extension function`);
   }
 }
 
@@ -113,7 +113,7 @@ export async function launch({ project, task, trace, agent = DEFAULT_AGENT, time
   const guards = GUARD_EXTENSIONS.map(path => join(factoryRoot, path));
   const extensions = [...new Set([...guards, ...profile.extensions])];
   for (const path of extensions) if (!(await stat(path).catch(() => undefined))?.isFile()) throw fail('extension-not-found', `the extension ${path} does not exist`);
-  await requireLoadable(guards);
+  await requireLoadable(extensions);
   const { command, prefix } = host ?? await resolveHost('pi', { platform, env });
   const args = ['--mode', 'json', '-p', '--model', model, '--tools', profile.tools.join(','), '--append-system-prompt', profile.instructions, '--no-extensions', ...extensions.flatMap(path => ['-e', path]),
     '--no-mcp', '--no-skills', '--no-prompt-templates', '--no-themes', '--no-context-files', '--no-approve', '--offline', '--no-session', '--', prompt];
