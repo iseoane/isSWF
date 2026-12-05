@@ -2,7 +2,7 @@
 import { targetDir } from './isswf-branch-guard-core.mjs';
 import { tokenize } from './isswf-command-core.mjs';
 import { parsePlan, planErrorDetail } from './isswf-plan-core.mjs';
-import { checkRecord } from './isswf-record-check-core.mjs';
+import { changedPathsArgs, checkRecord, splitChangedPaths } from './isswf-record-check-core.mjs';
 import { NOTE_DIR, parseNote } from './isswf-compaction-core.mjs';
 import { isRecordPath, joiner, RECORD_NAME } from './isswf-snapshot-core.mjs';
 
@@ -151,10 +151,13 @@ async function recordViolations({ path, text, all, root, git, read, untracked, l
       } catch { /* deleted in the working tree: not recorded */ }
     }
     const accepted = (await launches?.()) ?? [];
+    // The base..candidate diff of a new attempt; an unresolved SHA leaves its Changed paths uncompared, as in the command.
+    const diffArgs = isNew && name[0] === 'A' ? changedPathsArgs(text) : undefined;
+    const diff = diffArgs && await git(diffArgs, root);
     const inputs = { path, ...(accepted.length && { launches: accepted, siblings: siblings.map(sibling => sibling.text) }) };
     const known = new Map();
     if (before !== undefined) for (const violation of checkRecord({ ...inputs, text: before, newRecord: false }).violations) known.set(violationKey(violation), (known.get(violationKey(violation)) ?? 0) + 1);
-    return checkRecord({ ...inputs, text, newRecord: isNew, ...(name[0] === 'V' && { jobRecords: siblings }) }).violations.filter(violation => {
+    return checkRecord({ ...inputs, text, newRecord: isNew, ...(diff?.exitCode === 0 && { diffPaths: splitChangedPaths(diff.stdout) }), ...(name[0] === 'V' && { jobRecords: siblings }) }).violations.filter(violation => {
       const key = violationKey(violation), left = known.get(key) ?? 0;
       if (left > 0) known.set(key, left - 1);
       return left === 0;
