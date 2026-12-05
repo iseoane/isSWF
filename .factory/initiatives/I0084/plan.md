@@ -84,13 +84,13 @@ Type: enhancement
 
 ## J005
 
-- Status: in-progress
+- Status: completed
 - Size: S (docs and skill)
 - Objective: Describe the opt-in initiative-branch flow: one REVIEW.md sentence (operator-approved 2026-12-05), the coordinator skill, and the EN/ES operations and development guides.
 - Depends on: J003
 - Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: Coordinator writes the docs on brief-r1, then review.
+- Next step: None.
 
 ### Acceptance
 
@@ -98,4 +98,4 @@ Type: enhancement
 
 ### Evidence
 
-- None.
+- PR #486 merged (0d86a670) after V003 pass on 71a6a5ed and green CI at 0842e022.
