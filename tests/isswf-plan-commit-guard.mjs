@@ -84,6 +84,10 @@ try {
   run(repo, 'commit', '-qm', 'main change');
   run(repo, 'merge', '--no-ff', '--no-commit', 'side');
   assert.equal((await check('git commit -m merge')).deny, undefined, 'a record the other merge parent carries is not new');
+  assert.equal((await check('git add -A && git commit -m merge')).deny, undefined, 'a record added by a chained add is not checked');
+  // The working-tree form reads the file itself; a CRLF checkout of an LF blob is the same content.
+  writeFileSync(recordPath, badRecord.replace(/\n/gu, '\r\n'));
+  assert.equal((await check('git add -A && git commit -m merge')).deny, undefined, 'a CRLF working-tree copy matches its LF blob');
   writeFileSync(recordPath, `${badRecord}A line the merge adds.\n`);
   run(repo, 'add', '-A');
   assert.match((await check('git commit -m merge')).deny ?? '', /record check rejects[^]*A001\.md/u, 'a record the merge changes is judged');
