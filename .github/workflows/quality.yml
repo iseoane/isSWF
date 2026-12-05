@@ -17,8 +17,54 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  classify:
+    name: Classify changed paths
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      docs_only: ${{ steps.classify.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      # Only a pull request can be docs-only; a push always runs every check. A failure here fails the run: the dependent jobs are then skipped, never reported green.
+      - id: classify
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            echo 'docs_only=false' >> "$GITHUB_OUTPUT"
+          else
+            git diff -z --name-only --no-renames "$BASE_SHA...$HEAD_SHA" | node tooling/quality/docs-only.mjs >> "$GITHUB_OUTPUT"
+          fi
+
+  docs:
+    name: Documentation checks
+    needs: classify
+    if: needs.classify.outputs.docs_only == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: node tooling/quality/check-docs.mjs
+      - run: git diff --check "${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}"
+
   portable:
     name: Portable checks
+    needs: classify
+    if: needs.classify.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -46,6 +92,8 @@ jobs:
 
   platforms:
     name: Package and host discovery (${{ matrix.os }})
+    needs: classify
+    if: needs.classify.outputs.docs_only != 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
