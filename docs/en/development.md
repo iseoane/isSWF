@@ -121,7 +121,7 @@ node tests/review-guidance.mjs . /absolute/absent/review-fixtures
 
 Keep `oracle.json` and `probes/` out of a blinded review package. Live comparisons require separately authorized native calls with the same candidate, context, model and effort. Report missed defects and false alarms, preserve inconclusive results, and do not infer general improvement from one small sample.
 
-An initiative that opts in to the initiative-branch flow (`Integration: initiative-branch` in its plan) opens no pull request per job: each reviewed job merges into `initiative/<ID>` after a local job-tier verification stamp, and CI runs once, on the initiative's pull request to `main`. See [Initiative-branch integration (opt-in)](operations.md#initiative-branch-integration-opt-in). Other initiatives keep one pull request and one exact-head CI run per job.
+An initiative that opts in to the initiative-branch flow (`Integration: initiative-branch` in its plan) opens no pull request per job: each reviewed job merges into `initiative/<ID>` after a local job-tier verification stamp, and CI runs only on the initiative's pull request to `main`. See [Initiative-branch integration (opt-in)](operations.md#initiative-branch-integration-opt-in). Other initiatives keep the default flow: a pull request per job or a batched pull request, each with exact-head CI.
 
 ### Documentation-only pull requests
 

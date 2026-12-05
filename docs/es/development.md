@@ -121,7 +121,7 @@ node tests/review-guidance.mjs . /absolute/absent/review-fixtures
 
 Excluye `oracle.json` y `probes/` del paquete de una revisión a ciegas. Las comparaciones reales requieren llamadas nativas autorizadas por separado con el mismo candidato, contexto, modelo y esfuerzo. Informa de los defectos omitidos y las falsas alarmas, conserva los resultados inconclusos y no deduzcas una mejora general a partir de una única muestra pequeña.
 
-Una iniciativa que opta por el flujo de rama de iniciativa (`Integration: initiative-branch` en su plan) no abre un pull request por trabajo: cada trabajo revisado se fusiona en `initiative/<ID>` tras un sello local de verificación de nivel trabajo, y la CI se ejecuta una sola vez, en el pull request de la iniciativa a `main`. Consulta [Integración en la rama de la iniciativa (opcional)](operations.md#integración-en-la-rama-de-la-iniciativa-opcional). Las demás iniciativas mantienen un pull request y una ejecución de CI en la cabeza exacta por trabajo.
+Una iniciativa que opta por el flujo de rama de iniciativa (`Integration: initiative-branch` en su plan) no abre un pull request por trabajo: cada trabajo revisado se fusiona en `initiative/<ID>` tras un sello local de verificación de nivel trabajo, y la CI se ejecuta solo en el pull request de la iniciativa a `main`. Consulta [Integración en la rama de la iniciativa (opcional)](operations.md#integración-en-la-rama-de-la-iniciativa-opcional). Las demás iniciativas mantienen el flujo por defecto: un pull request por trabajo o un pull request agrupado, cada uno con CI en la cabeza exacta.
 
 ### Pull requests solo de documentación
 
