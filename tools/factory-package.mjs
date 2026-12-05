@@ -48,6 +48,8 @@ export const nativePiResources = [
   "tools/isswf-initiatives-pi-extension.mjs",
   "tools/project-state.mjs",
   "tools/isswf-compaction-core.mjs",
+  "tools/isswf-memory-check-core.mjs",
+  "tools/isswf-memory-use-core.mjs",
   "tools/isswf-record-check-core.mjs",
   "tools/isswf-plan-core.mjs",
   "tools/isswf-snapshot-core.mjs",
