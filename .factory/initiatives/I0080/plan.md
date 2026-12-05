@@ -153,13 +153,13 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 
 ## J008
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: Review coverage counts the reviews of every job of a touched initiative, so a job closed on main before the initiative PR still covers the code it reviewed on the initiative branch.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J008/brief-r1.md)
 - Blocker: None.
-- Next step: Pi worker dispatch from origin/main.
+- Next step: None.
 
 ### Acceptance
 
@@ -167,4 +167,4 @@ Split `.agents/skills/isswf-coordinator/SKILL.md` (about 7,800 words, loaded who
 
 ### Evidence
 
-- None yet.
+- PR #494 merged (40b9254e) after V002 pass on f40f38ec (V001 F1 stale skill/CLI descriptions fixed by the coordinator) and green CI at b1c72509; Pi worker nan/deepseek-v4-flash.
