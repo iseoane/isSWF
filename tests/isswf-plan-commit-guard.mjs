@@ -70,6 +70,37 @@ try {
   rmSync(newDir, { recursive: true });
   run(repo, 'reset', '-q');
 
+  // A record the merge brings unchanged from its other parent is not checked, because that parent's history holds it; one the merge edits stays judged, as does a plain commit.
+  const recordDir = join(repo, '.factory/initiatives/I0001/jobs/J001'), recordPath = join(recordDir, 'A001.md');
+  mkdirSync(recordDir, { recursive: true });
+  const badRecord = '# Report\n\n- Run: claude agent=a1 (resumed)\n\n- Deviations from required procedure and consequence: None.\n- Process deviations observed: None.\n';
+  run(repo, 'checkout', '-q', '-b', 'side');
+  writeFileSync(recordPath, badRecord);
+  run(repo, 'add', '-A');
+  run(repo, 'commit', '-qm', 'side record');
+  run(repo, 'checkout', '-q', 'main');
+  writeFileSync(join(repo, 'README.md'), 'y\n');
+  run(repo, 'add', '-A');
+  run(repo, 'commit', '-qm', 'main change');
+  run(repo, 'merge', '--no-ff', '--no-commit', 'side');
+  assert.equal((await check('git commit -m merge')).deny, undefined, 'a record the other merge parent carries is not checked');
+  assert.equal((await check('git add -A && git commit -m merge')).deny, undefined, 'a record added by a chained add is not checked');
+  // The working-tree form reads the file itself; a CRLF checkout of an LF blob is the same content.
+  writeFileSync(recordPath, badRecord.replace(/\n/gu, '\r\n'));
+  assert.equal((await check('git add -A && git commit -m merge')).deny, undefined, 'a CRLF working-tree copy matches its LF blob');
+  writeFileSync(recordPath, `${badRecord}A line the merge adds.\n`);
+  run(repo, 'add', '-A');
+  assert.match((await check('git commit -m merge')).deny ?? '', /record check rejects[^]*A001\.md/u, 'a record the merge changes is judged');
+  run(repo, 'merge', '--abort');
+  mkdirSync(recordDir, { recursive: true });
+  writeFileSync(recordPath, badRecord);
+  run(repo, 'add', '-A');
+  assert.match((await check('git commit -m plain')).deny ?? '', /record check rejects[^]*A001\.md/u, 'a non-merge commit is judged as before');
+  run(repo, 'reset', '-q', '--hard');
+  rmSync(recordDir, { recursive: true, force: true });
+  run(repo, 'checkout', '-q', 'main');
+  run(repo, 'branch', '-q', '-D', 'side');
+
   // Not a commit, another directory spelled out, a deleted plan, or a git fault: allowed.
   assert.equal((await check('git status')).deny, undefined);
   run(repo, 'rm', '-q', '.factory/initiatives/I0001/plan.md');

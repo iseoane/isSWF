@@ -1,6 +1,6 @@
 # Issues, findings and tracking labels
 
-Read this reference from the [coordinator skill](../SKILL.md) when preparing or assessing an issue, reporting an independent finding, or working with tracking labels. The rules that apply in every stage stay in the skill.
+Read this reference from the [coordinator skill](../SKILL.md) when preparing or assessing an issue, reporting an independent finding, working with tracking labels, or running any remote tracking operation. The rules that apply in every stage stay in the skill.
 
 ## Native issue preparation
 

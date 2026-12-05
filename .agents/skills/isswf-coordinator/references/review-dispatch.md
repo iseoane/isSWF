@@ -1,6 +1,6 @@
 # Dispatch and consume a review
 
-Read this reference from the [coordinator skill](../SKILL.md) before dispatching or consuming a review, and again on a changed candidate. The rules that apply in every stage stay in the skill.
+Read this reference from the [coordinator skill](../SKILL.md) before dispatching or consuming a review, when the operator asks for a direct change outside a job, after a completed feature or bug, at an explicit operator session close, and again on a changed candidate. The rules that apply in every stage stay in the skill.
 
 ## Review selection and retrospective
 

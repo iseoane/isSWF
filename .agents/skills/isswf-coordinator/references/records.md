@@ -1,6 +1,6 @@
 # Durable records and grounding
 
-Read this reference from the [coordinator skill](../SKILL.md) before the first dispatch of new work, or whenever creating or updating a plan, brief, attempt or review record. The rules that apply in every stage stay in the skill.
+Read this reference from the [coordinator skill](../SKILL.md) before the first dispatch of new work, whenever creating or updating a plan, brief, attempt or review record, or on activation and resume to apply its Engram and Codegraph rule. The rules that apply in every stage stay in the skill.
 
 ## Establish the durable state
 
