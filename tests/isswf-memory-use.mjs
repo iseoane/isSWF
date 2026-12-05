@@ -123,6 +123,18 @@ try {
     const busy = await session('codegraph explore "x"');
     await busy.settle({ aborted: false });
     assert.deepEqual(busy.memory(), [], 'a session that called Codegraph reports nothing');
+    await mkdir(join(root, 'home', '.pi', 'agent'), { recursive: true });
+    await writeFile(join(root, 'home', '.pi', 'agent', 'settings.json'), JSON.stringify({ packages: ['npm:gentle-engram'] }));
+    await mkdir(join(project, '.engram'), { recursive: true });
+    await writeFile(join(project, '.engram', 'config.json'), JSON.stringify({ project_name: 'fixture' }));
+    const partial = await session();
+    await partial.settle({ aborted: false });
+    assert.match(partial.memory()[0], /Engram and Codegraph/u, 'both tools are reported');
+    await partial.call('codegraph explore "x"');
+    await partial.settle({ aborted: false });
+    assert.equal(partial.memory().length, 2, 'a partial call updates the note');
+    assert.doesNotMatch(partial.memory()[1], /Codegraph/u, 'the updated note no longer names the tool called');
+    assert.match(partial.memory()[1], /Engram/u);
   } finally {
     for (const key of ['PATH', 'Path', 'HOME', 'USERPROFILE']) if (saved[key] === undefined) delete process.env[key]; else process.env[key] = saved[key];
   }

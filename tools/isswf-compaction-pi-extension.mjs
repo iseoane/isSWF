@@ -28,19 +28,20 @@ export default function (pi) {
   let remind = false;
   let warned = new Set();
   let memoryUsed = new Set();
-  let memoryReported = false;
-  let memoryAvailable = [];
+  // `memoryAvailable` is set by the one availability check per session; `memoryNote` is the text shown, if any.
+  let memoryAvailable;
+  let memoryNote;
 
   pi.on('session_start', (_event, ctx) => {
     // Pi keeps a status line until it is cleared, so a note from the previous session must not carry over.
-    if (memoryReported) try { ctx?.ui?.setStatus('isswf-memory-use', undefined); } catch {}
+    if (memoryNote) try { ctx?.ui?.setStatus('isswf-memory-use', undefined); } catch {}
     active = false;
     assignments = [];
     remind = false;
     warned = new Set();
     memoryUsed = new Set();
-    memoryReported = false;
-    memoryAvailable = [];
+    memoryAvailable = undefined;
+    memoryNote = undefined;
   });
 
   pi.on('input', event => {
@@ -73,21 +74,18 @@ export default function (pi) {
   // Only this session's own calls are seen, so a Pi child run is not reported here.
   pi.on('agent_settled', async (event, ctx) => {
     try {
-      // A later call to the reported tool clears the note, so the status line never claims a call that has since been made.
-      if (memoryReported && !unusedMemoryTools({ available: memoryAvailable, used: [...memoryUsed] }).length) {
-        memoryReported = false;
-        memoryAvailable = [];
-        ctx.ui.setStatus('isswf-memory-use', undefined);
-      }
-      if (active && !memoryReported && !memoryAvailable.length && event?.aborted !== true && event?.error == null) {
-        const report = await checkMemoryTools({ host: 'pi', project: ctx.cwd, platform: process.platform, env: process.env, home: homedir(), io: memoryIo });
-        const available = memoryAvailability(report);
-        const note = memoryUseNote({ scope: 'coordinator', unused: unusedMemoryTools({ available, used: [...memoryUsed] }) });
-        if (note) {
-          memoryReported = true;
-          memoryAvailable = available;
+      // The note is shown at most once per session; while shown it is recomputed at each settle, so it never names a tool called since.
+      const unused = () => memoryUseNote({ scope: 'coordinator', unused: unusedMemoryTools({ available: memoryAvailable, used: [...memoryUsed] }) });
+      if (memoryNote) {
+        const note = unused();
+        if (note !== memoryNote) {
+          memoryNote = note;
           ctx.ui.setStatus('isswf-memory-use', note);
         }
+      } else if (active && memoryAvailable === undefined && event?.aborted !== true && event?.error == null) {
+        memoryAvailable = memoryAvailability(await checkMemoryTools({ host: 'pi', project: ctx.cwd, platform: process.platform, env: process.env, home: homedir(), io: memoryIo }));
+        memoryNote = unused();
+        if (memoryNote) ctx.ui.setStatus('isswf-memory-use', memoryNote);
       }
     } catch {}
     try {
