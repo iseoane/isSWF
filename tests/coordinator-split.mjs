@@ -41,6 +41,12 @@ const BACKBONE_RULES = [
   'only the operator opts in.',
   'A proposal never authorizes execution.',
   'A missing tracking choice is a setup decision, not implicit GitHub permission.',
+  '**Initiative start** (it names an initiative, for example "start I0080"): it grants every job of that initiative.',
+  'Inside a started initiative, stop for these cases only, and keep running independent jobs while one waits:',
+  'a product decision that only the operator can make;',
+  'a real blocker, such as a missing capability, a check that fails after the correction budget, or an unknown writer state;',
+  "a path `REVIEW.md` marks as needing a person that the start's approval does not cover;",
+  'a change the operator reserves: `REVIEW.md`, grant and authority code, `.agents/roles/references/feature-delivery.md`, the release procedure, and any publication that no current grant covers.',
 ];
 
 // Link targets change when text moves one directory deeper, and a moved heading may change level; only the link text and the words are compared.
