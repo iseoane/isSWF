@@ -120,24 +120,23 @@ export async function acceptedLaunches({ claudeDir, list, read }) {
 
 const violationKey = ({ code, job, field, message }) => JSON.stringify([code, job, field, message]);
 
+const normalizeEol = text => text.replace(/\r\n/gu, '\n');
+
 /**
- * True when the merge in progress carries `text` at `path` unchanged from one of its parents.
- * MERGE_HEAD lists a merge's parents after HEAD, so none of them is HEAD itself.
+ * True when the merge in progress carries `text` at `path` unchanged, apart from line endings, from its first `MERGE_HEAD` parent.
+ * MERGE_HEAD lists a merge's parents after HEAD, so that parent is not HEAD itself.
  */
 async function carriedByMerge({ path, text, root, git }) {
   const merge = await git(['rev-parse', '--verify', '--quiet', 'MERGE_HEAD'], root);
   if (merge.exitCode !== 0) return false;
-  for (const parent of merge.stdout.trim().split(/\s+/u).filter(Boolean)) {
-    const found = await git(['show', `${parent}:${path}`], root);
-    if (found.exitCode === 0 && found.stdout === text) return true;
-  }
-  return false;
+  const found = await git(['show', `${merge.stdout.trim()}:${path}`], root);
+  return found.exitCode === 0 && normalizeEol(found.stdout) === normalizeEol(text);
 }
 
 /**
  * The violations `checkRecord` finds in the attempt or review record at `path` as the commit would record it, the same ones
  * `isswf-record-check --base HEAD` reports for that content: a record absent from HEAD is new (the rules that hold a new record to the current template apply),
- * except one the merge in progress carries unchanged from a parent other than HEAD, which that parent's history already holds;
+ * except one the merge in progress carries unchanged from its first `MERGE_HEAD` parent, which is not checked because that parent's history already holds it;
  * a review reads its job's other records (as the commit would record them), and the accepted launches of the host sessions are checked against the record.
  * A violation the HEAD version of an existing record already has is not reported, so editing a historical record that predates a newer rule is not refused;
  * each earlier violation excuses one equal violation, whatever its line. A fault in any lookup returns [] (the commit is allowed).
