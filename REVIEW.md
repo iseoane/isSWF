@@ -4,7 +4,7 @@ Code owners maintain this file. Reviewers apply it under Standards as defined in
 
 ## What failure looks like here
 
-- **It only works on Linux or on one host.** Every unit must hold on Linux and Windows and consider Pi and Claude Code. Known Windows failure classes: path separators, Git output compared with Node paths, directory `fsync`, replacing a file while a reader holds it, file symlinks and line endings.
+- **It only works on Linux or on one host.** Every unit must hold on Linux and Windows and consider Pi and Claude Code. Known Windows failure classes: path separators, Git output compared with Node paths, directory `fsync`, replacing a file while a reader holds it, file symlinks and line endings. A documented claim that paths match regardless of case (drive letter or component) needs a test that changes the case of a path component, not only the drive letter; a drive-letter-only test leaves component case unproven, and this slipped through four review rounds in I0085 J003.
 - **It widens authority.** A tool, profile or document must not let memory, issue text, labels, configuration or a remembered grant authorize execution, remote actions, installation or merge.
 - **It lies.** Documentation, tool messages or reports claim behavior, a release, a pass or acceptance that the code and checks do not show. A failed or unrun check must stay visible.
 - **It breaks a persisted contract.** Renaming persisted keys, state roots (`.isswf/`, `.factory/`) or historical checkpoint paths, or silently changing an installed project's pin or model choices.
