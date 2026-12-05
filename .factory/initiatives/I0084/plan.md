@@ -8,13 +8,13 @@ Type: enhancement
 
 ## J001
 
-- Status: pending
+- Status: completed
 - Size: S
 - Objective: Baseline: measure CI runs, runner minutes and wall time per job and per initiative over the last initiatives (I0070-I0079) from GitHub Actions history.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
 - Blocker: None.
-- Next step: Collect the baseline.
+- Next step: None.
 
 ### Acceptance
 
@@ -22,7 +22,7 @@ Type: enhancement
 
 ### Evidence
 
-- None.
+- Baseline in jobs/J001/baseline.md: 400 runs / 1852 wall min in 3 weeks; 159 merged PRs, ~2.5 runs per merge; 43 % of time is post-merge main runs.
 
 ## J002
 
