@@ -3,7 +3,7 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "14d9b3cfd03d50aeca7bf0d27c4ad6d2a43fcce30990de51954a407c88475b46"
+      "sha256": "dd192441d3ae82ad1438cc360271685631f2c70bff6b30ddf1dd7ef9a59544c1"
     },
     {
       "path": ".github/workflows/quality.yml",
@@ -496,6 +496,26 @@
         "tools/project-state.mjs",
         "tests/isswf-misses.mjs",
         "tests/support/git-fixture.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "isswf-ledger",
+      "argv": [
+        "node",
+        "tests/isswf-ledger.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/isswf-ledger-core.mjs",
+        "tools/isswf-misses.mjs",
+        "tools/isswf-record-check-core.mjs",
+        "tests/isswf-ledger.mjs"
       ],
       "timeoutSeconds": 120
     },

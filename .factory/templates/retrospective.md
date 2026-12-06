@@ -48,7 +48,7 @@ One block per miss: a defect that passed review and local checks and was found l
 
 For each proposal, inspect the actual source it targets and check authorized local records for duplicates. Do not query a tracker unless the grant authorizes it. Keep factory issue proposals local and mark them `DRAFT`.
 
-| Proposal and destination | Evidence and impact | Existing source or duplicate check | Structural fix considered first | Verification | Scope: current grant or new grant required |
+| Proposal and destination | Evidence and impact, including the `isswf-misses ledger` count that justifies it | Existing source or duplicate check | Structural fix considered first | Verification | Scope: current grant or new grant required |
 | --- | --- | --- | --- | --- | --- |
 | | | | | | |
 

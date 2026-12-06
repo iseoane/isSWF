@@ -43,7 +43,7 @@ try {
     const files = new Map();
     return {
       put: (path, content) => files.set(path, content),
-      list: async dir => [...files.keys()].filter(path => path.startsWith(`${dir}/`) && !path.slice(dir.length + 1).includes('/')).map(path => path.slice(dir.length + 1)),
+      list: async dir => [...new Set([...files.keys()].filter(path => path.startsWith(`${dir}/`)).map(path => path.slice(dir.length + 1).split('/')[0]))].sort(),
       read: async path => files.get(path) ?? null,
     };
   };
