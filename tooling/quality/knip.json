@@ -19,6 +19,8 @@
     "tools/isswf-review-prepare.mjs",
     "tools/isswf-parallel-workers.mjs",
     "tools/isswf-ci-state.mjs",
+    "tools/isswf-misses.mjs",
+    "tools/isswf-misses-core.mjs",
     "tools/isswf-memory-check.mjs",
     "tools/isswf-integrate.mjs",
     "tools/isswf-verify.mjs",
