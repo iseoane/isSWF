@@ -328,6 +328,35 @@ try {
     assert.ok((result.out.misses['uncovered-commit'] ?? 0) >= 1);
   });
 
+  // A commit the coverage check cannot attribute to one reviewed job leaves uncovered-commit unmeasured instead of measured on partial data.
+  test('acceptance leaves unattributed uncovered commits unmeasured', async () => {
+    const repo = join(temp, 'ambiguous');
+    await mkdir(repo);
+    initRepository(repo, ['-b', 'main']);
+    const commit = async (files, message) => {
+      for (const [path, content] of Object.entries(files)) {
+        await mkdir(join(repo, path, '..'), { recursive: true });
+        await writeFile(join(repo, path), content);
+      }
+      exec(repo, 'add', '-A');
+      exec(repo, 'commit', '-qm', message);
+      return exec(repo, 'rev-parse', 'HEAD');
+    };
+    const start = await commit({ 'README.md': 'start\n' }, 'start');
+    exec(repo, 'update-ref', 'refs/remotes/origin/main', start);
+    const feature = await commit({ 'src/x.mjs': 'export const x = 1;\n' }, 'feature');
+    await commit({
+      '.factory/initiatives/I0001/jobs/J001/V001.md': review(start, feature),
+      '.factory/initiatives/I0001/jobs/J002/V001.md': review(start, feature),
+    }, 'records: J001 and J002 V001');
+    await commit({ 'src/y.mjs': 'export const y = 1;\n' }, 'unreviewed');
+    await commit({ '.factory/initiatives/I0001/plan.md': plan('I0001', [['J001', 'completed'], ['J002', 'completed']]) }, 'records: plan');
+    await writeFile(join(repo, '.factory/delegated-acceptance.json'), '{"window":2,"maxMisses":10,"rollbackExercised":"operator exercised rollback"}\n');
+    const result = await cliResult(['acceptance', '--project', repo]);
+    assert.deepEqual([result.exitCode, result.out.ok, result.out.holds, result.out.measuredKinds, result.out.unmeasuredKinds, result.out.reasons], [1, false, false, ['ci-only', 'revert'], ['uncovered-commit'], ['uncovered-commit-unattributed']]);
+    assert.deepEqual(result.out.misses, { 'ci-only': 0, revert: 0 });
+  });
+
   // An initiative-level block counts only when it names a window job, or no job at all.
   test('acceptance counts only window job initiative blocks', async () => {
     const initiative = join(acceptanceRepo, '.factory/initiatives/I0001');
