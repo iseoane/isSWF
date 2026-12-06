@@ -8,17 +8,18 @@ The retrospective feeds the factory's own improvement instead of producing draft
 
 ## Decisions
 
+- Operator 2026-12-05 ("Adelante" to the agreed order): start I0082; jobs run in dependency order without per-job confirmation. Coordinator 2026-12-06: J001 brief r2 fixes the tool design (detect CLI, three kinds, misses.md append).
 - Start with mechanical miss detection (J001) and the closed loop (J002).
 - The retrospective stays optional; J003 makes the coordinator propose it, not run it.
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Objective: A tool detects misses from Git and CI data and records them, instead of relying on the coordinator remembering.
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J001/brief-r2.md)
 - Blocker: None.
-- Next step: Start J001 on the operator's go.
+- Next step: Pi worker implements brief r2.
 
 ### Acceptance
 
