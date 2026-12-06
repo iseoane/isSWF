@@ -648,8 +648,8 @@
       "label": { "en": "You approve", "es": "Tú das el visto bueno" },
       "sub": { "en": "then a look back at what was learned", "es": "y luego, repaso de lo aprendido" },
       "who": {
-        "en": "Integrating the change is your decision. When the work closes, a retrospective can suggest improvements to the process.",
-        "es": "Integrar el cambio es decisión tuya. Al cerrar el trabajo, un repaso puede proponer mejoras del proceso."
+        "en": "Integrating the change is your decision. When an initiative closes, a retrospective can suggest improvements to the process.",
+        "es": "Integrar el cambio es decisión tuya. Al cerrar una iniciativa, un repaso puede proponer mejoras del proceso."
       },
       "questions": [
         {
