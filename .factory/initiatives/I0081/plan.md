@@ -59,13 +59,13 @@ The factory finds its own defects and frictions through dogfooding, and widens d
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Objective: Delegated acceptance widens only while a measurable criterion holds.
 - Size: S
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J003/brief-r2.md)
 - Blocker: None.
-- Next step: Worker dispatch on brief r2.
+- Next step: None.
 
 ### Acceptance
 
@@ -75,7 +75,7 @@ The factory finds its own defects and frictions through dogfooding, and widens d
 
 ### Evidence
 
-- None.
+- Merged into initiative/I0081, V003 pass, job-tier stamp on 2149a75b
 
 ## J004
 
