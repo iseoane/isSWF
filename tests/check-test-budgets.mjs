@@ -16,6 +16,7 @@ const row = checks.find(check => check.argv.includes('tools/check-test-budgets.m
 assert.ok(row, 'the verification manifest runs the budget check');
 assert.equal(row.id, 'test-budgets');
 assert.equal(row.cost, 'job');
+assert.equal(row.exclusive, true, 'the timing-sensitive budget check runs alone');
 assert.ok(row.covers.includes('tests/'), `covers every test: ${row.covers}`);
 assert.ok(row.covers.includes(budgetFile), `covers the budgets file: ${row.covers}`);
 assert.ok(!row.covers.some(cover => cover.startsWith('docs/')), `a docs-only change is not covered: ${row.covers}`);

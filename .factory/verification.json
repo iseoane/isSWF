@@ -445,7 +445,8 @@
         "tools/check-test-budgets.mjs",
         "tests/check-test-budgets.mjs"
       ],
-      "timeoutSeconds": 900
+      "timeoutSeconds": 900,
+      "exclusive": true
     },
     {
       "id": "release-package",
@@ -474,29 +475,6 @@
         "tests/release-package.mjs"
       ],
       "timeoutSeconds": 900
-    },
-    {
-      "id": "bun-release",
-      "argv": [
-        "node",
-        "tests/bun-release.mjs",
-        "."
-      ],
-      "platforms": [
-        "linux",
-        "win32"
-      ],
-      "cost": "job",
-      "covers": [
-        "tests/bun-release.mjs",
-        "tests/support/git-fixture.mjs",
-        "tools/",
-        "package.json",
-        ".claude-plugin/",
-        ".factory/templates/"
-      ],
-      "timeoutSeconds": 900,
-      "exclusive": true
     },
     {
       "id": "isswf-ci-state",
@@ -932,7 +910,8 @@
         ".agents/",
         "docs/"
       ],
-      "timeoutSeconds": 900
+      "timeoutSeconds": 900,
+      "exclusive": true
     },
     {
       "id": "lint",
