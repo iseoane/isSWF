@@ -8,6 +8,7 @@ The retrospective feeds the factory's own improvement instead of producing draft
 
 ## Decisions
 
+- Operator 2026-12-06 ("Te doy una mas"): J001 gets one more correction cycle beyond the brief's two (up to A004).
 - Operator 2026-12-05 ("Adelante" to the agreed order): start I0082; jobs run in dependency order without per-job confirmation. Coordinator 2026-12-06: J001 brief r2 fixes the tool design (detect CLI, three kinds, misses.md append).
 - Start with mechanical miss detection (J001) and the closed loop (J002).
 - The retrospective stays optional; J003 makes the coordinator propose it, not run it.
