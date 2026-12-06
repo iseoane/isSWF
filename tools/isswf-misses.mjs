@@ -1,29 +1,38 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { lstat } from 'node:fs/promises';
+import { lstat, readdir, readFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildLedger } from './isswf-ledger-core.mjs';
 import { detectMisses } from './isswf-misses-core.mjs';
 import { stateDirectory } from './project-state.mjs';
 
 const INITIATIVE = /^I\d+$/u;
-const USAGE = 'usage: isswf-misses.mjs detect --project <abs> --initiative <ID> [--runs <file.json>] [--write]';
+const USAGE = 'usage: isswf-misses.mjs detect --project <abs> --initiative <ID> [--runs <file.json>] [--write] | ledger --project <abs> [--initiative <ID>]...';
 
 function parseArgs(argv) {
   const [command, ...parts] = argv;
-  if (command !== 'detect') throw new Error(USAGE);
+  if (command !== 'detect' && command !== 'ledger') throw new Error(USAGE);
+  const ledger = command === 'ledger';
   const args = {};
+  const accepts = flag => {
+    if (flag === '--runs' && ledger) return false;
+    if (flag === '--initiative' && ledger) return true;
+    return !Object.hasOwn(args, flag);
+  };
   for (let i = 0; i < parts.length; i += 1) {
     const flag = parts[i];
-    if (flag === '--write') args.write = true;
-    else if (['--project', '--initiative', '--runs'].includes(flag) && parts[i + 1] !== undefined && !Object.hasOwn(args, flag)) {
-      args[flag] = parts[i + 1];
+    if (flag === '--write' && !ledger) args.write = true;
+    else if (['--project', '--initiative', '--runs'].includes(flag) && parts[i + 1] !== undefined && accepts(flag)) {
+      if (flag === '--initiative' && ledger) (args.initiatives ??= []).push(parts[i + 1]);
+      else args[flag] = parts[i + 1];
       i += 1;
     } else throw new Error(USAGE);
   }
-  if (args['--project'] === undefined || !isAbsolute(args['--project']) || args['--initiative'] === undefined || !INITIATIVE.test(args['--initiative'])) throw new Error(USAGE);
-  return args;
+  const initiatives = args.initiatives ?? (args['--initiative'] === undefined ? [] : [args['--initiative']]);
+  if (args['--project'] === undefined || !isAbsolute(args['--project']) || !initiatives.every(id => INITIATIVE.test(id)) || (!ledger && !initiatives.length)) throw new Error(USAGE);
+  return { ...args, ledger, initiatives };
 }
 
 const git = root => argv => {
@@ -61,12 +70,21 @@ function writeMisses(path, misses) {
   writeFileSync(path, content);
 }
 
+const stateReader = directory => ({
+  read: path => readFile(join(directory, path), 'utf8').catch(() => null),
+  list: path => readdir(join(directory, path)).catch(() => null),
+});
+
 async function run(argv) {
   const args = parseArgs(argv);
   const root = resolve(args['--project']);
   const state = stateDirectory(root);
   // A mistyped or uninitialised project fails with `state-not-found` instead of growing a new tree.
   if (!(await lstat(join(root, state)).catch(() => undefined))?.isDirectory()) throw new Error('state-not-found');
+  if (args.ledger) {
+    const reader = stateReader(join(root, state));
+    return buildLedger({ ...reader, initiatives: args.initiatives });
+  }
   const initiative = args['--initiative'];
   const runs = args['--runs'] === undefined ? commit => ghRuns(root, commit) : readRuns(args['--runs']);
   const result = await detectMisses({ git: git(root), initiative, runs });

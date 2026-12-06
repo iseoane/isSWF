@@ -57,7 +57,7 @@ One block per accepted proposal from an earlier retrospective while its effect c
 
 For each proposal, inspect the actual source it targets and check authorized local records for duplicates. Do not query a tracker unless the grant authorizes it. Keep factory issue proposals local and mark them `DRAFT`. `Effect check` names the exact command, record query or observation that shows whether the change helped, and the result that would count as helped. `Operator decision` records `accepted <date>`, `declined <date>` or `pending`.
 
-| Proposal and destination | Evidence and impact | Existing source or duplicate check | Structural fix considered first | Effect check | Operator decision | Scope: current grant or new grant required |
+| Proposal and destination | Evidence and impact, including the `isswf-misses ledger` count that justifies it | Existing source or duplicate check | Structural fix considered first | Effect check | Operator decision | Scope: current grant or new grant required |
 | --- | --- | --- | --- | --- | --- | --- |
 | | | | | | | |
 

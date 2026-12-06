@@ -1,0 +1,189 @@
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const source = resolve(process.argv[2] || '.');
+const { cliResult } = await import(pathToFileURL(join(source, 'tools/isswf-misses.mjs')).href);
+const core = await import(pathToFileURL(join(source, 'tools/isswf-ledger-core.mjs')).href).catch(() => ({}));
+
+const cases = [];
+const test = (name, body) => cases.push({ name, body });
+
+const missBlock = kind => `- Kind: ${kind}\n- Observer and evidence: tool-detected (isswf-misses) fixture\n`;
+const review = (verdict, extra = '') => `# review\n\n## Aggregate\n\n- Aggregate verdict, copied verbatim from the reviewer's report header: ${verdict}\n\n## Limits and return\n\n${extra}`;
+const attempt = checks => `# attempt\n\n- Checks run and observed results: ${checks}\n`;
+const brief = size => `# Job brief\n\n- Size: ${size}\n`;
+
+const temp = await realpath(await mkdtemp(join(tmpdir(), 'isswf-ledger-')));
+try {
+  const project = join(temp, 'project');
+  const put = async (path, content) => {
+    await mkdir(join(project, '.factory', path, '..'), { recursive: true });
+    await writeFile(join(project, '.factory', path), content);
+  };
+  const job = (initiative, id) => `initiatives/${initiative}/jobs/${id}`;
+  await put('initiatives/I0001/misses.md', `# Misses\n\n${missBlock('ci-only')}\n${missBlock('ci-only')}\n`);
+  await put('initiatives/I0001/ci-misses.md', missBlock('revert'));
+  await put(`${job('I0001', 'J001')}/A001.md`, `${attempt('`node tests/a.mjs .` → PASS 1.4 s at abc; `node tools/check-quality.mjs` → exit 0, time not captured at abc; `node tooling/quality/check-docs.mjs`: 0.2 s at abc')}\n${missBlock('uncovered-commit')}`);
+  await put(`${job('I0001', 'J001')}/brief-r2.md`, brief('M. Correction budget: 2 cycles.'));
+  await put(`${job('I0001', 'J001')}/V001.md`, review('fail'));
+  await put(`${job('I0001', 'J001')}/V002.md`, review('fail', '  - Unreviewed areas and evidence limits: no command run; Windows not exercised\n'));
+  await put('initiatives/I0002/misses.md', missBlock('mystery-kind'));
+  await put(`${job('I0002', 'J002')}/A001.md`, attempt('`node tests/b.mjs .` → PASS 2.0 s at def'));
+
+  const ledger = async (extra = []) => {
+    const result = await cliResult(['ledger', '--project', project, ...extra]);
+    assert.equal(result.exitCode, 0, result.text);
+    return result.out;
+  };
+
+  const injected = () => {
+    const files = new Map();
+    return {
+      put: (path, content) => files.set(path, content),
+      list: async dir => [...new Set([...files.keys()].filter(path => path.startsWith(`${dir}/`)).map(path => path.slice(dir.length + 1).split('/')[0]))].sort(),
+      read: async path => files.get(path) ?? null,
+    };
+  };
+
+  // Counts by kind accumulate across initiatives and each kind lists the records it came from.
+  test('counts by kind across two initiatives with sources', async () => {
+    const out = await ledger();
+    assert.deepEqual(out.ledger, [
+      { kind: 'ci-only', count: 2, sources: ['initiatives/I0001/misses.md'] },
+      { kind: 'mystery-kind', count: 1, sources: ['initiatives/I0002/misses.md'] },
+      { kind: 'revert', count: 1, sources: ['initiatives/I0001/ci-misses.md'] },
+      { kind: 'uncovered-commit', count: 1, sources: ['initiatives/I0001/jobs/J001/A001.md'] },
+    ]);
+  });
+
+  // A kind no other record names is counted under its literal name instead of being dropped.
+  test('unknown kind is kept', async () => {
+    const out = await ledger();
+    assert.deepEqual(out.ledger.find(entry => entry.kind === 'mystery-kind'), { kind: 'mystery-kind', count: 1, sources: ['initiatives/I0002/misses.md'] });
+  });
+
+  // A Kind line outside a miss block is prose, not a miss, although a block with the observer field counts.
+  test('Kind outside a miss block is ignored', async () => {
+    const files = injected();
+    files.put('initiatives/I0006/jobs/J001/A001.md', '# attempt\n\n- Kind: stray\n- Note: not a miss block\n\n- Kind: ci-only\n- Observer and evidence: coordinator, fixture\n');
+    const out = await core.buildLedger({ read: files.read, list: files.list, initiatives: ['I0006'] });
+    assert.deepEqual(out.ledger, [{ kind: 'ci-only', count: 1, sources: ['initiatives/I0006/jobs/J001/A001.md'] }]);
+  });
+
+  // --initiative restricts the run to the named initiatives.
+  test('--initiative restricts the ledger', async () => {
+    const out = await ledger(['--initiative', 'I0002']);
+    assert.deepEqual(out.jobs.map(entry => [entry.initiative, entry.job]), [['I0002', 'J002']]);
+    assert.deepEqual(out.ledger.map(entry => entry.kind), ['mystery-kind']);
+  });
+
+  // Two failed aggregate verdicts for the same job are both counted, and the size comes from the latest brief.
+  test('two failed reviews and the brief size', async () => {
+    const out = await ledger();
+    const entry = out.jobs.find(item => item.job === 'J001');
+    assert.deepEqual([entry.reviews, entry.failedReviews, entry.attempts, entry.size], [2, 2, 1, 'M']);
+  });
+
+  // A job whose records hold no size reports null, not zero.
+  test('missing size gives null', async () => {
+    const out = await ledger();
+    assert.equal(out.jobs.find(item => item.job === 'J002').size, null);
+  });
+
+  // The plan holds each job's size as a bullet under its own heading, and the brief uses the template label.
+  test('plan size bullet and template brief label', async () => {
+    const files = injected();
+    files.put('initiatives/I0004/plan.md', '# Plan\n\n## J002\n\n- Size: L\n\n## J001\n\n- Size: S\n');
+    files.put('initiatives/I0004/jobs/J001/A001.md', attempt('`node tests/a.mjs .` → PASS 1.0 s at abc'));
+    files.put('initiatives/I0004/jobs/J002/brief-r1.md', '# Job brief\n\n- Size (S/M/L) and one-line reason, copied from the plan (the plan is the source): M. Correction budget: 2 cycles.\n');
+    const out = await core.buildLedger({ read: files.read, list: files.list, initiatives: ['I0004'] });
+    assert.deepEqual(out.jobs.map(entry => [entry.job, entry.size]), [['J001', 'S'], ['J002', 'M']]);
+  });
+
+  // Check times are read from the attempt's checks line as written, and an untimed check is not estimated.
+  test('check times are parsed', async () => {
+    const out = await ledger();
+    assert.deepEqual(out.jobs.find(item => item.job === 'J001').checkTimes, [
+      { check: '`node tests/a.mjs .`', seconds: 1.4 },
+      { check: '`node tooling/quality/check-docs.mjs`', seconds: 0.2 },
+    ]);
+  });
+
+  // Check times also come from indented sub-bullets and from a colon followed by words before the duration.
+  test('check times from sub-bullets and words', async () => {
+    const files = injected();
+    files.put('initiatives/I0005/jobs/J001/A001.md', '# attempt\n\n- Checks run and observed results:\n  - `node tests/a.mjs .`: PASS, 119 s, at abc\n  - `node tooling/quality/check-docs.mjs`: no findings, 2.5 s\n  - `node tests/b.mjs .` → PASS 2.0 s at def\n');
+    const out = await core.buildLedger({ read: files.read, list: files.list, initiatives: ['I0005'] });
+    assert.deepEqual(out.jobs[0].checkTimes, [
+      { check: '`node tests/a.mjs .`', seconds: 119 },
+      { check: '`node tooling/quality/check-docs.mjs`', seconds: 2.5 },
+      { check: '`node tests/b.mjs .`', seconds: 2 },
+    ]);
+  });
+
+  // A duration with a minutes part is summed, never reduced to its seconds, and a bound such as "under 1 s" is not a duration.
+  test('minute durations and bounds', async () => {
+    const files = injected();
+    files.put('initiatives/I0006/jobs/J001/A001.md', '# attempt\n\n- Checks run and observed results:\n  - `node tools/check-quality.mjs` at abc: PASS, 10 m 15 s\n  - `node tools/isswf-verify.mjs`: PASS, 24m54.8s wall clock\n  - `node tests/a.mjs .`: PASS (under 1 s)\n');
+    const out = await core.buildLedger({ read: files.read, list: files.list, initiatives: ['I0006'] });
+    assert.deepEqual(out.jobs[0].checkTimes, [
+      { check: '`node tools/check-quality.mjs`', seconds: 615 },
+      { check: '`node tools/isswf-verify.mjs`', seconds: 1494.8 },
+    ]);
+  });
+
+  // The size is the S, M or L token alone, without the reason written after it.
+  test('size keeps only the S/M/L token', async () => {
+    const files = injected();
+    files.put('initiatives/I0007/plan.md', '# Plan\n\n## J001\n\n- Size: S (one flow)\n');
+    files.put('initiatives/I0007/jobs/J001/A001.md', attempt('none'));
+    files.put('initiatives/I0007/jobs/J002/brief-r1.md', '# Job brief\n\n- Size (S/M/L) and one-line reason, copied from the plan: S, two template lines, one review pass\n');
+    const out = await core.buildLedger({ read: files.read, list: files.list, initiatives: ['I0007'] });
+    assert.deepEqual(out.jobs.map(entry => [entry.job, entry.size]), [['J001', 'S'], ['J002', 'S']]);
+  });
+
+  // The latest review's unreviewed-areas line is reported, and its `None` reads as nothing to report.
+  test('uninspected line of the latest review', async () => {
+    const out = await ledger();
+    assert.equal(out.jobs.find(item => item.job === 'J001').uninspected, 'no command run; Windows not exercised');
+    assert.equal(out.jobs.find(item => item.job === 'J002').uninspected, null);
+  });
+
+  // The core reads through an injected reader, so no directory of the project is needed.
+  test('injected reader feeds the ledger', async () => {
+    const files = injected();
+    files.put('initiatives/I0003/misses.md', missBlock('ci-only'));
+    files.put('initiatives/I0003/jobs/J001/A001.md', attempt('`node tests/c.mjs .` → PASS 3.0 s at ghi'));
+    const out = await core.buildLedger({ read: files.read, list: files.list, initiatives: [] });
+    assert.deepEqual(out.ledger, [{ kind: 'ci-only', count: 1, sources: ['initiatives/I0003/misses.md'] }]);
+    assert.deepEqual(out.jobs, [{ initiative: 'I0003', job: 'J001', size: null, attempts: 1, reviews: 0, failedReviews: 0, checkTimes: [{ check: '`node tests/c.mjs .`', seconds: 3 }], uninspected: null }]);
+  });
+
+  // A repeated --project is refused, as detect already refuses it.
+  test('repeated --project is refused', async () => {
+    const result = await cliResult(['ledger', '--project', project, '--project', project]);
+    assert.deepEqual([result.exitCode, result.out.code], [1, 'usage']);
+  });
+
+  // A project without a state directory is refused instead of growing or guessing one.
+  test('state-not-found is refused', async () => {
+    const empty = join(temp, 'empty');
+    await mkdir(empty);
+    const result = await cliResult(['ledger', '--project', empty]);
+    assert.deepEqual([result.exitCode, result.out.code], [1, 'state-not-found']);
+  });
+
+  const failures = [];
+  for (const { name, body } of cases) {
+    try { await body(); } catch (error) { failures.push({ name, error }); console.error(`FAIL ${name}: ${error.message.split('\n')[0]}`); }
+  }
+  if (failures.length) {
+    console.error(`${failures.length} of ${cases.length} cases failed`);
+    process.exitCode = 1;
+  } else console.log('PASS ledger');
+} finally {
+  await rm(temp, { recursive: true, force: true });
+}
