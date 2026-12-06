@@ -9,6 +9,7 @@ The factory finds its own defects and frictions through dogfooding, and widens d
 
 ## Decisions
 
+- Operator 2026-12-06: J001 runs on Linux only; its Windows part moves to I0088. Then I0081 closes. Merges become normal merge commits through I0087.
 - Operator 2026-12-06: Pi worker effort raised from medium to high (deepseek-v4-flash) from the next launch; the joint retrospective compares rounds and failed reviews per job between medium and high. J003 gets an extra correction round (A003) after V002 fail.
 - Operator 2026-12-06: keep only the automatically detected miss kinds (ci-only, revert, uncovered-commit) for now; the manual kinds stay in the template and guides untouched (operator: no job to remove them; do not add jobs).
 - Operator 2026-12-06: J003 threshold 0 misses in the last 10 integrated jobs with a rollback exercised; the check only reports; it names measured kinds and does not hold until revert and uncovered-commit are measured.
@@ -21,7 +22,7 @@ The factory finds its own defects and frictions through dogfooding, and widens d
 ## J001
 
 - Status: pending
-- Objective: A dogfooding loop walks isSWF's own user journeys with isswf-e2e on Pi and Claude Code, Linux and Windows, and opens needs-triage issues on failure.
+- Objective: A dogfooding loop walks isSWF's own user journeys with isswf-e2e on Pi and Claude Code on Linux (Windows in I0088), and drafts needs-triage issues on failure.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
@@ -29,7 +30,7 @@ The factory finds its own defects and frictions through dogfooding, and widens d
 
 ### Acceptance
 
-- At least the setup, coordinator start and status journeys run unattended per host and platform, or the missing host capability is named
+- At least the setup, coordinator start and status journeys run unattended per host on Linux, or the missing host capability is named
 - A failed journey produces an issue draft through isswf-issue with needs-triage and evidence
 - It runs only on an explicit operator start or schedule grant
 
