@@ -9,6 +9,7 @@ The factory finds its own defects and frictions through dogfooding, and widens d
 
 ## Decisions
 
+- Operator 2026-12-06: Pi worker effort raised from medium to high (deepseek-v4-flash) from the next launch; the joint retrospective compares rounds and failed reviews per job between medium and high. J003 gets an extra correction round (A003) after V002 fail.
 - Operator 2026-12-06: keep only the automatically detected miss kinds (ci-only, revert, uncovered-commit) for now; the manual kinds stay in the template and guides untouched (operator: no job to remove them; do not add jobs).
 - Operator 2026-12-06: J003 threshold 0 misses in the last 10 integrated jobs with a rollback exercised; the check only reports; it names measured kinds and does not hold until revert and uncovered-commit are measured.
 - Operator 2026-12-06 ("Ok a la propuesta de retrospectiva"): retrospective accepted, run jointly for I0086 and I0081 at I0081 close as the default-flow comparison; inputs include the frictions recorded during I0081 (initiative-branch stamp, record-check of brief-listed checks, Pi dispatch guard reading the worktree plan).
