@@ -198,7 +198,7 @@ La matriz de plataformas también ejecuta `tests/source-host-isolation.mjs` con 
 
 ## Dogfooding de los recorridos de usuario
 
-`tools/isswf-dogfood.mjs` ejecuta los recorridos de usuario propios de isSWF desde un proyecto desechable. Solo arranca cuando lo ejecutas; ningún hook, programación ni workflow de CI lo invoca. Los recorridos deterministas no necesitan llamadas a proveedores. Los recorridos de host son opcionales porque consumen tokens del modelo.
+`tools/isswf-dogfood.mjs` ejecuta los recorridos de usuario propios de isSWF desde un proyecto desechable. Lo arrancas explícitamente; ningún hook ni programación lo ejecuta. La CI del proyecto ejecuta solo los recorridos deterministas de setup y status mediante `tests/isswf-dogfood.mjs` en un directorio temporal, nunca los recorridos de host. Los recorridos deterministas no necesitan llamadas a proveedores. Los recorridos de host son opcionales porque consumen tokens del modelo.
 
 ```bash
 node tools/isswf-dogfood.mjs --output /absolute/dogfood-output
@@ -211,8 +211,8 @@ El primer comando ejecuta los recorridos de setup y status. El segundo también 
 | --- | --- | --- | --- | --- |
 | Setup | `node tools/build-release.mjs` y `isswf init` e `inspect` de la release | Un checkout del código fuente en Linux con Node.js y Git | El proyecto desechable contiene `.isswf/install.json` y un registro de setup con seguimiento local, e `inspect` informa `current` | Construye la revisión confirmada, no los archivos sin confirmar; no instala ningún host |
 | Status | `node tools/isswf-status.mjs` | El recorrido de setup pasó y su proyecto desechable contiene un plan de fixture | Salida 0 y una lectura JSON del job de fixture con `executionAuthorized: false` | Solo lee el estado registrado; no inicia ni verifica trabajo |
-| Inicio del coordinador en Pi | `pi` con la skill del coordinador del código fuente cargada explícitamente | El CLI `pi` está instalado y autenticado | La skill del coordinador se carga y responde con `isswf coordinator ready on pi` | Opcional y con coste de tokens; sin herramientas, delegación ni escrituras en el proyecto |
-| Inicio del coordinador en Claude Code | `claude --plugin-dir <source>` con la skill del coordinador del código fuente cargada explícitamente | El CLI `claude` está instalado y autenticado | La skill del coordinador se carga y responde con `isswf coordinator ready on claude` | Opcional y con coste de tokens; solo fuentes de ajustes locales, sin delegación ni escrituras en el proyecto |
+| Inicio del coordinador en Pi | `pi` con la skill del coordinador del código fuente cargada explícitamente | El CLI `pi` está instalado y autenticado | La respuesta de la skill cargada contiene el encabezado H1 `Coordinate a local assignment`, que el ejecutor lee del archivo de la skill | Opcional y con coste de tokens; el prompt no contiene el encabezado, así que una skill que no se carga hace fallar el recorrido; sin herramientas, delegación ni escrituras en el proyecto |
+| Inicio del coordinador en Claude Code | `claude --plugin-dir <source>` con la skill del coordinador del código fuente cargada explícitamente | El CLI `claude` está instalado y autenticado | La respuesta de la skill cargada contiene el encabezado H1 `Coordinate a local assignment`, que el ejecutor lee del archivo de la skill | Opcional y con coste de tokens; solo fuentes de ajustes locales; el prompt no contiene el encabezado, así que un plugin que no se carga hace fallar el recorrido; sin herramienta de lectura, delegación ni escrituras en el proyecto |
 
 Un CLI de host ausente se informa por su nombre con estado `unavailable`; no es un recorrido fallido y no produce borrador de issue. Los recorridos de host cargan explícitamente el plugin o la skill de este checkout y no habilitan ni cambian una release instalada ni ajustes globales del host. El ejecutor deja el proyecto desechable y sus evidencias en el directorio de salida para inspeccionarlos.
 
