@@ -8,6 +8,8 @@ Apply the proposals of `.factory/retrospectives/2026-12-06-session-close.md`, al
 
 ## Decisions
 
+- Operator 2026-12-06: merged and closed by the coordinator on the operator's request; retrospective proposed at initiative close, V002 suggestions corrected at session close.
+
 - Operator 2026-12-06 ("acepto todos"): all proposals accepted; starting this initiative grants its jobs and their merges after a passing review and green CI, except J005.
 - J005 edits `.agents/roles/retrospective.md`, an operator-reserved file: its diff goes to the operator before merge.
 - Runs before I0081 so the initiative-branch samples are measured with the new ledger data.
@@ -86,13 +88,13 @@ Apply the proposals of `.factory/retrospectives/2026-12-06-session-close.md`, al
 
 ## J005
 
-- Status: in-progress
+- Status: completed
 - Objective: `.agents/roles/retrospective.md` agrees with proposal-only retrospectives (P5, open S3).
 - Size: S (wording in 12 files plus one test map, after the operator chose to align every trigger)
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: review.
+- Next step: None.
 
 ### Acceptance
 
@@ -100,4 +102,4 @@ Apply the proposals of `.factory/retrospectives/2026-12-06-session-close.md`, al
 
 ### Evidence
 
-- None.
+- PR #505 merged (eeb973da) after V001 fail and V002 pass on 1ae0f985, green CI at 2dd49f32; job-tier verify ok; V002 S1-S3 pre-existing wording suggestions fixed at session close (operator 2026-12-06).
