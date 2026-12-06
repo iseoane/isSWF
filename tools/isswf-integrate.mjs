@@ -4,12 +4,14 @@
 // A job of an initiative whose plan opts in (`Integration: initiative-branch`) merges into `initiative/<ID>` on its job-tier stamp instead, and `integrateInitiative` merges that branch's one PR.
 import { execFile, spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
-import { isAbsolute, resolve } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { deriveState, refusalFor } from './isswf-delivery-core.mjs';
 import { coverage } from './isswf-handoff.mjs';
 import { readCiState } from './isswf-ci-state-core.mjs';
+import { detectMisses } from './isswf-misses-core.mjs';
+import { runsFrom, writeMisses } from './isswf-misses.mjs';
 import { GRANT_LINE } from './isswf-records-push-guard-core.mjs';
 import { editPlanFile } from './isswf-plan-edit.mjs';
 import { appendEvidence, isIdentifier, setField } from './isswf-plan-edit-core.mjs';
@@ -114,15 +116,23 @@ function codeTip({ git, root, head, upstream, stateDir }) {
   return commits.find(changesCode) ?? head;
 }
 
-/** Whether `text` holds a `- Kind: ci-only` miss block whose lines name `sha` (a full SHA or an abbreviation of at least seven characters). A block ends at the next blank line or heading. */
-export function hasCiOnlyBlock(text, sha) {
+const namedCommits = block => block.match(/\b[0-9a-f]{7,40}\b/gu) ?? [];
+
+// The `- Kind: ci-only` miss blocks of `text`; a block ends at the next blank line or heading.
+function ciOnlyBlocks(text) {
   const lines = text.split(/\r?\n/u);
-  return lines.some((line, start) => {
-    if (!CI_ONLY_BLOCK.test(line)) return false;
+  const blocks = [];
+  for (let start = 0; start < lines.length; start += 1) {
+    if (!CI_ONLY_BLOCK.test(lines[start])) continue;
     const end = lines.findIndex((next, index) => index > start && (next.trim() === '' || next.startsWith('#')));
-    const block = lines.slice(start, end < 0 ? lines.length : end).join('\n');
-    return (block.match(/\b[0-9a-f]{7,40}\b/gu) ?? []).some(token => sha.startsWith(token));
-  });
+    blocks.push(lines.slice(start, end < 0 ? lines.length : end).join('\n'));
+  }
+  return blocks;
+}
+
+/** Whether `text` holds a `- Kind: ci-only` miss block whose lines name `sha` (a full SHA or an abbreviation of at least seven characters). */
+export function hasCiOnlyBlock(text, sha) {
+  return ciOnlyBlocks(text).some(block => namedCommits(block).some(token => sha.startsWith(token)));
 }
 
 /**
@@ -198,7 +208,7 @@ export async function jobState({ project, initiative, job, branch, head, pr, rep
 export async function integrate(request) {
   const bad = checkRequest(request);
   if (bad) return bad;
-  const { project, initiative, job, branch, head, pr, repo, remote = 'origin', evidence } = request;
+  const { project, initiative, job, branch, head, pr, repo, remote = 'origin', evidence, detect = detectMisses } = request;
   if (typeof evidence !== 'string' || !evidence.trim() || /[\p{Cc}\u2028\u2029]/u.test(evidence)) return refuse('evidence-required');
   let found;
   try {
@@ -227,6 +237,28 @@ export async function integrate(request) {
     const worktree = worktreeOf(git, root, branch);
     if (worktree && resolve(worktree) !== root && git(worktree, ['status', '--porcelain']).stdout) return refuse('worktree-dirty');
 
+    // A failed run on a commit the review covers is a miss the ledger counts, so the job head is detected before the merge.
+    // Detection reads only this job's passing reviews and CI-only kind, so its cost follows the job, not the initiative; only this job's own misses are written.
+    // The blocks stay in memory until the fast-forward, so a refused merge leaves no misses.md; a detection that cannot run is a warning.
+    const missesPath = `${found.stateDir}/initiatives/${initiative}/misses.md`;
+    let warning, detectedMisses = [];
+    if (!found.target) {
+      try {
+        // The core reads `HEAD`; the job head is the tree its records and CI runs belong to, and a squash merge would hide it from the base.
+        const readGit = argv => { const run = git(root, argv.map(part => part.replaceAll('HEAD', head)), { check: false }); return { exitCode: run.status, stdout: run.stdout }; };
+        const detected = await detect({ git: readGit, initiative, job, kinds: ['ci-only'], runs: runsFrom(gh, repo) });
+        const unchecked = detected.unchecked.filter(entry => entry.kind === 'ci-only');
+        if (unchecked.length) warning = `misses-unchecked: ${[...new Set(unchecked.map(entry => entry.reason))].join(', ')}`;
+        const recordsPath = `${found.stateDir}/initiatives/${initiative}/jobs/${job}/`;
+        const recorded = git(root, ['ls-tree', '--name-only', head, recordsPath]).stdout.split(/\r?\n/u).map(path => path.split('/').pop())
+          .filter(name => /^[AV]\d{3}\.md$/u.test(name))
+          .flatMap(name => ciOnlyBlocks(git(root, ['show', `${head}:${recordsPath}${name}`]).stdout));
+        const fresh = detected.misses.filter(miss => miss.kind === 'ci-only' && miss.job === job)
+          .filter(miss => !recorded.some(block => block.includes(miss.evidence) || namedCommits(block).some(token => miss.candidate.startsWith(token))));
+        detectedMisses = fresh;
+      } catch (error) { warning = `misses-detection-failed: ${error.code ?? error.message}`; }
+    }
+
     // From here the merge is out of this command's hands: a later failure leaves the merge done and names the step to finish by hand.
     if (!resuming && found.target) {
       const refusal = mergeIntoInitiative({ git, root, remote, target: found.target, head, job, branch });
@@ -243,6 +275,9 @@ export async function integrate(request) {
     try {
       git(root, ['fetch', '-q', remote]);
       step = 'fast-forward'; git(root, ['merge', '--ff-only', '-q', upstream]);
+      if (detectedMisses.length) {
+        step = 'misses'; writeMisses(join(root, missesPath), detectedMisses);
+      }
       step = 'plan';
       await editPlanFile({ project: root, initiative, edit: text => setField(setField(setField(appendEvidence(text, { job, value: evidence }), { job, field: 'Status', value: 'completed' }), { job, field: 'Next step', value: 'None.' }), { job, field: 'Blocker', value: 'None.' }) });
       step = 'commit';
@@ -253,6 +288,8 @@ export async function integrate(request) {
         git(root, ['checkout', head, '--', folder]);
         paths.push(folder);
       }
+      // A rerun after a failed plan finds a misses.md the earlier attempt wrote: the file is committed whenever the detection yields blocks, not only when this run wrote it.
+      if (detectedMisses.length) paths.push(missesPath);
       git(root, ['add', '--', ...paths]);
       git(root, ['commit', '-q', '-m', `docs(${initiative.toLowerCase()}): close ${job}`]);
       step = 'push'; git(root, ['push', '-q', remote, `HEAD:refs/heads/${base}`]);
@@ -261,7 +298,7 @@ export async function integrate(request) {
     } catch (error) {
       return refuse('post-merge-failed', { merged: true, step, message: error.code ?? error.message });
     }
-    return { ok: true, state: 'closed', head, close: git(root, ['rev-parse', 'HEAD']).stdout };
+    return { ok: true, state: 'closed', head, close: git(root, ['rev-parse', 'HEAD']).stdout, ...(warning ? { warning } : {}) };
   } catch (error) {
     return refuse(error.code ?? 'integration-failed', { message: error.message });
   }
