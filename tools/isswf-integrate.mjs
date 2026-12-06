@@ -200,7 +200,7 @@ export async function jobState({ project, initiative, job, branch, head, pr, rep
 export async function integrate(request) {
   const bad = checkRequest(request);
   if (bad) return bad;
-  const { project, initiative, job, branch, head, pr, repo, remote = 'origin', evidence } = request;
+  const { project, initiative, job, branch, head, pr, repo, remote = 'origin', evidence, detect = detectMisses } = request;
   if (typeof evidence !== 'string' || !evidence.trim() || /[\p{Cc}\u2028\u2029]/u.test(evidence)) return refuse('evidence-required');
   let found;
   try {
@@ -232,12 +232,12 @@ export async function integrate(request) {
     // A failed run on a commit the review covers is a miss the ledger counts, so the job head is detected now and its block joins the close commit.
     // A detection that cannot run is a warning: it never blocks or undoes the merge.
     const missesPath = `${found.stateDir}/initiatives/${initiative}/misses.md`;
-    let recordedMisses = false;
+    let warning, recordedMisses = false;
     if (!found.target) {
       try {
         // The core reads `HEAD`; the job head is the tree its records and CI runs belong to, and a squash merge would hide it from the base.
         const readGit = argv => { const run = git(root, argv.map(part => part.replaceAll('HEAD', head)), { check: false }); return { exitCode: run.status, stdout: run.stdout }; };
-        const detected = await detectMisses({ git: readGit, initiative, runs: request.gh ? runsFrom(gh) : commit => ghRuns(root, commit) });
+        const detected = await detect({ git: readGit, initiative, runs: request.gh ? runsFrom(gh) : commit => ghRuns(root, commit) });
         recordedMisses = writeMisses(join(root, missesPath), detected.misses);
       } catch (error) { warning = `misses-detection-failed: ${error.code ?? error.message}`; }
     }
@@ -254,7 +254,7 @@ export async function integrate(request) {
       // An exit 0 is not a merge either: a merge queue or auto-merge accepts the request and merges later.
       if (!mergedAt(await readPr({ pr, repo, gh }), head)) return refuse(merge.exitCode === 0 ? 'merge-unconfirmed' : 'merge-refused', { state: found.state });
     }
-    let step = 'fetch', warning;
+    let step = 'fetch';
     try {
       git(root, ['fetch', '-q', remote]);
       step = 'fast-forward'; git(root, ['merge', '--ff-only', '-q', upstream]);
