@@ -20,7 +20,7 @@ El diagrama interactivo muestra esas mismas decisiones paso a paso, con las preg
 
 ## Dividir el trabajo en trabajos por tamaño
 
-El coordinador divide un encargo en trabajos: porciones pequeñas que entregan algo que puedes verificar. Cada trabajo recibe un tamaño, XS, S, M o L, según lo costoso que sea verificarlo. XS es un cambio cuya verificación es una sola comprobación concreta y que no implica decisiones de diseño, como corregir una errata en la documentación o cambiar una línea. Lo deciden cuatro preguntas:
+El coordinador divide un encargo en trabajos: porciones pequeñas que entregan algo que puedes verificar. Cada trabajo recibe un tamaño, XS, S, M o L, según lo costoso que sea verificarlo. XS es un cambio cuya verificación es una sola comprobación concreta y que no implica decisiones de diseño, como corregir una errata en la documentación o cambiar una línea. Las cuatro preguntas deciden el resto:
 
 1. ¿Cuántos flujos o pantallas visibles para el usuario debe comprobar el revisor?
 2. ¿El cambio tiene riesgo de concurrencia, de tiempos o de seguridad?
