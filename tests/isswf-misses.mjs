@@ -314,12 +314,28 @@ try {
     assert.deepEqual(result.out.jobs, [{ initiative: 'I0001', job: 'J002' }, { initiative: 'I0002', job: 'J001' }]);
   });
 
-  // An unmeasured required kind is named and refuses to hold even when the threshold and rollback pass.
-  test('acceptance names an unmeasured required kind', async () => {
+  // A window initiative entirely below origin/main is still scanned; the non-record commit after main does not hide its uncovered commits.
+  test('uncovered commit is measured for an initiative below origin/main', async () => {
+    await writeFile(acceptanceFile, '{"window":3,"maxMisses":0,"rollbackExercised":"operator exercised rollback"}\n');
     exec(acceptanceRepo, 'update-ref', 'refs/remotes/origin/main', acceptanceHead);
+    await acceptanceCommit({ 'src/after-main.mjs': 'export const after = 1;\n' }, 'after main');
     const result = await acceptance();
+    exec(acceptanceRepo, 'reset', '--hard', acceptanceHead);
     exec(acceptanceRepo, 'update-ref', 'refs/remotes/origin/main', acceptanceStart);
-    assert.deepEqual([result.exitCode, result.out.ok, result.out.holds, result.out.measuredKinds, result.out.unmeasuredKinds, result.out.reasons], [1, false, false, ['ci-only', 'revert'], ['uncovered-commit'], ['uncovered-commit-unmeasured']]);
+    assert.deepEqual(result.out.jobs, [{ initiative: 'I0001', job: 'J001' }, { initiative: 'I0001', job: 'J002' }, { initiative: 'I0002', job: 'J001' }]);
+    assert.ok(result.out.measuredKinds.includes('uncovered-commit'));
+    assert.ok((result.out.misses['uncovered-commit'] ?? 0) >= 1);
+  });
+
+  // A window job whose initiative has no history to scan leaves uncovered-commit unmeasured instead of reporting it covered.
+  test('acceptance names an unmeasured required kind', async () => {
+    const untracked = join(acceptanceRepo, '.factory/initiatives/I0003');
+    await mkdir(untracked, { recursive: true });
+    await writeFile(join(untracked, 'plan.md'), plan('I0003', [['J001', 'completed']]));
+    await writeFile(acceptanceFile, '{"window":1,"maxMisses":0,"rollbackExercised":"operator exercised rollback"}\n');
+    const result = await acceptance();
+    await rm(untracked, { recursive: true, force: true });
+    assert.deepEqual([result.exitCode, result.out.ok, result.out.holds, result.out.unmeasuredKinds, result.out.reasons], [1, false, false, ['uncovered-commit'], ['uncovered-commit-unmeasured']]);
   });
 
   const failures = [];
