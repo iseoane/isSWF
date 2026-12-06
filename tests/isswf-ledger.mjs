@@ -133,6 +133,12 @@ try {
     assert.deepEqual(out.jobs, [{ initiative: 'I0003', job: 'J001', size: null, attempts: 1, reviews: 0, failedReviews: 0, checkTimes: [{ check: '`node tests/c.mjs .`', seconds: 3 }], uninspected: null }]);
   });
 
+  // A repeated --project is refused, as detect already refuses it.
+  test('repeated --project is refused', async () => {
+    const result = await cliResult(['ledger', '--project', project, '--project', project]);
+    assert.deepEqual([result.exitCode, result.out.code], [1, 'usage']);
+  });
+
   // A project without a state directory is refused instead of growing or guessing one.
   test('state-not-found is refused', async () => {
     const empty = join(temp, 'empty');
