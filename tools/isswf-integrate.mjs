@@ -171,7 +171,9 @@ export async function jobState({ project, initiative, job, branch, head, pr, rep
     const detail = hasLocalBase ? localDivergence({ git, root, ref: localBase, upstream, remote, base }) ?? {} : {};
     return { ...found, facts: { ...facts, brief: true, attempt: true, review: true, covered: true, ciGreen: true }, detail, state: 'merged' };
   }
-  const names = git(root, ['ls-tree', '--name-only', head, `${stateDir}/initiatives/${initiative}/jobs/${job}/`]).stdout.split(/\r?\n/u).map(path => path.split('/').pop());
+  // An opted-in job's records are committed to the base branch, where its branch need not merge them; the default flow keeps them on the PR's head.
+  const records = target ? git(root, ['rev-parse', `${upstream}^{commit}`]).stdout : head;
+  const names = git(root, ['ls-tree', '--name-only', records, `${stateDir}/initiatives/${initiative}/jobs/${job}/`]).stdout.split(/\r?\n/u).map(path => path.split('/').pop());
   facts.brief = names.some(name => /^brief-r\d+\.md$/u.test(name));
   facts.attempt = names.some(name => /^A\d{3}\.md$/u.test(name));
   facts.review = names.some(name => /^V\d{3}\.md$/u.test(name));
@@ -179,7 +181,7 @@ export async function jobState({ project, initiative, job, branch, head, pr, rep
   if (facts.brief && facts.attempt && facts.review) {
     try {
       const from = git(root, ['merge-base', head, into], { check: false });
-      const report = (await coverage({ project: root, initiative, job, head, base: from.status === 0 ? from.stdout : undefined })).jobs.find(item => item.job === job);
+      const report = (await coverage({ project: root, initiative, job, head, base: from.status === 0 ? from.stdout : undefined, records })).jobs.find(item => item.job === job);
       facts.covered = report !== undefined && report.uncovered.length === 0;
       if (!facts.covered) detail.uncovered = report?.uncovered.map(item => item.commit);
     } catch (error) { facts.covered = false; detail.coverage = error.code ?? error.message; }
@@ -283,12 +285,6 @@ export async function integrate(request) {
       await editPlanFile({ project: root, initiative, edit: text => setField(setField(setField(appendEvidence(text, { job, value: evidence }), { job, field: 'Status', value: 'completed' }), { job, field: 'Next step', value: 'None.' }), { job, field: 'Blocker', value: 'None.' }) });
       step = 'commit';
       const paths = [`${found.stateDir}/initiatives/${initiative}/plan.md`];
-      // The initiative branch carries the job's records to the base only with its PR, so the close brings them now: the job's folder as it is at its head.
-      if (found.target) {
-        const folder = `${found.stateDir}/initiatives/${initiative}/jobs/${job}/`;
-        git(root, ['checkout', head, '--', folder]);
-        paths.push(folder);
-      }
       // A rerun after a failed plan finds a misses.md the earlier attempt wrote: the file is committed whenever the detection yields blocks, not only when this run wrote it.
       if (detectedMisses.length) paths.push(missesPath);
       git(root, ['add', '--', ...paths]);

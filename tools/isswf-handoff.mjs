@@ -160,11 +160,12 @@ const coverageGit = (root, gitExecutable) => async argv => {
   return { exitCode: result.status ?? 1, stdout: result.stdout };
 };
 
-/** Reads, for every job directory at the head under each initiative the range changes, the commits outside its review chain's ranges that change more than records; `reviewCoverage` holds the rules. */
-export async function coverage({ project, initiative, job, base, head }) {
+/** Reads, for every job directory at the records ref under each initiative the range changes, the commits outside its review chain's ranges that change more than records; `reviewCoverage` holds the rules. */
+export async function coverage({ project, initiative, job, base, head, records }) {
   if (typeof project !== 'string' || !isAbsolute(project)) throw recordError('invalid-project');
   checkSha(base, 'base', { optional: true });
   checkSha(head, 'head', { optional: true });
+  checkSha(records, 'records', { optional: true });
   const root = resolve(project);
   const git = await gitIn(root);
   const tip = head ?? git(['rev-parse', '--verify', 'HEAD^{commit}']).trim();
@@ -174,8 +175,10 @@ export async function coverage({ project, initiative, job, base, head }) {
   }
   assertCommit(git, from, 'base');
   assertCommit(git, tip, 'head');
+  const recordsRef = records ?? tip;
+  assertCommit(git, recordsRef, 'records');
   try {
-    return await reviewCoverage({ git: coverageGit(root, await locateGit()), base: from, head: tip, initiative, job });
+    return await reviewCoverage({ git: coverageGit(root, await locateGit()), base: from, head: tip, records: recordsRef, initiative, job });
   } catch (error) {
     throw error.message === 'git-failed' ? new Error('git-identity-command-failed') : error;
   }

@@ -88,34 +88,42 @@ export async function chainingCommits({ git, candidate, commits }) {
 }
 
 /**
- * Reads, for every job directory at `head` under each initiative the range `base`..`head` changes, the commits outside its review chain's ranges that change more than records. A merge counts by what it adds beyond the automatic merge of its parents, so a clean merge adds nothing and a conflict resolution that adds code is listed.
- * `base` and `head` are commit SHAs the caller resolved. A git command that exits nonzero rejects with `git-failed` and one that cannot run rejects with the runner's error, except where the code judges the failure.
+ * Reads, for every job directory at `records` under each initiative the range `base`..`head` changes, the commits outside its review chain's ranges that change more than records. A merge counts by what it adds beyond the automatic merge of its parents, so a clean merge adds nothing and a conflict resolution that adds code is listed.
+ * `base`, `head` and `records` are commit SHAs the caller resolved; `records` defaults to `head`. A git command that exits nonzero rejects with `git-failed` and one that cannot run rejects with the runner's error, except where the code judges the failure.
  */
-export async function reviewCoverage({ git, base, head, initiative, job }) {
+export async function reviewCoverage({ git, base, head, records = head, initiative, job }) {
   const { out, isAncestor, ownPaths, chainsTo } = await historyJudgments(git);
 
   // Every job of every initiative the range changes counts as a reviewer of the commits it names, even when initiative or job leaves it out of the report.
-  // A job closed on the base branch keeps its records unchanged while the ranges it reviewed carry only its code, so the jobs read at `head` are all the
-  // directories of the touched initiatives, not only those the diff names.
+  // A job closed on the base branch keeps its records unchanged while the ranges it reviewed carry only its code, so the jobs read at `records` are all the
+  // directories of the touched initiatives, not only those the diff names. Records read from the base branch can sit outside the range, so its
+  // initiative roots are added to those the range changes.
   const initiatives = new Map();
-  for (const path of (await out(['diff', '--name-only', '-z', base, head])).split('\0')) {
+  const addRoot = path => {
     const match = INITIATIVE.exec(path);
     if (match) initiatives.set(match[0], { initiative: match[1], root: match[0] });
+  };
+  for (const path of (await out(['diff', '--name-only', '-z', base, head])).split('\0')) addRoot(path);
+  if (records !== head) {
+    for (const state of ['factory', 'isswf']) {
+      const directory = `.${state}/initiatives/`;
+      for (const path of (await out(['ls-tree', '-d', '--name-only', '-z', records, '--', directory])).split('\0').filter(Boolean)) addRoot(`${path}/`);
+    }
   }
   const touched = new Map();
   for (const { initiative, root } of [...initiatives.values()].sort((a, b) => a.root.localeCompare(b.root))) {
     const prefix = `${root}jobs/`;
-    for (const path of (await out(['ls-tree', '-d', '--name-only', '-z', head, '--', prefix])).split('\0').filter(Boolean)) {
+    for (const path of (await out(['ls-tree', '-d', '--name-only', '-z', records, '--', prefix])).split('\0').filter(Boolean)) {
       touched.set(`${path}/`, { initiative, job: path.slice(prefix.length), directory: `${path}/` });
     }
   }
   const reviews = [];
   for (const entry of [...touched.values()].sort((a, b) => a.directory.localeCompare(b.directory))) {
-    const listed = (await out(['ls-tree', '--name-only', '-z', head, '--', entry.directory])).split('\0').filter(Boolean).map(path => path.split('/').at(-1));
+    const listed = (await out(['ls-tree', '--name-only', '-z', records, '--', entry.directory])).split('\0').filter(Boolean).map(path => path.split('/').at(-1));
     const ids = reviewIds(listed);
     const chain = [];
     for (const id of ids.toReversed()) {
-      const text = await out(['show', `${head}:${entry.directory}${id}.md`]);
+      const text = await out(['show', `${records}:${entry.directory}${id}.md`]);
       const link = { text, candidate: reviewCandidateOf(text), base: reviewBaseOf(text) };
       if (chain.length && !(await chainsTo(link.candidate, chain.at(-1).base))) break;
       chain.push(link);
