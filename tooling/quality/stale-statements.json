@@ -150,6 +150,18 @@
       "phrase": "node tooling/quality/node_modules/eslint/bin/eslint.js --config tooling/quality/eslint.config.mjs",
       "reason": "the development lint moved from ESLint to oxlint",
       "since": "I0089/J001"
+    },
+    {
+      "phrase": "A check that shares state with another must not rely on running alone.",
+      "scope": "docs/*/operations.md",
+      "reason": "an exclusive check in the verification manifest now runs alone; other checks may overlap",
+      "since": "I0090/J003"
+    },
+    {
+      "phrase": "Una comprobación que comparta estado con otra no debe depender de ejecutarse sola.",
+      "scope": "docs/*/operations.md",
+      "reason": "an exclusive check in the verification manifest now runs alone; other checks may overlap",
+      "since": "I0090/J003"
     }
   ]
 }
