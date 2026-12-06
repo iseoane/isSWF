@@ -20,7 +20,7 @@ The interactive flowchart shows the same decisions step by step, with the questi
 
 ## Splitting work into jobs by size
 
-The coordinator splits an assignment into jobs, small slices that each deliver something you can verify. Each job gets a size, S, M or L, chosen by how costly it is to verify. Four questions decide it:
+The coordinator splits an assignment into jobs, small slices that each deliver something you can verify. Each job gets a size, XS, S, M or L, chosen by how costly it is to verify. XS is a change whose verification is a single focused check and that involves no design judgment, such as a typo fix in the docs or a one-line change. Four questions decide the rest:
 
 1. How many distinct user-visible flows or screens must the reviewer check?
 2. Does the change carry concurrency, timing or security risk?
@@ -29,6 +29,7 @@ The coordinator splits an assignment into jobs, small slices that each deliver s
 
 | Size | Meaning | What happens |
 | --- | --- | --- |
+| XS | A single focused check, no design judgment, such as a typo fix or a one-line change. | Dispatched as it is. |
 | S | One flow, no special risk, one review pass. | Dispatched as it is. |
 | M | Two or three related flows, or one well-bounded special risk. | Dispatched as it is, unless it is close to L; then split like an L. |
 | L | Anything else. | Split into independently useful S or M parts. Only an explicit operator decision, recorded in the plan, keeps one whole. |
@@ -184,7 +185,7 @@ You decide the product goal and what is permitted. The coordinator owns the plan
 | --- | --- |
 | Worker | Implements a bounded change and checks it. |
 | Researcher | Investigates a technical question and returns evidence. |
-| Planner | Proposes useful units of work, each sized S/M/L by how costly it is to verify, and their dependencies. |
+| Planner | Proposes useful units of work, each sized XS/S/M/L by how costly it is to verify, and their dependencies. |
 | Diagnostician | Investigates a defect whose cause is unclear. |
 | Reviewer | Assesses the chosen change and its evidence independently when that judgment is required. |
 
