@@ -309,9 +309,9 @@ node tools/isswf-review-prepare.mjs prepare --project /absolute/project --initia
 
 - `ci-only`: una ejecución de CI fallida cuya cabeza es el candidato de una revisión con veredicto `pass`, o una cabeza que llega a él mediante commits solo de registros. `--runs` recibe el JSON de `gh run list --json databaseId,headSha,conclusion,url,createdAt`; sin él, la herramienta consulta cada candidato con veredicto `pass` y cada cabeza solo de registros con `gh run list --commit <sha>` en el directorio del proyecto. Si `gh` no está o falla, el tipo se lista en `unchecked`, nunca se informa como ausencia de miss.
 - `revert`: un commit del historial de `HEAD` cuyo mensaje contiene `This reverts commit <sha>` de un commit dentro del rango base..candidato de una revisión con veredicto `pass`. Un `git log` fallido o un rango de revisión que Git no puede leer se listan en `unchecked` con un motivo.
-- `uncovered-commit`: un commit que la [comprobación de cobertura](#handoff-de-revisión-y-comprobación-de-cobertura) informa como no revisado para la iniciativa, una vez por commit, nombrando un trabajo solo cuando un único trabajo lo informa. Un rango de cobertura vacío se lista en `unchecked`.
+- `uncovered-commit`: un commit que la [comprobación de cobertura](#handoff-de-revisión-y-comprobación-de-cobertura) informa como no revisado para la iniciativa, una vez por commit, nombrando un trabajo solo cuando la iniciativa tiene un único trabajo revisado. Un rango de cobertura vacío se lista en `unchecked`.
 
-`ok` es falso cuando un tipo no se comprobó. `--write` añade solo los bloques cuyo tipo y evidencia no están ya en `<directorio de estado>/initiatives/<ID>/misses.md`, creando el archivo con el encabezado `# Misses`; deduplica el lote por tipo y evidencia y nunca edita un registro de revisión o intento. El bloque deja `Attribution` al coordinador, que propone registros y no cambia un veredicto.
+`ok` es falso cuando un tipo no se comprobó. `--write` añade solo los bloques cuyo tipo y evidencia no están ya en `<directorio de estado>/initiatives/<ID>/misses.md`, creando el archivo con el encabezado `# Misses`; deduplica el lote por tipo y evidencia y nunca edita un registro de revisión o intento. El bloque deja `Attribution` al coordinador: la herramienta propone y el coordinador registra el miss.
 
 ## Trabajo en paralelo
 

@@ -309,9 +309,9 @@ node tools/isswf-review-prepare.mjs prepare --project /absolute/project --initia
 
 - `ci-only`: a failed CI run whose head SHA is a passing review's candidate, or a head that reaches it through record-only commits. `--runs` takes the JSON of `gh run list --json databaseId,headSha,conclusion,url,createdAt`; without it the tool queries each passing candidate and record-only head with `gh run list --commit <sha>` in the project directory. When `gh` is missing or fails, the kind is listed under `unchecked`, never reported as no miss.
 - `revert`: a commit on `HEAD`'s history whose message contains `This reverts commit <sha>` for a commit inside a passing review's base..candidate range. A failed `git log` or a review range Git cannot read is listed under `unchecked` with a reason.
-- `uncovered-commit`: a commit the [coverage check](#review-handoff-and-coverage-check) reports as unreviewed for the initiative, once per commit, naming a job only when one job reports it. An empty coverage range is listed under `unchecked`.
+- `uncovered-commit`: a commit the [coverage check](#review-handoff-and-coverage-check) reports as unreviewed for the initiative, once per commit, naming a job only when the initiative has one reviewed job. An empty coverage range is listed under `unchecked`.
 
-`ok` is false when a kind was not checked. `--write` appends only blocks whose kind and evidence are not already in `<state directory>/initiatives/<ID>/misses.md`, creating the file with the heading `# Misses`; it deduplicates the batch by kind and evidence and never edits a review or attempt record. The block leaves `Attribution` for the coordinator, who proposes records and does not change a verdict.
+`ok` is false when a kind was not checked. `--write` appends only blocks whose kind and evidence are not already in `<state directory>/initiatives/<ID>/misses.md`, creating the file with the heading `# Misses`; it deduplicates the batch by kind and evidence and never edits a review or attempt record. The block leaves `Attribution` for the coordinator: the tool proposes, and the coordinator records the miss.
 
 ## Parallel work
 
