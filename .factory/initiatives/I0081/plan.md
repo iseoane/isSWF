@@ -21,12 +21,13 @@ The factory finds its own defects and frictions through dogfooding, and widens d
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Objective: A dogfooding loop walks isSWF's own user journeys with isswf-e2e on Pi and Claude Code on Linux (Windows in I0088), and drafts needs-triage issues on failure.
+- Size: M
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J001/brief-r2.md)
 - Blocker: None.
-- Next step: Start J001 on the operator's go.
+- Next step: Pi worker on brief r2.
 
 ### Acceptance
 
