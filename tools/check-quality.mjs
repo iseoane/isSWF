@@ -178,6 +178,7 @@ const testTable = [
   ['handoffResult', 'tests/isswf-handoff.mjs'],
   ['handoffCoverageResult', 'tests/isswf-handoff-coverage.mjs'],
   ['handoffCoverageRangesResult', 'tests/isswf-handoff-coverage-ranges.mjs'],
+  ['missesResult', 'tests/isswf-misses.mjs'],
   ['integrationGateResult', 'tests/isswf-integration-gate.mjs'],
   ['integrationGatePiResult', 'tests/isswf-integration-gate-pi.mjs'],
   ['integrationGateConfigResult', 'tests/isswf-integration-gate-config.mjs'],
