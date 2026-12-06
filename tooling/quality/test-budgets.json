@@ -6,7 +6,7 @@
   },
   "tests/check-budgets.mjs": 1,
   "tests/check-coverage-mode.mjs": 1,
-  "tests/check-test-budgets.mjs": 47,
+  "tests/check-test-budgets.mjs": 61,
   "tests/checkout-line-endings.mjs": 22,
   "tests/ci-minutes.mjs": 3,
   "tests/coordinator-split.mjs": 0,
