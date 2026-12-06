@@ -65,6 +65,14 @@ try {
     assert.deepEqual(out.ledger.find(entry => entry.kind === 'mystery-kind'), { kind: 'mystery-kind', count: 1, sources: ['initiatives/I0002/misses.md'] });
   });
 
+  // A Kind line outside a miss block is prose, not a miss, although a block with the observer field counts.
+  test('Kind outside a miss block is ignored', async () => {
+    const files = injected();
+    files.put('initiatives/I0006/jobs/J001/A001.md', '# attempt\n\n- Kind: stray\n- Note: not a miss block\n\n- Kind: ci-only\n- Observer and evidence: coordinator, fixture\n');
+    const out = await core.buildLedger({ read: files.read, list: files.list, initiatives: ['I0006'] });
+    assert.deepEqual(out.ledger, [{ kind: 'ci-only', count: 1, sources: ['initiatives/I0006/jobs/J001/A001.md'] }]);
+  });
+
   // --initiative restricts the run to the named initiatives.
   test('--initiative restricts the ledger', async () => {
     const out = await ledger(['--initiative', 'I0002']);
