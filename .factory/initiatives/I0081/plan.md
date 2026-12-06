@@ -9,6 +9,7 @@ The factory finds its own defects and frictions through dogfooding, and widens d
 
 ## Decisions
 
+- Operator 2026-12-06: keep only the automatically detected miss kinds (ci-only, revert, uncovered-commit) for now; the manual kinds (later-contradicted, bug-issue, false-pass) leave the template and guides, possibly re-added later.
 - Operator 2026-12-06: J003 threshold 0 misses in the last 10 integrated jobs with a rollback exercised; the check only reports; it names measured kinds and does not hold until revert and uncovered-commit are measured.
 - Operator 2026-12-06 ("Ok a la propuesta de retrospectiva"): retrospective accepted, run jointly for I0086 and I0081 at I0081 close as the default-flow comparison; inputs include the frictions recorded during I0081 (initiative-branch stamp, record-check of brief-listed checks, Pi dispatch guard reading the worktree plan).
 - Operator 2026-12-06 ("La próxima iniciativa con el nuevo flujo", "Ok a las correcciones en 81"): I0081 starts under the initiative-branch flow as the sample compared with I0086 for the default-flow decision; J004 carries the I0086 J005 V002 wording suggestions.
@@ -92,3 +93,21 @@ The factory finds its own defects and frictions through dogfooding, and widens d
 ### Evidence
 
 - V001 pass on e784bf73; job-tier verify ok; merged into initiative/I0081
+
+## J005
+
+- Status: pending
+- Objective: Miss records and guides define only the automatically detected kinds (ci-only, revert, uncovered-commit); the manual kinds are removed and noted as a possible future extension.
+- Size: XS
+- Depends on: J003
+- Brief: [brief-r1.md](jobs/J005/brief-r1.md)
+- Blocker: None.
+- Next step: Brief after J003 integrates.
+
+### Acceptance
+
+- The retrospective template, its procedure reference and the operations guide (en/es) list only the three automatic kinds; the ledger keeps counting any kind already recorded; future-actions.md (en/es) notes the manual kinds as a possible extension
+
+### Evidence
+
+- None.
