@@ -2,7 +2,7 @@ import { aggregateVerdictOf } from './isswf-record-check-core.mjs';
 
 const KIND_LINE = /^\s*-\s*Kind:\s*(\S+)/gmu;
 const OBSERVER_LINE = /^\s*-\s*Observer and evidence:/mu;
-const SIZE_LINE = /^\s*-\s*Size(?:\s*\([^)\n]*\)[^:\n]*)?:\s*([^.\n]+)/mu;
+const SIZE_LINE = /^\s*-\s*Size(?:\s*\([^)\n]*\)[^:\n]*)?:\s*\**([SML])\b/mu;
 const UNINSPECTED_LINE = /^\s*-\s*Unreviewed areas and evidence limits:\s*(.*)$/mu;
 const MISS_FILES = ['misses.md', 'ci-misses.md'];
 const NUMBERED = /^([AV])(\d+)\.md$/u;
@@ -20,6 +20,17 @@ function kindLinesOf(text) {
   return kinds;
 }
 
+// A stated duration after `→` or a colon, with an optional minutes part summed in; a bound such as "under 1 s" is not a duration.
+const DURATION = /(?<![\d.])(?:(\d+)\s*m(?:in)?\s*)?(\d+(?:\.\d+)?)\s*s\b/u;
+function durationOf(segment) {
+  const marker = /→|:\s/u.exec(segment);
+  if (!marker) return null;
+  const rest = segment.slice(marker.index);
+  const match = DURATION.exec(rest);
+  if (!match || /\b(?:under|below|less than)\s*$|<\s*$/iu.test(rest.slice(0, match.index))) return null;
+  return Number(match[1] ?? 0) * 60 + Number(match[2]);
+}
+
 // The wall-clock time a checks line or its indented sub-bullets state, as written: `<check>: ... <n> s` or `<check> → ... <n> s`. A check without a stated time is left out rather than estimated.
 function checkTimesOf(text) {
   const times = [];
@@ -29,9 +40,9 @@ function checkTimesOf(text) {
     else if (inChecks && (!line.trim() || !/^\s/u.test(line))) inChecks = false;
     if (!inChecks) continue;
     for (const segment of line.split(';')) {
-      const seconds = /→[^;]*?(\d+(?:\.\d+)?)\s*s\b/u.exec(segment) ?? /:\s*[^;]*?(\d+(?:\.\d+)?)\s*s\b/u.exec(segment);
-      if (!seconds) continue;
-      times.push({ check: /`([^`]+)`/u.exec(segment)?.[1] ? `\`${/`([^`]+)`/u.exec(segment)[1]}\`` : segment.replace(/^[\s-]*/u, '').slice(0, 80), seconds: Number(seconds[1]) });
+      const seconds = durationOf(segment);
+      if (seconds === null) continue;
+      times.push({ check: /`([^`]+)`/u.exec(segment)?.[1] ? `\`${/`([^`]+)`/u.exec(segment)[1]}\`` : segment.replace(/^[\s-]*/u, '').slice(0, 80), seconds });
     }
   }
   return times;
