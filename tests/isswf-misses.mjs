@@ -290,7 +290,7 @@ try {
       measuredKinds: ['ci-only', 'revert', 'uncovered-commit'],
       unmeasuredKinds: [],
       rollbackExercised: null,
-      reasons: ['misses-above-max', 'rollback-not-exercised'],
+      reasons: ['window-incomplete', 'misses-above-max', 'rollback-not-exercised'],
     });
     assert.equal(await readFile(acceptanceFile, 'utf8').catch(() => null), null);
     assert.equal(exec(acceptanceRepo, 'status', '--porcelain'), before);
