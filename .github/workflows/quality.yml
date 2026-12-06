@@ -116,8 +116,10 @@ jobs:
         with:
           bun-version: '1.4.3'
       - name: Install locked local analysis tools
+        if: runner.os == 'Windows'
         run: npm ci --prefix tooling/quality --ignore-scripts --no-audit --no-fund
       - name: Lint
+        if: runner.os == 'Windows'
         run: node tooling/quality/node_modules/oxlint/bin/oxlint --config tooling/quality/oxlint.config.json tools tests tooling/quality
       - name: Verify checkout byte policy
         run: node tests/checkout-line-endings.mjs .

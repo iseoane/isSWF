@@ -134,7 +134,6 @@ function optionalTool(key, name, args, binary = join(qualityModules, name, 'bin'
     },
   };
 }
-const qualitySources = (await readdir(join(source, 'tooling/quality'))).filter(name => name.endsWith('.mjs')).map(name => `tooling/quality/${name}`);
 
 // Slowest first, so the pool's wall clock approaches the longest single script. Each test path is a quoted literal here because
 // tooling/quality/unrun-tests.mjs and tests/isswf-branch-guard.mjs read this file for it.
@@ -247,7 +246,7 @@ const tasks = [
   nodeTask('firstSessionCheck', 'tooling/maintenance/first-session.mjs', '--check', '--root', source),
   nodeTask('ciMinutesTest', 'tests/ci-minutes.mjs', source),
   coverageTask(),
-  optionalTool('oxlintResult', 'oxlint', ['--config', 'tooling/quality/oxlint.config.json', 'tools', 'tests', ...qualitySources], join(qualityModules, 'oxlint', 'bin', 'oxlint')),
+  optionalTool('oxlintResult', 'oxlint', ['--config', 'tooling/quality/oxlint.config.json', 'tools', 'tests', 'tooling/quality'], join(qualityModules, 'oxlint', 'bin', 'oxlint')),
   optionalTool('knipResult', 'knip', ['--config', 'tooling/quality/knip.json', '--no-progress']),
 ];
 const { results, failures } = await runPool(tasks, concurrency, summarize);
