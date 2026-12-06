@@ -3,11 +3,11 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "2983132e20e0a087eb3da5361ddf18cc286781ab3841f712dfbc5b1f184bb3f0"
+      "sha256": "e5d1d0463530e880399e1a1996679f3e40f1b6e32485f1077ab6eae37dbc8973"
     },
     {
       "path": ".github/workflows/quality.yml",
-      "sha256": "359ca230d549bedf5cbbb7fab74eb6a551f76ca8473c16159babc653a7b19625"
+      "sha256": "4d3d39c21701ca8c7ccaad94e423c479186ee5f43c7a471aabbf42c20cea4949"
     }
   ],
   "checks": [
@@ -915,16 +915,12 @@
       "id": "lint",
       "argv": [
         "node",
-        "tooling/quality/node_modules/eslint/bin/eslint.js",
+        "tooling/quality/node_modules/oxlint/bin/oxlint",
         "--config",
-        "tooling/quality/eslint.config.mjs",
+        "tooling/quality/oxlint.config.json",
         "tools",
         "tests",
-        "tooling/quality/check-docs.mjs",
-        "tooling/quality/eslint.config.mjs",
-        "tooling/quality/host-checks.mjs",
-        "tooling/quality/stale-statements.mjs",
-        "tooling/quality/unrun-tests.mjs"
+        "tooling/quality"
       ],
       "platforms": [
         "linux",

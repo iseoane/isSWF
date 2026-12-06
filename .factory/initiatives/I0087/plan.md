@@ -1,6 +1,7 @@
 # I0087: Normal merges instead of squash
 
 Type: enhancement
+Integration: initiative-branch
 
 ## Objective and authority
 
@@ -8,18 +9,19 @@ Pull requests the factory merges keep their commits: `isswf-integrate` and the d
 
 ## Decisions
 
+- Operator 2026-12-06 ("Haría 87 y 89 y luego la retro"): start now under the initiative-branch flow; starting grants the job and its merges after a passing review and green CI.
 - Operator 2026-12-06: merges are normal merge commits, never squash.
 - Existing squash-merged history stays as is; the acceptance report keeps reporting those jobs as unmeasured.
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Objective: `isswf-integrate integrate --pr` merges with a merge commit and its merge detection still works; guides en/es and examples name the merge commit; nothing in tools or guides still prescribes `--squash`.
 - Size: S
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Start J001 on the operator's go.
+- Next step: Pi worker on brief r1.
 
 ### Acceptance
 

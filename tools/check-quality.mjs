@@ -124,8 +124,7 @@ async function verifyMaterializedPackage() {
   }
 }
 const qualityModules = join(source, 'tooling/quality/node_modules');
-function optionalTool(key, name, args) {
-  const binary = join(qualityModules, name, 'bin', `${name}.js`);
+function optionalTool(key, name, args, binary = join(qualityModules, name, 'bin', `${name}.js`)) {
   return {
     key, label: name,
     run: async () => {
@@ -135,7 +134,6 @@ function optionalTool(key, name, args) {
     },
   };
 }
-const eslintTargets = (await readdir(join(source, 'tooling/quality'))).filter(name => name.endsWith('.mjs')).map(name => `tooling/quality/${name}`);
 
 // Slowest first, so the pool's wall clock approaches the longest single script. Each test path is a quoted literal here because
 // tooling/quality/unrun-tests.mjs and tests/isswf-branch-guard.mjs read this file for it.
@@ -248,7 +246,7 @@ const tasks = [
   nodeTask('firstSessionCheck', 'tooling/maintenance/first-session.mjs', '--check', '--root', source),
   nodeTask('ciMinutesTest', 'tests/ci-minutes.mjs', source),
   coverageTask(),
-  optionalTool('eslintResult', 'eslint', ['--config', 'tooling/quality/eslint.config.mjs', 'tools', 'tests', ...eslintTargets]),
+  optionalTool('oxlintResult', 'oxlint', ['--config', 'tooling/quality/oxlint.config.json', 'tools', 'tests', 'tooling/quality'], join(qualityModules, 'oxlint', 'bin', 'oxlint')),
   optionalTool('knipResult', 'knip', ['--config', 'tooling/quality/knip.json', '--no-progress']),
 ];
 const { results, failures } = await runPool(tasks, concurrency, summarize);
@@ -258,7 +256,7 @@ const evaluation = evaluateScripts(measurements, budgets, { enforce: enforceBudg
 if (evaluation.warnings.length > 0) console.error(['budget warnings:', ...evaluation.warnings].join('\n'));
 reportFailures([...failures, ...evaluation.failures.map(failure => `FAILED budget ${failure}`)]);
 console.log(results.get('packageMetadataResult'));
-const reported = ['unrunTestsResult', 'planCommitGuardResult', 'planCommitGuardRecordsResult', 'planCommitGuardParityResult', 'planCommitGuardCloseResult', 'verificationGuardResult', 'recordsPushGuardResult', 'integrationGateResult', 'integrationGateConfigResult', 'integrationGatePiResult', 'undispatchedResult', 'parallelWorkersResult', 'ciStateResult', 'memoryCheckResult', 'memoryUseResult', 'integrateResult', 'integrateInitiativeResult', 'integrateRecoveryResult', 'integrateRefusalsResult', 'integrateRefusalsCiResult', 'integrateRefusalsStateResult', 'fsmonitorOrphansResult', 'pathWithinResult', 'verificationCoversResult', 'testBudgetsResult', 'eslintResult', 'knipResult', 'docsResult', 'documentationResult', 'releaseSourceBatchResult', 'toolsInstallResult', 'statusResult', 'snapshotResult', 'planEditResult', 'recordCheckResult', 'recordNewResult', 'recordNewCreateResult', 'recordNewCompleteResult', 'projectsResult', 'directorResult', 'recordGuardResult', 'dispatchGuardResult', 'handoffResult', 'ledgerResult', 'handoffCoverageResult', 'handoffCoverageRangesResult', 'handoffCoverageMergesResult', 'handoffCoverageResolutionsResult', 'reviewPrepareResult', 'verifyResult', 'verifyStaleResult', 'verifyRecordsResult', 'coverageResult', 'commandGuardResult', 'branchGuardResult', 'compactionResult', 'initiativesPiResult', 'runUsageResult', 'pathContainmentResult', 'directorySyncResult', 'literalPathspecsResult', 'tokenReportResult', 'tokenNativeUsageResult', 'tokenNativeClaudeResult', 'tokenNativeClaudeTranscriptResult', 'tokenNativeAutoPiResult', 'nextActionResult', 'gitFixtureResult', 'gitOptionalLocksResult', 'fixtureRepositoriesResult', 'gitIdentityResult', 'gitContentResult', 'reviewChecksResult', 'reviewLaunchResult', 'piLaunchResult', 'gitMcpResult', 'planGrantBoundaryResult', 'planPublicationResult', 'reviewGuidanceResult', 'planResult', 'dependencyPlanResult', 'inventoryResult', 'dogfoodResult', 'auditArchiveResult', 'intakeResult', 'methodologyResult', 'coordinatorSplitResult', 'checkoutLineEndingsResult', 'hostPortabilityResult', 'staleStatementsResult', 'skillWrapperResult', 'worktreeLocationResult', 'releasePackageResult', 'bunReleaseResult', 'checkBudgetsResult'];
+const reported = ['unrunTestsResult', 'planCommitGuardResult', 'planCommitGuardRecordsResult', 'planCommitGuardParityResult', 'planCommitGuardCloseResult', 'verificationGuardResult', 'recordsPushGuardResult', 'integrationGateResult', 'integrationGateConfigResult', 'integrationGatePiResult', 'undispatchedResult', 'parallelWorkersResult', 'ciStateResult', 'memoryCheckResult', 'memoryUseResult', 'integrateResult', 'integrateInitiativeResult', 'integrateRecoveryResult', 'integrateRefusalsResult', 'integrateRefusalsCiResult', 'integrateRefusalsStateResult', 'fsmonitorOrphansResult', 'pathWithinResult', 'verificationCoversResult', 'testBudgetsResult', 'oxlintResult', 'knipResult', 'docsResult', 'documentationResult', 'releaseSourceBatchResult', 'toolsInstallResult', 'statusResult', 'snapshotResult', 'planEditResult', 'recordCheckResult', 'recordNewResult', 'recordNewCreateResult', 'recordNewCompleteResult', 'projectsResult', 'directorResult', 'recordGuardResult', 'dispatchGuardResult', 'handoffResult', 'ledgerResult', 'handoffCoverageResult', 'handoffCoverageRangesResult', 'handoffCoverageMergesResult', 'handoffCoverageResolutionsResult', 'reviewPrepareResult', 'verifyResult', 'verifyStaleResult', 'verifyRecordsResult', 'coverageResult', 'commandGuardResult', 'branchGuardResult', 'compactionResult', 'initiativesPiResult', 'runUsageResult', 'pathContainmentResult', 'directorySyncResult', 'literalPathspecsResult', 'tokenReportResult', 'tokenNativeUsageResult', 'tokenNativeClaudeResult', 'tokenNativeClaudeTranscriptResult', 'tokenNativeAutoPiResult', 'nextActionResult', 'gitFixtureResult', 'gitOptionalLocksResult', 'fixtureRepositoriesResult', 'gitIdentityResult', 'gitContentResult', 'reviewChecksResult', 'reviewLaunchResult', 'piLaunchResult', 'gitMcpResult', 'planGrantBoundaryResult', 'planPublicationResult', 'reviewGuidanceResult', 'planResult', 'dependencyPlanResult', 'inventoryResult', 'dogfoodResult', 'auditArchiveResult', 'intakeResult', 'methodologyResult', 'coordinatorSplitResult', 'checkoutLineEndingsResult', 'hostPortabilityResult', 'staleStatementsResult', 'skillWrapperResult', 'worktreeLocationResult', 'releasePackageResult', 'bunReleaseResult', 'checkBudgetsResult'];
 console.log(JSON.stringify({
   status: 'PASS',
   ...Object.fromEntries(reported.map(key => [key, results.get(key)])),
@@ -266,5 +264,5 @@ console.log(JSON.stringify({
   package: 'materialized committed HEAD and verified receipt/payload',
   hostPrerequisiteResult: results.get('hostPrerequisiteResult'),
   nativeHostDelegation: { status: 'NOT_RUN', reason: 'Required separate host-native CI check; not covered by portable quality run' },
-  limits: 'ESLint and Knip run only when installed under tooling/quality; otherwise eslintResult and knipResult say SKIPPED. Providers, Python and external-service behavior are not checked. The required host-native delegation check is separate and NOT_RUN here; a BLOCKED result from that check is nonzero and is not a pass. When Bun is available, bunReleaseResult checks a real compiled artifact; otherwise that artifact check is explicitly skipped. Optional real Pi package-manager installation is reported by releasePackageResult.',
+  limits: 'oxlint and Knip run only when installed under tooling/quality; otherwise oxlintResult and knipResult say SKIPPED. Providers, Python and external-service behavior are not checked. The required host-native delegation check is separate and NOT_RUN here; a BLOCKED result from that check is nonzero and is not a pass. When Bun is available, bunReleaseResult checks a real compiled artifact; otherwise that artifact check is explicitly skipped. Optional real Pi package-manager installation is reported by releasePackageResult.',
 }, null, 2));
