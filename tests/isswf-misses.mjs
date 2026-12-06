@@ -134,6 +134,31 @@ try {
     exec(repo, 'checkout', '-q', '-f', 'main');
   });
 
+  // A code commit on origin/main between the candidate and a records-only head is not a record-only chain.
+  test('ci-only main code commit between candidate and records head does not chain', async () => {
+    reset();
+    exec(repo, 'update-ref', 'refs/remotes/origin/main', feature);
+    exec(repo, 'checkout', '-q', '-b', 'p1-main', feature);
+    const mainAdvance = await commit({ 'src/main.mjs': 'export const m = 1;\n' }, 'main advance');
+    exec(repo, 'update-ref', 'refs/remotes/origin/main', mainAdvance);
+    exec(repo, 'checkout', '-q', '-b', 'p1-chain', mainAdvance);
+    const recordHead = await commit({ '.factory/initiatives/I0001/jobs/J001/V001.md': review(start, feature), '.factory/initiatives/I0001/jobs/J001/A001.md': '# attempt\n' }, 'records: V001 A001');
+    const headFailure = [{ databaseId: 6, headSha: recordHead, conclusion: 'failure', url: 'https://example.invalid/run/6' }];
+    assert.deepEqual(ciOnly(await detect({ runs: headFailure })), []);
+    exec(repo, 'checkout', '-q', '-f', 'main');
+    exec(repo, 'update-ref', 'refs/remotes/origin/main', start);
+  });
+
+  // A records-only head that is on origin/main is refused by the head-on-main guard.
+  test('ci-only records-only head on origin/main does not chain', async () => {
+    reset();
+    const recordHead = await commit({ '.factory/initiatives/I0001/jobs/J001/V001.md': review(start, feature), '.factory/initiatives/I0001/jobs/J001/A001.md': '# attempt\n' }, 'records on main');
+    exec(repo, 'update-ref', 'refs/remotes/origin/main', recordHead);
+    const headFailure = [{ databaseId: 7, headSha: recordHead, conclusion: 'failure', url: 'https://example.invalid/run/7' }];
+    assert.deepEqual(ciOnly(await detect({ runs: headFailure })), []);
+    exec(repo, 'update-ref', 'refs/remotes/origin/main', start);
+  });
+
   // A review range Git cannot read is listed as unchecked instead of covering nothing.
   test('revert range-unreadable is unchecked', async () => {
     reset();
