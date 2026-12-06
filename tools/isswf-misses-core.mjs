@@ -45,6 +45,23 @@ const probe = async (git, argv) => {
   try { return (await git(argv)).exitCode === 0; } catch { return false; }
 };
 
+/**
+ * The jobs among `jobs` whose passing review candidates are not all on `HEAD`'s history, as a squash merge leaves them, so their commits cannot be scanned there.
+ * A job without a passing review is left to its other checks instead of being named here.
+ */
+export async function squashIntegratedJobs({ git, initiative, jobs }) {
+  const reviews = await passingReviews({ git, initiative });
+  const integrated = [];
+  for (const job of jobs) {
+    const candidates = reviews.filter(review => review.job === job).map(review => review.candidate);
+    if (!candidates.length) continue;
+    let onLine = true;
+    for (const candidate of candidates) if (!(await probe(git, ['merge-base', '--is-ancestor', candidate, 'HEAD']))) { onLine = false; break; }
+    if (!onLine) integrated.push(job);
+  }
+  return integrated;
+}
+
 // A head off origin/main chains to a reviewed candidate only when every commit between them changes nothing outside the state directory's initiative records.
 async function recordOnlyChain({ git, candidate, head, hasMain }) {
   if (candidate === head) return true;
@@ -117,8 +134,9 @@ async function runList({ git, reviews, runs, hasMain, reviewsFor }) {
  * a revert of a commit inside a passing review's base..candidate range, and a commit the coverage check reports as unreviewed. `runs` is the `gh run list`
  * array, or a function that lists the runs for one commit; without either the CI-only kind is reported as unchecked instead of empty. The caller writes the blocks.
  * `job` limits detection to that job's passing reviews and `kinds` to the listed miss kinds, so a caller that needs one job's CI-only misses does not pay for the whole initiative.
+ * `base` sets the start of the `uncovered-commit` range; `null` reports that kind unchecked because the initiative cannot be scanned.
  */
-export async function detectMisses({ git, initiative, runs, job, kinds = ['ci-only', 'revert', 'uncovered-commit'] }) {
+export async function detectMisses({ git, initiative, runs, job, kinds = ['ci-only', 'revert', 'uncovered-commit'], base }) {
   const reviews = await passingReviews({ git, initiative, job });
   const misses = [], unchecked = [];
   const hasMain = await probe(git, ['rev-parse', '--verify', '--quiet', MAIN_REF]);
@@ -138,7 +156,7 @@ export async function detectMisses({ git, initiative, runs, job, kinds = ['ci-on
   }
 
   if (kinds.includes('revert')) await detectReverts({ git, reviews, misses, unchecked });
-  if (kinds.includes('uncovered-commit')) await detectUncovered({ git, initiative, misses, unchecked });
+  if (kinds.includes('uncovered-commit')) await detectUncovered({ git, initiative, misses, unchecked, base });
   return { ok: unchecked.length === 0, initiative, misses, unchecked };
 }
 
@@ -163,14 +181,15 @@ async function detectReverts({ git, reviews, misses, unchecked }) {
 }
 
 // Commits the coverage check reports as unreviewed for this initiative.
-async function detectUncovered({ git, initiative, misses, unchecked }) {
+async function detectUncovered({ git, initiative, misses, unchecked, base: givenBase }) {
   try {
-    const base = (await out(git, ['merge-base', 'HEAD', 'refs/remotes/origin/main'])).trim();
-    if (!base) throw new Error('git-failed');
-    const range = (await out(git, ['rev-list', `${base}..HEAD`])).split('\n').filter(Boolean);
+    const from = givenBase === undefined ? (await out(git, ['merge-base', 'HEAD', 'refs/remotes/origin/main'])).trim() : givenBase;
+    if (from === null) { unchecked.push({ kind: 'uncovered-commit', reason: 'initiative-unscannable' }); return; }
+    if (!from) throw new Error('git-failed');
+    const range = (await out(git, ['rev-list', `${from}..HEAD`])).split('\n').filter(Boolean);
     if (!range.length) unchecked.push({ kind: 'uncovered-commit', reason: 'empty-range' });
     else {
-      const report = await reviewCoverage({ git, base, head: 'HEAD', initiative });
+      const report = await reviewCoverage({ git, base: from, head: 'HEAD', initiative });
       // Coverage lists every unreviewed commit for every job, so a commit reported by more than one job has no single attributing job.
       const uncovered = new Map();
       for (const job of report.jobs.filter(entry => entry.initiative === initiative)) {
