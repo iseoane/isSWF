@@ -198,7 +198,7 @@ La matriz de plataformas también ejecuta `tests/source-host-isolation.mjs` con 
 
 ## Dogfooding de los recorridos de usuario
 
-`tools/isswf-dogfood.mjs` ejecuta los recorridos de usuario propios de isSWF desde un proyecto desechable. Lo arrancas explícitamente; ningún hook ni programación lo ejecuta. La CI del proyecto ejecuta solo los recorridos deterministas de setup y status mediante `tests/isswf-dogfood.mjs` en un directorio temporal, nunca los recorridos de host. Los recorridos deterministas no necesitan llamadas a proveedores. Los recorridos de host son opcionales porque consumen tokens del modelo.
+`tools/isswf-dogfood.mjs` ejecuta los recorridos de usuario propios de isSWF desde un proyecto desechable. Lo arrancas explícitamente; ningún hook ni programación lo ejecuta. La CI del proyecto ejecuta `tests/isswf-dogfood.mjs` en un directorio temporal: los recorridos de setup y status, y los recorridos de host solo contra programas `pi` y `claude` simulados, así que la CI nunca arranca un host real ni gasta tokens. Los recorridos deterministas no necesitan llamadas a proveedores. Los recorridos de host son opcionales porque consumen tokens del modelo.
 
 ```bash
 node tools/isswf-dogfood.mjs --output /absolute/dogfood-output
