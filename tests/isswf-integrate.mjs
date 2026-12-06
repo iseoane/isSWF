@@ -77,6 +77,7 @@ try {
     const f = await fixture(), fake = fakeGh(f, { runs: () => undefined });
     const result = await integrate(request(f, fake.gh));
     assertClosed(f, result);
+    assert.equal(result.warning, 'misses-unchecked: runs-unavailable');
     assert.equal(spawnSync('git', ['-C', f.origin, 'cat-file', '-e', `main:${MISSES_PATH}`]).status === 0, false);
   }
 
