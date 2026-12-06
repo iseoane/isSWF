@@ -124,6 +124,27 @@ try {
     ]);
   });
 
+  // A duration with a minutes part is summed, never reduced to its seconds, and a bound such as "under 1 s" is not a duration.
+  test('minute durations and bounds', async () => {
+    const files = injected();
+    files.put('initiatives/I0006/jobs/J001/A001.md', '# attempt\n\n- Checks run and observed results:\n  - `node tools/check-quality.mjs` at abc: PASS, 10 m 15 s\n  - `node tools/isswf-verify.mjs`: PASS, 24m54.8s wall clock\n  - `node tests/a.mjs .`: PASS (under 1 s)\n');
+    const out = await core.buildLedger({ read: files.read, list: files.list, initiatives: ['I0006'] });
+    assert.deepEqual(out.jobs[0].checkTimes, [
+      { check: '`node tools/check-quality.mjs`', seconds: 615 },
+      { check: '`node tools/isswf-verify.mjs`', seconds: 1494.8 },
+    ]);
+  });
+
+  // The size is the S, M or L token alone, without the reason written after it.
+  test('size keeps only the S/M/L token', async () => {
+    const files = injected();
+    files.put('initiatives/I0007/plan.md', '# Plan\n\n## J001\n\n- Size: S (one flow)\n');
+    files.put('initiatives/I0007/jobs/J001/A001.md', attempt('none'));
+    files.put('initiatives/I0007/jobs/J002/brief-r1.md', '# Job brief\n\n- Size (S/M/L) and one-line reason, copied from the plan: S, two template lines, one review pass\n');
+    const out = await core.buildLedger({ read: files.read, list: files.list, initiatives: ['I0007'] });
+    assert.deepEqual(out.jobs.map(entry => [entry.job, entry.size]), [['J001', 'S'], ['J002', 'S']]);
+  });
+
   // The latest review's unreviewed-areas line is reported, and its `None` reads as nothing to report.
   test('uninspected line of the latest review', async () => {
     const out = await ledger();
