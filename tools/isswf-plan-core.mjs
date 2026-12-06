@@ -59,6 +59,19 @@ export function planIntegration(markdown) {
   }
   return found;
 }
+export const JOB_SIZES = Object.freeze(['XS', 'S', 'M', 'L']);
+/** A plan bullet's or brief's `Size` label and its same-line value, so the reason after the colon stays out of the token. */
+export const SIZE_LINE = /^[ \t]*[-*][ \t]+Size(?:[ \t]*\([^)\n]*\)[^:\n]*)?:[ \t]*(.*)$/mu;
+/** The token a `Size` value states: `S`, `S, one flow` or `**S**`. An empty value or an unfilled `<...>` placeholder states none. */
+export function sizeToken(value) {
+  const token = /^[ \t]*(?:\*\*)?([^ \t,;.:*]+)/u.exec(value ?? '')?.[1];
+  return token && !token.startsWith('<') ? token : undefined;
+}
+/** The size a `Size` value states: its token when that is one of JOB_SIZES, otherwise null. */
+export const jobSize = value => {
+  const token = sizeToken(value);
+  return token && JOB_SIZES.includes(token) ? token : null;
+};
 const FIELDS = ['Objective', 'Depends on', 'Brief', 'Blocker', 'Next step'];
 export function parsePlan(markdown) {
   const jobs = [], seen = new Set(); let current, section, type, typeLine;
@@ -97,7 +110,7 @@ export function parsePlan(markdown) {
     if (new Set(dependencies).size !== dependencies.length || dependencies.some(dep => !seen.has(dep) || dep === job.id)) throw planError('invalid-dependency', at('Depends on'));
     const evidence = job.evidence.filter(item => item.trim() !== 'None.');
     if (job.Status === 'completed' && !hasEvidence(evidence)) throw planError('completed jobs require evidence', at('Evidence'));
-    return { id: job.id, reportedStatus: job.Status, size: job.Size?.split(' ')[0] ?? null, objective: job.Objective, dependencies, blocker: job.Blocker, nextStep: job['Next step'], acceptance: job.acceptance, evidence, briefName: `brief-r${brief[1]}.md`, lines: job.lines };
+    return { id: job.id, reportedStatus: job.Status, size: sizeToken(job.Size) ?? null, objective: job.Objective, dependencies, blocker: job.Blocker, nextStep: job['Next step'], acceptance: job.acceptance, evidence, briefName: `brief-r${brief[1]}.md`, lines: job.lines };
   });
   validateDependencyGraph(parsed);
   return parsed.map(({ lines, ...job }) => job);

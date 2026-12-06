@@ -100,6 +100,38 @@ for (const path of paths('plan.md')) {
 assert.equal(checkRecord({ path: paths('plan.md')[0], text: staged }).ok, true, 'without a listing the rule has no input');
 assert.deepEqual(checkRecord({ path: paths('plan.md')[0], text: invented, jobFiles: { J001: ['A001.md'] } }).violations.map(({ code }) => code), ['invalid-job'], 'an unparsed plan reports only its parse error');
 
+// A plan or brief states a size from XS, S, M or L; another token is refused, and a job without a stated size stays legal.
+// A plan new at the base is held strictly, a plan that existed there keeps, per job, the exact size it recorded then, and without a base no plan size is checked; the brief rule stays on new records.
+const sizedJob = (id, status, size) => job(id, status).replace(`- Status: ${status}\n`, `- Status: ${status}\n${size ? `- Size: ${size}\n` : ''}`);
+const sized = size => plan(sizedJob('J001', 'in-progress', size));
+const planSizeCodes = (text, basePlan, newRecord = true) => checkRecord({ path: paths('plan.md')[0], text, basePlan, newRecord }).violations.map(({ code, job: id, field }) => [code, id, field]);
+assert.deepEqual(planSizeCodes(sized('XS')), [], 'XS is a size');
+assert.deepEqual(planSizeCodes(sized('S (one flow)')), [], 'the token decides, the reason may follow');
+assert.deepEqual(planSizeCodes(sized('S, one flow')), [], 'a comma may follow the token');
+assert.deepEqual(planSizeCodes(sized('**S**')), [], 'emphasis around the token does not change it');
+assert.deepEqual(planSizeCodes(plan(job('J001', 'in-progress'))), [], 'a plan need not state a size');
+assert.deepEqual(planSizeCodes(sized('XL')), [['invalid-job-size', 'J001', 'Size']]);
+assert.deepEqual(planSizeCodes(sized('Small')), [['invalid-job-size', 'J001', 'Size']]);
+assert.deepEqual(planSizeCodes(sized('XL'), plan(job('J001', 'in-progress')), false), [['invalid-job-size', 'J001', 'Size']], 'a size added to an existing plan is refused');
+assert.deepEqual(planSizeCodes(sized('XL'), sized('S'), false), [['invalid-job-size', 'J001', 'Size']], 'a size changed in an existing plan is refused');
+assert.deepEqual(checkRecord({ path: paths('plan.md')[0], text: sized('XL') }).violations, [], 'without a base no plan size is checked');
+// The plan at the base excuses its own job only, and only that exact token, so a historical value such as I0074's `S-M` stays legal.
+assert.deepEqual(planSizeCodes(sized('S-M'), sized('S-M'), false), [], 'a job keeps the size its base plan recorded');
+assert.deepEqual(planSizeCodes(sized('XL'), sized('XL'), false), [], 'any token the base plan recorded is kept');
+assert.deepEqual(planSizeCodes(sized('S-M'), sized('S'), false), [['invalid-job-size', 'J001', 'Size']], 'the base size is tolerated, not the token family');
+assert.deepEqual(planSizeCodes(plan(sizedJob('J001', 'in-progress', 'S-M'), sizedJob('J002', 'pending', 'S-M')), plan(sizedJob('J001', 'in-progress', 'S-M'), sizedJob('J002', 'pending', null)), false), [['invalid-job-size', 'J002', 'Size']], 'one job keeps its base size, another does not borrow it');
+
+// The brief a record cites is refused when its size is outside the same set, and only for a new record.
+const briefSizeCodes = (brief, newRecord = true) => checkRecord({ path: recordPaths('A001.md')[0], text: attempt([]), brief, newRecord }).violations.map(({ code, field }) => [code, field]);
+const briefTemplate = (await readFile(join(source, '.factory/templates/job-brief.md'), 'utf8')).split('\n');
+const unfilledBrief = briefTemplate.slice(briefTemplate.findIndex(line => line.startsWith('- Size'))).join('\n');
+assert.deepEqual(briefSizeCodes('- Size (XS/S/M/L) and one-line reason, copied from the plan: XS. Correction budget: 2 cycles.\n'), []);
+assert.deepEqual(briefSizeCodes(unfilledBrief), [], 'the unfilled template label states no token, though its following lines start with ##');
+assert.deepEqual(briefSizeCodes('- Size (XS/S/M/L) and one-line reason, copied from the plan: **S**. Correction budget: 2 cycles.\n'), [], 'emphasis around the token does not change it');
+assert.deepEqual(briefSizeCodes('- Size (XS/S/M/L) and one-line reason, copied from the plan: S, one line. Correction budget: 2 cycles.\n'), [], 'a comma may follow the token');
+assert.deepEqual(briefSizeCodes('- Size (XS/S/M/L) and one-line reason, copied from the plan: XL. Correction budget: 2 cycles.\n'), [['invalid-job-size', 'Size']]);
+assert.deepEqual(briefSizeCodes('- Size (XS/S/M/L) and one-line reason, copied from the plan: XL. Correction budget: 2 cycles.\n', false), [], 'a record present at the base keeps the size its brief stated then');
+
 // Each label the core enforces must still appear in its template, so a template rename cannot leave the check demanding a label no record is given.
 for (const [kind, template] of [['A', 'attempt.md'], ['V', 'review.md']]) {
   const templateText = await readFile(join(source, '.factory/templates', template), 'utf8');
@@ -337,6 +369,37 @@ try {
   }
   for (const base of ['no-such-rev', '--file']) assert.equal((await cli('--project', root, '--base', base, '--file', newReview)).status, 1, `refuses base ${base}`);
 } finally { await rm(root, { recursive: true, force: true }); }
+
+// Through the CLI a plan reads its version at the base: a job keeps the exact size the base plan recorded, and a size added or changed is refused.
+{
+  const dir = await mkdtemp(join(tmpdir(), 'isswf-plan-sizes-'));
+  try {
+    const repo = join(dir, 'repo');
+    const state = join(repo, '.factory/initiatives/I0001');
+    await mkdir(state, { recursive: true });
+    initRepository(repo);
+    const git = (...args) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-C', repo, ...args], { encoding: 'utf8', timeout: 15000 });
+    const planFile = join(state, 'plan.md');
+    const baseText = plan(sizedJob('J001', 'in-progress', 'S-M'), sizedJob('J002', 'pending', null));
+    await writeFile(planFile, baseText);
+    assert.equal(git('add', '-A').status, 0);
+    assert.equal(git('commit', '-q', '-m', 'base plan').status, 0);
+    const { cliResult } = await import(pathToFileURL(join(source, 'tools/isswf-record-check.mjs')));
+    const planCodes = async (text, base) => {
+      await writeFile(planFile, text);
+      const result = await cliResult(['--project', repo, ...(base ? ['--base', 'HEAD'] : []), '--file', planFile]);
+      return JSON.parse(result.stdout).files[0].violations.map(({ code, job: id }) => [code, id]);
+    };
+    const judged = text => planCodes(text, true);
+    assert.deepEqual(await judged(baseText), [], 'the base plan passes unchanged');
+    // I0074's plan records `S-M`, a size the set does not accept; without --base there is no base to compare against, so no plan size is refused.
+    assert.deepEqual(await planCodes(plan(sizedJob('J001', 'in-progress', 'S-M'), sizedJob('J002', 'pending', 'XL')), false), [], 'without --base the plan sizes are not checked');
+    assert.deepEqual(await judged(plan(sizedJob('J001', 'in-progress', 'S-M'), sizedJob('J002', 'pending', 'XL'))), [['invalid-job-size', 'J002']], 'with the base a size that job did not have there is refused');
+    assert.deepEqual(await judged(plan(sizedJob('J001', 'in-progress', 'S-M'), sizedJob('J002', 'pending', 'XL'))), [['invalid-job-size', 'J002']], 'a size added is refused');
+    assert.deepEqual(await judged(plan(sizedJob('J001', 'in-progress', 'XL'), sizedJob('J002', 'pending', null))), [['invalid-job-size', 'J001']], 'a size changed is refused');
+    assert.deepEqual(await judged(plan(sizedJob('J001', 'in-progress', 'M'), sizedJob('J002', 'pending', null))), [], 'a valid size may change');
+  } finally { await rm(dir, { recursive: true, force: true }); }
+}
 
 // A record for a brief with an accepted launch that returned a run identity needs the matching `Run:` line (the launch note is the coordinator session's, as tools/isswf-compaction-core.mjs keeps it).
 {
