@@ -1,6 +1,7 @@
 # I0090: Joint retrospective proposals (flow, integrate, verify)
 
 Type: enhancement
+Integration: initiative-branch
 
 ## Objective and authority
 
@@ -10,16 +11,17 @@ Apply the accepted proposals of `.factory/retrospectives/2026-12-06-i0086-i0081.
 
 - Operator 2026-12-06: P1-P4 accepted; this initiative is the patch before I0077.
 - Each job keeps the effect check its proposal names.
+- Operator 2026-12-06 ("Dale"): start under the initiative-branch flow; starting grants the jobs and their merges after a passing review and green CI.
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Objective: New initiatives use the initiative-branch flow by default; the per-job PR flow stays available by an explicit plan line (P1).
 - Size: S
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Start on the operator's go.
+- Next step: Pi worker on brief r1.
 
 ### Acceptance
 
@@ -32,13 +34,13 @@ Apply the accepted proposals of `.factory/retrospectives/2026-12-06-i0086-i0081.
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Objective: `isswf-integrate` reads a job's brief, attempt and review records from the base branch, so a job branch needs neither `origin/main` merged in nor a second job-tier stamp (P3).
 - Size: S
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Start on the operator's go.
+- Next step: Pi worker on brief r1.
 
 ### Acceptance
 
@@ -51,13 +53,13 @@ Apply the accepted proposals of `.factory/retrospectives/2026-12-06-i0086-i0081.
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Objective: A check marked exclusive in the verification manifest runs alone even under default verify concurrency; `tests/bun-release.mjs` is marked (P4).
 - Size: S
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Start on the operator's go.
+- Next step: Pi worker on brief r1.
 
 ### Acceptance
 
