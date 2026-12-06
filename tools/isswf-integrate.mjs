@@ -116,15 +116,23 @@ function codeTip({ git, root, head, upstream, stateDir }) {
   return commits.find(changesCode) ?? head;
 }
 
-/** Whether `text` holds a `- Kind: ci-only` miss block whose lines name `sha` (a full SHA or an abbreviation of at least seven characters). A block ends at the next blank line or heading. */
-export function hasCiOnlyBlock(text, sha) {
+const namedCommits = block => block.match(/\b[0-9a-f]{7,40}\b/gu) ?? [];
+
+// The `- Kind: ci-only` miss blocks of `text`; a block ends at the next blank line or heading.
+function ciOnlyBlocks(text) {
   const lines = text.split(/\r?\n/u);
-  return lines.some((line, start) => {
-    if (!CI_ONLY_BLOCK.test(line)) return false;
+  const blocks = [];
+  for (let start = 0; start < lines.length; start += 1) {
+    if (!CI_ONLY_BLOCK.test(lines[start])) continue;
     const end = lines.findIndex((next, index) => index > start && (next.trim() === '' || next.startsWith('#')));
-    const block = lines.slice(start, end < 0 ? lines.length : end).join('\n');
-    return (block.match(/\b[0-9a-f]{7,40}\b/gu) ?? []).some(token => sha.startsWith(token));
-  });
+    blocks.push(lines.slice(start, end < 0 ? lines.length : end).join('\n'));
+  }
+  return blocks;
+}
+
+/** Whether `text` holds a `- Kind: ci-only` miss block whose lines name `sha` (a full SHA or an abbreviation of at least seven characters). */
+export function hasCiOnlyBlock(text, sha) {
+  return ciOnlyBlocks(text).some(block => namedCommits(block).some(token => sha.startsWith(token)));
 }
 
 /**
@@ -240,7 +248,13 @@ export async function integrate(request) {
         const detected = await detect({ git: readGit, initiative, runs: request.gh ? runsFrom(gh) : commit => ghRuns(root, commit) });
         const unchecked = detected.unchecked.filter(entry => entry.kind === 'ci-only');
         if (unchecked.length) warning = `misses-unchecked: ${[...new Set(unchecked.map(entry => entry.reason))].join(', ')}`;
-        recordedMisses = writeMisses(join(root, missesPath), detected.misses);
+        const recordsPath = `${found.stateDir}/initiatives/${initiative}/jobs/${job}/`;
+        const recorded = git(root, ['ls-tree', '--name-only', head, recordsPath]).stdout.split(/\r?\n/u).map(path => path.split('/').pop())
+          .filter(name => /^[AV]\d{3}\.md$/u.test(name))
+          .flatMap(name => ciOnlyBlocks(git(root, ['show', `${head}:${recordsPath}${name}`]).stdout));
+        const fresh = detected.misses.filter(miss => !(miss.kind === 'ci-only'
+          && recorded.some(block => block.includes(miss.evidence) || namedCommits(block).some(token => miss.candidate.startsWith(token)))));
+        recordedMisses = writeMisses(join(root, missesPath), fresh);
       } catch (error) { warning = `misses-detection-failed: ${error.code ?? error.message}`; }
     }
 
