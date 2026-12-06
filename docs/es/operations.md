@@ -313,6 +313,8 @@ node tools/isswf-review-prepare.mjs prepare --project /absolute/project --initia
 
 `ok` es falso cuando un tipo no se comprobó. `--write` añade solo los bloques cuyo tipo y evidencia no están ya en `<directorio de estado>/initiatives/<ID>/misses.md`, creando el archivo con el encabezado `# Misses`; deduplica el lote por tipo y evidencia y nunca edita un registro de revisión o intento. El bloque deja `Attribution` al coordinador: la herramienta propone y el coordinador registra el miss.
 
+Una propuesta de mejora aceptada registra su comprobación de efecto en el registro de retrospectiva: el comando, la consulta de registro o la observación exactos que muestran si el cambio ayudó, y el resultado que contaría como ayuda. La siguiente retrospectiva del mismo directorio de estado vuelve a ejecutar cada comprobación de efecto abierta, registra el resultado y propone reabrir el cambio cuando reaparece después un miss del mismo tipo. Una comprobación que no se puede volver a ejecutar queda abierta con el motivo.
+
 ## Trabajo en paralelo
 
 Los trabajos independientes pueden ejecutarse a la vez, cada uno en su propio worktree y en su propia rama. Un trabajo que depende de otro espera a que termine. El coordinador crea cada worktree bajo `isswf.worktreeRoot` y despacha al worker en segundo plano con las líneas `checkout:` y `branch:`, de modo que la [guarda de ramas](#guarda-de-ramas) rechaza sus commits en cualquier otro sitio.

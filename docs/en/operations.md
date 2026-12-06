@@ -313,6 +313,8 @@ node tools/isswf-review-prepare.mjs prepare --project /absolute/project --initia
 
 `ok` is false when a kind was not checked. `--write` appends only blocks whose kind and evidence are not already in `<state directory>/initiatives/<ID>/misses.md`, creating the file with the heading `# Misses`; it deduplicates the batch by kind and evidence and never edits a review or attempt record. The block leaves `Attribution` for the coordinator: the tool proposes, and the coordinator records the miss.
 
+An accepted improvement proposal records its effect check in the retrospective record: the exact command, record query or observation that shows whether the change helped, and the result that would count as helped. The next retrospective of the same state directory reruns every open effect check, records the result, and proposes reopening the change when a miss of the same kind recurs after it. A check that cannot be rerun stays open with the reason.
+
 ## Parallel work
 
 Independent jobs can run at the same time, each in its own worktree and on its own branch. A job that depends on another waits for it. The coordinator creates each worktree under `isswf.worktreeRoot` and dispatches the worker in the background with `checkout:` and `branch:` lines, so the [branch guard](#branch-guard) refuses the worker's commits anywhere else.
