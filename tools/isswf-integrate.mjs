@@ -238,9 +238,10 @@ export async function integrate(request) {
     if (worktree && resolve(worktree) !== root && git(worktree, ['status', '--porcelain']).stdout) return refuse('worktree-dirty');
 
     // A failed run on a commit the review covers is a miss the ledger counts, so the job head is detected before the merge.
+    // Detection scans every job of the initiative and the ledger counts every job's records, so only this job's own misses are written.
     // The blocks stay in memory until the fast-forward, so a refused merge leaves no misses.md; a detection that cannot run is a warning.
     const missesPath = `${found.stateDir}/initiatives/${initiative}/misses.md`;
-    let warning, detectedMisses = [], recordedMisses = false;
+    let warning, detectedMisses = [];
     if (!found.target) {
       try {
         // The core reads `HEAD`; the job head is the tree its records and CI runs belong to, and a squash merge would hide it from the base.
@@ -252,7 +253,7 @@ export async function integrate(request) {
         const recorded = git(root, ['ls-tree', '--name-only', head, recordsPath]).stdout.split(/\r?\n/u).map(path => path.split('/').pop())
           .filter(name => /^[AV]\d{3}\.md$/u.test(name))
           .flatMap(name => ciOnlyBlocks(git(root, ['show', `${head}:${recordsPath}${name}`]).stdout));
-        const fresh = detected.misses.filter(miss => miss.kind === 'ci-only')
+        const fresh = detected.misses.filter(miss => miss.kind === 'ci-only' && miss.job === job)
           .filter(miss => !recorded.some(block => block.includes(miss.evidence) || namedCommits(block).some(token => miss.candidate.startsWith(token))));
         detectedMisses = fresh;
       } catch (error) { warning = `misses-detection-failed: ${error.code ?? error.message}`; }
@@ -275,7 +276,7 @@ export async function integrate(request) {
       git(root, ['fetch', '-q', remote]);
       step = 'fast-forward'; git(root, ['merge', '--ff-only', '-q', upstream]);
       if (detectedMisses.length) {
-        step = 'misses'; recordedMisses = writeMisses(join(root, missesPath), detectedMisses);
+        step = 'misses'; writeMisses(join(root, missesPath), detectedMisses);
       }
       step = 'plan';
       await editPlanFile({ project: root, initiative, edit: text => setField(setField(setField(appendEvidence(text, { job, value: evidence }), { job, field: 'Status', value: 'completed' }), { job, field: 'Next step', value: 'None.' }), { job, field: 'Blocker', value: 'None.' }) });
@@ -287,7 +288,8 @@ export async function integrate(request) {
         git(root, ['checkout', head, '--', folder]);
         paths.push(folder);
       }
-      if (recordedMisses) paths.push(missesPath);
+      // A rerun after a failed plan finds a misses.md the earlier attempt wrote: the file is committed whenever the detection yields blocks, not only when this run wrote it.
+      if (detectedMisses.length) paths.push(missesPath);
       git(root, ['add', '--', ...paths]);
       git(root, ['commit', '-q', '-m', `docs(${initiative.toLowerCase()}): close ${job}`]);
       step = 'push'; git(root, ['push', '-q', remote, `HEAD:refs/heads/${base}`]);
