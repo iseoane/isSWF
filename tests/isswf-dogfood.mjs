@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, mkdir, readFile, readdir, rm } from 'node:fs/promises';
+import { chmod, mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { delimiter, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] ?? '.');
@@ -62,6 +62,54 @@ try {
   assert.match(failedDraft, /^## Reproduction$/mu);
   assert.match(failedDraft, /node tools\/isswf-dogfood\.mjs/u);
 
+  // A host journey fails unless the reply comes from the loaded skill: the fake host only knows the H1 when it can read the skill file.
+  const bin = join(temp, 'bin');
+  const fakeHostSource = `
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+const args = process.argv.slice(2);
+if (args.includes('--version')) { console.log('fake-host 1.0.0'); process.exit(0); }
+const value = flag => args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined;
+const prompt = args.at(-1) ?? '';
+const plugin = value('--plugin-dir');
+const skill = value('--skill') ?? (plugin ? join(plugin, '.agents', 'skills', 'isswf-coordinator') : undefined);
+let title;
+if (skill && process.env.FAKE_HOST_IGNORE_SKILL !== '1') {
+  try { title = readFileSync(join(skill, 'SKILL.md'), 'utf8').split(/\\r?\\n/u).find(line => line.startsWith('# '))?.slice(2).trim(); } catch {}
+}
+const marker = /Reply with exactly \`([^\`]+)\`/u.exec(prompt)?.[1];
+process.stdout.write((title ?? marker ?? 'The coordinator skill is not loaded.') + '\\n');
+`;
+  await mkdir(bin, { recursive: true });
+  await writeFile(join(bin, 'fake-host.mjs'), fakeHostSource);
+  for (const host of ['pi', 'claude']) {
+    if (process.platform === 'win32') {
+      await writeFile(join(bin, `${host}.cmd`), `@echo off\r\n"${process.execPath}" "%~dp0fake-host.mjs" %*\r\n`);
+    } else {
+      await writeFile(join(bin, host), `#!/usr/bin/env node\n${fakeHostSource}`);
+      await chmod(join(bin, host), 0o755);
+    }
+  }
+  const fakeEnv = { ...process.env, PATH: [bin, process.env.PATH ?? ''].join(delimiter) };
+  const emptySource = join(temp, 'empty-source');
+  await mkdir(emptySource);
+  const wrongOutput = join(temp, 'wrong-skill');
+  const wrong = run(['--source', emptySource, '--output', wrongOutput, '--journeys', 'none', '--host-journeys', 'pi,claude'], fakeEnv);
+  assert.equal(wrong.status, 1, `${wrong.stdout}\\n${wrong.stderr}`);
+  assert.deepEqual((await reportAt(wrongOutput)).journeys.map(journey => [journey.journey, journey.status]), [['host-pi', 'failed'], ['host-claude', 'failed']]);
+  assert.equal((await issueFiles(wrongOutput)).length, 2, 'a failed host journey writes a draft');
+
+  const ignoredOutput = join(temp, 'ignored-skill');
+  const ignored = run(['--source', source, '--output', ignoredOutput, '--journeys', 'none', '--host-journeys', 'pi,claude'], { ...fakeEnv, FAKE_HOST_IGNORE_SKILL: '1' });
+  assert.equal(ignored.status, 1, `${ignored.stdout}\\n${ignored.stderr}`);
+  assert.deepEqual((await reportAt(ignoredOutput)).journeys.map(journey => [journey.journey, journey.status]), [['host-pi', 'failed'], ['host-claude', 'failed']]);
+
+  const loadedOutput = join(temp, 'loaded-skill');
+  const loaded = run(['--source', source, '--output', loadedOutput, '--journeys', 'none', '--host-journeys', 'pi,claude'], fakeEnv);
+  assert.equal(loaded.status, 0, `${loaded.stdout}\\n${loaded.stderr}`);
+  assert.deepEqual((await reportAt(loadedOutput)).journeys.map(journey => [journey.journey, journey.status]), [['host-pi', 'passed'], ['host-claude', 'passed']]);
+  assert.deepEqual(await issueFiles(loadedOutput), []);
+
   // Host journeys are opt-in; a missing CLI is named as unavailable, not reported as a product failure.
   const hostsOutput = join(temp, 'hosts');
   const hosts = run(
@@ -75,7 +123,7 @@ try {
     ['host-claude', 'unavailable', 'claude'],
   ]);
   assert.deepEqual(await issueFiles(hostsOutput), [], 'an unavailable host writes no issue draft');
-  console.log('PASS: dogfood drafts, deterministic setup and status journeys, and opt-in missing-host reporting');
+  console.log('PASS: dogfood drafts, deterministic journeys, skill-dependent host replies, and opt-in missing-host reporting');
 } finally {
   await rm(temp, { recursive: true, force: true });
 }
