@@ -38,7 +38,6 @@ try {
   initRepository(root, ['-b', 'main']);
   await write('.factory/initiatives/I0001/plan.md', planText('in-progress'));
   await write(BRIEF, '# brief\n');
-  await write(`${JOB}/V001.md`, '# earlier review\n');
   await write('.factory/dispatch-selection.json', JSON.stringify(selection));
   await write('REVIEW.md', '# review guide\n');
   for (const path of RESOURCES) await write(path, `# ${path}\n`);
@@ -47,12 +46,20 @@ try {
   git(root, 'commit', '-qm', 'base');
   const base = git(root, 'rev-parse', 'HEAD');
   await write('src/a.txt', 'one\ntwo\n');
-  git(root, 'add', '-A');
+  git(root, 'add', 'src/a.txt');
+  git(root, 'commit', '-qm', 'first candidate');
+  const firstCandidate = git(root, 'rev-parse', 'HEAD');
+  await write(`${JOB}/V001.md`, `# review\n\n- Base commit SHA: ${base}\n- Candidate commit SHA, or reproducible snapshot identity: ${firstCandidate}\n`);
+  await write('src/a.txt', 'one\ntwo\nthree\n');
+  git(root, 'add', 'src/a.txt');
+  git(root, 'commit', '-qm', 'second candidate');
+  const secondCandidate = git(root, 'rev-parse', 'HEAD');
+  await write(`${JOB}/V002.md`, `# review\n\n- Base commit SHA: ${firstCandidate}\n- Candidate commit SHA, or reproducible snapshot identity: ${secondCandidate}\n`);
+  await write('src/a.txt', 'one\ntwo\nthree\nfour\n');
+  git(root, 'add', 'src/a.txt');
   git(root, 'commit', '-qm', 'candidate');
   const candidate = git(root, 'rev-parse', 'HEAD');
   const checkpoint = candidate;
-  // The previous review records the base as its candidate, so a delta review can default its base to it.
-  await write(`${JOB}/V001.md`, `# review\n\n- Base commit SHA: ${base}\n- Candidate commit SHA, or reproducible snapshot identity: ${base}\n`);
   const blob = content => {
     const result = spawnSync('git', ['-C', root, 'hash-object', '-w', '--stdin'], { input: content, encoding: 'utf8', timeout: 30000 });
     assert.equal(result.status, 0, result.stderr);
@@ -68,7 +75,7 @@ try {
     assert.equal(result.ok, false, `${label}: ${JSON.stringify(result)}`);
     assert.equal(result.exitCode, 1, label);
     assert.equal(result.code, code, `${label}: ${JSON.stringify(result)}`);
-    assert.deepEqual(await records(), ['V001.md'], `${label}: a refusal creates no record`);
+    assert.deepEqual(await records(), ['V001.md', 'V002.md'], `${label}: a refusal creates no record`);
   };
 
   // Refusals leave no review record: the arguments, the project, the job state, the reviewer selection and the range.
@@ -101,30 +108,31 @@ try {
   await rm(short.record);
 
   // A delta review defaults its base to the previous review's candidate and names the record it came from.
-  const delta = prepare({ '--base': undefined });
+  const delta = prepare({ '--base': undefined, '--out': join(temp, 'out-delta') });
   assert.equal(delta.ok, true, JSON.stringify(delta));
-  assert.equal(delta.baseFrom, 'V001');
-  assert.ok(delta.promptLines.includes('base-from: V001'), 'the prompt names the record the base came from');
-  assert.ok((await readFile(delta.record, 'utf8')).includes(`- Base commit SHA: ${base}\n`), 'the default base is the previous candidate');
+  assert.equal(delta.baseFrom, 'V002');
+  assert.equal(delta.base, secondCandidate, 'the default base is the latest prior candidate');
+  assert.ok(delta.promptLines.includes('base-from: V002'), 'the prompt names the record the base came from');
+  assert.ok((await readFile(delta.record, 'utf8')).includes(`- Base commit SHA: ${secondCandidate}\n`), 'the default base is the latest prior candidate');
   await rm(delta.record);
 
   // Success: the handoff, the next review record with the right round, and the prompt lines the dispatch guard reads.
   const made = prepare({ '--run': 'claude agent=a9' });
   assert.equal(made.ok, true, JSON.stringify(made));
   assert.equal(made.exitCode, 0);
-  assert.equal(made.id, 'V002');
-  assert.equal(made.record, join(root, JOB, 'V002.md'));
+  assert.equal(made.id, 'V003');
+  assert.equal(made.record, join(root, JOB, 'V003.md'));
   const record = await readFile(made.record, 'utf8');
   assert.ok(record.includes('- Run: claude agent=a9\n'), 'the known run identity is recorded');
-  assert.ok(record.includes('- Review round in this job, and prior review IDs: 2; prior reviews: V001\n'), 'round and prior reviews come from the existing V records');
+  assert.ok(record.includes('- Review round in this job, and prior review IDs: 3; prior reviews: V001, V002\n'), 'round and prior reviews come from the existing V records');
   assert.ok(record.includes('requested `opus`/`medium`'), 'model and effort come from the reviewer selection');
   assert.ok(record.includes(`- Base commit SHA: ${base}\n`));
   assert.ok(record.includes(`- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n`));
   const handoffBytes = await readFile(made.handoff.path);
   assert.equal(made.handoff.sha256, sha256(handoffBytes));
   const envelope = JSON.parse(handoffBytes.toString('utf8'));
-  assert.equal(envelope.round, 2);
-  assert.deepEqual(envelope.priorReviews, ['V001']);
+  assert.equal(envelope.round, 3);
+  assert.deepEqual(envelope.priorReviews, ['V001', 'V002']);
   const prompt = made.promptLines.join('\n');
   assert.deepEqual(checkReferences(prompt), { initiative: 'I0001', job: 'J001', revision: '1', path: BRIEF, checkpoint, base }, 'the dispatch guard reads the brief, checkpoint and base from the lines');
   for (const line of [`handoff: ${made.handoff.path}`, `handoff-sha256: ${made.handoff.sha256}`, `candidate ${candidate}`]) assert.ok(made.promptLines.includes(line), line);
@@ -135,14 +143,14 @@ try {
   await rm(made.record);
   const unknown = prepare();
   assert.equal(unknown.ok, true, JSON.stringify(unknown));
-  assert.equal(unknown.id, 'V002');
+  assert.equal(unknown.id, 'V003');
   assert.equal(/^- Run:/mu.test(await readFile(unknown.record, 'utf8')), false);
 
   // A second preparation for the same candidate finds a record the handoff would now count as a prior review, so it is refused and creates nothing.
   const again = prepare();
   assert.equal(again.ok, false);
   assert.equal(again.code, 'handoff-exists');
-  assert.deepEqual(await records(), ['V001.md', 'V002.md']);
+  assert.deepEqual(await records(), ['V001.md', 'V002.md', 'V003.md']);
 } finally {
   await rm(temp, { recursive: true, force: true });
 }
