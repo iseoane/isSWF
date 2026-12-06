@@ -16,13 +16,13 @@ The development lint runs on oxlint instead of ESLint, with the same rules and f
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Objective: `tooling/quality` lints with oxlint using the ten current ESLint rules and options; ESLint is removed from the quality tools; verify, CI and guides en/es use oxlint; the oxfmt proposal is recorded in future actions.
 - Size: S
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Pi worker on brief r1.
+- Next step: None.
 
 ### Acceptance
 
@@ -33,4 +33,4 @@ The development lint runs on oxlint instead of ESLint, with the same rules and f
 
 ### Evidence
 
-- None.
+- PR #508 merged (2a12b1e9) after V001 pass and V002 delta pass (F2-F4 fixed); CI green on Linux and Windows at 8408cc28; lint deviation per operator decision; oxlint pinned at 1.96.0
