@@ -2,7 +2,7 @@ import { initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -91,6 +91,16 @@ try {
   await write('.factory/initiatives/I0001/plan.md', planText('pending'));
   await refuses(prepare({ '--checkpoint': base }), 'job-not-in-progress', 'pending job');
   await write('.factory/initiatives/I0001/plan.md', planText('in-progress'));
+
+  // Omitting --base is refused while the job has no earlier review to take its candidate from.
+  const held = await records();
+  for (const name of held) await rename(join(root, JOB, name), join(temp, name));
+  const noPrior = prepare({ '--base': undefined });
+  assert.equal(noPrior.ok, false, JSON.stringify(noPrior));
+  assert.equal(noPrior.exitCode, 1);
+  assert.equal(noPrior.code, 'usage');
+  assert.deepEqual(await records(), [], 'the refusal creates no record');
+  for (const name of held) await rename(join(temp, name), join(root, JOB, name));
 
   // An ambiguous short prefix is refused even though a unique one resolves; these two blob objects share `6cdc`.
   assert.equal(blob('obj315\n').slice(0, 4), '6cdc');
