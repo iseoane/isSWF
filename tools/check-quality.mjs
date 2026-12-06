@@ -2,36 +2,29 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
-import { availableParallelism, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { verifyPackage } from './factory-package.mjs';
 import { unrunTests } from '../tooling/quality/unrun-tests.mjs';
 import { coverageEnforced, coverageRefusal } from '../tooling/quality/coverage-mode.mjs';
-import { BUDGET_FILE, budgetsEnforced, countingEnvironment, countSpawns, evaluateScripts } from '../tooling/quality/test-budgets.mjs';
+import { BUDGET_FILE, budgetsEnforced, countingEnvironment, countSpawns, evaluateScripts, poolConcurrency, runPool } from '../tooling/quality/test-budgets.mjs';
 
 const execFileAsync = promisify(execFile);
 const source = resolve(process.argv[2] || dirname(dirname(fileURLToPath(import.meta.url))));
 const SUMMARY_LIMIT = 400;
-// ISSWF_CHECK_CONCURRENCY=1 runs the checks one at a time in table order. The default stops at 4: with 11 scripts at once on a 12-core
-// Windows machine the Git-heavy scripts outran the 300 s per-script timeout.
-const DEFAULT_CONCURRENCY_CAP = 4;
-const override = process.env.ISSWF_CHECK_CONCURRENCY;
-if (override !== undefined && !/^[1-9]\d*$/u.test(override)) {
-  console.error(`ISSWF_CHECK_CONCURRENCY must be a positive integer, got ${JSON.stringify(override)}`);
-  process.exit(1);
-}
+let concurrency;
 let enforceBudgets;
 let enforceCoverage;
 try {
+  concurrency = poolConcurrency(process.env);
   enforceBudgets = budgetsEnforced(process.env);
   enforceCoverage = coverageEnforced(process.env);
 } catch (error) {
   console.error(error.message);
   process.exit(1);
 }
-const concurrency = override === undefined ? Math.max(1, Math.min(DEFAULT_CONCURRENCY_CAP, availableParallelism() - 1)) : Number(override);
 
 const timeoutFor = win32Timeout => (process.platform === 'win32' ? win32Timeout : 60000);
 async function run(binary, args, win32Timeout = 300000, env = {}) {
@@ -48,24 +41,6 @@ async function run(binary, args, win32Timeout = 300000, env = {}) {
 }
 const summarize = text => (text.length > SUMMARY_LIMIT ? `${text.slice(0, SUMMARY_LIMIT)}... (${text.length - SUMMARY_LIMIT} more characters)` : text);
 
-// Runs every task through a pool of `limit` workers. A failed task never stops the others, so one run reports every failure.
-async function runPool(tasks, limit) {
-  const results = new Map();
-  const failures = [];
-  let next = 0;
-  async function worker() {
-    while (next < tasks.length) {
-      const task = tasks[next++];
-      try {
-        results.set(task.key, summarize(await task.run()));
-      } catch (error) {
-        failures.push(`FAILED ${task.label}\n${error.message}`);
-      }
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker));
-  return { results, failures };
-}
 function reportFailures(failures) {
   if (failures.length === 0) return;
   console.error(`${failures.length} check(s) failed:\n\n${failures.join('\n\n')}`);
@@ -119,7 +94,7 @@ const unrun = await unrunTests(source);
 assert.deepEqual(unrun, [], `tests run by neither check-quality nor CI (add them to a check, or exempt them with a reason in tooling/quality/unrun-tests.mjs): ${unrun.join(', ')}`);
 const syntaxFiles = (await Promise.all(['tools', 'tests'].map(path => filesUnder(join(source, path)))))
   .flat().filter(path => path.endsWith('.mjs')).sort();
-reportFailures((await runPool(syntaxFiles.map(path => ({ key: path, label: `--check ${path}`, run: () => run(process.execPath, ['--check', path]) })), concurrency)).failures);
+reportFailures((await runPool(syntaxFiles.map(path => ({ key: path, label: `--check ${path}`, run: () => run(process.execPath, ['--check', path]) })), concurrency, summarize)).failures);
 const markdownFiles = (await filesUnder(join(source, '.agents'))).filter(path => path.endsWith('.md'));
 let checkedLinks = 0;
 for (const path of markdownFiles) {
@@ -253,6 +228,7 @@ const testTable = [
   ['fsmonitorOrphansResult', 'tests/fsmonitor-orphans.mjs'],
   ['pathWithinResult', 'tests/path-within.mjs'],
   ['verificationCoversResult', 'tests/verification-covers.mjs'],
+  ['testBudgetsResult', 'tests/check-test-budgets.mjs'],
   ['ciStateResult', 'tests/isswf-ci-state.mjs'],
   ['memoryCheckResult', 'tests/isswf-memory-check.mjs'],
   ['memoryUseResult', 'tests/isswf-memory-use.mjs'],
@@ -274,14 +250,14 @@ const tasks = [
   optionalTool('eslintResult', 'eslint', ['--config', 'tooling/quality/eslint.config.mjs', 'tools', 'tests', ...eslintTargets]),
   optionalTool('knipResult', 'knip', ['--config', 'tooling/quality/knip.json', '--no-progress']),
 ];
-const { results, failures } = await runPool(tasks, concurrency);
+const { results, failures } = await runPool(tasks, concurrency, summarize);
 await rm(spawnLogs, { recursive: true, force: true, maxRetries: 5 });
 const budgets = JSON.parse(await readFile(join(source, BUDGET_FILE), 'utf8'));
 const evaluation = evaluateScripts(measurements, budgets, { enforce: enforceBudgets });
 if (evaluation.warnings.length > 0) console.error(['budget warnings:', ...evaluation.warnings].join('\n'));
 reportFailures([...failures, ...evaluation.failures.map(failure => `FAILED budget ${failure}`)]);
 console.log(results.get('packageMetadataResult'));
-const reported = ['unrunTestsResult', 'planCommitGuardResult', 'planCommitGuardRecordsResult', 'planCommitGuardParityResult', 'planCommitGuardCloseResult', 'verificationGuardResult', 'recordsPushGuardResult', 'integrationGateResult', 'integrationGateConfigResult', 'integrationGatePiResult', 'undispatchedResult', 'parallelWorkersResult', 'ciStateResult', 'memoryCheckResult', 'memoryUseResult', 'integrateResult', 'integrateInitiativeResult', 'integrateRecoveryResult', 'integrateRefusalsResult', 'integrateRefusalsCiResult', 'integrateRefusalsStateResult', 'fsmonitorOrphansResult', 'pathWithinResult', 'verificationCoversResult', 'eslintResult', 'knipResult', 'docsResult', 'documentationResult', 'releaseSourceBatchResult', 'toolsInstallResult', 'statusResult', 'snapshotResult', 'planEditResult', 'recordCheckResult', 'recordNewResult', 'recordNewCreateResult', 'recordNewCompleteResult', 'projectsResult', 'directorResult', 'recordGuardResult', 'dispatchGuardResult', 'handoffResult', 'ledgerResult', 'handoffCoverageResult', 'handoffCoverageRangesResult', 'handoffCoverageMergesResult', 'handoffCoverageResolutionsResult', 'reviewPrepareResult', 'verifyResult', 'verifyStaleResult', 'verifyRecordsResult', 'coverageResult', 'commandGuardResult', 'branchGuardResult', 'compactionResult', 'initiativesPiResult', 'runUsageResult', 'pathContainmentResult', 'directorySyncResult', 'literalPathspecsResult', 'tokenReportResult', 'tokenNativeUsageResult', 'tokenNativeClaudeResult', 'tokenNativeClaudeTranscriptResult', 'tokenNativeAutoPiResult', 'nextActionResult', 'gitFixtureResult', 'gitOptionalLocksResult', 'fixtureRepositoriesResult', 'gitIdentityResult', 'gitContentResult', 'reviewChecksResult', 'reviewLaunchResult', 'piLaunchResult', 'gitMcpResult', 'planGrantBoundaryResult', 'planPublicationResult', 'reviewGuidanceResult', 'planResult', 'dependencyPlanResult', 'inventoryResult', 'auditArchiveResult', 'intakeResult', 'methodologyResult', 'coordinatorSplitResult', 'checkoutLineEndingsResult', 'hostPortabilityResult', 'staleStatementsResult', 'skillWrapperResult', 'worktreeLocationResult', 'releasePackageResult', 'bunReleaseResult', 'checkBudgetsResult'];
+const reported = ['unrunTestsResult', 'planCommitGuardResult', 'planCommitGuardRecordsResult', 'planCommitGuardParityResult', 'planCommitGuardCloseResult', 'verificationGuardResult', 'recordsPushGuardResult', 'integrationGateResult', 'integrationGateConfigResult', 'integrationGatePiResult', 'undispatchedResult', 'parallelWorkersResult', 'ciStateResult', 'memoryCheckResult', 'memoryUseResult', 'integrateResult', 'integrateInitiativeResult', 'integrateRecoveryResult', 'integrateRefusalsResult', 'integrateRefusalsCiResult', 'integrateRefusalsStateResult', 'fsmonitorOrphansResult', 'pathWithinResult', 'verificationCoversResult', 'testBudgetsResult', 'eslintResult', 'knipResult', 'docsResult', 'documentationResult', 'releaseSourceBatchResult', 'toolsInstallResult', 'statusResult', 'snapshotResult', 'planEditResult', 'recordCheckResult', 'recordNewResult', 'recordNewCreateResult', 'recordNewCompleteResult', 'projectsResult', 'directorResult', 'recordGuardResult', 'dispatchGuardResult', 'handoffResult', 'ledgerResult', 'handoffCoverageResult', 'handoffCoverageRangesResult', 'handoffCoverageMergesResult', 'handoffCoverageResolutionsResult', 'reviewPrepareResult', 'verifyResult', 'verifyStaleResult', 'verifyRecordsResult', 'coverageResult', 'commandGuardResult', 'branchGuardResult', 'compactionResult', 'initiativesPiResult', 'runUsageResult', 'pathContainmentResult', 'directorySyncResult', 'literalPathspecsResult', 'tokenReportResult', 'tokenNativeUsageResult', 'tokenNativeClaudeResult', 'tokenNativeClaudeTranscriptResult', 'tokenNativeAutoPiResult', 'nextActionResult', 'gitFixtureResult', 'gitOptionalLocksResult', 'fixtureRepositoriesResult', 'gitIdentityResult', 'gitContentResult', 'reviewChecksResult', 'reviewLaunchResult', 'piLaunchResult', 'gitMcpResult', 'planGrantBoundaryResult', 'planPublicationResult', 'reviewGuidanceResult', 'planResult', 'dependencyPlanResult', 'inventoryResult', 'auditArchiveResult', 'intakeResult', 'methodologyResult', 'coordinatorSplitResult', 'checkoutLineEndingsResult', 'hostPortabilityResult', 'staleStatementsResult', 'skillWrapperResult', 'worktreeLocationResult', 'releasePackageResult', 'bunReleaseResult', 'checkBudgetsResult'];
 console.log(JSON.stringify({
   status: 'PASS',
   ...Object.fromEntries(reported.map(key => [key, results.get(key)])),
