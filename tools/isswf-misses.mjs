@@ -16,10 +16,15 @@ function parseArgs(argv) {
   if (command !== 'detect' && command !== 'ledger') throw new Error(USAGE);
   const ledger = command === 'ledger';
   const args = {};
+  const accepts = flag => {
+    if (flag === '--runs' && ledger) return false;
+    if (flag === '--initiative' && ledger) return true;
+    return !Object.hasOwn(args, flag);
+  };
   for (let i = 0; i < parts.length; i += 1) {
     const flag = parts[i];
     if (flag === '--write' && !ledger) args.write = true;
-    else if (['--project', '--initiative', '--runs'].includes(flag) && parts[i + 1] !== undefined && (ledger ? flag !== '--runs' : !Object.hasOwn(args, flag))) {
+    else if (['--project', '--initiative', '--runs'].includes(flag) && parts[i + 1] !== undefined && accepts(flag)) {
       if (flag === '--initiative' && ledger) (args.initiatives ??= []).push(parts[i + 1]);
       else args[flag] = parts[i + 1];
       i += 1;
