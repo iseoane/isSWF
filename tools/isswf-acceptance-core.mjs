@@ -107,13 +107,12 @@ export async function buildAcceptance({ read, list, git, state }) {
     if (!duplicate) add(miss.kind);
   }
 
-  // The criterion requires a fresh revert and uncovered-commit scan, so a recorded block alone does not mark those kinds measured.
-  const measured = new Set(recorded.map(entry => entry.kind).filter(kind => !REQUIRED_KINDS.includes(kind)));
-  for (const kind of REQUIRED_KINDS) {
-    if (detected.unmeasured.has(kind)) continue;
-    measured.add(kind);
-    if (!counts.has(kind)) counts.set(kind, 0);
-  }
+  // The criterion requires a fresh revert and uncovered-commit scan, so a recorded block alone does not mark those kinds measured. ci-only has no fresh
+  // run: the records are its measurement source, so an empty record set still measures it.
+  const measured = new Set(['ci-only']);
+  for (const entry of recorded) if (!REQUIRED_KINDS.includes(entry.kind)) measured.add(entry.kind);
+  for (const kind of REQUIRED_KINDS) if (!detected.unmeasured.has(kind)) measured.add(kind);
+  for (const kind of measured) if (!counts.has(kind)) counts.set(kind, 0);
   const measuredKinds = [...measured].sort();
   const unmeasuredKinds = [...detected.unmeasured].sort();
   const misses = Object.fromEntries([...counts.entries()].sort(([a], [b]) => a.localeCompare(b)));
