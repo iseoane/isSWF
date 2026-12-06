@@ -164,7 +164,7 @@ try {
     assert.deepEqual(git(f.origin, 'diff', '--name-only', 'main~1', 'main').split('\n'), [MISSES_PATH, PLAN_PATH], 'the close commit carries the file');
   }
 
-  // A merge commit keeps the head in main's history, so a fetched base reports the job merged without reading the pull request. A PR already merged at this head resumes after the merge.
+  // A merge commit keeps the head in main's history, so a fetched base reports the job merged by ancestry. A PR already merged at this head resumes after the merge.
   {
     const f = await fixture(), fake = fakeGh(f);
     fake.forgeMerge();
