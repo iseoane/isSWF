@@ -196,6 +196,26 @@ La primera invocación del helper muestra los cambios previstos; `--apply` escri
 
 La matriz de plataformas también ejecuta `tests/source-host-isolation.mjs` con repositorios temporales de código fuente y un proyecto vecino. Comprueba un control positivo de colisiones, la selección del código fuente, que no cambien los ajustes globales ni los del vecino, los recursos ajenos, el rechazo de ajustes inválidos y el descubrimiento explícito del código fuente en Claude. Conserva `source-isolation-report.json`; que pase en Linux local no demuestra una ejecución en Windows ni en la CI remota.
 
+## Dogfooding de los recorridos de usuario
+
+`tools/isswf-dogfood.mjs` ejecuta los recorridos de usuario propios de isSWF desde un proyecto desechable. Solo arranca cuando lo ejecutas; ningún hook, programación ni workflow de CI lo invoca. Los recorridos deterministas no necesitan llamadas a proveedores. Los recorridos de host son opcionales porque consumen tokens del modelo.
+
+```bash
+node tools/isswf-dogfood.mjs --output /absolute/dogfood-output
+node tools/isswf-dogfood.mjs --output /absolute/dogfood-output --host-journeys pi,claude
+```
+
+El primer comando ejecuta los recorridos de setup y status. El segundo también inicia el coordinador en cada host indicado. El ejecutor escribe `report.json` y, por cada recorrido fallido, un borrador de issue con `needs-triage` bajo `issues/` en el directorio de salida. Nunca llama a `gh` ni a otro gestor de incidencias. Borra el directorio de salida cuando termines de inspeccionarlo.
+
+| Recorrido | Punto de entrada | Requisitos previos | Resultado esperado | Límite de cobertura |
+| --- | --- | --- | --- | --- |
+| Setup | `node tools/build-release.mjs` y `isswf init` e `inspect` de la release | Un checkout del código fuente en Linux con Node.js y Git | El proyecto desechable contiene `.isswf/install.json` y un registro de setup con seguimiento local, e `inspect` informa `current` | Construye la revisión confirmada, no los archivos sin confirmar; no instala ningún host |
+| Status | `node tools/isswf-status.mjs` | El recorrido de setup pasó y su proyecto desechable contiene un plan de fixture | Salida 0 y una lectura JSON del job de fixture con `executionAuthorized: false` | Solo lee el estado registrado; no inicia ni verifica trabajo |
+| Inicio del coordinador en Pi | `pi` con la skill del coordinador del código fuente cargada explícitamente | El CLI `pi` está instalado y autenticado | La skill del coordinador se carga y responde con `isswf coordinator ready on pi` | Opcional y con coste de tokens; sin herramientas, delegación ni escrituras en el proyecto |
+| Inicio del coordinador en Claude Code | `claude --plugin-dir <source>` con la skill del coordinador del código fuente cargada explícitamente | El CLI `claude` está instalado y autenticado | La skill del coordinador se carga y responde con `isswf coordinator ready on claude` | Opcional y con coste de tokens; solo fuentes de ajustes locales, sin delegación ni escrituras en el proyecto |
+
+Un CLI de host ausente se informa por su nombre con estado `unavailable`; no es un recorrido fallido y no produce borrador de issue. Los recorridos de host cargan explícitamente el plugin o la skill de este checkout y no habilitan ni cambian una release instalada ni ajustes globales del host. El ejecutor deja el proyecto desechable y sus evidencias en el directorio de salida para inspeccionarlos.
+
 ## Convenciones de documentación
 
 Mantén en inglés las instrucciones activas de la factoría y sus recursos operativos. Las guías para usuarios tienen versiones equivalentes en inglés y español de España; actualiza ambas cuando cambien su significado o sus ejemplos. Conserva los registros del usuario y las evidencias históricas en su idioma original.

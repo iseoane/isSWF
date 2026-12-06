@@ -3,7 +3,7 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "8abd8c29525e96e81ce06f00258c2368a442de4f883bb973b6bbe52e521a599a"
+      "sha256": "2983132e20e0a087eb3da5361ddf18cc286781ab3841f712dfbc5b1f184bb3f0"
     },
     {
       "path": ".github/workflows/quality.yml",
@@ -493,6 +493,26 @@
         "tests/isswf-ci-state.mjs"
       ],
       "timeoutSeconds": 120
+    },
+    {
+      "id": "isswf-dogfood",
+      "argv": [
+        "node",
+        "tests/isswf-dogfood.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/isswf-dogfood.mjs",
+        "tools/build-release.mjs",
+        "tools/isswf.mjs",
+        "tools/isswf-status.mjs",
+        "tests/isswf-dogfood.mjs"
+      ],
+      "timeoutSeconds": 180
     },
     {
       "id": "isswf-misses",
