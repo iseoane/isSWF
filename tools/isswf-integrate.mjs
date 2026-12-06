@@ -79,7 +79,7 @@ function cleanupSteps({ git, root, branch, head }) {
   return steps.length ? { next: steps.join(' && ') } : {};
 }
 
-// The branch an opted-in initiative's jobs merge into, as `<remote>/<branch>`. It is not under `ci/**`, whose pushes trigger CI.
+// The branch an initiative-branch initiative's jobs merge into, as `<remote>/<branch>`. It is not under `ci/**`, whose pushes trigger CI.
 const initiativeTarget = (initiative, remote) => ({ branch: `initiative/${initiative}`, upstream: `${remote}/initiative/${initiative}` });
 
 // Merges `head` into the initiative branch without checking it out: the merged tree, a merge commit of the remote tip and the head, and a plain push that a concurrent update rejects.
@@ -148,7 +148,7 @@ export async function jobState({ project, initiative, job, branch, head, pr, rep
   git(root, ['fetch', '-q', remote]);
   const planText = git(root, ['show', `${upstream}:${stateDir}/initiatives/${initiative}/plan.md`], { check: false });
   const jobs = planText.status === 0 ? parsePlan(planText.stdout) : [];
-  // An opted-in initiative merges its jobs into its own branch; the plan and its closes stay on the base branch.
+  // An initiative-branch initiative (the default) merges its jobs into its own branch; the plan and its closes stay on the base branch.
   const target = planText.status === 0 && planIntegration(planText.stdout) === 'initiative-branch' ? initiativeTarget(initiative, remote) : undefined;
   const entry = jobs.find(item => item.id === job);
   if (!entry) return { error: refuse('job-not-found') };
@@ -162,7 +162,7 @@ export async function jobState({ project, initiative, job, branch, head, pr, rep
   if (tip.stdout !== head) return { error: refuse('head-mismatch', { branch: tip.stdout }) };
   if (target && pr !== undefined) return { error: refuse('pr-not-accepted') };
   if (target && git(root, ['rev-parse', '--verify', '-q', `refs/remotes/${target.upstream}^{commit}`], { check: false }).status !== 0) return { error: refuse('initiative-branch-not-found', { branch: target.branch }) };
-  // The ref a merged job is judged against: the initiative branch for an opted-in job, else the base branch.
+  // The ref a merged job is judged against: the initiative branch for an initiative-branch job, else the base branch.
   // A merge commit puts the head in that ref's history, so the fetched ref answers whether the job merged.
   const into = target?.upstream ?? upstream;
   facts.merged = git(root, ['merge-base', '--is-ancestor', head, into], { check: false }).status === 0;
@@ -228,7 +228,7 @@ export async function integrate(request) {
     const reason = resuming ? refusalFor('merged', 'closed') : refusalFor(found.state, 'merged');
     const named = reason === 'ci-not-green' ? (found.target ? 'not-stamped' : found.detail.missUnrecorded ? 'ci-miss-unrecorded' : reason) : reason;
     if (reason) return refuse(named, { state: found.state, ...found.detail, ...(reason === 'already-closed' ? cleanupSteps({ git, root, branch, head }) : {}) });
-    // An opted-in job still merges into its branch; only its close is left to the operator.
+    // An initiative-branch job still merges into its branch; only its close is left to the operator.
     if (found.closesInitiative && (!found.target || resuming)) return refuse('initiative-close-required', { state: found.state });
     const { upstream } = found;
     const diverged = localDivergence({ git, root, ref: 'HEAD', upstream, remote, base });
@@ -307,7 +307,7 @@ export async function integrate(request) {
 }
 
 /**
- * Merges the one pull request of an opted-in initiative's branch into the base branch with a merge commit pinned to `head`, so the reviewed commits stay in the base branch's history.
+ * Merges the one pull request of an initiative-branch initiative's branch into the base branch with a merge commit pinned to `head`, so the reviewed commits stay in the base branch's history.
  * It needs the exact-head CI state `success`; a failure at the head is a miss whose `ci-only` block must name the branch's code tip in the initiative's `ci-misses.md` or job records at `head` first.
  * Nothing is changed locally, and a pull request already merged at `head` answers `ok`.
  */
