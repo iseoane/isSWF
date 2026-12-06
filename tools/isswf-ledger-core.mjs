@@ -1,7 +1,7 @@
 import { aggregateVerdictOf } from './isswf-record-check-core.mjs';
 
 const KIND_LINE = /^\s*-\s*Kind:\s*(\S+)/gmu;
-const SIZE_LINE = /^\s*-\s*Size:\s*([^.\n]+)/mu;
+const SIZE_LINE = /^\s*-\s*Size(?:\s*\([^)\n]*\)[^:\n]*)?:\s*([^.\n]+)/mu;
 const UNINSPECTED_LINE = /^\s*-\s*Unreviewed areas and evidence limits:\s*(.*)$/mu;
 const MISS_FILES = ['misses.md', 'ci-misses.md'];
 const NUMBERED = /^([AV])(\d+)\.md$/u;
@@ -30,9 +30,15 @@ function uninspectedOf(text) {
 
 function planSizeOf(plan, job) {
   if (!plan) return null;
+  const heading = new RegExp(`^##\\s+${job}(?:\\s|$)`, 'u');
+  let inSection = false;
   for (const line of plan.split('\n')) {
-    if (!line.includes(job) || !/^\s*\|/u.test(line)) continue;
-    const size = /\bSize:\s*([^|]+)/u.exec(line)?.[1]?.trim();
+    if (/^##\s+/u.test(line)) {
+      inSection = heading.test(line);
+      continue;
+    }
+    if (!inSection) continue;
+    const size = SIZE_LINE.exec(line)?.[1]?.trim();
     if (size) return size;
   }
   return null;
