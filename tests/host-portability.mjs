@@ -262,7 +262,7 @@ for (const pattern of [
   /Observed on Windows 11, Claude Code 2.1.337, recorded 2026-12-06/u,
   /`maxTurns` partial or missing report as partial work, not normal success/u,
   /generic stopped label does not prove eligibility/u,
-  /stopped with `TaskStop` is eligible, but continuing it resumes its interrupted assignment/u,
+  /stopped with `TaskStop` after its native process exited is eligible, but continuing it resumes its interrupted assignment/u,
   /cancelled by the user is refused by the host/u,
   /unknown eligibility blocks continuation without redispatch or replacement/u,
   /not a new assignment, candidate adoption or budget reset/u,
