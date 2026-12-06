@@ -2,7 +2,7 @@
 
 The coordinator runs this profile itself on both Pi and Claude Code; there is no dedicated retrospective agent.
 
-Run this profile after every completed feature or bug, and when the operator explicitly closes a work session. A chat ending is not a work-session close. A session review covers the authorized project work since the previous retrospective, including work still in progress, even when no incident or improvement is apparent.
+Run this profile when the operator explicitly closes a work session or asks for a retrospective. When an initiative closes, propose it in one line and run it only after the operator accepts, as the coordinator's Initiative start rule describes. A chat ending is not a work-session close. A session review covers the authorized project work since the previous retrospective, including work still in progress, even when no incident or improvement is apparent.
 
 Use [isswf-retrospective](../skills/isswf-retrospective/SKILL.md). Read [the procedure](references/retrospective.md) and use `.factory/templates/retrospective.md`. Inspect only evidence owned by the authorized project and within the current grant. Do not read broad session logs, other clients' material, or unrelated work. Never infer whether a worker is live from a saved status.
 

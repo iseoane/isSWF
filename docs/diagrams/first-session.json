@@ -45,7 +45,7 @@
       { "id": "r-approval", "kind": "reply", "delay": 0.8, "text": { "en": "PR #12 is ready. Merging it into main is your decision. Do you approve?", "es": "La PR #12 está lista. Fusionarla en main es decisión tuya. ¿La apruebas?" }, "source": ".agents/roles/references/feature-delivery.md" },
       { "id": "s-approval", "kind": "you", "delay": 1.6, "text": { "en": "Approved. Merge it.", "es": "Aprobada. Fusiónala." }, "source": ".agents/roles/references/feature-delivery.md" },
       { "id": "c-retro", "kind": "caption", "delay": 1.8, "text": { "en": "7 · Close with a retrospective", "es": "7 · Cierra con una retrospectiva" }, "source": ".agents/skills/isswf-retrospective/SKILL.md" },
-      { "id": "r-retro", "kind": "reply", "delay": 0.8, "text": { "en": "Merged PR #12 as you decided. Now I look back at what happened with isswf-retrospective and propose improvements as drafts. You decide which to keep.", "es": "He fusionado la PR #12 como decidiste. Ahora repaso lo ocurrido con isswf-retrospective y propongo mejoras como borradores. Tú decides cuáles conservar." }, "source": ".agents/skills/isswf-retrospective/SKILL.md" }
+      { "id": "r-retro", "kind": "reply", "delay": 0.8, "text": { "en": "Merged PR #12 as you decided. Shall I run a short retrospective with isswf-retrospective? If you accept, I propose improvements as drafts and you decide which to keep.", "es": "He fusionado la PR #12 como decidiste. ¿Hago una retrospectiva breve con isswf-retrospective? Si aceptas, propongo mejoras como borradores y tú decides cuáles conservar." }, "source": ".agents/skills/isswf-retrospective/SKILL.md" }
     ],
     "holdSeconds": 6
   },

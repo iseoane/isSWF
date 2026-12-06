@@ -23,6 +23,7 @@ const REWORDED = new Map([
   ['Whenever a job is added to the canonical plan or re-planned, including when the coordinator plans without a planner, the job states an S/M/L size with a one-line reason, judged by verification cost as described in the [planning guidance].', 'the job states an XS/S/M/L size with a one-line reason'],
   ['Dispatch S and plain M jobs as they are; split every L job, and every M job close to L, into independently useful S or M parts before dispatch.', 'Dispatch XS, S and plain M jobs as they are; split every L job'],
   ["Prepare the dispatch with `node <factory-root>/tools/isswf-review-prepare.mjs prepare --project <abs> --initiative <I> --job <J> --brief <path> --checkpoint <sha> --base <sha> --candidate <sha>` (add `--host pi` for a Pi reviewer); it generates the handoff with [isswf-handoff], creates the next review record and prints the prompt lines (brief path, `checkpoint`, `base`, `handoff`, `handoff-sha256`, `candidate`, `review-guide`, `review-record`) that go in the dispatch prompt unchanged, and apply the reviewer role's [exact-diff rule]; on return, reject any complete pass or fail report that does not identify that diff's source and record its consumption and reviewed scope.", '--candidate <sha> [--base <sha>]'],
+  ['Use [isswf-retrospective] after completed features or bugs and at an explicit operator session close.', 'Use [isswf-retrospective] at an explicit operator session close or when the operator asks for one.'],
 ]);
 // Pre-split sentences dropped on purpose, each with its reason, so the removal shows in review.
 const REMOVED = new Map();
@@ -75,7 +76,7 @@ for (const rule of BACKBONE_RULES) assert.ok(backboneText.includes(normalize(rul
 // A stage whose reference is never opened stops applying the rules it holds, so each trigger below pins the backbone line that opens one.
 const TRIGGERS = [
   'when the operator asks for a direct change outside a job',
-  'after a completed feature or bug, and at an explicit operator session close',
+  'at an initiative close, at an explicit operator session close or when the operator asks for a retrospective',
   'tracking-label work or any remote tracking operation, read [issues]',
   'Before label work or a remote tracking operation, read [issues]',
   '[Engram and Codegraph rule](references/records.md#engram-and-codegraph-usage)',

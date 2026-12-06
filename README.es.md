@@ -39,7 +39,7 @@ La imagen de la derecha es un resumen: las cajas son pasos y las flechas muestra
 
    El panel tiene además un interruptor AutoWakeUp, desactivado por defecto: si está activado y la ventana de uso de cinco horas llega al 90 % o más mientras hay un trabajo en curso, el panel abierto programa un único mensaje para la hora de renovación más cinco minutos, que pide al coordinador revisar el estado y continuar solo el trabajo ya autorizado. La programación dura solo mientras la sesión de Claude sigue abierta. Consulta el [panel de iniciativas](docs/es/installation.md#panel-de-iniciativas).
 7. **Revisión, PR y tu aprobación.** Cuando el riesgo lo pide, un revisor, un agente distinto, comprueba el cambio, también un cambio pequeño que hizo el propio coordinador (una revisión de solo código frente a tu petición). En un proyecto que usa GitHub, el coordinador abre después una pull request (PR) y espera a que pase la integración continua (CI), las comprobaciones automáticas; un proyecto sin remoto mantiene el trabajo en local. Tú decides si se fusiona. Nada se fusiona ni se publica sin ti. Consulta [cómo llegan los cambios a main](docs/es/reference.md#cómo-llegan-los-cambios-a-main).
-8. **Cierra con una retrospectiva.** Cuando el trabajo termina, el coordinador ejecuta la skill `isswf-retrospective`, que repasa lo ocurrido y propone mejoras como borradores. Tú decides cuáles conservar.
+8. **Cierra con una retrospectiva.** Cuando se cierra una iniciativa, el coordinador propone la skill `isswf-retrospective` en una línea y solo la ejecuta si aceptas; repasa lo ocurrido y propone mejoras como borradores. Tú decides cuáles conservar.
 
 ## ¿Coordinador o director?
 

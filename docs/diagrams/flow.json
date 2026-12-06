@@ -656,8 +656,8 @@
           "id": "ok-retro",
           "ask": { "en": "Do we hold a retrospective?", "es": "¿Hacemos repaso?" },
           "yes": {
-            "en": "After a completed feature or bug, or when you explicitly close the session.",
-            "es": "Al terminar una mejora o un fallo, o cuando cierras la sesión de forma explícita."
+            "en": "Proposed in one line when an initiative closes and held only if you accept; also when you explicitly close the session or ask for one.",
+            "es": "Se propone en una línea al cerrar una iniciativa y solo se hace si aceptas; también cuando cierras la sesión de forma explícita o lo pides."
           },
           "no": {
             "en": "Ending the chat alone does not count as closing the session.",
