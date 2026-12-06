@@ -52,12 +52,12 @@ The retrospective feeds the factory's own improvement instead of producing draft
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Objective: The coordinator proposes a short retrospective when an initiative closes.
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J003/brief-r2.md)
 - Blocker: None.
-- Next step: Start J003 on the operator's go.
+- Next step: Pi worker implements brief r2.
 
 ### Acceptance
 
