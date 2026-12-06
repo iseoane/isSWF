@@ -4,7 +4,7 @@ Stored as `<selected-state>/retrospectives/<name>.md`.
 
 ## Review identity
 
-- Trigger: initiative close with operator acceptance, explicit work-session close, or operator request
+- Trigger: initiative whose proposed retrospective the operator accepted, explicit work-session close, or operator request
 - Job or session label:
 - Reviewed interval, from the previous retrospective when applicable:
 - Grant and authorized project:

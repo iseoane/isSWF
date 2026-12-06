@@ -77,7 +77,7 @@ Un conjunto de actividades que el operador delimita y cierra explícitamente par
 _Avoid_: conversación o proceso como sinónimos de sesión de trabajo.
 
 **Retrospectiva**:
-El análisis de evidencias de un trabajo o sesión para proponer mejoras al proyecto o a la factory.
+El análisis de evidencias de una iniciativa o sesión para proponer mejoras al proyecto o a la factory.
 
 **Comprobación de efecto**:
 El comando, la consulta de registro o la observación, con el resultado que indicaría que ayudó, que muestra si una mejora aceptada ayudó; la siguiente retrospectiva la vuelve a ejecutar mientras está abierta.
