@@ -4,7 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { assertClosed, fakeGh, fixture, git, integrate, originMain, PLAN_PATH, request, source, temp, merged } from './support/integrate-fixture.mjs';
+import { addBranch, assertClosed, fakeGh, fixture, git, integrate, originMain, PLAN_PATH, request, source, temp, merged } from './support/integrate-fixture.mjs';
 
 const MISSES_PATH = '.factory/initiatives/I0001/misses.md';
 
@@ -64,6 +64,25 @@ try {
     assert.match(misses, /https:\/\/example\.invalid\/run\/7/u);
     assert.match(misses, new RegExp(f.candidate, 'u'), 'the block names the reviewed candidate');
     assert.deepEqual(git(f.origin, 'diff', '--name-only', 'main~1', 'main').split('\n'), [MISSES_PATH, PLAN_PATH]);
+  }
+  // A miss already in the job's records at the head is not appended again, by candidate or by run URL.
+  {
+    const f = await fixture(), run = { databaseId: 9, headSha: f.candidate, conclusion: 'failure', url: 'https://example.invalid/run/9', createdAt: '2026-12-06T10:00:00Z' };
+    const recorded = await addBranch(f, 'recorded', { miss: true });
+    run.headSha = recorded.candidate;
+    const fake = fakeGh(recorded, { runs: commit => (commit === recorded.candidate ? [run] : []) });
+    const result = await integrate(request(recorded, fake.gh));
+    assertClosed(recorded, result);
+    assert.equal(spawnSync('git', ['-C', recorded.origin, 'cat-file', '-e', `main:${MISSES_PATH}`]).status === 0, false);
+  }
+  {
+    const f = await fixture(), run = { databaseId: 10, headSha: f.candidate, conclusion: 'failure', url: 'https://example.invalid/run/10', createdAt: '2026-12-06T10:00:00Z' };
+    const recorded = await addBranch(f, 'recorded-by-url', { miss: 'a'.repeat(40), missUrl: run.url });
+    run.headSha = recorded.candidate;
+    const fake = fakeGh(recorded, { runs: commit => (commit === recorded.candidate ? [run] : []) });
+    const result = await integrate(request(recorded, fake.gh));
+    assertClosed(recorded, result);
+    assert.equal(spawnSync('git', ['-C', recorded.origin, 'cat-file', '-e', `main:${MISSES_PATH}`]).status === 0, false);
   }
   // No failed run at a reviewed commit leaves the close without a misses file.
   {
