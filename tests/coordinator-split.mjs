@@ -24,6 +24,9 @@ const REWORDED = new Map([
   ['Dispatch S and plain M jobs as they are; split every L job, and every M job close to L, into independently useful S or M parts before dispatch.', 'Dispatch XS, S and plain M jobs as they are; split every L job'],
   ["Prepare the dispatch with `node <factory-root>/tools/isswf-review-prepare.mjs prepare --project <abs> --initiative <I> --job <J> --brief <path> --checkpoint <sha> --base <sha> --candidate <sha>` (add `--host pi` for a Pi reviewer); it generates the handoff with [isswf-handoff], creates the next review record and prints the prompt lines (brief path, `checkpoint`, `base`, `handoff`, `handoff-sha256`, `candidate`, `review-guide`, `review-record`) that go in the dispatch prompt unchanged, and apply the reviewer role's [exact-diff rule]; on return, reject any complete pass or fail report that does not identify that diff's source and record its consumption and reviewed scope.", '--candidate <sha> [--base <sha>]'],
   ['Use [isswf-retrospective] after completed features or bugs and at an explicit operator session close.', 'Use [isswf-retrospective] at an explicit operator session close or when the operator asks for one.'],
+  ["An initiative whose `plan.md` has the line `Integration: initiative-branch` runs CI only on the initiative's pull request instead of on one per job; propose it for an initiative of several small jobs, and only the operator opts in.", 'New initiatives use the initiative-branch flow by default'],
+  ['Initiative-branch integration (opt-in)', 'Initiative-branch integration (default)'],
+  ['See the operations guide, Initiative-branch integration (opt-in).', 'See the operations guide, Initiative-branch integration (default).'],
 ]);
 // Pre-split sentences dropped on purpose, each with its reason, so the removal shows in review.
 const REMOVED = new Map();
@@ -42,7 +45,7 @@ const BACKBONE_RULES = [
   'record the [miss block] at once in the job\'s records',
   'Missing required worktree binding blocks the writer with no checkout/root/host/dispatcher or serialization fallback',
   'Duplicate, late or stale notices trigger reconciliation, never duplicate dispatch or publication.',
-  'only the operator opts in.',
+  'New initiatives use the initiative-branch flow by default',
   'A proposal never authorizes execution.',
   'A missing tracking choice is a setup decision, not implicit GitHub permission.',
   '**Initiative start** (it names an initiative, for example "start I0080"): it grants every job of that initiative.',
