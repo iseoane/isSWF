@@ -65,6 +65,16 @@ try {
     assert.match(misses, new RegExp(f.candidate, 'u'), 'the block names the reviewed candidate');
     assert.deepEqual(git(f.origin, 'diff', '--name-only', 'main~1', 'main').split('\n'), [MISSES_PATH, PLAN_PATH]);
   }
+  // The run listing goes through the given runner and carries --repo when one is set.
+  {
+    const f = await fixture(), run = { databaseId: 13, headSha: f.candidate, conclusion: 'failure', url: 'https://example.invalid/run/13', createdAt: '2026-12-06T10:00:00Z' };
+    const fake = fakeGh(f, { runs: commit => (commit === f.candidate ? [run] : []) });
+    const result = await integrate(request(f, fake.gh, { repo: 'owner/name' }));
+    assert.equal(result.ok, true, JSON.stringify(result));
+    const listed = fake.calls.find(argv => argv[0] === 'run' && argv[1] === 'list');
+    assert.deepEqual(listed.slice(-2), ['--repo', 'owner/name']);
+    assert.match(git(f.origin, 'show', `main:${MISSES_PATH}`), /https:\/\/example\.invalid\/run\/13/u);
+  }
   // A miss already in the job's records at the head is not appended again, by candidate or by run URL.
   {
     const f = await fixture(), run = { databaseId: 9, headSha: f.candidate, conclusion: 'failure', url: 'https://example.invalid/run/9', createdAt: '2026-12-06T10:00:00Z' };
