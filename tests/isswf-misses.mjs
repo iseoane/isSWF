@@ -65,6 +65,7 @@ try {
   const bin = join(temp, 'bin');
   await mkdir(bin);
   await writeFile(join(bin, 'gh'), '#!/bin/sh\nexit 1\n');
+  await writeFile(join(bin, 'gh.cmd'), '@exit /b 1\r\n');
   await chmod(join(bin, 'gh'), 0o755);
   const noGh = detect(repo, ['--initiative', 'I0001'], { PATH: `${bin}${delimiter}${process.env.PATH}` });
   assert.equal(noGh.exitCode, 1, JSON.stringify(noGh));
