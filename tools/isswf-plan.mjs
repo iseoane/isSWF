@@ -40,7 +40,7 @@ function render(value, initiative) {
   }
   validateDependencyGraph(value.jobs.map(job => ({ id: job.id, dependencies: job.dependsOn })));
   const list = values => values.length ? values.map(item => `- ${item}`).join('\n') : '- None.';
-  return `# ${initiative}: ${value.title}\n\nType: ${value.type}\n\nThis coordinator-owned plan records reported progress, not execution permission or process liveness.\n\n` + value.jobs.map(job => `## ${job.id}\n\n- Status: ${job.status}\n- Objective: ${job.objective}\n- Depends on: ${job.dependsOn.join(', ') || 'None'}\n- Brief: [brief-r${job.briefRevision ?? 1}.md](jobs/${job.id}/brief-r${job.briefRevision ?? 1}.md) (pending until prepared)\n- Blocker: ${job.blocker}\n- Next step: ${job.nextStep}\n\n### Acceptance\n\n${list(job.acceptance)}\n\n### Evidence\n\n${list(job.evidence)}\n`).join('\n');
+  return `# ${initiative}: ${value.title}\n\nType: ${value.type}\n\nIntegration: initiative-branch\n\nThis coordinator-owned plan records reported progress, not execution permission or process liveness.\n\n` + value.jobs.map(job => `## ${job.id}\n\n- Status: ${job.status}\n- Objective: ${job.objective}\n- Depends on: ${job.dependsOn.join(', ') || 'None'}\n- Brief: [brief-r${job.briefRevision ?? 1}.md](jobs/${job.id}/brief-r${job.briefRevision ?? 1}.md) (pending until prepared)\n- Blocker: ${job.blocker}\n- Next step: ${job.nextStep}\n\n### Acceptance\n\n${list(job.acceptance)}\n\n### Evidence\n\n${list(job.evidence)}\n`).join('\n');
 }
 export async function plan({ action, project, initiative, proposalPath, grantPath, expectedSha256 }) {
   if (!['prepare', 'read', 'revise'].includes(action) || !isAbsolute(project ?? '') || !id(initiative)) throw Error('valid action, absolute project and stable initiative ID required');

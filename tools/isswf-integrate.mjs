@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Integrates a reviewed job: checks review coverage and exact-head CI, merges with the head pinned, records the close in the plan, pushes that
 // records-only commit and removes the job worktree and branch (docs/en/operations.md, "Job integration"). It never judges risk or acceptance.
-// A job of an initiative whose plan opts in (`Integration: initiative-branch`) merges into `initiative/<ID>` on its job-tier stamp instead, and `integrateInitiative` merges that branch's one PR.
+// A job of an initiative in the initiative-branch flow (`Integration: initiative-branch`, or no line) merges into `initiative/<ID>` on its
+// job-tier stamp instead, and `integrateInitiative` merges that branch's one PR.
 import { execFile, spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
