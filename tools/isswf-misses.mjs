@@ -46,16 +46,27 @@ const readRuns = path => {
   return value;
 };
 
-export const ghRuns = (root, commit, spawn = spawnSync) => {
-  const result = spawn('gh', ['run', 'list', '--commit', commit, '--json', 'databaseId,headSha,conclusion,url,createdAt'], { cwd: root, encoding: 'utf8', timeout: 30000, maxBuffer: 16 * 1024 * 1024, windowsHide: true });
-  if (result.error || result.status !== 0) return undefined;
+const RUN_LIST = commit => ['run', 'list', '--commit', commit, '--json', 'databaseId,headSha,conclusion,url,createdAt'];
+const parseRuns = ({ exitCode, stdout }) => {
+  if (exitCode !== 0) return undefined;
   try {
-    const value = JSON.parse(result.stdout);
+    const value = JSON.parse(stdout);
     return Array.isArray(value) ? value : undefined;
   } catch { return undefined; }
 };
 
-function writeMisses(path, misses) {
+export const ghRuns = (root, commit, spawn = spawnSync) => {
+  const result = spawn('gh', RUN_LIST(commit), { cwd: root, encoding: 'utf8', timeout: 30000, maxBuffer: 16 * 1024 * 1024, windowsHide: true });
+  return parseRuns({ exitCode: result.error ? 1 : result.status, stdout: result.stdout ?? '' });
+};
+
+/** The same `gh run list` read through a `{ exitCode, stdout }` runner, as a caller that already has one (integrate) lists the runs. */
+export const runsFrom = gh => async commit => {
+  try { return parseRuns(await gh(RUN_LIST(commit))); } catch { return undefined; }
+};
+
+/** Appends the blocks not already in the file and returns whether it wrote, so a caller can commit the file with the rest of its change. */
+export function writeMisses(path, misses) {
   const existing = existsSync(path) ? readFileSync(path, 'utf8') : `# Misses\n\n`;
   const seen = new Set();
   const fresh = misses.filter(miss => {
@@ -64,10 +75,11 @@ function writeMisses(path, misses) {
     seen.add(key);
     return !(existing.includes(`- Kind: ${miss.kind}`) && existing.includes(miss.evidence));
   });
-  if (!fresh.length) return;
+  if (!fresh.length) return false;
   const blocks = fresh.map(miss => miss.block).join('\n\n');
   const content = existing.endsWith('\n') ? `${existing}\n${blocks}\n` : `${existing}\n\n${blocks}\n`;
   writeFileSync(path, content);
+  return true;
 }
 
 const stateReader = directory => ({
