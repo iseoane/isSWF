@@ -22,6 +22,14 @@ Apply the proposals of `.factory/retrospectives/2026-12-06-session-close.md`, al
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Next step: Pi worker A001.
 
+### Acceptance
+
+- Guides, glossaries and the brief template name XS as a size; the ledger reports XS; the record check refuses other sizes; existing records still pass
+
+### Evidence
+
+- None.
+
 ## J002
 
 - Status: in-progress
@@ -31,6 +39,14 @@ Apply the proposals of `.factory/retrospectives/2026-12-06-session-close.md`, al
 - Blocker: None.
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Next step: Pi worker A001.
+
+### Acceptance
+
+- Integration appends tool-detected ci-only blocks; a detection failure only warns; tests include a negative control
+
+### Evidence
+
+- None.
 
 ## J003
 
@@ -42,6 +58,14 @@ Apply the proposals of `.factory/retrospectives/2026-12-06-session-close.md`, al
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Next step: Pi worker A001.
 
+### Acceptance
+
+- A changed test or budgets file makes the job tier run the budget check; a docs-only change does not
+
+### Evidence
+
+- None.
+
 ## J004
 
 - Status: in-progress
@@ -52,11 +76,28 @@ Apply the proposals of `.factory/retrospectives/2026-12-06-session-close.md`, al
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Next step: Pi worker A001.
 
+### Acceptance
+
+- Short SHAs are expanded; a delta review base defaults to the prior review candidate; an ambiguous prefix is refused
+
+### Evidence
+
+- None.
+
 ## J005
 
 - Status: pending
 - Objective: `.agents/roles/retrospective.md` agrees with proposal-only retrospectives (P5, open S3).
 - Size: XS
 - Depends on: J001
+- Brief: [brief-r1.md](jobs/J005/brief-r1.md) (pending until prepared)
 - Blocker: None.
 - Next step: operator reviews the diff before merge.
+
+### Acceptance
+
+- The reserved role text agrees with proposal-only retrospectives and XS sizes; the operator approved the diff
+
+### Evidence
+
+- None.
