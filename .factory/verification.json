@@ -3,7 +3,7 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "dd192441d3ae82ad1438cc360271685631f2c70bff6b30ddf1dd7ef9a59544c1"
+      "sha256": "8abd8c29525e96e81ce06f00258c2368a442de4f883bb973b6bbe52e521a599a"
     },
     {
       "path": ".github/workflows/quality.yml",
@@ -425,6 +425,27 @@
         "tooling/"
       ],
       "timeoutSeconds": 60
+    },
+    {
+      "id": "test-budgets",
+      "argv": [
+        "node",
+        "tools/check-test-budgets.mjs"
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tests/",
+        "tooling/quality/test-budgets.json",
+        "tooling/quality/test-budgets.mjs",
+        "tooling/quality/spawn-counter.mjs",
+        "tools/check-test-budgets.mjs",
+        "tests/check-test-budgets.mjs"
+      ],
+      "timeoutSeconds": 900
     },
     {
       "id": "release-package",

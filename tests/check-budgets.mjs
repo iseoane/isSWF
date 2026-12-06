@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] ?? dirname(dirname(fileURLToPath(import.meta.url))));
-const { budgetsEnforced, countingEnvironment, countSpawns, evaluateScripts } = await import(pathToFileURL(join(source, 'tooling/quality/test-budgets.mjs')).href);
+const { budgetsEnforced, countingEnvironment, countSpawns, evaluateScripts, poolConcurrency, runPool } = await import(pathToFileURL(join(source, 'tooling/quality/test-budgets.mjs')).href);
 
 const directory = await mkdtemp(join(tmpdir(), 'isswf-check-budgets-'));
 try {
@@ -74,6 +74,20 @@ await promisify(execFile)(process.execPath, ['-e', '0']);
   assert.equal(budgetsEnforced({}), true);
   assert.equal(budgetsEnforced({ ISSWF_CHECK_BUDGETS: 'off' }), false);
   assert.throws(() => budgetsEnforced({ ISSWF_CHECK_BUDGETS: 'on' }), /ISSWF_CHECK_BUDGETS/u);
+
+  // The pool width both tools share: `ISSWF_CHECK_CONCURRENCY` overrides it and the default stops at the cap.
+  assert.deepEqual([poolConcurrency({}, 12), poolConcurrency({}, 1), poolConcurrency({}, 4), poolConcurrency({ ISSWF_CHECK_CONCURRENCY: '2' }, 12)], [4, 1, 3, 2]);
+  for (const value of ['0', 'abc', '2x', '']) assert.throws(() => poolConcurrency({ ISSWF_CHECK_CONCURRENCY: value }), /ISSWF_CHECK_CONCURRENCY/u);
+
+  // A failing task never stops the others, and the caller's summary shapes each result.
+  const pooled = await runPool([
+    { key: 'b', label: 'b', run: async () => 'bee' },
+    { key: 'a', label: 'a', run: async () => { throw new Error('boom'); } },
+    { key: 'c', label: 'c', run: async () => 'sea' },
+  ], 2, text => text.toUpperCase());
+  assert.deepEqual([...pooled.results.keys()].sort(), ['b', 'c']);
+  assert.deepEqual(pooled.results.get('c'), 'SEA');
+  assert.deepEqual(pooled.failures, ['FAILED a\nboom']);
 } finally {
   await rm(directory, { recursive: true, force: true });
 }
