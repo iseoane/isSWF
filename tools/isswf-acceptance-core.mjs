@@ -34,7 +34,7 @@ async function completedJobs({ read, list }) {
   return jobs;
 }
 
-// The commit whose parent is the initiative's own base: the first commit that added its plan or records.
+// The initiative's own base: the parent of the first commit that added its plan or records.
 async function initiativeBase({ git }, state, initiative) {
   const listed = await git(['log', '--reverse', '--format=%H', '--', `${state}/initiatives/${initiative}`]);
   if (listed.exitCode !== 0) return null;
@@ -90,7 +90,8 @@ async function detectedMisses({ git, jobs, state }) {
 
 /**
  * The delegated-acceptance report over the last `window` completed plan jobs: the misses the ledger records for those jobs, plus revert and uncovered-commit
- * detection over their initiatives. `read` and `list` are relative to the state directory. The report grants nothing and writes nothing.
+ * detection over their initiatives. `read` and `list` are relative to the state directory, and `state` is its name, used to find each initiative's history.
+ * The report grants nothing and writes nothing.
  */
 export async function buildAcceptance({ read, list, git, state }) {
   const criterion = criterionOf(await read('delegated-acceptance.json'));
