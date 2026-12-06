@@ -44,6 +44,13 @@ try {
     assert.equal(again.code, 'already-closed');
   }
 
+  // A detection that throws is a warning on an otherwise closed integration.
+  {
+    const f = await fixture(), fake = fakeGh(f);
+    const result = await integrate(request(f, fake.gh, { detect: () => { throw Object.assign(new Error('detector unavailable'), { code: 'detect-failed' }); } }));
+    assertClosed(f, result);
+    assert.equal(result.warning, 'misses-detection-failed: detect-failed');
+  }
   // A failed CI run at a reviewed commit is a miss the ledger counts, so the close records it; a run list it cannot read is a warning, not a refusal.
   {
     const f = await fixture();
