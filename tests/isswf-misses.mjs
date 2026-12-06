@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { delimiter, join, resolve } from 'node:path';
 import { initRepository } from './support/git-fixture.mjs';
 
 const source = resolve(process.argv[2] || '.');
@@ -62,9 +62,11 @@ try {
 
   // A gh the tool cannot run is reported as unchecked, not as no misses.
   git(repo, 'reset', '--hard', reviewed);
-  const empty = join(temp, 'empty-path');
-  await mkdir(empty);
-  const noGh = detect(repo, ['--initiative', 'I0001'], { PATH: empty });
+  const bin = join(temp, 'bin');
+  await mkdir(bin);
+  await writeFile(join(bin, 'gh'), '#!/bin/sh\nexit 1\n');
+  await chmod(join(bin, 'gh'), 0o755);
+  const noGh = detect(repo, ['--initiative', 'I0001'], { PATH: `${bin}${delimiter}${process.env.PATH}` });
   assert.equal(noGh.exitCode, 1, JSON.stringify(noGh));
   assert.deepEqual(noGh.unchecked.map(entry => entry.kind), ['ci-only']);
   assert.deepEqual(noGh.misses.filter(miss => miss.kind === 'ci-only'), []);
