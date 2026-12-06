@@ -6,6 +6,7 @@ const INITIATIVE = /^I\d+$/u;
 const INITIATIVE_MISS_FILE = /^initiatives\/(I\d+)\/(?:misses|ci-misses)\.md$/u;
 const BLOCK_JOB = /\bJ\d+\b/gu;
 const REQUIRED_KINDS = ['revert', 'uncovered-commit'];
+const AUTOMATIC_KINDS = new Set(['ci-only', ...REQUIRED_KINDS]);
 
 /** The criterion a project uses when `delegated-acceptance.json` is absent, and the file `init` writes. */
 export const DEFAULT_ACCEPTANCE = Object.freeze({ window: 10, maxMisses: 0, rollbackExercised: null });
@@ -69,7 +70,7 @@ async function recordedMisses({ read, list }, jobs) {
   const misses = [];
   for (const source of [...new Set(ledger.flatMap(entry => entry.sources))]) {
     const text = await read(source);
-    for (const miss of missBlocksOf(text ?? '')) if (namesWindowJob(source, miss.block, selected)) misses.push({ source, ...miss });
+    for (const miss of missBlocksOf(text ?? '')) if (AUTOMATIC_KINDS.has(miss.kind) && namesWindowJob(source, miss.block, selected)) misses.push({ source, ...miss });
   }
   return misses;
 }
@@ -116,9 +117,8 @@ export async function buildAcceptance({ read, list, git, state }) {
   }
 
   // The criterion requires a fresh revert and uncovered-commit scan, so a recorded block alone does not mark those kinds measured. ci-only has no fresh
-  // run: the records are its measurement source, so an empty record set still measures it.
+  // run: the records are its measurement source, so an empty record set still measures it. Manual kinds are not acceptance evidence.
   const measured = new Set(['ci-only']);
-  for (const entry of recorded) if (!REQUIRED_KINDS.includes(entry.kind)) measured.add(entry.kind);
   for (const kind of REQUIRED_KINDS) if (!detected.unmeasured.has(kind)) measured.add(kind);
   for (const kind of measured) if (!counts.has(kind)) counts.set(kind, 0);
   const measuredKinds = [...measured].sort();
