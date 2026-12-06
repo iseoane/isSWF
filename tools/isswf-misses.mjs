@@ -106,7 +106,7 @@ async function run(argv) {
       const path = join(root, state, 'delegated-acceptance.json');
       if (!existsSync(path)) writeFileSync(path, `${JSON.stringify(DEFAULT_ACCEPTANCE, null, 2)}\n`);
     }
-    return buildAcceptance({ ...stateReader(join(root, state)), git: git(root) });
+    return buildAcceptance({ ...stateReader(join(root, state)), git: git(root), state });
   }
   const initiative = args['--initiative'];
   const runs = args['--runs'] === undefined ? commit => ghRuns(root, commit) : readRuns(args['--runs']);
