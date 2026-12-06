@@ -9,6 +9,7 @@ The factory finds its own defects and frictions through dogfooding, and widens d
 
 ## Decisions
 
+- Operator 2026-12-06 ("Ok a la propuesta de retrospectiva"): retrospective accepted, run jointly for I0086 and I0081 at I0081 close as the default-flow comparison; inputs include the frictions recorded during I0081 (initiative-branch stamp, record-check of brief-listed checks, Pi dispatch guard reading the worktree plan).
 - Operator 2026-12-06 ("La próxima iniciativa con el nuevo flujo", "Ok a las correcciones en 81"): I0081 starts under the initiative-branch flow as the sample compared with I0086 for the default-flow decision; J004 carries the I0086 J005 V002 wording suggestions.
 - None of these jobs grants dispatch, merge or release by itself.
 - J003 needs escaped-defect data from I0082 J001.
