@@ -259,11 +259,11 @@ for (const pattern of [
   /exact agent ID returned by the Agent call/u,
   /supported `SendMessage`/u,
   /Do not invent an `Agent\.resume` call/u,
-  /not proof for Windows, other versions or every interruption mode/u,
+  /Observed on Windows 11, Claude Code 2.1.337, recorded 2026-12-06/u,
   /`maxTurns` partial or missing report as partial work, not normal success/u,
   /generic stopped label does not prove eligibility/u,
-  /stopped with `TaskStop` after its native process exited may be eligible/u,
-  /cancelled by the user or SDK refuses automatic continuation/u,
+  /stopped with `TaskStop` is eligible, but continuing it resumes its interrupted assignment/u,
+  /cancelled by the user is refused by the host/u,
   /unknown eligibility blocks continuation without redispatch or replacement/u,
   /not a new assignment, candidate adoption or budget reset/u,
   /cumulative actor, call, context and time budgets/u,
@@ -400,7 +400,7 @@ assert.match(correctionInbox, /Checkpoint and recipient handoff:.*never self-ref
 assert.doesNotMatch(correctionInbox, /Created by: coordinator/u);
 assert.match(await read('.agents/hosts/pi.md'), /parent\/operator correction to a running delegated coordinator.*exact live coordinator run ID/u);
 assert.match(await read('.agents/hosts/claude-code.md'), /parent\/operator correction to a running delegated coordinator.*exact coordinator agent ID/u);
-assert.match(await read('.agents/hosts/claude-code.md'), /does not establish Windows support/u);
+assert.match(await read('.agents/hosts/claude-code.md'), /delegated-coordinator route itself was not observed on Windows/u);
 for (const hostPath of ['.agents/hosts/pi.md', '.agents/hosts/claude-code.md']) assert.ok((await read(hostPath)).includes('feature-delivery.md#trusted-corrections-and-portable-checkpoint-inbox'), 'Host guide must point to the correction inbox: ' + hostPath);
 assert.ok(skill.includes('../../roles/references/feature-delivery.md'));
 for (const file of ['.agents/skills/isswf-setup/SKILL.md', '.agents/skills/isswf-pr/SKILL.md', '.agents/roles/delivery.md', '.agents/roles/references/delivery.md']) assert.ok((await read(file)).includes('feature-delivery.md'), 'Workflow consumer must link to its canonical contract: ' + file);
