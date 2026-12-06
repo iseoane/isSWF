@@ -77,7 +77,7 @@ A set of activities that the operator explicitly bounds and closes to review res
 _Avoid_: conversation or process as synonyms for a work session.
 
 **Retrospective**:
-Analysis of a job's or session's evidence to propose improvements to the project or factory.
+Analysis of an initiative's or session's evidence to propose improvements to the project or factory.
 
 **Effect check**:
 The command, record query or observation, with the result that would count as helped, that shows whether an accepted improvement helped; the next retrospective reruns it while it is open.
