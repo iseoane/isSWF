@@ -34,12 +34,12 @@ The retrospective feeds the factory's own improvement instead of producing draft
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Objective: Each accepted retrospective proposal keeps the check that shows whether it helped, and the next retrospective reruns it.
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J002/brief-r2.md)
 - Blocker: None.
-- Next step: Start J002 on the operator's go.
+- Next step: Worker dispatch on brief r2.
 
 ### Acceptance
 
@@ -72,12 +72,12 @@ The retrospective feeds the factory's own improvement instead of producing draft
 
 ## J004
 
-- Status: pending
+- Status: in-progress
 - Objective: A cumulative friction ledger and per-job measures feed the retrospective with repetition data.
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J004/brief-r2.md)
 - Blocker: Friction entries come from I0081 J002; until then the ledger counts misses only.
-- Next step: Start J004 on the operator's go.
+- Next step: Worker dispatch on brief r2.
 
 ### Acceptance
 
