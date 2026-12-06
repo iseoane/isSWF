@@ -8,13 +8,13 @@ Type: enhancement
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: A research report measures memory and process use of the job tier, the full check and the heavy test scripts, shows how concurrent runs from parallel jobs (Claude and Pi, Linux and Windows) exhaust memory, and recommends a machine-wide admission mechanism and default limit.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Pi worker measures and writes the report.
+- Next step: None.
 
 ### Acceptance
 
@@ -24,4 +24,4 @@ Type: enhancement
 
 ### Evidence
 
-- None.
+- [report.md](jobs/J001/report.md); PR #495 merged (0edd4548) after V002 pass on bfa46661 (V001 F1 nested admission fixed) and green CI; F6/F7 carry into the recommended admission jobs.
