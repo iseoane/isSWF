@@ -105,7 +105,7 @@ npm ci --prefix tooling/quality --ignore-scripts --no-audit --no-fund
 Then run:
 
 ```bash
-node tooling/quality/node_modules/oxlint/bin/oxlint --config tooling/quality/oxlint.config.json tools tests tooling/quality/*.mjs
+node tooling/quality/node_modules/oxlint/bin/oxlint --config tooling/quality/oxlint.config.json tools tests tooling/quality
 node tooling/quality/node_modules/knip/bin/knip.js --config tooling/quality/knip.json --no-progress
 ```
 

@@ -7,7 +7,7 @@
     },
     {
       "path": ".github/workflows/quality.yml",
-      "sha256": "c6594c3c16872965f18f18cf9d1f2f585ad80736f26cb5b0699f570aeeebd0da"
+      "sha256": "8ecd9c0030935b99050a1f5cb26f1e290fce989af0b6e0d0dcb3635d2e44f7d5"
     }
   ],
   "checks": [
@@ -920,10 +920,7 @@
         "tooling/quality/oxlint.config.json",
         "tools",
         "tests",
-        "tooling/quality/check-docs.mjs",
-        "tooling/quality/host-checks.mjs",
-        "tooling/quality/stale-statements.mjs",
-        "tooling/quality/unrun-tests.mjs"
+        "tooling/quality"
       ],
       "platforms": [
         "linux",

@@ -86,7 +86,7 @@ jobs:
       - name: Install locked local analysis tools
         run: npm ci --prefix tooling/quality --ignore-scripts --no-audit --no-fund
       - name: Lint
-        run: node tooling/quality/node_modules/oxlint/bin/oxlint --config tooling/quality/oxlint.config.json tools tests tooling/quality/*.mjs
+        run: node tooling/quality/node_modules/oxlint/bin/oxlint --config tooling/quality/oxlint.config.json tools tests tooling/quality
       - name: Dead code
         run: node tooling/quality/node_modules/knip/bin/knip.js --config tooling/quality/knip.json --no-progress
 
@@ -118,7 +118,7 @@ jobs:
       - name: Install locked local analysis tools
         run: npm ci --prefix tooling/quality --ignore-scripts --no-audit --no-fund
       - name: Lint
-        run: node tooling/quality/node_modules/oxlint/bin/oxlint --config tooling/quality/oxlint.config.json tools tests tooling/quality/*.mjs
+        run: node tooling/quality/node_modules/oxlint/bin/oxlint --config tooling/quality/oxlint.config.json tools tests tooling/quality
       - name: Verify checkout byte policy
         run: node tests/checkout-line-endings.mjs .
       - name: Verify external plan grant boundaries

@@ -227,7 +227,7 @@ for (const command of [
   'npm ci --prefix ./tooling/quality/ --ignore-scripts',
   'npm ci --prefix tooling\\quality --ignore-scripts',
   'node tools/check-quality.mjs',
-  'node tooling/quality/node_modules/oxlint/bin/oxlint --config tooling/quality/oxlint.config.json tools tests tooling/quality/*.mjs',
+  'node tooling/quality/node_modules/oxlint/bin/oxlint --config tooling/quality/oxlint.config.json tools tests tooling/quality',
   'node tooling/quality/node_modules/knip/bin/knip.js --config tooling/quality/knip.json --no-progress',
   'node tests/isswf-command-guard.mjs .',
   'npm run build',
