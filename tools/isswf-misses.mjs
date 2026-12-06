@@ -46,7 +46,7 @@ const readRuns = path => {
   return value;
 };
 
-const RUN_LIST = commit => ['run', 'list', '--commit', commit, '--json', 'databaseId,headSha,conclusion,url,createdAt'];
+const RUN_LIST = (commit, repo) => ['run', 'list', '--commit', commit, '--json', 'databaseId,headSha,conclusion,url,createdAt', ...(repo ? ['--repo', repo] : [])];
 const parseRuns = ({ exitCode, stdout }) => {
   if (exitCode !== 0) return undefined;
   try {
@@ -55,14 +55,14 @@ const parseRuns = ({ exitCode, stdout }) => {
   } catch { return undefined; }
 };
 
-export const ghRuns = (root, commit, spawn = spawnSync) => {
-  const result = spawn('gh', RUN_LIST(commit), { cwd: root, encoding: 'utf8', timeout: 30000, maxBuffer: 16 * 1024 * 1024, windowsHide: true });
+export const ghRuns = (root, commit, spawn = spawnSync, repo) => {
+  const result = spawn('gh', RUN_LIST(commit, repo), { cwd: root, encoding: 'utf8', timeout: 30000, maxBuffer: 16 * 1024 * 1024, windowsHide: true });
   return parseRuns({ exitCode: result.error ? 1 : result.status, stdout: result.stdout ?? '' });
 };
 
 /** The same `gh run list` read through a `{ exitCode, stdout }` runner, as a caller that already has one (integrate) lists the runs. */
-export const runsFrom = gh => async commit => {
-  try { return parseRuns(await gh(RUN_LIST(commit))); } catch { return undefined; }
+export const runsFrom = (gh, repo) => async commit => {
+  try { return parseRuns(await gh(RUN_LIST(commit, repo))); } catch { return undefined; }
 };
 
 /** Appends the blocks not already in the file and returns whether it wrote, so a caller can commit the file with the rest of its change. */

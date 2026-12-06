@@ -11,7 +11,7 @@ import { deriveState, refusalFor } from './isswf-delivery-core.mjs';
 import { coverage } from './isswf-handoff.mjs';
 import { readCiState } from './isswf-ci-state-core.mjs';
 import { detectMisses } from './isswf-misses-core.mjs';
-import { ghRuns, runsFrom, writeMisses } from './isswf-misses.mjs';
+import { runsFrom, writeMisses } from './isswf-misses.mjs';
 import { GRANT_LINE } from './isswf-records-push-guard-core.mjs';
 import { editPlanFile } from './isswf-plan-edit.mjs';
 import { appendEvidence, isIdentifier, setField } from './isswf-plan-edit-core.mjs';
@@ -245,7 +245,7 @@ export async function integrate(request) {
       try {
         // The core reads `HEAD`; the job head is the tree its records and CI runs belong to, and a squash merge would hide it from the base.
         const readGit = argv => { const run = git(root, argv.map(part => part.replaceAll('HEAD', head)), { check: false }); return { exitCode: run.status, stdout: run.stdout }; };
-        const detected = await detect({ git: readGit, initiative, runs: request.gh ? runsFrom(gh) : commit => ghRuns(root, commit) });
+        const detected = await detect({ git: readGit, initiative, runs: runsFrom(gh, repo) });
         const unchecked = detected.unchecked.filter(entry => entry.kind === 'ci-only');
         if (unchecked.length) warning = `misses-unchecked: ${[...new Set(unchecked.map(entry => entry.reason))].join(', ')}`;
         const recordsPath = `${found.stateDir}/initiatives/${initiative}/jobs/${job}/`;
