@@ -150,6 +150,26 @@
       "phrase": "node tooling/quality/node_modules/eslint/bin/eslint.js --config tooling/quality/eslint.config.mjs",
       "reason": "the development lint moved from ESLint to oxlint",
       "since": "I0089/J001"
+    },
+    {
+      "phrase": "exist at `--head`; the `isswf-handoff` coverage check",
+      "reason": "an opted-in job's brief, attempt and review records are read on the base branch, not only at the head",
+      "since": "I0090/J002"
+    },
+    {
+      "phrase": "existen en `--head`; la comprobación de cobertura de `isswf-handoff`",
+      "reason": "an opted-in job's brief, attempt and review records are read on the base branch, not only at the head",
+      "since": "I0090/J002"
+    },
+    {
+      "phrase": "carries the plan close and the job's folder under the state directory's",
+      "reason": "an opted-in job's records are already on the base branch, so the close copies none from the head",
+      "since": "I0090/J002"
+    },
+    {
+      "phrase": "lleva el cierre del plan y la carpeta del trabajo bajo `initiatives/<ID>/jobs/<trabajo>/` del directorio de estado tal como está en `--head`",
+      "reason": "an opted-in job's records are already on the base branch, so the close copies none from the head",
+      "since": "I0090/J002"
     }
   ]
 }
