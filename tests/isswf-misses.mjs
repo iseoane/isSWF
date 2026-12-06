@@ -312,6 +312,7 @@ try {
     const result = await acceptance();
     assert.deepEqual([result.exitCode, result.out.ok, result.out.holds, result.out.window, result.out.reasons], [0, true, true, 2, []]);
     assert.deepEqual(result.out.jobs, [{ initiative: 'I0001', job: 'J002' }, { initiative: 'I0002', job: 'J001' }]);
+    assert.deepEqual(result.out.misses, { 'ci-only': 1, revert: 0, 'uncovered-commit': 0 });
   });
 
   // A window initiative entirely below origin/main is still scanned; the non-record commit after main does not hide its uncovered commits.
@@ -325,6 +326,19 @@ try {
     assert.deepEqual(result.out.jobs, [{ initiative: 'I0001', job: 'J001' }, { initiative: 'I0001', job: 'J002' }, { initiative: 'I0002', job: 'J001' }]);
     assert.ok(result.out.measuredKinds.includes('uncovered-commit'));
     assert.ok((result.out.misses['uncovered-commit'] ?? 0) >= 1);
+  });
+
+  // An initiative-level block counts only when it names a window job, or no job at all.
+  test('acceptance counts only window job initiative blocks', async () => {
+    const initiative = join(acceptanceRepo, '.factory/initiatives/I0001');
+    const block = (kind, job) => `- Kind: ${kind}\n- Observer and evidence: fixture ${kind}${job ? ` ${job}` : ''}\n`;
+    await writeFile(join(initiative, 'misses.md'), `# Misses\n\n${block('revert', 'J002')}\n${block('revert', 'J001')}\n${block('ci-only')}`);
+    await writeFile(join(initiative, 'ci-misses.md'), `# Misses\n\n${block('ci-only', 'J001')}`);
+    await writeFile(acceptanceFile, '{"window":2,"maxMisses":10,"rollbackExercised":"operator exercised rollback"}\n');
+    const result = await acceptance();
+    await rm(join(initiative, 'misses.md'), { force: true });
+    await rm(join(initiative, 'ci-misses.md'), { force: true });
+    assert.deepEqual(result.out.misses, { 'ci-only': 2, revert: 1, 'uncovered-commit': 0 });
   });
 
   // A window job whose initiative has no history to scan leaves uncovered-commit unmeasured instead of reporting it covered.
