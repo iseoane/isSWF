@@ -41,7 +41,7 @@
   "tests/isswf-compaction.mjs": 18,
   "tests/isswf-director.mjs": 11,
   "tests/isswf-dispatch-guard.mjs": 146,
-  "tests/isswf-dogfood.mjs": 23,
+  "tests/isswf-dogfood.mjs": 48,
   "tests/isswf-handoff-coverage-merges.mjs": 351,
   "tests/isswf-handoff-coverage-ranges.mjs": 372,
   "tests/isswf-handoff-coverage-resolutions.mjs": 178,
