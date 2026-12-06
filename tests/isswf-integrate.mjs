@@ -108,6 +108,7 @@ try {
     const result = await integrate(request(later, fake.gh, { job: 'J002' }));
     assert.equal(result.ok, true, JSON.stringify(result));
     assert.equal(result.state, 'closed');
+    assert.equal(result.warning, undefined, 'detection ran');
     assert.equal(spawnSync('git', ['-C', f.origin, 'cat-file', '-e', `main:${MISSES_PATH}`]).status === 0, false, "the earlier job's miss is not written again");
     const ledger = JSON.parse(spawnSync(process.execPath, [join(source, 'tools', 'isswf-misses.mjs'), 'ledger', '--project', f.project, '--initiative', 'I0001'], { encoding: 'utf8', timeout: 30000 }).stdout);
     assert.deepEqual(ledger.ledger.map(entry => [entry.kind, entry.count]), [['ci-only', 1]], 'the miss is counted once');

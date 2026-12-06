@@ -65,7 +65,7 @@ export const runsFrom = (gh, repo) => async commit => {
   try { return parseRuns(await gh(RUN_LIST(commit, repo))); } catch { return undefined; }
 };
 
-/** Appends the blocks not already in the file and returns whether it wrote, so a caller can commit the file with the rest of its change. */
+/** Appends the blocks not already in the file and returns whether it wrote. */
 export function writeMisses(path, misses) {
   const existing = existsSync(path) ? readFileSync(path, 'utf8') : `# Misses\n\n`;
   const seen = new Set();
