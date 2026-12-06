@@ -349,7 +349,8 @@ try {
     await writeFile(acceptanceFile, '{"window":1,"maxMisses":0,"rollbackExercised":"operator exercised rollback"}\n');
     const result = await acceptance();
     await rm(untracked, { recursive: true, force: true });
-    assert.deepEqual([result.exitCode, result.out.ok, result.out.holds, result.out.unmeasuredKinds, result.out.reasons], [1, false, false, ['uncovered-commit'], ['uncovered-commit-unmeasured']]);
+    assert.deepEqual([result.exitCode, result.out.ok, result.out.holds, result.out.measuredKinds, result.out.unmeasuredKinds, result.out.reasons], [1, false, false, ['ci-only', 'revert'], ['uncovered-commit'], ['uncovered-commit-unmeasured']]);
+    assert.deepEqual(result.out.misses, { 'ci-only': 0, revert: 0 });
   });
 
   const failures = [];
