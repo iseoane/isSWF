@@ -128,6 +128,11 @@
       "phrase": "or record why it cannot be split",
       "reason": "an L job, or an M close to L, is always split; only an explicit operator decision recorded in the plan keeps one whole (I0075)",
       "since": "I0075/J001"
+    },
+    {
+      "phrase": "prepare --project /absolute/project --initiative I0001 --job J001 --brief .factory/initiatives/I0001/jobs/J001/brief-r1.md --checkpoint <40-hex>",
+      "reason": "review-prepare expands short SHAs and derives a delta base from the previous review's candidate",
+      "since": "I0086/J004"
     }
   ]
 }
