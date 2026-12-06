@@ -33,12 +33,12 @@ Close issues #472 (no L job dispatched whole; M+ split too) and #473 (verify Age
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Objective: The Claude Code host guide records observed SendMessage continuation behavior on Windows with the current Claude Code version.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Coordinator observes SendMessage cases on Windows, Claude Code 2.1.337 (2026-12-06).
+- Next step: None; merged in PR #496 (fd3186d8) after CI passed on 088c1380 and review V002 passed.
 
 ### Acceptance
 
@@ -47,4 +47,4 @@ Close issues #472 (no L job dispatched whole; M+ split too) and #473 (verify Age
 
 ### Evidence
 
-- None.
+- 2026-12-06: Windows 11, Claude Code 2.1.337: live, completed, TaskStop-ped and user-cancelled children observed (A001); V001 fail, A002 correction, V002 pass on 7ab69855; PR #496; check-docs 0.7 s, host-portability 1.4 s, verify job 8.6 s, verify initiative 7 min 13 s (check-quality from CI run 47621463910 on an identical tree).
