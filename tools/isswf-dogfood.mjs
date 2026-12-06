@@ -258,7 +258,7 @@ function hostCommand(host, source) {
     command: 'claude',
     args: [
       '-p', '--plugin-dir', source, '--setting-sources', 'local', '--no-session-persistence',
-      '--permission-mode', 'plan', '--allowedTools', 'Skill Read', prompt,
+      '--permission-mode', 'plan', '--allowedTools=Skill,Read', prompt,
     ],
   };
 }
