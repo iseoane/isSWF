@@ -18,7 +18,9 @@ A miss is a defect that passed review and local checks and was found later: a CI
 
 ## Find useful changes
 
-For each proposed improvement, state the observed problem, evidence, impact, affected project or factory process, proposed destination, and a check that would show whether the change helps. Separate a project-specific fix from an improvement to the factory process. State whether it fits the current grant or needs a new grant; never infer permission from the retrospective.
+For each proposed improvement, state the observed problem, evidence, impact, affected project or factory process, proposed destination, and its effect check: the exact command, record query or observation that shows whether the change helped and the result that would count as helped. Separate a project-specific fix from an improvement to the factory process. State whether it fits the current grant or needs a new grant; never infer permission from the retrospective.
+
+The next retrospective reads the previous retrospective records of the same state directory and reruns every accepted proposal whose status is open, recording each result in the template's `Open effect checks`. It proposes reopening the change when a miss of the same kind, using the `Misses` kinds, recurs after the change. A check that cannot be rerun stays open with the reason.
 
 Before proposing a change to `AGENTS.md` or a skill, inspect the actual current source and identify the exact rule or gap. Prefer a structural correction, such as a type, check, or other deterministic mechanism, when it can prevent a mechanical failure. Do not repeat an instruction that an existing source already expresses. Reserve instructions for judgment that cannot be encoded reliably. Do not edit policy automatically. Any policy change needs a separately authorized change, risk review, verification, and the project's normal review process.
 
