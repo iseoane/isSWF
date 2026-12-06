@@ -82,13 +82,42 @@ try {
   git(repo, 'revert', '--no-edit', start);
   assert.deepEqual(detect(repo, ['--initiative', 'I0001', '--runs', runs]).misses.filter(miss => miss.kind === 'revert'), []);
 
-  // An unreviewed commit is a miss; a fully covered range is not.
+  // S1: one uncovered commit across two reviewed jobs is one miss with no job attribution.
   git(repo, 'reset', '--hard', reviewed);
+  const second = await commit({ '.factory/initiatives/I0001/jobs/J002/V001.md': review(start, feature) }, 'records: J002 V001');
   const unreviewed = await commit({ 'src/y.mjs': 'export const y = 2;\n' }, 'unreviewed code');
   const uncovered = detect(repo, ['--initiative', 'I0001', '--runs', runs]);
-  assert.deepEqual(uncovered.misses.filter(miss => miss.kind === 'uncovered-commit').map(miss => [miss.job, miss.evidence]), [['J001', unreviewed]]);
-  git(repo, 'reset', '--hard', reviewed);
+  assert.deepEqual(uncovered.misses.filter(miss => miss.kind === 'uncovered-commit').map(miss => [miss.job, miss.evidence]), [[undefined, unreviewed]]);
+  git(repo, 'reset', '--hard', second);
   assert.deepEqual(detect(repo, ['--initiative', 'I0001', '--runs', runs]).misses.filter(miss => miss.kind === 'uncovered-commit'), []);
+
+  // I1: a failure whose head is record commits after the candidate still matches the reviewed candidate.
+  git(repo, 'reset', '--hard', reviewed);
+  const recordHead = await commit({ '.factory/initiatives/I0001/jobs/J001/A001.md': '# attempt\n' }, 'records: A001');
+  const chainedRuns = join(temp, 'chained-runs.json');
+  const chainedFailure = [{ databaseId: 3, headSha: recordHead, conclusion: 'failure', url: 'https://example.invalid/run/3', createdAt: '2026-12-06T10:00:00Z' }];
+  await writeFile(chainedRuns, JSON.stringify(chainedFailure));
+  assert.deepEqual(detect(repo, ['--initiative', 'I0001', '--runs', chainedRuns]).misses.filter(miss => miss.kind === 'ci-only').map(miss => [miss.job, miss.review, miss.candidate, miss.evidence]), [['J001', 'V001', feature, 'https://example.invalid/run/3']]);
+
+  // S2a/S2e: gh runs in the project and is queried per candidate with --commit.
+  git(repo, 'reset', '--hard', reviewed);
+  const ghBin = join(temp, 'gh-bin');
+  await mkdir(ghBin);
+  const ghPath = join(ghBin, 'gh');
+  const failureJson = JSON.stringify(failure);
+  await writeFile(ghPath, `#!/bin/sh\n[ \"$PWD\" = '${repo}' ] || { echo '[]'; exit 0; }\ncase \" $* \" in\n  *\" --commit ${feature} \"*) printf '%s\\n' '${failureJson}' ;;\n  *) echo '[]' ;;\nesac\n`);
+  await chmod(ghPath, 0o755);
+  const bound = detect(repo, ['--initiative', 'I0001'], { PATH: `${ghBin}${delimiter}${process.env.PATH}` });
+  assert.deepEqual(bound.misses.filter(miss => miss.kind === 'ci-only').map(miss => [miss.job, miss.review, miss.candidate, miss.evidence]), [['J001', 'V001', feature, 'https://example.invalid/run/1']]);
+
+  // S2b: a failed git log lists revert under unchecked instead of reporting no miss.
+  const realGit = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim();
+  const logBin = join(temp, 'log-bin');
+  await mkdir(logBin);
+  await writeFile(join(logBin, 'git'), `#!/bin/sh\nfor arg in \"$@\"; do [ \"$arg\" = log ] && exit 1; done\nexec '${realGit}' \"$@\"\n`);
+  await chmod(join(logBin, 'git'), 0o755);
+  const noLog = detect(repo, ['--initiative', 'I0001', '--runs', runs], { PATH: `${logBin}${delimiter}${process.env.PATH}` });
+  assert.deepEqual([noLog.exitCode, noLog.unchecked.map(entry => [entry.kind, entry.reason])], [1, [['revert', 'log-unavailable']]]);
 } finally {
   await rm(temp, { recursive: true, force: true });
 }
