@@ -1,24 +1,30 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { delimiter, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { initRepository } from './support/git-fixture.mjs';
 
 const source = resolve(process.argv[2] || '.');
-const git = (cwd, ...args) => {
-  const result = spawnSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8', timeout: 30000, maxBuffer: 64 * 1024 * 1024 });
+const { detectMisses } = await import(pathToFileURL(join(source, 'tools/isswf-misses-core.mjs')).href);
+const { cliResult, ghRuns } = await import(pathToFileURL(join(source, 'tools/isswf-misses.mjs')).href);
+
+const exec = (cwd, ...args) => {
+  const result = spawnSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8', timeout: 30000, maxBuffer: 64 * 1024 * 1024, windowsHide: true });
   assert.equal(result.status, 0, result.stderr);
   return result.stdout.trim();
 };
-const detect = (repo, args, env = {}) => {
-  const result = spawnSync(process.execPath, [join(source, 'tools/isswf-misses.mjs'), 'detect', '--project', repo, ...args], { encoding: 'utf8', timeout: 60000, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, ...env } });
-  assert.ifError(result.error);
-  return { ...JSON.parse(result.stdout), exitCode: result.status };
+const runner = repo => argv => {
+  const result = spawnSync('git', ['-c', 'core.autocrlf=false', '-C', repo, ...argv], { encoding: 'utf8', timeout: 30000, maxBuffer: 64 * 1024 * 1024, windowsHide: true });
+  return { exitCode: result.status ?? 1, stdout: result.stdout ?? '' };
 };
 const review = (base, candidate) => `# review\n\n- Base commit SHA: ${base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n\n## Aggregate\n\n- Aggregate verdict, copied verbatim from the reviewer's report header: pass\n`;
 
-const temp = await realpathTemp();
+const cases = [];
+const test = (name, body) => cases.push({ name, body });
+
+const temp = await realpath(await mkdtemp(join(tmpdir(), 'isswf-misses-')));
 try {
   const repo = join(temp, 'repo');
   await mkdir(repo);
@@ -28,103 +34,159 @@ try {
       await mkdir(join(repo, path, '..'), { recursive: true });
       await writeFile(join(repo, path), content);
     }
-    git(repo, 'add', '-A');
-    git(repo, 'commit', '-qm', message);
-    return git(repo, 'rev-parse', 'HEAD');
+    exec(repo, 'add', '-A');
+    exec(repo, 'commit', '-qm', message);
+    return exec(repo, 'rev-parse', 'HEAD');
   };
   const start = await commit({ 'README.md': 'start\n' }, 'start');
-  git(repo, 'update-ref', 'refs/remotes/origin/main', start);
+  exec(repo, 'update-ref', 'refs/remotes/origin/main', start);
   const feature = await commit({ 'src/x.mjs': 'export const x = 1;\n' }, 'feature');
   const reviewed = await commit({ '.factory/initiatives/I0001/jobs/J001/V001.md': review(start, feature) }, 'records: V001');
-  const runs = join(temp, 'runs.json');
+  const runsFile = join(temp, 'runs.json');
   const failure = [{ databaseId: 1, headSha: feature, conclusion: 'failure', url: 'https://example.invalid/run/1', createdAt: '2026-12-06T10:00:00Z' }];
   const success = [{ databaseId: 2, headSha: feature, conclusion: 'success', url: 'https://example.invalid/run/2', createdAt: '2026-12-06T10:00:00Z' }];
+  const detect = (extra = {}) => detectMisses({ git: runner(repo), initiative: 'I0001', runs: [], ...extra });
+  const ciOnly = out => out.misses.filter(miss => miss.kind === 'ci-only').map(miss => [miss.job, miss.review, miss.candidate, miss.evidence]);
+  const reset = () => exec(repo, 'reset', '--hard', reviewed);
 
-  await writeFile(runs, JSON.stringify(failure));
-  const ci = detect(repo, ['--initiative', 'I0001', '--runs', runs]);
-  assert.equal(ci.exitCode, 0, JSON.stringify(ci));
-  assert.deepEqual(ci.misses.filter(miss => miss.kind === 'ci-only').map(miss => [miss.job, miss.review, miss.candidate, miss.evidence]), [['J001', 'V001', feature, 'https://example.invalid/run/1']]);
-  assert.match(ci.misses[0].block, /- Kind: ci-only/u);
-  assert.match(ci.misses[0].block, /Observer and evidence: tool-detected \(isswf-misses\)/u);
-  // A passing run on the candidate is not a miss.
-  await writeFile(runs, JSON.stringify(success));
-  assert.deepEqual(detect(repo, ['--initiative', 'I0001', '--runs', runs]).misses.filter(miss => miss.kind === 'ci-only'), []);
+  // A failed run at the reviewed candidate is a miss with the retrospective block.
+  test('ci-only failed run at the candidate', async () => {
+    const out = await detect({ runs: failure });
+    assert.deepEqual(ciOnly(out), [['J001', 'V001', feature, 'https://example.invalid/run/1']]);
+    assert.match(out.misses[0].block, /- Kind: ci-only/u);
+    assert.match(out.misses[0].block, /Observer and evidence: tool-detected \(isswf-misses\)/u);
+  });
 
-  // --write appends once, and a second run finds the block already there.
-  await writeFile(runs, JSON.stringify(failure));
-  assert.equal(detect(repo, ['--initiative', 'I0001', '--runs', runs, '--write']).exitCode, 0);
-  const missesPath = join(repo, '.factory/initiatives/I0001/misses.md');
-  const first = await readFile(missesPath, 'utf8');
-  assert.match(first, /^# /mu);
-  assert.equal(detect(repo, ['--initiative', 'I0001', '--runs', runs, '--write']).exitCode, 0);
-  assert.equal(await readFile(missesPath, 'utf8'), first);
-  assert.equal(first.split('- Kind: ci-only').length - 1, 1);
+  // A passing run on the same candidate is not a miss.
+  test('ci-only passing run is not a miss', async () => {
+    assert.deepEqual(ciOnly(await detect({ runs: success })), []);
+  });
 
-  // A gh the tool cannot run is reported as unchecked, not as no misses.
-  git(repo, 'reset', '--hard', reviewed);
-  const bin = join(temp, 'bin');
-  await mkdir(bin);
-  await writeFile(join(bin, 'gh'), '#!/bin/sh\nexit 1\n');
-  await writeFile(join(bin, 'gh.cmd'), '@exit /b 1\r\n');
-  await chmod(join(bin, 'gh'), 0o755);
-  const noGh = detect(repo, ['--initiative', 'I0001'], { PATH: `${bin}${delimiter}${process.env.PATH}` });
-  assert.equal(noGh.exitCode, 1, JSON.stringify(noGh));
-  assert.deepEqual(noGh.unchecked.map(entry => entry.kind), ['ci-only']);
-  assert.deepEqual(noGh.misses.filter(miss => miss.kind === 'ci-only'), []);
+  // --write appends the block once and a second run leaves the file unchanged.
+  test('--write is idempotent', async () => {
+    reset();
+    await writeFile(runsFile, JSON.stringify(failure));
+    assert.equal((await cliResult(['detect', '--project', repo, '--initiative', 'I0001', '--runs', runsFile, '--write'])).exitCode, 0);
+    const path = join(repo, '.factory/initiatives/I0001/misses.md');
+    const first = await readFile(path, 'utf8');
+    assert.match(first, /^# /mu);
+    assert.equal((await cliResult(['detect', '--project', repo, '--initiative', 'I0001', '--runs', runsFile, '--write'])).exitCode, 0);
+    assert.equal(await readFile(path, 'utf8'), first);
+    assert.equal(first.split('- Kind: ci-only').length - 1, 1);
+  });
+
+  // A runs lookup that cannot answer lists ci-only under unchecked, never as no miss.
+  test('ci-only unchecked when runs are unavailable', async () => {
+    const out = await detect({ runs: () => undefined });
+    assert.deepEqual([out.ok, out.unchecked.map(entry => [entry.kind, entry.reason])], [false, [['ci-only', 'runs-unavailable']]]);
+    assert.deepEqual(ciOnly(out), []);
+  });
 
   // A revert of a commit inside the reviewed range is a miss.
-  git(repo, 'reset', '--hard', reviewed);
-  git(repo, 'revert', '--no-edit', feature);
-  const reverted = detect(repo, ['--initiative', 'I0001', '--runs', runs]);
-  assert.deepEqual(reverted.misses.filter(miss => miss.kind === 'revert').map(miss => [miss.job, miss.review, miss.candidate, miss.evidence]), [['J001', 'V001', feature, git(repo, 'rev-parse', 'HEAD')]]);
+  test('revert inside the reviewed range', async () => {
+    reset();
+    exec(repo, 'revert', '--no-edit', feature);
+    const reverted = exec(repo, 'rev-parse', 'HEAD');
+    assert.deepEqual((await detect()).misses.filter(miss => miss.kind === 'revert').map(miss => [miss.job, miss.review, miss.candidate, miss.evidence]), [['J001', 'V001', feature, reverted]]);
+  });
+
   // A revert of a commit outside every reviewed range is not a miss.
-  git(repo, 'reset', '--hard', reviewed);
-  git(repo, 'revert', '--no-edit', start);
-  assert.deepEqual(detect(repo, ['--initiative', 'I0001', '--runs', runs]).misses.filter(miss => miss.kind === 'revert'), []);
+  test('revert outside every reviewed range', async () => {
+    reset();
+    exec(repo, 'revert', '--no-edit', start);
+    assert.deepEqual((await detect()).misses.filter(miss => miss.kind === 'revert'), []);
+  });
 
-  // S1: one uncovered commit across two reviewed jobs is one miss with no job attribution.
-  git(repo, 'reset', '--hard', reviewed);
-  const second = await commit({ '.factory/initiatives/I0001/jobs/J002/V001.md': review(start, feature) }, 'records: J002 V001');
-  const unreviewed = await commit({ 'src/y.mjs': 'export const y = 2;\n' }, 'unreviewed code');
-  const uncovered = detect(repo, ['--initiative', 'I0001', '--runs', runs]);
-  assert.deepEqual(uncovered.misses.filter(miss => miss.kind === 'uncovered-commit').map(miss => [miss.job, miss.evidence]), [[undefined, unreviewed]]);
-  git(repo, 'reset', '--hard', second);
-  assert.deepEqual(detect(repo, ['--initiative', 'I0001', '--runs', runs]).misses.filter(miss => miss.kind === 'uncovered-commit'), []);
+  // One uncovered commit across two reviewed jobs is one miss with no single job attribution.
+  test('uncovered commit deduplicated across jobs', async () => {
+    reset();
+    const second = await commit({ '.factory/initiatives/I0001/jobs/J002/V001.md': review(start, feature) }, 'records: J002 V001');
+    const unreviewed = await commit({ 'src/y.mjs': 'export const y = 2;\n' }, 'unreviewed code');
+    assert.deepEqual((await detect()).misses.filter(miss => miss.kind === 'uncovered-commit').map(miss => [miss.job, miss.evidence]), [[undefined, unreviewed]]);
+    exec(repo, 'reset', '--hard', second);
+    assert.deepEqual((await detect()).misses.filter(miss => miss.kind === 'uncovered-commit'), []);
+  });
 
-  // I1: a failure whose head is record commits after the candidate still matches the reviewed candidate.
-  git(repo, 'reset', '--hard', reviewed);
-  const recordHead = await commit({ '.factory/initiatives/I0001/jobs/J001/A001.md': '# attempt\n' }, 'records: A001');
-  const chainedRuns = join(temp, 'chained-runs.json');
-  const chainedFailure = [{ databaseId: 3, headSha: recordHead, conclusion: 'failure', url: 'https://example.invalid/run/3', createdAt: '2026-12-06T10:00:00Z' }];
-  await writeFile(chainedRuns, JSON.stringify(chainedFailure));
-  assert.deepEqual(detect(repo, ['--initiative', 'I0001', '--runs', chainedRuns]).misses.filter(miss => miss.kind === 'ci-only').map(miss => [miss.job, miss.review, miss.candidate, miss.evidence]), [['J001', 'V001', feature, 'https://example.invalid/run/3']]);
+  // A head after the candidate whose commits change only initiative records still chains to it.
+  test('ci-only record-only head chains to the candidate', async () => {
+    reset();
+    const recordHead = await commit({ '.factory/initiatives/I0001/jobs/J001/A001.md': '# attempt\n' }, 'records: A001');
+    const headFailure = [{ databaseId: 3, headSha: recordHead, conclusion: 'failure', url: 'https://example.invalid/run/3' }];
+    assert.deepEqual(ciOnly(await detect({ runs: headFailure })), [['J001', 'V001', feature, 'https://example.invalid/run/3']]);
+  });
 
-  // S2a/S2e: gh runs in the project and is queried per candidate with --commit.
-  git(repo, 'reset', '--hard', reviewed);
-  const ghBin = join(temp, 'gh-bin');
-  await mkdir(ghBin);
-  const ghPath = join(ghBin, 'gh');
-  const failureJson = JSON.stringify(failure);
-  await writeFile(ghPath, `#!/bin/sh\n[ \"$PWD\" = '${repo}' ] || { echo '[]'; exit 0; }\ncase \" $* \" in\n  *\" --commit ${feature} \"*) printf '%s\\n' '${failureJson}' ;;\n  *) echo '[]' ;;\nesac\n`);
-  await chmod(ghPath, 0o755);
-  const bound = detect(repo, ['--initiative', 'I0001'], { PATH: `${ghBin}${delimiter}${process.env.PATH}` });
-  assert.deepEqual(bound.misses.filter(miss => miss.kind === 'ci-only').map(miss => [miss.job, miss.review, miss.candidate, miss.evidence]), [['J001', 'V001', feature, 'https://example.invalid/run/1']]);
+  // A failed run at a later code commit does not chain to the candidate, so it is not a ci-only miss.
+  test('ci-only later code commit does not chain', async () => {
+    reset();
+    const codeHead = await commit({ 'src/z.mjs': 'export const z = 3;\n' }, 'later code');
+    const headFailure = [{ databaseId: 4, headSha: codeHead, conclusion: 'failure', url: 'https://example.invalid/run/4' }];
+    assert.deepEqual(ciOnly(await detect({ runs: headFailure })), []);
+  });
 
-  // S2b: a failed git log lists revert under unchecked instead of reporting no miss.
-  const realGit = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim();
-  const logBin = join(temp, 'log-bin');
-  await mkdir(logBin);
-  await writeFile(join(logBin, 'git'), `#!/bin/sh\nfor arg in \"$@\"; do [ \"$arg\" = log ] && exit 1; done\nexec '${realGit}' \"$@\"\n`);
-  await chmod(join(logBin, 'git'), 0o755);
-  const noLog = detect(repo, ['--initiative', 'I0001', '--runs', runs], { PATH: `${logBin}${delimiter}${process.env.PATH}` });
-  assert.deepEqual([noLog.exitCode, noLog.unchecked.map(entry => [entry.kind, entry.reason])], [1, [['revert', 'log-unavailable']]]);
+  // A commit on origin/main after the candidate is never a query head, so its failed run is not a miss.
+  test('ci-only commit on origin/main after the candidate does not chain', async () => {
+    reset();
+    exec(repo, 'checkout', '-q', '-b', 'mainline');
+    const mainAdvance = await commit({ 'src/main.mjs': 'export const m = 0;\n' }, 'main advance');
+    exec(repo, 'update-ref', 'refs/remotes/origin/main', mainAdvance);
+    const headFailure = [{ databaseId: 5, headSha: mainAdvance, conclusion: 'failure', url: 'https://example.invalid/run/5' }];
+    assert.deepEqual(ciOnly(await detect({ runs: headFailure })), []);
+    exec(repo, 'checkout', '-q', '-f', 'main');
+  });
+
+  // A review range Git cannot read is listed as unchecked instead of covering nothing.
+  test('revert range-unreadable is unchecked', async () => {
+    reset();
+    const bogus = review(start, 'b'.repeat(40));
+    await commit({ '.factory/initiatives/I0001/jobs/J002/V001.md': bogus }, 'records: J002 V001');
+    const out = await detect();
+    assert.deepEqual(out.unchecked.filter(entry => entry.kind === 'revert').map(entry => [entry.review, entry.reason]), [['V001', 'range-unreadable']]);
+  });
+
+  // A head level with origin/main has no coverage range and is listed as unchecked.
+  test('uncovered empty range is unchecked', async () => {
+    exec(repo, 'reset', '--hard', start);
+    const out = await detect();
+    assert.deepEqual(out.unchecked.filter(entry => entry.kind === 'uncovered-commit').map(entry => entry.reason), ['empty-range']);
+  });
+
+  // The gh command runs in the project and asks only for the candidate's runs; a failure reads as unavailable.
+  test('gh runs are bound to the project and the candidate', async () => {
+    assert.equal(typeof ghRuns, 'function');
+    const calls = [];
+    const spawn = (command, args, options) => {
+      calls.push({ command, args, options });
+      return { status: 0, stdout: JSON.stringify(failure) };
+    };
+    assert.deepEqual(ghRuns(repo, feature, spawn), failure);
+    assert.deepEqual(calls.map(call => [call.command, call.args, call.options.cwd]), [['gh', ['run', 'list', '--commit', feature, '--json', 'databaseId,headSha,conclusion,url,createdAt'], repo]]);
+    assert.equal(ghRuns(repo, feature, () => ({ status: 1, stdout: '' })), undefined);
+  });
+
+  // A git log that fails lists revert under unchecked instead of reporting no miss.
+  test('revert log-unavailable is unchecked', async () => {
+    const noLog = argv => argv[0] === 'log' ? { exitCode: 1, stdout: '' } : runner(repo)(argv);
+    const out = await detectMisses({ git: noLog, initiative: 'I0001', runs: [] });
+    assert.deepEqual(out.unchecked.filter(entry => entry.kind === 'revert').map(entry => entry.reason), ['log-unavailable']);
+  });
+
+  // A project without a state directory is refused instead of growing or guessing one.
+  test('state-not-found is refused', async () => {
+    const empty = join(temp, 'empty');
+    await mkdir(empty);
+    await writeFile(runsFile, JSON.stringify([]));
+    const result = await cliResult(['detect', '--project', empty, '--initiative', 'I0001', '--runs', runsFile]);
+    assert.deepEqual([result.exitCode, result.out.code], [1, 'state-not-found']);
+  });
+
+  const failures = [];
+  for (const { name, body } of cases) {
+    try { await body(); } catch (error) { failures.push({ name, error }); console.error(`FAIL ${name}: ${error.message.split('\n')[0]}`); }
+  }
+  if (failures.length) {
+    console.error(`${failures.length} of ${cases.length} cases failed`);
+    process.exitCode = 1;
+  } else console.log('PASS misses');
 } finally {
   await rm(temp, { recursive: true, force: true });
 }
-
-async function realpathTemp() {
-  const { realpath } = await import('node:fs/promises');
-  return realpath(await mkdtemp(join(tmpdir(), 'isswf-misses-')));
-}
-
-console.log('PASS misses');
