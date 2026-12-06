@@ -237,8 +237,8 @@ export async function integrate(request) {
     const worktree = worktreeOf(git, root, branch);
     if (worktree && resolve(worktree) !== root && git(worktree, ['status', '--porcelain']).stdout) return refuse('worktree-dirty');
 
-    // A failed run on a commit the review covers is a miss the ledger counts, so the job head is detected now and its block joins the close commit.
-    // A detection that cannot run is a warning: it never blocks or undoes the merge.
+    // A failed run on a commit the review covers is a miss the ledger counts, so the job head is detected before the merge.
+    // The blocks stay in memory until the fast-forward, so a refused merge leaves no misses.md; a detection that cannot run is a warning.
     const missesPath = `${found.stateDir}/initiatives/${initiative}/misses.md`;
     let warning, detectedMisses = [], recordedMisses = false;
     if (!found.target) {
