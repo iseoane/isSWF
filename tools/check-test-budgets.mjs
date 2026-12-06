@@ -35,6 +35,11 @@ const everyBudgeted = changed === undefined || changed.includes(BUDGET_FILE);
 const scripts = Object.keys(budgets).filter(script => everyBudgeted || changed.includes(script)).sort();
 const tail = bytes => (bytes ?? Buffer.alloc(0)).subarray(-TAIL_BYTES).toString('utf8');
 
+// A caller that already counts spawns (tools/check-quality.mjs through the test that runs this tool) leaves its preload in NODE_OPTIONS;
+// inheriting it would count every start twice, so only this run's preload is passed on.
+const inherited = (process.env.NODE_OPTIONS ?? '').split(/\s+/u).filter(token => !token.includes('spawn-counter.mjs')).join(' ');
+const baseEnvironment = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', NODE_OPTIONS: inherited };
+
 const directory = mkdtempSync(join(tmpdir(), 'isswf-test-budgets-'));
 const measurements = {};
 const failures = [];
@@ -45,7 +50,7 @@ try {
     const started = performance.now();
     const result = spawnSync(process.execPath, [join(source, script), source], {
       cwd: source, shell: false, windowsHide: true, encoding: 'buffer', maxBuffer: OUTPUT_LIMIT, timeout: timeoutMs,
-      env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', ...countingEnvironment(source, logFile, process.env) },
+      env: { ...baseEnvironment, ...countingEnvironment(source, logFile, baseEnvironment) },
     });
     measurements[script] = { ms: Math.round(performance.now() - started), spawns: await countSpawns(logFile), timeoutMs, budgeted: true };
     // A script that does not pass is reported instead of judged, so a budget never hides a real failure nor is read from a partial run.

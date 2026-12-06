@@ -32,8 +32,10 @@ const commit = message => {
   git('commit', '-qm', message);
   return git('rev-parse', 'HEAD');
 };
+// The tool starts its own counted scripts, so it runs without a counting preload inherited from tools/check-quality.mjs.
+const withoutCounter = () => (process.env.NODE_OPTIONS ?? '').split(/\s+/u).filter(token => !token.includes('spawn-counter.mjs')).join(' ');
 const run = () => {
-  const result = spawnSync(process.execPath, [tool, repo], { encoding: 'utf8', timeout: 120000 });
+  const result = spawnSync(process.execPath, [tool, repo], { encoding: 'utf8', timeout: 120000, env: { ...process.env, NODE_OPTIONS: withoutCounter() } });
   assert.equal(result.error, undefined);
   return { status: result.status, out: JSON.parse(result.stdout), stderr: result.stderr };
 };
