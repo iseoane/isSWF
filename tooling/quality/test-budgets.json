@@ -68,7 +68,7 @@
   "tests/isswf-plan-commit-guard.mjs": 105,
   "tests/isswf-plan-edit.mjs": 5,
   "tests/isswf-projects.mjs": 50,
-  "tests/isswf-record-check.mjs": 84,
+  "tests/isswf-record-check.mjs": 103,
   "tests/isswf-record-guard.mjs": 0,
   "tests/isswf-record-new-complete.mjs": 331,
   "tests/isswf-record-new-create.mjs": 187,
