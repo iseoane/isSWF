@@ -1,5 +1,6 @@
 import { initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { mkdtemp, mkdir, writeFile, readFile, readdir, realpath, rm, symlink, lstat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -43,11 +44,15 @@ try {
   assert.equal(await readFile(first.path, 'utf8'), bytes);
   await assert.rejects(readdir(join(project, '.factory/initiatives/I0042/.plan-write')), { code: 'ENOENT' });
   const gitEnv = { PATH: process.env.PATH, HOME: root, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+  // The operator chose the per-job PR flow by hand; a revise must keep that choice.
+  const perJob = bytes.replace(/^Integration: initiative-branch$/mu, 'Integration: per-job-pr');
+  await writeFile(first.path, perJob);
   assert.equal(spawnSync('git', ['-C', project, 'add', '.factory'], { env: gitEnv }).status, 0);
   assert.equal(spawnSync('git', ['-C', project, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Checkpoint original plan'], { env: gitEnv }).status, 0);
-  const revised = run('revise', [...mutation, '--expected-sha256', first.sha256]); assert.equal(revised.status, 0, revised.stderr);
+  const revised = run('revise', [...mutation, '--expected-sha256', createHash('sha256').update(perJob).digest('hex')]); assert.equal(revised.status, 0, revised.stderr);
   assert.equal(JSON.parse(revised.stdout).status, 'revised');
-  assert.equal(spawnSync('git', ['-C', project, 'show', 'HEAD:.factory/initiatives/I0042/plan.md'], { env: gitEnv, encoding: 'utf8' }).stdout, bytes);
+  assert.match(await readFile(first.path, 'utf8'), /^Integration: per-job-pr$/mu, 'a revise keeps the recorded flow');
+  assert.equal(spawnSync('git', ['-C', project, 'show', 'HEAD:.factory/initiatives/I0042/plan.md'], { env: gitEnv, encoding: 'utf8' }).stdout, perJob);
   assert.deepEqual(await readdir(join(project, '.factory/initiatives/I0042')), ['plan.md']);
   input.jobs[1].nextStep = 'A further change'; await save();
   assert.equal(spawnSync('git', ['-C', project, 'add', '.factory'], { env: gitEnv }).status, 0);

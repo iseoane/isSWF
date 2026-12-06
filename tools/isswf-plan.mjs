@@ -5,7 +5,7 @@ import { lstat, readFile, realpath, mkdir, open, link, unlink, rename, rmdir } f
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stateDirectory } from './project-state.mjs';
-import { hasEvidence, jobStates, validateDependencyGraph } from './isswf-plan-core.mjs';
+import { hasEvidence, jobStates, planIntegration, validateDependencyGraph } from './isswf-plan-core.mjs';
 export { parsePlan, jobStates } from './isswf-plan-core.mjs';
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -30,7 +30,7 @@ async function checkpoint(root, path, old) {
   const bytes = await readFile(path);
   if (result.error || result.status !== 0 || !bytes.equals(Buffer.from(old)) || !result.stdout.equals(bytes)) throw Error('Git checkpoint required: commit the exact current plan before revise');
 }
-function render(value, initiative) {
+function render(value, initiative, integration = 'initiative-branch') {
   if (value.version !== 1 || value.initiative !== initiative || !text(value.title) || !['bug', 'enhancement', 'maintenance', 'research'].includes(value.type) || !Array.isArray(value.jobs) || !value.jobs.length || value.jobs.length > 100) throw Error('invalid initiative plan');
   const ids = new Set(value.jobs.map(job => job.id));
   if (ids.size !== value.jobs.length || [...ids].some(job => !id(job))) throw Error('unique job IDs required');
@@ -40,7 +40,7 @@ function render(value, initiative) {
   }
   validateDependencyGraph(value.jobs.map(job => ({ id: job.id, dependencies: job.dependsOn })));
   const list = values => values.length ? values.map(item => `- ${item}`).join('\n') : '- None.';
-  return `# ${initiative}: ${value.title}\n\nType: ${value.type}\n\nIntegration: initiative-branch\n\nThis coordinator-owned plan records reported progress, not execution permission or process liveness.\n\n` + value.jobs.map(job => `## ${job.id}\n\n- Status: ${job.status}\n- Objective: ${job.objective}\n- Depends on: ${job.dependsOn.join(', ') || 'None'}\n- Brief: [brief-r${job.briefRevision ?? 1}.md](jobs/${job.id}/brief-r${job.briefRevision ?? 1}.md) (pending until prepared)\n- Blocker: ${job.blocker}\n- Next step: ${job.nextStep}\n\n### Acceptance\n\n${list(job.acceptance)}\n\n### Evidence\n\n${list(job.evidence)}\n`).join('\n');
+  return `# ${initiative}: ${value.title}\n\nType: ${value.type}\n\nIntegration: ${integration}\n\nThis coordinator-owned plan records reported progress, not execution permission or process liveness.\n\n` + value.jobs.map(job => `## ${job.id}\n\n- Status: ${job.status}\n- Objective: ${job.objective}\n- Depends on: ${job.dependsOn.join(', ') || 'None'}\n- Brief: [brief-r${job.briefRevision ?? 1}.md](jobs/${job.id}/brief-r${job.briefRevision ?? 1}.md) (pending until prepared)\n- Blocker: ${job.blocker}\n- Next step: ${job.nextStep}\n\n### Acceptance\n\n${list(job.acceptance)}\n\n### Evidence\n\n${list(job.evidence)}\n`).join('\n');
 }
 export async function plan({ action, project, initiative, proposalPath, grantPath, expectedSha256 }) {
   if (!['prepare', 'read', 'revise'].includes(action) || !isAbsolute(project ?? '') || !id(initiative)) throw Error('valid action, absolute project and stable initiative ID required');
@@ -58,11 +58,12 @@ export async function plan({ action, project, initiative, proposalPath, grantPat
   if (rel === '' || (!rel.startsWith('..' + sep) && rel !== '..' && !isAbsolute(rel))) throw Error('grant must be external');
   const grant = JSON.parse(await regular(external));
   if (Object.keys(grant).sort().join(',') !== 'initiative,permissions,project,reference,version' || grant.version !== 1 || grant.project !== root || grant.initiative !== initiative || !text(grant.reference) || JSON.stringify(grant.permissions) !== '["plan"]') throw Error('matching trusted plan-only grant required');
-  const markdown = render(JSON.parse(await regular(proposalPath)), initiative);
-  if (Buffer.byteLength(markdown) > 256000) throw Error('plan too large');
   for (const parent of parents) await directory(parent, true);
   let old;
   try { old = await regular(path); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  // A revise keeps the plan's recorded integration flow; only a new plan takes the default.
+  const markdown = render(JSON.parse(await regular(proposalPath)), initiative, old === undefined ? undefined : planIntegration(old));
+  if (Buffer.byteLength(markdown) > 256000) throw Error('plan too large');
   const lock = join(parents[2], '.plan-write');
   try { await lstat(lock); throw Error('Existing plan write claim requires inspection; no automatic recovery'); }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
