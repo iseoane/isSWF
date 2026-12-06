@@ -91,6 +91,17 @@ try {
     exec(repo, 'update-ref', 'refs/remotes/origin/main', start);
   });
 
+  // A job and a kind list narrow detection: only that job's passing reviews are matched and the other kinds are not computed.
+  test('job and kinds narrow detection', async () => {
+    reset();
+    await commit({ '.factory/initiatives/I0001/jobs/J002/V001.md': review(start, feature) }, 'records: J002 V001');
+    exec(repo, 'revert', '--no-edit', feature);
+    const out = await detect({ runs: failure, job: 'J002', kinds: ['ci-only'] });
+    assert.deepEqual(ciOnly(out), [['J002', 'V001', feature, 'https://example.invalid/run/1']]);
+    assert.deepEqual([out.ok, out.misses.map(miss => miss.kind), out.unchecked], [true, ['ci-only'], []]);
+    reset();
+  });
+
   // A runs lookup that cannot answer lists ci-only under unchecked, never as no miss.
   test('ci-only unchecked when runs are unavailable', async () => {
     const out = await detect({ runs: () => undefined });

@@ -13,13 +13,13 @@ const out = async (git, argv) => {
   return result.stdout;
 };
 
-async function passingReviews({ git, initiative }) {
+async function passingReviews({ git, initiative, job }) {
   const paths = (await out(git, ['ls-tree', '-r', '--name-only', '-z', 'HEAD', '--', `.factory/initiatives/${initiative}/jobs`, `.isswf/initiatives/${initiative}/jobs`]))
     .split('\0').filter(Boolean).sort();
   const reviews = [];
   for (const path of paths) {
     const match = REVIEW_PATH.exec(path);
-    if (!match || match[2] !== initiative) continue;
+    if (!match || match[2] !== initiative || (job !== undefined && match[3] !== job)) continue;
     const text = await out(git, ['show', `HEAD:${path}`]);
     if (aggregateVerdictOf(text) !== 'pass') continue;
     const candidate = reviewCandidateOf(text), base = reviewBaseOf(text);
@@ -116,15 +116,16 @@ async function runList({ git, reviews, runs, hasMain, reviewsFor }) {
  * Detects the misses Git and CI data can show for `initiative` at `HEAD`: a failed CI run at a passing review's candidate or at a record-only head after it,
  * a revert of a commit inside a passing review's base..candidate range, and a commit the coverage check reports as unreviewed. `runs` is the `gh run list`
  * array, or a function that lists the runs for one commit; without either the CI-only kind is reported as unchecked instead of empty. The caller writes the blocks.
+ * `job` limits detection to that job's passing reviews and `kinds` to the listed miss kinds, so a caller that needs one job's CI-only misses does not pay for the whole initiative.
  */
-export async function detectMisses({ git, initiative, runs }) {
-  const reviews = await passingReviews({ git, initiative });
+export async function detectMisses({ git, initiative, runs, job, kinds = ['ci-only', 'revert', 'uncovered-commit'] }) {
+  const reviews = await passingReviews({ git, initiative, job });
   const misses = [], unchecked = [];
   const hasMain = await probe(git, ['rev-parse', '--verify', '--quiet', MAIN_REF]);
   const reviewsFor = headMatcher({ git, reviews, hasMain });
 
-  let listed;
-  try { listed = await runList({ git, reviews, runs, hasMain, reviewsFor }); } catch { listed = undefined; }
+  let listed = [];
+  if (kinds.includes('ci-only')) try { listed = await runList({ git, reviews, runs, hasMain, reviewsFor }); } catch { listed = undefined; }
   if (listed === undefined) unchecked.push({ kind: 'ci-only', reason: 'runs-unavailable' });
   else {
     for (const run of listed) {
@@ -136,6 +137,13 @@ export async function detectMisses({ git, initiative, runs }) {
     }
   }
 
+  if (kinds.includes('revert')) await detectReverts({ git, reviews, misses, unchecked });
+  if (kinds.includes('uncovered-commit')) await detectUncovered({ git, initiative, misses, unchecked });
+  return { ok: unchecked.length === 0, initiative, misses, unchecked };
+}
+
+// Reverts of commits inside a passing review's base..candidate range.
+async function detectReverts({ git, reviews, misses, unchecked }) {
   const { ranges, unreadable } = await reviewRanges({ git, reviews });
   for (const review of unreadable) unchecked.push({ kind: 'revert', review: review.review, reason: 'range-unreadable' });
   let log = '';
@@ -152,7 +160,10 @@ export async function detectMisses({ git, initiative, runs }) {
         evidence: revertCommit, observer: `revert commit ${revertCommit} reverts reviewed commit ${target.commit}` }));
     }
   }
+}
 
+// Commits the coverage check reports as unreviewed for this initiative.
+async function detectUncovered({ git, initiative, misses, unchecked }) {
   try {
     const base = (await out(git, ['merge-base', 'HEAD', 'refs/remotes/origin/main'])).trim();
     if (!base) throw new Error('git-failed');
@@ -177,6 +188,4 @@ export async function detectMisses({ git, initiative, runs }) {
   } catch {
     unchecked.push({ kind: 'uncovered-commit', reason: 'coverage-unavailable' });
   }
-
-  return { ok: unchecked.length === 0, initiative, misses, unchecked };
 }
