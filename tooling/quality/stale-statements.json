@@ -145,6 +145,11 @@
       "scope": ".agents/skills/isswf-handoff/SKILL.md",
       "reason": "review-prepare expands an unambiguous short SHA; only an unresolvable or ambiguous value is refused",
       "since": "I0086/J004"
+    },
+    {
+      "phrase": "node tooling/quality/node_modules/eslint/bin/eslint.js --config tooling/quality/eslint.config.mjs",
+      "reason": "the development lint moved from ESLint to oxlint",
+      "since": "I0089/J001"
     }
   ]
 }

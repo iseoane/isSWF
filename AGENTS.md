@@ -38,7 +38,7 @@ git diff --check
 node tools/check-quality.mjs
 ```
 
-The same section covers ESLint, Knip, their dependency install and the host checks CI runs separately; CI commands are in `.github/workflows/quality.yml`.
+The same section covers oxlint, Knip, their dependency install and the host checks CI runs separately; CI commands are in `.github/workflows/quality.yml`.
 
 For an existing initiative, inspect records with `node tools/isswf-status.mjs --project /absolute/project --initiative I0001`, replacing the placeholders with actual paths and IDs; it does not dispatch models. Installed projects must use the pinned launcher described in `docs/en/operations.md`; source-checkout commands are not a version-selection shortcut.
 

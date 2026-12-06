@@ -21,3 +21,7 @@ Flag a writer's diff that touches the checks that judge it: `.github/workflows/`
 ## Policy-driven merge gate
 
 Let a project write a merge policy in its setup record, for example "documentation, UI and bug fixes with tests may merge automatically; security, schemas and migrations need the operator". The default stays operator merge for everything. A deterministic tripwire reads the diff's paths first and always sends a change touching the project's protected paths, and the factory's own guards, workflows and checks, to the operator (see "Gate tamper guard"). The reviewer classifies what passes the tripwire against the policy, and automatic merge applies only while the measurable criterion of initiative I0081 J003 holds. Source: a public talk on reviewing AI code in a software factory, describing an LLM merge gate with a written policy and a deterministic tripwire.
+
+## Formatting
+
+Adopt `oxfmt` as the repository formatter and reformat the whole repository in one change. Run it only when no branch is open, so the reformat does not conflict with in-flight work, and check its stability first by running it twice over the same tree and confirming the second run changes no bytes, and by inspecting its output on representative files. Reformatting every file touches most of the history and can hide behavioral changes in review, so keep the reformat in its own change and run the full suite after it. Source: operator request 2026-12-06.
