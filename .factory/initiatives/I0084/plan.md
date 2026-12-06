@@ -66,13 +66,13 @@ Type: enhancement
 
 ## J004
 
-- Status: pending
+- Status: completed
 - Size: S
 - Objective: Measure the new flow against the J001 baseline on the next initiatives and recommend keeping, adjusting or reverting it.
 - Depends on: J002, J003, J005
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
 - Blocker: None.
-- Next step: Wait for initiatives run under the new flow.
+- Next step: None.
 
 ### Acceptance
 
@@ -80,7 +80,7 @@ Type: enhancement
 
 ### Evidence
 
-- None.
+- jobs/J004/measurement.md: I0080 used 11 CI runs / 59 wall min versus about 20 runs / 108 min estimated per-job; one late failure at the initiative PR (coverage tooling, fixed by I0080 J008/J009). Recommendation: keep the opt-in flow, document the main-merge resolution job, measure more before making it default.
 
 ## J005
 
