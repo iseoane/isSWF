@@ -303,6 +303,16 @@ node tools/isswf-review-prepare.mjs prepare --project /absolute/project --initia
 
 `tools/check-quality.mjs` ejecuta `tests/isswf-handoff.mjs` y `coverage`, así que el CI, que descarga el historial completo, hace fallar un pull request listo para revisión, o un push a `main`, con un commit sin revisar; en un pull request en borrador y en una ejecución local solo muestra un aviso (véase `ISSWF_COVERAGE` en la [guía de desarrollo](development.md)). La skill del coordinador ejecuta `coverage` antes de empujar una rama de trabajo, antes de `gh pr create` y antes de una fusión, y un fallo detiene el push. La [puerta de integración](#puerta-de-integración) la ejecuta también en `git push`, tanto en Pi como en Claude Code. Que la comprobación pase solo muestra que las revisiones registradas cubren los commits; no es un veredicto de revisión.
 
+## Detección de fallos
+
+`tools/isswf-misses.mjs detect --project /ruta/absoluta/proyecto --initiative I0001 [--runs <archivo.json>] [--write]` lee los registros de revisión con veredicto `pass` de la iniciativa en `HEAD` e informa los fallos que los datos de Git y CI pueden mostrar. Imprime un objeto JSON `{ ok, initiative, misses, unchecked }`; cada fallo indica su `kind`, `job`, `review`, `candidate`, `evidence` y un `block` con los campos de `Misses` de la plantilla de retrospectiva, con `Observer and evidence: tool-detected (isswf-misses) ...`. El coordinador completa los campos que la herramienta no puede conocer y decide cada atribución.
+
+- `ci-only`: una ejecución de CI fallida cuya cabeza es el candidato de una revisión con veredicto `pass`. `--runs` recibe el JSON de `gh run list --json databaseId,headSha,conclusion,url,createdAt`; sin él, la herramienta ejecuta ese comando. Si `gh` no está o falla, el tipo se lista en `unchecked`, nunca se informa como ausencia de fallo.
+- `revert`: un commit del historial de `HEAD` cuyo mensaje contiene `This reverts commit <sha>` de un commit dentro del rango base..candidato de una revisión con veredicto `pass`.
+- `uncovered-commit`: un commit que la [comprobación de cobertura](#handoff-de-revisión-y-comprobación-de-cobertura) informa como no revisado para la iniciativa.
+
+`ok` es falso cuando un tipo no se comprobó. `--write` añade solo los bloques cuyo tipo y evidencia no están ya en `<directorio de estado>/initiatives/<ID>/misses.md`, creando el archivo con el encabezado `# Misses`; nunca edita un registro de revisión o intento. La herramienta propone registros y no cambia un veredicto.
+
 ## Trabajo en paralelo
 
 Los trabajos independientes pueden ejecutarse a la vez, cada uno en su propio worktree y en su propia rama. Un trabajo que depende de otro espera a que termine. El coordinador crea cada worktree bajo `isswf.worktreeRoot` y despacha al worker en segundo plano con las líneas `checkout:` y `branch:`, de modo que la [guarda de ramas](#guarda-de-ramas) rechaza sus commits en cualquier otro sitio.

@@ -303,6 +303,16 @@ node tools/isswf-review-prepare.mjs prepare --project /absolute/project --initia
 
 `tools/check-quality.mjs` runs `tests/isswf-handoff.mjs` and `coverage`, so CI, which fetches the full history, fails a pull request that is ready for review, or a push to `main`, with an unreviewed commit; on a draft pull request and in a local run it only prints a warning (see `ISSWF_COVERAGE` in the [development guide](development.md)). The coordinator skill runs `coverage` before pushing a job branch, before `gh pr create` and before a merge, and a failure stops the push. The [integration gate](#integration-gate) also runs it at `git push` on both Pi and Claude Code. A passing check shows that recorded reviews cover the commits; it is not a review verdict.
 
+## Miss detection
+
+`tools/isswf-misses.mjs detect --project /absolute/project --initiative I0001 [--runs <file.json>] [--write]` reads the initiative's passing review records at `HEAD` and reports the misses Git and CI data can show. It prints one JSON object `{ ok, initiative, misses, unchecked }`; each miss names its `kind`, `job`, `review`, `candidate`, `evidence` and a `block` in the retrospective template's `Misses` fields, with `Observer and evidence: tool-detected (isswf-misses) ...`. The coordinator fills the fields the tool cannot know and decides each attribution.
+
+- `ci-only`: a failed CI run whose head SHA is a passing review's candidate. `--runs` takes the JSON of `gh run list --json databaseId,headSha,conclusion,url,createdAt`; without it the tool runs that command. When `gh` is missing or fails, the kind is listed under `unchecked`, never reported as no miss.
+- `revert`: a commit on `HEAD`'s history whose message contains `This reverts commit <sha>` for a commit inside a passing review's base..candidate range.
+- `uncovered-commit`: a commit the [coverage check](#review-handoff-and-coverage-check) reports as unreviewed for the initiative.
+
+`ok` is false when a kind was not checked. `--write` appends only blocks whose kind and evidence are not already in `<state directory>/initiatives/<ID>/misses.md`, creating the file with the heading `# Misses`; it never edits a review or attempt record. The tool proposes records and does not change a verdict.
+
 ## Parallel work
 
 Independent jobs can run at the same time, each in its own worktree and on its own branch. A job that depends on another waits for it. The coordinator creates each worktree under `isswf.worktreeRoot` and dispatches the worker in the background with `checkout:` and `branch:` lines, so the [branch guard](#branch-guard) refuses the worker's commits anywhere else.

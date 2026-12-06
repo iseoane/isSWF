@@ -3,7 +3,7 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "77012b27842cf318e6cb92d07c0d5c7bb80b7d6b0d4717aaabdb79fe2306ec29"
+      "sha256": "14d9b3cfd03d50aeca7bf0d27c4ad6d2a43fcce30990de51954a407c88475b46"
     },
     {
       "path": ".github/workflows/quality.yml",
@@ -470,6 +470,25 @@
         "tools/isswf-ci-state-core.mjs",
         "tools/isswf-ci-state.mjs",
         "tests/isswf-ci-state.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "isswf-misses",
+      "argv": [
+        "node",
+        "tests/isswf-misses.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/isswf-misses-core.mjs",
+        "tools/isswf-misses.mjs",
+        "tests/isswf-misses.mjs"
       ],
       "timeoutSeconds": 120
     },
