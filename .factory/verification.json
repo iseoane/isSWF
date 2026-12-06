@@ -486,16 +486,17 @@
       ],
       "cost": "job",
       "covers": [
+        "tests/isswf-misses.mjs",
+        "tests/support/git-fixture.mjs",
         "tools/isswf-handoff-core.mjs",
         "tools/isswf-handoff-coverage-core.mjs",
+        "tools/isswf-ledger-core.mjs",
         "tools/isswf-misses-core.mjs",
         "tools/isswf-misses.mjs",
         "tools/isswf-plan-core.mjs",
         "tools/isswf-record-check-core.mjs",
         "tools/isswf-snapshot-core.mjs",
-        "tools/project-state.mjs",
-        "tests/isswf-misses.mjs",
-        "tests/support/git-fixture.mjs"
+        "tools/project-state.mjs"
       ],
       "timeoutSeconds": 120
     },
@@ -512,10 +513,16 @@
       ],
       "cost": "job",
       "covers": [
+        "tests/isswf-ledger.mjs",
+        "tools/isswf-handoff-core.mjs",
+        "tools/isswf-handoff-coverage-core.mjs",
         "tools/isswf-ledger-core.mjs",
+        "tools/isswf-misses-core.mjs",
         "tools/isswf-misses.mjs",
+        "tools/isswf-plan-core.mjs",
         "tools/isswf-record-check-core.mjs",
-        "tests/isswf-ledger.mjs"
+        "tools/isswf-snapshot-core.mjs",
+        "tools/project-state.mjs"
       ],
       "timeoutSeconds": 120
     },
