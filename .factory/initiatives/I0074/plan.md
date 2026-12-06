@@ -38,7 +38,7 @@ Type: research
 ## J002
 
 - Status: completed
-- Size: S-M (Windows portability of five tests or the code they cover; no behavior change on Linux)
+- Size: S (Windows portability of five tests or the code they cover; no behavior change on Linux)
 - Objective: `node tools/check-quality.mjs` passes on windows-latest: tests/audit-archive.mjs, tests/bun-release.mjs, tests/initiative-next-action.mjs, tests/issue-intake.mjs and tests/release-package.mjs no longer fail there.
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
