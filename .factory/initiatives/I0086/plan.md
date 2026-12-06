@@ -14,39 +14,43 @@ Apply the proposals of `.factory/retrospectives/2026-12-06-session-close.md`, al
 
 ## J001
 
-- Status: pending
+- Status: in progress
 - Objective: XS is an official size smaller than S: the sizing guide and both glossaries define it, the ledger reads it, and the record check rejects sizes outside XS/S/M/L (P3).
 - Size: S
 - Depends on: None
 - Blocker: None.
-- Next step: brief.
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
+- Next step: Pi worker A001.
 
 ## J002
 
-- Status: pending
+- Status: in progress
 - Objective: Job integration runs miss detection and appends tool-detected ci-only blocks, so the ledger counts CI-only failures (P1).
 - Size: M
 - Depends on: None
 - Blocker: None.
-- Next step: brief.
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
+- Next step: Pi worker A001.
 
 ## J003
 
-- Status: pending
+- Status: in progress
 - Objective: The job verification tier runs the spawn-budget check when tests change (P2).
 - Size: S
 - Depends on: None
 - Blocker: None.
-- Next step: brief.
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
+- Next step: Pi worker A001.
 
 ## J004
 
-- Status: pending
+- Status: in progress
 - Objective: Review preparation derives a delta review's base from the previous review's candidate and expands short SHAs (P4).
 - Size: S
 - Depends on: None
 - Blocker: None.
-- Next step: brief.
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
+- Next step: Pi worker A001.
 
 ## J005
 
