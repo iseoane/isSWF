@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Standalone spawn-budget check for the scripts under tests/, applying the rule and the counting preload of tools/check-quality.mjs
 // without running the whole suite. It measures the top-level test scripts changed since the merge base with origin/main, including one
-// without a budget entry, and every budgeted script when `--all` is passed, when that base cannot be resolved, or when the budget file itself changed.
+// without a budget entry, and every budgeted script when `--all` is passed, when that base cannot be resolved, or when the budgets file,
+// the counting preload, the budget rule, this tool or a test helper changed.
 import { execFile, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -39,8 +40,10 @@ function changedPaths() {
 }
 
 const changed = process.argv.includes('--all') ? undefined : changedPaths();
+// A change to the counting preload, the budget rule, this tool or a test helper can move any script's count, so every budgeted script is measured.
+const SHARED_PATHS = ['tooling/quality/spawn-counter.mjs', 'tooling/quality/test-budgets.mjs', 'tools/check-test-budgets.mjs'];
 // An unreadable change list selects more scripts, never fewer.
-const everyBudgeted = changed === undefined || changed.includes(BUDGET_FILE);
+const everyBudgeted = changed === undefined || changed.includes(BUDGET_FILE) || changed.some(path => SHARED_PATHS.includes(path) || path.startsWith('tests/support/'));
 // A changed top-level test is measured even without a budget entry, so the run reports the missing entry instead of skipping the script.
 const changedTests = (changed ?? []).filter(path => /^tests\/[^/]+\.mjs$/u.test(path));
 const scripts = [...new Set([...Object.keys(budgets).filter(script => everyBudgeted || changed.includes(script)), ...changedTests])].sort();
