@@ -85,6 +85,16 @@ try {
     assert.equal(out.jobs.find(item => item.job === 'J002').size, null);
   });
 
+  // The plan holds each job's size as a bullet under its own heading, and the brief uses the template label.
+  test('plan size bullet and template brief label', async () => {
+    const files = injected();
+    files.put('initiatives/I0004/plan.md', '# Plan\n\n## J002\n\n- Size: L\n\n## J001\n\n- Size: S\n');
+    files.put('initiatives/I0004/jobs/J001/A001.md', attempt('`node tests/a.mjs .` → PASS 1.0 s at abc'));
+    files.put('initiatives/I0004/jobs/J002/brief-r1.md', '# Job brief\n\n- Size (S/M/L) and one-line reason, copied from the plan (the plan is the source): M. Correction budget: 2 cycles.\n');
+    const out = await core.buildLedger({ read: files.read, list: files.list, initiatives: ['I0004'] });
+    assert.deepEqual(out.jobs.map(entry => [entry.job, entry.size]), [['J001', 'S'], ['J002', 'M']]);
+  });
+
   // Check times are read from the attempt's checks line as written, and an untimed check is not estimated.
   test('check times are parsed', async () => {
     const out = await ledger();
