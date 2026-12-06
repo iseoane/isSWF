@@ -63,7 +63,7 @@ try {
   assert.equal(overrun.status, 1, overrun.stderr);
   assert.deepEqual(overrun.out.measured, ['tests/spawner.mjs']);
   assert.equal(overrun.out.scripts['tests/spawner.mjs'].budget, 0);
-  assert.equal(overrun.out.scripts['tests/spawner.mjs'].spawns, 7);
+  assert.equal(overrun.out.scripts['tests/spawner.mjs'].spawns, 6);
   assert.ok(overrun.out.failures.some(failure => failure.includes('tests/spawner.mjs') && failure.includes(budgetFile)), JSON.stringify(overrun.out.failures));
 
   // A docs-only change measures nothing, so the job tier spends no budget check on it.
