@@ -252,8 +252,8 @@ export async function integrate(request) {
         const recorded = git(root, ['ls-tree', '--name-only', head, recordsPath]).stdout.split(/\r?\n/u).map(path => path.split('/').pop())
           .filter(name => /^[AV]\d{3}\.md$/u.test(name))
           .flatMap(name => ciOnlyBlocks(git(root, ['show', `${head}:${recordsPath}${name}`]).stdout));
-        const fresh = detected.misses.filter(miss => !(miss.kind === 'ci-only'
-          && recorded.some(block => block.includes(miss.evidence) || namedCommits(block).some(token => miss.candidate.startsWith(token)))));
+        const fresh = detected.misses.filter(miss => miss.kind === 'ci-only')
+          .filter(miss => !recorded.some(block => block.includes(miss.evidence) || namedCommits(block).some(token => miss.candidate.startsWith(token))));
         detectedMisses = fresh;
       } catch (error) { warning = `misses-detection-failed: ${error.code ?? error.message}`; }
     }
