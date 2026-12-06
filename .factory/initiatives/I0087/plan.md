@@ -15,13 +15,13 @@ Pull requests the factory merges keep their commits: `isswf-integrate` and the d
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Objective: `isswf-integrate integrate --pr` merges with a merge commit and its merge detection still works; guides en/es and examples name the merge commit; nothing in tools or guides still prescribes `--squash`.
 - Size: S
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Pi worker on brief r1.
+- Next step: None.
 
 ### Acceptance
 
@@ -31,4 +31,4 @@ Pull requests the factory merges keep their commits: `isswf-integrate` and the d
 
 ### Evidence
 
-- None.
+- PR #509 merged (000d729b) after V001 pass and V002 delta pass; CI green on Linux and Windows at 258b1b0e; S2 known-limit
