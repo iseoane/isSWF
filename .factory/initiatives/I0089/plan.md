@@ -11,6 +11,7 @@ The development lint runs on oxlint instead of ESLint, with the same rules and f
 
 - Operator 2026-12-06 ("Haría 87 y 89 y luego la retro"): start now under the initiative-branch flow; starting grants the job, the pinned oxlint install and its merges after a passing review and green CI.
 - Operator 2026-12-06: replace ESLint with oxlint; knip stays.
+- Operator 2026-12-06: accepted the guard message text and AGENTS.md diff, and a recorded deviation for the `lint` check: the verify reads the manifest at the base, which still runs ESLint, so job and initiative verify fail `lint` until main carries the oxlint manifest; substitute evidence is the candidate oxlint argv (exit 0) and green CI.
 - Operator 2026-12-06: oxfmt as a formatter goes to future actions, not to this initiative; J001 records it in `docs/en/future-actions.md` and its Spanish mirror.
 
 ## J001
