@@ -198,7 +198,7 @@ The platform matrix also runs `tests/source-host-isolation.mjs` with temporary s
 
 ## Dogfood the user journeys
 
-`tools/isswf-dogfood.mjs` runs isSWF's own user journeys from a disposable project. You start it explicitly; no hook or schedule runs it. The project CI runs only the deterministic setup and status journeys through `tests/isswf-dogfood.mjs` in a temporary directory, never the host journeys. The deterministic journeys need no provider call. Host journeys are opt-in because they consume model tokens.
+`tools/isswf-dogfood.mjs` runs isSWF's own user journeys from a disposable project. You start it explicitly; no hook or schedule runs it. The project CI runs `tests/isswf-dogfood.mjs` in a temporary directory: the setup and status journeys, and the host journeys only against stand-in `pi` and `claude` programs, so CI never starts a real host or spends tokens. The deterministic journeys need no provider call. Host journeys are opt-in because they consume model tokens.
 
 ```bash
 node tools/isswf-dogfood.mjs --output /absolute/dogfood-output
