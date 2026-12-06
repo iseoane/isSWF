@@ -182,6 +182,32 @@ try {
     assert.equal(out.jobs.find(item => item.job === 'J002').uninspected, null);
   });
 
+  // Friction blocks come from attempt and review records, and only a block whose "What cost effort" is filled counts.
+  test('frictions are parsed from attempt and review records', async () => {
+    const files = injected();
+    const block = (what, evidence, fix) => `## Frictions\n\n- What cost effort: ${what}\n- Evidence: ${evidence}\n- Suggested fix: ${fix}\n`;
+    files.put('initiatives/I0011/jobs/J001/A001.md', `# attempt\n\n${block('fixture setup', 'tests/a.mjs:12', 'share the helper')}\n- What cost effort:\n- Evidence: blank block\n\n## Product acceptance\n\n- What cost effort: outside the section\n`);
+    files.put('initiatives/I0011/jobs/J001/V001.md', `# review\n\n${block('reviewer reran the suite', 'V001.md', 'record the command')}\n## Aggregate\n\n- Aggregate verdict, copied verbatim from the reviewer's report header: pass\n`);
+    const out = await core.buildLedger({ read: files.read, list: files.list, initiatives: ['I0011'] });
+    assert.deepEqual(out.frictions, [
+      { initiative: 'I0011', job: 'J001', record: 'initiatives/I0011/jobs/J001/A001.md', what: 'fixture setup', evidence: 'tests/a.mjs:12', fix: 'share the helper' },
+      { initiative: 'I0011', job: 'J001', record: 'initiatives/I0011/jobs/J001/V001.md', what: 'reviewer reran the suite', evidence: 'V001.md', fix: 'record the command' },
+    ]);
+  });
+
+  // An absent, empty or `None.` section records no friction, and the selected initiatives bound the result.
+  test('frictions honor the selected initiatives and ignore empty sections', async () => {
+    const files = injected();
+    files.put('initiatives/I0012/jobs/J001/A001.md', '# attempt\n\n## Frictions\n\nNone.\n\n## Technical result\n');
+    files.put('initiatives/I0012/jobs/J002/A001.md', '# attempt\n\n## Frictions\n\n## Technical result\n');
+    files.put('initiatives/I0012/jobs/J003/A001.md', '# attempt\n\n## Frictions\n\n- What cost effort: only this one\n- Evidence: A001.md\n- Suggested fix: keep it\n');
+    files.put('initiatives/I0013/jobs/J001/A001.md', '# attempt\n\n## Frictions\n\n- What cost effort: other initiative\n- Evidence: A001.md\n- Suggested fix: ignore\n');
+    const out = await core.buildLedger({ read: files.read, list: files.list, initiatives: ['I0012'] });
+    assert.deepEqual(out.frictions, [
+      { initiative: 'I0012', job: 'J003', record: 'initiatives/I0012/jobs/J003/A001.md', what: 'only this one', evidence: 'A001.md', fix: 'keep it' },
+    ]);
+  });
+
   // The core reads through an injected reader, so no directory of the project is needed.
   test('injected reader feeds the ledger', async () => {
     const files = injected();
