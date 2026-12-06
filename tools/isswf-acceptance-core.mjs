@@ -94,7 +94,8 @@ async function detectedMisses({ git, jobs, state }) {
  */
 export async function buildAcceptance({ read, list, git, state }) {
   const criterion = criterionOf(await read('delegated-acceptance.json'));
-  const jobs = (await completedJobs({ read, list })).slice(-criterion.window);
+  const completed = await completedJobs({ read, list });
+  const jobs = completed.slice(-criterion.window);
   const recorded = await recordedMisses({ read, list }, jobs);
   const detected = await detectedMisses({ git, jobs, state });
 
@@ -118,6 +119,7 @@ export async function buildAcceptance({ read, list, git, state }) {
   const misses = Object.fromEntries([...counts.entries()].sort(([a], [b]) => a.localeCompare(b)));
 
   const reasons = [];
+  if (completed.length < criterion.window) reasons.push('window-incomplete');
   if ([...counts.values()].reduce((sum, count) => sum + count, 0) > criterion.maxMisses) reasons.push('misses-above-max');
   for (const kind of REQUIRED_KINDS) if (!measuredKinds.includes(kind)) reasons.push(`${kind}-unmeasured`);
   if (criterion.rollbackExercised === null) reasons.push('rollback-not-exercised');
