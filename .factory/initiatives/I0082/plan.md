@@ -15,12 +15,12 @@ The retrospective feeds the factory's own improvement instead of producing draft
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Objective: A tool detects misses from Git and CI data and records them, instead of relying on the coordinator remembering.
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J001/brief-r2.md)
 - Blocker: None.
-- Next step: Pi worker implements brief r2.
+- Next step: None.
 
 ### Acceptance
 
@@ -30,7 +30,7 @@ The retrospective feeds the factory's own improvement instead of producing draft
 
 ### Evidence
 
-- None.
+- PR #498 merged after V004 pass on 8a5ee51f (V001-V003 corrections, operator extra cycle) and green CI at 7f801ad2; Pi worker nan/deepseek-v4-flash
 
 ## J002
 
