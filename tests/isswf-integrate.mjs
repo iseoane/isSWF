@@ -51,6 +51,14 @@ try {
     assertClosed(f, result);
     assert.equal(result.warning, 'misses-detection-failed: detect-failed');
   }
+  // Detection is asked only for the closing job's CI-only misses, so its cost follows the job, not the initiative.
+  {
+    const f = await fixture(), fake = fakeGh(f);
+    let asked;
+    const result = await integrate(request(f, fake.gh, { detect: options => { asked = options; return { misses: [], unchecked: [] }; } }));
+    assertClosed(f, result);
+    assert.deepEqual([asked.initiative, asked.job, asked.kinds], ['I0001', 'J001', ['ci-only']]);
+  }
   // A failed CI run at a reviewed commit is a miss the ledger counts, so the close records it; a run list it cannot read is a warning, not a refusal.
   {
     const f = await fixture();

@@ -52,7 +52,7 @@
   "tests/isswf-integrate-refusals-ci.mjs": 255,
   "tests/isswf-integrate-refusals-state.mjs": 251,
   "tests/isswf-integrate-refusals.mjs": 128,
-  "tests/isswf-integrate.mjs": 1015,
+  "tests/isswf-integrate.mjs": 1077,
   "tests/isswf-integration-gate-config.mjs": 316,
   "tests/isswf-integration-gate-pi.mjs": 378,
   "tests/isswf-integration-gate.mjs": 492,
