@@ -238,6 +238,8 @@ export async function integrate(request) {
         // The core reads `HEAD`; the job head is the tree its records and CI runs belong to, and a squash merge would hide it from the base.
         const readGit = argv => { const run = git(root, argv.map(part => part.replaceAll('HEAD', head)), { check: false }); return { exitCode: run.status, stdout: run.stdout }; };
         const detected = await detect({ git: readGit, initiative, runs: request.gh ? runsFrom(gh) : commit => ghRuns(root, commit) });
+        const unchecked = detected.unchecked.filter(entry => entry.kind === 'ci-only');
+        if (unchecked.length) warning = `misses-unchecked: ${[...new Set(unchecked.map(entry => entry.reason))].join(', ')}`;
         recordedMisses = writeMisses(join(root, missesPath), detected.misses);
       } catch (error) { warning = `misses-detection-failed: ${error.code ?? error.message}`; }
     }
