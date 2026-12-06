@@ -51,6 +51,14 @@
 - Resulting artifact paths and checkpoint or commit references:
 - Risks, limits, and next action:
 
+## Frictions
+
+Optional. One block per friction; leave the section empty or write `None.`
+
+- What cost effort:
+- Evidence:
+- Suggested fix:
+
 ## Product acceptance
 
 - Status at return: pending.

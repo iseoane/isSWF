@@ -7,6 +7,11 @@ const UNINSPECTED_LINE = /^\s*-\s*Unreviewed areas and evidence limits:\s*(.*)$/
 const MISS_FILES = ['misses.md', 'ci-misses.md'];
 const NUMBERED = /^([AV])(\d+)\.md$/u;
 const BRIEF = /^brief(?:-r(\d+))?\.md$/u;
+const FRICTIONS_HEADING = /^##\s+Frictions\s*$/u;
+const SECTION_END = /^#{1,2}\s+/u;
+const WHAT_COST = /^\s*-\s*What cost effort:\s*(.*)$/u;
+const FRICTION_EVIDENCE = /^\s*-\s*Evidence:\s*(.*)$/u;
+const SUGGESTED_FIX = /^\s*-\s*Suggested fix:\s*(.*)$/u;
 
 const sorted = values => [...new Set(values)].sort();
 
@@ -53,6 +58,36 @@ function uninspectedOf(text) {
   return !value || /^none\b/iu.test(value) ? null : value;
 }
 
+// The templates wrap their placeholder in backticks; a filled value is neither empty, such a placeholder, nor `None.`.
+function filledText(value) {
+  const text = value.trim().replace(/^`([^`]*)`\.?$/u, '$1').trim();
+  return !text || text.startsWith('<') || /^none\.?$/iu.test(text) ? null : text;
+}
+
+// Friction blocks belong to the optional `## Frictions` section, attach to the preceding `What cost effort`, and count only when that field is filled.
+function frictionsOf(text) {
+  const lines = text.replaceAll('\r\n', '\n').split('\n');
+  const start = lines.findIndex(line => FRICTIONS_HEADING.test(line));
+  if (start < 0) return [];
+  const end = lines.findIndex((line, index) => index > start && SECTION_END.test(line));
+  const frictions = [];
+  let current = null;
+  for (const line of lines.slice(start + 1, end < 0 ? undefined : end)) {
+    const what = WHAT_COST.exec(line);
+    if (what) {
+      current = { what: filledText(what[1]), evidence: null, fix: null };
+      frictions.push(current);
+      continue;
+    }
+    if (!current) continue;
+    const evidence = FRICTION_EVIDENCE.exec(line);
+    if (evidence) { current.evidence = filledText(evidence[1]); continue; }
+    const fix = SUGGESTED_FIX.exec(line);
+    if (fix) current.fix = filledText(fix[1]);
+  }
+  return frictions.filter(friction => friction.what !== null);
+}
+
 function planSizeOf(plan, job) {
   if (!plan) return null;
   const heading = new RegExp(`^##\\s+${job}(?:\\s|$)`, 'u');
@@ -72,14 +107,16 @@ function planSizeOf(plan, job) {
 const briefNumber = name => Number(BRIEF.exec(name)?.[1] ?? 0);
 
 /**
- * Counts the miss blocks of every initiative's records by `Kind` and measures each job from its own records: `read` and `list` take paths relative to
- * the state directory and list its entries, so the caller supplies the file system and the tests need no project. A value the records do not hold is null.
+ * Counts the miss blocks of every initiative's records by `Kind`, measures each job from its own records and collects the frictions the attempt and review
+ * records state: `read` and `list` take paths relative to the state directory and list its entries, so the caller supplies the file system and the tests need
+ * no project. A value the records do not hold is null.
  */
 export async function buildLedger({ read, list, initiatives }) {
   const named = sorted(initiatives ?? []);
   const ids = named.length ? named : sorted((await list('initiatives')) ?? []).filter(name => /^I\d+$/u.test(name));
   const counts = new Map();
   const jobs = [];
+  const frictions = [];
 
   const count = (kind, source) => {
     const known = counts.get(kind) ?? { kind, count: 0, sources: [] };
@@ -113,6 +150,7 @@ export async function buildLedger({ read, list, initiatives }) {
         for (const kind of kindLinesOf(text)) count(kind, source);
         if (aggregateVerdictOf(text) === 'fail') failedReviews += 1;
         if (name === inOrder.at(-1)) uninspected = uninspectedOf(text);
+        for (const friction of frictionsOf(text)) frictions.push({ initiative, job, record: source, ...friction });
       }
 
       const times = [];
@@ -122,6 +160,7 @@ export async function buildLedger({ read, list, initiatives }) {
         if (!text) continue;
         for (const kind of kindLinesOf(text)) count(kind, source);
         times.push(...checkTimesOf(text));
+        for (const friction of frictionsOf(text)) frictions.push({ initiative, job, record: source, ...friction });
       }
 
       const brief = files.filter(name => BRIEF.test(name)).sort((a, b) => briefNumber(a) - briefNumber(b)).at(-1);
@@ -131,5 +170,6 @@ export async function buildLedger({ read, list, initiatives }) {
     }
   }
 
-  return { ok: true, ledger: [...counts.values()].sort((a, b) => a.kind.localeCompare(b.kind)), jobs };
+  frictions.sort((a, b) => [a.initiative, a.job, a.record].join('\0').localeCompare([b.initiative, b.job, b.record].join('\0')));
+  return { ok: true, ledger: [...counts.values()].sort((a, b) => a.kind.localeCompare(b.kind)), jobs, frictions };
 }
