@@ -79,6 +79,9 @@ _Avoid_: conversación o proceso como sinónimos de sesión de trabajo.
 **Retrospectiva**:
 El análisis de evidencias de un trabajo o sesión para proponer mejoras al proyecto o a la factory.
 
+**Comprobación de efecto**:
+El comando, la consulta de registro o la observación, con el resultado que indicaría que ayudó, que muestra si una mejora aceptada ayudó; la siguiente retrospectiva la vuelve a ejecutar mientras está abierta.
+
 **Miss**:
 Un defecto que pasó la revisión y las comprobaciones locales y se descubrió después, como un fallo de CI en un candidato revisado, una reversión, un commit sin revisión o un falso aprobado.
 _Avoid_: fallo como nombre de este defecto registrado, porque también nombra resultados de comprobaciones.
