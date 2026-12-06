@@ -77,14 +77,16 @@ async function recordedMisses({ read, list }, jobs) {
 async function detectedMisses({ git, jobs, state }) {
   const initiatives = [...new Set(jobs.map(job => job.initiative))].sort();
   const selected = new Set(jobs.map(job => `${job.initiative}/${job.job}`));
-  const misses = [], unmeasured = new Set();
+  const misses = [], unmeasured = new Map();
   for (const initiative of initiatives) {
     const base = await initiativeBase({ git }, state, initiative);
     const result = await detectMisses({ git, initiative, kinds: REQUIRED_KINDS, base: base ?? null });
     misses.push(...result.misses.filter(miss => miss.job !== undefined && selected.has(`${initiative}/${miss.job}`)));
-    for (const entry of result.unchecked) unmeasured.add(entry.kind);
+    for (const entry of result.unchecked) if (!unmeasured.has(entry.kind)) unmeasured.set(entry.kind, `${entry.kind}-unmeasured`);
+    // A commit that names no single job cannot show whether a window job missed it, so uncovered-commit stays unmeasured instead of partial.
+    if (result.misses.some(miss => miss.kind === 'uncovered-commit' && miss.job === undefined)) unmeasured.set('uncovered-commit', 'uncovered-commit-unattributed');
   }
-  if (!initiatives.length) for (const kind of REQUIRED_KINDS) unmeasured.add(kind);
+  if (!initiatives.length) for (const kind of REQUIRED_KINDS) unmeasured.set(kind, `${kind}-unmeasured`);
   return { misses, unmeasured };
 }
 
@@ -116,13 +118,16 @@ export async function buildAcceptance({ read, list, git, state }) {
   for (const kind of REQUIRED_KINDS) if (!detected.unmeasured.has(kind)) measured.add(kind);
   for (const kind of measured) if (!counts.has(kind)) counts.set(kind, 0);
   const measuredKinds = [...measured].sort();
-  const unmeasuredKinds = [...detected.unmeasured].sort();
+  const unmeasuredKinds = [...detected.unmeasured.keys()].sort();
   const misses = Object.fromEntries([...counts.entries()].sort(([a], [b]) => a.localeCompare(b)));
 
   const reasons = [];
   if (completed.length < criterion.window) reasons.push('window-incomplete');
   if ([...counts.values()].reduce((sum, count) => sum + count, 0) > criterion.maxMisses) reasons.push('misses-above-max');
-  for (const kind of REQUIRED_KINDS) if (!measuredKinds.includes(kind)) reasons.push(`${kind}-unmeasured`);
+  for (const kind of REQUIRED_KINDS) {
+    const reason = detected.unmeasured.get(kind);
+    if (reason !== undefined && !reasons.includes(reason)) reasons.push(reason);
+  }
   if (criterion.rollbackExercised === null) reasons.push('rollback-not-exercised');
 
   return {
