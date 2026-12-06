@@ -1,8 +1,8 @@
+import { jobSize, SIZE_LINE } from './isswf-plan-core.mjs';
 import { aggregateVerdictOf } from './isswf-record-check-core.mjs';
 
 const KIND_LINE = /^\s*-\s*Kind:\s*(\S+)/gmu;
 const OBSERVER_LINE = /^\s*-\s*Observer and evidence:/mu;
-const SIZE_LINE = /^\s*-\s*Size(?:\s*\([^)\n]*\)[^:\n]*)?:\s*\**([SML])\b/mu;
 const UNINSPECTED_LINE = /^\s*-\s*Unreviewed areas and evidence limits:\s*(.*)$/mu;
 const MISS_FILES = ['misses.md', 'ci-misses.md'];
 const NUMBERED = /^([AV])(\d+)\.md$/u;
@@ -63,7 +63,7 @@ function planSizeOf(plan, job) {
       continue;
     }
     if (!inSection) continue;
-    const size = SIZE_LINE.exec(line)?.[1]?.trim();
+    const size = jobSize(SIZE_LINE.exec(line)?.[1]);
     if (size) return size;
   }
   return null;
@@ -126,8 +126,8 @@ export async function buildLedger({ read, list, initiatives }) {
 
       const brief = files.filter(name => BRIEF.test(name)).sort((a, b) => briefNumber(a) - briefNumber(b)).at(-1);
       const briefText = brief ? await read(`${dir}/${brief}`) : null;
-      const size = (briefText ? SIZE_LINE.exec(briefText)?.[1]?.trim() : null) ?? planSizeOf(plan, job);
-      jobs.push({ initiative, job, size: size ?? null, attempts: attempts.length, reviews: reviews.length, failedReviews, checkTimes: times, uninspected });
+      const size = jobSize(briefText ? SIZE_LINE.exec(briefText)?.[1] : undefined) ?? planSizeOf(plan, job);
+      jobs.push({ initiative, job, size, attempts: attempts.length, reviews: reviews.length, failedReviews, checkTimes: times, uninspected });
     }
   }
 

@@ -22,11 +22,22 @@ async function jobFilesFor(planPath) {
   return jobFiles;
 }
 
-// A record is new when the base commit has no file at its project-relative path (`./` resolves from the project, which may sit below the repository top level). A base that is not a commit refuses.
-function newAt(project, base) {
+// A record is new when the base commit has no file at its project-relative path (`./` resolves from the project, which may sit below the repository top level). `text` reads the base version of a file, or undefined when the base has none. A base that is not a commit refuses.
+function baseAt(project, base) {
   const git = (...args) => spawnSync('git', ['-C', project, ...args], { encoding: 'utf8', timeout: 15000, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
   if (git('rev-parse', '--verify', '--quiet', `${base}^{commit}`).status !== 0) throw Error(`--base is not a commit: ${base}`);
-  return path => git('cat-file', '-e', `${base}:./${relative(project, path).split(sep).join('/')}`).status !== 0;
+  const nameOf = path => `${base}:./${relative(project, path).split(sep).join('/')}`;
+  const texts = new Map();
+  return {
+    isNew: path => git('cat-file', '-e', nameOf(path)).status !== 0,
+    text: path => {
+      if (!texts.has(nameOf(path))) {
+        const shown = git('show', nameOf(path));
+        texts.set(nameOf(path), shown.status === 0 ? shown.stdout : undefined);
+      }
+      return texts.get(nameOf(path));
+    },
+  };
 }
 
 // Non-blocking notes for an attempt record: the methodology its brief names that its runs never read (only when it cites a brief; a failure
@@ -62,15 +73,17 @@ function diffFor(project, text) {
   return result.status === 0 ? { diffPaths: splitChangedPaths(result.stdout) } : { note: "Changed paths were not compared: git diff of the record's base and candidate did not resolve" };
 }
 
-async function checkFile(project, file, isNew) {
+async function checkFile(project, file, base) {
   const path = resolve(file);
   const inside = relative(project, path);
   if (!isAbsolute(file) || inside === '' || inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside)) throw Error(`file must be an absolute path inside the project: ${file}`);
   const stat = await lstat(path);
   if (!stat.isFile() || stat.size > MAX_BYTES) throw Error(`file must be a regular file of at most ${MAX_BYTES} bytes: ${file}`);
-  const jobFiles = basename(path) === 'plan.md' ? await jobFilesFor(path) : undefined;
+  const isPlan = basename(path) === 'plan.md';
+  const jobFiles = isPlan ? await jobFilesFor(path) : undefined;
   const text = await readFile(path, 'utf8');
-  const newRecord = isNew?.(path);
+  const newRecord = base?.isNew(path);
+  const basePlan = isPlan ? base?.text(path) : undefined;
   const { diffPaths, note } = newRecord === true && /^A\d{3}\.md$/u.test(basename(path)) ? diffFor(project, text) : {};
   const notes = [...await notesFor(project, path, text), ...(note ? [note] : [])];
   const round = /^\W*brief\b.*brief-r(\d+)\.md/imu.exec(text)?.[1];
@@ -78,7 +91,7 @@ async function checkFile(project, file, isNew) {
   const launches = RECORD_NAME.test(basename(path)) ? await launchesFor() : [];
   const jobRecords = /^V\d{3}\.md$/u.test(basename(path)) ? await siblingRecordsOf(path) : undefined;
   const chainsFrom = jobRecords && newRecord ? await chainsFor(project, text, jobRecords) : undefined;
-  return { file: path, ...checkRecord({ path, text, jobFiles, newRecord, brief, diffPaths, jobRecords, chainsFrom, ...(launches.length && { launches, siblings: await siblingsOf(path) }) }), ...(notes.length && { notes }) };
+  return { file: path, ...checkRecord({ path, text, jobFiles, basePlan, newRecord, brief, diffPaths, jobRecords, chainsFrom, ...(launches.length && { launches, siblings: await siblingsOf(path) }) }), ...(notes.length && { notes }) };
 }
 
 /** Parses `--project ABS [--base REV] --file ABS [--file ABS ...]`. */
@@ -98,9 +111,9 @@ function parseArgs(parts) {
 export async function cliResult(argv) {
   try {
     const { project, base, files } = parseArgs(argv);
-    const isNew = base === undefined ? undefined : newAt(resolve(project), base);
+    const atBase = base === undefined ? undefined : baseAt(resolve(project), base);
     const results = [];
-    for (const file of files) results.push(await checkFile(resolve(project), file, isNew));
+    for (const file of files) results.push(await checkFile(resolve(project), file, atBase));
     return { exitCode: results.some(({ ok }) => !ok) ? 1 : 0, stdout: JSON.stringify({ ok: results.every(({ ok }) => ok), files: results }, null, 2), stderr: '' };
   } catch (error) { return { exitCode: 1, stdout: '', stderr: `${error.message}\n` }; }
 }

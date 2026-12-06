@@ -145,6 +145,36 @@ try {
     assert.deepEqual(out.jobs.map(entry => [entry.job, entry.size]), [['J001', 'S'], ['J002', 'S']]);
   });
 
+  // XS is a size of its own: the ledger reads it as written, not as S and not as null.
+  test('XS size is read as XS', async () => {
+    const files = injected();
+    files.put('initiatives/I0008/plan.md', '# Plan\n\n## J001\n\n- Size: XS (typo fix)\n');
+    files.put('initiatives/I0008/jobs/J001/A001.md', attempt('none'));
+    files.put('initiatives/I0008/jobs/J002/brief-r1.md', '# Job brief\n\n- Size (XS/S/M/L) and one-line reason, copied from the plan: XS, one typo\n');
+    const out = await core.buildLedger({ read: files.read, list: files.list, initiatives: ['I0008'] });
+    assert.deepEqual(out.jobs.map(entry => [entry.job, entry.size]), [['J001', 'XS'], ['J002', 'XS']]);
+  });
+
+  // A token outside XS, S, M and L is no size: the ledger reports null for it, never the token itself.
+  test('a size outside XS/S/M/L is null', async () => {
+    const files = injected();
+    files.put('initiatives/I0010/plan.md', '# Plan\n\n## J001\n\n- Size: S-M (two flows)\n\n## J002\n\n- Size: XL\n');
+    files.put('initiatives/I0010/jobs/J001/brief-r1.md', '# Job brief\n\n- Size: S-M\n');
+    files.put('initiatives/I0010/jobs/J002/A001.md', attempt('none'));
+    const out = await core.buildLedger({ read: files.read, list: files.list, initiatives: ['I0010'] });
+    assert.deepEqual(out.jobs.map(entry => [entry.job, entry.size]), [['J001', null], ['J002', null]]);
+  });
+
+  // The plan and brief share one size extractor, so bold emphasis and a comma after the token read the same.
+  test('bold and comma sizes are read by the shared extractor', async () => {
+    const files = injected();
+    files.put('initiatives/I0009/plan.md', '# Plan\n\n## J001\n\n- Size: **S** (one flow)\n');
+    files.put('initiatives/I0009/jobs/J001/A001.md', attempt('none'));
+    files.put('initiatives/I0009/jobs/J002/brief-r1.md', '# Job brief\n\n- Size (XS/S/M/L) and one-line reason, copied from the plan: S, one flow\n');
+    const out = await core.buildLedger({ read: files.read, list: files.list, initiatives: ['I0009'] });
+    assert.deepEqual(out.jobs.map(entry => [entry.job, entry.size]), [['J001', 'S'], ['J002', 'S']]);
+  });
+
   // The latest review's unreviewed-areas line is reported, and its `None` reads as nothing to report.
   test('uninspected line of the latest review', async () => {
     const out = await ledger();
