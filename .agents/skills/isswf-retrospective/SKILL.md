@@ -9,7 +9,7 @@ Use this skill directly in any project or through an assigned isSWF role. Follow
 
 1. Identify the completed job or explicit session-close interval and authorized project evidence. A chat ending alone is not a session-close trigger. Read the [retrospective procedure](../../roles/references/retrospective.md) and use the [report template](../../../.factory/templates/retrospective.md).
 2. Inspect the full authorized work for that scope, including successful decisions, failures and friction. Separate facts, inference and unknowns. For a session review, list active and pending jobs with dated evidence; saved status does not establish current liveness.
-3. Check authorized local proposals for duplicates. Return supported improvements as local drafts with evidence, impact, destination and a verification criterion, or explicitly report no supported improvement. Preserve prior proposals and link duplicates instead of creating another report for the same evidence.
+3. Check authorized local proposals for duplicates. Return supported improvements as local drafts with evidence, impact, destination and an effect check, or explicitly report no supported improvement. Preserve prior proposals and link duplicates instead of creating another report for the same evidence.
 
 Session close is an analysis boundary. Preserve active workers, pinned briefs and policy. Policy edits, tracker queries/publication and implementation need their own authorization. On missing evidence or partial failure, record the gap, retain completed analysis and leave the retrospective pending; it does not invalidate delivery verified on its own merits.
 
