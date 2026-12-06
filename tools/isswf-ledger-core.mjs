@@ -15,14 +15,15 @@ const SUGGESTED_FIX = /^\s*-\s*Suggested fix:\s*(.*)$/u;
 
 const sorted = values => [...new Set(values)].sort();
 
-// A `Kind` line counts only inside a miss block, which also carries the template's observer field.
+/** The miss blocks a record holds, each with its `kind` and text; a block counts only when it also carries the template's observer field. */
+export function missBlocksOf(text) {
+  return text.split(/\n\s*\n/u)
+    .filter(block => OBSERVER_LINE.test(block))
+    .flatMap(block => [...block.matchAll(KIND_LINE)].map(match => ({ kind: match[1], block })));
+}
+
 function kindLinesOf(text) {
-  const kinds = [];
-  for (const block of text.split(/\n\s*\n/u)) {
-    if (!OBSERVER_LINE.test(block)) continue;
-    for (const match of block.matchAll(KIND_LINE)) kinds.push(match[1]);
-  }
-  return kinds;
+  return missBlocksOf(text).map(({ kind }) => kind);
 }
 
 // A stated duration after `→` or a colon, with an optional minutes part summed in; a bound such as "under 1 s" is not a duration.
