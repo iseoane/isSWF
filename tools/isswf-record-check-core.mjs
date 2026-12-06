@@ -23,7 +23,7 @@ function baseSizesOf(basePlan) {
   return sizes;
 }
 
-function planViolations(text, jobFiles, basePlan) {
+function planViolations(text, jobFiles, basePlan, newRecord) {
   let jobs;
   try {
     jobs = parsePlan(text);
@@ -41,10 +41,12 @@ function planViolations(text, jobFiles, basePlan) {
   };
   const statusLine = id => fieldLine(id, 'Status');
   const violations = [];
-  // Every plan check holds a job's size to JOB_SIZES and excuses only the exact size that job had in the base plan, so a size added or changed in an existing plan is refused.
-  const baseSizes = baseSizesOf(basePlan);
+  // The plan's sizes are checked only when the caller names a base: a plan new at the base is held to JOB_SIZES, and a plan present there keeps,
+  // per job, only the exact size its base version recorded. Without a base there is nothing to compare, so no size is refused.
+  const baseSizes = newRecord === false ? baseSizesOf(basePlan) : new Map();
   for (const { id, size } of jobs) {
-    if (size !== null && !JOB_SIZES.includes(size) && baseSizes.get(id) !== size) violations.push({ code: 'invalid-job-size', job: id, field: 'Size', line: fieldLine(id, 'Size'), message: `size "${size}" is not one of ${JOB_SIZES.join(', ')}` });
+    if (newRecord === undefined || size === null || JOB_SIZES.includes(size) || baseSizes.get(id) === size) continue;
+    violations.push({ code: 'invalid-job-size', job: id, field: 'Size', line: fieldLine(id, 'Size'), message: `size "${size}" is not one of ${JOB_SIZES.join(', ')}` });
   }
   for (const { id, reportedStatus } of jobs) {
     if (reportedStatus !== 'pending' && reportedStatus !== 'blocked') continue;
@@ -271,7 +273,8 @@ export function correctionChainRequest({ text, jobRecords }) {
  * Checks one plan or record file and only reports: it never edits, grants or starts anything.
  * `path` may use `\` or `/`. `jobFiles` maps a job ID to the file names in its directory and is
  * only read when `path` is a plan. `basePlan` is the plan's text at the base; a plan check holds every job's size to
- * JOB_SIZES and keeps only the exact size that job had there, so a size added to or changed in an existing plan is refused.
+ * JOB_SIZES when `newRecord` is true and, when it is false, keeps only the exact size that job had there, so a size added to or changed in
+ * an existing plan is refused. Without a base (`newRecord` undefined) no plan size is checked.
  * `newRecord` is true for a record absent at the base; only a new
  * review is held to the finding resolution vocabulary and only a new attempt to naming the commit of each check it reports as run.
  * `brief` is the text of the brief the record cites; a new record must carry a "Memory and index:" line when it says a tool was available.
@@ -283,7 +286,7 @@ export function correctionChainRequest({ text, jobRecords }) {
 export function checkRecord({ path, text, jobFiles, basePlan, newRecord, launches, siblings, jobRecords, chainsFrom, brief, diffPaths }) {
   const name = baseName(path);
   let violations = [];
-  if (name === 'plan.md') violations = planViolations(text, jobFiles, basePlan);
+  if (name === 'plan.md') violations = planViolations(text, jobFiles, basePlan, newRecord);
   else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...changedPathViolations(text, diffPaths)] : []), ...(newRecord === true ? [...memoryViolations(text, brief), ...briefSizeViolations(brief)] : [])];
   return { ok: violations.length === 0, violations };
 }

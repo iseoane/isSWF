@@ -114,7 +114,7 @@ assert.deepEqual(planSizeCodes(sized('XL')), [['invalid-job-size', 'J001', 'Size
 assert.deepEqual(planSizeCodes(sized('Small')), [['invalid-job-size', 'J001', 'Size']]);
 assert.deepEqual(planSizeCodes(sized('XL'), plan(job('J001', 'in-progress')), false), [['invalid-job-size', 'J001', 'Size']], 'a size added to an existing plan is refused');
 assert.deepEqual(planSizeCodes(sized('XL'), sized('S'), false), [['invalid-job-size', 'J001', 'Size']], 'a size changed in an existing plan is refused');
-assert.deepEqual(planSizeCodes(sized('XL'), undefined, undefined), [], 'without a base no plan size is checked');
+assert.deepEqual(checkRecord({ path: paths('plan.md')[0], text: sized('XL') }).violations, [], 'without a base no plan size is checked');
 // The plan at the base excuses its own job only, and only that exact token, so a historical value such as I0074's `S-M` stays legal.
 assert.deepEqual(planSizeCodes(sized('S-M'), sized('S-M'), false), [], 'a job keeps the size its base plan recorded');
 assert.deepEqual(planSizeCodes(sized('XL'), sized('XL'), false), [], 'any token the base plan recorded is kept');
