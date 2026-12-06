@@ -2,7 +2,7 @@ import { aggregateVerdictOf } from './isswf-record-check-core.mjs';
 
 const KIND_LINE = /^\s*-\s*Kind:\s*(\S+)/gmu;
 const OBSERVER_LINE = /^\s*-\s*Observer and evidence:/mu;
-const SIZE_LINE = /^\s*-\s*Size(?:\s*\([^)\n]*\)[^:\n]*)?:\s*\**([SML])\b/mu;
+const SIZE_LINE = /^\s*-\s*Size(?:\s*\([^)\n]*\)[^:\n]*)?:\s*\**(XS|[SML])\b/mu;
 const UNINSPECTED_LINE = /^\s*-\s*Unreviewed areas and evidence limits:\s*(.*)$/mu;
 const MISS_FILES = ['misses.md', 'ci-misses.md'];
 const NUMBERED = /^([AV])(\d+)\.md$/u;

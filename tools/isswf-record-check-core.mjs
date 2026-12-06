@@ -6,6 +6,16 @@ import { isInitiativePath, parseRole, parseRunLine, RECORD_NAME, roleOfAgent } f
 // Callers pass Windows or POSIX paths, so the file name is split on both separators.
 const baseName = path => path.split(/[\\/]/).pop();
 
+export const JOB_SIZES = ['XS', 'S', 'M', 'L'];
+const BRIEF_SIZE_LINE = /^\s*-\s*Size(?:\s*\([^)\n]*\)[^:\n]*)?:\s*([^\s,.;:]+)/mu;
+
+// A brief states its size from the same set as the plan, after the template's label; an unfilled label or a placeholder states none.
+function briefSizeViolations(brief) {
+  const value = BRIEF_SIZE_LINE.exec(brief ?? '')?.[1]?.replaceAll('*', '');
+  if (!value || value.startsWith('<') || JOB_SIZES.includes(value)) return [];
+  return [{ code: 'invalid-job-size', field: 'Size', message: `size "${value}" is not one of ${JOB_SIZES.join(', ')}` }];
+}
+
 function planViolations(text, jobFiles) {
   let jobs;
   try {
@@ -17,12 +27,16 @@ function planViolations(text, jobFiles) {
     return [{ code, ...(job && { job }), ...(field && { field }), ...(line !== undefined && { line }), message: `${code}${detail}` }];
   }
   const lines = text.replaceAll('\r\n', '\n').split('\n');
-  // parsePlan does not return line numbers for valid jobs; the Status field follows its job header.
-  const statusLine = id => {
+  // parsePlan does not return line numbers for valid jobs; the field follows its job header.
+  const fieldLine = (id, field) => {
     const header = lines.indexOf(`## ${id}`);
-    return header + 1 + lines.slice(header).findIndex(line => line.startsWith('- Status: '));
+    return header + 1 + lines.slice(header).findIndex(line => line.startsWith(`- ${field}: `));
   };
+  const statusLine = id => fieldLine(id, 'Status');
   const violations = [];
+  for (const { id, size } of jobs) {
+    if (size !== null && !JOB_SIZES.includes(size)) violations.push({ code: 'invalid-job-size', job: id, field: 'Size', line: fieldLine(id, 'Size'), message: `size "${size}" is not one of ${JOB_SIZES.join(', ')}` });
+  }
   for (const { id, reportedStatus } of jobs) {
     if (reportedStatus !== 'pending' && reportedStatus !== 'blocked') continue;
     const record = (jobFiles?.[id] ?? []).find(name => RECORD_NAME.test(name));
@@ -259,6 +273,6 @@ export function checkRecord({ path, text, jobFiles, newRecord, launches, sibling
   const name = baseName(path);
   let violations = [];
   if (name === 'plan.md') violations = planViolations(text, jobFiles);
-  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...changedPathViolations(text, diffPaths)] : []), ...(newRecord === true ? memoryViolations(text, brief) : [])];
+  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...changedPathViolations(text, diffPaths)] : []), ...(newRecord === true ? memoryViolations(text, brief) : []), ...briefSizeViolations(brief)];
   return { ok: violations.length === 0, violations };
 }
