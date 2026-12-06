@@ -2,15 +2,19 @@
 
 Type: enhancement
 
+## Decisions
+
+- Operator 2026-12-05 ("Adelante" to the agreed order): start I0083; the worker role runs J001 because the report needs shell measurements.
+
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: A research report measures memory and process use of the job tier, the full check and the heavy test scripts, shows how concurrent runs from parallel jobs (Claude and Pi, Linux and Windows) exhaust memory, and recommends a machine-wide admission mechanism and default limit.
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief; needs the operator's start.
+- Next step: Pi worker measures and writes the report.
 
 ### Acceptance
 
