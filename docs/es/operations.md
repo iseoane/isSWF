@@ -313,7 +313,7 @@ node tools/isswf-review-prepare.mjs prepare --project /absolute/project --initia
 
 `ok` es falso cuando un tipo no se comprobó. `--write` añade solo los bloques cuyo tipo y evidencia no están ya en `<directorio de estado>/initiatives/<ID>/misses.md`, creando el archivo con el encabezado `# Misses`; deduplica el lote por tipo y evidencia y nunca edita un registro de revisión o intento. El bloque deja `Attribution` al coordinador: la herramienta propone y el coordinador registra el miss.
 
-Una propuesta de mejora aceptada registra su comprobación de efecto en el registro de retrospectiva: el comando, la consulta de registro o la observación exactos que muestran si el cambio ayudó, y el resultado que contaría como ayuda. La siguiente retrospectiva del mismo directorio de estado vuelve a ejecutar cada comprobación de efecto abierta, registra el resultado y propone reabrir el cambio cuando reaparece después un miss del mismo tipo. Una comprobación que no se puede volver a ejecutar queda abierta con el motivo.
+Una propuesta de mejora aceptada registra su comprobación de efecto en el registro de retrospectiva: el comando, la consulta de registro o la observación exactos que muestran si el cambio ayudó, y el resultado que indicaría que ayudó. La siguiente retrospectiva del mismo directorio de estado vuelve a ejecutar cada comprobación de efecto abierta, registra el resultado y propone reabrir el cambio cuando reaparece un miss del mismo tipo después del cambio. Una comprobación que no se puede volver a ejecutar queda abierta con el motivo. El coordinador registra la decisión del operador sobre cada propuesta en ese registro de retrospectiva.
 
 ## Trabajo en paralelo
 
