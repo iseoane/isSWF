@@ -139,6 +139,22 @@ try {
     assert.deepEqual(ciOnly(await detect({ runs: headFailure })), []);
   });
 
+  // The CI lookup queries only chained heads: the candidate and the records-only commits after it, not later code or main commits.
+  test('ci-only queries only chained heads', async () => {
+    reset();
+    exec(repo, 'checkout', '-q', '-b', 'p3-main', start);
+    const mainAdvance = await commit({ 'src/main.mjs': 'export const m = 1;\n' }, 'main advance');
+    exec(repo, 'update-ref', 'refs/remotes/origin/main', mainAdvance);
+    exec(repo, 'checkout', '-q', '-f', 'main');
+    const recordHead = await commit({ '.factory/initiatives/I0001/jobs/J001/A001.md': '# attempt\n' }, 'records: A001');
+    exec(repo, 'merge', '-q', '--no-edit', 'p3-main');
+    await commit({ 'src/z.mjs': 'export const z = 3;\n' }, 'later code');
+    const heads = [];
+    await detect({ runs: head => { heads.push(head); return []; } });
+    assert.deepEqual(heads.sort(), [feature, recordHead, reviewed].sort());
+    exec(repo, 'update-ref', 'refs/remotes/origin/main', start);
+  });
+
   // A commit on origin/main after the candidate is never a query head, so its failed run is not a miss.
   test('ci-only commit on origin/main after the candidate does not chain', async () => {
     reset();
