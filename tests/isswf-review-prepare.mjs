@@ -51,6 +51,13 @@ try {
   git(root, 'commit', '-qm', 'candidate');
   const candidate = git(root, 'rev-parse', 'HEAD');
   const checkpoint = candidate;
+  // The previous review records the base as its candidate, so a delta review can default its base to it.
+  await write(`${JOB}/V001.md`, `# review\n\n- Base commit SHA: ${base}\n- Candidate commit SHA, or reproducible snapshot identity: ${base}\n`);
+  const blob = content => {
+    const result = spawnSync('git', ['-C', root, 'hash-object', '-w', '--stdin'], { input: content, encoding: 'utf8', timeout: 30000 });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
   const out = join(temp, 'out');
   const prepare = (extra = {}) => {
     const flags = { '--project': root, '--initiative': 'I0001', '--job': 'J001', '--brief': BRIEF, '--checkpoint': checkpoint, '--base': base, '--candidate': candidate, '--out': out, ...extra };
@@ -77,6 +84,29 @@ try {
   await write('.factory/initiatives/I0001/plan.md', planText('pending'));
   await refuses(prepare({ '--checkpoint': base }), 'job-not-in-progress', 'pending job');
   await write('.factory/initiatives/I0001/plan.md', planText('in-progress'));
+
+  // An ambiguous short prefix is refused even though a unique one resolves; these two blob objects share `6cdc`.
+  assert.equal(blob('obj315\n').slice(0, 4), '6cdc');
+  assert.equal(blob('obj456\n').slice(0, 4), '6cdc');
+  await refuses(prepare({ '--candidate': '6cdc' }), 'invalid-candidate', 'ambiguous candidate');
+  await refuses(prepare({ '--candidate': '0'.repeat(40) }), 'commit-not-found', 'unknown full candidate');
+
+  // Short SHAs resolve to the full commits in the record and in the prompt lines.
+  const short = prepare({ '--checkpoint': checkpoint.slice(0, 8), '--base': base.slice(0, 8), '--candidate': candidate.slice(0, 8) });
+  assert.equal(short.ok, true, JSON.stringify(short));
+  const shortRecord = await readFile(short.record, 'utf8');
+  assert.ok(shortRecord.includes(`- Base commit SHA: ${base}\n`), 'the short base resolves to the full base');
+  assert.ok(shortRecord.includes(`- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n`), 'the short candidate resolves to the full candidate');
+  assert.deepEqual(checkReferences(short.promptLines.join('\n')), { initiative: 'I0001', job: 'J001', revision: '1', path: BRIEF, checkpoint, base }, 'the short checkpoint resolves in the prompt');
+  await rm(short.record);
+
+  // A delta review defaults its base to the previous review's candidate and names the record it came from.
+  const delta = prepare({ '--base': undefined });
+  assert.equal(delta.ok, true, JSON.stringify(delta));
+  assert.equal(delta.baseFrom, 'V001');
+  assert.ok(delta.promptLines.includes('base-from: V001'), 'the prompt names the record the base came from');
+  assert.ok((await readFile(delta.record, 'utf8')).includes(`- Base commit SHA: ${base}\n`), 'the default base is the previous candidate');
+  await rm(delta.record);
 
   // Success: the handoff, the next review record with the right round, and the prompt lines the dispatch guard reads.
   const made = prepare({ '--run': 'claude agent=a9' });
