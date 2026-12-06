@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { assertClosed, fakeGh, fixture, git, integrate, originMain, PLAN_PATH, request, source, temp, merged } from './support/integrate-fixture.mjs';
 
+const MISSES_PATH = '.factory/initiatives/I0001/misses.md';
+
 const { deriveState, refusalFor } = await import(pathToFileURL(join(source, 'tools', 'isswf-delivery-core.mjs')).href);
 
 // The lifecycle: the state is the furthest step whose earlier steps all hold; a later step alone does not count.
@@ -40,6 +42,35 @@ try {
     const again = await integrate(request(f, fake.gh));
     assert.equal(again.ok, false);
     assert.equal(again.code, 'already-closed');
+  }
+
+  // A failed CI run at a reviewed commit is a miss the ledger counts, so the close records it; a run list it cannot read is a warning, not a refusal.
+  {
+    const f = await fixture();
+    const run = { databaseId: 7, headSha: f.candidate, conclusion: 'failure', url: 'https://example.invalid/run/7', createdAt: '2026-12-06T10:00:00Z' };
+    const fake = fakeGh(f, { runs: commit => (commit === f.candidate ? [run] : []) });
+    const result = await integrate(request(f, fake.gh));
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.equal(result.state, 'closed');
+    const misses = git(f.origin, 'show', `main:${MISSES_PATH}`);
+    assert.match(misses, /^- Kind: ci-only$/mu);
+    assert.match(misses, /https:\/\/example\.invalid\/run\/7/u);
+    assert.match(misses, new RegExp(f.candidate, 'u'), 'the block names the reviewed candidate');
+    assert.deepEqual(git(f.origin, 'diff', '--name-only', 'main~1', 'main').split('\n'), [MISSES_PATH, PLAN_PATH]);
+  }
+  // No failed run at a reviewed commit leaves the close without a misses file.
+  {
+    const f = await fixture(), fake = fakeGh(f, { runs: () => [] });
+    const result = await integrate(request(f, fake.gh));
+    assertClosed(f, result);
+    assert.equal(spawnSync('git', ['-C', f.origin, 'cat-file', '-e', `main:${MISSES_PATH}`]).status === 0, false);
+  }
+  // Runs the tool cannot list are a warning: the integration stays closed and records no miss.
+  {
+    const f = await fixture(), fake = fakeGh(f, { runs: () => undefined });
+    const result = await integrate(request(f, fake.gh));
+    assertClosed(f, result);
+    assert.equal(spawnSync('git', ['-C', f.origin, 'cat-file', '-e', `main:${MISSES_PATH}`]).status === 0, false);
   }
 
   // A squash merge never puts the head in main's history, so the PR says whether it merged. A PR already merged at this head resumes after the merge.

@@ -42,7 +42,7 @@ export async function addBranch(f, name, { brief = true, attempt = true, review 
   git(worktree, 'add', '-A'); git(worktree, 'commit', '--allow-empty', '-qm', 'docs: records');
   if (extra) { await put(worktree, 'src/y.mjs', 'export const y = 1;\n'); git(worktree, 'add', '-A'); git(worktree, 'commit', '-qm', 'feat: y after review'); }
   git(worktree, 'push', '-q', 'origin', branch);
-  return { ...f, worktree, branch, head: git(worktree, 'rev-parse', 'HEAD') };
+  return { ...f, worktree, branch, candidate, head: git(worktree, 'rev-parse', 'HEAD') };
 }
 
 // The repositories every case starts from: a bare origin, the primary checkout on main with the plan, setup record and brief pushed, and a forge clone.
@@ -87,7 +87,7 @@ export function forgeCommit(f, files, message) {
 }
 
 // A fake `gh`: `pr view` answers with the PR state and CI rollup; `pr merge` squash-merges the branch into origin/main in the forge clone, as GitHub would.
-export function fakeGh(f, { ci = 'SUCCESS', ciHead, unreadable = false, mergeThenFail = false, mergeNoop = false, afterMerge } = {}) {
+export function fakeGh(f, { ci = 'SUCCESS', ciHead, unreadable = false, mergeThenFail = false, mergeNoop = false, afterMerge, runs } = {}) {
   const calls = [];
   const state = { merged: false };
   const forgeMerge = () => {
@@ -104,6 +104,10 @@ export function fakeGh(f, { ci = 'SUCCESS', ciHead, unreadable = false, mergeThe
       if (unreadable) return { exitCode: 1, stdout: '' };
       const rollup = ci === 'PENDING' ? [{ name: 'test', status: 'IN_PROGRESS' }] : [{ name: 'test', status: 'COMPLETED', conclusion: ci }];
       return { exitCode: 0, stdout: JSON.stringify({ headRefOid: ciHead ?? f.head, state: state.merged ? 'MERGED' : 'OPEN', statusCheckRollup: rollup }) };
+    }
+    if (argv[0] === 'run' && argv[1] === 'list') {
+      const listed = runs?.(argv[argv.indexOf('--commit') + 1]);
+      return listed === undefined ? { exitCode: 1, stdout: '' } : { exitCode: 0, stdout: JSON.stringify(listed) };
     }
     if (argv[0] === 'pr' && argv[1] === 'merge') {
       const pinned = argv[argv.indexOf('--match-head-commit') + 1];
