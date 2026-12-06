@@ -133,6 +133,18 @@
       "phrase": "prepare --project /absolute/project --initiative I0001 --job J001 --brief .factory/initiatives/I0001/jobs/J001/brief-r1.md --checkpoint <40-hex>",
       "reason": "review-prepare expands short SHAs and derives a delta base from the previous review's candidate",
       "since": "I0086/J004"
+    },
+    {
+      "phrase": "full 40-hex checkpoint, base and candidate SHAs",
+      "scope": ".agents/skills/isswf-handoff/SKILL.md",
+      "reason": "review-prepare expands an unambiguous short SHA and defaults --base from the latest prior review's candidate",
+      "since": "I0086/J004"
+    },
+    {
+      "phrase": "Not a full 40-hex SHA; correct the input.",
+      "scope": ".agents/skills/isswf-handoff/SKILL.md",
+      "reason": "review-prepare expands an unambiguous short SHA; only an unresolvable or ambiguous value is refused",
+      "since": "I0086/J004"
     }
   ]
 }
