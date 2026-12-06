@@ -28,12 +28,13 @@ export const put = async (root, path, text) => { await mkdir(join(root, path, '.
 let counter = 0;
 
 // A job branch in its own worktree off `f.base`; `options` leave records out or add commits after the review.
-export async function addBranch(f, name, { brief = true, attempt = true, review = true, extra = false, miss = false, missUrl, trailer = false } = {}) {
+export async function addBranch(f, name, { brief = true, attempt = true, review = true, extra = false, revert = false, miss = false, missUrl, trailer = false } = {}) {
   const worktree = join(f.dir, `wt-${name}`), branch = `feat/${name}`;
   git(f.project, 'worktree', 'add', '-q', '-b', branch, worktree, f.base);
   if (!brief) { git(worktree, 'rm', '-q', `${JOB}/brief-r1.md`); git(worktree, 'commit', '-qm', 'drop brief'); }
   await put(worktree, `src/${name}.mjs`, 'export const x = 1;\n');
   git(worktree, 'add', '-A'); git(worktree, 'commit', '-qm', 'feat: x');
+  if (revert) git(worktree, 'revert', '--no-edit', 'HEAD');
   const candidate = git(worktree, 'rev-parse', 'HEAD');
   if (attempt) await put(worktree, `${JOB}/A001.md`, '# attempt\n');
   const missBlock = miss ? `\n## Misses\n\n- Kind: ci-only\n- Observer and evidence: ${missUrl ? `CI run ${missUrl}` : 'coordinator, Quality run failed'}\n- Candidate SHA that passed and passing review (verdict quoted): ${typeof miss === 'string' ? miss : candidate}\n` : '';

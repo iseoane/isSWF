@@ -84,6 +84,19 @@ try {
     assertClosed(recorded, result);
     assert.equal(spawnSync('git', ['-C', recorded.origin, 'cat-file', '-e', `main:${MISSES_PATH}`]).status === 0, false);
   }
+  // Only ci-only blocks are written: a detected revert stays out of misses.md.
+  {
+    const f = await fixture();
+    const recorded = await addBranch(f, 'reverted', { revert: true });
+    const run = { databaseId: 12, headSha: recorded.candidate, conclusion: 'failure', url: 'https://example.invalid/run/12', createdAt: '2026-12-06T10:00:00Z' };
+    const fake = fakeGh(recorded, { runs: commit => (commit === recorded.candidate ? [run] : []) });
+    const result = await integrate(request(recorded, fake.gh));
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.equal(result.state, 'closed');
+    const misses = git(recorded.origin, 'show', `main:${MISSES_PATH}`);
+    assert.match(misses, /https:\/\/example\.invalid\/run\/12/u);
+    assert.doesNotMatch(misses, /- Kind: revert/u);
+  }
   // No failed run at a reviewed commit leaves the close without a misses file.
   {
     const f = await fixture(), fake = fakeGh(f, { runs: () => [] });
