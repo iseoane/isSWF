@@ -104,6 +104,18 @@ try {
     ]);
   });
 
+  // Check times also come from indented sub-bullets and from a colon followed by words before the duration.
+  test('check times from sub-bullets and words', async () => {
+    const files = injected();
+    files.put('initiatives/I0005/jobs/J001/A001.md', '# attempt\n\n- Checks run and observed results:\n  - `node tests/a.mjs .`: PASS, 119 s, at abc\n  - `node tooling/quality/check-docs.mjs`: no findings, 2.5 s\n  - `node tests/b.mjs .` → PASS 2.0 s at def\n');
+    const out = await core.buildLedger({ read: files.read, list: files.list, initiatives: ['I0005'] });
+    assert.deepEqual(out.jobs[0].checkTimes, [
+      { check: '`node tests/a.mjs .`', seconds: 119 },
+      { check: '`node tooling/quality/check-docs.mjs`', seconds: 2.5 },
+      { check: '`node tests/b.mjs .`', seconds: 2 },
+    ]);
+  });
+
   // The latest review's unreviewed-areas line is reported, and its `None` reads as nothing to report.
   test('uninspected line of the latest review', async () => {
     const out = await ledger();
