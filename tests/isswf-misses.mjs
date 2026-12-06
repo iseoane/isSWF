@@ -50,6 +50,34 @@ try {
   const ciOnly = out => out.misses.filter(miss => miss.kind === 'ci-only').map(miss => [miss.job, miss.review, miss.candidate, miss.evidence]);
   const reset = () => exec(repo, 'reset', '--hard', reviewed);
 
+  const acceptanceRepo = join(temp, 'acceptance');
+  await mkdir(acceptanceRepo);
+  initRepository(acceptanceRepo, ['-b', 'main']);
+  const acceptanceCommit = async (files, message) => {
+    for (const [path, content] of Object.entries(files)) {
+      await mkdir(join(acceptanceRepo, path, '..'), { recursive: true });
+      await writeFile(join(acceptanceRepo, path), content);
+    }
+    exec(acceptanceRepo, 'add', '-A');
+    exec(acceptanceRepo, 'commit', '-qm', message);
+    return exec(acceptanceRepo, 'rev-parse', 'HEAD');
+  };
+  const plan = (initiative, statuses) => `# ${initiative}: Fixture\n\nType: enhancement\n\n${statuses.map(([job, status]) => `## ${job}\n\n- Status: ${status}\n- Objective: Observe ${job}.\n- Depends on: None\n- Brief: [brief-r1.md](jobs/${job}/brief-r1.md)\n- Blocker: None.\n- Next step: None.\n\n### Acceptance\n\n- Observable result\n\n### Evidence\n\n- ${status === 'completed' ? 'reviewed' : 'None.'}\n`).join('\n')}`;
+  const miss = kind => `- Kind: ${kind}\n- Observer and evidence: fixture ${kind}\n`;
+  const acceptanceStart = await acceptanceCommit({ 'README.md': 'start\n' }, 'start');
+  exec(acceptanceRepo, 'update-ref', 'refs/remotes/origin/main', acceptanceStart);
+  const acceptanceFeature = await acceptanceCommit({ 'src/x.mjs': 'export const x = 1;\n' }, 'feature');
+  await acceptanceCommit({ '.factory/initiatives/I0001/jobs/J001/V001.md': review(acceptanceStart, acceptanceFeature) }, 'records: V001');
+  exec(acceptanceRepo, 'revert', '--no-edit', acceptanceFeature);
+  const acceptanceHead = await acceptanceCommit({
+    '.factory/initiatives/I0001/plan.md': plan('I0001', [['J001', 'completed'], ['J002', 'completed']]),
+    '.factory/initiatives/I0001/jobs/J001/A001.md': miss('ci-only'),
+    '.factory/initiatives/I0001/jobs/J002/A001.md': miss('ci-only'),
+    '.factory/initiatives/I0002/plan.md': plan('I0002', [['J001', 'completed']]),
+  }, 'records: plans and attempts');
+  const acceptanceFile = join(acceptanceRepo, '.factory/delegated-acceptance.json');
+  const acceptance = (...extra) => cliResult(['acceptance', '--project', acceptanceRepo, ...extra]);
+
   // A failed run at the reviewed candidate is a miss with the retrospective block.
   test('ci-only failed run at the candidate', async () => {
     const out = await detect({ runs: failure });
@@ -245,6 +273,53 @@ try {
     await writeFile(runsFile, JSON.stringify([]));
     const result = await cliResult(['detect', '--project', empty, '--initiative', 'I0001', '--runs', runsFile]);
     assert.deepEqual([result.exitCode, result.out.code], [1, 'state-not-found']);
+  });
+
+  // Without a criterion file, acceptance uses the defaults, counts the window's recorded and detected misses, and writes nothing.
+  test('acceptance reports defaults over the window', async () => {
+    await rm(acceptanceFile, { force: true });
+    const before = exec(acceptanceRepo, 'status', '--porcelain');
+    const result = await acceptance();
+    assert.equal(result.exitCode, 0);
+    assert.deepEqual(result.out, {
+      ok: true,
+      holds: false,
+      window: 10,
+      jobs: [{ initiative: 'I0001', job: 'J001' }, { initiative: 'I0001', job: 'J002' }, { initiative: 'I0002', job: 'J001' }],
+      misses: { 'ci-only': 2, revert: 1, 'uncovered-commit': 1 },
+      measuredKinds: ['ci-only', 'revert', 'uncovered-commit'],
+      unmeasuredKinds: [],
+      rollbackExercised: null,
+      reasons: ['misses-above-max', 'rollback-not-exercised'],
+    });
+    assert.equal(await readFile(acceptanceFile, 'utf8').catch(() => null), null);
+    assert.equal(exec(acceptanceRepo, 'status', '--porcelain'), before);
+  });
+
+  // init creates the default record once; a later init leaves an existing criterion unchanged.
+  test('acceptance init writes defaults only when absent', async () => {
+    await rm(acceptanceFile, { force: true });
+    assert.equal((await acceptance('--init')).exitCode, 0);
+    assert.deepEqual(JSON.parse(await readFile(acceptanceFile, 'utf8')), { window: 10, maxMisses: 0, rollbackExercised: null });
+    const configured = '{"window":2,"maxMisses":3,"rollbackExercised":"operator exercised rollback"}\n';
+    await writeFile(acceptanceFile, configured);
+    assert.equal((await acceptance('--init')).exitCode, 0);
+    assert.equal(await readFile(acceptanceFile, 'utf8'), configured);
+  });
+
+  // A configured window and threshold hold when every required kind was measured and a rollback is recorded.
+  test('acceptance holds under the configured criterion', async () => {
+    const result = await acceptance();
+    assert.deepEqual([result.exitCode, result.out.ok, result.out.holds, result.out.window, result.out.reasons], [0, true, true, 2, []]);
+    assert.deepEqual(result.out.jobs, [{ initiative: 'I0001', job: 'J002' }, { initiative: 'I0002', job: 'J001' }]);
+  });
+
+  // An unmeasured required kind is named and refuses to hold even when the threshold and rollback pass.
+  test('acceptance names an unmeasured required kind', async () => {
+    exec(acceptanceRepo, 'update-ref', 'refs/remotes/origin/main', acceptanceHead);
+    const result = await acceptance();
+    exec(acceptanceRepo, 'update-ref', 'refs/remotes/origin/main', acceptanceStart);
+    assert.deepEqual([result.exitCode, result.out.ok, result.out.holds, result.out.measuredKinds, result.out.unmeasuredKinds, result.out.reasons], [1, false, false, ['ci-only', 'revert'], ['uncovered-commit'], ['uncovered-commit-unmeasured']]);
   });
 
   const failures = [];
