@@ -307,13 +307,14 @@ async function verify(options, warn) {
   const paths = narrowed ? changedPaths(project, base) : undefined;
   if (narrowed && paths === undefined) warn('could not list the changed paths; running every job check');
   const unselected = new Set(paths === undefined ? [] : selected.filter(check => costs.includes(check.cost) && check.platforms.includes(process.platform) && !touches(check.covers, paths)).map(check => check.id));
+  const willRun = check => !unselected.has(check.id) && check.platforms.includes(process.platform) && (options.only !== undefined || costs.includes(check.cost));
   const jobs = options.jobs === undefined ? defaultJobs() : Number(options.jobs);
   const results = await mapLimit(selected, jobs, async check => {
     const stamp = { checkId: check.id, platform: process.platform, argvSha256: sha256(JSON.stringify(check.argv)), candidate, dirty, verificationSha256 };
     if (unselected.has(check.id)) return { ...stamp, status: 'not run', exitCode: null, message: 'no changed path under its covers' };
-    const applies = check.platforms.includes(process.platform) && (options.only !== undefined || costs.includes(check.cost));
+    const applies = willRun(check);
     return { ...stamp, ...(applies ? await execute(check, project) : { status: 'not run', exitCode: null }) };
-  }, check => check.exclusive === true);
+  }, check => check.exclusive === true && willRun(check));
   const refused = stale.length > 0 && !options['allow-stale'];
   if (recordPath !== undefined && !refused) {
     const record = { schema: RECORD_SCHEMA, schemaVersion: 1, source: 'local', initiative: options.record, head: candidate, verificationSha256, checks: results.map(({ checkId, status }) => ({ id: checkId, status })) };
