@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { lstat } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { detectMisses } from './isswf-misses-core.mjs';
@@ -36,8 +37,8 @@ const readRuns = path => {
   return value;
 };
 
-const ghRuns = (root, commit) => {
-  const result = spawnSync('gh', ['run', 'list', '--commit', commit, '--json', 'databaseId,headSha,conclusion,url,createdAt'], { cwd: root, encoding: 'utf8', timeout: 30000, maxBuffer: 16 * 1024 * 1024, windowsHide: true });
+export const ghRuns = (root, commit, spawn = spawnSync) => {
+  const result = spawn('gh', ['run', 'list', '--commit', commit, '--json', 'databaseId,headSha,conclusion,url,createdAt'], { cwd: root, encoding: 'utf8', timeout: 30000, maxBuffer: 16 * 1024 * 1024, windowsHide: true });
   if (result.error || result.status !== 0) return undefined;
   try {
     const value = JSON.parse(result.stdout);
@@ -62,8 +63,10 @@ function writeMisses(path, misses) {
 
 async function run(argv) {
   const args = parseArgs(argv);
-  const root = realpathSync(resolve(args['--project']));
+  const root = resolve(args['--project']);
   const state = stateDirectory(root);
+  // A mistyped or uninitialised project fails with `state-not-found` instead of growing a new tree.
+  if (!(await lstat(join(root, state)).catch(() => undefined))?.isDirectory()) throw new Error('state-not-found');
   const initiative = args['--initiative'];
   const runs = args['--runs'] === undefined ? commit => ghRuns(root, commit) : readRuns(args['--runs']);
   const result = await detectMisses({ git: git(root), initiative, runs });
