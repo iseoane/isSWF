@@ -87,15 +87,16 @@ export function forgeCommit(f, files, message) {
   git(f.forge, 'push', '-q', 'origin', 'main');
 }
 
-// A fake `gh`: `pr view` answers with the PR state and CI rollup; `pr merge` squash-merges the branch into origin/main in the forge clone, as GitHub would.
+// A fake `gh`: `pr view` answers with the PR state and CI rollup; `pr merge` merges the branch into origin/main in the forge clone as GitHub does with the strategy it is asked for.
 export function fakeGh(f, { ci = 'SUCCESS', ciHead, unreadable = false, mergeThenFail = false, mergeNoop = false, afterMerge, runs } = {}) {
   const calls = [];
   const state = { merged: false };
-  const forgeMerge = () => {
+  // Tests also call it directly, for a merge done outside the tool.
+  const forgeMerge = (strategy = '--merge') => {
     git(f.forge, 'fetch', '-q', 'origin', 'main', f.branch);
     git(f.forge, 'checkout', '-q', '-B', 'main', 'origin/main');
-    git(f.forge, 'merge', '-q', '--squash', `origin/${f.branch}`);
-    git(f.forge, 'commit', '-qm', 'feat: x (#1)');
+    if (strategy === '--squash') { git(f.forge, 'merge', '-q', '--squash', `origin/${f.branch}`); git(f.forge, 'commit', '-qm', 'feat: x (#1)'); }
+    else git(f.forge, 'merge', '-q', '--no-ff', '-m', 'feat: x (#1)', `origin/${f.branch}`);
     git(f.forge, 'push', '-q', 'origin', 'main');
     state.merged = true;
   };
@@ -113,7 +114,7 @@ export function fakeGh(f, { ci = 'SUCCESS', ciHead, unreadable = false, mergeThe
     if (argv[0] === 'pr' && argv[1] === 'merge') {
       const pinned = argv[argv.indexOf('--match-head-commit') + 1];
       if (pinned !== git(f.worktree, 'rev-parse', 'HEAD')) return { exitCode: 1, stdout: '' };
-      if (!mergeNoop) forgeMerge();
+      if (!mergeNoop) forgeMerge(argv.find(flag => flag === '--squash' || flag === '--merge'));
       afterMerge?.();
       return { exitCode: mergeThenFail ? 1 : 0, stdout: '' };
     }
