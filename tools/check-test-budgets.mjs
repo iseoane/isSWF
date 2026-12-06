@@ -2,13 +2,15 @@
 // Standalone spawn-budget check for the scripts under tests/, applying the rule and the counting preload of tools/check-quality.mjs
 // without running the whole suite. It measures the top-level test scripts changed since the merge base with origin/main, including one
 // without a budget entry, and every budgeted script when `--all` is passed, when that base cannot be resolved, or when the budget file itself changed.
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BUDGET_FILE, countingEnvironment, countSpawns, evaluateScripts } from '../tooling/quality/test-budgets.mjs';
+import { promisify } from 'node:util';
+import { BUDGET_FILE, countingEnvironment, countSpawns, evaluateScripts, poolConcurrency, runPool } from '../tooling/quality/test-budgets.mjs';
 
+const execFileAsync = promisify(execFile);
 const OUTPUT_LIMIT = 4 * 1024 * 1024;
 const TAIL_BYTES = 2048;
 // The same per-script timeouts tools/check-quality.mjs uses, so a timeout share means the same thing here.
@@ -19,6 +21,13 @@ const timeoutFor = script => (process.platform === 'win32' ? LONG_TIMEOUTS.get(s
 const source = resolve(process.argv[2] ?? dirname(dirname(fileURLToPath(import.meta.url))));
 const budgets = JSON.parse(readFileSync(join(source, BUDGET_FILE), 'utf8'));
 const git = (...args) => spawnSync('git', args, { cwd: source, encoding: 'utf8', timeout: 30000 });
+let concurrency;
+try {
+  concurrency = poolConcurrency(process.env);
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
+}
 
 /** The paths changed between origin/main's merge base and HEAD plus tracked working-tree changes, or undefined when Git cannot list them. */
 function changedPaths() {
@@ -44,25 +53,33 @@ const baseEnvironment = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_G
 
 const directory = mkdtempSync(join(tmpdir(), 'isswf-test-budgets-'));
 const measurements = {};
-const failures = [];
-try {
-  for (const script of scripts) {
-    const logFile = join(directory, `${script.replace(/[\\/]/gu, '-')}.log`);
-    const timeoutMs = timeoutFor(script);
-    const started = performance.now();
-    const result = spawnSync(process.execPath, [join(source, script), source], {
-      cwd: source, shell: false, windowsHide: true, encoding: 'buffer', maxBuffer: OUTPUT_LIMIT, timeout: timeoutMs,
+// A script that does not pass is reported instead of judged, so a budget never hides a real failure nor is read from a partial run.
+async function measure(script) {
+  const logFile = join(directory, `${script.replace(/[\\/]/gu, '-')}.log`);
+  const timeoutMs = timeoutFor(script);
+  const started = performance.now();
+  try {
+    await execFileAsync(process.execPath, [join(source, script), source], {
+      cwd: source, windowsHide: true, encoding: 'buffer', maxBuffer: OUTPUT_LIMIT, timeout: timeoutMs,
       env: { ...baseEnvironment, ...countingEnvironment(source, logFile, baseEnvironment) },
     });
+  } catch (error) {
+    throw new Error(`${error.killed ? `stopped after ${timeoutMs / 1000} s\n` : ''}${tail(error.stdout)}${tail(error.stderr)}`, { cause: error });
+  } finally {
     measurements[script] = { ms: Math.round(performance.now() - started), spawns: await countSpawns(logFile), timeoutMs, budgeted: true };
-    // A script that does not pass is reported instead of judged, so a budget never hides a real failure nor is read from a partial run.
-    if (result.status !== 0 || result.error !== undefined) failures.push(`FAILED ${script}\n${result.error?.code === 'ETIMEDOUT' ? `stopped after ${timeoutMs / 1000} s\n` : ''}${tail(result.stdout)}${tail(result.stderr)}`);
   }
+}
+// The same pool and pool width as tools/check-quality.mjs, so a set of changed scripts costs one round of measurements instead of one run each.
+let failures = [];
+try {
+  ({ failures } = await runPool(scripts.map(script => ({ key: script, label: script, run: () => measure(script) })), concurrency));
+  // The pool finishes in completion order; sorting keeps the report the same between runs.
+  failures.sort();
 } finally {
   rmSync(directory, { recursive: true, force: true, maxRetries: 5 });
 }
 
-const evaluation = evaluateScripts(measurements, budgets);
+const evaluation = evaluateScripts(Object.fromEntries(scripts.filter(script => Object.hasOwn(measurements, script)).map(script => [script, measurements[script]])), budgets);
 if (evaluation.warnings.length > 0) console.error(['budget warnings:', ...evaluation.warnings].join('\n'));
 console.log(JSON.stringify({ status: failures.length + evaluation.failures.length === 0 ? 'PASS' : 'FAIL', measured: scripts, scripts: evaluation.scripts, failures: [...failures, ...evaluation.failures], warnings: evaluation.warnings }, null, 2));
 if (failures.length + evaluation.failures.length > 0) process.exitCode = 1;

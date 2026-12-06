@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -7,6 +8,36 @@ const TOLERANCE_RATIO = 0.1;
 const TOLERANCE_MINIMUM = 5;
 const WARN_SHARE = 0.5;
 const FAIL_SHARE = 0.8;
+// ISSWF_CHECK_CONCURRENCY=1 runs the scripts one at a time in order. The default stops at 4: with 11 scripts at once on a 12-core
+// Windows machine the Git-heavy scripts outran the 300 s per-script timeout.
+const DEFAULT_CONCURRENCY_CAP = 4;
+
+/** The pool width a run uses, throwing on an ISSWF_CHECK_CONCURRENCY that is not a positive integer. */
+export function poolConcurrency(env, available = availableParallelism()) {
+  const override = env.ISSWF_CHECK_CONCURRENCY;
+  if (override === undefined) return Math.max(1, Math.min(DEFAULT_CONCURRENCY_CAP, available - 1));
+  if (!/^[1-9]\d*$/u.test(override)) throw new Error(`ISSWF_CHECK_CONCURRENCY must be a positive integer, got ${JSON.stringify(override)}`);
+  return Number(override);
+}
+
+// Runs every task through a pool of `limit` workers. A failed task never stops the others, so one run reports every failure.
+export async function runPool(tasks, limit, summarize = text => text) {
+  const results = new Map();
+  const failures = [];
+  let next = 0;
+  async function worker() {
+    while (next < tasks.length) {
+      const task = tasks[next++];
+      try {
+        results.set(task.key, summarize(await task.run()));
+      } catch (error) {
+        failures.push(`FAILED ${task.label}\n${error.message}`);
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker));
+  return { results, failures };
+}
 
 // ISSWF_CHECK_BUDGETS=off turns budget and timeout-margin failures into warnings; the quality workflow never sets it, and the manual measure-check-quality workflow does so to keep `scripts` in the report.
 export function budgetsEnforced(env) {
