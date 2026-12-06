@@ -400,6 +400,19 @@ try {
     assert.deepEqual(result.out.misses, { 'ci-only': 2, revert: 1, 'uncovered-commit': 0 });
   });
 
+  // The report counts only automatic miss kinds; manual kinds a record names are ignored.
+  test('acceptance ignores manual miss kinds', async () => {
+    const initiative = join(acceptanceRepo, '.factory/initiatives/I0001');
+    const block = kind => `- Kind: ${kind}\n- Observer and evidence: fixture ${kind}\n`;
+    await writeFile(join(initiative, 'misses.md'), `# Misses\n\n${block('later-contradicted')}\n${block('bug-issue')}\n${block('false-pass')}`);
+    await writeFile(acceptanceFile, '{"window":2,"maxMisses":10,"rollbackExercised":"operator exercised rollback"}\n');
+    const result = await acceptance();
+    await rm(join(initiative, 'misses.md'), { force: true });
+    assert.deepEqual(result.out.misses, { 'ci-only': 1, revert: 0, 'uncovered-commit': 0 });
+    assert.deepEqual(result.out.measuredKinds, ['ci-only', 'revert', 'uncovered-commit']);
+    assert.deepEqual(result.out.reasons, []);
+  });
+
   // Fewer completed jobs than the configured window cannot hold even when the threshold and rollback pass.
   test('acceptance names an incomplete window', async () => {
     await writeFile(acceptanceFile, '{"window":10,"maxMisses":100,"rollbackExercised":"operator exercised rollback"}\n');
