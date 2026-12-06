@@ -34,12 +34,12 @@ The retrospective feeds the factory's own improvement instead of producing draft
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Objective: Each accepted retrospective proposal keeps the check that shows whether it helped, and the next retrospective reruns it.
 - Depends on: J001
 - Brief: [brief-r2.md](jobs/J002/brief-r2.md)
 - Blocker: None.
-- Next step: Worker dispatch on brief r2.
+- Next step: None.
 
 ### Acceptance
 
@@ -49,7 +49,7 @@ The retrospective feeds the factory's own improvement instead of producing draft
 
 ### Evidence
 
-- None.
+- PR #499 merged after V002 pass on 86c5169a (V001 pass, S1-S4 applied by the coordinator) and green CI at 0dda76da; Pi worker nan/deepseek-v4-flash
 
 ## J003
 
