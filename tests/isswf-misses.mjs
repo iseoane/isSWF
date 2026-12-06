@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { initRepository } from './support/git-fixture.mjs';
 
 const source = resolve(process.argv[2] || '.');
+const cli = join(source, 'tools/isswf-misses.mjs');
 const { detectMisses } = await import(pathToFileURL(join(source, 'tools/isswf-misses-core.mjs')).href);
 const { cliResult, ghRuns } = await import(pathToFileURL(join(source, 'tools/isswf-misses.mjs')).href);
 
@@ -73,6 +74,21 @@ try {
     assert.equal((await cliResult(['detect', '--project', repo, '--initiative', 'I0001', '--runs', runsFile, '--write'])).exitCode, 0);
     assert.equal(await readFile(path, 'utf8'), first);
     assert.equal(first.split('- Kind: ci-only').length - 1, 1);
+  });
+
+  // The CLI entry point prints the detection JSON and exits 0 for a miss and 1 when a kind is unchecked.
+  test('CLI prints JSON and sets the exit code', async () => {
+    reset();
+    await writeFile(runsFile, JSON.stringify(failure));
+    const invoke = () => spawnSync(process.execPath, [cli, 'detect', '--project', repo, '--initiative', 'I0001', '--runs', runsFile], { encoding: 'utf8', timeout: 30000, windowsHide: true });
+    const ok = invoke();
+    const okOut = JSON.parse(ok.stdout);
+    assert.deepEqual([ok.status, okOut.ok, okOut.initiative, okOut.misses.map(miss => miss.kind)], [0, true, 'I0001', ['ci-only']]);
+    exec(repo, 'update-ref', 'refs/remotes/origin/main', reviewed);
+    const notOk = invoke();
+    const notOkOut = JSON.parse(notOk.stdout);
+    assert.deepEqual([notOk.status, notOkOut.ok, notOkOut.unchecked.map(entry => [entry.kind, entry.reason])], [1, false, [['uncovered-commit', 'empty-range']]]);
+    exec(repo, 'update-ref', 'refs/remotes/origin/main', start);
   });
 
   // A runs lookup that cannot answer lists ci-only under unchecked, never as no miss.
