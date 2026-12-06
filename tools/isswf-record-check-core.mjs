@@ -151,6 +151,9 @@ const ROUND_LABEL = 'Review round in this job, and prior review IDs:';
 const AGGREGATE_LABEL = "Aggregate verdict, copied verbatim from the reviewer's report header:";
 const recordLines = text => text.split('\n').map(line => line.replace(/^\s*(?:[-*]\s+)?/u, ''));
 const labelValue = (text, label) => recordLines(text).find(line => line.startsWith(label))?.slice(label.length).trim() ?? '';
+
+/** The aggregate verdict a review record states, lowercased, or undefined when it names none. */
+export const aggregateVerdictOf = text => /^\W*(\w+)/u.exec(labelValue(text, AGGREGATE_LABEL))?.[1].toLowerCase();
 const recordNumber = name => Number(/^[AV](\d+)/u.exec(name)[1]);
 const isRecord = (record, kind) => new RegExp(`^${kind}\\d+\\.md$`, 'u').test(record.name);
 
@@ -164,7 +167,7 @@ function roundViolations({ text, name, jobRecords, chainsFrom = [] }) {
   if (!jobRecords || !(round > 1)) return [];
   const violation = (code, message) => [{ code, field: ROUND_LABEL, line: recordLines(text).findIndex(line => line.startsWith(ROUND_LABEL)) + 1, message }];
   const prior = jobRecords.filter(record => isRecord(record, 'V') && recordNumber(record.name) < recordNumber(name)).sort((a, b) => recordNumber(a.name) - recordNumber(b.name)).at(-1);
-  const verdict = prior && /^\W*(\w+)/u.exec(labelValue(prior.text, AGGREGATE_LABEL))?.[1].toLowerCase();
+  const verdict = prior && aggregateVerdictOf(prior.text);
   if (!['fail', 'pass', 'inconclusive'].includes(verdict)) return violation('review-round-without-prior', `round ${round} follows ${prior ? `${prior.name}, which has no aggregate verdict` : 'no earlier review of this job'}`);
   const commit = (record, label) => COMMIT.exec(labelValue(record, label))?.[0];
   const candidate = commit(text, 'Candidate commit SHA, or reproducible snapshot identity:');

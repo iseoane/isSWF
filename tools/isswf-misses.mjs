@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { detectMisses } from './isswf-misses-core.mjs';
+import { stateDirectory } from './project-state.mjs';
 
 const INITIATIVE = /^I\d+$/u;
 const USAGE = 'usage: isswf-misses.mjs detect --project <abs> --initiative <ID> [--runs <file.json>] [--write]';
@@ -35,8 +36,8 @@ const readRuns = path => {
   return value;
 };
 
-const ghRuns = () => {
-  const result = spawnSync('gh', ['run', 'list', '--json', 'databaseId,headSha,conclusion,url,createdAt'], { encoding: 'utf8', timeout: 30000, maxBuffer: 16 * 1024 * 1024, windowsHide: true });
+const ghRuns = (root, commit) => {
+  const result = spawnSync('gh', ['run', 'list', '--commit', commit, '--json', 'databaseId,headSha,conclusion,url,createdAt'], { cwd: root, encoding: 'utf8', timeout: 30000, maxBuffer: 16 * 1024 * 1024, windowsHide: true });
   if (result.error || result.status !== 0) return undefined;
   try {
     const value = JSON.parse(result.stdout);
@@ -44,15 +45,15 @@ const ghRuns = () => {
   } catch { return undefined; }
 };
 
-function stateDirectory(root) {
-  const states = ['.isswf', '.factory'].filter(name => existsSync(join(root, name)) && statSync(join(root, name)).isDirectory());
-  if (states.length !== 1) throw new Error('state-not-found');
-  return states[0];
-}
-
 function writeMisses(path, misses) {
   const existing = existsSync(path) ? readFileSync(path, 'utf8') : `# Misses\n\n`;
-  const fresh = misses.filter(miss => !(existing.includes(`- Kind: ${miss.kind}`) && existing.includes(miss.evidence)));
+  const seen = new Set();
+  const fresh = misses.filter(miss => {
+    const key = `${miss.kind}\0${miss.evidence}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return !(existing.includes(`- Kind: ${miss.kind}`) && existing.includes(miss.evidence));
+  });
   if (!fresh.length) return;
   const blocks = fresh.map(miss => miss.block).join('\n\n');
   const content = existing.endsWith('\n') ? `${existing}\n${blocks}\n` : `${existing}\n\n${blocks}\n`;
@@ -62,10 +63,9 @@ function writeMisses(path, misses) {
 async function run(argv) {
   const args = parseArgs(argv);
   const root = realpathSync(resolve(args['--project']));
-  git(root)(['rev-parse', '--verify', 'HEAD^{commit}']);
   const state = stateDirectory(root);
   const initiative = args['--initiative'];
-  const runs = args['--runs'] === undefined ? ghRuns() : readRuns(args['--runs']);
+  const runs = args['--runs'] === undefined ? commit => ghRuns(root, commit) : readRuns(args['--runs']);
   const result = await detectMisses({ git: git(root), initiative, runs });
   if (args.write) writeMisses(join(root, state, 'initiatives', initiative, 'misses.md'), result.misses);
   return result;
