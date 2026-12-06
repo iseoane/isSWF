@@ -9,6 +9,7 @@ const DETERMINISTIC = ['setup', 'status'];
 const HOSTS = ['pi', 'claude'];
 const DEFAULT_TIMEOUT = 240000;
 const OUTPUT_TAIL = 4000;
+const COORDINATOR_SKILL = join('.agents', 'skills', 'isswf-coordinator', 'SKILL.md');
 const LIMITS = 'The runner writes local issue drafts only. It never calls gh or another tracker, needs no provider for setup and status, and changes no host or global configuration. Host journeys are opt-in and cost tokens. Setup builds the committed revision, not uncommitted files.';
 
 const text = value => String(value ?? '');
@@ -238,13 +239,19 @@ async function statusJourney({ source, project }) {
   };
 }
 
+/** The H1 that the loaded skill supplies; the prompt asks for it without repeating it. */
+async function coordinatorTitle(source) {
+  const path = join(source, COORDINATOR_SKILL);
+  const skill = await readFile(path, 'utf8').catch(() => '');
+  const heading = skill.split(/\r?\n/u).find(line => /^# /u.test(line));
+  return { path, title: heading?.slice(2).trim() ?? '' };
+}
+
 function hostCommand(host, source) {
-  const marker = `isswf coordinator ready on ${host}`;
   const command = host === 'pi' ? '/skill:isswf-coordinator' : '/isswf:isswf-coordinator';
-  const prompt = `${command} Reply with exactly \`${marker}\` and stop. Do not start, plan, edit, commit, run commands or create records.`;
+  const prompt = `${command} The loaded isswf-coordinator skill begins with an H1 heading. Reply with exactly that heading text as one line and stop. Do not start, plan, edit, commit, run commands or create records.`;
   if (host === 'pi') {
     return {
-      marker,
       command: 'pi',
       args: [
         '--print', '--no-session', '--no-extensions', '--no-skills', '--no-tools', '--offline',
@@ -254,11 +261,11 @@ function hostCommand(host, source) {
     };
   }
   return {
-    marker,
     command: 'claude',
     args: [
       '-p', '--plugin-dir', source, '--setting-sources', 'local', '--no-session-persistence',
-      '--permission-mode', 'plan', '--allowedTools=Skill,Read', prompt,
+      '--permission-mode', 'plan', '--allowedTools=Skill',
+      '--disallowedTools=Read,Bash,Glob,Grep,WebFetch,WebSearch,Edit,Write,NotebookEdit', prompt,
     ],
   };
 }
@@ -273,20 +280,31 @@ function hostAvailable(host) {
 async function hostJourney({ host, source, output }) {
   const project = join(output, 'projects', `host-${host}`);
   await initializeProject(project, `host-${host}`);
-  const invocation = hostCommand(host, source);
-  const expected = `The source-loaded ${host} coordinator starts and replies with \`${invocation.marker}\`.`;
-  const result = run(invocation.command, invocation.args, { cwd: project, timeout: DEFAULT_TIMEOUT });
-  assertResult(`host-${host}`, `${host} coordinator start`, result, expected);
-  if (!`${result.stdout}\n${result.stderr}`.toLowerCase().includes(invocation.marker)) {
+  const skill = await coordinatorTitle(source);
+  const evidence = [`skill: ${skill.path}`, 'The runner reads the expected reply from the skill file, not from the prompt.'];
+  if (!skill.title) {
     throw fail(
       `host-${host}`,
-      `The ${host} coordinator did not reply with the expected readiness marker.`,
+      `The ${host} coordinator skill has no readable H1 heading.`,
+      'The source checkout provides a coordinator skill with an H1 heading.',
+      evidence,
+      [`Run the host journey against a source checkout that contains ${COORDINATOR_SKILL}.`],
+    );
+  }
+  const invocation = hostCommand(host, source);
+  const expected = `The source-loaded ${host} coordinator replies with the H1 heading from ${skill.path}.`;
+  const result = run(invocation.command, invocation.args, { cwd: project, timeout: DEFAULT_TIMEOUT });
+  assertResult(`host-${host}`, `${host} coordinator start`, result, expected);
+  if (!`${result.stdout}\n${result.stderr}`.toLowerCase().includes(skill.title.toLowerCase())) {
+    throw fail(
+      `host-${host}`,
+      `The ${host} coordinator did not reply with the heading from the loaded skill.`,
       expected,
-      evidenceOf(result),
+      [...evidence, ...evidenceOf(result)],
       [`Run the host journey with \`node tools/isswf-dogfood.mjs --output <absolute-directory> --host-journeys ${host}\`.`],
     );
   }
-  return { evidence: [evidenceOf(result)] };
+  return { evidence: [...evidence, evidenceOf(result)] };
 }
 
 async function runJourney(name, action) {
