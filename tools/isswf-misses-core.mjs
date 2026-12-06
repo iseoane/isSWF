@@ -45,6 +45,23 @@ const probe = async (git, argv) => {
   try { return (await git(argv)).exitCode === 0; } catch { return false; }
 };
 
+/**
+ * The jobs among `jobs` whose passing review candidates are not all on `HEAD`'s history, as a squash merge leaves them, so their commits cannot be scanned there.
+ * A job without a passing review is left to its other checks instead of being named here.
+ */
+export async function squashIntegratedJobs({ git, initiative, jobs }) {
+  const reviews = await passingReviews({ git, initiative });
+  const integrated = [];
+  for (const job of jobs) {
+    const candidates = reviews.filter(review => review.job === job).map(review => review.candidate);
+    if (!candidates.length) continue;
+    let onLine = true;
+    for (const candidate of candidates) if (!(await probe(git, ['merge-base', '--is-ancestor', candidate, 'HEAD']))) { onLine = false; break; }
+    if (!onLine) integrated.push(job);
+  }
+  return integrated;
+}
+
 // A head off origin/main chains to a reviewed candidate only when every commit between them changes nothing outside the state directory's initiative records.
 async function recordOnlyChain({ git, candidate, head, hasMain }) {
   if (candidate === head) return true;
