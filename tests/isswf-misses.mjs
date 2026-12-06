@@ -289,6 +289,7 @@ try {
       misses: { 'ci-only': 2, revert: 1, 'uncovered-commit': 1 },
       measuredKinds: ['ci-only', 'revert', 'uncovered-commit'],
       unmeasuredKinds: [],
+      squashIntegrated: [],
       rollbackExercised: null,
       reasons: ['window-incomplete', 'misses-above-max', 'rollback-not-exercised'],
     });

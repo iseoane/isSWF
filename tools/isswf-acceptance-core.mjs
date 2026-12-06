@@ -1,5 +1,5 @@
 import { buildLedger, missBlocksOf } from './isswf-ledger-core.mjs';
-import { detectMisses } from './isswf-misses-core.mjs';
+import { detectMisses, squashIntegratedJobs } from './isswf-misses-core.mjs';
 import { parsePlan } from './isswf-plan-core.mjs';
 
 const INITIATIVE = /^I\d+$/u;
@@ -77,7 +77,7 @@ async function recordedMisses({ read, list }, jobs) {
 async function detectedMisses({ git, jobs, state }) {
   const initiatives = [...new Set(jobs.map(job => job.initiative))].sort();
   const selected = new Set(jobs.map(job => `${job.initiative}/${job.job}`));
-  const misses = [], unmeasured = new Map();
+  const misses = [], unmeasured = new Map(), squashIntegrated = [];
   for (const initiative of initiatives) {
     const base = await initiativeBase({ git }, state, initiative);
     const result = await detectMisses({ git, initiative, kinds: REQUIRED_KINDS, base: base ?? null });
@@ -85,9 +85,13 @@ async function detectedMisses({ git, jobs, state }) {
     for (const entry of result.unchecked) if (!unmeasured.has(entry.kind)) unmeasured.set(entry.kind, `${entry.kind}-unmeasured`);
     // A commit that names no single job cannot show whether a window job missed it, so uncovered-commit stays unmeasured instead of partial.
     if (result.misses.some(miss => miss.kind === 'uncovered-commit' && miss.job === undefined)) unmeasured.set('uncovered-commit', 'uncovered-commit-unattributed');
+    // A squash merge keeps none of the job's commits on the line, so its reverts and uncovered commits cannot be scanned from this history.
+    const squashed = await squashIntegratedJobs({ git, initiative, jobs: jobs.filter(job => job.initiative === initiative).map(job => job.job) });
+    for (const job of squashed) squashIntegrated.push(`${initiative}/${job}`);
+    if (squashed.length) for (const kind of REQUIRED_KINDS) unmeasured.set(kind, 'squash-integrated');
   }
   if (!initiatives.length) for (const kind of REQUIRED_KINDS) unmeasured.set(kind, `${kind}-unmeasured`);
-  return { misses, unmeasured };
+  return { misses, unmeasured, squashIntegrated: squashIntegrated.sort() };
 }
 
 /**
@@ -138,6 +142,7 @@ export async function buildAcceptance({ read, list, git, state }) {
     misses,
     measuredKinds,
     unmeasuredKinds,
+    squashIntegrated: detected.squashIntegrated,
     rollbackExercised: criterion.rollbackExercised,
     reasons,
   };
