@@ -100,6 +100,21 @@ for (const path of paths('plan.md')) {
 assert.equal(checkRecord({ path: paths('plan.md')[0], text: staged }).ok, true, 'without a listing the rule has no input');
 assert.deepEqual(checkRecord({ path: paths('plan.md')[0], text: invented, jobFiles: { J001: ['A001.md'] } }).violations.map(({ code }) => code), ['invalid-job'], 'an unparsed plan reports only its parse error');
 
+// A plan or brief states a size from XS, S, M or L; another token is refused, and a job without a stated size stays legal.
+const sized = size => plan(job('J001', 'in-progress').replace('- Status: in-progress\n', `- Status: in-progress\n- Size: ${size}\n`));
+const planSizeCodes = text => checkRecord({ path: paths('plan.md')[0], text }).violations.map(({ code, job: id, field }) => [code, id, field]);
+assert.deepEqual(planSizeCodes(sized('XS')), [], 'XS is a size');
+assert.deepEqual(planSizeCodes(sized('S (one flow)')), [], 'the token decides, the reason may follow');
+assert.deepEqual(planSizeCodes(plan(job('J001', 'in-progress'))), [], 'a plan need not state a size');
+assert.deepEqual(planSizeCodes(sized('XL')), [['invalid-job-size', 'J001', 'Size']]);
+assert.deepEqual(planSizeCodes(sized('Small')), [['invalid-job-size', 'J001', 'Size']]);
+
+// The brief a record cites is refused when its size is outside the same set.
+const briefSizeCodes = brief => checkRecord({ path: recordPaths('A001.md')[0], text: attempt([]), brief }).violations.map(({ code, field }) => [code, field]);
+assert.deepEqual(briefSizeCodes('- Size (XS/S/M/L) and one-line reason, copied from the plan: XS. Correction budget: 2 cycles.\n'), []);
+assert.deepEqual(briefSizeCodes('- Size (XS/S/M/L) and one-line reason, copied from the plan:\n'), [], 'the unfilled template label states no token');
+assert.deepEqual(briefSizeCodes('- Size (XS/S/M/L) and one-line reason, copied from the plan: XL. Correction budget: 2 cycles.\n'), [['invalid-job-size', 'Size']]);
+
 // Each label the core enforces must still appear in its template, so a template rename cannot leave the check demanding a label no record is given.
 for (const [kind, template] of [['A', 'attempt.md'], ['V', 'review.md']]) {
   const templateText = await readFile(join(source, '.factory/templates', template), 'utf8');

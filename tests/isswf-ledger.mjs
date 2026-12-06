@@ -145,6 +145,16 @@ try {
     assert.deepEqual(out.jobs.map(entry => [entry.job, entry.size]), [['J001', 'S'], ['J002', 'S']]);
   });
 
+  // XS is a size of its own: the ledger reads it as written, not as S and not as null.
+  test('XS size is read as XS', async () => {
+    const files = injected();
+    files.put('initiatives/I0008/plan.md', '# Plan\n\n## J001\n\n- Size: XS (typo fix)\n');
+    files.put('initiatives/I0008/jobs/J001/A001.md', attempt('none'));
+    files.put('initiatives/I0008/jobs/J002/brief-r1.md', '# Job brief\n\n- Size (XS/S/M/L) and one-line reason, copied from the plan: XS, one typo\n');
+    const out = await core.buildLedger({ read: files.read, list: files.list, initiatives: ['I0008'] });
+    assert.deepEqual(out.jobs.map(entry => [entry.job, entry.size]), [['J001', 'XS'], ['J002', 'XS']]);
+  });
+
   // The latest review's unreviewed-areas line is reported, and its `None` reads as nothing to report.
   test('uninspected line of the latest review', async () => {
     const out = await ledger();
