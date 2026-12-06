@@ -32,13 +32,13 @@ Apply the proposals of `.factory/retrospectives/2026-12-06-session-close.md`, al
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Objective: Job integration runs miss detection and appends tool-detected ci-only blocks, so the ledger counts CI-only failures (P1).
 - Size: M
 - Depends on: None
 - Blocker: None.
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
-- Next step: Pi worker A001.
+- Next step: None.
 
 ### Acceptance
 
@@ -46,7 +46,7 @@ Apply the proposals of `.factory/retrospectives/2026-12-06-session-close.md`, al
 
 ### Evidence
 
-- None.
+- PR #504 merged after V007 pass; S1 fixed at operator request (job-scoped ci-only detection); CI green at 1f4068b2; F9 known-limit
 
 ## J003
 
