@@ -9,13 +9,16 @@ const BRIEF = /^brief(?:-r(\d+))?\.md$/u;
 
 const sorted = values => [...new Set(values)].sort();
 
-// The wall-clock time a checks line states, as written: `<check>: <n> s` or `<check> → ... <n> s`. A check without a stated time is left out rather than estimated.
+// The wall-clock time a checks line or its indented sub-bullets state, as written: `<check>: ... <n> s` or `<check> → ... <n> s`. A check without a stated time is left out rather than estimated.
 function checkTimesOf(text) {
   const times = [];
+  let inChecks = false;
   for (const line of text.split('\n')) {
-    if (!/Checks run/u.test(line)) continue;
+    if (/^\s*-\s*Checks run\b/u.test(line)) inChecks = true;
+    else if (inChecks && (!line.trim() || !/^\s/u.test(line))) inChecks = false;
+    if (!inChecks) continue;
     for (const segment of line.split(';')) {
-      const seconds = /→[^;]*?(\d+(?:\.\d+)?)\s*s\b/u.exec(segment) ?? /:\s*(\d+(?:\.\d+)?)\s*s\b/u.exec(segment);
+      const seconds = /→[^;]*?(\d+(?:\.\d+)?)\s*s\b/u.exec(segment) ?? /:\s*[^;]*?(\d+(?:\.\d+)?)\s*s\b/u.exec(segment);
       if (!seconds) continue;
       times.push({ check: /`([^`]+)`/u.exec(segment)?.[1] ? `\`${/`([^`]+)`/u.exec(segment)[1]}\`` : segment.replace(/^[\s-]*/u, '').slice(0, 80), seconds: Number(seconds[1]) });
     }
