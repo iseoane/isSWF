@@ -24,6 +24,7 @@
     "tools/isswf-memory-check.mjs",
     "tools/isswf-integrate.mjs",
     "tools/isswf-verify.mjs",
+    "tools/check-test-budgets.mjs",
     "tools/isswf-snapshot.mjs",
     "tools/isswf-snapshot-core.mjs",
     "tools/isswf-run-usage-core.mjs",
