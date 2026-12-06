@@ -50,13 +50,13 @@ Apply the proposals of `.factory/retrospectives/2026-12-06-session-close.md`, al
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Objective: The job verification tier runs the spawn-budget check when tests change (P2).
 - Size: S
 - Depends on: None
 - Blocker: None.
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
-- Next step: Pi worker A001.
+- Next step: None.
 
 ### Acceptance
 
@@ -64,7 +64,7 @@ Apply the proposals of `.factory/retrospectives/2026-12-06-session-close.md`, al
 
 ### Evidence
 
-- None.
+- V003 pass on 53887936, V004 pass on 5e49a272 (knip entry after ci-only miss); job-tier verify ok; CI green on PR #502 at a0fe2119
 
 ## J004
 
