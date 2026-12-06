@@ -14,13 +14,13 @@ Apply the proposals of `.factory/retrospectives/2026-12-06-session-close.md`, al
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Objective: XS is an official size smaller than S: the sizing guide and both glossaries define it, the ledger reads it, and the record check rejects sizes outside XS/S/M/L (P3).
 - Size: S
 - Depends on: None
 - Blocker: None.
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
-- Next step: Pi worker A001.
+- Next step: None.
 
 ### Acceptance
 
@@ -28,7 +28,7 @@ Apply the proposals of `.factory/retrospectives/2026-12-06-session-close.md`, al
 
 ### Evidence
 
-- None.
+- PR #503 merged after V004 pass and V005 delta pass; CI green at 6f37055c; XS size accepted
 
 ## J002
 
