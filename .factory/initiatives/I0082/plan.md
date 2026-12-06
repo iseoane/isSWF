@@ -72,12 +72,12 @@ The retrospective feeds the factory's own improvement instead of producing draft
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Objective: A cumulative friction ledger and per-job measures feed the retrospective with repetition data.
 - Depends on: J001
 - Brief: [brief-r2.md](jobs/J004/brief-r2.md)
-- Blocker: Friction entries come from I0081 J002; until then the ledger counts misses only.
-- Next step: Worker dispatch on brief r2.
+- Blocker: None.
+- Next step: None.
 
 ### Acceptance
 
@@ -87,4 +87,4 @@ The retrospective feeds the factory's own improvement instead of producing draft
 
 ### Evidence
 
-- None.
+- PR #500 merged (9a36b549) after V003 pass on 3e591bb5 (V001 F1 and V002 F5 corrected) and V004 pass on the merge resolution 9131fddb, green CI; friction entries arrive with I0081 J002.
