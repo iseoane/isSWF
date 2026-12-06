@@ -14,7 +14,7 @@ Apply the proposals of `.factory/retrospectives/2026-12-06-session-close.md`, al
 
 ## J001
 
-- Status: in progress
+- Status: in-progress
 - Objective: XS is an official size smaller than S: the sizing guide and both glossaries define it, the ledger reads it, and the record check rejects sizes outside XS/S/M/L (P3).
 - Size: S
 - Depends on: None
@@ -24,7 +24,7 @@ Apply the proposals of `.factory/retrospectives/2026-12-06-session-close.md`, al
 
 ## J002
 
-- Status: in progress
+- Status: in-progress
 - Objective: Job integration runs miss detection and appends tool-detected ci-only blocks, so the ledger counts CI-only failures (P1).
 - Size: M
 - Depends on: None
@@ -34,7 +34,7 @@ Apply the proposals of `.factory/retrospectives/2026-12-06-session-close.md`, al
 
 ## J003
 
-- Status: in progress
+- Status: in-progress
 - Objective: The job verification tier runs the spawn-budget check when tests change (P2).
 - Size: S
 - Depends on: None
@@ -44,7 +44,7 @@ Apply the proposals of `.factory/retrospectives/2026-12-06-session-close.md`, al
 
 ## J004
 
-- Status: in progress
+- Status: in-progress
 - Objective: Review preparation derives a delta review's base from the previous review's candidate and expands short SHAs (P4).
 - Size: S
 - Depends on: None
