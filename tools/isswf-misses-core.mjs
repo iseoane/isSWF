@@ -45,12 +45,12 @@ const probe = async (git, argv) => {
   try { return (await git(argv)).exitCode === 0; } catch { return false; }
 };
 
-// A head chains to a reviewed candidate only through commits that are not on origin/main and change nothing outside the state directory's initiative records.
+// A head off origin/main chains to a reviewed candidate only when every commit between them changes nothing outside the state directory's initiative records.
 async function recordOnlyChain({ git, candidate, head, hasMain }) {
   if (candidate === head) return true;
   if (hasMain && await probe(git, ['merge-base', '--is-ancestor', head, MAIN_REF])) return false;
   if (!(await probe(git, ['merge-base', '--is-ancestor', candidate, head]))) return false;
-  const listed = await git(['rev-list', `${candidate}..${head}`, ...(hasMain ? ['--not', MAIN_REF] : [])]);
+  const listed = await git(['rev-list', `${candidate}..${head}`]);
   if (listed.exitCode !== 0) throw new Error('git-failed');
   const commits = listed.stdout.split('\n').filter(Boolean);
   if (!commits.length) return false;
