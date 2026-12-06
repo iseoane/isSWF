@@ -33,12 +33,12 @@ Close issues #472 (no L job dispatched whole; M+ split too) and #473 (verify Age
 
 ## J002
 
-- Status: pending
+- Status: blocked
 - Objective: The Claude Code host guide records observed SendMessage continuation behavior on Windows with the current Claude Code version.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
-- Blocker: None.
-- Next step: Start J002 on the operator's go.
+- Blocker: Needs a Claude Code session on Windows run by the operator; the coordinator runs on Linux (2026-12-06).
+- Next step: Run J002 from a Windows Claude Code session.
 
 ### Acceptance
 
