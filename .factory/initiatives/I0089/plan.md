@@ -1,0 +1,33 @@
+# I0089: oxlint instead of ESLint
+
+Type: enhancement
+
+## Objective and authority
+
+The development lint runs on oxlint instead of ESLint, with the same rules and findings, so every job-tier verify and CI run is faster. Operator request 2026-12-06 ("1 ok"). Runs after I0087. Plan only; dispatch needs the operator's start.
+
+## Decisions
+
+- Operator 2026-12-06: replace ESLint with oxlint; knip stays.
+- Operator 2026-12-06: oxfmt as a formatter goes to future actions, not to this initiative; J001 records it in `docs/en/future-actions.md` and its Spanish mirror.
+
+## J001
+
+- Status: pending
+- Objective: `tooling/quality` lints with oxlint using the ten current ESLint rules and options; ESLint is removed from the quality tools; verify, CI and guides en/es use oxlint; the oxfmt proposal is recorded in future actions.
+- Size: S
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
+- Blocker: None.
+- Next step: Start J001 after I0087 on the operator's go.
+
+### Acceptance
+
+- Before removing ESLint, both linters run on the same tree and their findings match (a seeded unused variable is caught by both); the comparison is in the attempt report
+- `tooling/quality/package.json` and its lock pin oxlint; ESLint and its config are gone; the job-tier verify and `.github/workflows/quality.yml` run oxlint on Linux and Windows
+- `docs/en|es/development.md` name oxlint; `docs/en|es/future-actions.md` hold the oxfmt proposal (full-repo reformat, run when no branch is open, check its stability first)
+- Installing the pinned dependency is granted by starting this job
+
+### Evidence
+
+- None.
