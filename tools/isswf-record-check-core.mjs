@@ -1,22 +1,21 @@
 // No Node imports and no `process` access, like tools/isswf-snapshot-core.mjs: runtimes that only offer
 // an injected fs load this module. tools/isswf-record-check.mjs is the Node wrapper.
-import { parsePlan, planErrorDetail } from './isswf-plan-core.mjs';
+import { JOB_SIZES, parsePlan, planErrorDetail, SIZE_LINE, sizeToken } from './isswf-plan-core.mjs';
 import { isInitiativePath, parseRole, parseRunLine, RECORD_NAME, roleOfAgent } from './isswf-snapshot-core.mjs';
+
+export { JOB_SIZES } from './isswf-plan-core.mjs';
 
 // Callers pass Windows or POSIX paths, so the file name is split on both separators.
 const baseName = path => path.split(/[\\/]/).pop();
 
-export const JOB_SIZES = ['XS', 'S', 'M', 'L'];
-const BRIEF_SIZE_LINE = /^\s*-\s*Size(?:\s*\([^)\n]*\)[^:\n]*)?:\s*([^\s,.;:]+)/mu;
-
 // A brief states its size from the same set as the plan, after the template's label; an unfilled label or a placeholder states none.
 function briefSizeViolations(brief) {
-  const value = BRIEF_SIZE_LINE.exec(brief ?? '')?.[1]?.replaceAll('*', '');
-  if (!value || value.startsWith('<') || JOB_SIZES.includes(value)) return [];
+  const value = sizeToken(SIZE_LINE.exec(brief ?? '')?.[1]);
+  if (!value || JOB_SIZES.includes(value)) return [];
   return [{ code: 'invalid-job-size', field: 'Size', message: `size "${value}" is not one of ${JOB_SIZES.join(', ')}` }];
 }
 
-function planViolations(text, jobFiles) {
+function planViolations(text, jobFiles, newRecord) {
   let jobs;
   try {
     jobs = parsePlan(text);
@@ -34,8 +33,11 @@ function planViolations(text, jobFiles) {
   };
   const statusLine = id => fieldLine(id, 'Status');
   const violations = [];
-  for (const { id, size } of jobs) {
-    if (size !== null && !JOB_SIZES.includes(size)) violations.push({ code: 'invalid-job-size', job: id, field: 'Size', line: fieldLine(id, 'Size'), message: `size "${size}" is not one of ${JOB_SIZES.join(', ')}` });
+  // A plan present at the base keeps the sizes it recorded then; only a new plan is held to JOB_SIZES.
+  if (newRecord === true) {
+    for (const { id, size } of jobs) {
+      if (size !== null && !JOB_SIZES.includes(size)) violations.push({ code: 'invalid-job-size', job: id, field: 'Size', line: fieldLine(id, 'Size'), message: `size "${size}" is not one of ${JOB_SIZES.join(', ')}` });
+    }
   }
   for (const { id, reportedStatus } of jobs) {
     if (reportedStatus !== 'pending' && reportedStatus !== 'blocked') continue;
@@ -272,7 +274,7 @@ export function correctionChainRequest({ text, jobRecords }) {
 export function checkRecord({ path, text, jobFiles, newRecord, launches, siblings, jobRecords, chainsFrom, brief, diffPaths }) {
   const name = baseName(path);
   let violations = [];
-  if (name === 'plan.md') violations = planViolations(text, jobFiles);
-  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...changedPathViolations(text, diffPaths)] : []), ...(newRecord === true ? memoryViolations(text, brief) : []), ...briefSizeViolations(brief)];
+  if (name === 'plan.md') violations = planViolations(text, jobFiles, newRecord);
+  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...changedPathViolations(text, diffPaths)] : []), ...(newRecord === true ? [...memoryViolations(text, brief), ...briefSizeViolations(brief)] : [])];
   return { ok: violations.length === 0, violations };
 }
