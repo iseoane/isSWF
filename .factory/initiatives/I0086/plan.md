@@ -8,6 +8,7 @@ Apply the proposals of `.factory/retrospectives/2026-12-06-session-close.md`, al
 
 ## Decisions
 
+- Coordinator 2026-12-06: retrospective skipped at close (no answer); proposed to run jointly with I0081 for the default-flow comparison.
 - Operator 2026-12-06: merged and closed by the coordinator on the operator's request; retrospective proposed at initiative close, V002 suggestions corrected at session close.
 
 - Operator 2026-12-06 ("acepto todos"): all proposals accepted; starting this initiative grants its jobs and their merges after a passing review and green CI, except J005.

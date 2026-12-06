@@ -1,6 +1,7 @@
 # I0081: Self-improving loops
 
 Type: enhancement
+Integration: initiative-branch
 
 ## Objective and authority
 
@@ -8,6 +9,7 @@ The factory finds its own defects and frictions through dogfooding, and widens d
 
 ## Decisions
 
+- Operator 2026-12-06 ("La próxima iniciativa con el nuevo flujo", "Ok a las correcciones en 81"): I0081 starts under the initiative-branch flow as the sample compared with I0086 for the default-flow decision; J004 carries the I0086 J005 V002 wording suggestions.
 - None of these jobs grants dispatch, merge or release by itself.
 - J003 needs escaped-defect data from I0082 J001.
 - Changes to the factory's own guards, checks and authorization rules always keep a human gate.
@@ -56,7 +58,7 @@ The factory finds its own defects and frictions through dogfooding, and widens d
 - Objective: Delegated acceptance widens only while a measurable criterion holds.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
-- Blocker: Needs escaped-defect data from I0082 J001.
+- Blocker: None.
 - Next step: Start J003 on the operator's go.
 
 ### Acceptance
@@ -64,6 +66,24 @@ The factory finds its own defects and frictions through dogfooding, and widens d
 - The criterion (escaped-defect rate under a threshold for N jobs, rollback exercised) is recorded per project
 - A check reports whether it currently holds
 - Changes touching the factory's guards, checks or authorization rules are excluded and always go to the operator
+
+### Evidence
+
+- None.
+
+## J004
+
+- Status: in-progress
+- Objective: The retrospective wording left by I0086 J005 V002 (S1-S3) names initiative or session, not job or work.
+- Size: XS
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
+- Blocker: None.
+- Next step: Coordinator writes it.
+
+### Acceptance
+
+- `docs/diagrams/flow.json` retrospective panel says initiative close in en and es, regenerated; `.agents/roles/references/retrospective.md` scope says initiative; the retrospective template label says Initiative or session
 
 ### Evidence
 
