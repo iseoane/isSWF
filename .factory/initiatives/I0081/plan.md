@@ -35,12 +35,13 @@ The factory finds its own defects and frictions through dogfooding, and widens d
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Objective: Agents can record a friction at the moment it happens, and the records are collected for the retrospective.
+- Size: S
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J002/brief-r2.md)
 - Blocker: None.
-- Next step: Start J002 on the operator's go.
+- Next step: Worker dispatch on brief r2.
 
 ### Acceptance
 
@@ -73,13 +74,13 @@ The factory finds its own defects and frictions through dogfooding, and widens d
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Objective: The retrospective wording left by I0086 J005 V002 (S1-S3) names initiative or session, not job or work.
 - Size: XS
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Coordinator writes it.
+- Next step: None.
 
 ### Acceptance
 
@@ -87,4 +88,4 @@ The factory finds its own defects and frictions through dogfooding, and widens d
 
 ### Evidence
 
-- None.
+- V001 pass on e784bf73; job-tier verify ok; merged into initiative/I0081
