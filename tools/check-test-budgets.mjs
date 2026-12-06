@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Standalone spawn-budget check for the scripts under tests/, applying the rule and the counting preload of tools/check-quality.mjs
-// without running the whole suite. It measures the scripts changed since the merge base with origin/main, and every budgeted script
-// when `--all` is passed, when that base cannot be resolved, or when the budget file itself changed.
+// without running the whole suite. It measures the top-level test scripts changed since the merge base with origin/main, including one
+// without a budget entry, and every budgeted script when `--all` is passed, when that base cannot be resolved, or when the budget file itself changed.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -32,7 +32,9 @@ function changedPaths() {
 const changed = process.argv.includes('--all') ? undefined : changedPaths();
 // An unreadable change list selects more scripts, never fewer.
 const everyBudgeted = changed === undefined || changed.includes(BUDGET_FILE);
-const scripts = Object.keys(budgets).filter(script => everyBudgeted || changed.includes(script)).sort();
+// A changed top-level test is measured even without a budget entry, so the run reports the missing entry instead of skipping the script.
+const changedTests = (changed ?? []).filter(path => /^tests\/[^/]+\.mjs$/u.test(path));
+const scripts = [...new Set([...Object.keys(budgets).filter(script => everyBudgeted || changed.includes(script)), ...changedTests])].sort();
 const tail = bytes => (bytes ?? Buffer.alloc(0)).subarray(-TAIL_BYTES).toString('utf8');
 
 // A caller that already counts spawns (tools/check-quality.mjs through the test that runs this tool) leaves its preload in NODE_OPTIONS;
