@@ -1,6 +1,7 @@
 # I0089: oxlint instead of ESLint
 
 Type: enhancement
+Integration: initiative-branch
 
 ## Objective and authority
 
@@ -8,18 +9,20 @@ The development lint runs on oxlint instead of ESLint, with the same rules and f
 
 ## Decisions
 
+- Operator 2026-12-06 ("Haría 87 y 89 y luego la retro"): start now under the initiative-branch flow; starting grants the job, the pinned oxlint install and its merges after a passing review and green CI.
 - Operator 2026-12-06: replace ESLint with oxlint; knip stays.
+- Operator 2026-12-06: accepted the guard message text and AGENTS.md diff, and a recorded deviation for the `lint` check: the verify reads the manifest at the base, which still runs ESLint, so job and initiative verify fail `lint` until main carries the oxlint manifest; substitute evidence is the candidate oxlint argv (exit 0) and green CI.
 - Operator 2026-12-06: oxfmt as a formatter goes to future actions, not to this initiative; J001 records it in `docs/en/future-actions.md` and its Spanish mirror.
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Objective: `tooling/quality` lints with oxlint using the ten current ESLint rules and options; ESLint is removed from the quality tools; verify, CI and guides en/es use oxlint; the oxfmt proposal is recorded in future actions.
 - Size: S
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Start J001 after I0087 on the operator's go.
+- Next step: Pi worker on brief r1.
 
 ### Acceptance
 

@@ -99,7 +99,7 @@ function checkRequest({ project, initiative, job, branch, head, pr, repo, remote
   return good ? undefined : refuse('usage');
 }
 
-// The pull request's state and head, or undefined when gh cannot read it. A squash merge never puts the head in the base branch's history, so this is how a merge is seen.
+// The pull request's state and head, or undefined when gh cannot read it. `gh pr merge` may have merged even when its call failed or timed out, so the pull request is read again to confirm.
 async function readPr({ pr, repo, gh }) {
   try {
     const result = await gh(['pr', 'view', pr, '--json', 'state,headRefOid,baseRefName,headRefName', ...(repo ? ['--repo', repo] : [])]);
@@ -162,8 +162,9 @@ export async function jobState({ project, initiative, job, branch, head, pr, rep
   if (target && pr !== undefined) return { error: refuse('pr-not-accepted') };
   if (target && git(root, ['rev-parse', '--verify', '-q', `refs/remotes/${target.upstream}^{commit}`], { check: false }).status !== 0) return { error: refuse('initiative-branch-not-found', { branch: target.branch }) };
   // The ref a merged job is judged against: the initiative branch for an opted-in job, else the base branch.
+  // A merge commit puts the head in that ref's history, so the fetched ref answers whether the job merged.
   const into = target?.upstream ?? upstream;
-  facts.merged = git(root, ['merge-base', '--is-ancestor', head, into], { check: false }).status === 0 || (!target && pr !== undefined && mergedAt(await readPr({ pr, repo, gh }), head));
+  facts.merged = git(root, ['merge-base', '--is-ancestor', head, into], { check: false }).status === 0;
   if (facts.merged) {
     const localBase = `refs/heads/${base}`;
     const hasLocalBase = git(root, ['rev-parse', '--verify', '-q', localBase], { check: false }).status === 0;
@@ -244,7 +245,7 @@ export async function integrate(request) {
     let warning, detectedMisses = [];
     if (!found.target) {
       try {
-        // The core reads `HEAD`; the job head is the tree its records and CI runs belong to, and a squash merge would hide it from the base.
+        // The core reads `HEAD`; before the merge the job's commits are not on the base, so the job head stands in for it.
         const readGit = argv => { const run = git(root, argv.map(part => part.replaceAll('HEAD', head)), { check: false }); return { exitCode: run.status, stdout: run.stdout }; };
         const detected = await detect({ git: readGit, initiative, job, kinds: ['ci-only'], runs: runsFrom(gh, repo) });
         const unchecked = detected.unchecked.filter(entry => entry.kind === 'ci-only');
@@ -266,7 +267,7 @@ export async function integrate(request) {
       if (found.closesInitiative) return refuse('initiative-close-required', { state: 'merged', merged: true });
     } else if (!resuming) {
       let merge;
-      try { merge = await gh(['pr', 'merge', pr, '--squash', '--match-head-commit', head, ...(repo ? ['--repo', repo] : [])]); } catch { merge = { exitCode: 1 }; }
+      try { merge = await gh(['pr', 'merge', pr, '--merge', '--match-head-commit', head, ...(repo ? ['--repo', repo] : [])]); } catch { merge = { exitCode: 1 }; }
       // A merge that failed or timed out may still have happened: the pull request says.
       // An exit 0 is not a merge either: a merge queue or auto-merge accepts the request and merges later.
       if (!mergedAt(await readPr({ pr, repo, gh }), head)) return refuse(merge.exitCode === 0 ? 'merge-unconfirmed' : 'merge-refused', { state: found.state });
