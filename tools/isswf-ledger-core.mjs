@@ -1,6 +1,7 @@
 import { aggregateVerdictOf } from './isswf-record-check-core.mjs';
 
 const KIND_LINE = /^\s*-\s*Kind:\s*(\S+)/gmu;
+const OBSERVER_LINE = /^\s*-\s*Observer and evidence:/mu;
 const SIZE_LINE = /^\s*-\s*Size(?:\s*\([^)\n]*\)[^:\n]*)?:\s*([^.\n]+)/mu;
 const UNINSPECTED_LINE = /^\s*-\s*Unreviewed areas and evidence limits:\s*(.*)$/mu;
 const MISS_FILES = ['misses.md', 'ci-misses.md'];
@@ -8,6 +9,16 @@ const NUMBERED = /^([AV])(\d+)\.md$/u;
 const BRIEF = /^brief(?:-r(\d+))?\.md$/u;
 
 const sorted = values => [...new Set(values)].sort();
+
+// A `Kind` line counts only inside a miss block, which also carries the template's observer field.
+function kindLinesOf(text) {
+  const kinds = [];
+  for (const block of text.split(/\n\s*\n/u)) {
+    if (!OBSERVER_LINE.test(block)) continue;
+    for (const match of block.matchAll(KIND_LINE)) kinds.push(match[1]);
+  }
+  return kinds;
+}
 
 // The wall-clock time a checks line or its indented sub-bullets state, as written: `<check>: ... <n> s` or `<check> → ... <n> s`. A check without a stated time is left out rather than estimated.
 function checkTimesOf(text) {
@@ -70,7 +81,7 @@ export async function buildLedger({ read, list, initiatives }) {
     const base = `initiatives/${initiative}`;
     for (const file of MISS_FILES) {
       const text = await read(`${base}/${file}`);
-      if (text) for (const match of text.matchAll(KIND_LINE)) count(match[1], `${base}/${file}`);
+      if (text) for (const kind of kindLinesOf(text)) count(kind, `${base}/${file}`);
     }
 
     const plan = await read(`${base}/plan.md`);
@@ -88,7 +99,7 @@ export async function buildLedger({ read, list, initiatives }) {
         const source = `${dir}/${name}`;
         const text = await read(source);
         if (!text) continue;
-        for (const match of text.matchAll(KIND_LINE)) count(match[1], source);
+        for (const kind of kindLinesOf(text)) count(kind, source);
         if (aggregateVerdictOf(text) === 'fail') failedReviews += 1;
         if (name === inOrder.at(-1)) uninspected = uninspectedOf(text);
       }
@@ -98,7 +109,7 @@ export async function buildLedger({ read, list, initiatives }) {
         const source = `${dir}/${name}`;
         const text = await read(source);
         if (!text) continue;
-        for (const match of text.matchAll(KIND_LINE)) count(match[1], source);
+        for (const kind of kindLinesOf(text)) count(kind, source);
         times.push(...checkTimesOf(text));
       }
 
