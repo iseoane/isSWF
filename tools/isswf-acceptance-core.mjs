@@ -3,6 +3,8 @@ import { detectMisses } from './isswf-misses-core.mjs';
 import { parsePlan } from './isswf-plan-core.mjs';
 
 const INITIATIVE = /^I\d+$/u;
+const INITIATIVE_MISS_FILE = /^initiatives\/(I\d+)\/(?:misses|ci-misses)\.md$/u;
+const BLOCK_JOB = /\bJ\d+\b/gu;
 const REQUIRED_KINDS = ['revert', 'uncovered-commit'];
 
 /** The criterion a project uses when `delegated-acceptance.json` is absent, and the file `init` writes. */
@@ -43,6 +45,14 @@ async function initiativeBase({ git }, state, initiative) {
   return parents.stdout.trim().split(' ')[1] ?? first;
 }
 
+// An initiative-level block names its job in prose when it names one; a block that names none is kept because its attribution is still open.
+function namesWindowJob(source, block, selected) {
+  const match = INITIATIVE_MISS_FILE.exec(source);
+  if (!match) return true;
+  const named = [...new Set(block.match(BLOCK_JOB) ?? [])];
+  return !named.length || named.some(job => selected.has(`${match[1]}/${job}`));
+}
+
 async function recordedMisses({ read, list }, jobs) {
   const initiatives = [...new Set(jobs.map(job => job.initiative))].sort();
   if (!initiatives.length) return [];
@@ -59,18 +69,19 @@ async function recordedMisses({ read, list }, jobs) {
   const misses = [];
   for (const source of [...new Set(ledger.flatMap(entry => entry.sources))]) {
     const text = await read(source);
-    for (const miss of missBlocksOf(text ?? '')) misses.push({ source, ...miss });
+    for (const miss of missBlocksOf(text ?? '')) if (namesWindowJob(source, miss.block, selected)) misses.push({ source, ...miss });
   }
   return misses;
 }
 
 async function detectedMisses({ git, jobs, state }) {
   const initiatives = [...new Set(jobs.map(job => job.initiative))].sort();
+  const selected = new Set(jobs.map(job => `${job.initiative}/${job.job}`));
   const misses = [], unmeasured = new Set();
   for (const initiative of initiatives) {
     const base = await initiativeBase({ git }, state, initiative);
     const result = await detectMisses({ git, initiative, kinds: REQUIRED_KINDS, base: base ?? null });
-    misses.push(...result.misses);
+    misses.push(...result.misses.filter(miss => miss.job !== undefined && selected.has(`${initiative}/${miss.job}`)));
     for (const entry of result.unchecked) unmeasured.add(entry.kind);
   }
   if (!initiatives.length) for (const kind of REQUIRED_KINDS) unmeasured.add(kind);
