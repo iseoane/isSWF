@@ -238,7 +238,7 @@ export async function integrate(request) {
     if (worktree && resolve(worktree) !== root && git(worktree, ['status', '--porcelain']).stdout) return refuse('worktree-dirty');
 
     // A failed run on a commit the review covers is a miss the ledger counts, so the job head is detected before the merge.
-    // Detection scans every job of the initiative and the ledger counts every job's records, so only this job's own misses are written.
+    // Detection reads only this job's passing reviews and CI-only kind, so its cost follows the job, not the initiative; only this job's own misses are written.
     // The blocks stay in memory until the fast-forward, so a refused merge leaves no misses.md; a detection that cannot run is a warning.
     const missesPath = `${found.stateDir}/initiatives/${initiative}/misses.md`;
     let warning, detectedMisses = [];
@@ -246,7 +246,7 @@ export async function integrate(request) {
       try {
         // The core reads `HEAD`; the job head is the tree its records and CI runs belong to, and a squash merge would hide it from the base.
         const readGit = argv => { const run = git(root, argv.map(part => part.replaceAll('HEAD', head)), { check: false }); return { exitCode: run.status, stdout: run.stdout }; };
-        const detected = await detect({ git: readGit, initiative, runs: runsFrom(gh, repo) });
+        const detected = await detect({ git: readGit, initiative, job, kinds: ['ci-only'], runs: runsFrom(gh, repo) });
         const unchecked = detected.unchecked.filter(entry => entry.kind === 'ci-only');
         if (unchecked.length) warning = `misses-unchecked: ${[...new Set(unchecked.map(entry => entry.reason))].join(', ')}`;
         const recordsPath = `${found.stateDir}/initiatives/${initiative}/jobs/${job}/`;
