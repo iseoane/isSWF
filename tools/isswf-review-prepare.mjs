@@ -8,11 +8,6 @@ import { briefOf, createRecord, gitIn, jobTarget, knownRun, nextId, recordNames 
 import { reviewIds } from './isswf-handoff-coverage-core.mjs';
 import { reviewCandidateOf } from './isswf-handoff-core.mjs';
 
-/**
- * Prepares one review dispatch: the handoff, the next review record and the prompt lines the dispatch guard reads.
- * The prior reviews come from the job's existing `V` records and feed both the handoff and the record, so the two agree on the round.
- * Everything that can refuse runs before the record is created, so a refusal leaves no record; the handoff files are write-once and a rerun finds the same bytes.
- */
 const FULL_SHA = /^[0-9a-f]{40}$/u;
 const HEX_PREFIX = /^[0-9a-f]{4,64}$/u;
 
@@ -33,6 +28,11 @@ async function recordText(target, git, id) {
   });
 }
 
+/**
+ * Prepares one review dispatch: the handoff, the next review record and the prompt lines the dispatch guard reads.
+ * The prior reviews come from the job's existing `V` records and feed both the handoff and the record, so the two agree on the round.
+ * Everything that can refuse runs before the record is created, so a refusal leaves no record; the handoff files are write-once and a rerun finds the same bytes.
+ */
 export async function prepareReview({ project, initiative, job, brief, checkpoint, base, candidate, out, host, run }) {
   if (run !== undefined && !knownRun(run)) throw recordError('invalid-run');
   const target = await jobTarget({ project, initiative, job });
