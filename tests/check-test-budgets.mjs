@@ -87,6 +87,15 @@ try {
   assert.deepEqual(all.out.measured, ['tests/quiet.mjs', 'tests/spawner.mjs']);
   assert.deepEqual(Object.keys(all.out.scripts).sort(), ['tests/quiet.mjs', 'tests/spawner.mjs']);
   assert.deepEqual(all.out.failures, []);
+
+  // A changed test without a budget entry is measured and refused as "no entry", the same rule check-quality applies, instead of passing unmeasured.
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  write('tests/unbudgeted.mjs', quiet);
+  commit('unbudgeted test');
+  const missing = run();
+  assert.equal(missing.status, 1, missing.stderr);
+  assert.deepEqual(missing.out.measured, ['tests/unbudgeted.mjs']);
+  assert.ok(missing.out.failures.some(failure => failure.includes('tests/unbudgeted.mjs') && failure.includes('no entry') && failure.includes(budgetFile)), JSON.stringify(missing.out.failures));
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }
