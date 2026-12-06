@@ -86,17 +86,17 @@ Apply the proposals of `.factory/retrospectives/2026-12-06-session-close.md`, al
 
 ## J005
 
-- Status: pending
+- Status: in-progress
 - Objective: `.agents/roles/retrospective.md` agrees with proposal-only retrospectives (P5, open S3).
-- Size: XS
+- Size: S (wording in 12 files plus one test map, after the operator chose to align every trigger)
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J005/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: operator reviews the diff before merge.
+- Next step: review.
 
 ### Acceptance
 
-- The reserved role text agrees with proposal-only retrospectives and XS sizes; the operator approved the diff
+- Every retrospective trigger in roles, skills, guides and the template states proposal at initiative close or explicit session close or operator request; planner sizes include XS; the operator approved the reserved diff
 
 ### Evidence
 
