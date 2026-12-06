@@ -131,7 +131,7 @@ The host guides in [`.agents/hosts/`](../../.agents/hosts/) describe how Pi and 
 | `isswf-debug` | Reproduce defects, investigate causes and return a causal diagnosis or explicit uncertainty. |
 | `isswf-review` | Review an exact candidate against Standards and Spec with proportionate evidence. |
 | `isswf-handoff` | Generate the exact diff file, digest and review envelope that an unbound reviewer needs, and check that no commit after the last reviewed candidate escaped review. |
-| `isswf-retrospective` | Learn from completed features or bugs, or an explicit session close, through local improvement drafts. |
+| `isswf-retrospective` | Learn from a closed initiative when you accept the proposed retrospective, or from an explicit session close, through local improvement drafts. |
 | `isswf-tdd` | Use an observed red-green-refactor loop for explicitly requested TDD or a selected useful regression seam. |
 | `isswf-security` | Model threats, assess a bounded security surface or implement explicitly authorized hardening. |
 | `isswf-performance` | Diagnose measured slowness, evaluate a performance budget or optimize a demonstrated bottleneck. |

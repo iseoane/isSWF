@@ -1,6 +1,6 @@
 ---
 name: isswf-retrospective
-description: Review completed features or bugs, or authorized project work at an explicit session close. Produce evidence-backed improvement drafts without changing policy or active jobs.
+description: Review an initiative the operator accepted a retrospective for at its close, or authorized project work at an explicit session close. Produce evidence-backed improvement drafts without changing policy or active jobs.
 ---
 
 # Learn from authorized work

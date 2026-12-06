@@ -131,7 +131,7 @@ Las guías de host de [`.agents/hosts/`](../../.agents/hosts/) describen cómo P
 | `isswf-debug` | Reproducir defectos, investigar causas y devolver un diagnóstico causal o incertidumbre explícita. |
 | `isswf-review` | Revisar un candidato exacto frente a Standards y Spec con evidencias proporcionadas al riesgo. |
 | `isswf-handoff` | Generar el archivo del diff exacto, su huella y el sobre de revisión que necesita un revisor no vinculado, y comprobar que ningún commit posterior al último candidato revisado se haya escapado de la revisión. |
-| `isswf-retrospective` | Aprender de funcionalidades o errores terminados, o de un cierre explícito de sesión, mediante borradores locales de mejora. |
+| `isswf-retrospective` | Aprender de una iniciativa cerrada cuando aceptas la retrospectiva propuesta, o de un cierre explícito de sesión, mediante borradores locales de mejora. |
 | `isswf-tdd` | Aplicar un ciclo observado de rojo-verde-refactorización cuando se solicita TDD o se selecciona una prueba de regresión útil. |
 | `isswf-security` | Modelar amenazas, evaluar una superficie de seguridad acotada o implementar refuerzos autorizados explícitamente. |
 | `isswf-performance` | Diagnosticar lentitud medida, evaluar un presupuesto de rendimiento u optimizar un cuello de botella demostrado. |
