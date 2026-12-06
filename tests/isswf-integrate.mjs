@@ -125,6 +125,14 @@ try {
     assert.equal(existsSync(f.worktree), true, 'the worktree is removed only after the push');
   }
 
+  // A merge that is refused or unconfirmed leaves no misses.md behind: the detected blocks stay in memory until the fast-forward succeeds.
+  {
+    const f = await fixture(), run = { databaseId: 11, headSha: f.candidate, conclusion: 'failure', url: 'https://example.invalid/run/11', createdAt: '2026-12-06T10:00:00Z' };
+    const fake = fakeGh(f, { mergeNoop: true, runs: commit => (commit === f.candidate ? [run] : []) });
+    const result = await integrate(request(f, fake.gh));
+    assert.equal(result.code, 'merge-unconfirmed', JSON.stringify(result));
+    assert.equal(existsSync(join(f.project, MISSES_PATH)), false);
+  }
   // A merge call that exits 0 without merging (a merge queue, auto-merge) is not a merge: the close stops before the plan is edited.
   {
     const f = await fixture(), fake = fakeGh(f, { mergeNoop: true });
