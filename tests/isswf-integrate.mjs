@@ -4,7 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { addBranch, assertClosed, fakeGh, fixture, git, integrate, originMain, PLAN_PATH, request, source, temp, merged } from './support/integrate-fixture.mjs';
+import { addBranch, assertClosed, fakeGh, fixture, forgeCommit, git, integrate, originMain, PLAN_PATH, put, request, source, temp, merged } from './support/integrate-fixture.mjs';
 
 const MISSES_PATH = '.factory/initiatives/I0001/misses.md';
 
@@ -94,6 +94,24 @@ try {
     assertClosed(recorded, result);
     assert.equal(spawnSync('git', ['-C', recorded.origin, 'cat-file', '-e', `main:${MISSES_PATH}`]).status === 0, false);
   }
+  // The ledger counts every job's records, so an earlier job's recorded ci-only miss is not appended at a later job's close.
+  {
+    const f = await fixture();
+    const url = 'https://example.invalid/run/20';
+    // The earlier job's records sit on the base, as an initiative-branch close or a hand-recorded miss leaves them.
+    const earlier = `# review\n\n- Base commit SHA: ${f.base}\n- Candidate commit SHA, or reproducible snapshot identity: ${f.candidate}\n- Aggregate verdict, copied verbatim from the reviewer's report header: pass\n\n## Misses\n\n- Kind: ci-only\n- Observer and evidence: CI run ${url}\n- Candidate SHA that passed and passing review (verdict quoted): ${f.candidate}\n`;
+    forgeCommit(f, { '.factory/initiatives/I0001/jobs/J001/A001.md': '# attempt\n', '.factory/initiatives/I0001/jobs/J001/V001.md': earlier, '.factory/initiatives/I0001/jobs/J002/brief-r1.md': '# brief\n' }, 'earlier job records');
+    git(f.project, 'fetch', '-q', 'origin');
+    const later = await addBranch({ ...f, base: originMain(f) }, 'later', { job: 'J002' });
+    const run = { databaseId: 20, headSha: f.candidate, conclusion: 'failure', url, createdAt: '2026-12-06T10:00:00Z' };
+    const fake = fakeGh(later, { runs: commit => (commit === f.candidate ? [run] : []) });
+    const result = await integrate(request(later, fake.gh, { job: 'J002' }));
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.equal(result.state, 'closed');
+    assert.equal(spawnSync('git', ['-C', f.origin, 'cat-file', '-e', `main:${MISSES_PATH}`]).status === 0, false, "the earlier job's miss is not written again");
+    const ledger = JSON.parse(spawnSync(process.execPath, [join(source, 'tools', 'isswf-misses.mjs'), 'ledger', '--project', f.project, '--initiative', 'I0001'], { encoding: 'utf8', timeout: 30000 }).stdout);
+    assert.deepEqual(ledger.ledger.map(entry => [entry.kind, entry.count]), [['ci-only', 1]], 'the miss is counted once');
+  }
   // Only ci-only blocks are written: a detected revert stays out of misses.md.
   {
     const f = await fixture();
@@ -121,6 +139,20 @@ try {
     assertClosed(f, result);
     assert.equal(result.warning, 'misses-unchecked: runs-unavailable');
     assert.equal(spawnSync('git', ['-C', f.origin, 'cat-file', '-e', `main:${MISSES_PATH}`]).status === 0, false);
+  }
+  // A misses.md an earlier attempt of the same close wrote is committed by the retried close, not left untracked beside it.
+  {
+    const f = await fixture();
+    const url = 'https://example.invalid/run/30';
+    const fake = fakeGh(f, { runs: commit => (commit === f.candidate ? [{ databaseId: 30, headSha: f.candidate, conclusion: 'failure', url, createdAt: '2026-12-06T10:00:00Z' }] : []) });
+    // The merge happened and the earlier attempt stopped at the plan step, after writing the block.
+    fake.forgeMerge();
+    await put(f.project, MISSES_PATH, `# Misses\n\n- Kind: ci-only\n- Observer and evidence: tool-detected (isswf-misses) CI run ${url} concluded failure at reviewed candidate ${f.candidate}\n`);
+    const result = await integrate(request(f, fake.gh));
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.equal(result.state, 'closed');
+    assert.match(git(f.origin, 'show', `main:${MISSES_PATH}`), new RegExp(url, 'u'));
+    assert.deepEqual(git(f.origin, 'diff', '--name-only', 'main~1', 'main').split('\n'), [MISSES_PATH, PLAN_PATH], 'the close commit carries the file');
   }
 
   // A squash merge never puts the head in main's history, so the PR says whether it merged. A PR already merged at this head resumes after the merge.

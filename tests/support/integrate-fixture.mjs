@@ -22,24 +22,24 @@ export const git = (cwd, ...args) => {
 export const PLAN = (second = 'pending') => `# I0001: Synthetic\n\nType: bug\n\n${[['J001', 'in-progress'], ['J002', second]].map(([id, status]) => `## ${id}\n\n- Status: ${status}\n- Objective: Synthetic\n- Depends on: None\n- Brief: [brief-r1.md](jobs/${id}/brief-r1.md)\n- Blocker: None.\n- Next step: Review.\n\n### Acceptance\n\n- Observable outcome\n\n### Evidence\n\n- ${status === 'completed' ? 'Done.' : 'None.'}\n`).join('\n')}`;
 // Dated, as setup records often are: integrate must read the grant with the guard's pattern (#466).
 export const SETUP = '# setup\n\n- Records-only direct push: granted (2026-11-30)\n';
-const JOB = '.factory/initiatives/I0001/jobs/J001';
+const jobPath = job => `.factory/initiatives/I0001/jobs/${job}`;
 export const PLAN_PATH = '.factory/initiatives/I0001/plan.md';
 export const put = async (root, path, text) => { await mkdir(join(root, path, '..'), { recursive: true }); await writeFile(join(root, path), text); };
 let counter = 0;
 
-// A job branch in its own worktree off `f.base`; `options` leave records out or add commits after the review.
-export async function addBranch(f, name, { brief = true, attempt = true, review = true, extra = false, revert = false, miss = false, missUrl, trailer = false } = {}) {
-  const worktree = join(f.dir, `wt-${name}`), branch = `feat/${name}`;
+// A job branch in its own worktree off `f.base`; `options` name another job, leave records out or add commits after the review.
+export async function addBranch(f, name, { brief = true, attempt = true, review = true, extra = false, revert = false, miss = false, missUrl, trailer = false, job = 'J001' } = {}) {
+  const worktree = join(f.dir, `wt-${name}`), branch = `feat/${name}`, records = jobPath(job);
   git(f.project, 'worktree', 'add', '-q', '-b', branch, worktree, f.base);
-  if (!brief) { git(worktree, 'rm', '-q', `${JOB}/brief-r1.md`); git(worktree, 'commit', '-qm', 'drop brief'); }
+  if (!brief) { git(worktree, 'rm', '-q', `${records}/brief-r1.md`); git(worktree, 'commit', '-qm', 'drop brief'); }
   await put(worktree, `src/${name}.mjs`, 'export const x = 1;\n');
   git(worktree, 'add', '-A'); git(worktree, 'commit', '-qm', 'feat: x');
   if (revert) git(worktree, 'revert', '--no-edit', 'HEAD');
   const candidate = git(worktree, 'rev-parse', 'HEAD');
-  if (attempt) await put(worktree, `${JOB}/A001.md`, '# attempt\n');
+  if (attempt) await put(worktree, `${records}/A001.md`, '# attempt\n');
   const missBlock = miss ? `\n## Misses\n\n- Kind: ci-only\n- Observer and evidence: ${missUrl ? `CI run ${missUrl}` : 'coordinator, Quality run failed'}\n- Candidate SHA that passed and passing review (verdict quoted): ${typeof miss === 'string' ? miss : candidate}\n` : '';
   const note = trailer ? `\n## Notes\n\nThe reviewed candidate was ${candidate}.\n` : '';
-  if (review) await put(worktree, `${JOB}/V001.md`, `# review\n\n- Base commit SHA: ${f.base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Aggregate verdict, copied verbatim from the reviewer's report header: pass\n${missBlock}${note}`);
+  if (review) await put(worktree, `${records}/V001.md`, `# review\n\n- Base commit SHA: ${f.base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Aggregate verdict, copied verbatim from the reviewer's report header: pass\n${missBlock}${note}`);
   git(worktree, 'add', '-A'); git(worktree, 'commit', '--allow-empty', '-qm', 'docs: records');
   if (extra) { await put(worktree, 'src/y.mjs', 'export const y = 1;\n'); git(worktree, 'add', '-A'); git(worktree, 'commit', '-qm', 'feat: y after review'); }
   git(worktree, 'push', '-q', 'origin', branch);
@@ -57,7 +57,7 @@ async function buildTemplate() {
   initRepository(project, ['-b', 'main']);
   await put(project, PLAN_PATH, PLAN());
   await put(project, '.factory/project-setup.md', SETUP);
-  await put(project, `${JOB}/brief-r1.md`, '# brief\n');
+  await put(project, `${jobPath('J001')}/brief-r1.md`, '# brief\n');
   git(project, 'add', '-A'); git(project, 'commit', '-qm', 'start');
   git(project, 'remote', 'add', 'origin', origin);
   git(project, 'push', '-q', 'origin', 'main');
