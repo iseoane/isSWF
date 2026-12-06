@@ -240,7 +240,7 @@ export async function integrate(request) {
     // A failed run on a commit the review covers is a miss the ledger counts, so the job head is detected now and its block joins the close commit.
     // A detection that cannot run is a warning: it never blocks or undoes the merge.
     const missesPath = `${found.stateDir}/initiatives/${initiative}/misses.md`;
-    let warning, recordedMisses = false;
+    let warning, detectedMisses = [], recordedMisses = false;
     if (!found.target) {
       try {
         // The core reads `HEAD`; the job head is the tree its records and CI runs belong to, and a squash merge would hide it from the base.
@@ -254,7 +254,7 @@ export async function integrate(request) {
           .flatMap(name => ciOnlyBlocks(git(root, ['show', `${head}:${recordsPath}${name}`]).stdout));
         const fresh = detected.misses.filter(miss => !(miss.kind === 'ci-only'
           && recorded.some(block => block.includes(miss.evidence) || namedCommits(block).some(token => miss.candidate.startsWith(token)))));
-        recordedMisses = writeMisses(join(root, missesPath), fresh);
+        detectedMisses = fresh;
       } catch (error) { warning = `misses-detection-failed: ${error.code ?? error.message}`; }
     }
 
@@ -274,6 +274,9 @@ export async function integrate(request) {
     try {
       git(root, ['fetch', '-q', remote]);
       step = 'fast-forward'; git(root, ['merge', '--ff-only', '-q', upstream]);
+      if (detectedMisses.length) {
+        step = 'misses'; recordedMisses = writeMisses(join(root, missesPath), detectedMisses);
+      }
       step = 'plan';
       await editPlanFile({ project: root, initiative, edit: text => setField(setField(setField(appendEvidence(text, { job, value: evidence }), { job, field: 'Status', value: 'completed' }), { job, field: 'Next step', value: 'None.' }), { job, field: 'Blocker', value: 'None.' }) });
       step = 'commit';
