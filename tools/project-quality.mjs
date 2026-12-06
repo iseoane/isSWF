@@ -14,7 +14,7 @@ export async function qualityInventory(root) {
   try { pkg = packageText === null ? null : JSON.parse(packageText); } catch { pkg = null; }
   const scripts = pkg?.scripts ?? {};
   const definitions = {
-    lint: { scripts: ['lint'], files: ['eslint.config.mjs', 'eslint.config.js', '.eslintrc.json', 'tooling/quality/eslint.config.mjs'], recommendation: 'Select a language-appropriate linter and a reproducible command.' },
+    lint: { scripts: ['lint'], files: ['eslint.config.mjs', 'eslint.config.js', '.eslintrc.json', 'oxlint.config.json', '.oxlintrc.json', 'tooling/quality/oxlint.config.json'], recommendation: 'Select a language-appropriate linter and a reproducible command.' },
     tests: { scripts: ['test'], files: ['tools/check-quality.mjs', 'pytest.ini', 'vitest.config.ts', 'jest.config.js'], recommendation: 'Add a minimal behavior test suite and a documented test command.' },
     build: { scripts: ['build', 'typecheck'], files: ['tsconfig.json', 'Makefile', 'Cargo.toml', 'pom.xml'], recommendation: 'Determine whether compilation is applicable; document the build or an explicit not-applicable decision.' },
     deadcode: { scripts: ['deadcode', 'knip'], files: ['knip.json', 'knip.jsonc', 'tooling/quality/knip.json'], recommendation: 'Evaluate a language-appropriate dead-code analyzer; do not remove public entry points without checking consumers.' },

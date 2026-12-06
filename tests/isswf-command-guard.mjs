@@ -227,7 +227,7 @@ for (const command of [
   'npm ci --prefix ./tooling/quality/ --ignore-scripts',
   'npm ci --prefix tooling\\quality --ignore-scripts',
   'node tools/check-quality.mjs',
-  'node tooling/quality/node_modules/eslint/bin/eslint.js --config tooling/quality/eslint.config.mjs tools tests tooling/quality/*.mjs',
+  'node tooling/quality/node_modules/oxlint/bin/oxlint --config tooling/quality/oxlint.config.json tools tests tooling/quality',
   'node tooling/quality/node_modules/knip/bin/knip.js --config tooling/quality/knip.json --no-progress',
   'node tests/isswf-command-guard.mjs .',
   'npm run build',
@@ -283,7 +283,7 @@ for (const command of [
 // A refusal names the installed local tools, the locked installs and that it is not a retry signal.
 {
   const verdict = guardCommand('npx --version');
-  for (const part of ['package-acquisition', 'tooling/quality/node_modules/eslint/bin/eslint.js', 'tooling/quality/node_modules/knip/bin/knip.js', 'npm ci --prefix tooling/quality --ignore-scripts', 'npm ci --prefix tooling/host-tests --ignore-scripts', 'not a retry signal']) assert.ok(verdict.deny?.includes(part), part);
+  for (const part of ['package-acquisition', 'tooling/quality/node_modules/oxlint/bin/oxlint', 'tooling/quality/node_modules/knip/bin/knip.js', 'npm ci --prefix tooling/quality --ignore-scripts', 'npm ci --prefix tooling/host-tests --ignore-scripts', 'not a retry signal']) assert.ok(verdict.deny?.includes(part), part);
 }
 
 // Pi: the `tool_call` handler blocks `bash` and `powershell` with the refusal text and leaves every other call alone.

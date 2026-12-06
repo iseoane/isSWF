@@ -57,7 +57,6 @@
     "tools/pi-jsonl-projection.mjs",
     "tools/factory-package.mjs",
     "tests/*.mjs",
-    "tooling/quality/eslint.config.mjs",
     "tooling/quality/check-docs.mjs",
     "tooling/quality/host-checks.mjs",
     "tooling/quality/fsmonitor-daemons.mjs",

@@ -86,7 +86,7 @@ jobs:
       - name: Install locked local analysis tools
         run: npm ci --prefix tooling/quality --ignore-scripts --no-audit --no-fund
       - name: Lint
-        run: node tooling/quality/node_modules/eslint/bin/eslint.js --config tooling/quality/eslint.config.mjs tools tests tooling/quality/*.mjs
+        run: node tooling/quality/node_modules/oxlint/bin/oxlint --config tooling/quality/oxlint.config.json tools tests tooling/quality
       - name: Dead code
         run: node tooling/quality/node_modules/knip/bin/knip.js --config tooling/quality/knip.json --no-progress
 
@@ -115,6 +115,12 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: '1.4.3'
+      - name: Install locked local analysis tools
+        if: runner.os == 'Windows'
+        run: npm ci --prefix tooling/quality --ignore-scripts --no-audit --no-fund
+      - name: Lint
+        if: runner.os == 'Windows'
+        run: node tooling/quality/node_modules/oxlint/bin/oxlint --config tooling/quality/oxlint.config.json tools tests tooling/quality
       - name: Verify checkout byte policy
         run: node tests/checkout-line-endings.mjs .
       - name: Verify external plan grant boundaries
