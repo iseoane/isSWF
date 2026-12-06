@@ -196,6 +196,26 @@ The first helper invocation previews changes; `--apply` writes only `.pi/setting
 
 The platform matrix also runs `tests/source-host-isolation.mjs` with temporary source and neighbour repositories. It checks a positive collision control, source-only selection, unchanged neighbour/global settings, unrelated resources, invalid-setting refusal and explicit Claude source discovery. It retains `source-isolation-report.json`; a local Linux pass is not proof of a Windows or remote CI run.
 
+## Dogfood the user journeys
+
+`tools/isswf-dogfood.mjs` runs isSWF's own user journeys from a disposable project. You start it explicitly; no hook or schedule runs it. The project CI runs `tests/isswf-dogfood.mjs` in a temporary directory: the setup and status journeys, and the host journeys only against stand-in `pi` and `claude` programs, so CI never starts a real host or spends tokens. The deterministic journeys need no provider call. Host journeys are opt-in because they consume model tokens.
+
+```bash
+node tools/isswf-dogfood.mjs --output /absolute/dogfood-output
+node tools/isswf-dogfood.mjs --output /absolute/dogfood-output --host-journeys pi,claude
+```
+
+The first command runs the setup and status journeys. The second also starts the coordinator on each named host. The runner writes `report.json` and, for each failed journey, a `needs-triage` issue draft under `issues/` in the output directory. It never calls `gh` or another tracker. Delete the output directory when you finish inspecting it.
+
+| Journey | Entry point | Preconditions | Expected result | Coverage limit |
+| --- | --- | --- | --- | --- |
+| Setup | `node tools/build-release.mjs` and the release's `isswf init` and `inspect` | A Linux source checkout with Node.js and Git | The disposable project contains `.isswf/install.json` and a local-tracking setup record, and `inspect` reports `current` | Builds the committed revision, not uncommitted files; it installs no host |
+| Status | `node tools/isswf-status.mjs` | The setup journey passed and its disposable project holds a fixture plan | Exit 0 and a JSON read-back of the fixture job with `executionAuthorized: false` | Reads recorded state only; it does not start or verify work |
+| Pi coordinator start | `pi` with the source coordinator skill loaded explicitly | The `pi` CLI is installed and authenticated | The loaded skill's reply contains the H1 heading `Coordinate a local assignment`, which the runner reads from the skill file | Opt-in and token-costing; the prompt does not contain the heading, so a skill that never loads fails the journey; no tools, delegation or project writes |
+| Claude Code coordinator start | `claude --plugin-dir <source>` with the source coordinator skill loaded explicitly | The `claude` CLI is installed and authenticated | The loaded skill's reply contains the H1 heading `Coordinate a local assignment`, which the runner reads from the skill file | Opt-in and token-costing; local setting sources only; the prompt does not contain the heading, so a plugin that never loads fails the journey; no shell, search or write tools, delegation or project writes |
+
+A missing host CLI is reported by name with status `unavailable`; it is not a failed journey and produces no issue draft. Host journeys load this checkout's plugin or skill explicitly and do not enable or change an installed release or global host settings. The runner leaves the disposable project and its evidence in the output directory for inspection.
+
 ## Documentation conventions
 
 Keep active factory instructions and operational resources in English. User-facing guides have matching English and Spanish-from-Spain versions; update both when changing their meaning or examples. Preserve user-authored records and historical evidence in their original language.
