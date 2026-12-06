@@ -67,6 +67,11 @@ export function sizeToken(value) {
   const token = /^[ \t]*(?:\*\*)?([^ \t,;.:*]+)/u.exec(value ?? '')?.[1];
   return token && !token.startsWith('<') ? token : undefined;
 }
+/** The size a `Size` value states: its token when that is one of JOB_SIZES, otherwise null. */
+export const jobSize = value => {
+  const token = sizeToken(value);
+  return token && JOB_SIZES.includes(token) ? token : null;
+};
 const FIELDS = ['Objective', 'Depends on', 'Brief', 'Blocker', 'Next step'];
 export function parsePlan(markdown) {
   const jobs = [], seen = new Set(); let current, section, type, typeLine;

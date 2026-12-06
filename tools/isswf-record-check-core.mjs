@@ -15,7 +15,15 @@ function briefSizeViolations(brief) {
   return [{ code: 'invalid-job-size', field: 'Size', message: `size "${value}" is not one of ${JOB_SIZES.join(', ')}` }];
 }
 
-function planViolations(text, jobFiles, newRecord) {
+// The size each job recorded in the plan at the base; a base plan the parser rejects keeps none, so no size is excused.
+function baseSizesOf(basePlan) {
+  const sizes = new Map();
+  if (!basePlan) return sizes;
+  try { for (const { id, size } of parsePlan(basePlan)) sizes.set(id, size); } catch { /* rejected base plan */ }
+  return sizes;
+}
+
+function planViolations(text, jobFiles, basePlan) {
   let jobs;
   try {
     jobs = parsePlan(text);
@@ -33,11 +41,10 @@ function planViolations(text, jobFiles, newRecord) {
   };
   const statusLine = id => fieldLine(id, 'Status');
   const violations = [];
-  // A plan present at the base keeps the sizes it recorded then; only a new plan is held to JOB_SIZES.
-  if (newRecord === true) {
-    for (const { id, size } of jobs) {
-      if (size !== null && !JOB_SIZES.includes(size)) violations.push({ code: 'invalid-job-size', job: id, field: 'Size', line: fieldLine(id, 'Size'), message: `size "${size}" is not one of ${JOB_SIZES.join(', ')}` });
-    }
+  // Every plan check holds a job's size to JOB_SIZES and excuses only the exact size that job had in the base plan, so a size added or changed in an existing plan is refused.
+  const baseSizes = baseSizesOf(basePlan);
+  for (const { id, size } of jobs) {
+    if (size !== null && !JOB_SIZES.includes(size) && baseSizes.get(id) !== size) violations.push({ code: 'invalid-job-size', job: id, field: 'Size', line: fieldLine(id, 'Size'), message: `size "${size}" is not one of ${JOB_SIZES.join(', ')}` });
   }
   for (const { id, reportedStatus } of jobs) {
     if (reportedStatus !== 'pending' && reportedStatus !== 'blocked') continue;
@@ -263,7 +270,9 @@ export function correctionChainRequest({ text, jobRecords }) {
 /**
  * Checks one plan or record file and only reports: it never edits, grants or starts anything.
  * `path` may use `\` or `/`. `jobFiles` maps a job ID to the file names in its directory and is
- * only read when `path` is a plan. `newRecord` is true for a record absent at the base; only a new
+ * only read when `path` is a plan. `basePlan` is the plan's text at the base; a plan check holds every job's size to
+ * JOB_SIZES and keeps only the exact size that job had there, so a size added to or changed in an existing plan is refused.
+ * `newRecord` is true for a record absent at the base; only a new
  * review is held to the finding resolution vocabulary and only a new attempt to naming the commit of each check it reports as run.
  * `brief` is the text of the brief the record cites; a new record must carry a "Memory and index:" line when it says a tool was available.
  * `jobRecords` are the job's other records as `{ name, text }`; only a new review's round sequence reads them. `chainsFrom` are the correction candidates that reach the review's candidate through initiative-record commits and clean merges of origin/main.
@@ -271,10 +280,10 @@ export function correctionChainRequest({ text, jobRecords }) {
  * `launches` are the accepted dispatches with their run identity (see compaction notes) and `siblings` the texts of the job's other records.
  * @returns {{ ok: boolean, violations: { code: string, job?: string, field?: string, line?: number, message: string }[] }}
  */
-export function checkRecord({ path, text, jobFiles, newRecord, launches, siblings, jobRecords, chainsFrom, brief, diffPaths }) {
+export function checkRecord({ path, text, jobFiles, basePlan, newRecord, launches, siblings, jobRecords, chainsFrom, brief, diffPaths }) {
   const name = baseName(path);
   let violations = [];
-  if (name === 'plan.md') violations = planViolations(text, jobFiles, newRecord);
+  if (name === 'plan.md') violations = planViolations(text, jobFiles, basePlan);
   else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...changedPathViolations(text, diffPaths)] : []), ...(newRecord === true ? [...memoryViolations(text, brief), ...briefSizeViolations(brief)] : [])];
   return { ok: violations.length === 0, violations };
 }

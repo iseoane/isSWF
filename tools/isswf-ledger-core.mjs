@@ -1,4 +1,4 @@
-import { SIZE_LINE, sizeToken } from './isswf-plan-core.mjs';
+import { jobSize, SIZE_LINE } from './isswf-plan-core.mjs';
 import { aggregateVerdictOf } from './isswf-record-check-core.mjs';
 
 const KIND_LINE = /^\s*-\s*Kind:\s*(\S+)/gmu;
@@ -63,7 +63,7 @@ function planSizeOf(plan, job) {
       continue;
     }
     if (!inSection) continue;
-    const size = sizeToken(SIZE_LINE.exec(line)?.[1]);
+    const size = jobSize(SIZE_LINE.exec(line)?.[1]);
     if (size) return size;
   }
   return null;
@@ -126,8 +126,8 @@ export async function buildLedger({ read, list, initiatives }) {
 
       const brief = files.filter(name => BRIEF.test(name)).sort((a, b) => briefNumber(a) - briefNumber(b)).at(-1);
       const briefText = brief ? await read(`${dir}/${brief}`) : null;
-      const size = (briefText ? sizeToken(SIZE_LINE.exec(briefText)?.[1]) : undefined) ?? planSizeOf(plan, job);
-      jobs.push({ initiative, job, size: size ?? null, attempts: attempts.length, reviews: reviews.length, failedReviews, checkTimes: times, uninspected });
+      const size = jobSize(briefText ? SIZE_LINE.exec(briefText)?.[1] : undefined) ?? planSizeOf(plan, job);
+      jobs.push({ initiative, job, size, attempts: attempts.length, reviews: reviews.length, failedReviews, checkTimes: times, uninspected });
     }
   }
 
