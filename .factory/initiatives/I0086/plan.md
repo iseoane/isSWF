@@ -68,13 +68,13 @@ Apply the proposals of `.factory/retrospectives/2026-12-06-session-close.md`, al
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Objective: Review preparation derives a delta review's base from the previous review's candidate and expands short SHAs (P4).
 - Size: S
 - Depends on: None
 - Blocker: None.
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
-- Next step: Pi worker A001.
+- Next step: None.
 
 ### Acceptance
 
@@ -82,7 +82,7 @@ Apply the proposals of `.factory/retrospectives/2026-12-06-session-close.md`, al
 
 ### Evidence
 
-- None.
+- V002 pass on 131c180a, V003 pass on 9be20315 (budget raise after ci-only miss); job-tier verify ok 34 s; CI green on PR #501 at 559475a1
 
 ## J005
 
