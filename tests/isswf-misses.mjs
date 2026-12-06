@@ -341,6 +341,13 @@ try {
     assert.deepEqual(result.out.misses, { 'ci-only': 2, revert: 1, 'uncovered-commit': 0 });
   });
 
+  // Fewer completed jobs than the configured window cannot hold even when the threshold and rollback pass.
+  test('acceptance names an incomplete window', async () => {
+    await writeFile(acceptanceFile, '{"window":10,"maxMisses":100,"rollbackExercised":"operator exercised rollback"}\n');
+    const result = await acceptance();
+    assert.deepEqual([result.exitCode, result.out.ok, result.out.holds, result.out.reasons], [0, true, false, ['window-incomplete']]);
+  });
+
   // A window job whose initiative has no history to scan leaves uncovered-commit unmeasured instead of reporting it covered.
   test('acceptance names an unmeasured required kind', async () => {
     const untracked = join(acceptanceRepo, '.factory/initiatives/I0003');
