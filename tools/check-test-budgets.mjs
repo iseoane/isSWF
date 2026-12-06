@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Standalone spawn-budget check for the scripts under tests/, applying the rule and the counting preload of tools/check-quality.mjs
-// without running the whole suite. It measures the top-level test scripts changed since the merge base with origin/main, including one
-// without a budget entry, and every budgeted script when `--all` is passed, when that base cannot be resolved, or when the budgets file,
-// the counting preload, the budget rule, this tool or a test helper changed.
+// without running the whole suite. It measures the top-level test scripts changed since the merge base with origin/main that the quality
+// run also budgets or lists in its test table, including one without a budget entry, and every budgeted script when `--all` is passed, when
+// that base cannot be resolved, or when the budgets file, the counting preload, the budget rule, this tool or a test helper changed.
 import { execFile, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -44,9 +44,31 @@ const changed = process.argv.includes('--all') ? undefined : changedPaths();
 const SHARED_PATHS = ['tooling/quality/spawn-counter.mjs', 'tooling/quality/test-budgets.mjs', 'tools/check-test-budgets.mjs'];
 // An unreadable change list selects more scripts, never fewer.
 const everyBudgeted = changed === undefined || changed.includes(BUDGET_FILE) || changed.some(path => SHARED_PATHS.includes(path) || path.startsWith('tests/support/'));
-// A changed top-level test is measured even without a budget entry, so the run reports the missing entry instead of skipping the script.
-const changedTests = (changed ?? []).filter(path => /^tests\/[^/]+\.mjs$/u.test(path));
-const scripts = [...new Set([...Object.keys(budgets).filter(script => everyBudgeted || changed.includes(script)), ...changedTests])].sort();
+// The quality run's test table names the tests it budgets; a CI-only test outside it is not measured here. An unreadable table leaves every
+// changed test eligible, so the run measures more, never fewer.
+function qualityTestTable() {
+  try {
+    const table = readFileSync(join(source, 'tools/check-quality.mjs'), 'utf8').match(/const testTable = \[([\s\S]*?)\];/u)?.[1];
+    return table === undefined ? undefined : new Set([...table.matchAll(/'(tests\/[^']+\.mjs)'/gu)].map(match => match[1]));
+  } catch {
+    return undefined;
+  }
+}
+// The test paths tracked at HEAD; a deleted or renamed-away test is in the change list but not here, so it is not measured. An unreadable
+// listing leaves every path eligible, so the run measures more, never fewer.
+function testPathsAtHead() {
+  const listed = git('ls-tree', '-r', '--name-only', '-z', 'HEAD', '--', 'tests');
+  return listed.status === 0 ? new Set(listed.stdout.split('\0').filter(Boolean)) : undefined;
+}
+const testTable = qualityTestTable();
+const headPaths = testPathsAtHead();
+const inTable = path => testTable === undefined || testTable.has(path);
+const existsAtHead = path => headPaths === undefined || headPaths.has(path);
+// A changed top-level test in the quality run's table is measured even without a budget entry, so the run reports the missing entry instead
+// of skipping the script; a CI-only test outside the table is not measured.
+const changedTests = (changed ?? []).filter(path => /^tests\/[^/]+\.mjs$/u.test(path) && inTable(path));
+const scripts = [...new Set([...Object.keys(budgets).filter(script => everyBudgeted || changed.includes(script)), ...changedTests])]
+  .filter(existsAtHead).sort();
 const tail = bytes => (bytes ?? Buffer.alloc(0)).subarray(-TAIL_BYTES).toString('utf8');
 
 // A caller that already counts spawns (tools/check-quality.mjs through the test that runs this tool) leaves its preload in NODE_OPTIONS;
