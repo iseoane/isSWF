@@ -1,0 +1,104 @@
+import { aggregateVerdictOf } from './isswf-record-check-core.mjs';
+
+const KIND_LINE = /^\s*-\s*Kind:\s*(\S+)/gmu;
+const SIZE_LINE = /^\s*-\s*Size:\s*([^.\n]+)/mu;
+const UNINSPECTED_LINE = /^\s*-\s*Unreviewed areas and evidence limits:\s*(.*)$/mu;
+const MISS_FILES = ['misses.md', 'ci-misses.md'];
+const NUMBERED = /^([AV])(\d+)\.md$/u;
+const BRIEF = /^brief(?:-r(\d+))?\.md$/u;
+
+const sorted = values => [...new Set(values)].sort();
+
+// The wall-clock time a checks line states, as written: `<check>: <n> s` or `<check> → ... <n> s`. A check without a stated time is left out rather than estimated.
+function checkTimesOf(text) {
+  const times = [];
+  for (const line of text.split('\n')) {
+    if (!/Checks run/u.test(line)) continue;
+    for (const segment of line.split(';')) {
+      const seconds = /→[^;]*?(\d+(?:\.\d+)?)\s*s\b/u.exec(segment) ?? /:\s*(\d+(?:\.\d+)?)\s*s\b/u.exec(segment);
+      if (!seconds) continue;
+      times.push({ check: /`([^`]+)`/u.exec(segment)?.[1] ? `\`${/`([^`]+)`/u.exec(segment)[1]}\`` : segment.replace(/^[\s-]*/u, '').slice(0, 80), seconds: Number(seconds[1]) });
+    }
+  }
+  return times;
+}
+
+function uninspectedOf(text) {
+  const value = (UNINSPECTED_LINE.exec(text)?.[1] ?? '').trim();
+  return !value || /^none\b/iu.test(value) ? null : value;
+}
+
+function planSizeOf(plan, job) {
+  if (!plan) return null;
+  for (const line of plan.split('\n')) {
+    if (!line.includes(job) || !/^\s*\|/u.test(line)) continue;
+    const size = /\bSize:\s*([^|]+)/u.exec(line)?.[1]?.trim();
+    if (size) return size;
+  }
+  return null;
+}
+
+const briefNumber = name => Number(BRIEF.exec(name)?.[1] ?? 0);
+
+/**
+ * Counts the miss blocks of every initiative's records by `Kind` and measures each job from its own records: `read` and `list` take paths relative to
+ * the state directory and list its entries, so the caller supplies the file system and the tests need no project. A value the records do not hold is null.
+ */
+export async function buildLedger({ read, list, initiatives }) {
+  const named = sorted(initiatives ?? []);
+  const ids = named.length ? named : sorted((await list('initiatives')) ?? []).filter(name => /^I\d+$/u.test(name));
+  const counts = new Map();
+  const jobs = [];
+
+  const count = (kind, source) => {
+    const known = counts.get(kind) ?? { kind, count: 0, sources: [] };
+    known.count += 1;
+    if (!known.sources.includes(source)) known.sources.push(source);
+    counts.set(kind, known);
+  };
+
+  for (const initiative of ids) {
+    const base = `initiatives/${initiative}`;
+    for (const file of MISS_FILES) {
+      const text = await read(`${base}/${file}`);
+      if (text) for (const match of text.matchAll(KIND_LINE)) count(match[1], `${base}/${file}`);
+    }
+
+    const plan = await read(`${base}/plan.md`);
+    const jobNames = sorted((await list(`${base}/jobs`)) ?? []).filter(name => /^J\d+$/u.test(name));
+    for (const job of jobNames) {
+      const dir = `${base}/jobs/${job}`;
+      const files = sorted((await list(dir)) ?? []);
+      const numbered = files.filter(name => NUMBERED.test(name));
+      const attempts = numbered.filter(name => NUMBERED.exec(name)[1] === 'A');
+      const reviews = numbered.filter(name => NUMBERED.exec(name)[1] === 'V');
+      let failedReviews = 0;
+      let uninspected = null;
+      const inOrder = [...reviews].sort((a, b) => Number(NUMBERED.exec(a)[2]) - Number(NUMBERED.exec(b)[2]));
+      for (const name of inOrder) {
+        const source = `${dir}/${name}`;
+        const text = await read(source);
+        if (!text) continue;
+        for (const match of text.matchAll(KIND_LINE)) count(match[1], source);
+        if (aggregateVerdictOf(text) === 'fail') failedReviews += 1;
+        if (name === inOrder.at(-1)) uninspected = uninspectedOf(text);
+      }
+
+      const times = [];
+      for (const name of attempts) {
+        const source = `${dir}/${name}`;
+        const text = await read(source);
+        if (!text) continue;
+        for (const match of text.matchAll(KIND_LINE)) count(match[1], source);
+        times.push(...checkTimesOf(text));
+      }
+
+      const brief = files.filter(name => BRIEF.test(name)).sort((a, b) => briefNumber(a) - briefNumber(b)).at(-1);
+      const briefText = brief ? await read(`${dir}/${brief}`) : null;
+      const size = (briefText ? SIZE_LINE.exec(briefText)?.[1]?.trim() : null) ?? planSizeOf(plan, job);
+      jobs.push({ initiative, job, size: size ?? null, attempts: attempts.length, reviews: reviews.length, failedReviews, checkTimes: times, uninspected });
+    }
+  }
+
+  return { ok: true, ledger: [...counts.values()].sort((a, b) => a.kind.localeCompare(b.kind)), jobs };
+}
