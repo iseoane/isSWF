@@ -4,26 +4,30 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { lstat, readdir, readFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildAcceptance, DEFAULT_ACCEPTANCE } from './isswf-acceptance-core.mjs';
 import { buildLedger } from './isswf-ledger-core.mjs';
 import { detectMisses } from './isswf-misses-core.mjs';
 import { stateDirectory } from './project-state.mjs';
 
 const INITIATIVE = /^I\d+$/u;
-const USAGE = 'usage: isswf-misses.mjs detect --project <abs> --initiative <ID> [--runs <file.json>] [--write] | ledger --project <abs> [--initiative <ID>]...';
+const USAGE = 'usage: isswf-misses.mjs detect --project <abs> --initiative <ID> [--runs <file.json>] [--write] | ledger --project <abs> [--initiative <ID>]... | acceptance --project <abs> [--init]';
 
 function parseArgs(argv) {
   const [command, ...parts] = argv;
-  if (command !== 'detect' && command !== 'ledger') throw new Error(USAGE);
   const ledger = command === 'ledger';
+  const acceptance = command === 'acceptance';
+  if (!ledger && !acceptance && command !== 'detect') throw new Error(USAGE);
   const args = {};
   const accepts = flag => {
-    if (flag === '--runs' && ledger) return false;
+    if (flag === '--runs' && command !== 'detect') return false;
+    if (flag === '--initiative' && acceptance) return false;
     if (flag === '--initiative' && ledger) return true;
     return !Object.hasOwn(args, flag);
   };
   for (let i = 0; i < parts.length; i += 1) {
     const flag = parts[i];
-    if (flag === '--write' && !ledger) args.write = true;
+    if (flag === '--write' && command === 'detect') args.write = true;
+    else if (flag === '--init' && acceptance) args.init = true;
     else if (['--project', '--initiative', '--runs'].includes(flag) && parts[i + 1] !== undefined && accepts(flag)) {
       if (flag === '--initiative' && ledger) (args.initiatives ??= []).push(parts[i + 1]);
       else args[flag] = parts[i + 1];
@@ -31,8 +35,8 @@ function parseArgs(argv) {
     } else throw new Error(USAGE);
   }
   const initiatives = args.initiatives ?? (args['--initiative'] === undefined ? [] : [args['--initiative']]);
-  if (args['--project'] === undefined || !isAbsolute(args['--project']) || !initiatives.every(id => INITIATIVE.test(id)) || (!ledger && !initiatives.length)) throw new Error(USAGE);
-  return { ...args, ledger, initiatives };
+  if (args['--project'] === undefined || !isAbsolute(args['--project']) || !initiatives.every(id => INITIATIVE.test(id)) || (!ledger && !acceptance && !initiatives.length) || (acceptance && initiatives.length)) throw new Error(USAGE);
+  return { ...args, ledger, acceptance, initiatives };
 }
 
 const git = root => argv => {
@@ -97,6 +101,13 @@ async function run(argv) {
     const reader = stateReader(join(root, state));
     return buildLedger({ ...reader, initiatives: args.initiatives });
   }
+  if (args.acceptance) {
+    if (args.init) {
+      const path = join(root, state, 'delegated-acceptance.json');
+      if (!existsSync(path)) writeFileSync(path, `${JSON.stringify(DEFAULT_ACCEPTANCE, null, 2)}\n`);
+    }
+    return buildAcceptance({ ...stateReader(join(root, state)), git: git(root), state });
+  }
   const initiative = args['--initiative'];
   const runs = args['--runs'] === undefined ? commit => ghRuns(root, commit) : readRuns(args['--runs']);
   const result = await detectMisses({ git: git(root), initiative, runs });
@@ -109,7 +120,8 @@ export async function cliResult(argv) {
     const out = await run(argv);
     return { exitCode: out.ok === false ? 1 : 0, out, text: JSON.stringify(out) };
   } catch (error) {
-    const code = error.message === USAGE ? 'usage' : error.message === 'state-not-found' || error.message === 'invalid-runs' ? error.message : 'detect-failed';
+    const invalid = ['state-not-found', 'invalid-runs', 'invalid-acceptance'];
+    const code = error.message === USAGE ? 'usage' : invalid.includes(error.message) ? error.message : argv[0] === 'acceptance' ? 'acceptance-failed' : 'detect-failed';
     const out = { ok: false, code };
     return { exitCode: 1, out, text: JSON.stringify(out) };
   }

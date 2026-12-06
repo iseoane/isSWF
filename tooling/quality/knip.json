@@ -21,6 +21,7 @@
     "tools/isswf-ci-state.mjs",
     "tools/isswf-misses.mjs",
     "tools/isswf-misses-core.mjs",
+    "tools/isswf-acceptance-core.mjs",
     "tools/isswf-memory-check.mjs",
     "tools/isswf-integrate.mjs",
     "tools/isswf-verify.mjs",

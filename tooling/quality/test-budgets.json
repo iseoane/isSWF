@@ -59,7 +59,7 @@
   "tests/isswf-ledger.mjs": 0,
   "tests/isswf-memory-check.mjs": 5,
   "tests/isswf-memory-use.mjs": 6,
-  "tests/isswf-misses.mjs": 423,
+  "tests/isswf-misses.mjs": 879,
   "tests/isswf-parallel-workers.mjs": 99,
   "tests/isswf-pi-launch.mjs": 67,
   "tests/isswf-plan-commit-guard-close.mjs": 279,
