@@ -1,0 +1,178 @@
+{
+  "schema": "isswf.close-verification",
+  "schemaVersion": 1,
+  "source": "local",
+  "initiative": "I0084",
+  "head": "e299c06675a691c69ffd2181b9b7f65a8afa65a3",
+  "verificationSha256": "47ff8e2672b5296f6da9229b57072d4288035bdf3018b4e2a70152bb61b09782",
+  "checks": [
+    {
+      "id": "check-docs",
+      "status": "passed"
+    },
+    {
+      "id": "checkout-line-endings",
+      "status": "passed"
+    },
+    {
+      "id": "exec-interruption",
+      "status": "passed"
+    },
+    {
+      "id": "owner-reboot",
+      "status": "passed"
+    },
+    {
+      "id": "factory-tools-install",
+      "status": "passed"
+    },
+    {
+      "id": "isswf-verify",
+      "status": "passed"
+    },
+    {
+      "id": "isswf-verify-stale",
+      "status": "passed"
+    },
+    {
+      "id": "isswf-verify-records",
+      "status": "passed"
+    },
+    {
+      "id": "isswf-verification-guard",
+      "status": "passed"
+    },
+    {
+      "id": "isswf-integration-gate",
+      "status": "passed"
+    },
+    {
+      "id": "isswf-integration-gate-config",
+      "status": "passed"
+    },
+    {
+      "id": "isswf-integration-gate-pi",
+      "status": "passed"
+    },
+    {
+      "id": "isswf-undispatched",
+      "status": "passed"
+    },
+    {
+      "id": "isswf-parallel-workers",
+      "status": "passed"
+    },
+    {
+      "id": "isswf-projects",
+      "status": "passed"
+    },
+    {
+      "id": "isswf-director",
+      "status": "passed"
+    },
+    {
+      "id": "isswf-pi-launch",
+      "status": "passed"
+    },
+    {
+      "id": "fsmonitor-orphans",
+      "status": "passed"
+    },
+    {
+      "id": "path-within",
+      "status": "passed"
+    },
+    {
+      "id": "verification-covers",
+      "status": "passed"
+    },
+    {
+      "id": "release-package",
+      "status": "passed"
+    },
+    {
+      "id": "isswf-ci-state",
+      "status": "passed"
+    },
+    {
+      "id": "docs-only",
+      "status": "passed"
+    },
+    {
+      "id": "isswf-memory-check",
+      "status": "passed"
+    },
+    {
+      "id": "isswf-record-check",
+      "status": "passed"
+    },
+    {
+      "id": "isswf-plan-commit-guard-parity",
+      "status": "passed"
+    },
+    {
+      "id": "isswf-record-new-complete",
+      "status": "passed"
+    },
+    {
+      "id": "isswf-command-guard",
+      "status": "passed"
+    },
+    {
+      "id": "isswf-dispatch-guard",
+      "status": "passed"
+    },
+    {
+      "id": "isswf-compaction",
+      "status": "passed"
+    },
+    {
+      "id": "isswf-initiatives-pi",
+      "status": "passed"
+    },
+    {
+      "id": "git-optional-locks",
+      "status": "passed"
+    },
+    {
+      "id": "fixture-repositories",
+      "status": "passed"
+    },
+    {
+      "id": "host-portability",
+      "status": "passed"
+    },
+    {
+      "id": "coordinator-split",
+      "status": "passed"
+    },
+    {
+      "id": "first-session",
+      "status": "passed"
+    },
+    {
+      "id": "stale-statements",
+      "status": "passed"
+    },
+    {
+      "id": "check-quality",
+      "status": "passed"
+    },
+    {
+      "id": "lint",
+      "status": "passed"
+    },
+    {
+      "id": "dead-code",
+      "status": "passed"
+    },
+    {
+      "id": "job-state",
+      "status": "passed"
+    },
+    {
+      "id": "isswf-integrate-initiative",
+      "status": "passed"
+    }
+  ]
+}
