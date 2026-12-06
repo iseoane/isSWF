@@ -36,8 +36,8 @@ try {
     const result = await integrate(request(f, fake.gh));
     assertClosed(f, result);
     const mergeCall = fake.calls.find(argv => argv[1] === 'merge');
-    assert.deepEqual(mergeCall.slice(0, 3), ['pr', 'merge', '1']);
-    assert.equal(mergeCall[mergeCall.indexOf('--match-head-commit') + 1], f.head);
+    assert.deepEqual(mergeCall, ['pr', 'merge', '1', '--merge', '--match-head-commit', f.head], 'the per-job PR path asks for a merge commit');
+    assert.match(git(f.origin, 'branch', '--list', '--contains', f.head, 'main'), /main/u, "the merged PR's head is in main's history");
     // The lifecycle is derived, not stored: a second run finds the job closed and refuses.
     const again = await integrate(request(f, fake.gh));
     assert.equal(again.ok, false);
@@ -164,11 +164,11 @@ try {
     assert.deepEqual(git(f.origin, 'diff', '--name-only', 'main~1', 'main').split('\n'), [MISSES_PATH, PLAN_PATH], 'the close commit carries the file');
   }
 
-  // A squash merge never puts the head in main's history, so the PR says whether it merged. A PR already merged at this head resumes after the merge.
+  // A merge commit keeps the head in main's history, so a fetched base says the job merged before the pull request is read again. A PR already merged at this head resumes after the merge.
   {
     const f = await fixture(), fake = fakeGh(f);
     fake.forgeMerge();
-    assert.equal(git(f.origin, 'branch', '--list', '--contains', f.head, 'main'), '', 'a squash merge leaves the head outside main');
+    assert.match(git(f.origin, 'branch', '--list', '--contains', f.head, 'main'), /main/u, 'a merge commit keeps the head in main');
     const result = await integrate(request(f, fake.gh));
     assertClosed(f, result);
     assert.equal(merged(fake), false, 'an already merged PR is not merged again');
