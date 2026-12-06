@@ -38,7 +38,7 @@ export async function addBranch(f, name, { brief = true, attempt = true, review 
   if (attempt) await put(worktree, `${JOB}/A001.md`, '# attempt\n');
   const missBlock = miss ? `\n## Misses\n\n- Kind: ci-only\n- Observer and evidence: coordinator, Quality run failed\n- Candidate SHA that passed and passing review (verdict quoted): ${typeof miss === 'string' ? miss : candidate}\n` : '';
   const note = trailer ? `\n## Notes\n\nThe reviewed candidate was ${candidate}.\n` : '';
-  if (review) await put(worktree, `${JOB}/V001.md`, `# review\n\n- Base commit SHA: ${f.base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n${missBlock}${note}`);
+  if (review) await put(worktree, `${JOB}/V001.md`, `# review\n\n- Base commit SHA: ${f.base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Aggregate verdict, copied verbatim from the reviewer's report header: pass\n${missBlock}${note}`);
   git(worktree, 'add', '-A'); git(worktree, 'commit', '--allow-empty', '-qm', 'docs: records');
   if (extra) { await put(worktree, 'src/y.mjs', 'export const y = 1;\n'); git(worktree, 'add', '-A'); git(worktree, 'commit', '-qm', 'feat: y after review'); }
   git(worktree, 'push', '-q', 'origin', branch);
