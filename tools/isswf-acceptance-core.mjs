@@ -1,0 +1,114 @@
+import { buildLedger, missBlocksOf } from './isswf-ledger-core.mjs';
+import { detectMisses } from './isswf-misses-core.mjs';
+import { parsePlan } from './isswf-plan-core.mjs';
+
+const INITIATIVE = /^I\d+$/u;
+const REQUIRED_KINDS = ['revert', 'uncovered-commit'];
+
+/** The criterion a project uses when `delegated-acceptance.json` is absent, and the file `init` writes. */
+export const DEFAULT_ACCEPTANCE = Object.freeze({ window: 10, maxMisses: 0, rollbackExercised: null });
+
+function criterionOf(text) {
+  if (text === null) return { ...DEFAULT_ACCEPTANCE };
+  let value;
+  try { value = JSON.parse(text); } catch { throw Error('invalid-acceptance'); }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('invalid-acceptance');
+  const window = value.window ?? DEFAULT_ACCEPTANCE.window;
+  const maxMisses = value.maxMisses ?? DEFAULT_ACCEPTANCE.maxMisses;
+  const rollbackExercised = value.rollbackExercised ?? null;
+  if (!Number.isSafeInteger(window) || window < 1 || !Number.isSafeInteger(maxMisses) || maxMisses < 0) throw Error('invalid-acceptance');
+  if (rollbackExercised !== null && (typeof rollbackExercised !== 'string' || !rollbackExercised.trim())) throw Error('invalid-acceptance');
+  return { window, maxMisses, rollbackExercised };
+}
+
+async function completedJobs({ read, list }) {
+  const initiatives = ((await list('initiatives')) ?? []).filter(name => INITIATIVE.test(name)).sort();
+  const jobs = [];
+  for (const initiative of initiatives) {
+    const text = await read(`initiatives/${initiative}/plan.md`);
+    if (text === null) continue;
+    for (const job of parsePlan(text)) if (job.reportedStatus === 'completed') jobs.push({ initiative, job: job.id });
+  }
+  return jobs;
+}
+
+async function recordedMisses({ read, list }, jobs) {
+  const initiatives = [...new Set(jobs.map(job => job.initiative))].sort();
+  if (!initiatives.length) return [];
+  const selected = new Set(jobs.map(job => `${job.initiative}/${job.job}`));
+  const selectedJobs = {
+    read,
+    list: async path => {
+      const entries = await list(path);
+      const match = /^initiatives\/(I\d+)\/jobs$/u.exec(path);
+      return match ? (entries ?? []).filter(name => selected.has(`${match[1]}/${name}`)) : entries;
+    },
+  };
+  const { ledger } = await buildLedger({ ...selectedJobs, initiatives });
+  const misses = [];
+  for (const source of [...new Set(ledger.flatMap(entry => entry.sources))]) {
+    const text = await read(source);
+    for (const miss of missBlocksOf(text ?? '')) misses.push({ source, ...miss });
+  }
+  return misses;
+}
+
+async function detectedMisses({ git, jobs }) {
+  const initiatives = [...new Set(jobs.map(job => job.initiative))].sort();
+  const misses = [], unmeasured = new Set();
+  for (const initiative of initiatives) {
+    const result = await detectMisses({ git, initiative, kinds: REQUIRED_KINDS });
+    misses.push(...result.misses);
+    for (const entry of result.unchecked) unmeasured.add(entry.kind);
+  }
+  if (!initiatives.length) for (const kind of REQUIRED_KINDS) unmeasured.add(kind);
+  return { misses, unmeasured };
+}
+
+/**
+ * The delegated-acceptance report over the last `window` completed plan jobs: the misses the ledger records for those jobs, plus revert and uncovered-commit
+ * detection over their initiatives. `read` and `list` are relative to the state directory. The report grants nothing and writes nothing.
+ */
+export async function buildAcceptance({ read, list, git }) {
+  const criterion = criterionOf(await read('delegated-acceptance.json'));
+  const jobs = (await completedJobs({ read, list })).slice(-criterion.window);
+  const recorded = await recordedMisses({ read, list }, jobs);
+  const detected = await detectedMisses({ git, jobs });
+
+  const counts = new Map();
+  const add = kind => counts.set(kind, (counts.get(kind) ?? 0) + 1);
+  for (const miss of recorded) add(miss.kind);
+  for (const miss of detected.misses) {
+    const duplicate = typeof miss.evidence === 'string' && miss.evidence
+      && recorded.some(entry => entry.kind === miss.kind && entry.block.includes(miss.evidence));
+    if (!duplicate) add(miss.kind);
+  }
+
+  // The criterion requires a fresh revert and uncovered-commit scan, so a recorded block alone does not mark those kinds measured.
+  const measured = new Set(recorded.map(entry => entry.kind).filter(kind => !REQUIRED_KINDS.includes(kind)));
+  for (const kind of REQUIRED_KINDS) {
+    if (detected.unmeasured.has(kind)) continue;
+    measured.add(kind);
+    if (!counts.has(kind)) counts.set(kind, 0);
+  }
+  const measuredKinds = [...measured].sort();
+  const unmeasuredKinds = [...detected.unmeasured].sort();
+  const misses = Object.fromEntries([...counts.entries()].sort(([a], [b]) => a.localeCompare(b)));
+
+  const reasons = [];
+  if ([...counts.values()].reduce((sum, count) => sum + count, 0) > criterion.maxMisses) reasons.push('misses-above-max');
+  for (const kind of REQUIRED_KINDS) if (!measuredKinds.includes(kind)) reasons.push(`${kind}-unmeasured`);
+  if (criterion.rollbackExercised === null) reasons.push('rollback-not-exercised');
+
+  return {
+    ok: unmeasuredKinds.length === 0,
+    holds: reasons.length === 0,
+    window: criterion.window,
+    jobs,
+    misses,
+    measuredKinds,
+    unmeasuredKinds,
+    rollbackExercised: criterion.rollbackExercised,
+    reasons,
+  };
+}
