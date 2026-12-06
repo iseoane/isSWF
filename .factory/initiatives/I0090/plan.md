@@ -1,0 +1,69 @@
+# I0090: Joint retrospective proposals (flow, integrate, verify)
+
+Type: enhancement
+
+## Objective and authority
+
+Apply the accepted proposals of `.factory/retrospectives/2026-12-06-i0086-i0081.md`: initiative-branch becomes the default flow (P1), integrate reads job records from the base (P3), and timing-sensitive checks run alone under verify (P4). P2 (Pi worker at high) needs no change. Operator 2026-12-06 ("Ok crea la iniciativa"). Plan only; dispatch needs the operator's start.
+
+## Decisions
+
+- Operator 2026-12-06: P1-P4 accepted; this initiative is the patch before I0077.
+- Each job keeps the effect check its proposal names.
+
+## J001
+
+- Status: pending
+- Objective: New initiatives use the initiative-branch flow by default; the per-job PR flow stays available by an explicit plan line (P1).
+- Size: S
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
+- Blocker: None.
+- Next step: Start on the operator's go.
+
+### Acceptance
+
+- A plan without an `Integration:` line integrates through the initiative branch; a plan can still choose the per-job PR flow; existing completed plans are unaffected
+- Coordinator guidance, plan template and en/es operations guides describe the default
+
+### Evidence
+
+- None.
+
+## J002
+
+- Status: pending
+- Objective: `isswf-integrate` reads a job's brief, attempt and review records from the base branch, so a job branch needs neither `origin/main` merged in nor a second job-tier stamp (P3).
+- Size: S
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
+- Blocker: None.
+- Next step: Start on the operator's go.
+
+### Acceptance
+
+- A job whose records are only on the base integrates when its code head is stamped and covered; tests include a negative control (records missing on the base)
+- en/es operations guides describe where records are read
+
+### Evidence
+
+- None.
+
+## J003
+
+- Status: pending
+- Objective: A check marked exclusive in the verification manifest runs alone even under default verify concurrency; `tests/bun-release.mjs` is marked (P4).
+- Size: S
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
+- Blocker: None.
+- Next step: Start on the operator's go.
+
+### Acceptance
+
+- Verify runs an exclusive check with no other check in flight; a test proves it; default-concurrency job-tier verify passes without `--jobs 1`
+- en/es development or operations guides describe the flag
+
+### Evidence
+
+- None.
