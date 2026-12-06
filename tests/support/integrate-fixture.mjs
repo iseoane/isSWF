@@ -27,8 +27,9 @@ export const PLAN_PATH = '.factory/initiatives/I0001/plan.md';
 export const put = async (root, path, text) => { await mkdir(join(root, path, '..'), { recursive: true }); await writeFile(join(root, path), text); };
 let counter = 0;
 
-// A job branch in its own worktree off `f.base`; `options` name another job, leave records out or add commits after the review.
-export async function addBranch(f, name, { brief = true, attempt = true, review = true, extra = false, revert = false, miss = false, missUrl, trailer = false, job = 'J001' } = {}) {
+// A job branch in its own worktree off `f.base`; `options` name another job, leave records out, put them on the base
+// instead of (or as well as) the branch, or add commits after the review.
+export async function addBranch(f, name, { brief = true, attempt = true, review = true, extra = false, revert = false, miss = false, missUrl, trailer = false, job = 'J001', recordsOnBranch = true, recordsOnBase = false } = {}) {
   const worktree = join(f.dir, `wt-${name}`), branch = `feat/${name}`, records = jobPath(job);
   git(f.project, 'worktree', 'add', '-q', '-b', branch, worktree, f.base);
   if (!brief) { git(worktree, 'rm', '-q', `${records}/brief-r1.md`); git(worktree, 'commit', '-qm', 'drop brief'); }
@@ -36,11 +37,21 @@ export async function addBranch(f, name, { brief = true, attempt = true, review 
   git(worktree, 'add', '-A'); git(worktree, 'commit', '-qm', 'feat: x');
   if (revert) git(worktree, 'revert', '--no-edit', 'HEAD');
   const candidate = git(worktree, 'rev-parse', 'HEAD');
-  if (attempt) await put(worktree, `${records}/A001.md`, '# attempt\n');
   const missBlock = miss ? `\n## Misses\n\n- Kind: ci-only\n- Observer and evidence: ${missUrl ? `CI run ${missUrl}` : 'coordinator, Quality run failed'}\n- Candidate SHA that passed and passing review (verdict quoted): ${typeof miss === 'string' ? miss : candidate}\n` : '';
   const note = trailer ? `\n## Notes\n\nThe reviewed candidate was ${candidate}.\n` : '';
-  if (review) await put(worktree, `${records}/V001.md`, `# review\n\n- Base commit SHA: ${f.base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Aggregate verdict, copied verbatim from the reviewer's report header: pass\n${missBlock}${note}`);
-  git(worktree, 'add', '-A'); git(worktree, 'commit', '--allow-empty', '-qm', 'docs: records');
+  const reviewText = `# review\n\n- Base commit SHA: ${f.base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Aggregate verdict, copied verbatim from the reviewer's report header: pass\n${missBlock}${note}`;
+  if (recordsOnBranch) {
+    if (attempt) await put(worktree, `${records}/A001.md`, '# attempt\n');
+    if (review) await put(worktree, `${records}/V001.md`, reviewText);
+    git(worktree, 'add', '-A'); git(worktree, 'commit', '--allow-empty', '-qm', 'docs: records');
+  }
+  if (recordsOnBase) {
+    if (attempt) await put(f.project, `${records}/A001.md`, '# attempt\n');
+    if (review) await put(f.project, `${records}/V001.md`, reviewText);
+    if (attempt || review) {
+      git(f.project, 'add', '-A'); git(f.project, 'commit', '-qm', 'docs: records on base'); git(f.project, 'push', '-q', 'origin', 'main');
+    }
+  }
   if (extra) { await put(worktree, 'src/y.mjs', 'export const y = 1;\n'); git(worktree, 'add', '-A'); git(worktree, 'commit', '-qm', 'feat: y after review'); }
   git(worktree, 'push', '-q', 'origin', branch);
   return { ...f, worktree, branch, candidate, head: git(worktree, 'rev-parse', 'HEAD') };
@@ -67,7 +78,7 @@ async function buildTemplate() {
 }
 
 // An isolated copy of the template and one complete job branch.
-export async function fixture() {
+export async function fixture(options = {}) {
   counter += 1;
   template ??= await buildTemplate();
   const dir = join(temp, `case${counter}`);
@@ -75,7 +86,7 @@ export async function fixture() {
   await cp(template.dir, dir, { recursive: true });
   git(project, 'remote', 'set-url', 'origin', origin);
   git(forge, 'remote', 'set-url', 'origin', origin);
-  return addBranch({ dir, origin, project, forge, base: template.base }, 'i0001-j001');
+  return addBranch({ dir, origin, project, forge, base: template.base }, 'i0001-j001', options);
 }
 
 // A change the forge pushes to origin/main, as another contributor would.

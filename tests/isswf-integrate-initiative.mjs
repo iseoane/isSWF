@@ -20,12 +20,13 @@ const MISSES = '.factory/initiatives/I0001/ci-misses.md';
 const noGh = () => { const calls = []; return { calls, gh: async argv => { calls.push(argv); return { exitCode: 1, stdout: '' }; } }; };
 
 // A fixture whose plan on origin/main opts in, with the initiative branch published at the job's branch point.
-async function optedIn({ stamp = true, plan = OPTED_IN } = {}) {
-  const f = await fixture();
+// By default its records sit on the base as well as on the branch, as a coordinator that committed them to main leaves them.
+async function optedIn({ stamp = true, plan = OPTED_IN, recordsOnBase = true, recordsOnBranch = true } = {}) {
+  const f = await fixture({ recordsOnBase, recordsOnBranch });
   forgeCommit(f, { [PLAN_PATH]: plan }, 'docs: opt in');
   git(f.project, 'push', '-q', 'origin', `${f.base}:refs/heads/${BRANCH}`);
-  // The stamp is keyed by the code commit; the head above it holds records only.
-  if (stamp) await put(f.project, `.git/isswf/verification-stamps/${git(f.worktree, 'rev-parse', 'HEAD~1')}.json`, JSON.stringify({ candidate: git(f.worktree, 'rev-parse', 'HEAD~1'), tier: 'job', checks: [] }));
+  // The stamp is keyed by the code commit; a records-only head above it is covered by that stamp.
+  if (stamp) await put(f.project, `.git/isswf/verification-stamps/${f.candidate}.json`, JSON.stringify({ candidate: f.candidate, tier: 'job', checks: [] }));
   return f;
 }
 const initiativeTip = f => git(f.origin, 'rev-parse', BRANCH);
@@ -45,10 +46,37 @@ try {
     assert.match(git(f.origin, 'show', `main:${PLAN_PATH}`), /^- Status: completed$/mu);
     assert.match(git(f.origin, 'show', `main:${PLAN_PATH}`), /^Integration: initiative-branch$/mu, 'closing the job keeps the marker');
     assert.equal(git(f.origin, 'log', '-1', '--format=%s', 'main'), 'docs(i0001): close J001');
-    // All the job's records stay on main with the close, and the close changes nothing else.
-    assert.deepEqual(git(f.origin, 'diff', '--name-only', 'main~1', 'main').split('\n'), [`${JOBS}/J001/A001.md`, PLAN_PATH, `${JOBS}/J001/V001.md`].sort());
+    // The job's records were read from main and stay there; the close changes only the plan.
+    assert.match(git(f.origin, 'show', `main~1:${JOBS}/J001/V001.md`), new RegExp(f.candidate, 'u'), 'the records were already on the base');
+    assert.deepEqual(git(f.origin, 'diff', '--name-only', 'main~1', 'main').split('\n'), [PLAN_PATH]);
     assert.equal(existsSync(f.worktree), false);
     assert.equal(git(f.project, 'branch', '--list', f.branch), '');
+  }
+
+  // A job whose records are only on the base integrates: the branch carries code alone, so it needs no origin/main merge and its code stamp stays at the head.
+  {
+    const f = await optedIn({ recordsOnBranch: false }), none = noGh();
+    assert.deepEqual([git(f.origin, 'ls-tree', '--name-only', f.branch, `${JOBS}/J001/A001.md`), git(f.origin, 'ls-tree', '--name-only', f.branch, `${JOBS}/J001/V001.md`)], ['', ''], 'the branch carries no attempt or review');
+    const result = await integrate({ ...asJob(f), gh: none.gh });
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.equal(result.state, 'closed');
+    assert.deepEqual(none.calls, [], 'no gh call: the job has no PR');
+    assert.equal(git(f.origin, 'show', `${BRANCH}:src/i0001-j001.mjs`), 'export const x = 1;');
+    assert.match(git(f.origin, 'show', `main:${JOBS}/J001/V001.md`), new RegExp(f.candidate, 'u'));
+    assert.deepEqual(git(f.origin, 'diff', '--name-only', 'main~1', 'main').split('\n'), [PLAN_PATH], 'the close does not copy records from the branch');
+    assert.equal(existsSync(f.worktree), false);
+  }
+
+  // Negative control: records present only on the job branch do not satisfy the base, so integrate refuses before merging.
+  {
+    const f = await optedIn({ recordsOnBase: false }), before = initiativeTip(f), main = originMain(f);
+    assert.equal(git(f.origin, 'ls-tree', '--name-only', f.branch, `${JOBS}/J001/V001.md`), `${JOBS}/J001/V001.md`, 'the branch holds the review');
+    for (const id of ['A001', 'V001']) assert.equal(git(f.origin, 'ls-tree', '--name-only', 'main', `${JOBS}/J001/${id}.md`), '', `${id} is missing on the base`);
+    const result = await integrate({ ...asJob(f), gh: noGh().gh });
+    assert.equal(result.code, 'no-attempt', JSON.stringify(result));
+    assert.equal(initiativeTip(f), before);
+    assert.equal(originMain(f), main);
+    assert.equal(existsSync(f.worktree), true);
   }
 
   // Refusals change nothing: without a job-tier stamp the review alone does not integrate, a job of an opted-in initiative takes no --pr, and the initiative branch must exist.
