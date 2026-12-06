@@ -44,13 +44,22 @@ One block per miss: a defect that passed review and local checks and was found l
 - Attribution: review-round, check <argv>, rule <id>, or none
 - Fix and regression, with status:
 
+## Open effect checks
+
+One block per accepted proposal from an earlier retrospective while its effect check is open. The next retrospective reruns each check and records the result here. `Status` is `open`, `helped` or `reopened`; `reopened` applies when the same miss kind or friction recurs after the change.
+
+- Proposal and source retrospective:
+- Effect check:
+- Result now (with evidence):
+- Status: open, helped, or reopened
+
 ## Improvement proposals
 
-For each proposal, inspect the actual source it targets and check authorized local records for duplicates. Do not query a tracker unless the grant authorizes it. Keep factory issue proposals local and mark them `DRAFT`.
+For each proposal, inspect the actual source it targets and check authorized local records for duplicates. Do not query a tracker unless the grant authorizes it. Keep factory issue proposals local and mark them `DRAFT`. `Effect check` names the exact command, record query or observation that shows whether the change helped, and the result that would count as helped. `Operator decision` records `accepted <date>`, `declined <date>` or `pending`.
 
-| Proposal and destination | Evidence and impact, including the `isswf-misses ledger` count that justifies it | Existing source or duplicate check | Structural fix considered first | Verification | Scope: current grant or new grant required |
-| --- | --- | --- | --- | --- | --- |
-| | | | | | |
+| Proposal and destination | Evidence and impact, including the `isswf-misses ledger` count that justifies it | Existing source or duplicate check | Structural fix considered first | Effect check | Operator decision | Scope: current grant or new grant required |
+| --- | --- | --- | --- | --- | --- | --- |
+| | | | | | | |
 
 - Actual tracker issue created or updated: no, unless explicitly authorized. If yes, record the exact authorization and observed result:
 - Policy, `AGENTS.md`, or skill edited: no. Any separately authorized change and risk review reference:

@@ -79,6 +79,9 @@ _Avoid_: conversation or process as synonyms for a work session.
 **Retrospective**:
 Analysis of a job's or session's evidence to propose improvements to the project or factory.
 
+**Effect check**:
+The command, record query or observation, with the result that would count as helped, that shows whether an accepted improvement helped; the next retrospective reruns it while it is open.
+
 **Miss**:
 A defect that passed review and local checks and was found later, such as a CI failure on a reviewed candidate, a revert, a commit no review covered, or a false pass.
 _Avoid_: failure as the name of this recorded defect, because it also names check results.
