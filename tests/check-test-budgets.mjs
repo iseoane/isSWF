@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -96,6 +96,17 @@ try {
   assert.equal(missing.status, 1, missing.stderr);
   assert.deepEqual(missing.out.measured, ['tests/unbudgeted.mjs']);
   assert.ok(missing.out.failures.some(failure => failure.includes('tests/unbudgeted.mjs') && failure.includes('no entry') && failure.includes(budgetFile)), JSON.stringify(missing.out.failures));
+
+  // The counting preload, the budget rule, this tool and the test helpers move the counts of every script they load, so each of these changes re-measures every budgeted script.
+  const touch = path => write(path, `${existsSync(join(repo, path)) ? readFileSync(join(repo, path), 'utf8') : ''}// changed\n`);
+  for (const shared of ['tooling/quality/spawn-counter.mjs', 'tooling/quality/test-budgets.mjs', 'tools/check-test-budgets.mjs', 'tests/support/git-fixture.mjs']) {
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    touch(shared);
+    commit(`shared ${shared}`);
+    const sharedChange = run();
+    assert.equal(sharedChange.status, 0, sharedChange.stderr);
+    assert.deepEqual(sharedChange.out.measured, ['tests/quiet.mjs', 'tests/spawner.mjs'], shared);
+  }
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }
