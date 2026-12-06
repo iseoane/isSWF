@@ -32,6 +32,17 @@ async function completedJobs({ read, list }) {
   return jobs;
 }
 
+// The commit whose parent is the initiative's own base: the first commit that added its plan or records.
+async function initiativeBase({ git }, state, initiative) {
+  const listed = await git(['log', '--reverse', '--format=%H', '--', `${state}/initiatives/${initiative}`]);
+  if (listed.exitCode !== 0) return null;
+  const first = listed.stdout.split('\n').map(line => line.trim()).find(Boolean);
+  if (!first) return null;
+  const parents = await git(['rev-list', '--parents', '-n', '1', first]);
+  if (parents.exitCode !== 0) return null;
+  return parents.stdout.trim().split(' ')[1] ?? first;
+}
+
 async function recordedMisses({ read, list }, jobs) {
   const initiatives = [...new Set(jobs.map(job => job.initiative))].sort();
   if (!initiatives.length) return [];
@@ -53,11 +64,12 @@ async function recordedMisses({ read, list }, jobs) {
   return misses;
 }
 
-async function detectedMisses({ git, jobs }) {
+async function detectedMisses({ git, jobs, state }) {
   const initiatives = [...new Set(jobs.map(job => job.initiative))].sort();
   const misses = [], unmeasured = new Set();
   for (const initiative of initiatives) {
-    const result = await detectMisses({ git, initiative, kinds: REQUIRED_KINDS });
+    const base = await initiativeBase({ git }, state, initiative);
+    const result = await detectMisses({ git, initiative, kinds: REQUIRED_KINDS, base: base ?? null });
     misses.push(...result.misses);
     for (const entry of result.unchecked) unmeasured.add(entry.kind);
   }
@@ -69,11 +81,11 @@ async function detectedMisses({ git, jobs }) {
  * The delegated-acceptance report over the last `window` completed plan jobs: the misses the ledger records for those jobs, plus revert and uncovered-commit
  * detection over their initiatives. `read` and `list` are relative to the state directory. The report grants nothing and writes nothing.
  */
-export async function buildAcceptance({ read, list, git }) {
+export async function buildAcceptance({ read, list, git, state }) {
   const criterion = criterionOf(await read('delegated-acceptance.json'));
   const jobs = (await completedJobs({ read, list })).slice(-criterion.window);
   const recorded = await recordedMisses({ read, list }, jobs);
-  const detected = await detectedMisses({ git, jobs });
+  const detected = await detectedMisses({ git, jobs, state });
 
   const counts = new Map();
   const add = kind => counts.set(kind, (counts.get(kind) ?? 0) + 1);
