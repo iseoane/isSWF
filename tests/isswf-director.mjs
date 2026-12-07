@@ -272,7 +272,7 @@ try {
     assert.deepEqual((await readdir(join(cap, 'runs'))).sort(), [alive, finished]);
   }
 
-  // A continuation refuses while another live run records the same session id, whether in its stream or in its run.json.
+  // A continuation refuses while another live run records the same session id in its run.json.
   {
     const cont = join(root, 'continue-live-session');
     const at = { ...base, state: cont };

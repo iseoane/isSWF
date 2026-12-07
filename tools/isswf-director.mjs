@@ -24,8 +24,10 @@ const TASK_FILE = 'task.md';
 const QUESTION = /^(\d+)[.)] /u;
 const ANSWER = /^(\d+)[.):]? /u;
 const HOSTS = { claude: '/isswf:isswf-coordinator', pi: '/skill:isswf-coordinator' };
-const RESUME = { claude: '--resume', pi: '--session' };
+const RESUME = { claude: sessionId => [`--resume=${sessionId}`], pi: sessionId => ['--session', sessionId] };
 const RUN_ID = /^\d{8}T\d{6}Z-[0-9a-f]{8}$/u;
+// A recorded id becomes host argv, so only the host's id alphabet is accepted after a leading letter or digit.
+const SESSION_ID = /^[0-9A-Za-z][0-9A-Za-z_-]*$/u;
 const NO_AUTHORITY = 'The director that started this session grants nothing beyond the operator grant above. This project\'s own rules, guards and approvals apply.';
 const fail = code => Object.assign(Error(code), { code });
 const sha256 = text => createHash('sha256').update(text).digest('hex');
@@ -138,7 +140,7 @@ function followUpTask({ task, result, answers }) {
 }
 
 function hostArgv(host, { maxTurns, maxBudgetUsd, promptFile, sessionId }) {
-  const resume = sessionId === undefined ? [] : [RESUME[host], sessionId];
+  const resume = sessionId === undefined ? [] : RESUME[host](sessionId);
   if (host === 'pi') return { args: ['-p', '--mode', 'json', ...resume, `@${promptFile}`], stdin: 'ignore' };
   // No `--bare`, permission-bypass mode, `--add-dir` or `--settings`: the project's own settings decide what the child may do.
   const ceilings = [...maxTurns === undefined ? [] : ['--max-turns', maxTurns], ...maxBudgetUsd === undefined ? [] : ['--max-budget-usd', maxBudgetUsd]];
@@ -185,6 +187,7 @@ async function startRun({ state, host, project, command, prefix, grant, task, pr
   return withLock(state, async () => {
     const limit = await sessionLimit({ state });
     const running = await Promise.all((await runIds(state)).map(id => runState(state, id)));
+    if (sessionId !== undefined && running.some(run => run.alive && run.sessionId === sessionId)) throw fail('continue-session-live');
     if (running.filter(run => run.alive).length >= limit) throw fail('capacity-reached');
     const runId = `${now.toISOString().replace(/[-:]|\.\d+/gu, '')}-${randomBytes(4).toString('hex')}`;
     const directory = join(state, 'runs', runId);
@@ -255,6 +258,7 @@ export async function continueRun({ run, taskFile, grantFile, dryRun = false, in
   const previous = await runState(state, run);
   if (previous.state !== 'finished' || previous.alive) throw fail('continue-not-finished');
   if (typeof previous.sessionId !== 'string' || previous.sessionId === '') throw fail('continue-session-missing');
+  if (!SESSION_ID.test(previous.sessionId)) throw fail('continue-session-invalid');
   if (!Object.hasOwn(RESUME, previous.host)) throw fail('continue-host-unsupported');
   if (typeof previous.project !== 'string') throw fail('continue-project-mismatch');
   const entry = (await listProjects({ file: inventory })).projects.find(candidate => projectKey(candidate.path, platform) === projectKey(resolve(previous.project), platform));
@@ -360,7 +364,8 @@ export async function runState(state, runId) {
   // A line still being written is not an event yet.
   if (alive) text = text.slice(0, text.lastIndexOf('\n') + 1);
   const outcome = meta.host === 'pi' ? piOutcome(text, meta.project) : claudeOutcome(text);
-  const sessionId = streamSessionId(meta.host, text);
+  // A continuation records its session id in run.json before its stream reports it.
+  const sessionId = streamSessionId(meta.host, text) ?? (typeof meta.sessionId === 'string' && meta.sessionId !== '' ? meta.sessionId : undefined);
   const withSession = sessionId === undefined ? {} : { sessionId };
   if (alive && outcome.terminal === 'failed') return { ...base, ...withSession, state: 'running', note: outcome.reason };
   if (outcome.terminal === 'none') return alive ? { ...base, ...withSession, state: 'running' } : { ...base, ...withSession, state: 'failed', reason: 'terminal-missing', endedAt: info.mtime.toISOString() };
