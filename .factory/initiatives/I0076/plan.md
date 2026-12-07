@@ -171,13 +171,13 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ## J007
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: Apply the I0080 structure to the director: a short skill backbone plus per-stage references loaded on demand, instead of one Markdown file holding everything; include the director rules added by J001-J006.
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J007/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J007/brief-r1.md)
 - Blocker: None.
-- Next step: Wait for I0080 J002 (coordinator split) to merge; then brief from its approved map.
+- Next step: Pi worker implements brief r1 in parallel with J006.
 
 ### Acceptance
 
