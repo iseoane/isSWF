@@ -685,7 +685,7 @@ try {
     const continued = cliAt(continueState, 'continue', '--run', cliRun, '--task-file', files.taskFile, '--grant-file', files.grantFile, '--dry-run');
     assert.equal(continued.status, 0);
     assert.deepEqual([continued.out.resumedFrom, continued.out.sessionId], [cliRun, 'cli-session']);
-    assert.deepEqual(continued.out.argv, ['claude', '-p', '--resume=cli-session', '--output-format', 'stream-json', '--verbose']);
+    assert.deepEqual(continued.out.argv, [process.platform === 'win32' ? join(bin, 'claude.exe') : 'claude', '-p', '--resume=cli-session', '--output-format', 'stream-json', '--verbose']);
     const cliAnswersRun = '20261129T102201Z-00000081';
     const cliAnswers = join(root, 'cli-answers.md');
     await put(cliAnswers, '1. claude\n');
