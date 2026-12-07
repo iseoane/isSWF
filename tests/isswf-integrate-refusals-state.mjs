@@ -1,6 +1,6 @@
 import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { expectRefusal, fakeGh, fixture, forgeCommit, git, PLAN, PLAN_PATH, SETUP, temp } from './support/integrate-fixture.mjs';
+import { expectRefusal, fakeGh, fixture, forgeCommit, git, PER_JOB_PLAN, PLAN_PATH, SETUP, temp } from './support/integrate-fixture.mjs';
 
 try {
   {
@@ -30,7 +30,7 @@ try {
     forgeCommit(f, { '.factory/project-setup.md': '# setup\n' }, 'drop grant');
     await expectRefusal(f, fakeGh(f), 'records-push-not-granted');
     // Closing the last open job would complete the initiative, which needs the initiative close verification and so the plan commit guard.
-    forgeCommit(f, { '.factory/project-setup.md': SETUP, [PLAN_PATH]: PLAN('completed') }, 'J002 completed');
+    forgeCommit(f, { '.factory/project-setup.md': SETUP, [PLAN_PATH]: PER_JOB_PLAN('completed') }, 'J002 completed');
     await expectRefusal(f, fakeGh(f), 'initiative-close-required');
   }
   console.log(JSON.stringify({ status: 'PASS', platform: process.platform }));
