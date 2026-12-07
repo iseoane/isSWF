@@ -39,7 +39,7 @@ Only after the operator has stated, in this session, both the task and the grant
 Rules for the handoff:
 
 - Never carry one project's grant to another project, and never reuse an earlier grant for a new task; each launch needs the operator's current statement.
-- For a follow-up, write only the operator's numbered answers to the task file, one line per answer starting with the question's number. Do not answer for the operator, renumber the previous questions, or merge two runs' tasks; the director keeps unanswered questions and unmatched answer text visible in the task.
+- For a follow-up, write only the operator's numbered answers to the task file, one line per answer starting with the question's number. Do not answer for the operator, renumber the previous questions, or merge two runs' tasks; the director keeps unanswered questions and unmatched answer text visible in the task. A child that needs an operator decision ends its turn with numbered questions (`1. `, `2. `, ...) as its last lines; that is what `--follow-up` and `continue` pair answers with.
 - Every continuation needs the operator's current grant; never reuse the previous run's grant. A continuation keeps the same project and host as the run it resumes.
 - Never act in the project directly. The child coordinator applies that project's own rules, guards and approvals; its merge approvals and other operator decisions still come from the operator in that project.
 - Report a refusal (`capacity-reached`, `project-not-inventoried`, `stale-lock`, an invalid file) or a `failed` run with its code or reason. Do not retry, relaunch or work around it automatically; the operator decides.
