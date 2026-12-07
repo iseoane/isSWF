@@ -35,13 +35,13 @@ Collect the work that can only be done or verified on Windows, to run later from
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: The I0076 J009 live ask, answer and resume run on Windows for Claude Code and Pi, or the failing step named.
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
-- Blocker: Needs the Windows machine and I0076 J009 integrated.
-- Next step: Start from the Windows machine on the operator's go.
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
+- Blocker: None.
+- Next step: Coordinator runs the live ask, answer and resume per host on Windows.
 
 ### Acceptance
 
