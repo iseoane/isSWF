@@ -27,6 +27,8 @@ const REWORDED = new Map([
   ["An initiative whose `plan.md` has the line `Integration: initiative-branch` runs CI only on the initiative's pull request instead of on one per job; propose it for an initiative of several small jobs, and only the operator opts in.", 'New initiatives use the initiative-branch flow by default'],
   ['Initiative-branch integration (opt-in)', 'Initiative-branch integration (default)'],
   ['See the operations guide, Initiative-branch integration (opt-in).', 'See the operations guide, Initiative-branch integration (default).'],
+  ['For each reviewed job, stamp its head with `isswf-verify --tier job` and run `isswf-integrate integrate` without `--pr`: it checks review coverage for that job, merges it into the initiative branch with a merge commit and closes it on the base with its records.', "it reads the job's records from the base, checks review coverage for that job, merges it into the initiative branch with a merge commit and closes it on the base"],
+  ["Only then close the last job by hand, bringing its job folder to the base, with the initiative close verification at the base's head.", "Only then close the last job by hand, with its records already on the base and the initiative close verification at the base's head"],
 ]);
 // Pre-split sentences dropped on purpose, each with its reason, so the removal shows in review.
 const REMOVED = new Map();

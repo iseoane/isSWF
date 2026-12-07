@@ -73,6 +73,14 @@ try {
   review(clean, cleanBase, cleanCode);
   assert.equal(await piCall(clean, 'p7', 'git push origin feat'), undefined, 'a covered push passes');
 
+  // An initiative branch with code commits and no job records on the base has no judged job, so the range's code commits are reported instead of passing silently.
+  const initiative = makeRepo('initiative', ENFORCE);
+  const initiativeCode = edit(initiative, 'tools/i.mjs', 'i\n', 'initiative code');
+  stamp(initiative, initiativeCode);
+  run(initiative, 'branch', '-m', 'feat', 'initiative/I0001');
+  const initiativeGate = await covering(initiative)('git push origin initiative/I0001');
+  assert.match(initiativeGate.deny ?? '', new RegExp(`Unreviewed commits: ${initiativeCode.slice(0, 7)}`, 'u'));
+
   // register.tsx has no runner here, so the Claude hook is a source check: the gate runs after the records push guard, refuses before the call and adds its note after it.
   const hooks = await readFile(join(source, 'hooks/register.tsx'), 'utf8');
   assert.ok(hooks.indexOf('await checkRecordsPush(') < hooks.indexOf('await checkIntegrationGate('), 'the gate runs after the records push guard');

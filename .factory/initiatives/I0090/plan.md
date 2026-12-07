@@ -53,13 +53,13 @@ Apply the accepted proposals of `.factory/retrospectives/2026-12-06-i0086-i0081.
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Objective: A check marked exclusive in the verification manifest runs alone even under default verify concurrency; `tests/bun-release.mjs` is marked (P4).
 - Size: S
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Pi worker on brief r1.
+- Next step: None.
 
 ### Acceptance
 
@@ -68,4 +68,4 @@ Apply the accepted proposals of `.factory/retrospectives/2026-12-06-i0086-i0081.
 
 ### Evidence
 
-- None.
+- Merged into initiative/I0090 after V001 fail and V002 pass; job-tier verify PASS at b50cefd87bdaddb34225109473fd635657502b45
