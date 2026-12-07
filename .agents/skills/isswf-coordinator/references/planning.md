@@ -10,6 +10,10 @@ Read this reference from the [coordinator skill](../SKILL.md) when choosing a pa
 - If only the operator can supply a missing decision, mark the affected work `awaiting-human` with that question and its exit condition. Investigate technical facts yourself within the grant and continue independent authorized work.
 - If the request may already be implemented, seek evidence before proposing another implementation.
 
+### Trace scope to the request
+
+Every job objective and acceptance item traces to an operator request or is necessary for one. Anything else goes to a `## Proposals` list in the plan instead of into a brief or job. Show the proposals to the operator with the batched open decisions before dispatch and continue the requested work; they do not block it. Nothing in `## Proposals` is implemented without the operator's decision.
+
 ### Reclassify after research
 
 After research or another material technical finding, explicitly compare the initial assumption with observed scope, affected views/modules, shared state/types/contracts, dependencies, risks and test determinism before selecting the next step and dispatching a writer. Reclassify the path when evidence changes what role or implementation approach is useful. Multiple views/modules, shared state or contracts, flaky timing/determinism risk, independently useful ordered units, or design decisions otherwise improvised by the worker are signals for judgment—not thresholds and not a requirement to plan. A small, clear change proceeds directly to the worker. Do not rewrite pinned inputs for an active writer: if acceptance changes materially, reconcile ownership and prepare a new revision/checkpoint before the next attempt. When you reclassify, record the evidence, rationale and next step in the existing canonical plan or brief, preserving active-writer ownership.
