@@ -41,7 +41,7 @@ const OWN_MESSAGES = [
   { role: 'user', text: 'x', toolUses: [{ tool_use_id: 't4', tool: 'Skill', input: { skill: 'not-counted' } }] },
 ]
 
-function engine(on: any, cwd: string, records = RECORDS, messages: any[] = OWN_MESSAGES, extra: { env?: Record<string, string>; files?: Record<string, string> } = {}) {
+function engine(on: any, cwd: string, records = RECORDS, messages: any[] = OWN_MESSAGES, extra: { env?: Record<string, string>; files?: Record<string, string>; links?: string[] } = {}) {
   const sep = cwd.includes('\\') ? '\\' : '/'
   const home = sep === '\\' ? 'C:\\h' : '/h'
   const files: Record<string, string> = { ...extra.files }
@@ -63,7 +63,8 @@ function engine(on: any, cwd: string, records = RECORDS, messages: any[] = OWN_M
   }
   on('fs.exists', (_: unknown, e: { path: string }) => ({ value: norm(e.path) in files || isDir(norm(e.path)) }))
   on('fs.stat', (_: unknown, e: { path: string }) => {
-    if (isDir(norm(e.path))) return { value: { kind: 'dir', size: 0, mtimeMs: 0, isLink: false } }
+    // Claude's stat follows a link: a linked directory is `dir` with `isLink`.
+    if (isDir(norm(e.path))) return { value: { kind: 'dir', size: 0, mtimeMs: 0, isLink: extra.links?.includes(norm(e.path)) ?? false } }
     if (!(norm(e.path) in files)) return { deny: 'ENOENT' }
     return { value: { kind: 'file', size: files[norm(e.path)].length, mtimeMs: 0, isLink: false } }
   })
@@ -1262,8 +1263,12 @@ test('the director pane opens when the director skill loads and lists each inven
       [DIRECTOR_INVENTORY]: JSON.stringify({ schemaVersion: 1, projects: [
         { path: '/p', stateDir: '.factory', hosts: { claude: { version: '9.8.7', recordedAt: '2026-01-01T00:00:00Z' } } },
         { path: '/gone', stateDir: '.isswf', hosts: { pi: { version: '9.8.7', recordedAt: '2026-01-01T00:00:00Z' } } },
+        { path: '/linked', stateDir: '.isswf', hosts: { claude: { version: '9.8.7', recordedAt: '2026-01-01T00:00:00Z' } } },
       ] }),
+      '/linked/.isswf/initiatives/I0001/plan.md': '# I0001: Behind a link\n',
     },
+    // A linked state directory is stale and not followed, as `isswf-projects list` reports it.
+    links: ['/linked/.isswf'],
   })
   await $.tool.call({ tool: 'Skill', skill: 'isswf:isswf-director' })
   expect(opened).toEqual(['isswf-director'])
@@ -1275,6 +1280,7 @@ test('the director pane opens when the director skill loads and lists each inven
   expect(await text(ui, /^ {2}I0052/)).toBe('  I0052 Fresh work · pending 2 · next J001')
   expect(await text(ui, /awaiting J002/)).toBe('  awaiting J002 (pending): Ask the operator.')
   expect(await text(ui, /^\/gone · /)).toBe('/gone · stale · project-or-state-missing')
+  expect(await text(ui, /^\/linked · /)).toBe('/linked · stale · project-or-state-missing')
   await ui.unmount()
 
   // A record-changing tool call invalidates the cached read before the minute is up.
