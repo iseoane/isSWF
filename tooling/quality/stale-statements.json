@@ -182,6 +182,18 @@
       "scope": "docs/*/operations.md",
       "reason": "an exclusive check in the verification manifest now runs alone; other checks may overlap",
       "since": "I0090/J003"
+    },
+    {
+      "phrase": "with the new `--task-file` and `--grant-file` instead of starting a new session",
+      "scope": "docs/**",
+      "reason": "continue also accepts --answers-file; the task file is one of two inputs, not the only new one",
+      "since": "I0076/J008"
+    },
+    {
+      "phrase": "con los nuevos `--task-file` y `--grant-file` en lugar de iniciar una sesión nueva",
+      "scope": "docs/**",
+      "reason": "continue also accepts --answers-file; the task file is one of two inputs, not the only new one",
+      "since": "I0076/J008"
     }
   ]
 }
