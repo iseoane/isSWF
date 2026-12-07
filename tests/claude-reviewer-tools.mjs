@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path';
 // No prompt is sent: no model call, no credentials. This verifies manifest registration, tool naming and the agent allowlist,
 // not that a model invokes the tools.
 const source = resolve(process.argv[2] ?? '.');
-const claudeVersion = '2.1.299';
+const claudeVersion = '2.1.311';
 const claude = join(source, 'tooling/host-tests/node_modules/@anthropic-ai/claude-code-' + process.platform + '-' + process.arch, process.platform === 'win32' ? 'claude.exe' : 'claude');
 const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-claude-tools-')));
 const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => ['PATH', 'PATHEXT', 'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'TEMP', 'TMP', 'PROGRAMFILES', 'PROGRAMFILES(X86)', 'PROGRAMW6432', 'CLAUDE_CODE_GIT_BASH_PATH'].includes(key.toUpperCase())));

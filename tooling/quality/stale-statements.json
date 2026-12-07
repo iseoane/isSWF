@@ -194,6 +194,18 @@
       "scope": "docs/**",
       "reason": "continue also accepts --answers-file; the task file is one of two inputs, not the only new one",
       "since": "I0076/J008"
+    },
+    {
+      "phrase": "CI does not run the hook tests",
+      "scope": "docs/**",
+      "reason": "CI now runs the hook tests with the pinned Claude Code host",
+      "since": "I0091/J003"
+    },
+    {
+      "phrase": "La CI no ejecuta las pruebas de hooks",
+      "scope": "docs/**",
+      "reason": "CI now runs the hook tests with the pinned Claude Code host",
+      "since": "I0091/J003"
     }
   ]
 }
