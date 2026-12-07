@@ -115,13 +115,13 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ## J006
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: The director pane shows launched runs with their state and a waiting-for-operator marker.
 - Depends on: J005, J002
-- Brief: [brief-r1.md](jobs/J006/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J006/brief-r2.md)
 - Blocker: None.
-- Next step: Start after J005 and J002.
+- Next step: Pi worker implements brief r2.
 
 ### Acceptance
 
