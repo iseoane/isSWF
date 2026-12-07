@@ -150,6 +150,17 @@ try {
     assert.equal(sharedChange.status, 0, sharedChange.stderr);
     assert.deepEqual(sharedChange.out.measured, ['tests/quiet.mjs', 'tests/spawner.mjs'], shared);
   }
+
+  // A script that fails is reported as a failure and not judged against its budget, because a partial run's spawn count says nothing about a complete one.
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  write('tests/failing.mjs', `${spawning}process.exit(1);\n`);
+  write('tools/check-quality.mjs', testTable(['tests/spawner.mjs', 'tests/quiet.mjs', 'tests/failing.mjs']));
+  write(budgetFile, budgets({ 'tests/quiet.mjs': 5, 'tests/spawner.mjs': 10, 'tests/failing.mjs': 0 }));
+  commit('failing test');
+  const failing = run();
+  assert.equal(failing.status, 1, failing.stderr);
+  assert.deepEqual(failing.out.failures.filter(failure => failure.includes('tests/failing.mjs')).map(failure => failure.split('\n')[0]), ['FAILED tests/failing.mjs'], JSON.stringify(failing.out.failures));
+  assert.ok(!Object.hasOwn(failing.out.scripts, 'tests/failing.mjs'), 'a failed script has no judged measurement');
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }
