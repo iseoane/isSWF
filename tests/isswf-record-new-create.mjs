@@ -39,6 +39,7 @@ try {
     const cliViaProcess = (name, args) => cliProcess(command(name, args));
     const target = { '--project': project, '--initiative': 'I0001', '--job': 'J001' };
     const attemptArgs = { ...target, '--kind': 'attempt', '--id': 'A001', '--role': 'worker', '--brief': `${jobRel}/brief-r1.md`, '--checkpoint': checkpoint, '--base': base, '--model': 'sonnet', '--effort': 'medium' };
+    const piSession = '0190f9e1-77a2-7c3d-8b4e-5f60718293a4';
     const reviewArgs = { ...target, '--kind': 'review', '--id': 'V001', '--role': 'reviewer', '--brief': `${jobRel}/brief-r1.md`, '--checkpoint': checkpoint, '--base': base, '--model': 'haiku', '--effort': 'high', '--candidate': candidate };
 
     // The expected record is the template with exactly these lines replaced or removed.
@@ -57,14 +58,14 @@ try {
     const read = async name => stamp(await readFile(join(jobDir, name), 'utf8'));
 
     // An attempt with every optional input.
-    const full = cliViaProcess('create', { ...attemptArgs, '--run': 'claude agent=a1b2c3', '--round': '2', '--checkout': project, '--branch': 'feat/x', '--candidate': candidate });
+    const full = cliViaProcess('create', { ...attemptArgs, '--run': `pi session=${piSession}`, '--round': '2', '--checkout': project, '--branch': 'feat/x', '--candidate': candidate });
     assert.equal(full.status, 0, JSON.stringify(full));
     assert.deepEqual(full.out, { ok: true, initiative: 'I0001', job: 'J001', kind: 'attempt', id: 'A001', path: join(jobDir, 'A001.md'), violations: [] });
     const brief = `${jobRel}/brief-r1.md`;
     assert.equal(await read('A001.md'), await expected('attempt.md', {
       'Job ID and attempt ID:': ' I0001/J001, A001',
       'Review round:': ' 2',
-      'Run:': ' claude agent=a1b2c3',
+      'Run:': ` pi session=${piSession}`,
       'Report timestamp and timezone:': ' <now>',
       'Brief path, revision, and input checkpoint (full Git SHA):': ` ${brief}, r1, ${checkpoint}`,
       'Plan path and revision, if used:': ` .factory/initiatives/I0001/plan.md, ${checkpoint}`,
@@ -123,6 +124,7 @@ try {
       assert.deepEqual(checkRecord({ path: join(jobDir, name), text }), { ok: true, violations: [] }, name);
     }
     assert.deepEqual(parseRunLine('- Run: claude agent=a1b2c3'), { host: 'claude', kind: 'agent', id: 'a1b2c3' });
+    assert.deepEqual(parseRunLine(`- Run: pi session=${piSession}`), { host: 'pi', kind: 'session', id: piSession });
     const api = {
       list: async dir => (await readdir(dir, { withFileTypes: true })).map(entry => ({ name: entry.name, kind: entry.isDirectory() ? 'dir' : 'file' })),
       stat: path => stat(path),
@@ -131,7 +133,7 @@ try {
     };
     const entries = (await readSnapshot(project, api)).initiatives[0].jobs[0].rounds.flatMap(round => round.entries);
     const a001 = entries.find(entry => entry.id === 'A001');
-    assert.deepEqual([a001.model, a001.modelSource, a001.effort, a001.runs], ['sonnet', 'requested', 'medium', [{ host: 'claude', kind: 'agent', id: 'a1b2c3' }]]);
+    assert.deepEqual([a001.model, a001.modelSource, a001.effort, a001.runs], ['sonnet', 'requested', 'medium', [{ host: 'pi', kind: 'session', id: piSession }]]);
     assert.equal(a001.role, 'worker');
 
     // Refusals leave no file behind.
