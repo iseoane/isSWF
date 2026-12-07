@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs';
-import { lstat, readdir, readFile, stat } from 'node:fs/promises';
+import { lstat, open, readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { isCoordinatorSkill, isDirectorSkill } from './isswf-compaction-core.mjs';
-import { clean, directorLines, inventoryLocation, readPortfolio } from './isswf-director-pane-core.mjs';
+import { clean, directorStateLocation, directorWidgetLines, inventoryLocation, readPortfolio } from './isswf-director-pane-core.mjs';
 import { stateDirectory } from './project-state.mjs';
 import { readSnapshot } from './isswf-snapshot-core.mjs';
 
@@ -28,9 +28,20 @@ const fs = {
     const info = await lstat(path);
     const isLink = info.isSymbolicLink();
     const size = isLink ? await stat(path).then(target => target.size, () => info.size) : info.size;
-    return { size, kind: isLink || info.isFile() ? 'file' : info.isDirectory() ? 'dir' : 'other', isLink };
+    return { size, kind: isLink || info.isFile() ? 'file' : info.isDirectory() ? 'dir' : 'other', isLink, mtimeMs: info.mtimeMs };
   },
   read: path => readFile(path, 'utf8'),
+  readTail: async (path, bytes) => {
+    const handle = await open(path, 'r');
+    try {
+      const { size } = await handle.stat();
+      const length = Math.min(size, bytes);
+      const buffer = Buffer.alloc(length);
+      await handle.read(buffer, 0, length, size - length);
+      const text = buffer.toString('utf8');
+      return size > length ? text.slice(text.indexOf('\n') + 1) : text;
+    } finally { await handle.close(); }
+  },
 };
 
 // The counts follow the Claude pane: blocked jobs, and open jobs as those neither completed nor blocked.
@@ -52,12 +63,6 @@ export function renderLines({ initiatives, unopened }) {
   if (shown.length < initiatives.length) lines.push(`+${initiatives.length - shown.length} more initiatives`);
   if (unopened.length) lines.push(`○ ${unopened.length} unopened: ${unopened.slice(0, UNOPENED_IDS).map(item => clean(item.id)).join(' ')}${unopened.length > UNOPENED_IDS ? ` +${unopened.length - UNOPENED_IDS}` : ''}`);
   return lines;
-}
-
-/** The director widget's lines, within the same cap: one entry at most per project line, the last counting what was left out. */
-function directorWidgetLines(portfolio) {
-  const lines = directorLines(portfolio);
-  return lines.length > MAX_LINES ? [...lines.slice(0, MAX_LINES - 1), `+${lines.length - MAX_LINES + 1} more lines`] : lines;
 }
 
 const textOf = content => (typeof content === 'string' ? content : Array.isArray(content) ? content.map(block => (block?.type === 'text' ? block.text : '')).join('') : '');
@@ -92,7 +97,11 @@ export default function (pi, io = {}) {
     } catch {
       return { projects: [], error: 'inventory-unreadable' };
     }
-    return readPortfolio(io.fs ?? fs, { file });
+    let state;
+    try {
+      state = directorStateLocation({ inventory: file, platform: process.platform, env });
+    } catch {}
+    return readPortfolio(io.fs ?? fs, { file, ...(state === undefined ? {} : { state }) });
   });
   let active = false;
   let directorActive = false;
@@ -121,7 +130,7 @@ export default function (pi, io = {}) {
   async function drawDirector(ctx) {
     let lines;
     try {
-      lines = directorWidgetLines(await readPortfolioView());
+      lines = directorWidgetLines(await readPortfolioView(), MAX_LINES);
     } catch {
       lines = [];
     }
@@ -187,7 +196,7 @@ export default function (pi, io = {}) {
       const branch = ctx?.sessionManager?.getBranch?.();
       active = latchFromBranch(branch);
       directorActive = directorOn && latchFromBranch(branch, { isSkill: isDirectorSkill, file: DIRECTOR_FILE });
-      timer = setInterval(() => Promise.all([refresh(last), refreshDirector(last)]), REFRESH_MS);
+      timer = setInterval(() => refresh(last), REFRESH_MS);
       timer.unref?.();
       await Promise.all([refresh(ctx), refreshDirector(ctx)]);
     } catch {}

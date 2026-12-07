@@ -4,7 +4,7 @@ import type { EngineInterface, Register, Timer } from 'claude-code'
 import { assignmentOf, checkBranch, observeBranch, refreshBranches } from '../tools/isswf-branch-guard-core.mjs'
 import { guardCommand, HEREDOC, QUOTED } from '../tools/isswf-command-core.mjs'
 import { compactionInstructions, isCoordinatorSkill, isDirectorSkill, noteFileName, NOTE_DIR, rememberDispatch, serializeNote } from '../tools/isswf-compaction-core.mjs'
-import { directorLines, inventoryLocation, readPortfolio } from '../tools/isswf-director-pane-core.mjs'
+import { directorLines, directorStateLocation, inventoryLocation, readDirectorRuns, readPortfolio } from '../tools/isswf-director-pane-core.mjs'
 import { callsOf, guardDispatch, isRoleAgent, workerCalls } from '../tools/isswf-dispatch-guard-core.mjs'
 import { closeWorker, closeWorkerRun, markWorkerRun, openWorkers } from '../tools/isswf-parallel-workers-core.mjs'
 import { acceptedLaunches, checkPlanCommit } from '../tools/isswf-plan-commit-guard-core.mjs'
@@ -302,14 +302,26 @@ async function inventoryFile($: EngineInterface) {
   })
 }
 
+// The director state's own location, from the environment names the engine resolves one by one.
+async function directorStateDirectory($: EngineInterface, inventory: string) {
+  let value: string | undefined
+  try {
+    value = await $.env.get('ISSWF_DIRECTOR_STATE')
+  } catch {}
+  const platform = (await $.env.get('OS')) === 'Windows_NT' ? 'win32' : 'linux'
+  return directorStateLocation({ inventory, platform, env: { ISSWF_DIRECTOR_STATE: value } })
+}
+
 // Every inventoried project's records are read through the host's fs as `isswf-projects.mjs portfolio` reads them, at most once a
 // minute while the pane is open; a press that only redraws reuses the last read, and a record-changing call invalidates it.
-let directorCache: { at: number; generation: number; value: any } | undefined
+// The run records are read again on every draw, bounded by the shared reader, so a changed stream is never hidden by that cache.
+// A run's parsed outcome is reused while its stream keeps the same size and mtime.
+let directorCache: { at: number; generation: number; portfolio: any } | undefined
+const directorRunCache = new Map<string, { size: number; mtimeMs: number; host: string; project: string; outcome: any }>()
 
 async function directorView($: EngineInterface) {
   const now = await $.clock.now()
   const generation = recordsGeneration
-  if (directorCache && directorCache.generation === generation && now - directorCache.at < SNAPSHOT_MAX_AGE_MS) return directorCache.value
   // The engine refuses `$.fs` passed as a value, so each call is spelled out.
   const fs = {
     exists: (path: string) => $.fs.exists(path),
@@ -323,9 +335,15 @@ async function directorView($: EngineInterface) {
   } catch {
     return { projects: [], error: 'inventory-unreadable' }
   }
-  const value = await readPortfolio(fs, { file })
-  directorCache = { at: now, generation, value }
-  return value
+  const cached = directorCache && directorCache.generation === generation && now - directorCache.at < SNAPSHOT_MAX_AGE_MS ? directorCache.portfolio : undefined
+  const portfolio = cached ?? await readPortfolio(fs, { file })
+  if (!cached) directorCache = { at: now, generation, portfolio }
+  let state: string | undefined
+  try {
+    state = await directorStateDirectory($, file)
+  } catch {}
+  const runs = state === undefined ? { runs: [] } : await readDirectorRuns(fs, { state, cache: directorRunCache })
+  return { ...portfolio, ...runs }
 }
 
 // Each variable name is a literal, as the engine requires; USERPROFILE is the Windows home.

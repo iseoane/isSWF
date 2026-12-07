@@ -6,9 +6,10 @@ import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { closeSync, openSync } from 'node:fs';
 import { lstat, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { planErrorDetail } from './isswf-plan-core.mjs';
+import { CLAUDE_TAIL_BYTES, claudeOutcome as claudeStreamOutcome, directorStateLocation, piOutcome as piStreamOutcome, questionsOf, streamSessionId } from './isswf-director-pane-core.mjs';
 import { inventoryPath, listProjects, projectKey } from './isswf-projects.mjs';
 
 const DEFAULT_SESSIONS = 2;
@@ -17,11 +18,8 @@ const PRIVATE_FILE = 0o600;
 const SESSIONS = /^[1-9]\d{0,2}$/u;
 const MAX_TEXT_BYTES = 16 * 1024;
 const MAX_STREAM_BYTES = 8 * 1024 * 1024;
-const CLAUDE_TAIL_BYTES = 1024 * 1024;
-const MAX_RESULT_CHARS = 32 * 1024;
 const TASK_FILE = 'task.md';
-// A question is `N.` or `N)` then a space, so `1.8.0` is not one; an answer may also be a bare number then a space (`1 yes`).
-const QUESTION = /^(\d+)[.)] /u;
+// An answer may also be a bare number then a space (`1 yes`).
 const ANSWER = /^(\d+)[.):]? /u;
 const HOSTS = { claude: '/isswf:isswf-coordinator', pi: '/skill:isswf-coordinator' };
 const RESUME = { claude: sessionId => [`--resume=${sessionId}`], pi: sessionId => ['--session', sessionId] };
@@ -34,12 +32,8 @@ const fail = code => Object.assign(Error(code), { code });
 const sha256 = text => createHash('sha256').update(text).digest('hex');
 
 /** The director's state directory: `ISSWF_DIRECTOR_STATE` when set (tests), else `director/` beside the inventory. */
-export function directorState({ env = process.env } = {}) {
-  if (env.ISSWF_DIRECTOR_STATE) {
-    if (!isAbsolute(env.ISSWF_DIRECTOR_STATE)) throw fail('invalid-director-state');
-    return env.ISSWF_DIRECTOR_STATE;
-  }
-  return join(dirname(inventoryPath({ env })), 'director');
+export function directorState({ env = process.env, platform = process.platform } = {}) {
+  return directorStateLocation({ inventory: inventoryPath({ env, platform }), platform, env, join, isAbsolute });
 }
 
 /** The machine-wide session limit from the per-user config: 2 when the file is absent; an unreadable or invalid file is refused, never replaced. */
@@ -112,13 +106,10 @@ export const buildPrompt = ({ host, grant, task }) => `${HOSTS[host]}\n\nOperato
 
 /** Each numbered question of a result quoted with the operator's answer to the same number. */
 function pairedQuestions({ result, answers }) {
-  // The questions are the numbered lines from the last line numbered 1 onward, in result order, so a numbered summary before them is skipped;
+  // The shared reader takes the numbered lines from the last line numbered 1 onward, so a numbered summary before them is skipped;
   // a number repeated inside that list keeps its first line. This assumes the questions end the result: a numbered list
   // written after them would be taken instead.
-  const numbered = result.split(/\r?\n/u).map(line => ({ line, number: QUESTION.exec(line)?.[1] })).filter(entry => entry.number !== undefined);
-  const start = Math.max(0, numbered.findLastIndex(entry => entry.number === '1'));
-  const questions = [];
-  for (const entry of numbered.slice(start)) if (!questions.some(question => question.number === entry.number)) questions.push(entry);
+  const questions = questionsOf(result);
   const numbers = new Set(questions.map(question => question.number));
   const answerByNumber = new Map();
   const unmatched = [];
@@ -306,61 +297,10 @@ async function readTail(file, bytes) {
   } finally { await handle.close(); }
 }
 
-const clip = text => (text.length > MAX_RESULT_CHARS ? { result: text.slice(0, MAX_RESULT_CHARS), truncated: true } : { result: text });
+const sameProject = (left, right) => projectKey(resolve(left)) === projectKey(resolve(right));
 
-/** Claude's terminal is the stream's last `result` event; a malformed line or an error result is a failure. */
-function claudeOutcome(text) {
-  let last;
-  for (const line of text.split('\n').filter(candidate => candidate.trim() !== '')) {
-    let event;
-    try { event = JSON.parse(line); } catch { return { terminal: 'failed', reason: 'malformed-stream' }; }
-    if (event?.type === 'result') last = event;
-  }
-  if (!last) return { terminal: 'none' };
-  const ok = last.subtype === 'success' && last.is_error === false && typeof last.result === 'string';
-  return ok ? { terminal: 'finished', ...clip(last.result) } : { terminal: 'failed', reason: `result-${last.subtype ?? 'error'}` };
-}
-
-/**
- * Pi's terminal, read from its JSON-mode stream directly. The reverse-review projection accepts only the text and thinking blocks of a tool-less reviewer,
- * but a coordinator's assistant messages also carry `toolCall` blocks, which that filter rejects, so it would fail a good run.
- * The rules kept: one `session` event in the project, no retry, compaction or error event, exactly one `agent_settled` that is not aborted, and the text blocks
- * of the last assistant message, which stopped normally without an error. Thinking and tool-call blocks and other roles are ignored.
- */
-export function piOutcome(text, project) {
-  const events = [];
-  for (const line of text.split('\n').filter(candidate => candidate.trim() !== '')) {
-    let event;
-    try { event = JSON.parse(line); } catch { return { terminal: 'failed', reason: 'malformed-stream' }; }
-    if (event === null || typeof event !== 'object' || Array.isArray(event)) return { terminal: 'failed', reason: 'malformed-stream' };
-    events.push(event);
-  }
-  if (events.some(event => /retry|compaction|error/u.test(typeof event.type === 'string' ? event.type : JSON.stringify(event.type)))) return { terminal: 'failed', reason: 'error-event' };
-  const settled = events.filter(event => event.type === 'agent_settled');
-  if (settled.length === 0) return { terminal: 'none' };
-  // The child must have run in the project the director chose: exactly one session event, whose cwd is that project.
-  const sessions = events.filter(event => event.type === 'session');
-  if (sessions.length !== 1 || typeof sessions[0].cwd !== 'string' || projectKey(resolve(sessions[0].cwd)) !== projectKey(resolve(project))) return { terminal: 'failed', reason: 'session-cwd-mismatch' };
-  const final = events.filter(event => event.type === 'message_end' && event.message?.role === 'assistant').at(-1)?.message;
-  const answer = Array.isArray(final?.content) ? final.content.filter(block => block?.type === 'text' && typeof block.text === 'string').map(block => block.text).join('') : '';
-  if (settled.length !== 1 || settled[0].aborted !== false || final?.stopReason !== 'stop' || (final.errorMessage ?? null) !== null || answer === '') return { terminal: 'failed', reason: 'no-successful-terminal' };
-  return { terminal: 'finished', ...clip(answer) };
-}
-
-/** The session id the stream reports: Claude's last `result` event or its `init` event, Pi's `session` event. */
-function streamSessionId(host, text) {
-  let sessionId;
-  for (const line of text.split('\n')) {
-    if (line.trim() === '') continue;
-    let event;
-    try { event = JSON.parse(line); } catch { continue; }
-    if (host === 'claude') {
-      if (event?.type === 'result' && typeof event.session_id === 'string') sessionId = event.session_id;
-      else if (sessionId === undefined && event?.type === 'system' && event.subtype === 'init' && typeof event.session_id === 'string') sessionId = event.session_id;
-    } else if (sessionId === undefined && event?.type === 'session' && typeof event.id === 'string') sessionId = event.id;
-  }
-  return sessionId;
-}
+/** Pi's terminal in the shared reader, with the director's resolved project-path comparison. */
+export const piOutcome = (text, project) => piStreamOutcome(text, project, sameProject);
 
 /**
  * One run's state: `running` (process alive and no failure seen), `finished`, `failed` or `unknown` when its records cannot be read. `alive` is the process check alone;
@@ -383,7 +323,7 @@ export async function runState(state, runId) {
   try { text = meta.host === 'pi' ? await readFile(stream, 'utf8') : await readTail(stream, CLAUDE_TAIL_BYTES); } catch { return { ...base, state: 'unknown', reason: 'stream-unreadable' }; }
   // A line still being written is not an event yet.
   if (alive) text = text.slice(0, text.lastIndexOf('\n') + 1);
-  const outcome = meta.host === 'pi' ? piOutcome(text, meta.project) : claudeOutcome(text);
+  const outcome = meta.host === 'pi' ? piOutcome(text, meta.project) : claudeStreamOutcome(text);
   const sessionId = streamSessionId(meta.host, text);
   const withSession = sessionId === undefined ? {} : { sessionId };
   if (alive && outcome.terminal === 'failed') return { ...base, ...withSession, state: 'running', note: outcome.reason };
