@@ -92,9 +92,8 @@ async function measure(script) {
     });
   } catch (error) {
     throw new Error(`${error.killed ? `stopped after ${timeoutMs / 1000} s\n` : ''}${tail(error.stdout)}${tail(error.stderr)}`, { cause: error });
-  } finally {
-    measurements[script] = { ms: Math.round(performance.now() - started), spawns: await countSpawns(logFile), timeoutMs, budgeted: true };
   }
+  measurements[script] = { ms: Math.round(performance.now() - started), spawns: await countSpawns(logFile), timeoutMs, budgeted: true };
 }
 // The same pool and pool width as tools/check-quality.mjs, so a set of changed scripts costs one round of measurements instead of one run each.
 let failures = [];
