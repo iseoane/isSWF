@@ -448,7 +448,7 @@
         "tools/check-test-budgets.mjs",
         "tests/check-test-budgets.mjs"
       ],
-      "timeoutSeconds": 1800,
+      "timeoutSeconds": 900,
       "exclusive": true
     },
     {
