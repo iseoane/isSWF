@@ -154,13 +154,13 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ## J009
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: One live Linux run per host of ask, answer and resume against a real coordinator shows the B' flow works end to end, or names what fails.
 - Depends on: J004, J006, J008
-- Brief: [brief-r1.md](jobs/J009/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J009/brief-r1.md)
 - Blocker: None.
-- Next step: Run once J004, J006 and J008 integrate (operator authorized the model calls 2026-12-07).
+- Next step: Coordinator runs the live flow per host in a scratch project.
 
 ### Acceptance
 
@@ -186,7 +186,7 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ### Evidence
 
-- None.
+- V002 pass at 4753abed (after V001 fail); job verify 37/37 at 4753abed; words per activation 1129 before, 447 show-only
 
 ## Proposals
 
