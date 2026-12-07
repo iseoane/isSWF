@@ -39,13 +39,13 @@ Find out why factory runs often stop mid-work to ask the operator questions that
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: Briefs ground each code-dependent acceptance assumption with a path:line read or list it under Pending decisions, and decisions surfaced by research or a probe reach the operator together before a writer starts.
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Pi worker on brief r1.
+- Next step: None.
 
 ### Acceptance
 
@@ -55,7 +55,7 @@ Find out why factory runs often stop mid-work to ask the operator questions that
 
 ### Evidence
 
-- None.
+- V004 pass at 82924152; job verify pass at 82924152; J004 folded into J002
 
 ## J003
 
