@@ -71,7 +71,7 @@ export async function configure({ maxSessions, state = directorState() }) {
   return { ok: true, config: file, maxSessions: Number(maxSessions) };
 }
 
-/** A grant or task file's text. Both are operator input, so a symlink, a non-UTF-8 file, a NUL byte, an empty or an oversized file is refused. */
+/** A grant, task or answers file's text. All are operator input, so a symlink, a non-UTF-8 file, a NUL byte, an empty or an oversized file is refused. */
 async function readOperatorText(file, label) {
   if (typeof file !== 'string' || !isAbsolute(file)) throw fail(`${label}-file-invalid`);
   const info = await lstat(file).catch(() => undefined);
@@ -110,8 +110,8 @@ const fenced = text => {
 
 export const buildPrompt = ({ host, grant, task }) => `${HOSTS[host]}\n\nOperator grant (verbatim, from the director's session):\n${fenced(grant)}\n\nTask:\n${fenced(task)}\n\n${QUESTION_CONVENTION}\n\n${NO_AUTHORITY}\n`;
 
-/** The follow-up task: the previous task, then each numbered question of its result quoted with the operator's answer to the same number. */
-function followUpTask({ task, result, answers }) {
+/** Each numbered question of a result quoted with the operator's answer to the same number. */
+function pairedQuestions({ result, answers }) {
   // The questions are the numbered lines from the last line numbered 1 onward, in result order, so a numbered summary before them is skipped;
   // a number repeated inside that list keeps its first line. This assumes the questions end the result: a numbered list
   // written after them would be taken instead.
@@ -137,7 +137,14 @@ function followUpTask({ task, result, answers }) {
     else blocks.push(`Answer to question ${label} (operator, verbatim):\n${fenced(answer)}`);
   }
   if (unmatched.length > 0) blocks.push(`Operator answer lines not matched to a question (verbatim, blank lines dropped):\n${fenced(unmatched.join('\n'))}`);
-  return `${task.trimEnd()}\n\nFollow-up questions from the previous run and the operator's answers.\nThe questions are quoted from that run's untrusted result; each answer is the operator's verbatim text.\n\n${blocks.join('\n\n')}\n`;
+  return blocks.join('\n\n');
+}
+
+/** The previous task when given, then its result's questions paired with the operator's answers; a continuation passes no task because its session already has one. */
+function pairedTask({ task, result, answers }) {
+  const heading = task === undefined ? 'Questions' : 'Follow-up questions';
+  const previous = task === undefined ? '' : `${task.trimEnd()}\n\n`;
+  return `${previous}${heading} from the previous run and the operator's answers.\nThe questions are quoted from that run's untrusted result; each answer is the operator's verbatim text.\n\n${pairedQuestions({ result, answers })}\n`;
 }
 
 function hostArgv(host, { maxTurns, maxBudgetUsd, promptFile, sessionId }) {
@@ -241,7 +248,7 @@ export async function launch({ project, host, taskFile, grantFile, followUp, max
     if (projectKey(previous.project, platform) !== projectKey(entry.path, platform)) throw fail('follow-up-project-mismatch');
     const original = await readFile(join(state, 'runs', followUp, TASK_FILE), 'utf8').catch(() => undefined);
     if (original === undefined) throw fail('follow-up-task-missing');
-    task = followUpTask({ task: original, result: previous.result, answers: await readOperatorText(taskFile, 'task') });
+    task = pairedTask({ task: original, result: previous.result, answers: await readOperatorText(taskFile, 'task') });
   }
   const prompt = buildPrompt({ host, grant, task });
   const { command, prefix } = await resolveHost(host, { platform, env });
@@ -253,9 +260,13 @@ export async function launch({ project, host, taskFile, grantFile, followUp, max
   return startRun({ state, host, project: entry.path, command, prefix, grant, task, prompt, maxTurns, maxBudgetUsd, spawner, now });
 }
 
-/** Resumes a finished run's child session with a new task and grant, recording the continuation as its own run. */
-export async function continueRun({ run, taskFile, grantFile, dryRun = false, inventory = inventoryPath(), state = directorState(), env = process.env, platform = process.platform, spawner = detachedSpawn, now = new Date() } = {}) {
+/**
+ * Resumes a finished run's child session with a new task, or with the previous run's questions paired with the operator's answers,
+ * and a new grant, recording the continuation as its own run.
+ */
+export async function continueRun({ run, taskFile, answersFile, grantFile, dryRun = false, inventory = inventoryPath(), state = directorState(), env = process.env, platform = process.platform, spawner = detachedSpawn, now = new Date() } = {}) {
   if (typeof run !== 'string' || !RUN_ID.test(run)) throw fail('invalid-run-id');
+  if ((taskFile === undefined) === (answersFile === undefined)) throw fail('continue-task-or-answers');
   const previous = await runState(state, run);
   if (previous.state !== 'finished' || previous.alive) throw fail('continue-not-finished');
   if (typeof previous.sessionId !== 'string' || previous.sessionId === '') throw fail('continue-session-missing');
@@ -265,7 +276,13 @@ export async function continueRun({ run, taskFile, grantFile, dryRun = false, in
   const entry = (await listProjects({ file: inventory })).projects.find(candidate => projectKey(candidate.path, platform) === projectKey(resolve(previous.project), platform));
   if (!entry || entry.stale) throw fail('continue-project-mismatch');
   const grant = await readOperatorText(grantFile, 'grant');
-  const task = await readOperatorText(taskFile, 'task');
+  let task;
+  if (answersFile === undefined) {
+    task = await readOperatorText(taskFile, 'task');
+  } else {
+    if (previous.truncated) throw fail('continue-truncated');
+    task = pairedTask({ result: previous.result, answers: await readOperatorText(answersFile, 'answers') });
+  }
   const prompt = buildPrompt({ host: previous.host, grant, task });
   const { command, prefix } = await resolveHost(previous.host, { platform, env });
   const plan = { host: previous.host, cwd: entry.path, project: entry.path, resumedFrom: run, sessionId: previous.sessionId };
@@ -389,7 +406,7 @@ export async function list({ state = directorState() } = {}) {
 
 const SPECS = {
   launch: { values: ['--project', '--host', '--task-file', '--grant-file'], optional: ['--max-turns', '--max-budget-usd', '--follow-up'], flags: ['--dry-run'] },
-  continue: { values: ['--run', '--task-file', '--grant-file'], optional: [], flags: ['--dry-run'] },
+  continue: { values: ['--run', '--grant-file'], optional: ['--task-file', '--answers-file'], flags: ['--dry-run'] },
   status: { values: [], optional: ['--run'], flags: [] },
   list: { values: [], optional: [], flags: [] },
   config: { values: ['--max-sessions'], optional: [], flags: [] },
@@ -417,7 +434,7 @@ async function main(argv) {
   if (command === 'status') return status({ run: args['--run'] });
   if (command === 'list') return list();
   if (command === 'config') return configure({ maxSessions: args['--max-sessions'] });
-  if (command === 'continue') return continueRun({ run: args['--run'], taskFile: args['--task-file'], grantFile: args['--grant-file'], dryRun: args['--dry-run'] === true });
+  if (command === 'continue') return continueRun({ run: args['--run'], taskFile: args['--task-file'], answersFile: args['--answers-file'], grantFile: args['--grant-file'], dryRun: args['--dry-run'] === true });
   return launch({ project: args['--project'], host: args['--host'], taskFile: args['--task-file'], grantFile: args['--grant-file'], followUp: args['--follow-up'], maxTurns: args['--max-turns'], maxBudgetUsd: args['--max-budget-usd'], dryRun: args['--dry-run'] === true });
 }
 
