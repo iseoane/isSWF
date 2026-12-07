@@ -277,6 +277,7 @@ try {
   assert.equal(noJobsCheck.ok, false, JSON.stringify(noJobsCheck));
   assert.equal(noJobsCheck.code, 'unreviewed-commits');
   assert.deepEqual(noJobsCheck.jobs, [], 'no job is judged, so the range itself fails');
+  assert.deepEqual(noJobsCheck.unjudged, [noJobsCode], 'the unjudged range lists its code commit');
 } finally {
   await rm(coverTemp, { recursive: true, force: true });
 }
