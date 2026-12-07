@@ -330,7 +330,7 @@ try {
     assert.equal(inventoryPath({ platform: 'win32', env: env({ LOCALAPPDATA: 'C:\\Users\\a\\AppData\\Local' }), home: '/h' }), join('C:\\Users\\a\\AppData\\Local', 'isswf', 'projects.json'));
     assert.equal(inventoryPath({ platform: 'linux', env: env({ XDG_STATE_HOME: '/x/state' }), home: '/h' }), join('/x/state', 'isswf', 'projects.json'));
     assert.equal(inventoryPath({ platform: 'linux', env: env({}), home: '/h' }), join('/h', '.local', 'state', 'isswf', 'projects.json'));
-    assert.equal(inventoryPath({ platform: 'linux', env: env({ XDG_STATE_HOME: '/x', ISSWF_INVENTORY: join(root, 'o.json') }), home: '/h' }), join(root, 'o.json'));
+    assert.equal(inventoryPath({ platform: 'linux', env: env({ XDG_STATE_HOME: '/x', ISSWF_INVENTORY: '/o/o.json' }), home: '/h' }), '/o/o.json');
     assert.throws(() => inventoryPath({ platform: 'win32', env: env({}), home: '/h' }), { code: 'inventory-location-unknown' });
     assert.throws(() => inventoryPath({ platform: 'linux', env: env({ ISSWF_INVENTORY: 'relative.json' }), home: '/h' }), { code: 'invalid-inventory-path' });
     assert.throws(() => inventoryPath({ platform: 'linux', env: env({ ISSWF_INVENTORY: 'C:\\state\\projects.json' }), home: '/h' }), { code: 'invalid-inventory-path' }, 'a Windows path is not absolute on Linux');

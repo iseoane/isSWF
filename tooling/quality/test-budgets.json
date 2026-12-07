@@ -40,7 +40,10 @@
   },
   "tests/isswf-command-guard.mjs": 16,
   "tests/isswf-compaction.mjs": 18,
-  "tests/isswf-director.mjs": 11,
+  "tests/isswf-director.mjs": {
+    "win32": 16,
+    "linux": 11
+  },
   "tests/isswf-dispatch-guard.mjs": 146,
   "tests/isswf-dogfood.mjs": 48,
   "tests/isswf-handoff-coverage-merges.mjs": 443,

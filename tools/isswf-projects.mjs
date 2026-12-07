@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { lstat, mkdir, open, readdir, readFile, realpath, rename, unlink } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, posix, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inventoryLocation, readPortfolio } from './isswf-director-pane-core.mjs';
 import { planErrorDetail } from './isswf-plan-core.mjs';
@@ -22,7 +22,7 @@ const fail = code => Object.assign(Error(code), { code });
  * The rule lives in `tools/isswf-director-pane-core.mjs`, which the host panes load without Node built-ins.
  */
 export function inventoryPath({ platform = process.platform, env = process.env, home = homedir() } = {}) {
-  return inventoryLocation({ platform, env, home, join, isAbsolute });
+  return inventoryLocation({ platform, env, home, join, isAbsolute: (platform === 'win32' ? win32 : posix).isAbsolute });
 }
 
 /** The identity of a project path for matching: Windows paths differ only by case when they name the same directory. */

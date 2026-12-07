@@ -506,11 +506,22 @@
         "."
       ],
       "platforms": [
-        "linux"
+        "linux",
+        "win32"
       ],
       "cost": "job",
       "covers": [
         "tools/isswf-dogfood.mjs",
+        "tools/isswf-director-pane-core.mjs",
+        "tools/isswf-director.mjs",
+        "tools/isswf-plan-core.mjs",
+        "tools/isswf-prices.mjs",
+        "tools/isswf-projects.mjs",
+        "tools/isswf-run-usage-core.mjs",
+        "tools/isswf-snapshot-core.mjs",
+        "tools/isswf-snapshot.mjs",
+        "tools/project-state.mjs",
+        "tools/token-native-transcript-core.mjs",
         "tools/build-release.mjs",
         "tools/isswf.mjs",
         "tools/isswf-status.mjs",
