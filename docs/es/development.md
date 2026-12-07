@@ -94,13 +94,13 @@ node tooling/quality/host-checks.mjs
 
 El comando nunca instala dependencias ni construye la salida de plataforma. Imprime `SKIPPED` con el motivo cuando falta un requisito previo y termina con código distinto de cero solo si falla una comprobación que se ejecutó, de modo que un SKIPPED no equivale a un resultado correcto. La comprobación de aislamiento necesita las dependencias de `tooling/host-tests` (`npm ci --prefix tooling/host-tests --ignore-scripts --no-audit --no-fund`) y que `ISSWF_PLATFORM_ROOT` apunte a una salida nueva de `tests/platform-package.mjs`.
 
-La CI ejecuta las pruebas de hooks (`hooks/*.test.tsx`) en el job `platforms` en Linux, con la versión de Claude Code fijada por `tooling/host-tests`. La instalación bloqueada desactiva los scripts de ciclo de vida, así que el paso ejecuta el binario nativo del host a través de su paquete envoltorio en lugar del instalador:
+La CI ejecuta las pruebas de hooks (`hooks/*.test.tsx`) en el job `platforms` en Linux y Windows, con la versión de Claude Code fijada por `tooling/host-tests`. La instalación bloqueada desactiva los scripts de ciclo de vida, así que el paso ejecuta el binario nativo del host a través de su paquete envoltorio en lugar del instalador:
 
 ```bash
 node tooling/host-tests/node_modules/@anthropic-ai/claude-code/cli-wrapper.cjs plugin test .
 ```
 
-El comando ejecuta las 83 pruebas de hooks en unos 20 s, sin credenciales y sin acceso a la red una vez instalado el host. Ejecuta el mismo comando en local, tras `npm ci --prefix tooling/host-tests --ignore-scripts --no-audit --no-fund`, ante cualquier cambio bajo `hooks/` o bajo un módulo de `tools/` que importe un hook. El paso cubre solo Linux; la ejecución de hooks en Windows no está verificada.
+El comando ejecuta las pruebas de hooks en unos 20 s, sin credenciales y sin acceso a la red una vez instalado el host. Ejecuta el mismo comando en local, tras `npm ci --prefix tooling/host-tests --ignore-scripts --no-audit --no-fund`, ante cualquier cambio bajo `hooks/` o bajo un módulo de `tools/` que importe un hook. Sale con un código distinto de cero si falla una prueba de hooks, así que el paso hace fallar la CI.
 
 Algunas comprobaciones utilizan los archivos actuales, mientras que las del paquete generado desde un commit utilizan una revisión de Git. Que la ejecución termine bien no significa que se hayan empaquetado todos los cambios sin commit ni probado todas las integraciones con modelos reales.
 

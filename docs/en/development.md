@@ -94,13 +94,13 @@ node tooling/quality/host-checks.mjs
 
 The command never installs dependencies or builds the platform output. It prints `SKIPPED` with the reason when a prerequisite is missing and exits nonzero only when a check that ran fails, so a skip is not a pass. The isolation check needs `tooling/host-tests` dependencies (`npm ci --prefix tooling/host-tests --ignore-scripts --no-audit --no-fund`) and `ISSWF_PLATFORM_ROOT` pointing to a fresh `tests/platform-package.mjs` output.
 
-CI runs the hook tests (`hooks/*.test.tsx`) in the `platforms` job on Linux, with the Claude Code version pinned by `tooling/host-tests`. The locked install disables lifecycle scripts, so the step runs the host's native binary through its wrapper package instead of the installer:
+CI runs the hook tests (`hooks/*.test.tsx`) in the `platforms` job on Linux and Windows, with the Claude Code version pinned by `tooling/host-tests`. The locked install disables lifecycle scripts, so the step runs the host's native binary through its wrapper package instead of the installer:
 
 ```bash
 node tooling/host-tests/node_modules/@anthropic-ai/claude-code/cli-wrapper.cjs plugin test .
 ```
 
-The command runs the 83 hook tests in about 20 s without credentials and without network access once the host is installed. Run the same command locally, after `npm ci --prefix tooling/host-tests --ignore-scripts --no-audit --no-fund`, on any change under `hooks/` or under a `tools/` module a hook imports. The step covers Linux only; hook execution on Windows is unverified.
+The command runs the hook tests in about 20 s without credentials and without network access once the host is installed. Run the same command locally, after `npm ci --prefix tooling/host-tests --ignore-scripts --no-audit --no-fund`, on any change under `hooks/` or under a `tools/` module a hook imports. It exits nonzero when a hook test fails, so the step fails CI.
 
 Some checks use the current files, while committed-source packaging checks use a Git revision. A passing run does not mean every uncommitted file has been packaged or every live model integration has been tested.
 

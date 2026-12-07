@@ -190,7 +190,6 @@ jobs:
       - name: Install locked host test dependencies without lifecycle scripts
         run: npm ci --prefix tooling/host-tests --ignore-scripts --no-audit --no-fund
       - name: Verify the Claude Code hook tests
-        if: runner.os == 'Linux'
         run: node tooling/host-tests/node_modules/@anthropic-ai/claude-code/cli-wrapper.cjs plugin test .
       - name: Verify native Pi bound identity, diff and content invokers
         run: node tests/git-evidence-pi.mjs .
