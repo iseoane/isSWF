@@ -28,9 +28,10 @@ const fakeSpawner = (pid = livePid) => { const calls = []; const spawner = async
 
 const runDirectory = id => join(state, 'runs', id);
 const claudeResult = (extra = {}) => JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'Done: the harmless task finished.', ...extra });
-async function fixtureRunAt(directory, { id, host, pid, stream, projectPath = project }) {
+async function fixtureRunAt(directory, { id, host, pid, stream, task, projectPath = project }) {
   await put(join(directory, 'runs', id, 'run.json'), JSON.stringify({ version: 1, runId: id, host, project: projectPath, pid, startedAt: '2026-11-29T10:00:00.000Z' }));
   if (stream !== undefined) await put(join(directory, 'runs', id, 'stream.jsonl'), stream);
+  if (task !== undefined) await put(join(directory, 'runs', id, 'task.md'), task);
 }
 const fixtureRun = run => fixtureRunAt(state, run);
 const piStream = (...events) => `${events.map(event => JSON.stringify(event)).join('\n')}\n`;
@@ -110,6 +111,52 @@ try {
     if (linked) assert.equal(await code(call({ taskFile: join(root, 'link.md'), dryRun: true })), 'task-file-invalid');
   }
 
+  // A follow-up launch repeats the previous task and pairs its numbered questions with the operator's bare numbered answers.
+  {
+    const follow = join(root, 'follow-state');
+    const at = { state: follow };
+    const original = 'Report the open initiatives.\n';
+    const answers = join(root, 'follow-answers.md');
+    const piAnswers = join(root, 'follow-pi-answers.md');
+    await put(answers, '1. claude\n2) main\nAn extra note from the operator.\n');
+    await put(piAnswers, '1) pi\n   continuation text\n');
+    const claudeId = '20261129T101000Z-00000050';
+    const piId = '20261129T101001Z-00000051';
+    await fixtureRunAt(follow, { id: claudeId, host: 'claude', pid: deadPid, task: original,
+      stream: `${claudeResult({ result: 'Two decisions:\n1. Which host?\n2) Which branch?\nDone otherwise.' })}\n` });
+    await fixtureRunAt(follow, { id: piId, host: 'pi', pid: deadPid, task: original,
+      stream: piStream({ type: 'session', cwd: project }, piMessage('Two decisions:\n1. Which host?\n2) Which branch?'), { type: 'agent_settled', aborted: false }) });
+    const claudeFollow = await call({ ...at, taskFile: answers, followUp: claudeId, dryRun: true });
+    assert.ok(claudeFollow.prompt.includes(original.trim()));
+    assert.match(claudeFollow.prompt, /Question 1 \(untrusted, from the previous run's result\):\n```\n1\. Which host\?\n```\n\nAnswer to question 1 \(operator, verbatim\):\n```\n1\. claude\n```/u);
+    assert.match(claudeFollow.prompt, /Question 2[^\n]*\n```\n2\) Which branch\?\n```\n\nAnswer to question 2 \(operator, verbatim\):\n```\n2\) main\n```/u);
+    assert.match(claudeFollow.prompt, /Operator answer text not matched to a question \(verbatim\):\n```\nAn extra note from the operator\.\n```/u);
+    assert.ok(claudeFollow.prompt.includes('Task:\n```\n'));
+    const piFollow = await call({ ...at, host: 'pi', taskFile: piAnswers, followUp: piId, dryRun: true });
+    assert.ok(piFollow.prompt.startsWith('/skill:isswf-coordinator\n'));
+    assert.match(piFollow.prompt, /Question 2[^\n]*\n```\n2\) Which branch\?\n```\n\nUnanswered: the operator gave no answer to question 2\./u);
+    assert.match(piFollow.prompt, /Answer to question 1 \(operator, verbatim\):\n```\n1\) pi\n```/u);
+    assert.match(piFollow.prompt, /Operator answer text not matched to a question \(verbatim\):\n```\n   continuation text\n```/u);
+    const run = await call({ ...at, taskFile: answers, followUp: claudeId, spawner: fakeSpawner(), now: new Date('2026-12-02T10:00:00.000Z') });
+    const task = await readFile(join(runDirectory(run.runId), 'task.md'), 'utf8');
+    assert.ok(task.startsWith(original.trim()));
+    assert.match(task, /An extra note from the operator\./u);
+    assert.ok((await readFile(join(runDirectory(run.runId), 'prompt.md'), 'utf8')).includes(task.trim()));
+    const missing = '20261129T101002Z-00000052';
+    const running = '20261129T101003Z-00000053';
+    const clipped = '20261129T101004Z-00000054';
+    const foreign = '20261129T101005Z-00000055';
+    await fixtureRunAt(follow, { id: missing, host: 'claude', pid: deadPid, stream: `${claudeResult({ result: '1. Which host?' })}\n` });
+    await fixtureRunAt(follow, { id: running, host: 'claude', pid: livePid, stream: '{"type":"system"}\n' });
+    await fixtureRunAt(follow, { id: clipped, host: 'claude', pid: deadPid, task: original, stream: `${claudeResult({ result: 'z'.repeat(40000) })}\n` });
+    await fixtureRunAt(follow, { id: foreign, host: 'claude', pid: deadPid, task: original, projectPath: other, stream: `${claudeResult()}\n` });
+    assert.equal(await code(call({ ...at, taskFile: answers, followUp: missing, dryRun: true })), 'follow-up-task-missing');
+    assert.equal(await code(call({ ...at, taskFile: answers, followUp: running, dryRun: true })), 'follow-up-not-finished');
+    assert.equal(await code(call({ ...at, taskFile: answers, followUp: clipped, dryRun: true })), 'follow-up-truncated');
+    assert.equal(await code(call({ ...at, taskFile: answers, followUp: foreign, dryRun: true })), 'follow-up-project-mismatch');
+    assert.equal(await code(call({ ...at, taskFile: answers, followUp: '../x', dryRun: true })), 'invalid-run-id');
+  }
+
   // A launch records the run, passes only the project as cwd and detaches the child's streams to files.
   let first;
   {
@@ -126,11 +173,12 @@ try {
     assert.equal(meta.pid, livePid);
     assert.match(meta.grantSha256, /^[0-9a-f]{64}$/u);
     assert.ok((await readFile(join(runDirectory(first.runId), 'prompt.md'), 'utf8')).includes('Report the open initiatives.'));
+    assert.equal(await readFile(join(runDirectory(first.runId), 'task.md'), 'utf8'), 'Report the open initiatives.\n');
     assert.equal(await code(readFile(join(state, 'launch.lock'))), 'ENOENT');
     // Run files hold the grant and task text, so they are private to the user (POSIX modes; Windows has none to check).
     if (process.platform !== 'win32') {
       assert.equal((await stat(runDirectory(first.runId))).mode & 0o777, 0o700);
-      for (const name of ['prompt.md', 'run.json', 'stream.jsonl', 'stderr.log']) assert.equal((await stat(join(runDirectory(first.runId), name))).mode & 0o777, 0o600, name);
+      for (const name of ['prompt.md', 'run.json', 'task.md', 'stream.jsonl', 'stderr.log']) assert.equal((await stat(join(runDirectory(first.runId), name))).mode & 0o777, 0o600, name);
     }
   }
 
