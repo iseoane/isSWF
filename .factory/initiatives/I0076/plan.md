@@ -39,13 +39,13 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: The director continues a recorded run's child session instead of relaunching from scratch.
 - Depends on: J001
 - Brief: [brief-r2.md](jobs/J002/brief-r2.md)
 - Blocker: None.
-- Next step: Start after J001 on the operator's go.
+- Next step: None.
 
 ### Acceptance
 
@@ -55,7 +55,7 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ### Evidence
 
-- None.
+- V003 pass at cf457b83; job-tier verify 29/29 at cf457b83
 
 ## J003
 
@@ -78,13 +78,13 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ## J004
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: The director's launch prompt tells the child coordinator to end its turn with numbered questions when it needs an operator decision.
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
+- Brief: [brief-r2.md](jobs/J004/brief-r2.md)
 - Blocker: None.
-- Next step: Brief after J001 integrates (both touch `buildPrompt`).
+- Next step: Pi worker on brief r2.
 
 ### Acceptance
 
