@@ -17,13 +17,13 @@ Collect the work that can only be done or verified on Windows, to run later from
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Objective: The I0081 J001 dogfooding loop runs the setup, coordinator start and status journeys on Windows for Pi and Claude Code, and fixes or names what fails there.
 - Size: S
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J001/brief-r2.md)
 - Blocker: None.
-- Next step: Integrated with J003 into initiative/I0088 (operator decision of 2026-12-07); close with the initiative PR.
+- Next step: None. Merged to main by PR #516 at head cf873fdd3ad6d211e319392b3b7bc7a55ccf8b73, merge 44a2a863, CI green.
 
 ### Acceptance
 
