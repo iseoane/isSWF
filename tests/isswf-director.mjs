@@ -137,10 +137,10 @@ try {
     const bareAnswers = join(root, 'follow-bare-answers.md');
     await put(bareAnswers, '1 claude\n2: main\n');
     await fixtureRunAt(follow, { id: summaryId, host: 'claude', pid: deadPid, task: original,
-      stream: `${claudeResult({ result: 'Changes:\n1. Fixed A\n2. Fixed B\n1.8.0 installed\nQuestions:\n1. Which host?\n2. Which branch?' })}\n` });
+      stream: `${claudeResult({ result: 'Changes:\n1. Fixed A\n2. Fixed B\n3. Fixed C\n1.8.0 installed\nQuestions:\n1. Which host?\n2. Which branch?' })}\n` });
     const summary = (await call({ ...at, taskFile: bareAnswers, followUp: summaryId, dryRun: true })).prompt;
     assert.match(summary, /Question 1 \(untrusted, from the previous run's result\):\n```\n1\. Which host\?\n```\n\nAnswer to question 1 \(operator, verbatim\):\n```\n1 claude\n```/u);
-    assert.doesNotMatch(summary, /Fixed A|1\.8\.0/u);
+    assert.doesNotMatch(summary, /Fixed [ABC]|1\.8\.0/u);
     assert.match(summary, /Question 2[^\n]*\n```\n2\. Which branch\?\n```\n\nAnswer to question 2 \(operator, verbatim\):\n```\n2: main\n```/u);
     assert.ok(summary.indexOf('1. Which host?') < summary.indexOf('2. Which branch?'));
     const piFollow = await call({ ...at, host: 'pi', taskFile: piAnswers, followUp: piId, dryRun: true });
