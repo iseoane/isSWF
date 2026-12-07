@@ -35,13 +35,13 @@ Collect the work that can only be done or verified on Windows, to run later from
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: The I0076 J009 live ask, answer and resume run on Windows for Claude Code and Pi, or the failing step named.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Coordinator runs the live ask, answer and resume per host on Windows.
+- Next step: None.
 
 ### Acceptance
 
@@ -49,7 +49,7 @@ Collect the work that can only be done or verified on Windows, to run later from
 
 ### Evidence
 
-- None.
+- [A001](jobs/J002/A001.md): on Windows 11, Claude and Pi each asked two numbered questions, were marked waiting by the pane reader, and `continue --answers-file` resumed the same session id with the paired answers; no defect, so no issue draft; evidence-only, no code to review
 
 ## J003
 
