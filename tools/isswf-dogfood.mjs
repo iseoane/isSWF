@@ -253,7 +253,7 @@ function hostArgs(host, source) {
   const prompt = `${command} The loaded isswf-coordinator skill begins with an H1 heading. Reply with exactly that heading text as one line and stop. Do not start, plan, edit, commit, run commands or create records.`;
   if (host === 'pi') {
     return [
-      '--print', '--no-session', '--no-extensions', '--no-skills', '--no-tools', '--offline',
+      '--print', '--no-session', '--no-extensions', '--no-skills', '--tools', 'read', '--offline',
       '--skill', join(source, '.agents/skills/isswf-coordinator'),
       prompt,
     ];
