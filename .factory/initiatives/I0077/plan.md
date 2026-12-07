@@ -103,11 +103,11 @@ Find out why factory runs often stop mid-work to ask the operator questions that
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J005/brief-r2.md)
 - Blocker: None.
-- Next step: Pi worker A002 on brief r2, then one review of A001+A002.
+- Next step: Integrate after V002 pass.
 
 ### Acceptance
 
-- Coordinator guidance on finding resolutions: a suggestion or blocking finding is fixed in a correction round; `known-limit` only for a condition outside the job's scope, and then a job is planned for it; `not-material` and the existing proportionality rule for extremely unlikely cases stay. Factory default, not a project setting.
+- Coordinator guidance on finding resolutions: a suggestion or blocking finding is fixed in a correction round; `known-limit` only for a condition outside the job's scope, naming a job planned because an operator request needs the fix or else a `## Proposals` entry; `not-material` and the existing proportionality rule for extremely unlikely cases stay. Factory default, not a project setting.
 - Coordinator dispatch guidance: before writing a change itself, the coordinator reads `.agents/roles/worker.md` and the references the change triggers, says upfront that it writes instead of delegating and why, and records the application in its attempt.
 - (r2) Unrequested scope: when planning, every job objective and acceptance item traces to an operator request or is necessary for one; anything else goes to a plan `## Proposals` list, shown to the operator with the batched decisions before dispatch without blocking work, and open proposals are reminded at initiative close next to the retrospective proposal. Nothing in `## Proposals` is implemented without the operator's decision.
 
