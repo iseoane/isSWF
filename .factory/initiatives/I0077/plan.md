@@ -95,13 +95,13 @@ Find out why factory runs often stop mid-work to ask the operator questions that
 
 ## J005
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: The factory itself applies two coordinator rules the operator held only in session memory: review suggestions are fixed in the job, not parked (no technical debt), and a coordinator that writes instead of delegating first loads the worker methodology.
-- Depends on: J002
+- Depends on: None
 - Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: Pi worker on brief r1 after J002 integrates (both edit the coordinator skill).
+- Next step: Pi worker on brief r1 (parallel with J002 review; J005 does not edit the files J002 changed).
 
 ### Acceptance
 

@@ -4,7 +4,7 @@
 
 - Source: operator 2026-12-07 ("ok", after the coordinator proposed moving the no-technical-debt and coordinator-as-writer memories into the factory).
 - Authorization: under the I0077 start (operator 2026-12-07); merge into `initiative/I0077` after a passing review and a job-tier stamp. Risk LOW (coordinator prose).
-- Target base: the `initiative/I0077` tip after J002 integrates (set at dispatch).
+- Target base: ee6db8c669e1f0cb1103f76b7ef61bed5ef87e6b (initiative/I0077 tip; J002 is in review on a disjoint set of files, so J005 runs in parallel)
 - Memory and index: Engram project `isswf`; Engram available: yes; Codegraph available: yes.
 
 ## Objective
