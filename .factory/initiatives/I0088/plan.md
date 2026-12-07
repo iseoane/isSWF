@@ -22,7 +22,7 @@ Collect the work that can only be done or verified on Windows, to run later from
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J001/brief-r2.md)
 - Blocker: None.
-- Next step: Worker fixes the Windows .cmd host spawn and records the Windows run.
+- Next step: Integrate after J003 makes the Windows job tier pass.
 
 ### Acceptance
 
@@ -31,7 +31,7 @@ Collect the work that can only be done or verified on Windows, to run later from
 
 ### Evidence
 
-- None.
+- Windows 11 real run at 42515964 (tooling/.local/I0088-J001/run-final/report.json): setup, status, host-pi (4.6 s, pi-launcher.js), host-claude (8.5 s, claude.exe) passed; V002 pass at 12f25958. Junction isLink not observable from a worker (I0076 J005 V004 I2 stays open). Integration waits on J003: the Windows job tier fails on pre-existing tests, so no stamp.
 
 ## J002
 
@@ -53,13 +53,13 @@ Collect the work that can only be done or verified on Windows, to run later from
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: tests/isswf-director.mjs and tests/isswf-projects.mjs pass on Windows, with their Linux behavior unchanged.
-- Depends on: J001
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief after J001 integrates.
+- Next step: Worker fixes the two Windows test failures on a branch cut from the J001 head.
 
 ### Acceptance
 
