@@ -9,7 +9,7 @@ import { lstat, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } fr
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { planErrorDetail } from './isswf-plan-core.mjs';
-import { claudeOutcome as claudeStreamOutcome, directorStateLocation, piOutcome as piStreamOutcome, questionsOf, streamSessionId } from './isswf-director-pane-core.mjs';
+import { CLAUDE_TAIL_BYTES, claudeOutcome as claudeStreamOutcome, directorStateLocation, piOutcome as piStreamOutcome, questionsOf, streamSessionId } from './isswf-director-pane-core.mjs';
 import { inventoryPath, listProjects, projectKey } from './isswf-projects.mjs';
 
 const DEFAULT_SESSIONS = 2;
@@ -18,7 +18,6 @@ const PRIVATE_FILE = 0o600;
 const SESSIONS = /^[1-9]\d{0,2}$/u;
 const MAX_TEXT_BYTES = 16 * 1024;
 const MAX_STREAM_BYTES = 8 * 1024 * 1024;
-const CLAUDE_TAIL_BYTES = 1024 * 1024;
 const TASK_FILE = 'task.md';
 // An answer may also be a bare number then a space (`1 yes`).
 const ANSWER = /^(\d+)[.):]? /u;

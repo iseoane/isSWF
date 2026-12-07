@@ -6,8 +6,11 @@ const MAX_BYTES = 1024 * 1024;
 const TITLE_MAX = 35;
 const PATH_MAX = 200;
 const BLOCKER_MAX = 120;
+export const CLAUDE_TAIL_BYTES = 1024 * 1024;
 const MAX_RUN_RECORD_BYTES = 64 * 1024;
 const MAX_RUN_STREAM_BYTES = 8 * 1024 * 1024;
+// The Claude hooks' `$.fs.read` refuses files over 4 MiB and has no ranged read.
+const MAX_UNRANGED_STREAM_BYTES = 4 * 1024 * 1024;
 const MAX_RESULT_CHARS = 32 * 1024;
 const MAX_RUNS = 5;
 const HOSTS = new Set(['claude', 'pi']);
@@ -165,8 +168,18 @@ async function readRunFile(fs, path, max) {
   try { return { info, text: await fs.read(path) }; } catch { return { info, text: undefined }; }
 }
 
+// A final line without a newline is still being written, so it is not an event yet.
+const completeLines = text => (text === '' || text.endsWith('\n') ? text : text.slice(0, text.lastIndexOf('\n') + 1));
+// The last CLAUDE_TAIL_BYTES of a decoded stream, without a leading partial line, when the host can only read the whole file.
+const tailOf = (text, cut) => {
+  if (!cut) return text;
+  const tail = text.slice(-CLAUDE_TAIL_BYTES);
+  const at = tail.indexOf('\n');
+  return at < 0 ? '' : tail.slice(at + 1);
+};
+
 /** One recorded run's state from its files alone: no process check, so a stream without a terminal event stays `no-terminal`. */
-async function readRun(fs, state, runId) {
+async function readRun(fs, state, runId, cache) {
   const directory = pathJoin(state, 'runs', runId);
   const record = await readRunFile(fs, pathJoin(directory, 'run.json'), MAX_RUN_RECORD_BYTES);
   let meta;
@@ -177,10 +190,24 @@ async function readRun(fs, state, runId) {
   const latest = stampOf(streamInfo) >= stampOf(record.info) ? streamInfo : record.info;
   const base = { runId, project: meta.project, host: meta.host, startedAt: typeof meta.startedAt === 'string' ? meta.startedAt : undefined, lastActivity: timeOf(latest) };
   if (!streamInfo) return { ...base, state: 'unknown', reason: 'stream-missing' };
-  if (streamInfo.size > MAX_RUN_STREAM_BYTES) return { ...base, state: 'unknown', reason: 'stream-too-large', lastActivity: timeOf(streamInfo) };
-  let text;
-  try { text = await fs.read(streamPath); } catch { return { ...base, state: 'unknown', reason: 'stream-unreadable', lastActivity: timeOf(streamInfo) } };
-  const outcome = meta.host === 'pi' ? piOutcome(text, meta.project) : claudeOutcome(text);
+  if (meta.host === 'pi' && streamInfo.size > MAX_RUN_STREAM_BYTES) return { ...base, state: 'unknown', reason: 'stream-too-large', lastActivity: timeOf(streamInfo) };
+  const stamp = stampOf(streamInfo);
+  const cached = cache?.get(streamPath);
+  let outcome;
+  if (cached && cached.size === streamInfo.size && cached.mtimeMs === stamp && cached.host === meta.host && cached.project === meta.project) outcome = cached.outcome;
+  else {
+    let text;
+    if (meta.host === 'claude' && typeof fs.readTail === 'function') {
+      try { text = await fs.readTail(streamPath, CLAUDE_TAIL_BYTES); } catch { return { ...base, state: 'unknown', reason: 'stream-unreadable', lastActivity: timeOf(streamInfo) }; }
+    } else if (typeof fs.readTail !== 'function' && streamInfo.size > MAX_UNRANGED_STREAM_BYTES) {
+      return { ...base, state: 'unknown', reason: 'stream-too-large-for-pane', lastActivity: timeOf(streamInfo) };
+    } else {
+      try { text = await fs.read(streamPath); } catch { return { ...base, state: 'unknown', reason: 'stream-unreadable', lastActivity: timeOf(streamInfo) }; }
+      if (meta.host === 'claude') text = tailOf(text, streamInfo.size > CLAUDE_TAIL_BYTES);
+    }
+    outcome = meta.host === 'pi' ? piOutcome(completeLines(text), meta.project) : claudeOutcome(completeLines(text));
+    cache?.set(streamPath, { size: streamInfo.size, mtimeMs: stamp, host: meta.host, project: meta.project, outcome });
+  }
   const endedAt = timeOf(streamInfo);
   if (outcome.terminal === 'none') return { ...base, state: 'no-terminal' };
   if (outcome.terminal === 'failed') return { ...base, state: 'failed', reason: outcome.reason, endedAt };
@@ -189,7 +216,7 @@ async function readRun(fs, state, runId) {
 }
 
 /** The newest `maxRuns` recorded runs, read with `fs`: `run.json` and `stream.jsonl` only, each read bounded. */
-export async function readDirectorRuns(fs, { state, maxRuns = MAX_RUNS } = {}) {
+export async function readDirectorRuns(fs, { state, maxRuns = MAX_RUNS, cache } = {}) {
   const directory = pathJoin(state, 'runs');
   let entries;
   try { entries = await fs.list(directory); } catch {
@@ -199,7 +226,12 @@ export async function readDirectorRuns(fs, { state, maxRuns = MAX_RUNS } = {}) {
   if (!Array.isArray(entries)) return { runs: [], runsError: 'director-runs-unreadable' };
   const ids = entries.filter(entry => typeof entry?.name === 'string' && /^\d{8}T\d{6}Z-[0-9a-f]{8}$/u.test(entry.name) && (entry.kind === undefined || entry.kind === 'dir') && entry.isLink !== true).map(entry => entry.name).sort().reverse();
   const shown = ids.slice(0, maxRuns);
-  return { runs: await Promise.all(shown.map(id => readRun(fs, state, id))), ...(ids.length > shown.length && { runsOmitted: ids.length - shown.length }) };
+  const runs = await Promise.all(shown.map(id => readRun(fs, state, id, cache)));
+  if (cache) {
+    const shownPaths = new Set(shown.map(id => pathJoin(directory, id, 'stream.jsonl')));
+    for (const key of cache.keys()) if (!shownPaths.has(key)) cache.delete(key);
+  }
+  return { runs, ...(ids.length > shown.length && { runsOmitted: ids.length - shown.length }) };
 }
 
 const reasonOf = error => {
@@ -267,13 +299,13 @@ function runLines({ runs, runsOmitted, runsError }) {
 }
 
 /**
- * The pane's lines, one section per project: how many initiatives are open, then each open one, unopened included, with its job
- * counts and next eligible job, then the jobs that wait for the operator. A stale project, one it cannot read and an unreadable
- * inventory each get one line. Titles, ids, statuses and blockers are cleaned of control characters.
+ * The project section: one line per project with how many initiatives are open, then each open one, unopened included, with its
+ * job counts and next eligible job, then the jobs that wait for the operator. A stale project, one it cannot read and an
+ * unreadable inventory each get one line. Titles, ids, statuses and blockers are cleaned of control characters.
  */
-export function directorLines({ projects = [], runs, runsOmitted, runsError, error } = {}) {
-  if (error) return ['inventory unreadable', ...runLines({ runs, runsOmitted, runsError })];
-  if (!projects.length) return ['no inventoried projects', ...runLines({ runs, runsOmitted, runsError })];
+function projectLines({ projects = [], error } = {}) {
+  if (error) return ['inventory unreadable'];
+  if (!projects.length) return ['no inventoried projects'];
   const lines = [];
   for (const project of projects) {
     const path = clean(project.path, PATH_MAX);
@@ -295,6 +327,20 @@ export function directorLines({ projects = [], runs, runsOmitted, runsError, err
       for (const job of initiative.awaitingOperator ?? []) lines.push(`  awaiting ${clean(job.id, 16)} (${clean(job.status, 16)}): ${clean(job.blocker, BLOCKER_MAX)}`);
     }
   }
-  lines.push(...runLines({ runs, runsOmitted, runsError }));
   return lines;
+}
+
+export function directorLines(input = {}) {
+  return [...projectLines(input), ...runLines(input)];
+}
+
+/** The pane's lines within `maxLines`, keeping the run section whole and cutting project lines instead. */
+export function directorWidgetLines(input = {}, maxLines) {
+  const projects = projectLines(input);
+  const runs = runLines(input);
+  const room = Math.max(0, maxLines - runs.length);
+  if (projects.length <= room) return [...projects, ...runs];
+  const shown = room > 1 ? projects.slice(0, room - 1) : [];
+  const omitted = projects.length - shown.length;
+  return [...shown, ...(omitted ? [`+${omitted} more lines`] : []), ...runs];
 }

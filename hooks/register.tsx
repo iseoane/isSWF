@@ -315,7 +315,9 @@ async function directorStateDirectory($: EngineInterface, inventory: string) {
 // Every inventoried project's records are read through the host's fs as `isswf-projects.mjs portfolio` reads them, at most once a
 // minute while the pane is open; a press that only redraws reuses the last read, and a record-changing call invalidates it.
 // The run records are read again on every draw, bounded by the shared reader, so a changed stream is never hidden by that cache.
+// A run's parsed outcome is reused while its stream keeps the same size and mtime.
 let directorCache: { at: number; generation: number; portfolio: any } | undefined
+const directorRunCache = new Map<string, { size: number; mtimeMs: number; host: string; project: string; outcome: any }>()
 
 async function directorView($: EngineInterface) {
   const now = await $.clock.now()
@@ -340,7 +342,7 @@ async function directorView($: EngineInterface) {
   try {
     state = await directorStateDirectory($, file)
   } catch {}
-  const runs = state === undefined ? { runs: [] } : await readDirectorRuns(fs, { state })
+  const runs = state === undefined ? { runs: [] } : await readDirectorRuns(fs, { state, cache: directorRunCache })
   return { ...portfolio, ...runs }
 }
 
