@@ -14,6 +14,7 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 - Pending operator decision (J004): which J003 option to build.
 - #470 and #471 were sized L; split here into S/M jobs.
 - Coordinator 2026-12-07 (J001 design, within the issue's proposal): `launch --follow-up <runId>` pairs the previous result's numbered questions with the operator's numbered answers and repeats the original task, stored as `task.md` in new runs; see J001 brief r2.
+- Operator 2026-12-07 ("ok adelante con el panel del director"): start J005 in parallel with J001.
 - Operator 2026-12-05: the director gets the same improvements as the coordinator (I0080): not one Markdown with everything, but a backbone plus per-stage references. Added as J007, after I0080's split.
 
 ## J001
@@ -90,12 +91,12 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ## J005
 
-- Status: pending
+- Status: in-progress
 - Objective: A director pane, off by default, shows each inventoried project with its open initiatives, job counts, next job and jobs awaiting the operator.
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J005/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J005/brief-r2.md)
 - Blocker: None.
-- Next step: Start J005 on the operator's go.
+- Next step: Pi worker A001 on brief r2, in parallel with J001.
 
 ### Acceptance
 
