@@ -63,6 +63,7 @@ function engine(on: any, cwd: string, records = RECORDS, messages: any[] = OWN_M
   }
   on('fs.exists', (_: unknown, e: { path: string }) => ({ value: norm(e.path) in files || isDir(norm(e.path)) }))
   on('fs.stat', (_: unknown, e: { path: string }) => {
+    if (isDir(norm(e.path))) return { value: { kind: 'dir', size: 0, mtimeMs: 0, isLink: false } }
     if (!(norm(e.path) in files)) return { deny: 'ENOENT' }
     return { value: { kind: 'file', size: files[norm(e.path)].length, mtimeMs: 0, isLink: false } }
   })

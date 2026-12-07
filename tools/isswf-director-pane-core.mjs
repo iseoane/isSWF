@@ -74,7 +74,9 @@ export async function readPortfolio(fs, { file } = {}) {
   const projects = [];
   for (const entry of entries) {
     const join = joiner(entry.path);
-    const exists = await fs.exists(join(entry.path, entry.stateDir)).catch(() => false);
+    // A linked state directory is stale here, as `list` and the initiatives widget treat it, so a link is never followed.
+    const info = await fs.stat(join(entry.path, entry.stateDir)).catch(() => undefined);
+    const exists = info?.kind === 'dir' && info.isLink !== true;
     const project = { path: entry.path, stateDir: entry.stateDir, hosts: entry.hosts, exists, stale: !exists };
     if (!exists) {
       projects.push({ ...project, initiatives: [], reason: 'project-or-state-missing' });

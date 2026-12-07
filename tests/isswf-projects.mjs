@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -257,6 +257,7 @@ try {
     await put(join(plans, 'I0011', 'plan.md'), 'not a plan');
     await put(join(plans, 'I0012', 'notes.md'), 'a directory without a plan is not an initiative');
     await put(join(plans, 'notes', 'plan.md'), 'a directory that is not an initiative id');
+    await put(join(plans, 'I0014', 'plan.md', 'notes.md'), 'a plan.md that is a directory is reported, not skipped');
     await put(join(plans, 'I0013', 'plan.md'), plan('I0013', [job('J001', 'pending'), job('J002', 'pending', { blocker: 'Ask the operator.' })]));
     // A brief in the project and attempt and review records only in a linked worktree: both readers count them once.
     const linkedProject = await repository('linked-project', '.isswf');
@@ -274,6 +275,13 @@ try {
     const gone = await repository('gone', '.isswf');
     for (const project of [portfolioProject, linkedProject, bare, gone]) { const added = record(project); assert.equal(added.status, 0, JSON.stringify(added.out)); }
     await rm(gone, { recursive: true, force: true });
+    // A state directory that is a link (a junction on Windows) is stale, as `list` reports it, and is not followed.
+    const linkedState = await repository('linked-state', '.isswf');
+    const added = record(linkedState); assert.equal(added.status, 0, JSON.stringify(added.out));
+    const elsewhere = join(root, 'elsewhere-state');
+    await put(join(elsewhere, 'initiatives', 'I0030', 'plan.md'), plan('I0030', [job('J001', 'pending')]));
+    await rm(join(linkedState, '.isswf'), { recursive: true, force: true });
+    await symlink(elsewhere, join(linkedState, '.isswf'), 'junction');
 
     const before = await snapshot(root);
     const { status, out } = tool('portfolio');
@@ -283,8 +291,9 @@ try {
     assert.match(out.reason, /before the inventory existed/u);
     const byPath = Object.fromEntries(out.projects.map(entry => [entry.path, entry]));
     const listed = byPath[portfolioProject];
-    assert.deepEqual(listed.initiatives.map(entry => entry.id), ['I0009', 'I0010', 'I0011', 'I0013']);
-    const [closed, open, broken, unopened] = listed.initiatives;
+    assert.deepEqual(listed.initiatives.map(entry => entry.id), ['I0009', 'I0010', 'I0011', 'I0013', 'I0014']);
+    const [closed, open, broken, unopened, notRegular] = listed.initiatives;
+    assert.deepEqual(notRegular, { id: 'I0014', status: 'unknown', reason: 'invalid-or-changing-plan' });
     assert.deepEqual(closed, { id: 'I0009', title: 'Title of I0009', status: 'observed', open: false, counts: { completed: 1 } });
     assert.equal(open.open, true);
     assert.deepEqual(open.counts, { completed: 1, pending: 1, 'awaiting-human': 1 });
@@ -306,6 +315,9 @@ try {
     assert.deepEqual(byPath[gone].initiatives, []);
     assert.equal(byPath[gone].reason, 'project-or-state-missing');
     assert.equal(byPath[bare].stateDir, '.factory');
+    assert.equal(byPath[linkedState].stale, true);
+    assert.deepEqual(byPath[linkedState].initiatives, []);
+    assert.equal(byPath[linkedState].reason, 'project-or-state-missing');
 
     // The pane reads the same portfolio: unopened and closed initiatives too, and no directory without a plan.
     const pane = await readPortfolio(nodeFs, { file: inventory });
