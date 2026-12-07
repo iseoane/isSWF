@@ -62,7 +62,7 @@ const paneRuns = async text => {
   return snapshot.initiatives[0].jobs[0].rounds[0].entries[0].runs;
 };
 
-const accepted = ['claude agent=a1b2c3', 'claude session=0f9e-77', 'pi child=run_42'];
+const accepted = ['claude agent=a1b2c3', 'claude session=0f9e-77', 'pi child=run_42', 'pi session=0190f9e1-77a2-7c3d-8b4e-5f60718293a4'];
 const ignored = ['claude agent=a1b2c3 (resumed)', 'claude agent=', 'claude agent a1b2c3', 'codex child=x1', 'claude agent=a1 b2'];
 for (const [name, text] of [['attempt', attempt(accepted)], ['review', attempt(accepted).replace('# Attempt report', '# Review report')]]) {
   for (const path of recordPaths(name === 'attempt' ? 'A001.md' : 'V001.md')) assert.deepEqual(codes(path, text), [], `${name} ${path}`);
@@ -74,7 +74,7 @@ for (const run of [...accepted, ...ignored]) {
   for (const path of recordPaths('A001.md')) assert.deepEqual(codes(path, text), paneSees ? [] : ['run-line-unparsed'], `${run} at ${path}`);
 }
 const [trailing] = checkRecord({ path: recordPaths('A001.md')[0], text: attempt(['claude agent=a1 (resumed)']) }).violations;
-assert.deepEqual(trailing, { code: 'run-line-unparsed', field: 'Run:', line: 6, message: 'Run: line is ignored by the pane: use "- Run: <claude agent|claude session|pi child>=<id>" alone on the line' });
+assert.deepEqual(trailing, { code: 'run-line-unparsed', field: 'Run:', line: 6, message: 'Run: line is ignored by the pane: use "- Run: <claude agent|claude session|pi child|pi session>=<id>" alone on the line' });
 // A template line whose `<id>` was never replaced names no launch, though the pane's parser accepts it.
 for (const path of recordPaths('A001.md')) assert.deepEqual(codes(path, attempt(['claude agent=<id>'])), ['run-id-unfilled']);
 // The pane keeps `agent=unknown` as an identity, but the template says to omit the line when the ID is unknown.

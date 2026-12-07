@@ -45,7 +45,7 @@ try {
     'I0001/jobs/J002/brief-r2.md': '# r2\n',
     'I0001/jobs/J002/brief-r10.md': '# r10\n',
     'I0001/jobs/J002/A001.md': '# Attempt\r\n\r\n- Reported status: running\r\n- Brief path: `.factory\\initiatives\\I0001\\jobs\\J002\\brief-r2.md`\r\n- Requested model/effort: `gpt-6-luna`, high; actual model `claude-opus-5-5`, effort unknown.\r\n- Profile: `.agents\\roles\\worker.md`\r\n- Run: claude agent=a1b2c3\r\n',
-    'I0001/jobs/J002/V001.md': '# Review\n\n- Brief: `.factory/initiatives/I0001/jobs/J002/brief-r1.md`\n- Approved model/effort: `openai-codex/gpt-6.1-sol`, medium.\n- Run: claude session=0f9e-77\n- Run: pi child=run_42\n\nStandards PASS / Spec PASS / aggregate PASS.\n',
+    'I0001/jobs/J002/V001.md': '# Review\n\n- Brief: `.factory/initiatives/I0001/jobs/J002/brief-r1.md`\n- Approved model/effort: `openai-codex/gpt-6.1-sol`, medium.\n- Run: claude session=0f9e-77\n- Run: pi child=run_42\n- Run: pi session=0190f9e1-77a2-7c3d-8b4e-5f60718293a4\n\nStandards PASS / Spec PASS / aggregate PASS.\n',
     'I0001/jobs/J002/V002.md': '# Review\n\nObserver: native `isswf:isswf-reviewer`, model inherited.\n- Run: claude agent=\n- Run: pi agent=x1\n- Run: claude agent=a b\n\nChanges requested on wording.\n',
     'I0001/jobs/J001/A001.md': '# Attempt\n\n- Worker profile, model, and effort: not observed, see `docs/en/operations.md`, `tests/j030-claude-5.md` and `v1.9.12`.\n',
     'I0001/jobs/J001/V001.md': '# Review\n\n- Reviewer profile, model, and effort: .agents/roles/reviewer.md, blob 31fb9dbf, requested `opus`/`medium`\n',
@@ -110,7 +110,7 @@ try {
 
   // Run lines: each host form, several per record, CRLF tolerated, malformed lines ignored.
   assert.deepEqual(entry('J002', 'A001').runs, [{ host: 'claude', kind: 'agent', id: 'a1b2c3' }]);
-  assert.deepEqual(entry('J002', 'V001').runs, [{ host: 'claude', kind: 'session', id: '0f9e-77' }, { host: 'pi', kind: 'child', id: 'run_42' }]);
+  assert.deepEqual(entry('J002', 'V001').runs, [{ host: 'claude', kind: 'session', id: '0f9e-77' }, { host: 'pi', kind: 'child', id: 'run_42' }, { host: 'pi', kind: 'session', id: '0190f9e1-77a2-7c3d-8b4e-5f60718293a4' }]);
   assert.deepEqual(entry('J002', 'V002').runs, []);
   assert.deepEqual(pick(entry('J002', 'V002')), ['review', 'reviewer', 'unknown', 'unknown', 'unknown', 'changes-requested']);
 
