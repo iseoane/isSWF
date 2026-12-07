@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { lstat, readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { isCoordinatorSkill, isDirectorSkill } from './isswf-compaction-core.mjs';
-import { clean, directorLines, inventoryLocation, readPortfolio } from './isswf-director-pane-core.mjs';
+import { clean, directorLines, directorStateLocation, inventoryLocation, readPortfolio } from './isswf-director-pane-core.mjs';
 import { stateDirectory } from './project-state.mjs';
 import { readSnapshot } from './isswf-snapshot-core.mjs';
 
@@ -28,7 +28,7 @@ const fs = {
     const info = await lstat(path);
     const isLink = info.isSymbolicLink();
     const size = isLink ? await stat(path).then(target => target.size, () => info.size) : info.size;
-    return { size, kind: isLink || info.isFile() ? 'file' : info.isDirectory() ? 'dir' : 'other', isLink };
+    return { size, kind: isLink || info.isFile() ? 'file' : info.isDirectory() ? 'dir' : 'other', isLink, mtimeMs: info.mtimeMs };
   },
   read: path => readFile(path, 'utf8'),
 };
@@ -92,7 +92,11 @@ export default function (pi, io = {}) {
     } catch {
       return { projects: [], error: 'inventory-unreadable' };
     }
-    return readPortfolio(io.fs ?? fs, { file });
+    let state;
+    try {
+      state = directorStateLocation({ inventory: file, platform: process.platform, env });
+    } catch {}
+    return readPortfolio(io.fs ?? fs, { file, ...(state === undefined ? {} : { state }) });
   });
   let active = false;
   let directorActive = false;
@@ -187,7 +191,7 @@ export default function (pi, io = {}) {
       const branch = ctx?.sessionManager?.getBranch?.();
       active = latchFromBranch(branch);
       directorActive = directorOn && latchFromBranch(branch, { isSkill: isDirectorSkill, file: DIRECTOR_FILE });
-      timer = setInterval(() => Promise.all([refresh(last), refreshDirector(last)]), REFRESH_MS);
+      timer = setInterval(() => refresh(last), REFRESH_MS);
       timer.unref?.();
       await Promise.all([refresh(ctx), refreshDirector(ctx)]);
     } catch {}

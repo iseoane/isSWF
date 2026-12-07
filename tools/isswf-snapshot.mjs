@@ -16,7 +16,7 @@ export const nodeFs = {
     const info = await lstat(path);
     const isLink = info.isSymbolicLink();
     const size = isLink ? await stat(path).then(target => target.size, () => info.size) : info.size;
-    return { size, kind: isLink || info.isFile() ? 'file' : info.isDirectory() ? 'dir' : 'other', isLink };
+    return { size, kind: isLink || info.isFile() ? 'file' : info.isDirectory() ? 'dir' : 'other', isLink, mtimeMs: info.mtimeMs };
   },
   read: path => readFile(path, 'utf8'),
 };
