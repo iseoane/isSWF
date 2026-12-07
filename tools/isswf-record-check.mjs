@@ -3,6 +3,7 @@ import { lstat, readdir, readFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { BASE_BRANCH_CONFIG, baseBranchRef, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
 import { correctionChains } from './isswf-handoff-coverage-core.mjs';
 import { launchesFor, siblingRecordsOf, siblingsOf } from './isswf-launch-notes.mjs';
 import { changedPathsArgs, checkRecord, reportedChecks, splitChangedPaths } from './isswf-record-check-core.mjs';
@@ -56,13 +57,16 @@ async function notesFor(project, path, text) {
   } catch { return []; }
 }
 
-// The correction candidates that reach a new review's candidate through initiative-record commits and clean merges of origin/main; a lookup git cannot answer leaves none, so the review is judged by its candidate alone.
+// The correction candidates that reach a new review's candidate through initiative-record commits and clean merges of the configured base branch; a lookup git cannot answer leaves none, so the review is judged by its candidate alone.
 async function chainsFor(project, text, jobRecords) {
   const git = async argv => {
     const result = spawnSync('git', ['-C', project, ...argv], { encoding: 'utf8', timeout: 15000, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
     return { exitCode: result.status ?? 1, stdout: result.stdout ?? '' };
   };
-  try { return await correctionChains({ git, text, jobRecords }); } catch { return []; }
+  try {
+    const baseRef = baseBranchRef(configuredBaseBranchFromResult(await git(['config', '--get', BASE_BRANCH_CONFIG])));
+    return await correctionChains({ git, text, jobRecords, baseRef });
+  } catch { return []; }
 }
 
 // The diff of the base and candidate an attempt names. An unresolved SHA or a failed Git run is a note and never a violation.

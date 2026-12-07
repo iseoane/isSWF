@@ -183,6 +183,12 @@ try {
   // Without --base the base is the merge base with origin/main.
   git(approved.repo, 'update-ref', 'refs/remotes/origin/main', approved.head);
   assert.equal((await verify(approved.repo, '--tier', 'job')).out.base, approved.head);
+  // Without --base the base is the merge base with the configured base branch.
+  const configuredHead = git(approved.repo, 'rev-parse', 'HEAD');
+  git(approved.repo, 'config', 'isswf.baseBranch', 'develop');
+  git(approved.repo, 'update-ref', 'refs/remotes/origin/develop', configuredHead);
+  assert.equal((await verify(approved.repo, '--tier', 'job')).out.base, configuredHead);
+  git(approved.repo, 'config', '--unset', 'isswf.baseBranch');
 
   // {primaryRoot} reaches an interpreter that exists only in the primary checkout, from the primary and from a linked worktree alike.
   const interpreter = process.platform === 'win32' ? 'bin/node-copy.exe' : 'bin/node-copy';

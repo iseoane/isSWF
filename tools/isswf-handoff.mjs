@@ -5,6 +5,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { diffArguments, diffEnvironment, gitEnvironment, runGit } from './git-evidence.mjs';
+import { baseBranchRef, configuredBaseBranch } from './isswf-base-branch.mjs';
 import { buildEnvelope, MAX_DIFF_BYTES } from './isswf-handoff-core.mjs';
 import { reviewCoverage, reviewIds } from './isswf-handoff-coverage-core.mjs';
 import { REVIEWER_AGENTS, selectionEntry } from './isswf-dispatch-guard-core.mjs';
@@ -169,9 +170,7 @@ export async function coverage({ project, initiative, job, base, head, records }
   const root = resolve(project);
   const git = await gitIn(root);
   const tip = head ?? git(['rev-parse', '--verify', 'HEAD^{commit}']).trim();
-  let configured = 'main';
-  try { configured = git(['config', '--get', 'isswf.baseBranch']).trim() || 'main'; } catch { /* the default base branch */ }
-  const baseRef = `refs/remotes/origin/${configured}`;
+  const baseRef = baseBranchRef(configuredBaseBranch(git));
   let from = base;
   if (from === undefined) {
     try { from = git(['merge-base', tip, baseRef]).trim(); } catch { throw recordError('base-not-found'); }

@@ -11,6 +11,7 @@ Apply the accepted proposals of `.factory/retrospectives/2026-12-06-i0086-i0081.
 
 - Operator 2026-12-06: P1-P4 accepted; this initiative is the patch before I0077.
 - Each job keeps the effect check its proposal names.
+- Operator 2026-12-07 ("No dejamos deuda técnica, se arregla"): J002 V005 F15-F17 are fixed in this initiative as J004, before the initiative PR merges.
 - Operator 2026-12-06 ("Dale"): start under the initiative-branch flow; starting grants the jobs and their merges after a passing review and green CI.
 
 ## J001
@@ -69,3 +70,18 @@ Apply the accepted proposals of `.factory/retrospectives/2026-12-06-i0086-i0081.
 ### Evidence
 
 - Merged into initiative/I0090 after V001 fail and V002 pass; job-tier verify PASS at b50cefd87bdaddb34225109473fd635657502b45
+
+## J004
+
+- Status: in-progress
+- Objective: The review chain, the misses ledger, verify and the remaining tools judge against the configured base branch (`isswf.baseBranch`) instead of a hard-coded `origin/main`; the `coverage` guide wording is exact (J002 V005 F15, F16, F17).
+- Size: S
+- Depends on: J002
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
+- Blocker: None.
+- Next step: Pi worker on brief r1.
+
+### Acceptance
+
+- With `isswf.baseBranch` set to another branch, a job branch that merges that base keeps its review chain, and misses, verify, test budgets and review launch use that branch; the default stays `main`; tests cover a configured base and the default
+- `docs/en|es/operations.md` describe the default `--base` as the merge base of the head (`--head` or `HEAD`), "no reviewed job" and "its uncovered code commits", and name the configured base wherever the code uses it

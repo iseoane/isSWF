@@ -5,6 +5,7 @@ import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { baseBranchRef, configuredBaseBranch } from './isswf-base-branch.mjs';
 import { stateDirectory } from './project-state.mjs';
 
 const COSTS = ['job', 'initiative', 'ci'];
@@ -191,8 +192,9 @@ function readApproved(options) {
   const project = resolve(options.project);
   const candidate = gitText(project, ['rev-parse', '--verify', 'HEAD^{commit}']);
   if (candidate === undefined) throw fail('not-a-repository');
+  const baseRef = baseBranchRef(configuredBaseBranch(argv => gitText(project, argv)));
   const base = options.base === undefined
-    ? gitText(project, ['merge-base', 'HEAD', 'refs/remotes/origin/main'])
+    ? gitText(project, ['merge-base', 'HEAD', baseRef])
     : gitText(project, ['rev-parse', '--verify', `${options.base}^{commit}`]);
   if (base === undefined || base === '') throw fail('base-not-found', 'the base ref does not resolve; pass --base <ref>');
   // The checks are read at the base, so the candidate cannot rewrite the checks that judge it.
@@ -224,9 +226,9 @@ function renderTable(checks) {
 
 const RECORD_SCHEMA = 'isswf.close-verification';
 
-/** Whether `base` is the merge base of HEAD and origin/main or an ancestor of it; false when that merge base does not resolve. */
-function coversDefaultBase(project, base) {
-  const defaultBase = gitText(project, ['merge-base', 'HEAD', 'refs/remotes/origin/main']);
+/** Whether `base` is the merge base of HEAD and the base branch ref or an ancestor of it; false when that merge base does not resolve. */
+function coversDefaultBase(project, base, baseRef) {
+  const defaultBase = gitText(project, ['merge-base', 'HEAD', baseRef]);
   return defaultBase !== undefined && defaultBase !== '' && (base === defaultBase || git(project, ['merge-base', '--is-ancestor', base, defaultBase]).status === 0);
 }
 
@@ -234,7 +236,7 @@ function coversDefaultBase(project, base) {
  * Records that this head passed the checks of its tier, in the store under the common git directory that every worktree of the repository shares; the integration gate reads it.
  * Nothing is written for a dirty or unknown tree, a stale manifest or a check that failed or did not run where it should have (a platform skip is fine), so a stamp
  * means every check the tier selected ran clean at exactly this commit; a check left out because no changed path is under its `covers` is recorded as `not run`.
- * A job-tier stamp also records its `base` and is written only for the default base (the merge base with origin/main) or an ancestor of it, because a narrower base such as `HEAD`
+ * A job-tier stamp also records its `base` and is written only for the default base (the merge base with the configured base branch's ref) or an ancestor of it, because a narrower base such as `HEAD`
  * selects no check and would vouch for nothing. A write fault is reported on stderr and never changes the run's result.
  */
 function writeStamp({ project, candidate, base, tier, costs, selected, unselected, results, verificationSha256, warn }) {
@@ -242,9 +244,12 @@ function writeStamp({ project, candidate, base, tier, costs, selected, unselecte
   const common = gitText(project, ['rev-parse', '--git-common-dir']);
   const tree = gitText(project, ['rev-parse', 'HEAD^{tree}']);
   if (!ran || common === undefined || tree === undefined) return;
-  if (tier === 'job' && !coversDefaultBase(project, base)) {
-    warn('no verification stamp written: a job stamp needs the default base (the merge base with origin/main, which must resolve) or an ancestor of it; run without --base, and fetch origin/main when it is missing');
-    return;
+  if (tier === 'job') {
+    const baseRef = baseBranchRef(configuredBaseBranch(argv => gitText(project, argv)));
+    if (!coversDefaultBase(project, base, baseRef)) {
+      warn(`no verification stamp written: a job stamp needs the default base (the merge base with ${baseRef}, which must resolve) or an ancestor of it; run without --base, and fetch ${baseRef.replace('refs/remotes/', '')} when it is missing`);
+      return;
+    }
   }
   const directory = join(resolve(project, common), 'isswf', 'verification-stamps');
   try {

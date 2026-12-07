@@ -205,6 +205,26 @@ try {
     exec(repo, 'checkout', '-q', '-f', 'main');
   });
 
+  // Uncovered-commit detection and its review chain follow the configured base branch, not origin/main.
+  test('uncovered commits follow the configured base branch', async () => {
+    reset();
+    exec(repo, 'update-ref', 'refs/remotes/origin/main', start);
+    const startBranch = exec(repo, 'branch', '--show-current');
+    exec(repo, 'checkout', '-q', '-b', 'cfg-develop', start);
+    const developTip = await commit({ 'src/develop.mjs': 'export const d = 1;\n' }, 'develop code');
+    exec(repo, 'update-ref', 'refs/remotes/origin/develop', developTip);
+    exec(repo, 'checkout', '-q', '-b', 'cfg-job', reviewed);
+    exec(repo, 'merge', '-q', '--no-edit', 'cfg-develop');
+    exec(repo, 'config', 'isswf.baseBranch', 'develop');
+    let out;
+    try { out = await detect(); } finally {
+      exec(repo, 'config', '--unset', 'isswf.baseBranch');
+      exec(repo, 'checkout', '-q', '-f', startBranch);
+    }
+    assert.deepEqual(out.unchecked.filter(entry => entry.kind === 'uncovered-commit'), []);
+    assert.deepEqual(out.misses.filter(miss => miss.kind === 'uncovered-commit'), [], 'the develop commit is below the configured merge base and the merge adds no code');
+  });
+
   // A code commit on origin/main between the candidate and a records-only head is not a record-only chain.
   test('ci-only main code commit between candidate and records head does not chain', async () => {
     reset();
