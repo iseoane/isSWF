@@ -38,7 +38,7 @@
       { "id": "r-howto", "kind": "reply", "delay": 1.6, "text": { "en": "Building a feature through to a pull request is the coordinator's default flow (.agents/roles/references/feature-delivery.md). I do not start work here. Send the coordinator: Add a clear-filter button that restores the full list.", "es": "Construir una funcionalidad hasta una pull request es el flujo por defecto del coordinador (.agents/roles/references/feature-delivery.md). Aquí no inicio trabajo. Envía al coordinador: Añade un botón para limpiar el filtro que restaure la lista completa." }, "source": ".agents/roles/references/feature-delivery.md" },
       { "id": "c-request", "kind": "caption", "delay": 1.6, "text": { "en": "4 · Make a first request", "es": "4 · Haz una primera petición" }, "source": ".agents/skills/isswf-coordinator/SKILL.md" },
       { "id": "s-request", "kind": "you", "delay": 0.8, "text": { "en": "/isswf:isswf-coordinator Add a clear-filter button that restores the full list.", "es": "/isswf:isswf-coordinator Añade un botón para limpiar el filtro que restaure la lista completa." }, "source": "docs/en/getting-started.md" },
-      { "id": "r-request", "kind": "reply", "delay": 1.6, "text": { "en": "I wrote the plan and a short brief for each job as Markdown files under .isswf/initiatives/I0001/. J001 goes to a worker, the agent that changes the code and checks it, and it runs in the background.", "es": "He escrito el plan y un brief corto de cada trabajo como archivos Markdown en .isswf/initiatives/I0001/. J001 pasa a un implementador, el agente que cambia el código y lo comprueba, y se ejecuta en segundo plano." }, "source": ".agents/roles/references/feature-delivery.md" },
+      { "id": "r-request", "kind": "reply", "delay": 1.6, "text": { "en": "I wrote the plan and a short brief for each job as Markdown files under .isswf/initiatives/I0001/. J001 goes to a worker, the agent that changes the code and checks it, and it runs in the background.", "es": "He escrito el plan y un brief corto de cada trabajo como archivos Markdown en .isswf/initiatives/I0001/. J001 pasa a un worker, el agente que cambia el código y lo comprueba, y se ejecuta en segundo plano." }, "source": ".agents/roles/references/feature-delivery.md" },
       { "id": "c-review", "kind": "caption", "delay": 2.0, "text": { "en": "5 · Review and pull request", "es": "5 · Revisión y pull request" }, "source": ".agents/roles/references/feature-delivery.md" },
       { "id": "r-review", "kind": "reply", "delay": 0.8, "text": { "en": "J001 is done. A reviewer, a separate agent, checked the exact change. I pushed the feature branch and opened PR #12. CI, the automatic checks, passed on its head. Nothing is merged yet.", "es": "J001 está hecho. Un revisor, un agente distinto, comprobó el cambio exacto. He subido la rama de la funcionalidad y abierto la PR #12. La CI, las comprobaciones automáticas, pasó en su último commit. Aún no se ha fusionado nada." }, "source": ".agents/roles/references/feature-delivery.md" },
       { "id": "c-approval", "kind": "caption", "delay": 1.8, "text": { "en": "6 · Your approval", "es": "6 · Tu aprobación" }, "source": ".agents/roles/references/feature-delivery.md" },
@@ -75,11 +75,11 @@
         "first": { "status": "pending" }
       },
       {
-        "caption": { "en": "A worker starts J001: it is in progress.", "es": "Un implementador empieza J001: está en curso." },
+        "caption": { "en": "A worker starts J001: it is in progress.", "es": "Un worker empieza J001: está en curso." },
         "first": { "status": "in-progress", "pills": [{ "role": "worker", "state": "running" }] }
       },
       {
-        "caption": { "en": "The worker's attempt is complete; a reviewer is checking it.", "es": "Intento del implementador completo; un revisor lo comprueba." },
+        "caption": { "en": "The worker's attempt is complete; a reviewer is checking it.", "es": "Intento del worker completo; un revisor lo comprueba." },
         "first": { "status": "in-review", "pills": [{ "role": "worker", "state": "passed" }, { "role": "reviewer", "state": "running" }] }
       },
       {

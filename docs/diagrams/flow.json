@@ -28,7 +28,7 @@
     "otherLanguage": { "en": "Español", "es": "English" },
     "svgDescription": {
       "en": "A request goes from you to the coordinator, optionally through an interview, a researcher or a diagnostician, then to a prepared brief, a worker, an optional independent reviewer and delivery, until you approve it. Dashed boxes are optional steps.",
-      "es": "Un encargo pasa de ti al coordinador, opcionalmente por una entrevista, un investigador o un diagnosticador, y luego por un brief preparado, un implementador, un revisor independiente opcional y la entrega, hasta que lo apruebas. Las cajas discontinuas son pasos opcionales."
+      "es": "Un encargo pasa de ti al coordinador, opcionalmente por una entrevista, un investigador o un diagnosticador, y luego por un brief preparado, un worker, un revisor independiente opcional y la entrega, hasta que lo apruebas. Las cajas discontinuas son pasos opcionales."
     }
   },
   "nodes": [
@@ -62,7 +62,7 @@
       "sub": { "en": "organizes and hands out work", "es": "organiza y reparte" },
       "who": {
         "en": "Understands the request, decides whom to call and checks what comes back. It owns the plan, the permissions and the other agents: helpers do not start helpers of their own; only a worker or diagnostician may, when its brief explicitly allows it.",
-        "es": "Entiende el encargo, decide a quién llamar y comprueba lo que le devuelven. Es dueño del plan, de los permisos y de los demás agentes: los ayudantes no lanzan ayudantes propios; solo un implementador o un diagnosticador puede hacerlo, y solo si su brief lo permite expresamente."
+        "es": "Entiende el encargo, decide a quién llamar y comprueba lo que le devuelven. Es dueño del plan, de los permisos y de los demás agentes: los ayudantes no lanzan ayudantes propios; solo un worker o un diagnosticador puede hacerlo, y solo si su brief lo permite expresamente."
       },
       "questions": [
         {
@@ -112,7 +112,7 @@
           },
           "yes": {
             "en": "The worker finds the cause and fixes it in one go.",
-            "es": "El implementador encuentra la causa y lo arregla de una vez."
+            "es": "El worker encuentra la causa y lo arregla de una vez."
           },
           "no": {
             "en": "If the cause is unknown, intermittent, crosses several parts or has high impact, it calls the diagnostician first.",
@@ -277,7 +277,7 @@
           },
           "no": {
             "en": "A small, clear change goes straight to the worker.",
-            "es": "Un cambio pequeño y claro va directo al implementador."
+            "es": "Un cambio pequeño y claro va directo al worker."
           },
           "cites": [
             { "label": "Reclassify after research", "path": ".agents/skills/isswf-coordinator/references/planning.md" },
@@ -349,7 +349,7 @@
           },
           "yes": {
             "en": "It does not need to be: the worker applies it whenever the work touches code.",
-            "es": "No hace falta elegirla: el implementador la aplica siempre que toca código."
+            "es": "No hace falta elegirla: el worker la aplica siempre que toca código."
           },
           "cites": [
             { "label": "worker.md", "path": ".agents/roles/worker.md" },
@@ -361,7 +361,7 @@
           "ask": { "en": "Is the brief ready to launch?", "es": "¿Está el brief listo para lanzarlo?" },
           "yes": {
             "en": "It launches the worker, once your explicit start instruction is on record.",
-            "es": "Lanza al implementador, una vez registrada tu instrucción explícita de empezar."
+            "es": "Lanza al worker, una vez registrada tu instrucción explícita de empezar."
           },
           "no": {
             "en": "It keeps preparing and records what is missing.",
@@ -378,7 +378,7 @@
           "id": "g-dispatch",
           "text": {
             "en": "Before a helper starts, the dispatch guard checks that the plan is readable, the job is in progress, the brief is committed and the request names the exact commits, and that model and effort match your selection. If a check fails it refuses and names the reason. It also counts open workers against a local limit (2 by default): it only warns by default and refuses in enforce mode. A small change the coordinator made itself can still get an independent reviewer without a plan or brief: a code-only handoff carries the exact diff and your request.",
-            "es": "Antes de lanzar un ayudante, el guardián de lanzamientos comprueba que el plan se puede leer, que el trabajo está en curso, que el brief ya está en un commit y que la petición nombra los commits exactos, y que el modelo y el esfuerzo coinciden con tu selección. Si falla algo, lo rechaza y dice por qué. También cuenta los implementadores abiertos frente a un límite local (2 por defecto): por defecto solo avisa y en modo enforce rechaza. Un cambio pequeño que hizo el propio coordinador puede tener igualmente un revisor independiente sin plan ni brief: un handoff de solo código lleva el diff exacto y tu petición."
+            "es": "Antes de lanzar un ayudante, el guardián de lanzamientos comprueba que el plan se puede leer, que el trabajo está en curso, que el brief ya está en un commit y que la petición nombra los commits exactos, y que el modelo y el esfuerzo coinciden con tu selección. Si falla algo, lo rechaza y dice por qué. También cuenta los workers abiertos frente a un límite local (2 por defecto): por defecto solo avisa y en modo enforce rechaza. Un cambio pequeño que hizo el propio coordinador puede tener igualmente un revisor independiente sin plan ni brief: un handoff de solo código lleva el diff exacto y tu petición."
           },
           "path": "docs/en/operations.md"
         },
@@ -459,7 +459,7 @@
           "id": "g-branch",
           "text": {
             "en": "A background worker's git commit is refused outside its assigned checkout and branch. This is a process rule, not a sandbox.",
-            "es": "Se rechaza el git commit de un implementador en segundo plano fuera de su copia y su rama asignadas. Es una regla de proceso, no un aislamiento."
+            "es": "Se rechaza el git commit de un worker en segundo plano fuera de su copia y su rama asignadas. Es una regla de proceso, no un aislamiento."
           },
           "path": "docs/en/operations.md"
         },
@@ -475,7 +475,7 @@
           "id": "g-record",
           "text": {
             "en": "A background worker's attempt record must be written inside its own checkout.",
-            "es": "El registro de intento de un implementador en segundo plano debe escribirse dentro de su propia copia."
+            "es": "El registro de intento de un worker en segundo plano debe escribirse dentro de su propia copia."
           },
           "path": "docs/en/operations.md"
         },

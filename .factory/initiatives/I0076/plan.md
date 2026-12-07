@@ -17,6 +17,7 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 - Operator 2026-12-07 ("ok adelante con el panel del director"): start J005 in parallel with J001.
 - Operator 2026-12-07 ("tienes autorizacion para el j009"): J009's live model calls are authorized; the coordinator leads I0076 to its close.
 - Operator 2026-12-07 ("Adelante con todas y con los jobs pendientes o en curso que actualicen con understanding lo que sea necesario"): the README review proposals ship in PR #512 on main. Each open job (J006, J007, J009) updates the README and guides its change affects, written with isswf-understanding for a first-time reader. J006 also carries the README items that depend on I0076: mention the optional director panel, say the director can continue a run with the operator's numbered answers, and check whether `docs/en|es/director.svg` needs it.
+- Operator 2026-12-07 ("Esos 3 errores en hooks no deberíamos arreglarlos?", then "010"): fix the three pre-existing `claude plugin test` failures as J010 of I0076.
 - Operator 2026-12-05: the director gets the same improvements as the coordinator (I0080): not one Markdown with everything, but a backbone plus per-stage references. Added as J007, after I0080's split.
 
 ## J001
@@ -116,13 +117,13 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ## J006
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: The director pane shows launched runs with their state and a waiting-for-operator marker.
 - Depends on: J005, J002
 - Brief: [brief-r2.md](jobs/J006/brief-r2.md)
 - Blocker: None.
-- Next step: Pi worker implements brief r2.
+- Next step: None.
 
 ### Acceptance
 
@@ -131,7 +132,7 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ### Evidence
 
-- None.
+- V001 and V002 fail fixed in A003 and A004; V003 pass at f9211dea; job verify 37/37 at f9211dea; claude plugin test 80 pass, 3 base fails
 
 ## J008
 
@@ -154,13 +155,13 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ## J009
 
-- Status: pending
+- Status: completed
 - Size: S
 - Objective: One live Linux run per host of ask, answer and resume against a real coordinator shows the B' flow works end to end, or names what fails.
 - Depends on: J004, J006, J008
-- Brief: [brief-r1.md](jobs/J009/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J009/brief-r1.md)
 - Blocker: None.
-- Next step: Run once J004, J006 and J008 integrate (operator authorized the model calls 2026-12-07).
+- Next step: None.
 
 ### Acceptance
 
@@ -168,21 +169,39 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ### Evidence
 
-- None.
+- [A001](jobs/J009/A001.md): on Linux, Claude and Pi each asked two numbered questions, were marked waiting by the pane reader, and `continue --answers-file` resumed the same session id with the paired answers; no defect, so no issue draft; evidence-only job, no code change to review
 
 ## J007
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: Apply the I0080 structure to the director: a short skill backbone plus per-stage references loaded on demand, instead of one Markdown file holding everything; include the director rules added by J001-J006.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J007/brief-r1.md)
 - Blocker: None.
-- Next step: Pi worker implements brief r1 in parallel with J006.
+- Next step: None.
 
 ### Acceptance
 
 - The director skill is a backbone plus stage references following the I0080 pattern, with no rule lost and words loaded per activation measured as in I0080 J001.
+
+### Evidence
+
+- V002 pass at 4753abed (after V001 fail); job verify 37/37 at 4753abed; words per activation 1129 before, 447 show-only
+
+## J010
+
+- Status: in-progress
+- Size: S
+- Objective: The three `claude plugin test` failures present at the base (two push-gate tests, one Windows-path card test) pass, fixed at their cause.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J010/brief-r1.md)
+- Blocker: None.
+- Next step: Pi worker diagnoses and fixes per brief r1.
+
+### Acceptance
+
+- `claude plugin test .` passes in full; each failure's cause is recorded; no assertion is weakened; a cause in gate or authority code is reported to the operator instead of changed.
 
 ### Evidence
 
@@ -191,3 +210,4 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 ## Proposals
 
 - Record check: accept reviewer finding IDs with a hyphen (such as `R3-1`) in `Finding resolutions`; today only `[A-Z]+<digits>` passes, so J005 V003 renamed them to S1, S2 and I1.
+- V001 fail fixed in A002; V002 pass at 4753abed; job verify 37/37 at 4753abed
