@@ -34,6 +34,17 @@ try {
   gitRun(['checkout', '-q', 'main']);
   const mainLater = await commitFile('d.txt', 'd\n');
 
+  // Without an explicit main ref the base follows the configured base branch.
+  gitRun(['checkout', '-q', '-b', 'develop', first]);
+  const developTip = await commitFile('e.txt', 'e\n');
+  gitRun(['update-ref', 'refs/remotes/origin/develop', developTip]);
+  gitRun(['checkout', '-q', 'main']);
+  gitRun(['config', 'isswf.baseBranch', 'develop']);
+  const configured = await prepare({ repository: repo, candidate: second, git });
+  gitRun(['config', '--unset', 'isswf.baseBranch']);
+  assert.equal(configured.baseSha, first);
+  assert.equal(configured.baseSource, 'merge-base origin/develop');
+
   // Main moved on after the branch was cut: the base is the branch point, not main's tip.
   const prepared = await prepare({ repository: repo, candidate: second, main: 'main', paths: ['plan.md', 'b.txt'], git });
   assert.equal(prepared.baseSha, parent);

@@ -367,6 +367,31 @@ try {
     const judgedRound = await checked(candidate);
     assert.deepEqual(JSON.parse(judgedRound.stdout).files[0].violations.map(({ code }) => code), expected, `${jobId}: a gap of ${interveningCode ? 'code' : 'records only'} after the correction candidate`);
   }
+  // A correction candidate chains through a clean merge of the configured base branch, not origin/main.
+  {
+    const startBranch = git('branch', '--show-current').stdout.trim();
+    const commitAll = message => { assert.equal(git('add', '-A').status, 0); assert.equal(git('commit', '-q', '-m', message).status, 0); };
+    assert.equal(git('checkout', '-q', '-b', 'develop').status, 0);
+    await writeFile(join(root, 'develop.txt'), 'develop\n');
+    commitAll('develop code');
+    assert.equal(git('update-ref', 'refs/remotes/origin/develop', 'HEAD').status, 0);
+    assert.equal(git('checkout', '-q', startBranch).status, 0);
+    assert.equal(git('config', 'isswf.baseBranch', 'develop').status, 0);
+    const dir = join(state, 'jobs', 'J005');
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(root, 'J005.txt'), 'code\n');
+    commitAll('J005 code');
+    const corrected = head();
+    await writeFile(join(dir, 'V001.md'), review(1, '2'.repeat(40), 'fail'));
+    await writeFile(join(dir, 'A002.md'), correction(2, corrected));
+    commitAll('J005 records');
+    assert.equal(git('merge', '-q', '--no-edit', 'develop').status, 0);
+    const candidate = join(dir, 'V002.md');
+    await writeFile(candidate, review(2, head(), 'pass'));
+    const judgedRound = await checked(candidate);
+    assert.deepEqual(JSON.parse(judgedRound.stdout).files[0].violations.map(({ code }) => code), [], 'a records commit and a clean merge of the configured base after the correction candidate');
+    assert.equal(git('config', '--unset', 'isswf.baseBranch').status, 0);
+  }
   for (const base of ['no-such-rev', '--file']) assert.equal((await cli('--project', root, '--base', base, '--file', newReview)).status, 1, `refuses base ${base}`);
 } finally { await rm(root, { recursive: true, force: true }); }
 
