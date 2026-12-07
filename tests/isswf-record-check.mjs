@@ -162,6 +162,9 @@ const resolutionViolations = (text, newRecord = true) => checkRecord({ path: rec
 const resolutionCodes = (resolutions, newRecord = true) => resolutionViolations(reviewWith(resolutions), newRecord).map(({ code }) => code);
 for (const resolution of ['fixed', 'wrong', 'known-limit', 'not-material', 'dismissed']) assert.deepEqual(resolutionCodes(`F1 ${resolution}: the reason`), [], resolution);
 assert.deepEqual(resolutionCodes('F1 fixed: reason one; S1 known-limit: tracked by J012; N2 dismissed: a reason, with a comma'), [], 'several entries on one line');
+assert.deepEqual(resolutionCodes('R3-1 fixed: the reason'), [], 'a hyphenated finding ID');
+assert.deepEqual(resolutionCodes('F1 fixed: reason one; R3-1 known-limit: tracked by J012'), [], 'a hyphenated ID in a list');
+assert.deepEqual(resolutionCodes('R3-1 fixed: reason one; R4-2 maybe: reason'), ['finding-resolution-invalid'], 'each hyphenated ID starts its own entry');
 assert.deepEqual(resolutionCodes('None.'), []);
 const templateLine = (await readFile(join(source, '.factory/templates/review.md'), 'utf8')).split('\n').find(line => line.includes(resolutionLabel));
 assert.ok(templateLine, 'the real template carries the resolution line');
