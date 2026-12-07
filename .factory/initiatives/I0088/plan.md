@@ -10,17 +10,18 @@ Collect the work that can only be done or verified on Windows, to run later from
 
 - Operator 2026-12-06: I0081 J001 runs on Linux only; its Windows part moves here.
 - Operator 2026-12-07: Windows-only verification that CI cannot cover goes here until I0088 closes; I0076 J009's Windows run is J002.
+- Operator 2026-12-07 ("adelante con la iniciativa I0088"): initiative start; J001 and J002 granted.
 - I0076 J005 V004 I2: during J001, check on Windows whether Claude `fs.stat` reports a junction as `isLink`; if not, the Claude director pane follows a linked state directory.
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Objective: The I0081 J001 dogfooding loop runs the setup, coordinator start and status journeys on Windows for Pi and Claude Code, and fixes or names what fails there.
 - Size: S
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
-- Blocker: Needs the Windows machine and I0081 J001 integrated.
-- Next step: Start J001 from the Windows machine on the operator's go.
+- Brief: [brief-r2.md](jobs/J001/brief-r2.md)
+- Blocker: None.
+- Next step: Worker fixes the Windows .cmd host spawn and records the Windows run.
 
 ### Acceptance
 
