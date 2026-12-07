@@ -194,6 +194,7 @@ try {
     '.agents/skills/isswf-howto/SKILL.md',
     'skills/isswf-howto/SKILL.md',
     '.agents/skills/isswf-director/SKILL.md',
+    '.agents/skills/isswf-director/references/handoff.md',
     'skills/isswf-director/SKILL.md',
     '.agents/skills/isswf-handoff/SKILL.md',
     'skills/isswf-handoff/SKILL.md',
