@@ -9,20 +9,24 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 ## Decisions
 
 - Coordinator recommendation: order J001 → J002 → J003 → J004; J005 can run in parallel with J001.
-- Pending operator decision (J002): \`launch --resume <runId>\` or a separate \`continue\` subcommand.
-- Pending operator decision (J004): which J003 option to build.
+- Operator 2026-12-07 ("J002 ok"): J002 uses a separate `isswf-director continue <runId>` subcommand (coordinator recommendation; alternative was `launch --resume <runId>`).
+- Operator 2026-12-07 ("J003 relanza la investigacion y para poder decidir y arrancar el j004"): relaunch the J003 research; the operator then picks the J004 option from its report.
+- Operator 2026-12-07 ("tu recomendacion"): J004 builds option B' of the J003 report (resume-per-answer over J001, J002 and J006); the live relay and the new-window launch become proposals. The answers file is not a grant: every continuation still needs its own grant file. J004 splits into J004 (question convention), J008 (`continue --answers-file`) and J009 (live ask-answer-resume on Linux). Windows-only verification that CI cannot cover goes to I0088 (operator: "lo que dependa de windows puro y no se pueda con la CI, va a la I0088").
 - #470 and #471 were sized L; split here into S/M jobs.
 - Coordinator 2026-12-07 (J001 design, within the issue's proposal): `launch --follow-up <runId>` pairs the previous result's numbered questions with the operator's numbered answers and repeats the original task, stored as `task.md` in new runs; see J001 brief r2.
+- Operator 2026-12-07 ("ok adelante con el panel del director"): start J005 in parallel with J001.
+- Operator 2026-12-07 ("tienes autorizacion para el j009"): J009's live model calls are authorized; the coordinator leads I0076 to its close.
 - Operator 2026-12-05: the director gets the same improvements as the coordinator (I0080): not one Markdown with everything, but a backbone plus per-stage references. Added as J007, after I0080's split.
 
 ## J001
 
-- Status: in-progress
+- Status: completed
+- Size: S
 - Objective: A follow-up launch after a run that ended with questions sends quoted question/answer pairs, not bare answers.
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J001/brief-r2.md)
 - Blocker: None.
-- Next step: Pi worker A001 on brief r2.
+- Next step: None.
 
 ### Acceptance
 
@@ -31,14 +35,15 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ### Evidence
 
-- None.
+- V004 pass at c0417c95; job verify pass at c0417c95
 
 ## J002
 
-- Status: pending
+- Status: in-progress
+- Size: M
 - Objective: The director continues a recorded run's child session instead of relaunching from scratch.
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J002/brief-r2.md)
 - Blocker: None.
 - Next step: Start after J001 on the operator's go.
 
@@ -54,12 +59,13 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ## J003
 
-- Status: blocked
+- Status: completed
+- Size: S
 - Objective: A research report compares an interactive launch against a question relay for asking the operator while a launched coordinator runs.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
-- Blocker: Research run stopped by the operator 2026-12-02 before any report.
-- Next step: Operator decides whether to relaunch the research.
+- Blocker: None.
+- Next step: None.
 
 ### Acceptance
 
@@ -68,20 +74,21 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ### Evidence
 
-- None.
+- [research-report.md](jobs/J003/research-report.md): recommends resume-per-answer (B') built on J001, J002 and J006; live relay and new window deferred as proposals
 
 ## J004
 
-- Status: awaiting-human
-- Objective: The selected option lets the operator answer a launched coordinator without leaving the director.
-- Depends on: J003
-- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
-- Blocker: Operator selects the option after J003.
-- Next step: Choose the option and split it into S/M jobs.
+- Status: pending
+- Size: S
+- Objective: The director's launch prompt tells the child coordinator to end its turn with numbered questions when it needs an operator decision.
+- Depends on: J001
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Brief after J001 integrates (both touch `buildPrompt`).
 
 ### Acceptance
 
-- Defined after the J003 decision; the run, grant and capacity stay recorded.
+- `buildPrompt` carries the fixed question convention line on both hosts; the director skill and en/es guides describe it; tests cover both hosts.
 
 ### Evidence
 
@@ -89,12 +96,13 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ## J005
 
-- Status: pending
+- Status: in-progress
+- Size: M
 - Objective: A director pane, off by default, shows each inventoried project with its open initiatives, job counts, next job and jobs awaiting the operator.
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J005/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J005/brief-r2.md)
 - Blocker: None.
-- Next step: Start J005 on the operator's go.
+- Next step: Pi worker A001 on brief r2, in parallel with J001.
 
 ### Acceptance
 
@@ -108,6 +116,7 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 ## J006
 
 - Status: pending
+- Size: S
 - Objective: The director pane shows launched runs with their state and a waiting-for-operator marker.
 - Depends on: J005, J002
 - Brief: [brief-r1.md](jobs/J006/brief-r1.md)
@@ -118,6 +127,42 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 - Each run shows project, runId, host, times and state; a finished run whose result holds questions is marked waiting for operator.
 - A running run shows its last activity; the section refreshes on run state change, not on a fixed poll.
+
+### Evidence
+
+- None.
+
+## J008
+
+- Status: pending
+- Size: S
+- Objective: `isswf-director continue <runId> --answers-file <file>` sends the operator's answers, paired with the previous run's questions as J001 builds them, to the resumed session; a grant file is still required.
+- Depends on: J001, J002
+- Brief: [brief-r1.md](jobs/J008/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Brief after J002 integrates.
+
+### Acceptance
+
+- A continuation with answers and a grant resumes the session with the paired prompt; one without a grant is refused; tests cover Claude and Pi, run by CI on Linux and Windows.
+
+### Evidence
+
+- None.
+
+## J009
+
+- Status: pending
+- Size: S
+- Objective: One live Linux run per host of ask, answer and resume against a real coordinator shows the B' flow works end to end, or names what fails.
+- Depends on: J004, J006, J008
+- Brief: [brief-r1.md](jobs/J009/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Run once J004, J006 and J008 integrate (operator authorized the model calls 2026-12-07).
+
+### Acceptance
+
+- Observed streams show the same session resumed with the paired answers on Claude Code and Pi; failures produce an issue draft with evidence. The Windows run is I0088 work.
 
 ### Evidence
 
