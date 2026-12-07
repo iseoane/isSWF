@@ -177,6 +177,12 @@ try {
       await attempt('A016');
       assert.equal(withNote('complete', completeArgs('A016')).status, 0);
     }
+
+    // A launcher's Pi session id is a Run line `complete` can add after the launch.
+    await attempt('A017');
+    assert.equal((await cli('complete', completeArgs('A017', { '--run': 'pi session=0190f9e1-77a2-7c3d-8b4e-5f60718293a4' }))).status, 0);
+    const lines017 = (await readFile(file('A017.md'), 'utf8')).split('\n');
+    assert.equal(lines017[lines017.findIndex(line => line.startsWith('- Job ID and attempt ID:')) + 1], '- Run: pi session=0190f9e1-77a2-7c3d-8b4e-5f60718293a4');
   }
   console.log('isswf-record-new complete test ok');
 } finally {

@@ -206,6 +206,21 @@
       "scope": "docs/**",
       "reason": "CI now runs the hook tests with the pinned Claude Code host",
       "since": "I0091/J003"
+    },
+    {
+      "phrase": "has no `Run:` form",
+      "reason": "a launcher Pi run records its session id as `pi session=<id>`, so the Run line is no longer omitted",
+      "since": "I0091/J004"
+    },
+    {
+      "phrase": "the Run line has no form for it",
+      "reason": "a launcher Pi run records its session id as `pi session=<id>`",
+      "since": "I0091/J004"
+    },
+    {
+      "phrase": "la línea Run no tiene forma para él",
+      "reason": "a launcher Pi run records its session id as `pi session=<id>`",
+      "since": "I0091/J004"
     }
   ]
 }

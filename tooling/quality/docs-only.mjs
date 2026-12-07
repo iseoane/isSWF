@@ -1,13 +1,14 @@
 // Classifies a pull request's changed paths for the Quality workflow: `docs_only=true` lets it skip the heavy jobs.
 // Documentation (`docs/**`, Markdown files at the repository root) and initiative records (`.factory/initiatives/**`, `.isswf/initiatives/**`) qualify.
-// Anything else, a path the release package ships (some `docs/*.md` are shipped), a `..` segment or an empty change set answers false, so an unknown change runs every check.
+// Diagram outputs and their sources answer false so the full run checks them; a path the release package ships (some `docs/*.md` are shipped), anything else, a `..` segment or an empty change set also answers false, so an unknown change runs every check.
 import { pathToFileURL } from 'node:url';
 import { packagedFileSet } from '../../tools/factory-package.mjs';
 
 const DOCS_ONLY = /^(?:docs\/|[^/]+\.md$|\.(?:factory|isswf)\/initiatives\/)/u;
+const DIAGRAM = /^docs\/(?:diagrams\/|.*\.(?:svg|html)$)/u;
 
 export function docsOnly(paths) {
-  return paths.length > 0 && paths.every(path => DOCS_ONLY.test(path) && !path.split('/').includes('..')) && packagedFileSet(paths).length === 0;
+  return paths.length > 0 && paths.every(path => DOCS_ONLY.test(path) && !DIAGRAM.test(path) && !path.split('/').includes('..')) && packagedFileSet(paths).length === 0;
 }
 
 async function main() {

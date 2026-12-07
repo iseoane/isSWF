@@ -16,7 +16,7 @@ for (const paths of [
   ['docs/en/index.md', '.factory/initiatives/I0084/plan.md', 'README.md'],
 ]) assert.equal(docsOnly(paths), true, paths.join(', '));
 
-// Any other path, or an unknown change set, runs everything.
+// Any other path, a generated diagram output or source, or an unknown change set, runs everything.
 for (const paths of [
   [],
   ['package.json'],
@@ -36,6 +36,10 @@ for (const paths of [
   ['docs/durable-work.md'],
   ['docs/en/index.md', 'docs/installation.md'],
   ['docs/en/index.md', 'tools/x.mjs'],
+  ['docs/es/first-session.svg'],
+  ['docs/en/workflow.html'],
+  ['docs/workflow-index.html'],
+  ['docs/diagrams/flow.json'],
 ]) assert.equal(docsOnly(paths), false, paths.join(', '));
 
 // The CLI reads NUL-separated paths on stdin and prints the answer for the workflow.

@@ -184,7 +184,16 @@ export async function jobState({ project, initiative, job, branch, head, pr, rep
       const from = git(root, ['merge-base', head, into], { check: false });
       const report = (await coverage({ project: root, initiative, job, head, base: from.status === 0 ? from.stdout : undefined, records })).jobs.find(item => item.job === job);
       facts.covered = report !== undefined && report.uncovered.length === 0;
-      if (!facts.covered) detail.uncovered = report?.uncovered.map(item => item.commit);
+      if (!facts.covered) {
+        const uncovered = report?.uncovered.map(item => item.commit);
+        detail.uncovered = uncovered;
+        // A commit that already reached the base branch needs no review here: the branch starts from that base once it is synced.
+        const onBase = uncovered?.filter(commit => git(root, ['merge-base', '--is-ancestor', commit, upstream], { check: false }).status === 0);
+        if (onBase?.length) {
+          detail.onBase = onBase;
+          detail.next = target ? `merge ${base} into ${target.branch}, then merge ${target.branch} into ${branch}, and rerun this command` : `merge ${base} into ${branch}, and rerun this command`;
+        }
+      }
     } catch (error) { facts.covered = false; detail.coverage = error.code ?? error.message; }
   }
   if (facts.covered && target) {

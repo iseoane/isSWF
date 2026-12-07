@@ -112,10 +112,32 @@ try {
     const result = await integrate({ ...asJob(f), gh: noGh().gh });
     assert.equal(result.code, 'not-covered', JSON.stringify(result));
     assert.deepEqual(result.uncovered, [f.head], 'the commit after the reviewed candidate is uncovered');
+    assert.equal(result.onBase, undefined, 'a job commit is not reported as already on the base');
+    assert.equal(result.next, undefined);
     assert.equal(initiativeTip(f), before);
     assert.equal(originMain(f), main);
     assert.equal(existsSync(f.worktree), true);
   }
+  // An uncovered commit that is already on the base branch is reported apart from the job's own commits, with the sync step.
+  {
+    const f = await optedIn({ recordsOnBase: true, recordsOnBranch: false });
+    forgeCommit(f, { 'src/base-fix.mjs': 'export const fix = 1;\n' }, 'fix: on main');
+    const fix = originMain(f);
+    git(f.worktree, 'fetch', '-q', 'origin', 'main');
+    git(f.worktree, 'merge', '-q', '--no-edit', 'origin/main');
+    f.head = git(f.worktree, 'rev-parse', 'HEAD');
+    git(f.worktree, 'push', '-q', 'origin', f.branch);
+    const before = initiativeTip(f), main = originMain(f);
+    const result = await integrate({ ...asJob(f), gh: noGh().gh });
+    assert.equal(result.code, 'not-covered', JSON.stringify(result));
+    assert.deepEqual(result.onBase, [fix], 'the commit that is already on main is reported separately');
+    assert.deepEqual(result.uncovered, [fix], 'the uncovered list is unchanged');
+    assert.match(result.next, /merge main into initiative\/I0001, then merge initiative\/I0001 into feat\/i0001-j001/u);
+    assert.equal(initiativeTip(f), before);
+    assert.equal(originMain(f), main);
+    assert.equal(existsSync(f.worktree), true);
+  }
+
   // A base review naming an unrelated candidate covers none of the job's commits.
   {
     const f = await optedIn({ recordsOnBase: true, recordsOnBranch: false }), before = initiativeTip(f);
