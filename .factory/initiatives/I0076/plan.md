@@ -134,13 +134,13 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ## J008
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: `isswf-director continue <runId> --answers-file <file>` sends the operator's answers, paired with the previous run's questions as J001 builds them, to the resumed session; a grant file is still required.
 - Depends on: J001, J002
 - Brief: [brief-r1.md](jobs/J008/brief-r1.md)
 - Blocker: None.
-- Next step: Pi worker on brief r1.
+- Next step: None.
 
 ### Acceptance
 
@@ -149,7 +149,7 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ### Evidence
 
-- None.
+- V001 pass, V002 pass at 2654e72b; job verify 29/29
 
 ## J009
 
