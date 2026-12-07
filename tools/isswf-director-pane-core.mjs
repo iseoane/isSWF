@@ -157,7 +157,7 @@ export function streamSessionId(host, text) {
 }
 
 const timeOf = info => {
-  if (Number.isFinite(info?.mtimeMs)) return new Date(info.mtimeMs).toISOString();
+  if (Number.isFinite(info?.mtimeMs)) return new Date(Math.round(info.mtimeMs)).toISOString();
   return info?.mtime instanceof Date ? info.mtime.toISOString() : undefined;
 };
 const stampOf = info => (Number.isFinite(info?.mtimeMs) ? info.mtimeMs : info?.mtime instanceof Date ? info.mtime.getTime() : 0);
