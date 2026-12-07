@@ -39,7 +39,7 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: The director continues a recorded run's child session instead of relaunching from scratch.
 - Depends on: J001
