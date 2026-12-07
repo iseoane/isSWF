@@ -90,8 +90,8 @@ export async function resolveHost(host, { platform = process.platform, env = pro
   for (const directory of path.split(';').filter(Boolean)) {
     if (await isFile(join(directory, `${host}.exe`))) return { command: join(directory, `${host}.exe`), prefix: [] };
     // Pi's installer writes `pi.cmd`, a one-line wrapper around `node pi-launcher.js`; run that script with Node instead.
-    const launcher = join(directory, 'pi-launcher.js');
-    if (host === 'pi' && await isFile(join(directory, 'pi.cmd')) && await isFile(launcher)) return { command: process.execPath, prefix: [launcher] };
+    const launcher = join(directory, `${host}-launcher.js`);
+    if (await isFile(join(directory, `${host}.cmd`)) && await isFile(launcher)) return { command: process.execPath, prefix: [launcher] };
   }
   throw fail('host-executable-not-found');
 }

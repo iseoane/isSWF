@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveHost } from './isswf-director.mjs';
 
 const ownRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const DETERMINISTIC = ['setup', 'status'];
@@ -247,37 +248,35 @@ async function coordinatorTitle(source) {
   return { path, title: heading?.slice(2).trim() ?? '' };
 }
 
-function hostCommand(host, source) {
+function hostArgs(host, source) {
   const command = host === 'pi' ? '/skill:isswf-coordinator' : '/isswf:isswf-coordinator';
   const prompt = `${command} The loaded isswf-coordinator skill begins with an H1 heading. Reply with exactly that heading text as one line and stop. Do not start, plan, edit, commit, run commands or create records.`;
   if (host === 'pi') {
-    return {
-      command: 'pi',
-      args: [
-        '--print', '--no-session', '--no-extensions', '--no-skills', '--no-tools', '--offline',
-        '--skill', join(source, '.agents/skills/isswf-coordinator'),
-        prompt,
-      ],
-    };
+    return [
+      '--print', '--no-session', '--no-extensions', '--no-skills', '--no-tools', '--offline',
+      '--skill', join(source, '.agents/skills/isswf-coordinator'),
+      prompt,
+    ];
   }
-  return {
-    command: 'claude',
-    args: [
-      '-p', '--plugin-dir', source, '--setting-sources', 'local', '--no-session-persistence',
-      '--permission-mode', 'plan', '--allowedTools=Skill,Read',
-      '--disallowedTools=Bash,Glob,Grep,WebFetch,WebSearch,Edit,Write,NotebookEdit', prompt,
-    ],
-  };
+  return [
+    '-p', '--plugin-dir', source, '--setting-sources', 'local', '--no-session-persistence',
+    '--permission-mode', 'plan', '--allowedTools=Skill,Read',
+    '--disallowedTools=Bash,Glob,Grep,WebFetch,WebSearch,Edit,Write,NotebookEdit', prompt,
+  ];
 }
 
-function hostAvailable(host) {
-  const result = run(host, ['--version'], { timeout: 20000 });
+/** The host's start command and the `--version` check of it; a Windows `.cmd` shim cannot start without a shell, so the director's resolver supplies a command Node can spawn without one. */
+async function hostAvailable(host) {
+  let start;
+  try { start = await resolveHost(host); }
+  catch (error) { return { available: false, reason: error.code ?? error.message }; }
+  const result = run(start.command, [...start.prefix, '--version'], { timeout: 20000 });
   return result.status === 0
-    ? { available: true }
+    ? { available: true, start }
     : { available: false, reason: result.error ?? `version check exited ${result.status}` };
 }
 
-async function hostJourney({ host, source, output }) {
+async function hostJourney({ host, start, source, output }) {
   const project = join(output, 'projects', `host-${host}`);
   await initializeProject(project, `host-${host}`);
   const skill = await coordinatorTitle(source);
@@ -291,9 +290,8 @@ async function hostJourney({ host, source, output }) {
       [`Run the host journey against a source checkout that contains ${COORDINATOR_SKILL}.`],
     );
   }
-  const invocation = hostCommand(host, source);
   const expected = `The source-loaded ${host} coordinator replies with the H1 heading from ${skill.path}.`;
-  const result = run(invocation.command, invocation.args, { cwd: project, timeout: DEFAULT_TIMEOUT });
+  const result = run(start.command, [...start.prefix, ...hostArgs(host, source)], { cwd: project, timeout: DEFAULT_TIMEOUT });
   assertResult(`host-${host}`, `${host} coordinator start`, result, expected);
   if (!`${result.stdout}\n${result.stderr}`.toLowerCase().includes(skill.title.toLowerCase())) {
     throw fail(
@@ -413,12 +411,12 @@ async function main() {
     }
   }
   for (const host of options.hosts) {
-    const availability = hostAvailable(host);
+    const availability = await hostAvailable(host);
     if (!availability.available) {
       journeys.push({ journey: `host-${host}`, status: 'unavailable', missing: host, observedAt: new Date().toISOString(), reason: availability.reason });
       continue;
     }
-    journeys.push(await runJourney(`host-${host}`, () => hostJourney({ host, source: options.source, output })));
+    journeys.push(await runJourney(`host-${host}`, () => hostJourney({ host, start: availability.start, source: options.source, output })));
   }
   const candidate = setup?.value?.candidate ?? 'unknown';
   const issueDrafts = [];
