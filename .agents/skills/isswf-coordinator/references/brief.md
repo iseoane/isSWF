@@ -16,7 +16,7 @@ Write a concise brief. Link earlier briefs, the plan and prior reports instead o
 
 - The observable outcome and reason.
 - Authorized scope and exclusions.
-- Verifiable acceptance criteria, written in proportion to real use: state the behavior required for expected inputs and name the edge cases that matter, instead of absolutes such as "always" or "any input" that turn extremely unlikely cases into required work.
+- Verifiable acceptance criteria, written in proportion to real use: state the behavior required for expected inputs and name the edge cases that matter, instead of absolutes such as "always" or "any input" that turn extremely unlikely cases into required work. Each acceptance assumption that depends on current code or Git behavior cites the `path:line` read, or appears under Pending decisions.
 - The "Memory and index" line: the explicit Engram project key and whether Engram and Codegraph are available in this session (`tools/isswf-memory-check.mjs` may supply it), so the child uses them and reports their use.
 - Examined base and a reading map with paths, symbols, and current lines.
 - Dependencies, risks, and pending decisions.
@@ -31,4 +31,4 @@ Define each unit by a verifiable functional outcome. Group its code, tests, nece
 
 Name the check that allows the unit to close and the independent work that can proceed if it blocks. If necessary context does not fit the review transport, resolve scope or representation before calling the model; keep remaining criteria visible. Do not reduce acceptance or split one feature into layers merely to fit that limit.
 
-Mark the brief **Brief ready** (see [§6](../SKILL.md#6-report-state-with-evidence)) only when objective, scope, authorization, acceptance, and next step are clear. This describes preparation, not execution permission by itself, completed implementation, or verified delivery. Retain blockers if anything essential is missing.
+Mark the brief **Brief ready** (see [§6](../SKILL.md#6-report-state-with-evidence)) only when objective, scope, authorization, acceptance, and next step are clear, and each acceptance assumption that depends on current code or Git behavior is grounded or listed under Pending decisions. This describes preparation, not execution permission by itself, completed implementation, or verified delivery. Retain blockers if anything essential is missing.

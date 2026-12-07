@@ -28,6 +28,8 @@ const REWORDED = new Map([
   ['Initiative-branch integration (opt-in)', 'Initiative-branch integration (default)'],
   ['See the operations guide, Initiative-branch integration (opt-in).', 'See the operations guide, Initiative-branch integration (default).'],
   ['For each reviewed job, stamp its head with `isswf-verify --tier job` and run `isswf-integrate integrate` without `--pr`: it checks review coverage for that job, merges it into the initiative branch with a merge commit and closes it on the base with its records.', "it reads the job's records from the base, checks review coverage for that job, merges it into the initiative branch with a merge commit and closes it on the base"],
+  ["If a step lacks a product decision or authorization that only the operator can supply, record the affected job as `awaiting-human`, with the exact question, evidence/options and resume condition in the existing brief and plan's blocker/next step.", 'record the exact question, the evidence and options and, once given, the answer'],
+  ['Mark the brief **Brief ready** (see [§6]) only when objective, scope, authorization, acceptance, and next step are clear.', 'is grounded or listed under Pending decisions'],
   ["Only then close the last job by hand, bringing its job folder to the base, with the initiative close verification at the base's head.", "Only then close the last job by hand, with its records already on the base and the initiative close verification at the base's head"],
 ]);
 // Pre-split sentences dropped on purpose, each with its reason, so the removal shows in review.
@@ -35,6 +37,7 @@ const REMOVED = new Map();
 
 // Rules that apply across stages stay in the backbone, because a stage may never open the reference that would hold them.
 const BACKBONE_RULES = [
+  "with the exact question and resume condition in the plan's blocker/next step",
   'After writer start, count each material scope or acceptance revision.',
   'Stop further revision and re-plan in the existing plan/brief before accepting a fourth material scope or acceptance revision.',
   'do not dispatch an L job without it.',
