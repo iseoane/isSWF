@@ -154,13 +154,13 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ## J009
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: One live Linux run per host of ask, answer and resume against a real coordinator shows the B' flow works end to end, or names what fails.
 - Depends on: J004, J006, J008
 - Brief: [brief-r1.md](jobs/J009/brief-r1.md)
 - Blocker: None.
-- Next step: Coordinator runs the live flow per host in a scratch project.
+- Next step: None.
 
 ### Acceptance
 
@@ -168,7 +168,7 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ### Evidence
 
-- None.
+- [A001](jobs/J009/A001.md): on Linux, Claude and Pi each asked two numbered questions, were marked waiting by the pane reader, and `continue --answers-file` resumed the same session id with the paired answers; no defect, so no issue draft; evidence-only job, no code change to review
 
 ## J007
 
