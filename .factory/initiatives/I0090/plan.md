@@ -73,15 +73,19 @@ Apply the accepted proposals of `.factory/retrospectives/2026-12-06-i0086-i0081.
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Objective: The review chain, the misses ledger, verify and the remaining tools judge against the configured base branch (`isswf.baseBranch`) instead of a hard-coded `origin/main`; the `coverage` guide wording is exact (J002 V005 F15, F16, F17).
 - Size: S
 - Depends on: J002
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Pi worker on brief r1.
+- Next step: None.
 
 ### Acceptance
 
 - With `isswf.baseBranch` set to another branch, a job branch that merges that base keeps its review chain, and misses, verify, test budgets and review launch use that branch; the default stays `main`; tests cover a configured base and the default
 - `docs/en|es/operations.md` describe the default `--base` as the merge base of the head (`--head` or `HEAD`), "no reviewed job" and "its uncovered code commits", and name the configured base wherever the code uses it
+
+### Evidence
+
+- V003 pass at a317e6fc; job verify pass at 7844cdb6
