@@ -43,7 +43,7 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 - Size: M
 - Objective: The director continues a recorded run's child session instead of relaunching from scratch.
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J002/brief-r2.md)
 - Blocker: None.
 - Next step: Start after J001 on the operator's go.
 
