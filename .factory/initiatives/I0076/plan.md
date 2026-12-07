@@ -9,7 +9,8 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 ## Decisions
 
 - Coordinator recommendation: order J001 → J002 → J003 → J004; J005 can run in parallel with J001.
-- Pending operator decision (J002): \`launch --resume <runId>\` or a separate \`continue\` subcommand.
+- Operator 2026-12-07 ("J002 ok"): J002 uses a separate `isswf-director continue <runId>` subcommand (coordinator recommendation; alternative was `launch --resume <runId>`).
+- Operator 2026-12-07 ("J003 relanza la investigacion y para poder decidir y arrancar el j004"): relaunch the J003 research; the operator then picks the J004 option from its report.
 - Pending operator decision (J004): which J003 option to build.
 - #470 and #471 were sized L; split here into S/M jobs.
 - Coordinator 2026-12-07 (J001 design, within the issue's proposal): `launch --follow-up <runId>` pairs the previous result's numbered questions with the operator's numbered answers and repeats the original task, stored as `task.md` in new runs; see J001 brief r2.
@@ -54,12 +55,12 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ## J003
 
-- Status: blocked
+- Status: in-progress
 - Objective: A research report compares an interactive launch against a question relay for asking the operator while a launched coordinator runs.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
-- Blocker: Research run stopped by the operator 2026-12-02 before any report.
-- Next step: Operator decides whether to relaunch the research.
+- Blocker: None.
+- Next step: Researcher run on brief r1; then the operator picks the J004 option.
 
 ### Acceptance
 
