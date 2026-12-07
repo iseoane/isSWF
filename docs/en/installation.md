@@ -42,6 +42,8 @@ pi install /path/to/isswf-release --local
 
 Choose one scope. Review the project configuration before granting Pi's project trust. Restart Pi or reload its resources after installation.
 
+isSWF delegates work in Pi through the `pi-subagents` extension, which isSWF does not install. Install it separately with Pi's package manager, in the scope you chose; [host support](../host-portability.md) gives the versions tested.
+
 ### Initiatives widget
 
 Pi has no side pane. The package instead adds a compact widget below the editor, with no setting to turn on. It appears only when all of these hold: the session is in Pi's interactive terminal mode, the project is trusted, the `isswf-coordinator` skill was loaded in this session (typed as `/skill:isswf-coordinator` or read by the model from its `SKILL.md`) and this Pi version provides `ctx.ui.setWidget`; otherwise it shows nothing and reads no project files. It makes no model call.
