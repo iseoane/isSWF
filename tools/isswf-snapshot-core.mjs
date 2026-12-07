@@ -1,6 +1,6 @@
 // No Node imports and no `process` access: hook runtimes that only offer an injected fs (the Claude
 // Code pane's `$.fs`) load this module. tools/isswf-snapshot.mjs is the Node wrapper.
-import { deriveJobState, parsePlan, planErrorDetail } from './isswf-plan-core.mjs';
+import { deriveJobState, nextJob, parsePlan, planErrorDetail } from './isswf-plan-core.mjs';
 
 export const SCHEMA_VERSION = 1;
 
@@ -10,6 +10,8 @@ export function joiner(path) {
   return (...parts) => parts.join(sep);
 }
 const MAX_BYTES = 1024 * 1024;
+// The exact text `isswf-status` reads as no blocker, as `isswf-projects.mjs portfolio` does.
+const NO_BLOCKER = 'None.';
 // Attempt and review record names (A or V and three digits): the checker, the guard, the status command and the pane share this.
 export const RECORD_NAME = /^[AV]\d{3}\.md$/;
 // Where records live: the guard, the pane and the record tools classify paths with these three functions.
@@ -227,14 +229,17 @@ async function readInitiative(fs, id, dir, worktreeStateDirs, skipped) {
   const join = joiner(dir);
   const plan = await readBounded(fs, join(dir, 'plan.md'), skipped);
   const title = plan?.match(new RegExp(`^# ${id}:\\s*(.+)$`, 'm'))?.[1].trim();
+  if (plan === null && !skipped.includes(join(dir, 'plan.md'))) return { id, title: title ?? UNKNOWN, status: 'unparsed', missing: true, jobs: [] };
   let jobs;
   try {
     jobs = parsePlan(plan ?? '');
   } catch (error) {
     return { id, title: title ?? UNKNOWN, type: UNKNOWN, status: 'unparsed', planError: planErrorDetail(error), jobs: [] };
   }
-  // A closed initiative is not drawn, so its job folders are never opened.
-  if (jobs.every(job => job.reportedStatus === 'completed')) return { id, status: 'closed' };
+  // A closed initiative is not drawn, so its job folders are never opened; its counts come from the plan alone.
+  if (jobs.every(job => job.reportedStatus === 'completed')) {
+    return { id, title: title ?? UNKNOWN, status: 'closed', jobs: jobs.map(job => ({ id: job.id, status: job.reportedStatus, dependsOn: job.dependencies, blocker: job.blocker })) };
+  }
   // Only worktrees that hold this initiative's job folders are listed per job.
   const worktreeBases = [];
   for (const stateDir of worktreeStateDirs) {
@@ -247,6 +252,21 @@ async function readInitiative(fs, id, dir, worktreeStateDirs, skipped) {
     parsed.push(await readJob(fs, job, dirs, id, skipped));
   }
   return { id, title: title ?? UNKNOWN, type: plan.match(/^Type:\s*(.+)$/m)[1].trim(), status: 'parsed', jobs: parsed };
+}
+
+/**
+ * One initiative as `isswf-projects.mjs portfolio` reports it: counts, whether some job is not completed, and for an open one the
+ * next eligible job and the non-completed jobs whose blocker is not `None.`. An initiative whose plan cannot be parsed keeps its id,
+ * status and reason. The snapshot's jobs name dependencies `dependsOn`; `nextJob` reads the portfolio's `dependencies`.
+ */
+export function portfolioInitiative({ id, title, status, jobs = [], reason }) {
+  if (!['parsed', 'observed', 'closed'].includes(status)) return { id, status: 'unknown', ...(reason && { reason }) };
+  const counts = {};
+  for (const job of jobs) counts[job.status] = (counts[job.status] ?? 0) + 1;
+  const open = jobs.some(job => job.status !== 'completed');
+  const awaitingOperator = jobs.filter(job => job.status !== 'completed' && job.blocker !== NO_BLOCKER).map(({ id: jobId, status: jobStatus, blocker }) => ({ id: jobId, status: jobStatus, blocker }));
+  const withDependencies = jobs.map(job => ({ ...job, dependencies: job.dependencies ?? job.dependsOn ?? [] }));
+  return { id, title, status: 'observed', open, counts, ...(open && { next: nextJob(withDependencies), awaitingOperator }) };
 }
 
 const isAbsolute = path => /^(?:[\\/]|[A-Za-z]:[\\/])/.test(path);
@@ -325,24 +345,32 @@ export async function initiativesDir(project, fs) {
   return { project, join, stateDir: join(project, await selectState(fs, project, join), 'initiatives') };
 }
 
-export async function readSnapshot(project, fs) {
+/** Every initiative under the active state directory, including unopened and closed ones, with its jobs. */
+export async function readInitiatives(project, fs) {
   let join, stateDir;
   ({ project, join, stateDir } = await initiativesDir(project, fs));
   if (!(await fs.exists(stateDir))) throw Error(`no initiatives directory at ${stateDir}`);
   const worktreeStateDirs = await linkedStateDirs(fs, project, join, stateDir);
   const skipped = [];
   const initiatives = [];
+  const ids = (await listDir(fs, stateDir)).filter(e => e.kind === 'dir' && /^I\d+$/.test(e.name)).map(e => e.name).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
+  for (const id of ids) initiatives.push(await readInitiative(fs, id, join(stateDir, id), worktreeStateDirs, skipped));
+  return { schemaVersion: SCHEMA_VERSION, project, stateDir, initiatives, skipped };
+}
+
+/** The initiatives that started work, plus the unopened ones by id and title, for the initiatives pane. */
+export async function readSnapshot(project, fs) {
+  const snapshot = await readInitiatives(project, fs);
+  const initiatives = [];
   const unopened = [];
-  const ids = (await listDir(fs, stateDir)).filter(e => e.kind === 'dir' && /^I\d+$/.test(e.name)).map(e => e.name).sort();
-  for (const id of ids) {
-    const initiative = await readInitiative(fs, id, join(stateDir, id), worktreeStateDirs, skipped);
+  for (const initiative of snapshot.initiatives) {
     if (initiative.status === 'closed') continue;
     const { jobs } = initiative;
     if (initiative.status === 'parsed' && jobs.every(j => j.status === 'pending' && j.recordCount === 0)) {
-      unopened.push({ id, title: initiative.title });
+      unopened.push({ id: initiative.id, title: initiative.title });
       continue;
     }
     initiatives.push(initiative);
   }
-  return { schemaVersion: SCHEMA_VERSION, project, stateDir, initiatives, unopened, skipped };
+  return { ...snapshot, initiatives, unopened };
 }

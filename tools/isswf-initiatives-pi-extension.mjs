@@ -166,7 +166,9 @@ export default function (pi, io = {}) {
       description: 'Show the isSWF director widget: every inventoried project with its open initiatives and what awaits the operator',
       handler: async (_args, ctx) => {
         last = ctx;
-        await activateDirector(ctx);
+        // The command reads again even while the widget is active, as the Claude pane's reopen does.
+        directorActive = true;
+        await refreshDirector(ctx);
       },
     });
   }

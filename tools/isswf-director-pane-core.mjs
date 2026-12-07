@@ -1,10 +1,8 @@
 // No Node imports: the Claude hooks runtime loads this module with only its injected fs, and the Pi pane
 // extension shares it so both hosts draw the director pane from the same reads and the same lines.
-import { joiner, readSnapshot } from './isswf-snapshot-core.mjs';
+import { joiner, portfolioInitiative, readInitiatives } from './isswf-snapshot-core.mjs';
 
 const MAX_BYTES = 1024 * 1024;
-// The exact text `isswf-status` reads as no blocker, as `isswf-projects.mjs portfolio` does.
-const NO_BLOCKER = 'None.';
 const TITLE_MAX = 35;
 const PATH_MAX = 200;
 const BLOCKER_MAX = 120;
@@ -63,27 +61,11 @@ const reasonOf = error => {
   return 'initiatives-unreadable';
 };
 
-// One entry per initiative that started work, with the counts, the first pending job whose dependencies are completed and the
-// non-completed jobs whose blocker is not `None.`. An initiative whose plan cannot be parsed is kept so the operator sees it.
-function startedWork({ initiatives }) {
-  return initiatives.map(initiative => {
-    if (initiative.status !== 'parsed') return { id: initiative.id, status: initiative.status };
-    const jobs = initiative.jobs ?? [];
-    const counts = {};
-    for (const job of jobs) counts[job.status] = (counts[job.status] ?? 0) + 1;
-    const completed = new Set(jobs.filter(job => job.status === 'completed').map(job => job.id));
-    const next = jobs.find(job => job.status === 'pending' && job.dependsOn.every(dependency => completed.has(dependency)));
-    const awaiting = jobs.filter(job => job.status !== 'completed' && job.blocker !== NO_BLOCKER).map(({ id, status, blocker }) => ({ id, status, blocker }));
-    const open = jobs.some(job => job.status !== 'completed');
-    return { id: initiative.id, title: initiative.title, status: 'parsed', open, counts, ...(next && { next: next.id }), ...(awaiting.length && { awaiting }) };
-  }).filter(initiative => initiative.status !== 'parsed' || initiative.open);
-}
-
 /**
- * Every inventoried project with the initiatives that started work, read through `fs` as `isswf-projects.mjs portfolio` reads
- * them: the same inventory and each project's plan and record files, with the same parsers. It only reads: it never writes,
- * dispatches or runs a process. Blocker text is untrusted data copied as written, and a project it cannot read keeps its reason.
- * An inventory that cannot be read is reported, never repaired.
+ * Every inventoried project with its initiatives, read through `fs` as `isswf-projects.mjs portfolio` reads them: the same inventory
+ * and each project's plan and record files, with the same parsers and the same portfolio projection, unopened and closed
+ * initiatives included. It only reads: it never writes, dispatches or runs a process. Blocker text is untrusted data copied as
+ * written, and a project it cannot read keeps its reason. An inventory that cannot be read is reported, never repaired.
  */
 export async function readPortfolio(fs, { file } = {}) {
   let entries;
@@ -94,23 +76,29 @@ export async function readPortfolio(fs, { file } = {}) {
     const exists = await fs.exists(join(entry.path, entry.stateDir)).catch(() => false);
     const project = { path: entry.path, stateDir: entry.stateDir, hosts: entry.hosts, exists, stale: !exists };
     if (!exists) {
-      projects.push({ ...project, initiatives: [], unopened: 0, reason: 'project-or-state-missing' });
+      projects.push({ ...project, initiatives: [], reason: 'project-or-state-missing' });
       continue;
     }
     try {
-      const snapshot = await readSnapshot(entry.path, fs);
-      projects.push({ ...project, initiatives: startedWork(snapshot), unopened: snapshot.unopened.length });
+      const { initiatives } = await readInitiatives(entry.path, fs);
+      projects.push({
+        ...project,
+        initiatives: initiatives.filter(initiative => !initiative.missing).map(initiative => portfolioInitiative({
+          ...initiative,
+          reason: initiative.status === 'unparsed' ? 'invalid-or-changing-plan' : initiative.reason,
+        })),
+      });
     } catch (error) {
-      projects.push({ ...project, initiatives: [], unopened: 0, reason: reasonOf(error) });
+      projects.push({ ...project, initiatives: [], reason: reasonOf(error) });
     }
   }
   return { inventory: file, projects };
 }
 
 /**
- * The pane's lines, one section per project: the project with how many initiatives are open and how many nobody started, then each
- * open initiative with its job counts and next job, then the jobs that wait for the operator. A stale project, one it cannot read
- * and an unreadable inventory each get one line. Titles, ids, statuses and blockers are cleaned of control characters.
+ * The pane's lines, one section per project: how many initiatives are open, then each open one, unopened included, with its job
+ * counts and next eligible job, then the jobs that wait for the operator. A stale project, one it cannot read and an unreadable
+ * inventory each get one line. Titles, ids, statuses and blockers are cleaned of control characters.
  */
 export function directorLines({ projects = [], error } = {}) {
   if (error) return ['inventory unreadable'];
@@ -122,18 +110,18 @@ export function directorLines({ projects = [], error } = {}) {
       lines.push(`${path} · ${project.stale ? 'stale · ' : ''}${project.reason}`);
       continue;
     }
-    const open = project.initiatives.filter(initiative => initiative.status === 'parsed' && initiative.open).length;
-    lines.push(`${path} · ${open} open${project.unopened ? ` · ${project.unopened} unopened` : ''}`);
+    const open = project.initiatives.filter(initiative => initiative.open).length;
+    lines.push(`${path} · ${open} open`);
     for (const initiative of project.initiatives) {
       const id = clean(initiative.id, 16);
-      if (initiative.status === 'parsed' && !initiative.open) continue;
-      if (initiative.status !== 'parsed') {
+      if (initiative.status === 'unknown') {
         lines.push(`  ${id} · plan unreadable`);
         continue;
       }
+      if (!initiative.open) continue;
       const counts = STATUS_ORDER.filter(status => initiative.counts?.[status]).map(status => `${status} ${initiative.counts[status]}`).join(' · ');
-      lines.push(`  ${id} ${clean(initiative.title)} · ${counts}${initiative.next ? ` · next ${clean(initiative.next, 16)}` : ''}`);
-      for (const job of initiative.awaiting ?? []) lines.push(`  awaiting ${clean(job.id, 16)} (${clean(job.status, 16)}): ${clean(job.blocker, BLOCKER_MAX)}`);
+      lines.push(`  ${id} ${clean(initiative.title)} · ${counts}${initiative.next?.state === 'eligible' ? ` · next ${clean(initiative.next.job, 16)}` : ''}`);
+      for (const job of initiative.awaitingOperator ?? []) lines.push(`  awaiting ${clean(job.id, 16)} (${clean(job.status, 16)}): ${clean(job.blocker, BLOCKER_MAX)}`);
     }
   }
   return lines;
