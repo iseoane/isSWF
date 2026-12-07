@@ -166,22 +166,15 @@ export async function reviewCoverage({ git, base, head, records = head, baseRef,
     else jobs.push({ initiative: entry.initiative, job: entry.job, record: entry.record, candidate: entry.candidate, ...uncoveredCommits({ commits, overrides }) });
   }
   // A range on an initiative branch with code commits must judge a job: an empty jobs list because the base records could not be read is not a pass.
-  const failed = jobs.some(item => item.uncovered.length) || (branches.size > 0 && commits.length > 0 && jobs.length === 0);
-  return { ok: !failed, ...(failed && { code: 'unreviewed-commits' }), base, head, jobs, skipped };
+  const unjudged = branches.size > 0 && commits.length > 0 && jobs.length === 0;
+  const failed = unjudged || jobs.some(item => item.uncovered.length);
+  return { ok: !failed, ...(failed && { code: 'unreviewed-commits' }), base, head, jobs, skipped, ...(unjudged && { unjudged: commits.map(item => item.commit) }) };
 }
 
 /** The coverage function the integration gate takes, over the host's `git(argv, cwd)`: the commit SHAs of `head` above `base` that no recorded review covers. */
 export const gateCoverage = git => async ({ root, head, base, baseRef }) => {
   const run = argv => git(argv, root);
   const report = await reviewCoverage({ git: run, base, head, baseRef });
-  const uncovered = report.jobs.flatMap(job => job.uncovered.map(item => item.commit));
-  if (report.ok || uncovered.length) return uncovered;
-  // The report failed without a job naming commits: an initiative range has code and no judged job, so list its code commits for the gate.
-  const commits = [];
-  for (const line of (await run(['rev-list', '--reverse', '--parents', `${base}..${head}`])).stdout.split('\n').filter(Boolean)) {
-    const [commit, ...parents] = line.split(' ');
-    const paths = (await commitOwnPaths(run, commit, parents)).filter(path => !isInitiativePath(path));
-    if (paths.length) commits.push(commit);
-  }
-  return commits;
+  // An initiative range with code and no judged job lists its code commits as `unjudged`.
+  return report.unjudged ?? report.jobs.flatMap(job => job.uncovered.map(item => item.commit));
 };

@@ -198,7 +198,7 @@ export async function checkIntegrationGate({ command, cwd, git, read, coverage }
   }
 }
 
-/** The commits of `head` above the base that no recorded review covers, from the injected `coverage({ root, head, base })`; none when the base or the check cannot be read. */
+/** The commits of `head` above the base that no recorded review covers, from the injected `coverage({ root, head, base, baseRef })`; none when the base or the check cannot be read. */
 async function unreviewedCommits({ coverage, git, root, head, baseRef }) {
   try {
     const from = await git(['merge-base', head, baseRef], root);
