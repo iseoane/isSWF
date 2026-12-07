@@ -21,8 +21,8 @@ const noGh = () => { const calls = []; return { calls, gh: async argv => { calls
 
 // A fixture whose plan on origin/main opts in, with the initiative branch published at the job's branch point.
 // By default its records sit on the base as well as on the branch, as a coordinator that committed them to main leaves them.
-async function optedIn({ stamp = true, plan = OPTED_IN, recordsOnBase = true, recordsOnBranch = true } = {}) {
-  const f = await fixture({ recordsOnBase, recordsOnBranch });
+async function optedIn({ stamp = true, plan = OPTED_IN, recordsOnBase = true, recordsOnBranch = true, ...options } = {}) {
+  const f = await fixture({ recordsOnBase, recordsOnBranch, ...options });
   forgeCommit(f, { [PLAN_PATH]: plan }, 'docs: opt in');
   git(f.project, 'push', '-q', 'origin', `${f.base}:refs/heads/${BRANCH}`);
   // The stamp is keyed by the code commit; a records-only head above it is covered by that stamp.
@@ -89,6 +89,29 @@ try {
     for (const id of ['A001', 'V001']) assert.equal(git(f.origin, 'ls-tree', '--name-only', 'main', `${JOBS}/J001/${id}.md`), '', `${id} is missing on the base`);
     const result = await integrate({ ...asJob(f), gh: noGh().gh });
     assert.equal(result.code, 'no-attempt', JSON.stringify(result));
+    assert.equal(initiativeTip(f), before);
+    assert.equal(originMain(f), main);
+    assert.equal(existsSync(f.worktree), true);
+  }
+
+  // A base review names the candidate it reviewed: code commits after it stay uncovered and integrate refuses.
+  {
+    const f = await optedIn({ recordsOnBase: true, recordsOnBranch: false, extra: true }), before = initiativeTip(f), main = originMain(f);
+    const result = await integrate({ ...asJob(f), gh: noGh().gh });
+    assert.equal(result.code, 'not-covered', JSON.stringify(result));
+    assert.deepEqual(result.uncovered, [f.head], 'the commit after the reviewed candidate is uncovered');
+    assert.equal(initiativeTip(f), before);
+    assert.equal(originMain(f), main);
+    assert.equal(existsSync(f.worktree), true);
+  }
+  // A base review naming an unrelated candidate covers none of the job's commits.
+  {
+    const f = await optedIn({ recordsOnBase: true, recordsOnBranch: false }), before = initiativeTip(f);
+    forgeCommit(f, { [`${JOBS}/J001/V001.md`]: `# review\n\n- Base commit SHA: ${f.base}\n- Candidate commit SHA, or reproducible snapshot identity: ${'1'.repeat(40)}\n` }, 'docs: review another candidate');
+    const main = originMain(f);
+    const result = await integrate({ ...asJob(f), gh: noGh().gh });
+    assert.equal(result.code, 'not-covered', JSON.stringify(result));
+    assert.deepEqual(result.uncovered, [f.candidate], 'a candidate outside the head history covers nothing');
     assert.equal(initiativeTip(f), before);
     assert.equal(originMain(f), main);
     assert.equal(existsSync(f.worktree), true);
