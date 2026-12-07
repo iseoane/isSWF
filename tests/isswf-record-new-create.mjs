@@ -164,6 +164,12 @@ try {
     await refuse({ ...next, '--brief': brief.replace('brief-r1', 'brief-r9') }, 'brief-not-found');
     await refuse({ ...next, '--checkout': 'relative' }, 'invalid-checkout');
     await refuse({ ...next, '--branch': 'two words' }, 'invalid-branch');
+    const launchOut = join(root, 'launch.out'), noSession = join(root, 'launch-no-session.out');
+    await writeFile(launchOut, `${JSON.stringify({ ok: true, status: 'finished', sessionId: piSession })}\n`);
+    await writeFile(noSession, `${JSON.stringify({ ok: false, code: 'refused-references' })}\n`);
+    await refuse({ ...next, '--launch-result': noSession }, 'launch-result-invalid');
+    await refuse({ ...next, '--launch-result': join(root, 'missing.out') }, 'launch-result-invalid');
+    await refuse({ ...next, '--launch-result': launchOut, '--run': `pi session=${piSession}` }, 'usage');
     assert.deepEqual((await readdir(jobDir)).sort(), before, 'a refusal creates nothing');
 
     // A record that appears between the check and the publication is not replaced.
@@ -172,6 +178,12 @@ try {
     await assert.rejects(createRecord({ project, initiative: 'I0001', job: 'J001', kind: 'attempt', id: 'A003', role: 'worker', brief, checkpoint, base, model: 'sonnet', effort: 'medium', beforeLink: () => writeFile(racer, 'theirs\n') }), { code: 'record-exists' });
     assert.equal(await readFile(racer, 'utf8'), 'theirs\n');
     assert.deepEqual((await readdir(jobDir)).filter(name => name.endsWith('.tmp')), [], 'no temporary file is left behind');
+
+    // The launcher's result file fills the Run line, so no session id is copied by hand.
+    await rm(racer);
+    const launched = await cli('create', { ...next, '--launch-result': launchOut });
+    assert.equal(launched.status, 0, JSON.stringify(launched));
+    assert.match(await readFile(racer, 'utf8'), new RegExp(`^- Run: pi session=${piSession}$`, 'mu'));
   }
   // A worker's checkout need not carry the brief or the in-progress plan: `create` reads them at the checkpoint, and refuses when neither the tree nor the checkpoint has them.
   {

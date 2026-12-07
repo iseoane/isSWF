@@ -56,7 +56,7 @@ const fixture = {
   'project/.factory/initiatives/I0001/plan.md': '# I0001: Usage\n\nType: enhancement\n\n## J001\n\n- Status: in-progress\n- Objective: Use.\n- Depends on: None\n- Brief: [brief-r1.md](jobs/J001/brief-r1.md)\n- Blocker: None.\n- Next step: Continue.\n\n### Acceptance\n\n- Works.\n\n### Evidence\n\n- None.\n',
   'project/.factory/initiatives/I0001/jobs/J001/brief-r1.md': '# Brief\n',
   'project/.factory/initiatives/I0001/jobs/J001/A001.md': record(['claude agent=a1b2c3', `claude session=${SESSION}`, 'pi child=run-pi-1']),
-  'project/.factory/initiatives/I0001/jobs/J001/V001.md': record(['claude agent=missing99', 'pi child=run-pi-open', 'claude agent=broken1', 'claude agent=../escape']),
+  'project/.factory/initiatives/I0001/jobs/J001/V001.md': record(['claude agent=missing99', 'pi child=run-pi-open', 'claude agent=broken1', 'claude agent=../escape', 'pi session=01a2510b-9fd4-7613-bc4c-879e3415b9a8']),
   'claude/projects/-p/9d9d/subagents/agent-a1b2c3.jsonl': agentTranscript,
   'claude/projects/-p/9d9d/subagents/agent-broken1.jsonl': `${jsonl([user('2026-01-01T00:00:00.000Z')])}not json\n${jsonl([assistant('req_b1', '2026-01-01T00:00:01.000Z', claudeUsage(1, 2, 3, 4), [], 'end_turn')])}`,
   'claude/projects/-p/9d9d/subagents/agent-guide1.jsonl': jsonl([
@@ -107,7 +107,7 @@ try {
     tokens: { input: 101, output: 12, cacheRead: 53, cacheWrite: 9 }, durationMs: 3000,
     skills: { 'isswf-debug': 1 }, agentsReads: { '.agents/skills/isswf-debug/SKILL.md': 1 }, usedSkills: { 'isswf-debug': 1 }, usedReferences: {}, usedHostGuides: {}, costUsd: 'unknown', agent: 'isswf-worker', readPaths: ['/repo/.agents/skills/isswf-debug/SKILL.md'], commands: ['git status'], editedPaths: [],
   });
-  const [missing, openPi, broken, escape] = review.runs.map(r => r.usage);
+  const [missing, openPi, broken, escape, launched] = review.runs.map(r => r.usage);
   const unknown = { finished: 'unknown', model: 'unknown', tokens: 'unknown', durationMs: 'unknown', skills: 'unknown', agentsReads: 'unknown', usedSkills: 'unknown', usedReferences: 'unknown', usedHostGuides: 'unknown', costUsd: 'unknown', readPaths: 'unknown', commands: 'unknown', editedPaths: 'unknown' };
   assert.deepEqual(missing, { found: false, reason: 'transcript-not-found', ...unknown });
   // Valid entries of a found transcript are still summed and the result is marked partial.
@@ -116,6 +116,7 @@ try {
     durationMs: 1000, skills: {}, agentsReads: {}, usedSkills: {}, usedReferences: {}, usedHostGuides: {}, costUsd: 'unknown', readPaths: [], commands: [], editedPaths: [], tokensPartial: true, reason: 'malformed-line',
   });
   assert.deepEqual(escape, { found: false, reason: 'invalid-id', ...unknown });
+  assert.deepEqual(launched, { found: false, reason: 'no-transcript', ...unknown }, 'a launcher Pi session writes no transcript');
   assert.equal(openPi.finished, false, 'a Pi child without its meta file is unfinished');
   assert.deepEqual(openPi.tokens, { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 });
 
