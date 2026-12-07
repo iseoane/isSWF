@@ -28,6 +28,8 @@ const REWORDED = new Map([
   ['Initiative-branch integration (opt-in)', 'Initiative-branch integration (default)'],
   ['See the operations guide, Initiative-branch integration (opt-in).', 'See the operations guide, Initiative-branch integration (default).'],
   ['For each reviewed job, stamp its head with `isswf-verify --tier job` and run `isswf-integrate integrate` without `--pr`: it checks review coverage for that job, merges it into the initiative branch with a merge commit and closes it on the base with its records.', "it reads the job's records from the base, checks review coverage for that job, merges it into the initiative branch with a merge commit and closes it on the base"],
+  ["If a step lacks a product decision or authorization that only the operator can supply, record the affected job as `awaiting-human`, with the exact question, evidence/options and resume condition in the existing brief and plan's blocker/next step.", 'with the resume condition in the plan\'s blocker/next step'],
+  ['Mark the brief **Brief ready** (see [§6]) only when objective, scope, authorization, acceptance, and next step are clear.', 'is grounded or listed under Pending decisions'],
   ["Only then close the last job by hand, bringing its job folder to the base, with the initiative close verification at the base's head.", "Only then close the last job by hand, with its records already on the base and the initiative close verification at the base's head"],
 ]);
 // Pre-split sentences dropped on purpose, each with its reason, so the removal shows in review.
