@@ -69,13 +69,13 @@ Apply the proposals of `.factory/retrospectives/2026-12-07-i0076.md` (P1-P4) and
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: isswf-pi-launch records the Pi session id and isswf-record-new fills the attempt's launch identity from it (P4).
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Pi worker implements per brief r1.
+- Next step: None.
 
 ### Acceptance
 
@@ -83,7 +83,7 @@ Apply the proposals of `.factory/retrospectives/2026-12-07-i0076.md` (P1-P4) and
 
 ### Evidence
 
-- None.
+- V003 pass at 1d20a156 (V001 fail, V002 pass with S1 fixed); job verify 31/31 at 1d20a156
 
 ## J005
 
