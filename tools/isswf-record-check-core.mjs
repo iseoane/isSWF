@@ -117,7 +117,10 @@ function memoryViolations(text, brief) {
 
 export const RESOLUTIONS = ['fixed', 'wrong', 'known-limit', 'not-material', 'dismissed'];
 const RESOLUTION_LABEL = /^\s*(?:[-*]\s+)?Finding resolutions\b[^:]*:/u;
-const RESOLUTION_ENTRY = new RegExp(`^[A-Z]+\\d+ (?:${RESOLUTIONS.join('|')}): \\S`, 'u');
+const FINDING_ID = '[A-Z]+\\d+(?:-\\d+)*';
+const RESOLUTION_ENTRY = new RegExp(`^${FINDING_ID} (?:${RESOLUTIONS.join('|')}): \\S`, 'u');
+// The separator is case-insensitive, so a mis-cased entry is reported instead of merged into the previous one.
+const RESOLUTION_SEPARATOR = new RegExp(`;\\s+(?=${FINDING_ID} )`, 'iu');
 
 // The label's own text plus the nested bullets under it, each split into entries at "; <ID> ". An unfilled
 // template placeholder or "None." names no resolution.
@@ -129,7 +132,7 @@ function resolutionViolations(text) {
   const add = (index, raw) => {
     const value = raw.trim().replace(/^`([^`]*)`\.?$/u, '$1');
     if (value === '' || value.startsWith('<') || value === 'None.') return;
-    for (const entry of value.split(/;\s+(?=[A-Za-z]+\d+ )/u)) entries.push({ index, entry: entry.trim() });
+    for (const entry of value.split(RESOLUTION_SEPARATOR)) entries.push({ index, entry: entry.trim() });
   };
   add(start, lines[start].replace(RESOLUTION_LABEL, ''));
   for (let index = start + 1; index < lines.length && /^\s+[-*]\s/u.test(lines[index]); index++) add(index, lines[index].replace(/^\s+[-*]\s+/u, ''));
