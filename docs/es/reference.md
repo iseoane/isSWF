@@ -247,6 +247,10 @@ Claude Code tiene un panel de iniciativas opcional, desactivado por defecto, que
 
 Una fila bajo el título indica si Engram y Codegraph están disponibles en la sesión. El panel muestra trabajo registrado, no una prueba en directo de cada proceso. Todo lo que hace se describe en el [panel de iniciativas](installation.md#panel-de-iniciativas).
 
+## El panel del director
+
+Ambos hosts tienen un panel del director opcional, desactivado por defecto, que enumera cada proyecto del [inventario de proyectos](operations.md#inventario-de-proyectos): las iniciativas abiertas de cada proyecto con sus recuentos de trabajos, el siguiente trabajo elegible y los trabajos que esperan al operador, con un proyecto obsoleto marcado. Solo lee y no inicia nada. En Claude Code actívalo con **Director pane** del plugin `isswf` en `/config`; en Pi define `ISSWF_DIRECTOR_PANE=1` antes de iniciar Pi. Se abre cuando se carga la skill `isswf-director`, y `/isswf-director-pane` lo vuelve a abrir en cualquiera de los dos hosts. Todo lo que hace se describe en [panel del director](installation.md#panel-del-director) y [widget del director](installation.md#widget-del-director).
+
 ## Versiones y actualizaciones
 
 El paquete de Pi, el núcleo y el plugin comparten versión. Instalar un paquete nuevo no cambia de versión todos los proyectos de forma automática.
