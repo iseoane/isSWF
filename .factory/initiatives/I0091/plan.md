@@ -15,13 +15,13 @@ Apply the proposals of `.factory/retrospectives/2026-12-07-i0076.md` (P1-P4) and
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: A pull request that changes generated diagram outputs or their sources runs the generated-diagram checks, even on the documentation-only CI path (P1).
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Pi worker implements per brief r1.
+- Next step: None.
 
 ### Acceptance
 
@@ -29,7 +29,7 @@ Apply the proposals of `.factory/retrospectives/2026-12-07-i0076.md` (P1-P4) and
 
 ### Evidence
 
-- None.
+- V001 pass at 0b52d7bc; job verify 9/9 at 0b52d7bc
 
 ## J002
 
