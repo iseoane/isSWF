@@ -12,7 +12,7 @@ Read this reference from the [coordinator skill](../SKILL.md) when choosing a pa
 
 ### Trace scope to the request
 
-Every job objective and acceptance item traces to an operator request or is necessary for one. Anything else goes to a `## Proposals` list in the plan instead of into a brief or job. Show the proposals to the operator with the batched open decisions before dispatch and continue the requested work; they do not block it. An improvement found during development that is recommendable but not necessary for the job's acceptance is also added to `## Proposals` and offered at the initiative close; a review finding about the job's own change is not such an improvement and is fixed in the job. Nothing in `## Proposals` is implemented without the operator's decision.
+Every job objective and acceptance item traces to an operator request or is necessary for one. Anything else goes to a `## Proposals` list in the plan instead of into a brief or job. Show the proposals to the operator before dispatch, in the same message as any open product or authorization decision, and continue the requested work; they do not block it. An improvement found during development that is recommendable but not necessary for the job's acceptance is also added to `## Proposals` and offered at the initiative close; a review finding about the job's own change is not such an improvement and is fixed in the job. Nothing in `## Proposals` is implemented without the operator's decision.
 
 ### Reclassify after research
 

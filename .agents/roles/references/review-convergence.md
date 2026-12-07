@@ -40,6 +40,6 @@ When the brief's review-round or correction budget is spent and a blocking findi
 
 Factory default, not a project setting: a job carries no technical debt out of review. The coordinator fixes a `blocking` or `suggestion` finding in a correction round of the job instead of parking it for later work.
 
-- `known-limit` fits only a condition outside the job's scope. The coordinator plans a job for it, adds that job to the initiative plan and names it in the resolution, as the [review guidance](review.md#findings-and-outcome) vocabulary requires; a known limit never defers a fix the job owes.
+- `known-limit` fits only a condition outside the job's scope. The coordinator names in the resolution either a job it plans for it, when an operator request needs the fix, or the `## Proposals` entry it adds otherwise ([planning](../../skills/isswf-coordinator/references/planning.md#trace-scope-to-the-request)), as the [review guidance](review.md#findings-and-outcome) vocabulary requires; a known limit never defers a fix the job owes.
 - `not-material` records a correct finding that does not change the result in real use, such as the extremely unlikely, low-impact condition the review guidance describes. It closes the finding rather than deferring it.
 - `fixed`, `wrong` and `dismissed` keep the meaning that vocabulary gives them.
