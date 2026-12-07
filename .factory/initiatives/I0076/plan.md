@@ -209,4 +209,4 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ## Proposals
 
-- Record check: accept reviewer finding IDs with a hyphen (such as `R3-1`) in `Finding resolutions`; today only `[A-Z]+<digits>` passes, so J005 V003 renamed them to S1, S2 and I1.
+- Record check: accept reviewer finding IDs with a hyphen (such as `R3-1`) in `Finding resolutions`; today only `[A-Z]+<digits>` passes, so J005 V003 renamed them to S1, S2 and I1. Accepted 2026-12-07 (operator); I0091 J005.

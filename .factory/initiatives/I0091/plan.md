@@ -1,0 +1,104 @@
+# I0091: Retrospective 2026-12-07 proposals (CI, stale base, Pi identity, record IDs)
+
+Type: enhancement
+
+Integration: initiative-branch
+
+## Objective and authority
+
+Apply the proposals of `.factory/retrospectives/2026-12-07-i0076.md` (P1-P4) and the I0076 plan proposal on hyphenated finding IDs. Operator 2026-12-07 ("Todas y acepto identificadores de hallazgo con guion, como R3-1"), within the agreed order "approved improvements before the patch release": accepting them starts this initiative under the initiative-branch flow; starting grants the jobs and their merges after a passing review and green CI.
+
+## Decisions
+
+- Each job keeps the effect check its proposal names in the retrospective.
+- Unrequested items found during development go to `## Proposals` and are proposed at close.
+
+## J001
+
+- Status: pending
+- Size: S
+- Objective: A pull request that changes generated diagram outputs or their sources runs the generated-diagram checks, even on the documentation-only CI path (P1).
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare brief r1.
+
+### Acceptance
+
+- A PR changing docs/**/*.svg, docs/**/*.html or docs/diagrams/** runs first-session and workflow-flow in CI; the en/es development guide describes it.
+
+### Evidence
+
+- None.
+
+## J002
+
+- Status: pending
+- Size: S
+- Objective: A job branch never lacks main commits its initiative branch lacks: the coordinator syncs main into the initiative branch before cutting a job branch, and isswf-integrate's not-covered refusal names a base-branch commit and that step (P2).
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare brief r1.
+
+### Acceptance
+
+- A not-covered commit already on the base branch is reported as such with the sync step; a test covers it; the coordinator guidance names the sync before a job branch.
+
+### Evidence
+
+- None.
+
+## J003
+
+- Status: pending
+- Size: S
+- Objective: claude plugin test runs in CI, or the reason it cannot is recorded in the development guide (P3).
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare brief r1.
+
+### Acceptance
+
+- CI fails on a broken hook test, or the en/es development guide records why claude plugin test cannot run in CI and the local check that replaces it.
+
+### Evidence
+
+- None.
+
+## J004
+
+- Status: pending
+- Size: S
+- Objective: isswf-pi-launch records the Pi session id and isswf-record-new fills the attempt's launch identity from it (P4).
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare brief r1.
+
+### Acceptance
+
+- A Pi attempt created after a launch carries its sessionId with no manual step; tests cover launch and record creation on Linux and Windows paths.
+
+### Evidence
+
+- None.
+
+## J005
+
+- Status: pending
+- Size: XS
+- Objective: The record check accepts reviewer finding IDs with a hyphen, such as R3-1, in Finding resolutions (I0076 proposal).
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J005/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare brief r1.
+
+### Acceptance
+
+- A resolution naming R3-1 passes the record check; a test covers it.
+
+### Evidence
+
+- None.
