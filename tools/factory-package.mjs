@@ -33,6 +33,7 @@ export const nativePiResources = [
   "tools/isswf-record-guard-core.mjs",
   "tools/isswf-dispatch-guard-pi-extension.mjs",
   "tools/isswf-dispatch-guard-core.mjs",
+  "tools/isswf-base-branch.mjs",
   "tools/isswf-handoff-core.mjs",
   "tools/isswf-handoff-coverage-core.mjs",
   "tools/isswf-parallel-workers-core.mjs",
@@ -130,7 +131,7 @@ const taskPayloadPaths = {
   director: [".agents/skills/isswf-director/SKILL.md"],
   handoff: [".agents/skills/isswf-handoff/SKILL.md"],
 };
-const installedToolNames = ["isswf-plan.mjs", "isswf-status.mjs", "isswf-snapshot.mjs", "isswf-snapshot-core.mjs", "isswf-run-usage-core.mjs", "isswf-prices.mjs", "token-native-transcript-core.mjs", "isswf-plan-core.mjs", "isswf-response.mjs", "isswf-intake.mjs", "project-quality.mjs", "project-state.mjs", "isswf-verify.mjs"];
+const installedToolNames = ["isswf-plan.mjs", "isswf-status.mjs", "isswf-snapshot.mjs", "isswf-snapshot-core.mjs", "isswf-run-usage-core.mjs", "isswf-prices.mjs", "token-native-transcript-core.mjs", "isswf-plan-core.mjs", "isswf-response.mjs", "isswf-intake.mjs", "project-quality.mjs", "project-state.mjs", "isswf-base-branch.mjs", "isswf-verify.mjs"];
 const toolsReceiptName = ".isswf-tools-receipt.json";
 const expectedSkills = [
   "./.agents/skills/isswf-coordinator",

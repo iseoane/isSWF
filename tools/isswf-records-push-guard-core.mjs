@@ -1,5 +1,6 @@
 // No Node imports, like isswf-plan-commit-guard-core.mjs: the caller passes a `git` runner (the Claude hooks module builds it from `$.process`, Pi from `execFile`).
 import { targetDir } from './isswf-branch-guard-core.mjs';
+import { BASE_BRANCH_CONFIG, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
 import { tokenize } from './isswf-command-core.mjs';
 
 // Only a trailing ISO grant date is allowed, so a note such as "(revoked)" can never read as a grant (#466).
@@ -53,8 +54,7 @@ export async function checkRecordsPush({ command, cwd, git }) {
       const top = await git(['rev-parse', '--show-toplevel'], dir);
       if (top.exitCode !== 0) continue;
       const root = top.stdout.trim();
-      const configured = await git(['config', '--get', 'isswf.baseBranch'], root);
-      const base = configured.exitCode === 0 && configured.stdout.trim() ? configured.stdout.trim() : 'main';
+      const base = configuredBaseBranchFromResult(await git(['config', '--get', BASE_BRANCH_CONFIG], root));
       const head = await git(['symbolic-ref', '--short', '-q', 'HEAD'], root);
       const sources = sourcesFor(push.refspecs, base, head.exitCode === 0 ? head.stdout.trim() : undefined);
       for (const from of sources) {

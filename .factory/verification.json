@@ -125,6 +125,7 @@
       "cost": "job",
       "covers": [
         "tools/isswf-verify.mjs",
+        "tools/isswf-base-branch.mjs",
         "tests/isswf-verify.mjs",
         "tests/support/verify-fixture.mjs",
         "tests/support/git-fixture.mjs",
@@ -147,6 +148,7 @@
       "cost": "job",
       "covers": [
         "tools/isswf-verify.mjs",
+        "tools/isswf-base-branch.mjs",
         "tests/isswf-verify-stale.mjs",
         "tests/support/verify-fixture.mjs",
         "tests/support/git-fixture.mjs",
@@ -168,6 +170,7 @@
       "cost": "job",
       "covers": [
         "tools/isswf-verify.mjs",
+        "tools/isswf-base-branch.mjs",
         "tests/isswf-verify-records.mjs",
         "tests/support/verify-fixture.mjs",
         "tests/support/git-fixture.mjs",
@@ -445,7 +448,8 @@
         "tools/check-test-budgets.mjs",
         "tests/check-test-budgets.mjs"
       ],
-      "timeoutSeconds": 900
+      "timeoutSeconds": 900,
+      "exclusive": true
     },
     {
       "id": "release-package",
@@ -532,6 +536,7 @@
         "tools/isswf-acceptance-core.mjs",
         "tools/isswf-handoff-core.mjs",
         "tools/isswf-handoff-coverage-core.mjs",
+        "tools/isswf-base-branch.mjs",
         "tools/isswf-ledger-core.mjs",
         "tools/isswf-misses-core.mjs",
         "tools/isswf-misses.mjs",
@@ -559,6 +564,7 @@
         "tools/isswf-acceptance-core.mjs",
         "tools/isswf-handoff-core.mjs",
         "tools/isswf-handoff-coverage-core.mjs",
+        "tools/isswf-base-branch.mjs",
         "tools/isswf-ledger-core.mjs",
         "tools/isswf-misses-core.mjs",
         "tools/isswf-misses.mjs",
@@ -909,7 +915,8 @@
         ".agents/",
         "docs/"
       ],
-      "timeoutSeconds": 900
+      "timeoutSeconds": 900,
+      "exclusive": true
     },
     {
       "id": "lint",

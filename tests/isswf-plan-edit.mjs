@@ -69,7 +69,7 @@ for (const [name, jobText, expected] of evidenceShapes) {
 }
 
 const fresh = newPlan({ initiative: 'I0002', title: 'Fresh plan', type: 'enhancement', ...jobSpec, job: 'J001', dependsOn: [] });
-assert.equal(fresh, `# I0002: Fresh plan\n\nType: enhancement\n\n${block('J001', { size: 'S (one flow)', objective: 'Add the thing', next: 'Prepare the brief.', acceptance: ['First outcome', 'Second outcome'], pending: ' (pending until prepared)' })}`);
+assert.equal(fresh, `# I0002: Fresh plan\n\nType: enhancement\n\nIntegration: initiative-branch\n\n${block('J001', { size: 'S (one flow)', objective: 'Add the thing', next: 'Prepare the brief.', acceptance: ['First outcome', 'Second outcome'], pending: ' (pending until prepared)' })}`);
 assert.equal(parsePlan(fresh).length, 1);
 
 // The command applies the same edits to the plan under the state directory; `\` and `/` project paths both work.

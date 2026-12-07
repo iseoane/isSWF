@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Standalone spawn-budget check for the scripts under tests/, applying the rule and the counting preload of tools/check-quality.mjs
-// without running the whole suite. It measures the top-level test scripts changed since the merge base with origin/main that the quality
+// without running the whole suite. It measures the top-level test scripts changed since the merge base with the configured base branch's origin ref that the quality
 // run also budgets or lists in its test table, including one without a budget entry, and every budgeted script when `--all` is passed, when
 // that base cannot be resolved, or when the budgets file, the counting preload, the budget rule, this tool or a test helper changed.
 import { execFile, spawnSync } from 'node:child_process';
@@ -10,6 +10,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { BUDGET_FILE, countingEnvironment, countSpawns, evaluateScripts, poolConcurrency, runPool } from '../tooling/quality/test-budgets.mjs';
+import { BASE_BRANCH_CONFIG, baseBranchRef, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
 
 const execFileAsync = promisify(execFile);
 const OUTPUT_LIMIT = 4 * 1024 * 1024;
@@ -30,9 +31,10 @@ try {
   process.exit(1);
 }
 
-/** The paths changed between origin/main's merge base and HEAD plus tracked working-tree changes, or undefined when Git cannot list them. */
+/** The paths changed between the configured base branch's merge base and HEAD plus tracked working-tree changes, or undefined when Git cannot list them. */
 function changedPaths() {
-  const base = git('merge-base', 'HEAD', 'refs/remotes/origin/main').stdout?.trim();
+  const baseRef = baseBranchRef(configuredBaseBranchFromResult(git('config', '--get', BASE_BRANCH_CONFIG)));
+  const base = git('merge-base', 'HEAD', baseRef).stdout?.trim();
   if (base === undefined || base === '') return undefined;
   const lists = [['diff', '--name-only', '--no-renames', '-z', base, 'HEAD'], ['diff', '--name-only', '--no-renames', '-z', 'HEAD']].map(args => git(...args));
   if (lists.some(list => list.status !== 0)) return undefined;

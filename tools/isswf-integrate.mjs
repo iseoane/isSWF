@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 // Integrates a reviewed job: checks review coverage and exact-head CI, merges with the head pinned, records the close in the plan, pushes that
 // records-only commit and removes the job worktree and branch (docs/en/operations.md, "Job integration"). It never judges risk or acceptance.
-// A job of an initiative whose plan opts in (`Integration: initiative-branch`) merges into `initiative/<ID>` on its job-tier stamp instead, and `integrateInitiative` merges that branch's one PR.
+// A job of an initiative in the initiative-branch flow (`Integration: initiative-branch`, or no line) merges into `initiative/<ID>` on its
+// job-tier stamp instead, and `integrateInitiative` merges that branch's one PR.
 import { execFile, spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { BASE_BRANCH_CONFIG, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
 import { deriveState, refusalFor } from './isswf-delivery-core.mjs';
 import { coverage } from './isswf-handoff.mjs';
 import { readCiState } from './isswf-ci-state-core.mjs';
@@ -78,7 +80,7 @@ function cleanupSteps({ git, root, branch, head }) {
   return steps.length ? { next: steps.join(' && ') } : {};
 }
 
-// The branch an opted-in initiative's jobs merge into, as `<remote>/<branch>`. It is not under `ci/**`, whose pushes trigger CI.
+// The branch an initiative-branch initiative's jobs merge into, as `<remote>/<branch>`. It is not under `ci/**`, whose pushes trigger CI.
 const initiativeTarget = (initiative, remote) => ({ branch: `initiative/${initiative}`, upstream: `${remote}/initiative/${initiative}` });
 
 // Merges `head` into the initiative branch without checking it out: the merged tree, a merge commit of the remote tip and the head, and a plain push that a concurrent update rejects.
@@ -141,13 +143,12 @@ export function hasCiOnlyBlock(text, sha) {
  */
 export async function jobState({ project, initiative, job, branch, head, pr, repo, remote = 'origin', gh = realGh }) {
   const root = resolve(project), stateDir = stateDirectory(root), git = gitRunner(await locateGit());
-  const configured = git(root, ['config', '--get', 'isswf.baseBranch'], { check: false });
-  const base = configured.status === 0 && configured.stdout ? configured.stdout : 'main';
+  const base = configuredBaseBranchFromResult(git(root, ['config', '--get', BASE_BRANCH_CONFIG], { check: false }));
   const upstream = `${remote}/${base}`;
   git(root, ['fetch', '-q', remote]);
   const planText = git(root, ['show', `${upstream}:${stateDir}/initiatives/${initiative}/plan.md`], { check: false });
   const jobs = planText.status === 0 ? parsePlan(planText.stdout) : [];
-  // An opted-in initiative merges its jobs into its own branch; the plan and its closes stay on the base branch.
+  // An initiative-branch initiative (the default) merges its jobs into its own branch; the plan and its closes stay on the base branch.
   const target = planText.status === 0 && planIntegration(planText.stdout) === 'initiative-branch' ? initiativeTarget(initiative, remote) : undefined;
   const entry = jobs.find(item => item.id === job);
   if (!entry) return { error: refuse('job-not-found') };
@@ -161,7 +162,7 @@ export async function jobState({ project, initiative, job, branch, head, pr, rep
   if (tip.stdout !== head) return { error: refuse('head-mismatch', { branch: tip.stdout }) };
   if (target && pr !== undefined) return { error: refuse('pr-not-accepted') };
   if (target && git(root, ['rev-parse', '--verify', '-q', `refs/remotes/${target.upstream}^{commit}`], { check: false }).status !== 0) return { error: refuse('initiative-branch-not-found', { branch: target.branch }) };
-  // The ref a merged job is judged against: the initiative branch for an opted-in job, else the base branch.
+  // The ref a merged job is judged against: the initiative branch for an initiative-branch job, else the base branch.
   // A merge commit puts the head in that ref's history, so the fetched ref answers whether the job merged.
   const into = target?.upstream ?? upstream;
   facts.merged = git(root, ['merge-base', '--is-ancestor', head, into], { check: false }).status === 0;
@@ -171,7 +172,9 @@ export async function jobState({ project, initiative, job, branch, head, pr, rep
     const detail = hasLocalBase ? localDivergence({ git, root, ref: localBase, upstream, remote, base }) ?? {} : {};
     return { ...found, facts: { ...facts, brief: true, attempt: true, review: true, covered: true, ciGreen: true }, detail, state: 'merged' };
   }
-  const names = git(root, ['ls-tree', '--name-only', head, `${stateDir}/initiatives/${initiative}/jobs/${job}/`]).stdout.split(/\r?\n/u).map(path => path.split('/').pop());
+  // An opted-in job's records are committed to the base branch, where its branch need not merge them; the default flow keeps them on the PR's head.
+  const records = target ? git(root, ['rev-parse', `${upstream}^{commit}`]).stdout : head;
+  const names = git(root, ['ls-tree', '--name-only', records, `${stateDir}/initiatives/${initiative}/jobs/${job}/`]).stdout.split(/\r?\n/u).map(path => path.split('/').pop());
   facts.brief = names.some(name => /^brief-r\d+\.md$/u.test(name));
   facts.attempt = names.some(name => /^A\d{3}\.md$/u.test(name));
   facts.review = names.some(name => /^V\d{3}\.md$/u.test(name));
@@ -179,7 +182,7 @@ export async function jobState({ project, initiative, job, branch, head, pr, rep
   if (facts.brief && facts.attempt && facts.review) {
     try {
       const from = git(root, ['merge-base', head, into], { check: false });
-      const report = (await coverage({ project: root, initiative, job, head, base: from.status === 0 ? from.stdout : undefined })).jobs.find(item => item.job === job);
+      const report = (await coverage({ project: root, initiative, job, head, base: from.status === 0 ? from.stdout : undefined, records })).jobs.find(item => item.job === job);
       facts.covered = report !== undefined && report.uncovered.length === 0;
       if (!facts.covered) detail.uncovered = report?.uncovered.map(item => item.commit);
     } catch (error) { facts.covered = false; detail.coverage = error.code ?? error.message; }
@@ -214,8 +217,7 @@ export async function integrate(request) {
   let found;
   try {
     const root = resolve(project), git = gitRunner(await locateGit());
-    const configured = git(root, ['config', '--get', 'isswf.baseBranch'], { check: false });
-    const base = configured.status === 0 && configured.stdout ? configured.stdout : 'main';
+    const base = configuredBaseBranchFromResult(git(root, ['config', '--get', BASE_BRANCH_CONFIG], { check: false }));
     if (git(root, ['symbolic-ref', '--short', '-q', 'HEAD'], { check: false }).stdout !== base) return refuse('primary-not-on-base', { base });
     if (git(root, ['status', '--porcelain', '--untracked-files=no']).stdout) return refuse('primary-dirty');
     const gh = argv => (request.gh ?? realGh)(argv, { cwd: root });
@@ -227,7 +229,7 @@ export async function integrate(request) {
     const reason = resuming ? refusalFor('merged', 'closed') : refusalFor(found.state, 'merged');
     const named = reason === 'ci-not-green' ? (found.target ? 'not-stamped' : found.detail.missUnrecorded ? 'ci-miss-unrecorded' : reason) : reason;
     if (reason) return refuse(named, { state: found.state, ...found.detail, ...(reason === 'already-closed' ? cleanupSteps({ git, root, branch, head }) : {}) });
-    // An opted-in job still merges into its branch; only its close is left to the operator.
+    // An initiative-branch job still merges into its branch; only its close is left to the operator.
     if (found.closesInitiative && (!found.target || resuming)) return refuse('initiative-close-required', { state: found.state });
     const { upstream } = found;
     const diverged = localDivergence({ git, root, ref: 'HEAD', upstream, remote, base });
@@ -283,12 +285,6 @@ export async function integrate(request) {
       await editPlanFile({ project: root, initiative, edit: text => setField(setField(setField(appendEvidence(text, { job, value: evidence }), { job, field: 'Status', value: 'completed' }), { job, field: 'Next step', value: 'None.' }), { job, field: 'Blocker', value: 'None.' }) });
       step = 'commit';
       const paths = [`${found.stateDir}/initiatives/${initiative}/plan.md`];
-      // The initiative branch carries the job's records to the base only with its PR, so the close brings them now: the job's folder as it is at its head.
-      if (found.target) {
-        const folder = `${found.stateDir}/initiatives/${initiative}/jobs/${job}/`;
-        git(root, ['checkout', head, '--', folder]);
-        paths.push(folder);
-      }
       // A rerun after a failed plan finds a misses.md the earlier attempt wrote: the file is committed whenever the detection yields blocks, not only when this run wrote it.
       if (detectedMisses.length) paths.push(missesPath);
       git(root, ['add', '--', ...paths]);
@@ -306,7 +302,7 @@ export async function integrate(request) {
 }
 
 /**
- * Merges the one pull request of an opted-in initiative's branch into the base branch with a merge commit pinned to `head`, so the reviewed commits stay in the base branch's history.
+ * Merges the one pull request of an initiative-branch initiative's branch into the base branch with a merge commit pinned to `head`, so the reviewed commits stay in the base branch's history.
  * It needs the exact-head CI state `success`; a failure at the head is a miss whose `ci-only` block must name the branch's code tip in the initiative's `ci-misses.md` or job records at `head` first.
  * Nothing is changed locally, and a pull request already merged at `head` answers `ok`.
  */
@@ -318,8 +314,7 @@ export async function integrateInitiative(request) {
   try {
     const root = resolve(project), stateDir = stateDirectory(root), git = gitRunner(await locateGit());
     const gh = argv => (request.gh ?? realGh)(argv, { cwd: root });
-    const configured = git(root, ['config', '--get', 'isswf.baseBranch'], { check: false });
-    const base = configured.status === 0 && configured.stdout ? configured.stdout : 'main';
+    const base = configuredBaseBranchFromResult(git(root, ['config', '--get', BASE_BRANCH_CONFIG], { check: false }));
     const upstream = `${remote}/${base}`, target = initiativeTarget(initiative, remote);
     git(root, ['fetch', '-q', remote]);
     const plan = git(root, ['show', `${upstream}:${stateDir}/initiatives/${initiative}/plan.md`], { check: false });

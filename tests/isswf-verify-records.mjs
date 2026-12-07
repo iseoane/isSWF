@@ -117,6 +117,15 @@ try {
   assert.equal((await verify(noOrigin.repo, '--base', noOrigin.head, '--tier', 'job')).status, 0);
   assert.equal(existsSync(stampPath(noOrigin.repo, noOrigin.head)), false, 'no default base, no job stamp');
 
+  // The default base and a job stamp follow `isswf.baseBranch`.
+  const configuredStamp = makeRepo('stamp-configured', [check('ok', node('-e', ''))]);
+  git(configuredStamp.repo, 'update-ref', 'refs/remotes/origin/develop', configuredStamp.head);
+  git(configuredStamp.repo, 'config', 'isswf.baseBranch', 'develop');
+  const configuredRun = await verify(configuredStamp.repo, '--tier', 'job');
+  assert.equal(configuredRun.status, 0);
+  assert.equal(configuredRun.out.base, configuredStamp.head);
+  assert.equal(JSON.parse(readFileSync(stampPath(configuredStamp.repo, configuredStamp.head), 'utf8')).base, configuredStamp.head);
+
   // No stamp for a failed check, a dirty tree, --only, a stale manifest or a stale record run.
   const unstamped = async (label, repo, head, ...args) => {
     // The head is the default base here, so only the named condition can withhold the stamp.

@@ -5,6 +5,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { diffArguments, diffEnvironment, gitEnvironment, runGit } from './git-evidence.mjs';
+import { baseBranchRef, configuredBaseBranch } from './isswf-base-branch.mjs';
 import { buildEnvelope, MAX_DIFF_BYTES } from './isswf-handoff-core.mjs';
 import { reviewCoverage, reviewIds } from './isswf-handoff-coverage-core.mjs';
 import { REVIEWER_AGENTS, selectionEntry } from './isswf-dispatch-guard-core.mjs';
@@ -160,22 +161,26 @@ const coverageGit = (root, gitExecutable) => async argv => {
   return { exitCode: result.status ?? 1, stdout: result.stdout };
 };
 
-/** Reads, for every job directory at the head under each initiative the range changes, the commits outside its review chain's ranges that change more than records; `reviewCoverage` holds the rules. */
-export async function coverage({ project, initiative, job, base, head }) {
+/** Reads, for every job directory at the records ref under each initiative the range changes, the commits outside its review chain's ranges that change more than records; `reviewCoverage` holds the rules. */
+export async function coverage({ project, initiative, job, base, head, records }) {
   if (typeof project !== 'string' || !isAbsolute(project)) throw recordError('invalid-project');
   checkSha(base, 'base', { optional: true });
   checkSha(head, 'head', { optional: true });
+  checkSha(records, 'records', { optional: true });
   const root = resolve(project);
   const git = await gitIn(root);
   const tip = head ?? git(['rev-parse', '--verify', 'HEAD^{commit}']).trim();
+  const baseRef = baseBranchRef(configuredBaseBranch(git));
   let from = base;
   if (from === undefined) {
-    try { from = git(['merge-base', tip, 'refs/remotes/origin/main']).trim(); } catch { throw recordError('base-not-found'); }
+    try { from = git(['merge-base', tip, baseRef]).trim(); } catch { throw recordError('base-not-found'); }
   }
   assertCommit(git, from, 'base');
   assertCommit(git, tip, 'head');
+  const recordsRef = records ?? tip;
+  assertCommit(git, recordsRef, 'records');
   try {
-    return await reviewCoverage({ git: coverageGit(root, await locateGit()), base: from, head: tip, initiative, job });
+    return await reviewCoverage({ git: coverageGit(root, await locateGit()), base: from, head: tip, records: recordsRef, baseRef, initiative, job });
   } catch (error) {
     throw error.message === 'git-failed' ? new Error('git-identity-command-failed') : error;
   }

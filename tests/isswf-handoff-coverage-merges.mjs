@@ -11,10 +11,11 @@ import { mergeShapeIn } from './support/handoff-merge-shape.mjs';
 const coverTemp = await realpath(await mkdtemp(join(tmpdir(), 'isswf-coverage-')));
 const mergeShape = mergeShapeIn(coverTemp);
 // The correction candidates a review at `merge` chains to, as the record check asks: a correction attempt at `code`, reviewed at the merge.
-const chainedFrom = async ({ dir, code, merge }) => correctionChains({
+const chainedFrom = async ({ dir, code, merge, baseRef }) => correctionChains({
   git: async argv => { const run = spawnSync('git', ['-C', dir, ...argv], { encoding: 'utf8' }); return { exitCode: run.status ?? 1, stdout: run.stdout }; },
   text: `- Candidate commit SHA, or reproducible snapshot identity: ${merge}\n`,
-  jobRecords: [{ name: 'A002.md', text: `- Candidate commit SHA: ${code}\n` }]
+  jobRecords: [{ name: 'A002.md', text: `- Candidate commit SHA: ${code}\n` }],
+  baseRef
 });
 try {
   const throughMain = await mergeShape('merge-main', async () => undefined);
@@ -22,6 +23,10 @@ try {
   assert.equal(throughMain.result.jobs[0].record, 'V003');
   // A correction attempt's candidate chains through a clean merge of main.
   assert.deepEqual(await chainedFrom(throughMain), [throughMain.code]);
+  // The chain follows `isswf.baseBranch`: a job branch that merges the configured base keeps its review chain and correction candidate.
+  const throughDevelop = await mergeShape('merge-develop', async () => undefined, { base: 'develop' });
+  assert.equal(throughDevelop.result.ok, true, JSON.stringify(throughDevelop.result));
+  assert.deepEqual(await chainedFrom({ ...throughDevelop, baseRef: 'refs/remotes/origin/develop' }), [throughDevelop.code]);
   // A merge of a branch that is not on main breaks the chain, even when that branch changes only records.
   const sideMerge = await mergeShape('merge-side', async ({ dir, save }) => {
     git(dir, 'checkout', '-q', '-b', 'side');

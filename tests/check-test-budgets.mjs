@@ -16,6 +16,7 @@ const row = checks.find(check => check.argv.includes('tools/check-test-budgets.m
 assert.ok(row, 'the verification manifest runs the budget check');
 assert.equal(row.id, 'test-budgets');
 assert.equal(row.cost, 'job');
+assert.equal(row.exclusive, true, 'the timing-sensitive budget check runs alone');
 assert.ok(row.covers.includes('tests/'), `covers every test: ${row.covers}`);
 assert.ok(row.covers.includes(budgetFile), `covers the budgets file: ${row.covers}`);
 assert.ok(!row.covers.some(cover => cover.startsWith('docs/')), `a docs-only change is not covered: ${row.covers}`);
@@ -125,6 +126,19 @@ try {
   assert.equal(deleted.status, 0, deleted.stderr);
   assert.deepEqual(deleted.out.measured, []);
   assert.deepEqual(deleted.out.scripts, {});
+
+  // The measured range follows the configured base branch, not origin/main.
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  write('tests/quiet.mjs', `${quiet}// configured base\n`);
+  write('tools/check-quality.mjs', testTable(['tests/spawner.mjs', 'tests/quiet.mjs']));
+  commit('configured base change');
+  git('update-ref', 'refs/remotes/origin/develop', 'HEAD');
+  git('config', 'isswf.baseBranch', 'develop');
+  const configured = run();
+  git('config', '--unset', 'isswf.baseBranch');
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  assert.equal(configured.status, 0, configured.stderr);
+  assert.deepEqual(configured.out.measured, [], 'a clean tree above the configured base measures nothing');
 
   // The counting preload, the budget rule, this tool and the test helpers move the counts of every script they load, so each of these changes re-measures every budgeted script.
   const touch = path => write(path, `${existsSync(join(repo, path)) ? readFileSync(join(repo, path), 'utf8') : ''}// changed\n`);
