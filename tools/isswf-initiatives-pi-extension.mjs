@@ -1,32 +1,36 @@
 import { existsSync } from 'node:fs';
-import { readdir, readFile, stat } from 'node:fs/promises';
-import { isCoordinatorSkill } from './isswf-compaction-core.mjs';
+import { lstat, readdir, readFile, stat } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { isCoordinatorSkill, isDirectorSkill } from './isswf-compaction-core.mjs';
+import { clean, directorLines, inventoryLocation, readPortfolio } from './isswf-director-pane-core.mjs';
 import { stateDirectory } from './project-state.mjs';
 import { readSnapshot } from './isswf-snapshot-core.mjs';
 
 const KEY = 'isswf-initiatives';
+const DIRECTOR_KEY = 'isswf-director';
 const REFRESH_MS = 60_000;
 /** Pi shows at most 10 entries of a string widget and replaces the rest with its own marker; this keeps one entry below that. */
 export const MAX_LINES = 9;
-const TITLE_MAX = 35;
 const UNOPENED_IDS = 3;
 const COORDINATOR_FILE = /(?:^|[\\/])isswf-coordinator[\\/]SKILL\.md$/u;
+const DIRECTOR_FILE = /(?:^|[\\/])isswf-director[\\/]SKILL\.md$/u;
 // Pi stores a `/skill:name` input as the expanded block `<skill name="..." location="...">`, never as the typed text.
 const SKILL_BLOCK = /^<skill name="([^"]+)" location="/u;
 // A refresh after one of these tool results would read the same records again.
 const READ_ONLY_TOOLS = new Set(['read', 'grep', 'find', 'ls']);
+// The director widget is opt-in, as the Claude pane is: without this variable it registers no command and reads nothing.
+const DIRECTOR_OPTION = 'ISSWF_DIRECTOR_PANE';
 
 const fs = {
   exists: async path => existsSync(path),
   list: async path => (await readdir(path, { withFileTypes: true })).map(entry => ({ name: entry.name, kind: entry.isFile() ? 'file' : entry.isDirectory() ? 'dir' : 'other' })),
-  stat: async path => ({ size: (await stat(path)).size }),
+  stat: async path => {
+    const info = await lstat(path);
+    const isLink = info.isSymbolicLink();
+    const size = isLink ? await stat(path).then(target => target.size, () => info.size) : info.size;
+    return { size, kind: isLink || info.isFile() ? 'file' : info.isDirectory() ? 'dir' : 'other', isLink };
+  },
   read: path => readFile(path, 'utf8'),
-};
-
-// Plan titles are untrusted text that reaches the terminal: control characters, including escape sequences, are dropped.
-const clean = (text, max = TITLE_MAX) => {
-  const plain = String(text ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/gu, '').trim();
-  return plain.length > max ? `${plain.slice(0, max - 1)}…` : plain;
 };
 
 // The counts follow the Claude pane: blocked jobs, and open jobs as those neither completed nor blocked.
@@ -50,32 +54,55 @@ export function renderLines({ initiatives, unopened }) {
   return lines;
 }
 
+/** The director widget's lines, within the same cap: one entry at most per project line, the last counting what was left out. */
+function directorWidgetLines(portfolio) {
+  const lines = directorLines(portfolio);
+  return lines.length > MAX_LINES ? [...lines.slice(0, MAX_LINES - 1), `+${lines.length - MAX_LINES + 1} more lines`] : lines;
+}
+
 const textOf = content => (typeof content === 'string' ? content : Array.isArray(content) ? content.map(block => (block?.type === 'text' ? block.text : '')).join('') : '');
 
-/** Whether the session's current branch already loaded the coordinator skill: its expanded block in a user message or a `read` of its SKILL.md. */
-export function latchFromBranch(entries) {
+/**
+ * Whether the session's current branch already loaded a skill: its expanded block in a user message or a `read` of its SKILL.md.
+ * The coordinator is the default; the director passes its own skill test and file name.
+ */
+export function latchFromBranch(entries, { isSkill = isCoordinatorSkill, file = COORDINATOR_FILE } = {}) {
   if (!Array.isArray(entries)) return false;
   return entries.some(entry => {
     const message = entry?.type === 'message' ? entry.message : undefined;
-    if (message?.role === 'user') return isCoordinatorSkill(SKILL_BLOCK.exec(textOf(message.content))?.[1]);
-    if (message?.role === 'assistant' && Array.isArray(message.content)) return message.content.some(block => block?.type === 'toolCall' && block.name === 'read' && COORDINATOR_FILE.test(block.arguments?.path));
+    if (message?.role === 'user') return isSkill(SKILL_BLOCK.exec(textOf(message.content))?.[1]);
+    if (message?.role === 'assistant' && Array.isArray(message.content)) return message.content.some(block => block?.type === 'toolCall' && block.name === 'read' && file.test(block.arguments?.path));
     return false;
   });
 }
 
-// A string widget under the editor shows a compact summary of the project's initiatives in a coordinator session of the TUI. The records are
-// read only for a trusted project, no model call is made, and each handler fails open: a fault never reaches Pi. Pi clears widgets and builds a
-// new runner on /reload and on a session switch, so `session_start` rebuilds the coordinator latch from the stored entries and draws again.
-// `io.fs` replaces the file-system adapter; Pi passes only `pi`.
+// String widgets under the editor show compact summaries of the project's initiatives and, when the director widget is on, of every
+// inventoried project. The records are read only for a trusted project, no model call is made, and each handler fails open: a fault
+// never reaches Pi. Pi clears widgets and builds a new runner on /reload and on a session switch, so `session_start` rebuilds both
+// latches from the stored entries and draws again.
+// `io.fs` replaces the file-system adapter, `io.env` the environment the director option is read from, and `io.portfolio` the portfolio
+// read; Pi passes only `pi`.
 export default function (pi, io = {}) {
+  const env = io.env ?? process.env;
+  const directorOn = env[DIRECTOR_OPTION] === '1';
+  const readPortfolioView = io.portfolio ?? (async () => {
+    let file;
+    try {
+      file = inventoryLocation({ platform: process.platform, env, home: homedir() });
+    } catch {
+      return { projects: [], error: 'inventory-unreadable' };
+    }
+    return readPortfolio(io.fs ?? fs, { file });
+  });
   let active = false;
+  let directorActive = false;
   let timer;
   let last;
   let shownKey;
-  let reading = false;
-  let again;
+  let directorShownKey;
 
   const eligible = ctx => active && ctx?.mode === 'tui' && ctx.isProjectTrusted?.() === true && typeof ctx.ui?.setWidget === 'function';
+  const directorEligible = ctx => directorOn && directorActive && ctx?.mode === 'tui' && ctx.isProjectTrusted?.() === true && typeof ctx.ui?.setWidget === 'function';
 
   async function draw(ctx) {
     let lines;
@@ -91,39 +118,78 @@ export default function (pi, io = {}) {
     shownKey = lines.length ? key : undefined;
   }
 
-  // A refresh asked for during a read runs once more after it, with the newest context, so a change made meanwhile is not lost.
-  async function refresh(ctx) {
-    if (!eligible(ctx)) return;
-    if (reading) {
-      again = ctx;
-      return;
-    }
-    reading = true;
+  async function drawDirector(ctx) {
+    let lines;
     try {
-      for (let next = ctx; next; next = again) {
-        again = undefined;
-        if (eligible(next)) await draw(next);
-      }
-    } catch {} finally {
-      reading = false;
+      lines = directorWidgetLines(await readPortfolioView());
+    } catch {
+      lines = [];
     }
+    const key = lines.join('\n');
+    if (lines.length ? key === directorShownKey : directorShownKey === undefined) return;
+    ctx.ui.setWidget(DIRECTOR_KEY, lines.length ? lines : undefined, { placement: 'belowEditor' });
+    directorShownKey = lines.length ? key : undefined;
   }
+
+  // A refresh asked for during a read runs once more after it, with the newest context, so a change made meanwhile is not lost.
+  const runner = (isEligible, render) => {
+    let reading = false;
+    let again;
+    return async ctx => {
+      if (!isEligible(ctx)) return;
+      if (reading) {
+        again = ctx;
+        return;
+      }
+      reading = true;
+      try {
+        for (let next = ctx; next; next = again) {
+          again = undefined;
+          if (isEligible(next)) await render(next);
+        }
+      } catch {} finally {
+        reading = false;
+      }
+    };
+  };
+  const refresh = runner(eligible, draw);
+  const refreshDirector = runner(directorEligible, drawDirector);
 
   const activate = async ctx => {
     if (active) return;
     active = true;
     await refresh(ctx);
   };
+  const activateDirector = async ctx => {
+    if (directorActive) return;
+    directorActive = true;
+    await refreshDirector(ctx);
+  };
+
+  if (directorOn) {
+    pi.registerCommand('isswf-director-pane', {
+      description: 'Show the isSWF director widget: every inventoried project with its open initiatives and what awaits the operator',
+      handler: async (_args, ctx) => {
+        last = ctx;
+        // The command reads again even while the widget is active, as the Claude pane's reopen does.
+        directorActive = true;
+        await refreshDirector(ctx);
+      },
+    });
+  }
 
   pi.on('session_start', async (_event, ctx) => {
     try {
       clearInterval(timer);
       last = ctx;
       shownKey = undefined;
-      active = latchFromBranch(ctx?.sessionManager?.getBranch?.());
-      timer = setInterval(() => refresh(last), REFRESH_MS);
+      directorShownKey = undefined;
+      const branch = ctx?.sessionManager?.getBranch?.();
+      active = latchFromBranch(branch);
+      directorActive = directorOn && latchFromBranch(branch, { isSkill: isDirectorSkill, file: DIRECTOR_FILE });
+      timer = setInterval(() => Promise.all([refresh(last), refreshDirector(last)]), REFRESH_MS);
       timer.unref?.();
-      await refresh(ctx);
+      await Promise.all([refresh(ctx), refreshDirector(ctx)]);
     } catch {}
   });
 
@@ -135,7 +201,9 @@ export default function (pi, io = {}) {
   pi.on('input', async (event, ctx) => {
     try {
       last = ctx;
-      if (isCoordinatorSkill(/^\/skill:(\S+)/u.exec(event?.text)?.[1])) await activate(ctx);
+      const skill = /^\/skill:(\S+)/u.exec(event?.text)?.[1];
+      if (isCoordinatorSkill(skill)) await activate(ctx);
+      if (isDirectorSkill(skill)) await activateDirector(ctx);
     } catch {}
     return undefined;
   });
@@ -143,7 +211,9 @@ export default function (pi, io = {}) {
   pi.on('tool_call', async (event, ctx) => {
     try {
       last = ctx;
-      if (event?.toolName === 'read' && COORDINATOR_FILE.test(event.input?.path)) await activate(ctx);
+      if (event?.toolName !== 'read') return undefined;
+      if (COORDINATOR_FILE.test(event.input?.path)) await activate(ctx);
+      if (DIRECTOR_FILE.test(event.input?.path)) await activateDirector(ctx);
     } catch {}
     return undefined;
   });
@@ -159,7 +229,7 @@ export default function (pi, io = {}) {
   pi.on('agent_settled', async (_event, ctx) => {
     try {
       last = ctx;
-      await refresh(ctx);
+      await Promise.all([refresh(ctx), refreshDirector(ctx)]);
     } catch {}
   });
 }

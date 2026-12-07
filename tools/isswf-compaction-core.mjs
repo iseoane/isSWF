@@ -5,6 +5,7 @@ import { callsOf, checkReferences, isRoleAgent } from './isswf-dispatch-guard-co
 /** The accepted dispatches kept per session, newest last; the reminder lists exactly these. */
 export const MAX_ASSIGNMENTS = 5;
 const COORDINATOR_SKILL = 'isswf-coordinator';
+const DIRECTOR_SKILL = 'isswf-director';
 // What reaches the model text from a prompt or a host result is limited to these characters.
 const SAFE_NAME = /^[A-Za-z0-9._:-]{1,80}$/u;
 const SAFE_RUN = /^[A-Za-z0-9._:-]{1,100}$/u;
@@ -12,6 +13,9 @@ const RELOAD = { claude: '/isswf:isswf-coordinator', pi: '/skill:isswf-coordinat
 
 /** Whether a skill name, with or without a plugin prefix, is the coordinator skill. */
 export const isCoordinatorSkill = name => typeof name === 'string' && (name === COORDINATOR_SKILL || name.endsWith(`:${COORDINATOR_SKILL}`));
+
+/** Whether a skill name, with or without a plugin prefix, is the director skill, whose panes show the project portfolio. */
+export const isDirectorSkill = name => typeof name === 'string' && (name === DIRECTOR_SKILL || name.endsWith(`:${DIRECTOR_SKILL}`));
 
 /**
  * Returns the assignment list with the isSWF role dispatches one accepted call names added, newest last and bounded to

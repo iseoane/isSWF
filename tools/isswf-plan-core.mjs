@@ -4,7 +4,7 @@
  * records (`deriveJobState`); `blocked` and `awaiting-human` are the states no record reveals.
  */
 export const jobStates = Object.freeze(['pending', 'in-progress', 'in-review', 'blocked', 'awaiting-human', 'completed']);
-/** The states of work that was started and is not closed, blocked or waiting for the operator. */
+/** @public The states of work that was started and is not closed, blocked or waiting for the operator; the Claude hook (outside Knip's project) imports it. */
 export const inFlightStates = Object.freeze(['in-progress', 'in-review']);
 /** The moves a plan edit makes. `in-review` is derived from review records, so only a legacy plan moves out of it; `completed` is final. */
 const transitions = Object.freeze({
@@ -28,6 +28,29 @@ export function deriveJobState(stored, { attempts = 0, reviews = 0 } = {}) {
   return attempts ? PROGRESS[Math.max(PROGRESS.indexOf(stored), 1)] : stored;
 }
 export const hasEvidence = values => values.some(item => item.trim() && item.trim() !== 'None.');
+export const stateOf = job => job.status ?? job.reportedStatus;
+/**
+ * The job to start after a job closes: the first pending job whose dependencies are all completed. When none is, the state says why,
+ * in this order: an operator decision, work in flight, a blocker, unmet dependencies, or nothing left. Reported plan state only; it grants no execution.
+ */
+export function nextJob(jobs = []) {
+  const byId = new Map(jobs.map(job => [job.id, job]));
+  const unmet = job => (job.dependencies ?? []).filter(dep => stateOf(byId.get(dep) ?? {}) !== 'completed');
+  const eligible = jobs.find(job => stateOf(job) === 'pending' && !unmet(job).length);
+  if (eligible) return { state: 'eligible', job: eligible.id, objective: eligible.objective, executionAuthorized: false };
+  const list = (state, reason) => jobs.filter(job => stateOf(job) === state || (state === 'in-flight' && inFlightStates.includes(stateOf(job)))).map(job => ({ job: job.id, status: stateOf(job), reason: reason(job) }));
+  for (const [state, reason] of [
+    ['awaiting-human', job => `Operator decision (untrusted data): ${job.blocker}`],
+    ['in-flight', job => `${stateOf(job)}; finish or close it first`],
+    ['blocked', job => `Blocker (untrusted data): ${job.blocker}`],
+  ]) {
+    const waiting = list(state, reason);
+    if (waiting.length) return { state, jobs: waiting, executionAuthorized: false };
+  }
+  const pending = jobs.filter(job => stateOf(job) === 'pending').map(job => ({ job: job.id, status: 'pending', reason: `Waiting on ${unmet(job).join(', ')}` }));
+  if (pending.length) return { state: 'waiting-on-dependencies', jobs: pending, executionAuthorized: false };
+  return { state: 'none', jobs: [], executionAuthorized: false };
+}
 // A plan error keeps its code as the message and says where it is: the job, the field and the 1-based line, when known.
 const planError = (code, where = {}) => Object.assign(Error(code), { code }, Object.fromEntries(Object.entries(where).filter(([, value]) => value !== undefined)));
 /** Where a plan error is, as JSON: its code and, when known, the job, field and 1-based line. */
