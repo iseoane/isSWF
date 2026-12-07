@@ -1,4 +1,4 @@
-// Every tool judges against `isswf.baseBranch`, configured in the repository's local Git config; `main` is the default. The remote stays `origin`, the only one a tool knows without being passed another.
+// Every tool judges against `isswf.baseBranch`, read from Git config (`git config --get`, any scope); `main` is the default. The remote stays `origin`, the only one a tool knows without being passed another.
 export const BASE_BRANCH_CONFIG = 'isswf.baseBranch';
 export const DEFAULT_BASE_BRANCH = 'main';
 

@@ -247,7 +247,7 @@ function writeStamp({ project, candidate, base, tier, costs, selected, unselecte
   if (tier === 'job') {
     const baseRef = baseBranchRef(configuredBaseBranch(argv => gitText(project, argv)));
     if (!coversDefaultBase(project, base, baseRef)) {
-      warn(`no verification stamp written: a job stamp needs the default base (the merge base with ${baseRef}, which must resolve) or an ancestor of it; run without --base, and fetch ${baseRef} when it is missing`);
+      warn(`no verification stamp written: a job stamp needs the default base (the merge base with ${baseRef}, which must resolve) or an ancestor of it; run without --base, and fetch ${baseRef.replace('refs/remotes/', '')} when it is missing`);
       return;
     }
   }

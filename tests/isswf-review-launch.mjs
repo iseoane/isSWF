@@ -44,6 +44,12 @@ try {
   gitRun(['config', '--unset', 'isswf.baseBranch']);
   assert.equal(configured.baseSha, first);
   assert.equal(configured.baseSource, 'merge-base origin/develop');
+  // Without the setting, the base is the merge base with origin/main.
+  gitRun(['update-ref', 'refs/remotes/origin/main', mainLater]);
+  const byDefault = await prepare({ repository: repo, candidate: second, git });
+  gitRun(['update-ref', '-d', 'refs/remotes/origin/main']);
+  assert.equal(byDefault.baseSha, parent);
+  assert.equal(byDefault.baseSource, 'merge-base origin/main');
 
   // Main moved on after the branch was cut: the base is the branch point, not main's tip.
   const prepared = await prepare({ repository: repo, candidate: second, main: 'main', paths: ['plan.md', 'b.txt'], git });

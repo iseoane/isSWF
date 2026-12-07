@@ -177,8 +177,10 @@ async function recordViolations({ path, text, all, root, git, read, untracked, l
     // A lookup git cannot answer leaves no chained candidate, so the review is judged by its candidate alone.
     let chainsFrom;
     if (name[0] === 'V' && isNew) {
-      const baseRef = baseBranchRef(configuredBaseBranchFromResult(await git(['config', '--get', BASE_BRANCH_CONFIG], root)));
-      chainsFrom = await correctionChains({ git: argv => git(argv, root), text, jobRecords: siblings, baseRef }).catch(() => []);
+      chainsFrom = await (async () => {
+        const baseRef = baseBranchRef(configuredBaseBranchFromResult(await git(['config', '--get', BASE_BRANCH_CONFIG], root)));
+        return correctionChains({ git: argv => git(argv, root), text, jobRecords: siblings, baseRef });
+      })().catch(() => []);
     }
     return checkRecord({ ...inputs, text, newRecord: isNew, ...(diff?.exitCode === 0 && { diffPaths: splitChangedPaths(diff.stdout) }), ...(name[0] === 'V' && { jobRecords: siblings, chainsFrom }) }).violations.filter(violation => {
       const key = violationKey(violation), left = known.get(key) ?? 0;

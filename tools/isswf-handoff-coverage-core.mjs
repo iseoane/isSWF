@@ -92,7 +92,7 @@ export async function chainingCommits({ git, candidate, commits, baseRef }) {
 
 /**
  * Reads, for every job directory at `records` under each initiative the range `base`..`head` changes, the commits outside its review chain's ranges that change more than records. A merge counts by what it adds beyond the automatic merge of its parents, so a clean merge adds nothing and a conflict resolution that adds code is listed.
- * `base`, `head` and `records` are commit SHAs the caller resolved; `records` defaults to `head`, except that a range on an initiative branch reads that initiative's jobs from `baseRef`, the base branch tip the caller resolved.
+ * `base`, `head` and `records` are commit SHAs the caller resolved; `records` defaults to `head`, except that a range on an initiative branch reads that initiative's jobs from `baseRef`, the base branch tip the caller resolved (default `refs/remotes/origin/main`).
  * A git command that exits nonzero rejects with `git-failed` and one that cannot run rejects with the runner's error, except where the code judges the failure.
  */
 export async function reviewCoverage({ git, base, head, records = head, baseRef = DEFAULT_BASE_REF, initiative, job }) {
