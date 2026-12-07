@@ -16,7 +16,7 @@ Write a concise brief. Link earlier briefs, the plan and prior reports instead o
 
 - The observable outcome and reason.
 - Authorized scope and exclusions.
-- Verifiable acceptance criteria, written in proportion to real use: state the behavior required for expected inputs and name the edge cases that matter, instead of absolutes such as "always" or "any input" that turn extremely unlikely cases into required work.
+- Verifiable acceptance criteria, written in proportion to real use: state the behavior required for expected inputs and name the edge cases that matter, instead of absolutes such as "always" or "any input" that turn extremely unlikely cases into required work. Each acceptance assumption that depends on current code or Git behaviour cites the `path:line` read, or appears under pending decisions.
 - The "Memory and index" line: the explicit Engram project key and whether Engram and Codegraph are available in this session (`tools/isswf-memory-check.mjs` may supply it), so the child uses them and reports their use.
 - Examined base and a reading map with paths, symbols, and current lines.
 - Dependencies, risks, and pending decisions.

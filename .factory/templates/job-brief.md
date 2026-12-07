@@ -44,7 +44,8 @@
 - Referenced input paths (relative paths resolve at the input checkpoint by default):
 - Initiative spec path and revision, if applicable:
 - Current plan path and revision, if applicable:
-- Grounding or prior evidence:
+- Grounding or prior evidence: `<for each acceptance assumption that depends on current code or Git behaviour, the path:line read; otherwise list the assumption under Pending decisions>`
+- Pending decisions: `<each unverified assumption or open decision, with its options, recommended option and who decides; None. when none>`
 - Advisory context, when used: explicit memory project or indexed checkout, selected observation/source references, and current-source verification at the target base:
 - Context gaps, when relevant: unavailable or rejected lookup, direct-source fallback, or the specific unresolved decision that blocks this job:
 
