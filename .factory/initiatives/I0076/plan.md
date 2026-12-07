@@ -39,13 +39,13 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: The director continues a recorded run's child session instead of relaunching from scratch.
 - Depends on: J001
 - Brief: [brief-r2.md](jobs/J002/brief-r2.md)
 - Blocker: None.
-- Next step: Start after J001 on the operator's go.
+- Next step: None.
 
 ### Acceptance
 
@@ -55,7 +55,7 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ### Evidence
 
-- None.
+- V003 pass at cf457b83; job-tier verify 29/29 at cf457b83
 
 ## J003
 
