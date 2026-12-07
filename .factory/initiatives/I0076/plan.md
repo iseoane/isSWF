@@ -20,13 +20,13 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: A follow-up launch after a run that ended with questions sends quoted question/answer pairs, not bare answers.
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J001/brief-r2.md)
 - Blocker: None.
-- Next step: Pi worker A001 on brief r2.
+- Next step: None.
 
 ### Acceptance
 
@@ -35,7 +35,7 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ### Evidence
 
-- None.
+- V004 pass at c0417c95; job verify pass at c0417c95
 
 ## J002
 
