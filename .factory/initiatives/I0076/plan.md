@@ -96,13 +96,13 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ## J005
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: A director pane, off by default, shows each inventoried project with its open initiatives, job counts, next job and jobs awaiting the operator.
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J005/brief-r2.md)
 - Blocker: None.
-- Next step: Pi worker A001 on brief r2, in parallel with J001.
+- Next step: None.
 
 ### Acceptance
 
@@ -111,7 +111,7 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ### Evidence
 
-- None.
+- V003, V004, V005 pass at 2d1c7663; job verify 37/37 at 2d1c7663; claude plugin test 78 pass, 3 base fails
 
 ## J006
 
