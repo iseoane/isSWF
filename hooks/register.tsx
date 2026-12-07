@@ -3,7 +3,8 @@ import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import { assignmentOf, checkBranch, observeBranch, refreshBranches } from '../tools/isswf-branch-guard-core.mjs'
 import { guardCommand, HEREDOC, QUOTED } from '../tools/isswf-command-core.mjs'
-import { compactionInstructions, isCoordinatorSkill, noteFileName, NOTE_DIR, rememberDispatch, serializeNote } from '../tools/isswf-compaction-core.mjs'
+import { compactionInstructions, isCoordinatorSkill, isDirectorSkill, noteFileName, NOTE_DIR, rememberDispatch, serializeNote } from '../tools/isswf-compaction-core.mjs'
+import { directorLines, directorStateLocation, inventoryLocation, readDirectorRuns, readPortfolio } from '../tools/isswf-director-pane-core.mjs'
 import { callsOf, guardDispatch, isRoleAgent, workerCalls } from '../tools/isswf-dispatch-guard-core.mjs'
 import { closeWorker, closeWorkerRun, markWorkerRun, openWorkers } from '../tools/isswf-parallel-workers-core.mjs'
 import { acceptedLaunches, checkPlanCommit } from '../tools/isswf-plan-commit-guard-core.mjs'
@@ -18,6 +19,7 @@ import { initiativeIdsIn, initiativesDir, joiner, readSnapshot } from '../tools/
 import { compareBrief, countToolUses, fallbackRole, resolveRunUsage, summarizeRuns } from '../tools/isswf-run-usage-core.mjs'
 
 const PANE = 'isswf-initiatives'
+const DIRECTOR_PANE = 'isswf-director'
 const TOUCHED = { plugin: 'isswf', key: 'touched' } as const
 const PINNED = { plugin: 'isswf', key: 'pinned' } as const
 const EXPANDED = { plugin: 'isswf', key: 'expanded' } as const
@@ -273,10 +275,75 @@ async function readVersion($: EngineInterface) {
   }
 }
 
-async function paneSpec($: EngineInterface) {
+async function paneSpec($: EngineInterface, name = 'isSWF') {
   const cwd = await $.session.cwd()
   const folder = cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || cwd
-  return { id: PANE, title: `isSWF v${await readVersion($)} · ${folder}` }
+  return { id: PANE, title: `${name} v${await readVersion($)} · ${folder}` }
+}
+
+// The director pane is its own pane, titled apart from the initiatives one.
+const directorPaneSpec = async ($: EngineInterface) => ({ ...(await paneSpec($, 'isSWF director')), id: DIRECTOR_PANE })
+
+// The portfolio's own location, from the environment names the engine resolves one by one; the hook runtime has no process platform.
+async function inventoryFile($: EngineInterface) {
+  // Each variable name is a literal at its call site, as the engine requires; a failed lookup reads as unset.
+  const read = async (get: () => Promise<string | undefined>) => {
+    try {
+      return await get()
+    } catch {
+      return undefined
+    }
+  }
+  const { home } = await findHomes($)
+  return inventoryLocation({
+    platform: (await read(() => $.env.get('OS'))) === 'Windows_NT' ? 'win32' : 'linux',
+    env: { ISSWF_INVENTORY: await read(() => $.env.get('ISSWF_INVENTORY')), LOCALAPPDATA: await read(() => $.env.get('LOCALAPPDATA')), XDG_STATE_HOME: await read(() => $.env.get('XDG_STATE_HOME')) },
+    home,
+  })
+}
+
+// The director state's own location, from the environment names the engine resolves one by one.
+async function directorStateDirectory($: EngineInterface, inventory: string) {
+  let value: string | undefined
+  try {
+    value = await $.env.get('ISSWF_DIRECTOR_STATE')
+  } catch {}
+  const platform = (await $.env.get('OS')) === 'Windows_NT' ? 'win32' : 'linux'
+  return directorStateLocation({ inventory, platform, env: { ISSWF_DIRECTOR_STATE: value } })
+}
+
+// Every inventoried project's records are read through the host's fs as `isswf-projects.mjs portfolio` reads them, at most once a
+// minute while the pane is open; a press that only redraws reuses the last read, and a record-changing call invalidates it.
+// The run records are read again on every draw, bounded by the shared reader, so a changed stream is never hidden by that cache.
+// A run's parsed outcome is reused while its stream keeps the same size and mtime.
+let directorCache: { at: number; generation: number; portfolio: any } | undefined
+const directorRunCache = new Map<string, { size: number; mtimeMs: number; host: string; project: string; outcome: any }>()
+
+async function directorView($: EngineInterface) {
+  const now = await $.clock.now()
+  const generation = recordsGeneration
+  // The engine refuses `$.fs` passed as a value, so each call is spelled out.
+  const fs = {
+    exists: (path: string) => $.fs.exists(path),
+    list: (path: string) => $.fs.list(path),
+    stat: (path: string) => $.fs.stat(path),
+    read: (path: string) => $.fs.read(path),
+  }
+  let file: string
+  try {
+    file = await inventoryFile($)
+  } catch {
+    return { projects: [], error: 'inventory-unreadable' }
+  }
+  const cached = directorCache && directorCache.generation === generation && now - directorCache.at < SNAPSHOT_MAX_AGE_MS ? directorCache.portfolio : undefined
+  const portfolio = cached ?? await readPortfolio(fs, { file })
+  if (!cached) directorCache = { at: now, generation, portfolio }
+  let state: string | undefined
+  try {
+    state = await directorStateDirectory($, file)
+  } catch {}
+  const runs = state === undefined ? { runs: [] } : await readDirectorRuns(fs, { state, cache: directorRunCache })
+  return { ...portfolio, ...runs }
 }
 
 // Each variable name is a literal, as the engine requires; USERPROFILE is the Windows home.
@@ -285,6 +352,7 @@ function findHomes($: EngineInterface) {
     const home = (await $.env.get('HOME')) || (await $.env.get('USERPROFILE'))
     const at = (dir: string | undefined, ...parts: string[]) => (dir ? joiner(dir)(dir, ...parts) : undefined)
     return {
+      home,
       claudeDir: (await $.env.get('CLAUDE_CONFIG_DIR')) || at(home, '.claude'),
       piDir: (await $.env.get('PI_CODING_AGENT_DIR')) || at(home, '.pi', 'agent'),
     }
@@ -314,6 +382,13 @@ async function activateCoordinator($: EngineInterface) {
 const openPane = async ($: EngineInterface) => {
   ensureFallback($)
   await $.ui.open(await paneSpec($))
+}
+
+const openDirectorPane = async ($: EngineInterface) => {
+  ensureFallback($)
+  // An explicit open reads the projects again, as `/isswf-initiatives` does for the initiatives pane.
+  directorCache = undefined
+  await $.ui.open(await directorPaneSpec($))
 }
 
 const runKey = (run: { host: string; kind: string; id: string }) => `${run.host} ${run.kind} ${run.id}`
@@ -796,6 +871,11 @@ export const register: Register = (on, options) => {
         if (options?.initiativesPane === true) await openPane($)
       } catch {}
     }
+    if (e.tool === 'Skill' && isDirectorSkill((e as { skill?: unknown }).skill) && ran.deny === undefined && !ran.isError) {
+      try {
+        if (options?.directorPane === true) await openDirectorPane($)
+      } catch {}
+    }
     try {
       // A denied or failed write changed no record, and `deny` declares no `context`.
       if (ran.deny !== undefined || ran.isError) return ran
@@ -836,6 +916,18 @@ export const register: Register = (on, options) => {
     return result
   })
 
+  // The same for a typed `/isswf:isswf-director`: the command runs first, then the director pane opens when its option is on.
+  on('command.run', { command: /^(isswf:)?isswf-director$/ }, async ($, e, next) => {
+    const result = await next(e)
+    if (isDirectorSkill(e.command)) {
+      try {
+        if (options?.directorPane === true) await openDirectorPane($)
+      } catch {}
+    }
+
+    return result
+  })
+
   // After a turn of the main conversation that was not aborted or failed, a coordinator session is told once about an in-progress job whose
   // committed brief has no attempt record and no accepted dispatch. The warning is a status line only and a fault never changes the turn.
   on('turn.complete', async ($, e, next) => {
@@ -870,17 +962,55 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  // Opt-in: with the option off no pane hook is added, so nothing reads, schedules, registers or draws.
-  if (options?.initiativesPane !== true) return
+  // Opt-in, each pane behind its own option: with both off no pane hook is added, so nothing reads, schedules, registers or draws.
+  const initiativesOn = options?.initiativesPane === true
+  const directorOn = options?.directorPane === true
+  if (!initiativesOn && !directorOn) return
 
   on('session.start', async ($, e, next) => {
-    await $.command.register({
-      name: 'isswf-initiatives',
-      description: 'Open or refresh the isSWF initiatives pane; pin or unpin <ID>',
-    })
+    if (initiativesOn) {
+      await $.command.register({
+        name: 'isswf-initiatives',
+        description: 'Open or refresh the isSWF initiatives pane; pin or unpin <ID>',
+      })
+    }
+    if (directorOn) {
+      await $.command.register({
+        name: 'isswf-director-pane',
+        description: 'Open the isSWF director pane: every inventoried project, its open initiatives and what awaits the operator',
+      })
+    }
 
     return next(e)
   })
+
+  if (directorOn) {
+    on('command.run', { command: 'isswf-director-pane' }, async ($) => {
+      await openDirectorPane($)
+      return { text: 'Director pane opened.' }
+    })
+
+    on('ui.render', { component: 'Pane', requestId: DIRECTOR_PANE }, async ($, e) => {
+      const { Box, Text } = $.ui.resolve(e)
+      const { title } = await directorPaneSpec($)
+      let lines: string[]
+      try {
+        lines = directorLines(await directorView($))
+      } catch (error) {
+        return <Text color="error">{String((error as Error).message)}</Text>
+      }
+
+      return (
+        <Box flexDirection="column">
+          <Text bold color="merged">{title}</Text>
+          {lines.map(line => <Text>{line}</Text>)}
+        </Box>
+      )
+    })
+  }
+
+  // The initiatives hooks stay behind this same option test, which the guard tests read as the boundary of the unconditional hooks.
+  if (options?.initiativesPane !== true) return
 
   on('command.run', { command: 'isswf-initiatives' }, async ($, e) => {
     const t = await labelsFor($)

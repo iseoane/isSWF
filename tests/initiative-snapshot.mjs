@@ -65,6 +65,7 @@ try {
     'I0004/plan.md': plan('I0004', 'Done', job('J001', 'completed', { evidence: ['- Done.'] })),
   });
   await mkdir(join(state, 'I0001/jobs/J003/A001.md'), { recursive: true });
+  await mkdir(join(state, 'I0006'));
 
   const snapshot = await readSnapshot(project);
   const initiative = id => snapshot.initiatives.find(i => i.id === id);
@@ -78,6 +79,10 @@ try {
   assert.equal(initiative('I0004'), undefined, 'completed initiatives are omitted');
   assert.deepEqual(snapshot.unopened, [{ id: 'I0002', title: 'Not started' }]);
   assert.deepEqual(initiative('I0003'), { id: 'I0003', title: 'unknown', type: 'unknown', status: 'unparsed', planError: { code: 'invalid-plan-type', field: 'Type' }, jobs: [] });
+  const planless = initiative('I0006');
+  assert.equal(planless.status, 'unparsed');
+  assert.equal(planless.type, 'unknown');
+  assert.deepEqual(planless.planError, { code: 'invalid-plan-type', field: 'Type' });
 
   const active = initiative('I0001');
   assert.equal(active.title, 'Active work');

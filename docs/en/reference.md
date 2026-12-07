@@ -247,6 +247,10 @@ Claude Code has an optional initiatives panel, off by default, that shows the re
 
 A row under the title shows whether Engram and Codegraph are available in the session. The panel shows recorded work, not live proof of every process. Everything it does is described in [initiatives pane](installation.md#initiatives-pane).
 
+## The director panel
+
+Both hosts have an optional director panel, off by default, that lists every project in the [project inventory](operations.md#project-inventory): each project's open initiatives with their job counts, the next eligible job and the jobs that wait for the operator, and a stale project marked. Unopened initiatives count as open and are listed with their next eligible job. It also lists the newest five recorded director runs with their project, run id, host, start time and state, and marks a finished run whose result ends with numbered questions as waiting for the operator. It only reads, and it starts nothing. In Claude Code turn it on with **Director pane** for the `isswf` plugin in `/config`; in Pi set `ISSWF_DIRECTOR_PANE=1` before starting Pi. It opens when the `isswf-director` skill loads, and `/isswf-director-pane` reopens it on either host. Everything it does is described under [director pane](installation.md#director-pane) and [director widget](installation.md#director-widget).
+
 ## Versions and updates
 
 The Pi package, core, and plugin share a release version. Installing a newer package does not silently switch every project to it.
