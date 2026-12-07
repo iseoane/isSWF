@@ -191,13 +191,13 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ## J010
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: The three `claude plugin test` failures present at the base (two push-gate tests, one Windows-path card test) pass, fixed at their cause.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J010/brief-r1.md)
 - Blocker: None.
-- Next step: Pi worker diagnoses and fixes per brief r1.
+- Next step: None.
 
 ### Acceptance
 
@@ -205,9 +205,8 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ### Evidence
 
-- None.
+- V001 pass at 738beed0; job verify pass at 2d2de778 (main and initiative merged); claude plugin test 83 pass, 0 fail
 
 ## Proposals
 
 - Record check: accept reviewer finding IDs with a hyphen (such as `R3-1`) in `Finding resolutions`; today only `[A-Z]+<digits>` passes, so J005 V003 renamed them to S1, S2 and I1.
-- V001 fail fixed in A002; V002 pass at 4753abed; job verify 37/37 at 4753abed
