@@ -15,7 +15,7 @@ Find out why factory runs often stop mid-work to ask the operator questions that
 
 - Operator 2026-12-07: start I0077 now, before I0076 ("primero 77 y luego 76"); initiative-branch flow (default). I0080 is closed, so the J002/J004 blocker is lifted.
 - Operator 2026-12-07 ("ok"): add J005 so the factory carries the no-technical-debt rule (factory default) and the coordinator-as-writer methodology rule; the session memories are removed once J005 integrates.
-- Operator 2026-12-07: improvements the operator did not request (example: the misses ledger) were implemented as over-engineering; they must become proposals reminded to the operator, like the retrospective proposal at close, and be implemented only on the operator's decision, without blocking the requested work. Coordinator proposal: add this as an acceptance of J005 (brief r2 after its A001 returns).
+- Operator 2026-12-07: improvements the operator did not request (example: the misses ledger) were implemented as over-engineering; they must become proposals reminded to the operator, like the retrospective proposal at close, and be implemented only on the operator's decision, without blocking the requested work. Operator 2026-12-07 ("lo que pienses que puede ser mas util y sencillo"): coordinator chose detection at planning: each job objective and acceptance item traces to an operator request or is necessary for one; anything else goes to a plan `## Proposals` list, raised with the batched decisions before dispatch without blocking, and open proposals are reminded at initiative close. Added to J005 as brief r2.
 
 ## J001
 
