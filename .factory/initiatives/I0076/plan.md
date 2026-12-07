@@ -78,13 +78,13 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: The director's launch prompt tells the child coordinator to end its turn with numbered questions when it needs an operator decision.
 - Depends on: J001
 - Brief: [brief-r2.md](jobs/J004/brief-r2.md)
 - Blocker: None.
-- Next step: Pi worker on brief r2.
+- Next step: None.
 
 ### Acceptance
 
@@ -92,7 +92,7 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ### Evidence
 
-- None.
+- V001 pass at d291ebb6; job-tier verify 29/29 at d291ebb6
 
 ## J005
 
