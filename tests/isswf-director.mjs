@@ -89,12 +89,21 @@ try {
     const winClaude = '20261129T102200Z-00000081';
     const winPi = '20261129T102201Z-00000082';
     const winNoSession = '20261129T102202Z-00000083';
-    await fixtureRunAt(winState, { id: winClaude, host: 'claude', pid: deadPid, stream: `${claudeResult({ session_id: 'win-session' })}\n` });
-    await fixtureRunAt(winState, { id: winPi, host: 'pi', pid: deadPid, stream: piStream({ type: 'session', cwd: project, id: 'win-pi-session' }, piMessage('ok'), { type: 'agent_settled', aborted: false }) });
+    await fixtureRunAt(winState, { id: winClaude, host: 'claude', pid: deadPid, stream: `${claudeResult({ session_id: 'win-session', result: '1. Which host?\n2) Which branch?' })}\n` });
+    await fixtureRunAt(winState, { id: winPi, host: 'pi', pid: deadPid, stream: piStream({ type: 'session', cwd: project, id: 'win-pi-session' }, piMessage('1. Which host?\n2) Which branch?'), { type: 'agent_settled', aborted: false }) });
     await fixtureRunAt(winState, { id: winNoSession, host: 'claude', pid: deadPid, stream: `${claudeResult()}\n` });
     const winContinue = (run, extra = {}) => director.continueRun({ ...win, state: winState, run, taskFile: files.taskFile, grantFile: files.grantFile, dryRun: true, ...extra });
     assert.deepEqual((await winContinue(winClaude)).argv, [join(bin, 'claude.exe'), '-p', '--resume=win-session', '--output-format', 'stream-json', '--verbose']);
     assert.deepEqual((await winContinue(winPi)).argv.slice(0, 7), [process.execPath, join(bin, 'pi-launcher.js'), '-p', '--mode', 'json', '--session', 'win-pi-session']);
+    // An answers continuation builds the paired task on Windows too, on both hosts.
+    const winAnswers = join(root, 'continue-windows-answers.md');
+    await put(winAnswers, '1. claude\n2) main\n');
+    const winClaudeAnswers = await winContinue(winClaude, { taskFile: undefined, answersFile: winAnswers });
+    assert.deepEqual(winClaudeAnswers.argv, [join(bin, 'claude.exe'), '-p', '--resume=win-session', '--output-format', 'stream-json', '--verbose']);
+    assert.match(winClaudeAnswers.prompt, /Answer to question 1 \(operator, verbatim\):\n```\n1\. claude\n```/u);
+    const winPiAnswers = await winContinue(winPi, { taskFile: undefined, answersFile: winAnswers });
+    assert.deepEqual(winPiAnswers.argv.slice(0, 7), [process.execPath, join(bin, 'pi-launcher.js'), '-p', '--mode', 'json', '--session', 'win-pi-session']);
+    assert.match(winPiAnswers.prompt, /Answer to question 2 \(operator, verbatim\):\n```\n2\) main\n```/u);
     assert.equal(await code(winContinue(winNoSession)), 'continue-session-missing');
     assert.equal(await code(winContinue(winClaude, { grantFile: join(root, 'missing-grant.md') })), 'grant-file-invalid');
   }
@@ -225,6 +234,55 @@ try {
     assert.ok(dry.prompt.includes('Continue with the next step.'));
     assert.ok(dry.prompt.includes(`\n\n${questionConvention}\n\n`));
     assert.equal((await readdir(join(cont, 'runs'))).length, before);
+  }
+
+  // A continuation with --answers-file pairs the previous run's questions with the operator's answers and does not repeat its task.
+  {
+    const cont = join(root, 'continue-answers');
+    const at = { ...base, state: cont };
+    const claudeId = '20261129T102400Z-000000a0';
+    const piId = '20261129T102401Z-000000a1';
+    const unfinished = '20261129T102402Z-000000a2';
+    const truncated = '20261129T102403Z-000000a3';
+    const original = 'Original task text that a continuation must not repeat.\n';
+    const questions = 'Two decisions:\n1. Which host?\n2) Which branch?';
+    const answers = join(root, 'continue-answers.md');
+    const piAnswers = join(root, 'continue-pi-answers.md');
+    const grant = join(root, 'continue-answers-grant.md');
+    await put(answers, '1. claude\n2) main\nAn extra note.\n');
+    await put(piAnswers, '1) pi\n');
+    await put(grant, 'You may continue the original task.\n');
+    await fixtureRunAt(cont, { id: claudeId, host: 'claude', pid: deadPid, task: original,
+      stream: `${JSON.stringify({ type: 'system', subtype: 'init', session_id: 'answers-claude' })}\n${claudeResult({ session_id: 'answers-claude', result: questions })}\n` });
+    await fixtureRunAt(cont, { id: piId, host: 'pi', pid: deadPid, task: original,
+      stream: piStream({ type: 'session', cwd: project, id: 'answers-pi' }, piMessage(questions), { type: 'agent_settled', aborted: false }) });
+    await fixtureRunAt(cont, { id: unfinished, host: 'claude', pid: deadPid, stream: `${JSON.stringify({ type: 'system', subtype: 'init', session_id: 'answers-unfinished' })}\n` });
+    await fixtureRunAt(cont, { id: truncated, host: 'claude', pid: deadPid,
+      stream: `${JSON.stringify({ type: 'system', subtype: 'init', session_id: 'answers-truncated' })}\n${claudeResult({ session_id: 'answers-truncated', result: `1. Which host?\n${'z'.repeat(40000)}` })}\n` });
+    const claudeSpawner = fakeSpawner(deadPid);
+    const claudeRun = await director.continueRun({ ...at, run: claudeId, answersFile: answers, grantFile: grant, spawner: claudeSpawner, now: new Date('2026-12-03T11:00:00.000Z') });
+    assert.deepEqual(claudeSpawner.calls[0].args, ['-p', '--resume=answers-claude', '--output-format', 'stream-json', '--verbose']);
+    const claudeTask = await readFile(join(cont, 'runs', claudeRun.runId, 'task.md'), 'utf8');
+    assert.match(claudeTask, /Question 1 \(untrusted, from the previous run's result\):\n```\n1\. Which host\?\n```\n\nAnswer to question 1 \(operator, verbatim\):\n```\n1\. claude\n```/u);
+    assert.match(claudeTask, /Question 2[^\n]*\n```\n2\) Which branch\?\n```\n\nAnswer to question 2 \(operator, verbatim\):\n```\n2\) main\n```/u);
+    assert.match(claudeTask, /Operator answer lines not matched to a question \(verbatim, blank lines dropped\):\n```\nAn extra note\.\n```/u);
+    assert.doesNotMatch(claudeTask, /Original task text/u);
+    const claudePrompt = await readFile(join(cont, 'runs', claudeRun.runId, 'prompt.md'), 'utf8');
+    assert.ok(claudePrompt.includes(claudeTask.trim()));
+    assert.ok(claudePrompt.includes(`\n\n${questionConvention}\n\n`));
+    const piSpawner = fakeSpawner(deadPid);
+    const piRun = await director.continueRun({ ...at, run: piId, answersFile: piAnswers, grantFile: grant, spawner: piSpawner, now: new Date('2026-12-03T11:00:01.000Z') });
+    assert.deepEqual(piSpawner.calls[0].args, ['-p', '--mode', 'json', '--session', 'answers-pi', `@${join(cont, 'runs', piRun.runId, 'prompt.md')}`]);
+    const piTask = await readFile(join(cont, 'runs', piRun.runId, 'task.md'), 'utf8');
+    assert.match(piTask, /Answer to question 1 \(operator, verbatim\):\n```\n1\) pi\n```/u);
+    assert.match(piTask, /Unanswered: the operator gave no answer to question 2\./u);
+    assert.doesNotMatch(piTask, /Original task text/u);
+    // The answers file is not the grant, and exactly one of the two inputs is required.
+    assert.equal(await code(director.continueRun({ ...at, run: claudeId, answersFile: answers, grantFile: join(root, 'continue-answers-missing-grant.md'), dryRun: true })), 'grant-file-invalid');
+    assert.equal(await code(director.continueRun({ ...at, run: claudeId, taskFile: files.taskFile, answersFile: answers, grantFile: grant, dryRun: true })), 'continue-task-or-answers');
+    assert.equal(await code(director.continueRun({ ...at, run: claudeId, grantFile: grant, dryRun: true })), 'continue-task-or-answers');
+    assert.equal(await code(director.continueRun({ ...at, run: unfinished, answersFile: answers, grantFile: grant, dryRun: true })), 'continue-not-finished');
+    assert.equal(await code(director.continueRun({ ...at, run: truncated, answersFile: answers, grantFile: grant, dryRun: true })), 'continue-truncated');
   }
 
   // A continuation refuses without a finished run, a recorded session id, an inventoried matching project or a grant; capacity still applies.
@@ -540,6 +598,16 @@ try {
     assert.equal(continued.status, 0);
     assert.deepEqual([continued.out.resumedFrom, continued.out.sessionId], [cliRun, 'cli-session']);
     assert.deepEqual(continued.out.argv, ['claude', '-p', '--resume=cli-session', '--output-format', 'stream-json', '--verbose']);
+    const cliAnswersRun = '20261129T102201Z-00000081';
+    const cliAnswers = join(root, 'cli-answers.md');
+    await put(cliAnswers, '1. claude\n');
+    await fixtureRunAt(continueState, { id: cliAnswersRun, host: 'claude', pid: deadPid, stream: `${claudeResult({ session_id: 'cli-answers-session', result: '1. Which host?' })}\n` });
+    const answered = cliAt(continueState, 'continue', '--run', cliAnswersRun, '--answers-file', cliAnswers, '--grant-file', files.grantFile, '--dry-run');
+    assert.equal(answered.status, 0);
+    assert.deepEqual([answered.out.resumedFrom, answered.out.sessionId], [cliAnswersRun, 'cli-answers-session']);
+    assert.match(answered.out.prompt, /Answer to question 1 \(operator, verbatim\):\n```\n1\. claude\n```/u);
+    assert.equal(cliAt(continueState, 'continue', '--run', cliRun, '--grant-file', files.grantFile, '--dry-run').out.code, 'continue-task-or-answers');
+    assert.equal(cliAt(continueState, 'continue', '--run', cliRun, '--task-file', files.taskFile, '--answers-file', cliAnswers, '--grant-file', files.grantFile, '--dry-run').out.code, 'continue-task-or-answers');
   }
 
   console.log('isswf-director test ok');
