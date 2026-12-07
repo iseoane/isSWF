@@ -9,6 +9,7 @@ Collect the work that can only be done or verified on Windows, to run later from
 ## Decisions
 
 - Operator 2026-12-06: I0081 J001 runs on Linux only; its Windows part moves here.
+- Operator 2026-12-07: Windows-only verification that CI cannot cover goes here until I0088 closes; I0076 J009's Windows run is J002.
 
 ## J001
 
@@ -24,6 +25,24 @@ Collect the work that can only be done or verified on Windows, to run later from
 
 - The journeys run unattended on Windows per host, or the missing host capability is named
 - A failed journey produces an issue draft with needs-triage and evidence
+
+### Evidence
+
+- None.
+
+## J002
+
+- Status: pending
+- Size: S
+- Objective: The I0076 J009 live ask, answer and resume run on Windows for Claude Code and Pi, or the failing step named.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Blocker: Needs the Windows machine and I0076 J009 integrated.
+- Next step: Start from the Windows machine on the operator's go.
+
+### Acceptance
+
+- Observed Windows streams show the same session resumed with the paired answers per host; failures produce an issue draft with needs-triage and evidence.
 
 ### Evidence
 

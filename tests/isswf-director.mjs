@@ -28,15 +28,15 @@ const fakeSpawner = (pid = livePid) => { const calls = []; const spawner = async
 
 const runDirectory = id => join(state, 'runs', id);
 const claudeResult = (extra = {}) => JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'Done: the harmless task finished.', ...extra });
-async function fixtureRunAt(directory, { id, host, pid, stream, task, projectPath = project }) {
-  await put(join(directory, 'runs', id, 'run.json'), JSON.stringify({ version: 1, runId: id, host, project: projectPath, pid, startedAt: '2026-11-29T10:00:00.000Z' }));
+async function fixtureRunAt(directory, { id, host, pid, stream, task, projectPath = project, sessionId }) {
+  await put(join(directory, 'runs', id, 'run.json'), JSON.stringify({ version: 1, runId: id, host, project: projectPath, pid, startedAt: '2026-11-29T10:00:00.000Z', ...(sessionId === undefined ? {} : { sessionId }) }));
   if (stream !== undefined) await put(join(directory, 'runs', id, 'stream.jsonl'), stream);
   if (task !== undefined) await put(join(directory, 'runs', id, 'task.md'), task);
 }
 const fixtureRun = run => fixtureRunAt(state, run);
 const piStream = (...events) => `${events.map(event => JSON.stringify(event)).join('\n')}\n`;
 const piMessage = (text, extra = {}) => ({ type: 'message_end', message: { role: 'assistant', provider: 'p', model: 'm', stopReason: 'stop', errorMessage: null, content: [{ type: 'text', text }], ...extra } });
-const piOk = piStream({ type: 'session', cwd: project }, { type: 'turn_start' }, piMessage('Pi finished.'), { type: 'agent_settled', aborted: false });
+const piOk = piStream({ type: 'session', cwd: project, id: 'pi-session-1' }, { type: 'turn_start' }, piMessage('Pi finished.'), { type: 'agent_settled', aborted: false });
 
 try {
   await mkdir(join(project, '.isswf'), { recursive: true });
@@ -82,6 +82,19 @@ try {
     assert.equal(await code(call({ ...win, host: 'pi', dryRun: true })), 'host-executable-not-found');
     await put(join(bin, 'pi-launcher.js'), '');
     assert.deepEqual((await call({ ...win, host: 'pi', dryRun: true })).argv.slice(0, 2), [process.execPath, join(bin, 'pi-launcher.js')]);
+    // A continuation builds the same no-shell argv on Windows, including the host's resume flag.
+    const winState = join(root, 'continue-windows-state');
+    const winClaude = '20261129T102200Z-00000081';
+    const winPi = '20261129T102201Z-00000082';
+    const winNoSession = '20261129T102202Z-00000083';
+    await fixtureRunAt(winState, { id: winClaude, host: 'claude', pid: deadPid, stream: `${claudeResult({ session_id: 'win-session' })}\n` });
+    await fixtureRunAt(winState, { id: winPi, host: 'pi', pid: deadPid, stream: piStream({ type: 'session', cwd: project, id: 'win-pi-session' }, piMessage('ok'), { type: 'agent_settled', aborted: false }) });
+    await fixtureRunAt(winState, { id: winNoSession, host: 'claude', pid: deadPid, stream: `${claudeResult()}\n` });
+    const winContinue = (run, extra = {}) => director.continueRun({ ...win, state: winState, run, taskFile: files.taskFile, grantFile: files.grantFile, dryRun: true, ...extra });
+    assert.deepEqual((await winContinue(winClaude)).argv, [join(bin, 'claude.exe'), '-p', '--resume=win-session', '--output-format', 'stream-json', '--verbose']);
+    assert.deepEqual((await winContinue(winPi)).argv.slice(0, 7), [process.execPath, join(bin, 'pi-launcher.js'), '-p', '--mode', 'json', '--session', 'win-pi-session']);
+    assert.equal(await code(winContinue(winNoSession)), 'continue-session-missing');
+    assert.equal(await code(winContinue(winClaude, { grantFile: join(root, 'missing-grant.md') })), 'grant-file-invalid');
   }
 
   // Refusals leave nothing behind.
@@ -167,6 +180,135 @@ try {
     assert.equal(await code(call({ ...at, taskFile: answers, followUp: clipped, dryRun: true })), 'follow-up-truncated');
     assert.equal(await code(call({ ...at, taskFile: answers, followUp: foreign, dryRun: true })), 'follow-up-project-mismatch');
     assert.equal(await code(call({ ...at, taskFile: answers, followUp: '../x', dryRun: true })), 'invalid-run-id');
+  }
+
+  // A continuation resumes the finished run's recorded session with a new grant and task, and records both ids.
+  {
+    const cont = join(root, 'continue-state');
+    const at = { ...base, state: cont };
+    const claudeId = '20261129T102000Z-00000060';
+    const piId = '20261129T102001Z-00000061';
+    const task = join(root, 'continue-task.md');
+    const grant = join(root, 'continue-grant.md');
+    await put(task, 'Continue with the next step.\n');
+    await put(grant, 'You may continue the original task.\n');
+    await fixtureRunAt(cont, { id: claudeId, host: 'claude', pid: deadPid, task: 'Original.\n',
+      stream: `${JSON.stringify({ type: 'system', subtype: 'init', session_id: 'claude-session-1' })}\n${claudeResult({ session_id: 'claude-session-1' })}\n` });
+    await fixtureRunAt(cont, { id: piId, host: 'pi', pid: deadPid, task: 'Original pi.\n',
+      stream: piStream({ type: 'session', cwd: project, id: 'pi-session-1' }, piMessage('Pi done.'), { type: 'agent_settled', aborted: false }) });
+    const claudeSpawner = fakeSpawner();
+    const claudeRun = await director.continueRun({ ...at, run: claudeId, taskFile: task, grantFile: grant, spawner: claudeSpawner, now: new Date('2026-12-03T10:00:00.000Z') });
+    assert.equal(claudeSpawner.calls.length, 1);
+    assert.equal(claudeSpawner.calls[0].options.cwd, project);
+    assert.deepEqual(claudeSpawner.calls[0].args, ['-p', '--resume=claude-session-1', '--output-format', 'stream-json', '--verbose']);
+    const claudeMeta = JSON.parse(await readFile(join(cont, 'runs', claudeRun.runId, 'run.json'), 'utf8'));
+    assert.deepEqual(Object.keys(claudeMeta).sort(), ['argv', 'grantSha256', 'host', 'pid', 'project', 'resumedFrom', 'runId', 'sessionId', 'startedAt', 'taskSha256', 'version']);
+    assert.deepEqual([claudeMeta.resumedFrom, claudeMeta.sessionId, claudeMeta.host], [claudeId, 'claude-session-1', 'claude']);
+    assert.equal(await readFile(join(cont, 'runs', claudeRun.runId, 'task.md'), 'utf8'), 'Continue with the next step.\n');
+    assert.ok((await readFile(join(cont, 'runs', claudeRun.runId, 'prompt.md'), 'utf8')).includes('You may continue the original task.'));
+    const piSpawner = fakeSpawner();
+    const piRun = await director.continueRun({ ...at, run: piId, taskFile: task, grantFile: grant, spawner: piSpawner, now: new Date('2026-12-03T10:00:01.000Z') });
+    assert.deepEqual(piSpawner.calls[0].args, ['-p', '--mode', 'json', '--session', 'pi-session-1', `@${join(cont, 'runs', piRun.runId, 'prompt.md')}`]);
+    const piMeta = JSON.parse(await readFile(join(cont, 'runs', piRun.runId, 'run.json'), 'utf8'));
+    assert.deepEqual([piMeta.resumedFrom, piMeta.sessionId, piMeta.host], [piId, 'pi-session-1', 'pi']);
+    // A dry run shows the resumed argv and prompt and records nothing.
+    const before = (await readdir(join(cont, 'runs'))).length;
+    const dry = await director.continueRun({ ...at, run: claudeId, taskFile: task, grantFile: grant, spawner: fakeSpawner(), dryRun: true });
+    assert.deepEqual(dry.argv, ['claude', '-p', '--resume=claude-session-1', '--output-format', 'stream-json', '--verbose']);
+    for (const forbidden of ['--bare', '--dangerously-skip-permissions', '--permission-mode', '--add-dir', '--settings', '--allowedTools']) assert.ok(!dry.argv.includes(forbidden), forbidden);
+    assert.deepEqual([dry.cwd, dry.resumedFrom, dry.sessionId, dry.dryRun], [project, claudeId, 'claude-session-1', true]);
+    assert.ok(dry.prompt.includes('Continue with the next step.'));
+    assert.equal((await readdir(join(cont, 'runs'))).length, before);
+  }
+
+  // A continuation refuses without a finished run, a recorded session id, an inventoried matching project or a grant; capacity still applies.
+  {
+    const cont = join(root, 'continue-refusals');
+    const at = { ...base, state: cont };
+    const task = join(root, 'continue-refusals-task.md');
+    const grant = join(root, 'continue-refusals-grant.md');
+    await put(task, 'Continue.\n');
+    await put(grant, 'Granted.\n');
+    const missing = '20261129T102100Z-00000070';
+    const noClaudeSession = '20261129T102101Z-00000071';
+    const noPiSession = '20261129T102102Z-00000072';
+    const live = '20261129T102103Z-00000073';
+    const failed = '20261129T102104Z-00000074';
+    const foreign = '20261129T102105Z-00000075';
+    const ready = '20261129T102106Z-00000076';
+    const dashSession = '20261129T102109Z-00000079';
+    const pathSession = '20261129T102110Z-0000007a';
+    await fixtureRunAt(cont, { id: noClaudeSession, host: 'claude', pid: deadPid, stream: `${claudeResult()}\n` });
+    await fixtureRunAt(cont, { id: noPiSession, host: 'pi', pid: deadPid, stream: piStream({ type: 'session', cwd: project }, piMessage('ok'), { type: 'agent_settled', aborted: false }) });
+    await fixtureRunAt(cont, { id: live, host: 'claude', pid: livePid, stream: `${claudeResult({ session_id: 's' })}\n` });
+    await fixtureRunAt(cont, { id: failed, host: 'claude', pid: deadPid, stream: `${claudeResult({ subtype: 'error_max_turns', is_error: true, session_id: 's' })}\n` });
+    await fixtureRunAt(cont, { id: foreign, host: 'claude', pid: deadPid, projectPath: other, stream: `${claudeResult({ session_id: 's' })}\n` });
+    await fixtureRunAt(cont, { id: ready, host: 'claude', pid: deadPid, stream: `${claudeResult({ session_id: 'ready-session' })}\n` });
+    await fixtureRunAt(cont, { id: dashSession, host: 'claude', pid: deadPid, stream: `${claudeResult({ session_id: '--dangerously-skip-permissions' })}\n` });
+    await fixtureRunAt(cont, { id: pathSession, host: 'claude', pid: deadPid, stream: `${claudeResult({ session_id: '../../project-b/session' })}\n` });
+    const refuse = (run, extra = {}) => code(director.continueRun({ ...at, run, taskFile: task, grantFile: grant, dryRun: true, ...extra }));
+    assert.equal(await refuse(missing), 'continue-not-finished');
+    assert.equal(await refuse('../x'), 'invalid-run-id');
+    assert.equal(await refuse(noClaudeSession), 'continue-session-missing');
+    assert.equal(await refuse(noPiSession), 'continue-session-missing');
+    assert.equal(await refuse(live), 'continue-not-finished');
+    assert.equal(await refuse(failed), 'continue-not-finished');
+    assert.equal(await refuse(foreign), 'continue-project-mismatch');
+    assert.equal(await refuse(ready, { grantFile: join(root, 'missing-grant.md') }), 'grant-file-invalid');
+    assert.equal(await refuse(ready, { taskFile: join(root, 'missing-task.md') }), 'task-file-invalid');
+    assert.equal(await refuse(dashSession), 'continue-session-invalid');
+    assert.equal(await refuse(pathSession), 'continue-session-invalid');
+    // Capacity counts live runs under the same lock: a continuation at the limit records nothing.
+    const cap = join(root, 'continue-capacity');
+    const capAt = { ...base, state: cap };
+    await director.configure({ ...capAt, maxSessions: '1' });
+    const alive = '20261129T102107Z-00000077';
+    const finished = '20261129T102108Z-00000078';
+    await fixtureRunAt(cap, { id: alive, host: 'claude', pid: livePid, stream: '{"type":"system"}\n' });
+    await fixtureRunAt(cap, { id: finished, host: 'claude', pid: deadPid, stream: `${claudeResult({ session_id: 'ready-session' })}\n` });
+    const spawner = fakeSpawner();
+    assert.equal(await code(director.continueRun({ ...capAt, run: finished, taskFile: task, grantFile: grant, spawner })), 'capacity-reached');
+    assert.equal(spawner.calls.length, 0);
+    assert.deepEqual((await readdir(join(cap, 'runs'))).sort(), [alive, finished]);
+  }
+
+  // A live run whose stream cannot be read (here missing) still holds the session id its run.json records.
+  {
+    const cont = join(root, 'continue-live-unread');
+    const at = { ...base, state: cont };
+    const task = join(root, 'continue-unread-task.md');
+    const grant = join(root, 'continue-unread-grant.md');
+    await put(task, 'Continue.\n');
+    await put(grant, 'Granted.\n');
+    const live = '20261129T102300Z-00000090';
+    const finished = '20261129T102301Z-00000091';
+    await fixtureRunAt(cont, { id: live, host: 'pi', pid: livePid, sessionId: 'pi-session-1' });
+    await fixtureRunAt(cont, { id: finished, host: 'pi', pid: deadPid, stream: piOk });
+    const spawner = fakeSpawner();
+    assert.equal(await code(director.continueRun({ ...at, run: finished, taskFile: task, grantFile: grant, spawner })), 'continue-session-live');
+    assert.equal(spawner.calls.length, 0);
+  }
+
+  // A continuation refuses while another live run records the same session id in its run.json.
+  {
+    const cont = join(root, 'continue-live-session');
+    const at = { ...base, state: cont };
+    const task = join(root, 'continue-live-task.md');
+    const grant = join(root, 'continue-live-grant.md');
+    await put(task, 'Continue.\n');
+    await put(grant, 'Granted.\n');
+    const live = '20261129T102200Z-00000080';
+    const finished = '20261129T102201Z-00000081';
+    await fixtureRunAt(cont, { id: live, host: 'claude', pid: livePid, sessionId: 'shared-session', stream: '{"type":"system"}\n' });
+    await fixtureRunAt(cont, { id: finished, host: 'claude', pid: deadPid, stream: `${claudeResult({ session_id: 'shared-session' })}\n` });
+    const spawner = fakeSpawner();
+    assert.equal(await code(director.continueRun({ ...at, run: finished, taskFile: task, grantFile: grant, spawner })), 'continue-session-live');
+    assert.equal(spawner.calls.length, 0);
+    assert.deepEqual((await readdir(join(cont, 'runs'))).sort(), [live, finished]);
+    // Only a live process blocks the session: once it is gone, the same continuation records a new run.
+    const meta = JSON.parse(await readFile(join(cont, 'runs', live, 'run.json'), 'utf8'));
+    await writeFile(join(cont, 'runs', live, 'run.json'), JSON.stringify({ ...meta, pid: deadPid }));
+    assert.equal(await code(director.continueRun({ ...at, run: finished, taskFile: task, grantFile: grant, spawner })), 'resolved');
   }
 
   // A launch records the run, passes only the project as cwd and detaches the child's streams to files.
@@ -284,7 +426,7 @@ try {
   {
     await rm(state, { recursive: true });
     const id = n => `20261129T10000${n}Z-0000000${n}`;
-    await fixtureRun({ id: id(1), host: 'claude', pid: deadPid, stream: `{"type":"system"}\n${claudeResult()}\n` });
+    await fixtureRun({ id: id(1), host: 'claude', pid: deadPid, stream: `${JSON.stringify({ type: 'system', subtype: 'init', session_id: 'claude-session-status' })}\n${claudeResult({ session_id: 'claude-session-status' })}\n` });
     await fixtureRun({ id: id(2), host: 'claude', pid: deadPid, stream: `{"type":"system"}\n${claudeResult({ subtype: 'error_max_turns', is_error: true })}\n` });
     await fixtureRun({ id: id(3), host: 'claude', pid: deadPid, stream: '{"type":"system"}\n{"type":"assistant"' });
     await fixtureRun({ id: '20261129T100015Z-00000015', host: 'claude', pid: deadPid, stream: '{"type":"system"}\n' });
@@ -323,6 +465,7 @@ try {
     const { runs } = await director.status({ state });
     const by = Object.fromEntries(runs.map(run => [run.runId, run]));
     assert.deepEqual([by[id(1)].state, by[id(1)].result], ['finished', 'Done: the harmless task finished.']);
+    assert.equal(by[id(1)].sessionId, 'claude-session-status');
     assert.deepEqual([by[id(2)].state, by[id(2)].reason], ['failed', 'result-error_max_turns']);
     assert.deepEqual([by[id(3)].state, by[id(3)].reason], ['failed', 'malformed-stream']);
     assert.deepEqual([by['20261129T100015Z-00000015'].state, by['20261129T100015Z-00000015'].reason], ['failed', 'terminal-missing']);
@@ -331,6 +474,7 @@ try {
     assert.deepEqual([by[id(6)].state, by[id(6)].reason], ['unknown', 'stream-missing']);
     assert.deepEqual([by[id(7)].state, by[id(7)].reason], ['unknown', 'run-record-unreadable']);
     assert.deepEqual([by[id(8)].state, by[id(8)].result], ['finished', 'Pi finished.']);
+    assert.equal(by[id(8)].sessionId, 'pi-session-1');
     assert.deepEqual([by[id(9)].state, by[id(9)].reason], ['failed', 'error-event']);
     assert.deepEqual([by['20261129T100010Z-00000010'].state, by['20261129T100010Z-00000010'].reason], ['failed', 'terminal-missing']);
     assert.deepEqual([by['20261129T100011Z-00000011'].state, by['20261129T100011Z-00000011'].reason], ['failed', 'malformed-stream']);
@@ -361,11 +505,12 @@ try {
 
   // The command line prints JSON, refuses unknown input, and its dry run leaves the director state absent.
   {
-    const cli = (...args) => {
-      const result = spawnSync(process.execPath, [join(source, 'tools/isswf-director.mjs'), ...args], { encoding: 'utf8', env: { ...process.env, PATH: bin, ISSWF_INVENTORY: inventory, ISSWF_DIRECTOR_STATE: join(root, 'cli-state') }, timeout: 20000 });
+    const cliAt = (cliState, ...args) => {
+      const result = spawnSync(process.execPath, [join(source, 'tools/isswf-director.mjs'), ...args], { encoding: 'utf8', env: { ...process.env, PATH: bin, ISSWF_INVENTORY: inventory, ISSWF_DIRECTOR_STATE: cliState }, timeout: 20000 });
       assert.equal(result.stderr, '');
       return { status: result.status, out: JSON.parse(result.stdout) };
     };
+    const cli = (...args) => cliAt(join(root, 'cli-state'), ...args);
     await put(join(bin, 'claude.exe'), '');
     const dry = cli('launch', '--project', project, '--host', 'claude', '--task-file', files.taskFile, '--grant-file', files.grantFile, '--dry-run');
     assert.equal(dry.status, 0);
@@ -376,11 +521,19 @@ try {
     assert.equal(cli('launch', '--host', 'claude').out.code, 'usage');
     assert.equal(cli('launch', '--dry-run', '--dry-run').out.code, 'usage');
     assert.equal(cli('status', '--run').out.code, 'usage');
+    assert.equal(cli('continue').out.code, 'usage');
     assert.equal(cli('rebuild').out.code, 'usage');
     assert.equal(cli('config').out.code, 'usage');
     assert.equal(cli('config', '--max-sessions', '0').out.code, 'invalid-max-sessions');
     assert.equal(cli('config', '--max-sessions', '2').out.maxSessions, 2);
     assert.deepEqual(cli('list').out.runs, []);
+    const continueState = join(root, 'cli-continue-state');
+    const cliRun = '20261129T102200Z-00000080';
+    await fixtureRunAt(continueState, { id: cliRun, host: 'claude', pid: deadPid, stream: `${claudeResult({ session_id: 'cli-session' })}\n` });
+    const continued = cliAt(continueState, 'continue', '--run', cliRun, '--task-file', files.taskFile, '--grant-file', files.grantFile, '--dry-run');
+    assert.equal(continued.status, 0);
+    assert.deepEqual([continued.out.resumedFrom, continued.out.sessionId], [cliRun, 'cli-session']);
+    assert.deepEqual(continued.out.argv, ['claude', '-p', '--resume=cli-session', '--output-format', 'stream-json', '--verbose']);
   }
 
   console.log('isswf-director test ok');
