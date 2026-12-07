@@ -94,6 +94,12 @@ node tooling/quality/host-checks.mjs
 
 El comando nunca instala dependencias ni construye la salida de plataforma. Imprime `SKIPPED` con el motivo cuando falta un requisito previo y termina con código distinto de cero solo si falla una comprobación que se ejecutó, de modo que un SKIPPED no equivale a un resultado correcto. La comprobación de aislamiento necesita las dependencias de `tooling/host-tests` (`npm ci --prefix tooling/host-tests --ignore-scripts --no-audit --no-fund`) y que `ISSWF_PLATFORM_ROOT` apunte a una salida nueva de `tests/platform-package.mjs`.
 
+La CI no ejecuta las pruebas de hooks (`hooks/*.test.tsx`). `claude plugin test .` las ejecuta en unos 20 s, sin credenciales y sin acceso a la red una vez instalado el CLI, pero solo pasa con un host más reciente: sobre el Claude Code 2.1.299 que fija `tooling/host-tests` fallan 31 de las 83 pruebas (medido el 2026-12-07, Linux), y la CI solo instala ese host fijado. Ejecuta esta comprobación en local, con un Claude Code 2.1.311 o posterior instalado (2.1.337 supera las 83 pruebas), ante cualquier cambio bajo `hooks/` o bajo un módulo de `tools/` que importe un hook; ninguna otra comprobación informa de una prueba de hook rota:
+
+```bash
+claude plugin test .
+```
+
 Algunas comprobaciones utilizan los archivos actuales, mientras que las del paquete generado desde un commit utilizan una revisión de Git. Que la ejecución termine bien no significa que se hayan empaquetado todos los cambios sin commit ni probado todas las integraciones con modelos reales.
 
 Si necesitas las herramientas separadas de análisis estático y todavía no están instaladas, prepara las dependencias de desarrollo:

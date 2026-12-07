@@ -94,6 +94,12 @@ node tooling/quality/host-checks.mjs
 
 The command never installs dependencies or builds the platform output. It prints `SKIPPED` with the reason when a prerequisite is missing and exits nonzero only when a check that ran fails, so a skip is not a pass. The isolation check needs `tooling/host-tests` dependencies (`npm ci --prefix tooling/host-tests --ignore-scripts --no-audit --no-fund`) and `ISSWF_PLATFORM_ROOT` pointing to a fresh `tests/platform-package.mjs` output.
 
+CI does not run the hook tests (`hooks/*.test.tsx`). `claude plugin test .` runs them in about 20 s without credentials and without network access once the CLI is installed, but only a newer host passes them: on the Claude Code 2.1.299 that `tooling/host-tests` locks, 31 of the 83 tests fail (measured 2026-12-07, Linux), and CI installs only that locked host. Run it locally, with an installed Claude Code 2.1.311 or later (2.1.337 passes all 83), on any change under `hooks/` or under a `tools/` module a hook imports; no other check reports a broken hook test:
+
+```bash
+claude plugin test .
+```
+
 Some checks use the current files, while committed-source packaging checks use a Git revision. A passing run does not mean every uncommitted file has been packaged or every live model integration has been tested.
 
 If you need the separate static-analysis tools and they are not installed, prepare the development dependencies:
