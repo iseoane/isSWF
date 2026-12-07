@@ -138,6 +138,32 @@ try {
   rmSync(flagA); rmSync(flagB);
   const byDefault = await verify(overlap.repo, '--base', overlap.head, '--tier', 'job');
   assert.deepEqual(byDefault.out.results.map(result => [result.checkId, result.status]), [['first', 'passed'], ['second', 'passed']], 'checks overlap with no --jobs');
+
+  // An exclusive check runs alone: the checks before it finish first and the later ones start after it ends. Under --jobs 2, a scheduler that ignores the flag starts `only` beside `before` and `after` beside `only`.
+  const exclusiveFlag = join(temp, 'exclusive.flag'), exclusiveDone = join(temp, 'exclusive.done');
+  const exclusive = makeRepo('exclusive', [
+    check('before', node('-e', `const fs = require('fs'); const end = Date.now() + 1500; while (!fs.existsSync(${JSON.stringify(exclusiveFlag)})) { if (Date.now() > end) process.exit(0); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); } process.exit(9);`), { timeoutSeconds: 30 }),
+    check('only', node('-e', `const fs = require('fs'); fs.writeFileSync(${JSON.stringify(exclusiveFlag)}, ''); setTimeout(() => fs.writeFileSync(${JSON.stringify(exclusiveDone)}, ''), 250);`), { timeoutSeconds: 30, exclusive: true }),
+    check('after', node('-e', `process.exit(require('fs').existsSync(${JSON.stringify(exclusiveDone)}) ? 0 : 9)`), { timeoutSeconds: 30 }),
+  ]);
+  const alone = await verify(exclusive.repo, '--base', exclusive.head, '--tier', 'job', '--jobs', '2');
+  assert.deepEqual(alone.out.results.map(result => [result.checkId, result.exitCode]), [['before', 0], ['only', 0], ['after', 0]], 'an exclusive check runs with no other check in flight');
+  // An exclusive check that this run will not start is not a barrier: `first` and `later` overlap across rows skipped by tier, platform and covers.
+  const skippedA = join(temp, 'skipped-exclusive-a.flag'), skippedB = join(temp, 'skipped-exclusive-b.flag');
+  const skippedRun = makeRepo('exclusive-skipped', [
+    check('first', rendezvous(skippedA, skippedB), { timeoutSeconds: 30 }),
+    check('other-tier', node('-e', ''), { timeoutSeconds: 30, exclusive: true, cost: 'initiative' }),
+    check('other-platform', node('-e', ''), { timeoutSeconds: 30, exclusive: true, platforms: ['plan9'] }),
+    check('unselected', node('-e', ''), { timeoutSeconds: 30, exclusive: true, covers: ['docs/not-changed.md'] }),
+    check('later', rendezvous(skippedB, skippedA), { timeoutSeconds: 30 }),
+  ]);
+  const overlapSkipped = await verify(skippedRun.repo, '--base', skippedRun.head, '--tier', 'job', '--jobs', '2');
+  assert.deepEqual(overlapSkipped.out.results.map(result => [result.checkId, result.status]), [['first', 'passed'], ['other-tier', 'not run'], ['other-platform', 'not run'], ['unselected', 'not run'], ['later', 'passed']], 'a skipped exclusive check is not a barrier');
+  rmSync(skippedA); rmSync(skippedB);
+  for (const [index, value] of [1, 'yes', null].entries()) {
+    const invalid = makeRepo(`exclusive-invalid-${index}`, [check('invalid', node('-e', ''), { exclusive: value })]);
+    assert.equal((await verify(invalid.repo, '--base', invalid.head, '--tier', 'job')).out.code, 'verification-invalid', `exclusive ${String(value)}`);
+  }
   for (const good of ['1', '12', '999']) assert.deepEqual(statusOf((await verify(tiers.repo, '--base', tiers.head, '--tier', 'job', '--jobs', good)).out), { 'job-one': 'passed', 'init-one': 'not run', 'ci-one': 'not run' }, `--jobs ${good}`);
   for (const bad of ['0', '-1', 'x', '1d', '1000']) assert.equal((await verify(overlap.repo, '--base', overlap.head, '--tier', 'job', '--jobs', bad)).out.code, 'invalid-jobs', `--jobs ${bad}`);
 
