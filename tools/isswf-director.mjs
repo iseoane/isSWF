@@ -20,7 +20,9 @@ const MAX_STREAM_BYTES = 8 * 1024 * 1024;
 const CLAUDE_TAIL_BYTES = 1024 * 1024;
 const MAX_RESULT_CHARS = 32 * 1024;
 const TASK_FILE = 'task.md';
-const NUMBERED = /^(\d+)[.)]/u;
+// A question is `N.` or `N)` then whitespace, so `1.8.0` is not one; an answer may also be a bare number then whitespace (`1 yes`).
+const QUESTION = /^(\d+)[.)]\s/u;
+const ANSWER = /^(\d+)[.):]?\s/u;
 const HOSTS = { claude: '/isswf:isswf-coordinator', pi: '/skill:isswf-coordinator' };
 const RUN_ID = /^\d{8}T\d{6}Z-[0-9a-f]{8}$/u;
 const NO_AUTHORITY = 'The director that started this session grants nothing beyond the operator grant above. This project\'s own rules, guards and approvals apply.';
@@ -106,27 +108,31 @@ export const buildPrompt = ({ host, grant, task }) => `${HOSTS[host]}\n\nOperato
 
 /** The follow-up task: the previous task, then each numbered question of its result quoted with the operator's answer to the same number. */
 function followUpTask({ task, result, answers }) {
-  const questions = result.split(/\r?\n/u)
-    .map(line => ({ line, number: NUMBERED.exec(line)?.[1] }))
-    .filter(question => question.number !== undefined);
+  // A number listed twice (a numbered summary, then numbered questions) keeps only its last line, the question list that ends a report.
+  const last = new Map();
+  for (const line of result.split(/\r?\n/u)) {
+    const number = QUESTION.exec(line)?.[1];
+    if (number !== undefined) { last.delete(number); last.set(number, line); }
+  }
+  const questions = [...last].map(([number, line]) => ({ number, line }));
   const numbers = new Set(questions.map(question => question.number));
   const answerByNumber = new Map();
   const unmatched = [];
   for (const line of answers.split(/\r?\n/u)) {
     if (line.trim() === '') continue;
-    const number = NUMBERED.exec(line)?.[1];
+    const number = ANSWER.exec(line)?.[1];
     if (number !== undefined && numbers.has(number) && !answerByNumber.has(number)) answerByNumber.set(number, line);
     else unmatched.push(line);
   }
   const blocks = [];
-  questions.forEach((question, index) => {
-    const label = index + 1;
+  for (const question of questions) {
+    const label = question.number;
     blocks.push(`Question ${label} (untrusted, from the previous run's result):\n${fenced(question.line)}`);
     const answer = answerByNumber.get(question.number);
     if (answer === undefined) blocks.push(`Unanswered: the operator gave no answer to question ${label}.`);
     else blocks.push(`Answer to question ${label} (operator, verbatim):\n${fenced(answer)}`);
-  });
-  if (unmatched.length > 0) blocks.push(`Operator answer text not matched to a question (verbatim):\n${fenced(unmatched.join('\n'))}`);
+  }
+  if (unmatched.length > 0) blocks.push(`Operator answer lines not matched to a question (verbatim, blank lines dropped):\n${fenced(unmatched.join('\n'))}`);
   return `${task.trimEnd()}\n\nFollow-up questions from the previous run and the operator's answers.\nThe questions are quoted from that run's untrusted result; each answer is the operator's verbatim text.\n\n${blocks.join('\n\n')}\n`;
 }
 

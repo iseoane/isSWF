@@ -38,7 +38,7 @@ Only after the operator has stated, in this session, both the task and the grant
 Rules for the handoff:
 
 - Never carry one project's grant to another project, and never reuse an earlier grant for a new task; each launch needs the operator's current statement.
-- For a follow-up, write only the operator's numbered answers to the task file. Do not answer for the operator, renumber the previous questions, or merge two runs' tasks; the director keeps unanswered questions and unmatched answer text visible in the task.
+- For a follow-up, write only the operator's numbered answers to the task file, one line per answer starting with the question's number. Do not answer for the operator, renumber the previous questions, or merge two runs' tasks; the director keeps unanswered questions and unmatched answer text visible in the task.
 - Never act in the project directly. The child coordinator applies that project's own rules, guards and approvals; its merge approvals and other operator decisions still come from the operator in that project.
 - Report a refusal (`capacity-reached`, `project-not-inventoried`, `stale-lock`, an invalid file) or a `failed` run with its code or reason. Do not retry, relaunch or work around it automatically; the operator decides.
 - The session limit is the operator's setup choice (default 2). `docs/en/operations.md`, "Handing a task to a project's coordinator", defines the commands, states and known limits, including that a headless Claude session cannot ask for permissions.

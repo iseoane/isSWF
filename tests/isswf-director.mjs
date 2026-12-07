@@ -130,13 +130,23 @@ try {
     assert.ok(claudeFollow.prompt.includes(original.trim()));
     assert.match(claudeFollow.prompt, /Question 1 \(untrusted, from the previous run's result\):\n```\n1\. Which host\?\n```\n\nAnswer to question 1 \(operator, verbatim\):\n```\n1\. claude\n```/u);
     assert.match(claudeFollow.prompt, /Question 2[^\n]*\n```\n2\) Which branch\?\n```\n\nAnswer to question 2 \(operator, verbatim\):\n```\n2\) main\n```/u);
-    assert.match(claudeFollow.prompt, /Operator answer text not matched to a question \(verbatim\):\n```\nAn extra note from the operator\.\n```/u);
+    assert.match(claudeFollow.prompt, /Operator answer lines not matched to a question \(verbatim, blank lines dropped\):\n```\nAn extra note from the operator\.\n```/u);
     assert.match(claudeFollow.prompt, /Task:\n```+\n/u);
+    // A numbered summary before the questions, and a version number, are not questions; a bare `N answer` still pairs, labelled by its own number.
+    const summaryId = '20261129T101009Z-00000059';
+    const bareAnswers = join(root, 'follow-bare-answers.md');
+    await put(bareAnswers, '1 claude\n');
+    await fixtureRunAt(follow, { id: summaryId, host: 'claude', pid: deadPid, task: original,
+      stream: `${claudeResult({ result: 'Changes:\n1. Fixed A\n2. Fixed B\n1.8.0 installed\nQuestions:\n1. Which host?' })}\n` });
+    const summary = (await call({ ...at, taskFile: bareAnswers, followUp: summaryId, dryRun: true })).prompt;
+    assert.match(summary, /Question 1 \(untrusted, from the previous run's result\):\n```\n1\. Which host\?\n```\n\nAnswer to question 1 \(operator, verbatim\):\n```\n1 claude\n```/u);
+    assert.doesNotMatch(summary, /Fixed A|1\.8\.0/u);
+    assert.match(summary, /Question 2[^\n]*\n```\n2\. Fixed B\n```\n\nUnanswered: the operator gave no answer to question 2\./u);
     const piFollow = await call({ ...at, host: 'pi', taskFile: piAnswers, followUp: piId, dryRun: true });
     assert.ok(piFollow.prompt.startsWith('/skill:isswf-coordinator\n'));
     assert.match(piFollow.prompt, /Question 2[^\n]*\n```\n2\) Which branch\?\n```\n\nUnanswered: the operator gave no answer to question 2\./u);
     assert.match(piFollow.prompt, /Answer to question 1 \(operator, verbatim\):\n```\n1\) pi\n```/u);
-    assert.match(piFollow.prompt, /Operator answer text not matched to a question \(verbatim\):\n```\n   continuation text\n```/u);
+    assert.match(piFollow.prompt, /Operator answer lines not matched to a question \(verbatim, blank lines dropped\):\n```\n   continuation text\n```/u);
     const run = await call({ ...at, taskFile: answers, followUp: claudeId, spawner: fakeSpawner(), now: new Date('2026-12-02T10:00:00.000Z') });
     const task = await readFile(join(follow, 'runs', run.runId, 'task.md'), 'utf8');
     assert.ok(task.startsWith(original.trim()));
