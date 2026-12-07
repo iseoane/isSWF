@@ -344,6 +344,8 @@ async function piFinished(fs, meta) {
  */
 export async function resolveRunUsage({ host, kind, id }, { fs, claudeDir, piDir, project, cache }) {
   const key = `${host} ${kind}`;
+  // isswf-pi-launch starts Pi with --no-session: the launcher trace the record names is the only evidence.
+  if (key === 'pi session') return unknownUsage('no-transcript');
   if (!ID[key]?.test(id)) return unknownUsage('invalid-id');
   const cached = cache?.get(`${key} ${id}`);
   if (cached) {

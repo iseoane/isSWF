@@ -59,7 +59,7 @@ if (process.argv[3] === '--pi-loader') {
     assert.deepEqual(discovered.skills, expected);
     piResults.push({ scope: local ? 'project' : 'user', skills: discovered.skills });
   }
-  const claudeVersion = '2.1.299';
+  const claudeVersion = '2.1.311';
   const claude = join(dependencies, `@anthropic-ai/claude-code-${process.platform}-${process.arch}`, process.platform === 'win32' ? 'claude.exe' : 'claude');
   const home = join(hosts, 'claude-user');
   await mkdir(home);

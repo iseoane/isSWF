@@ -215,8 +215,8 @@ export async function completeRecord(input) {
 const LOCATION = ['--project', '--initiative', '--job'];
 const commands = {
   next: { required: [...LOCATION, '--kind'], optional: [] },
-  create: { required: [...LOCATION, '--kind', '--id', '--role', '--brief', '--checkpoint', '--base', '--model', '--effort'], optional: ['--run', '--round', '--checkout', '--branch', '--candidate'] },
-  complete: { required: [...LOCATION, '--record', '--candidate'], optional: ['--run'] },
+  create: { required: [...LOCATION, '--kind', '--id', '--role', '--brief', '--checkpoint', '--base', '--model', '--effort'], optional: ['--run', '--launch-result', '--round', '--checkout', '--branch', '--candidate'] },
+  complete: { required: [...LOCATION, '--record', '--candidate'], optional: ['--run', '--launch-result'] },
 };
 
 /** Parses `<command> --flag VALUE ...`: every required flag once, each optional flag at most once. */
@@ -233,8 +233,21 @@ function parseArgs([command, ...parts]) {
   return { command, args };
 }
 
+/** The `pi session=<id>` Run value from an isswf-pi-launch result file, so the coordinator copies no session id by hand. */
+async function launchRun(file) {
+  let result;
+  try { result = JSON.parse(await readFile(file, 'utf8')); } catch { throw recordError('launch-result-invalid', { file }); }
+  const id = result?.sessionId;
+  if (typeof id !== 'string' || !parseRunLine(`- Run: pi session=${id}`)) throw recordError('launch-result-invalid', { file });
+  return `pi session=${id}`;
+}
+
 async function run(argv) {
   const { command, args } = parseArgs(argv);
+  if (args['--launch-result'] !== undefined) {
+    if (args['--run'] !== undefined) throw recordError('usage');
+    args['--run'] = await launchRun(args['--launch-result']);
+  }
   const location = { project: args['--project'], initiative: args['--initiative'], job: args['--job'] };
   if (command === 'complete') return completeRecord({ ...location, record: args['--record'], candidate: args['--candidate'], run: args['--run'] });
   const input = { ...location, kind: args['--kind'] };

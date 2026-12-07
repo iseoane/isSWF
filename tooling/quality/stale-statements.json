@@ -194,6 +194,33 @@
       "scope": "docs/**",
       "reason": "continue also accepts --answers-file; the task file is one of two inputs, not the only new one",
       "since": "I0076/J008"
+    },
+    {
+      "phrase": "CI does not run the hook tests",
+      "scope": "docs/**",
+      "reason": "CI now runs the hook tests with the pinned Claude Code host",
+      "since": "I0091/J003"
+    },
+    {
+      "phrase": "La CI no ejecuta las pruebas de hooks",
+      "scope": "docs/**",
+      "reason": "CI now runs the hook tests with the pinned Claude Code host",
+      "since": "I0091/J003"
+    },
+    {
+      "phrase": "has no `Run:` form",
+      "reason": "a launcher Pi run records its session id as `pi session=<id>`, so the Run line is no longer omitted",
+      "since": "I0091/J004"
+    },
+    {
+      "phrase": "the Run line has no form for it",
+      "reason": "a launcher Pi run records its session id as `pi session=<id>`",
+      "since": "I0091/J004"
+    },
+    {
+      "phrase": "la línea Run no tiene forma para él",
+      "reason": "a launcher Pi run records its session id as `pi session=<id>`",
+      "since": "I0091/J004"
     }
   ]
 }
