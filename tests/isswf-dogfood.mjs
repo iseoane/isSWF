@@ -84,7 +84,9 @@ process.stdout.write((title ?? marker ?? 'The coordinator skill is not loaded.')
   await writeFile(join(bin, 'fake-host.mjs'), fakeHostSource);
   for (const host of ['pi', 'claude']) {
     if (process.platform === 'win32') {
-      await writeFile(join(bin, `${host}.cmd`), `@echo off\r\n"${process.execPath}" "%~dp0fake-host.mjs" %*\r\n`);
+      // Node cannot start a `.cmd` without a shell, so the runner starts the `<host>-launcher.js` beside the shim, as Pi's installer lays it out.
+      await writeFile(join(bin, `${host}.cmd`), `@echo off\r\n"${process.execPath}" "%~dp0${host}-launcher.js" %*\r\n`);
+      await writeFile(join(bin, `${host}-launcher.js`), "import('./fake-host.mjs');\n");
     } else {
       await writeFile(join(bin, host), `#!/usr/bin/env node\n${fakeHostSource}`);
       await chmod(join(bin, host), 0o755);
