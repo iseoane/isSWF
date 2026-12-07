@@ -10,6 +10,7 @@ Collect the work that can only be done or verified on Windows, to run later from
 
 - Operator 2026-12-06: I0081 J001 runs on Linux only; its Windows part moves here.
 - Operator 2026-12-07: Windows-only verification that CI cannot cover goes here until I0088 closes; I0076 J009's Windows run is J002.
+- I0076 J005 V004 I2: during J001, check on Windows whether Claude `fs.stat` reports a junction as `isLink`; if not, the Claude director pane follows a linked state directory.
 
 ## J001
 
