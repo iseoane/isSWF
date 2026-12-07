@@ -42,15 +42,16 @@ async function listDir(fs, dir) {
 }
 
 // Returns null for missing, unreadable or oversized files; oversized and unreadable paths go to `skipped`.
-async function readBounded(fs, path, skipped) {
-  let size;
+// With `regular`, a path the host reports as a link or a non-file is treated like an unreadable one.
+async function readBounded(fs, path, skipped, { regular = false } = {}) {
+  let info;
   try {
-    size = (await fs.stat(path)).size;
+    info = await fs.stat(path);
   } catch {
     return null;
   }
   try {
-    if (size > MAX_BYTES) throw Error('oversized');
+    if (info.size > MAX_BYTES || (regular && (info.isLink === true || (info.kind && info.kind !== 'file')))) throw Error('unreadable');
     return (await fs.read(path)).replace(/\r\n/g, '\n');
   } catch {
     skipped.push(path);
@@ -227,14 +228,15 @@ async function readJob(fs, job, dirs, initiativeId, skipped) {
 
 async function readInitiative(fs, id, dir, worktreeStateDirs, skipped) {
   const join = joiner(dir);
-  const plan = await readBounded(fs, join(dir, 'plan.md'), skipped);
+  const planPath = join(dir, 'plan.md');
+  const plan = await readBounded(fs, planPath, skipped, { regular: true });
   const title = plan?.match(new RegExp(`^# ${id}:\\s*(.+)$`, 'm'))?.[1].trim();
-  if (plan === null && !skipped.includes(join(dir, 'plan.md'))) return { id, title: title ?? UNKNOWN, status: 'unparsed', missing: true, jobs: [] };
+  const missing = plan === null && !skipped.includes(planPath);
   let jobs;
   try {
     jobs = parsePlan(plan ?? '');
   } catch (error) {
-    return { id, title: title ?? UNKNOWN, type: UNKNOWN, status: 'unparsed', planError: planErrorDetail(error), jobs: [] };
+    return { id, title: title ?? UNKNOWN, type: UNKNOWN, status: 'unparsed', planError: planErrorDetail(error), jobs: [], ...(missing && { missing: true }) };
   }
   // A closed initiative is not drawn, so its job folders are never opened; its counts come from the plan alone.
   if (jobs.every(job => job.reportedStatus === 'completed')) {

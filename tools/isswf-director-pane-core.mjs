@@ -46,8 +46,8 @@ const wellFormed = entry => typeof entry?.path === 'string' && ['.isswf', '.fact
 async function readInventory(file, fs) {
   if (!(await fs.exists(file))) return [];
   const info = await fs.stat(file).catch(() => undefined);
-  // The Pi adapter reports only a size; a host that reports a kind must report a regular file.
-  if (!info || (info.kind && info.kind !== 'file') || info.size > MAX_BYTES) throw fail('inventory-unreadable');
+  // The Pi adapter reports only a size; a host that reports a kind must report a regular file, and a link is refused.
+  if (!info || info.isLink === true || (info.kind && info.kind !== 'file') || info.size > MAX_BYTES) throw fail('inventory-unreadable');
   let data;
   try { data = JSON.parse(await fs.read(file)); } catch { throw fail('inventory-unreadable'); }
   if (data?.schemaVersion !== 1 || !Array.isArray(data.projects) || !data.projects.every(wellFormed)) throw fail('inventory-unreadable');
@@ -63,8 +63,8 @@ const reasonOf = error => {
 };
 
 /**
- * Every inventoried project with its initiatives, read through `fs` as `isswf-projects.mjs portfolio` reads them: the same inventory
- * and each project's plan and record files, with the same parsers and the same portfolio projection, unopened and closed
+ * Every inventoried project with its initiatives, read through `fs` by the same code that `isswf-projects.mjs portfolio` runs: the same
+ * inventory, each project's plan and record files, the same parsers and the same portfolio projection, unopened and closed
  * initiatives included. It only reads: it never writes, dispatches or runs a process. Blocker text is untrusted data copied as
  * written, and a project it cannot read keeps its reason. An inventory that cannot be read is reported, never repaired.
  */

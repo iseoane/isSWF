@@ -308,7 +308,8 @@ let directorCache: { at: number; generation: number; value: any } | undefined
 
 async function directorView($: EngineInterface) {
   const now = await $.clock.now()
-  if (directorCache && directorCache.generation === recordsGeneration && now - directorCache.at < SNAPSHOT_MAX_AGE_MS) return directorCache.value
+  const generation = recordsGeneration
+  if (directorCache && directorCache.generation === generation && now - directorCache.at < SNAPSHOT_MAX_AGE_MS) return directorCache.value
   // The engine refuses `$.fs` passed as a value, so each call is spelled out.
   const fs = {
     exists: (path: string) => $.fs.exists(path),
@@ -323,7 +324,7 @@ async function directorView($: EngineInterface) {
     return { projects: [], error: 'inventory-unreadable' }
   }
   const value = await readPortfolio(fs, { file })
-  directorCache = { at: now, generation: recordsGeneration, value }
+  directorCache = { at: now, generation, value }
   return value
 }
 

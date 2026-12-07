@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { existsSync } from 'node:fs';
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { lstat, readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +11,13 @@ import { stateDirectory } from './project-state.mjs';
 export const nodeFs = {
   exists: async path => existsSync(path),
   list: async path => (await readdir(path, { withFileTypes: true })).map(e => ({ name: e.name, kind: e.isFile() ? 'file' : e.isDirectory() ? 'dir' : 'other' })),
-  stat: async path => ({ size: (await stat(path)).size }),
+  // The link itself decides `kind` and `isLink`; `size` still describes the target, as the bounded reads expect.
+  stat: async path => {
+    const info = await lstat(path);
+    const isLink = info.isSymbolicLink();
+    const size = isLink ? await stat(path).then(target => target.size, () => info.size) : info.size;
+    return { size, kind: isLink || info.isFile() ? 'file' : info.isDirectory() ? 'dir' : 'other', isLink };
+  },
   read: path => readFile(path, 'utf8'),
 };
 

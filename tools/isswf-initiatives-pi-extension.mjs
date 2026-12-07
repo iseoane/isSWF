@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { lstat, readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { isCoordinatorSkill, isDirectorSkill } from './isswf-compaction-core.mjs';
 import { clean, directorLines, inventoryLocation, readPortfolio } from './isswf-director-pane-core.mjs';
@@ -24,7 +24,12 @@ const DIRECTOR_OPTION = 'ISSWF_DIRECTOR_PANE';
 const fs = {
   exists: async path => existsSync(path),
   list: async path => (await readdir(path, { withFileTypes: true })).map(entry => ({ name: entry.name, kind: entry.isFile() ? 'file' : entry.isDirectory() ? 'dir' : 'other' })),
-  stat: async path => ({ size: (await stat(path)).size }),
+  stat: async path => {
+    const info = await lstat(path);
+    const isLink = info.isSymbolicLink();
+    const size = isLink ? await stat(path).then(target => target.size, () => info.size) : info.size;
+    return { size, kind: isLink || info.isFile() ? 'file' : info.isDirectory() ? 'dir' : 'other', isLink };
+  },
   read: path => readFile(path, 'utf8'),
 };
 
