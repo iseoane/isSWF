@@ -8,7 +8,7 @@ const PATH_MAX = 200;
 const BLOCKER_MAX = 120;
 // The order a job's counts are listed in, from the plan's states.
 const STATUS_ORDER = ['pending', 'in-progress', 'in-review', 'awaiting-human', 'blocked', 'completed'];
-const ABSOLUTE = /^(?:[\\/]|[A-Za-z]:[\\/])/u;
+const WINDOWS_ABSOLUTE = /^(?:[\\/]|[A-Za-z]:[\\/])/u;
 const fail = code => Object.assign(Error(code), { code });
 
 // Plan titles, initiative ids and blocker text are untrusted and reach the terminal: control characters, including escape sequences, are dropped.
@@ -23,11 +23,12 @@ const pathJoin = (base, ...parts) => [String(base).replace(/[\\/]+$/u, ''), ...p
 /**
  * The per-user inventory file, resolved as `isswf-projects.mjs` resolves it: `ISSWF_INVENTORY` when set, else the platform's
  * state directory. `home` is the user's directory; Windows and Linux share no default. `join` is the path join of the caller,
- * so the command keeps Node's own and the host panes join with the separator their paths use.
+ * so the command keeps Node's own and the host panes join with the separator their paths use. `isAbsolute` is the caller's
+ * absolute-path rule; otherwise it follows `platform`, so a Windows path is not absolute on Linux.
  */
-export function inventoryLocation({ platform = 'linux', env = {}, home, join = pathJoin } = {}) {
+export function inventoryLocation({ platform = 'linux', env = {}, home, join = pathJoin, isAbsolute = path => (platform === 'win32' ? WINDOWS_ABSOLUTE.test(path) : path.startsWith('/')) } = {}) {
   if (env.ISSWF_INVENTORY) {
-    if (!ABSOLUTE.test(env.ISSWF_INVENTORY)) throw fail('invalid-inventory-path');
+    if (!isAbsolute(env.ISSWF_INVENTORY)) throw fail('invalid-inventory-path');
     return env.ISSWF_INVENTORY;
   }
   if (platform === 'win32') {

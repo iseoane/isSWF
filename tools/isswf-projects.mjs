@@ -22,7 +22,7 @@ const fail = code => Object.assign(Error(code), { code });
  * The rule lives in `tools/isswf-director-pane-core.mjs`, which the host panes load without Node built-ins.
  */
 export function inventoryPath({ platform = process.platform, env = process.env, home = homedir() } = {}) {
-  return inventoryLocation({ platform, env, home, join });
+  return inventoryLocation({ platform, env, home, join, isAbsolute });
 }
 
 /** The identity of a project path for matching: Windows paths differ only by case when they name the same directory. */
