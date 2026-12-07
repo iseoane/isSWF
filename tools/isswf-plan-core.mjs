@@ -4,7 +4,7 @@
  * records (`deriveJobState`); `blocked` and `awaiting-human` are the states no record reveals.
  */
 export const jobStates = Object.freeze(['pending', 'in-progress', 'in-review', 'blocked', 'awaiting-human', 'completed']);
-/** The states of work that was started and is not closed, blocked or waiting for the operator. */
+/** @public The states of work that was started and is not closed, blocked or waiting for the operator; the Claude hook (outside Knip's project) imports it. */
 export const inFlightStates = Object.freeze(['in-progress', 'in-review']);
 /** The moves a plan edit makes. `in-review` is derived from review records, so only a legacy plan moves out of it; `completed` is final. */
 const transitions = Object.freeze({
