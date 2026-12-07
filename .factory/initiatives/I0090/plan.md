@@ -35,13 +35,13 @@ Apply the accepted proposals of `.factory/retrospectives/2026-12-06-i0086-i0081.
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Objective: `isswf-integrate` reads a job's brief, attempt and review records from the base branch, so a job branch needs neither `origin/main` merged in nor a second job-tier stamp (P3).
 - Size: S
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Pi worker on brief r1.
+- Next step: None.
 
 ### Acceptance
 
@@ -50,7 +50,7 @@ Apply the accepted proposals of `.factory/retrospectives/2026-12-06-i0086-i0081.
 
 ### Evidence
 
-- None.
+- V005 pass at 29ff199a (F15-F17 fixed in J004); merged into initiative/I0090 at 2a0790f5 after job verify
 
 ## J003
 
