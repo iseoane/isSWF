@@ -16,6 +16,7 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 - Coordinator 2026-12-07 (J001 design, within the issue's proposal): `launch --follow-up <runId>` pairs the previous result's numbered questions with the operator's numbered answers and repeats the original task, stored as `task.md` in new runs; see J001 brief r2.
 - Operator 2026-12-07 ("ok adelante con el panel del director"): start J005 in parallel with J001.
 - Operator 2026-12-07 ("tienes autorizacion para el j009"): J009's live model calls are authorized; the coordinator leads I0076 to its close.
+- Operator 2026-12-07 ("Adelante con todas y con los jobs pendientes o en curso que actualicen con understanding lo que sea necesario"): the README review proposals ship in PR #512 on main. Each open job (J006, J007, J009) updates the README and guides its change affects, written with isswf-understanding for a first-time reader. J006 also carries the README items that depend on I0076: mention the optional director panel, say the director can continue a run with the operator's numbered answers, and check whether `docs/en|es/director.svg` needs it.
 - Operator 2026-12-05: the director gets the same improvements as the coordinator (I0080): not one Markdown with everything, but a backbone plus per-stage references. Added as J007, after I0080's split.
 
 ## J001
