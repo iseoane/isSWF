@@ -5,7 +5,7 @@ import { lstat, open, readdir } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { plan, parsePlan } from './isswf-plan.mjs';
-import { deriveJobState, inFlightStates, nextJob, planErrorDetail, stateOf } from './isswf-plan-core.mjs';
+import { deriveJobState, nextJob, planErrorDetail, stateOf } from './isswf-plan-core.mjs';
 import { RECORD_NAME } from './isswf-snapshot-core.mjs';
 import { intake as readIntake } from './isswf-intake.mjs';
 import { readResponses } from './isswf-response.mjs';
