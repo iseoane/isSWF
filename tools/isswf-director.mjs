@@ -21,8 +21,8 @@ const CLAUDE_TAIL_BYTES = 1024 * 1024;
 const MAX_RESULT_CHARS = 32 * 1024;
 const TASK_FILE = 'task.md';
 // A question is `N.` or `N)` then whitespace, so `1.8.0` is not one; an answer may also be a bare number then whitespace (`1 yes`).
-const QUESTION = /^(\d+)[.)]\s/u;
-const ANSWER = /^(\d+)[.):]?\s/u;
+const QUESTION = /^(\d+)[.)] /u;
+const ANSWER = /^(\d+)[.):]? /u;
 const HOSTS = { claude: '/isswf:isswf-coordinator', pi: '/skill:isswf-coordinator' };
 const RUN_ID = /^\d{8}T\d{6}Z-[0-9a-f]{8}$/u;
 const NO_AUTHORITY = 'The director that started this session grants nothing beyond the operator grant above. This project\'s own rules, guards and approvals apply.';
@@ -108,13 +108,13 @@ export const buildPrompt = ({ host, grant, task }) => `${HOSTS[host]}\n\nOperato
 
 /** The follow-up task: the previous task, then each numbered question of its result quoted with the operator's answer to the same number. */
 function followUpTask({ task, result, answers }) {
-  // A number listed twice (a numbered summary, then numbered questions) keeps only its last line, the question list that ends a report.
-  const last = new Map();
-  for (const line of result.split(/\r?\n/u)) {
-    const number = QUESTION.exec(line)?.[1];
-    if (number !== undefined) { last.delete(number); last.set(number, line); }
-  }
-  const questions = [...last].map(([number, line]) => ({ number, line }));
+  // The questions are the numbered lines from the last line numbered 1 onward, in result order, so a numbered summary before them is skipped;
+  // a number repeated inside that list keeps its first line. A numbered list written after the questions would be taken instead: J004's
+  // prompt convention asks the child to end its turn with the questions.
+  const numbered = result.split(/\r?\n/u).map(line => ({ line, number: QUESTION.exec(line)?.[1] })).filter(entry => entry.number !== undefined);
+  const start = Math.max(0, numbered.findLastIndex(entry => entry.number === '1'));
+  const questions = [];
+  for (const entry of numbered.slice(start)) if (!questions.some(question => question.number === entry.number)) questions.push(entry);
   const numbers = new Set(questions.map(question => question.number));
   const answerByNumber = new Map();
   const unmatched = [];
