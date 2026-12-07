@@ -4,7 +4,7 @@
 
 - Source: I0077 J001 research recommendations J-A and J-C (jobs/J001/research-report.md, "Recommendation"); J004 is folded into this job.
 - Authorization: operator 2026-12-07 ("asi esta bien primero 77 y luego 76") starts I0077 under the initiative-branch flow; merge into `initiative/I0077` after a passing review and a job-tier stamp. Risk LOW (coordinator prose and template only).
-- Target base: e71c087d6b9a50bbca8c0fd73c3b4ac7d6c1d9f2 (main).
+- Target base: e71c087d3a83d5044b84e22b21f06e4edecd1fec (main).
 - Memory and index: Engram project `isswf`; Engram available: yes; Codegraph available: yes.
 
 ## Objective
