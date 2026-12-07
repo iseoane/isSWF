@@ -303,12 +303,12 @@ async function inventoryFile($: EngineInterface) {
 }
 
 // Every inventoried project's records are read through the host's fs as `isswf-projects.mjs portfolio` reads them, at most once a
-// minute while the pane is open; a press that only redraws reuses the last read.
-let directorCache: { at: number; value: any } | undefined
+// minute while the pane is open; a press that only redraws reuses the last read, and a record-changing call invalidates it.
+let directorCache: { at: number; generation: number; value: any } | undefined
 
 async function directorView($: EngineInterface) {
   const now = await $.clock.now()
-  if (directorCache && now - directorCache.at < SNAPSHOT_MAX_AGE_MS) return directorCache.value
+  if (directorCache && directorCache.generation === recordsGeneration && now - directorCache.at < SNAPSHOT_MAX_AGE_MS) return directorCache.value
   // The engine refuses `$.fs` passed as a value, so each call is spelled out.
   const fs = {
     exists: (path: string) => $.fs.exists(path),
@@ -323,7 +323,7 @@ async function directorView($: EngineInterface) {
     return { projects: [], error: 'inventory-unreadable' }
   }
   const value = await readPortfolio(fs, { file })
-  directorCache = { at: now, value }
+  directorCache = { at: now, generation: recordsGeneration, value }
   return value
 }
 
