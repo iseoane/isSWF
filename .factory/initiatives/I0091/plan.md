@@ -33,13 +33,13 @@ Apply the proposals of `.factory/retrospectives/2026-12-07-i0076.md` (P1-P4) and
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: A job branch never lacks main commits its initiative branch lacks: the coordinator syncs main into the initiative branch before cutting a job branch, and isswf-integrate's not-covered refusal names a base-branch commit and that step (P2).
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Pi worker implements per brief r1.
+- Next step: None.
 
 ### Acceptance
 
@@ -47,7 +47,7 @@ Apply the proposals of `.factory/retrospectives/2026-12-07-i0076.md` (P1-P4) and
 
 ### Evidence
 
-- None.
+- V002 pass at dbcd0e74 (V001 inconclusive, F1-F3 fixed); job verify 31/31 at dbcd0e74
 
 ## J003
 
