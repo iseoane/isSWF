@@ -8,6 +8,7 @@ import { readFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { BASE_BRANCH_CONFIG, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
 import { deriveState, refusalFor } from './isswf-delivery-core.mjs';
 import { coverage } from './isswf-handoff.mjs';
 import { readCiState } from './isswf-ci-state-core.mjs';
@@ -142,8 +143,7 @@ export function hasCiOnlyBlock(text, sha) {
  */
 export async function jobState({ project, initiative, job, branch, head, pr, repo, remote = 'origin', gh = realGh }) {
   const root = resolve(project), stateDir = stateDirectory(root), git = gitRunner(await locateGit());
-  const configured = git(root, ['config', '--get', 'isswf.baseBranch'], { check: false });
-  const base = configured.status === 0 && configured.stdout ? configured.stdout : 'main';
+  const base = configuredBaseBranchFromResult(git(root, ['config', '--get', BASE_BRANCH_CONFIG], { check: false }));
   const upstream = `${remote}/${base}`;
   git(root, ['fetch', '-q', remote]);
   const planText = git(root, ['show', `${upstream}:${stateDir}/initiatives/${initiative}/plan.md`], { check: false });
@@ -217,8 +217,7 @@ export async function integrate(request) {
   let found;
   try {
     const root = resolve(project), git = gitRunner(await locateGit());
-    const configured = git(root, ['config', '--get', 'isswf.baseBranch'], { check: false });
-    const base = configured.status === 0 && configured.stdout ? configured.stdout : 'main';
+    const base = configuredBaseBranchFromResult(git(root, ['config', '--get', BASE_BRANCH_CONFIG], { check: false }));
     if (git(root, ['symbolic-ref', '--short', '-q', 'HEAD'], { check: false }).stdout !== base) return refuse('primary-not-on-base', { base });
     if (git(root, ['status', '--porcelain', '--untracked-files=no']).stdout) return refuse('primary-dirty');
     const gh = argv => (request.gh ?? realGh)(argv, { cwd: root });
@@ -315,8 +314,7 @@ export async function integrateInitiative(request) {
   try {
     const root = resolve(project), stateDir = stateDirectory(root), git = gitRunner(await locateGit());
     const gh = argv => (request.gh ?? realGh)(argv, { cwd: root });
-    const configured = git(root, ['config', '--get', 'isswf.baseBranch'], { check: false });
-    const base = configured.status === 0 && configured.stdout ? configured.stdout : 'main';
+    const base = configuredBaseBranchFromResult(git(root, ['config', '--get', BASE_BRANCH_CONFIG], { check: false }));
     const upstream = `${remote}/${base}`, target = initiativeTarget(initiative, remote);
     git(root, ['fetch', '-q', remote]);
     const plan = git(root, ['show', `${upstream}:${stateDir}/initiatives/${initiative}/plan.md`], { check: false });

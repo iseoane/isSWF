@@ -7,6 +7,7 @@ import { readFile, realpath, writeFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runGit } from './git-evidence.mjs';
+import { configuredBaseBranch } from './isswf-base-branch.mjs';
 import { selectionEntry, REVIEWER_AGENTS } from './isswf-dispatch-guard-core.mjs';
 import { stateDirectory } from './project-state.mjs';
 import { locateGit } from './trusted-git.mjs';
@@ -27,15 +28,16 @@ const commit = (repository, gitExecutable, ref) => {
   try { return git(repository, gitExecutable, ['rev-parse', '--verify', `${ref}^{commit}`]); } catch { throw Error(`commit-not-found:${ref}`); }
 };
 
-// Base is the candidate's real parent on the main line, not wherever main is now; a delta review passes the previous candidate.
-export async function prepare({ repository, candidate, base, main = 'origin/main', paths = [], git: gitPath }) {
+// Base is the candidate's real parent on the base branch line, not wherever that branch is now; a delta review passes the previous candidate.
+export async function prepare({ repository, candidate, base, main, paths = [], git: gitPath }) {
   if (!repository || !isAbsolute(repository)) throw Error('absolute-repository-required');
   const repo = await realpath(repository);
   if (!statSync(join(repo, '.git')).isDirectory()) throw Error('linked-worktree-bind-the-primary-clone');
   const gitExecutable = await locateGit(gitPath, 'git-executable-not-found');
   if (!candidate) throw Error('candidate-required');
   const candidateSha = commit(repo, gitExecutable, candidate);
-  const baseSha = base ? commit(repo, gitExecutable, base) : git(repo, gitExecutable, ['merge-base', commit(repo, gitExecutable, main), candidateSha]);
+  const mainRef = main ?? `origin/${configuredBaseBranch(argv => git(repo, gitExecutable, argv))}`;
+  const baseSha = base ? commit(repo, gitExecutable, base) : git(repo, gitExecutable, ['merge-base', commit(repo, gitExecutable, mainRef), candidateSha]);
   if (!fullSha(baseSha) || !fullSha(candidateSha)) throw Error('full-sha-required');
   if (baseSha === candidateSha) throw Error('base-equals-candidate');
   const changed = git(repo, gitExecutable, ['-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', '-z', baseSha, candidateSha]).split('\0').filter(Boolean);
@@ -47,7 +49,7 @@ export async function prepare({ repository, candidate, base, main = 'origin/main
     'isswf.git-evidence.diff/1': { ...common, outputBytes: BINDING_LIMITS.diff },
     'isswf.git-evidence.content/1': { ...common, outputBytes: BINDING_LIMITS.content, paths: allowlist },
   };
-  return { baseSha, baseSource: base ? 'given' : `merge-base ${main}`, candidateSha, paths: allowlist, bindings };
+  return { baseSha, baseSource: base ? 'given' : `merge-base ${mainRef}`, candidateSha, paths: allowlist, bindings };
 }
 
 // Reads the Reviewer row of the shipped preset table; model and effort are its Claude Code column.

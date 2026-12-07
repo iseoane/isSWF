@@ -1,3 +1,4 @@
+import { BASE_BRANCH_CONFIG, baseBranchRef, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
 import { aggregateVerdictOf } from './isswf-record-check-core.mjs';
 import { reviewBaseOf, reviewCandidateOf } from './isswf-handoff-core.mjs';
 import { reviewCoverage } from './isswf-handoff-coverage-core.mjs';
@@ -5,7 +6,6 @@ import { reviewCoverage } from './isswf-handoff-coverage-core.mjs';
 const REVERT = /This reverts commit ([0-9a-f]{7,40})/gu;
 const REVIEW_PATH = /^(.*\/initiatives\/(I\d+)\/jobs\/([^/]+)\/)(V\d{3})\.md$/u;
 const RECORD_PATH = /^\.(?:factory|isswf)\/initiatives\//u;
-const MAIN_REF = 'refs/remotes/origin/main';
 
 const out = async (git, argv) => {
   const result = await git(argv);
@@ -62,10 +62,10 @@ export async function squashIntegratedJobs({ git, initiative, jobs }) {
   return integrated;
 }
 
-// A head off origin/main chains to a reviewed candidate only when every commit between them changes nothing outside the state directory's initiative records.
-async function recordOnlyChain({ git, candidate, head, hasMain }) {
+// A head off the base branch chains to a reviewed candidate only when every commit between them changes nothing outside the state directory's initiative records.
+async function recordOnlyChain({ git, candidate, head, hasBase, baseRef }) {
   if (candidate === head) return true;
-  if (hasMain && await probe(git, ['merge-base', '--is-ancestor', head, MAIN_REF])) return false;
+  if (hasBase && await probe(git, ['merge-base', '--is-ancestor', head, baseRef])) return false;
   if (!(await probe(git, ['merge-base', '--is-ancestor', candidate, head]))) return false;
   const listed = await git(['rev-list', `${candidate}..${head}`]);
   if (listed.exitCode !== 0) throw new Error('git-failed');
@@ -94,23 +94,23 @@ const block = miss => [
 const withBlock = miss => ({ ...miss, block: block(miss) });
 
 // The reviews a run's head reaches through the candidate itself or record-only commits after it.
-function headMatcher({ git, reviews, hasMain }) {
+function headMatcher({ git, reviews, hasBase, baseRef }) {
   const cache = new Map();
   return async head => {
     if (!cache.has(head)) {
       const matched = [];
-      for (const review of reviews) if (await recordOnlyChain({ git, candidate: review.candidate, head, hasMain })) matched.push(review);
+      for (const review of reviews) if (await recordOnlyChain({ git, candidate: review.candidate, head, hasBase, baseRef })) matched.push(review);
       cache.set(head, matched);
     }
     return cache.get(head);
   };
 }
 
-// Each passing candidate, plus the non-main commits after it that change only records, so a run at a later record head is still queried.
-async function queryHeads({ git, reviews, hasMain, reviewsFor }) {
+// Each passing candidate, plus the commits off the base branch after it that change only records, so a run at a later record head is still queried.
+async function queryHeads({ git, reviews, hasBase, baseRef, reviewsFor }) {
   const heads = new Set(reviews.map(review => review.candidate));
   for (const review of reviews) {
-    const listed = await git(['rev-list', `${review.candidate}..HEAD`, ...(hasMain ? ['--not', MAIN_REF] : [])]);
+    const listed = await git(['rev-list', `${review.candidate}..HEAD`, ...(hasBase ? ['--not', baseRef] : [])]);
     if (listed.exitCode !== 0) throw new Error('git-failed');
     for (const commit of listed.stdout.split('\n').filter(Boolean)) heads.add(commit);
   }
@@ -119,10 +119,10 @@ async function queryHeads({ git, reviews, hasMain, reviewsFor }) {
   return chained;
 }
 
-async function runList({ git, reviews, runs, hasMain, reviewsFor }) {
+async function runList({ git, reviews, runs, hasBase, baseRef, reviewsFor }) {
   if (Array.isArray(runs)) return runs;
   if (typeof runs !== 'function') return undefined;
-  const batches = await Promise.all((await queryHeads({ git, reviews, hasMain, reviewsFor })).map(head => runs(head)));
+  const batches = await Promise.all((await queryHeads({ git, reviews, hasBase, baseRef, reviewsFor })).map(head => runs(head)));
   if (batches.some(batch => batch === undefined)) return undefined;
   const byEvidence = new Map();
   for (const batch of batches) for (const run of batch) byEvidence.set(run.url ?? `${run.databaseId}`, run);
@@ -139,11 +139,12 @@ async function runList({ git, reviews, runs, hasMain, reviewsFor }) {
 export async function detectMisses({ git, initiative, runs, job, kinds = ['ci-only', 'revert', 'uncovered-commit'], base }) {
   const reviews = await passingReviews({ git, initiative, job });
   const misses = [], unchecked = [];
-  const hasMain = await probe(git, ['rev-parse', '--verify', '--quiet', MAIN_REF]);
-  const reviewsFor = headMatcher({ git, reviews, hasMain });
+  const baseRef = baseBranchRef(configuredBaseBranchFromResult(await git(['config', '--get', BASE_BRANCH_CONFIG])));
+  const hasBase = await probe(git, ['rev-parse', '--verify', '--quiet', baseRef]);
+  const reviewsFor = headMatcher({ git, reviews, hasBase, baseRef });
 
   let listed = [];
-  if (kinds.includes('ci-only')) try { listed = await runList({ git, reviews, runs, hasMain, reviewsFor }); } catch { listed = undefined; }
+  if (kinds.includes('ci-only')) try { listed = await runList({ git, reviews, runs, hasBase, baseRef, reviewsFor }); } catch { listed = undefined; }
   if (listed === undefined) unchecked.push({ kind: 'ci-only', reason: 'runs-unavailable' });
   else {
     for (const run of listed) {
@@ -156,7 +157,7 @@ export async function detectMisses({ git, initiative, runs, job, kinds = ['ci-on
   }
 
   if (kinds.includes('revert')) await detectReverts({ git, reviews, misses, unchecked });
-  if (kinds.includes('uncovered-commit')) await detectUncovered({ git, initiative, misses, unchecked, base });
+  if (kinds.includes('uncovered-commit')) await detectUncovered({ git, initiative, misses, unchecked, base, baseRef });
   return { ok: unchecked.length === 0, initiative, misses, unchecked };
 }
 
@@ -181,15 +182,15 @@ async function detectReverts({ git, reviews, misses, unchecked }) {
 }
 
 // Commits the coverage check reports as unreviewed for this initiative.
-async function detectUncovered({ git, initiative, misses, unchecked, base: givenBase }) {
+async function detectUncovered({ git, initiative, misses, unchecked, base: givenBase, baseRef }) {
   try {
-    const from = givenBase === undefined ? (await out(git, ['merge-base', 'HEAD', 'refs/remotes/origin/main'])).trim() : givenBase;
+    const from = givenBase === undefined ? (await out(git, ['merge-base', 'HEAD', baseRef])).trim() : givenBase;
     if (from === null) { unchecked.push({ kind: 'uncovered-commit', reason: 'initiative-unscannable' }); return; }
     if (!from) throw new Error('git-failed');
     const range = (await out(git, ['rev-list', `${from}..HEAD`])).split('\n').filter(Boolean);
     if (!range.length) unchecked.push({ kind: 'uncovered-commit', reason: 'empty-range' });
     else {
-      const report = await reviewCoverage({ git, base: from, head: 'HEAD', baseRef: MAIN_REF, initiative });
+      const report = await reviewCoverage({ git, base: from, head: 'HEAD', baseRef, initiative });
       // Coverage lists every unreviewed commit for every job, so a commit reported by more than one job has no single attributing job.
       const uncovered = new Map();
       for (const job of report.jobs.filter(entry => entry.initiative === initiative)) {

@@ -2,12 +2,13 @@
 import { overrideCommitsOf, reviewBaseOf, reviewCandidateOf, uncoveredCommits } from './isswf-handoff-core.mjs';
 import { correctionChainRequest } from './isswf-record-check-core.mjs';
 import { isInitiativePath } from './isswf-snapshot-core.mjs';
+import { baseBranchRef, DEFAULT_BASE_BRANCH } from './isswf-base-branch.mjs';
 
 const INITIATIVE = /^\.(?:isswf|factory)\/initiatives\/(I\d+)\//u;
 const INITIATIVE_BRANCH = /^refs\/(?:heads\/initiative|remotes\/[^/]+\/initiative)\/(I\d+)$/u;
 const STATE_DIRECTORIES = ['factory', 'isswf'];
 const UNJUDGED_MERGE = '(merge not judged)';
-const MAIN_REF = 'refs/remotes/origin/main';
+const DEFAULT_BASE_REF = baseBranchRef(DEFAULT_BASE_BRANCH);
 
 /** The review record IDs among `names`, sorted. */
 export const reviewIds = names => [...names].filter(name => /^V\d{3}\.md$/u.test(name)).map(name => name.slice(0, 4)).sort();
@@ -33,16 +34,16 @@ export async function commitOwnPaths(git, commit, parents) {
 }
 
 /**
- * The correction candidates among the job's records that reach a new review's candidate through initiative-record commits and clean merges of origin/main, as `checkRecord` takes them in `chainsFrom`.
- * A git failure rejects; the caller decides whether a lookup that cannot run blocks.
+ * The correction candidates among the job's records that reach a new review's candidate through initiative-record commits and clean merges of the base branch, as `checkRecord` takes them in `chainsFrom`.
+ * `baseRef` is the configured base branch's remote-tracking ref; `main` on origin when omitted. A git failure rejects; the caller decides whether a lookup that cannot run blocks.
  */
-export async function correctionChains({ git, text, jobRecords }) {
+export async function correctionChains({ git, text, jobRecords, baseRef }) {
   const request = correctionChainRequest({ text, jobRecords });
-  return request ? chainingCommits({ git, ...request }) : [];
+  return request ? chainingCommits({ git, ...request, baseRef }) : [];
 }
 
 /** The judgments over history that a review chain and a record check share, over `git(argv)`. */
-async function historyJudgments(git) {
+async function historyJudgments(git, baseRef = DEFAULT_BASE_REF) {
   const out = async argv => {
     const result = await git(argv);
     if (result.exitCode !== 0) throw new Error('git-failed');
@@ -56,34 +57,34 @@ async function historyJudgments(git) {
 
   // Each job's review chain: the latest review, then each earlier review whose candidate is the base of the review after it. A delta review carries the
   // earlier round forward, so the chain together reviewed its ranges; the first review that does not chain ends it. A base after the earlier candidate
-  // still chains when the commits between them change only records, such as the earlier review's own record. Merges of main are allowed too: a merge whose other
-  // parents are on main and whose own changes are records only, and the commits it brings in from main, change nothing the job branch needs reviewed.
+  // still chains when the commits between them change only records, such as the earlier review's own record. Merges of the base branch are allowed too: a merge whose other
+  // parents are on the base branch and whose own changes are records only, and the commits it brings in from the base branch, change nothing the job branch needs reviewed.
   // A merge's own changes are its difference from the automatic merge of its two parents, with the conflicted files counted as changed so that their resolution
   // is reviewed. A merge of more than two parents, or one the automatic merge cannot be computed for, has unknown changes and counts as unreviewed.
   const ownPaths = (commit, parents) => commitOwnPaths(git, commit, parents);
-  const hasMain = await probe(['rev-parse', '--verify', '--quiet', `${MAIN_REF}^{commit}`]);
-  const onlyRecordsOrMainMerges = async (candidate, laterBase) => {
-    const lines = (await out(['rev-list', '--parents', `${candidate}..${laterBase}`, ...(hasMain ? ['--not', MAIN_REF] : [])])).split('\n').filter(Boolean);
+  const hasBase = await probe(['rev-parse', '--verify', '--quiet', `${baseRef}^{commit}`]);
+  const onlyRecordsOrBaseMerges = async (candidate, laterBase) => {
+    const lines = (await out(['rev-list', '--parents', `${candidate}..${laterBase}`, ...(hasBase ? ['--not', baseRef] : [])])).split('\n').filter(Boolean);
     for (const line of lines) {
       const [commit, first, ...otherParents] = line.split(' ');
       if (otherParents.length) {
-        for (const parent of otherParents) if (!hasMain || !(await isAncestor(parent, MAIN_REF))) return false;
+        for (const parent of otherParents) if (!hasBase || !(await isAncestor(parent, baseRef))) return false;
       }
       if (!(await ownPaths(commit, first ? [first, ...otherParents] : [])).every(isInitiativePath)) return false;
     }
     return true;
   };
   const chainsTo = async (candidate, laterBase) => candidate !== undefined && laterBase !== undefined && (candidate === laterBase || (await isAncestor(candidate, laterBase)
-    && await onlyRecordsOrMainMerges(candidate, laterBase)));
+    && await onlyRecordsOrBaseMerges(candidate, laterBase)));
   return { out, isAncestor, ownPaths, chainsTo };
 }
 
 /**
- * The `commits` that chain to `candidate`: the commit itself, or an ancestor of it with only record changes (and merges of main) between them, as a review chain judges a later base.
- * A git command that exits nonzero rejects with `git-failed`.
+ * The `commits` that chain to `candidate`: the commit itself, or an ancestor of it with only record changes (and merges of the base branch) between them, as a review chain judges a later base.
+ * `baseRef` is the configured base branch's remote-tracking ref; `main` on origin when omitted. A git command that exits nonzero rejects with `git-failed`.
  */
-export async function chainingCommits({ git, candidate, commits }) {
-  const { chainsTo } = await historyJudgments(git);
+export async function chainingCommits({ git, candidate, commits, baseRef }) {
+  const { chainsTo } = await historyJudgments(git, baseRef);
   const chained = [];
   for (const commit of commits) if (await chainsTo(commit, candidate)) chained.push(commit);
   return chained;
@@ -94,8 +95,8 @@ export async function chainingCommits({ git, candidate, commits }) {
  * `base`, `head` and `records` are commit SHAs the caller resolved; `records` defaults to `head`, except that a range on an initiative branch reads that initiative's jobs from `baseRef`, the base branch tip the caller resolved.
  * A git command that exits nonzero rejects with `git-failed` and one that cannot run rejects with the runner's error, except where the code judges the failure.
  */
-export async function reviewCoverage({ git, base, head, records = head, baseRef, initiative, job }) {
-  const { out, isAncestor, ownPaths, chainsTo } = await historyJudgments(git);
+export async function reviewCoverage({ git, base, head, records = head, baseRef = DEFAULT_BASE_REF, initiative, job }) {
+  const { out, isAncestor, ownPaths, chainsTo } = await historyJudgments(git, baseRef);
 
   // A code-only initiative branch carries no job records, so its initiatives come from `initiative/<ID>` branches in the range: the branch itself when it
   // points at the head, or a remote-tracking branch whose commits the range carries. Their records are read from `baseRef`, the base branch tip.

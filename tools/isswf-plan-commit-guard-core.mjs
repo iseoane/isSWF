@@ -2,6 +2,7 @@
 import { targetDir } from './isswf-branch-guard-core.mjs';
 import { tokenize } from './isswf-command-core.mjs';
 import { parsePlan, planErrorDetail } from './isswf-plan-core.mjs';
+import { BASE_BRANCH_CONFIG, baseBranchRef, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
 import { correctionChains } from './isswf-handoff-coverage-core.mjs';
 import { changedPathsArgs, checkRecord, splitChangedPaths } from './isswf-record-check-core.mjs';
 import { NOTE_DIR, parseNote } from './isswf-compaction-core.mjs';
@@ -174,7 +175,11 @@ async function recordViolations({ path, text, all, root, git, read, untracked, l
     const known = new Map();
     if (before !== undefined) for (const violation of checkRecord({ ...inputs, text: before, newRecord: false }).violations) known.set(violationKey(violation), (known.get(violationKey(violation)) ?? 0) + 1);
     // A lookup git cannot answer leaves no chained candidate, so the review is judged by its candidate alone.
-    const chainsFrom = name[0] === 'V' && isNew ? await correctionChains({ git: argv => git(argv, root), text, jobRecords: siblings }).catch(() => []) : undefined;
+    let chainsFrom;
+    if (name[0] === 'V' && isNew) {
+      const baseRef = baseBranchRef(configuredBaseBranchFromResult(await git(['config', '--get', BASE_BRANCH_CONFIG], root)));
+      chainsFrom = await correctionChains({ git: argv => git(argv, root), text, jobRecords: siblings, baseRef }).catch(() => []);
+    }
     return checkRecord({ ...inputs, text, newRecord: isNew, ...(diff?.exitCode === 0 && { diffPaths: splitChangedPaths(diff.stdout) }), ...(name[0] === 'V' && { jobRecords: siblings, chainsFrom }) }).violations.filter(violation => {
       const key = violationKey(violation), left = known.get(key) ?? 0;
       if (left > 0) known.set(key, left - 1);
