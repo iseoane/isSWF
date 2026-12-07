@@ -37,6 +37,7 @@ const REMOVED = new Map();
 
 // Rules that apply across stages stay in the backbone, because a stage may never open the reference that would hold them.
 const BACKBONE_RULES = [
+  "with the exact question and resume condition in the plan's blocker/next step",
   'After writer start, count each material scope or acceptance revision.',
   'Stop further revision and re-plan in the existing plan/brief before accepting a fourth material scope or acceptance revision.',
   'do not dispatch an L job without it.',
