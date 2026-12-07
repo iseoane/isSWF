@@ -116,13 +116,13 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ## J006
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: The director pane shows launched runs with their state and a waiting-for-operator marker.
 - Depends on: J005, J002
 - Brief: [brief-r2.md](jobs/J006/brief-r2.md)
 - Blocker: None.
-- Next step: Pi worker implements brief r2.
+- Next step: None.
 
 ### Acceptance
 
@@ -131,7 +131,7 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ### Evidence
 
-- None.
+- V001 and V002 fail fixed in A003 and A004; V003 pass at f9211dea; job verify 37/37 at f9211dea; claude plugin test 80 pass, 3 base fails
 
 ## J008
 
