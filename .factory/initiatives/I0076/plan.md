@@ -20,6 +20,7 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 ## J001
 
 - Status: in-progress
+- Size: S
 - Objective: A follow-up launch after a run that ended with questions sends quoted question/answer pairs, not bare answers.
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J001/brief-r2.md)
@@ -38,6 +39,7 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 ## J002
 
 - Status: pending
+- Size: M
 - Objective: The director continues a recorded run's child session instead of relaunching from scratch.
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
@@ -57,6 +59,7 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 ## J003
 
 - Status: in-progress
+- Size: S
 - Objective: A research report compares an interactive launch against a question relay for asking the operator while a launched coordinator runs.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
@@ -75,6 +78,7 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 ## J004
 
 - Status: awaiting-human
+- Size: M
 - Objective: The selected option lets the operator answer a launched coordinator without leaving the director.
 - Depends on: J003
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
@@ -92,6 +96,7 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 ## J005
 
 - Status: in-progress
+- Size: M
 - Objective: A director pane, off by default, shows each inventoried project with its open initiatives, job counts, next job and jobs awaiting the operator.
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J005/brief-r2.md)
@@ -110,6 +115,7 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 ## J006
 
 - Status: pending
+- Size: S
 - Objective: The director pane shows launched runs with their state and a waiting-for-operator marker.
 - Depends on: J005, J002
 - Brief: [brief-r1.md](jobs/J006/brief-r1.md)
