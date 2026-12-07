@@ -79,13 +79,13 @@ Find out why factory runs often stop mid-work to ask the operator questions that
 
 ## J004
 
-- Status: pending
+- Status: completed
 - Size: S
 - Objective: When the coordinator asks the operator a question, the exact question is recorded in the plan or brief even if answered in the same turn.
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
 - Blocker: None.
-- Next step: Folded into J002 (coordinator 2026-12-07, as J001 recommends); closes with J002.
+- Next step: None.
 
 ### Acceptance
 
@@ -93,7 +93,7 @@ Find out why factory runs often stop mid-work to ask the operator questions that
 
 ### Evidence
 
-- None.
+- Folded into J002: SKILL.md:32 records the exact question, evidence and options and the answer; J002 V004 pass at 82924152, merged into initiative/I0077.
 
 ## J005
 
