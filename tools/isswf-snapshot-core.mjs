@@ -213,6 +213,8 @@ async function readJob(fs, job, dirs, initiativeId, skipped) {
     status: deriveJobState(job.reportedStatus, { attempts: records.filter(r => r.kind === 'attempt').length, reviews: records.filter(r => r.kind === 'review').length }),
     size: job.size,
     objective: job.objective,
+    // Untrusted text, copied as the plan writes it: the director pane shows a non-completed job whose blocker is not `None.`.
+    blocker: job.blocker,
     dependsOn: job.dependencies,
     ...issueRefs(refText),
     recordCount: records.length,

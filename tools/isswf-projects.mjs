@@ -3,6 +3,7 @@ import { lstat, mkdir, open, readdir, readFile, realpath, rename, unlink } from 
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { inventoryLocation } from './isswf-director-pane-core.mjs';
 import { planErrorDetail } from './isswf-plan-core.mjs';
 import { nextJob, status } from './isswf-status.mjs';
 import { stateDirectory } from './project-state.mjs';
@@ -16,17 +17,12 @@ const SWEEP_BASIS = 'documented host behavior, not guaranteed';
 const PI_NOTE = 'Pi updates the checkout in place and keeps no previous copy';
 const fail = code => Object.assign(Error(code), { code });
 
-/** The per-user inventory file: `ISSWF_INVENTORY` when set, else the platform's state directory. Windows and Linux share no default. */
+/**
+ * The per-user inventory file: `ISSWF_INVENTORY` when set, else the platform's state directory. Windows and Linux share no default.
+ * The rule lives in `tools/isswf-director-pane-core.mjs`, which the host panes load without Node built-ins.
+ */
 export function inventoryPath({ platform = process.platform, env = process.env, home = homedir() } = {}) {
-  if (env.ISSWF_INVENTORY) {
-    if (!isAbsolute(env.ISSWF_INVENTORY)) throw fail('invalid-inventory-path');
-    return env.ISSWF_INVENTORY;
-  }
-  if (platform === 'win32') {
-    if (!env.LOCALAPPDATA) throw fail('inventory-location-unknown');
-    return join(env.LOCALAPPDATA, 'isswf', 'projects.json');
-  }
-  return join(env.XDG_STATE_HOME || join(home, '.local', 'state'), 'isswf', 'projects.json');
+  return inventoryLocation({ platform, env, home, join });
 }
 
 /** The identity of a project path for matching: Windows paths differ only by case when they name the same directory. */

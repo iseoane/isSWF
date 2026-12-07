@@ -29,6 +29,7 @@
     "tools/isswf-dogfood.mjs",
     "tools/isswf-snapshot.mjs",
     "tools/isswf-snapshot-core.mjs",
+    "tools/isswf-director-pane-core.mjs",
     "tools/isswf-run-usage-core.mjs",
     "tools/git-evidence.mjs",
     "tools/review-checks.mjs",

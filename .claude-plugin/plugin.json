@@ -10,6 +10,12 @@
       "title": "Initiatives pane",
       "description": "Show the isSWF initiatives pane once the isswf-coordinator skill loads. Off: the pane does no reads, timers, commands or UI.",
       "default": false
+    },
+    "directorPane": {
+      "type": "boolean",
+      "title": "Director pane",
+      "description": "Show the isSWF director pane, one section per inventoried project, once the isswf-director skill loads or /isswf-director-pane runs. Off: the pane does no reads, timers, commands or UI.",
+      "default": false
     }
   },
   "mcpServers": {
