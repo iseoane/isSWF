@@ -71,7 +71,7 @@ export async function configure({ maxSessions, state = directorState() }) {
   return { ok: true, config: file, maxSessions: Number(maxSessions) };
 }
 
-/** A grant or task file's text. Both are operator input, so a symlink, a non-UTF-8 file, a NUL byte, an empty or an oversized file is refused. */
+/** A grant, task or answers file's text. All are operator input, so a symlink, a non-UTF-8 file, a NUL byte, an empty or an oversized file is refused. */
 async function readOperatorText(file, label) {
   if (typeof file !== 'string' || !isAbsolute(file)) throw fail(`${label}-file-invalid`);
   const info = await lstat(file).catch(() => undefined);

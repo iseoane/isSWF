@@ -283,6 +283,14 @@ try {
     assert.equal(await code(director.continueRun({ ...at, run: claudeId, grantFile: grant, dryRun: true })), 'continue-task-or-answers');
     assert.equal(await code(director.continueRun({ ...at, run: unfinished, answersFile: answers, grantFile: grant, dryRun: true })), 'continue-not-finished');
     assert.equal(await code(director.continueRun({ ...at, run: truncated, answersFile: answers, grantFile: grant, dryRun: true })), 'continue-truncated');
+    // The answers file is checked as operator input under its own label.
+    assert.equal(await code(director.continueRun({ ...at, run: claudeId, answersFile: 'relative-answers.md', grantFile: grant, dryRun: true })), 'answers-file-invalid');
+    assert.equal(await code(director.continueRun({ ...at, run: claudeId, answersFile: join(root, 'continue-answers-absent.md'), grantFile: grant, dryRun: true })), 'answers-file-invalid');
+    await put(join(root, 'continue-answers-big.md'), 'x'.repeat(1024 * 1024));
+    assert.equal(await code(director.continueRun({ ...at, run: claudeId, answersFile: join(root, 'continue-answers-big.md'), grantFile: grant, dryRun: true })), 'answers-too-large');
+    // The refusals come before anything host-specific; one Pi case keeps that true.
+    assert.equal(await code(director.continueRun({ ...at, run: piId, answersFile: answers, grantFile: join(root, 'continue-answers-missing-grant.md'), dryRun: true })), 'grant-file-invalid');
+    assert.equal(await code(director.continueRun({ ...at, run: piId, grantFile: grant, dryRun: true })), 'continue-task-or-answers');
   }
 
   // A continuation refuses without a finished run, a recorded session id, an inventoried matching project or a grant; capacity still applies.
