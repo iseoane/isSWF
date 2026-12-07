@@ -3,7 +3,7 @@ export const BASE_BRANCH_CONFIG = 'isswf.baseBranch';
 export const DEFAULT_BASE_BRANCH = 'main';
 
 /** The branch a raw config value names, or the default when it is absent or blank. */
-export function baseBranchName(value) {
+function baseBranchName(value) {
   const name = typeof value === 'string' ? value.trim() : '';
   return name === '' ? DEFAULT_BASE_BRANCH : name;
 }
