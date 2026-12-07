@@ -103,7 +103,7 @@ export function addJob(text, spec) {
 
 export function newPlan({ initiative, title, type, ...spec }) {
   if (!isIdentifier(initiative)) throw editError('invalid-initiative');
-  const text = [`# ${initiative}: ${oneLine(title, 'title')}`, '', `Type: ${oneLine(type, 'Type')}`, '', ...jobBlock(spec)].map(line => `${line}\n`).join('');
+  const text = [`# ${initiative}: ${oneLine(title, 'title')}`, '', `Type: ${oneLine(type, 'Type')}`, '', 'Integration: initiative-branch', '', ...jobBlock(spec)].map(line => `${line}\n`).join('');
   parsePlan(text);
   return text;
 }

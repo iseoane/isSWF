@@ -20,6 +20,8 @@ export const git = (cwd, ...args) => {
   return result.stdout.trim();
 };
 export const PLAN = (second = 'pending') => `# I0001: Synthetic\n\nType: bug\n\n${[['J001', 'in-progress'], ['J002', second]].map(([id, status]) => `## ${id}\n\n- Status: ${status}\n- Objective: Synthetic\n- Depends on: None\n- Brief: [brief-r1.md](jobs/${id}/brief-r1.md)\n- Blocker: None.\n- Next step: Review.\n\n### Acceptance\n\n- Observable outcome\n\n### Evidence\n\n- ${status === 'completed' ? 'Done.' : 'None.'}\n`).join('\n')}`;
+// A plan that selects the per-job PR flow, which is no longer the default.
+export const PER_JOB_PLAN = (second = 'pending') => PLAN(second).replace('Type: bug\n', 'Type: bug\n\nIntegration: per-job-pr\n');
 // Dated, as setup records often are: integrate must read the grant with the guard's pattern (#466).
 export const SETUP = '# setup\n\n- Records-only direct push: granted (2026-11-30)\n';
 const jobPath = job => `.factory/initiatives/I0001/jobs/${job}`;
@@ -66,7 +68,7 @@ async function buildTemplate() {
   await mkdir(dir);
   initRepository(origin, ['--bare', '-b', 'main']);
   initRepository(project, ['-b', 'main']);
-  await put(project, PLAN_PATH, PLAN());
+  await put(project, PLAN_PATH, PER_JOB_PLAN());
   await put(project, '.factory/project-setup.md', SETUP);
   await put(project, `${jobPath('J001')}/brief-r1.md`, '# brief\n');
   git(project, 'add', '-A'); git(project, 'commit', '-qm', 'start');

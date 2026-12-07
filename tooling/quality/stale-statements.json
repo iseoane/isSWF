@@ -170,6 +170,18 @@
       "phrase": "lleva el cierre del plan y la carpeta del trabajo bajo `initiatives/<ID>/jobs/<trabajo>/` del directorio de estado tal como está en `--head`",
       "reason": "an opted-in job's records are already on the base branch, so the close copies none from the head",
       "since": "I0090/J002"
+    },
+    {
+      "phrase": "A check that shares state with another must not rely on running alone.",
+      "scope": "docs/*/operations.md",
+      "reason": "an exclusive check in the verification manifest now runs alone; other checks may overlap",
+      "since": "I0090/J003"
+    },
+    {
+      "phrase": "Una comprobación que comparta estado con otra no debe depender de ejecutarse sola.",
+      "scope": "docs/*/operations.md",
+      "reason": "an exclusive check in the verification manifest now runs alone; other checks may overlap",
+      "since": "I0090/J003"
     }
   ]
 }

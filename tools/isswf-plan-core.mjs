@@ -44,8 +44,9 @@ export function validateDependencyGraph(jobs) {
   for (const job of jobs) visit(job);
 }
 /**
- * The plan's `Integration:` value, read from the lines above the first job like `Type:`: `initiative-branch` when the initiative opts in to merging reviewed jobs into `initiative/<ID>`,
- * undefined when the line is absent (the default flow). Any other single-token value is `invalid-plan-integration`, so a typo cannot silently route jobs to the default flow.
+ * The plan's `Integration:` value, read from the lines above the first job like `Type:`: `initiative-branch` (the default when the line is absent)
+ * merges reviewed jobs into `initiative/<ID>`, and `per-job-pr` keeps the pull request per job flow. Any other single-token value is
+ * `invalid-plan-integration`, so a typo cannot silently route jobs to another flow.
  */
 export function planIntegration(markdown) {
   let found;
@@ -54,10 +55,10 @@ export function planIntegration(markdown) {
     // Only a single-token value is the marker; a prose line that starts with `Integration:` (as in I0065) is ordinary text.
     const value = /^Integration:\s*([a-z-]+)\s*$/u.exec(line)?.[1];
     if (value === undefined) continue;
-    if (found !== undefined || value !== 'initiative-branch') throw planError('invalid-plan-integration', { field: 'Integration', line: index + 1 });
-    found = 'initiative-branch';
+    if (found !== undefined || !['initiative-branch', 'per-job-pr'].includes(value)) throw planError('invalid-plan-integration', { field: 'Integration', line: index + 1 });
+    found = value;
   }
-  return found;
+  return found ?? 'initiative-branch';
 }
 export const JOB_SIZES = Object.freeze(['XS', 'S', 'M', 'L']);
 /** A plan bullet's or brief's `Size` label and its same-line value, so the reason after the colon stays out of the token. */

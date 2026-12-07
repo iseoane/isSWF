@@ -61,6 +61,7 @@ try {
   assert.equal(JSON.parse(created.stdout).status, 'prepared');
   const bytes = await readFile(good.path);
   expectedPlanBytes = bytes;
+  assert.match(bytes.toString('utf8'), /^Integration: initiative-branch$/mu, 'the plan template states the default flow');
   const repeated = run(good.project, good.grant);
   assert.ifError(repeated.error);
   assert.equal(repeated.status, 0, repeated.stderr);

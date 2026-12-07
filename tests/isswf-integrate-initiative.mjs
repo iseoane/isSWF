@@ -4,9 +4,9 @@ import { existsSync } from 'node:fs';
 import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { fixture, forgeCommit, git, integrate, originMain, PLAN, PLAN_PATH, put, request, source, temp } from './support/integrate-fixture.mjs';
+import { fixture, forgeCommit, git, integrate, originMain, PER_JOB_PLAN, PLAN, PLAN_PATH, put, request, source, temp } from './support/integrate-fixture.mjs';
 
-// The opt-in initiative-branch flow (docs/en/operations.md, "Initiative-branch integration (opt-in)"): a reviewed, stamped job merges into `initiative/<ID>` without a PR; one PR then carries the branch to main.
+// The initiative-branch flow (docs/en/operations.md, "Initiative-branch integration (default)"): a reviewed, stamped job merges into `initiative/<ID>` without a PR; one PR then carries the branch to main.
 const tools = name => import(pathToFileURL(join(source, 'tools', name)).href);
 const { integrateInitiative } = await tools('isswf-integrate.mjs');
 const { coverage } = await tools('isswf-handoff.mjs');
@@ -14,16 +14,18 @@ const { unstampedCommit } = await tools('isswf-integration-gate-core.mjs');
 const { planIntegration } = await tools('isswf-plan-core.mjs');
 
 const BRANCH = 'initiative/I0001';
-const OPTED_IN = PLAN().replace('Type: bug\n', 'Type: bug\n\nIntegration: initiative-branch\n');
+const DEFAULT_PLAN = PLAN();
+const EXPLICIT = PLAN().replace('Type: bug\n', 'Type: bug\n\nIntegration: initiative-branch\n');
+const PER_JOB = PER_JOB_PLAN();
 const JOBS = '.factory/initiatives/I0001/jobs';
 const MISSES = '.factory/initiatives/I0001/ci-misses.md';
 const noGh = () => { const calls = []; return { calls, gh: async argv => { calls.push(argv); return { exitCode: 1, stdout: '' }; } }; };
 
-// A fixture whose plan on origin/main opts in, with the initiative branch published at the job's branch point.
+// A fixture whose plan on origin/main uses the initiative-branch flow, with the initiative branch published at the job's branch point.
 // By default its records sit on the base as well as on the branch, as a coordinator that committed them to main leaves them.
-async function optedIn({ stamp = true, plan = OPTED_IN, recordsOnBase = true, recordsOnBranch = true, ...options } = {}) {
+async function optedIn({ stamp = true, plan = EXPLICIT, recordsOnBase = true, recordsOnBranch = true, ...options } = {}) {
   const f = await fixture({ recordsOnBase, recordsOnBranch, ...options });
-  forgeCommit(f, { [PLAN_PATH]: plan }, 'docs: opt in');
+  forgeCommit(f, { [PLAN_PATH]: plan }, 'docs: plan');
   git(f.project, 'push', '-q', 'origin', `${f.base}:refs/heads/${BRANCH}`);
   // The stamp is keyed by the code commit; a records-only head above it is covered by that stamp.
   if (stamp) await put(f.project, `.git/isswf/verification-stamps/${f.candidate}.json`, JSON.stringify({ candidate: f.candidate, tier: 'job', checks: [] }));
@@ -33,7 +35,17 @@ const initiativeTip = f => git(f.origin, 'rev-parse', BRANCH);
 const asJob = (f, extra = {}) => { const { pr, ...rest } = request(f, noGh().gh, extra); return rest; };
 
 try {
-  // An opted-in job merges into the initiative branch with a merge commit, no PR and no CI; the close lands on main and the code stays off it.
+  // A plan without an Integration: line integrates through the initiative branch.
+  {
+    const f = await optedIn({ plan: DEFAULT_PLAN }), before = initiativeTip(f);
+    const result = await integrate({ ...asJob(f), gh: noGh().gh });
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.equal(result.state, 'closed');
+    assert.equal(git(f.origin, 'rev-list', '--parents', '-n', '1', BRANCH), `${initiativeTip(f)} ${before} ${f.head}`, 'a merge commit of the old tip and the job head');
+    assert.doesNotMatch(git(f.origin, 'show', `main:${PLAN_PATH}`), /^Integration:/mu, 'an absent marker stays absent');
+  }
+
+  // An explicitly stated initiative-branch job merges into the initiative branch with a merge commit, no PR and no CI; the close lands on main and the code stays off it.
   {
     const f = await optedIn(), before = initiativeTip(f), none = noGh();
     const result = await integrate({ ...asJob(f), gh: none.gh });
@@ -117,7 +129,7 @@ try {
     assert.equal(existsSync(f.worktree), true);
   }
 
-  // Refusals change nothing: without a job-tier stamp the review alone does not integrate, a job of an opted-in initiative takes no --pr, and the initiative branch must exist.
+  // Refusals change nothing: without a job-tier stamp the review alone does not integrate, a job of an initiative-branch initiative takes no --pr, and the initiative branch must exist.
   {
     const f = await optedIn({ stamp: false }), before = initiativeTip(f), main = originMain(f);
     assert.equal((await integrate(request(f, noGh().gh))).code, 'pr-not-accepted');
@@ -131,13 +143,13 @@ try {
     git(f.project, 'fetch', '-q', '--prune', 'origin');
     assert.equal((await integrate({ ...asJob(f), gh: noGh().gh })).code, 'initiative-branch-not-found');
   }
-  // The default flow still asks for its PR.
+  // A plan that selects the per-job PR flow still asks for its PR.
   {
     const f = await fixture();
     assert.equal((await integrate({ ...asJob(f), gh: noGh().gh })).code, 'usage');
   }
 
-  // The last job of an opted-in initiative still merges into the initiative branch on its stamp; only its close is left to the operator.
+  // The last job of an initiative-branch initiative still merges into the initiative branch on its stamp; only its close is left to the operator.
   {
     const f = await optedIn({ plan: PLAN('completed').replace('Type: bug\n', 'Type: bug\n\nIntegration: initiative-branch\n') }), main = originMain(f), before = initiativeTip(f);
     for (const again of [false, true]) {
@@ -207,9 +219,10 @@ try {
     assert.deepEqual(green.calls.find(argv => argv[1] === 'merge'), ['pr', 'merge', '7', '--merge', '--match-head-commit', recorded]);
   }
 
-  assert.equal(planIntegration(OPTED_IN), 'initiative-branch');
-  assert.equal(planIntegration(PLAN()), undefined);
-  assert.equal(planIntegration(PLAN().replace('Type: bug\n', 'Type: bug\n\nIntegration: the operator authorized integrating every job ("ok"), after review.\n')), undefined, 'a prose line is not the marker');
+  assert.equal(planIntegration(EXPLICIT), 'initiative-branch');
+  assert.equal(planIntegration(PER_JOB), 'per-job-pr');
+  assert.equal(planIntegration(DEFAULT_PLAN), 'initiative-branch', 'an absent line is the default');
+  assert.equal(planIntegration(PLAN().replace('Type: bug\n', 'Type: bug\n\nIntegration: the operator authorized integrating every job ("ok"), after review.\n')), 'initiative-branch', 'a prose line is not the marker');
   assert.throws(() => planIntegration(PLAN().replace('Type: bug\n', 'Type: bug\n\nIntegration: initative-branch\n')), /invalid-plan-integration/u);
 
   console.log(JSON.stringify({ status: 'PASS', platform: process.platform }));
