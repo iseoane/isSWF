@@ -35,3 +35,11 @@ From round 2, scope the review to the delta under [changed candidates](review.md
 A new round is legal after a fail with a correction attempt of that round at the review's candidate (or at an ancestor of it with only initiative-record commits and clean merges of the base branch, `origin/<isswf.baseBranch>`, between them), as a chained delta (its base is the previous review's candidate) after a pass or an inconclusive result, as a re-run after an inconclusive result, or as a full re-review of a correction after a pass; `isswf-record-check` refuses the rest.
 
 When the brief's review-round or correction budget is spent and a blocking finding remains, the reviewer recommends reconsidering the approach instead of another correction. The coordinator then asks the operator before any further correction. This recommendation never renews a spent budget.
+
+## Finding resolutions
+
+Factory default, not a project setting: a job carries no technical debt out of review. The coordinator fixes a `blocking` or `suggestion` finding in a correction round of the job instead of parking it for later work.
+
+- `known-limit` fits only a condition outside the job's scope. The coordinator names in the resolution either a job it plans for it, when an operator request needs the fix, or the `## Proposals` entry it adds otherwise ([planning](../../skills/isswf-coordinator/references/planning.md#trace-scope-to-the-request)), as the [review guidance](review.md#findings-and-outcome) vocabulary requires; a known limit never defers a fix the job owes.
+- `not-material` records a correct finding that does not change the result in real use, such as the extremely unlikely, low-impact condition the review guidance describes. It closes the finding rather than deferring it.
+- `fixed`, `wrong` and `dismissed` keep the meaning that vocabulary gives them.

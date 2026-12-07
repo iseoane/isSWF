@@ -1,10 +1,18 @@
 # Dispatch a child
 
-Read this reference from the [coordinator skill](../SKILL.md) before any child dispatch: a writer, a read-only role or a parallel batch. The rules that apply in every stage stay in the skill.
+Read this reference from the [coordinator skill](../SKILL.md) before any child dispatch: a writer, a read-only role or a parallel batch, and before the coordinator writes a change itself. The rules that apply in every stage stay in the skill.
 
 ## Settled writing policy
 
 Setup records a settled project writing policy: separate worktree per writing assignment (recommended only with verified native binding) or explicitly selected shared checkout with sequential writers on a dedicated feature branch. Reuse that policy on later jobs; an existing location choice alone is not policy acceptance. Before each writer, verify the chosen policy, actual cwd, branch, baseline/HEAD, ownership and capability. Read-only actors need no worktree.
+
+## Write a change yourself
+
+The coordinator can do authorized work directly instead of dispatching a writer. Before its first edit it:
+
+1. reads [the worker role](../../../roles/worker.md) and each reference the change triggers — [code quality](../../../roles/references/code-quality.md) and [comments](../../../roles/references/comments.md) for a code change;
+2. says, before the edit and in its attempt record, that it writes the change itself instead of delegating, and why;
+3. records the application of those references in that attempt record under the report fields the worker completes, with its `Profile` line naming `.agents/skills/isswf-coordinator/SKILL.md` ([records](records.md)).
 
 ## Background delegation
 

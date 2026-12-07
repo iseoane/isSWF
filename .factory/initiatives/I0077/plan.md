@@ -14,6 +14,8 @@ Find out why factory runs often stop mid-work to ask the operator questions that
 - "Show me your work" artifacts (video, screenshots, traces) stay a per-project decision, not a factory default; out of scope here.
 
 - Operator 2026-12-07: start I0077 now, before I0076 ("primero 77 y luego 76"); initiative-branch flow (default). I0080 is closed, so the J002/J004 blocker is lifted.
+- Operator 2026-12-07 ("ok"): add J005 so the factory carries the no-technical-debt rule (factory default) and the coordinator-as-writer methodology rule; the session memories are removed once J005 integrates.
+- Operator 2026-12-07: improvements the operator did not request (example: the misses ledger) were implemented as over-engineering; they must become proposals reminded to the operator, like the retrospective proposal at close, and be implemented only on the operator's decision, without blocking the requested work. Operator 2026-12-07 ("lo que pienses que puede ser mas util y sencillo"): coordinator chose detection at planning: each job objective and acceptance item traces to an operator request or is necessary for one; anything else goes to a plan `## Proposals` list, raised with the batched decisions before dispatch without blocking, and open proposals are reminded at initiative close. Added to J005 as brief r2.
 
 ## J001
 
@@ -87,6 +89,26 @@ Find out why factory runs often stop mid-work to ask the operator questions that
 ### Acceptance
 
 - The coordinator skill requires recording the exact question, options and answer in the plan Decisions or the job's record when it asks.
+
+### Evidence
+
+- None.
+
+## J005
+
+- Status: in-progress
+- Size: S
+- Objective: The factory itself applies two coordinator rules the operator held only in session memory: review suggestions are fixed in the job, not parked (no technical debt), and a coordinator that writes instead of delegating first loads the worker methodology.
+- Depends on: None
+- Brief: [brief-r2.md](jobs/J005/brief-r2.md)
+- Blocker: None.
+- Next step: Pi worker A002 on brief r2, then one review of A001+A002.
+
+### Acceptance
+
+- Coordinator guidance on finding resolutions: a suggestion or blocking finding is fixed in a correction round; `known-limit` only for a condition outside the job's scope, and then a job is planned for it; `not-material` and the existing proportionality rule for extremely unlikely cases stay. Factory default, not a project setting.
+- Coordinator dispatch guidance: before writing a change itself, the coordinator reads `.agents/roles/worker.md` and the references the change triggers, says upfront that it writes instead of delegating and why, and records the application in its attempt.
+- (r2) Unrequested scope: when planning, every job objective and acceptance item traces to an operator request or is necessary for one; anything else goes to a plan `## Proposals` list, shown to the operator with the batched decisions before dispatch without blocking work, and open proposals are reminded at initiative close next to the retrospective proposal. Nothing in `## Proposals` is implemented without the operator's decision.
 
 ### Evidence
 
