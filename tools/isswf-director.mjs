@@ -354,7 +354,9 @@ export async function runState(state, runId) {
   try { meta = JSON.parse(await readFile(join(directory, 'run.json'), 'utf8')); } catch { return { runId, state: 'unknown', reason: 'run-record-unreadable' }; }
   if (!Number.isSafeInteger(meta?.pid) || !Object.hasOwn(HOSTS, meta.host)) return { runId, state: 'unknown', reason: 'run-record-unreadable' };
   const alive = pidAlive(meta.pid);
-  const base = { runId, project: meta.project, host: meta.host, startedAt: meta.startedAt, alive };
+  // A continuation records its session id in run.json, so even a run whose stream cannot be read still holds its session.
+  const recorded = typeof meta.sessionId === 'string' && SESSION_ID.test(meta.sessionId) ? { sessionId: meta.sessionId } : {};
+  const base = { runId, project: meta.project, host: meta.host, startedAt: meta.startedAt, alive, ...recorded };
   const stream = join(directory, 'stream.jsonl');
   const info = await stat(stream).catch(() => undefined);
   if (!info) return { ...base, state: 'unknown', reason: 'stream-missing' };
@@ -364,8 +366,7 @@ export async function runState(state, runId) {
   // A line still being written is not an event yet.
   if (alive) text = text.slice(0, text.lastIndexOf('\n') + 1);
   const outcome = meta.host === 'pi' ? piOutcome(text, meta.project) : claudeOutcome(text);
-  // A continuation records its session id in run.json before its stream reports it.
-  const sessionId = streamSessionId(meta.host, text) ?? (typeof meta.sessionId === 'string' && meta.sessionId !== '' ? meta.sessionId : undefined);
+  const sessionId = streamSessionId(meta.host, text);
   const withSession = sessionId === undefined ? {} : { sessionId };
   if (alive && outcome.terminal === 'failed') return { ...base, ...withSession, state: 'running', note: outcome.reason };
   if (outcome.terminal === 'none') return alive ? { ...base, ...withSession, state: 'running' } : { ...base, ...withSession, state: 'failed', reason: 'terminal-missing', endedAt: info.mtime.toISOString() };

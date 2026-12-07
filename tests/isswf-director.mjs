@@ -272,6 +272,23 @@ try {
     assert.deepEqual((await readdir(join(cap, 'runs'))).sort(), [alive, finished]);
   }
 
+  // A live run whose stream cannot be read (here missing) still holds the session id its run.json records.
+  {
+    const cont = join(root, 'continue-live-unread');
+    const at = { ...base, state: cont };
+    const task = join(root, 'continue-unread-task.md');
+    const grant = join(root, 'continue-unread-grant.md');
+    await put(task, 'Continue.\n');
+    await put(grant, 'Granted.\n');
+    const live = '20261129T102300Z-00000090';
+    const finished = '20261129T102301Z-00000091';
+    await fixtureRunAt(cont, { id: live, host: 'pi', pid: livePid, sessionId: 'pi-session-1' });
+    await fixtureRunAt(cont, { id: finished, host: 'pi', pid: deadPid, stream: piOk });
+    const spawner = fakeSpawner();
+    assert.equal(await code(director.continueRun({ ...at, run: finished, taskFile: task, grantFile: grant, spawner })), 'continue-session-live');
+    assert.equal(spawner.calls.length, 0);
+  }
+
   // A continuation refuses while another live run records the same session id in its run.json.
   {
     const cont = join(root, 'continue-live-session');
