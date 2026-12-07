@@ -78,13 +78,13 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: The director's launch prompt tells the child coordinator to end its turn with numbered questions when it needs an operator decision.
 - Depends on: J001
 - Brief: [brief-r2.md](jobs/J004/brief-r2.md)
 - Blocker: None.
-- Next step: Pi worker on brief r2.
+- Next step: None.
 
 ### Acceptance
 
@@ -92,7 +92,7 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ### Evidence
 
-- None.
+- V001 pass at d291ebb6; job-tier verify 29/29 at d291ebb6
 
 ## J005
 
@@ -134,17 +134,18 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ## J008
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: `isswf-director continue <runId> --answers-file <file>` sends the operator's answers, paired with the previous run's questions as J001 builds them, to the resumed session; a grant file is still required.
 - Depends on: J001, J002
-- Brief: [brief-r1.md](jobs/J008/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J008/brief-r1.md)
 - Blocker: None.
-- Next step: Brief after J002 integrates.
+- Next step: Pi worker on brief r1.
 
 ### Acceptance
 
 - A continuation with answers and a grant resumes the session with the paired prompt; one without a grant is refused; tests cover Claude and Pi, run by CI on Linux and Windows.
+- The J004 texts that say `continue` pairs answers (director skill, en/es operations guide, `QUESTION_CONVENTION`) are true at J008's candidate.
 
 ### Evidence
 
