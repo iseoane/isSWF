@@ -17,6 +17,7 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 - Operator 2026-12-07 ("ok adelante con el panel del director"): start J005 in parallel with J001.
 - Operator 2026-12-07 ("tienes autorizacion para el j009"): J009's live model calls are authorized; the coordinator leads I0076 to its close.
 - Operator 2026-12-07 ("Adelante con todas y con los jobs pendientes o en curso que actualicen con understanding lo que sea necesario"): the README review proposals ship in PR #512 on main. Each open job (J006, J007, J009) updates the README and guides its change affects, written with isswf-understanding for a first-time reader. J006 also carries the README items that depend on I0076: mention the optional director panel, say the director can continue a run with the operator's numbered answers, and check whether `docs/en|es/director.svg` needs it.
+- Operator 2026-12-07 ("Esos 3 errores en hooks no deberíamos arreglarlos?", then "010"): fix the three pre-existing `claude plugin test` failures as J010 of I0076.
 - Operator 2026-12-05: the director gets the same improvements as the coordinator (I0080): not one Markdown with everything, but a backbone plus per-stage references. Added as J007, after I0080's split.
 
 ## J001
@@ -187,6 +188,24 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 ### Evidence
 
 - V002 pass at 4753abed (after V001 fail); job verify 37/37 at 4753abed; words per activation 1129 before, 447 show-only
+
+## J010
+
+- Status: in-progress
+- Size: S
+- Objective: The three `claude plugin test` failures present at the base (two push-gate tests, one Windows-path card test) pass, fixed at their cause.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J010/brief-r1.md)
+- Blocker: None.
+- Next step: Pi worker diagnoses and fixes per brief r1.
+
+### Acceptance
+
+- `claude plugin test .` passes in full; each failure's cause is recorded; no assertion is weakened; a cause in gate or authority code is reported to the operator instead of changed.
+
+### Evidence
+
+- None.
 
 ## Proposals
 
