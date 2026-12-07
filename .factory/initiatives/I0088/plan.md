@@ -12,6 +12,7 @@ Collect the work that can only be done or verified on Windows, to run later from
 - Operator 2026-12-07: Windows-only verification that CI cannot cover goes here until I0088 closes; I0076 J009's Windows run is J002.
 - Operator 2026-12-07 ("adelante con la iniciativa I0088"): initiative start; J001 and J002 granted.
 - Coordinator 2026-12-07 asked: add J003 to fix the Windows-only test failures pre-existing at 45638c09 (tests/isswf-director.mjs:686 expects bare `claude` but gets the resolved `claude.exe`; tests/isswf-projects.mjs:336 asserts a Linux-only path rule)? Operator 2026-12-07: "ok".
+- Coordinator 2026-12-07 asked: J003's job tier cannot stamp on Windows (all-script test-budgets run 15-17 min against its 900 s cap); integrate without the Windows job-tier stamp and leave full verification to the initiative PR's Linux CI? Operator 2026-12-07: "la 2"; initiative/I0088 is fast-forwarded to the J003 head by hand because isswf-integrate requires the stamp.
 - I0076 J005 V004 I2: during J001, check on Windows whether Claude `fs.stat` reports a junction as `isLink`; if not, the Claude director pane follows a linked state directory.
 
 ## J001
@@ -22,7 +23,7 @@ Collect the work that can only be done or verified on Windows, to run later from
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J001/brief-r2.md)
 - Blocker: None.
-- Next step: Integrate after J003 makes the Windows job tier pass.
+- Next step: Integrated with J003 into initiative/I0088 (operator decision of 2026-12-07); close with the initiative PR.
 
 ### Acceptance
 
@@ -53,13 +54,13 @@ Collect the work that can only be done or verified on Windows, to run later from
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: tests/isswf-director.mjs and tests/isswf-projects.mjs pass on Windows, with their Linux behavior unchanged.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Worker fixes the two Windows test failures on a branch cut from the J001 head.
+- Next step: None.
 
 ### Acceptance
 
@@ -67,4 +68,4 @@ Collect the work that can only be done or verified on Windows, to run later from
 
 ### Evidence
 
-- None.
+- A001 (partial: Windows job-tier stamp not reached), V001 pass; head c0d9d57ea6c9a5de7dac94fce5f6aac2cc8f75f0. Windows: director 6 s, projects 12 s, check-test-budgets test 29 s pass; director win32 budget 16 measured. Linux verification: initiative PR CI.
