@@ -65,6 +65,21 @@ try {
     assert.match(git(f.origin, 'show', `main:${JOBS}/J001/V001.md`), new RegExp(f.candidate, 'u'));
     assert.deepEqual(git(f.origin, 'diff', '--name-only', 'main~1', 'main').split('\n'), [PLAN_PATH], 'the close does not copy records from the branch');
     assert.equal(existsSync(f.worktree), false);
+    // Coverage over the initiative branch reads the job's records from the base even though the branch changes no initiative paths.
+    git(f.project, 'fetch', '-q', 'origin');
+    const mergedHead = initiativeTip(f);
+    const mergedReport = await coverage({ project: f.project, head: mergedHead });
+    assert.deepEqual([mergedReport.ok, mergedReport.jobs.map(item => [item.job, item.uncovered])], [true, [['J001', []]]], JSON.stringify(mergedReport));
+    // A code commit after the merged job is unreviewed: an initiative-branch range with code changes must not pass with no judged job.
+    git(f.forge, 'fetch', '-q', 'origin', BRANCH);
+    git(f.forge, 'checkout', '-q', '-B', 'initiative', `origin/${BRANCH}`);
+    await put(f.forge, 'src/late.mjs', 'export const late = 1;\n');
+    git(f.forge, 'add', '-A'); git(f.forge, 'commit', '-qm', 'feat: late code'); git(f.forge, 'push', '-q', 'origin', `initiative:${BRANCH}`);
+    const late = initiativeTip(f);
+    git(f.project, 'fetch', '-q', 'origin');
+    const lateReport = await coverage({ project: f.project, head: late });
+    assert.equal(lateReport.ok, false, JSON.stringify(lateReport));
+    assert.deepEqual(lateReport.jobs.map(item => [item.job, item.uncovered.map(entry => entry.commit)]), [['J001', [late]]]);
   }
 
   // Negative control: records present only on the job branch do not satisfy the base, so integrate refuses before merging.
