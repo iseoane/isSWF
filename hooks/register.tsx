@@ -990,7 +990,8 @@ export const register: Register = (on, options) => {
     })
   }
 
-  if (!initiativesOn) return
+  // The initiatives hooks stay behind this same option test, which the guard tests read as the boundary of the unconditional hooks.
+  if (options?.initiativesPane !== true) return
 
   on('command.run', { command: 'isswf-initiatives' }, async ($, e) => {
     const t = await labelsFor($)
