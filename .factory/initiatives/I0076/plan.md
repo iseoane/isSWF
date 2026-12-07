@@ -172,13 +172,13 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ## J007
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: Apply the I0080 structure to the director: a short skill backbone plus per-stage references loaded on demand, instead of one Markdown file holding everything; include the director rules added by J001-J006.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J007/brief-r1.md)
 - Blocker: None.
-- Next step: Pi worker implements brief r1 in parallel with J006.
+- Next step: None.
 
 ### Acceptance
 
@@ -191,3 +191,4 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 ## Proposals
 
 - Record check: accept reviewer finding IDs with a hyphen (such as `R3-1`) in `Finding resolutions`; today only `[A-Z]+<digits>` passes, so J005 V003 renamed them to S1, S2 and I1.
+- V001 fail fixed in A002; V002 pass at 4753abed; job verify 37/37 at 4753abed
