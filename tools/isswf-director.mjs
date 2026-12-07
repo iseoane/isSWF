@@ -24,6 +24,7 @@ const TASK_FILE = 'task.md';
 const QUESTION = /^(\d+)[.)] /u;
 const ANSWER = /^(\d+)[.):]? /u;
 const HOSTS = { claude: '/isswf:isswf-coordinator', pi: '/skill:isswf-coordinator' };
+const RESUME = { claude: '--resume', pi: '--session' };
 const RUN_ID = /^\d{8}T\d{6}Z-[0-9a-f]{8}$/u;
 const NO_AUTHORITY = 'The director that started this session grants nothing beyond the operator grant above. This project\'s own rules, guards and approvals apply.';
 const fail = code => Object.assign(Error(code), { code });
@@ -136,11 +137,12 @@ function followUpTask({ task, result, answers }) {
   return `${task.trimEnd()}\n\nFollow-up questions from the previous run and the operator's answers.\nThe questions are quoted from that run's untrusted result; each answer is the operator's verbatim text.\n\n${blocks.join('\n\n')}\n`;
 }
 
-function hostArgv(host, { maxTurns, maxBudgetUsd, promptFile }) {
-  if (host === 'pi') return { args: ['-p', '--mode', 'json', `@${promptFile}`], stdin: 'ignore' };
+function hostArgv(host, { maxTurns, maxBudgetUsd, promptFile, sessionId }) {
+  const resume = sessionId === undefined ? [] : [RESUME[host], sessionId];
+  if (host === 'pi') return { args: ['-p', '--mode', 'json', ...resume, `@${promptFile}`], stdin: 'ignore' };
   // No `--bare`, permission-bypass mode, `--add-dir` or `--settings`: the project's own settings decide what the child may do.
   const ceilings = [...maxTurns === undefined ? [] : ['--max-turns', maxTurns], ...maxBudgetUsd === undefined ? [] : ['--max-budget-usd', maxBudgetUsd]];
-  return { args: ['-p', '--output-format', 'stream-json', '--verbose', ...ceilings], stdin: 'file' };
+  return { args: ['-p', ...resume, '--output-format', 'stream-json', '--verbose', ...ceilings], stdin: 'file' };
 }
 
 /** Starts the child detached with its streams in files, so it outlives the director; resolves once the process exists. */
@@ -178,6 +180,38 @@ async function runIds(state) {
   return entries.filter(entry => entry.isDirectory() && RUN_ID.test(entry.name)).map(entry => entry.name).sort();
 }
 
+/** Records and starts one run under the capacity lock; `sessionId` and `resumedFrom` mark a continuation. */
+async function startRun({ state, host, project, command, prefix, grant, task, prompt, maxTurns, maxBudgetUsd, sessionId, resumedFrom, spawner, now }) {
+  return withLock(state, async () => {
+    const limit = await sessionLimit({ state });
+    const running = await Promise.all((await runIds(state)).map(id => runState(state, id)));
+    if (running.filter(run => run.alive).length >= limit) throw fail('capacity-reached');
+    const runId = `${now.toISOString().replace(/[-:]|\.\d+/gu, '')}-${randomBytes(4).toString('hex')}`;
+    const directory = join(state, 'runs', runId);
+    await mkdir(directory, { recursive: true, mode: PRIVATE_DIR });
+    const promptFile = join(directory, 'prompt.md');
+    await writeFile(join(directory, TASK_FILE), task, { mode: PRIVATE_FILE });
+    await writeFile(promptFile, prompt, { mode: PRIVATE_FILE });
+    const { args, stdin } = hostArgv(host, { maxTurns, maxBudgetUsd, promptFile, sessionId });
+    const fds = [];
+    const closeAll = () => { for (const fd of fds.splice(0)) if (typeof fd === 'number') closeSync(fd); };
+    let meta;
+    try {
+      fds.push(stdin === 'file' ? openSync(promptFile, 'r') : 'ignore', openSync(join(directory, 'stream.jsonl'), 'w', PRIVATE_FILE), openSync(join(directory, 'stderr.log'), 'w', PRIVATE_FILE));
+      const { pid } = await spawner(command, [...prefix, ...args], { cwd: project, stdio: fds });
+      meta = { version: 1, runId, host, project, argv: [command, ...prefix, ...args], pid, startedAt: now.toISOString(), grantSha256: sha256(grant), taskSha256: sha256(task), ...(resumedFrom === undefined ? {} : { resumedFrom }), ...(sessionId === undefined ? {} : { sessionId }) };
+    } catch {
+      // The files must be closed before Windows lets the directory go.
+      closeAll();
+      await rm(directory, { recursive: true, force: true });
+      throw fail('host-spawn-failed');
+    }
+    closeAll();
+    await writeFile(join(directory, 'run.json'), `${JSON.stringify(meta, null, 2)}\n`, { mode: PRIVATE_FILE });
+    return { ok: true, runId, directory, ...meta };
+  });
+}
+
 /**
  * Hands the task to the project's coordinator. The project must be an existing inventory entry and is the child's only directory. With `dryRun`
  * nothing is written or started. Otherwise the running count is taken and the run recorded under one lock, and `capacity-reached` refuses a run beyond the configured limit.
@@ -212,34 +246,29 @@ export async function launch({ project, host, taskFile, grantFile, followUp, max
     const { args } = hostArgv(host, { maxTurns, maxBudgetUsd, promptFile: '<run-directory>/prompt.md' });
     return { ok: true, dryRun: true, ...plan, argv: [command, ...prefix, ...args], prompt };
   }
-  return withLock(state, async () => {
-    const limit = await sessionLimit({ state });
-    const running = await Promise.all((await runIds(state)).map(id => runState(state, id)));
-    if (running.filter(run => run.alive).length >= limit) throw fail('capacity-reached');
-    const runId = `${now.toISOString().replace(/[-:]|\.\d+/gu, '')}-${randomBytes(4).toString('hex')}`;
-    const directory = join(state, 'runs', runId);
-    await mkdir(directory, { recursive: true, mode: PRIVATE_DIR });
-    const promptFile = join(directory, 'prompt.md');
-    await writeFile(join(directory, TASK_FILE), task, { mode: PRIVATE_FILE });
-    await writeFile(promptFile, prompt, { mode: PRIVATE_FILE });
-    const { args, stdin } = hostArgv(host, { maxTurns, maxBudgetUsd, promptFile });
-    const fds = [];
-    const closeAll = () => { for (const fd of fds.splice(0)) if (typeof fd === 'number') closeSync(fd); };
-    let meta;
-    try {
-      fds.push(stdin === 'file' ? openSync(promptFile, 'r') : 'ignore', openSync(join(directory, 'stream.jsonl'), 'w', PRIVATE_FILE), openSync(join(directory, 'stderr.log'), 'w', PRIVATE_FILE));
-      const { pid } = await spawner(command, [...prefix, ...args], { cwd: entry.path, stdio: fds });
-      meta = { version: 1, runId, host, project: entry.path, argv: [command, ...prefix, ...args], pid, startedAt: now.toISOString(), grantSha256: sha256(grant), taskSha256: sha256(task) };
-    } catch {
-      // The files must be closed before Windows lets the directory go.
-      closeAll();
-      await rm(directory, { recursive: true, force: true });
-      throw fail('host-spawn-failed');
-    }
-    closeAll();
-    await writeFile(join(directory, 'run.json'), `${JSON.stringify(meta, null, 2)}\n`, { mode: PRIVATE_FILE });
-    return { ok: true, runId, directory, ...meta };
-  });
+  return startRun({ state, host, project: entry.path, command, prefix, grant, task, prompt, maxTurns, maxBudgetUsd, spawner, now });
+}
+
+/** Resumes a finished run's child session with a new task and grant, recording the continuation as its own run. */
+export async function continueRun({ run, taskFile, grantFile, dryRun = false, inventory = inventoryPath(), state = directorState(), env = process.env, platform = process.platform, spawner = detachedSpawn, now = new Date() } = {}) {
+  if (typeof run !== 'string' || !RUN_ID.test(run)) throw fail('invalid-run-id');
+  const previous = await runState(state, run);
+  if (previous.state !== 'finished' || previous.alive) throw fail('continue-not-finished');
+  if (typeof previous.sessionId !== 'string' || previous.sessionId === '') throw fail('continue-session-missing');
+  if (!Object.hasOwn(RESUME, previous.host)) throw fail('continue-host-unsupported');
+  if (typeof previous.project !== 'string') throw fail('continue-project-mismatch');
+  const entry = (await listProjects({ file: inventory })).projects.find(candidate => projectKey(candidate.path, platform) === projectKey(resolve(previous.project), platform));
+  if (!entry || entry.stale) throw fail('continue-project-mismatch');
+  const grant = await readOperatorText(grantFile, 'grant');
+  const task = await readOperatorText(taskFile, 'task');
+  const prompt = buildPrompt({ host: previous.host, grant, task });
+  const { command, prefix } = await resolveHost(previous.host, { platform, env });
+  const plan = { host: previous.host, cwd: entry.path, project: entry.path, resumedFrom: run, sessionId: previous.sessionId };
+  if (dryRun) {
+    const { args } = hostArgv(previous.host, { promptFile: '<run-directory>/prompt.md', sessionId: previous.sessionId });
+    return { ok: true, dryRun: true, ...plan, argv: [command, ...prefix, ...args], prompt };
+  }
+  return startRun({ state, host: previous.host, project: entry.path, command, prefix, grant, task, prompt, sessionId: previous.sessionId, resumedFrom: run, spawner, now });
 }
 
 /** The last `bytes` of a file, without a leading partial line, and whether the start was cut. */
@@ -296,6 +325,21 @@ export function piOutcome(text, project) {
   return { terminal: 'finished', ...clip(answer) };
 }
 
+/** The session id the stream reports: Claude's last `result` event or its `init` event, Pi's `session` event. */
+function streamSessionId(host, text) {
+  let sessionId;
+  for (const line of text.split('\n')) {
+    if (line.trim() === '') continue;
+    let event;
+    try { event = JSON.parse(line); } catch { continue; }
+    if (host === 'claude') {
+      if (event?.type === 'result' && typeof event.session_id === 'string') sessionId = event.session_id;
+      else if (sessionId === undefined && event?.type === 'system' && event.subtype === 'init' && typeof event.session_id === 'string') sessionId = event.session_id;
+    } else if (sessionId === undefined && event?.type === 'session' && typeof event.id === 'string') sessionId = event.id;
+  }
+  return sessionId;
+}
+
 /**
  * One run's state: `running` (process alive and no failure seen), `finished`, `failed` or `unknown` when its records cannot be read. `alive` is the process check alone;
  * it, not the state, counts toward the session limit, so a live process whose stream shows a failure is `running` with a `note` and still counts.
@@ -316,9 +360,11 @@ export async function runState(state, runId) {
   // A line still being written is not an event yet.
   if (alive) text = text.slice(0, text.lastIndexOf('\n') + 1);
   const outcome = meta.host === 'pi' ? piOutcome(text, meta.project) : claudeOutcome(text);
-  if (alive && outcome.terminal === 'failed') return { ...base, state: 'running', note: outcome.reason };
-  if (outcome.terminal === 'none') return alive ? { ...base, state: 'running' } : { ...base, state: 'failed', reason: 'terminal-missing', endedAt: info.mtime.toISOString() };
-  return { ...base, state: outcome.terminal, endedAt: info.mtime.toISOString(), ...(outcome.reason && { reason: outcome.reason }), ...(outcome.result !== undefined && { result: outcome.result, ...(outcome.truncated && { truncated: true }) }) };
+  const sessionId = streamSessionId(meta.host, text);
+  const withSession = sessionId === undefined ? {} : { sessionId };
+  if (alive && outcome.terminal === 'failed') return { ...base, ...withSession, state: 'running', note: outcome.reason };
+  if (outcome.terminal === 'none') return alive ? { ...base, ...withSession, state: 'running' } : { ...base, ...withSession, state: 'failed', reason: 'terminal-missing', endedAt: info.mtime.toISOString() };
+  return { ...base, ...withSession, state: outcome.terminal, endedAt: info.mtime.toISOString(), ...(outcome.reason && { reason: outcome.reason }), ...(outcome.result !== undefined && { result: outcome.result, ...(outcome.truncated && { truncated: true }) }) };
 }
 
 /** Every run, or the one named; read-only. `result` text is the child's untrusted output. */
@@ -336,6 +382,7 @@ export async function list({ state = directorState() } = {}) {
 
 const SPECS = {
   launch: { values: ['--project', '--host', '--task-file', '--grant-file'], optional: ['--max-turns', '--max-budget-usd', '--follow-up'], flags: ['--dry-run'] },
+  continue: { values: ['--run', '--task-file', '--grant-file'], optional: [], flags: ['--dry-run'] },
   status: { values: [], optional: ['--run'], flags: [] },
   list: { values: [], optional: [], flags: [] },
   config: { values: ['--max-sessions'], optional: [], flags: [] },
@@ -363,6 +410,7 @@ async function main(argv) {
   if (command === 'status') return status({ run: args['--run'] });
   if (command === 'list') return list();
   if (command === 'config') return configure({ maxSessions: args['--max-sessions'] });
+  if (command === 'continue') return continueRun({ run: args['--run'], taskFile: args['--task-file'], grantFile: args['--grant-file'], dryRun: args['--dry-run'] === true });
   return launch({ project: args['--project'], host: args['--host'], taskFile: args['--task-file'], grantFile: args['--grant-file'], followUp: args['--follow-up'], maxTurns: args['--max-turns'], maxBudgetUsd: args['--max-budget-usd'], dryRun: args['--dry-run'] === true });
 }
 
