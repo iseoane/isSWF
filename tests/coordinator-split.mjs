@@ -62,7 +62,8 @@ const BACKBONE_RULES = [
 ];
 
 // Link targets change when text moves one directory deeper, and a moved heading may change level; only the link text and the words are compared.
-const normalizeLine = line => line.replace(/\]\([^)]*\)/gu, ']').replace(/^\s*(#+|-)\s+/u, '');
+// The release version line changes every release, so its number is not compared.
+const normalizeLine = line => line.replace(/release version: \d+\.\d+\.\d+/gu, 'release version: N').replace(/\]\([^)]*\)/gu, ']').replace(/^\s*(#+|-)\s+/u, '');
 const normalize = text => text.split('\n').map(normalizeLine).join(' ').replace(/\s+/gu, ' ').trim();
 const sentencesOf = text => text.split('\n').flatMap(line => normalizeLine(line).replace(/\s+/gu, ' ').trim().split(/(?<=[.?!])\s(?=[A-Z])/u)).filter(Boolean);
 
