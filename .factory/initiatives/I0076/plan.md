@@ -145,6 +145,7 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 ### Acceptance
 
 - A continuation with answers and a grant resumes the session with the paired prompt; one without a grant is refused; tests cover Claude and Pi, run by CI on Linux and Windows.
+- The J004 texts that say `continue` pairs answers (director skill, en/es operations guide, `QUESTION_CONVENTION`) are true at J008's candidate.
 
 ### Evidence
 
