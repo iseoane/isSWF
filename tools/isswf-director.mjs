@@ -19,6 +19,8 @@ const MAX_TEXT_BYTES = 16 * 1024;
 const MAX_STREAM_BYTES = 8 * 1024 * 1024;
 const CLAUDE_TAIL_BYTES = 1024 * 1024;
 const MAX_RESULT_CHARS = 32 * 1024;
+const TASK_FILE = 'task.md';
+const NUMBERED = /^(\d+)[.)]/u;
 const HOSTS = { claude: '/isswf:isswf-coordinator', pi: '/skill:isswf-coordinator' };
 const RUN_ID = /^\d{8}T\d{6}Z-[0-9a-f]{8}$/u;
 const NO_AUTHORITY = 'The director that started this session grants nothing beyond the operator grant above. This project\'s own rules, guards and approvals apply.';
@@ -102,6 +104,32 @@ const fenced = text => {
 
 export const buildPrompt = ({ host, grant, task }) => `${HOSTS[host]}\n\nOperator grant (verbatim, from the director's session):\n${fenced(grant)}\n\nTask:\n${fenced(task)}\n\n${NO_AUTHORITY}\n`;
 
+/** The follow-up task: the previous task, then each numbered question of its result quoted with the operator's answer to the same number. */
+function followUpTask({ task, result, answers }) {
+  const questions = result.split(/\r?\n/u)
+    .map(line => ({ line, number: NUMBERED.exec(line)?.[1] }))
+    .filter(question => question.number !== undefined);
+  const numbers = new Set(questions.map(question => question.number));
+  const answerByNumber = new Map();
+  const unmatched = [];
+  for (const line of answers.split(/\r?\n/u)) {
+    if (line.trim() === '') continue;
+    const number = NUMBERED.exec(line)?.[1];
+    if (number !== undefined && numbers.has(number) && !answerByNumber.has(number)) answerByNumber.set(number, line);
+    else unmatched.push(line);
+  }
+  const blocks = [];
+  questions.forEach((question, index) => {
+    const label = index + 1;
+    blocks.push(`Question ${label} (untrusted, from the previous run's result):\n${fenced(question.line)}`);
+    const answer = answerByNumber.get(question.number);
+    if (answer === undefined) blocks.push(`Unanswered: the operator gave no answer to question ${label}.`);
+    else blocks.push(`Answer to question ${label} (operator, verbatim):\n${fenced(answer)}`);
+  });
+  if (unmatched.length > 0) blocks.push(`Operator answer text not matched to a question (verbatim):\n${fenced(unmatched.join('\n'))}`);
+  return `${task.trimEnd()}\n\nFollow-up questions from the previous run and the operator's answers.\nThe questions are quoted from that run's untrusted result; each answer is the operator's verbatim text.\n\n${blocks.join('\n\n')}\n`;
+}
+
 function hostArgv(host, { maxTurns, maxBudgetUsd, promptFile }) {
   if (host === 'pi') return { args: ['-p', '--mode', 'json', `@${promptFile}`], stdin: 'ignore' };
   // No `--bare`, permission-bypass mode, `--add-dir` or `--settings`: the project's own settings decide what the child may do.
@@ -148,7 +176,7 @@ async function runIds(state) {
  * Hands the task to the project's coordinator. The project must be an existing inventory entry and is the child's only directory. With `dryRun`
  * nothing is written or started. Otherwise the running count is taken and the run recorded under one lock, and `capacity-reached` refuses a run beyond the configured limit.
  */
-export async function launch({ project, host, taskFile, grantFile, maxTurns, maxBudgetUsd, dryRun = false, inventory = inventoryPath(), state = directorState(), env = process.env, platform = process.platform, spawner = detachedSpawn, now = new Date() }) {
+export async function launch({ project, host, taskFile, grantFile, followUp, maxTurns, maxBudgetUsd, dryRun = false, inventory = inventoryPath(), state = directorState(), env = process.env, platform = process.platform, spawner = detachedSpawn, now = new Date() }) {
   if (!Object.hasOwn(HOSTS, host)) throw fail('invalid-host');
   if (host === 'pi' && (maxTurns !== undefined || maxBudgetUsd !== undefined)) throw fail('ceiling-unsupported');
   positive(maxTurns, /^[1-9]\d{0,3}$/u, 'invalid-max-turns');
@@ -157,7 +185,20 @@ export async function launch({ project, host, taskFile, grantFile, maxTurns, max
   if (typeof project !== 'string' || !isAbsolute(project)) throw fail('project-not-inventoried');
   const entry = (await listProjects({ file: inventory })).projects.find(candidate => projectKey(candidate.path, platform) === projectKey(resolve(project), platform));
   if (!entry || entry.stale) throw fail('project-not-inventoried');
-  const [grant, task] = [await readOperatorText(grantFile, 'grant'), await readOperatorText(taskFile, 'task')];
+  const grant = await readOperatorText(grantFile, 'grant');
+  let task;
+  if (followUp === undefined) {
+    task = await readOperatorText(taskFile, 'task');
+  } else {
+    if (!RUN_ID.test(followUp)) throw fail('invalid-run-id');
+    const previous = await runState(state, followUp);
+    if (previous.state !== 'finished') throw fail('follow-up-not-finished');
+    if (previous.truncated) throw fail('follow-up-truncated');
+    if (projectKey(previous.project, platform) !== projectKey(entry.path, platform)) throw fail('follow-up-project-mismatch');
+    const original = await readFile(join(state, 'runs', followUp, TASK_FILE), 'utf8').catch(() => undefined);
+    if (original === undefined) throw fail('follow-up-task-missing');
+    task = followUpTask({ task: original, result: previous.result, answers: await readOperatorText(taskFile, 'task') });
+  }
   const prompt = buildPrompt({ host, grant, task });
   const { command, prefix } = await resolveHost(host, { platform, env });
   const plan = { host, cwd: entry.path, project: entry.path };
@@ -173,6 +214,7 @@ export async function launch({ project, host, taskFile, grantFile, maxTurns, max
     const directory = join(state, 'runs', runId);
     await mkdir(directory, { recursive: true, mode: PRIVATE_DIR });
     const promptFile = join(directory, 'prompt.md');
+    await writeFile(join(directory, TASK_FILE), task, { mode: PRIVATE_FILE });
     await writeFile(promptFile, prompt, { mode: PRIVATE_FILE });
     const { args, stdin } = hostArgv(host, { maxTurns, maxBudgetUsd, promptFile });
     const fds = [];
@@ -287,7 +329,7 @@ export async function list({ state = directorState() } = {}) {
 }
 
 const SPECS = {
-  launch: { values: ['--project', '--host', '--task-file', '--grant-file'], optional: ['--max-turns', '--max-budget-usd'], flags: ['--dry-run'] },
+  launch: { values: ['--project', '--host', '--task-file', '--grant-file'], optional: ['--max-turns', '--max-budget-usd', '--follow-up'], flags: ['--dry-run'] },
   status: { values: [], optional: ['--run'], flags: [] },
   list: { values: [], optional: [], flags: [] },
   config: { values: ['--max-sessions'], optional: [], flags: [] },
@@ -315,7 +357,7 @@ async function main(argv) {
   if (command === 'status') return status({ run: args['--run'] });
   if (command === 'list') return list();
   if (command === 'config') return configure({ maxSessions: args['--max-sessions'] });
-  return launch({ project: args['--project'], host: args['--host'], taskFile: args['--task-file'], grantFile: args['--grant-file'], maxTurns: args['--max-turns'], maxBudgetUsd: args['--max-budget-usd'], dryRun: args['--dry-run'] === true });
+  return launch({ project: args['--project'], host: args['--host'], taskFile: args['--task-file'], grantFile: args['--grant-file'], followUp: args['--follow-up'], maxTurns: args['--max-turns'], maxBudgetUsd: args['--max-budget-usd'], dryRun: args['--dry-run'] === true });
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
