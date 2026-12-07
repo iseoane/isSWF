@@ -20,7 +20,7 @@ const MAX_STREAM_BYTES = 8 * 1024 * 1024;
 const CLAUDE_TAIL_BYTES = 1024 * 1024;
 const MAX_RESULT_CHARS = 32 * 1024;
 const TASK_FILE = 'task.md';
-// A question is `N.` or `N)` then whitespace, so `1.8.0` is not one; an answer may also be a bare number then whitespace (`1 yes`).
+// A question is `N.` or `N)` then a space, so `1.8.0` is not one; an answer may also be a bare number then a space (`1 yes`).
 const QUESTION = /^(\d+)[.)] /u;
 const ANSWER = /^(\d+)[.):]? /u;
 const HOSTS = { claude: '/isswf:isswf-coordinator', pi: '/skill:isswf-coordinator' };
@@ -109,8 +109,8 @@ export const buildPrompt = ({ host, grant, task }) => `${HOSTS[host]}\n\nOperato
 /** The follow-up task: the previous task, then each numbered question of its result quoted with the operator's answer to the same number. */
 function followUpTask({ task, result, answers }) {
   // The questions are the numbered lines from the last line numbered 1 onward, in result order, so a numbered summary before them is skipped;
-  // a number repeated inside that list keeps its first line. A numbered list written after the questions would be taken instead: J004's
-  // prompt convention asks the child to end its turn with the questions.
+  // a number repeated inside that list keeps its first line. This assumes the questions end the result: a numbered list
+  // written after them would be taken instead.
   const numbered = result.split(/\r?\n/u).map(line => ({ line, number: QUESTION.exec(line)?.[1] })).filter(entry => entry.number !== undefined);
   const start = Math.max(0, numbered.findLastIndex(entry => entry.number === '1'));
   const questions = [];
