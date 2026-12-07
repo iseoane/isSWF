@@ -13,6 +13,8 @@ Find out why factory runs often stop mid-work to ask the operator questions that
 - Include in scope a "stop the line" stage: research or triage ends before a worker starts when it finds an open decision, so questions arrive together at the start (source: poteto, "Loops You Can Trust").
 - "Show me your work" artifacts (video, screenshots, traces) stay a per-project decision, not a factory default; out of scope here.
 
+- Operator 2026-12-07: start I0077 now, before I0076 ("primero 77 y luego 76"); initiative-branch flow (default). I0080 is closed, so the J002/J004 blocker is lifted.
+
 ## J001
 
 - Status: completed
@@ -34,18 +36,19 @@ Find out why factory runs often stop mid-work to ask the operator questions that
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: Briefs ground each code-dependent acceptance assumption with a path:line read or list it under Pending decisions, and decisions surfaced by research or a probe reach the operator together before a writer starts.
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
-- Blocker: I0080 J001 map must be approved first, to avoid editing SKILL.md before its split.
-- Next step: Wait for the I0080 J001 coordinator map (blocker), then prepare the brief.
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
+- Blocker: None.
+- Next step: Pi worker on brief r1.
 
 ### Acceptance
 
 - The coordinator skill and job-brief template require a cited path:line or a Pending decisions entry for every acceptance assumption that depends on current code or Git behaviour.
 - Reclassify after research tells the coordinator to batch open decisions to the operator, with a recommended option, before writer dispatch.
+- Folded from J004: the coordinator skill requires recording the exact question, options and answer in the plan Decisions or the job's record when it asks, even if answered in the same turn.
 
 ### Evidence
 
@@ -78,8 +81,8 @@ Find out why factory runs often stop mid-work to ask the operator questions that
 - Objective: When the coordinator asks the operator a question, the exact question is recorded in the plan or brief even if answered in the same turn.
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
-- Blocker: I0080 J001 map must be approved first, to avoid editing SKILL.md before its split.
-- Next step: Wait for the I0080 J001 coordinator map (blocker); may fold into J002.
+- Blocker: None.
+- Next step: Folded into J002 (coordinator 2026-12-07, as J001 recommends); closes with J002.
 
 ### Acceptance
 
