@@ -1,6 +1,6 @@
 # Integrate work
 
-Read this reference from the [coordinator skill](../SKILL.md) before a push, a pull request, a CI wait, a merge or a job integration, and before the first job branch of an opted-in initiative. The rules that apply in every stage stay in the skill.
+Read this reference from the [coordinator skill](../SKILL.md) before a push, a pull request, a CI wait, a merge or a job integration, and before the first job branch of an initiative-branch initiative. The rules that apply in every stage stay in the skill.
 
 ## CI wait
 

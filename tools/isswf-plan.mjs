@@ -58,11 +58,13 @@ export async function plan({ action, project, initiative, proposalPath, grantPat
   if (rel === '' || (!rel.startsWith('..' + sep) && rel !== '..' && !isAbsolute(rel))) throw Error('grant must be external');
   const grant = JSON.parse(await regular(external));
   if (Object.keys(grant).sort().join(',') !== 'initiative,permissions,project,reference,version' || grant.version !== 1 || grant.project !== root || grant.initiative !== initiative || !text(grant.reference) || JSON.stringify(grant.permissions) !== '["plan"]') throw Error('matching trusted plan-only grant required');
+  const proposal = JSON.parse(await regular(proposalPath));
+  render(proposal, initiative); // Validate before creating any state directory.
   for (const parent of parents) await directory(parent, true);
   let old;
   try { old = await regular(path); } catch (error) { if (error.code !== 'ENOENT') throw error; }
   // A revise keeps the plan's recorded integration flow; only a new plan takes the default.
-  const markdown = render(JSON.parse(await regular(proposalPath)), initiative, old === undefined ? undefined : planIntegration(old));
+  const markdown = render(proposal, initiative, old === undefined ? undefined : planIntegration(old));
   if (Buffer.byteLength(markdown) > 256000) throw Error('plan too large');
   const lock = join(parents[2], '.plan-write');
   try { await lstat(lock); throw Error('Existing plan write claim requires inspection; no automatic recovery'); }
