@@ -1260,7 +1260,7 @@ test('the director pane opens when the director skill loads and lists each inven
   })
   await $.tool.call({ tool: 'Skill', skill: 'isswf:isswf-director' })
   expect(opened).toEqual(['isswf-director'])
-  const ui = await $.ui.mount(DIRECTOR_PANE_SPEC)
+  const ui = await $.ui.mount({ ...DIRECTOR_PANE_SPEC, surface: 'terminal' })
   expect(await text(ui, /^isSWF director v/)).toBe('isSWF director v9.8.7 · p')
   expect(await text(ui, /^\/p · /)).toBe('/p · 1 open')
   expect(await text(ui, /^ {2}I0051/)).toBe('  I0051 Director work · pending 1 · awaiting-human 1 · completed 1 · next J002')
@@ -1270,7 +1270,8 @@ test('the director pane opens when the director skill loads and lists each inven
 })
 
 test('both pane options register both commands and open each pane', { options: { initiativesPane: true, directorPane: true } }, async ($, on) => {
-  const { opened } = engine(on, '/p')
+  const { opened, settings } = engine(on, '/p')
+  settings.language = undefined
   await activate($)
   expect(await $.command.run({ command: 'isswf-director-pane', args: '' })).toEqual({ text: 'Director pane opened.' })
   expect(await $.command.run({ command: 'isswf-initiatives', args: '' })).toEqual({ text: 'Initiatives pane opened.' })
