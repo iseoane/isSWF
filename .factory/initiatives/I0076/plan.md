@@ -4,7 +4,7 @@ Type: enhancement
 
 ## Objective and authority
 
-Close issues #469 (continue a finished run), #471 (a launched coordinator can ask the operator while it runs) and #470 (director pane). They share one cause: director launches are one-shot headless runs. Operator request 2026-12-02 ("ok crea el plan para todas las issues") after triage. Plan only; dispatch needs the operator's start.
+Close issues #469 (continue a finished run), #471 (a launched coordinator can ask the operator while it runs) and #470 (director pane). They share one cause: director launches are one-shot headless runs. Operator request 2026-12-02 ("ok crea el plan para todas las issues") after triage. Plan only; dispatch needs the operator's start. Operator 2026-12-07 ("dale!"): start, under the default initiative-branch flow; starting grants the jobs and their merges after a passing review and green CI.
 
 ## Decisions
 
@@ -12,16 +12,17 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 - Pending operator decision (J002): \`launch --resume <runId>\` or a separate \`continue\` subcommand.
 - Pending operator decision (J004): which J003 option to build.
 - #470 and #471 were sized L; split here into S/M jobs.
+- Coordinator 2026-12-07 (J001 design, within the issue's proposal): `launch --follow-up <runId>` pairs the previous result's numbered questions with the operator's numbered answers and repeats the original task, stored as `task.md` in new runs; see J001 brief r2.
 - Operator 2026-12-05: the director gets the same improvements as the coordinator (I0080): not one Markdown with everything, but a backbone plus per-stage references. Added as J007, after I0080's split.
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Objective: A follow-up launch after a run that ended with questions sends quoted question/answer pairs, not bare answers.
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J001/brief-r2.md)
 - Blocker: None.
-- Next step: Start J001 on the operator's go.
+- Next step: Pi worker A001 on brief r2.
 
 ### Acceptance
 
