@@ -91,14 +91,14 @@ export async function chainingCommits({ git, candidate, commits }) {
 
 /**
  * Reads, for every job directory at `records` under each initiative the range `base`..`head` changes, the commits outside its review chain's ranges that change more than records. A merge counts by what it adds beyond the automatic merge of its parents, so a clean merge adds nothing and a conflict resolution that adds code is listed.
- * `base`, `head` and `records` are commit SHAs the caller resolved; `records` defaults to `head`, except that a range on an initiative branch reads that initiative's jobs from `origin/main`.
+ * `base`, `head` and `records` are commit SHAs the caller resolved; `records` defaults to `head`, except that a range on an initiative branch reads that initiative's jobs from `baseRef`, the base branch tip the caller resolved.
  * A git command that exits nonzero rejects with `git-failed` and one that cannot run rejects with the runner's error, except where the code judges the failure.
  */
-export async function reviewCoverage({ git, base, head, records = head, initiative, job }) {
+export async function reviewCoverage({ git, base, head, records = head, baseRef, initiative, job }) {
   const { out, isAncestor, ownPaths, chainsTo } = await historyJudgments(git);
 
   // A code-only initiative branch carries no job records, so its initiatives come from `initiative/<ID>` branches in the range: the branch itself when it
-  // points at the head, or a remote-tracking branch whose commits the range carries. Their records are read from origin/main, the base the range defaults to.
+  // points at the head, or a remote-tracking branch whose commits the range carries. Their records are read from `baseRef`, the base branch tip.
   const branches = new Set();
   for (const line of (await out(['for-each-ref', '--format=%(refname) %(objectname)', 'refs/heads', 'refs/remotes'])).split('\n').filter(Boolean)) {
     const [ref, sha] = line.split(' ');
@@ -106,11 +106,7 @@ export async function reviewCoverage({ git, base, head, records = head, initiati
     if (!match || !sha) continue;
     if (sha === head || (await isAncestor(sha, head) && !(await isAncestor(sha, base)))) branches.add(match[1]);
   }
-  let recordsRef = records;
-  if (records === head && branches.size) {
-    const main = await git(['rev-parse', '--verify', '--quiet', `${MAIN_REF}^{commit}`]);
-    if (main.exitCode === 0) recordsRef = main.stdout.trim();
-  }
+  const recordsRef = records === head && branches.size && baseRef !== undefined ? baseRef : records;
 
   // Every job of every initiative the range changes counts as a reviewer of the commits it names, even when initiative or job leaves it out of the report.
   // A job closed on the base branch keeps its records unchanged while the ranges it reviewed carry only its code, so the jobs read at `recordsRef` are all the
@@ -175,7 +171,17 @@ export async function reviewCoverage({ git, base, head, records = head, initiati
 }
 
 /** The coverage function the integration gate takes, over the host's `git(argv, cwd)`: the commit SHAs of `head` above `base` that no recorded review covers. */
-export const gateCoverage = git => async ({ root, head, base }) => {
-  const report = await reviewCoverage({ git: argv => git(argv, root), base, head });
-  return report.jobs.flatMap(job => job.uncovered.map(item => item.commit));
+export const gateCoverage = git => async ({ root, head, base, baseRef }) => {
+  const run = argv => git(argv, root);
+  const report = await reviewCoverage({ git: run, base, head, baseRef });
+  const uncovered = report.jobs.flatMap(job => job.uncovered.map(item => item.commit));
+  if (report.ok || uncovered.length) return uncovered;
+  // The report failed without a job naming commits: an initiative range has code and no judged job, so list its code commits for the gate.
+  const commits = [];
+  for (const line of (await run(['rev-list', '--reverse', '--parents', `${base}..${head}`])).stdout.split('\n').filter(Boolean)) {
+    const [commit, ...parents] = line.split(' ');
+    const paths = (await commitOwnPaths(run, commit, parents)).filter(path => !isInitiativePath(path));
+    if (paths.length) commits.push(commit);
+  }
+  return commits;
 };

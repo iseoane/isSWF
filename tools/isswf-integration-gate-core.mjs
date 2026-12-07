@@ -163,7 +163,7 @@ export async function unstampedCommit(root, sha, baseRef, state, git, read) {
  * The mode is the `- Integration gate: off|observe|enforce` line of the selected state's `project-setup.md` on `<remote>/<base>`, or at HEAD when that ref is missing (a missing line is `observe`): `observe` returns a
  * `note` for the caller to show after the run, `enforce` a `deny`. It fails open on a git fault: this guard enforces a process rule, not an authority.
  * `git(argv, cwd)` resolves to `{ exitCode, stdout }`; `read(path)` resolves to a file's text or rejects.
- * A `git push` also reports commits no recorded review covers when the caller passes `coverage({ root, head, base })`, which resolves to those commit SHAs (both hosts pass `gateCoverage` from
+ * A `git push` also reports commits no recorded review covers when the caller passes `coverage({ root, head, base, baseRef })`, which resolves to those commit SHAs (both hosts pass `gateCoverage` from
  * isswf-handoff-coverage-core.mjs); a caller without it checks stamps only.
  */
 export async function checkIntegrationGate({ command, cwd, git, read, coverage }) {
@@ -203,7 +203,7 @@ async function unreviewedCommits({ coverage, git, root, head, baseRef }) {
   try {
     const from = await git(['merge-base', head, baseRef], root);
     if (from.exitCode !== 0) return [];
-    return await coverage({ root, head, base: from.stdout.trim() });
+    return await coverage({ root, head, base: from.stdout.trim(), baseRef });
   } catch {
     return [];
   }

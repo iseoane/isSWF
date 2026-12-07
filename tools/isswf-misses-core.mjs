@@ -189,7 +189,7 @@ async function detectUncovered({ git, initiative, misses, unchecked, base: given
     const range = (await out(git, ['rev-list', `${from}..HEAD`])).split('\n').filter(Boolean);
     if (!range.length) unchecked.push({ kind: 'uncovered-commit', reason: 'empty-range' });
     else {
-      const report = await reviewCoverage({ git, base: from, head: 'HEAD', initiative });
+      const report = await reviewCoverage({ git, base: from, head: 'HEAD', baseRef: MAIN_REF, initiative });
       // Coverage lists every unreviewed commit for every job, so a commit reported by more than one job has no single attributing job.
       const uncovered = new Map();
       for (const job of report.jobs.filter(entry => entry.initiative === initiative)) {

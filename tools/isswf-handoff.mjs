@@ -169,16 +169,19 @@ export async function coverage({ project, initiative, job, base, head, records }
   const root = resolve(project);
   const git = await gitIn(root);
   const tip = head ?? git(['rev-parse', '--verify', 'HEAD^{commit}']).trim();
+  let configured = 'main';
+  try { configured = git(['config', '--get', 'isswf.baseBranch']).trim() || 'main'; } catch { /* the default base branch */ }
+  const baseRef = `refs/remotes/origin/${configured}`;
   let from = base;
   if (from === undefined) {
-    try { from = git(['merge-base', tip, 'refs/remotes/origin/main']).trim(); } catch { throw recordError('base-not-found'); }
+    try { from = git(['merge-base', tip, baseRef]).trim(); } catch { throw recordError('base-not-found'); }
   }
   assertCommit(git, from, 'base');
   assertCommit(git, tip, 'head');
   const recordsRef = records ?? tip;
   assertCommit(git, recordsRef, 'records');
   try {
-    return await reviewCoverage({ git: coverageGit(root, await locateGit()), base: from, head: tip, records: recordsRef, initiative, job });
+    return await reviewCoverage({ git: coverageGit(root, await locateGit()), base: from, head: tip, records: recordsRef, baseRef, initiative, job });
   } catch (error) {
     throw error.message === 'git-failed' ? new Error('git-identity-command-failed') : error;
   }
