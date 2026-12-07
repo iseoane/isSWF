@@ -4,7 +4,7 @@ isSWF supplies shared methodology on native Windows and Linux. The host owns age
 
 ## Shared instructions and entry points
 
-Both integrations read `.agents/skills/` and `.agents/roles/`. `.agents/hosts/pi/agents/` exposes Pi role definitions through `package.json` → `pi.subagents.agents`. Claude's `skills/`, `agents/isswf-*.md` and `.claude-plugin/` remain thin wrappers. Claude discovers its four roles from the default top-level `agents/` directory; Pi profiles stay outside that directory. On pinned Claude 2.1.299, explicit per-file manifest agent entries produced an empty component inventory even for a minimal valid profile; default-directory discovery is verified separately. Do not copy the methodology or build another dispatcher for a new host.
+Both integrations read `.agents/skills/` and `.agents/roles/`. `.agents/hosts/pi/agents/` exposes Pi role definitions through `package.json` → `pi.subagents.agents`. Claude's `skills/`, `agents/isswf-*.md` and `.claude-plugin/` remain thin wrappers. Claude discovers its four roles from the default top-level `agents/` directory; Pi profiles stay outside that directory. On the earlier pinned Claude 2.1.299, explicit per-file manifest agent entries produced an empty component inventory even for a minimal valid profile; default-directory discovery is verified separately. Do not copy the methodology or build another dispatcher for a new host.
 
 For Pi, the normal integration uses Pi 1.4.0 and `pi-subagents` 0.83.0. Install the extension only with permission, using Pi's package manager and the selected scope. It is not automatically installed by isSWF. Role model/effort selections belong to the host's user or trusted-project settings, not the legacy executor's `.factory/models.json`:
 
