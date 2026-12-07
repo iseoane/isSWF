@@ -87,13 +87,13 @@ Apply the proposals of `.factory/retrospectives/2026-12-07-i0076.md` (P1-P4) and
 
 ## J005
 
-- Status: in-progress
+- Status: completed
 - Size: XS
 - Objective: The record check accepts reviewer finding IDs with a hyphen, such as R3-1, in Finding resolutions (I0076 proposal).
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: Pi worker implements per brief r1.
+- Next step: None.
 
 ### Acceptance
 
@@ -101,4 +101,4 @@ Apply the proposals of `.factory/retrospectives/2026-12-07-i0076.md` (P1-P4) and
 
 ### Evidence
 
-- None.
+- V002 pass at 223395bb; job verify 30/30 at 223395bb
