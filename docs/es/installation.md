@@ -42,6 +42,8 @@ pi install /path/to/isswf-release --local
 
 Elige un ámbito. Revisa la configuración del proyecto antes de concederle confianza en Pi. Reinicia Pi o recarga sus recursos tras la instalación.
 
+isSWF delega el trabajo en Pi mediante la extensión `pi-subagents`, que isSWF no instala. Instálala por separado con el gestor de paquetes de Pi, en el ámbito que elegiste; la [compatibilidad de los hosts](../host-portability.md) indica las versiones probadas.
+
 ### Widget de iniciativas
 
 Pi no tiene panel lateral. El paquete añade en su lugar un widget compacto bajo el editor, sin ajuste que activar. Aparece solo cuando se cumple todo esto: la sesión está en el modo de terminal interactivo de Pi, el proyecto es de confianza, la skill `isswf-coordinator` se cargó en esta sesión (escrita como `/skill:isswf-coordinator` o leída por el modelo desde su `SKILL.md`) y esta versión de Pi ofrece `ctx.ui.setWidget`; en otro caso no muestra nada y no lee archivos del proyecto. No hace ninguna llamada a un modelo.
