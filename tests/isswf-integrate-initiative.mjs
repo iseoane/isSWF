@@ -112,6 +112,8 @@ try {
     const result = await integrate({ ...asJob(f), gh: noGh().gh });
     assert.equal(result.code, 'not-covered', JSON.stringify(result));
     assert.deepEqual(result.uncovered, [f.head], 'the commit after the reviewed candidate is uncovered');
+    assert.equal(result.onBase, undefined, 'a job commit is not reported as already on the base');
+    assert.equal(result.next, undefined);
     assert.equal(initiativeTip(f), before);
     assert.equal(originMain(f), main);
     assert.equal(existsSync(f.worktree), true);
@@ -130,7 +132,7 @@ try {
     assert.equal(result.code, 'not-covered', JSON.stringify(result));
     assert.deepEqual(result.onBase, [fix], 'the commit that is already on main is reported separately');
     assert.deepEqual(result.uncovered, [fix], 'the uncovered list is unchanged');
-    assert.match(result.next, /merge main into initiative\/I0001, then into feat\/i0001-j001/u);
+    assert.match(result.next, /merge main into initiative\/I0001, then merge initiative\/I0001 into feat\/i0001-j001/u);
     assert.equal(initiativeTip(f), before);
     assert.equal(originMain(f), main);
     assert.equal(existsSync(f.worktree), true);

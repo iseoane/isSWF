@@ -191,7 +191,7 @@ export async function jobState({ project, initiative, job, branch, head, pr, rep
         const onBase = uncovered?.filter(commit => git(root, ['merge-base', '--is-ancestor', commit, upstream], { check: false }).status === 0);
         if (onBase?.length) {
           detail.onBase = onBase;
-          detail.next = target ? `merge ${base} into ${target.branch}, then into ${branch}, and rerun this command` : `merge ${base} into ${branch}, and rerun this command`;
+          detail.next = target ? `merge ${base} into ${target.branch}, then merge ${target.branch} into ${branch}, and rerun this command` : `merge ${base} into ${branch}, and rerun this command`;
         }
       }
     } catch (error) { facts.covered = false; detail.coverage = error.code ?? error.message; }
