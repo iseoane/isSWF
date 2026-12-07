@@ -96,13 +96,13 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ## J005
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: A director pane, off by default, shows each inventoried project with its open initiatives, job counts, next job and jobs awaiting the operator.
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J005/brief-r2.md)
 - Blocker: None.
-- Next step: Pi worker A001 on brief r2, in parallel with J001.
+- Next step: None.
 
 ### Acceptance
 
@@ -111,17 +111,17 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ### Evidence
 
-- None.
+- V003, V004, V005 pass at 2d1c7663; job verify 37/37 at 2d1c7663; claude plugin test 78 pass, 3 base fails
 
 ## J006
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: The director pane shows launched runs with their state and a waiting-for-operator marker.
 - Depends on: J005, J002
-- Brief: [brief-r1.md](jobs/J006/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J006/brief-r2.md)
 - Blocker: None.
-- Next step: Start after J005 and J002.
+- Next step: Pi worker implements brief r2.
 
 ### Acceptance
 
@@ -134,13 +134,13 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ## J008
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: `isswf-director continue <runId> --answers-file <file>` sends the operator's answers, paired with the previous run's questions as J001 builds them, to the resumed session; a grant file is still required.
 - Depends on: J001, J002
 - Brief: [brief-r1.md](jobs/J008/brief-r1.md)
 - Blocker: None.
-- Next step: Pi worker on brief r1.
+- Next step: None.
 
 ### Acceptance
 
@@ -149,7 +149,7 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ### Evidence
 
-- None.
+- V001 pass, V002 pass at 2654e72b; job verify 29/29
 
 ## J009
 
@@ -186,3 +186,7 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 ### Evidence
 
 - None.
+
+## Proposals
+
+- Record check: accept reviewer finding IDs with a hyphen (such as `R3-1`) in `Finding resolutions`; today only `[A-Z]+<digits>` passes, so J005 V003 renamed them to S1, S2 and I1.
