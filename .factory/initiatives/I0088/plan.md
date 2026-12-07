@@ -11,6 +11,7 @@ Collect the work that can only be done or verified on Windows, to run later from
 - Operator 2026-12-06: I0081 J001 runs on Linux only; its Windows part moves here.
 - Operator 2026-12-07: Windows-only verification that CI cannot cover goes here until I0088 closes; I0076 J009's Windows run is J002.
 - Operator 2026-12-07 ("adelante con la iniciativa I0088"): initiative start; J001 and J002 granted.
+- Coordinator 2026-12-07 asked: add J003 to fix the Windows-only test failures pre-existing at 45638c09 (tests/isswf-director.mjs:686 expects bare `claude` but gets the resolved `claude.exe`; tests/isswf-projects.mjs:336 asserts a Linux-only path rule)? Operator 2026-12-07: "ok".
 - I0076 J005 V004 I2: during J001, check on Windows whether Claude `fs.stat` reports a junction as `isLink`; if not, the Claude director pane follows a linked state directory.
 
 ## J001
@@ -45,6 +46,24 @@ Collect the work that can only be done or verified on Windows, to run later from
 ### Acceptance
 
 - Observed Windows streams show the same session resumed with the paired answers per host; failures produce an issue draft with needs-triage and evidence.
+
+### Evidence
+
+- None.
+
+## J003
+
+- Status: pending
+- Size: S
+- Objective: tests/isswf-director.mjs and tests/isswf-projects.mjs pass on Windows, with their Linux behavior unchanged.
+- Depends on: J001
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief after J001 integrates.
+
+### Acceptance
+
+- Both tests pass on Windows and Linux; tests/isswf-director.mjs stays within its spawn budget in tooling/quality/test-budgets.json.
 
 ### Evidence
 
