@@ -15,13 +15,13 @@ Apply the accepted proposals of `.factory/retrospectives/2026-12-06-i0086-i0081.
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Objective: New initiatives use the initiative-branch flow by default; the per-job PR flow stays available by an explicit plan line (P1).
 - Size: S
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Pi worker on brief r1.
+- Next step: None.
 
 ### Acceptance
 
@@ -30,7 +30,7 @@ Apply the accepted proposals of `.factory/retrospectives/2026-12-06-i0086-i0081.
 
 ### Evidence
 
-- None.
+- Merged into initiative/I0090 after V001, V002 and V003 pass; job-tier verify PASS at a04f5b780ebd43e45d790b6f3f228cbe8cb88b97
 
 ## J002
 
