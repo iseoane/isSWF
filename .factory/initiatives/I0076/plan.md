@@ -15,6 +15,7 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 - #470 and #471 were sized L; split here into S/M jobs.
 - Coordinator 2026-12-07 (J001 design, within the issue's proposal): `launch --follow-up <runId>` pairs the previous result's numbered questions with the operator's numbered answers and repeats the original task, stored as `task.md` in new runs; see J001 brief r2.
 - Operator 2026-12-07 ("ok adelante con el panel del director"): start J005 in parallel with J001.
+- Operator 2026-12-07 ("tienes autorizacion para el j009"): J009's live model calls are authorized; the coordinator leads I0076 to its close.
 - Operator 2026-12-05: the director gets the same improvements as the coordinator (I0080): not one Markdown with everything, but a backbone plus per-stage references. Added as J007, after I0080's split.
 
 ## J001
@@ -157,7 +158,7 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 - Depends on: J004, J006, J008
 - Brief: [brief-r1.md](jobs/J009/brief-r1.md) (pending until prepared)
 - Blocker: None.
-- Next step: Needs the operator's go for the model calls once its dependencies integrate.
+- Next step: Run once J004, J006 and J008 integrate (operator authorized the model calls 2026-12-07).
 
 ### Acceptance
 
