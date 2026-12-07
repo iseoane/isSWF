@@ -325,14 +325,51 @@ try {
   assert.deepEqual(last(unreadable).lines, ['inventory unreadable']);
   await unreadable.emit('session_shutdown', {});
 
-  // The fallback timer refreshes the director widget as the other projects change.
+  // The director widget reads the same run records as the pane: a run with no terminal event says so with its
+  // last activity, a finished run with numbered questions waits for the operator, and a changed stream is read again.
+  const runState = join(root, 'director-state');
+  const runInventory = join(root, 'director-inventory.json');
+  const runs = {
+    running: '20261207T120001Z-00000001',
+    waiting: '20261207T120002Z-00000002',
+    failed: '20261207T120003Z-00000003',
+    pi: '20261207T120004Z-00000004',
+  };
+  const runFile = (id, name) => join(runState, 'runs', id, name);
+  const startedAt = '2026-12-07T12:00:00.000Z';
+  const claudeResult = (value, extra = {}) => JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: value, ...extra });
+  await writeFile(runInventory, JSON.stringify({ schemaVersion: 1, projects: [{ path: project, stateDir: '.factory', hosts: {} }] }));
+  for (const [name, id] of Object.entries(runs)) {
+    await mkdir(join(runState, 'runs', id), { recursive: true });
+    await writeFile(runFile(id, 'run.json'), JSON.stringify({ version: 1, runId: id, host: name === 'pi' ? 'pi' : 'claude', project, pid: 123, startedAt }));
+  }
+  await writeFile(runFile(runs.running, 'stream.jsonl'), '{"type":"system"}\n');
+  await writeFile(runFile(runs.waiting, 'stream.jsonl'), `${claudeResult('Two decisions:\n1. Which host?\n2) Which branch?')}\n`);
+  await writeFile(runFile(runs.failed, 'stream.jsonl'), `${claudeResult('', { subtype: 'error_max_turns', is_error: true })}\n`);
+  await writeFile(runFile(runs.pi, 'stream.jsonl'), `${JSON.stringify({ type: 'session', cwd: project, id: 'pi-director-session' })}\n${JSON.stringify({ type: 'message_end', message: { role: 'assistant', stopReason: 'stop', errorMessage: null, content: [{ type: 'text', text: 'Pi done.' }] } })}\n${JSON.stringify({ type: 'agent_settled', aborted: false })}\n`);
+  const runSession = session({ branch: directorBlock, io: { env: { ISSWF_DIRECTOR_PANE: '1', ISSWF_INVENTORY: runInventory, ISSWF_DIRECTOR_STATE: runState } } });
+  await runSession.emit('session_start', { reason: 'resume' });
+  const runLines = last(runSession).lines;
+  assert.equal(runLines.filter(line => /^ {2}\d{8}T\d{6}Z-/.test(line)).length, 4);
+  assert.match(runLines.find(line => line.includes(runs.running)), / · no terminal event yet · last activity \d{4}-\d{2}-\d{2}T/u);
+  assert.match(runLines.find(line => line.includes(runs.waiting)), / · finished \d{4}-\d{2}-\d{2}T\S+ · waiting for operator \(2 questions\)$/u);
+  assert.match(runLines.find(line => line.includes(runs.failed)), / · failed \d{4}-\d{2}-\d{2}T\S+ \(result-error_max_turns\)$/u);
+  assert.match(runLines.find(line => line.includes(runs.pi)), / · pi · started 2026-12-07T12:00:00\.000Z · finished \d{4}-\d{2}-\d{2}T/u);
+  await writeFile(runFile(runs.running, 'stream.jsonl'), `${claudeResult('Now finished.')}\n`);
+  await runSession.emit('agent_settled', { aborted: false });
+  assert.match(last(runSession).lines.find(line => line.includes(runs.running)), / · finished \d{4}-\d{2}-\d{2}T/u, 'a session event reads a changed run stream');
+  await runSession.emit('session_shutdown', {});
+
+  // The fallback timer refreshes the initiatives widget only; the director widget refreshes on its session events, not a fixed poll.
   let later = portfolio();
   const timed = session({ branch: directorBlock, io: directorIo({ portfolio: async () => later }) });
   await timed.emit('session_start', { reason: 'startup' });
   assert.deepEqual(last(timed).lines, directorExpected);
   later = { projects: [] };
   await timers.at(-1).callback();
-  assert.deepEqual(last(timed).lines, ['no inventoried projects'], 'the timer refreshes the director widget');
+  assert.deepEqual(last(timed).lines, directorExpected, 'the timer does not poll the director widget');
+  await timed.emit('agent_settled', { aborted: false });
+  assert.deepEqual(last(timed).lines, ['no inventoried projects'], 'a session event refreshes the director widget');
   await timed.emit('session_shutdown', {});
 } finally {
   globalThis.setInterval = realSetInterval;

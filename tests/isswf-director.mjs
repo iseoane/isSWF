@@ -7,6 +7,8 @@ import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
 const director = await import(pathToFileURL(join(source, 'tools/isswf-director.mjs')));
+const { directorLines, readPortfolio } = await import(pathToFileURL(join(source, 'tools/isswf-director-pane-core.mjs')));
+const { nodeFs } = await import(pathToFileURL(join(source, 'tools/isswf-snapshot.mjs')));
 const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-director-')));
 const inventory = join(root, 'inventory', 'projects.json');
 const state = join(root, 'director-state');
@@ -381,6 +383,40 @@ try {
     const meta = JSON.parse(await readFile(join(cont, 'runs', live, 'run.json'), 'utf8'));
     await writeFile(join(cont, 'runs', live, 'run.json'), JSON.stringify({ ...meta, pid: deadPid }));
     assert.equal(await code(director.continueRun({ ...at, run: finished, taskFile: task, grantFile: grant, spawner })), 'resolved');
+  }
+
+  // The shared run reader reports each recorded run without checking a process, and the pane lines mark a
+  // finished run whose result holds numbered questions as waiting for the operator.
+  {
+    const runsState = join(root, 'shared-runs');
+    const running = '20261207T100001Z-00000001';
+    const waiting = '20261207T100002Z-00000002';
+    const finished = '20261207T100003Z-00000003';
+    const failed = '20261207T100004Z-00000004';
+    const pi = '20261207T100005Z-00000005';
+    await fixtureRunAt(runsState, { id: running, host: 'claude', pid: livePid, stream: '{"type":"system"}\n' });
+    await fixtureRunAt(runsState, { id: waiting, host: 'claude', pid: deadPid, stream: `${claudeResult({ result: 'Two decisions:\n1. Which host?\n2) Which branch?' })}\n` });
+    await fixtureRunAt(runsState, { id: finished, host: 'claude', pid: deadPid, stream: `${claudeResult({ result: 'Done.' })}\n` });
+    await fixtureRunAt(runsState, { id: failed, host: 'claude', pid: deadPid, stream: `${claudeResult({ subtype: 'error_max_turns', is_error: true })}\n` });
+    await fixtureRunAt(runsState, { id: pi, host: 'pi', pid: deadPid, stream: piOk });
+    const view = await readPortfolio(nodeFs, { file: inventory, state: runsState });
+    assert.deepEqual(view.runs?.map(run => [run.runId, run.host, run.project, run.state, run.waiting]), [
+      [pi, 'pi', project, 'finished', undefined],
+      [failed, 'claude', project, 'failed', undefined],
+      [finished, 'claude', project, 'finished', undefined],
+      [waiting, 'claude', project, 'finished', true],
+      [running, 'claude', project, 'no-terminal', undefined],
+    ]);
+    const by = Object.fromEntries((view.runs ?? []).map(run => [run.runId, run]));
+    assert.deepEqual([by[waiting].questions, by[failed].reason], [2, 'result-error_max_turns']);
+    assert.match(by[running].lastActivity, /^\d{4}-\d{2}-\d{2}T/u);
+    assert.equal(by[running].endedAt, undefined);
+    for (const id of [waiting, finished, failed, pi]) assert.match(by[id].endedAt, /^\d{4}-\d{2}-\d{2}T/u, id);
+    const lines = directorLines(view);
+    assert.ok(lines.includes('runs · 5'));
+    assert.equal(lines.find(line => line.includes(waiting)), `  ${waiting} · ${project} · claude · started 2026-11-29T10:00:00.000Z · finished ${by[waiting].endedAt} · waiting for operator (2 questions)`);
+    assert.equal(lines.find(line => line.includes(running)), `  ${running} · ${project} · claude · started 2026-11-29T10:00:00.000Z · no terminal event yet · last activity ${by[running].lastActivity}`);
+    assert.match(lines.find(line => line.includes(failed)), / · failed \d{4}-\d{2}-\d{2}T\S+ \(result-error_max_turns\)$/u);
   }
 
   // A launch records the run, passes only the project as cwd and detaches the child's streams to files.
