@@ -51,13 +51,13 @@ Apply the proposals of `.factory/retrospectives/2026-12-07-i0076.md` (P1-P4) and
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: claude plugin test runs in CI, or the reason it cannot is recorded in the development guide (P3).
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Pi worker implements per brief r1.
+- Next step: None.
 
 ### Acceptance
 
@@ -65,7 +65,7 @@ Apply the proposals of `.factory/retrospectives/2026-12-07-i0076.md` (P1-P4) and
 
 ### Evidence
 
-- None.
+- V004 pass at 93e8d792 (after V001 inconclusive, V002, V003 pass); job verify pass; negative control exits 1 on a broken hook assertion; PR #515 CI ran claude plugin test 83 pass, 0 fail on Linux and Windows; close verification 47 passed at 4162c38c
 
 ## J004
 
