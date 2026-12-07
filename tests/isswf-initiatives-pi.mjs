@@ -316,6 +316,26 @@ try {
   assert.equal(last(many).lines.length, 9);
   assert.deepEqual(last(many).lines.slice(-2), ['/p/7 · 0 open', '+4 more lines']);
   await many.emit('session_shutdown', {});
+
+  // Project lines fill the cap; the run section keeps its heading and runs, and the waiting marker stays visible.
+  const cappedRuns = {
+    projects: Array.from({ length: 10 }, (_, n) => ({ path: `/p/${n}`, stateDir: '.factory', hosts: {}, exists: true, stale: false, initiatives: [] })),
+    runs: [
+      { runId: '20261207T130001Z-00000001', project: '/p/0', host: 'claude', startedAt: '2026-12-07T13:00:00.000Z', state: 'finished', endedAt: '2026-12-07T13:01:00.000Z', waiting: true, questions: 2 },
+      { runId: '20261207T130002Z-00000002', project: '/p/1', host: 'pi', startedAt: '2026-12-07T13:00:00.000Z', state: 'no-terminal', lastActivity: '2026-12-07T13:02:00.000Z' },
+    ],
+  };
+  const capped = session({ branch: directorBlock, io: directorIo({ portfolio: async () => cappedRuns }) });
+  await capped.emit('session_start', { reason: 'startup' });
+  const cappedLines = last(capped).lines;
+  assert.equal(cappedLines.length, 9);
+  assert.deepEqual(cappedLines.slice(0, 6), ['/p/0 · 0 open', '/p/1 · 0 open', '/p/2 · 0 open', '/p/3 · 0 open', '/p/4 · 0 open', '+5 more lines']);
+  assert.deepEqual(cappedLines.slice(-3), [
+    'runs · 2',
+    '  20261207T130001Z-00000001 · /p/0 · claude · started 2026-12-07T13:00:00.000Z · finished 2026-12-07T13:01:00.000Z · waiting for operator (2 questions)',
+    '  20261207T130002Z-00000002 · /p/1 · pi · started 2026-12-07T13:00:00.000Z · no terminal event yet · last activity 2026-12-07T13:02:00.000Z',
+  ]);
+  await capped.emit('session_shutdown', {});
   const empty = session({ branch: directorBlock, io: directorIo({ portfolio: async () => ({ projects: [] }) }) });
   await empty.emit('session_start', { reason: 'startup' });
   assert.deepEqual(last(empty).lines, ['no inventoried projects']);

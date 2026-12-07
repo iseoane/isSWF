@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readdir, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -417,6 +417,48 @@ try {
     assert.equal(lines.find(line => line.includes(waiting)), `  ${waiting} · ${project} · claude · started 2026-11-29T10:00:00.000Z · finished ${by[waiting].endedAt} · waiting for operator (2 questions)`);
     assert.equal(lines.find(line => line.includes(running)), `  ${running} · ${project} · claude · started 2026-11-29T10:00:00.000Z · no terminal event yet · last activity ${by[running].lastActivity}`);
     assert.match(lines.find(line => line.includes(failed)), / · failed \d{4}-\d{2}-\d{2}T\S+ \(result-error_max_turns\)$/u);
+  }
+
+  // A final line without a newline is still being written, so the pane waits for a terminal event instead of calling it malformed.
+  {
+    const partialState = join(root, 'partial-runs');
+    const claudePartial = '20261207T100006Z-00000006';
+    const piPartial = '20261207T100007Z-00000007';
+    await fixtureRunAt(partialState, { id: claudePartial, host: 'claude', pid: deadPid, stream: '{"type":"system"}\n{"type":"assistant"' });
+    await fixtureRunAt(partialState, { id: piPartial, host: 'pi', pid: deadPid, stream: `${JSON.stringify({ type: 'session', cwd: project })}\n${JSON.stringify(piMessage('Still writing.'))}\n{"type":"agent_s` });
+    const view = await readPortfolio(nodeFs, { file: inventory, state: partialState });
+    const by = Object.fromEntries((view.runs ?? []).map(run => [run.runId, run]));
+    assert.deepEqual([by[claudePartial].state, by[claudePartial].reason], ['no-terminal', undefined]);
+    assert.deepEqual([by[piPartial].state, by[piPartial].reason], ['no-terminal', undefined]);
+    assert.match(directorLines(view).find(line => line.includes(claudePartial)), / · no terminal event yet · last activity \d{4}-\d{2}-\d{2}T/u);
+  }
+
+  // A Claude stream over the pane's read limit gets status's terminal event through the shared tail read, and a host without a ranged read says why it cannot show it.
+  {
+    const largeState = join(root, 'large-runs');
+    const large = '20261207T100008Z-00000008';
+    const expected = 'Large Claude run finished.';
+    const stream = `${'{"type":"assistant"}\n'.repeat(420000)}${claudeResult({ result: expected })}\n`;
+    await fixtureRunAt(largeState, { id: large, host: 'claude', pid: deadPid, stream });
+    const readTail = async (path, bytes) => {
+      const handle = await open(path, 'r');
+      try {
+        const { size } = await handle.stat();
+        const length = Math.min(size, bytes);
+        const buffer = Buffer.alloc(length);
+        await handle.read(buffer, 0, length, size - length);
+        const text = buffer.toString('utf8');
+        return size > length ? text.slice(text.indexOf('\n') + 1) : text;
+      } finally { await handle.close(); }
+    };
+    const status = (await director.status({ state: largeState, run: large })).runs[0];
+    assert.deepEqual([status.state, status.result], ['finished', expected]);
+    const view = await readPortfolio({ ...nodeFs, readTail }, { file: inventory, state: largeState });
+    assert.deepEqual([view.runs[0].state, view.runs[0].endedAt], ['finished', status.endedAt]);
+    const { readTail: _readTail, ...unranged } = { ...nodeFs, readTail };
+    const hookView = await readPortfolio(unranged, { file: inventory, state: largeState });
+    assert.deepEqual([hookView.runs[0].state, hookView.runs[0].reason], ['unknown', 'stream-too-large-for-pane']);
+    assert.match(directorLines(hookView).find(line => line.includes(large)), / · unknown \(stream-too-large-for-pane\)$/u);
   }
 
   // A launch records the run, passes only the project as cwd and detaches the child's streams to files.

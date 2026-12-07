@@ -54,6 +54,7 @@ function engine(on: any, cwd: string, records = RECORDS, messages: any[] = OWN_M
   on('settings.read', () => ({ value: { ...settings } }))
   on('env.get', (_: unknown, e: { name: string }) => ({ value: { [sep === '\\' ? 'USERPROFILE' : 'HOME']: home, ...extra.env }[e.name] }))
   const seen: string[] = []
+  const reads: string[] = []
   // A Linux test host resolves `C:\p` against its own directory; the mock keeps the path from the drive on.
   const norm = (path: string) => {
     // A Windows test host resolves `/p` to `C:\p`; the mock maps it back to the fixture's POSIX key.
@@ -69,6 +70,7 @@ function engine(on: any, cwd: string, records = RECORDS, messages: any[] = OWN_M
     return { value: { kind: 'file', size: files[norm(e.path)].length, mtimeMs: extra.times?.[norm(e.path)] ?? 0, isLink: false } }
   })
   on('fs.read', (_: unknown, e: { path: string }) => {
+    reads.push(norm(e.path))
     if (plugin(e.path)) return { value: '{"version":"9.8.7"}' }
     if (!(norm(e.path) in files)) return { deny: 'ENOENT' }
     return { value: files[norm(e.path)] }
@@ -89,7 +91,7 @@ function engine(on: any, cwd: string, records = RECORDS, messages: any[] = OWN_M
   const index = () => { files[[cwd, '.codegraph', 'codegraph.db'].join(sep)] = '' }
   const write = (path: string, text: string) => { files[[cwd, '.factory', 'initiatives', ...path.split('/')].join(sep)] = text }
   const put = (path: string, text: string) => { files[path] = text }
-  return { clock: mock.clock(on), seen, settings, opened, registered, tools, index, write, put }
+  return { clock: mock.clock(on), seen, reads, settings, opened, registered, tools, index, write, put }
 }
 
 const activate = ($: any) => $.tool.call({ tool: 'Skill', skill: 'isswf:isswf-coordinator' })
@@ -1320,7 +1322,7 @@ test('the director pane shows recorded runs with their state and waiting marker,
   files[runFile(ids.finished, 'stream.jsonl')] = `${result('Done.')}\n`
   files[runFile(ids.failed, 'stream.jsonl')] = `${result('', { subtype: 'error_max_turns', is_error: true })}\n`
   files[runFile(ids.pi, 'stream.jsonl')] = `${JSON.stringify({ type: 'session', cwd: '/p', id: 'pi-session' })}\n${JSON.stringify({ type: 'message_end', message: { role: 'assistant', stopReason: 'stop', errorMessage: null, content: [{ type: 'text', text: 'Pi done.' }] } })}\n${JSON.stringify({ type: 'agent_settled', aborted: false })}\n`
-  const { put } = engine(on, '/p', DIRECTOR_RECORDS, OWN_MESSAGES, { env: { ISSWF_INVENTORY: DIRECTOR_INVENTORY, ISSWF_DIRECTOR_STATE: state }, files, times })
+  const { put, reads } = engine(on, '/p', DIRECTOR_RECORDS, OWN_MESSAGES, { env: { ISSWF_INVENTORY: DIRECTOR_INVENTORY, ISSWF_DIRECTOR_STATE: state }, files, times })
   await $.tool.call({ tool: 'Skill', skill: 'isswf:isswf-director' })
   const ui = await $.ui.mount({ ...DIRECTOR_PANE_SPEC, surface: 'terminal' })
   expect(await text(ui, /^runs · /)).toBe('runs · 5')
@@ -1331,10 +1333,18 @@ test('the director pane shows recorded runs with their state and waiting marker,
   expect(await text(ui, new RegExp(ids.running))).toBe(`  ${ids.running} · /p · claude · started ${startedAt} · no terminal event yet · last activity ${iso(1)}`)
   await ui.unmount()
 
+  // An unchanged stream is reused by size and mtime, so a draw does not parse it again.
+  reads.length = 0
+  const unchanged = await $.ui.mount({ ...DIRECTOR_PANE_SPEC, surface: 'terminal' })
+  expect(reads.filter(path => path.endsWith('stream.jsonl'))).toEqual([])
+  await unchanged.unmount()
+
   // A changed stream is read again on the next draw, without a fixed poll and without another tool call.
   put(runFile(ids.running, 'stream.jsonl'), `${result('Now finished.')}\n`)
   times[runFile(ids.running, 'stream.jsonl')] = at(9)
+  reads.length = 0
   const refreshed = await $.ui.mount({ ...DIRECTOR_PANE_SPEC, surface: 'terminal' })
+  expect(reads.filter(path => path.endsWith('stream.jsonl'))).toEqual([runFile(ids.running, 'stream.jsonl')])
   expect(await text(refreshed, new RegExp(ids.running))).toBe(`  ${ids.running} · /p · claude · started ${startedAt} · finished ${iso(9)}`)
   await refreshed.unmount()
 })
