@@ -129,13 +129,20 @@ test('nothing opens or reads before the coordinator skill loads', ON, async ($, 
 for (const cwd of ['/p', 'C:\\p']) {
   test(`a touched started initiative gets a card; touched unopened ones stay grouped (${cwd})`, ON, async ($, on) => {
     const { clock, seen } = engine(on, cwd)
+    // Git answers the branch guard from the fake checkout, as it does on a Windows host, instead of falling back to its files.
+    if (cwd !== '/p') on('process.run', (_: unknown, e: { argv: string[] }) => {
+      const cmd = e.argv.slice(2).join(' ')
+      const stdout = cmd === 'rev-parse --show-toplevel' ? cwd : cmd === 'symbolic-ref --short -q HEAD' ? 'main' : ''
+      return { value: { exitCode: 0, stdout: `${stdout}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    })
     await activate($)
     await $.tool.call({ tool: 'Bash', command: 'cat .factory\\initiatives\\I0046\\plan.md .factory/initiatives/I0047/plan.md' })
     await clock.advance(1000)
     for (const surface of ['terminal', 'desktop'] as const) {
       const ui = await $.ui.mount({ ...PANE, surface })
       expect(await text(ui, /^isSWF v/)).toBe('isSWF v9.8.7 · p')
-      if (cwd !== '/p') expect(seen.filter(p => p.includes('/'))).toEqual([])
+      // The plugin manifest comes from the host installation, not the fixture, so its separator is not the project's.
+      if (cwd !== '/p') expect(seen.filter(p => p.includes('/') && !/[\\/]\.claude-plugin[\\/]plugin\.json$/.test(p))).toEqual([])
       expect(await text(ui, /^═+$/)).toBe('═'.repeat(60))
       expect(await text(ui, /I0046 · Pane mod/)).toBe('● I0046 · Pane mod')
       expect(await text(ui, /^jobs/)).toBe('jobs 3/5 ✓ · 2 sin cerrar')
@@ -1177,6 +1184,7 @@ function pushHost(on: any, { mode, reviewBase, reviewCandidate, coverageFails = 
     if (cmd === `merge-base ${PUSH_HEAD} origin/main`) return reply(`${PUSH_BASE}\n`)
     if (coverageFails && cmd.startsWith('ls-tree')) return reply('', 128)
     if (cmd === `diff --name-only -z ${PUSH_BASE} ${PUSH_HEAD}`) return reply(`${jobDir}V001.md\0`)
+    if (cmd.startsWith('ls-tree -d --name-only -z')) return reply(`${jobDir.slice(0, -1)}\0`)
     if (cmd.startsWith('ls-tree --name-only -z')) return reply(`${jobDir}V001.md\0`)
     if (cmd === `show ${PUSH_HEAD}:${jobDir}V001.md`) return reply(review)
     if (cmd === `rev-list ${reviewCandidate} --not ${reviewBase}`) return reply(reviewCandidate === reviewBase ? '' : `${reviewCandidate}\n`)
