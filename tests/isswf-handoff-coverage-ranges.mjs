@@ -228,6 +228,33 @@ try {
   assert.equal(ciCheck.ok, true, JSON.stringify(ciCheck));
   assert.deepEqual(ciCheck.jobs.map(entry => [entry.job, entry.uncovered]), [['J001', []]], 'the remote initiative ref is detected above the base, so the job is read from the base');
 
+  // The records ref follows `isswf.baseBranch`, not origin/main: the job is read on the configured base even when origin/main holds no records.
+  const customBase = join(coverTemp, 'custom-base');
+  await mkdir(customBase);
+  initRepository(customBase, ['-b', 'main']);
+  const customCommit = async (files, message) => {
+    for (const [path, content] of Object.entries(files)) {
+      await mkdir(join(customBase, path, '..'), { recursive: true });
+      await writeFile(join(customBase, path), content);
+    }
+    git(customBase, 'add', '-A');
+    git(customBase, 'commit', '-qm', message);
+    return git(customBase, 'rev-parse', 'HEAD');
+  };
+  const customBaseTip = await customCommit({ 'README.md': 'start' + String.fromCharCode(10), '.factory/initiatives/I0001/plan.md': plan('in-progress') }, 'main');
+  git(customBase, 'update-ref', 'refs/remotes/origin/main', customBaseTip);
+  git(customBase, 'checkout', '-q', '-b', 'initiative/I0001');
+  const customCode = await customCommit({ 'src/custom.mjs': 'custom' + String.fromCharCode(10) }, 'initiative code');
+  git(customBase, 'update-ref', 'refs/remotes/origin/initiative/I0001', customCode);
+  git(customBase, 'checkout', '-q', 'main');
+  git(customBase, 'checkout', '-q', '-b', 'develop');
+  const customReview = await customCommit({ [`${jobDir('J001')}/V001.md`]: reviewText(customCode, '', customBaseTip) }, 'records: J001 V001 on develop');
+  git(customBase, 'update-ref', 'refs/remotes/origin/develop', customReview);
+  git(customBase, 'config', 'isswf.baseBranch', 'develop');
+  const customCheck = await tool(['coverage', '--project', customBase, '--base', customBaseTip, '--head', customCode]);
+  assert.equal(customCheck.ok, true, JSON.stringify(customCheck));
+  assert.deepEqual(customCheck.jobs.map(entry => [entry.job, entry.uncovered]), [['J001', []]], 'the records come from the configured base branch');
+
   // An initiative branch with code commits but no job records on the base has no judged job, so its range fails instead of passing empty.
   const noJobs = join(coverTemp, 'no-jobs');
   await mkdir(noJobs);
