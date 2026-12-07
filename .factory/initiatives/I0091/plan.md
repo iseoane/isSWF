@@ -15,13 +15,13 @@ Apply the proposals of `.factory/retrospectives/2026-12-07-i0076.md` (P1-P4) and
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: A pull request that changes generated diagram outputs or their sources runs the generated-diagram checks, even on the documentation-only CI path (P1).
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare brief r1.
+- Next step: Pi worker implements per brief r1.
 
 ### Acceptance
 
@@ -33,13 +33,13 @@ Apply the proposals of `.factory/retrospectives/2026-12-07-i0076.md` (P1-P4) and
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: A job branch never lacks main commits its initiative branch lacks: the coordinator syncs main into the initiative branch before cutting a job branch, and isswf-integrate's not-covered refusal names a base-branch commit and that step (P2).
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare brief r1.
+- Next step: Pi worker implements per brief r1.
 
 ### Acceptance
 
@@ -51,13 +51,13 @@ Apply the proposals of `.factory/retrospectives/2026-12-07-i0076.md` (P1-P4) and
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: claude plugin test runs in CI, or the reason it cannot is recorded in the development guide (P3).
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare brief r1.
+- Next step: Pi worker implements per brief r1.
 
 ### Acceptance
 
@@ -69,13 +69,13 @@ Apply the proposals of `.factory/retrospectives/2026-12-07-i0076.md` (P1-P4) and
 
 ## J004
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: isswf-pi-launch records the Pi session id and isswf-record-new fills the attempt's launch identity from it (P4).
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare brief r1.
+- Next step: Pi worker implements per brief r1.
 
 ### Acceptance
 
@@ -87,13 +87,13 @@ Apply the proposals of `.factory/retrospectives/2026-12-07-i0076.md` (P1-P4) and
 
 ## J005
 
-- Status: pending
+- Status: in-progress
 - Size: XS
 - Objective: The record check accepts reviewer finding IDs with a hyphen, such as R3-1, in Finding resolutions (I0076 proposal).
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J005/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare brief r1.
+- Next step: Pi worker implements per brief r1.
 
 ### Acceptance
 
