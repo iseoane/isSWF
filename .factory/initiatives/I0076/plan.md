@@ -58,13 +58,13 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: A research report compares an interactive launch against a question relay for asking the operator while a launched coordinator runs.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Researcher run on brief r1; then the operator picks the J004 option.
+- Next step: None.
 
 ### Acceptance
 
@@ -73,7 +73,7 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ### Evidence
 
-- None.
+- [research-report.md](jobs/J003/research-report.md): recommends resume-per-answer (B') built on J001, J002 and J006; live relay and new window deferred as proposals
 
 ## J004
 
@@ -82,7 +82,7 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 - Objective: The selected option lets the operator answer a launched coordinator without leaving the director.
 - Depends on: J003
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
-- Blocker: Operator selects the option after J003.
+- Blocker: Operator selects the option from the J003 report and decides whether an answers file is the continuation's grant.
 - Next step: Choose the option and split it into S/M jobs.
 
 ### Acceptance
