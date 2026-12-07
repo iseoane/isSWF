@@ -80,6 +80,8 @@ try {
     assert.equal(await code(call({ ...win, dryRun: true })), 'host-executable-not-found');
     await put(join(bin, 'claude.cmd'), '');
     assert.equal(await code(call({ ...win, dryRun: true })), 'host-executable-not-found');
+    await put(join(bin, 'claude-launcher.js'), '');
+    assert.deepEqual((await call({ ...win, dryRun: true })).argv.slice(0, 2), [process.execPath, join(bin, 'claude-launcher.js')]);
     await put(join(bin, 'claude.exe'), '');
     assert.equal((await call({ ...win, dryRun: true })).argv[0], join(bin, 'claude.exe'));
     await put(join(bin, 'pi.cmd'), '');

@@ -82,14 +82,14 @@ const positive = (value, pattern, code) => {
   return value;
 };
 
-/** The command that starts a host: the real `claude.exe` or Pi's `.exe` on Windows, never a `.cmd` shim, which cannot start without a shell. */
+/** The command that starts a host: its real `.exe` on Windows, or Node running `<host>-launcher.js` when only a `<host>.cmd` shim sits beside that script (Pi's installer layout); never the `.cmd` itself, which cannot start without a shell. */
 export async function resolveHost(host, { platform = process.platform, env = process.env } = {}) {
   if (platform !== 'win32') return { command: host, prefix: [] };
   const path = Object.entries(env).find(([key]) => key.toUpperCase() === 'PATH')?.[1] ?? '';
   const isFile = async file => (await stat(file).catch(() => undefined))?.isFile() === true;
   for (const directory of path.split(';').filter(Boolean)) {
     if (await isFile(join(directory, `${host}.exe`))) return { command: join(directory, `${host}.exe`), prefix: [] };
-    // Pi's installer writes `pi.cmd`, a one-line wrapper around `node pi-launcher.js`; run that script with Node instead.
+    // A `<host>.cmd` wrapper beside `<host>-launcher.js` (Pi's installer writes `pi.cmd` around `node pi-launcher.js`): run that script with Node instead.
     const launcher = join(directory, `${host}-launcher.js`);
     if (await isFile(join(directory, `${host}.cmd`)) && await isFile(launcher)) return { command: process.execPath, prefix: [launcher] };
   }
