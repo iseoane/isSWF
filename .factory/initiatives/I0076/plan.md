@@ -11,7 +11,7 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 - Coordinator recommendation: order J001 → J002 → J003 → J004; J005 can run in parallel with J001.
 - Operator 2026-12-07 ("J002 ok"): J002 uses a separate `isswf-director continue <runId>` subcommand (coordinator recommendation; alternative was `launch --resume <runId>`).
 - Operator 2026-12-07 ("J003 relanza la investigacion y para poder decidir y arrancar el j004"): relaunch the J003 research; the operator then picks the J004 option from its report.
-- Pending operator decision (J004): which J003 option to build.
+- Operator 2026-12-07 ("tu recomendacion"): J004 builds option B' of the J003 report (resume-per-answer over J001, J002 and J006); the live relay and the new-window launch become proposals. The answers file is not a grant: every continuation still needs its own grant file. J004 splits into J004 (question convention), J008 (`continue --answers-file`) and J009 (live ask-answer-resume on Linux). Windows-only verification that CI cannot cover goes to I0088 (operator: "lo que dependa de windows puro y no se pueda con la CI, va a la I0088").
 - #470 and #471 were sized L; split here into S/M jobs.
 - Coordinator 2026-12-07 (J001 design, within the issue's proposal): `launch --follow-up <runId>` pairs the previous result's numbered questions with the operator's numbered answers and repeats the original task, stored as `task.md` in new runs; see J001 brief r2.
 - Operator 2026-12-07 ("ok adelante con el panel del director"): start J005 in parallel with J001.
@@ -77,17 +77,17 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 ## J004
 
-- Status: awaiting-human
-- Size: M
-- Objective: The selected option lets the operator answer a launched coordinator without leaving the director.
-- Depends on: J003
-- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
-- Blocker: Operator selects the option from the J003 report and decides whether an answers file is the continuation's grant.
-- Next step: Choose the option and split it into S/M jobs.
+- Status: pending
+- Size: S
+- Objective: The director's launch prompt tells the child coordinator to end its turn with numbered questions when it needs an operator decision.
+- Depends on: J001
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Brief after J001 integrates (both touch `buildPrompt`).
 
 ### Acceptance
 
-- Defined after the J003 decision; the run, grant and capacity stay recorded.
+- `buildPrompt` carries the fixed question convention line on both hosts; the director skill and en/es guides describe it; tests cover both hosts.
 
 ### Evidence
 
@@ -126,6 +126,42 @@ Close issues #469 (continue a finished run), #471 (a launched coordinator can as
 
 - Each run shows project, runId, host, times and state; a finished run whose result holds questions is marked waiting for operator.
 - A running run shows its last activity; the section refreshes on run state change, not on a fixed poll.
+
+### Evidence
+
+- None.
+
+## J008
+
+- Status: pending
+- Size: S
+- Objective: `isswf-director continue <runId> --answers-file <file>` sends the operator's answers, paired with the previous run's questions as J001 builds them, to the resumed session; a grant file is still required.
+- Depends on: J001, J002
+- Brief: [brief-r1.md](jobs/J008/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Brief after J002 integrates.
+
+### Acceptance
+
+- A continuation with answers and a grant resumes the session with the paired prompt; one without a grant is refused; tests cover Claude and Pi, run by CI on Linux and Windows.
+
+### Evidence
+
+- None.
+
+## J009
+
+- Status: pending
+- Size: S
+- Objective: One live Linux run per host of ask, answer and resume against a real coordinator shows the B' flow works end to end, or names what fails.
+- Depends on: J004, J006, J008
+- Brief: [brief-r1.md](jobs/J009/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Needs the operator's go for the model calls once its dependencies integrate.
+
+### Acceptance
+
+- Observed streams show the same session resumed with the paired answers on Claude Code and Pi; failures produce an issue draft with evidence. The Windows run is I0088 work.
 
 ### Evidence
 
