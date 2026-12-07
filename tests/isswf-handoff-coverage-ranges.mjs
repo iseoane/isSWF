@@ -199,6 +199,57 @@ try {
   const lateCheck = await tool(['coverage', '--project', settled, '--base', settledRecord, '--head', late]);
   assert.equal(lateCheck.ok, false, JSON.stringify(lateCheck));
   assert.deepEqual(lateCheck.jobs.map(entry => [entry.job, entry.uncovered.map(item => item.commit)]), [['J001', [late]], ['J002', [late]]]);
+
+  // A CI pull-request checkout: a detached merge commit above the initiative tip whose only initiative ref is the remote-tracking branch, so its tree
+  // carries no records and coverage must find the job on the base through that ancestor.
+  const ciCheckout = join(coverTemp, 'ci-checkout');
+  await mkdir(ciCheckout);
+  initRepository(ciCheckout, ['-b', 'main']);
+  const ciCommit = async (files, message) => {
+    for (const [path, content] of Object.entries(files)) {
+      await mkdir(join(ciCheckout, path, '..'), { recursive: true });
+      await writeFile(join(ciCheckout, path), content);
+    }
+    git(ciCheckout, 'add', '-A');
+    git(ciCheckout, 'commit', '-qm', message);
+    return git(ciCheckout, 'rev-parse', 'HEAD');
+  };
+  const ciBase = await ciCommit({ 'README.md': 'start' + String.fromCharCode(10), '.factory/initiatives/I0001/plan.md': plan('in-progress') }, 'main');
+  git(ciCheckout, 'checkout', '-q', '-b', 'initiative/I0001');
+  const ciCode = await ciCommit({ 'src/ci.mjs': 'ci' + String.fromCharCode(10) }, 'initiative code');
+  git(ciCheckout, 'update-ref', 'refs/remotes/origin/initiative/I0001', ciCode);
+  git(ciCheckout, 'checkout', '-q', 'main');
+  git(ciCheckout, 'branch', '-q', '-D', 'initiative/I0001');
+  const ciReview = await ciCommit({ [`${jobDir('J001')}/V001.md`]: reviewText(ciCode, '', ciBase) }, 'records: J001 V001 on main');
+  git(ciCheckout, 'update-ref', 'refs/remotes/origin/main', ciReview);
+  const ciMerge = git(ciCheckout, 'commit-tree', `${ciCode}^{tree}`, '-p', ciCode, '-p', ciReview, '-m', 'CI pull-request merge');
+  git(ciCheckout, 'checkout', '-q', '--detach', ciMerge);
+  const ciCheck = await tool(['coverage', '--project', ciCheckout, '--base', ciReview, '--head', ciMerge]);
+  assert.equal(ciCheck.ok, true, JSON.stringify(ciCheck));
+  assert.deepEqual(ciCheck.jobs.map(entry => [entry.job, entry.uncovered]), [['J001', []]], 'the remote initiative ref is detected above the base, so the job is read from the base');
+
+  // An initiative branch with code commits but no job records on the base has no judged job, so its range fails instead of passing empty.
+  const noJobs = join(coverTemp, 'no-jobs');
+  await mkdir(noJobs);
+  initRepository(noJobs, ['-b', 'main']);
+  const noJobCommit = async (files, message) => {
+    for (const [path, content] of Object.entries(files)) {
+      await mkdir(join(noJobs, path, '..'), { recursive: true });
+      await writeFile(join(noJobs, path), content);
+    }
+    git(noJobs, 'add', '-A');
+    git(noJobs, 'commit', '-qm', message);
+    return git(noJobs, 'rev-parse', 'HEAD');
+  };
+  const noJobsBase = await noJobCommit({ 'README.md': 'start' + String.fromCharCode(10), '.factory/initiatives/I0001/plan.md': plan('in-progress') }, 'main');
+  git(noJobs, 'update-ref', 'refs/remotes/origin/main', noJobsBase);
+  git(noJobs, 'checkout', '-q', '-b', 'initiative/I0001');
+  const noJobsCode = await noJobCommit({ 'src/none.mjs': 'none' + String.fromCharCode(10) }, 'initiative code without records');
+  git(noJobs, 'update-ref', 'refs/remotes/origin/initiative/I0001', noJobsCode);
+  const noJobsCheck = await tool(['coverage', '--project', noJobs, '--base', noJobsBase, '--head', noJobsCode]);
+  assert.equal(noJobsCheck.ok, false, JSON.stringify(noJobsCheck));
+  assert.equal(noJobsCheck.code, 'unreviewed-commits');
+  assert.deepEqual(noJobsCheck.jobs, [], 'no job is judged, so the range itself fails');
 } finally {
   await rm(coverTemp, { recursive: true, force: true });
 }

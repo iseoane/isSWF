@@ -61,10 +61,9 @@ export function makeRepo(name, line) {
   return repo;
 }
 export const checker = repo => command => checkIntegrationGate({ command, cwd: repo, git, read: async path => readFileSync(path, 'utf8') });
-// The review coverage a caller may inject: the commits no recorded review covers, from `isswf-handoff coverage`.
-const { coverage } = await import(pathToFileURL(join(source, 'tools/isswf-handoff.mjs')));
-const gateCoverage = async ({ root, head, base }) => (await coverage({ project: root, head, base })).jobs.flatMap(job => job.uncovered.map(item => item.commit));
-export const covering = repo => command => checkIntegrationGate({ command, cwd: repo, git, read: async path => readFileSync(path, 'utf8'), coverage: gateCoverage });
+// The review coverage a caller may inject: the commits no recorded review covers, from the same gate wiring both hosts use.
+const { gateCoverage } = await import(pathToFileURL(join(source, 'tools/isswf-handoff-coverage-core.mjs')));
+export const covering = repo => command => checkIntegrationGate({ command, cwd: repo, git, read: async path => readFileSync(path, 'utf8'), coverage: gateCoverage(git) });
 // A review record of J001 for the range `base`..`candidate`, committed on top of the branch.
 export const review = (repo, base, candidate) => edit(repo, '.factory/initiatives/I0001/jobs/J001/V001.md', `# review\n\n- Base commit SHA: ${base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n`, 'review record');
 export const ENFORCE = '- Integration gate: enforce';
