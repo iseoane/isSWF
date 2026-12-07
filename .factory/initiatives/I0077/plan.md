@@ -97,13 +97,13 @@ Find out why factory runs often stop mid-work to ask the operator questions that
 
 ## J005
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: The factory itself applies two coordinator rules the operator held only in session memory: review suggestions are fixed in the job, not parked (no technical debt), and a coordinator that writes instead of delegating first loads the worker methodology.
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J005/brief-r2.md)
 - Blocker: None.
-- Next step: Integrate after V002 pass.
+- Next step: None.
 
 ### Acceptance
 
@@ -113,4 +113,4 @@ Find out why factory runs often stop mid-work to ask the operator questions that
 
 ### Evidence
 
-- None.
+- V001 fail, V002 pass at a5fe6d89; merged into initiative/I0077 at 9d3cc711; initiative PR #511 merged at 980bbcf5
