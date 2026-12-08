@@ -1,5 +1,5 @@
 // No Node imports, as in isswf-plan-core.mjs: a runtime without Node built-ins can call these on plan text.
-import { canTransition, jobStates, parsePlan, planErrorDetail } from './isswf-plan-core.mjs';
+import { canTransition, jobStates, parsePlan, planErrorDetail, planType } from './isswf-plan-core.mjs';
 
 // Lines keep their own endings, so an edit never touches the bytes of the lines around it.
 const linesOf = text => text.split(/(?<=\n)/u);
@@ -103,7 +103,8 @@ export function addJob(text, spec) {
 
 export function newPlan({ initiative, title, type, ...spec }) {
   if (!isIdentifier(initiative)) throw editError('invalid-initiative');
-  const text = [`# ${initiative}: ${oneLine(title, 'title')}`, '', `Type: ${oneLine(type, 'Type')}`, '', 'Integration: initiative-branch', '', ...jobBlock(spec)].map(line => `${line}\n`).join('');
+  const typeValue = oneLine(type, 'Type');
+  const text = [`# ${initiative}: ${oneLine(title, 'title')}`, '', `Type: ${planType(typeValue) ?? typeValue}`, '', 'Integration: initiative-branch', '', ...jobBlock(spec)].map(line => `${line}\n`).join('');
   parsePlan(text);
   return text;
 }
