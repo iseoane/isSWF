@@ -67,3 +67,9 @@ Requested local Pi configuration is applied; live native-delegation readiness re
 
 - The pre-simplification setup/trial record is retained in `.factory/initiatives/I0009/setup-history.md`, including the original source-checkpoint reference and later observations. Read it only for historical investigation, not current configuration or grants. J007's existing briefs own the related worker/reviewer trial evidence; failures and inconclusive results are unchanged.
 - J018 evidence and the accepted symbolic-link limitation belong to `.factory/initiatives/I0009/jobs/J018/delivery.md`. The canonical initiative plan still owns job status; recording the accepted limitation does not mark the broader job complete.
+
+## Project memory and code index (2026-12-08, Claude Code, Linux)
+
+- Engram: wired and used (plugin `engram@engram` 0.1.22 enabled, all five hooks present). Identity `isswf`, source `.engram/config.json` (written at operator approval 2026-12-08).
+- Codegraph: wired and used, index `indexed` at the primary checkout. No open gaps.
+- Operator 2026-12-08: this clone sets `isswf.memoryUseMode enforce` (Claude Code only; Pi stays observe by host limit) and `isswf.maxParallelWorkers 2`, both local git config, not committed.
