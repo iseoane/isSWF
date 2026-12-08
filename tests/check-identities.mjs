@@ -78,6 +78,15 @@ try {
 
   // The login check reads the same allowlist.
   assert.equal(check('--login', 'iseoane').status, 0);
+  // An allowlist that cannot be read is a broken check (status 3), never a refusal (status 1) that would close a pull request.
+  const broken = join(root, 'broken');
+  await mkdir(join(broken, 'tools'), { recursive: true });
+  await mkdir(join(broken, '.github'));
+  await cp(join(source, 'tools/check-identities.mjs'), join(broken, 'tools/check-identities.mjs'));
+  await writeFile(join(broken, '.github/allowed-identities.json'), '{ not json');
+  const brokenLogin = run(process.execPath, [join(broken, 'tools/check-identities.mjs'), '--login', 'iseoane'], { cwd: broken, env });
+  assert.equal(brokenLogin.status, 3, brokenLogin.stderr);
+  assert.match(brokenLogin.stderr, /allowed-identities\.json/u);
   const refusedLogin = check('--login', 'someone-else');
   assert.equal(refusedLogin.status, 1, 'an unknown login is refused');
   assert.match(refusedLogin.stderr, /someone-else/u);
