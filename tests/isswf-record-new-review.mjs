@@ -109,7 +109,8 @@ try {
   assert.equal(viaCli.out.ok, true);
   assert.equal(cliProcess(args('V008', await put('cli-bad.md', report({ 'Base commit SHA:': 'x' })))).status, 1);
 
-  // A prepared record keeps the identity lines Git and the launch data filled, and refuses a report that changes the review, base or candidate.
+  // A prepared record keeps the three range lines Git and the launch data filled and refuses a report that changes them;
+  // the report's own round, REVIEW.md, brief and profile lines survive, so a reviewer's observed model and effort are kept.
   await writeFile(join(project, '.factory/initiatives/I0001/plan.md'), planText());
   await writeFile(join(jobDir, 'brief-r1.md'), '# Brief\n');
   const { createRecord, nextId } = await load('isswf-record-new.mjs');
@@ -119,18 +120,21 @@ try {
   const preparedText = await readFile(prepared.path, 'utf8');
   const valueOf = (text, label) => text.split('\n').find(line => line.startsWith(`- ${label}`))?.slice(label.length + 2).trim();
   const withValue = (text, label, value) => text.split('\n').map(line => (line.startsWith(`- ${label}`) ? `- ${label} ${value}` : line)).join('\n');
-  const identity = ['Job ID and review ID:', 'Review round in this job, and prior review IDs:', 'Project `REVIEW.md` consumed (path and revision), or absent:', 'Brief path and exact revision:', 'Base commit SHA:', 'Candidate commit SHA, or reproducible snapshot identity:', 'Reviewer profile, model, and effort:'];
-  let changed = preparedText;
-  for (const [label, value] of [
+  const compared = ['Job ID and review ID:', 'Base commit SHA:', 'Candidate commit SHA, or reproducible snapshot identity:'];
+  const reported = [
+    ['Reviewer profile, model, and effort:', `${valueOf(preparedText, 'Reviewer profile, model, and effort:')}; observed model \`claude-opus-5-5\`, observed effort unknown`],
     ['Review round in this job, and prior review IDs:', '9; prior reviews: V001'],
     ['Project `REVIEW.md` consumed (path and revision), or absent:', 'REVIEW.md, blob 0000000000000000000000000000000000000000'],
     ['Brief path and exact revision:', `other/brief-r9.md, r9, ${other}`],
-    ['Reviewer profile, model, and effort:', 'other.md, blob 1111111111111111111111111111111111111111, requested `x`/`y`'],
-  ]) changed = withValue(changed, label, value);
+  ];
+  let changed = preparedText;
+  for (const [label, value] of reported) changed = withValue(changed, label, value);
   done = await inProcess(args(preparedId, await put('prepared.md', changed)));
   assert.equal(done.status, 0, JSON.stringify(done));
   const keptIdentity = await written(preparedId);
-  for (const label of identity) assert.equal(valueOf(keptIdentity, label), valueOf(preparedText, label), label);
+  for (const label of compared) assert.equal(valueOf(keptIdentity, label), valueOf(preparedText, label), label);
+  for (const [label, value] of reported) assert.equal(valueOf(keptIdentity, label), value, label);
+  assert.match(valueOf(keptIdentity, 'Reviewer profile, model, and effort:'), /observed model `claude-opus-5-5`, observed effort unknown$/u);
   for (const [label, value] of [
     ['Job ID and review ID:', 'I0001/J001, V099'],
     ['Base commit SHA:', other],
