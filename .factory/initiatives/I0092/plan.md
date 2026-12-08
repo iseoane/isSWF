@@ -1,0 +1,128 @@
+# I0092: Repository without the company GitHub account
+
+Type: maintenance
+
+Integration: per-job-pr
+
+## Objective and authority
+
+Deliver a working isSWF repository in which the company GitHub account and its email domain appear nowhere: not as author, committer or tagger, and not in messages, files, collaborators or contributors. Do not delete the company account. It may still open issues, but it may not commit, open pull requests or merge. Operator 2026-12-08: the initiative is approved, and its irreversible steps (history rewrite, repository rename and recreation, collaborator removal, release recreation, local reset and gc, deletion of the legacy repository after J5 confirmation) are pre-authorized. Run to delivery and wait for the operator only for J5. Records never name the company account or domain: they say "the company account".
+
+## Decisions
+
+- Operator 2026-12-08: there is one job per step, using the per-job PR flow. Extra review rounds are granted.
+- Coordinator 2026-12-08 (inventory before J1): the publication channels are GitHub Pages (workflow build) and the Claude plugin marketplace (`.claude-plugin/marketplace.json`, served from the repository). There is no npm package (registry 404). The repository has no forks, no secrets, no variables, no rulesets and no branch protection. Pages uses the `github-pages` environment.
+- Coordinator 2026-12-08: the history rewrite maps the company identity to the operator's personal identity already used in history. Every commit SHA changes, so records that pin old SHAs need the commit map kept in the backup to translate them (known limit).
+
+## J001
+
+- Status: in-progress
+- Size: S
+- Objective: A full backup and inventory exist outside the repository, and links to this repository's pull requests and issues are plain text.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
+- Blocker: None.
+- Next step: Coordinator writes the mirror clone and API dump.
+
+### Acceptance
+
+- `~/Work/isSWF-backup-20261208` holds a mirror clone and an API dump covering issues, PRs, comments, releases with assets, tags, settings, rulesets, secret and variable names, webhooks, Pages, labels and environments. It also holds the identity inventory.
+- A PR turns links to this repository's PRs and issues into plain text ("PR #N (previous repository)").
+
+### Evidence
+
+- None.
+
+## J002
+
+- Status: pending
+- Size: M
+- Objective: An identity guard keeps disallowed identities out of commits, pull requests and files.
+- Depends on: J001
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
+- Blocker: None.
+- Next step: Coordinator dispatches the worker with TDD.
+
+### Acceptance
+
+- `.github/allowed-identities.json` lists only allowed emails and logins.
+- A check-identities script is in place, with pre-commit and pre-push hooks installed by `prepare`. CI has an `identities` job over base..`pull_request.head.sha`.
+- A `pull_request_target` workflow checks out only the base and closes, then comments on (`|| true`), PRs from logins that are not allowed.
+- No file names the company account or domain. The tests fail first (RED) and then pass.
+
+### Evidence
+
+- None.
+
+## J003
+
+- Status: pending
+- Size: M
+- Objective: A rewritten history in a fresh clone has no company identity, while keeping every tree and the commit count.
+- Depends on: J002
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
+- Blocker: None.
+- Next step: None.
+
+### Acceptance
+
+- `git filter-repo --mailmap` is run with the mailmap in the scratchpad, and it covers tags and trailers.
+- Each ref's tree equals the original's, and the commit counts match. A search for the account and the domain returns 0.
+- The repository's checks pass on the rewritten clone.
+
+### Evidence
+
+- None.
+
+## J004
+
+- Status: pending
+- Size: M
+- Objective: The rewritten repository is published under the original name, with its releases, Pages, Actions and ruleset, and the old one is kept private as `isSWF-legacy`.
+- Depends on: J003
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
+- Blocker: None.
+- Next step: None.
+
+### Acceptance
+
+- Collaborators:
+  - The company account is no longer a collaborator.
+  - The legacy repository is private.
+  - The new public repository has `main`, all tags and the releases recreated with their notes and original assets.
+- Settings:
+  - Pages is enabled.
+  - Actions is enabled.
+  - The `main` ruleset requires a PR and the `identities` check plus the existing checks, blocks deletion and force push, and allows bypass for the admin only.
+  - The merge settings follow the setup.
+- Verification:
+  - The first CI run is green.
+  - The contributors API shows only the personal account.
+  - A commit search for the company account returns 0.
+- Local cleanup: the local checkout is reset to the new origin, the reflog is expired, gc has run, and the rewrite clone is deleted.
+
+### Evidence
+
+- None.
+
+## J005
+
+- Status: pending
+- Size: S
+- Objective: The operator confirms the external channels and other machines, then the legacy repository is deleted and the initiative closes.
+- Depends on: J004
+- Brief: [brief-r1.md](jobs/J005/brief-r1.md)
+- Blocker: None.
+- Next step: None.
+
+### Acceptance
+
+- The operator confirms these items:
+  - the publication channels: Pages and the Claude marketplace sources;
+  - git and gh on the other machines;
+  - re-cloning, and re-adding marketplace and Pi sources.
+- After that confirmation, `isSWF-legacy` is deleted and the close verification passes.
+
+### Evidence
+
+- None.
