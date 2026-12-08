@@ -84,6 +84,13 @@ export function recordBase(kind, text) {
   return value;
 }
 
+/** The bare full candidate commit a review record names; a reproducible snapshot identity names none. */
+export function reviewCandidate(text) {
+  const label = `- ${COMPLETION_LABELS.review.candidate}`;
+  const value = text.split(/\r?\n/u).find(line => line.startsWith(label))?.slice(label.length).trim();
+  return /^[0-9a-f]{40}$/u.test(value ?? '') ? value : undefined;
+}
+
 // A path is quoted as Markdown code, so one that holds a backtick or a control character cannot be written back faithfully.
 function codePath(path) {
   if (/[`\p{Cc}]/u.test(path)) throw recordError('unsafe-path', { field: path });
@@ -148,4 +155,93 @@ export function completeText({ text, kind, candidate, paths, commits, run }) {
   if (kind === 'attempt') fill(labels.commits, '', commitLines(commits));
   if (run !== undefined && addRun(lines, run)) filled.push('Run:');
   return { text: lines.join(eol), filled };
+}
+
+const REPORT_HEADING = /^# Review report[ \t]*$/mu;
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+// One pass, so `&amp;lt;` decodes to `&lt;` and not on to `<`.
+const decodeEntities = text => text.replace(/&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|(amp|lt|gt|quot|apos));/gu, (whole, dec, hex, name) => {
+  if (name) return ENTITIES[name];
+  const code = dec === undefined ? parseInt(hex, 16) : Number(dec);
+  return code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : whole;
+});
+
+// The text blocks of one Claude agent transcript line when it is an assistant message, else none.
+function assistantTexts(line) {
+  let entry;
+  try { entry = JSON.parse(line); } catch { return []; }
+  if (entry?.type !== 'assistant' || !Array.isArray(entry.message?.content)) return [];
+  return entry.message.content.flatMap(block => (block?.type === 'text' && typeof block.text === 'string' ? [block.text] : []));
+}
+
+/** The reviewer's report text: a plain report as is, or the last assistant text of a Claude agent JSONL transcript that holds the report; from its `# Review report` heading on. */
+export function extractReport(source) {
+  const lines = source.split(/\r?\n/u);
+  const first = lines.find(line => line.trim());
+  const transcript = first?.trimStart().startsWith('{') && (() => { try { return typeof JSON.parse(first) === 'object'; } catch { return false; } })();
+  const candidates = transcript ? lines.flatMap(assistantTexts).filter(text => REPORT_HEADING.test(text)).slice(-1) : [source];
+  const found = candidates[0];
+  const at = found === undefined ? -1 : found.search(REPORT_HEADING);
+  if (at === -1) throw recordError('report-not-found');
+  return decodeEntities(found.slice(at)).replaceAll('\r\n', '\n').replace(/\n*$/u, '\n');
+}
+
+// Labels the reviewer's report must keep: every bullet of the template before its optional Frictions section, except the launch line that is added when known.
+const reportLabels = template => [...new Set(template.split('\n').slice(0, template.split('\n').indexOf('## Frictions'))
+  .map(line => /^\s*- (.+?:)/u.exec(line)?.[1]).filter(label => label && label !== 'Run:'))];
+const REVIEW_TIMESTAMP = '- Review timestamp:';
+
+/**
+ * The review record text built from a reviewer report: refused unless the Base commit SHA line is a bare full SHA and every template label is present.
+ * `run` becomes the Run line; the Review timestamp is `now` (an ISO instant) when the report leaves it empty or as a placeholder.
+ */
+export function reviewRecordText({ report, template, run, now }) {
+  const lines = report.split('\n');
+  for (const label of reportLabels(template)) {
+    if (!lines.some(line => /^\s*- (.*)$/u.exec(line)?.[1].startsWith(label))) throw recordError('template-field-missing', { field: label });
+  }
+  recordBase('review', report);
+  const at = lines.findIndex(line => line.startsWith(REVIEW_TIMESTAMP));
+  if (at === -1) throw recordError('template-field-missing', { field: 'Review timestamp:' });
+  const value = lines[at].slice(REVIEW_TIMESTAMP.length).trim().replace(/^`([^`]*)`\.?$/u, '$1');
+  if (!/^\d{4}-\d\d-\d\d/u.test(value)) lines[at] = `${REVIEW_TIMESTAMP} ${now.replace(/\.\d+Z$/u, 'Z')} (UTC)`;
+  if (run !== undefined) addRun(lines, run);
+  return lines.join('\n');
+}
+
+/** Whether `text` is a review record whose verdict lines all still hold the template's empty text, which a report may replace. */
+export const isUnfilledReview = text => /^- Verdict:/mu.test(text) && !/^- Verdict:(?! pass, fail, or inconclusive:\s*$)/mu.test(text);
+
+// The identity lines that select the reviewed range, so a prepared value wins and a differing report is refused instead of passed over.
+const REVIEW_IDENTITY_COMPARED = [
+  'Job ID and review ID:',
+  'Base commit SHA:',
+  'Candidate commit SHA, or reproducible snapshot identity:',
+];
+
+const identityValue = (line, label) => line.slice(label.length + 2).trim();
+const identityLine = (lines, label) => {
+  const at = lines.findIndex(line => line.startsWith(`- ${label}`));
+  if (at === -1) throw recordError('template-field-missing', { field: label });
+  return at;
+};
+
+// A prepared record fills every identity line it derives; the template's empty line and a placeholder fill none.
+const filledIdentity = value => value !== '' && !value.startsWith('<');
+
+/**
+ * Keeps the identity lines that select the reviewed range from an existing prepared review record, so the report cannot replace them with unverified text.
+ * The report's round, REVIEW.md, brief and profile lines stay as written; a differing range line is refused.
+ */
+export function keepReviewIdentity({ text, existing }) {
+  const lines = text.split('\n');
+  const existingLines = existing.split(/\r?\n/u);
+  for (const label of REVIEW_IDENTITY_COMPARED) {
+    const value = identityValue(existingLines[identityLine(existingLines, label)], label);
+    if (!filledIdentity(value)) continue;
+    const at = identityLine(lines, label);
+    if (identityValue(lines[at], label) !== value) throw recordError('identity-mismatch', { field: label });
+    lines[at] = `- ${label} ${value}`;
+  }
+  return lines.join('\n');
 }

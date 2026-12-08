@@ -199,6 +199,8 @@ jobs:
         run: node tests/isswf-plan-commit-guard-parity.mjs .
       - name: Verify record creation and completion from the templates
         run: node tests/isswf-record-new-complete.mjs .
+      - name: Verify review records written from a reviewer report
+        run: node tests/isswf-record-new-review.mjs .
       - name: Verify repository plan records parse
         run: node tests/plan-records.mjs .
       - name: Verify derived job states and transitions
