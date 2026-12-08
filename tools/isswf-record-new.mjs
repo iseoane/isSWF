@@ -17,7 +17,7 @@ const GIT_TIMEOUT_MS = 20000;
 const GIT_MAX_BUFFER = 16 * 1024 * 1024;
 const FACTORY_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const SHA = /^[0-9a-f]{40}$/u;
-const ROLES = { attempt: ['worker', 'researcher', 'planner'], review: ['reviewer'] };
+const ROLES = { attempt: ['worker', 'researcher', 'planner', 'coordinator'], review: ['reviewer'] };
 
 /** Runs Git in `cwd` through the shared runner with literal pathspecs and returns its stdout as text. */
 export async function gitIn(cwd) {
@@ -148,7 +148,8 @@ export async function createRecord(input) {
   if (id !== expectedId) throw recordError('id-not-next', { expected: expectedId });
   for (const [sha, flag] of [[base, 'base'], [candidate, 'candidate']]) if (sha !== undefined) assertCommit(git, sha, flag);
 
-  const profilePath = `.agents/roles/${role}.md`;
+  // The coordinator has no role file; an attempt it writes itself names its skill, as the snapshot reader expects.
+  const profilePath = role === 'coordinator' ? '.agents/skills/isswf-coordinator/SKILL.md' : `.agents/roles/${role}.md`;
   const selectionPath = `${target.state}/dispatch-selection.json`;
   const workDir = checkout ?? target.root;
   let currentBranch = branch;

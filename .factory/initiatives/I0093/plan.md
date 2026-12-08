@@ -118,31 +118,39 @@ Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt r
 
 ## J007
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: A correction the coordinator applies itself is recorded under the coordinator role, and the coordinator reference states the inline-correction sequence.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J007/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker.
+- Next step: None.
 
 ### Acceptance
 
 - `isswf-record-new create --kind attempt --role coordinator` is accepted and the record check and snapshot read it; the coordinator reference lists the sequence (attempt with Review round, commit, delta review, review record, integration); tests and docs en/es cover it.
 
+### Evidence
+
+- V003 pass at 8d66628c (V001, V002 pass; budget raised after CI); PR #11 merged as a0d08c33 after green CI
+
 ## J008
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: The coordinator reference says to refresh the verification manifest when a change touches a file it derives from, before the commit guard refuses.
 - Depends on: J005
 - Brief: [brief-r1.md](jobs/J008/brief-r1.md)
 - Blocker: None.
-- Next step: Run the worker through the Pi launcher.
+- Next step: None.
 
 ### Acceptance
 
 - A coordinator reference names the manifest's `derivedFrom` files, the `isswf-verify --stale` step and committing the manifest with the change, linking the operations guide; check-docs and reference tests pass.
+
+### Evidence
+
+- V002 pass at 48bab5d8 (V001 fail, F1-F2 fixed); PR #13 merged as 889c24d5 after green CI
 
 ## J009
 

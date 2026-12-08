@@ -24,6 +24,8 @@ try {
     await mkdir(join(project, '.agents/roles'), { recursive: true });
     await writeFile(join(project, '.agents/roles/worker.md'), '# Worker\n');
     await writeFile(join(project, '.agents/roles/reviewer.md'), '# Reviewer\n');
+    await mkdir(join(project, '.agents/skills/isswf-coordinator'), { recursive: true });
+    await writeFile(join(project, '.agents/skills/isswf-coordinator/SKILL.md'), '# Coordinator\n');
     await writeFile(join(project, '.factory/dispatch-selection.json'), '{}\n');
     git(project, 'add', '-A');
     git(project, 'commit', '-q', '-m', 'checkpoint');
@@ -148,6 +150,7 @@ try {
     await refuse({ ...next, '--id': 'V003' }, 'invalid-id');
     await refuse({ ...next, '--kind': 'review', '--id': 'A003' }, 'invalid-id');
     await refuse({ ...next, '--role': 'reviewer' }, 'invalid-role');
+    await refuse({ ...reviewArgs, '--id': 'V003', '--role': 'coordinator' }, 'invalid-role');
     await refuse({ ...reviewArgs, '--id': 'V003', '--role': 'worker' }, 'invalid-role');
     await refuse({ ...next, '--job': 'J002', '--brief': brief.replace('J001', 'J002') }, 'job-not-in-progress');
     await refuse({ ...next, '--job': 'J003', '--brief': brief.replace('J001', 'J003') }, 'job-not-found');
@@ -184,6 +187,16 @@ try {
     const launched = await cli('create', { ...next, '--launch-result': launchOut });
     assert.equal(launched.status, 0, JSON.stringify(launched));
     assert.match(await readFile(racer, 'utf8'), new RegExp(`^- Run: pi session=${piSession}$`, 'mu'));
+
+    // A correction the coordinator applies itself is recorded under its own role, with the skill as profile and the round it corrects.
+    const corrected = await cli('create', { ...next, '--id': 'A004', '--role': 'coordinator', '--round': '1' });
+    assert.equal(corrected.status, 0, JSON.stringify(corrected));
+    const correctedText = await readFile(join(jobDir, 'A004.md'), 'utf8');
+    assert.ok(correctedText.includes(`- Profile path and revision, if available: .agents/skills/isswf-coordinator/SKILL.md, blob ${blob(checkpoint, '.agents/skills/isswf-coordinator/SKILL.md')}\n`), correctedText);
+    assert.ok(correctedText.includes('- Review round: 1\n'));
+    assert.deepEqual(checkRecord({ path: join(jobDir, 'A004.md'), text: correctedText }), { ok: true, violations: [] });
+    const coordinator = (await readSnapshot(project, api)).initiatives[0].jobs[0].rounds.flatMap(round => round.entries).find(entry => entry.id === 'A004');
+    assert.equal(coordinator.role, 'coordinator');
   }
   // A worker's checkout need not carry the brief or the in-progress plan: `create` reads them at the checkpoint, and refuses when neither the tree nor the checkpoint has them.
   {

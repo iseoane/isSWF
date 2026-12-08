@@ -77,7 +77,7 @@
   "tests/isswf-record-check.mjs": 134,
   "tests/isswf-record-guard.mjs": 0,
   "tests/isswf-record-new-complete.mjs": 331,
-  "tests/isswf-record-new-create.mjs": 187,
+  "tests/isswf-record-new-create.mjs": 212,
   "tests/isswf-record-new-review.mjs": 48,
   "tests/isswf-record-new.mjs": 120,
   "tests/isswf-records-push-guard.mjs": 345,
