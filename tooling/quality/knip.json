@@ -57,6 +57,8 @@
     "tools/git-evidence-mcp.mjs",
     "tools/pi-jsonl-projection.mjs",
     "tools/factory-package.mjs",
+    "tools/check-identities.mjs",
+    "tools/install-identity-hooks.mjs",
     "tests/*.mjs",
     "tooling/quality/check-docs.mjs",
     "tooling/quality/host-checks.mjs",

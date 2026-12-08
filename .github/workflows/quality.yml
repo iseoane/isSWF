@@ -44,6 +44,40 @@ jobs:
             git diff -z --name-only --no-renames "$BASE_SHA...$HEAD_SHA" | node tooling/quality/docs-only.mjs >> "$GITHUB_OUTPUT"
           fi
 
+  identities:
+    name: Identity guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      # Every identity in the change is checked, including a documentation-only pull request, so this job does not depend on `classify`.
+      - name: Check the commit, trailer and tag identities
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.event.after }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = pull_request ]; then
+            # The base's checker and allowlist judge the pull request, so a change to the allowlist or checker alone cannot allow its own pull request; the first one that adds them uses its own.
+            git checkout "$BASE_SHA" -- tools/check-identities.mjs .github/allowed-identities.json 2>/dev/null || true
+            node tools/check-identities.mjs "$BASE_SHA..$HEAD_SHA"
+          elif [ "$BEFORE_SHA" = 0000000000000000000000000000000000000000 ]; then
+            # A new branch: its commits that are not on the default branch.
+            node tools/check-identities.mjs "$AFTER_SHA" --not "origin/${{ github.event.repository.default_branch }}"
+          else
+            node tools/check-identities.mjs "$BEFORE_SHA..$AFTER_SHA"
+          fi
+
   docs:
     name: Documentation checks
     needs: classify

@@ -274,6 +274,19 @@ node tooling/maintenance/snapshot-cost.mjs --project /absolute/project --runs 5
 
 Muestra las llamadas al sistema de archivos por tipo y el tiempo mediano y mínimo de lectura en milisegundos.
 
+## Guarda de identidades
+
+Cada commit, etiqueta anotada y pull request debe usar una identidad permitida. `.github/allowed-identities.json` enumera las direcciones de autor, de committer y solo de committer permitidas, y los logins de GitHub permitidos; `noreply@github.com` solo vale como committer porque las fusiones web de GitHub lo usan.
+
+`tools/check-identities.mjs` comprueba un rango de revisiones con esa lista, incluidas las líneas `Co-Authored-By` y `Signed-off-by` y el tagger de las etiquetas anotadas del rango:
+
+```bash
+node tools/check-identities.mjs origin/main..HEAD
+node tools/check-identities.mjs --login some-login
+```
+
+El script `prepare` copia los hooks `pre-commit` y `pre-push` de `.githooks/` al directorio de hooks de Git. Respeta un hook que no instaló y no hace nada fuera de un árbol de trabajo de Git, como durante `npm pack` o en un paquete instalado. El hook `pre-commit` comprueba el `user.email` configurado y las variables `GIT_AUTHOR_EMAIL` y `GIT_COMMITTER_EMAIL`; el hook `pre-push` comprueba el rango que se empuja. Los archivos de los hooks no forman parte del paquete de la release. Todos los worktrees de un clon comparten estos hooks; en un checkout sin `tools/check-identities.mjs`, como una rama antigua, omiten la comprobación. El instalador no escribe en un directorio `core.hooksPath`, que otros repositorios pueden compartir. Para quitar los hooks, borra `pre-commit` y `pre-push` del directorio que muestra `git rev-parse --git-path hooks`. El workflow Quality comprueba cada pull request con el comprobador y la lista de la revisión base, de modo que un cambio solo en esos dos archivos no puede permitir su propio pull request; un cambio en el propio workflow solo lo detecta la revisión, y `.github/workflows/**` siempre necesita la aprobación de una persona. También comprueba los pushes a `main` y `ci/**` que cambian archivos fuera de `.factory/initiatives/` y `.isswf/initiatives/`, que su filtro de rutas omite; `.github/workflows/identities-pr.yml` cierra el pull request cuando quien lo abre no tiene un login permitido y después comenta en él.
+
 ## Fuente de la verdad e historial
 
 Comprueba las herramientas, los manifiestos y las pruebas reales antes de documentar el comportamiento actual. El [mapa del código](architecture.md) ayuda a localizar al responsable. Distingue los objetivos aceptados de las pruebas de implementación y de las [propuestas futuras](future-actions.md).

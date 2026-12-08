@@ -3,11 +3,11 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "cbab154f652ded76d6e8083562d6045cdb4d52fe32a41d4cdd58aa0ad0e87816"
+      "sha256": "d400dd18304d1f126750da2ebf3e1688c2cc83d43ba7e167bf9d999466d25b47"
     },
     {
       "path": ".github/workflows/quality.yml",
-      "sha256": "3f82d43bddfb635e8ee5980df1f2882eee6059b28cc1dd831adf601b8a40aa42"
+      "sha256": "a940cfb5f729047525768ab00ff96318fece40fb61977988802dd834a55c8c22"
     }
   ],
   "checks": [
@@ -49,6 +49,33 @@
         "tools/"
       ],
       "timeoutSeconds": 120
+    },
+    {
+      "id": "check-identities",
+      "argv": [
+        "node",
+        "tests/check-identities.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        ".github/allowed-identities.json",
+        ".githooks/",
+        "package.json",
+        "tests/check-identities.mjs",
+        "tests/support/git-fixture.mjs",
+        "tools/check-identities.mjs",
+        "tools/factory-package.mjs",
+        "tools/git-blobs.mjs",
+        "tools/install-identity-hooks.mjs",
+        "tools/project-state.mjs",
+        "tools/release-source.mjs"
+      ],
+      "timeoutSeconds": 180
     },
     {
       "id": "exec-interruption",

@@ -163,18 +163,19 @@ function validateManifest(bytes) {
   try { manifest = JSON.parse(bytes.toString('utf8')); }
   catch { fail('The committed package.json is not valid JSON'); }
   const nativeProfiles = Object.hasOwn(manifest?.pi ?? {}, 'subagents') ? { subagents: { agents: ['./.agents/hosts/pi/agents'] }, extensions: ['./tools/isswf-record-guard-pi-extension.mjs', './tools/isswf-dispatch-guard-pi-extension.mjs', './tools/isswf-command-guard-pi-extension.mjs', './tools/isswf-compaction-pi-extension.mjs', './tools/isswf-initiatives-pi-extension.mjs'] } : {};
+  const manifestKeys = ['bin,description,files,keywords,name,pi,scripts,version', 'bin,description,files,keywords,name,pi,version'];
+  const keys = plainObject(manifest) ? Object.keys(manifest).sort().join(',') : '';
   if (
-    !plainObject(manifest) ||
-    Object.keys(manifest).sort().join(',') !== 'bin,description,files,keywords,name,pi,version' ||
+    !manifestKeys.includes(keys) ||
     manifest.name !== 'isswf-pi-resources' ||
     !/^\d+\.\d+\.\d+$/u.test(manifest.version ?? '') ||
     typeof manifest.description !== 'string' ||
     JSON.stringify(manifest.bin) !== JSON.stringify({ isswf: 'tools/isswf.mjs' }) ||
     JSON.stringify(manifest.keywords) !== JSON.stringify(['pi-package']) ||
     JSON.stringify(manifest.pi) !== JSON.stringify({ ...nativeProfiles, skills: ['./.agents/skills/isswf-coordinator', './.agents/skills/isswf-setup', './.agents/skills/isswf-writing', './.agents/skills/isswf-understanding', './.agents/skills/isswf-pr', './.agents/skills/isswf-issue', './.agents/skills/isswf-e2e', './.agents/skills/isswf-debug', './.agents/skills/isswf-review', './.agents/skills/isswf-retrospective', './.agents/skills/isswf-tdd', './.agents/skills/isswf-security', './.agents/skills/isswf-performance', './.agents/skills/isswf-observability', './.agents/skills/isswf-triage', './.agents/skills/isswf-interview', './.agents/skills/isswf-howto', './.agents/skills/isswf-director', './.agents/skills/isswf-handoff'] }) ||
+    (Object.hasOwn(manifest, 'scripts') && JSON.stringify(manifest.scripts) !== JSON.stringify({ prepare: 'node tools/install-identity-hooks.mjs' })) ||
     Object.hasOwn(manifest, 'dependencies') ||
-    Object.hasOwn(manifest, 'devDependencies') ||
-    Object.hasOwn(manifest, 'scripts')
+    Object.hasOwn(manifest, 'devDependencies')
   ) fail('The committed package.json does not match the release package contract');
   return manifest;
 }

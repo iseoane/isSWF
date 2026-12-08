@@ -262,7 +262,7 @@ function validateManifest(bytes) {
     ...selectedTaskSkills.map(name => `.agents/skills/isswf-${name}`),
   );
   const legacy = Object.keys(manifest ?? {}).sort().join(",") === "description,name,pi,version";
-  const released = Object.keys(manifest ?? {}).sort().join(",") === "bin,description,files,keywords,name,pi,version";
+  const released = ["bin,description,files,keywords,name,pi,version", "bin,description,files,keywords,name,pi,scripts,version"].includes(Object.keys(manifest ?? {}).sort().join(","));
   if (
     !legacy && !released ||
     manifest.name !== "isswf-pi-resources" ||
@@ -280,7 +280,7 @@ function validateManifest(bytes) {
     )) ||
     Object.hasOwn(manifest, "dependencies") ||
     Object.hasOwn(manifest, "devDependencies") ||
-    Object.hasOwn(manifest, "scripts")
+    (Object.hasOwn(manifest, "scripts") && JSON.stringify(manifest.scripts) !== JSON.stringify({ prepare: "node tools/install-identity-hooks.mjs" }))
   ) {
     fail("The committed package.json does not match the no-dependency package contract");
   }

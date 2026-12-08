@@ -1,0 +1,120 @@
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+// Checks that commit, trailer, tag and pull-request identities are on the allowlist. The pre-commit and pre-push hooks in
+// .githooks and the Quality workflow run this file; the allowlist is the single source for both hosts and CI.
+
+const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const ALLOWLIST_PATH = '.github/allowed-identities.json';
+const TAG_FORMAT = '%(objecttype)%00%(refname:short)%00%(taggeremail:trim)%00%(*objectname)%00%(objectname)';
+const COMMIT_FORMAT = '%x00%H%x00%ae%x00%ce%x00%B';
+const CONTACT = /<([^<>]+@[^<>]+)>/u;
+const BARE_CONTACT = /([^\s<>]+@[^\s<>]+)/u;
+
+export function loadAllowlist(root = packageRoot) {
+  const allowlist = JSON.parse(readFileSync(join(root, ALLOWLIST_PATH), 'utf8'));
+  return allowlist;
+}
+
+const sameAddress = (email, allowed) => allowed.some(entry => entry.toLowerCase() === email.trim().toLowerCase());
+
+/** An author, trailer or tagger address; the web-merge address is not part of it. */
+const isAllowedAuthor = (email, allowlist) => sameAddress(email, allowlist.emails);
+
+/** A committer address, which may also use a committer-only address such as GitHub's web merges. */
+const isAllowedCommitter = (email, allowlist) => isAllowedAuthor(email, allowlist) || sameAddress(email, allowlist.committerOnlyEmails);
+
+const isAllowedLogin = (login, allowlist) => allowlist.logins.includes(login);
+
+/** The email addresses of the `Co-Authored-By` and `Signed-off-by` trailers, in message order. */
+function trailerEmails(message) {
+  const emails = [];
+  for (const line of message.split('\n')) {
+    const trailer = /^\s*(?:co-authored-by|signed-off-by)\s*:\s*(.+)$/iu.exec(line);
+    if (!trailer) continue;
+    const address = CONTACT.exec(trailer[1]) ?? BARE_CONTACT.exec(trailer[1]);
+    if (address) emails.push(address[1].trim());
+  }
+  return emails;
+}
+
+function identityProblems({ authorEmail, committerEmail, message = '', allowlist, where }) {
+  const problems = [];
+  const suffix = where ? ` in ${where}` : '';
+  if (!isAllowedAuthor(authorEmail, allowlist)) problems.push(`author email ${authorEmail || '(unset)'}${suffix} is not allowed`);
+  if (!isAllowedCommitter(committerEmail, allowlist)) problems.push(`committer email ${committerEmail || '(unset)'}${suffix} is not allowed`);
+  for (const email of trailerEmails(message)) if (!isAllowedAuthor(email, allowlist)) problems.push(`trailer email ${email}${suffix} is not allowed`);
+  return problems;
+}
+
+/** Problems with the identity a commit would carry, read from the environment or the configured address. */
+export function environmentProblems({ configuredEmail, allowlist }) {
+  const authorEmail = process.env.GIT_AUTHOR_EMAIL ?? configuredEmail;
+  const committerEmail = process.env.GIT_COMMITTER_EMAIL ?? configuredEmail;
+  return identityProblems({ authorEmail, committerEmail, allowlist, where: 'the configured identity' });
+}
+
+function git(cwd, args) {
+  return execFileSync('git', args, {
+    cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
+    env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
+  });
+}
+
+function tagProblems(commits, tagObjects, allowlist, cwd) {
+  const problems = [];
+  for (const line of git(cwd, ['for-each-ref', `--format=${TAG_FORMAT}`, 'refs/tags']).split('\n').filter(Boolean)) {
+    const [type, name, tagger, target, object] = line.split('\0');
+    if (type !== 'tag' || (!commits.has(target) && !tagObjects.has(object))) continue;
+    if (!isAllowedAuthor(tagger, allowlist)) problems.push(`tagger email ${tagger || '(unset)'} of tag ${name} is not allowed`);
+  }
+  return problems;
+}
+
+/** Problems with the identities of the commits that `revisions` resolves, and of annotated tags in that range. */
+export function checkRevisions(revisions, { cwd = process.cwd(), allowlist = loadAllowlist(), tagObjects = [] } = {}) {
+  const fields = git(cwd, ['log', `--format=${COMMIT_FORMAT}`, ...revisions]).split('\0');
+  fields.shift();
+  const problems = [];
+  const commits = new Set();
+  for (let index = 0; index < fields.length; index += 4) {
+    const [sha, authorEmail, committerEmail, message] = fields.slice(index, index + 4);
+    commits.add(sha);
+    problems.push(...identityProblems({ authorEmail, committerEmail, message, allowlist, where: sha }));
+  }
+  return [...problems, ...tagProblems(commits, new Set(tagObjects), allowlist, cwd)];
+}
+
+function usage(message) {
+  console.error(`node tools/check-identities.mjs <revision...> | --login <login>\n${message}`);
+  return 2;
+}
+
+function main(args) {
+  const loginAt = args.indexOf('--login');
+  if (loginAt >= 0) {
+    if (args.length !== 2) return usage('--login takes exactly one login');
+    const login = args[loginAt + 1];
+    const allowlist = loadAllowlist();
+    if (isAllowedLogin(login, allowlist)) return 0;
+    console.error(`login ${login} is not allowed`);
+    return 1;
+  }
+  if (args.length === 0) return usage('give a revision or revision range');
+  const problems = checkRevisions(args);
+  if (problems.length === 0) return 0;
+  console.error(problems.join('\n'));
+  return 1;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  // A refusal is status 1; a check that cannot run, such as an unreadable allowlist, is status 3, so a caller never mistakes it for a refusal.
+  try {
+    process.exitCode = main(process.argv.slice(2));
+  } catch (error) {
+    console.error(`identity check failed (${ALLOWLIST_PATH} or Git could not be read): ${error.message}`);
+    process.exitCode = 3;
+  }
+}
