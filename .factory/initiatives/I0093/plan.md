@@ -132,13 +132,13 @@ Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt r
 
 ## J008
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: The coordinator reference says to refresh the verification manifest when a change touches a file it derives from, before the commit guard refuses.
 - Depends on: J005
 - Brief: [brief-r1.md](jobs/J008/brief-r1.md)
 - Blocker: None.
-- Next step: Start after J005 merges.
+- Next step: Run the worker through the Pi launcher.
 
 ### Acceptance
 
