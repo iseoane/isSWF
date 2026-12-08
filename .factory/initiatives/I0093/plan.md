@@ -6,7 +6,7 @@ Integration: per-job-pr
 
 ## Objective and authority
 
-Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt records (I0092 J002 V004 F11) and stop hand-written record timestamps from going unchecked (I0092 J003 V002). Operator 2026-12-08 ("Las dos propuestas"; J003 "si por favor" to the enforce mode I0079 left pending; J004 issue #3 with aliases accepted, "aceptamos como alias"; J005 initiative close reference, "J005 en I0093"; J006 and J007 coordinator record frictions, "metelas en I0093 como jobs"): starting grants the jobs and their merges after a passing review and green CI.
+Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt records (I0092 J002 V004 F11) and stop hand-written record timestamps from going unchecked (I0092 J003 V002). Operator 2026-12-08 ("Las dos propuestas"; J003 "si por favor" to the enforce mode I0079 left pending; J004 issue #3 with aliases accepted, "aceptamos como alias"; J005 initiative close reference, "J005 en I0093"; J006 and J007 coordinator record frictions, "metelas en I0093 como jobs"; J008 manifest staleness in the coordinator reference, "y el 4 corrigelo tambien"): starting grants the jobs and their merges after a passing review and green CI.
 
 ## Decisions
 
@@ -125,5 +125,19 @@ Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt r
 ### Acceptance
 
 - `isswf-record-new create --kind attempt --role coordinator` is accepted and the record check and snapshot read it; the coordinator reference lists the sequence (attempt with Review round, commit, delta review, review record, integration); tests and docs en/es cover it.
+
+## J008
+
+- Status: pending
+- Size: S
+- Objective: The coordinator reference says to refresh the verification manifest when a change touches a file it derives from, before the commit guard refuses.
+- Depends on: J005
+- Brief: [brief-r1.md](jobs/J008/brief-r1.md)
+- Blocker: None.
+- Next step: Start after J005 merges.
+
+### Acceptance
+
+- A coordinator reference names the manifest's `derivedFrom` files, the `isswf-verify --stale` step and committing the manifest with the change, linking the operations guide; check-docs and reference tests pass.
 
 ## Proposals
