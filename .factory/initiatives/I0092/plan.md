@@ -35,13 +35,13 @@ Deliver a working isSWF repository in which the company GitHub account and its e
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: An identity guard keeps disallowed identities out of commits, pull requests and files.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Pi worker implements per brief r1 with TDD.
+- Next step: None.
 
 ### Acceptance
 
@@ -52,7 +52,7 @@ Deliver a working isSWF repository in which the company GitHub account and its e
 
 ### Evidence
 
-- None.
+- V004 pass at 74468bd1 (V001-V003 fail, corrected); job verify ok at 74468bd1; PR #521 CI green incl. Identity guard
 
 ## J003
 
