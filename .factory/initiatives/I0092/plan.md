@@ -83,7 +83,7 @@ Deliver a working isSWF repository in which the company GitHub account and its e
 - Depends on: J003
 - Brief: [brief-r2.md](jobs/J004/brief-r2.md)
 - Blocker: None.
-- Next step: None.
+- Next step: Review and CI on the J004 records pull request in the new repository; then Pages deployment check.
 
 ### Acceptance
 
