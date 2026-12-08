@@ -56,7 +56,7 @@ Deliver a working isSWF repository in which the company GitHub account and its e
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: A rewritten history in a fresh clone has no company identity, while keeping every tree and the commit count.
 - Depends on: J002
