@@ -241,7 +241,7 @@ assert.deepEqual(await claude(claudeCall(), memoryIo(project({}, 'C:\\work\\proj
     for (const agent of spellings(role)) {
       for (const route of spellings(role)) {
         // The message names the key the file holds, which is not the dispatched spelling in two of the four cases.
-        refused(await routedCall(agent, route, extra), 'selection', '.factory/dispatch-selection.json', `routes.claude names ${route} as pi-launch`, 'node tools/isswf-pi-launch.mjs', `--agent isswf-${role}`);
+        refused(await routedCall(agent, route, extra), 'selection', '.factory/dispatch-selection.json', `routes.claude names ${route} as pi-launch`, 'node tools/isswf-pi-launch.mjs', `--agent isswf-${role}`, 'remove that route');
       }
     }
   }
