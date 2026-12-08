@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
 const load = file => import(pathToFileURL(join(source, file)));
-const { callsFromTranscript, hookScope, memoryAvailability, memoryUseNote, unusedMemoryTools } = await load('tools/isswf-memory-use-core.mjs');
+const { callsFromTranscript, hookScope, memoryAvailability, memoryUseMode, memoryUseNote, stopOutput, unusedMemoryTools } = await load('tools/isswf-memory-use-core.mjs');
 const { default: registerCompaction } = await load('tools/isswf-compaction-pi-extension.mjs');
 
 const both = { engram: true, codegraph: true };
@@ -44,6 +44,17 @@ assert.deepEqual(memoryAvailability({ engram: { installed: false, gaps: [] }, co
 assert.equal(memoryUseNote({ scope: 'coordinator', unused: [] }), undefined);
 assert.match(memoryUseNote({ scope: 'coordinator', unused: ['Engram', 'Codegraph'] }), /coordinator session.*Engram and Codegraph.*observe mode/su);
 assert.match(memoryUseNote({ scope: 'child', unused: ['Codegraph'] }), /child session.*Codegraph/su);
+
+// The mode is the clone's `isswf.memoryUseMode`; anything but `enforce` (absent, empty, misspelled) is observe.
+assert.equal(memoryUseMode('enforce\n'), 'enforce');
+for (const value of [undefined, '', 'observe', 'Enforce', 'strict']) assert.equal(memoryUseMode(value), 'observe', String(value));
+assert.match(memoryUseNote({ scope: 'child', unused: ['Engram'], mode: 'enforce' }), /child session.*Engram.*enforce mode/su);
+assert.doesNotMatch(memoryUseNote({ scope: 'child', unused: ['Engram'], mode: 'enforce' }), /nothing was blocked/u);
+// Enforce blocks the first stop only; a stop the host reports as already continued by a hook is never blocked again.
+assert.deepEqual(stopOutput({ note: 'n', mode: 'enforce', stopHookActive: false }), { decision: 'block', reason: 'n' });
+assert.equal(stopOutput({ note: 'n', mode: 'enforce', stopHookActive: true }), undefined);
+assert.deepEqual(stopOutput({ note: 'n', mode: 'observe', stopHookActive: false }), { systemMessage: 'n' });
+assert.deepEqual(stopOutput({ note: 'n', mode: 'observe', stopHookActive: true }), { systemMessage: 'n' });
 
 // Only the roles whose agent definition lists the memory tools are expected to use them; the reviewer reads the bound candidate instead.
 for (const agentType of ['isswf:isswf-worker', 'isswf-researcher', 'isswf:isswf-planner']) assert.equal(hookScope({ event: 'SubagentStop', agentType, coordinatorNote: false }), 'child', agentType);
@@ -90,6 +101,35 @@ try {
   await writeFile(join(claudeDir, 'isswf', 'compaction', 'sess-1.json'), '{}');
   assert.match(JSON.parse(hook(stop)).systemMessage, /coordinator session.*Codegraph/su);
   assert.equal(hook(stop), '', 'the coordinator is told once per session');
+
+  // Enforce mode: a real clone with the local setting, the way the hook reads it. Each case is its own session so the markers stay apart.
+  const git = (...args) => assert.equal(spawnSync('git', args, { cwd: project, encoding: 'utf8' }).status, 0, args.join(' '));
+  git('init', '-q');
+  const setMode = value => git('config', '--local', 'isswf.memoryUseMode', value);
+  const noteFor = async id => {
+    await mkdir(join(claudeDir, 'isswf', 'compaction'), { recursive: true });
+    await writeFile(join(claudeDir, 'isswf', 'compaction', `${id}.json`), '{}');
+  };
+  setMode('enforce');
+  const blocked = JSON.parse(hook({ ...child, agent_transcript_path: idle }));
+  assert.equal(blocked.decision, 'block');
+  assert.match(blocked.reason, /child session.*Codegraph.*enforce mode/su);
+  assert.equal(blocked.systemMessage, undefined);
+  assert.equal(hook({ ...child, agent_transcript_path: idle, stop_hook_active: true }), '', 'the continued child is not blocked again');
+  assert.equal(hook({ ...child, agent_transcript_path: used }), '', 'a child that called Codegraph is not blocked');
+  assert.equal(hook({ ...child, agent_transcript_path: join(root, 'missing.jsonl') }), '', 'enforce fails open on an unreadable transcript');
+  await noteFor('sess-2');
+  const held = JSON.parse(hook({ ...stop, session_id: 'sess-2' }));
+  assert.equal(held.decision, 'block');
+  assert.match(held.reason, /coordinator session/u);
+  assert.equal(hook({ ...stop, session_id: 'sess-2' }), '', 'the coordinator is blocked once per session');
+  await noteFor('sess-3');
+  assert.equal(hook({ ...stop, session_id: 'sess-3', stop_hook_active: true }), '', 'a stop already continued by a hook is not blocked');
+  assert.equal(JSON.parse(hook({ ...stop, session_id: 'sess-3' })).decision, 'block', 'a skipped stop does not use up the one block');
+  setMode('strict');
+  assert.equal(JSON.parse(hook({ ...child, agent_transcript_path: idle })).decision, undefined, 'an invalid mode is observe');
+  git('config', '--local', '--unset', 'isswf.memoryUseMode');
+  assert.equal(JSON.parse(hook({ ...child, agent_transcript_path: idle })).decision, undefined, 'an absent mode is observe');
 
   // Pi: the compaction extension already follows the coordinator session; it reports through the status line when a run settles.
   const saved = { ...process.env };
