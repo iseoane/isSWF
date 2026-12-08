@@ -1,0 +1,141 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { gitFixtureArgs, initRepository } from './support/git-fixture.mjs';
+
+const source = resolve(process.argv[2] ?? '.');
+const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-identities-')));
+const repository = join(root, 'repository');
+const allowed = 'inaki.seoane@gmail.com';
+const allowedNoreply = '93334778+iseoane@users.noreply.github.com';
+const webMerge = 'noreply@github.com';
+const outsider = 'outsider@example.com';
+const env = { PATH: process.env.PATH, HOME: root, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+const run = (command, args, options = {}) => spawnSync(command, args, { encoding: 'utf8', timeout: 30000, ...options });
+
+function git(...args) {
+  const result = run('git', gitFixtureArgs(args), { cwd: repository, env });
+  assert.equal(result.status, 0, `git ${args.join(' ')}\n${result.stderr}`);
+  return result.stdout.trim();
+}
+
+// Author and committer are set independently, so each of the two rules can be exercised on its own.
+function commit(message, { author = allowed, committer = author } = {}) {
+  const result = run('git', gitFixtureArgs(['-c', 'user.name=Fixture', '-c', `user.email=${author}`, '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-q', '-m', message]), { cwd: repository, env: { ...env, GIT_COMMITTER_EMAIL: committer } });
+  assert.equal(result.status, 0, result.stderr);
+  return git('rev-parse', 'HEAD');
+}
+
+const check = (...args) => run(process.execPath, [join(source, 'tools/check-identities.mjs'), ...args], { cwd: repository, env });
+
+function expectAllowed(range) {
+  const result = check(range);
+  assert.equal(result.status, 0, `${range} must be accepted:\n${result.stderr}`);
+}
+
+function expectRefused(range, pattern) {
+  const result = check(range);
+  assert.equal(result.status, 1, `${range} must be refused:\n${result.stdout}${result.stderr}`);
+  assert.match(result.stderr, pattern);
+}
+
+try {
+  await mkdir(repository);
+  initRepository(repository);
+  const base = commit('Base');
+  // Each case starts a branch at the base, so its range holds only the commits it names.
+  const branch = (name, message, options) => {
+    git('checkout', '-q', '-B', name, base);
+    const sha = commit(message, options);
+    return { range: `${base}..${sha}`, sha };
+  };
+
+  const allowedCommit = branch('allowed', 'Allowed author');
+  expectAllowed(allowedCommit.range);
+  expectAllowed(branch('second-allowed', 'Second allowed address', { author: allowedNoreply }).range);
+
+  const outsiderAuthor = branch('outsider-author', 'Outsider author', { author: outsider });
+  expectRefused(outsiderAuthor.range, /outsider@example\.com/u);
+  expectRefused(branch('outsider-committer', 'Outsider committer', { committer: outsider }).range, /outsider@example\.com/u);
+  expectRefused(branch('outsider-trailer', 'Trailer\n\nCo-Authored-By: Outsider <outsider@example.com>').range, /outsider@example\.com/u);
+  expectRefused(branch('outsider-sign-off', 'Sign-off\n\nSigned-off-by: Outsider <outsider@example.com>').range, /outsider@example\.com/u);
+
+  // GitHub's web-merge address may commit, but it may not author or sign off.
+  expectAllowed(branch('web-merge', 'Web merge', { committer: webMerge }).range);
+  expectRefused(branch('web-merge-author', 'Web merge author', { author: webMerge }).range, /noreply@github\.com/u);
+  expectRefused(branch('web-merge-trailer', 'Web merge trailer\n\nCo-Authored-By: GitHub <noreply@github.com>').range, /noreply@github\.com/u);
+
+  // An annotated tag whose tagger is disallowed is refused in the range holding its commit.
+  const tagged = branch('tagger', 'Tag target');
+  const tag = run('git', gitFixtureArgs(['-c', 'user.name=Fixture', '-c', `user.email=${allowed}`, '-c', 'commit.gpgsign=false', 'tag', '-a', '-m', 'Outsider tag', 'outsider-tag', tagged.sha]), { cwd: repository, env: { ...env, GIT_COMMITTER_EMAIL: outsider } });
+  assert.equal(tag.status, 0, tag.stderr);
+  expectRefused(tagged.range, /outsider@example\.com/u);
+  git('tag', '-d', 'outsider-tag');
+
+  // The login check reads the same allowlist.
+  assert.equal(check('--login', 'iseoane').status, 0);
+  const refusedLogin = check('--login', 'someone-else');
+  assert.equal(refusedLogin.status, 1, 'an unknown login is refused');
+  assert.match(refusedLogin.stderr, /someone-else/u);
+
+  // Hook files stay out of the release package.
+  const { packagedFileSet } = await import(pathToFileURL(join(source, 'tools/factory-package.mjs')).href);
+  assert.deepEqual(packagedFileSet(['.githooks/pre-commit', '.githooks/pre-push', 'tools/check-identities.mjs']), ['tools/check-identities.mjs']);
+
+  // Outside a Git work tree the installer changes nothing, as under npm pack or an installed package.
+  const outside = join(root, 'outside');
+  await mkdir(outside);
+  const noop = run(process.execPath, [join(source, 'tools/install-identity-hooks.mjs')], { cwd: outside, env });
+  assert.equal(noop.status, 0, noop.stderr);
+  assert.deepEqual(await readFile(join(outside, 'package.json')).catch(() => 'absent'), 'absent');
+  assert.equal(existsSync(join(outside, '.git')), false);
+
+  // The hooks read the guard and the allowlist from the repository they run in.
+  await mkdir(join(repository, 'tools'));
+  await mkdir(join(repository, '.github'));
+  await cp(join(source, 'tools/check-identities.mjs'), join(repository, 'tools/check-identities.mjs'));
+  await cp(join(source, '.github/allowed-identities.json'), join(repository, '.github/allowed-identities.json'));
+  const installed = run(process.execPath, [join(source, 'tools/install-identity-hooks.mjs')], { cwd: repository, env });
+  assert.equal(installed.status, 0, installed.stderr);
+  const hooksDirectory = resolve(repository, git('rev-parse', '--git-path', 'hooks'));
+  for (const name of ['pre-commit', 'pre-push']) {
+    assert.equal(await readFile(join(hooksDirectory, name), 'utf8'), await readFile(join(source, '.githooks', name), 'utf8'), `${name} is installed from its tracked source`);
+  }
+
+  const preCommit = overrides => run(process.execPath, [join(hooksDirectory, 'pre-commit')], { cwd: repository, env: { ...env, ...overrides } });
+  git('config', 'user.email', outsider);
+  const configuredRefusal = preCommit({});
+  assert.equal(configuredRefusal.status, 1, 'the configured user.email is checked');
+  assert.match(configuredRefusal.stderr, /outsider@example\.com/u);
+  const overrideRefusal = preCommit({ GIT_AUTHOR_EMAIL: outsider, GIT_COMMITTER_EMAIL: allowed });
+  assert.equal(overrideRefusal.status, 1, 'the GIT_AUTHOR_EMAIL override is checked');
+  assert.match(overrideRefusal.stderr, /outsider@example\.com/u);
+  assert.equal(preCommit({ GIT_AUTHOR_EMAIL: allowed, GIT_COMMITTER_EMAIL: allowed }).status, 0, 'the overrides replace the configured address');
+  git('config', 'user.email', allowed);
+  assert.equal(preCommit({}).status, 0, 'an allowed configured address is accepted');
+
+  const prePush = refs => run(process.execPath, [join(hooksDirectory, 'pre-push')], { cwd: repository, env, input: refs });
+  const refusedPush = prePush(`refs/heads/main ${outsiderAuthor.sha} refs/heads/main ${base}\n`);
+  assert.equal(refusedPush.status, 1, 'the pushed range is checked');
+  assert.match(refusedPush.stderr, /outsider@example\.com/u);
+  assert.equal(prePush(`refs/heads/main ${allowedCommit.sha} refs/heads/main ${base}\n`).status, 0, 'an allowed pushed range is accepted');
+
+  // A hook the installer did not write is kept instead of being overwritten.
+  const preserved = join(root, 'preserved');
+  await mkdir(preserved);
+  initRepository(preserved);
+  const preservedHooks = resolve(preserved, '.git/hooks');
+  const foreign = '#!/bin/sh\nexit 0\n';
+  await writeFile(join(preservedHooks, 'pre-commit'), foreign);
+  const preservedInstall = run(process.execPath, [join(source, 'tools/install-identity-hooks.mjs')], { cwd: preserved, env });
+  assert.equal(preservedInstall.status, 0, preservedInstall.stderr);
+  assert.equal(await readFile(join(preservedHooks, 'pre-commit'), 'utf8'), foreign, 'an existing pre-commit hook is kept');
+  assert.equal(existsSync(join(preservedHooks, 'pre-push')), true, 'the other hook is still installed');
+} finally {
+  await rm(root, { recursive: true, force: true, maxRetries: 5 });
+}
+console.log('check-identities: PASS');
