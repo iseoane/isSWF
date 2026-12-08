@@ -1,14 +1,23 @@
 import assert from 'node:assert/strict';
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { cliProcess, inProcess, root, source } from './support/record-new-fixture.mjs';
+import { cliProcess, git, inProcess, load, planText, root, source } from './support/record-new-fixture.mjs';
+import { initRepository } from './support/git-fixture.mjs';
 
 try {
   // `review-from` writes a V record from a reviewer report file or a Claude agent transcript.
   const project = join(root, 'review-from');
   const jobDir = join(project, '.factory/initiatives/I0001/jobs/J001');
   await mkdir(jobDir, { recursive: true });
-  const sha = 'd6f1648b3c74865ff9a41eb77a1c9ff989d12a05';
+  initRepository(project, ['-b', 'main']);
+  await writeFile(join(project, 'base.txt'), 'base\n');
+  git(project, 'add', '-A');
+  git(project, 'commit', '-q', '-m', 'base');
+  const sha = git(project, 'rev-parse', 'HEAD');
+  await writeFile(join(project, 'candidate.txt'), 'candidate\n');
+  git(project, 'add', '-A');
+  git(project, 'commit', '-q', '-m', 'candidate');
+  const other = git(project, 'rev-parse', 'HEAD');
   const template = (await readFile(join(source, '.factory/templates/review.md'), 'utf8')).replaceAll('\r\n', '\n');
   // The reviewer's report: the template with the base filled and the reviewer's own placeholders for the rest.
   const report = (edit = {}) => template.split('\n')
@@ -99,6 +108,45 @@ try {
   assert.equal(viaCli.status, 0, JSON.stringify(viaCli));
   assert.equal(viaCli.out.ok, true);
   assert.equal(cliProcess(args('V008', await put('cli-bad.md', report({ 'Base commit SHA:': 'x' })))).status, 1);
+
+  // A prepared record keeps the identity lines Git and the launch data filled, and refuses a report that changes the review, base or candidate.
+  await writeFile(join(project, '.factory/initiatives/I0001/plan.md'), planText());
+  await writeFile(join(jobDir, 'brief-r1.md'), '# Brief\n');
+  const { createRecord, nextId } = await load('isswf-record-new.mjs');
+  const preparedId = await nextId({ project, initiative: 'I0001', job: 'J001', kind: 'review' });
+  const prepared = await createRecord({ project, initiative: 'I0001', job: 'J001', kind: 'review', id: preparedId, role: 'reviewer', brief: '.factory/initiatives/I0001/jobs/J001/brief-r1.md', checkpoint: sha, base: sha, candidate: other, model: 'haiku', effort: 'high', round: '1' });
+  const missingRecord = await nextId({ project, initiative: 'I0001', job: 'J001', kind: 'review' });
+  const preparedText = await readFile(prepared.path, 'utf8');
+  const valueOf = (text, label) => text.split('\n').find(line => line.startsWith(`- ${label}`))?.slice(label.length + 2).trim();
+  const withValue = (text, label, value) => text.split('\n').map(line => (line.startsWith(`- ${label}`) ? `- ${label} ${value}` : line)).join('\n');
+  const identity = ['Job ID and review ID:', 'Review round in this job, and prior review IDs:', 'Project `REVIEW.md` consumed (path and revision), or absent:', 'Brief path and exact revision:', 'Base commit SHA:', 'Candidate commit SHA, or reproducible snapshot identity:', 'Reviewer profile, model, and effort:'];
+  let changed = preparedText;
+  for (const [label, value] of [
+    ['Review round in this job, and prior review IDs:', '9; prior reviews: V001'],
+    ['Project `REVIEW.md` consumed (path and revision), or absent:', 'REVIEW.md, blob 0000000000000000000000000000000000000000'],
+    ['Brief path and exact revision:', `other/brief-r9.md, r9, ${other}`],
+    ['Reviewer profile, model, and effort:', 'other.md, blob 1111111111111111111111111111111111111111, requested `x`/`y`'],
+  ]) changed = withValue(changed, label, value);
+  done = await inProcess(args(preparedId, await put('prepared.md', changed)));
+  assert.equal(done.status, 0, JSON.stringify(done));
+  const keptIdentity = await written(preparedId);
+  for (const label of identity) assert.equal(valueOf(keptIdentity, label), valueOf(preparedText, label), label);
+  for (const [label, value] of [
+    ['Job ID and review ID:', 'I0001/J001, V099'],
+    ['Base commit SHA:', other],
+    ['Candidate commit SHA, or reproducible snapshot identity:', sha],
+  ]) {
+    const before = await written(preparedId);
+    const refused = await inProcess(args(preparedId, await put('mismatch.md', withValue(preparedText, label, value))));
+    assert.deepEqual([refused.status, refused.out.code, refused.out.field], [1, 'identity-mismatch', label]);
+    assert.equal(await written(preparedId), before, `${label} refusal changes nothing`);
+  }
+  // Without an existing record there is no prepared identity to trust, so both SHAs must name commits.
+  const missingBase = await inProcess(args(missingRecord, await put('missing-base.md', withValue(preparedText, 'Base commit SHA:', 'f'.repeat(40)))));
+  assert.deepEqual([missingBase.status, missingBase.out.code, missingBase.out.field], [1, 'commit-not-found', 'base']);
+  const missingCandidate = await inProcess(args(missingRecord, await put('missing-candidate.md', withValue(preparedText, 'Candidate commit SHA, or reproducible snapshot identity:', 'e'.repeat(40)))));
+  assert.deepEqual([missingCandidate.status, missingCandidate.out.code, missingCandidate.out.field], [1, 'commit-not-found', 'candidate']);
+  assert.ok(!(await names()).includes(`${missingRecord}.md`));
   console.log('isswf-record-new-review test ok');
 } finally {
   await rm(root, { recursive: true, force: true });
