@@ -14,13 +14,13 @@ Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt r
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: A new attempt record whose "Changed paths" field is missing or carries a variant label is refused by isswf-record-check, so the changed-path comparison can never be switched off silently.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001.
+- Next step: None.
 
 ### Acceptance
 
@@ -28,11 +28,11 @@ Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt r
 
 ### Evidence
 
-- None.
+- V001 pass (S1 fixed), V002 delta pass; PR #7 merged as 071ecb4a after green CI run 48064252278
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: A new attempt or review record whose report or review timestamp lies in the future when checked is refused, and isswf-record-new fills the timestamp when it creates a record.
 - Depends on: J001
