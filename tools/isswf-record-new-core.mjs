@@ -84,6 +84,13 @@ export function recordBase(kind, text) {
   return value;
 }
 
+/** The bare full candidate commit a review record names; a reproducible snapshot identity names none. */
+export function reviewCandidate(text) {
+  const label = `- ${COMPLETION_LABELS.review.candidate}`;
+  const value = text.split(/\r?\n/u).find(line => line.startsWith(label))?.slice(label.length).trim();
+  return /^[0-9a-f]{40}$/u.test(value ?? '') ? value : undefined;
+}
+
 // A path is quoted as Markdown code, so one that holds a backtick or a control character cannot be written back faithfully.
 function codePath(path) {
   if (/[`\p{Cc}]/u.test(path)) throw recordError('unsafe-path', { field: path });
@@ -204,3 +211,48 @@ export function reviewRecordText({ report, template, run, now }) {
 
 /** Whether `text` is a review record whose verdict lines all still hold the template's empty text, which a report may replace. */
 export const isUnfilledReview = text => /^- Verdict:/mu.test(text) && !/^- Verdict:(?! pass, fail, or inconclusive:\s*$)/mu.test(text);
+
+// The identity lines a prepared review record derives from Git and the launch; a report may fill the verdicts but not these values.
+const REVIEW_IDENTITY_LABELS = [
+  'Job ID and review ID:',
+  'Review round in this job, and prior review IDs:',
+  'Project `REVIEW.md` consumed (path and revision), or absent:',
+  'Brief path and exact revision:',
+  'Base commit SHA:',
+  'Candidate commit SHA, or reproducible snapshot identity:',
+  'Reviewer profile, model, and effort:',
+];
+
+// The identity facts that select the reviewed range, so a differing report is refused instead of passed over.
+const REVIEW_IDENTITY_COMPARED = new Set([
+  'Job ID and review ID:',
+  'Base commit SHA:',
+  'Candidate commit SHA, or reproducible snapshot identity:',
+]);
+
+const identityValue = (line, label) => line.slice(label.length + 2).trim();
+const identityLine = (lines, label) => {
+  const at = lines.findIndex(line => line.startsWith(`- ${label}`));
+  if (at === -1) throw recordError('template-field-missing', { field: label });
+  return at;
+};
+
+// A prepared record fills every identity line it derives; the template's empty line and a placeholder fill none.
+const filledIdentity = value => value !== '' && !value.startsWith('<');
+
+/**
+ * Keeps the identity lines an existing prepared review record holds, so the report cannot replace the Git and launch facts with unverified text.
+ * The job/review ID, base and candidate must match the report; the round, REVIEW.md, brief and profile lines are kept as prepared.
+ */
+export function keepReviewIdentity({ text, existing }) {
+  const lines = text.split('\n');
+  const existingLines = existing.split(/\r?\n/u);
+  for (const label of REVIEW_IDENTITY_LABELS) {
+    const value = identityValue(existingLines[identityLine(existingLines, label)], label);
+    if (!filledIdentity(value)) continue;
+    const at = identityLine(lines, label);
+    if (REVIEW_IDENTITY_COMPARED.has(label) && identityValue(lines[at], label) !== value) throw recordError('identity-mismatch', { field: label });
+    lines[at] = `- ${label} ${value}`;
+  }
+  return lines.join('\n');
+}

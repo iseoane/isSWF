@@ -8,7 +8,7 @@ import { isIdentifier } from './isswf-plan-edit-core.mjs';
 import { checkRecord, launchViolations } from './isswf-record-check-core.mjs';
 import { reviewIds } from './isswf-handoff-coverage-core.mjs';
 import { launchesFor, siblingsOf } from './isswf-launch-notes.mjs';
-import { completeText, extractReport, isUnfilledReview, nextRecordId, recordBase, recordError, recordPrefix, renderRecord, reviewRecordText } from './isswf-record-new-core.mjs';
+import { completeText, extractReport, isUnfilledReview, keepReviewIdentity, nextRecordId, recordBase, recordError, recordPrefix, renderRecord, reviewCandidate, reviewRecordText } from './isswf-record-new-core.mjs';
 import { parseRunLine } from './isswf-snapshot-core.mjs';
 import { stateDirectory } from './project-state.mjs';
 import { locateGit } from './trusted-git.mjs';
@@ -216,7 +216,8 @@ const MAX_REPORT_BYTES = 32 * 1024 * 1024;
 
 /**
  * Writes the review record `record` from a reviewer report file or Claude agent transcript, adding the run line and the UTC review time.
- * A record that already exists is replaced only while it is still the unfilled template; a refusal changes nothing. It does not commit the file.
+ * An existing prepared record keeps its identity lines and is replaced only while it is still the unfilled template; a new record verifies the base
+ * and any full-SHA candidate commit. A refusal changes nothing. It does not commit the file.
  */
 export async function writeReviewFromReport(input) {
   const { initiative, job, record, report, run, beforeLink, beforeRename } = input;
@@ -232,10 +233,17 @@ export async function writeReviewFromReport(input) {
   const { violations } = checkRecord({ path, text });
   if (violations.length) throw recordError('invalid-record', { violations });
   if ((await lstat(path).catch(() => undefined)) === undefined) {
+    const git = await gitIn(target.root);
+    assertCommit(git, recordBase('review', text), 'base');
+    const candidate = reviewCandidate(text);
+    if (candidate !== undefined) assertCommit(git, candidate, 'candidate');
     await mkdir(dirname(path), { recursive: true });
     await createExclusive({ path, text, existsCode: 'record-exists', beforeLink });
   } else {
-    await editFile({ path, what: 'record', beforeRename, edit: existing => { if (!isUnfilledReview(existing)) throw recordError('record-exists'); return text; } });
+    await editFile({ path, what: 'record', beforeRename, edit: existing => {
+      if (!isUnfilledReview(existing)) throw recordError('record-exists');
+      return keepReviewIdentity({ text, existing });
+    } });
   }
   return { ok: true, initiative, job, record, path, violations };
 }
