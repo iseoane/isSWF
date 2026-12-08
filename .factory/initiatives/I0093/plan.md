@@ -86,17 +86,21 @@ Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt r
 
 ## J005
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: The coordinator skill has a closing reference with the ordered initiative close procedure, so a coordinator closes the last job without searching the docs.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker.
+- Next step: None.
 
 ### Acceptance
 
 - `.agents/skills/isswf-coordinator/references/closing.md` lists the close steps in order for the initiative-branch and per-job-pr flows, linking the canonical sources; SKILL.md has a trigger line for it and integration.md points to it; check-docs and reference tests pass.
+
+### Evidence
+
+- V002 pass at 97c042db (V001 fail, F1-F5 fixed); PR #12 merged as e7e0e513 after green CI run 48105182034
 
 ## J006
 
