@@ -77,7 +77,7 @@ Deliver a working isSWF repository in which the company GitHub account and its e
 
 ## J004
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: The rewritten repository is published under the original name, with its releases, Pages, Actions and ruleset, and the old one is kept private as `isSWF-legacy`.
 - Depends on: J003
