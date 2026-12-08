@@ -34,11 +34,14 @@ jobs:
           LOGIN: ${{ github.event.pull_request.user.login }}
         run: |
           set -euo pipefail
-          if node tools/check-identities.mjs --login "$LOGIN"; then
-            echo 'allowed=true' >> "$GITHUB_OUTPUT"
-          else
-            echo 'allowed=false' >> "$GITHUB_OUTPUT"
-          fi
+          # Only a refusal (exit 1) closes the pull request; a broken check fails this job instead.
+          status=0
+          node tools/check-identities.mjs --login "$LOGIN" || status=$?
+          case "$status" in
+            0) echo 'allowed=true' >> "$GITHUB_OUTPUT" ;;
+            1) echo 'allowed=false' >> "$GITHUB_OUTPUT" ;;
+            *) exit "$status" ;;
+          esac
       - name: Close the pull request
         if: steps.opener.outputs.allowed == 'false'
         env:

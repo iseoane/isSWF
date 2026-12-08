@@ -26,6 +26,12 @@ function insideWorkTree() {
 
 if (insideWorkTree() && existsSync(join(source, '.githooks/pre-commit'))) {
   const hooksDirectory = resolve(git(['rev-parse', '--git-path', 'hooks']));
+  const common = resolve(git(['rev-parse', '--git-common-dir']));
+  // A core.hooksPath directory can be shared by other repositories, which these hooks would refuse; the hooks stay in this clone.
+  if (hooksDirectory !== join(common, 'hooks')) {
+    console.error(`identity guard: core.hooksPath points to ${hooksDirectory}; not installing there. Copy .githooks/* into it yourself if it serves only this clone.`);
+    process.exit(0);
+  }
   for (const name of HOOKS) {
     const target = join(hooksDirectory, name);
     if (existsSync(target) && !readFileSync(target, 'utf8').includes(MARKER)) {
