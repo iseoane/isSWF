@@ -263,14 +263,15 @@ jobs:
             ${{ runner.temp }}/isswf-platform/source-isolation-report.json
           if-no-files-found: warn
           retention-days: 14
+      # Only the release procedure reads these packages, from the exact-main run; PR runs would only fill Actions storage.
       - name: Retain the validated native release package
-        if: success()
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: native-package-${{ matrix.os }}
           path: ${{ runner.temp }}/isswf-platform/*.tgz
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 7
 
   platforms-result:
     name: Platform checks
