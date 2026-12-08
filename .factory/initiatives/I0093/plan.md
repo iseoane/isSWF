@@ -6,7 +6,7 @@ Integration: per-job-pr
 
 ## Objective and authority
 
-Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt records (I0092 J002 V004 F11) and stop hand-written record timestamps from going unchecked (I0092 J003 V002). Operator 2026-12-08 ("Las dos propuestas"): starting grants the jobs and their merges after a passing review and green CI.
+Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt records (I0092 J002 V004 F11) and stop hand-written record timestamps from going unchecked (I0092 J003 V002). Operator 2026-12-08 ("Las dos propuestas"; J003 "si por favor" to the enforce mode I0079 left pending): starting grants the jobs and their merges after a passing review and green CI.
 
 ## Decisions
 
@@ -43,6 +43,24 @@ Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt r
 ### Acceptance
 
 - isswf-record-check refuses a new record whose "Report timestamp and timezone" or "Review timestamp" is later than the check time plus a small stated tolerance; an unparsable value in a new record is refused; existing records are unaffected; isswf-record-new writes the creation time in UTC; tests cover these cases on Linux and Windows CI.
+
+### Evidence
+
+- None.
+
+## J003
+
+- Status: in-progress
+- Size: M
+- Objective: A clone can switch the Engram/Codegraph non-use check from observe to enforce, so a coordinator or child that ends without calling a working, operator-confirmed tool is sent back once to use it; observe stays the default (completes the "enforce optional" acceptance of I0079 J004).
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
+- Blocker: None.
+- Next step: Worker attempt A001.
+
+### Acceptance
+
+- `git config --local isswf.memoryUseMode` is `observe` (default, also absent or invalid) or `enforce`. In enforce on Claude Code, the Stop and SubagentStop hook returns a block with the same note at most once per session (coordinator) or per child, then lets the turn end; any fault fails open. Pi applies the same mode or names its host limit explicitly. Operations guide (en/es) and the setup skill describe the mode and that choosing enforce is the operator's per-clone choice; tests cover observe, enforce, once-only and fail-open.
 
 ### Evidence
 
