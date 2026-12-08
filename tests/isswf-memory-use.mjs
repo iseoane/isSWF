@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { delimiter, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
@@ -78,10 +78,14 @@ try {
   await writeFile(idle, transcript(entry(winRead)));
   await writeFile(used, transcript(entry(winRead), entry(use('Bash', { command: 'codegraph explore "x"' }))));
 
+  // The hook's PATH holds the fake codegraph and the directory of git, which it runs to read the mode, and nothing else.
+  const locate = spawnSync(process.platform === 'win32' ? 'where' : 'which', ['git'], { encoding: 'utf8' });
+  assert.equal(locate.status, 0);
+  const hookPath = `${bin}${delimiter}${dirname(locate.stdout.split(/\r?\n/u)[0])}`;
   const hook = input => {
     const run = spawnSync(process.execPath, [join(source, 'tools/isswf-memory-use-claude-hook.mjs')], {
       input: JSON.stringify({ session_id: 'sess-1', cwd: project, ...input }), encoding: 'utf8',
-      env: { ...process.env, PATH: bin, Path: bin, HOME: join(root, 'home'), USERPROFILE: join(root, 'home'), CLAUDE_CONFIG_DIR: claudeDir },
+      env: { ...process.env, PATH: hookPath, Path: hookPath, HOME: join(root, 'home'), USERPROFILE: join(root, 'home'), CLAUDE_CONFIG_DIR: claudeDir },
     });
     assert.equal(run.status, 0, run.stderr);
     return run.stdout;
