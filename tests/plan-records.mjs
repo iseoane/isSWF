@@ -21,7 +21,11 @@ const noted = base.replace('(jobs/J001/brief-r1.md)', '(jobs/J001/brief-r1.md) (
 assert.deepEqual(where(noted), { code: 'unsafe-brief-reference', job: 'J001', field: 'Brief', line: lineOf(base, '- Brief:') });
 assert.deepEqual(where(base.replace('- Depends on: None', '- Depends on: J009')), { code: 'invalid-dependency', job: 'J001', field: 'Depends on', line: lineOf(base, '- Depends on:') });
 assert.deepEqual(where(base.replace('- Blocker: None.\n', '- Blocker: None.\n- Blocker: Again.\n')), { code: 'duplicate-field', job: 'J001', field: 'Blocker', line: lineOf(base, '- Blocker:') + 1 });
-assert.deepEqual(where(base.replace('Type: bug', 'Type: chore')), { code: 'invalid-plan-type', job: undefined, field: 'Type', line: lineOf(base, 'Type:') });
+assert.deepEqual(where(base.replace('Type: bug', 'Type: verification')), { code: 'invalid-plan-type', job: undefined, field: 'Type', line: lineOf(base, 'Type:') });
+// The error says what is allowed, so a writer need not read the parser to fix it.
+const typeDetail = 'expected one of bug, enhancement, maintenance, research (aliases: feature = enhancement, chore = maintenance)';
+try { parsePlan(base.replace('Type: bug', 'Type: verification')); assert.fail('unsupported Type parsed'); } catch (error) { assert.equal(error.detail, typeDetail); }
+for (const alias of ['feature', 'chore']) assert.equal(parsePlan(base.replace('Type: bug', 'Type: ' + alias)).length, 1, alias);
 assert.throws(() => parsePlan(noted), /^Error: unsafe-brief-reference$/u);
 const second = base.replace(/## J001[\s\S]*/u, m => `${m}\n${m.replaceAll('J001', 'J002')}`);
 assert.deepEqual(where(second.replace('## J002', '## J001').replace('jobs/J002/brief-r1.md', 'jobs/J001/brief-r1.md')), { code: 'duplicate-job', job: 'J001', field: undefined, line: second.split('\n').findIndex(line => line === '## J002') + 1 });

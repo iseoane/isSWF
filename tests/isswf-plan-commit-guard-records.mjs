@@ -52,7 +52,7 @@ try {
 
   // A review of round 2 may name a candidate that follows the correction attempt's candidate through commits that change only records; a code commit in between refuses.
   const secondReview = join(recDir, 'V002.md');
-  const review = (round, candidate, verdict) => `${validRecord}- Unreviewed areas and evidence limits: None.\n- Convergence advice: None.\n- Review round in this job, and prior review IDs: ${round}; prior reviews: none\n- Base commit SHA: ${'1'.repeat(40)}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Aggregate verdict, copied verbatim from the reviewer's report header: ${verdict}\n`;
+  const review = (round, candidate, verdict) => `${validRecord}- Review timestamp: 2020-01-01T00:00:00Z (UTC)\n- Unreviewed areas and evidence limits: None.\n- Convergence advice: None.\n- Review round in this job, and prior review IDs: ${round}; prior reviews: none\n- Base commit SHA: ${'1'.repeat(40)}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Aggregate verdict, copied verbatim from the reviewer's report header: ${verdict}\n`;
   writeFileSync(join(recRepo, 'code.txt'), 'code\n');
   run(recRepo, 'add', '-A');
   run(recRepo, 'commit', '-qm', 'code');

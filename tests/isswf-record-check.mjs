@@ -30,6 +30,9 @@ const untyped = plan(job('J001', 'pending')).replace('Type: bug\n', '');
 const [typeless] = checkRecord({ path: paths('plan.md')[0], text: untyped }).violations;
 assert.equal(typeless.code, 'invalid-plan-type');
 assert.equal(typeless.field, 'Type');
+const [unsupported] = checkRecord({ path: paths('plan.md')[0], text: plan(job('J001', 'pending')).replace('Type: bug', 'Type: verification') }).violations;
+assert.equal(unsupported.message, 'invalid-plan-type at Type (line 3): expected one of bug, enhancement, maintenance, research (aliases: feature = enhancement, chore = maintenance)');
+assert.equal(checkRecord({ path: paths('plan.md')[0], text: plan(job('J001', 'pending')).replace('Type: bug', 'Type: feature') }).ok, true);
 
 // A `Run:` line the pane would ignore is a violation; the pane's own parser decides which ones.
 const { parseRunLine, readSnapshot } = await import(pathToFileURL(join(source, 'tools/isswf-snapshot-core.mjs')));
@@ -38,7 +41,7 @@ const attemptFields = ['Deviations from required procedure and consequence:', 'P
 const reviewFields = ['Unreviewed areas and evidence limits:', 'Convergence advice:', 'Process deviations observed:'];
 const withFields = fields => fields.map(label => `- ${label} None.\n`).join('');
 const attempt = (runs, fields = [...attemptFields, ...reviewFields]) => `# Attempt report\n\n## Identity and pinned inputs\n\n- Job ID and attempt ID: J001 A001\n${runs.map(run => `- Run: ${run}\n`).join('')}- Reported status: complete\n\n## Technical result\n\n${withFields(fields)}`;
-const attemptWithPaths = runs => `${attempt(runs)}- Changed paths:\n`;
+const attemptWithPaths = runs => `${attempt(runs)}- Report timestamp and timezone: 2020-01-01T00:00:00Z (UTC)\n- Changed paths:\n`;
 
 const roundLabel = 'Review round in this job, and prior review IDs:';
 const review = (round, candidate, aggregate, base = '1'.repeat(40)) => `${attempt([], reviewFields).replace('# Attempt report', '# Review report')}- ${roundLabel} ${round}; prior reviews: none\n- Base commit SHA: ${base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Aggregate verdict, copied verbatim from the reviewer's report header: ${aggregate}\n`;
@@ -158,7 +161,7 @@ assert.deepEqual(missing('A001.md', attempt([], reviewFields)).map(({ field }) =
 
 // A review record that is new relative to the base carries finding resolutions from the closed vocabulary, each with a reason; older records keep their wording.
 const resolutionLabel = 'Finding resolutions, recorded afterwards by the coordinator:';
-const reviewWith = resolutions => `${attempt([], reviewFields).replace('# Attempt report', '# Review report')}- ${resolutionLabel} ${resolutions}\n`;
+const reviewWith = resolutions => `${attempt([], reviewFields).replace('# Attempt report', '# Review report')}- Review timestamp: 2020-01-01T00:00:00Z (UTC)\n- ${resolutionLabel} ${resolutions}\n`;
 const resolutionViolations = (text, newRecord = true) => checkRecord({ path: recordPaths('V001.md')[0], text, newRecord }).violations;
 const resolutionCodes = (resolutions, newRecord = true) => resolutionViolations(reviewWith(resolutions), newRecord).map(({ code }) => code);
 for (const resolution of ['fixed', 'wrong', 'known-limit', 'not-material', 'dismissed']) assert.deepEqual(resolutionCodes(`F1 ${resolution}: the reason`), [], resolution);
@@ -367,7 +370,7 @@ try {
     commitAll(`${jobId} records`);
     if (interveningCode) { await writeFile(join(root, `${jobId}.txt`), 'more code\n'); commitAll(`${jobId} more code`); }
     const candidate = join(dir, 'V002.md');
-    await writeFile(candidate, review(2, head(), 'pass'));
+    await writeFile(candidate, `${review(2, head(), 'pass')}- Review timestamp: 2020-01-01T00:00:00Z (UTC)\n`);
     const judgedRound = await checked(candidate);
     assert.deepEqual(JSON.parse(judgedRound.stdout).files[0].violations.map(({ code }) => code), expected, `${jobId}: a gap of ${interveningCode ? 'code' : 'records only'} after the correction candidate`);
   }
@@ -391,7 +394,7 @@ try {
     commitAll('J005 records');
     assert.equal(git('merge', '-q', '--no-edit', 'develop').status, 0);
     const candidate = join(dir, 'V002.md');
-    await writeFile(candidate, review(2, head(), 'pass'));
+    await writeFile(candidate, `${review(2, head(), 'pass')}- Review timestamp: 2020-01-01T00:00:00Z (UTC)\n`);
     const judgedRound = await checked(candidate);
     assert.deepEqual(JSON.parse(judgedRound.stdout).files[0].violations.map(({ code }) => code), [], 'a records commit and a clean merge of the configured base after the correction candidate');
     assert.equal(git('config', '--unset', 'isswf.baseBranch').status, 0);
@@ -599,7 +602,7 @@ try {
       const result = await cliResult(['--project', repo, '--base', baseRev, '--file', file]);
       return { status: result.exitCode, entry: JSON.parse(result.stdout).files[0] };
     };
-    const record = (paths, { base = start, candidate = head } = {}) => `${attempt([])}- Target codebase base (full Git SHA): ${base}\n- Candidate commit SHA: ${candidate}\n- Changed paths:\n${paths.map(path => `  - ${code(path)}`).join('\n')}\n`;
+    const record = (paths, { base = start, candidate = head } = {}) => `${attempt([])}- Report timestamp and timezone: 2020-01-01T00:00:00Z (UTC)\n- Target codebase base (full Git SHA): ${base}\n- Candidate commit SHA: ${candidate}\n- Changed paths:\n${paths.map(path => `  - ${code(path)}`).join('\n')}\n`;
     const good = await cli(record(['a.txt', 'docs/é.md']));
     assert.deepEqual([good.status, good.entry.violations, good.entry.notes], [0, [], undefined], 'a matching list, with a non-ASCII path');
     const wrong = await cli(record(['a.txt', 'docs/old.md']));
@@ -618,7 +621,47 @@ try {
     const { ['an unknown candidate']: unknown, ['an unfilled candidate']: unfilled } = skipped;
     assert.match(unknown.entry.notes.join('\n'), /Changed paths were not compared: git diff of the record's base and candidate did not resolve/u, 'a skipped comparison says so');
     assert.equal(unfilled.entry.notes, undefined, 'a record not yet completed has nothing to compare');
+    // The command supplies the clock: a future timestamp in a new attempt is refused, a past one is not.
+    const future = new Date(Date.now() + 3600e3).toISOString().replace(/\.\d+Z$/u, 'Z');
+    const stamped = value => record(['a.txt', 'docs/é.md']).replace('2020-01-01T00:00:00Z (UTC)', value);
+    const late = await cli(stamped(`${future} (UTC)`));
+    assert.deepEqual([late.status, late.entry.violations.map(({ code: id }) => id)], [1, ['timestamp-future']], 'the command refuses a future report timestamp');
+    const early = await cli(stamped('2020-01-01T00:00:00Z (UTC)'));
+    assert.deepEqual([early.status, early.entry.violations], [0, []], 'a past report timestamp is accepted');
   } finally { await rm(dir, { recursive: true, force: true }); }
+}
+
+// A new attempt's report timestamp and a new review's review timestamp parse as a date-time and are no later than the check time plus 5 minutes; the caller supplies `now`.
+{
+  const now = Date.parse('2026-12-08T12:00:00Z');
+  const TIMESTAMP_LABELS = { A: 'Report timestamp and timezone:', V: 'Review timestamp:' };
+  const stamp = (kind, value) => {
+    const text = kind === 'A' ? `${attempt([])}- Changed paths:\n${value === undefined ? '' : `- Report timestamp and timezone: ${value}\n`}` : `${review(1, 'x', 'pass')}${value === undefined ? '' : `- Review timestamp: ${value}\n`}`;
+    return text;
+  };
+  const stampCodes = (kind, value, options = {}) => checkRecord({ path: recordPaths(`${kind}001.md`)[0], text: stamp(kind, value), newRecord: true, now, ...options }).violations.map(({ code: id }) => id).filter(id => id.startsWith('timestamp-'));
+  for (const kind of ['A', 'V']) {
+    assert.deepEqual(stampCodes(kind, '2026-12-08T11:59:00Z (UTC)'), [], `${kind}: a past timestamp`);
+    assert.deepEqual(stampCodes(kind, '2026-12-08T12:04:59Z (UTC)'), [], `${kind}: within the tolerance`);
+    assert.deepEqual(stampCodes(kind, '2026-12-08T12:05:01Z (UTC)'), ['timestamp-future'], `${kind}: beyond the tolerance`);
+    assert.deepEqual(stampCodes(kind, '2026-12-08T13:30:00+02:00 (CEST)'), [], `${kind}: an offset is applied (11:30 UTC)`);
+    assert.deepEqual(stampCodes(kind, '2026-12-08T13:30:00-02:00'), ['timestamp-future'], `${kind}: a negative offset is applied (15:30 UTC)`);
+    assert.deepEqual(stampCodes(kind, '2026-12-08 11:30 UTC'), [], `${kind}: a space separator and UTC`);
+    assert.deepEqual(stampCodes(kind, 'yesterday afternoon'), ['timestamp-unparsable'], `${kind}: free text`);
+    assert.deepEqual(stampCodes(kind, '2026-12-08T11:30:00'), ['timestamp-unparsable'], `${kind}: no timezone`);
+    assert.deepEqual(stampCodes(kind, '2026-13-45T11:30:00Z'), ['timestamp-unparsable'], `${kind}: an impossible date`);
+    assert.deepEqual(stampCodes(kind, ''), ['timestamp-unparsable'], `${kind}: an empty value`);
+    assert.deepEqual(stampCodes(kind, undefined), ['timestamp-missing'], `${kind}: a record without the field`);
+    const variant = stamp(kind, undefined) + `- ${TIMESTAMP_LABELS[kind].replace(':', ' (UTC):')} 2026-12-08T11:30:00Z\n`;
+    assert.deepEqual(checkRecord({ path: recordPaths(`${kind}001.md`)[0], text: variant, newRecord: true, now }).violations.map(({ code: id }) => id).filter(id => id.startsWith('timestamp-')), ['timestamp-missing'], `${kind}: a variant label`);
+    assert.deepEqual(stampCodes(kind, '2026-12-09T00:00:00Z (UTC)', { newRecord: false }), [], `${kind}: an existing record`);
+    assert.deepEqual(stampCodes(kind, '2026-12-09T00:00:00Z (UTC)', { newRecord: undefined }), [], `${kind}: without a base`);
+    assert.deepEqual(stampCodes(kind, '2026-12-09T00:00:00Z (UTC)', { now: undefined }), [], `${kind}: without a clock`);
+  }
+  assert.deepEqual(stampCodes('A', '2026-12-08T12:00:00.250Z (UTC)'), [], 'fractional seconds');
+  const [violation] = checkRecord({ path: recordPaths('A001.md')[0], text: stamp('A', '2026-12-09T00:00:00Z (UTC)'), newRecord: true, now }).violations.filter(({ code: id }) => id === 'timestamp-future');
+  assert.equal(violation.field, 'Report timestamp and timezone');
+  assert.equal(violation.line, lineOf(stamp('A', '2026-12-09T00:00:00Z (UTC)'), 'Report timestamp'));
 }
 
 console.log('record check tests passed');

@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const skillDir = '.agents/skills/isswf-coordinator';
-const stageReferences = ['planning', 'records', 'brief', 'dispatch', 'review-dispatch', 'integration', 'recovery', 'issues'];
+const stageReferences = ['planning', 'records', 'brief', 'dispatch', 'review-dispatch', 'integration', 'recovery', 'issues', 'closing'];
 
 /**
  * The coordinator skill's backbone and its stage references, read from a source checkout.

@@ -1,5 +1,5 @@
 {
-  "description": "Opt-in isSWF initiatives pane: opens once the isswf-coordinator skill loads, and on /isswf-initiatives. A SessionStart settings hook reminds a compacted coordinator session to reload its skill. Stop and SubagentStop settings hooks note when Engram or Codegraph was available and never called",
+  "description": "Opt-in isSWF initiatives pane: opens once the isswf-coordinator skill loads, and on /isswf-initiatives. A SessionStart settings hook reminds a compacted coordinator session to reload its skill. Stop and SubagentStop settings hooks note when Engram or Codegraph was available and never called, and with isswf.memoryUseMode enforce hold that stop once",
   "modules": [
     "./register.tsx"
   ],
