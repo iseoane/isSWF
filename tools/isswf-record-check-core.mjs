@@ -28,10 +28,10 @@ function planViolations(text, jobFiles, basePlan, newRecord) {
   try {
     jobs = parsePlan(text);
   } catch (error) {
-    const { code, job, field, line } = planErrorDetail(error);
+    const { code, job, field, line, detail: reason } = planErrorDetail(error);
     const where = [job, field].filter(Boolean).join(' ');
     const detail = `${where ? ` at ${where}` : ''}${line === undefined ? '' : ` (line ${line})`}`;
-    return [{ code, ...(job && { job }), ...(field && { field }), ...(line !== undefined && { line }), message: `${code}${detail}` }];
+    return [{ code, ...(job && { job }), ...(field && { field }), ...(line !== undefined && { line }), message: `${code}${detail}${reason ? `: ${reason}` : ''}` }];
   }
   const lines = text.replaceAll('\r\n', '\n').split('\n');
   // parsePlan does not return line numbers for valid jobs; the field follows its job header.

@@ -1,6 +1,6 @@
 // No Node imports and no `process` access: hook runtimes that only offer an injected fs (the Claude
 // Code pane's `$.fs`) load this module. tools/isswf-snapshot.mjs is the Node wrapper.
-import { deriveJobState, nextJob, parsePlan, planErrorDetail } from './isswf-plan-core.mjs';
+import { deriveJobState, nextJob, parsePlan, planErrorDetail, planType } from './isswf-plan-core.mjs';
 
 export const SCHEMA_VERSION = 1;
 
@@ -253,7 +253,7 @@ async function readInitiative(fs, id, dir, worktreeStateDirs, skipped) {
     const dirs = [dir, ...worktreeBases].map(base => joiner(base)(base, 'jobs', job.id));
     parsed.push(await readJob(fs, job, dirs, id, skipped));
   }
-  return { id, title: title ?? UNKNOWN, type: plan.match(/^Type:\s*(.+)$/m)[1].trim(), status: 'parsed', jobs: parsed };
+  return { id, title: title ?? UNKNOWN, type: planType(plan.match(/^Type:\s*(.+)$/m)[1].trim()), status: 'parsed', jobs: parsed };
 }
 
 /**
