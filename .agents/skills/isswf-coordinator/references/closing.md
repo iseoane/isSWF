@@ -1,0 +1,18 @@
+# Closing an initiative
+
+Read this reference from the [coordinator skill](../SKILL.md) before closing an initiative, that is, before the last job's close commit. The contracts stay in their canonical sources: [integration](integration.md) for the flows and the operations guide (`docs/en/operations.md`) for the plan commit guard and its close gate; this page only orders the steps.
+
+The last job is the one whose close would complete every job. `isswf-integrate integrate` refuses it with `initiative-close-required` and changes nothing else, so the coordinator closes it by hand.
+
+## Steps
+
+1. **Merge the code.**
+   - Initiative-branch flow (default): after the last job's `isswf-integrate integrate` merged it into `initiative/<ID>` and refused, leave the job open. Stamp the initiative branch head with `isswf-verify --tier initiative`, open one pull request from `initiative/<ID>` to the base and merge it with `isswf-integrate initiative` on green CI at its exact head.
+   - Per-job-pr flow (`Integration: per-job-pr`): merge the last job's pull request on green CI at its exact head, as for any job.
+2. **Record the close verification** on the base at its head, with the working tree clean outside `<state directory>/initiatives/`. Run `node <factory-root>/tools/isswf-verify.mjs --tier initiative --record <ID>`, or, when the checks run as a CI workflow or are limited to other platforms, write a `source: "ci"` record by hand with its `runUrl` and the run's head SHA after the run passes. Every check must be `passed`; the guard refuses a `not run` one. The record is `<state directory>/initiatives/<ID>/close-verification.json`.
+3. **Edit the plan.** Set the last job `completed`, `Next step: None.`, and fill its `### Evidence` (the review, the merged pull request and the green CI run). Keep other jobs' state as it is.
+4. **Commit once.** Stage only the plan and `close-verification.json` and commit them alone (a pathspec or `-a` counts unstaged changes and the guard refuses them). The plan commit guard allows the commit only when the record is valid and its `head` is at or after the newest commit outside the state directory.
+5. **Push the records-only commit** to the base under the records-only grant, then remove the job's worktree and branch only with the operator's cleanup grant.
+6. **Write the close report** following the Initiative start rule in the [coordinator skill](../SKILL.md): list the open `## Proposals` items for a decision, end with one line proposing a retrospective, and record the answer as the matching line in the plan `## Decisions` (declined, accepted with the record path, or no answer before the next work). That line is a records-only commit too.
+
+A fault at any step is a recovery case, not a reason to bypass the guard: read [recovery](recovery.md).
