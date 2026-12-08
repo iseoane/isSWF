@@ -69,7 +69,7 @@
   "tests/isswf-parallel-workers.mjs": 99,
   "tests/isswf-pi-launch.mjs": 67,
   "tests/isswf-plan-commit-guard-close.mjs": 279,
-  "tests/isswf-plan-commit-guard-parity.mjs": 195,
+  "tests/isswf-plan-commit-guard-parity.mjs": 255,
   "tests/isswf-plan-commit-guard-records.mjs": 117,
   "tests/isswf-plan-commit-guard.mjs": 105,
   "tests/isswf-plan-edit.mjs": 5,
