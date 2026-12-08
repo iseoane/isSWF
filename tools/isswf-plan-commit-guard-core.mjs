@@ -182,7 +182,7 @@ async function recordViolations({ path, text, all, root, git, read, untracked, l
         return correctionChains({ git: argv => git(argv, root), text, jobRecords: siblings, baseRef });
       })().catch(() => []);
     }
-    return checkRecord({ ...inputs, text, newRecord: isNew, ...(diff?.exitCode === 0 && { diffPaths: splitChangedPaths(diff.stdout) }), ...(name[0] === 'V' && { jobRecords: siblings, chainsFrom }) }).violations.filter(violation => {
+    return checkRecord({ ...inputs, text, newRecord: isNew, now: Date.now(), ...(diff?.exitCode === 0 && { diffPaths: splitChangedPaths(diff.stdout) }), ...(name[0] === 'V' && { jobRecords: siblings, chainsFrom }) }).violations.filter(violation => {
       const key = violationKey(violation), left = known.get(key) ?? 0;
       if (left > 0) known.set(key, left - 1);
       return left === 0;
