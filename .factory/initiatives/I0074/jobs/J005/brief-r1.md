@@ -2,7 +2,7 @@
 
 ## Identity and authorization
 
-- Source: https://github.com/iseoane/isSWF/issues/463 (needs-triage; triaged ready by the coordinator 2026-12-01).
+- Source: issue #463 (previous repository) (needs-triage; triaged ready by the coordinator 2026-12-01).
 - Trusted reference: operator decision 2026-12-01: "J005 en I0074 y atacarlo".
 - Project: /home/iseoane/Work/isSWF
 - Authorizes: edits and commits in a job worktree; the coordinator pushes, dispatches the Windows measurement, opens the PR. Recovery/identity code: the operator approves the merge.

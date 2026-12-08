@@ -2,7 +2,7 @@
 
 ## Identity and authorization
 
-- Source: https://github.com/iseoane/isSWF/issues/458
+- Source: issue #458 (previous repository)
 - Trusted reference: Operator decision 2026-11-30 after triage of #458: "ampliar I0073 y atacala".
 - Project: /home/iseoane/Work/isSWF
 - Authorizes implementation in a job worktree, commits on the job branch, and the normal PR path under project-setup.md. Merge follows the LOW-risk standing permission only.

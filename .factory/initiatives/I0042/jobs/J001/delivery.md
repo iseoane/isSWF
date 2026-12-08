@@ -56,7 +56,7 @@ Interruption left the completed working-tree policy change without source commit
 
 - Technical closure: source checks/review complete; exact-head PR CI pending.
 - Operator product acceptance: pending.
-- Publication state: observed OPEN [PR261](https://github.com/iseoane/isSWF/pull/261), head `76f4232de725d602ad2118555414137a24ca2071`, main base `4fb82c632d79a6893756489b2e2d36f53b523edd`. Publication readback had empty statusCheckRollup: CI pending/unobserved, not green. This local receipt is not yet committed; retain at the next bounded receipt checkpoint, not as a recursive PR-head claim.
+- Publication state: observed OPEN PR261 (PR #261 (previous repository)), head `76f4232de725d602ad2118555414137a24ca2071`, main base `4fb82c632d79a6893756489b2e2d36f53b523edd`. Publication readback had empty statusCheckRollup: CI pending/unobserved, not green. This local receipt is not yet committed; retain at the next bounded receipt checkpoint, not as a recursive PR-head claim.
 - Human decision: integration requires a separate operator decision after exact-head CI, because risk is MEDIUM and host/worker paths require a person under REVIEW.md.
 - Integration boundary: no merge, auto-merge or direct-main push.
 

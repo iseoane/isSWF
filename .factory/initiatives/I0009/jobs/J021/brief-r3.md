@@ -45,7 +45,7 @@ Reviewer08550349 on8efa0431aff6ac47d567fd34a1d6dcebef3c2052 Standards/Spec/aggre
 
 ## First native Windows CI failure and fixture-root correction
 
-PR112 https://github.com/iseoane/isSWF/pull/112 at424db895b045a14db71d463aa71b0b378857a180: Quality41117356428 portable/Ubuntu PASS, Windows124274935252 FAIL before alias creation at factory-tools-install plan prepare with matching trusted plan-only grant required. Native complete-suite acceptance was not reached; no merge performed. The writer intentionally binds grant.project to canonical realpath identity. Fixture grant.project was derived from raw temporary-root spelling.
+PR112 PR #112 (previous repository) at424db895b045a14db71d463aa71b0b378857a180: Quality41117356428 portable/Ubuntu PASS, Windows124274935252 FAIL before alias creation at factory-tools-install plan prepare with matching trusted plan-only grant required. Native complete-suite acceptance was not reached; no merge performed. The writer intentionally binds grant.project to canonical realpath identity. Fixture grant.project was derived from raw temporary-root spelling.
 
 Coordinator causal control used a disposable aliased TMPDIR on Linux: initiative-plan reproduced the same grant diagnostic; factory-tools-install stopped still earlier because an aliased module-entry path did not run its CLI and yielded empty JSON output. These distinct local symptoms are retained honestly, not called an executed Windows short-path probe. Both tests derive multiple executable/authority paths from the same raw temporary root.
 

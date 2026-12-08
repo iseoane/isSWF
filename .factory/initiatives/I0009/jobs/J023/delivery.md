@@ -42,7 +42,7 @@ Pi/Linux source/method/actual-use gates met for identity only; native CI/artifac
 
 ## PR publication and first native CI observation
 
-Draft PR https://github.com/iseoane/isSWF/pull/114 observed OPEN, base main at d5ba7f2, first head `a529429a05c191468e1b3fd54e6814a108e78cb5`. This receipt-only head preserves functional ef90593 exactly. Only J023 records/selected plan section were committed; unrelated prepare-only J027–J032 records and plan delta remain local.
+Draft PR PR #114 (previous repository) observed OPEN, base main at d5ba7f2, first head `a529429a05c191468e1b3fd54e6814a108e78cb5`. This receipt-only head preserves functional ef90593 exactly. Only J023 records/selected plan section were committed; unrelated prepare-only J027–J032 records and plan delta remain local.
 
 Run41179535701: portable and Ubuntu package/host jobs PASS; Windows124473918762 FAIL at tests/git-evidence.mjs:104 before intended unconditional include-refusal assertion. Actual result git-identity-command-failed: raw Windows backslashes produced invalid Git config syntax. Coordinator corrected only the fixture include path to forward slashes, preserving the configuration-refused assertion and production bytes. Conditional include and prior Windows controls had reached/passed before this failure. No Windows/full-native acceptance claimed; fresh head CI pending. V003 reviewed production bytes remain unchanged; bounded test-data delta is mechanically assessed, not a third independent verdict or model call.
 

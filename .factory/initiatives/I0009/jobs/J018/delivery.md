@@ -46,7 +46,7 @@ Cut2 basefcdd plus cut1 snapshot, exactcombined202670: independent native Pi1.4.
 ## Closure and acceptance
 
 Selected cut2 source/checks and bounded feature delivery complete under the documented limits; original broad J018 criteria are not retrospectively accepted. Only cut1's explicit coverage-risk acceptance is recorded; no inferred blanket product acceptance.
-Observed OPEN PR: https://github.com/iseoane/isSWF/pull/98, main basefcdd/finalheadaab2, autoMergenull/mergeCommitnull. Required final CI and report identities are above.
+Observed OPEN PR: PR #98 (previous repository), main basefcdd/finalheadaab2, autoMergenull/mergeCommitnull. Required final CI and report identities are above.
 Human question: does the operator authorize integration of this exact PR/head with the disclosed accepted root-coverage gap and remaining Windows fixture failures? Until an explicit answer, no merge/auto-merge/direct main push.
 
 ## Integration risk and recovery
@@ -69,7 +69,7 @@ Retained evidence root: j018-cut2 under the existing real-host evidence director
 
 ## Cut3 superseding delivery endpoint
 
-Only native Windows temporary-evidence eligibility was implemented; the existing root-refusal assertion now uses tmpdir(). No new cases, module, framework, deadline change or unrelated repair. Base is integrated5f3; OPEN https://github.com/iseoane/isSWF/pull/99, exact head `ea136bb081b93716a636a6def7125a79daad5a6e`, tree `e758f82035774a78df014ea7a0af7ca62e38be2d`. Two-functional-file snapshot39c65d6f860c2646938c05e9ffe282d8baa0cad22a628deec26c1c7053c218c2 and four-path publication9edf1ff101e63a37a9b2285ea34defc8857642eced8085993af5fa799c2dfad6 retain exact bytes; coordinator-authored plan/brief metadata is separate from functional review.
+Only native Windows temporary-evidence eligibility was implemented; the existing root-refusal assertion now uses tmpdir(). No new cases, module, framework, deadline change or unrelated repair. Base is integrated5f3; OPEN PR #99 (previous repository), exact head `ea136bb081b93716a636a6def7125a79daad5a6e`, tree `e758f82035774a78df014ea7a0af7ca62e38be2d`. Two-functional-file snapshot39c65d6f860c2646938c05e9ffe282d8baa0cad22a628deec26c1c7053c218c2 and four-path publication9edf1ff101e63a37a9b2285ea34defc8857642eced8085993af5fa799c2dfad6 retain exact bytes; coordinator-authored plan/brief metadata is separate from functional review.
 
 The approved LunaHIGH author and independent SolMEDIUM both completed via the same native foreground integration in132846/360000ms shared,2/2contexts,19OAuthHTTP200,emptyparentmessages,no retry/replacement. StandardsPASS/SpecPASS/aggregatePASS/findings[],fullcoremethodology and tests-before-implementation; reviewer read observations, no command execution or independent hashing. Native Windows focused digest/root-refusalPASS187ms; full existing Windows diagnostic fixtureFAIL218ms at file-symlink creationEPERM, not repaired/skipped. Linux existing actual BubblewrapfixturePASS1371ms; author defaultdiagnostic/original-evidenceconsumerPASS attributed. Full working-tree Linux qualityPASS136937ms with existing Bun1.4.3/syntheticSDK,lockedWinESLint/Knip/docs/diffPASS. Strict plan parser/native CLI observed/J018artifactsrecorded; first coordinator assertion used a nonexistent output field, no product repair or new test.
 
