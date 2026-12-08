@@ -14,7 +14,7 @@ The coordinator can do authorized work directly instead of dispatching a writer.
 2. says, before the edit and in its attempt record, that it writes the change itself instead of delegating, and why;
 3. records the application of those references in that attempt record under the report fields the worker completes, with its `Profile` line naming `.agents/skills/isswf-coordinator/SKILL.md` ([records](records.md)).
 
-Before committing a change that touches a file the verification manifest derives from — one of its `derivedFrom` paths, such as `tools/check-quality.mjs` or `.github/workflows/quality.yml` — run `node tools/isswf-verify.mjs --project <abs> --stale`, update the manifest's checks and hashes, and commit them with the change (`docs/en/operations.md`, Verification commit guard).
+Before committing a change that touches a file the verification manifest (`<state directory>/verification.json`) derives from — one of its `derivedFrom` paths, such as `tools/check-quality.mjs` or `.github/workflows/quality.yml` in isSWF itself — run `node <factory-root>/tools/isswf-verify.mjs --project <project> --stale`, update the manifest's checks and hashes, and commit them with the change (`docs/en/operations.md`, Verification commit guard).
 
 ## Background delegation
 
