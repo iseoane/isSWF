@@ -127,3 +127,9 @@ Deliver a working isSWF repository in which the company GitHub account and its e
 ### Evidence
 
 - None.
+
+## Proposals
+
+- Add an always-running Quality job that depends on the platform matrix and fails when any matrix leg fails, and require it in the `main` ruleset; today a skipped matrix job reports an unexpanded name, so the Linux and Windows package checks cannot be required (J004 V001 F2).
+- Guard the "Changed paths" label of attempt records mechanically (J002 V004 F11).
+- Derive or check attempt-record report timestamps instead of writing them by hand (J003 V002).
