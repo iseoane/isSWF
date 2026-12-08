@@ -68,13 +68,13 @@ Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt r
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: A plan `Type:` outside the supported set is explained, not just refused: the violation and isswf-status name the allowed values and the failing field and line, the coordinator skill lists the values, and `feature` and `chore` are accepted as aliases of `enhancement` and `maintenance` (issue #3).
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001.
+- Next step: None.
 
 ### Acceptance
 
@@ -82,7 +82,7 @@ Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt r
 
 ### Evidence
 
-- None.
+- V001 pass (F1-F3 fixed, F4 not-material), V002 delta pass; PR #8 merged as 2a5fdec5 after green CI run 48066954263; issue #3 closed by the PR
 
 ## J005
 
