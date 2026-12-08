@@ -562,7 +562,15 @@ try {
   assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: withPaths([]), newRecord: true }).violations, [], 'no diff supplied');
   assert.deepEqual(pathChecks(withPaths([]), diff, { newRecord: false }), [], 'a record present at the base');
   assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: withPaths([]), diffPaths: diff }).violations, [], 'without a base nothing is new');
-  assert.deepEqual(pathChecks(attempt([]), diff), [], 'no Changed paths field');
+  assert.deepEqual(pathChecks(attempt([]), diff, { newRecord: false }), [], 'an existing record without the field');
+
+  // A new attempt carries the template's exact label; a missing field or a variant label would switch the comparison off silently.
+  const labelViolation = { code: 'changed-paths-label', field: 'Changed paths', message: 'a new attempt needs a line labelled exactly "Changed paths:" (the template label; isswf-record-new complete fills it)' };
+  const labelChecks = (text, options) => pathChecks(text, diff, options).map(({ code: id, field, message }) => ({ code: id, field, message }));
+  assert.deepEqual(labelChecks(attempt([])), [labelViolation], 'no Changed paths field');
+  assert.deepEqual(labelChecks(withPaths(listed, { label: '- Changed paths (complete):' })), [labelViolation], 'a variant label');
+  assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: withPaths(listed, { label: '- Changed paths (complete):' }), newRecord: true }).violations.map(({ code: id }) => id), ['changed-paths-label'], 'a variant label without a diff');
+  assert.deepEqual(labelChecks(withPaths(listed, { label: '- Changed paths (complete):' }), { newRecord: false }), [], 'an existing record with a variant label');
   assert.deepEqual(pathChecks(withPaths(listed), diff, { path: recordPaths('V001.md')[0] }).filter(({ code: id }) => id.startsWith('changed-path')), [], 'a review has no Changed paths');
   assert.ok((await readFile(join(source, '.factory/templates/attempt.md'), 'utf8')).split('\n').includes('- Changed paths:'), 'the template carries the label the check reads, empty so isswf-record-new complete can fill it');
 
