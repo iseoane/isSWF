@@ -17,5 +17,13 @@
       "isswf-reviewer": { "model": "openai-codex/gpt-6.1-sol", "effort": "medium" },
       "isswf-planner": { "model": "openai-codex/gpt-6.1-sol", "effort": "low" }
     }
+  },
+  "routes": {
+    "claude": {
+      "isswf:isswf-worker": "pi-launch",
+      "isswf-worker": "pi-launch",
+      "isswf:isswf-researcher": "pi-launch",
+      "isswf-researcher": "pi-launch"
+    }
   }
 }

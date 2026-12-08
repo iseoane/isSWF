@@ -12,6 +12,9 @@ const WORKER_AGENT = /^(?:isswf:)?isswf-worker$/u;
 const REVIEWER_AGENT = /^(?:isswf:)?isswf-reviewer$/u;
 // Read-only roles that may analyse a committed retrospective record instead of a job (#355).
 const READ_ONLY_AGENT = /^(?:isswf:)?isswf-(?:researcher|planner)$/u;
+// The roles tools/isswf-pi-launch.mjs runs, so a `routes.claude` entry for any other role keeps the native dispatch.
+const LAUNCH_AGENT = /^(?:isswf:)?isswf-(?:worker|researcher)$/u;
+const LAUNCH_ROUTE = 'pi-launch';
 const STATE_DIRECTORIES = ['.isswf', '.factory'];
 // Pi has no thinking field: the level is a suffix of the model, and a model id may contain ':' itself.
 const PI_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
@@ -126,6 +129,11 @@ async function checkSelection(host, call, state, file, io) {
     selection = JSON.parse(await io.read(file));
   } catch {
     refuse(2, `${state}/dispatch-selection.json is missing or is not valid JSON`);
+  }
+  // A `pi-launch` route takes the role off this host's Agent tool, so it refuses before the model and effort that the launcher reads for itself.
+  if (isObject(selection) && selection.schemaVersion === 1 && host === 'claude' && LAUNCH_AGENT.test(call.agent) && selection.routes?.claude?.[call.agent] === LAUNCH_ROUTE) {
+    const agent = call.agent.replace(/^isswf:/u, '');
+    refuse(2, `${state}/dispatch-selection.json routes.claude names ${call.agent} as ${LAUNCH_ROUTE}; run it with node tools/isswf-pi-launch.mjs --agent ${agent} instead of an Agent dispatch, or remove that route`);
   }
   const entry = selectionEntry(selection, host, [call.agent], `${state}/dispatch-selection.json`);
   const override = overrideOf(call.prompt);
@@ -318,7 +326,7 @@ async function checkCall(host, call, io) {
  * Claude's `Agent` call (`subagent_type`, `model`, `effort`, `prompt`) or Pi's `subagent` call (`agent`, `task`,
  * `model` with an optional `:level` suffix, and the `tasks` and `chain` forms). `io` supplies `project()`,
  * `read(path)`, `readBytes(path)` (the file's bytes, for a reviewer's handoff), `list(dir)` as `{ name, kind }` entries, `stat(path)` as `{ kind }` and `git(argv, cwd)`, which resolves with the
- * exit code. Another agent is allowed without reading anything. A failure of the guard itself refuses the isSWF
+ * exit code. A `routes.claude` entry of `pi-launch` in the selection file refuses a Claude Agent dispatch of that role and names the launcher. Another agent is allowed without reading anything. A failure of the guard itself refuses the isSWF
  * role call, never any other. The verdict only refuses: `{ allow: true }` is not an authorization to dispatch. A worker call also counts the clone's open workers (`io.gitOut(argv, cwd)` as `{ exitCode, stdout }`); over the limit, `observe` mode allows with a `note` and `enforce` mode refuses with condition `parallel-limit`. A worker call whose brief scope names a REVIEW.md person-approval path, or whose brief is Risk HIGH with a one-round correction budget, adds a `note` too; notes are joined and never refuse.
  * @returns {Promise<{ allow: true, note?: string } | { deny: string, condition: string }>}
  */
