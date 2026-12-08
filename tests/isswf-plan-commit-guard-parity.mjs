@@ -6,7 +6,7 @@ import { acceptedLaunches, checkPlanCommit, git, makeRecordsRepo, run, source, t
 
 try {
   // The committed records the parity checks start from: a valid attempt and a historical one that already has a violation.
-  const { recRepo, recDir, attemptLabels, validRecord, badRecord, recordPath, recCheck } = makeRecordsRepo();
+  const { recRepo, recDir, pastStamp, attemptLabels, validRecord, badRecord, recordPath, recCheck } = makeRecordsRepo();
   writeFileSync(recordPath, validRecord);
   writeFileSync(join(recDir, 'A002.md'), badRecord);
   run(recRepo, 'add', '-A');
@@ -22,7 +22,7 @@ try {
     const launches = async () => [launch];
     assert.deepEqual(await acceptedLaunches({ claudeDir: notes, list: async dir => readdirSync(dir), read: async path => readFileSync(path, 'utf8') }), [launch], 'the session notes are read as the CLI reads them');
     assert.deepEqual(await acceptedLaunches({ claudeDir: join(temp, 'missing'), list: async dir => readdirSync(dir), read: async path => readFileSync(path, 'utf8') }), [], 'a missing directory is no launch');
-    const reviewLabels = '- Unreviewed areas and evidence limits: None.\n- Convergence advice: None.\n- Process deviations observed: None.\n';
+    const reviewLabels = `- Review timestamp: ${pastStamp}\n` + '- Unreviewed areas and evidence limits: None.\n- Convergence advice: None.\n- Process deviations observed: None.\n';
     const review = extra => `# Review report\n\n${extra}${reviewLabels}`;
     const rel = name => `.factory/initiatives/I0001/jobs/J001/${name}`;
     const cliRejects = name => execFileSync(process.execPath, ['-e', `
@@ -47,6 +47,12 @@ try {
     await parity('A010.md', checks(`node tests/x.mjs . exit 0 at ${sha}`), false, 'a new attempt naming the commit of its check');
     await parity('A010.md', `# Report\n\n- Brief: ${rel('brief-r1.md')} at ${sha}\n${attemptLabels}`, true, 'a new attempt without the Run line of an accepted launch');
     await parity('A010.md', `# Report\n\n- Run: claude agent=w1\n- Brief: ${rel('brief-r1.md')} at ${sha}\n${attemptLabels}`, false, 'a new attempt with that Run line');
+    // A timestamp later than the check time is refused by the command and the guard alike; a missing label is too.
+    const future = new Date(Date.now() + 3600e3).toISOString().replace(/\.\d+Z$/u, 'Z');
+    await parity('A010.md', `# Report\n\n- Run: claude agent=w1\n- Brief: ${rel('brief-r1.md')} at ${sha}\n${attemptLabels.replace(pastStamp, `${future} (UTC)`)}`, true, 'a new attempt with a future report timestamp');
+    await parity('A010.md', `# Report\n\n- Run: claude agent=w1\n- Brief: ${rel('brief-r1.md')} at ${sha}\n${attemptLabels}`, false, 'a new attempt with a past report timestamp');
+    await parity('V010.md', review('').replace(`- Review timestamp: ${pastStamp}\n`, `- Review timestamp: ${future} (UTC)\n`), true, 'a new review with a future review timestamp');
+    await parity('A010.md', `# Report\n\n- Run: claude agent=w1\n- Brief: ${rel('brief-r1.md')} at ${sha}\n${attemptLabels.replace(`- Report timestamp and timezone: ${pastStamp}\n`, '')}`, true, 'a new attempt without the report timestamp');
     // Changed paths are compared with the base..candidate diff, which the guard reads through its own `git`.
     writeFileSync(join(recRepo, 'src.txt'), 'changed\n');
     run(recRepo, 'add', 'src.txt');
