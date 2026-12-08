@@ -16,13 +16,13 @@ Deliver a working isSWF repository in which the company GitHub account and its e
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: A full backup and inventory exist outside the repository, and links to this repository's pull requests and issues are plain text.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Coordinator writes the mirror clone and API dump.
+- Next step: None.
 
 ### Acceptance
 
@@ -31,7 +31,7 @@ Deliver a working isSWF repository in which the company GitHub account and its e
 
 ### Evidence
 
-- None.
+- V002 pass at 7a446293; job verify pass at 4650fcec; PR #520 CI green
 
 ## J002
 
