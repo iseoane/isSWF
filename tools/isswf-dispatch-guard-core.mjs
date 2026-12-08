@@ -43,6 +43,11 @@ const refuse = (condition, detail) => {
 export const isRoleAgent = agent => typeof agent === 'string' && ROLE_AGENT.test(agent);
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const text = value => typeof value === 'string' && value !== '';
+// A selection file may key a role by either spelling, so a route matches the role named with or without the `isswf:` prefix.
+const launchRoute = (routes, agent) => {
+  const role = agent.replace(/^isswf:/u, '');
+  return isObject(routes) && [role, `isswf:${role}`].some(name => routes[name] === LAUNCH_ROUTE);
+};
 
 function splitPiModel(model) {
   if (!text(model)) return { model, effort: undefined };
@@ -131,7 +136,7 @@ async function checkSelection(host, call, state, file, io) {
     refuse(2, `${state}/dispatch-selection.json is missing or is not valid JSON`);
   }
   // A `pi-launch` route takes the role off this host's Agent tool, so it refuses before the model and effort that the launcher reads for itself.
-  if (isObject(selection) && selection.schemaVersion === 1 && host === 'claude' && LAUNCH_AGENT.test(call.agent) && selection.routes?.claude?.[call.agent] === LAUNCH_ROUTE) {
+  if (isObject(selection) && selection.schemaVersion === 1 && host === 'claude' && LAUNCH_AGENT.test(call.agent) && launchRoute(selection.routes?.claude, call.agent)) {
     const agent = call.agent.replace(/^isswf:/u, '');
     refuse(2, `${state}/dispatch-selection.json routes.claude names ${call.agent} as ${LAUNCH_ROUTE}; run it with node tools/isswf-pi-launch.mjs --agent ${agent} instead of an Agent dispatch, or remove that route`);
   }
