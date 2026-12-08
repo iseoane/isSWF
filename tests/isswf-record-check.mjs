@@ -618,7 +618,44 @@ try {
     const { ['an unknown candidate']: unknown, ['an unfilled candidate']: unfilled } = skipped;
     assert.match(unknown.entry.notes.join('\n'), /Changed paths were not compared: git diff of the record's base and candidate did not resolve/u, 'a skipped comparison says so');
     assert.equal(unfilled.entry.notes, undefined, 'a record not yet completed has nothing to compare');
+    // The command supplies the clock: a future timestamp in a new attempt is refused, a past one is not.
+    const future = new Date(Date.now() + 3600e3).toISOString().replace(/\.\d+Z$/u, 'Z');
+    const stamped = value => `${record(['a.txt', 'docs/é.md'])}- Report timestamp and timezone: ${value}\n`;
+    const late = await cli(stamped(`${future} (UTC)`));
+    assert.deepEqual([late.status, late.entry.violations.map(({ code: id }) => id)], [1, ['timestamp-future']], 'the command refuses a future report timestamp');
+    const early = await cli(stamped('2020-01-01T00:00:00Z (UTC)'));
+    assert.deepEqual([early.status, early.entry.violations], [0, []], 'a past report timestamp is accepted');
   } finally { await rm(dir, { recursive: true, force: true }); }
+}
+
+// A new attempt's report timestamp and a new review's review timestamp parse as a date-time and are no later than the check time plus 5 minutes; the caller supplies `now`.
+{
+  const now = Date.parse('2026-12-08T12:00:00Z');
+  const stamp = (kind, value) => {
+    const text = kind === 'A' ? `${attempt([])}- Changed paths:\n${value === undefined ? '' : `- Report timestamp and timezone: ${value}\n`}` : `${review(1, 'x', 'pass')}${value === undefined ? '' : `- Review timestamp: ${value}\n`}`;
+    return text;
+  };
+  const stampCodes = (kind, value, options = {}) => checkRecord({ path: recordPaths(`${kind}001.md`)[0], text: stamp(kind, value), newRecord: true, now, ...options }).violations.map(({ code: id }) => id).filter(id => id.startsWith('timestamp-'));
+  for (const kind of ['A', 'V']) {
+    assert.deepEqual(stampCodes(kind, '2026-12-08T11:59:00Z (UTC)'), [], `${kind}: a past timestamp`);
+    assert.deepEqual(stampCodes(kind, '2026-12-08T12:04:59Z (UTC)'), [], `${kind}: within the tolerance`);
+    assert.deepEqual(stampCodes(kind, '2026-12-08T12:05:01Z (UTC)'), ['timestamp-future'], `${kind}: beyond the tolerance`);
+    assert.deepEqual(stampCodes(kind, '2026-12-08T13:30:00+02:00 (CEST)'), [], `${kind}: an offset is applied (11:30 UTC)`);
+    assert.deepEqual(stampCodes(kind, '2026-12-08T13:30:00-02:00'), ['timestamp-future'], `${kind}: a negative offset is applied (15:30 UTC)`);
+    assert.deepEqual(stampCodes(kind, '2026-12-08 11:30 UTC'), [], `${kind}: a space separator and UTC`);
+    assert.deepEqual(stampCodes(kind, 'yesterday afternoon'), ['timestamp-unparsable'], `${kind}: free text`);
+    assert.deepEqual(stampCodes(kind, '2026-12-08T11:30:00'), ['timestamp-unparsable'], `${kind}: no timezone`);
+    assert.deepEqual(stampCodes(kind, '2026-13-45T11:30:00Z'), ['timestamp-unparsable'], `${kind}: an impossible date`);
+    assert.deepEqual(stampCodes(kind, ''), ['timestamp-unparsable'], `${kind}: an empty value`);
+    assert.deepEqual(stampCodes(kind, undefined), [], `${kind}: a record without the field`);
+    assert.deepEqual(stampCodes(kind, '2026-12-09T00:00:00Z (UTC)', { newRecord: false }), [], `${kind}: an existing record`);
+    assert.deepEqual(stampCodes(kind, '2026-12-09T00:00:00Z (UTC)', { newRecord: undefined }), [], `${kind}: without a base`);
+    assert.deepEqual(stampCodes(kind, '2026-12-09T00:00:00Z (UTC)', { now: undefined }), [], `${kind}: without a clock`);
+  }
+  assert.deepEqual(stampCodes('A', '2026-12-08T12:00:00.250Z (UTC)'), [], 'fractional seconds');
+  const [violation] = checkRecord({ path: recordPaths('A001.md')[0], text: stamp('A', '2026-12-09T00:00:00Z (UTC)'), newRecord: true, now }).violations.filter(({ code: id }) => id === 'timestamp-future');
+  assert.equal(violation.field, 'Report timestamp and timezone');
+  assert.equal(violation.line, lineOf(stamp('A', '2026-12-09T00:00:00Z (UTC)'), 'Report timestamp'));
 }
 
 console.log('record check tests passed');
