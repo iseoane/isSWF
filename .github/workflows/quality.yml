@@ -191,6 +191,8 @@ jobs:
         run: node tests/initiative-snapshot.mjs .
       - name: Verify run usage resolution
         run: node tests/run-usage.mjs .
+      - name: Verify memory-use notes and enforce mode
+        run: node tests/isswf-memory-use.mjs .
       - name: Verify the record check, including Changed paths
         run: node tests/isswf-record-check.mjs .
       - name: Verify the commit guard refuses what the record check rejects

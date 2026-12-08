@@ -95,7 +95,7 @@ async function checkFile(project, file, base) {
   const launches = RECORD_NAME.test(basename(path)) ? await launchesFor() : [];
   const jobRecords = /^V\d{3}\.md$/u.test(basename(path)) ? await siblingRecordsOf(path) : undefined;
   const chainsFrom = jobRecords && newRecord ? await chainsFor(project, text, jobRecords) : undefined;
-  return { file: path, ...checkRecord({ path, text, jobFiles, basePlan, newRecord, brief, diffPaths, jobRecords, chainsFrom, ...(launches.length && { launches, siblings: await siblingsOf(path) }) }), ...(notes.length && { notes }) };
+  return { file: path, ...checkRecord({ path, text, jobFiles, basePlan, newRecord, now: Date.now(), brief, diffPaths, jobRecords, chainsFrom, ...(launches.length && { launches, siblings: await siblingsOf(path) }) }), ...(notes.length && { notes }) };
 }
 
 /** Parses `--project ABS [--base REV] --file ABS [--file ABS ...]`. */

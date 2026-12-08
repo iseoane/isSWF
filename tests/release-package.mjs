@@ -205,6 +205,7 @@ try {
     '.agents/skills/isswf-coordinator/references/dispatch.md',
     '.agents/skills/isswf-coordinator/references/review-dispatch.md',
     '.agents/skills/isswf-coordinator/references/integration.md',
+    '.agents/skills/isswf-coordinator/references/closing.md',
     '.agents/skills/isswf-coordinator/references/recovery.md',
     '.agents/skills/isswf-coordinator/references/issues.md',
   ]) {

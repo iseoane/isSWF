@@ -14,6 +14,8 @@ The coordinator can do authorized work directly instead of dispatching a writer.
 2. says, before the edit and in its attempt record, that it writes the change itself instead of delegating, and why;
 3. records the application of those references in that attempt record under the report fields the worker completes, with its `Profile` line naming `.agents/skills/isswf-coordinator/SKILL.md` ([records](records.md)).
 
+Before committing a change that touches a file the verification manifest (`<state directory>/verification.json`) derives from — one of its `derivedFrom` paths, such as `tools/check-quality.mjs` or `.github/workflows/quality.yml` in isSWF itself — run `node <factory-root>/tools/isswf-verify.mjs --project <project> --stale`, update the manifest's checks and hashes, and commit them with the change (`docs/en/operations.md`, Verification commit guard).
+
 ## Background delegation
 
 Use verified native background delegation and return control with the actual run identity, expected result and next authorized action; report executing, waiting, blocked or finished truthfully. Consume completion/result events against the current assignment, actor and candidate before dependent actions. Use short synchronous calls only when proportionate.
@@ -28,7 +30,7 @@ When a planner or other read-only role would help, it may be selected within the
 
 ## Child dispatch
 
-Use the guide for the actual host that the coordinator skill selects (Pi or Claude Code). Supply the shared role, trusted factory root, objective, acceptance, scope/exclusions, explicit working directory and baseline/candidate, chosen model/effort, available tools, finite budget and checks. Inspect current code and references before acting.
+Use the guide for the actual host that the coordinator skill selects (Pi or Claude Code). Supply the shared role, trusted factory root, objective, acceptance, scope/exclusions, explicit working directory and baseline/candidate, chosen model/effort, available tools, finite budget and checks. Inspect current code and references before acting. When the brief's scope includes a path the verification manifest derives from, the manifest is part of the change: its checks and hashes are updated and committed with it.
 
 Select only the roles and methodology that help this task. Before dispatch, identify each selected skill and required reference, resolving canonical absolute paths beneath the trusted factory root from resources actually loaded; do not guess paths from the target checkout. Include those paths in child context, or supply the full canonical contents when appropriate (especially for file-only children). Preserve each input's checkpoint/version provenance; for pinned resumption, use the pinned bytes, never a newer replacement. Selection/configuration alone is not consumption: require the child to report which resources it actually read or received in full and name any missing/unreadable required resource. Missing required methodology blocks the affected assignment; optional unused references remain optional. Do not imply every child has a Skill tool or require private reasoning transcripts.
 

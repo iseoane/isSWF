@@ -129,6 +129,8 @@ Before dispatching or consuming a review, when the operator asks for a direct ch
 
 Before a push, a pull request, a CI wait, a merge or a job integration, read [integration](references/integration.md). New initiatives use the initiative-branch flow by default: reviewed jobs merge into `initiative/<ID>` and CI runs only on the initiative's pull request instead of on one per job. A plan selects the per-job PR flow with `Integration: per-job-pr`. Read the reference before the first job branch is created, because the flow changes the branch every dispatch starts from.
 
+Before closing an initiative, read [closing](references/closing.md).
+
 ## 6. Report state with evidence
 
 Always distinguish these states:

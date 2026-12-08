@@ -32,7 +32,7 @@ Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt r
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: A new attempt or review record whose report or review timestamp lies in the future when checked is refused, and isswf-record-new fills the timestamp when it creates a record.
 - Depends on: J001
@@ -46,17 +46,17 @@ Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt r
 
 ### Evidence
 
-- None.
+- V003 pass at 448e58a0 (V001, V002 resolved); PR #10 merged as 042d96e3 after green CI
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: A clone can switch the Engram/Codegraph non-use check from observe to enforce, so a coordinator or child that ends without calling a working, operator-confirmed tool is sent back once to use it; observe stays the default (completes the "enforce optional" acceptance of I0079 J004).
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001.
+- Next step: None.
 
 ### Acceptance
 
@@ -64,7 +64,7 @@ Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt r
 
 ### Evidence
 
-- None.
+- V003 pass at 6530e444; PR #9 merged as 73ecb9d8 after green CI
 
 ## J004
 
@@ -86,17 +86,21 @@ Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt r
 
 ## J005
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: The coordinator skill has a closing reference with the ordered initiative close procedure, so a coordinator closes the last job without searching the docs.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker.
+- Next step: None.
 
 ### Acceptance
 
 - `.agents/skills/isswf-coordinator/references/closing.md` lists the close steps in order for the initiative-branch and per-job-pr flows, linking the canonical sources; SKILL.md has a trigger line for it and integration.md points to it; check-docs and reference tests pass.
+
+### Evidence
+
+- V002 pass at 97c042db (V001 fail, F1-F5 fixed); PR #12 merged as e7e0e513 after green CI run 48105182034
 
 ## J006
 
@@ -114,31 +118,39 @@ Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt r
 
 ## J007
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: A correction the coordinator applies itself is recorded under the coordinator role, and the coordinator reference states the inline-correction sequence.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J007/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker.
+- Next step: None.
 
 ### Acceptance
 
 - `isswf-record-new create --kind attempt --role coordinator` is accepted and the record check and snapshot read it; the coordinator reference lists the sequence (attempt with Review round, commit, delta review, review record, integration); tests and docs en/es cover it.
 
+### Evidence
+
+- V003 pass at 8d66628c (V001, V002 pass; budget raised after CI); PR #11 merged as a0d08c33 after green CI
+
 ## J008
 
-- Status: pending
+- Status: completed
 - Size: S
 - Objective: The coordinator reference says to refresh the verification manifest when a change touches a file it derives from, before the commit guard refuses.
 - Depends on: J005
 - Brief: [brief-r1.md](jobs/J008/brief-r1.md)
 - Blocker: None.
-- Next step: Start after J005 merges.
+- Next step: None.
 
 ### Acceptance
 
 - A coordinator reference names the manifest's `derivedFrom` files, the `isswf-verify --stale` step and committing the manifest with the change, linking the operations guide; check-docs and reference tests pass.
+
+### Evidence
+
+- V002 pass at 48bab5d8 (V001 fail, F1-F2 fixed); PR #13 merged as 889c24d5 after green CI
 
 ## J009
 
