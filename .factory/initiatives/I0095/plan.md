@@ -24,6 +24,10 @@ Anthropic's "Unhobbling agent harnesses" (claude.dev/blog/unhobbling-agent-harne
 
 - A findings record lists every audit finding with category, path and recommendation; findings that touch governance (independent review, authorization, durability, recovery) are marked keep with the reason; text owned by third-party plugins (Engram, Codegraph) is listed separately as upstream, not changed here.
 
+### Evidence
+
+- 2026-12-08: coordinator ran `/doctor prompt-audit` inline and a Sonnet researcher ran `/claude-api prompt-audit` over the packaged surface; reports in `jobs/J001/`. No files changed.
+
 ## J002
 
 - Status: pending
