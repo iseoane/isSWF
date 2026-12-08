@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { initRepository } from './support/git-fixture.mjs';
 
 const source = resolve(process.argv[2] || '.');
 const load = file => import(pathToFileURL(join(source, file)));
@@ -108,7 +109,7 @@ try {
 
   // Enforce mode: a real clone with the local setting, the way the hook reads it. Each case is its own session so the markers stay apart.
   const git = (...args) => assert.equal(spawnSync('git', args, { cwd: project, encoding: 'utf8' }).status, 0, args.join(' '));
-  git('init', '-q');
+  initRepository(project);
   const setMode = value => git('config', '--local', 'isswf.memoryUseMode', value);
   const noteFor = async id => {
     await mkdir(join(claudeDir, 'isswf', 'compaction'), { recursive: true });
