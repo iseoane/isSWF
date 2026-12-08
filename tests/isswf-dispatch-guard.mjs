@@ -229,6 +229,40 @@ assert.deepEqual(await claude(claudeCall(), memoryIo(project({}, 'C:\\work\\proj
   refused(await claude(claudeCall({ model: '' }), memoryIo(base)), 'selection', 'no model');
 }
 
+// A `routes.claude` entry of `pi-launch` refuses the Claude Agent dispatch and names the launcher and the setting; an absent
+// route, another value, another host's route and a role the launcher does not run keep today's behavior.
+{
+  const base = project();
+  const withRoutes = routes => memoryIo({ ...base, files: { ...base.files, '/work/project/.factory/dispatch-selection.json': JSON.stringify({ schemaVersion: 1, agents: claudeAgents, ...(routes === undefined ? {} : { routes }) }) } });
+  // A key names the role with or without the `isswf:` prefix and matches a dispatch under either spelling.
+  const spellings = role => [`isswf:isswf-${role}`, `isswf-${role}`];
+  const routedCall = (agent, route = agent, extra = {}) => claude(claudeCall({ subagent_type: agent, ...extra }), withRoutes({ claude: { [route]: 'pi-launch' } }));
+  for (const [role, extra] of [['worker', {}], ['researcher', { model: 'haiku', effort: 'high' }]]) {
+    for (const agent of spellings(role)) {
+      for (const route of spellings(role)) {
+        // The message names the key the file holds, which is not the dispatched spelling in two of the four cases.
+        refused(await routedCall(agent, route, extra), 'selection', '.factory/dispatch-selection.json', `routes.claude names ${route} as pi-launch`, 'node tools/isswf-pi-launch.mjs', `--agent isswf-${role}`, 'remove that route');
+      }
+    }
+  }
+  // Both spellings set: the message names both keys, so removing what it names takes the route away.
+  refused(await claude(claudeCall(), withRoutes({ claude: { 'isswf:isswf-worker': 'pi-launch', 'isswf-worker': 'pi-launch' } })), 'selection', 'routes.claude names isswf-worker and isswf:isswf-worker as pi-launch', 'remove those routes');
+  // The route outranks the model check, so it names the launcher even when the call's model differs or the entry is gone.
+  refused(await claude(claudeCall({ model: 'opus' }), withRoutes({ claude: { 'isswf:isswf-worker': 'pi-launch' } })), 'selection', 'isswf-pi-launch');
+  // The route outranks an Override line too, so the prompt cannot get around it.
+  refused(await claude(claudeCall({ model: 'opus', effort: 'high', prompt: dispatchPrompt('Override: model=opus effort=high') }), withRoutes({ claude: { 'isswf-worker': 'pi-launch' } })), 'selection', 'routes.claude', 'pi-launch', 'node tools/isswf-pi-launch.mjs', '--agent isswf-worker');
+  const noEntry = JSON.stringify({ schemaVersion: 1, agents: { claude: { 'isswf:isswf-reviewer': { model: 'opus', effort: 'medium' } } }, routes: { claude: { 'isswf:isswf-worker': 'pi-launch' } } });
+  refused(await claude(claudeCall(), memoryIo({ ...base, files: { ...base.files, '/work/project/.factory/dispatch-selection.json': noEntry } })), 'selection', 'isswf-pi-launch', 'routes.claude');
+  assert.deepEqual(await claude(claudeCall(), withRoutes(undefined)), { allow: true }, 'no routes');
+  assert.deepEqual(await claude(claudeCall(), withRoutes({ claude: { 'isswf:isswf-worker': 'native' } })), { allow: true }, 'another route value');
+  assert.deepEqual(await claude(claudeCall(), withRoutes({ pi: { 'isswf:isswf-worker': 'pi-launch' } })), { allow: true }, "another host's route");
+  const plannerSelection = JSON.parse(selectionFile({ ...claudeAgents, claude: { ...claudeAgents.claude, 'isswf:isswf-planner': { model: 'opus', effort: 'low' } } }));
+  plannerSelection.routes = { claude: { 'isswf:isswf-planner': 'pi-launch' } };
+  assert.deepEqual(await claude(claudeCall({ subagent_type: 'isswf:isswf-planner', model: 'opus', effort: 'low' }), memoryIo({ ...base, files: { ...base.files, '/work/project/.factory/dispatch-selection.json': JSON.stringify(plannerSelection) } })), { allow: true }, 'a role the launcher does not run');
+  // The route moves the Claude Agent dispatch only: Pi reaches the same call through its own host entry, as the launcher does.
+  assert.deepEqual(await guardDispatch({ host: 'pi', input: { agent: 'isswf-worker', model: `${PI_MODEL}:high`, task: dispatchPrompt() }, io: withRoutes({ claude: { 'isswf:isswf-worker': 'pi-launch' } }) }), { allow: true }, 'the launcher still runs the worker');
+}
+
 // The Override line replaces the entry for that one call and nothing else.
 {
   const base = project();

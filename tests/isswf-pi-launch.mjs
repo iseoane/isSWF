@@ -21,7 +21,9 @@ const git = (...args) => {
   return result.stdout.trim();
 };
 const job = status => `## J001\n\n- Status: ${status}\n- Objective: Synthetic\n- Depends on: None\n- Brief: [brief-r1.md](jobs/J001/brief-r1.md)\n- Blocker: None.\n- Next step: None.\n\n### Acceptance\n\n- Observable outcome\n\n### Evidence\n\n- None.\n`;
-const selection = agents => JSON.stringify({ schemaVersion: 1, agents: { pi: agents } });
+const selection = (agents, routes) => JSON.stringify({ schemaVersion: 1, agents: { pi: agents }, ...(routes === undefined ? {} : { routes }) });
+// This repository routes both roles to the launcher for a Claude coordinator; the launcher runs them on the `pi` entries.
+const CLAUDE_ROUTE = { claude: { 'isswf:isswf-worker': 'pi-launch', 'isswf:isswf-researcher': 'pi-launch' } };
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
 const gone = async pid => { for (let i = 0; i < 40 && alive(pid); i += 1) await new Promise(done => setTimeout(done, 50)); return !alive(pid); };
 const exists = path => stat(path).then(() => true, () => false);
@@ -58,7 +60,7 @@ const refusal = async promise => promise.then(() => 'resolved', error => error.c
 let checkpoint;
 try {
   await put(stub, stubSource);
-  await put(join(project, '.factory/dispatch-selection.json'), selection({ 'isswf-researcher': { model: MODEL, effort: 'high' }, 'isswf-worker': { model: MODEL, effort: 'medium' } }));
+  await put(join(project, '.factory/dispatch-selection.json'), selection({ 'isswf-researcher': { model: MODEL, effort: 'high' }, 'isswf-worker': { model: MODEL, effort: 'medium' } }, CLAUDE_ROUTE));
   await put(join(project, '.factory/initiatives/I0001/plan.md'), `# I0001: Synthetic\n\nType: bug\n\n${job('in-progress')}`);
   await put(join(project, BRIEF), '# brief\n\n## Identity and authorization\n\n- Risk: HIGH. Correction budget: 1.\n');
   initRepository(project);
