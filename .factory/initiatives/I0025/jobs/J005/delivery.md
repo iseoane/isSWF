@@ -28,7 +28,7 @@ Pi capture/runtime consumer, focused tests/quality registration, setup instructi
 
 ## Closure and acceptance
 
-Linux source/mechanism verified within the stated synthetic scope. Draft PR151 (PR #151 (previous repository)) published and head/base/body/draft readback verified: head `161408664b3f137ffc3657465248695f793bd8ac`, base `feat/i0025-claude-metrics`. Full portable quality PASS on that exact published head. CI41589977520: Ubuntu discovery SUCCESS, portable and Windows discovery IN_PROGRESS at observation. Operator product acceptance, Windows native metric journeys and integration are separate; no merge authorized here.
+Linux source/mechanism verified within the stated synthetic scope. Draft PR #151 (previous repository) published and head/base/body/draft readback verified: head `161408664b3f137ffc3657465248695f793bd8ac`, base `feat/i0025-claude-metrics`. Full portable quality PASS on that exact published head. CI41589977520: Ubuntu discovery SUCCESS, portable and Windows discovery IN_PROGRESS at observation. Operator product acceptance, Windows native metric journeys and integration are separate; no merge authorized here.
 
 ## Blockers and next action
 

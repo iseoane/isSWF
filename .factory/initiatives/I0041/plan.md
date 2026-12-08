@@ -65,7 +65,7 @@ Quality areas: lint, tests, build/package, dead-code and duplication are configu
 
 ### Evidence
 
-- Original live issue issue #219 (previous repository); initial OPEN observation remains unchanged in the immutable intake source.
+- Original live issue #219 (previous repository); initial OPEN observation remains unchanged in the immutable intake source.
 - Current operator condition: if no existing isolation initiative, close219 and prepare a worktree initiative. Current plans contain no dedicated active native OS-isolation initiative; I0009/PR87 is parked legacy history. Closure read back CLOSED/NOT_PLANNED and exact explanatory comment verified; I0042 prepared locally. No claim of OS implementation or global rejection of future isolation.
 
 

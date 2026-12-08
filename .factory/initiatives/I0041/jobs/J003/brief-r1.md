@@ -2,7 +2,7 @@
 
 ## Identity and authorization
 
-- Source: https://github.com/iseoane/isswf/issues/219
+- Source: issue #219 (previous repository)
 - Observed source fingerprint: b6a732dfe3e78cb0bd2bfb2594d016c059d59cff458274de1f07953ae0d8a87d
 - Trusted prepare-only reference: Current operator request: cancel I0014 evaluation; triage open GitHub issues and propose resolutions, without implementation or remote issue changes.
 - Project: /home/iseoane/Work/isSWF

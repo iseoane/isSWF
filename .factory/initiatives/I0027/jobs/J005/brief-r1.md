@@ -2,7 +2,7 @@
 
 ## Identity and authorization
 
-- Source: https://github.com/iseoane/isswf/issues/156
+- Source: issue #156 (previous repository)
 - Observed source fingerprint: 0c49929fdb1ef2aa48b0ae6b676aa06f41cf559b6c98981afd0a29f538eadc0c
 - Trusted prepare-only reference: operator chat 2026-11-03: Haz el triage (#152-#164), initiative I0027
 - Project: C:\0-BackupVF\WorkSpace\isSWF-worktrees\i0026-windows-triage

@@ -58,7 +58,7 @@ Publish feature PR, observe required CI on exact head without continuous polling
 
 ## Publication receipt (local, next bounded checkpoint pending)
 
-Observed OPEN PR264 (PR #264 (previous repository)), head9a7c75f5c4bbaff5844c4ea43ddaaec3e4adced9, main based1f8c788b5682d619f776f377b24f17fe9e8f017; exact body/risk/head/base read back. Publication readback rollup empty: CI pending/unobserved, not green. No merge or full-J030 closure. Current receipt is local until the next bounded retention checkpoint, not a recursive PR source update. Required human integration decision remains after exact-head CI.
+Observed OPEN PR #264 (previous repository), head9a7c75f5c4bbaff5844c4ea43ddaaec3e4adced9, main based1f8c788b5682d619f776f377b24f17fe9e8f017; exact body/risk/head/base read back. Publication readback rollup empty: CI pending/unobserved, not green. No merge or full-J030 closure. Current receipt is local until the next bounded retention checkpoint, not a recursive PR source update. Required human integration decision remains after exact-head CI.
 
 ## Resumed exact-head CI observation
 

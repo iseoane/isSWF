@@ -2,7 +2,7 @@
 
 ## Identity and authorization
 
-- Source: https://github.com/iseoane/isswf/issues/278
+- Source: issue #278 (previous repository)
 - Observed source fingerprint: 7bb859e8e3faeb1a478e09c85db20fa9402ad66c5fa607a2e27bf4df8e6b3903
 - Trusted prepare-only reference: Operator in Claude Code session 2026-11-12: triage issue 278 and create I0050 ("Ok").
 - Project: /home/iseoane/Work/isSWF

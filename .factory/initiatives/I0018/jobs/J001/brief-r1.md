@@ -2,7 +2,7 @@
 
 ## Identity and authorization
 
-- Source: https://github.com/iseoane/isswf/issues/124
+- Source: issue #124 (previous repository)
 - Observed source fingerprint: 1fa769a2fed054058501a9b936927a0a157b9a886f9e2e3821aef5fdc4a5dc08
 - Trusted prepare-only reference: Current operator: Vamos a por la siguiente coordinador! Next remaining ordered issue124, explicitly selected in coordinator response. Bounded preparation/implementation/checks/feature commit/push/PR/CI; no installation/release or other issue.
 - Project: /home/iseoane/Work/isSWF

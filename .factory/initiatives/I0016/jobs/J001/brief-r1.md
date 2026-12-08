@@ -2,7 +2,7 @@
 
 ## Identity and authorization
 
-- Source: https://github.com/iseoane/isswf/issues/122
+- Source: issue #122 (previous repository)
 - Observed source fingerprint: ee6c4ff9e8ba766f394bb12bbe3cb56f1f7ce62e2eff38f2482ffec167bc91e0
 - Trusted prepare-only reference: Current operator request "Haz 122 y 129" authorizes this issue preparation and bounded implementation/checks/independent review/feature commit, branch push, PR and exact-head CI in iseoane/isSWF. No merge, direct-main push, release, install, cleanup or other issue. Current selected Pi roles: worker openai-codex/gpt-6-luna high; reviewer openai-codex/gpt-6.1-sol medium. Combined finite allocation for both units: one sequential worker call <=30 minutes, at most one corrective continuation <=15 minutes, up to two independent review rounds <=15 minutes each; at most one active actor. One correction cycle may bundle findings after round1; exhausted limits block, no automatic retries/model substitution. Current request does not retroactively adopt the new shipped budget policy.
 - Project: /home/iseoane/Work/isSWF

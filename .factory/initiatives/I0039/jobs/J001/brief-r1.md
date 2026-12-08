@@ -2,7 +2,7 @@
 
 ## Identity and authorization
 
-- Source: https://github.com/iseoane/isswf/issues/247
+- Source: issue #247 (previous repository)
 - Observed source fingerprint: 79e346431b28d81724831a60827ed79c1a55e588989a3b20a742db9fd215d093
 - Trusted prepare-only reference: Current operator conversation: coordinador, haz triage; clarified GitHub issues of this project. Issue 247 is the only open needs-triage issue observed. Prepare only.
 - Project: /home/iseoane/Work/isSWF

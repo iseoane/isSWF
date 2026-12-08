@@ -2,7 +2,7 @@
 
 ## Identity and authorization
 
-- Source: https://github.com/iseoane/isswf/issues/126
+- Source: issue #126 (previous repository)
 - Observed source fingerprint: 45272727432d641b5ae2cd2a4e2eb752f132d83363d2ff8efdd42fe7fa4b0908
 - Trusted prepare-only reference: Current operator explicitly requests all remaining ordered issues121,126,127,125,128. This unit only: 126. Bounded native preparation/implementation/checks/feature commits/push/PR/CI in iseoane/isSWF; integration only under applicable LOW-risk protected expected-head authorization. No other unit, direct-main push, bypass, installation, release, deployment or cleanup.
 - Project: /home/iseoane/Work/isSWF

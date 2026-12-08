@@ -28,7 +28,7 @@ This coordinator-owned plan records reported progress, not execution permission 
 - jobs/J001/brief-r1.md
 - 62c52118cb0cf94951997b9b99896dd17478a85d
 - https://github.com/iseoane/isSWF/actions/runs/39841389833
-- PR #82 (previous repository)
+- PR #82 comment 6349955011 (previous repository)
 - https://github.com/iseoane/isSWF/releases/tag/v1.1.0
 
 ## J002
@@ -54,7 +54,7 @@ This coordinator-owned plan records reported progress, not execution permission 
 - tooling/.local/bun-release-delivery/reviewer-preflight.json
 - 62c52118cb0cf94951997b9b99896dd17478a85d
 - https://github.com/iseoane/isSWF/actions/runs/39841389833
-- PR #82 (previous repository)
+- PR #82 comment 6349955011 (previous repository)
 - https://github.com/iseoane/isSWF/releases/tag/v1.1.0
 
 ## J003
@@ -77,8 +77,8 @@ This coordinator-owned plan records reported progress, not execution permission 
 - jobs/J003/brief-r2.md
 - 9114a60d1a86c5599dc354adaa3facbe15fd9af0
 - https://github.com/iseoane/isSWF/actions/runs/39850271143
-- PR #82 (previous repository)
-- PR #82 (previous repository)
+- PR #82 comment 6350824148 (previous repository)
+- PR #82 comment 6350856505 (previous repository)
 - https://github.com/iseoane/isSWF/releases/tag/v1.1.1
 
 ## J004
