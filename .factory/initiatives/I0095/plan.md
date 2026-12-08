@@ -12,13 +12,13 @@ Anthropic's "Unhobbling agent harnesses" (claude.dev/blog/unhobbling-agent-harne
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: Run the published audits over isSWF's packaged and project instructions (`AGENTS.md`, `CLAUDE.md`, `.agents/skills/`, `.agents/roles/`, `.agents/hosts/`, `skills/`, `agents/`, hook text) and record each finding with its anti-pattern category, location, evidence and a keep/change recommendation.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
 - Blocker: None.
-- Next step: Coordinator runs the prompt audit inline (operator 2026-12-08: "Inicia la auditoría", token budget tight).
+- Next step: None. Findings: [audit-findings.md](jobs/J001/audit-findings.md), [doctor-prompt-audit.md](jobs/J001/doctor-prompt-audit.md); `/claude-api harness-audit` not run (isSWF calls no Claude API itself).
 
 ### Acceptance
 
@@ -46,7 +46,7 @@ Anthropic's "Unhobbling agent harnesses" (claude.dev/blog/unhobbling-agent-harne
 - Depends on: J001, J002
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
 - Blocker: None.
-- Next step: Re-plan into sized jobs from J001's findings.
+- Next step: Operator chooses which J001 findings to apply; then re-plan into sized jobs.
 
 ### Acceptance
 
