@@ -68,7 +68,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$EVENT_NAME" = pull_request ]; then
-            # The base's checker and allowlist judge the pull request, so a pull request cannot allow itself; the first one that adds them uses its own.
+            # The base's checker and allowlist judge the pull request, so a change to the allowlist or checker alone cannot allow its own pull request; the first one that adds them uses its own.
             git checkout "$BASE_SHA" -- tools/check-identities.mjs .github/allowed-identities.json 2>/dev/null || true
             node tools/check-identities.mjs "$BASE_SHA..$HEAD_SHA"
           elif [ "$BEFORE_SHA" = 0000000000000000000000000000000000000000 ]; then

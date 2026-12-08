@@ -109,4 +109,12 @@ function main(args) {
   return 1;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) process.exitCode = main(process.argv.slice(2));
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  // A refusal is status 1; a check that cannot run, such as an unreadable allowlist, is status 3, so a caller never mistakes it for a refusal.
+  try {
+    process.exitCode = main(process.argv.slice(2));
+  } catch (error) {
+    console.error(`identity check failed (${ALLOWLIST_PATH} or Git could not be read): ${error.message}`);
+    process.exitCode = 3;
+  }
+}
