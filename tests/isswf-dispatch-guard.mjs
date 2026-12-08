@@ -234,15 +234,20 @@ assert.deepEqual(await claude(claudeCall(), memoryIo(project({}, 'C:\\work\\proj
 {
   const base = project();
   const withRoutes = routes => memoryIo({ ...base, files: { ...base.files, '/work/project/.factory/dispatch-selection.json': JSON.stringify({ schemaVersion: 1, agents: claudeAgents, ...(routes === undefined ? {} : { routes }) }) } });
-  const routedCall = (agent, extra = {}) => claude(claudeCall({ subagent_type: agent, ...extra }), withRoutes({ claude: { [agent]: 'pi-launch' } }));
-  for (const agent of ['isswf:isswf-worker', 'isswf-worker']) {
-    refused(await routedCall(agent), 'selection', '.factory/dispatch-selection.json', 'routes.claude', 'pi-launch', 'node tools/isswf-pi-launch.mjs', '--agent isswf-worker');
-  }
-  for (const agent of ['isswf:isswf-researcher', 'isswf-researcher']) {
-    refused(await routedCall(agent, { model: 'haiku', effort: 'high' }), 'selection', 'routes.claude', 'node tools/isswf-pi-launch.mjs', '--agent isswf-researcher');
+  // A key names the role with or without the `isswf:` prefix and matches a dispatch under either spelling.
+  const spellings = role => [`isswf:isswf-${role}`, `isswf-${role}`];
+  const routedCall = (agent, route = agent, extra = {}) => claude(claudeCall({ subagent_type: agent, ...extra }), withRoutes({ claude: { [route]: 'pi-launch' } }));
+  for (const [role, extra] of [['worker', {}], ['researcher', { model: 'haiku', effort: 'high' }]]) {
+    for (const agent of spellings(role)) {
+      for (const route of spellings(role)) {
+        refused(await routedCall(agent, route, extra), 'selection', '.factory/dispatch-selection.json', 'routes.claude', 'pi-launch', 'node tools/isswf-pi-launch.mjs', `--agent isswf-${role}`);
+      }
+    }
   }
   // The route outranks the model check, so it names the launcher even when the call's model differs or the entry is gone.
   refused(await claude(claudeCall({ model: 'opus' }), withRoutes({ claude: { 'isswf:isswf-worker': 'pi-launch' } })), 'selection', 'isswf-pi-launch');
+  // The route outranks an Override line too, so the prompt cannot get around it.
+  refused(await claude(claudeCall({ model: 'opus', effort: 'high', prompt: dispatchPrompt('Override: model=opus effort=high') }), withRoutes({ claude: { 'isswf-worker': 'pi-launch' } })), 'selection', 'routes.claude', 'pi-launch', 'node tools/isswf-pi-launch.mjs', '--agent isswf-worker');
   const noEntry = JSON.stringify({ schemaVersion: 1, agents: { claude: { 'isswf:isswf-reviewer': { model: 'opus', effort: 'medium' } } }, routes: { claude: { 'isswf:isswf-worker': 'pi-launch' } } });
   refused(await claude(claudeCall(), memoryIo({ ...base, files: { ...base.files, '/work/project/.factory/dispatch-selection.json': noEntry } })), 'selection', 'isswf-pi-launch', 'routes.claude');
   assert.deepEqual(await claude(claudeCall(), withRoutes(undefined)), { allow: true }, 'no routes');
