@@ -6,7 +6,7 @@ Integration: per-job-pr
 
 ## Objective and authority
 
-Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt records (I0092 J002 V004 F11) and stop hand-written record timestamps from going unchecked (I0092 J003 V002). Operator 2026-12-08 ("Las dos propuestas"; J003 "si por favor" to the enforce mode I0079 left pending): starting grants the jobs and their merges after a passing review and green CI.
+Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt records (I0092 J002 V004 F11) and stop hand-written record timestamps from going unchecked (I0092 J003 V002). Operator 2026-12-08 ("Las dos propuestas"; J003 "si por favor" to the enforce mode I0079 left pending; J004 issue #3 with aliases accepted, "aceptamos como alias"): starting grants the jobs and their merges after a passing review and green CI.
 
 ## Decisions
 
@@ -61,6 +61,24 @@ Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt r
 ### Acceptance
 
 - `git config --local isswf.memoryUseMode` is `observe` (default, also absent or invalid) or `enforce`. In enforce on Claude Code, the Stop and SubagentStop hook returns a block with the same note at most once per session (coordinator) or per child, then lets the turn end; any fault fails open. Pi applies the same mode or names its host limit explicitly. Operations guide (en/es) and the setup skill describe the mode and that choosing enforce is the operator's per-clone choice; tests cover observe, enforce, once-only and fail-open.
+
+### Evidence
+
+- None.
+
+## J004
+
+- Status: in-progress
+- Size: S
+- Objective: A plan `Type:` outside the supported set is explained, not just refused: the violation and isswf-status name the allowed values and the failing field and line, the coordinator skill lists the values, and `feature` and `chore` are accepted as aliases of `enhancement` and `maintenance` (issue #3).
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
+- Blocker: None.
+- Next step: Worker attempt A001.
+
+### Acceptance
+
+- `invalid-plan-type` messages from the record check and isswf-status name `bug, enhancement, maintenance, research` and the aliases; isswf-status on an unparsable plan reports the parse error code and line instead of only `unreadable-or-unsafe-plan`; `Type: feature` and `Type: chore` parse as `enhancement` and `maintenance`; the coordinator skill's manual-plan rules and docs/durable-work.md list the values and aliases; tests cover each case.
 
 ### Evidence
 
