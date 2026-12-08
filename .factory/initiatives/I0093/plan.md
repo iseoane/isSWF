@@ -6,7 +6,7 @@ Integration: per-job-pr
 
 ## Objective and authority
 
-Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt records (I0092 J002 V004 F11) and stop hand-written record timestamps from going unchecked (I0092 J003 V002). Operator 2026-12-08 ("Las dos propuestas"; J003 "si por favor" to the enforce mode I0079 left pending; J004 issue #3 with aliases accepted, "aceptamos como alias"): starting grants the jobs and their merges after a passing review and green CI.
+Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt records (I0092 J002 V004 F11) and stop hand-written record timestamps from going unchecked (I0092 J003 V002). Operator 2026-12-08 ("Las dos propuestas"; J003 "si por favor" to the enforce mode I0079 left pending; J004 issue #3 with aliases accepted, "aceptamos como alias"; J005 initiative close reference, "J005 en I0093"): starting grants the jobs and their merges after a passing review and green CI.
 
 ## Decisions
 
@@ -83,5 +83,19 @@ Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt r
 ### Evidence
 
 - None.
+
+## J005
+
+- Status: in-progress
+- Size: S
+- Objective: The coordinator skill has a closing reference with the ordered initiative close procedure, so a coordinator closes the last job without searching the docs.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J005/brief-r1.md)
+- Blocker: None.
+- Next step: Dispatch the worker.
+
+### Acceptance
+
+- `.agents/skills/isswf-coordinator/references/closing.md` lists the close steps in order for the initiative-branch and per-job-pr flows, linking the canonical sources; SKILL.md has a trigger line for it and integration.md points to it; check-docs and reference tests pass.
 
 ## Proposals
