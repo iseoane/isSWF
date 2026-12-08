@@ -41,7 +41,7 @@ try {
   if (scope && typeof transcript === 'string' && typeof input?.cwd === 'string' && !(marker && await exists(marker))) {
     const report = await checkMemoryTools({ host: 'claude-code', project: input.cwd, platform: process.platform, env: process.env, home: home ?? homedir(), io });
     const unused = unusedMemoryTools({ available: memoryAvailability(report), calls: callsFromTranscript(await readFile(transcript, 'utf8')) });
-    const mode = await readMode(input.cwd);
+    const mode = unused.length ? await readMode(input.cwd) : 'observe';
     const note = memoryUseNote({ scope, unused, mode });
     const output = note ? stopOutput({ note, mode, stopHookActive: input.stop_hook_active === true }) : undefined;
     if (output) {

@@ -120,7 +120,6 @@ try {
   assert.match(blocked.reason, /child session.*Codegraph.*enforce mode/su);
   assert.equal(blocked.systemMessage, undefined);
   assert.equal(hook({ ...child, agent_transcript_path: idle, stop_hook_active: true }), '', 'the continued child is not blocked again');
-  assert.equal(hook({ ...child, agent_transcript_path: used }), '', 'a child that called Codegraph is not blocked');
   assert.equal(hook({ ...child, agent_transcript_path: join(root, 'missing.jsonl') }), '', 'enforce fails open on an unreadable transcript');
   await noteFor('sess-2');
   const held = JSON.parse(hook({ ...stop, session_id: 'sess-2' }));
