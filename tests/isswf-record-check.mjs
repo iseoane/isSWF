@@ -631,6 +631,7 @@ try {
 // A new attempt's report timestamp and a new review's review timestamp parse as a date-time and are no later than the check time plus 5 minutes; the caller supplies `now`.
 {
   const now = Date.parse('2026-12-08T12:00:00Z');
+  const TIMESTAMP_LABELS = { A: 'Report timestamp and timezone:', V: 'Review timestamp:' };
   const stamp = (kind, value) => {
     const text = kind === 'A' ? `${attempt([])}- Changed paths:\n${value === undefined ? '' : `- Report timestamp and timezone: ${value}\n`}` : `${review(1, 'x', 'pass')}${value === undefined ? '' : `- Review timestamp: ${value}\n`}`;
     return text;
@@ -647,7 +648,9 @@ try {
     assert.deepEqual(stampCodes(kind, '2026-12-08T11:30:00'), ['timestamp-unparsable'], `${kind}: no timezone`);
     assert.deepEqual(stampCodes(kind, '2026-13-45T11:30:00Z'), ['timestamp-unparsable'], `${kind}: an impossible date`);
     assert.deepEqual(stampCodes(kind, ''), ['timestamp-unparsable'], `${kind}: an empty value`);
-    assert.deepEqual(stampCodes(kind, undefined), [], `${kind}: a record without the field`);
+    assert.deepEqual(stampCodes(kind, undefined), ['timestamp-missing'], `${kind}: a record without the field`);
+    const variant = stamp(kind, undefined) + `- ${TIMESTAMP_LABELS[kind].replace(':', ' (UTC):')} 2026-12-08T11:30:00Z\n`;
+    assert.deepEqual(checkRecord({ path: recordPaths(`${kind}001.md`)[0], text: variant, newRecord: true, now }).violations.map(({ code: id }) => id).filter(id => id.startsWith('timestamp-')), ['timestamp-missing'], `${kind}: a variant label`);
     assert.deepEqual(stampCodes(kind, '2026-12-09T00:00:00Z (UTC)', { newRecord: false }), [], `${kind}: an existing record`);
     assert.deepEqual(stampCodes(kind, '2026-12-09T00:00:00Z (UTC)', { newRecord: undefined }), [], `${kind}: without a base`);
     assert.deepEqual(stampCodes(kind, '2026-12-09T00:00:00Z (UTC)', { now: undefined }), [], `${kind}: without a clock`);
