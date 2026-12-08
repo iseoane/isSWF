@@ -2,7 +2,7 @@
 
 Type: enhancement
 
-Source: https://github.com/iseoane/isSWF/issues/278 (triaged 2026-11-12 in a Claude Code session; operator approved creating this initiative). Item 2 split by cause: the large-file limit is a tool gap; `content-path-not-allowed` on review-policy files comes from the coordinator's own path allowlist (tools/git-evidence.mjs:133), so it is guidance. Every job is S or M. Plan approval is preparation only; each job needs an explicit operator start.
+Source: issue #278 (previous repository) (triaged 2026-11-12 in a Claude Code session; operator approved creating this initiative). Item 2 split by cause: the large-file limit is a tool gap; `content-path-not-allowed` on review-policy files comes from the coordinator's own path allowlist (tools/git-evidence.mjs:133), so it is guidance. Every job is S or M. Plan approval is preparation only; each job needs an explicit operator start.
 
 ## J001
 

@@ -2,7 +2,7 @@
 
 ## Identity and authorization
 
-- Source: https://github.com/iseoane/isswf/issues/355
+- Source: issue #355 (previous repository)
 - Observed source fingerprint: 0d7975179e2ec3bfe1d23a6d45bbc79445cb066cf61a6b99454783011dbac87a
 - Trusted prepare-only reference: Operator decision 2026-11-18: triage new issues; label and create initiative I0062 with one job per issue.
 - Project: C:\0-BackupVF\WorkSpace\isSWF-i0062

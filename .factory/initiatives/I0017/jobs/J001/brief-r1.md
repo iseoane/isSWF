@@ -2,7 +2,7 @@
 
 ## Identity and authorization
 
-- Source: https://github.com/iseoane/isswf/issues/123
+- Source: issue #123 (previous repository)
 - Observed source fingerprint: c265821aa24f32c3d589cf76afbbb80c5e05853db31028b3fb9de4a5d4c81793
 - Trusted prepare-only reference: Current operator: Puedes hacer la siguiente en la lista que teníamos? Next ordered remaining issue is123, explicitly identified in coordinator response. Authorizes native preparation and bounded feature-to-PR implementation, not other issues/install/release.
 - Project: /home/iseoane/Work/isSWF

@@ -45,9 +45,9 @@ Evidence: [measurement and provenance](../I0025/jobs/J004/A003.md), [initial fin
 ### Published proposals, deferred from I0025 completion
 
 At the operator's explicit issue-publication request, the coordinator created and read back these three separate proposals in the verified public `iseoane/isSWF` repository:
-- [#148 — Review coordinator context growth and repeated control-turn overhead](https://github.com/iseoane/isSWF/issues/148).
-- [#149 — Review first-pass contract-boundary tests to reduce correction cycles](https://github.com/iseoane/isSWF/issues/149).
-- [#150 — Review duplicated brief, handoff and delivery narrative](https://github.com/iseoane/isSWF/issues/150).
+- #148 — Review coordinator context growth and repeated control-turn overhead (issue #148 (previous repository)).
+- #149 — Review first-pass contract-boundary tests to reduce correction cycles (issue #149 (previous repository)).
+- #150 — Review duplicated brief, handoff and delivery narrative (issue #150 (previous repository)).
 
 At publication, all were OPEN with verified `research` and `needs-triage` labels. Recovery inspection confirmed that all three remain OPEN; labels were not reverified. Open/closed behavior searches and plausible related issues were inspected before creation; distinct scope versus #94/#95/#97/#121/#128/#129 is recorded in each body. Only sanitized already-public project evidence is linked. These are proposals, not approved implementation or triage advancement. At that historical checkpoint, the user redirected functional priority back to I0025 automatic Pi capture and actual Claude metric acquisition; this is not a statement of current I0025 delivery status. None of these optimization proposals was started by publication.
 
@@ -120,7 +120,7 @@ Ordered units, none started; implementation still needs an explicit start:
 
 ### Evidence
 
-- Delivery: https://github.com/iseoane/isSWF/pull/202
+- Delivery: PR #202 (previous repository)
 - Measurement: tools/token-native-claude-transcript.mjs, session hash a481bd99dd3fa737
 
 ### Unit 1 baseline (2026-11-04)
@@ -157,7 +157,7 @@ Next: unit 2 (#148) compares a compact coordinator handoff against this parent b
 
 ### Evidence
 
-- PR: https://github.com/iseoane/isSWF/pull/209 (commits 7c224f8, 2e9dbd8).
+- PR: PR #209 (previous repository) (commits 7c224f8, 2e9dbd8).
 - Independent review (bound isswf-reviewer, claude -p, opus/medium): first launch INCONCLUSIVE, coordinator binding used non-canonical Windows paths, no judgment; round 1 on 7c224f8 PASS with F1 suggestion (isswf-status exits 0 for an invalid plan) and F2 informational (test not in check-quality, out of scope); round 2 delta on 2e9dbd8 PASS, F1 resolved.
 - Local Windows checks: plan-records PASS (26 plans, 2 historical exceptions), check-docs PASS; check-quality fails at reviewer-original-evidence identically on base 4e1a5df (pre-existing).
 

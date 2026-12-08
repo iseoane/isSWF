@@ -2,7 +2,7 @@
 
 ## Identity and authorization
 
-- Source: https://github.com/iseoane/isswf/issues/237
+- Source: issue #237 (previous repository)
 - Observed source fingerprint: 5e286bd9eed4f675f3e85b19ef772e4592f086fea68c5bb6b163d48275f14281
 - Trusted prepare-only reference: Operator chat request 2026-11-08: triage issues 237, 238 and 239
 - Project: /home/iseoane/Work/isSWF

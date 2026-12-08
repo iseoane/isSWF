@@ -2,7 +2,7 @@
 
 ## Identity and authorization
 
-- Source: https://github.com/iseoane/isswf/issues/21
+- Source: issue #21 (previous repository)
 - Observed source fingerprint: b6475305e5edadff2d16fd0f3d3ebbf63a3a63e1390e87e6e576e2c960cef6fd
 - Trusted prepare-only reference: Operator conversation: Adelante!! following the explicit proposal to implement and prepare S01 issue #21
 - Project: /home/iseoane/Work/isSWF

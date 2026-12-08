@@ -2,7 +2,7 @@
 
 ## Identity and authorization
 
-- Source: https://github.com/iseoane/isswf/issues/456
+- Source: issue #456 (previous repository)
 - Observed source fingerprint: 0e5b506d68cb28aa6499cf2383c40f64856823515f9c64580333da8ecb08489b
 - Trusted prepare-only reference: Operator decision 2026-11-30: "1, y adelante con ello, cambio de etiqueta incluido"
 - Project: C:\0-BackupVF\WorkSpace\isSWF

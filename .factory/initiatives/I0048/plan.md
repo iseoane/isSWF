@@ -2,7 +2,7 @@
 
 Type: enhancement
 
-Source: https://github.com/iseoane/isSWF/issues/270. Operator decisions on 2026-11-11: "fits in one review pass" stays a judgment (no tie to reviewer context or transport limits); the S/M/L size and its reason live in plan/brief text, with no plan-schema change. Size of J001 itself: S (one methodology flow, docs-only, one review pass).
+Source: issue #270 (previous repository). Operator decisions on 2026-11-11: "fits in one review pass" stays a judgment (no tie to reviewer context or transport limits); the S/M/L size and its reason live in plan/brief text, with no plan-schema change. Size of J001 itself: S (one methodology flow, docs-only, one review pass).
 
 ## J001
 
