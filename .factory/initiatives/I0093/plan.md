@@ -6,7 +6,7 @@ Integration: per-job-pr
 
 ## Objective and authority
 
-Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt records (I0092 J002 V004 F11) and stop hand-written record timestamps from going unchecked (I0092 J003 V002). Operator 2026-12-08 ("Las dos propuestas"; J003 "si por favor" to the enforce mode I0079 left pending; J004 issue #3 with aliases accepted, "aceptamos como alias"; J005 initiative close reference, "J005 en I0093"): starting grants the jobs and their merges after a passing review and green CI.
+Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt records (I0092 J002 V004 F11) and stop hand-written record timestamps from going unchecked (I0092 J003 V002). Operator 2026-12-08 ("Las dos propuestas"; J003 "si por favor" to the enforce mode I0079 left pending; J004 issue #3 with aliases accepted, "aceptamos como alias"; J005 initiative close reference, "J005 en I0093"; J006 and J007 coordinator record frictions, "metelas en I0093 como jobs"): starting grants the jobs and their merges after a passing review and green CI.
 
 ## Decisions
 
@@ -97,5 +97,33 @@ Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt r
 ### Acceptance
 
 - `.agents/skills/isswf-coordinator/references/closing.md` lists the close steps in order for the initiative-branch and per-job-pr flows, linking the canonical sources; SKILL.md has a trigger line for it and integration.md points to it; check-docs and reference tests pass.
+
+## J006
+
+- Status: in-progress
+- Size: S
+- Objective: The coordinator writes a review record from the reviewer report with one command, which fills the run line and the review time and refuses a malformed base line.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J006/brief-r1.md)
+- Blocker: None.
+- Next step: Dispatch the worker.
+
+### Acceptance
+
+- `isswf-record-new` writes a V record from a report file or Claude agent transcript, adding `Run:` and the UTC review time when missing, and refuses a non-bare Base SHA or a missing template label without writing; tests and docs en/es cover it.
+
+## J007
+
+- Status: in-progress
+- Size: S
+- Objective: A correction the coordinator applies itself is recorded under the coordinator role, and the coordinator reference states the inline-correction sequence.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J007/brief-r1.md)
+- Blocker: None.
+- Next step: Dispatch the worker.
+
+### Acceptance
+
+- `isswf-record-new create --kind attempt --role coordinator` is accepted and the record check and snapshot read it; the coordinator reference lists the sequence (attempt with Review round, commit, delta review, review record, integration); tests and docs en/es cover it.
 
 ## Proposals
