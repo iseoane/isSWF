@@ -6,7 +6,7 @@ Integration: per-job-pr
 
 ## Objective and authority
 
-Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt records (I0092 J002 V004 F11) and stop hand-written record timestamps from going unchecked (I0092 J003 V002). Operator 2026-12-08 ("Las dos propuestas"; J003 "si por favor" to the enforce mode I0079 left pending; J004 issue #3 with aliases accepted, "aceptamos como alias"; J005 initiative close reference, "J005 en I0093"; J006 and J007 coordinator record frictions, "metelas en I0093 como jobs"; J008 manifest staleness in the coordinator reference, "y el 4 corrigelo tambien"): starting grants the jobs and their merges after a passing review and green CI.
+Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt records (I0092 J002 V004 F11) and stop hand-written record timestamps from going unchecked (I0092 J003 V002). Operator 2026-12-08 ("Las dos propuestas"; J003 "si por favor" to the enforce mode I0079 left pending; J004 issue #3 with aliases accepted, "aceptamos como alias"; J005 initiative close reference, "J005 en I0093"; J006 and J007 coordinator record frictions, "metelas en I0093 como jobs"; J008 manifest staleness in the coordinator reference, "y el 4 corrigelo tambien"; J009 route guard, "deberia haber una guarda que valide lo configurado". Coordinator deviation 2026-12-08: J002-J007 workers ran as native Claude sonnet/medium instead of the standing Pi route; their records name the actual model and all pass independent review, so they are kept): starting grants the jobs and their merges after a passing review and green CI.
 
 ## Decisions
 
@@ -139,5 +139,19 @@ Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt r
 ### Acceptance
 
 - A coordinator reference names the manifest's `derivedFrom` files, the `isswf-verify --stale` step and committing the manifest with the change, linking the operations guide; check-docs and reference tests pass.
+
+## J009
+
+- Status: in-progress
+- Size: M
+- Objective: The configured Claude-to-Pi route for the worker and researcher is machine-readable and the dispatch guard refuses a native Claude dispatch that contradicts it.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J009/brief-r1.md)
+- Blocker: None.
+- Next step: Launch the worker through the Pi launcher.
+
+### Acceptance
+
+- With the route set to `pi-launch`, an `Agent` dispatch of the worker or researcher is refused with a message naming `isswf-pi-launch` and the setting; without it, behavior is unchanged; the launcher still runs both roles; this repository's selection file sets the route; setup records it; tests and docs en/es cover it.
 
 ## Proposals
