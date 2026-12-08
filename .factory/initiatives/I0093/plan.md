@@ -132,17 +132,21 @@ Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt r
 
 ## J008
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: The coordinator reference says to refresh the verification manifest when a change touches a file it derives from, before the commit guard refuses.
 - Depends on: J005
 - Brief: [brief-r1.md](jobs/J008/brief-r1.md)
 - Blocker: None.
-- Next step: Run the worker through the Pi launcher.
+- Next step: None.
 
 ### Acceptance
 
 - A coordinator reference names the manifest's `derivedFrom` files, the `isswf-verify --stale` step and committing the manifest with the change, linking the operations guide; check-docs and reference tests pass.
+
+### Evidence
+
+- V002 pass at 48bab5d8 (V001 fail, F1-F2 fixed); PR #13 merged as 889c24d5 after green CI
 
 ## J009
 
