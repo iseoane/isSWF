@@ -9,6 +9,8 @@ Anthropic's "Unhobbling agent harnesses" (claude.dev/blog/unhobbling-agent-harne
 ## Decisions
 
 - Coordinator 2026-12-08: improvement jobs are planned from J001's findings at re-plan; J003 is a placeholder for that re-plan, not a pre-approved change list.
+- Coordinator 2026-12-08, J001 result (reports in `jobs/J001/`): no boosters or governance removals in isSWF. Recommended for J003, pending operator choice: (1) `agents/*.md` make every child read the whole 42 KB `hosts/claude-code.md` (~10k tokens per child) though only "Required child context" and the writer preflight apply; (2) dated evidence narratives (versions, dates, attempt IDs) in normative text of `hosts/claude-code.md` lines 30, 79, 88, 171, 181 and `claude-code-review-launch.md` lines 25, 89 move to an evidence record; (3) coordinator `SKILL.md` lines 79-80 contradict on E2E ("never a universal stage" vs "always weigh E2E for every task"); (5) `AGENTS.md:32` cites the completed I0061 J005 trial: keep the timing request (read by `tools/isswf-ledger-core.mjs`) and drop the trial reference. J002 may shrink to measuring one child start before and after item 1 if the token budget is tight.
+- Operator 2026-12-08: "Añade la info a la iniciativa para no perderla y ya lo acometeremos" — recorded; no change starts until the operator picks items.
 
 ## J001
 
@@ -58,4 +60,6 @@ Anthropic's "Unhobbling agent harnesses" (claude.dev/blog/unhobbling-agent-harne
 
 ## Proposals
 
-- None yet.
+- Coordinator `SKILL.md` lines 88-92: per-stage methodology evaluation duplicates the brief's `Methodology considered` field (medium confidence).
+- Split governance-gate paragraphs of 1,400-2,700 characters into shorter rules; move the retrospective answer-recording protocol to `references/closing.md` (phrasing only).
+- User-level, affects all projects, outside this repository: `~/.claude/skills/graphify/SKILL.md:226` booster block; caps emphasis in `~/.claude/skills/omarchy/SKILL.md` (low).
