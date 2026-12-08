@@ -30,7 +30,7 @@ export function makeRecordsRepo() {
   run(recRepo, 'add', '-A');
   run(recRepo, 'commit', '-qm', 'start');
   const recCheck = command => checkPlanCommit({ command, cwd: recRepo, git, read: async path => readFileSync(path, 'utf8') });
-  const attemptLabels = '- Deviations from required procedure and consequence: None.\n- Process deviations observed: None.\n';
+  const attemptLabels = '- Deviations from required procedure and consequence: None.\n- Process deviations observed: None.\n- Changed paths:\n';
   const validRecord = `# Report\n\n- Run: claude agent=a1\n\n${attemptLabels}`;
   const badRecord = `# Report\n\n- Run: claude agent=a1 (resumed)\n\n${attemptLabels}`;
   const recordPath = join(recDir, 'A001.md');
