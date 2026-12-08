@@ -113,13 +113,13 @@ Deliver a working isSWF repository in which the company GitHub account and its e
 
 ## J005
 
-- Status: pending
+- Status: completed
 - Size: S
 - Objective: The operator confirms the external channels and other machines, then the legacy repository is deleted and the initiative closes.
 - Depends on: J004
 - Brief: [brief-r1.md](jobs/J005/brief-r1.md)
-- Blocker: Operator confirmations.
-- Next step: Operator confirms the J005 acceptance items.
+- Blocker: None.
+- Next step: None.
 
 ### Acceptance
 
@@ -131,7 +131,7 @@ Deliver a working isSWF repository in which the company GitHub account and its e
 
 ### Evidence
 
-- None.
+- Operator 2026-12-08 confirmed Pages (README with images) and the marketplace (re-added from the new repository, main ccae43d5, version 1.12.0), and accepted issues #1-#3 and the ruleset admin bypass; operator deleted isSWF-legacy (API: not found); old local fixture clones and merged branches removed, the backup kept by operator decision; other machines are reconfigured by the operator outside this initiative; close verification passed at ccae43d5
 
 ## Proposals
 
