@@ -6,7 +6,7 @@ Integration: per-job-pr
 
 ## Objective and authority
 
-CI repeatedly found defects that only the full quality run sees: I0093 J002 and J007 exceeded their spawn budgets (`tools/check-test-budgets.mjs`) and J003 created a raw fixture repository (`tests/fixture-repositories.mjs`), each after the job's focused checks and reviews passed. When a job's diff touches `tests/`, the job-tier verification (`tools/isswf-verify.mjs --tier job`) runs those global test checks, so the defect is caught before the first review. Operator 2026-12-08: "Añadelo en otra iniciativa". Not started: it waits for the operator's start.
+CI repeatedly found defects that only the full quality run sees: I0093 J002 and J007 exceeded their spawn budgets (`tools/check-test-budgets.mjs`) and J003 created a raw fixture repository (`tests/fixture-repositories.mjs`), each after the job's focused checks and reviews passed. When a job's diff touches `tests/`, the job-tier verification (`tools/isswf-verify.mjs --tier job`) runs those global test checks, so the defect is caught before the first review. Operator 2026-12-08: "Añadelo en otra iniciativa". Operator 2026-12-08 added the I0093 retrospective proposals as J002-J006 ("Añadelo a la iniciativa que ya tenemos abierta"). Not started: it waits for the operator's start.
 
 ## Decisions
 
@@ -25,6 +25,76 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 ### Acceptance
 
 - A diff that changes `tests/` selects both checks in the job tier, and a diff that does not leaves the selection unchanged; the selection is derived from the verification manifest, not hard-coded in prose; tests cover both cases on Linux and Windows CI; `docs/en/development.md` and its Spanish mirror describe it.
+
+## J002
+
+- Status: pending
+- Size: M
+- Objective: `tools/review-checks.mjs` can run a listed command in a temporary detached worktree at a named commit and records that commit next to the command, so a RED at an earlier commit is bound like the other checks.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Write the brief when the operator starts the initiative.
+
+### Acceptance
+
+- A spec entry naming a commit runs there and the block records the commit; the candidate checkout stays clean and the temporary worktree is removed, also on failure or timeout; tests on Linux and Windows CI; operations docs en/es.
+
+## J003
+
+- Status: pending
+- Size: M
+- Objective: When the previous review's convergence advice names checks, review preparation runs each one and binds it to the candidate, or records why it was skipped.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Write the brief when the operator starts the initiative.
+
+### Acceptance
+
+- Named checks from the prior review appear in the handoff's `isswf.review-checks` block or with a recorded skip reason; a review with no named checks is unchanged; tests and docs en/es.
+
+## J004
+
+- Status: pending
+- Size: S
+- Objective: A delta review whose range contains a merge of the base branch carries the merge's `git show --remerge-diff` in the handoff, so the reviewer sees the conflict resolution apart from already reviewed work.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Write the brief when the operator starts the initiative.
+
+### Acceptance
+
+- The handoff lists a remerge diff per merge commit in the range and none when there is no merge; tests and docs en/es.
+
+## J005
+
+- Status: pending
+- Size: S
+- Objective: A check refuses packaged text under `.agents/skills/` that runs a factory tool as a bare `node tools/` path instead of `node <factory-root>/tools/`.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J005/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Write the brief when the operator starts the initiative.
+
+### Acceptance
+
+- The check fails on a bare invocation and passes on the factory-root form; it runs in the quality checks; tests cover both cases.
+
+## J006
+
+- Status: pending
+- Size: S
+- Objective: The reviewer dispatch asks for the review template's field shape with bare identity values and a bare aggregate verdict, and the coordinator writes V records with `isswf-record-new review-from`.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J006/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Write the brief when the operator starts the initiative.
+
+### Acceptance
+
+- The coordinator review-dispatch reference states both; a report that adds notes to Base, Candidate or the aggregate verdict is refused by `review-from` with a named field; tests and docs en/es.
 
 ## Proposals
 
