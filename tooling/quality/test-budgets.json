@@ -90,7 +90,7 @@
   },
   "tests/isswf-verify-stale.mjs": 223,
   "tests/isswf-verify.mjs": 546,
-  "tests/package-metadata.mjs": 74,
+  "tests/package-metadata.mjs": 86,
   "tests/path-containment-portability.mjs": 0,
   "tests/path-within.mjs": 0,
   "tests/plan-grant-boundary.mjs": 14,

@@ -1,0 +1,57 @@
+name: Close pull requests from disallowed identities
+
+# `pull_request_target` runs with the base repository's token, so this workflow runs only the base revision's script and never
+# checks out or executes pull request code.
+on:
+  pull_request_target:
+    types: [opened, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: identities-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  identities:
+    name: Close a pull request from a disallowed login
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the base revision only
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Read the pull request opener
+        id: opener
+        env:
+          LOGIN: ${{ github.event.pull_request.user.login }}
+        run: |
+          set -euo pipefail
+          if node tools/check-identities.mjs --login "$LOGIN"; then
+            echo 'allowed=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'allowed=false' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Close the pull request
+        if: steps.opener.outputs.allowed == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPOSITORY: ${{ github.repository }}
+        run: gh pr close "$PR_NUMBER" --repo "$REPOSITORY"
+      - name: Comment on the closed pull request
+        if: steps.opener.outputs.allowed == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          gh pr comment "$PR_NUMBER" --repo "$REPOSITORY" --body \
+            'This pull request was closed because its opener is not an allowed identity. See `.github/allowed-identities.json`.' || true

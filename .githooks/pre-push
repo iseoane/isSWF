@@ -1,0 +1,28 @@
+#!/usr/bin/env node
+// Installed into Git's hooks directory by tools/install-identity-hooks.mjs; this tracked file is the source.
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const ZERO = /^0+$/u;
+const git = args => execFileSync('git', args, { encoding: 'utf8', env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
+const root = git(['rev-parse', '--show-toplevel']).trim();
+const { checkRevisions, loadAllowlist } = await import(pathToFileURL(join(root, 'tools/check-identities.mjs')).href);
+
+let input = '';
+for await (const chunk of process.stdin) input += chunk;
+
+const allowlist = loadAllowlist(root);
+const problems = [];
+for (const line of input.split('\n').filter(Boolean)) {
+  const [localRef, localSha, , remoteSha] = line.split(' ');
+  if (ZERO.test(localSha)) continue;
+  const revisions = ZERO.test(remoteSha) ? [localSha, '--not', '--remotes'] : [`${remoteSha}..${localSha}`];
+  // A pushed tag may point at a commit that is already on the remote, so its tagger is named explicitly.
+  const tagObjects = localRef.startsWith('refs/tags/') ? [localSha] : [];
+  problems.push(...checkRevisions(revisions, { cwd: root, allowlist, tagObjects }));
+}
+if (problems.length > 0) {
+  console.error([...problems, 'Push refused: the pushed commits and tags must use allowed identities.'].join('\n'));
+  process.exit(1);
+}

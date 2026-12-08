@@ -26,6 +26,7 @@ const cases = [
   ['unknown-agent-path', manifest => { manifest.pi.subagents = { agents: ['./unapproved'] }; }, false],
   ['unknown-extension-path', manifest => { manifest.pi.extensions = ['./tools/unapproved.mjs']; }, false],
   ['extra-setting', manifest => { manifest.pi.subagents.enabled = true; }, false],
+  ['unknown-script', manifest => { manifest.scripts.postinstall = 'node tools/unapproved.mjs'; }, false],
   ['runtime-dependency', manifest => { manifest.dependencies = { 'pi-subagents': '0.83.0' }; }, false],
 ];
 for (const [name, mutate, accepted] of cases) {

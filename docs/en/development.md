@@ -274,6 +274,19 @@ node tooling/maintenance/snapshot-cost.mjs --project /absolute/project --runs 5
 
 It prints the file-system calls by kind and the median and minimum read time in milliseconds.
 
+## Identity guard
+
+Every commit, annotated tag and pull request must use an allowed identity. `.github/allowed-identities.json` lists the allowed author, committer and committer-only email addresses and the allowed GitHub logins; `noreply@github.com` is committer-only because GitHub web merges use it.
+
+`tools/check-identities.mjs` checks a revision range against that list, including the `Co-Authored-By` and `Signed-off-by` trailers and the tagger of annotated tags in the range:
+
+```bash
+node tools/check-identities.mjs origin/main..HEAD
+node tools/check-identities.mjs --login some-login
+```
+
+The `prepare` script copies the `pre-commit` and `pre-push` hooks from `.githooks/` into Git's hooks directory. It keeps a hook it did not install and does nothing outside a Git work tree, such as during `npm pack` or in an installed package. The pre-commit hook checks the configured `user.email` and the `GIT_AUTHOR_EMAIL` and `GIT_COMMITTER_EMAIL` overrides; the pre-push hook checks the pushed range. The hook files are not part of the release package. The Quality workflow runs the check for pull requests and pushes, and `.github/workflows/identities-pr.yml` closes a pull request whose opener's login is not allowed, then comments on it.
+
 ## Source of truth and history
 
 Check actual tools, manifests, and tests before documenting current behaviour. Use [the source map](architecture.md) to find the owner. Keep accepted objectives distinct from implementation evidence and [future proposals](future-actions.md).

@@ -274,6 +274,19 @@ node tooling/maintenance/snapshot-cost.mjs --project /absolute/project --runs 5
 
 Muestra las llamadas al sistema de archivos por tipo y el tiempo mediano y mínimo de lectura en milisegundos.
 
+## Guarda de identidades
+
+Cada commit, etiqueta anotada y pull request debe usar una identidad permitida. `.github/allowed-identities.json` enumera las direcciones de autor, de committer y solo de committer permitidas, y los logins de GitHub permitidos; `noreply@github.com` solo vale como committer porque las fusiones web de GitHub lo usan.
+
+`tools/check-identities.mjs` comprueba un rango de revisiones con esa lista, incluidas las líneas `Co-Authored-By` y `Signed-off-by` y el tagger de las etiquetas anotadas del rango:
+
+```bash
+node tools/check-identities.mjs origin/main..HEAD
+node tools/check-identities.mjs --login some-login
+```
+
+El script `prepare` copia los hooks `pre-commit` y `pre-push` de `.githooks/` al directorio de hooks de Git. Respeta un hook que no instaló y no hace nada fuera de un árbol de trabajo de Git, como durante `npm pack` o en un paquete instalado. El hook `pre-commit` comprueba el `user.email` configurado y las variables `GIT_AUTHOR_EMAIL` y `GIT_COMMITTER_EMAIL`; el hook `pre-push` comprueba el rango que se empuja. Los archivos de los hooks no forman parte del paquete de la release. El workflow Quality ejecuta la comprobación en pull requests y pushes, y `.github/workflows/identities-pr.yml` cierra el pull request cuya persona que lo abre no tiene un login permitido y después comenta en él.
+
 ## Fuente de la verdad e historial
 
 Comprueba las herramientas, los manifiestos y las pruebas reales antes de documentar el comportamiento actual. El [mapa del código](architecture.md) ayuda a localizar al responsable. Distingue los objetivos aceptados de las pruebas de implementación y de las [propuestas futuras](future-actions.md).
