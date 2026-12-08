@@ -1,0 +1,65 @@
+# I0095: Unhobble the isSWF harness
+
+Type: enhancement
+
+## Objective and authority
+
+Anthropic's "Unhobbling agent harnesses" (claude.dev/blog/unhobbling-agent-harnesses, 2026-12-08) describes harness anti-patterns that limit current models: verification rituals, per-step reviewers, scripted reasoning, fixed process steps, narrow tools, org-chart sub-agents, hidden time or token limits and emphasis boosters (IMPORTANT, MUST, CRITICAL). isSWF's instructions, skills, role profiles and hooks are a harness. Audit them against those anti-patterns with the published audits (`/doctor prompt-audit`, `/claude-api prompt-audit`, `/claude-api harness-audit`), then apply the improvements the evidence supports, measured before and after on the same tasks. Independent review stays: it is a governance rule (the author cannot approve their own change), not a patch for a model gap; the audit may change how reviews are scoped, not remove them. Operator 2026-12-08: "Crea una iniciativa con auditoría, mejoras etc...". Not started: it waits for the operator's start.
+
+## Decisions
+
+- Coordinator 2026-12-08: improvement jobs are planned from J001's findings at re-plan; J003 is a placeholder for that re-plan, not a pre-approved change list.
+- Coordinator 2026-12-08, J001 result (reports in `jobs/J001/`): no boosters or governance removals in isSWF. Recommended for J003, pending operator choice: (1) `agents/*.md` make every child read the whole 42 KB `hosts/claude-code.md` (~10k tokens per child) though only "Required child context" and the writer preflight apply; (2) dated evidence narratives (versions, dates, attempt IDs) in normative text of `hosts/claude-code.md` lines 30, 79, 88, 171, 181 and `claude-code-review-launch.md` lines 25, 89 move to an evidence record; (3) coordinator `SKILL.md` lines 79-80 contradict on E2E ("never a universal stage" vs "always weigh E2E for every task"); (5) `AGENTS.md:32` cites the completed I0061 J005 trial: keep the timing request (read by `tools/isswf-ledger-core.mjs`) and drop the trial reference. J002 may shrink to measuring one child start before and after item 1 if the token budget is tight.
+- Operator 2026-12-08: "Añade la info a la iniciativa para no perderla y ya lo acometeremos" — recorded; no change starts until the operator picks items.
+
+## J001
+
+- Status: completed
+- Size: S
+- Objective: Run the published audits over isSWF's packaged and project instructions (`AGENTS.md`, `CLAUDE.md`, `.agents/skills/`, `.agents/roles/`, `.agents/hosts/`, `skills/`, `agents/`, hook text) and record each finding with its anti-pattern category, location, evidence and a keep/change recommendation.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: None. Findings: [audit-findings.md](jobs/J001/audit-findings.md), [doctor-prompt-audit.md](jobs/J001/doctor-prompt-audit.md); `/claude-api harness-audit` not run (isSWF calls no Claude API itself).
+
+### Acceptance
+
+- A findings record lists every audit finding with category, path and recommendation; findings that touch governance (independent review, authorization, durability, recovery) are marked keep with the reason; text owned by third-party plugins (Engram, Codegraph) is listed separately as upstream, not changed here.
+
+### Evidence
+
+- 2026-12-08: coordinator ran `/doctor prompt-audit` inline and a Sonnet researcher ran `/claude-api prompt-audit` over the packaged surface; reports in `jobs/J001/`. No files changed.
+
+## J002
+
+- Status: pending
+- Size: M
+- Objective: Define and run a repeatable baseline over a small set of representative isSWF tasks (coordinator plan, worker job, review) recording outcome, tokens and wall-clock time per host, so J003's changes can be compared on the same tasks.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Write the brief when the operator starts the initiative.
+
+### Acceptance
+
+- The task set and how to rerun it are documented; baseline results are recorded for Claude Code and Pi; the run's model cost is stated before it starts.
+
+## J003
+
+- Status: pending
+- Size: M
+- Objective: Apply the J001 changes the operator accepts, re-run the J002 baseline and keep only changes that do not lower outcomes.
+- Depends on: J001, J002
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Operator chooses which J001 findings to apply; then re-plan into sized jobs.
+
+### Acceptance
+
+- Before/after comparison recorded per change; packaged text and docs en/es updated together; full check passes at the closing head.
+
+## Proposals
+
+- Coordinator `SKILL.md` lines 88-92: per-stage methodology evaluation duplicates the brief's `Methodology considered` field (medium confidence).
+- Split governance-gate paragraphs of 1,400-2,700 characters into shorter rules; move the retrospective answer-recording protocol to `references/closing.md` (phrasing only).
+- User-level, affects all projects, outside this repository: `~/.claude/skills/graphify/SKILL.md:226` booster block; caps emphasis in `~/.claude/skills/omarchy/SKILL.md` (low).
