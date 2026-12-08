@@ -267,3 +267,20 @@ jobs:
           path: ${{ runner.temp }}/isswf-platform/*.tgz
           if-no-files-found: error
           retention-days: 14
+
+  platforms-result:
+    name: Platform checks
+    needs: [classify, platforms]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require every platform leg to pass, or the matrix to be skipped for a documentation-only change
+        env:
+          CLASSIFY: ${{ needs.classify.result }}
+          DOCS_ONLY: ${{ needs.classify.outputs.docs_only }}
+          PLATFORMS: ${{ needs.platforms.result }}
+        run: |
+          echo "classify=$CLASSIFY docs_only=$DOCS_ONLY platforms=$PLATFORMS"
+          test "$CLASSIFY" = success
+          if [ "$DOCS_ONLY" = true ]; then test "$PLATFORMS" = skipped; else test "$PLATFORMS" = success; fi

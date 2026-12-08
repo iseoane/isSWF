@@ -14,6 +14,7 @@ Deliver a working isSWF repository in which the company GitHub account and its e
 - Coordinator 2026-12-08 (inventory before J1): the publication channels are GitHub Pages (workflow build) and the Claude plugin marketplace (`.claude-plugin/marketplace.json`, served from the repository). There is no npm package (registry 404). The repository has no forks, no secrets, no variables, no rulesets and no branch protection. Pages uses the `github-pages` environment.
 - Coordinator 2026-12-08: the history rewrite maps the company identity to the operator's personal identity already used in history. Every commit SHA changes, so records that pin old SHAs need the commit map kept in the backup to translate them (known limit).
 - Coordinator 2026-12-08 (J003 V001 F5): main is not frozen at J003, because record commits move it. J004 freezes the live old `main` after removing the company collaborator, re-runs the J003 procedure from the backup copy with that SHA, which refuses on a mismatch, and re-runs check-quality on the repinned commit. The `.factory/` and `.audit/` SHAs stay under the known limit above.
+- Operator 2026-12-08 (J004 V002 F2): add an always-running `Platform checks` job now and require it in the `main` ruleset, instead of accepting a ruleset without the platform checks.
 
 ## J001
 
@@ -83,7 +84,7 @@ Deliver a working isSWF repository in which the company GitHub account and its e
 - Depends on: J003
 - Brief: [brief-r2.md](jobs/J004/brief-r2.md)
 - Blocker: None.
-- Next step: None.
+- Next step: Review and CI on the J004 records pull request in the new repository; then Pages deployment check.
 
 ### Acceptance
 
@@ -127,3 +128,8 @@ Deliver a working isSWF repository in which the company GitHub account and its e
 ### Evidence
 
 - None.
+
+## Proposals
+
+- Guard the "Changed paths" label of attempt records mechanically (J002 V004 F11).
+- Derive or check attempt-record report timestamps instead of writing them by hand (J003 V002).
