@@ -229,6 +229,32 @@ assert.deepEqual(await claude(claudeCall(), memoryIo(project({}, 'C:\\work\\proj
   refused(await claude(claudeCall({ model: '' }), memoryIo(base)), 'selection', 'no model');
 }
 
+// A `routes.claude` entry of `pi-launch` refuses the Claude Agent dispatch and names the launcher and the setting; an absent
+// route, another value, another host's route and a role the launcher does not run keep today's behavior.
+{
+  const base = project();
+  const withRoutes = routes => memoryIo({ ...base, files: { ...base.files, '/work/project/.factory/dispatch-selection.json': JSON.stringify({ schemaVersion: 1, agents: claudeAgents, ...(routes === undefined ? {} : { routes }) }) } });
+  const routedCall = (agent, extra = {}) => claude(claudeCall({ subagent_type: agent, ...extra }), withRoutes({ claude: { [agent]: 'pi-launch' } }));
+  for (const agent of ['isswf:isswf-worker', 'isswf-worker']) {
+    refused(await routedCall(agent), 'selection', '.factory/dispatch-selection.json', 'routes.claude', 'pi-launch', 'node tools/isswf-pi-launch.mjs', '--agent isswf-worker');
+  }
+  for (const agent of ['isswf:isswf-researcher', 'isswf-researcher']) {
+    refused(await routedCall(agent, { model: 'haiku', effort: 'high' }), 'selection', 'routes.claude', 'node tools/isswf-pi-launch.mjs', '--agent isswf-researcher');
+  }
+  // The route outranks the model check, so it names the launcher even when the call's model differs or the entry is gone.
+  refused(await claude(claudeCall({ model: 'opus' }), withRoutes({ claude: { 'isswf:isswf-worker': 'pi-launch' } })), 'selection', 'isswf-pi-launch');
+  const noEntry = JSON.stringify({ schemaVersion: 1, agents: { claude: { 'isswf:isswf-reviewer': { model: 'opus', effort: 'medium' } } }, routes: { claude: { 'isswf:isswf-worker': 'pi-launch' } } });
+  refused(await claude(claudeCall(), memoryIo({ ...base, files: { ...base.files, '/work/project/.factory/dispatch-selection.json': noEntry } })), 'selection', 'isswf-pi-launch', 'routes.claude');
+  assert.deepEqual(await claude(claudeCall(), withRoutes(undefined)), { allow: true }, 'no routes');
+  assert.deepEqual(await claude(claudeCall(), withRoutes({ claude: { 'isswf:isswf-worker': 'native' } })), { allow: true }, 'another route value');
+  assert.deepEqual(await claude(claudeCall(), withRoutes({ pi: { 'isswf:isswf-worker': 'pi-launch' } })), { allow: true }, "another host's route");
+  const plannerSelection = JSON.parse(selectionFile({ ...claudeAgents, claude: { ...claudeAgents.claude, 'isswf:isswf-planner': { model: 'opus', effort: 'low' } } }));
+  plannerSelection.routes = { claude: { 'isswf:isswf-planner': 'pi-launch' } };
+  assert.deepEqual(await claude(claudeCall({ subagent_type: 'isswf:isswf-planner', model: 'opus', effort: 'low' }), memoryIo({ ...base, files: { ...base.files, '/work/project/.factory/dispatch-selection.json': JSON.stringify(plannerSelection) } })), { allow: true }, 'a role the launcher does not run');
+  // The route moves the Claude Agent dispatch only: Pi reaches the same call through its own host entry, as the launcher does.
+  assert.deepEqual(await guardDispatch({ host: 'pi', input: { agent: 'isswf-worker', model: `${PI_MODEL}:high`, task: dispatchPrompt() }, io: withRoutes({ claude: { 'isswf:isswf-worker': 'pi-launch' } }) }), { allow: true }, 'the launcher still runs the worker');
+}
+
 // The Override line replaces the entry for that one call and nothing else.
 {
   const base = project();
