@@ -12,12 +12,13 @@ try {
   const template = (await readFile(join(source, '.factory/templates/review.md'), 'utf8')).replaceAll('\r\n', '\n');
   // The reviewer's report: the template with the base filled and the reviewer's own placeholders for the rest.
   const report = (edit = {}) => template.split('\n')
+    .map(line => (line.startsWith('- Base commit SHA:') && !('Base commit SHA:' in edit) ? `- Base commit SHA: ${sha}` : line))
     .filter(line => !line.startsWith('- Run:'))
     .map(line => {
       for (const [label, value] of Object.entries(edit)) if (line.startsWith(`- ${label}`)) return value === null ? undefined : `- ${label} ${value}`;
       return line;
     })
-    .filter(line => line !== undefined).join('\n').replace('- Base commit SHA:', `- Base commit SHA: ${sha}`);
+    .filter(line => line !== undefined).join('\n');
   const scratch = join(root, 'inputs');
   await mkdir(scratch);
   const put = async (name, text) => { const path = join(scratch, name); await writeFile(path, text); return path; };
@@ -58,7 +59,7 @@ try {
   assert.deepEqual([lacking.status, lacking.out.code, lacking.out.field], [1, 'template-field-missing', 'Candidate paths reviewed:']);
   const noReport = await inProcess(args('V004', await put('none.md', 'no heading here\n')));
   assert.deepEqual([noReport.status, noReport.out.code], [1, 'report-not-found']);
-  const badRun = await inProcess(args('V004', await put('ok.md', report()), { '--run': 'claude agent=<id>' }));
+  const badRun = await inProcess(args('V004', await put('ok.md', report()), { '--run': 'claude agent=unknown' }));
   assert.deepEqual([badRun.status, badRun.out.code], [1, 'invalid-run']);
   const badRecord = await inProcess(args('A004', await put('ok2.md', report())));
   assert.deepEqual([badRecord.status, badRecord.out.code], [1, 'invalid-record']);

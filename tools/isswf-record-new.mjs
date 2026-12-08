@@ -8,7 +8,7 @@ import { isIdentifier } from './isswf-plan-edit-core.mjs';
 import { checkRecord, launchViolations } from './isswf-record-check-core.mjs';
 import { reviewIds } from './isswf-handoff-coverage-core.mjs';
 import { launchesFor, siblingsOf } from './isswf-launch-notes.mjs';
-import { completeText, nextRecordId, recordBase, recordError, recordPrefix, renderRecord } from './isswf-record-new-core.mjs';
+import { completeText, extractReport, isUnfilledReview, nextRecordId, recordBase, recordError, recordPrefix, renderRecord, reviewRecordText } from './isswf-record-new-core.mjs';
 import { parseRunLine } from './isswf-snapshot-core.mjs';
 import { stateDirectory } from './project-state.mjs';
 import { locateGit } from './trusted-git.mjs';
@@ -212,11 +212,40 @@ export async function completeRecord(input) {
   return { ok: true, initiative, job, record, path, filled };
 }
 
+const MAX_REPORT_BYTES = 32 * 1024 * 1024;
+
+/**
+ * Writes the review record `record` from a reviewer report file or Claude agent transcript, adding the run line and the UTC review time.
+ * A record that already exists is replaced only while it is still the unfilled template; a refusal changes nothing. It does not commit the file.
+ */
+export async function writeReviewFromReport(input) {
+  const { initiative, job, record, report, run, beforeLink, beforeRename } = input;
+  const target = await jobTarget(input);
+  if (!/^V\d{3}$/u.test(record ?? '')) throw recordError('invalid-record');
+  if (run !== undefined && !knownRun(run)) throw recordError('invalid-run');
+  if (typeof report !== 'string' || !isAbsolute(report)) throw recordError('invalid-report');
+  const info = await lstat(report).catch(() => undefined);
+  if (!info?.isFile() || info.size > MAX_REPORT_BYTES) throw recordError('report-not-found');
+  const template = (await readFile(join(FACTORY_ROOT, '.factory/templates/review.md'), 'utf8')).replaceAll('\r\n', '\n');
+  const text = reviewRecordText({ report: extractReport(await readFile(report, 'utf8')), template, run, now: new Date().toISOString() });
+  const path = join(target.root, target.relative, `${record}.md`);
+  const { violations } = checkRecord({ path, text });
+  if (violations.length) throw recordError('invalid-record', { violations });
+  if ((await lstat(path).catch(() => undefined)) === undefined) {
+    await mkdir(dirname(path), { recursive: true });
+    await createExclusive({ path, text, existsCode: 'record-exists', beforeLink });
+  } else {
+    await editFile({ path, what: 'record', beforeRename, edit: existing => { if (!isUnfilledReview(existing)) throw recordError('record-exists'); return text; } });
+  }
+  return { ok: true, initiative, job, record, path, violations };
+}
+
 const LOCATION = ['--project', '--initiative', '--job'];
 const commands = {
   next: { required: [...LOCATION, '--kind'], optional: [] },
   create: { required: [...LOCATION, '--kind', '--id', '--role', '--brief', '--checkpoint', '--base', '--model', '--effort'], optional: ['--run', '--launch-result', '--round', '--checkout', '--branch', '--candidate'] },
   complete: { required: [...LOCATION, '--record', '--candidate'], optional: ['--run', '--launch-result'] },
+  'review-from': { required: [...LOCATION, '--record', '--report'], optional: ['--run', '--launch-result'] },
 };
 
 /** Parses `<command> --flag VALUE ...`: every required flag once, each optional flag at most once. */
@@ -249,6 +278,7 @@ async function run(argv) {
     args['--run'] = await launchRun(args['--launch-result']);
   }
   const location = { project: args['--project'], initiative: args['--initiative'], job: args['--job'] };
+  if (command === 'review-from') return writeReviewFromReport({ ...location, record: args['--record'], report: args['--report'], run: args['--run'] });
   if (command === 'complete') return completeRecord({ ...location, record: args['--record'], candidate: args['--candidate'], run: args['--run'] });
   const input = { ...location, kind: args['--kind'] };
   if (command === 'next') return { ok: true, ...input, id: await nextId(input) };

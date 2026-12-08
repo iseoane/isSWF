@@ -3,11 +3,11 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "d400dd18304d1f126750da2ebf3e1688c2cc83d43ba7e167bf9d999466d25b47"
+      "sha256": "1c354cc1ab7b3949edae08933cf300654e0b20c1f7f70d7b5152bf93f86d8dc0"
     },
     {
       "path": ".github/workflows/quality.yml",
-      "sha256": "b56c211c783997489c83f79e96fa358df061a565fb8b998a18f634fd92cfd342"
+      "sha256": "ba2bdb8182a42226140df66ed883d9ce0589bc9561fa6c44eeb89bb2a64e1432"
     }
   ],
   "checks": [
@@ -715,6 +715,29 @@
         "tools/isswf-record-new-core.mjs",
         "tools/isswf-record-check-core.mjs",
         "tests/isswf-record-new-complete.mjs",
+        "tests/support/record-new-fixture.mjs",
+        "tests/support/git-fixture.mjs",
+        "tools/"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "isswf-record-new-review",
+      "argv": [
+        "node",
+        "tests/isswf-record-new-review.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/isswf-record-new.mjs",
+        "tools/isswf-record-new-core.mjs",
+        "tools/isswf-record-check-core.mjs",
+        "tests/isswf-record-new-review.mjs",
         "tests/support/record-new-fixture.mjs",
         "tests/support/git-fixture.mjs",
         "tools/"
