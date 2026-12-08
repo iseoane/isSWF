@@ -72,6 +72,8 @@ try {
   await writeFile(planPath, original.replace('Type: enhancement\n', ''));
   const malformedBytes = await tree(project);
   assert.equal(inspect(1).status, 'unknown', 'missing canonical plan type remains explicitly unknown');
+  assert.equal(inspect(1).planError.code, 'invalid-plan-type');
+  assert.equal(inspect(1).planError.detail, 'expected one of bug, enhancement, maintenance, research (aliases: feature = enhancement, chore = maintenance)');
   assert.deepEqual(await tree(project), malformedBytes, 'status reads never rewrite malformed plan bytes');
   await writeFile(planPath, original.replace('## J002', '## J001')); assert.equal(inspect(1).status, 'unknown');
   await rm(planPath); if (await fileSymlinkOrSkip(grant, planPath, 'initiative-status symlinked plan refusal')) {

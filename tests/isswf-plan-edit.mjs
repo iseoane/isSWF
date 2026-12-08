@@ -167,11 +167,17 @@ try {
   const exists = cliProcess(...newArgs('I0001'));
   assert.deepEqual([exists.status, exists.out.code], [1, 'plan-exists']);
   assert.deepEqual(await readFile(planPath), existing);
-  for (const [args, code] of [[newArgs('I0003', 'chore'), 'invalid-plan-type'], [newArgs('i0003'), 'invalid-initiative'], [[...newArgs('I0003'), '--job', 'J001'], 'usage']]) {
+  for (const [args, code] of [[newArgs('I0003', 'verification'), 'invalid-plan-type'], [newArgs('i0003'), 'invalid-initiative'], [[...newArgs('I0003'), '--job', 'J001'], 'usage']]) {
     const done = await cli(...args);
     assert.deepEqual([done.status, done.out.ok, done.out.code], [1, false, code], code);
     assert.equal(await readFile(join(project, '.factory/initiatives/I0003/plan.md')).catch(error => error.code), 'ENOENT', code);
   }
+
+  // An alias is stored as its canonical value, so every reader sees one spelling.
+  const aliased = await cli(...newArgs('I0007', 'chore'));
+  assert.deepEqual([aliased.status, aliased.out.ok], [0, true]);
+  assert.match(await readFile(join(project, '.factory/initiatives/I0007/plan.md'), 'utf8'), /^Type: maintenance$/mu);
+  await rm(join(project, '.factory/initiatives/I0007'), { recursive: true });
 
   // A new plan is written whole to a temporary file and linked into place, so no reader sees it partial and a plan that appears meanwhile is not replaced.
   const fresher = join(project, '.factory/initiatives/I0005');
