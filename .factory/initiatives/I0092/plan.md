@@ -78,13 +78,13 @@ Deliver a working isSWF repository in which the company GitHub account and its e
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: The rewritten repository is published under the original name, with its releases, Pages, Actions and ruleset, and the old one is kept private as `isSWF-legacy`.
 - Depends on: J003
 - Brief: [brief-r2.md](jobs/J004/brief-r2.md)
 - Blocker: None.
-- Next step: Review and CI on the J004 records pull request in the new repository; then Pages deployment check.
+- Next step: None.
 
 ### Acceptance
 
@@ -107,6 +107,10 @@ Deliver a working isSWF repository in which the company GitHub account and its e
 
 - None.
 
+### Evidence
+
+- V003 pass at 51990a1c (V001, V002 fail, corrected; F2 operator decision); PR #4 merged as ab642617 after green CI run 48052572237 incl. Platform checks; Pages run 48054030578 ok, site 200
+
 ## J005
 
 - Status: pending
@@ -114,8 +118,8 @@ Deliver a working isSWF repository in which the company GitHub account and its e
 - Objective: The operator confirms the external channels and other machines, then the legacy repository is deleted and the initiative closes.
 - Depends on: J004
 - Brief: [brief-r1.md](jobs/J005/brief-r1.md)
-- Blocker: None.
-- Next step: None.
+- Blocker: Operator confirmations.
+- Next step: Operator confirms the J005 acceptance items.
 
 ### Acceptance
 
