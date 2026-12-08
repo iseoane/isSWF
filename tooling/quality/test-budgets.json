@@ -8,7 +8,7 @@
   "tests/check-coverage-mode.mjs": 1,
   "tests/check-test-budgets.mjs": 70,
   "tests/checkout-line-endings.mjs": 22,
-  "tests/check-identities.mjs": 62,
+  "tests/check-identities.mjs": 69,
   "tests/ci-minutes.mjs": 3,
   "tests/coordinator-split.mjs": 0,
   "tests/director-split.mjs": 0,
