@@ -104,17 +104,21 @@ Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt r
 
 ## J006
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: The coordinator writes a review record from the reviewer report with one command, which fills the run line and the review time and refuses a malformed base line.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J006/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker.
+- Next step: None.
 
 ### Acceptance
 
 - `isswf-record-new` writes a V record from a report file or Claude agent transcript, adding `Run:` and the UTC review time when missing, and refuses a non-bare Base SHA or a missing template label without writing; tests and docs en/es cover it.
+
+### Evidence
+
+- V005 pass at ff33d58f (V001, V002 fail, corrected; V003 pass; V004, V005 merge deltas); PR #14 merged as a2b1e292 after green CI
 
 ## J007
 
