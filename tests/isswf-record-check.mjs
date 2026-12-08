@@ -38,6 +38,7 @@ const attemptFields = ['Deviations from required procedure and consequence:', 'P
 const reviewFields = ['Unreviewed areas and evidence limits:', 'Convergence advice:', 'Process deviations observed:'];
 const withFields = fields => fields.map(label => `- ${label} None.\n`).join('');
 const attempt = (runs, fields = [...attemptFields, ...reviewFields]) => `# Attempt report\n\n## Identity and pinned inputs\n\n- Job ID and attempt ID: J001 A001\n${runs.map(run => `- Run: ${run}\n`).join('')}- Reported status: complete\n\n## Technical result\n\n${withFields(fields)}`;
+const attemptWithPaths = runs => `${attempt(runs)}- Changed paths:\n`;
 
 const roundLabel = 'Review round in this job, and prior review IDs:';
 const review = (round, candidate, aggregate, base = '1'.repeat(40)) => `${attempt([], reviewFields).replace('# Attempt report', '# Review report')}- ${roundLabel} ${round}; prior reviews: none\n- Base commit SHA: ${base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Aggregate verdict, copied verbatim from the reviewer's report header: ${aggregate}\n`;
@@ -122,7 +123,7 @@ assert.deepEqual(planSizeCodes(sized('S-M'), sized('S'), false), [['invalid-job-
 assert.deepEqual(planSizeCodes(plan(sizedJob('J001', 'in-progress', 'S-M'), sizedJob('J002', 'pending', 'S-M')), plan(sizedJob('J001', 'in-progress', 'S-M'), sizedJob('J002', 'pending', null)), false), [['invalid-job-size', 'J002', 'Size']], 'one job keeps its base size, another does not borrow it');
 
 // The brief a record cites is refused when its size is outside the same set, and only for a new record.
-const briefSizeCodes = (brief, newRecord = true) => checkRecord({ path: recordPaths('A001.md')[0], text: attempt([]), brief, newRecord }).violations.map(({ code, field }) => [code, field]);
+const briefSizeCodes = (brief, newRecord = true) => checkRecord({ path: recordPaths('A001.md')[0], text: attemptWithPaths([]), brief, newRecord }).violations.map(({ code, field }) => [code, field]);
 const briefTemplate = (await readFile(join(source, '.factory/templates/job-brief.md'), 'utf8')).split('\n');
 const unfilledBrief = briefTemplate.slice(briefTemplate.findIndex(line => line.startsWith('- Size'))).join('\n');
 assert.deepEqual(briefSizeCodes('- Size (XS/S/M/L) and one-line reason, copied from the plan: XS. Correction budget: 2 cycles.\n'), []);
@@ -179,13 +180,13 @@ const badLine = reviewWith('F1 fixed: ok; S1 wrong');
 assert.deepEqual(resolutionViolations(badLine), [{ code: 'finding-resolution-invalid', field: 'Finding resolutions', line: lineOf(badLine, 'Finding resolutions'), message: 'finding resolution "S1 wrong" is not "<ID> <fixed|wrong|known-limit|not-material|dismissed>: <reason>"' }]);
 const nested = `${reviewWith('')}  - F1 fixed: reason\n  - S1 maybe: reason\n`;
 assert.deepEqual(resolutionViolations(nested).map(({ message, line }) => [message.slice(0, 36), line]), [['finding resolution "S1 maybe: reason', lineOf(nested, 'S1 maybe')]], 'nested bullets are entries');
-assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: `${attempt([])}- Finding resolutions: F1 bogus\n`, newRecord: true }).violations, [], 'attempts have no resolutions');
+assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: `${attemptWithPaths([])}- Finding resolutions: F1 bogus\n`, newRecord: true }).violations, [], 'attempts have no resolutions');
 assert.ok((await readFile(join(source, '.factory/templates/review.md'), 'utf8')).includes(resolutionLabel), 'the template carries the label the check reads');
 
 // A check an attempt record reports as run names the full commit it ran at; a new record only, and a check reported as not run or skipped needs none.
 const sha = 'a'.repeat(40);
 const checksLabel = 'Checks run and observed results';
-const withChecks = checks => `${attempt([])}- ${checksLabel}${checks}\n`;
+const withChecks = checks => `${attemptWithPaths([])}- ${checksLabel}${checks}\n`;
 const checkCodes = (checks, newRecord = true, path = recordPaths('A001.md')[0]) => checkRecord({ path, text: withChecks(checks), newRecord }).violations.map(({ code }) => code);
 for (const path of recordPaths('A001.md')) {
   assert.deepEqual(checkCodes(`: \`node tests/x.mjs .\` exit 0 at ${sha}`, true, path), [], 'a run check naming its commit');
@@ -204,7 +205,7 @@ assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: listed, ne
 const bare = withChecks(`:\n  - node tests/a.mjs . exit 0\n  - node tests/b.mjs . exit 0 at ${sha}`);
 assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: bare, newRecord: true }).violations.map(({ line }) => line), [lineOf(bare, 'tests/a.mjs')], 'each bullet needs its own commit without a head');
 const attemptTemplate = await readFile(join(source, '.factory/templates/attempt.md'), 'utf8');
-assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: `${attempt([])}${attemptTemplate.split('\n').find(line => line.includes(checksLabel))}\n`, newRecord: true }).violations, [], 'the unfilled field of the real template');
+assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: `${attemptWithPaths([])}${attemptTemplate.split('\n').find(line => line.includes(checksLabel))}\n`, newRecord: true }).violations, [], 'the unfilled field of the real template');
 assert.deepEqual(checkRecord({ path: recordPaths('V001.md')[0], text: `${attempt([], reviewFields).replace('# Attempt report', '# Review report')}- ${checksLabel}: node tests/x.mjs . exit 0\n`, newRecord: true }).violations, [], 'reviews are not held to it');
 
 // A new review of a later round is legal when the prior review failed and a correction attempt of that round has the review's candidate, when the prior review passed
@@ -314,11 +315,11 @@ try {
   const memoryAttempt = join(state, 'jobs/J002/A002.md');
   const cite = text => text.replace('- Reported status', '- Brief path, revision, and input checkpoint (full Git SHA): jobs/J002/brief-r2.md\n- Reported status');
   await writeFile(memoryBrief, '# Job brief\n\n## Identity and authorization\n\n- Memory and index: Engram project `isswf`; Engram available: yes; Codegraph available: no\n');
-  await writeFile(memoryAttempt, cite(attempt([])));
+  await writeFile(memoryAttempt, cite(attemptWithPaths([])));
   const memoryRefused = await checked(memoryAttempt);
   assert.equal(memoryRefused.status, 1, memoryRefused.stderr);
   assert.deepEqual(JSON.parse(memoryRefused.stdout).files[0].violations.map(({ code }) => code), ['memory-line-missing']);
-  await writeFile(memoryAttempt, cite(`${attempt([])}- Memory and index: unavailable: Engram did not answer\n`));
+  await writeFile(memoryAttempt, cite(`${attemptWithPaths([])}- Memory and index: unavailable: Engram did not answer\n`));
   assert.equal((await checked(memoryAttempt)).status, 0);
   await rm(memoryBrief);
   await rm(memoryAttempt);
@@ -481,32 +482,32 @@ try {
   const briefWith = line => `# Job brief\n\n## Identity and authorization\n\n${line}\n`;
   const available = briefWith('- Memory and index: Engram project `isswf`; Engram available: yes; Codegraph available: no');
   const memoryCodes = (text, brief, newRecord = true, name = 'A001.md') => checkRecord({ path: recordPaths(name)[0], text, brief, newRecord }).violations.map(({ code }) => code);
-  const withMemory = (value, name = 'A001.md') => `${name[0] === 'A' ? attempt([]) : attempt([], reviewFields)}- ${memoryLabel}${value}\n`;
+  const withMemory = (value, name = 'A001.md') => `${name[0] === 'A' ? attemptWithPaths([]) : attempt([], reviewFields)}- ${memoryLabel}${value}\n`;
   for (const name of ['A001.md', 'V001.md']) {
-    assert.deepEqual(memoryCodes(name[0] === 'A' ? attempt([]) : attempt([], reviewFields), available, true, name), ['memory-line-missing'], `${name}: tools available, no line`);
+    assert.deepEqual(memoryCodes(name[0] === 'A' ? attemptWithPaths([]) : attempt([], reviewFields), available, true, name), ['memory-line-missing'], `${name}: tools available, no line`);
     assert.deepEqual(memoryCodes(withMemory(' consulted Engram for the project decisions', name), available, true, name), [], `${name}: line stated`);
     assert.deepEqual(memoryCodes(withMemory(' not useful: the change touches one template line', name), available, true, name), [], `${name}: not useful with a reason`);
     assert.deepEqual(memoryCodes(withMemory(' <consulted, saved, unavailable or not useful with a reason>', name), available, true, name), ['memory-line-missing'], `${name}: unfilled placeholder`);
     assert.deepEqual(memoryCodes(withMemory('', name), available, true, name), ['memory-line-missing'], `${name}: empty value`);
   }
-  assert.deepEqual(memoryCodes(attempt([]), briefWith('- Memory and index: Engram project `isswf`; Engram available: no; Codegraph available: no')), [], 'neither tool available');
-  assert.deepEqual(memoryCodes(attempt([]), briefWith('- Memory and index: Engram project `isswf`; Engram available: no; Codegraph available: yes')), ['memory-line-missing'], 'Codegraph alone counts');
-  assert.deepEqual(memoryCodes(attempt([]), '# Job brief\n\nNo such line.\n'), [], 'a brief without the line does not require one');
-  assert.deepEqual(memoryCodes(attempt([]), undefined), [], 'no brief to read');
-  assert.deepEqual(memoryCodes(attempt([]), available, false), [], 'a record that existed at the base keeps its wording');
-  assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: attempt([]), brief: available }).violations, [], 'without a base nothing is new');
+  assert.deepEqual(memoryCodes(attemptWithPaths([]), briefWith('- Memory and index: Engram project `isswf`; Engram available: no; Codegraph available: no')), [], 'neither tool available');
+  assert.deepEqual(memoryCodes(attemptWithPaths([]), briefWith('- Memory and index: Engram project `isswf`; Engram available: no; Codegraph available: yes')), ['memory-line-missing'], 'Codegraph alone counts');
+  assert.deepEqual(memoryCodes(attemptWithPaths([]), '# Job brief\n\nNo such line.\n'), [], 'a brief without the line does not require one');
+  assert.deepEqual(memoryCodes(attemptWithPaths([]), undefined), [], 'no brief to read');
+  assert.deepEqual(memoryCodes(attemptWithPaths([]), available, false), [], 'a record that existed at the base keeps its wording');
+  assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: attemptWithPaths([]), brief: available }).violations, [], 'without a base nothing is new');
   // The real template lines wrap their placeholder in backticks; a skeleton keeps them until the author fills them.
   const templateLine = async file => (await readFile(join(source, '.factory/templates', file), 'utf8')).split('\n').find(line => line.includes(memoryLabel));
   for (const [file, name] of [['attempt.md', 'A001.md'], ['review.md', 'V001.md']]) {
-    const base = name[0] === 'A' ? attempt([]) : attempt([], reviewFields);
+    const base = name[0] === 'A' ? attemptWithPaths([]) : attempt([], reviewFields);
     assert.deepEqual(memoryCodes(`${base}${await templateLine(file)}\n`, available, true, name), ['memory-line-missing'], `${file}: the untouched template line states nothing`);
   }
-  assert.deepEqual(memoryCodes(attempt([]), briefWith(await templateLine('job-brief.md')), true), [], 'an unfilled brief placeholder is not "available"');
+  assert.deepEqual(memoryCodes(attemptWithPaths([]), briefWith(await templateLine('job-brief.md')), true), [], 'an unfilled brief placeholder is not "available"');
 
   // CRLF briefs and records read as their LF form.
   const crlf = text => text.replaceAll('\n', '\r\n');
   for (const name of ['A001.md', 'V001.md']) {
-    const none = name[0] === 'A' ? attempt([]) : attempt([], reviewFields);
+    const none = name[0] === 'A' ? attemptWithPaths([]) : attempt([], reviewFields);
     assert.deepEqual(memoryCodes(crlf(none), crlf(available), true, name), ['memory-line-missing'], `${name}: CRLF brief and record, no line`);
     assert.deepEqual(memoryCodes(none, crlf(available), true, name), ['memory-line-missing'], `${name}: CRLF brief alone is not skipped`);
     assert.deepEqual(memoryCodes(crlf(withMemory(' consulted Engram', name)), available, true, name), [], `${name}: CRLF filled line`);
@@ -562,7 +563,15 @@ try {
   assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: withPaths([]), newRecord: true }).violations, [], 'no diff supplied');
   assert.deepEqual(pathChecks(withPaths([]), diff, { newRecord: false }), [], 'a record present at the base');
   assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: withPaths([]), diffPaths: diff }).violations, [], 'without a base nothing is new');
-  assert.deepEqual(pathChecks(attempt([]), diff), [], 'no Changed paths field');
+  assert.deepEqual(pathChecks(attempt([]), diff, { newRecord: false }), [], 'an existing record without the field');
+
+  // A new attempt carries the template's exact label; a missing field or a variant label would switch the comparison off silently.
+  const labelViolation = { code: 'changed-paths-label', field: 'Changed paths', message: 'a new attempt needs a line labelled exactly "Changed paths:" (the template label; isswf-record-new complete fills it)' };
+  const labelChecks = (text, options) => pathChecks(text, diff, options).map(({ code: id, field, message }) => ({ code: id, field, message }));
+  assert.deepEqual(labelChecks(attempt([])), [labelViolation], 'no Changed paths field');
+  assert.deepEqual(labelChecks(withPaths(listed, { label: '- Changed paths (complete):' })), [labelViolation], 'a variant label');
+  assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: withPaths(listed, { label: '- Changed paths (complete):' }), newRecord: true }).violations.map(({ code: id }) => id), ['changed-paths-label'], 'a variant label without a diff');
+  assert.deepEqual(labelChecks(withPaths(listed, { label: '- Changed paths (complete):' }), { newRecord: false }), [], 'an existing record with a variant label');
   assert.deepEqual(pathChecks(withPaths(listed), diff, { path: recordPaths('V001.md')[0] }).filter(({ code: id }) => id.startsWith('changed-path')), [], 'a review has no Changed paths');
   assert.ok((await readFile(join(source, '.factory/templates/attempt.md'), 'utf8')).split('\n').includes('- Changed paths:'), 'the template carries the label the check reads, empty so isswf-record-new complete can fill it');
 

@@ -246,6 +246,13 @@ function listedPaths(text) {
   return [...inlinePaths, ...bullets.filter(bullet => WHOLE_SPAN.test(bullet))].map(span => normalPath(span.replaceAll('`', ''))).filter(path => !path.startsWith('<'));
 }
 
+// A new attempt's line must carry the template label exactly; a missing or variant label would leave listedPaths() undefined and skip the comparison.
+function changedPathsLabelViolations(text) {
+  if (recordLines(text).some(line => line.startsWith(CHANGED_PATHS_LABEL))) return [];
+  const line = recordLines(text).findIndex(entry => entry.startsWith('Changed paths')) + 1;
+  return [{ code: 'changed-paths-label', field: 'Changed paths', ...(line > 0 && { line }), message: `a new attempt needs a line labelled exactly "${CHANGED_PATHS_LABEL}" (the template label; isswf-record-new complete fills it)` }];
+}
+
 // A record path is the coordinator's commit between attempts, or this record itself, so no attempt controls it and neither side is compared.
 function changedPathViolations(text, diffPaths) {
   const listed = listedPaths(text);
@@ -290,6 +297,6 @@ export function checkRecord({ path, text, jobFiles, basePlan, newRecord, launche
   const name = baseName(path);
   let violations = [];
   if (name === 'plan.md') violations = planViolations(text, jobFiles, basePlan, newRecord);
-  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...changedPathViolations(text, diffPaths)] : []), ...(newRecord === true ? [...memoryViolations(text, brief), ...briefSizeViolations(brief)] : [])];
+  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...changedPathsLabelViolations(text), ...changedPathViolations(text, diffPaths)] : []), ...(newRecord === true ? [...memoryViolations(text, brief), ...briefSizeViolations(brief)] : [])];
   return { ok: violations.length === 0, violations };
 }
