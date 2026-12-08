@@ -158,16 +158,20 @@ Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt r
 
 ## J009
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: The configured Claude-to-Pi route for the worker and researcher is machine-readable and the dispatch guard refuses a native Claude dispatch that contradicts it.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J009/brief-r1.md)
 - Blocker: None.
-- Next step: Launch the worker through the Pi launcher.
+- Next step: None.
 
 ### Acceptance
 
 - With the route set to `pi-launch`, an `Agent` dispatch of the worker or researcher is refused with a message naming `isswf-pi-launch` and the setting; without it, behavior is unchanged; the launcher still runs both roles; this repository's selection file sets the route; setup records it; tests and docs en/es cover it.
+
+### Evidence
+
+- V004 pass at 1f1c88d4 with checks bound to the candidate (V001-V003 inconclusive, corrected; A004 coordinator correction); PR #15 merged as ec0b99e6 after green CI
 
 ## Proposals
