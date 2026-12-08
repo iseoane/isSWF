@@ -28,10 +28,10 @@ function planViolations(text, jobFiles, basePlan, newRecord) {
   try {
     jobs = parsePlan(text);
   } catch (error) {
-    const { code, job, field, line } = planErrorDetail(error);
+    const { code, job, field, line, detail: reason } = planErrorDetail(error);
     const where = [job, field].filter(Boolean).join(' ');
     const detail = `${where ? ` at ${where}` : ''}${line === undefined ? '' : ` (line ${line})`}`;
-    return [{ code, ...(job && { job }), ...(field && { field }), ...(line !== undefined && { line }), message: `${code}${detail}` }];
+    return [{ code, ...(job && { job }), ...(field && { field }), ...(line !== undefined && { line }), message: `${code}${detail}${reason ? `: ${reason}` : ''}` }];
   }
   const lines = text.replaceAll('\r\n', '\n').split('\n');
   // parsePlan does not return line numbers for valid jobs; the field follows its job header.
@@ -210,6 +210,37 @@ function roundViolations({ text, name, jobRecords, chainsFrom = [] }) {
   return violation('review-round-unchained', `round ${round} follows the ${verdict} ${prior.name} and is neither a delta (base ${priorCandidate}, a different candidate) nor a re-run after an inconclusive result nor the review of a round ${round} correction attempt`);
 }
 
+const TIMESTAMP_LABELS = { A: 'Report timestamp and timezone:', V: 'Review timestamp:' };
+// A calendar date and a clock time with an explicit zone (`Z`, `UTC` or an offset), optionally followed by the zone's name in parentheses.
+const TIMESTAMP = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?\s*(Z|UTC|([+-])(\d{2}):?(\d{2}))(?:\s*\(.*\))?$/iu;
+export const TIMESTAMP_TOLERANCE_MS = 5 * 60 * 1000;
+
+/** The instant (ms since the epoch, whole seconds) a timestamp value states, or NaN when it is not a date-time with an explicit zone. */
+export function parseTimestamp(value) {
+  const match = TIMESTAMP.exec(value.trim().replace(/^`([^`]*)`$/u, '$1'));
+  if (!match) return NaN;
+  const [year, month, day, hour, minute, second] = match.slice(1, 7).map(part => Number(part ?? 0));
+  const local = Date.UTC(year, month - 1, day, hour, minute, second);
+  const date = new Date(local);
+  if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day || hour > 23 || minute > 59 || second > 59) return NaN;
+  const offset = match[8] ? (match[8] === '-' ? -1 : 1) * (Number(match[9]) * 60 + Number(match[10])) : 0;
+  return local - offset * 60000;
+}
+
+// A new record's timestamp is written at creation, so a later one is hand-written or wrong, and a missing or variant label would switch the check off; `now` comes from the caller to keep this module pure.
+function timestampViolations(kind, text, now) {
+  const label = TIMESTAMP_LABELS[kind];
+  const index = recordLines(text).findIndex(line => line.startsWith(label));
+  if (now === undefined) return [];
+  if (index < 0) return [{ code: 'timestamp-missing', field: label.slice(0, -1), message: `a new ${kind === 'A' ? 'attempt' : 'review'} needs a line labelled exactly "${label}" (the template label; isswf-record-new fills it)` }];
+  const value = recordLines(text)[index].slice(label.length).trim();
+  const at = parseTimestamp(value);
+  const field = label.slice(0, -1);
+  if (Number.isNaN(at)) return [{ code: 'timestamp-unparsable', field, line: index + 1, message: `"${label}" value "${value.slice(0, 80)}" is not a date-time with a zone (for example 2026-12-08T12:00:00Z (UTC)); isswf-record-new fills it` }];
+  if (at > now + TIMESTAMP_TOLERANCE_MS) return [{ code: 'timestamp-future', field, line: index + 1, message: `"${label}" ${value} is later than the check time ${new Date(now).toISOString()} plus ${TIMESTAMP_TOLERANCE_MS / 60000} minutes` }];
+  return [];
+}
+
 const CHANGED_PATHS_LABEL = 'Changed paths:';
 const BASE_LABEL = 'Target codebase base (full Git SHA):';
 const CANDIDATE_LABEL = 'Candidate commit SHA:';
@@ -289,14 +320,15 @@ export function correctionChainRequest({ text, jobRecords }) {
  * review is held to the finding resolution vocabulary and only a new attempt to naming the commit of each check it reports as run.
  * `brief` is the text of the brief the record cites; a new record must carry a "Memory and index:" line when it says a tool was available.
  * `jobRecords` are the job's other records as `{ name, text }`; only a new review's round sequence reads them. `chainsFrom` are the correction candidates that reach the review's candidate through initiative-record commits and clean merges of the configured base branch.
+ * `now` is the check time in ms since the epoch; given it, a new record's report or review timestamp must parse and be no later than `now` plus TIMESTAMP_TOLERANCE_MS. Without it the timestamp is not checked.
  * `diffPaths` are the files of the base..candidate diff the attempt names (see `changedPathsArgs`); only a new attempt's Changed paths are compared with them.
  * `launches` are the accepted dispatches with their run identity (see compaction notes) and `siblings` the texts of the job's other records.
  * @returns {{ ok: boolean, violations: { code: string, job?: string, field?: string, line?: number, message: string }[] }}
  */
-export function checkRecord({ path, text, jobFiles, basePlan, newRecord, launches, siblings, jobRecords, chainsFrom, brief, diffPaths }) {
+export function checkRecord({ path, text, jobFiles, basePlan, newRecord, launches, siblings, jobRecords, chainsFrom, brief, diffPaths, now }) {
   const name = baseName(path);
   let violations = [];
   if (name === 'plan.md') violations = planViolations(text, jobFiles, basePlan, newRecord);
-  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...changedPathsLabelViolations(text), ...changedPathViolations(text, diffPaths)] : []), ...(newRecord === true ? [...memoryViolations(text, brief), ...briefSizeViolations(brief)] : [])];
+  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...changedPathsLabelViolations(text), ...changedPathViolations(text, diffPaths)] : []), ...(newRecord === true && name[0] in TIMESTAMP_LABELS ? timestampViolations(name[0], text, now) : []), ...(newRecord === true ? [...memoryViolations(text, brief), ...briefSizeViolations(brief)] : [])];
   return { ok: violations.length === 0, violations };
 }

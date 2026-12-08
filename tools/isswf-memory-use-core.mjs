@@ -1,6 +1,6 @@
 // No Node imports and no `process` access, like tools/isswf-compaction-core.mjs. The Claude settings hook
 // (isswf-memory-use-claude-hook.mjs) and the Pi extension supply the availability report and the session's calls.
-// Observe mode only: the result is a note for the operator, never a refusal.
+// The note is advice in observe mode (the default); in enforce mode the Claude hook sends it as the reason of one block per stop sequence.
 
 const ENGRAM_TOOL = /^(?:mcp__(?:plugin_engram_)?engram__|mem_)/u;
 const CODEGRAPH_TOOL = /^mcp__(?:plugin_codegraph_)?codegraph__/u;
@@ -49,10 +49,24 @@ export function unusedMemoryTools({ available, calls = [], used = [] }) {
   return [['Engram', available?.engram], ['Codegraph', available?.codegraph]].filter(([name, on]) => on && !seen.has(name)).map(([name]) => name);
 }
 
+/** The clone's `isswf.memoryUseMode`: `enforce` only when it says so, otherwise `observe`. */
+export function memoryUseMode(value) {
+  return String(value ?? '').trim() === 'enforce' ? 'enforce' : 'observe';
+}
+
 /** One line for the operator, or undefined when nothing went unused. `scope` is `coordinator` or `child`. */
-export function memoryUseNote({ scope, unused }) {
+export function memoryUseNote({ scope, unused, mode = 'observe' }) {
   if (!unused.length) return undefined;
-  return `isSWF memory use: this ${scope} session had ${unused.join(' and ')} available and made no call to ${unused.length > 1 ? 'them' : 'it'} (observe mode; nothing was blocked).`;
+  const tools = `${unused.join(' and ')} available and made no call to ${unused.length > 1 ? 'them' : 'it'}`;
+  return mode === 'enforce'
+    ? `isSWF memory use: this ${scope} session had ${tools} (enforce mode; this stop is held once so you can use ${unused.length > 1 ? 'them' : 'it'} before finishing).`
+    : `isSWF memory use: this ${scope} session had ${tools} (observe mode; nothing was blocked).`;
+}
+
+/** The Claude hook's JSON for a note, or undefined for none. Enforce blocks the stop unless a hook already continued it (`stop_hook_active`), so a block is never repeated. */
+export function stopOutput({ note, mode, stopHookActive }) {
+  if (mode !== 'enforce') return { systemMessage: note };
+  return stopHookActive ? undefined : { decision: 'block', reason: note };
 }
 
 /** Whether a Claude `Stop` or `SubagentStop` hook run is reported, and as which scope. `coordinatorNote` is whether the session's coordinator note exists. */

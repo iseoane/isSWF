@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const source = resolve(process.argv[2] ?? dirname(dirname(fileURLToPath(import.meta.url))));
 const skillDir = join(source, '.agents/skills/isswf-coordinator');
 
-const REFERENCES = ['planning', 'records', 'brief', 'dispatch', 'review-dispatch', 'integration', 'recovery', 'issues'];
+const REFERENCES = ['planning', 'records', 'brief', 'dispatch', 'review-dispatch', 'integration', 'recovery', 'issues', 'closing'];
 // Pre-split sentences that were reworded, not dropped: their antecedent ("above", "that guide", "it") moved to another file. Each maps to a distinctive phrase of its replacement, which must be present in the backbone or a reference.
 const REWORDED = new Map([
   ["On activation and on resume, before planning or dispatch, apply the [Engram and Codegraph rule]: recover the project's context with Engram when it is available, and use Codegraph first for the first structural code question.", 'apply the [Engram and Codegraph rule]'],
@@ -88,6 +88,7 @@ const TRIGGERS = [
   'at an initiative close, at an explicit operator session close or when the operator asks for a retrospective',
   'tracking-label work or any remote tracking operation, read [issues]',
   'Before label work or a remote tracking operation, read [issues]',
+  'Before closing an initiative, read [closing](references/closing.md)',
   '[Engram and Codegraph rule](references/records.md#engram-and-codegraph-usage)',
 ];
 for (const trigger of TRIGGERS) assert.ok(backbone.includes(trigger), `the backbone opens its reference: ${trigger}`);

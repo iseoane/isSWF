@@ -24,7 +24,7 @@ const job = (id, status, extra = {}) => [
   '### Acceptance', '', '- Works.', '',
   '### Evidence', '', ...(extra.evidence ?? ['- None.']), '',
 ].join('\n');
-const plan = (id, title, ...jobs) => `# ${id}: ${title}\n\nType: enhancement\n\n${jobs.join('\n')}`;
+const plan = (id, title, ...jobs) => `# ${id}: ${title}\n\nType: feature\n\n${jobs.join('\n')}`;
 
 async function files(base, entries) {
   for (const [path, text] of Object.entries(entries)) {
@@ -78,11 +78,11 @@ try {
   assert.deepEqual(snapshot.skipped, []);
   assert.equal(initiative('I0004'), undefined, 'completed initiatives are omitted');
   assert.deepEqual(snapshot.unopened, [{ id: 'I0002', title: 'Not started' }]);
-  assert.deepEqual(initiative('I0003'), { id: 'I0003', title: 'unknown', type: 'unknown', status: 'unparsed', planError: { code: 'invalid-plan-type', field: 'Type' }, jobs: [] });
+  assert.deepEqual(initiative('I0003'), { id: 'I0003', title: 'unknown', type: 'unknown', status: 'unparsed', planError: { code: 'invalid-plan-type', field: 'Type', detail: 'expected one of bug, enhancement, maintenance, research (aliases: feature = enhancement, chore = maintenance)' }, jobs: [] });
   const planless = initiative('I0006');
   assert.equal(planless.status, 'unparsed');
   assert.equal(planless.type, 'unknown');
-  assert.deepEqual(planless.planError, { code: 'invalid-plan-type', field: 'Type' });
+  assert.deepEqual(planless.planError, { code: 'invalid-plan-type', field: 'Type', detail: 'expected one of bug, enhancement, maintenance, research (aliases: feature = enhancement, chore = maintenance)' });
 
   const active = initiative('I0001');
   assert.equal(active.title, 'Active work');
