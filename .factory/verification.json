@@ -722,6 +722,29 @@
       "timeoutSeconds": 120
     },
     {
+      "id": "isswf-record-new-review",
+      "argv": [
+        "node",
+        "tests/isswf-record-new-review.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/isswf-record-new.mjs",
+        "tools/isswf-record-new-core.mjs",
+        "tools/isswf-record-check-core.mjs",
+        "tests/isswf-record-new-review.mjs",
+        "tests/support/record-new-fixture.mjs",
+        "tests/support/git-fixture.mjs",
+        "tools/"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
       "id": "isswf-command-guard",
       "argv": [
         "node",
