@@ -212,23 +212,12 @@ export function reviewRecordText({ report, template, run, now }) {
 /** Whether `text` is a review record whose verdict lines all still hold the template's empty text, which a report may replace. */
 export const isUnfilledReview = text => /^- Verdict:/mu.test(text) && !/^- Verdict:(?! pass, fail, or inconclusive:\s*$)/mu.test(text);
 
-// The identity lines a prepared review record derives from Git and the launch; a report may fill the verdicts but not these values.
-const REVIEW_IDENTITY_LABELS = [
+// The identity lines that select the reviewed range, so a prepared value wins and a differing report is refused instead of passed over.
+const REVIEW_IDENTITY_COMPARED = [
   'Job ID and review ID:',
-  'Review round in this job, and prior review IDs:',
-  'Project `REVIEW.md` consumed (path and revision), or absent:',
-  'Brief path and exact revision:',
   'Base commit SHA:',
   'Candidate commit SHA, or reproducible snapshot identity:',
-  'Reviewer profile, model, and effort:',
 ];
-
-// The identity facts that select the reviewed range, so a differing report is refused instead of passed over.
-const REVIEW_IDENTITY_COMPARED = new Set([
-  'Job ID and review ID:',
-  'Base commit SHA:',
-  'Candidate commit SHA, or reproducible snapshot identity:',
-]);
 
 const identityValue = (line, label) => line.slice(label.length + 2).trim();
 const identityLine = (lines, label) => {
@@ -241,17 +230,17 @@ const identityLine = (lines, label) => {
 const filledIdentity = value => value !== '' && !value.startsWith('<');
 
 /**
- * Keeps the identity lines an existing prepared review record holds, so the report cannot replace the Git and launch facts with unverified text.
- * The job/review ID, base and candidate must match the report; the round, REVIEW.md, brief and profile lines are kept as prepared.
+ * Keeps the identity lines that select the reviewed range from an existing prepared review record, so the report cannot replace them with unverified text.
+ * The report's round, REVIEW.md, brief and profile lines stay as written; a differing range line is refused.
  */
 export function keepReviewIdentity({ text, existing }) {
   const lines = text.split('\n');
   const existingLines = existing.split(/\r?\n/u);
-  for (const label of REVIEW_IDENTITY_LABELS) {
+  for (const label of REVIEW_IDENTITY_COMPARED) {
     const value = identityValue(existingLines[identityLine(existingLines, label)], label);
     if (!filledIdentity(value)) continue;
     const at = identityLine(lines, label);
-    if (REVIEW_IDENTITY_COMPARED.has(label) && identityValue(lines[at], label) !== value) throw recordError('identity-mismatch', { field: label });
+    if (identityValue(lines[at], label) !== value) throw recordError('identity-mismatch', { field: label });
     lines[at] = `- ${label} ${value}`;
   }
   return lines.join('\n');

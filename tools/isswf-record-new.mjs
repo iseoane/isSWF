@@ -216,8 +216,8 @@ const MAX_REPORT_BYTES = 32 * 1024 * 1024;
 
 /**
  * Writes the review record `record` from a reviewer report file or Claude agent transcript, adding the run line and the UTC review time.
- * An existing prepared record keeps its identity lines and is replaced only while it is still the unfilled template; a new record verifies the base
- * and any full-SHA candidate commit. A refusal changes nothing. It does not commit the file.
+ * An existing prepared record keeps the identity lines that select the reviewed range and is replaced only while it is still the unfilled template; the report's own
+ * round, REVIEW.md, brief and profile lines stay. A new record verifies the base and any full-SHA candidate commit. A refusal changes nothing. It does not commit the file.
  */
 export async function writeReviewFromReport(input) {
   const { initiative, job, record, report, run, beforeLink, beforeRename } = input;
