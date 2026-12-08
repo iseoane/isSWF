@@ -227,11 +227,12 @@ export function parseTimestamp(value) {
   return local - offset * 60000;
 }
 
-// A new record's timestamp is written at creation, so a later one is hand-written or wrong; `now` comes from the caller to keep this module pure.
+// A new record's timestamp is written at creation, so a later one is hand-written or wrong, and a missing or variant label would switch the check off; `now` comes from the caller to keep this module pure.
 function timestampViolations(kind, text, now) {
   const label = TIMESTAMP_LABELS[kind];
   const index = recordLines(text).findIndex(line => line.startsWith(label));
-  if (now === undefined || index < 0) return [];
+  if (now === undefined) return [];
+  if (index < 0) return [{ code: 'timestamp-missing', field: label.slice(0, -1), message: `a new ${kind === 'A' ? 'attempt' : 'review'} needs a line labelled exactly "${label}" (the template label; isswf-record-new fills it)` }];
   const value = recordLines(text)[index].slice(label.length).trim();
   const at = parseTimestamp(value);
   const field = label.slice(0, -1);
