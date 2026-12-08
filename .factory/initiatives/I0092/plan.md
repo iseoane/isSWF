@@ -57,7 +57,7 @@ Deliver a working isSWF repository in which the company GitHub account and its e
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: A rewritten history in a fresh clone has no company identity, while keeping every tree and the commit count.
 - Depends on: J002
@@ -73,7 +73,7 @@ Deliver a working isSWF repository in which the company GitHub account and its e
 
 ### Evidence
 
-- None.
+- V002 pass at bc4866e4 (V001 fail, F1-F5 fixed); rewrite from main bc4866e4: 83 refs tree-identical, 3056/3056 commits, 0 hits in metadata and 10745 blobs; check-quality pass on the repinned rewrite (A001)
 
 ## J004
 
