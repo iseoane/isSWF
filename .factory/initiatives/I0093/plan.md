@@ -32,7 +32,7 @@ Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt r
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: A new attempt or review record whose report or review timestamp lies in the future when checked is refused, and isswf-record-new fills the timestamp when it creates a record.
 - Depends on: J001
@@ -46,17 +46,17 @@ Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt r
 
 ### Evidence
 
-- None.
+- V003 pass at 448e58a0 (V001, V002 resolved); PR #10 merged as 042d96e3 after green CI
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: A clone can switch the Engram/Codegraph non-use check from observe to enforce, so a coordinator or child that ends without calling a working, operator-confirmed tool is sent back once to use it; observe stays the default (completes the "enforce optional" acceptance of I0079 J004).
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001.
+- Next step: None.
 
 ### Acceptance
 
@@ -64,7 +64,7 @@ Apply the two I0092 plan proposals: guard the "Changed paths" label of attempt r
 
 ### Evidence
 
-- None.
+- V003 pass at 6530e444; PR #9 merged as 73ecb9d8 after green CI
 
 ## J004
 
