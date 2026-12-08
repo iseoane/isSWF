@@ -250,7 +250,7 @@ function listedPaths(text) {
 function changedPathsLabelViolations(text) {
   if (recordLines(text).some(line => line.startsWith(CHANGED_PATHS_LABEL))) return [];
   const line = recordLines(text).findIndex(entry => entry.startsWith('Changed paths')) + 1;
-  return [{ code: 'changed-paths-label', field: 'Changed paths', line, message: `a new attempt needs a line labelled exactly "${CHANGED_PATHS_LABEL}" (the template label; isswf-record-new complete fills it)` }];
+  return [{ code: 'changed-paths-label', field: 'Changed paths', ...(line > 0 && { line }), message: `a new attempt needs a line labelled exactly "${CHANGED_PATHS_LABEL}" (the template label; isswf-record-new complete fills it)` }];
 }
 
 // A record path is the coordinator's commit between attempts, or this record itself, so no attempt controls it and neither side is compared.
