@@ -31,7 +31,7 @@ const [typeless] = checkRecord({ path: paths('plan.md')[0], text: untyped }).vio
 assert.equal(typeless.code, 'invalid-plan-type');
 assert.equal(typeless.field, 'Type');
 const [unsupported] = checkRecord({ path: paths('plan.md')[0], text: plan(job('J001', 'pending')).replace('Type: bug', 'Type: verification') }).violations;
-assert.equal(unsupported.message, 'invalid-plan-type at Field Type (line 3): expected one of bug, enhancement, maintenance, research (aliases: feature = enhancement, chore = maintenance)'.replace('Field ', ''));
+assert.equal(unsupported.message, 'invalid-plan-type at Type (line 3): expected one of bug, enhancement, maintenance, research (aliases: feature = enhancement, chore = maintenance)');
 assert.equal(checkRecord({ path: paths('plan.md')[0], text: plan(job('J001', 'pending')).replace('Type: bug', 'Type: feature') }).ok, true);
 
 // A `Run:` line the pane would ignore is a violation; the pane's own parser decides which ones.

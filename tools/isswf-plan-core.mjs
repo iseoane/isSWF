@@ -51,13 +51,13 @@ export function nextJob(jobs = []) {
   if (pending.length) return { state: 'waiting-on-dependencies', jobs: pending, executionAuthorized: false };
   return { state: 'none', jobs: [], executionAuthorized: false };
 }
-// A plan error keeps its code as the message and says where it is: the job, the field and the 1-based line, when known.
 /** The plan types, and the names accepted as aliases of one of them (written as the canonical value). */
 const PLAN_TYPES = Object.freeze(['bug', 'enhancement', 'maintenance', 'research']);
 const PLAN_TYPE_ALIASES = Object.freeze({ feature: 'enhancement', chore: 'maintenance' });
 /** The canonical type a `Type:` value names, or undefined when it names none. */
 export const planType = value => PLAN_TYPES.includes(value) ? value : Object.hasOwn(PLAN_TYPE_ALIASES, value) ? PLAN_TYPE_ALIASES[value] : undefined;
 const TYPE_DETAIL = `expected one of ${PLAN_TYPES.join(', ')} (aliases: ${Object.entries(PLAN_TYPE_ALIASES).map(([alias, type]) => `${alias} = ${type}`).join(', ')})`;
+// A plan error keeps its code as the message and says where it is: the job, the field and the 1-based line, when known.
 const planError = (code, where = {}) => Object.assign(Error(code), { code }, Object.fromEntries(Object.entries(where).filter(([, value]) => value !== undefined)));
 /** Where a plan error is, as JSON: its code and, when known, the job, field and 1-based line, plus the `detail` that says how to fix it. */
 export const planErrorDetail = error => ({ code: error?.code ?? String(error?.message ?? error), ...['job', 'field', 'line', 'detail'].reduce((at, key) => (error?.[key] === undefined ? at : { ...at, [key]: error[key] }), {}) });
@@ -108,7 +108,7 @@ export function parsePlan(markdown) {
   for (const [index, line] of markdown.replaceAll('\r\n', '\n').split('\n').entries()) {
     const lineNo = index + 1;
     if (!current && line.startsWith('Type:')) {
-      if (type !== undefined) throw planError('invalid-plan-type', { field: 'Type', line: lineNo, detail: TYPE_DETAIL });
+      if (type !== undefined) throw planError('invalid-plan-type', { field: 'Type', line: lineNo, detail: 'only one Type: line is allowed' });
       type = line.slice('Type:'.length).trim(); typeLine = lineNo;
       if (planType(type) === undefined) throw planError('invalid-plan-type', { field: 'Type', line: lineNo, detail: TYPE_DETAIL });
     }
