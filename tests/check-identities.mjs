@@ -123,6 +123,10 @@ try {
   assert.equal(refusedPush.status, 1, 'the pushed range is checked');
   assert.match(refusedPush.stderr, /outsider@example\.com/u);
   assert.equal(prePush(`refs/heads/main ${allowedCommit.sha} refs/heads/main ${base}\n`).status, 0, 'an allowed pushed range is accepted');
+  // A remote tip this clone lacks (a rewritten remote) still checks the pushed commits instead of crashing.
+  const unknownRemote = prePush(`refs/heads/main ${outsiderAuthor.sha} refs/heads/main ${'f'.repeat(40)}\n`);
+  assert.equal(unknownRemote.status, 1, unknownRemote.stderr);
+  assert.match(unknownRemote.stderr, /outsider@example\.com/u);
 
   // A hook the installer did not write is kept instead of being overwritten.
   const preserved = join(root, 'preserved');
@@ -135,6 +139,25 @@ try {
   assert.equal(preservedInstall.status, 0, preservedInstall.stderr);
   assert.equal(await readFile(join(preservedHooks, 'pre-commit'), 'utf8'), foreign, 'an existing pre-commit hook is kept');
   assert.equal(existsSync(join(preservedHooks, 'pre-push')), true, 'the other hook is still installed');
+
+  // The hooks are shared by every worktree of a clone: a checkout without the checker skips the check instead of refusing.
+  for (const name of ['pre-commit', 'pre-push']) {
+    const skipped = run(process.execPath, [join(hooksDirectory, name)], { cwd: preserved, env, input: '' });
+    assert.equal(skipped.status, 0, `${name} in a checkout without the checker:\n${skipped.stderr}`);
+    assert.match(skipped.stderr, /skipped/u);
+  }
+
+  // A core.hooksPath directory may serve other repositories, so the installer leaves it alone.
+  const shared = join(root, 'shared-hooks');
+  await mkdir(shared);
+  const pathed = join(root, 'pathed');
+  await mkdir(pathed);
+  initRepository(pathed);
+  assert.equal(run('git', ['config', 'core.hooksPath', shared], { cwd: pathed, env }).status, 0);
+  const pathedInstall = run(process.execPath, [join(source, 'tools/install-identity-hooks.mjs')], { cwd: pathed, env });
+  assert.equal(pathedInstall.status, 0, pathedInstall.stderr);
+  assert.match(pathedInstall.stderr, /core\.hooksPath/u);
+  assert.equal(existsSync(join(shared, 'pre-commit')), false, 'nothing is written into a core.hooksPath directory');
 } finally {
   await rm(root, { recursive: true, force: true, maxRetries: 5 });
 }
