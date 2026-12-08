@@ -1,6 +1,6 @@
 // Rule preservation for the director skill split into a backbone and a handoff reference.
 // tests/fixtures/director-presplit/SKILL.txt is the director SKILL.md as it stood at
-// 710143549dea5e928a5c62c1e47465d435b4eec3, the split base. Every sentence of it must still appear in the backbone
+// 63253443f5deecc9e0ab4ec6a84c87d8f9bcae90, the split base. Every sentence of it must still appear in the backbone
 // or the handoff reference.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';

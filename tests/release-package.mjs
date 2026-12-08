@@ -67,7 +67,7 @@ try {
   const revisionA = commit('Fixture installable release A');
   const releaseA = join(temp, 'release-a'), markdownStore = join(temp, 'markdown-packages');
   // Builds and materialization read one committed revision and write their own output, so they overlap; the legacy build also owns its clone.
-  const legacyRevision = 'c8259b9b7699bf7afdf1be9895f97d6d69b39e38', legacySource = join(temp, 'legacy-source'), releaseL = join(temp, 'release-legacy');
+  const legacyRevision = '38ee48aef5499415ed75e8fd15a2a6653359e295', legacySource = join(temp, 'legacy-source'), releaseL = join(temp, 'release-legacy');
   const builtA = background(runAsync(process.execPath, [join(source, 'tools/build-release.mjs'), '--source', fixture, '--revision', revisionA, '--output', releaseA, '--runtime', 'node']));
   const materialized = background(runAsync(process.execPath, [join(source, 'tools/factory-package.mjs'), 'materialize', '--source', fixture, '--revision', revisionA, '--store', markdownStore]));
   const builtLegacy = background((async () => {

@@ -239,7 +239,7 @@ async function stateMigrationJourney(name, launcher, nodeLauncher = false) {
 // A project pinned to a historical release that still shipped the legacy executor (J002 merge on main) updates to
 // this native release; the gate loads the legacy effect journal from the retained pinned runtime, not from this release.
 async function legacyExecutorJourney() {
-  const legacyRevision = 'c8259b9b7699bf7afdf1be9895f97d6d69b39e38', legacySource = join(root, 'legacy source spaces ñ'), legacyRelease = join(root, 'legacy release spaces ñ');
+  const legacyRevision = '38ee48aef5499415ed75e8fd15a2a6653359e295', legacySource = join(root, 'legacy source spaces ñ'), legacyRelease = join(root, 'legacy release spaces ñ');
   const target = join(root, 'legacy executor project spaces ñ'), targetStore = join(root, 'legacy executor store spaces ñ');
   cloneRepository(source, legacySource, ['--shared', '--no-checkout']);
   await run('git', ['-C', legacySource, 'checkout', '-q', legacyRevision]);

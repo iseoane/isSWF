@@ -1,6 +1,6 @@
 // Rule preservation for the coordinator skill split into a backbone and stage references.
 // tests/fixtures/coordinator-presplit/SKILL.txt is the coordinator SKILL.md as it stood at
-// f52a35caa0df34dd2703c6a792cc3938f3106934 (the merge base the split started from). Every sentence of it must
+// 6144fc251594de87d11f44c50fe67f7ddf88dbe1 (the merge base the split started from). Every sentence of it must
 // still appear in the backbone or in one stage reference. A reworded sentence is listed in REWORDED with its replacement, and a sentence dropped on purpose in REMOVED with its reason.
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
