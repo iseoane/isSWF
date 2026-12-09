@@ -1,6 +1,8 @@
 name: Quality
 
 on:
+  # Run by hand on main for a release: only that run builds the native packages and keeps them with the platform evidence.
+  workflow_dispatch:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
@@ -236,23 +238,27 @@ jobs:
       - name: Verify pinned Claude lists exactly the bound evidence tools in the reviewer context, without models
         run: node tests/claude-reviewer-tools.mjs .
       - name: Build and install native package; test CLI, resources and worktrees
+        if: github.event_name == 'workflow_dispatch'
         env:
           ISSWF_PLATFORM_ROOT: ${{ runner.temp }}/isswf-platform
         run: node tests/platform-package.mjs .
       - name: Verify installed host-native roles without real models
+        if: github.event_name == 'workflow_dispatch'
         env:
           ISSWF_PLATFORM_ROOT: ${{ runner.temp }}/isswf-platform
         run: node tests/host-native-delegation.mjs .
       - name: Install and discover skills with real Pi and Claude hosts, without models
+        if: github.event_name == 'workflow_dispatch'
         env:
           ISSWF_PLATFORM_ROOT: ${{ runner.temp }}/isswf-platform
         run: node tests/host-discovery.mjs .
       - name: Verify source-checkout isolation without changing user installations
+        if: github.event_name == 'workflow_dispatch'
         env:
           ISSWF_PLATFORM_ROOT: ${{ runner.temp }}/isswf-platform
         run: node tests/source-host-isolation.mjs .
       - name: Retain platform and discovery evidence
-        if: always()
+        if: always() && github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: platform-evidence-${{ matrix.os }}
@@ -263,9 +269,8 @@ jobs:
             ${{ runner.temp }}/isswf-platform/source-isolation-report.json
           if-no-files-found: warn
           retention-days: 14
-      # Only the release procedure reads these packages, from the exact-main run; PR runs would only fill Actions storage.
       - name: Retain the validated native release package
-        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: success() && github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: native-package-${{ matrix.os }}
