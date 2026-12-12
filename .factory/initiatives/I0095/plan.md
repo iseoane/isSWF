@@ -13,6 +13,7 @@ Anthropic's "Unhobbling agent harnesses" (claude.dev/blog/unhobbling-agent-harne
 - Operator 2026-12-12: "vamos con el 95 y luego el 94" — initiative start for I0095, then I0094.
 - Coordinator 2026-12-12 asked: which J001 findings to apply (1 narrowed child reads, 2 dated narratives to an evidence record, 3 E2E contradiction, 4 AGENTS.md I0061 reference) and full vs reduced J002 baseline (full ~0.5-1M tokens; reduced: one child start before/after item 1, under 100k tokens). Operator 2026-12-12: all four items; reduced baseline.
 - Operator 2026-12-08: "Añade la info a la iniciativa para no perderla y ya lo acometeremos" — recorded; no change starts until the operator picks items.
+- Operator 2026-12-12, close report: retrospective accepted, recorded at `.factory/retrospectives/2026-12-12-i0095.md`; proposals 1 (coordinator per-stage methodology duplicate) and 2 (governance paragraphs, retrospective protocol to `closing.md`) accepted for a follow-up pull request; proposal 3 (user-level skills) not taken up.
 
 ## J001
 
