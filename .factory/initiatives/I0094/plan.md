@@ -116,17 +116,21 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 
 ## J008
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: `.factory/verification.json` maps `tools/isswf-handoff.mjs` and `tools/isswf-review-prepare.mjs` (and their tests) to `tests/isswf-handoff.mjs` and `tests/isswf-review-prepare.mjs`, so job-tier verify runs them.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J008/brief-r1.md)
 - Blocker: None.
-- Next step: Coordinator writes the manifest entries, then review.
+- Next step: None.
 
 ### Acceptance
 
 - A diff changing either tool selects its test in `isswf-verify --tier job`; manifest checks pass. Source: I0095 retrospective P2.
+
+### Evidence
+
+- V001 pass; PR #21 merged as 6ac7e039 after green CI run 48977528830
 
 ## J009
 
@@ -145,3 +149,4 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 ## Proposals
 
 - None.
+- J008 V001 F2: add verification-manifest entries for the four handoff coverage tests.
