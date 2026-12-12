@@ -84,13 +84,13 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 
 ## J006
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: The reviewer dispatch asks for the review template's field shape with bare identity values and a bare aggregate verdict, and the coordinator writes V records with `isswf-record-new review-from`.
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J006/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J006/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief when the operator starts the initiative.
+- Next step: Pi worker implements the refusals and dispatch wording.
 
 ### Acceptance
 
