@@ -64,19 +64,18 @@ async function recordText(target, git, id) {
 }
 
 /**
- * The `isswf.review-checks` block for the checks the prior reviews name and the brief lists: the eligible ones run in `checkout`,
- * the others are recorded as skipped. A review that names no command leaves no block, and one with no eligible command runs nothing.
+ * The `isswf.review-checks` block for the checks the prior reviews name and the brief lists: the allowlist is the brief at
+ * `checkpoint`, never the working tree, so a candidate edit cannot widen what runs. The eligible commands run in `checkout`
+ * and the others are recorded as skipped; a selection with no eligible command runs nothing and leaves no block.
  */
 async function namedChecks({ target, git, priorTexts, brief, checkpoint, candidate, checkout }) {
   const briefPath = briefOf(brief, target).path;
-  const briefText = await readFile(join(target.root, ...briefPath.split('/')), 'utf8')
-    .catch(() => gitOr(git, ['show', `${checkpoint}:${briefPath}`]) ?? '');
+  const briefText = gitOr(git, ['show', `${checkpoint}:${briefPath}`]) ?? '';
   const selected = selectChecks({ brief: briefText, records: priorTexts });
-  if (selected.length === 0) return undefined;
-  const skipped = selected.filter(entry => entry.argv === undefined).map(({ command, reason }) => ({ command, reason }));
   const runnable = selected.filter(entry => entry.argv !== undefined);
+  if (runnable.length === 0) return undefined;
+  const skipped = selected.filter(entry => entry.argv === undefined).map(({ command, reason }) => ({ command, reason }));
   const repository = await realpath(checkout ?? target.root);
-  if (runnable.length === 0) return { version: 1, status: 'ok', kind: 'isswf.review-checks', candidateSha: candidate, repository, passed: true, checks: [], skipped };
   let result;
   try {
     result = await runReviewChecks({ version: 1, repository, gitExecutable: await locateGit(), candidateSha: candidate, commands: runnable.map(entry => entry.argv) });
@@ -89,7 +88,8 @@ async function namedChecks({ target, git, priorTexts, brief, checkpoint, candida
 /**
  * Prepares one review dispatch: the handoff, the next review record and the prompt lines the dispatch guard reads.
  * The prior reviews come from the job's existing `V` records and feed both the handoff and the record, so the two agree on the round.
- * Everything that can refuse runs before the record is created, so a refusal leaves no record; the handoff files are write-once and a rerun finds the same bytes.
+ * Everything that can refuse runs before the record is created, so a refusal leaves no record; the handoff files are write-once,
+ * so a retry after a refusal re-runs the candidate-bound checks and may record different output tails.
  */
 export async function prepareReview({ project, initiative, job, brief, checkpoint, base, candidate, out, host, worktree, run }) {
   if (run !== undefined && !knownRun(run)) throw recordError('invalid-run');
@@ -108,7 +108,7 @@ export async function prepareReview({ project, initiative, job, brief, checkpoin
   const candidateSha = resolveCommit(git, candidate, 'candidate');
   const priorTexts = await Promise.all(prior.map(id => recordText(target, git, id).then(text => text ?? '')));
   const checkout = worktree === undefined ? undefined : await candidateWorktree({ root: target.root, git, path: worktree, candidate: candidateSha });
-  // The checks run after the handoff's own refusals and before the handoff files are written, so a refusal leaves the same bytes a retry finds.
+  // The checks run after the handoff's own refusals and before the handoff files are written, so a refusal leaves no record; a retry re-runs them.
   const checks = priorTexts.length === 0 ? undefined : () => namedChecks({ target, git, priorTexts, brief, checkpoint: checkpointSha, candidate: candidateSha, checkout: checkout?.path });
   const { handoff, envelope, promptLines } = await reviewHandoff({ project, initiative, job, brief, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha, prior, out, host, checks });
   const id = await nextId({ project, initiative, job, kind: 'review' });

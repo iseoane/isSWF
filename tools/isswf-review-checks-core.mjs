@@ -12,14 +12,17 @@ const ELIGIBLE = new Set(['node', 'git']);
 
 const normalize = value => value.trim().replace(/\s+/gu, ' ');
 
-/** The backticked commands a review record names in its convergence advice and required-corrections fields, normalized. */
+/** The backticked `node` and `git` commands a review record names in its convergence advice and required-corrections fields, normalized. */
 function recordCommands(text) {
   const lines = String(text).split(/\r?\n/u);
   const commands = [];
   for (let start = 0; start < lines.length; start++) {
     if (!FIELD.test(lines[start])) continue;
     for (let i = start; i < lines.length && (i === start || !NEXT_FIELD.test(lines[i])); i++) {
-      for (const match of lines[i].matchAll(BACKTICK)) commands.push(normalize(match[1]));
+      for (const match of lines[i].matchAll(BACKTICK)) {
+        const command = normalize(match[1]);
+        if (ELIGIBLE.has(command.split(' ')[0])) commands.push(command);
+      }
     }
   }
   return commands;
@@ -31,11 +34,9 @@ function briefCommands(text) {
   return line === undefined ? [] : [...line.matchAll(BACKTICK)].map(match => normalize(match[1]));
 }
 
-/** The argument list a command splits into without a shell, or undefined when it is not a plain `node` or `git` command. */
+/** The argument list a command splits into without a shell, or undefined when it holds shell syntax. */
 function commandArgv(command) {
-  if (SHELL_SYNTAX.test(command)) return undefined;
-  const argv = command.split(' ').filter(Boolean);
-  return argv.length > 0 && ELIGIBLE.has(argv[0]) ? argv : undefined;
+  return SHELL_SYNTAX.test(command) ? undefined : command.split(' ').filter(Boolean);
 }
 
 /**
