@@ -14,13 +14,13 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: `isswf-verify --tier job` selects `node tools/check-test-budgets.mjs` and `node tests/fixture-repositories.mjs .` whenever the diff changes a path under `tests/`.
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief when the operator starts the initiative.
+- Next step: Coordinator adds the guide sentence, then review.
 
 ### Acceptance
 
