@@ -32,27 +32,31 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: `tools/review-checks.mjs` can run a listed command in a temporary detached worktree at a named commit and records that commit next to the command, so a RED at an earlier commit is bound like the other checks.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Pi worker adds commit-bound checks to review-checks.
+- Next step: None.
 
 ### Acceptance
 
 - A spec entry naming a commit runs there and the block records the commit; the candidate checkout stays clean and the temporary worktree is removed, also on failure or timeout; tests on Linux and Windows CI; operations docs en/es.
 
+### Evidence
+
+- V001 fail (F1, F2 fixed in A002), V002 delta pass; PR #25 merged as 73c35203 after green CI run 48981205570
+
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: When the previous review's convergence advice names checks, review preparation runs each one and binds it to the candidate, or records why it was skipped.
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief when the operator starts the initiative.
+- Next step: Pi worker binds the prior review's named checks in review-prepare.
 
 ### Acceptance
 
@@ -110,17 +114,21 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 
 ## J007
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: `isswf-review-prepare prepare` creates a detached worktree at the candidate for an Agent-tool reviewer and names it in its `promptLines`, so the reviewer reads files at the exact candidate.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J007/brief-r1.md)
 - Blocker: None.
-- Next step: Pi worker adds the candidate worktree to review-prepare.
+- Next step: None.
 
 ### Acceptance
 
 - The prompt lines name a detached worktree whose HEAD is the candidate; an existing one at the same candidate is reused and one at another commit is refused; how it is removed is documented; tests on Linux and Windows CI; docs en/es. Source: I0095 retrospective P1.
+
+### Evidence
+
+- V001 fail (F1, F2 fixed in A002), V002 delta pass; PR #26 merged as 9c0cba6e after green CI run 48981702684
 
 ## J008
 
