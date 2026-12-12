@@ -60,13 +60,13 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 
 ## J004
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: A delta review whose range contains a merge of the base branch carries the merge's `git show --remerge-diff` in the handoff, so the reviewer sees the conflict resolution apart from already reviewed work.
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief when the operator starts the initiative.
+- Next step: Pi worker adds remerge diffs to the handoff.
 
 ### Acceptance
 
@@ -74,31 +74,39 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 
 ## J005
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: A check refuses packaged text under `.agents/skills/` that runs a factory tool as a bare `node tools/` path instead of `node <factory-root>/tools/`.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: Pi worker implements the check.
+- Next step: None.
 
 ### Acceptance
 
 - The check fails on a bare invocation and passes on the factory-root form; it runs in the quality checks; tests cover both cases.
 
+### Evidence
+
+- V001 Standards inconclusive (evidence only, resolved), V002 pass; PR #24 merged as c4c7f5e8 after green CI run 48978467549
+
 ## J006
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: The reviewer dispatch asks for the review template's field shape with bare identity values and a bare aggregate verdict, and the coordinator writes V records with `isswf-record-new review-from`.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J006/brief-r1.md)
 - Blocker: None.
-- Next step: Pi worker implements the refusals and dispatch wording.
+- Next step: None.
 
 ### Acceptance
 
 - The coordinator review-dispatch reference states both; a report that adds notes to Base, Candidate or the aggregate verdict is refused by `review-from` with a named field; tests and docs en/es.
+
+### Evidence
+
+- V001 pass (S1, S2 fixed), V002 delta pass; PR #23 merged as 4e63f6cb after green CI run 48978352918
 
 ## J007
 
@@ -134,13 +142,13 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 
 ## J009
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: `isswf-record-new review-from` accepts a report path that is a symlink, normalizes an older limits label and a non-ISO review timestamp, and record-check messages show the exact accepted resolution form.
 - Depends on: J006
-- Brief: [brief-r1.md](jobs/J009/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J009/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief after J006.
+- Next step: Pi worker makes review-from accept the three forms.
 
 ### Acceptance
 
@@ -148,5 +156,4 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 
 ## Proposals
 
-- None.
 - J008 V001 F2: add verification-manifest entries for the four handoff coverage tests.
