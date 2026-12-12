@@ -14,6 +14,7 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 - 2026-12-12: operator added J010, the identities-pr.yml startup failure.
 - 2026-12-12: operator added J011, job size XS handled by the coordinator; all other jobs keep sizes S, M or L.
 - 2026-12-12: operator added J012, reviewer on Pi with `openai-codex/gpt-6.2-sol`/`high` through `isswf-pi-launch`; reviews stay on Claude `opus`/`medium` until J012 merges.
+- 2026-12-12: operator added J013 (XS), `tests/bun-release.mjs` cleans its temporary directory on failure and interruption ("Si al test de bun que limpie").
 
 ## J001
 
@@ -218,6 +219,20 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 ### Acceptance
 
 - `isswf-pi-launch --agent isswf-reviewer` runs the reviewer profile with only its read-only tools and the git evidence extension, refuses a task without the review prompt references the dispatch guard requires, and its final message is the review report; `.factory/dispatch-selection.json` sets the pi reviewer to `openai-codex/gpt-6.2-sol`/`high` and routes `isswf:isswf-reviewer` to `pi-launch`; tests on Linux and Windows CI; docs en/es. Source: operator 2026-12-12 ("cambia el reviewer a pi con gpt-6.2-sol high"; provider openai-codex; Claude reviews until this job merges).
+
+## J013
+
+- Status: pending
+- Size: XS
+- Objective: `tests/bun-release.mjs` removes its temporary directory when it fails or is interrupted, not only when it passes.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J013/brief-r1.md)
+- Blocker: None.
+- Next step: coordinator implements (XS).
+
+### Acceptance
+
+- A failed or interrupted (SIGINT, SIGTERM) run of `tests/bun-release.mjs` leaves no `isswf-bun-release-*` directory unless `ISSWF_KEEP_BUN_RELEASE=1`; a passing run is unchanged; Linux and Windows CI green. Source: operator 2026-12-12 ("Si al test de bun que limpie").
 
 ## Proposals
 
