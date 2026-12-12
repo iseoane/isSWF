@@ -198,7 +198,8 @@ const reportLabels = template => [...new Set(template.split('\n').slice(0, templ
 const REVIEW_TIMESTAMP = '- Review timestamp:';
 
 /**
- * The review record text built from a reviewer report: refused unless the Base commit SHA line is a bare full SHA and every template label is present.
+ * The review record text built from a reviewer report: refused unless every template label is present, the Base commit SHA line is a bare full SHA,
+ * a Candidate line that names a full SHA holds nothing else, and the aggregate verdict is a bare pass, fail or inconclusive.
  * `run` becomes the Run line; the Review timestamp is `now` (an ISO instant) when the report leaves it empty or as a placeholder.
  */
 export function reviewRecordText({ report, template, run, now }) {

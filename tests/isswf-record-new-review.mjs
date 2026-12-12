@@ -91,6 +91,9 @@ try {
   const snapshotText = await written('V009');
   assert.match(snapshotText, /^- Candidate commit SHA, or reproducible snapshot identity: worktree snapshot before the merge$/mu);
   assert.match(snapshotText, /^- Aggregate verdict, copied verbatim from the reviewer's report header: `Inconclusive`$/mu);
+  const digest = `sha256:${'ab'.repeat(32)}`;
+  const digestSnapshot = await inProcess(args('V010', await put('digest.md', report({ 'Candidate commit SHA, or reproducible snapshot identity:': digest }))));
+  assert.equal(digestSnapshot.status, 0, `a 64-hex snapshot digest is not a full commit SHA: ${JSON.stringify(digestSnapshot)}`);
   // A Claude agent transcript gives its last assistant text that holds the report, entities included.
   const line = value => JSON.stringify(value);
   const assistant = text => line({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', name: 'Read' }, { type: 'text', text }] } });
