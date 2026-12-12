@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { cliProcess, git, inProcess, load, planText, root, source } from './support/record-new-fixture.mjs';
 import { initRepository } from './support/git-fixture.mjs';
@@ -57,6 +57,50 @@ try {
   assert.match(await written('V003'), /^- Review timestamp: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ \(UTC\)$/mu);
   assert.doesNotMatch(await written('V003'), /<UTC time>/u);
   assert.doesNotMatch(await written('V003'), /^- Run:/mu);
+
+  // An older or shortened limits label is mapped to the template's label, keeping its value.
+  const limitsLabel = template.split('\n').find(line => line.startsWith('- Reviewer limits ')).slice(2);
+  const relabelLimits = label => report().split('\n').map(line => (line.startsWith(`- ${limitsLabel}`) ? `- ${label} None.` : line)).join('\n');
+  for (const [id, label] of [['V011', 'Reviewer limits:'], ['V012', 'Reviewer limits for this round:']]) {
+    const limits = await inProcess(args(id, await put(`${id}.md`, relabelLimits(label))));
+    assert.equal(limits.status, 0, JSON.stringify(limits));
+    assert.equal((await written(id)).split('\n').find(line => line.startsWith('- Reviewer limits ')), `- ${limitsLabel} None.`, label);
+  }
+  // Risk: a shortened label with its value on nested bullets must not leave a trailing space that `git diff --check` refuses in CI.
+  const nested = report().split('\n').flatMap(line => (line.startsWith(`- ${limitsLabel}`) ? ['- Reviewer limits:', '  - Unreviewed areas and evidence limits: none.', '  - Convergence advice: accept.'] : [line])).join('\n');
+  const nestedRun = await inProcess(args('V013', await put('V013.md', nested)));
+  assert.equal(nestedRun.status, 0, JSON.stringify(nestedRun));
+  const nestedText = await written('V013');
+  assert.ok(nestedText.split('\n').includes(`- ${limitsLabel}`), 'the template label is written alone');
+  assert.ok(nestedText.includes('  - Convergence advice: accept.'), 'the nested bullets are kept');
+  assert.equal(/[ \t]$/mu.test(nestedText), false, 'no line ends in whitespace');
+
+  // A timestamp that is not a date-time with a zone is replaced with the run time, like an empty or placeholder one.
+  for (const [id, value] of [['V013', '2026-01-02'], ['V014', '2026-01-02 03:04'], ['V015', '2 January 2026']]) {
+    const replaced = await inProcess(args(id, await put(`${id}.md`, report({ 'Review timestamp:': value }))));
+    assert.equal(replaced.status, 0, JSON.stringify(replaced));
+    assert.match(await written(id), /^- Review timestamp: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ \(UTC\)$/mu, value);
+  }
+  const offset = await inProcess(args('V016', await put('offset.md', report({ 'Review timestamp:': '2026-01-02T03:04:05+02:00' }))));
+  assert.equal(offset.status, 0, JSON.stringify(offset));
+  assert.match(await written('V016'), /^- Review timestamp: 2026-01-02T03:04:05\+02:00$/mu);
+
+  // A report path that is a symlink to a regular file is read; a link to another kind is still refused.
+  let linked = false;
+  try {
+    await symlink(await put('linked.md', report()), join(scratch, 'linked.md.link'));
+    await symlink(scratch, join(scratch, 'dir.link'));
+    linked = true;
+  } catch (error) {
+    console.log(`symlinked report checks skipped: cannot create a symlink here (${error.code})`);
+  }
+  if (linked) {
+    const viaLink = await inProcess(args('V017', join(scratch, 'linked.md.link')));
+    assert.equal(viaLink.status, 0, JSON.stringify(viaLink));
+    assert.equal((await written('V017')).split('\n').find(line => line.startsWith('- Base commit SHA:')), `- Base commit SHA: ${sha}`);
+    const linkedDir = await inProcess(args('V017', join(scratch, 'dir.link')));
+    assert.deepEqual([linkedDir.status, linkedDir.out.code], [1, 'report-not-found']);
+  }
 
   // A base line that is not a bare 40-hex SHA, or a missing template label, is refused with the field named and nothing is written.
   const listed = await names();

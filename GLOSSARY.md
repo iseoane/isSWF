@@ -29,6 +29,10 @@ An authorised objective with scope and success criteria that may require one or 
 A bounded execution unit with its own brief, dependencies, result, and checks.
 _Avoid_: session when referring to a job.
 
+**Job size**:
+A job's XS, S, M or L class, chosen by the cost of verifying the change: XS is a change to one file of about 20 lines that changes no contract, permission or record format, S one flow, M two or three related flows or one well-bounded special risk, and L anything else. See the [planning guidance](.agents/roles/references/planning.md#size-units-by-verification-cost).
+_Avoid_: effort or complexity as names for the size, which verification cost sets.
+
 **Slice**:
 A bounded functional unit that delivers complete, independently verifiable behaviour. A job may cover several slices; an assignment may require several jobs.
 _Avoid_: layer as the unit of feature delivery.

@@ -11,6 +11,9 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 ## Decisions
 
 - 2026-12-12: operator started the initiative with J001-J009 in scope.
+- 2026-12-12: operator added J010, the identities-pr.yml startup failure.
+- 2026-12-12: operator added J011, job size XS handled by the coordinator; all other jobs keep sizes S, M or L.
+- 2026-12-12: operator added J012, reviewer on Pi with `openai-codex/gpt-6.2-sol`/`high` through `isswf-pi-launch`; reviews stay on Claude `opus`/`medium` until J012 merges.
 
 ## J001
 
@@ -64,17 +67,21 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: A delta review whose range contains a merge of the base branch carries the merge's `git show --remerge-diff` in the handoff, so the reviewer sees the conflict resolution apart from already reviewed work.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Pi worker adds remerge diffs to the handoff.
+- Next step: None.
 
 ### Acceptance
 
 - The handoff lists a remerge diff per merge commit in the range and none when there is no merge; tests and docs en/es.
+
+### Evidence
+
+- V001 pass with suggestions (F1, F2 fixed in A002), V002 delta pass; PR #28 merged as 015b200e after green CI run 49015019527
 
 ## J005
 
@@ -150,17 +157,67 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 
 ## J009
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: `isswf-record-new review-from` accepts a report path that is a symlink, normalizes an older limits label and a non-ISO review timestamp, and record-check messages show the exact accepted resolution form.
 - Depends on: J006
 - Brief: [brief-r1.md](jobs/J009/brief-r1.md)
 - Blocker: None.
-- Next step: Pi worker makes review-from accept the three forms.
+- Next step: None.
 
 ### Acceptance
 
 - Each of the three inputs produces a valid record instead of a refusal; a resolution in the wrong form is refused with a message quoting `<ID> <state>: reason`; tests on Linux and Windows CI; docs en/es. Source: I0095 retrospective P3.
+
+### Evidence
+
+- V001 fail (fixed in A002), V002 delta pass; PR #27 merged as 3b228145 after green CI run 48982337721
+
+## J010
+
+- Status: in-progress
+- Size: S
+- Objective: `.github/workflows/identities-pr.yml` starts and finishes on a pull request instead of ending in `startup_failure` with no jobs, as it has on every run since I0092.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J010/brief-r1.md)
+- Blocker: None.
+- Next step: Diagnose the startup failure (run 49015019444: `pull_request_target`, 0 jobs) with isswf-debug, then fix.
+
+### Acceptance
+
+- A new pull request shows the identities check as a completed job (success for an allowed login); the cause is recorded in the attempt. Source: operator 2026-12-12 ("si porque veo que es reiterativo lo de CI").
+
+## J011
+
+- Status: completed
+- Size: S
+- Objective: plans accept job size `XS` for a change to one file of about 20 lines that changes no contract, permission or record format; the coordinator implements an XS job itself, without a worker, runs its focused checks and keeps one independent review round.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J011/brief-r1.md)
+- Blocker: None.
+- Next step: None.
+
+### Acceptance
+
+- `isswf-status` reads a plan with an `XS` job; the coordinator skill states the XS rule (one file, about 20 lines, no contract, permission or record-format change; coordinator implements; focused checks; one independent review round); glossary en/es; tests on Linux and Windows CI. Source: operator 2026-12-12 ("esos serian XS (con la regla que propones) y el resto los seguimos considerando como S").
+
+### Evidence
+
+- V001 fail (F1 stale XS text, F2-F4 fixed in A002), V002 delta pass; PR #30 merged as 75b1e279 after green CI run 49017283395
+
+## J012
+
+- Status: in-progress
+- Size: M
+- Objective: `tools/isswf-pi-launch.mjs` launches the `isswf-reviewer` Pi profile read-only, with the git evidence extension bound to the review handoff, and the reviewer's Pi selection becomes `openai-codex/gpt-6.2-sol`/`high`, routed from Claude through the launcher.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J012/brief-r1.md)
+- Blocker: None.
+- Next step: Pi worker adds the reviewer agent to the launcher.
+
+### Acceptance
+
+- `isswf-pi-launch --agent isswf-reviewer` runs the reviewer profile with only its read-only tools and the git evidence extension, refuses a task without the review prompt references the dispatch guard requires, and its final message is the review report; `.factory/dispatch-selection.json` sets the pi reviewer to `openai-codex/gpt-6.2-sol`/`high` and routes `isswf:isswf-reviewer` to `pi-launch`; tests on Linux and Windows CI; docs en/es. Source: operator 2026-12-12 ("cambia el reviewer a pi con gpt-6.2-sol high"; provider openai-codex; Claude reviews until this job merges).
 
 ## Proposals
 
