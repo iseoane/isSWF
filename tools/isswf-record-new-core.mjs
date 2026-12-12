@@ -203,7 +203,10 @@ function normalizeLimitsLabel(lines, template) {
   for (const [index, line] of lines.entries()) {
     if (!line.startsWith(LIMITS_LABEL) || line.startsWith(target)) continue;
     const at = line.indexOf(':');
-    if (at !== -1) lines[index] = `${target} ${line.slice(at + 1).trim()}`;
+    if (at === -1) continue;
+    // A label whose value sits on nested bullets has none inline; it gets no trailing space, which `git diff --check` refuses.
+    const value = line.slice(at + 1).trim();
+    lines[index] = value ? `${target} ${value}` : target;
   }
 }
 

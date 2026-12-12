@@ -66,6 +66,14 @@ try {
     assert.equal(limits.status, 0, JSON.stringify(limits));
     assert.equal((await written(id)).split('\n').find(line => line.startsWith('- Reviewer limits ')), `- ${limitsLabel} None.`, label);
   }
+  // Risk: a shortened label with its value on nested bullets must not leave a trailing space that `git diff --check` refuses in CI.
+  const nested = report().split('\n').flatMap(line => (line.startsWith(`- ${limitsLabel}`) ? ['- Reviewer limits:', '  - Unreviewed areas and evidence limits: none.', '  - Convergence advice: accept.'] : [line])).join('\n');
+  const nestedRun = await inProcess(args('V013', await put('V013.md', nested)));
+  assert.equal(nestedRun.status, 0, JSON.stringify(nestedRun));
+  const nestedText = await written('V013');
+  assert.ok(nestedText.split('\n').includes(`- ${limitsLabel}`), 'the template label is written alone');
+  assert.ok(nestedText.includes('  - Convergence advice: accept.'), 'the nested bullets are kept');
+  assert.equal(/[ \t]$/mu.test(nestedText), false, 'no line ends in whitespace');
 
   // A timestamp that is not a date-time with a zone is replaced with the run time, like an empty or placeholder one.
   for (const [id, value] of [['V013', '2026-01-02'], ['V014', '2026-01-02 03:04'], ['V015', '2 January 2026']]) {
