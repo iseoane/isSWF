@@ -57,7 +57,7 @@ async function writeOnce(path, bytes) {
 }
 
 /** Writes the exact `base..candidate` diff and its `isswf.handoff/1` envelope outside the project and returns the envelope and the prompt lines the dispatch guard reads. */
-export async function reviewHandoff({ project, initiative, job, brief: briefInput, checkpoint, base, candidate, prior, out, host = 'claude' }) {
+export async function reviewHandoff({ project, initiative, job, brief: briefInput, checkpoint, base, candidate, prior, out, host = 'claude', checks }) {
   if (out !== undefined && !isAbsolute(out)) throw recordError('invalid-out');
   if (!Object.hasOwn(HOST_GUIDES, host)) throw recordError('invalid-host');
   const target = await jobTarget({ project, initiative, job });
@@ -74,6 +74,7 @@ export async function reviewHandoff({ project, initiative, job, brief: briefInpu
   return writeHandoff({
     target, git, base, candidate, out, host, stem: `${job}-${candidate.slice(0, 12)}`, resourceRevision: checkpoint,
     fields: { initiative, job, brief: { path: brief.path, revision: brief.revision, checkpoint, blob: blobAt(git, checkpoint, brief.path) }, round: priorReviews.length + 1, priorReviews },
+    checks,
   });
 }
 
@@ -105,7 +106,7 @@ export async function codeReviewHandoff({ project, base, candidate, request, out
   });
 }
 
-async function writeHandoff({ target, git, base, candidate, out, host, stem, resourceRevision, fields }) {
+async function writeHandoff({ target, git, base, candidate, out, host, stem, resourceRevision, fields, checks }) {
   const directory = resolve(out ?? tmpdir());
   if (isInside(await realpath(target.root), await realLocation(directory))) throw recordError('out-inside-project');
 
@@ -126,6 +127,11 @@ async function writeHandoff({ target, git, base, candidate, out, host, stem, res
   if (patch.length === 0) throw recordError('diff-empty');
   if (patch.length > MAX_DIFF_BYTES) throw recordError('diff-too-large');
 
+  // The candidate-bound checks block is written beside the handoff and named in its envelope, so a reviewer finds the evidence its prompt promises.
+  const block = checks === undefined ? undefined : await checks();
+  const checksPath = block === undefined ? undefined : join(directory, `${stem}.review-checks.json`);
+  const checksBytes = checksPath === undefined ? undefined : Buffer.from(`${JSON.stringify(block, null, 2)}\n`, 'utf8');
+
   const diffPath = join(directory, `${stem}.diff`);
   // REVIEW.md is read at the base, so a candidate cannot change the rules that judge it.
   const guideBlob = blobAt(git, base, 'REVIEW.md');
@@ -137,10 +143,12 @@ async function writeHandoff({ target, git, base, candidate, out, host, stem, res
     reviewGuide: { revision: base, blob: guideBlob, copy: guideCopy, changed: guideChanged },
     reviewer,
     resources: resources.map(path => ({ path, absolutePath: join(FACTORY_ROOT, ...path.split('/')), blob: blobAt(git, resourceRevision, path) })),
+    ...(checksPath ? { checks: { path: checksPath, bytes: checksBytes.length, sha256: createHash('sha256').update(checksBytes).digest('hex') } } : {}),
   });
   const text = Buffer.from(`${JSON.stringify(envelope, null, 2)}\n`, 'utf8');
   await mkdir(directory, { recursive: true });
   await writeOnce(diffPath, patch);
+  if (checksPath) await writeOnce(checksPath, checksBytes);
   if (guideCopy) await writeOnce(guideCopy, Buffer.from(git(['cat-file', 'blob', guideBlob]), 'utf8'));
   const handoffPath = join(directory, `${stem}.handoff.json`);
   await writeOnce(handoffPath, text);
@@ -148,7 +156,8 @@ async function writeHandoff({ target, git, base, candidate, out, host, stem, res
   return { ok: true, handoff, envelope, promptLines: [`handoff: ${handoff.path}`, `handoff-sha256: ${handoff.sha256}`, `candidate ${candidate}`,
     ...(fields.mode === 'code-only' ? [`base ${base}`, 'review-mode: code-only'] : []),
     guideCopy ? `review-guide: ${guideCopy} (REVIEW.md at base ${base})` : `review-guide: absent at base ${base}`,
-    ...(guideChanged ? ["review-guide-changed: the candidate changes REVIEW.md; it needs a person's approval"] : [])] };
+    ...(guideChanged ? ["review-guide-changed: the candidate changes REVIEW.md; it needs a person's approval"] : []),
+    ...(checksPath ? [`review-checks: ${checksPath}`] : [])] };
 }
 
 // The injected git of the coverage core: one process per call, with the exit code returned so the core judges the merge-tree conflict status itself.

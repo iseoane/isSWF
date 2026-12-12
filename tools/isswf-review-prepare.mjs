@@ -7,6 +7,9 @@ import { recordError } from './isswf-record-new-core.mjs';
 import { briefOf, createRecord, gitIn, jobTarget, knownRun, nextId, recordNames } from './isswf-record-new.mjs';
 import { reviewIds } from './isswf-handoff-coverage-core.mjs';
 import { reviewCandidateOf } from './isswf-handoff-core.mjs';
+import { runReviewChecks } from './review-checks.mjs';
+import { selectChecks } from './isswf-review-checks-core.mjs';
+import { locateGit } from './trusted-git.mjs';
 
 const FULL_SHA = /^[0-9a-f]{40}$/u;
 const HEX_PREFIX = /^[0-9a-f]{4,64}$/u;
@@ -61,6 +64,29 @@ async function recordText(target, git, id) {
 }
 
 /**
+ * The `isswf.review-checks` block for the checks the prior reviews name and the brief lists: the eligible ones run in `checkout`,
+ * the others are recorded as skipped. A review that names no command leaves no block, and one with no eligible command runs nothing.
+ */
+async function namedChecks({ target, git, priorTexts, brief, checkpoint, candidate, checkout }) {
+  const briefPath = briefOf(brief, target).path;
+  const briefText = await readFile(join(target.root, ...briefPath.split('/')), 'utf8')
+    .catch(() => gitOr(git, ['show', `${checkpoint}:${briefPath}`]) ?? '');
+  const selected = selectChecks({ brief: briefText, records: priorTexts });
+  if (selected.length === 0) return undefined;
+  const skipped = selected.filter(entry => entry.argv === undefined).map(({ command, reason }) => ({ command, reason }));
+  const runnable = selected.filter(entry => entry.argv !== undefined);
+  const repository = await realpath(checkout ?? target.root);
+  if (runnable.length === 0) return { version: 1, status: 'ok', kind: 'isswf.review-checks', candidateSha: candidate, repository, passed: true, checks: [], skipped };
+  let result;
+  try {
+    result = await runReviewChecks({ version: 1, repository, gitExecutable: await locateGit(), candidateSha: candidate, commands: runnable.map(entry => entry.argv) });
+  } catch (error) {
+    throw recordError(`checks-${error.message}`);
+  }
+  return { ...result, skipped };
+}
+
+/**
  * Prepares one review dispatch: the handoff, the next review record and the prompt lines the dispatch guard reads.
  * The prior reviews come from the job's existing `V` records and feed both the handoff and the record, so the two agree on the round.
  * Everything that can refuse runs before the record is created, so a refusal leaves no record; the handoff files are write-once and a rerun finds the same bytes.
@@ -80,9 +106,11 @@ export async function prepareReview({ project, initiative, job, brief, checkpoin
   const checkpointSha = resolveCommit(git, checkpoint, 'checkpoint');
   baseSha = resolveCommit(git, baseSha, 'base');
   const candidateSha = resolveCommit(git, candidate, 'candidate');
-  const { handoff, envelope, promptLines } = await reviewHandoff({ project, initiative, job, brief, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha, prior, out, host });
-  // Every refusal runs before the record is created; the handoff files above are write-once, so a retry after a worktree refusal finds the same bytes.
+  const priorTexts = await Promise.all(prior.map(id => recordText(target, git, id).then(text => text ?? '')));
   const checkout = worktree === undefined ? undefined : await candidateWorktree({ root: target.root, git, path: worktree, candidate: candidateSha });
+  // The checks run after the handoff's own refusals and before the handoff files are written, so a refusal leaves the same bytes a retry finds.
+  const checks = priorTexts.length === 0 ? undefined : () => namedChecks({ target, git, priorTexts, brief, checkpoint: checkpointSha, candidate: candidateSha, checkout: checkout?.path });
+  const { handoff, envelope, promptLines } = await reviewHandoff({ project, initiative, job, brief, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha, prior, out, host, checks });
   const id = await nextId({ project, initiative, job, kind: 'review' });
   const { path: record } = await createRecord({
     project, initiative, job, kind: 'review', id, role: 'reviewer', brief, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha,
