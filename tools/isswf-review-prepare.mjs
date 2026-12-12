@@ -66,16 +66,19 @@ async function recordText(target, git, id) {
 /**
  * The `isswf.review-checks` block for the checks the prior reviews name and the brief lists: the allowlist is the brief at
  * `checkpoint`, never the working tree, so a candidate edit cannot widen what runs. The eligible commands run in `checkout`
- * and the others are recorded as skipped; a selection with no eligible command runs nothing and leaves no block.
+ * and the others are recorded as skipped; a review that names no command leaves no block, and one whose named commands leave
+ * nothing to run gets a block with `checks: []` and no `passed` claim.
  */
 async function namedChecks({ target, git, priorTexts, brief, checkpoint, candidate, checkout }) {
   const briefPath = briefOf(brief, target).path;
   const briefText = gitOr(git, ['show', `${checkpoint}:${briefPath}`]) ?? '';
   const selected = selectChecks({ brief: briefText, records: priorTexts });
   const runnable = selected.filter(entry => entry.argv !== undefined);
-  if (runnable.length === 0) return undefined;
+  if (selected.length === 0) return undefined;
   const skipped = selected.filter(entry => entry.argv === undefined).map(({ command, reason }) => ({ command, reason }));
   const repository = await realpath(checkout ?? target.root);
+  // runReviewChecks refuses an empty command list, so a selection with nothing to run gets a block of skips and no passing claim.
+  if (runnable.length === 0) return { version: 1, status: 'ok', kind: 'isswf.review-checks', candidateSha: candidate, repository, checks: [], skipped };
   let result;
   try {
     result = await runReviewChecks({ version: 1, repository, gitExecutable: await locateGit(), candidateSha: candidate, commands: runnable.map(entry => entry.argv) });

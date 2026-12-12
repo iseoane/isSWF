@@ -8,11 +8,14 @@ const CHECK_FIELD = /^[ \t]*(?:[-*][ \t]+)?Checks and expected evidence:/u;
 const BACKTICK = /`([^`\n]+)`/gu;
 // Quotes, pipes, redirects and the other shell syntax make a command ineligible: these helpers never parse a shell.
 const SHELL_SYNTAX = /["'|&;<>`$*?()[\]{}\\!~^]/u;
+// Only these programs run; a listed command for another one is recorded as `not-eligible`.
 const ELIGIBLE = new Set(['node', 'git']);
+// A span's first word is a bare program name (`node`, `git`, `npm`). Finding IDs (`F1`), error codes (`not-in-brief`) and paths (`tools/x.mjs`) fall outside it.
+const PROGRAM = /^[a-z][a-z0-9]*$/u;
 
 const normalize = value => value.trim().replace(/\s+/gu, ' ');
 
-/** The backticked `node` and `git` commands a review record names in its convergence advice and required-corrections fields, normalized. */
+/** The backticked commands a review record names in its convergence advice and required-corrections fields, normalized. */
 function recordCommands(text) {
   const lines = String(text).split(/\r?\n/u);
   const commands = [];
@@ -21,7 +24,7 @@ function recordCommands(text) {
     for (let i = start; i < lines.length && (i === start || !NEXT_FIELD.test(lines[i])); i++) {
       for (const match of lines[i].matchAll(BACKTICK)) {
         const command = normalize(match[1]);
-        if (ELIGIBLE.has(command.split(' ')[0])) commands.push(command);
+        if (PROGRAM.test(command.split(' ')[0])) commands.push(command);
       }
     }
   }
@@ -34,9 +37,11 @@ function briefCommands(text) {
   return line === undefined ? [] : [...line.matchAll(BACKTICK)].map(match => normalize(match[1]));
 }
 
-/** The argument list a command splits into without a shell, or undefined when it holds shell syntax. */
+/** The argument list a command splits into without a shell, or undefined when it holds shell syntax or is not `node` or `git`. */
 function commandArgv(command) {
-  return SHELL_SYNTAX.test(command) ? undefined : command.split(' ').filter(Boolean);
+  if (SHELL_SYNTAX.test(command)) return undefined;
+  const argv = command.split(' ').filter(Boolean);
+  return argv.length > 0 && ELIGIBLE.has(argv[0]) ? argv : undefined;
 }
 
 /**

@@ -691,7 +691,7 @@
         "tools/isswf-record-new-core.mjs",
         "tools/isswf-record-new.mjs",
         "tools/isswf-review-checks-core.mjs",
-    "tools/isswf-review-prepare.mjs",
+        "tools/isswf-review-prepare.mjs",
         "tools/isswf-snapshot-core.mjs",
         "tools/project-state.mjs",
         "tools/review-checks.mjs",
