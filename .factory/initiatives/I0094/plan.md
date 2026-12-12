@@ -66,17 +66,21 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: A delta review whose range contains a merge of the base branch carries the merge's `git show --remerge-diff` in the handoff, so the reviewer sees the conflict resolution apart from already reviewed work.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Pi worker adds remerge diffs to the handoff.
+- Next step: None.
 
 ### Acceptance
 
 - The handoff lists a remerge diff per merge commit in the range and none when there is no merge; tests and docs en/es.
+
+### Evidence
+
+- V001 pass with suggestions (F1, F2 fixed in A002), V002 delta pass; PR #28 merged as 015b200e after green CI run 49015019527
 
 ## J005
 
@@ -152,17 +156,21 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 
 ## J009
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: `isswf-record-new review-from` accepts a report path that is a symlink, normalizes an older limits label and a non-ISO review timestamp, and record-check messages show the exact accepted resolution form.
 - Depends on: J006
 - Brief: [brief-r1.md](jobs/J009/brief-r1.md)
 - Blocker: None.
-- Next step: Pi worker makes review-from accept the three forms.
+- Next step: None.
 
 ### Acceptance
 
 - Each of the three inputs produces a valid record instead of a refusal; a resolution in the wrong form is refused with a message quoting `<ID> <state>: reason`; tests on Linux and Windows CI; docs en/es. Source: I0095 retrospective P3.
+
+### Evidence
+
+- V001 fail (fixed in A002), V002 delta pass; PR #27 merged as 3b228145 after green CI run 48982337721
 
 ## J010
 
