@@ -13,6 +13,7 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 - 2026-12-12: operator started the initiative with J001-J009 in scope.
 - 2026-12-12: operator added J010, the identities-pr.yml startup failure.
 - 2026-12-12: operator added J011, job size XS handled by the coordinator; all other jobs keep sizes S, M or L.
+- 2026-12-12: operator added J012, reviewer on Pi with `openai-codex/gpt-6.2-sol`/`high` through `isswf-pi-launch`; reviews stay on Claude `opus`/`medium` until J012 merges.
 
 ## J001
 
@@ -199,6 +200,20 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 ### Acceptance
 
 - `isswf-status` reads a plan with an `XS` job; the coordinator skill states the XS rule (one file, about 20 lines, no contract, permission or record-format change; coordinator implements; focused checks; one independent review round); glossary en/es; tests on Linux and Windows CI. Source: operator 2026-12-12 ("esos serian XS (con la regla que propones) y el resto los seguimos considerando como S").
+
+## J012
+
+- Status: in-progress
+- Size: M
+- Objective: `tools/isswf-pi-launch.mjs` launches the `isswf-reviewer` Pi profile read-only, with the git evidence extension bound to the review handoff, and the reviewer's Pi selection becomes `openai-codex/gpt-6.2-sol`/`high`, routed from Claude through the launcher.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J012/brief-r1.md)
+- Blocker: None.
+- Next step: Pi worker adds the reviewer agent to the launcher.
+
+### Acceptance
+
+- `isswf-pi-launch --agent isswf-reviewer` runs the reviewer profile with only its read-only tools and the git evidence extension, refuses a task without the review prompt references the dispatch guard requires, and its final message is the review report; `.factory/dispatch-selection.json` sets the pi reviewer to `openai-codex/gpt-6.2-sol`/`high` and routes `isswf:isswf-reviewer` to `pi-launch`; tests on Linux and Windows CI; docs en/es. Source: operator 2026-12-12 ("cambia el reviewer a pi con gpt-6.2-sol high"; provider openai-codex; Claude reviews until this job merges).
 
 ## Proposals
 
