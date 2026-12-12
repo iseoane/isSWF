@@ -54,17 +54,21 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: When the previous review's convergence advice names checks, review preparation runs each one and binds it to the candidate, or records why it was skipped.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Pi worker binds the prior review's named checks in review-prepare.
+- Next step: None.
 
 ### Acceptance
 
 - Named checks from the prior review appear in the handoff's `isswf.review-checks` block or with a recorded skip reason; a review with no named checks is unchanged; tests and docs en/es.
+
+### Evidence
+
+- V001 fail, V002 fail, V003 pass (F1 not-material); merge from main resolved a conflict with the remerge diffs, reviewed in an operator-authorized fourth round V004 pass; PR #31 merged as 9ada9575 after green CI run 49019952403 (Portable checks rerun after two 60 s timeouts in tests unrelated to J003).
 
 ## J004
 
