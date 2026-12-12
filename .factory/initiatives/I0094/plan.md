@@ -28,13 +28,13 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: `tools/review-checks.mjs` can run a listed command in a temporary detached worktree at a named commit and records that commit next to the command, so a RED at an earlier commit is bound like the other checks.
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief when the operator starts the initiative.
+- Next step: Pi worker adds commit-bound checks to review-checks.
 
 ### Acceptance
 
@@ -98,13 +98,13 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 
 ## J007
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: `isswf-review-prepare prepare` creates a detached worktree at the candidate for an Agent-tool reviewer and names it in its `promptLines`, so the reviewer reads files at the exact candidate.
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J007/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J007/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief.
+- Next step: Pi worker adds the candidate worktree to review-prepare.
 
 ### Acceptance
 
