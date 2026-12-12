@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFile, spawnSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { mkdtemp, mkdir, cp, readFile, writeFile, readdir, rm, symlink, chmod } from 'node:fs/promises';
-import { realpathSync } from 'node:fs';
+import { realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -18,6 +18,12 @@ if (available.error || available.status !== 0) {
 } else {
   const temporaryBase = resolve(process.env.ISSWF_TEST_BUN_TMPDIR || tmpdir());
   const source = resolve(process.argv[2] || '.'), temp = realpathSync.native(await mkdtemp(join(temporaryBase, 'isswf-bun-release-')));
+  const keep = process.env.ISSWF_KEEP_BUN_RELEASE === '1';
+  // A terminated (SIGTERM) or interrupted (SIGINT) run still removes its fixture, which holds several hundred megabytes; SIGKILL cannot be handled.
+  for (const [signal, number] of [['SIGINT', 2], ['SIGTERM', 15]]) process.once(signal, () => {
+    if (!keep) rmSync(temp, { recursive: true, force: true, maxRetries: 3 });
+    process.exit(128 + number);
+  });
   const fixture = join(temp, 'source'), project = join(temp, 'project spaces ñ'), store = join(temp, 'store');
   const env = { ...process.env, TMPDIR: temporaryBase, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', npm_config_cache: join(temp, 'npm-cache') };
   const hash = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -193,11 +199,12 @@ console.log('PASS external SDK exports and transitive dependency');\n`);
     const [legacyResult] = await legacyCheck;
     if (legacyResult.status === 'rejected') throw legacyResult.reason;
     passed = true;
-    if (process.env.ISSWF_KEEP_BUN_RELEASE === '1') console.log(JSON.stringify({ fixture: temp, revisionA, revisionB, runtimeId: receiptA.runtimeId, artifactId: receiptA.artifactId, executableSha256: receiptA.files[manifest.bin.isswf], target: manifest.isswfRuntime.target }));
+    if (keep) console.log(JSON.stringify({ fixture: temp, revisionA, revisionB, runtimeId: receiptA.runtimeId, artifactId: receiptA.artifactId, executableSha256: receiptA.files[manifest.bin.isswf], target: manifest.isswfRuntime.target }));
     console.log('PASS Bun packed executable: standalone CLI, exact pinned binary selection, migration/rollback, legacy Node refusal and integrity; no live provider or host execution');
   } finally {
     await Promise.all([installation, newerBuild, legacyPreparation, legacyCheck].filter(Boolean));
-    if (passed && process.env.ISSWF_KEEP_BUN_RELEASE !== '1') await rm(temp, { recursive: true, force: true });
+    // A failing run removes its fixture too; ISSWF_KEEP_BUN_RELEASE=1 keeps it for inspection.
+    if (!keep) await rm(temp, { recursive: true, force: true });
     else console.error((passed ? 'Retained verified Bun fixture: ' : 'Retained failing Bun fixture: ') + temp);
   }
 }
