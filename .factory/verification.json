@@ -3,7 +3,7 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "1c354cc1ab7b3949edae08933cf300654e0b20c1f7f70d7b5152bf93f86d8dc0"
+      "sha256": "9e353f8b96958530c6e79b8d2f172424e53b1958d3ba56384a52ecd600c2024e"
     },
     {
       "path": ".github/workflows/quality.yml",
@@ -977,6 +977,24 @@
         "hooks/register.tsx",
         "tooling/quality/check-docs.mjs",
         "tools/"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "factory-root-invocations",
+      "argv": [
+        "node",
+        "tests/factory-root-invocations.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tests/factory-root-invocations.mjs",
+        ".agents/skills/"
       ],
       "timeoutSeconds": 120
     },
