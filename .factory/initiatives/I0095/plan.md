@@ -34,27 +34,31 @@ Anthropic's "Unhobbling agent harnesses" (claude.dev/blog/unhobbling-agent-harne
 
 ## J002
 
-- Status: pending
+- Status: completed
 - Size: M
 - Objective: Define and run a repeatable baseline over a small set of representative isSWF tasks (coordinator plan, worker job, review) recording outcome, tokens and wall-clock time per host, so J003's changes can be compared on the same tasks.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
 - Blocker: None.
-- Next step: Write the brief when the operator starts the initiative.
+- Next step: None. Reduced to one child start before and after item 1 (operator 2026-12-12); no brief: a coordinator measurement with no actor of its own.
 
 ### Acceptance
 
-- The task set and how to rerun it are documented; baseline results are recorded for Claude Code and Pi; the run's model cost is stated before it starts.
+- Reduced scope (operator 2026-12-12): one `isswf:isswf-researcher` start probe on Claude Code, before and after item 1, with the same prompt and model; the probe and how to rerun it are recorded below; the run's model cost was stated before it started (under 100k tokens). Pi: not applicable, item 1 changes only the Claude profiles.
+
+### Evidence
+
+- 2026-12-12: probe `claude -p --plugin-dir <checkout> --agent isswf:isswf-researcher --model sonnet --output-format stream-json --verbose --max-budget-usd 2 "<acknowledge scope, report consumed resources, stop>"` (Claude Code 2.1.340, Linux), input tokens from the stream's `result` usage. Before, at c6ad500f: reads `claude-code.md` (42,118 bytes), 61,152 input tokens, 0.169 USD. After the read-line change alone: 58,912 input tokens, 0.163 USD; the child still read the whole guide, because `Read` loads a whole file even when told to read one section. After splitting the child sections into `claude-code-child.md` (6,724 bytes), at the J003 candidate: reads only that file, 47,907 input tokens (-13,245, -22 %), 0.090 USD; the acknowledgement and consumption report are unchanged.
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: Apply the J001 changes the operator accepts, re-run the J002 baseline and keep only changes that do not lower outcomes.
 - Depends on: J001, J002
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Operator chooses which J001 findings to apply; then re-plan into sized jobs.
+- Next step: Independent review of the candidate.
 
 ### Acceptance
 
