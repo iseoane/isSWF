@@ -75,20 +75,26 @@ const COMPLETION_LABELS = {
   review: { candidate: 'Candidate commit SHA, or reproducible snapshot identity:', paths: 'Candidate paths reviewed:', base: 'Base commit SHA:' },
 };
 const TEMPLATE_RUN = '- Run: claude agent=<id>';
+const REVIEW_AGGREGATE_LABEL = "Aggregate verdict, copied verbatim from the reviewer's report header:";
+const BARE_SHA = /^[0-9a-f]{40}$/u;
+const FULL_SHA = /(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])/u;
+const BARE_VERDICT = /^`?(?:pass|fail|inconclusive)`?$/iu;
+
+// The trimmed value after `label` on the first line that holds it, or undefined.
+const labelledValue = (text, label) => text.split(/\r?\n/u).find(line => line.startsWith(`- ${label}`))?.slice(label.length + 2).trim();
 
 /** The base commit the record names, which `complete` diffs from. */
 export function recordBase(kind, text) {
-  const label = `- ${COMPLETION_LABELS[kind].base}`;
-  const value = text.split(/\r?\n/u).find(line => line.startsWith(label))?.slice(label.length).trim();
-  if (!/^[0-9a-f]{40}$/u.test(value ?? '')) throw recordError('base-not-recorded');
+  const label = COMPLETION_LABELS[kind].base;
+  const value = labelledValue(text, label);
+  if (!BARE_SHA.test(value ?? '')) throw recordError('base-not-recorded', { field: label });
   return value;
 }
 
 /** The bare full candidate commit a review record names; a reproducible snapshot identity names none. */
 export function reviewCandidate(text) {
-  const label = `- ${COMPLETION_LABELS.review.candidate}`;
-  const value = text.split(/\r?\n/u).find(line => line.startsWith(label))?.slice(label.length).trim();
-  return /^[0-9a-f]{40}$/u.test(value ?? '') ? value : undefined;
+  const value = labelledValue(text, COMPLETION_LABELS.review.candidate);
+  return BARE_SHA.test(value ?? '') ? value : undefined;
 }
 
 // A path is quoted as Markdown code, so one that holds a backtick or a control character cannot be written back faithfully.
@@ -201,6 +207,9 @@ export function reviewRecordText({ report, template, run, now }) {
     if (!lines.some(line => /^\s*- (.*)$/u.exec(line)?.[1].startsWith(label))) throw recordError('template-field-missing', { field: label });
   }
   recordBase('review', report);
+  const candidate = labelledValue(report, COMPLETION_LABELS.review.candidate);
+  if (candidate && !BARE_SHA.test(candidate) && FULL_SHA.test(candidate)) throw recordError('candidate-not-bare', { field: COMPLETION_LABELS.review.candidate });
+  if (!BARE_VERDICT.test(labelledValue(report, REVIEW_AGGREGATE_LABEL) ?? '')) throw recordError('verdict-not-bare', { field: REVIEW_AGGREGATE_LABEL });
   const at = lines.findIndex(line => line.startsWith(REVIEW_TIMESTAMP));
   if (at === -1) throw recordError('template-field-missing', { field: 'Review timestamp:' });
   const value = lines[at].slice(REVIEW_TIMESTAMP.length).trim().replace(/^`([^`]*)`\.?$/u, '$1');

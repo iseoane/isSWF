@@ -19,12 +19,13 @@ try {
   git(project, 'commit', '-q', '-m', 'candidate');
   const other = git(project, 'rev-parse', 'HEAD');
   const template = (await readFile(join(source, '.factory/templates/review.md'), 'utf8')).replaceAll('\r\n', '\n');
-  // The reviewer's report: the template with the base filled and the reviewer's own placeholders for the rest.
+  const aggregateLabel = "Aggregate verdict, copied verbatim from the reviewer's report header:";
+  // The reviewer's report: the template with the base and aggregate verdict filled and the reviewer's own placeholders for the rest.
   const report = (edit = {}) => template.split('\n')
     .map(line => (line.startsWith('- Base commit SHA:') && !('Base commit SHA:' in edit) ? `- Base commit SHA: ${sha}` : line))
     .filter(line => !line.startsWith('- Run:'))
     .map(line => {
-      for (const [label, value] of Object.entries(edit)) if (line.startsWith(`- ${label}`)) return value === null ? undefined : `- ${label} ${value}`;
+      for (const [label, value] of Object.entries({ [aggregateLabel]: 'pass', ...edit })) if (line.startsWith(`- ${label}`)) return value === null ? undefined : `- ${label} ${value}`;
       return line;
     })
     .filter(line => line !== undefined).join('\n');
@@ -37,7 +38,7 @@ try {
 
   // Text before the heading is dropped, entities are decoded, the Run line and the UTC time are added.
   const before = Date.now();
-  const noisy = `Here is my report.\n\n${report().replace('- Verdict: pass, fail, or inconclusive:', '- Verdict: pass &amp; &lt;ok&gt; &#39;x&#x27; &quot;y&quot;').replace('Aggregate verdict, copied verbatim from the reviewer\'s report header:', 'Aggregate verdict, copied verbatim from the reviewer\'s report header: pass')}`;
+  const noisy = `Here is my report.\n\n${report().replace('- Verdict: pass, fail, or inconclusive:', '- Verdict: pass &amp; &lt;ok&gt; &#39;x&#x27; &quot;y&quot;')}`;
   let done = await inProcess(args('V001', await put('noisy.md', noisy), { '--run': 'claude agent=a1b2c3' }));
   assert.equal(done.status, 0, JSON.stringify(done));
   assert.equal(done.out.record, 'V001');
@@ -57,12 +58,19 @@ try {
   assert.doesNotMatch(await written('V003'), /<UTC time>/u);
   assert.doesNotMatch(await written('V003'), /^- Run:/mu);
 
-  // A base line that is not a bare 40-hex SHA, or a missing template label, is refused and nothing is written.
+  // A base line that is not a bare 40-hex SHA, or a missing template label, is refused with the field named and nothing is written.
   const listed = await names();
   for (const base of [`${sha} (the PR base)`, 'd6f1648', '']) {
     const refused = await inProcess(args('V004', await put('base.md', report({ 'Base commit SHA:': base }))));
-    assert.equal(refused.status, 1);
-    assert.equal(refused.out.code, 'base-not-recorded', base);
+    assert.deepEqual([refused.status, refused.out.code, refused.out.field], [1, 'base-not-recorded', 'Base commit SHA:'], base);
+  }
+  // A full SHA with a note on the candidate line, and an aggregate verdict with a note, are refused with the field named.
+  for (const [label, code, value] of [
+    ['Candidate commit SHA, or reproducible snapshot identity:', 'candidate-not-bare', `${other} (the candidate)`],
+    [aggregateLabel, 'verdict-not-bare', 'pass (Standards pass, Spec fail)'],
+  ]) {
+    const annotated = await inProcess(args('V004', await put('annotated.md', report({ [label]: value }))));
+    assert.deepEqual([annotated.status, annotated.out.code, annotated.out.field], [1, code, label]);
   }
   const lacking = await inProcess(args('V004', await put('lacking.md', report({ 'Candidate paths reviewed:': null }))));
   assert.deepEqual([lacking.status, lacking.out.code, lacking.out.field], [1, 'template-field-missing', 'Candidate paths reviewed:']);
@@ -74,6 +82,15 @@ try {
   assert.deepEqual([badRecord.status, badRecord.out.code], [1, 'invalid-record']);
   assert.deepEqual(await names(), listed);
 
+  // A snapshot identity that names no SHA stays accepted for the candidate, and bare values pass unchanged.
+  const snapshot = await inProcess(args('V009', await put('snapshot.md', report({
+    'Candidate commit SHA, or reproducible snapshot identity:': 'worktree snapshot before the merge',
+    [aggregateLabel]: '`Inconclusive`',
+  }))));
+  assert.equal(snapshot.status, 0, JSON.stringify(snapshot));
+  const snapshotText = await written('V009');
+  assert.match(snapshotText, /^- Candidate commit SHA, or reproducible snapshot identity: worktree snapshot before the merge$/mu);
+  assert.match(snapshotText, /^- Aggregate verdict, copied verbatim from the reviewer's report header: `Inconclusive`$/mu);
   // A Claude agent transcript gives its last assistant text that holds the report, entities included.
   const line = value => JSON.stringify(value);
   const assistant = text => line({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', name: 'Read' }, { type: 'text', text }] } });
@@ -121,13 +138,16 @@ try {
   const valueOf = (text, label) => text.split('\n').find(line => line.startsWith(`- ${label}`))?.slice(label.length + 2).trim();
   const withValue = (text, label, value) => text.split('\n').map(line => (line.startsWith(`- ${label}`) ? `- ${label} ${value}` : line)).join('\n');
   const compared = ['Job ID and review ID:', 'Base commit SHA:', 'Candidate commit SHA, or reproducible snapshot identity:'];
+  const preparedReport = withValue(preparedText, aggregateLabel, 'pass');
   const reported = [
+    [aggregateLabel, 'pass'],
     ['Reviewer profile, model, and effort:', `${valueOf(preparedText, 'Reviewer profile, model, and effort:')}; observed model \`claude-opus-5-5\`, observed effort unknown`],
     ['Review round in this job, and prior review IDs:', '9; prior reviews: V001'],
     ['Project `REVIEW.md` consumed (path and revision), or absent:', 'REVIEW.md, blob 0000000000000000000000000000000000000000'],
     ['Brief path and exact revision:', `other/brief-r9.md, r9, ${other}`],
   ];
-  let changed = preparedText;
+  // The report's bare base, candidate and aggregate verdict pass unchanged.
+  let changed = preparedReport;
   for (const [label, value] of reported) changed = withValue(changed, label, value);
   done = await inProcess(args(preparedId, await put('prepared.md', changed)));
   assert.equal(done.status, 0, JSON.stringify(done));
@@ -141,14 +161,14 @@ try {
     ['Candidate commit SHA, or reproducible snapshot identity:', sha],
   ]) {
     const before = await written(preparedId);
-    const refused = await inProcess(args(preparedId, await put('mismatch.md', withValue(preparedText, label, value))));
+    const refused = await inProcess(args(preparedId, await put('mismatch.md', withValue(preparedReport, label, value))));
     assert.deepEqual([refused.status, refused.out.code, refused.out.field], [1, 'identity-mismatch', label]);
     assert.equal(await written(preparedId), before, `${label} refusal changes nothing`);
   }
   // Without an existing record there is no prepared identity to trust, so both SHAs must name commits.
-  const missingBase = await inProcess(args(missingRecord, await put('missing-base.md', withValue(preparedText, 'Base commit SHA:', 'f'.repeat(40)))));
+  const missingBase = await inProcess(args(missingRecord, await put('missing-base.md', withValue(preparedReport, 'Base commit SHA:', 'f'.repeat(40)))));
   assert.deepEqual([missingBase.status, missingBase.out.code, missingBase.out.field], [1, 'commit-not-found', 'base']);
-  const missingCandidate = await inProcess(args(missingRecord, await put('missing-candidate.md', withValue(preparedText, 'Candidate commit SHA, or reproducible snapshot identity:', 'e'.repeat(40)))));
+  const missingCandidate = await inProcess(args(missingRecord, await put('missing-candidate.md', withValue(preparedReport, 'Candidate commit SHA, or reproducible snapshot identity:', 'e'.repeat(40)))));
   assert.deepEqual([missingCandidate.status, missingCandidate.out.code, missingCandidate.out.field], [1, 'commit-not-found', 'candidate']);
   assert.ok(!(await names()).includes(`${missingRecord}.md`));
   console.log('isswf-record-new-review test ok');
