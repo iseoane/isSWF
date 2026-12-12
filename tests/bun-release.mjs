@@ -19,9 +19,9 @@ if (available.error || available.status !== 0) {
   const temporaryBase = resolve(process.env.ISSWF_TEST_BUN_TMPDIR || tmpdir());
   const source = resolve(process.argv[2] || '.'), temp = realpathSync.native(await mkdtemp(join(temporaryBase, 'isswf-bun-release-')));
   const keep = process.env.ISSWF_KEEP_BUN_RELEASE === '1';
-  // A killed or interrupted run still removes its fixture, which holds several hundred megabytes.
+  // A terminated (SIGTERM) or interrupted (SIGINT) run still removes its fixture, which holds several hundred megabytes; SIGKILL cannot be handled.
   for (const [signal, number] of [['SIGINT', 2], ['SIGTERM', 15]]) process.once(signal, () => {
-    if (!keep) rmSync(temp, { recursive: true, force: true });
+    if (!keep) rmSync(temp, { recursive: true, force: true, maxRetries: 3 });
     process.exit(128 + number);
   });
   const fixture = join(temp, 'source'), project = join(temp, 'project spaces ñ'), store = join(temp, 'store');
