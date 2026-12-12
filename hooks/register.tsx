@@ -1020,6 +1020,11 @@ export const register: Register = (on, options) => {
     if ((verb === 'pin' || verb === 'unpin') && /^I\d+$/.test(id ?? '')) {
       if (verb === 'pin') await update($, PINNED, adding([id]))
       else await Promise.all([update($, PINNED, removing(id)), update($, TOUCHED, removing(id))])
+      // Pinning shows the pinned initiative at once; unpinning leaves the pane as it is.
+      if (verb === 'pin') {
+        recordsGeneration++
+        await $.ui.open(await paneSpec($))
+      }
       $.ui.invalidate('ui.render')
       return { text: `${id} ${verb === 'pin' ? t.pinned : t.unpinned}.` }
     }
