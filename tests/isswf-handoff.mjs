@@ -27,7 +27,7 @@ const { sha256Hex } = await import(pathToFileURL(join(source, 'tools/isswf-hando
 const temp = await realpath(await mkdtemp(join(tmpdir(), 'isswf-handoff-')));
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const BRIEF = '.factory/initiatives/I0001/jobs/J001/brief-r1.md';
-const RESOURCES = ['.agents/roles/reviewer.md', '.agents/skills/isswf-review/SKILL.md', '.agents/roles/references/review.md', '.agents/roles/references/review-convergence.md', '.agents/hosts/claude-code.md'];
+const RESOURCES = ['.agents/roles/reviewer.md', '.agents/skills/isswf-review/SKILL.md', '.agents/roles/references/review.md', '.agents/roles/references/review-convergence.md', '.agents/hosts/claude-code-child.md'];
 const selection = { schemaVersion: 1, agents: { claude: { 'isswf:isswf-reviewer': { model: 'opus', effort: 'medium' }, 'isswf-reviewer': { model: 'opus', effort: 'medium' } }, pi: {} } };
 
 try {

@@ -22,7 +22,9 @@ for (const [file, role] of [['agents/isswf-worker.md','worker'],['agents/isswf-r
   const body = await read(file);
   assert.match(body, new RegExp(`\\.agents/roles/${role}\\.md`));
   assert.match(body, /Read /);
-  assert.match(body, /Required child context/);
+  assert.match(body, /Required child context|claude-code-child\.md/);
+  assert.match(body, /`\.agents\/hosts\/claude-code-child\.md`/, `${file} names the child context file`);
+  assert.doesNotMatch(body, /Read `\.agents\/hosts\/claude-code\.md`/, `${file} does not load the full host guide`);
   assert.match(body, /before.*work/i);
   assert.match(body, /missing.*block|block.*missing/i);
   if (role === 'reviewer') assert.match(body, /^tools: Read, Grep, Glob, mcp__plugin_isswf_isswf_git_evidence__identity, mcp__plugin_isswf_isswf_git_evidence__diff, mcp__plugin_isswf_isswf_git_evidence__content$/m, 'Claude reviewer has only read tools and the three bound evidence tools');
@@ -261,7 +263,7 @@ for (const pattern of [
   /exact agent ID returned by the Agent call/u,
   /supported `SendMessage`/u,
   /Do not invent an `Agent\.resume` call/u,
-  /Observed on Windows 11, Claude Code 2.1.337, recorded 2026-12-06/u,
+  /observed on Windows 11, Claude Code 2.1.337, recorded 2026-12-06/u,
   /`maxTurns` partial or missing report as partial work, not normal success/u,
   /generic stopped label does not prove eligibility/u,
   /stopped with `TaskStop` after its native process exited is eligible, but continuing it resumes its interrupted assignment/u,
@@ -623,3 +625,12 @@ assert.deepEqual(await packagedLinkViolations(root), [], 'every relative link in
   } finally { await rm(fixture, { recursive: true, force: true }); }
 }
 console.log('host-portability: static manifest and preserved contract checks ok; no Claude invocation');
+
+// Children read only claude-code-child.md, so its child-facing contracts must hold in that file alone.
+const childOnly = await readOne('.agents/hosts/claude-code-child.md');
+for (const pattern of [/## Required child context/u, /## Writer permission preflight and refusals/u, /Required-resource consumption/u, /stop the affected mutation immediately/u, /pre-dispatch-refusal-conditions/u]) assert.match(childOnly, pattern);
+// A host file a profile requires must ship: the release inventory lists host files one by one.
+const releaseInventory = await readOne('tools/build-release.mjs');
+for (const file of ['agents/isswf-worker.md', 'agents/isswf-reviewer.md', 'agents/isswf-researcher.md', 'agents/isswf-planner.md', 'skills/isswf-coordinator/SKILL.md']) {
+  for (const [, hostFile] of (await readOne(file)).matchAll(/(\.agents\/hosts\/[\w-]+\.md)/gu)) assert.ok(releaseInventory.includes(`'${hostFile}'`), `${hostFile}, required by ${file}, is in the release inventory`);
+}

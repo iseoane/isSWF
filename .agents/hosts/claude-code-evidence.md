@@ -21,7 +21,7 @@ These Windows observations come from one run on one version. The `TaskStop` re-r
 
 ## Reverse supplied-evidence projection
 
-a historical Linux live run proved only an earlier supplied-evidence scope and does not verify this projection. One live reverse run on native Windows 11 (Pi 1.5.2 in Git Bash, 2026-11-14, `openrouter/free` because the approved Codex selection was unavailable to the operator) passed every success condition above through this projection, with a reduced review packet (two review resources omitted) and after three failed or rejected attempts recorded in I0009/J030 A012. That run shows the transport, projection and terminal checks work with the real producer. It does not judge that model's review quality, and it is not repeated evidence for other models or versions.
+A historical Linux live run proved only an earlier supplied-evidence scope and does not verify this projection. One live reverse run on native Windows 11 (Pi 1.5.2 in Git Bash, 2026-11-14, `openrouter/free` because the approved Codex selection was unavailable to the operator) passed every success condition of the [reverse supplied-evidence contract](claude-code.md#reverse-supplied-evidence-contract) through its portable JSONL projection, with a reduced review packet (two review resources omitted) and after three failed or rejected attempts recorded in I0009/J030 A012. That run shows the transport, projection and terminal checks work with the real producer. It does not judge that model's review quality, and it is not repeated evidence for other models or versions.
 
 ## Pi researcher and worker launch
 
