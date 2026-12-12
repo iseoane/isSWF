@@ -20,7 +20,7 @@ The interactive flowchart shows the same decisions step by step, with the questi
 
 ## Splitting work into jobs by size
 
-The coordinator splits an assignment into jobs, small slices that each deliver something you can verify. Each job gets a size, XS, S, M or L, chosen by how costly it is to verify. XS is a change whose verification is a single focused check and that involves no design judgment, such as a typo fix in the docs or a one-line change. Four questions decide the rest:
+The coordinator splits an assignment into jobs, small slices that each deliver something you can verify. Each job gets a size, XS, S, M or L, chosen by how costly it is to verify. XS is a change to one file of about 20 lines that changes no contract, permission or record format: the coordinator implements it itself, without a worker, runs its focused checks and keeps one independent review round. Four questions decide the rest:
 
 1. How many distinct user-visible flows or screens must the reviewer check?
 2. Does the change carry concurrency, timing or security risk?
@@ -29,12 +29,12 @@ The coordinator splits an assignment into jobs, small slices that each deliver s
 
 | Size | Meaning | What happens |
 | --- | --- | --- |
-| XS | A single focused check, no design judgment, such as a typo fix or a one-line change. | Dispatched as it is. |
+| XS | A single focused check, no design judgment, such as a typo fix or a one-line change. | Implemented by the coordinator itself, with its focused checks and one independent review round. |
 | S | One flow, no special risk, one review pass. | Dispatched as it is. |
 | M | Two or three related flows, or one well-bounded special risk. | Dispatched as it is, unless it is close to L; then split like an L. |
 | L | Anything else. | Split into independently useful S or M parts. Only an explicit operator decision, recorded in the plan, keeps one whole. |
 
-No line count or other number decides the size, and when in doubt the smaller size is chosen. Sizing is part of the plan text and adds no approval step. See [planning guidance](../../.agents/roles/references/planning.md#size-units-by-verification-cost).
+Beyond the XS bound, no line count or other number decides the size, and when in doubt the smaller size is chosen. Sizing is part of the plan text and adds no approval step. See [planning guidance](../../.agents/roles/references/planning.md#size-units-by-verification-cost).
 
 ## Which tests run and when
 
