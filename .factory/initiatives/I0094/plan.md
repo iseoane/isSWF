@@ -174,7 +174,7 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 
 ## J010
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: `.github/workflows/identities-pr.yml` starts and finishes on a pull request instead of ending in `startup_failure` with no jobs, as it has on every run since I0092.
 - Depends on: None
@@ -188,7 +188,7 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 
 ## J011
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: plans accept job size `XS` for a change to one file of about 20 lines that changes no contract, permission or record format; the coordinator implements an XS job itself, without a worker, runs its focused checks and keeps one independent review round.
 - Depends on: None
