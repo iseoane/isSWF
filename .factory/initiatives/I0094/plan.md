@@ -70,13 +70,13 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 
 ## J005
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: A check refuses packaged text under `.agents/skills/` that runs a factory tool as a bare `node tools/` path instead of `node <factory-root>/tools/`.
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J005/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief when the operator starts the initiative.
+- Next step: Pi worker implements the check.
 
 ### Acceptance
 
