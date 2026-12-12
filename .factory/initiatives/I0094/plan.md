@@ -12,6 +12,7 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 
 - 2026-12-12: operator started the initiative with J001-J009 in scope.
 - 2026-12-12: operator added J010, the identities-pr.yml startup failure.
+- 2026-12-12: operator added J011, job size XS handled by the coordinator; all other jobs keep sizes S, M or L.
 
 ## J001
 
@@ -176,6 +177,20 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 ### Acceptance
 
 - A new pull request shows the identities check as a completed job (success for an allowed login); the cause is recorded in the attempt. Source: operator 2026-12-12 ("si porque veo que es reiterativo lo de CI").
+
+## J011
+
+- Status: pending
+- Size: S
+- Objective: plans accept job size `XS` for a change to one file of about 20 lines that changes no contract, permission or record format; the coordinator implements an XS job itself, without a worker, runs its focused checks and keeps one independent review round.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J011/brief-r1.md)
+- Blocker: None.
+- Next step: Add `XS` to the plan size validator and document the rule in the coordinator skill and glossary.
+
+### Acceptance
+
+- `isswf-status` reads a plan with an `XS` job; the coordinator skill states the XS rule (one file, about 20 lines, no contract, permission or record-format change; coordinator implements; focused checks; one independent review round); glossary en/es; tests on Linux and Windows CI. Source: operator 2026-12-12 ("esos serian XS (con la regla que propones) y el resto los seguimos considerando como S").
 
 ## Proposals
 
