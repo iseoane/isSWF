@@ -8,7 +8,7 @@ Setup records a settled project writing policy: separate worktree per writing as
 
 ## Write a change yourself
 
-The coordinator can do authorized work directly instead of dispatching a writer. Before its first edit it:
+The coordinator can do authorized work directly instead of dispatching a writer. An XS job under [the size rule](../../../roles/references/planning.md#size-units-by-verification-cost) is handled this way. Before its first edit it:
 
 1. reads [the worker role](../../../roles/worker.md) and each reference the change triggers — [code quality](../../../roles/references/code-quality.md) and [comments](../../../roles/references/comments.md) for a code change;
 2. says, before the edit and in its attempt record, that it writes the change itself instead of delegating, and why;
