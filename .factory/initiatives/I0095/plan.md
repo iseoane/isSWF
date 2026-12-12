@@ -10,6 +10,8 @@ Anthropic's "Unhobbling agent harnesses" (claude.dev/blog/unhobbling-agent-harne
 
 - Coordinator 2026-12-08: improvement jobs are planned from J001's findings at re-plan; J003 is a placeholder for that re-plan, not a pre-approved change list.
 - Coordinator 2026-12-08, J001 result (reports in `jobs/J001/`): no boosters or governance removals in isSWF. Recommended for J003, pending operator choice: (1) `agents/*.md` make every child read the whole 42 KB `hosts/claude-code.md` (~10k tokens per child) though only "Required child context" and the writer preflight apply; (2) dated evidence narratives (versions, dates, attempt IDs) in normative text of `hosts/claude-code.md` lines 30, 79, 88, 171, 181 and `claude-code-review-launch.md` lines 25, 89 move to an evidence record; (3) coordinator `SKILL.md` lines 79-80 contradict on E2E ("never a universal stage" vs "always weigh E2E for every task"); (5) `AGENTS.md:32` cites the completed I0061 J005 trial: keep the timing request (read by `tools/isswf-ledger-core.mjs`) and drop the trial reference. J002 may shrink to measuring one child start before and after item 1 if the token budget is tight.
+- Operator 2026-12-12: "vamos con el 95 y luego el 94" — initiative start for I0095, then I0094.
+- Coordinator 2026-12-12 asked: which J001 findings to apply (1 narrowed child reads, 2 dated narratives to an evidence record, 3 E2E contradiction, 4 AGENTS.md I0061 reference) and full vs reduced J002 baseline (full ~0.5-1M tokens; reduced: one child start before/after item 1, under 100k tokens). Operator 2026-12-12: all four items; reduced baseline.
 - Operator 2026-12-08: "Añade la info a la iniciativa para no perderla y ya lo acometeremos" — recorded; no change starts until the operator picks items.
 
 ## J001
@@ -32,31 +34,39 @@ Anthropic's "Unhobbling agent harnesses" (claude.dev/blog/unhobbling-agent-harne
 
 ## J002
 
-- Status: pending
+- Status: completed
 - Size: M
 - Objective: Define and run a repeatable baseline over a small set of representative isSWF tasks (coordinator plan, worker job, review) recording outcome, tokens and wall-clock time per host, so J003's changes can be compared on the same tasks.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
 - Blocker: None.
-- Next step: Write the brief when the operator starts the initiative.
+- Next step: None. Reduced to one child start before and after item 1 (operator 2026-12-12); no brief: a coordinator measurement with no actor of its own.
 
 ### Acceptance
 
-- The task set and how to rerun it are documented; baseline results are recorded for Claude Code and Pi; the run's model cost is stated before it starts.
+- Reduced scope (operator 2026-12-12): one `isswf:isswf-researcher` start probe on Claude Code, before and after item 1, with the same prompt and model; the probe and how to rerun it are recorded below; the run's model cost was stated before it started (under 100k tokens). Pi: not applicable, item 1 changes only the Claude profiles.
+
+### Evidence
+
+- 2026-12-12: probe `claude -p --plugin-dir <checkout> --agent isswf:isswf-researcher --model sonnet --output-format stream-json --verbose --max-budget-usd 2 "<acknowledge scope, report consumed resources, stop>"` (Claude Code 2.1.340, Linux), input tokens from the stream's `result` usage. Before, at c6ad500f: reads `claude-code.md` (42,118 bytes), 61,152 input tokens, 0.169 USD. After the read-line change alone: 58,912 input tokens, 0.163 USD; the child still read the whole guide, because `Read` loads a whole file even when told to read one section. After splitting the child sections into `claude-code-child.md` (6,724 bytes), at the J003 candidate: reads only that file, 47,907 input tokens (-13,245, -22 %), 0.090 USD; the acknowledgement and consumption report are unchanged.
 
 ## J003
 
-- Status: pending
+- Status: completed
 - Size: M
 - Objective: Apply the J001 changes the operator accepts, re-run the J002 baseline and keep only changes that do not lower outcomes.
 - Depends on: J001, J002
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Operator chooses which J001 findings to apply; then re-plan into sized jobs.
+- Next step: None.
 
 ### Acceptance
 
 - Before/after comparison recorded per change; packaged text and docs en/es updated together; full check passes at the closing head.
+
+### Evidence
+
+- 2026-12-12: attempts A001-A003, reviews V001 (fail, F1-F9 fixed), V002 (pass, F9/F12/F13 fixed), V003 (pass) in `jobs/J003/`; reviewed candidate 9414317e6010fbd5fdaea12aa2197aae534ea996. Item 1 measured in J002 Evidence (-22 % child input tokens); items 2-4 are text-only and change no outcome a probe measures. No en/es guide names the moved text. `node tools/check-quality.mjs` exit 0 (95 s) at 9cd90821df6060e7493713950683009d81933036, a records-only child of the candidate. Delivered by PR #18.
 
 ## Proposals
 

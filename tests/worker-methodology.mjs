@@ -57,7 +57,7 @@ for (const [path, names] of [
   ['.agents/roles/worker.md', ['Retained substitute evidence', 'Required-resource consumption', 'Method application report']],
   ['.agents/roles/references/tdd.md', ['Method application report']],
   ['.agents/roles/references/review.md', ['Retained substitute evidence assessment', 'Reference-application outcomes', 'Required-resource consumption']],
-  ['.agents/hosts/claude-code.md', ['Required-resource consumption', 'not write-protected']],
+  ['.agents/hosts/claude-code-child.md', ['Required-resource consumption', 'not write-protected']],
   ['.agents/hosts/pi.md', ['Required-resource consumption', 'not write-protected']],
   ['docs/en/installation.md', ['not write-protected']],
   ['docs/es/installation.md', ['worktree desacoplado (`--detach`)', 'sin protección contra escritura']],

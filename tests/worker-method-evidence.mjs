@@ -6,7 +6,7 @@ import { readCoordinator } from './support/coordinator-text.mjs';
 
 const root = resolve(process.argv[2] ?? dirname(dirname(fileURLToPath(import.meta.url))));
 const read = (path) => readFile(join(root, path), 'utf8');
-const [brief, attempt, review, worker, tdd, reviewer, coordinator, pi, claude, docs, hostTest] = await Promise.all([
+const [brief, attempt, review, worker, tdd, reviewer, coordinator, pi, claudeGuide, claudeChild, docs, hostTest] = await Promise.all([
   read('.factory/templates/job-brief.md'),
   read('.factory/templates/attempt.md'),
   read('.factory/templates/review.md'),
@@ -16,9 +16,12 @@ const [brief, attempt, review, worker, tdd, reviewer, coordinator, pi, claude, d
   readCoordinator(root).then(text => text.all),
   read('.agents/hosts/pi.md'),
   read('.agents/hosts/claude-code.md'),
+  read('.agents/hosts/claude-code-child.md'),
   read('docs/en/development.md'),
   read('tests/host-portability.mjs'),
 ]);
+// The child-facing sections of the Claude guide live in claude-code-child.md.
+const claude = claudeGuide + claudeChild;
 
 assert.match(brief, /red commit.*green commit|red\/green commit pair/iu, 'Brief must require retained test-only RED and passing GREEN commit provenance');
 assert.match(attempt, /Required-resource consumption:[\s\S]*observed \(host trace\) or self-reported/u, 'Attempt must distinguish observed and self-reported resource consumption');
