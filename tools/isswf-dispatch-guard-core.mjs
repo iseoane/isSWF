@@ -13,7 +13,7 @@ const REVIEWER_AGENT = /^(?:isswf:)?isswf-reviewer$/u;
 // Read-only roles that may analyse a committed retrospective record instead of a job (#355).
 const READ_ONLY_AGENT = /^(?:isswf:)?isswf-(?:researcher|planner)$/u;
 // The roles tools/isswf-pi-launch.mjs runs, so a `routes.claude` entry for any other role keeps the native dispatch.
-const LAUNCH_AGENT = /^(?:isswf:)?isswf-(?:worker|researcher)$/u;
+const LAUNCH_AGENT = /^(?:isswf:)?isswf-(?:worker|researcher|reviewer)$/u;
 const LAUNCH_ROUTE = 'pi-launch';
 const STATE_DIRECTORIES = ['.isswf', '.factory'];
 // Pi has no thinking field: the level is a suffix of the model, and a model id may contain ':' itself.

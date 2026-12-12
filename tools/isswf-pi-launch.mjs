@@ -11,13 +11,19 @@ import { assignmentOf, resolveDir, samePath } from './isswf-branch-guard-core.mj
 import { guardDispatch, selectionEntry } from './isswf-dispatch-guard-core.mjs';
 import { planErrorDetail } from './isswf-plan-core.mjs';
 import { stateDirectory } from './project-state.mjs';
+import { locateGit } from './trusted-git.mjs';
 
 const DEFAULT_AGENT = 'isswf-researcher';
 // The worker has a shell and write tools, so its guards are its only limit; its task must carry `checkout:` and `branch:` lines that name the checkout it runs in.
-const AGENTS = { 'isswf-researcher': { assigned: false }, 'isswf-worker': { assigned: true } };
+// The reviewer has no shell or write tool, so it loads only its profile's evidence extension and its task binds the review's base and candidate.
+const AGENTS = { 'isswf-researcher': { assigned: false, guards: true }, 'isswf-worker': { assigned: true, guards: true }, 'isswf-reviewer': { assigned: false, guards: false, review: true } };
 const profilePath = agent => `.agents/hosts/pi/agents/${agent}.md`;
 // Loaded explicitly because `--no-extensions` drops every other one; for the researcher, which has no shell or write tool, these two only bind a task's `checkout:` and `branch:` lines.
 const GUARD_EXTENSIONS = ['tools/isswf-record-guard-pi-extension.mjs', 'tools/isswf-command-guard-pi-extension.mjs'];
+// Pi's own evidence caps for the review binding: the identity envelope, the raw patch and the raw content bytes.
+const REVIEW_LIMITS = { identity: 4096, diff: 192000, content: 65536 };
+const MAX_CONTENT_PATHS = 64;
+const REVIEW_TIMEOUT_MS = 5000;
 // Below the 600000 ms maximum explicit timeout of one Claude Bash call (BASH_MAX_TIMEOUT_MS raises it); the call must pass that timeout.
 const DEFAULT_TIMEOUT_MS = 9 * 60 * 1000;
 const MAX_TASK_BYTES = 16 * 1024;
@@ -32,6 +38,40 @@ const kindOf = info => (info.isDirectory() ? 'dir' : info.isFile() ? 'file' : 'o
 const git = (argv, cwd) => new Promise((done, reject) => {
   execFile('git', argv, { cwd, timeout: GIT_TIMEOUT_MS, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }, error => (!error ? done(0) : typeof error.code === 'number' ? done(error.code) : reject(error)));
 });
+// Git output for the review binding; a command that cannot run rejects, so a binding is never guessed.
+const gitText = (argv, cwd) => new Promise((done, reject) => {
+  execFile('git', argv, { cwd, encoding: 'utf8', timeout: GIT_TIMEOUT_MS, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }, (error, stdout) => (error ? reject(error) : done(stdout)));
+});
+
+const reviewPair = task => {
+  const sha = word => new RegExp(`(?:^|[\\s])${word}:?[ \\t]+([0-9a-f]{40})(?![0-9a-z])`, 'mu').exec(task)?.[1];
+  const base = sha('base');
+  const candidate = sha('candidate');
+  if (!base || !candidate) throw fail('references-required', 'a reviewer task needs the full `base <sha>` and `candidate <sha>` lines of its review prompt');
+  return { base, candidate };
+};
+
+/**
+ * The three evidence bindings for a review task: exactly the pair its prompt names, the project's primary clone, and the changed paths plus the review policy files.
+ * A candidate worktree has a `.git` file, which the evidence tools refuse, so the repository is the primary clone that owns it and shares its commits.
+ */
+async function reviewBindings({ project, task }) {
+  const { base, candidate } = reviewPair(task);
+  const dotGit = await stat(join(project, '.git')).catch(() => undefined);
+  const repository = await realpath(dotGit?.isDirectory() ? project : dirname((await gitText(['-C', project, 'rev-parse', '--path-format=absolute', '--git-common-dir'], project)).trim()));
+  const gitExecutable = await locateGit(undefined, 'git-not-found');
+  const brief = /^brief:[ \t]*(.+?)[ \t\r]*$/mu.exec(task)?.[1];
+  const changed = (await gitText(['-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', '-z', base, candidate], repository)).split('\0').filter(Boolean);
+  const paths = [...new Set([...changed, 'REVIEW.md', ...(brief ? [brief] : [])])];
+  if (paths.length > MAX_CONTENT_PATHS) throw fail('content-paths-out-of-range', `the review names ${paths.length} content paths; the binding allows at most ${MAX_CONTENT_PATHS}`);
+  const common = { version: 1, repository, baseSha: base, candidateSha: candidate, gitExecutable, timeoutMs: REVIEW_TIMEOUT_MS };
+  return {
+    'isswf.git-evidence/1': { ...common, outputBytes: REVIEW_LIMITS.identity },
+    'isswf.git-evidence.diff/1': { ...common, outputBytes: REVIEW_LIMITS.diff },
+    'isswf.git-evidence.content/1': { ...common, outputBytes: REVIEW_LIMITS.content, paths },
+  };
+}
+
 const guardIo = project => ({
   project: () => project,
   read: file => readFile(file, 'utf8'),
@@ -83,9 +123,10 @@ async function requireLoadable(paths) {
 }
 
 /**
- * Runs the researcher (default) or the worker on the task in `project`, a checkout whose state holds the plan, brief and `dispatch-selection.json` that `guardDispatch` checks for host `pi`.
+ * Runs the researcher (default), the worker or the reviewer on the task in `project`, a checkout whose state holds the plan, brief and `dispatch-selection.json` that `guardDispatch` checks for host `pi`.
  * A worker task must carry `checkout:` and `branch:` lines, and its `checkout:` must name `project`'s real path, in the form the branch guard compares.
  * `note` is the dispatch guard's advisory text for the brief, when it has one.
+ * A reviewer task binds its git evidence tools to the `base` and `candidate` lines of its review prompt.
  * The model and thinking level come from that selection. Writes `trace` (Pi's JSON events), `trace.stderr.log` and `trace.launch.json` (argv without the prompt).
  * `host` replaces the Pi executable (tests). Returns `{ ok, status, ... }`: `finished`, `failed` (with `reason`) or `timeout`; a refusal throws with a `code` before anything starts.
  */
@@ -110,10 +151,11 @@ export async function launch({ project, task, trace, agent = DEFAULT_AGENT, time
   if (verdict.deny !== undefined) throw fail(`refused-${verdict.condition}`, verdict.deny);
 
   const profile = await readProfile(factoryRoot, agent);
-  const guards = GUARD_EXTENSIONS.map(path => join(factoryRoot, path));
+  const guards = AGENTS[agent].guards ? GUARD_EXTENSIONS.map(path => join(factoryRoot, path)) : [];
   const extensions = [...new Set([...guards, ...profile.extensions])];
   for (const path of extensions) if (!(await stat(path).catch(() => undefined))?.isFile()) throw fail('extension-not-found', `the extension ${path} does not exist`);
   await requireLoadable(extensions);
+  const evidence = AGENTS[agent].review ? await reviewBindings({ project: checkout, task }) : undefined;
   const { command, prefix } = host ?? await resolveHost('pi', { platform, env });
   const args = ['--mode', 'json', '-p', '--model', model, '--tools', profile.tools.join(','), '--append-system-prompt', profile.instructions, '--no-extensions', ...extensions.flatMap(path => ['-e', path]),
     '--no-mcp', '--no-skills', '--no-prompt-templates', '--no-themes', '--no-context-files', '--no-approve', '--offline', '--no-session', '--', prompt];
@@ -122,8 +164,9 @@ export async function launch({ project, task, trace, agent = DEFAULT_AGENT, time
   const launched = { version: 1, kind: 'isswf.pi-launch', agent, project: checkout, model: entry.model, effort: entry.effort, startedAt, timeoutMs, argv: argv.slice(0, -1) };
   await writeFile(`${trace}.launch.json`, `${JSON.stringify(launched, null, 2)}\n`, { mode: PRIVATE_FILE });
 
-  // The git evidence tools read their bindings from this variable, and this launcher binds none, so the child must not use one inherited from the coordinator's own environment.
-  const { PI_SUBAGENT_EXTENSION_BINDINGS: _inherited, ...childEnv } = env;
+  // The git evidence tools read their bindings from this variable; a worker or researcher launch binds none, so the child must not use one inherited from the coordinator's own environment.
+  const { PI_SUBAGENT_EXTENSION_BINDINGS: _inherited, ...inherited } = env;
+  const childEnv = evidence === undefined ? inherited : { ...inherited, PI_SUBAGENT_EXTENSION_BINDINGS: JSON.stringify(evidence) };
   // Standard input is closed: Pi in print mode waits for a non-terminal stdin to end, so an open pipe hangs it.
   const fds = [openSync(trace, 'w', PRIVATE_FILE), openSync(`${trace}.stderr.log`, 'w', PRIVATE_FILE)];
   let child;
@@ -164,7 +207,7 @@ export async function launch({ project, task, trace, agent = DEFAULT_AGENT, time
   return { ok, status: ok ? 'finished' : 'failed', ...(outcome.reason && { reason: outcome.reason }), ...(outcome.terminal === 'none' && { reason: 'terminal-missing' }), ...base, sessionId, observedModel, ...(outcome.result !== undefined && { result: outcome.result, ...(outcome.truncated && { truncated: true }) }) };
 }
 
-const USAGE = 'Usage: node tools/isswf-pi-launch.mjs [--agent isswf-researcher|isswf-worker] --project <absolute checkout> --task-file <absolute task.md> --trace <absolute trace.jsonl> [--timeout-ms N]';
+const USAGE = 'Usage: node tools/isswf-pi-launch.mjs [--agent isswf-researcher|isswf-worker|isswf-reviewer] --project <absolute checkout> --task-file <absolute task.md> --trace <absolute trace.jsonl> [--timeout-ms N]';
 
 async function main(argv) {
   const args = {};
