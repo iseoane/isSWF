@@ -187,7 +187,7 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J010/brief-r1.md)
 - Blocker: None.
-- Next step: Diagnose the startup failure (run 49015019444: `pull_request_target`, 0 jobs) with isswf-debug, then fix.
+- Next step: The minimal `pull_request_target` probe (A001, V001 inconclusive, merged by operator-approved override in PR #35 as 20230e96) shows on the next PR whether the event starts at all; a copy of the workflow under `pull_request` started (run 49023677039). Then fix `identities-pr.yml`, re-enable it, and remove the probe.
 
 ### Acceptance
 
