@@ -2,15 +2,29 @@
 // Runs coordinator-supplied check commands on the exact candidate checkout and
 // prints a checks block bound to that commit, for a bound reviewer's handoff.
 import { spawn } from 'node:child_process';
-import { readFile, realpath } from 'node:fs/promises';
-import { isAbsolute } from 'node:path';
+import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runGit } from './git-evidence.mjs';
 
 const KIND = 'isswf.review-checks';
 const GIT_TIMEOUT_MS = 10000;
+const WORKTREE_TIMEOUT_MS = 60000;
 const fullSha = value => typeof value === 'string' && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u.test(value);
 const absolute = value => typeof value === 'string' && isAbsolute(value) && !value.includes('\0');
+const validArgv = value => Array.isArray(value) && value.length >= 1 && Boolean(value[0]) && value.every(part => typeof part === 'string' && !part.includes('\0'));
+
+// A bare argv array runs in the candidate checkout; `{ argv, commit }` runs in a temporary worktree at that commit.
+function commandEntry(value) {
+  if (Array.isArray(value)) {
+    if (!validArgv(value)) throw Error('invalid-commands');
+    return { argv: value, commit: null };
+  }
+  if (!value || typeof value !== 'object' || Object.keys(value).sort().join(',') !== 'argv,commit') throw Error('invalid-commands');
+  if (!validArgv(value.argv) || !fullSha(value.commit)) throw Error('invalid-commands');
+  return { argv: value.argv, commit: value.commit };
+}
 
 export function validateSpec(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || value.version !== 1) throw Error('invalid-spec-shape');
@@ -21,20 +35,24 @@ export function validateSpec(value) {
   if (!fullSha(value.candidateSha)) throw Error('full-candidate-sha-required');
   const { commands } = value;
   if (!Array.isArray(commands) || commands.length < 1 || commands.length > 32) throw Error('invalid-commands');
-  for (const argv of commands) {
-    if (!Array.isArray(argv) || argv.length < 1 || !argv[0] || argv.some(part => typeof part !== 'string' || part.includes('\0'))) throw Error('invalid-commands');
-  }
+  const entries = commands.map(commandEntry);
   const timeoutMs = value.timeoutMs ?? 600000;
   const tailBytes = value.tailBytes ?? 2048;
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 3600000) throw Error('invalid-timeout');
   if (!Number.isSafeInteger(tailBytes) || tailBytes < 256 || tailBytes > 65536) throw Error('invalid-tail-bytes');
-  return { repository: value.repository, gitExecutable: value.gitExecutable, candidateSha: value.candidateSha, commands, timeoutMs, tailBytes };
+  return { repository: value.repository, gitExecutable: value.gitExecutable, candidateSha: value.candidateSha, commands: entries, timeoutMs, tailBytes };
 }
 
-function git(spec, args) {
-  const binding = { repository: spec.repository, gitExecutable: spec.gitExecutable, timeoutMs: GIT_TIMEOUT_MS };
-  return runGit(binding, args, Date.now() + GIT_TIMEOUT_MS, 1 << 20).toString('utf8');
+function git(spec, args, timeoutMs = GIT_TIMEOUT_MS) {
+  const binding = { repository: spec.repository, gitExecutable: spec.gitExecutable, timeoutMs };
+  return runGit(binding, args, Date.now() + timeoutMs, 1 << 20).toString('utf8');
 }
+
+// An unknown commit must refuse the whole block before any command runs.
+const commitExists = (spec, commit) => {
+  try { return git(spec, ['rev-parse', '--verify', `${commit}^{commit}`]).trim() === commit; }
+  catch { return false; }
+};
 
 const head = spec => git(spec, ['rev-parse', '--verify', 'HEAD^{commit}']).trim();
 // Untracked files count as changes; ignored files (installed tooling) do not.
@@ -53,16 +71,17 @@ function tail(limit) {
   };
 }
 
-function runCommand(spec, argv) {
+function runCommand(spec, entry, cwd) {
+  const { argv } = entry;
   // `node` resolves to the running Node so checks do not depend on PATH lookup.
   const file = argv[0] === 'node' ? process.execPath : argv[0];
   const out = tail(spec.tailBytes);
   const err = tail(spec.tailBytes);
-  const outcome = (fields) => ({ argv, exitCode: null, signal: null, timedOut: false, ...fields, stdout: out.result(), stderr: err.result() });
+  const outcome = (fields) => ({ argv, commit: entry.commit, exitCode: null, signal: null, timedOut: false, ...fields, stdout: out.result(), stderr: err.result() });
   return new Promise(resolve => {
     let child;
     try {
-      child = spawn(file, argv.slice(1), { cwd: spec.repository, shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+      child = spawn(file, argv.slice(1), { cwd, shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     } catch (error) {
       resolve(outcome({ error: error.code ?? 'spawn-failed' }));
       return;
@@ -83,13 +102,35 @@ function runCommand(spec, argv) {
 
 const failed = check => check.exitCode !== 0 || check.timedOut || Boolean(check.error);
 
+// Runs the check in a detached worktree at `commit`; the worktree and its admin entry go away on every exit path.
+async function runAtCommit(spec, entry) {
+  const parent = await mkdtemp(join(tmpdir(), 'isswf-review-checks-'));
+  const directory = join(parent, 'worktree');
+  try {
+    git(spec, ['worktree', 'add', '--detach', '--quiet', directory, entry.commit], WORKTREE_TIMEOUT_MS);
+    return await runCommand(spec, entry, directory);
+  } finally {
+    try {
+      git(spec, ['worktree', 'remove', '--force', directory], WORKTREE_TIMEOUT_MS);
+    } catch {
+      // A killed check's descendants can hold the directory on Windows for a moment; retry the removal, then prune the admin entry.
+      await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
+      try { git(spec, ['worktree', 'prune'], WORKTREE_TIMEOUT_MS); } catch { /* a later prune drops the entry once the directory is gone */ }
+    }
+    await rm(parent, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
+  }
+}
+
+const runCheck = (spec, entry) => entry.commit === null ? runCommand(spec, entry, spec.repository) : runAtCommit(spec, entry);
+
 export async function runReviewChecks(input) {
   const spec = validateSpec(input);
   if (await realpath(spec.repository) !== spec.repository) throw Error('repository-not-canonical');
   if (head(spec) !== spec.candidateSha) throw Error('checkout-not-at-candidate');
   if (!clean(spec)) throw Error('checkout-not-clean');
+  if (spec.commands.some(entry => entry.commit !== null && !commitExists(spec, entry.commit))) throw Error('unknown-commit');
   const checks = [];
-  for (const argv of spec.commands) checks.push(await runCommand(spec, argv));
+  for (const entry of spec.commands) checks.push(await runCheck(spec, entry));
   if (head(spec) !== spec.candidateSha) throw Error('checkout-moved-during-checks');
   return {
     version: 1, status: 'ok', kind: KIND, candidateSha: spec.candidateSha, repository: spec.repository,

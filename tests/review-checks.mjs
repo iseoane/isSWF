@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { access, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -74,7 +74,43 @@ try {
   const passed = await runReviewChecks(spec([['node', '-e', '']]));
   assert.equal(passed.passed, true);
 
+  // Risk: an entry naming an earlier commit must run there while a bare argv entry keeps running on the candidate.
+  const worktreesBefore = gitRun(['worktree', 'list']);
+  const earlier = await runReviewChecks(spec([
+    ['node', '-e', 'process.stdout.write(require("node:fs").readFileSync("file.txt", "utf8"))'],
+    { argv: ['node', '-e', 'process.stdout.write(require("node:fs").readFileSync("file.txt", "utf8"))'], commit: first },
+  ]));
+  assert.deepEqual(earlier.checks.map(check => check.commit), [null, first]);
+  assert.deepEqual(earlier.checks.map(check => check.stdout.tail), ['two\n', 'one\n']);
+  assert.equal(earlier.cleanAfterChecks, true);
+  assert.equal(gitRun(['worktree', 'list']), worktreesBefore);
+
+  // Risk: a failing or timed-out check at an earlier commit must still remove its temporary worktree.
+  const failedEarlier = await runReviewChecks({ ...spec([
+    { argv: ['node', '-e', 'process.exit(4)'], commit: first },
+    { argv: ['node', '-e', 'setTimeout(() => {}, 20000)'], commit: first },
+  ]), timeoutMs: 1000 });
+  assert.deepEqual(failedEarlier.checks.map(check => [check.commit, check.exitCode, check.timedOut]), [[first, 4, false], [first, null, true]]);
+  assert.equal(failedEarlier.passed, false);
+  assert.equal(gitRun(['worktree', 'list']), worktreesBefore);
+
+  // Risk: a commit the repository does not have must refuse the block before any command runs.
+  const marker = join(root, 'ran.txt');
+  const unknown = await reason(spec([
+    ['node', '-e', `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "x")`],
+    { argv: ['node', '-e', ''], commit: '0'.repeat(40) },
+  ]));
+  assert.equal(unknown, 'unknown-commit');
+  await assert.rejects(access(marker), { code: 'ENOENT' });
+
+  // Risk: a malformed bare argv entry must refuse the block before an earlier command runs, as it did before commit entries existed.
+  for (const bad of [[], [''], ['node', 1], ['node', 'a\0b']]) {
+    assert.equal(await reason(spec([['node', '-e', `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "x")`], bad])), 'invalid-commands', JSON.stringify(bad));
+    await assert.rejects(access(marker), { code: 'ENOENT' });
+  }
+
   console.log('PASS review checks block: candidate binding, clean checkout, failure, missing command and bounded output');
+  console.log('PASS review check commits: earlier-commit worktree, bare argv, cleanup on failure and timeout, unknown commit refused');
 } finally {
   await rm(root, { recursive: true, force: true });
 }

@@ -106,7 +106,7 @@
     "linux": 336
   },
   "tests/release-source-batch.mjs": 0,
-  "tests/review-checks.mjs": 31,
+  "tests/review-checks.mjs": 58,
   "tests/review-guidance.mjs": 16,
   "tests/run-usage.mjs": 8,
   "tests/skill-wrapper-descriptions.mjs": 0,
