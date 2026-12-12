@@ -11,6 +11,7 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 ## Decisions
 
 - 2026-12-12: operator started the initiative with J001-J009 in scope.
+- 2026-12-12: operator added J010, the identities-pr.yml startup failure.
 
 ## J001
 
@@ -161,6 +162,20 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 ### Acceptance
 
 - Each of the three inputs produces a valid record instead of a refusal; a resolution in the wrong form is refused with a message quoting `<ID> <state>: reason`; tests on Linux and Windows CI; docs en/es. Source: I0095 retrospective P3.
+
+## J010
+
+- Status: pending
+- Size: S
+- Objective: `.github/workflows/identities-pr.yml` starts and finishes on a pull request instead of ending in `startup_failure` with no jobs, as it has on every run since I0092.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J010/brief-r1.md)
+- Blocker: None.
+- Next step: Diagnose the startup failure (run 49015019444: `pull_request_target`, 0 jobs) with isswf-debug, then fix.
+
+### Acceptance
+
+- A new pull request shows the identities check as a completed job (success for an allowed login); the cause is recorded in the attempt. Source: operator 2026-12-12 ("si porque veo que es reiterativo lo de CI").
 
 ## Proposals
 
