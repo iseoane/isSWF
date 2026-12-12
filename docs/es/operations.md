@@ -270,7 +270,7 @@ node tools/isswf-director.mjs config --max-sessions N
 
 ## Ejecutar al investigador o al trabajador como hijo de Pi desde Claude Code
 
-`tools/isswf-pi-launch.mjs` ejecuta al investigador de isSWF (por defecto), al trabajador o al revisor como un hijo de Pi sin interfaz para un coordinador de Claude, con la entrada `pi` de `dispatch-selection.json`. Es una vía autorizada por el operador con sus propios límites: lee la [guía del host Claude Code](../../.agents/hosts/claude-code.md#operator-authorized-pi-researcher-and-worker-launch) antes de usarla, porque el trabajador tiene shell y herramientas de edición y las aprobaciones de Claude no lo cubren.
+`tools/isswf-pi-launch.mjs` ejecuta al investigador de isSWF (por defecto), al trabajador o al revisor como un hijo de Pi sin interfaz para un coordinador de Claude, con la entrada `pi` de `dispatch-selection.json`. Es una vía autorizada por el operador con sus propios límites: lee la [guía del host Claude Code](../../.agents/hosts/claude-code.md#operator-authorized-pi-researcher-worker-and-reviewer-launch) antes de usarla, porque el trabajador tiene shell y herramientas de edición y las aprobaciones de Claude no lo cubren.
 
 ```sh
 node tools/isswf-pi-launch.mjs [--agent isswf-researcher|isswf-worker|isswf-reviewer] --project /absolute/checkout --task-file /absolute/task.md --trace /absolute/trace.jsonl [--timeout-ms N]
