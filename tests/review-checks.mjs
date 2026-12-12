@@ -103,6 +103,12 @@ try {
   assert.equal(unknown, 'unknown-commit');
   await assert.rejects(access(marker), { code: 'ENOENT' });
 
+  // Risk: a malformed bare argv entry must refuse the block before an earlier command runs, as it did before commit entries existed.
+  for (const bad of [[], [''], ['node', 1], ['node', 'a\0b']]) {
+    assert.equal(await reason(spec([['node', '-e', `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "x")`], bad])), 'invalid-commands', JSON.stringify(bad));
+    await assert.rejects(access(marker), { code: 'ENOENT' });
+  }
+
   console.log('PASS review checks block: candidate binding, clean checkout, failure, missing command and bounded output');
   console.log('PASS review check commits: earlier-commit worktree, bare argv, cleanup on failure and timeout, unknown commit refused');
 } finally {

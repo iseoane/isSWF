@@ -17,7 +17,10 @@ const validArgv = value => Array.isArray(value) && value.length >= 1 && Boolean(
 
 // A bare argv array runs in the candidate checkout; `{ argv, commit }` runs in a temporary worktree at that commit.
 function commandEntry(value) {
-  if (Array.isArray(value)) return { argv: value, commit: null };
+  if (Array.isArray(value)) {
+    if (!validArgv(value)) throw Error('invalid-commands');
+    return { argv: value, commit: null };
+  }
   if (!value || typeof value !== 'object' || Object.keys(value).sort().join(',') !== 'argv,commit') throw Error('invalid-commands');
   if (!validArgv(value.argv) || !fullSha(value.commit)) throw Error('invalid-commands');
   return { argv: value.argv, commit: value.commit };
@@ -110,11 +113,11 @@ async function runAtCommit(spec, entry) {
     try {
       git(spec, ['worktree', 'remove', '--force', directory], WORKTREE_TIMEOUT_MS);
     } catch {
-      // A killed check can still hold the directory on Windows; drop the tree and prune its admin entry instead.
-      await rm(directory, { recursive: true, force: true });
-      git(spec, ['worktree', 'prune'], WORKTREE_TIMEOUT_MS);
+      // A killed check's descendants can hold the directory on Windows for a moment; retry the removal, then prune the admin entry.
+      await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
+      try { git(spec, ['worktree', 'prune'], WORKTREE_TIMEOUT_MS); } catch { /* a later prune drops the entry once the directory is gone */ }
     }
-    await rm(parent, { recursive: true, force: true });
+    await rm(parent, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
   }
 }
 
