@@ -112,13 +112,13 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 
 ## J008
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: `.factory/verification.json` maps `tools/isswf-handoff.mjs` and `tools/isswf-review-prepare.mjs` (and their tests) to `tests/isswf-handoff.mjs` and `tests/isswf-review-prepare.mjs`, so job-tier verify runs them.
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J008/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J008/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief.
+- Next step: Coordinator writes the manifest entries, then review.
 
 ### Acceptance
 
