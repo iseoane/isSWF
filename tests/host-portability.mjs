@@ -22,7 +22,7 @@ for (const [file, role] of [['agents/isswf-worker.md','worker'],['agents/isswf-r
   const body = await read(file);
   assert.match(body, new RegExp(`\\.agents/roles/${role}\\.md`));
   assert.match(body, /Read /);
-  assert.match(body, /Required child context|claude-code-child\.md/);
+  assert.match(body, /Required child context/);
   assert.match(body, /`\.agents\/hosts\/claude-code-child\.md`/, `${file} names the child context file`);
   assert.doesNotMatch(body, /Read `\.agents\/hosts\/claude-code\.md`/, `${file} does not load the full host guide`);
   assert.match(body, /before.*work/i);
@@ -624,13 +624,13 @@ assert.deepEqual(await packagedLinkViolations(root), [], 'every relative link in
     assert.deepEqual(await packagedLinkViolations(fixture), ['skills/a/SKILL.md -> ../../docs/en/reference.md'], 'a link to an unshipped file must be reported');
   } finally { await rm(fixture, { recursive: true, force: true }); }
 }
-console.log('host-portability: static manifest and preserved contract checks ok; no Claude invocation');
 
 // Children read only claude-code-child.md, so its child-facing contracts must hold in that file alone.
 const childOnly = await readOne('.agents/hosts/claude-code-child.md');
-for (const pattern of [/## Required child context/u, /## Writer permission preflight and refusals/u, /Required-resource consumption/u, /stop the affected mutation immediately/u, /pre-dispatch-refusal-conditions/u]) assert.match(childOnly, pattern);
+for (const pattern of [/## Required child context/u, /## Writer permission preflight and refusals/u, /Required-resource consumption/u, /stop the affected mutation immediately/u, /pre-dispatch-refusal-conditions/u, /Acknowledge/u, /File-only children/u, /If editing is allowed, proceed within the assignment/u]) assert.match(childOnly, pattern);
 // A host file a profile requires must ship: the release inventory lists host files one by one.
 const releaseInventory = await readOne('tools/build-release.mjs');
 for (const file of ['agents/isswf-worker.md', 'agents/isswf-reviewer.md', 'agents/isswf-researcher.md', 'agents/isswf-planner.md', 'skills/isswf-coordinator/SKILL.md']) {
   for (const [, hostFile] of (await readOne(file)).matchAll(/(\.agents\/hosts\/[\w-]+\.md)/gu)) assert.ok(releaseInventory.includes(`'${hostFile}'`), `${hostFile}, required by ${file}, is in the release inventory`);
 }
+console.log('host-portability: static manifest and preserved contract checks ok; no Claude invocation');
