@@ -222,7 +222,7 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 
 ## J013
 
-- Status: pending
+- Status: in-progress
 - Size: XS
 - Objective: `tests/bun-release.mjs` removes its temporary directory when it fails or is interrupted, not only when it passes.
 - Depends on: None
