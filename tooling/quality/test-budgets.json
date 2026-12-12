@@ -68,7 +68,7 @@
   "tests/isswf-memory-use.mjs": 29,
   "tests/isswf-misses.mjs": 985,
   "tests/isswf-parallel-workers.mjs": 99,
-  "tests/isswf-pi-launch.mjs": 102,
+  "tests/isswf-pi-launch.mjs": 173,
   "tests/isswf-plan-commit-guard-close.mjs": 279,
   "tests/isswf-plan-commit-guard-parity.mjs": 255,
   "tests/isswf-plan-commit-guard-records.mjs": 117,

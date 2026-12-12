@@ -206,6 +206,42 @@ try {
     assert.ok(binding['isswf.git-evidence.content/1'].paths.includes('reviewed.txt'));
     assert.equal(await refusal(run('reviewer-no-handoff', 'ok', { agent: 'isswf-reviewer', task: `Review.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${checkpoint}\n` })), 'refused-handoff');
     assert.ok(!(await exists(trace('reviewer-no-handoff'))));
+
+    // A prose line before the prompt lines names another candidate; the guard's line-anchored parser ignores it, so the binding does too.
+    const prose = `Delta round; prior candidate ${checkpoint} was reviewed in V001.\n`;
+    assert.equal((await run('reviewer-prose', 'ok', { agent: 'isswf-reviewer', task: `${prose}${task}` })).status, 'finished');
+    const proseBinding = JSON.parse((await recorded('reviewer-prose')).bindings)['isswf.git-evidence/1'];
+    assert.deepEqual([proseBinding.baseSha, proseBinding.candidateSha], [checkpoint, candidate]);
+
+    await put(join(project, 'reviewed2.txt'), 'second candidate change\n');
+    git('add', '-A');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'second candidate');
+    const candidate2 = git('rev-parse', 'HEAD');
+    const { promptLines: promptLines2 } = await reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: candidate, candidate: candidate2, out: join(root, 'handoff-2'), host: 'pi' });
+    const delta = `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${candidate}\n${promptLines2.join('\n')}\n`;
+
+    // A capitalised "Base commit" line before the prompt's lower-case `base` line: the guard reads the base from the first one, so the launcher binds the same value.
+    const decoyBase = `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${candidate2}\n${promptLines2.join('\n')}\n`;
+    assert.equal((await run('reviewer-base-prose', 'ok', { agent: 'isswf-reviewer', task: `Base commit ${candidate} was reviewed in V001.\n${decoyBase}` })).status, 'finished');
+    const baseProseBinding = JSON.parse((await recorded('reviewer-base-prose')).bindings)['isswf.git-evidence/1'];
+    assert.deepEqual([baseProseBinding.baseSha, baseProseBinding.candidateSha], [candidate, candidate2]);
+
+    // A candidate worktree has a `.git` file, which the evidence tools refuse: the binding names the primary clone's real path, which shares the commits.
+    const worktree = join(root, 'candidate-worktree');
+    git('worktree', 'add', '--detach', worktree, candidate2);
+    assert.equal((await run('reviewer-worktree', 'ok', { agent: 'isswf-reviewer', project: worktree, task: delta })).status, 'finished');
+    const worktreeBinding = JSON.parse((await recorded('reviewer-worktree')).bindings)['isswf.git-evidence/1'];
+    assert.deepEqual([worktreeBinding.repository, worktreeBinding.baseSha, worktreeBinding.candidateSha], [project, candidate, candidate2]);
+
+    // A changed path the content validator refuses stops the launch instead of leaving the child's evidence tools failing on every call.
+    await put(join(project, 'odd[1].txt'), 'glob\n');
+    git('add', '-A');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'third candidate');
+    const candidate3 = git('rev-parse', 'HEAD');
+    const { promptLines: promptLines3 } = await reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: candidate2, candidate: candidate3, out: join(root, 'handoff-3'), host: 'pi' });
+    const oddTask = `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${candidate2}\n${promptLines3.join('\n')}\n`;
+    assert.equal(await refusal(run('reviewer-odd-path', 'ok', { agent: 'isswf-reviewer', task: oddTask })), 'binding-refused');
+    assert.ok(!(await exists(trace('reviewer-odd-path'))));
   }
 
   // The result is judged from the events, not from Pi's exit code, which is 0 in each of these.
