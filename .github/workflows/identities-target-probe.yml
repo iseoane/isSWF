@@ -1,0 +1,17 @@
+name: Identities pull_request_target probe
+
+# Temporary diagnostic for I0094 J010: the smallest pull_request_target workflow, to tell whether this event starts at all in
+# this repository. It checks out nothing and runs no pull request code. Remove it once J010 knows the cause.
+on:
+  pull_request_target:
+    types: [opened, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo "pull_request_target started"
