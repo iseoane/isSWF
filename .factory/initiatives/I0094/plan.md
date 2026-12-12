@@ -189,17 +189,21 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 
 ## J011
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: plans accept job size `XS` for a change to one file of about 20 lines that changes no contract, permission or record format; the coordinator implements an XS job itself, without a worker, runs its focused checks and keeps one independent review round.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J011/brief-r1.md)
 - Blocker: None.
-- Next step: Add `XS` to the plan size validator and document the rule in the coordinator skill and glossary.
+- Next step: None.
 
 ### Acceptance
 
 - `isswf-status` reads a plan with an `XS` job; the coordinator skill states the XS rule (one file, about 20 lines, no contract, permission or record-format change; coordinator implements; focused checks; one independent review round); glossary en/es; tests on Linux and Windows CI. Source: operator 2026-12-12 ("esos serian XS (con la regla que propones) y el resto los seguimos considerando como S").
+
+### Evidence
+
+- V001 fail (F1 stale XS text, F2-F4 fixed in A002), V002 delta pass; PR #30 merged as 75b1e279 after green CI run 49017283395
 
 ## J012
 
