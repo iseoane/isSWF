@@ -30,7 +30,7 @@ const coordinatorSkill = coordinator.backbone;
 assert.match(coordinator.references.brief, /For each selected method[\s\S]*observed failing regression before implementation[\s\S]*disclosure does not waive/u);
 assert.match(coordinator.references['review-dispatch'], /For an unbound Agent-tool review, supply the exact base\/candidate diff[\s\S]*reviewer\.md#required-input[\s\S]*reject any complete pass or fail report/u);
 assert.match(coordinatorSkill, /### Apply methodology across the coordinator lifecycle[\s\S]*grounding\/design, assignment, consuming a result, review, PR\/delivery, or resuming/u);
-assert.match(coordinatorSkill, /evaluate the existing trigger table for both the coordinator's action and any child action[\s\S]*unassessed optional trigger remains minor/u);
+assert.match(coordinatorSkill, /`Methodology considered` field records the trigger-table decisions for child work[\s\S]*coordinator's own action[\s\S]*a declined one with its reason[\s\S]*unassessed optional trigger remains minor/u);
 assert.match(coordinatorSkill, /For a selected resource governing the coordinator's own action, consume its canonical content before acting[\s\S]*selection, reading, a checklist, or an unrelated passing test is not application/u);
 assert.match(coordinatorSkill, /provide each child the selected canonical path and pinned version or full content[\s\S]*confirm the child's available tools can actually consume it/u);
 assert.match(coordinatorSkill, /On return, compare required method evidence with the current candidate[\s\S]*missing or stale application evidence[\s\S]*Do not begin dependent review or delivery/u);
