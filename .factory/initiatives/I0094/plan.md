@@ -15,6 +15,7 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 - 2026-12-12: operator added J011, job size XS handled by the coordinator; all other jobs keep sizes S, M or L.
 - 2026-12-12: operator added J012, reviewer on Pi with `openai-codex/gpt-6.2-sol`/`high` through `isswf-pi-launch`; reviews stay on Claude `opus`/`medium` until J012 merges.
 - 2026-12-12: operator added J013 (XS), `tests/bun-release.mjs` cleans its temporary directory on failure and interruption ("Si al test de bun que limpie").
+- 2026-12-12: operator approved disabling the `identities-pr.yml` workflow (`gh workflow disable`, reversible with `gh workflow enable`) because its startup_failure on every PR sends failure mail; J010 re-enables it once fixed.
 
 ## J001
 
