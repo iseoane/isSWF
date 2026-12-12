@@ -138,8 +138,7 @@ The host's dispatch guard refuses a delegation to an isSWF role agent before the
 Make these checks yourself, because the guard does not: that the initiative status from `tools/isswf-status.mjs` is `observed`, that the full SHAs the prompt names exist, and that the brief is unchanged since the document-input checkpoint.
 
 - When the guard is not loaded (the Claude plugin's hooks module or the Pi package extension is missing), also check every condition above by hand, reading the plan with the status command for the target initiative, using the invocation for the actual distribution in [durable work](../../../docs/durable-work.md#read-an-initiative-status-snapshot), and inspecting the brief's Git state in the target checkout.
-- Block the dispatch when the status-command result's `status` is anything other than `observed`.
-- Exit code 0 alone is not sufficient; `unknown`, `absent` and invalid plans block.
+- Block the dispatch when the status-command result's `status` is anything other than `observed`. Exit code 0 alone is not sufficient; `unknown`, `absent` and invalid plans block.
 - A pinned resumption checks its retained full-SHA inputs the same way.
 - The "no committed job JSON" allowance below covers only JSON job records: a small task carrying its brief inline still needs its minimal canonical plan and curated Markdown brief committed, and these conditions apply to them.
 
