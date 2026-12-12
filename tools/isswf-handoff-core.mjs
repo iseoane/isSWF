@@ -184,7 +184,7 @@ export function sha256Hex(bytes) {
 }
 
 /** The `isswf.handoff/1` envelope for a review: the one place that fixes its keys and their order. `reviewGuide` is REVIEW.md at the base, its copy, and whether the candidate changes it. */
-export function buildEnvelope({ mode, initiative, job, base, candidate, diff, brief, request, reviewGuide, remergeDiffs = [], round, priorReviews, reviewer, resources }) {
+export function buildEnvelope({ mode, initiative, job, base, candidate, diff, brief, request, reviewGuide, remergeDiffs = [], round, priorReviews, reviewer, resources, checks }) {
   return {
     schema: HANDOFF_SCHEMA, kind: 'review', ...(mode === 'code-only' && { mode }), initiative, job, base, candidate,
     diff: { path: diff.path, argv: diff.argv, bytes: diff.bytes, sha256: diff.sha256 },
@@ -196,5 +196,6 @@ export function buildEnvelope({ mode, initiative, job, base, candidate, diff, br
     round, priorReviews: [...priorReviews],
     reviewer: { host: reviewer.host, agent: reviewer.agent, model: reviewer.model, effort: reviewer.effort },
     resources: resources.map(({ path, absolutePath, blob }) => ({ path, absolutePath, blob: blob ?? null })),
+    ...(checks && { checks: { path: checks.path, bytes: checks.bytes, sha256: checks.sha256 } }),
   };
 }

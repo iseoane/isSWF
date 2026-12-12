@@ -143,6 +143,7 @@ try {
   const envelope = JSON.parse(handoffBytes.toString('utf8'));
   assert.equal(envelope.round, 3);
   assert.deepEqual(envelope.priorReviews, ['V001', 'V002']);
+  assert.equal(envelope.checks, undefined, 'a review that names no command carries no checks block');
   const prompt = made.promptLines.join('\n');
   assert.deepEqual(checkReferences(prompt), { initiative: 'I0001', job: 'J001', revision: '1', path: BRIEF, checkpoint, base }, 'the dispatch guard reads the brief, checkpoint and base from the lines');
   for (const line of [`handoff: ${made.handoff.path}`, `handoff-sha256: ${made.handoff.sha256}`, `candidate ${candidate}`]) assert.ok(made.promptLines.includes(line), line);
@@ -196,6 +197,77 @@ try {
   git(root, 'worktree', 'remove', '--force', branchTree);
   await mkdir(join(temp, 'plain-dir'));
   await refusesWorktree(await prepareFresh({ '--worktree': join(temp, 'plain-dir') }), 'worktree-exists', 'path is not a worktree');
+
+  // Named checks: the prior review's backticked commands run when the brief at the checkpoint lists them and are skipped otherwise.
+  await write(BRIEF, '# brief\n\n- Checks and expected evidence: `node --version`; `git rev-parse --verify does-not-exist`; `npm run check`\n');
+  git(root, 'add', BRIEF);
+  git(root, 'commit', '-qm', 'brief with checks');
+  const later = git(root, 'rev-parse', 'HEAD');
+  const prior = await readFile(join(root, JOB, 'V002.md'), 'utf8');
+  await write(`${JOB}/V002.md`, `${prior}- Convergence advice: run \`node --version\` and \`npm run check\`; \`git rev-parse --verify does-not-exist\` settles F1.\n- Required corrections or unresolved questions:\n  - Run \`node tests/missing.mjs .\` and \`node --version\` again.\n`);
+  const checksOut = join(temp, 'out-checks');
+  // Without --worktree the project checkout must be clean at the candidate, so an uncommitted change refuses before the record.
+  await write('src/a.txt', 'one\ntwo\nthree\nfour\nfive\nsix\n');
+  const dirty = prepare({ '--checkpoint': later, '--candidate': later, '--out': checksOut });
+  assert.equal(dirty.ok, false, JSON.stringify(dirty));
+  assert.equal(dirty.code, 'checks-checkout-not-clean');
+  assert.deepEqual(await records(), ['V001.md', 'V002.md'], 'the checks refusal creates no record');
+  git(root, 'checkout', '--', 'src/a.txt');
+  const checked = prepare({ '--checkpoint': later, '--candidate': later, '--worktree': join(temp, 'named-tree'), '--out': checksOut });
+  assert.equal(checked.ok, true, JSON.stringify(checked));
+  const checkedEnvelope = JSON.parse(await readFile(checked.handoff.path, 'utf8'));
+  const block = JSON.parse(await readFile(checkedEnvelope.checks.path, 'utf8'));
+  assert.equal(block.kind, 'isswf.review-checks');
+  assert.equal(block.candidateSha, later);
+  assert.equal(block.passed, false, 'a failing check is recorded, not a refusal');
+  assert.deepEqual(block.checks.map(entry => entry.argv), [['node', '--version'], ['git', 'rev-parse', '--verify', 'does-not-exist']]);
+  assert.equal(block.checks[0].exitCode, 0, 'the first named check runs and its exit code is recorded');
+  assert.notEqual(block.checks[1].exitCode, 0, 'a failing named check is recorded, not refused');
+  assert.deepEqual(block.skipped, [{ command: 'npm run check', reason: 'not-eligible' }, { command: 'node tests/missing.mjs .', reason: 'not-in-brief' }], 'a listed non-node/git command and a command the brief at the checkpoint does not list are skipped');
+  const blockBytes = await readFile(checkedEnvelope.checks.path);
+  assert.equal(checkedEnvelope.checks.bytes, blockBytes.length);
+  assert.equal(checkedEnvelope.checks.sha256, sha256(blockBytes));
+  assert.ok(checked.promptLines.includes(`review-checks: ${checkedEnvelope.checks.path}`), 'the prompt names the checks block');
+  assert.deepEqual(checkReferences(checked.promptLines.join('\n')), { initiative: 'I0001', job: 'J001', revision: '1', path: BRIEF, checkpoint: later, base }, 'the prompt with the review-checks line still satisfies the dispatch guard');
+
+  // A candidate edit to the brief widens nothing: the allowlist is the brief at the checkpoint, so the added command is only skipped.
+  await rm(checked.record);
+  await write(BRIEF, '# brief\n\n- Checks and expected evidence: `node --version`; `git rev-parse --verify does-not-exist`; `npm run check`; `node --help`\n');
+  await write(`${JOB}/V002.md`, `${prior}- Convergence advice: run \`node --version\`, \`npm run check\` and \`node --help\`; \`git rev-parse --verify does-not-exist\` settles F1.\n- Required corrections or unresolved questions:\n  - Run \`node tests/missing.mjs .\` and \`node --version\` again.\n`);
+  const widened = prepare({ '--checkpoint': later, '--candidate': later, '--worktree': join(temp, 'named-tree'), '--out': join(temp, 'out-widened') });
+  assert.equal(widened.ok, true, JSON.stringify(widened));
+  const widenedBlock = JSON.parse(await readFile(JSON.parse(await readFile(widened.handoff.path, 'utf8')).checks.path, 'utf8'));
+  assert.deepEqual(widenedBlock.checks.map(entry => entry.argv), [['node', '--version'], ['git', 'rev-parse', '--verify', 'does-not-exist']], 'an uncommitted brief edit adds no command to the run');
+  assert.deepEqual(widenedBlock.skipped, [{ command: 'npm run check', reason: 'not-eligible' }, { command: 'node --help', reason: 'not-in-brief' }, { command: 'node tests/missing.mjs .', reason: 'not-in-brief' }], 'the command only the candidate copy names is recorded as not-in-brief');
+
+  // Without --worktree the project checkout must be at the candidate: a later HEAD refuses before the record.
+  await rm(widened.record);
+  git(root, 'add', '-A');
+  git(root, 'commit', '-qm', 'candidate-copy brief');
+  const ahead = prepare({ '--checkpoint': later, '--candidate': later, '--out': join(temp, 'out-ahead') });
+  assert.equal(ahead.ok, false, JSON.stringify(ahead));
+  assert.equal(ahead.code, 'checks-checkout-not-at-candidate');
+  assert.equal((await records()).includes('V003.md'), false, 'the checkout refusal creates no record');
+
+  // A listed command with shell syntax, a listed non-node program and a listed node command are skipped when ineligible; when none
+  // runs the block records the skips with `checks: []` and no passing claim. Finding IDs, error codes and paths are not commands.
+  await write(BRIEF, '# brief\n\n- Checks and expected evidence: `node tests/partial.mjs --project <dir>`; `node tests/pipe.mjs . | cat`; `npm run check`\n');
+  git(root, 'add', BRIEF);
+  git(root, 'commit', '-qm', 'brief with ineligible checks');
+  const ineligible = git(root, 'rev-parse', 'HEAD');
+  await write(`${JOB}/V002.md`, `${prior}- Convergence advice: run \`node tests/partial.mjs --project <dir>\`, \`node tests/pipe.mjs . | cat\` and \`npm run check\`; \`F2\`, \`not-in-brief\` and \`tools/isswf-review-prepare.mjs\` are not commands.\n- Required corrections or unresolved questions:\n  - None.\n`);
+  const ineligibleResult = prepare({ '--checkpoint': ineligible, '--candidate': ineligible, '--worktree': join(temp, 'ineligible-tree'), '--out': join(temp, 'out-ineligible') });
+  assert.equal(ineligibleResult.ok, true, JSON.stringify(ineligibleResult));
+  const ineligibleEnvelope = JSON.parse(await readFile(ineligibleResult.handoff.path, 'utf8'));
+  const ineligibleBlock = JSON.parse(await readFile(ineligibleEnvelope.checks.path, 'utf8'));
+  assert.equal(ineligibleBlock.passed, undefined, 'no check ran, so the block makes no passing claim');
+  assert.deepEqual(ineligibleBlock.checks, [], 'nothing runs when every named command is ineligible');
+  assert.deepEqual(ineligibleBlock.skipped, [
+    { command: 'node tests/partial.mjs --project <dir>', reason: 'not-eligible' },
+    { command: 'node tests/pipe.mjs . | cat', reason: 'not-eligible' },
+    { command: 'npm run check', reason: 'not-eligible' },
+  ], 'a listed command with shell syntax or another program is not-eligible, and finding IDs, error codes and paths are ignored');
+  assert.ok(ineligibleResult.promptLines.includes(`review-checks: ${ineligibleEnvelope.checks.path}`), 'the prompt names the block of skips');
 } finally {
   await rm(temp, { recursive: true, force: true });
 }

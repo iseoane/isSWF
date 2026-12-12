@@ -73,6 +73,7 @@
         "tools/git-blobs.mjs",
         "tools/install-identity-hooks.mjs",
         "tools/project-state.mjs",
+        "tools/review-checks.mjs",
         "tools/release-source.mjs"
       ],
       "timeoutSeconds": 180
@@ -157,6 +158,7 @@
         "tests/support/verify-fixture.mjs",
         "tests/support/git-fixture.mjs",
         "tools/project-state.mjs",
+        "tools/review-checks.mjs",
         "tools/state-migration.mjs"
       ],
       "timeoutSeconds": 180
@@ -431,6 +433,7 @@
         "tools/git-blobs.mjs",
         "tests/path-within.mjs",
         "tools/project-state.mjs",
+        "tools/review-checks.mjs",
         "tools/release-source.mjs"
       ],
       "timeoutSeconds": 60
@@ -498,6 +501,7 @@
         "tools/bun-release.mjs",
         "tools/factory-package.mjs",
         "tools/project-state.mjs",
+        "tools/review-checks.mjs",
         "tools/isswf.mjs",
         "package.json",
         ".claude-plugin/",
@@ -548,6 +552,7 @@
         "tools/isswf-snapshot-core.mjs",
         "tools/isswf-snapshot.mjs",
         "tools/project-state.mjs",
+        "tools/review-checks.mjs",
         "tools/token-native-transcript-core.mjs",
         "tools/build-release.mjs",
         "tools/isswf.mjs",
@@ -648,6 +653,7 @@
         "tools/isswf-record-new.mjs",
         "tools/isswf-snapshot-core.mjs",
         "tools/project-state.mjs",
+        "tools/review-checks.mjs",
         "tools/trusted-git.mjs"
       ],
       "timeoutSeconds": 120
@@ -684,9 +690,11 @@
         "tools/isswf-record-check-core.mjs",
         "tools/isswf-record-new-core.mjs",
         "tools/isswf-record-new.mjs",
+        "tools/isswf-review-checks-core.mjs",
         "tools/isswf-review-prepare.mjs",
         "tools/isswf-snapshot-core.mjs",
         "tools/project-state.mjs",
+        "tools/review-checks.mjs",
         "tools/trusted-git.mjs"
       ],
       "timeoutSeconds": 120
@@ -710,6 +718,7 @@
         "tools/factory-package.mjs",
         "tools/git-blobs.mjs",
         "tools/project-state.mjs",
+        "tools/review-checks.mjs",
         "tools/release-source.mjs"
       ],
       "timeoutSeconds": 120
