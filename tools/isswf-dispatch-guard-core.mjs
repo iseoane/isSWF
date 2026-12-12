@@ -13,17 +13,17 @@ const REVIEWER_AGENT = /^(?:isswf:)?isswf-reviewer$/u;
 // Read-only roles that may analyse a committed retrospective record instead of a job (#355).
 const READ_ONLY_AGENT = /^(?:isswf:)?isswf-(?:researcher|planner)$/u;
 // The roles tools/isswf-pi-launch.mjs runs, so a `routes.claude` entry for any other role keeps the native dispatch.
-const LAUNCH_AGENT = /^(?:isswf:)?isswf-(?:worker|researcher)$/u;
+const LAUNCH_AGENT = /^(?:isswf:)?isswf-(?:worker|researcher|reviewer)$/u;
 const LAUNCH_ROUTE = 'pi-launch';
 const STATE_DIRECTORIES = ['.isswf', '.factory'];
 // Pi has no thinking field: the level is a suffix of the model, and a model id may contain ':' itself.
 const PI_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 const PATH_CHAR = /[\w.:\\/-]/u;
 const RETROSPECTIVE_PATH = /(?<![\w.-])retrospectives[\\/]([A-Za-z0-9_][\w.-]{0,127})\.md(?![\w-])/u;
-const BRIEF_PATH = /initiatives[\\/](I\d+)[\\/]jobs[\\/]([A-Z][A-Z0-9-]{0,63})[\\/]brief-r([1-9]\d*)\.md(?![\w-])/u;
+export const BRIEF_PATH = /initiatives[\\/](I\d+)[\\/]jobs[\\/]([A-Z][A-Z0-9-]{0,63})[\\/]brief-r([1-9]\d*)\.md(?![\w-])/u;
 // The first hex token on the same line after the word that names it; only a full 40-hex token counts, so a short SHA is not
-// rescued by a full one that follows it.
-const fullShaAfter = (body, word) => {
+// rescued by a full one that follows it. Exported so the Pi launcher reads a review's base with the guard's own parser.
+export const fullShaAfter = (body, word) => {
   const sha = new RegExp(`\\b${word}\\b[^\\n]{0,80}?(?<![0-9A-Za-z])([0-9a-f]{7,64})(?![0-9A-Za-z])`, 'iu').exec(body)?.[1];
   return sha?.length === 40 ? sha : undefined;
 };
