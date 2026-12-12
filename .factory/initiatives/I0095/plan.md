@@ -66,7 +66,7 @@ Anthropic's "Unhobbling agent harnesses" (claude.dev/blog/unhobbling-agent-harne
 
 ### Evidence
 
-- 2026-12-12: attempts A001-A003, reviews V001 (fail, F1-F9 fixed), V002 (pass, F9/F12/F13 fixed), V003 (pass) in `jobs/J003/`; reviewed candidate 9414317e6010fbd5fdaea12aa2197aae534ea996. Item 1 measured in J002 Evidence (-22 % child input tokens); items 2-4 are text-only and change no outcome a probe measures. No en/es guide names the moved text. `node tools/check-quality.mjs` exit 0 (95 s) at 9cd90821df6060e7493713950683009d81933036, a records-only child of the candidate. Delivered by PR #18.
+- 2026-12-12: attempts A001-A003, reviews V001 (fail, F1-F9 fixed), V002 (pass, F9/F12/F13 fixed), V003 (pass) in `jobs/J003/`; reviewed candidate 9414317e6010fbd5fdaea12aa2197aae534ea996. Item 1 measured in J002 Evidence (-22 % child input tokens); items 2-4 are text-only and change no outcome a probe measures. No en/es guide names the moved text. `node tools/check-quality.mjs` exit 0 (95 s) at 9cd90821df6060e7493713950683009d81933036, a records-only child of the candidate. Delivered by PR #18, merged 2026-12-12 as 035f626e629794a6bf6cebb949733d0e07db0dd7 on green CI at head 8dec1da3f875a6abab0147a2d56a4e2e47c0beca (https://github.com/iseoane/isSWF/actions/runs/48951321825). Close verification: `close-verification.json`, `isswf-verify --tier initiative` exit 0 (210 s) at 035f626e.
 
 ## Proposals
 
