@@ -161,6 +161,36 @@ try {
   assert.equal(again.ok, false);
   assert.equal(again.code, 'handoff-exists');
   assert.deepEqual(await records(), ['V001.md', 'V002.md', 'V003.md']);
+
+  // The reviewer's checkout: a detached worktree at the candidate is created, then reused, and any other content at that path is refused.
+  const tree = join(temp, 'candidate-tree');
+  const prepareFresh = async extra => { await rm(join(root, JOB, 'V003.md'), { force: true }); return prepare(extra); };
+  const madeTree = await prepareFresh({ '--worktree': tree });
+  assert.equal(madeTree.ok, true, JSON.stringify(madeTree));
+  assert.equal(madeTree.worktree, tree);
+  assert.equal(madeTree.worktreeReused, false);
+  assert.equal(git(tree, 'rev-parse', 'HEAD'), candidate, 'the worktree is at the candidate');
+  assert.notEqual(spawnSync('git', ['-C', tree, 'symbolic-ref', '-q', 'HEAD'], { encoding: 'utf8', timeout: 30000 }).status, 0, 'the worktree is detached');
+  assert.ok(madeTree.promptLines.includes(`candidate-worktree: ${tree}`), 'the prompt names the reviewer checkout');
+
+  const reusedTree = await prepareFresh({ '--worktree': tree });
+  assert.equal(reusedTree.ok, true, JSON.stringify(reusedTree));
+  assert.equal(reusedTree.worktreeReused, true, 'a worktree already at the candidate is reused');
+
+  await write('src/a.txt', 'one\ntwo\nthree\nfour\nfive\n');
+  git(root, 'add', 'src/a.txt');
+  git(root, 'commit', '-qm', 'later candidate');
+  const refusesWorktree = async (result, code, label) => {
+    assert.equal(result.ok, false, `${label}: ${JSON.stringify(result)}`);
+    assert.equal(result.exitCode, 1, label);
+    assert.equal(result.code, code, `${label}: ${JSON.stringify(result)}`);
+    assert.equal((await records()).includes('V003.md'), false, `${label}: a refusal creates no record`);
+  };
+  await refusesWorktree(await prepareFresh({ '--candidate': git(root, 'rev-parse', 'HEAD'), '--worktree': tree, '--out': join(temp, 'out-later') }), 'worktree-at-other-commit', 'worktree at another commit');
+  await refusesWorktree(await prepareFresh({ '--worktree': 'relative/tree' }), 'invalid-worktree', 'relative worktree');
+  git(root, 'worktree', 'remove', '--force', tree);
+  await mkdir(join(temp, 'plain-dir'));
+  await refusesWorktree(await prepareFresh({ '--worktree': join(temp, 'plain-dir') }), 'worktree-exists', 'path is not a worktree');
 } finally {
   await rm(temp, { recursive: true, force: true });
 }
