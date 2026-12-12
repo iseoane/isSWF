@@ -52,17 +52,21 @@ Anthropic's "Unhobbling agent harnesses" (claude.dev/blog/unhobbling-agent-harne
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: Apply the J001 changes the operator accepts, re-run the J002 baseline and keep only changes that do not lower outcomes.
 - Depends on: J001, J002
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Independent review of the candidate.
+- Next step: None.
 
 ### Acceptance
 
 - Before/after comparison recorded per change; packaged text and docs en/es updated together; full check passes at the closing head.
+
+### Evidence
+
+- 2026-12-12: attempts A001-A003, reviews V001 (fail, F1-F9 fixed), V002 (pass, F9/F12/F13 fixed), V003 (pass) in `jobs/J003/`; reviewed candidate 9414317e6010fbd5fdaea12aa2197aae534ea996. Item 1 measured in J002 Evidence (-22 % child input tokens); items 2-4 are text-only and change no outcome a probe measures. No en/es guide names the moved text. `node tools/check-quality.mjs` exit 0 (95 s) at 9cd90821df6060e7493713950683009d81933036, a records-only child of the candidate. Delivered by PR #18.
 
 ## Proposals
 
