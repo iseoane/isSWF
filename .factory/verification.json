@@ -614,6 +614,84 @@
       "timeoutSeconds": 120
     },
     {
+      "id": "isswf-handoff",
+      "argv": [
+        "node",
+        "tests/isswf-handoff.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tests/isswf-handoff.mjs",
+        "tests/support/git-fixture.mjs",
+        "tests/support/handoff-fixture.mjs",
+        "tools/git-evidence.mjs",
+        "tools/isswf-base-branch.mjs",
+        "tools/isswf-branch-guard-core.mjs",
+        "tools/isswf-command-core.mjs",
+        "tools/isswf-compaction-core.mjs",
+        "tools/isswf-dispatch-guard-core.mjs",
+        "tools/isswf-handoff-core.mjs",
+        "tools/isswf-handoff-coverage-core.mjs",
+        "tools/isswf-handoff.mjs",
+        "tools/isswf-launch-notes.mjs",
+        "tools/isswf-parallel-workers-core.mjs",
+        "tools/isswf-plan-core.mjs",
+        "tools/isswf-plan-edit-core.mjs",
+        "tools/isswf-plan-edit.mjs",
+        "tools/isswf-record-check-core.mjs",
+        "tools/isswf-record-new-core.mjs",
+        "tools/isswf-record-new.mjs",
+        "tools/isswf-snapshot-core.mjs",
+        "tools/project-state.mjs",
+        "tools/trusted-git.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "isswf-review-prepare",
+      "argv": [
+        "node",
+        "tests/isswf-review-prepare.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tests/isswf-review-prepare.mjs",
+        "tests/support/git-fixture.mjs",
+        "tools/git-evidence.mjs",
+        "tools/isswf-base-branch.mjs",
+        "tools/isswf-branch-guard-core.mjs",
+        "tools/isswf-command-core.mjs",
+        "tools/isswf-compaction-core.mjs",
+        "tools/isswf-dispatch-guard-core.mjs",
+        "tools/isswf-handoff-core.mjs",
+        "tools/isswf-handoff-coverage-core.mjs",
+        "tools/isswf-handoff.mjs",
+        "tools/isswf-launch-notes.mjs",
+        "tools/isswf-parallel-workers-core.mjs",
+        "tools/isswf-plan-core.mjs",
+        "tools/isswf-plan-edit-core.mjs",
+        "tools/isswf-plan-edit.mjs",
+        "tools/isswf-record-check-core.mjs",
+        "tools/isswf-record-new-core.mjs",
+        "tools/isswf-record-new.mjs",
+        "tools/isswf-review-prepare.mjs",
+        "tools/isswf-snapshot-core.mjs",
+        "tools/project-state.mjs",
+        "tools/trusted-git.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
       "id": "docs-only",
       "argv": [
         "node",
