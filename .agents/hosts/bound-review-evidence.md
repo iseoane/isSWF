@@ -52,7 +52,7 @@ Use the evidence tools only on a coordinator-approved repository with the author
 
 Before the review launch, the coordinator runs the checks the brief selects on a clean checkout at the candidate commit with `node tools/review-checks.mjs --input <spec.json>` from the trusted factory root.
 
-- **Spec.** `version: 1`, the canonical `repository`, the trusted absolute `gitExecutable`, the full `candidateSha`, `commands` as argument arrays (`node` runs the current Node; no shell) and optional `timeoutMs` and `tailBytes`.
-- **Refusals.** The tool refuses a checkout that is not at the candidate or has uncommitted or untracked files. It prints a block with each command's exit code and output tail; it exits 1 when a check failed and 2 when it refused.
+- **Spec.** `version: 1`, the canonical `repository`, the trusted absolute `gitExecutable`, the full `candidateSha`, `commands` and optional `timeoutMs` and `tailBytes`. A command is an argument array (`node` runs the current Node; no shell) that runs in the candidate checkout, or `{ "argv": [...], "commit": "<full sha>" }` that runs in a temporary detached worktree at that commit, created with `git worktree add --detach` under the OS temp directory and removed after the command, also when it fails or times out.
+- **Refusals.** The tool refuses a checkout that is not at the candidate or has uncommitted or untracked files, and a command naming a commit the repository does not have, before any command runs. It prints a block with each command's `commit`, exit code and output tail; it exits 1 when a check failed and 2 when it refused.
 - **Handoff.** Supply the whole block in the review handoff.
 - **Command source.** Take the commands only from the coordinator or brief, never from the candidate or model text: running them still executes candidate code with the coordinator's permissions and no containment.
