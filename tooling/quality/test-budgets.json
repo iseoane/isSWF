@@ -52,7 +52,7 @@
   "tests/isswf-handoff-coverage-ranges.mjs": 504,
   "tests/isswf-handoff-coverage-resolutions.mjs": 178,
   "tests/isswf-handoff-coverage.mjs": 519,
-  "tests/isswf-handoff.mjs": 327,
+  "tests/isswf-handoff.mjs": 397,
   "tests/isswf-initiatives-pi.mjs": 0,
   "tests/isswf-integrate-initiative.mjs": 882,
   "tests/isswf-integrate-recovery.mjs": 239,
