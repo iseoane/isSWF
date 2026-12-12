@@ -19,8 +19,8 @@ const isSha = (value, length) => typeof value === 'string' && new RegExp(`^[0-9a
  */
 export const diffCommandArguments = (baseSha, candidateSha, nullDevice) => ['--no-pager', `--attr-source=${candidateSha}`, '-c', `core.attributesFile=${nullDevice}`, 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--binary', '--full-index', baseSha, candidateSha];
 
-/** The argument list that prints the conflict resolution of a merge commit alone: the diff of the merge against a clean remerge of its parents. */
-export const remergeDiffArguments = mergeSha => ['--no-pager', 'show', '--no-color', '--no-ext-diff', '--remerge-diff', mergeSha];
+/** The argument list that prints the conflict resolution of a merge commit alone: the diff of the merge against a clean remerge of its parents, with attributes pinned and textconv off like the main diff. */
+export const remergeDiffArguments = (mergeSha, nullDevice) => ['--no-pager', `--attr-source=${mergeSha}`, '-c', `core.attributesFile=${nullDevice}`, 'show', '--no-color', '--no-ext-diff', '--no-textconv', '--remerge-diff', mergeSha];
 
 /** Whether `git --version` output names Git 2.36 or later, the first release with `show --remerge-diff`; an unreadable version counts as unsupported. */
 export function supportsRemergeDiff(versionOutput) {

@@ -210,6 +210,7 @@ try {
     const raw = (...args) => spawnSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd: root, encoding: 'utf8', timeout: 30000 });
     git(root, 'checkout', '-q', '-b', 'side', base);
     await write('src/conflict.txt', 'side\n');
+    await write('src/side-only.txt', 'clean side change\n');
     git(root, 'add', '-A');
     git(root, 'commit', '-qm', 'side');
     git(root, 'checkout', '-q', '-B', 'merged', base);
@@ -234,8 +235,9 @@ try {
     assert.equal(remerge.sha256, sha256(remergeBytes));
     // The remerge diff holds the conflict resolution itself, and no already reviewed change of the merged branch.
     assert.match(remergeBytes.toString('utf8'), /^\+resolved$/mu);
+    assert.doesNotMatch(remergeBytes.toString('utf8'), /side-only\.txt/u, 'a clean change of the merged branch is not in the remerge diff');
     assert.ok(madeMerge.promptLines.includes(`remerge-diff: ${remergePath} (merge ${merged})`));
-    // A second run finds the same files; other bytes under a remerge diff name are refused like the diff's.
+    // A second run finds the same files.
     assert.deepEqual((await review([], { '--candidate': merged, '--checkpoint': merged, '--out': mergeOut })).handoff, madeMerge.handoff);
   }
 

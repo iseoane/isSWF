@@ -113,7 +113,7 @@ function mergeRemergeDiffs({ git, binding, directory, stem, base, candidate }) {
   return merges.map(merge => {
     let patch;
     try {
-      patch = runGit(binding, remergeDiffArguments(merge), Date.now() + GIT_TIMEOUT_MS, MAX_DIFF_BYTES + 1, diffEnvironment());
+      patch = runGit(binding, remergeDiffArguments(merge, process.platform === 'win32' ? 'NUL' : '/dev/null'), Date.now() + GIT_TIMEOUT_MS, MAX_DIFF_BYTES + 1, diffEnvironment());
     } catch (error) {
       throw recordError(error.message === 'git-output-limit' ? 'diff-too-large' : 'remerge-diff-failed', { field: merge });
     }
