@@ -27,14 +27,14 @@ Give each proposed job a size of XS, S, M or L with a one-line reason. Size by t
 3. Can an independent reviewer read the whole change in one pass? This is a judgment, not a reviewer context or transport limit.
 4. Would the worker have to improvise design decisions?
 
-- **XS:** a single focused check with no design judgment, such as typo-class docs or a one-line fix.
+- **XS:** a change to one file of about 20 lines that changes no contract, permission or record format; the coordinator implements it itself, runs its focused checks and keeps one independent review round.
 - **S:** one flow, no special risk, one review pass.
 - **M:** two or three related flows, or one well-bounded special risk.
 - **L:** anything else.
 
 A rewrite of user-facing pages whose review is [semantic](review.md) across two languages is L: the reviewer must judge the meaning of each page in English and again in its Spanish mirror, so the cost grows with pages times languages, and a single pass cannot cover it. Split it into parts that each have their own review, such as one page or one guide family with its mirror. Example: rewriting the `docs/en/` guides and their `docs/es/` mirrors as one job is L; propose one job per guide family, each with its mirrors. A mechanical change to the same pages, such as a link replacement checked by `node tooling/quality/check-docs.mjs`, keeps its own size.
 
-Dispatch XS, S and a plain M job as they are. Split every L job, and every M job close to L (for example three related flows, or several flows plus a special risk), into independently useful S or M parts before dispatch. Keep one whole only when the operator explicitly decides it and the plan records that decision; the planner and coordinator cannot grant the exception. Do not use a line-count or other numeric threshold. When in doubt, choose the smaller size and proceed. Sizing is part of the plan text; it adds no planner dispatch or approval step.
+Dispatch S and a plain M job as they are; an XS job is not dispatched, the coordinator implements it itself. Split every L job, and every M job close to L (for example three related flows, or several flows plus a special risk), into independently useful S or M parts before dispatch. Keep one whole only when the operator explicitly decides it and the plan records that decision; the planner and coordinator cannot grant the exception. Beyond the XS bound above, do not use a line-count or other numeric threshold. When in doubt, choose the smaller size and proceed. Sizing is part of the plan text; it adds no planner dispatch or approval step.
 
 ## Stop conditions
 

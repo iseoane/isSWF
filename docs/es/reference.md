@@ -20,7 +20,7 @@ El diagrama interactivo muestra esas mismas decisiones paso a paso, con las preg
 
 ## Dividir el trabajo en trabajos por tamaño
 
-El coordinador divide un encargo en trabajos: porciones pequeñas que entregan algo que puedes verificar. Cada trabajo recibe un tamaño, XS, S, M o L, según lo costoso que sea verificarlo. XS es un cambio a un archivo de unas 20 líneas que no cambia ningún contrato, permiso ni formato de registro: el coordinador lo implementa él mismo, sin worker, ejecuta sus comprobaciones concretas y mantiene una sola ronda de revisión independiente. Las cuatro preguntas deciden el resto:
+El coordinador divide un encargo en trabajos: porciones pequeñas que entregan algo que puedes verificar. Cada trabajo recibe un tamaño, XS, S, M o L, según lo costoso que sea verificarlo. XS es un cambio a un archivo de unas 20 líneas que no cambia ningún contrato, permiso ni formato de registro: el coordinador lo implementa él mismo, sin worker, ejecuta sus comprobaciones concretas y mantiene una ronda de revisión independiente. Las cuatro preguntas deciden el resto:
 
 1. ¿Cuántos flujos o pantallas visibles para el usuario debe comprobar el revisor?
 2. ¿El cambio tiene riesgo de concurrencia, de tiempos o de seguridad?
@@ -29,7 +29,7 @@ El coordinador divide un encargo en trabajos: porciones pequeñas que entregan a
 
 | Tamaño | Qué significa | Qué ocurre |
 | --- | --- | --- |
-| XS | Una sola comprobación concreta, sin decisiones de diseño, como corregir una errata o cambiar una línea. | Lo implementa el propio coordinador, con sus comprobaciones concretas y una sola ronda de revisión independiente. |
+| XS | Un cambio a un archivo de unas 20 líneas que no cambia ningún contrato, permiso ni formato de registro. | Lo implementa el propio coordinador, con sus comprobaciones concretas y una ronda de revisión independiente. |
 | S | Un flujo, sin riesgo especial, una pasada de revisión. | Se despacha tal cual. |
 | M | Dos o tres flujos relacionados, o un riesgo especial bien acotado. | Se despacha tal cual, salvo que se acerque a L; entonces se divide como un L. |
 | L | Cualquier otro caso. | Se divide en partes S o M útiles por sí mismas. Solo una decisión explícita del operador, registrada en el plan, mantiene uno entero. |

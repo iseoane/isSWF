@@ -29,7 +29,7 @@ The coordinator splits an assignment into jobs, small slices that each deliver s
 
 | Size | Meaning | What happens |
 | --- | --- | --- |
-| XS | A single focused check, no design judgment, such as a typo fix or a one-line change. | Implemented by the coordinator itself, with its focused checks and one independent review round. |
+| XS | A change to one file of about 20 lines that changes no contract, permission or record format. | Implemented by the coordinator itself, with its focused checks and one independent review round. |
 | S | One flow, no special risk, one review pass. | Dispatched as it is. |
 | M | Two or three related flows, or one well-bounded special risk. | Dispatched as it is, unless it is close to L; then split like an L. |
 | L | Anything else. | Split into independently useful S or M parts. Only an explicit operator decision, recorded in the plan, keeps one whole. |
