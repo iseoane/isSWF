@@ -6,11 +6,11 @@ Integration: per-job-pr
 
 ## Objective and authority
 
-CI repeatedly found defects that only the full quality run sees: I0093 J002 and J007 exceeded their spawn budgets (`tools/check-test-budgets.mjs`) and J003 created a raw fixture repository (`tests/fixture-repositories.mjs`), each after the job's focused checks and reviews passed. When a job's diff touches `tests/`, the job-tier verification (`tools/isswf-verify.mjs --tier job`) runs those global test checks, so the defect is caught before the first review. Operator 2026-12-08: "Añadelo en otra iniciativa". Operator 2026-12-08 added the I0093 retrospective proposals as J002-J006 ("Añadelo a la iniciativa que ya tenemos abierta"). Not started: it waits for the operator's start.
+CI repeatedly found defects that only the full quality run sees: I0093 J002 and J007 exceeded their spawn budgets (`tools/check-test-budgets.mjs`) and J003 created a raw fixture repository (`tests/fixture-repositories.mjs`), each after the job's focused checks and reviews passed. When a job's diff touches `tests/`, the job-tier verification (`tools/isswf-verify.mjs --tier job`) runs those global test checks, so the defect is caught before the first review. Operator 2026-12-08: "Añadelo en otra iniciativa". Operator 2026-12-08 added the I0093 retrospective proposals as J002-J006 ("Añadelo a la iniciativa que ya tenemos abierta"). Operator 2026-12-12 added the I0095 retrospective proposals P1-P3 as J007-J009 and started the initiative ("las mejoras propuestas de la retro añadelos a i0094 y la atacas"); P4 proposed no change and is not added.
 
 ## Decisions
 
-- None yet.
+- 2026-12-12: operator started the initiative with J001-J009 in scope.
 
 ## J001
 
@@ -95,6 +95,48 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 ### Acceptance
 
 - The coordinator review-dispatch reference states both; a report that adds notes to Base, Candidate or the aggregate verdict is refused by `review-from` with a named field; tests and docs en/es.
+
+## J007
+
+- Status: pending
+- Size: S
+- Objective: `isswf-review-prepare prepare` creates a detached worktree at the candidate for an Agent-tool reviewer and names it in its `promptLines`, so the reviewer reads files at the exact candidate.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J007/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Write the brief.
+
+### Acceptance
+
+- The prompt lines name a detached worktree whose HEAD is the candidate; an existing one at the same candidate is reused and one at another commit is refused; how it is removed is documented; tests on Linux and Windows CI; docs en/es. Source: I0095 retrospective P1.
+
+## J008
+
+- Status: pending
+- Size: S
+- Objective: `.factory/verification.json` maps `tools/isswf-handoff.mjs` and `tools/isswf-review-prepare.mjs` (and their tests) to `tests/isswf-handoff.mjs` and `tests/isswf-review-prepare.mjs`, so job-tier verify runs them.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J008/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Write the brief.
+
+### Acceptance
+
+- A diff changing either tool selects its test in `isswf-verify --tier job`; manifest checks pass. Source: I0095 retrospective P2.
+
+## J009
+
+- Status: pending
+- Size: M
+- Objective: `isswf-record-new review-from` accepts a report path that is a symlink, normalizes an older limits label and a non-ISO review timestamp, and record-check messages show the exact accepted resolution form.
+- Depends on: J006
+- Brief: [brief-r1.md](jobs/J009/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Write the brief after J006.
+
+### Acceptance
+
+- Each of the three inputs produces a valid record instead of a refusal; a resolution in the wrong form is refused with a message quoting `<ID> <state>: reason`; tests on Linux and Windows CI; docs en/es. Source: I0095 retrospective P3.
 
 ## Proposals
 
