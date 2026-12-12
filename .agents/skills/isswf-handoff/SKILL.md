@@ -47,7 +47,7 @@ The step ends when the prompt carries the `handoff`, `handoff-sha256` and `candi
 | `handoff-exists` | The diff or handoff file of this candidate exists with other bytes (another base or other prior reviews); use another `--out`. |
 | `invalid-worktree` | `--worktree` is not an absolute path; correct the input. |
 | `worktree-at-other-commit`, `worktree-not-detached` | The path is a worktree of this project whose `HEAD` is not the candidate, or is on a branch; remove it with `git worktree remove` or choose another path. |
-| `worktree-exists` | The path exists and is not a worktree of this project; the command does not replace it, so choose an empty or absent path. |
+| `worktree-exists` | The path exists and is not a worktree of this project; the command does not replace it, even when it is empty, so choose an absent path. |
 
 ## 2. What the reviewer receives
 

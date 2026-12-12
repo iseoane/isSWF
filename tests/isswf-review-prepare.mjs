@@ -189,6 +189,11 @@ try {
   await refusesWorktree(await prepareFresh({ '--candidate': git(root, 'rev-parse', 'HEAD'), '--worktree': tree, '--out': join(temp, 'out-later') }), 'worktree-at-other-commit', 'worktree at another commit');
   await refusesWorktree(await prepareFresh({ '--worktree': 'relative/tree' }), 'invalid-worktree', 'relative worktree');
   git(root, 'worktree', 'remove', '--force', tree);
+  // Risk: a worktree at the candidate but on a branch could move away from the candidate under the reviewer, so it is refused.
+  const branchTree = join(temp, 'branch-tree');
+  git(root, 'worktree', 'add', '-q', '-b', 'review-branch', branchTree, candidate);
+  await refusesWorktree(await prepareFresh({ '--worktree': branchTree }), 'worktree-not-detached', 'worktree on a branch');
+  git(root, 'worktree', 'remove', '--force', branchTree);
   await mkdir(join(temp, 'plain-dir'));
   await refusesWorktree(await prepareFresh({ '--worktree': join(temp, 'plain-dir') }), 'worktree-exists', 'path is not a worktree');
 } finally {
