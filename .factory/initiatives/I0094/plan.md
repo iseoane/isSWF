@@ -14,17 +14,21 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: `isswf-verify --tier job` selects `node tools/check-test-budgets.mjs` and `node tests/fixture-repositories.mjs .` whenever the diff changes a path under `tests/`.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Coordinator adds the guide sentence, then review.
+- Next step: None.
 
 ### Acceptance
 
 - A diff that changes `tests/` selects both checks in the job tier, and a diff that does not leaves the selection unchanged; the selection is derived from the verification manifest, not hard-coded in prose; tests cover both cases on Linux and Windows CI; `docs/en/development.md` and its Spanish mirror describe it.
+
+### Evidence
+
+- V001 pass; PR #22 merged as f88ebe77 after green CI run 48977678110
 
 ## J002
 
