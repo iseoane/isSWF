@@ -1,5 +1,6 @@
 // No Node imports and no `process` access, like tools/isswf-plan-edit-core.mjs: a runtime without Node built-ins
 // can call these on text. tools/isswf-record-new.mjs is the Node wrapper that reads the files and runs Git.
+import { parseTimestamp } from './isswf-record-check-core.mjs';
 import { isInitiativePath, RECORD_NAME } from './isswf-snapshot-core.mjs';
 
 const KIND_PREFIX = { attempt: 'A', review: 'V' };
@@ -192,6 +193,20 @@ export function extractReport(source) {
   return decodeEntities(found.slice(at)).replaceAll('\r\n', '\n').replace(/\n*$/u, '\n');
 }
 
+const LIMITS_LABEL = '- Reviewer limits';
+
+// A report may label the per-round limits line with an older or shortened form (`- Reviewer limits:`); it is mapped to the template's label, keeping its value.
+function normalizeLimitsLabel(lines, template) {
+  const label = template.split('\n').find(line => line.startsWith(`${LIMITS_LABEL} `))?.slice(2);
+  if (label === undefined) return;
+  const target = `- ${label}`;
+  for (const [index, line] of lines.entries()) {
+    if (!line.startsWith(LIMITS_LABEL) || line.startsWith(target)) continue;
+    const at = line.indexOf(':');
+    if (at !== -1) lines[index] = `${target} ${line.slice(at + 1).trim()}`;
+  }
+}
+
 // Labels the reviewer's report must keep: every bullet of the template before its optional Frictions section, except the launch line that is added when known.
 const reportLabels = template => [...new Set(template.split('\n').slice(0, template.split('\n').indexOf('## Frictions'))
   .map(line => /^\s*- (.+?:)/u.exec(line)?.[1]).filter(label => label && label !== 'Run:'))];
@@ -200,10 +215,11 @@ const REVIEW_TIMESTAMP = '- Review timestamp:';
 /**
  * The review record text built from a reviewer report: refused unless every template label is present, the Base commit SHA line is a bare full SHA,
  * a Candidate line that names a full SHA holds nothing else, and the aggregate verdict is a bare pass, fail or inconclusive.
- * `run` becomes the Run line; the Review timestamp is `now` (an ISO instant) when the report leaves it empty or as a placeholder.
+ * `run` becomes the Run line; the Review timestamp is `now` (an ISO instant) when the report leaves it empty, as a placeholder, or as a value that is not a date-time with a zone.
  */
 export function reviewRecordText({ report, template, run, now }) {
   const lines = report.split('\n');
+  normalizeLimitsLabel(lines, template);
   for (const label of reportLabels(template)) {
     if (!lines.some(line => /^\s*- (.*)$/u.exec(line)?.[1].startsWith(label))) throw recordError('template-field-missing', { field: label });
   }
@@ -214,7 +230,8 @@ export function reviewRecordText({ report, template, run, now }) {
   const at = lines.findIndex(line => line.startsWith(REVIEW_TIMESTAMP));
   if (at === -1) throw recordError('template-field-missing', { field: 'Review timestamp:' });
   const value = lines[at].slice(REVIEW_TIMESTAMP.length).trim().replace(/^`([^`]*)`\.?$/u, '$1');
-  if (!/^\d{4}-\d\d-\d\d/u.test(value)) lines[at] = `${REVIEW_TIMESTAMP} ${now.replace(/\.\d+Z$/u, 'Z')} (UTC)`;
+  // A date or a time the check's parser rejects is replaced, so the record states an instant instead of a refusal.
+  if (Number.isNaN(parseTimestamp(value))) lines[at] = `${REVIEW_TIMESTAMP} ${now.replace(/\.\d+Z$/u, 'Z')} (UTC)`;
   if (run !== undefined) addRun(lines, run);
   return lines.join('\n');
 }

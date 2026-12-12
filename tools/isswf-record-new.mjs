@@ -1,4 +1,4 @@
-import { lstat, mkdir, readdir, readFile } from 'node:fs/promises';
+import { lstat, mkdir, readdir, readFile, stat } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runGit } from './git-evidence.mjs';
@@ -226,7 +226,8 @@ export async function writeReviewFromReport(input) {
   if (!/^V\d{3}$/u.test(record ?? '')) throw recordError('invalid-record');
   if (run !== undefined && !knownRun(run)) throw recordError('invalid-run');
   if (typeof report !== 'string' || !isAbsolute(report)) throw recordError('invalid-report');
-  const info = await lstat(report).catch(() => undefined);
+  // `stat` follows a symlink, so a linked report is read when its target is a regular file under the cap.
+  const info = await stat(report).catch(() => undefined);
   if (!info?.isFile() || info.size > MAX_REPORT_BYTES) throw recordError('report-not-found');
   const template = (await readFile(join(FACTORY_ROOT, '.factory/templates/review.md'), 'utf8')).replaceAll('\r\n', '\n');
   const text = reviewRecordText({ report: extractReport(await readFile(report, 'utf8')), template, run, now: new Date().toISOString() });
