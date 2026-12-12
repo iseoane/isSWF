@@ -212,17 +212,21 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 
 ## J012
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: `tools/isswf-pi-launch.mjs` launches the `isswf-reviewer` Pi profile read-only, with the git evidence extension bound to the review handoff, and the reviewer's Pi selection becomes `openai-codex/gpt-6.2-sol`/`high`, routed from Claude through the launcher.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J012/brief-r1.md)
 - Blocker: None.
-- Next step: Pi worker adds the reviewer agent to the launcher.
+- Next step: None.
 
 ### Acceptance
 
 - `isswf-pi-launch --agent isswf-reviewer` runs the reviewer profile with only its read-only tools and the git evidence extension, refuses a task without the review prompt references the dispatch guard requires, and its final message is the review report; `.factory/dispatch-selection.json` sets the pi reviewer to `openai-codex/gpt-6.2-sol`/`high` and routes `isswf:isswf-reviewer` to `pi-launch`; tests on Linux and Windows CI; docs en/es. Source: operator 2026-12-12 ("cambia el reviewer a pi con gpt-6.2-sol high"; provider openai-codex; Claude reviews until this job merges).
+
+### Evidence
+
+- V001 fail (F1-F4 fixed in A002), V002 pass (N1 fixed by the coordinator, N2 and N3 not-material), V003 delta pass; PR #32 merged as d35a5bc8 after green CI run 49021081554. Reviews now route to Pi; no live Pi reviewer run observed yet.
 
 ## J013
 
