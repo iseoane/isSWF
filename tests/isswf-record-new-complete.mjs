@@ -112,7 +112,7 @@ try {
     await attempt('A008');
     await refuseComplete('A008.md', text => text.replace('- Changed paths:\n', ''), 'field-missing', 'Changed paths:');
     await attempt('A009');
-    await refuseComplete('A009.md', text => text.replace(/^- Target codebase base.*$/mu, '- Target codebase base (full Git SHA): unknown'), 'base-not-recorded', undefined);
+    await refuseComplete('A009.md', text => text.replace(/^- Target codebase base.*$/mu, '- Target codebase base (full Git SHA): unknown'), 'base-not-recorded', 'Target codebase base (full Git SHA):');
     await attempt('A010');
     await refuseComplete('A010.md', text => text, 'invalid-candidate', undefined, { '--candidate': 'abc' });
     await refuseComplete('A010.md', text => text, 'commit-not-found', 'candidate', { '--candidate': 'f'.repeat(40) });
