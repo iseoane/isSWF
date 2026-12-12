@@ -19,6 +19,15 @@ const isSha = (value, length) => typeof value === 'string' && new RegExp(`^[0-9a
  */
 export const diffCommandArguments = (baseSha, candidateSha, nullDevice) => ['--no-pager', `--attr-source=${candidateSha}`, '-c', `core.attributesFile=${nullDevice}`, 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--binary', '--full-index', baseSha, candidateSha];
 
+/** The argument list that prints the conflict resolution of a merge commit alone: the diff of the merge against a clean remerge of its parents, with attributes pinned and textconv off like the main diff. */
+export const remergeDiffArguments = (mergeSha, nullDevice) => ['--no-pager', `--attr-source=${mergeSha}`, '-c', `core.attributesFile=${nullDevice}`, 'show', '--no-color', '--no-ext-diff', '--no-textconv', '--remerge-diff', mergeSha];
+
+/** Whether `git --version` output names Git 2.36 or later, the first release with `show --remerge-diff`; an unreadable version counts as unsupported. */
+export function supportsRemergeDiff(versionOutput) {
+  const match = /^git version (\d+)\.(\d+)/u.exec(String(versionOutput ?? '').trim());
+  return match !== null && (Number(match[1]) > 2 || (Number(match[1]) === 2 && Number(match[2]) >= 36));
+}
+
 // The value after `label` on every line that gives one. The path is captured with a character class and trimmed afterwards: a lazy `.*?`
 // in front of a trailing-space pattern is quadratic on a long run of spaces.
 const lineValues = (body, label, value) => [...body.matchAll(new RegExp(`${LINE_PREFIX}${label}:?[ \\t]+${value}`, 'gmu'))].map(match => match[1].trimEnd());
@@ -175,10 +184,12 @@ export function sha256Hex(bytes) {
 }
 
 /** The `isswf.handoff/1` envelope for a review: the one place that fixes its keys and their order. `reviewGuide` is REVIEW.md at the base, its copy, and whether the candidate changes it. */
-export function buildEnvelope({ mode, initiative, job, base, candidate, diff, brief, request, reviewGuide, round, priorReviews, reviewer, resources }) {
+export function buildEnvelope({ mode, initiative, job, base, candidate, diff, brief, request, reviewGuide, remergeDiffs = [], round, priorReviews, reviewer, resources }) {
   return {
     schema: HANDOFF_SCHEMA, kind: 'review', ...(mode === 'code-only' && { mode }), initiative, job, base, candidate,
     diff: { path: diff.path, argv: diff.argv, bytes: diff.bytes, sha256: diff.sha256 },
+    // A merge of the base branch shows its conflict resolution in no other file, so each merge gets its own remerge diff beside the diff.
+    remergeDiffs: remergeDiffs.map(({ merge, path, bytes, sha256 }) => ({ merge, path, bytes, sha256 })),
     brief: brief ? { path: brief.path, revision: brief.revision, checkpoint: brief.checkpoint, blob: brief.blob ?? null } : null,
     ...(mode === 'code-only' && { request }),
     reviewGuide: { path: 'REVIEW.md', revision: reviewGuide?.revision ?? null, blob: reviewGuide?.blob ?? null, copy: reviewGuide?.copy ?? null, changed: reviewGuide?.changed ?? false },

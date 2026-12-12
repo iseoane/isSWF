@@ -1,5 +1,6 @@
 import { initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -7,7 +8,7 @@ import { isAbsolute, resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { git, plan, source, tool, toolProcess } from './support/handoff-fixture.mjs';
 
-const { sha256Hex } = await import(pathToFileURL(join(source, 'tools/isswf-handoff-core.mjs')));
+const { sha256Hex, supportsRemergeDiff } = await import(pathToFileURL(join(source, 'tools/isswf-handoff-core.mjs')));
 
 // The pure-JavaScript SHA-256 the dispatch guard uses on both hosts: the published test vectors, then node:crypto on every length around the block edges.
 {
@@ -91,6 +92,8 @@ try {
   const guideCopy = envelope.reviewGuide.copy;
   assert.deepEqual(made.promptLines, [`handoff: ${made.handoff.path}`, `handoff-sha256: ${made.handoff.sha256}`, `candidate ${candidate}`,
     `review-guide: ${guideCopy} (REVIEW.md at base ${base})`, 'review-guide-changed: the candidate changes REVIEW.md; it needs a person\'s approval']);
+  // A range with no merge gains no remerge diff.
+  assert.deepEqual(envelope.remergeDiffs, []);
 
   // The diff is the exact base..candidate change: applied to the base tree it reproduces the candidate tree, binary and non-UTF-8 files included.
   {
@@ -201,6 +204,48 @@ try {
     const huge = git(root, 'rev-parse', 'HEAD');
     refuses(await review([], { '--candidate': huge, '--checkpoint': huge }), 'diff-too-large');
   }
+
+  // A merge of another branch in the range: the handoff carries one remerge diff per merge, and its file holds what the envelope records.
+  {
+    const raw = (...args) => spawnSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd: root, encoding: 'utf8', timeout: 30000 });
+    git(root, 'checkout', '-q', '-b', 'side', base);
+    await write('src/conflict.txt', 'side\n');
+    await write('src/side-only.txt', 'clean side change\n');
+    git(root, 'add', '-A');
+    git(root, 'commit', '-qm', 'side');
+    git(root, 'checkout', '-q', '-B', 'merged', base);
+    await write('src/conflict.txt', 'main\n');
+    git(root, 'add', '-A');
+    git(root, 'commit', '-qm', 'main side of the conflict');
+    assert.notEqual(raw('merge', '--no-ff', 'side').status, 0, 'the merge conflicts');
+    await write('src/conflict.txt', 'resolved\n');
+    git(root, 'add', '-A');
+    git(root, 'commit', '-qm', 'merge side');
+    const merged = git(root, 'rev-parse', 'HEAD');
+    const mergeOut = join(temp, 'out-merge');
+    const madeMerge = await review([], { '--candidate': merged, '--checkpoint': merged, '--out': mergeOut });
+    assert.equal(madeMerge.ok, true, JSON.stringify(madeMerge));
+    const envelope = JSON.parse(await readFile(madeMerge.handoff.path, 'utf8'));
+    assert.deepEqual(envelope.remergeDiffs.map(entry => entry.merge), [merged]);
+    const [remerge] = envelope.remergeDiffs;
+    const remergePath = join(mergeOut, `J001-${merged.slice(0, 12)}.remerge-${merged.slice(0, 12)}.diff`);
+    assert.equal(resolve(remerge.path), resolve(remergePath));
+    const remergeBytes = await readFile(remergePath);
+    assert.equal(remerge.bytes, remergeBytes.length);
+    assert.equal(remerge.sha256, sha256(remergeBytes));
+    // The remerge diff holds the conflict resolution itself, and no already reviewed change of the merged branch.
+    assert.match(remergeBytes.toString('utf8'), /^\+resolved$/mu);
+    assert.doesNotMatch(remergeBytes.toString('utf8'), /side-only\.txt/u, 'a clean change of the merged branch is not in the remerge diff');
+    assert.ok(madeMerge.promptLines.includes(`remerge-diff: ${remergePath} (merge ${merged})`));
+    // A second run finds the same files.
+    assert.deepEqual((await review([], { '--candidate': merged, '--checkpoint': merged, '--out': mergeOut })).handoff, madeMerge.handoff);
+  }
+
+  // Git before 2.36 has no `show --remerge-diff`, so the handoff refuses instead of writing a file that is not a remerge diff.
+  assert.equal(supportsRemergeDiff('git version 2.35.1'), false);
+  assert.equal(supportsRemergeDiff('git version 2.36.0'), true);
+  assert.equal(supportsRemergeDiff('git version 2.56.1'), true);
+  assert.equal(supportsRemergeDiff(undefined), false);
 } finally {
   await rm(temp, { recursive: true, force: true });
 }

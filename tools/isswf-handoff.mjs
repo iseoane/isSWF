@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { diffArguments, diffEnvironment, gitEnvironment, runGit } from './git-evidence.mjs';
 import { baseBranchRef, configuredBaseBranch } from './isswf-base-branch.mjs';
-import { buildEnvelope, MAX_DIFF_BYTES } from './isswf-handoff-core.mjs';
+import { buildEnvelope, MAX_DIFF_BYTES, remergeDiffArguments, supportsRemergeDiff } from './isswf-handoff-core.mjs';
 import { reviewCoverage, reviewIds } from './isswf-handoff-coverage-core.mjs';
 import { REVIEWER_AGENTS, selectionEntry } from './isswf-dispatch-guard-core.mjs';
 import { planErrorDetail } from './isswf-plan-core.mjs';
@@ -105,6 +105,23 @@ export async function codeReviewHandoff({ project, base, candidate, request, out
   });
 }
 
+// A merge of the base branch hides its conflict resolution inside the whole merged diff, so each merge of the range gets its own remerge diff, from `git show --remerge-diff`.
+function mergeRemergeDiffs({ git, binding, directory, stem, base, candidate }) {
+  const merges = git(['rev-list', '--merges', `${base}..${candidate}`]).split('\n').filter(Boolean);
+  if (!merges.length) return [];
+  if (!supportsRemergeDiff(git(['--version']))) throw recordError('remerge-diff-unsupported');
+  return merges.map(merge => {
+    let patch;
+    try {
+      patch = runGit(binding, remergeDiffArguments(merge, process.platform === 'win32' ? 'NUL' : '/dev/null'), Date.now() + GIT_TIMEOUT_MS, MAX_DIFF_BYTES + 1, diffEnvironment());
+    } catch (error) {
+      throw recordError(error.message === 'git-output-limit' ? 'diff-too-large' : 'remerge-diff-failed', { field: merge });
+    }
+    if (patch.length > MAX_DIFF_BYTES) throw recordError('diff-too-large', { field: merge });
+    return { merge, path: join(directory, `${stem}.remerge-${merge.slice(0, 12)}.diff`), patch, bytes: patch.length, sha256: createHash('sha256').update(patch).digest('hex') };
+  });
+}
+
 async function writeHandoff({ target, git, base, candidate, out, host, stem, resourceRevision, fields }) {
   const directory = resolve(out ?? tmpdir());
   if (isInside(await realpath(target.root), await realLocation(directory))) throw recordError('out-inside-project');
@@ -126,6 +143,8 @@ async function writeHandoff({ target, git, base, candidate, out, host, stem, res
   if (patch.length === 0) throw recordError('diff-empty');
   if (patch.length > MAX_DIFF_BYTES) throw recordError('diff-too-large');
 
+  const merges = mergeRemergeDiffs({ git, binding, directory, stem, base, candidate });
+
   const diffPath = join(directory, `${stem}.diff`);
   // REVIEW.md is read at the base, so a candidate cannot change the rules that judge it.
   const guideBlob = blobAt(git, base, 'REVIEW.md');
@@ -134,6 +153,7 @@ async function writeHandoff({ target, git, base, candidate, out, host, stem, res
   const envelope = buildEnvelope({
     ...fields, base, candidate,
     diff: { path: diffPath, argv, bytes: patch.length, sha256: createHash('sha256').update(patch).digest('hex') },
+    remergeDiffs: merges.map(({ merge, path, bytes, sha256 }) => ({ merge, path, bytes, sha256 })),
     reviewGuide: { revision: base, blob: guideBlob, copy: guideCopy, changed: guideChanged },
     reviewer,
     resources: resources.map(path => ({ path, absolutePath: join(FACTORY_ROOT, ...path.split('/')), blob: blobAt(git, resourceRevision, path) })),
@@ -142,13 +162,15 @@ async function writeHandoff({ target, git, base, candidate, out, host, stem, res
   await mkdir(directory, { recursive: true });
   await writeOnce(diffPath, patch);
   if (guideCopy) await writeOnce(guideCopy, Buffer.from(git(['cat-file', 'blob', guideBlob]), 'utf8'));
+  for (const merge of merges) await writeOnce(merge.path, merge.patch);
   const handoffPath = join(directory, `${stem}.handoff.json`);
   await writeOnce(handoffPath, text);
   const handoff = { path: handoffPath, sha256: createHash('sha256').update(text).digest('hex'), bytes: text.length };
   return { ok: true, handoff, envelope, promptLines: [`handoff: ${handoff.path}`, `handoff-sha256: ${handoff.sha256}`, `candidate ${candidate}`,
     ...(fields.mode === 'code-only' ? [`base ${base}`, 'review-mode: code-only'] : []),
     guideCopy ? `review-guide: ${guideCopy} (REVIEW.md at base ${base})` : `review-guide: absent at base ${base}`,
-    ...(guideChanged ? ["review-guide-changed: the candidate changes REVIEW.md; it needs a person's approval"] : [])] };
+    ...(guideChanged ? ["review-guide-changed: the candidate changes REVIEW.md; it needs a person's approval"] : []),
+    ...merges.map(merge => `remerge-diff: ${merge.path} (merge ${merge.merge})`)] };
 }
 
 // The injected git of the coverage core: one process per call, with the exit code returned so the core judges the merge-tree conflict status itself.
