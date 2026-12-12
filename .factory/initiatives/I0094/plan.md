@@ -17,6 +17,7 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 - 2026-12-12: operator added J013 (XS), `tests/bun-release.mjs` cleans its temporary directory on failure and interruption ("Si al test de bun que limpie").
 - 2026-12-12: operator approved disabling the `identities-pr.yml` workflow (`gh workflow disable`, reversible with `gh workflow enable`) because its startup_failure on every PR sends failure mail; J010 re-enables it once fixed.
 - 2026-12-12: J010 cause found: GitHub restricts `pull_request_target` on public repositories by default (probe run 49025982505). Operator chose "Retirar el auto-cierre": remove `identities-pr.yml` and the probe, keep the Actions setting unchanged; the required Identity guard check already blocks merging. Acceptance revised (brief r2).
+- 2026-12-12: J010 V002 F1 (the Identity guard checks commit identities, not the opener login): operator chose "Login en Identity guard": the required Identity guard job also checks the opener login with the base checker. Acceptance revised (brief r3).
 
 ## J001
 
@@ -186,13 +187,13 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 - Size: S
 - Objective: no workflow uses `pull_request_target`, so no pull request shows a `startup_failure` identities run; a pull request from a disallowed login cannot merge because the required Identity guard check fails, and the guides say so.
 - Depends on: None
-- Brief: [brief-r2.md](jobs/J010/brief-r2.md)
+- Brief: [brief-r3.md](jobs/J010/brief-r3.md)
 - Blocker: None.
-- Next step: Coordinator removes `identities-pr.yml` and the probe and updates the development guides on branch `i0094-j010-r2`; review round 2 on Pi.
+- Next step: Coordinator adds the opener-login check to the Identity guard and corrects the guides on branch `i0094-j010-r2`; review round 3 on Pi.
 
 ### Acceptance
 
-- r2: `.github/workflows/` holds no `pull_request_target` workflow; `docs/en|es/development.md` describe the Identity guard merge block without automatic closing; the cause is recorded. Source: operator 2026-12-12 ("Retirar el auto-cierre"). Superseded r1: a new pull request shows the identities job completed.
+- r3: `.github/workflows/` holds no `pull_request_target` workflow; the required Identity guard fails on a pull request whose opener login is not allowed (base checker, read-only token); `docs/en|es/development.md` describe that, with no automatic closing; the cause is recorded. Source: operator 2026-12-12 ("Retirar el auto-cierre", "Login en Identity guard"). Superseded r1: a new pull request shows the identities job completed.
 
 ## J011
 
