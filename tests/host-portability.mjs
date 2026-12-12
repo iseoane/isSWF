@@ -6,7 +6,9 @@ import path from 'node:path';
 import { readCoordinator } from './support/coordinator-text.mjs';
 
 const root = path.resolve(process.argv[2] ?? '.');
-const read = (file) => readFile(path.join(root, file), 'utf8');
+const readOne = (file) => readFile(path.join(root, file), 'utf8');
+// The Claude guide's child-facing sections live in claude-code-child.md; its contract checks read both files as one guide.
+const read = async (file) => file === '.agents/hosts/claude-code.md' ? (await readOne(file)) + (await readOne('.agents/hosts/claude-code-child.md')) : readOne(file);
 const manifest = JSON.parse(await read('.claude-plugin/plugin.json'));
 assert.equal(manifest.name, 'isswf');
 assert.ok(manifest.skills.includes('./skills/isswf-coordinator'));
