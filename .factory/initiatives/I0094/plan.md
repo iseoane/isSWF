@@ -231,17 +231,21 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 
 ## J013
 
-- Status: in-progress
+- Status: completed
 - Size: XS
 - Objective: `tests/bun-release.mjs` removes its temporary directory when it fails or is interrupted, not only when it passes.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J013/brief-r1.md)
 - Blocker: None.
-- Next step: coordinator implements (XS).
+- Next step: None.
 
 ### Acceptance
 
 - A failed or interrupted (SIGINT, SIGTERM) run of `tests/bun-release.mjs` leaves no `isswf-bun-release-*` directory unless `ISSWF_KEEP_BUN_RELEASE=1`; a passing run is unchanged; Linux and Windows CI green. Source: operator 2026-12-12 ("Si al test de bun que limpie").
+
+### Evidence
+
+- V001 inconclusive (parent-only SIGTERM check run, no fixture left; F1, F2 fixed in A002), V002 delta pass; PR #33 merged after green CI run 49021456307.
 
 ## Proposals
 
