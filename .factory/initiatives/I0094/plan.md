@@ -16,6 +16,7 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 - 2026-12-12: operator added J012, reviewer on Pi with `openai-codex/gpt-6.2-sol`/`high` through `isswf-pi-launch`; reviews stay on Claude `opus`/`medium` until J012 merges.
 - 2026-12-12: operator added J013 (XS), `tests/bun-release.mjs` cleans its temporary directory on failure and interruption ("Si al test de bun que limpie").
 - 2026-12-12: operator approved disabling the `identities-pr.yml` workflow (`gh workflow disable`, reversible with `gh workflow enable`) because its startup_failure on every PR sends failure mail; J010 re-enables it once fixed.
+- 2026-12-12: J010 cause found: GitHub restricts `pull_request_target` on public repositories by default (probe run 49025982505). Operator chose "Retirar el auto-cierre": remove `identities-pr.yml` and the probe, keep the Actions setting unchanged; the required Identity guard check already blocks merging. Acceptance revised (brief r2).
 
 ## J001
 
@@ -183,15 +184,15 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 
 - Status: in-progress
 - Size: S
-- Objective: `.github/workflows/identities-pr.yml` starts and finishes on a pull request instead of ending in `startup_failure` with no jobs, as it has on every run since I0092.
+- Objective: no workflow uses `pull_request_target`, so no pull request shows a `startup_failure` identities run; a pull request from a disallowed login cannot merge because the required Identity guard check fails, and the guides say so.
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J010/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J010/brief-r2.md)
 - Blocker: None.
-- Next step: The minimal `pull_request_target` probe (A001, V001 inconclusive, merged by operator-approved override in PR #35 as 20230e96) shows on the next PR whether the event starts at all; a copy of the workflow under `pull_request` started (run 49023677039). Then fix `identities-pr.yml`, re-enable it, and remove the probe.
+- Next step: Coordinator removes `identities-pr.yml` and the probe and updates the development guides on branch `i0094-j010-r2`; review round 2 on Pi.
 
 ### Acceptance
 
-- A new pull request shows the identities check as a completed job (success for an allowed login); the cause is recorded in the attempt. Source: operator 2026-12-12 ("si porque veo que es reiterativo lo de CI").
+- r2: `.github/workflows/` holds no `pull_request_target` workflow; `docs/en|es/development.md` describe the Identity guard merge block without automatic closing; the cause is recorded. Source: operator 2026-12-12 ("Retirar el auto-cierre"). Superseded r1: a new pull request shows the identities job completed.
 
 ## J011
 
