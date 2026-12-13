@@ -32,7 +32,7 @@ Integration: per-job-pr
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: isswf-misses detect does not report a CI failure that ran before the candidate's review existed
 - Depends on: None
@@ -46,7 +46,7 @@ Integration: per-job-pr
 
 ### Evidence
 
-- None.
+- PR #59 merged, CI green on the head
 
 ## J003
 
