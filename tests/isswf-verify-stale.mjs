@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join, sep } from 'node:path';
 import { check, file, git, makeRepo, newRepository, node, recorded, runner, sha256, statusOf, temp, verify, write } from './support/verify-fixture.mjs';
 
 try {
@@ -96,6 +96,13 @@ try {
   ]);
   const printed = spawnSync(process.execPath, [runner, '--project', table.repo, '--base', table.head, '--table'], { encoding: 'utf8', timeout: 60000 });
   assert.equal(printed.status, 0, printed.stdout);
+  // A relative --project resolves against the working directory, like the absolute path; an empty one is still refused.
+  for (const relative of [".", `..${sep}${basename(table.repo)}`]) {
+    const fromCwd = spawnSync(process.execPath, [runner, '--project', relative, '--base', table.head, '--table'], { cwd: table.repo, encoding: 'utf8', timeout: 60000 });
+    assert.deepEqual([fromCwd.status, fromCwd.stdout], [0, printed.stdout], relative);
+  }
+  const empty = spawnSync(process.execPath, [runner, '--project', '', '--base', table.head, '--table'], { cwd: table.repo, encoding: 'utf8', timeout: 60000 });
+  assert.equal(JSON.parse(empty.stdout).code, 'invalid-project');
   const rows = Object.fromEntries(printed.stdout.split('\n').filter(line => line.startsWith('| ') && !line.startsWith('| Path class') && !line.startsWith('| ---')).map(line => {
     const [pathClass, checks] = line.split('|').slice(1).map(cell => cell.trim());
     return [pathClass, checks];
