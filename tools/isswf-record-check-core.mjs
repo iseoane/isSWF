@@ -195,9 +195,9 @@ function checkViolations(text) {
 }
 
 const ID_LABELS = { A: 'Job ID and attempt ID:', V: 'Job ID and review ID:' };
-// The identity line starts with the record's initiative, job and record ID, as isswf-record-new writes it (`I0001/J001, A001`), and may go on with a
-// note that names other records. Only that leading identity is compared with the path (`.../I0001/jobs/J001/A001.md`); an ID it leaves out is not compared.
-const IDENTITY = /^`?(?:(I\d+)\s*\/\s*)?(?:(J\d+)(?![\w-])[\s,]*)?(?:([AV]\d+)(?![\w-]))?/u;
+// The identity line starts with the record's initiative, job and record ID, as isswf-record-new writes it (`I0001/J001, A001`) or by hand with
+// spaces, commas or slashes between the IDs (`I0001 J001 / A001`), and may go on with a note that names other records. Only that leading identity is compared with the path (`.../I0001/jobs/J001/A001.md`); an ID it leaves out is not compared.
+const IDENTITY = /^`?(?:(I\d+)(?![\w-])[\s,/]*)?(?:(J\d+)(?![\w-])[\s,/]*)?(?:([AV]\d+)(?![\w-]))?/u;
 function identityViolations(path, name, text) {
   const label = ID_LABELS[name[0]];
   const line = recordLines(text).findIndex(entry => entry.startsWith(label));
