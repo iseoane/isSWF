@@ -33,7 +33,7 @@ const REVIEW_TIMEOUT_MS = 5000;
 const DEFAULT_TIMEOUT_MS = { 'isswf-researcher': 9 * 60 * 1000, 'isswf-worker': 30 * 60 * 1000, 'isswf-reviewer': 9 * 60 * 1000 };
 const MAX_TASK_BYTES = 16 * 1024;
 // An unquoted heredoc can run a backticked command whose refusal JSON replaces the task text, so a task carrying one is refused before Pi starts.
-const TOOL_REFUSAL = '{"ok":false,"code';
+const TOOL_REFUSAL = '{"ok":false,"code":';
 const KILL_GRACE_MS = 5000;
 const GIT_TIMEOUT_MS = 20_000;
 const PRIVATE_FILE = 0o600;
