@@ -43,8 +43,8 @@ Integration: per-job-pr
 
 ### Evidence
 
-- None.
 - Review: V003 pass (Pi reviewer); merged PR #54 (https://github.com/iseoane/isSWF/pull/54, merge 94aa6e32); CI success at exact head 0bd3ec682f1d395ec8232536327587c25cec9ca3 (https://github.com/iseoane/isSWF/actions/runs/49138496505).
+
 ## J003
 
 - Status: completed
