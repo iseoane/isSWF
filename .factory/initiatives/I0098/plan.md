@@ -10,13 +10,13 @@ Integration: per-job-pr
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: XS
 - Objective: The reviewer enumerates only input variants the real flow can produce and treats not-material resolutions as settled
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Implement and review.
+- Next step: None.
 
 ### Acceptance
 
@@ -24,17 +24,17 @@ Integration: per-job-pr
 
 ### Evidence
 
-- None.
+- PR #47 merged at 02caf4a7; review V001 fail on process only (coordinator-inline), resolved not-material by operator decision.
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: XS
 - Objective: isswf-pi-launch names the provider error of a failed launch
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Implement and review.
+- Next step: None.
 
 ### Acceptance
 
@@ -42,17 +42,17 @@ Integration: per-job-pr
 
 ### Evidence
 
-- None.
+- PR #48 merged at 3ee75e13; reviews V001 fail (F1 fixed), V002 inconclusive on evidence only, closed by git diff --check exit 0.
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: XS
 - Objective: isswf-review-prepare records git diff --check over the reviewed range
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Implement and review.
+- Next step: None.
 
 ### Acceptance
 
@@ -60,17 +60,17 @@ Integration: per-job-pr
 
 ### Evidence
 
-- None.
+- PR #50 merged at c0f3f904; reviews V001-V002 inconclusive (S2 fixed, evidence supplied), V003 pass.
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: The integration gate finds the verification stamp of a verified candidate
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Implement and review.
+- Next step: None.
 
 ### Acceptance
 
@@ -78,4 +78,4 @@ Integration: per-job-pr
 
 ### Evidence
 
-- None.
+- PR #49 merged at 1c867148; cause: a passing verify on a tree with the untracked review skeleton wrote no stamp silently; reviews V001-V002 inconclusive on evidence only, closed in V002.
