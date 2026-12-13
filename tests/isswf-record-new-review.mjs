@@ -225,6 +225,13 @@ try {
   const crlfPrepared = await inProcess(args('V026', await put('r26.md', report())));
   assert.equal(crlfPrepared.status, 0, JSON.stringify(crlfPrepared));
   assert.equal(keptLine(await written('V026')), resolutionsLine);
+  // An explicit `None.` is the coordinator's decision for a review without findings, so it is kept too while the report fills the verdicts.
+  const noneLine = `- ${resolutionsLabel} None.`;
+  await writeFile(join(jobDir, 'V027.md'), withResolutions(noneLine));
+  const nonePrepared = await inProcess(args('V027', await put('r27.md', report({ 'Verdict:': 'pass' }))));
+  assert.equal(nonePrepared.status, 0, JSON.stringify(nonePrepared));
+  assert.equal(keptLine(await written('V027')), noneLine);
+  assert.match(await written('V027'), /^- Verdict: pass$/mu);
 
   // The real command exits 1 with one JSON line on a refusal and 0 on success.
   const viaCli = cliProcess(args('V007', await put('cli.md', report())).slice(0));
