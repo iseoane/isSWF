@@ -292,10 +292,10 @@ export function keepReviewIdentity({ text, existing }) {
   return lines.join('\n');
 }
 
-// An unfilled resolution value is the template's placeholder (which starts with `<`), an empty value, or `None.`.
+// An unfilled resolution value is the template's placeholder (which starts with `<`) or an empty value; an explicit `None.` is a coordinator decision.
 const unfilledResolution = value => {
   const text = value.trim().replace(/^`([^`]*)`\.?$/u, '$1');
-  return text === '' || text.startsWith('<') || text === 'None.';
+  return text === '' || text.startsWith('<');
 };
 
 /**
