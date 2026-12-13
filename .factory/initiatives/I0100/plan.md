@@ -9,6 +9,8 @@ Integration: per-job-pr
 - 2026-12-13: operator accepted I0099 retrospective P1-P4 and asked for one initiative and to start it ("ok crea 1 iniciativa para todo y adelante!"): J001 = P1, J002 = P2, J003 = P3, J004 = P4; grants J001-J004 under the initiative-start rule; per-job-pr merges; no release.
 - 2026-12-13: J001 and J003 are XS, so the coordinator implements them inline (dispatch.md "Write a change yourself") and records that route in their briefs. J002 and J004 are S and go to the `isswf-worker` on its `pi` selection through `tools/isswf-pi-launch.mjs`. Reviews run on the `pi` reviewer selection.
 - 2026-12-13: J004 keeps Pi launch traces local, not in Git: under the Git common directory (as verification stamps are), keyed by the Pi session ID the `Run:` line already names, so the record format does not change and no prompt or tool output is committed.
+- 2026-12-13: J002 used its three review rounds (V003: Spec pass; its one blocking finding was record formatting, fixed by the coordinator). Operator granted one extra delta review round (V004) before integration.
+- 2026-12-13: J004 used its three review rounds with V002/V003 F5 open (Windows trace copy keeps the common directory's permissions; no ACL is set). Operator accepted it as a known limit; J004 integrates after CI on its reviewed head.
 
 ## J001
 
