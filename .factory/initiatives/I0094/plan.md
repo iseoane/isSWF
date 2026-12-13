@@ -18,6 +18,7 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 - 2026-12-12: operator approved disabling the `identities-pr.yml` workflow (`gh workflow disable`, reversible with `gh workflow enable`) because its startup_failure on every PR sends failure mail; J010 re-enables it once fixed.
 - 2026-12-12: J010 cause found: GitHub restricts `pull_request_target` on public repositories by default (probe run 49025982505). Operator chose "Retirar el auto-cierre": remove `identities-pr.yml` and the probe, keep the Actions setting unchanged; the required Identity guard check already blocks merging. Acceptance revised (brief r2).
 - 2026-12-12: J010 V002 F1 (the Identity guard checks commit identities, not the opener login): operator chose "Login en Identity guard": the required Identity guard job also checks the opener login with the base checker. Acceptance revised (brief r3).
+- 2026-12-13: operator added J014 ("Adelante con tu propuesta"): a coordinator override with operator authority also excuses code in the coverage check.
 
 ## J001
 
@@ -248,6 +249,20 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 ### Evidence
 
 - V001 inconclusive (parent-only SIGTERM check run, no fixture left; F1, F2 fixed in A002), V002 delta pass; PR #33 merged after green CI run 49021456307.
+
+## J014
+
+- Status: in-progress
+- Size: S
+- Objective: a coordinator override line that names a commit and carries operator authority (`Authority: operator <date>` and the quoted decision) excuses that commit in the coverage check even when it changes code; without that authority an override still excuses documentation only.
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J014/brief-r1.md)
+- Blocker: None.
+- Next step: Pi worker implements on branch `i0094-j014`.
+
+### Acceptance
+
+- `isswf-handoff coverage` lists under `overridden`, with operator authority, a code commit named by an override line with `Authority: operator <YYYY-MM-DD>` and a quoted decision; the same line without that authority still leaves the code commit `uncovered`; tests cover both; operations guides en/es describe it. Source: operator 2026-12-13 ("Adelante con tu propuesta").
 
 ## Proposals
 
