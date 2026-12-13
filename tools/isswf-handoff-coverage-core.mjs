@@ -141,7 +141,7 @@ export async function reviewCoverage({ git, base, head, records = head, baseRef 
       const text = await out(['show', `${recordsRef}:${entry.directory}${id}.md`]);
       const link = { text, candidate: reviewCandidateOf(text), base: reviewBaseOf(text) };
       const later = chain.at(-1);
-      const repeatsRange = later !== undefined && link.base !== undefined && link.base === later.base && link.candidate === later.candidate;
+      const repeatsRange = later !== undefined && link.base !== undefined && link.candidate !== undefined && link.base === later.base && link.candidate === later.candidate;
       if (later && !repeatsRange && !(await chainsTo(link.candidate, later.base))) break;
       chain.push(link);
     }
