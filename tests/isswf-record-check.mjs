@@ -681,4 +681,30 @@ try {
   assert.equal(violation.line, lineOf(stamp('A', '2026-12-09T00:00:00Z (UTC)'), 'Report timestamp'));
 }
 
+// A new record whose identity line names another initiative, job or record than its path is refused; the line written by isswf-record-new passes.
+{
+  const idCodes = (name, label, value, options = {}) => {
+    const text = `# Report\n\n## Identity and pinned inputs\n\n- ${label} ${value}\n- Reported status: complete\n\n${withFields([...attemptFields, ...reviewFields])}`;
+    return recordPaths(name).map(path => checkRecord({ path, text, newRecord: true, ...options }).violations.map(({ code }) => code).filter(code => code === 'record-id-mismatch'));
+  };
+  const attemptLabel = 'Job ID and attempt ID:';
+  const reviewLabel = 'Job ID and review ID:';
+  // Both separators, for an attempt and a review.
+  assert.deepEqual(idCodes('A001.md', attemptLabel, 'I0001/J001, A001'), [[], []]);
+  assert.deepEqual(idCodes('V002.md', reviewLabel, 'I0001/J001, V002'), [[], []]);
+  assert.deepEqual(idCodes('A001.md', attemptLabel, 'J001 A001'), [[], []], 'a value without an initiative compares the job and record');
+  for (const [name, label, value] of [
+    ['A001.md', attemptLabel, 'I0002/J001, A001'],
+    ['A001.md', attemptLabel, 'I0001/J002, A001'],
+    ['A001.md', attemptLabel, 'I0001/J001, A002'],
+    ['V002.md', reviewLabel, 'I0001/J001, V001'],
+  ]) assert.deepEqual(idCodes(name, label, value), [['record-id-mismatch'], ['record-id-mismatch']], `${name}: ${value}`);
+  const [mismatch] = checkRecord({ path: recordPaths('A001.md')[0], text: `- ${attemptLabel} I0002/J001, A001\n`, newRecord: true }).violations.filter(({ code }) => code === 'record-id-mismatch');
+  assert.deepEqual([mismatch.field, mismatch.line], ['Job ID and attempt ID', 1]);
+  assert.match(mismatch.message, /I0002.*I0001\/J001\/A001/u);
+  // A record already on the base, or checked without one, keeps its wording.
+  assert.deepEqual(idCodes('A001.md', attemptLabel, 'I0002/J001, A001', { newRecord: false }), [[], []]);
+  assert.deepEqual(idCodes('A001.md', attemptLabel, 'I0002/J001, A001', { newRecord: undefined }), [[], []]);
+}
+
 console.log('record check tests passed');
