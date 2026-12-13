@@ -116,11 +116,30 @@ function memoryViolations(text, brief) {
 }
 
 export const RESOLUTIONS = ['fixed', 'wrong', 'known-limit', 'not-material', 'dismissed'];
-const RESOLUTION_LABEL = /^\s*(?:[-*]\s+)?Finding resolutions\b[^:]*:/u;
+export const RESOLUTION_LABEL = /^\s*(?:[-*]\s+)?Finding resolutions\b[^:]*:/u;
 const FINDING_ID = '[A-Z]+\\d+(?:-\\d+)*';
 const RESOLUTION_ENTRY = new RegExp(`^${FINDING_ID} (?:${RESOLUTIONS.join('|')}): \\S`, 'u');
 // The separator is case-insensitive, so a mis-cased entry is reported instead of merged into the previous one.
 const RESOLUTION_SEPARATOR = new RegExp(`;\\s+(?=${FINDING_ID} )`, 'iu');
+
+// A review states one verdict per section; a line that still holds the template's `pass, fail, or inconclusive` records none. `review-from`
+// reads the same predicate to tell a prepared skeleton from a filled record, so an unfilled review has one definition.
+const VERDICT_LINE = /^\s*(?:[-*]\s+)?Verdict:/u;
+const VERDICT_TEMPLATE = /^\s*(?:[-*]\s+)?Verdict: pass, fail, or inconclusive:[ \t]*$/u;
+
+/** Whether `text` is a review whose every `Verdict:` line still holds the template text, which a report may replace. */
+export const isUnfilledReview = text => {
+  const lines = text.split(/\r?\n/u);
+  return lines.some(line => VERDICT_LINE.test(line)) && !lines.some(line => VERDICT_LINE.test(line) && !VERDICT_TEMPLATE.test(line));
+};
+
+// A new review committed with a template verdict line would land with no verdict recorded; each such line is reported.
+function verdictViolations(text) {
+  return text.split(/\r?\n/u)
+    .map((line, index) => ({ line, index }))
+    .filter(({ line }) => VERDICT_TEMPLATE.test(line))
+    .map(({ index }) => ({ code: 'verdict-unfilled', field: 'Verdict:', line: index + 1, message: 'review verdict still holds the template text "pass, fail, or inconclusive": record the reviewer\'s verdict' }));
+}
 
 // The label's own text plus the nested bullets under it, each split into entries at "; <ID> ". An unfilled
 // template placeholder or "None." names no resolution.
@@ -317,7 +336,7 @@ export function correctionChainRequest({ text, jobRecords }) {
  * JOB_SIZES when `newRecord` is true and, when it is false, keeps only the exact size that job had there, so a size added to or changed in
  * an existing plan is refused. Without a base (`newRecord` undefined) no plan size is checked.
  * `newRecord` is true for a record absent at the base; only a new
- * review is held to the finding resolution vocabulary and only a new attempt to naming the commit of each check it reports as run.
+ * review is held to a filled verdict line and the finding resolution vocabulary, and only a new attempt to naming the commit of each check it reports as run.
  * `brief` is the text of the brief the record cites; a new record must carry a "Memory and index:" line when it says a tool was available.
  * `jobRecords` are the job's other records as `{ name, text }`; only a new review's round sequence reads them. `chainsFrom` are the correction candidates that reach the review's candidate through initiative-record commits and clean merges of the configured base branch.
  * `now` is the check time in ms since the epoch; given it, a new record's report or review timestamp must parse and be no later than `now` plus TIMESTAMP_TOLERANCE_MS. Without it the timestamp is not checked.
@@ -329,6 +348,6 @@ export function checkRecord({ path, text, jobFiles, basePlan, newRecord, launche
   const name = baseName(path);
   let violations = [];
   if (name === 'plan.md') violations = planViolations(text, jobFiles, basePlan, newRecord);
-  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...changedPathsLabelViolations(text), ...changedPathViolations(text, diffPaths)] : []), ...(newRecord === true && name[0] in TIMESTAMP_LABELS ? timestampViolations(name[0], text, now) : []), ...(newRecord === true ? [...memoryViolations(text, brief), ...briefSizeViolations(brief)] : [])];
+  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...verdictViolations(text), ...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...changedPathsLabelViolations(text), ...changedPathViolations(text, diffPaths)] : []), ...(newRecord === true && name[0] in TIMESTAMP_LABELS ? timestampViolations(name[0], text, now) : []), ...(newRecord === true ? [...memoryViolations(text, brief), ...briefSizeViolations(brief)] : [])];
   return { ok: violations.length === 0, violations };
 }
