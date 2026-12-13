@@ -64,7 +64,7 @@ try {
   const tooShort = await commit({ [`${jobDir('J001')}/V002.md`]: reviewText(second, override(docs.slice(0, 5))) }, 'records: too short');
   assert.equal((await check(tooShort)).ok, false, 'a five-character prefix does not name a commit');
 
-  // An override never excuses a commit that changes code, tests or agent instructions, even when it also changes documentation.
+  // Without operator authority an override never excuses a commit that changes code, tests or agent instructions, even when it also changes documentation.
   const refused = [];
   for (const [files, label] of [[{ 'tools/x.mjs': 'x\n' }, 'code'], [{ '.agents/skills/x/SKILL.md': 's\n' }, 'agent instructions'], [{ 'docs/en/a.md': 'a\n', 'src/y.mjs': 'y\n' }, 'documentation with code']]) {
     const mixed = await commit(files, `mixed ${label}`);
@@ -91,6 +91,11 @@ try {
   for (const [label, authority] of [
     ['no quoted decision', 'Authority: operator 2026-12-13 in conversation.'],
     ['no date', 'Authority: operator in conversation ("Corregir y fusionar").'],
+    ['impossible date', 'Authority: operator 2026-02-31 in conversation ("Corregir y fusionar").'],
+    ['impossible month', 'Authority: operator 2026-13-01 in conversation ("Corregir y fusionar").'],
+    ['date with a suffix', 'Authority: operator 2026-12-13x in conversation ("Corregir y fusionar").'],
+    ['blank decision', 'Authority: operator 2026-12-13 in conversation ("   ").'],
+    ['authority marker inside a quote', 'query "Authority: operator 2026-12-13 in conversation (“Corregir y fusionar”)."'],
   ]) {
     const record = await commit({ [`${jobDir('J001')}/V002.md`]: reviewText(second, `- Coordinator override, recorded afterwards by the coordinator and never written into the verdicts above: integrate ${excusedCommits.join(', ')} unreviewed. ${authority}\n`) }, `records: ${label}`);
     const result = await check(record);
@@ -98,6 +103,19 @@ try {
     assert.deepEqual(jobOf(result).uncovered.map(entry => entry.commit), [...refused, fix], label);
     assert.deepEqual(jobOf(result).overridden, [{ commit: docs, paths: ['GLOSSARY.md', 'docs/en/operations.md', 'docs/es/operations.md'], authority: 'coordinator' }], label);
   }
+
+  // A bare CR ends the override line, so an authority clause after it does not authorize the commits named before it.
+  const bareCr = await commit({ [`${jobDir('J001')}/V002.md`]: reviewText(second, `- Coordinator override, recorded afterwards by the coordinator and never written into the verdicts above: integrate ${excusedCommits.join(', ')} unreviewed.\rAuthority: operator 2026-12-13 in conversation ("Corregir y fusionar").\n`) }, 'records: authority after a bare CR');
+  const split = await check(bareCr);
+  assert.equal(split.ok, false, 'a bare CR keeps the authority clause on another line');
+  assert.deepEqual(jobOf(split).uncovered.map(entry => entry.commit), [...refused, fix], 'bare CR');
+
+  // Only the commits named before the authority clause are excused: a SHA quoted as evidence is not an authorized target.
+  const evidence = await commit({ [`${jobDir('J001')}/V002.md`]: reviewText(second, `- Coordinator override, recorded afterwards by the coordinator and never written into the verdicts above: integrate ${refused[0]} unreviewed. Authority: operator 2026-12-13 in conversation ("Corregir y fusionar, incluye ${fix}").\n`) }, 'records: operator override naming another commit as evidence');
+  const evidenceResult = await check(evidence);
+  assert.equal(evidenceResult.ok, false, 'a SHA only inside the decision stays uncovered');
+  assert.deepEqual(jobOf(evidenceResult).overridden.map(entry => [entry.commit, entry.authority]), [[refused[0], 'operator']]);
+  assert.deepEqual(jobOf(evidenceResult).uncovered.map(entry => entry.commit), [docs, refused[1], refused[2], fix]);
 
   // A candidate that is not in the branch's history leaves every commit unreviewed.
   const orphan = await commit({ [`${jobDir('J001')}/V003.md`]: reviewText('1'.repeat(40)) }, 'records: V003 for another history');
