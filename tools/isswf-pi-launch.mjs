@@ -148,11 +148,12 @@ async function requireLoadable(paths) {
  * The model and thinking level come from that selection. Writes `trace` (Pi's JSON events), `trace.stderr.log` and `trace.launch.json` (argv without the prompt).
  * `host` replaces the Pi executable (tests). Returns `{ ok, status, ... }`: `finished`, `failed` (with `reason`) or `timeout`; a refusal throws with a `code` before anything starts.
  */
-export async function launch({ project, task, trace, agent = DEFAULT_AGENT, timeoutMs = DEFAULT_TIMEOUT_MS[agent], factoryRoot = dirname(dirname(fileURLToPath(import.meta.url))), host, env = process.env, platform = process.platform }) {
+export async function launch({ project, task, trace, agent = DEFAULT_AGENT, timeoutMs, factoryRoot = dirname(dirname(fileURLToPath(import.meta.url))), host, env = process.env, platform = process.platform }) {
   if (typeof project !== 'string' || !isAbsolute(project) || typeof trace !== 'string' || !isAbsolute(trace)) throw fail('absolute-project-and-trace-required');
-  if (!Object.hasOwn(AGENTS, agent)) throw fail('invalid-agent', `the agent must be one of ${Object.keys(AGENTS).join(', ')}`);
-  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1) throw fail('invalid-timeout');
+  if (timeoutMs !== undefined && (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1)) throw fail('invalid-timeout');
   if (typeof task !== 'string' || task.trim() === '' || task.includes('\0') || Buffer.byteLength(task) > MAX_TASK_BYTES) throw fail('invalid-task', `the task must be non-empty text of at most ${MAX_TASK_BYTES} bytes`);
+  if (!Object.hasOwn(AGENTS, agent)) throw fail('invalid-agent', `the agent must be one of ${Object.keys(AGENTS).join(', ')}`);
+  timeoutMs ??= DEFAULT_TIMEOUT_MS[agent];
   const checkout = await realpath(project);
   if (AGENTS[agent].assigned) {
     const assigned = assignmentOf(task);
