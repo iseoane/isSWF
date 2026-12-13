@@ -184,17 +184,21 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 
 ## J010
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: no workflow uses `pull_request_target`, so no pull request shows a `startup_failure` identities run; a pull request from a disallowed login cannot merge because the required Identity guard check fails, and the guides say so.
 - Depends on: None
 - Brief: [brief-r3.md](jobs/J010/brief-r3.md)
 - Blocker: None.
-- Next step: Coordinator adds the opener-login check to the Identity guard and corrects the guides on branch `i0094-j010-r2`; review round 3 on Pi.
+- Next step: None.
 
 ### Acceptance
 
 - r3: `.github/workflows/` holds no `pull_request_target` workflow; the required Identity guard fails on a pull request whose opener login is not allowed (base checker, read-only token); `docs/en|es/development.md` describe that, with no automatic closing; the cause is recorded. Source: operator 2026-12-12 ("Retirar el auto-cierre", "Login en Identity guard"). Superseded r1: a new pull request shows the identities job completed.
+
+### Evidence
+
+- Cause: GitHub restricts `pull_request_target` on public repositories by default (probe run 49025982505). V001 inconclusive (probe, override), V002 fail (F1, fixed in A003), V003 fail (F2, fixed in A004), V004 fail (F3, fixed in A005), V005 delta pass; PR #37 merged as 0bd43a4c after green CI run 49076741840; Identity guard ran the opener-login check on that PR.
 
 ## J011
 
