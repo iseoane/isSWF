@@ -659,6 +659,164 @@
       "timeoutSeconds": 120
     },
     {
+      "id": "isswf-handoff-coverage",
+      "argv": [
+        "node",
+        "tests/isswf-handoff-coverage.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tests/isswf-handoff-coverage.mjs",
+        "tests/support/git-fixture.mjs",
+        "tests/support/handoff-fixture.mjs",
+        "tools/git-evidence.mjs",
+        "tools/isswf-base-branch.mjs",
+        "tools/isswf-branch-guard-core.mjs",
+        "tools/isswf-command-core.mjs",
+        "tools/isswf-compaction-core.mjs",
+        "tools/isswf-dispatch-guard-core.mjs",
+        "tools/isswf-handoff-core.mjs",
+        "tools/isswf-handoff-coverage-core.mjs",
+        "tools/isswf-handoff.mjs",
+        "tools/isswf-launch-notes.mjs",
+        "tools/isswf-parallel-workers-core.mjs",
+        "tools/isswf-plan-core.mjs",
+        "tools/isswf-plan-edit-core.mjs",
+        "tools/isswf-plan-edit.mjs",
+        "tools/isswf-record-check-core.mjs",
+        "tools/isswf-record-new-core.mjs",
+        "tools/isswf-record-new.mjs",
+        "tools/isswf-snapshot-core.mjs",
+        "tools/project-state.mjs",
+        "tools/trusted-git.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "isswf-handoff-coverage-merges",
+      "argv": [
+        "node",
+        "tests/isswf-handoff-coverage-merges.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tests/isswf-handoff-coverage-merges.mjs",
+        "tests/support/git-fixture.mjs",
+        "tests/support/handoff-fixture.mjs",
+        "tests/support/handoff-merge-shape.mjs",
+        "tools/git-evidence.mjs",
+        "tools/isswf-base-branch.mjs",
+        "tools/isswf-branch-guard-core.mjs",
+        "tools/isswf-command-core.mjs",
+        "tools/isswf-compaction-core.mjs",
+        "tools/isswf-dispatch-guard-core.mjs",
+        "tools/isswf-handoff-core.mjs",
+        "tools/isswf-handoff-coverage-core.mjs",
+        "tools/isswf-handoff.mjs",
+        "tools/isswf-launch-notes.mjs",
+        "tools/isswf-parallel-workers-core.mjs",
+        "tools/isswf-plan-core.mjs",
+        "tools/isswf-plan-edit-core.mjs",
+        "tools/isswf-plan-edit.mjs",
+        "tools/isswf-record-check-core.mjs",
+        "tools/isswf-record-new-core.mjs",
+        "tools/isswf-record-new.mjs",
+        "tools/isswf-snapshot-core.mjs",
+        "tools/project-state.mjs",
+        "tools/trusted-git.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "isswf-handoff-coverage-ranges",
+      "argv": [
+        "node",
+        "tests/isswf-handoff-coverage-ranges.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tests/isswf-handoff-coverage-ranges.mjs",
+        "tests/support/git-fixture.mjs",
+        "tests/support/handoff-fixture.mjs",
+        "tools/git-evidence.mjs",
+        "tools/isswf-base-branch.mjs",
+        "tools/isswf-branch-guard-core.mjs",
+        "tools/isswf-command-core.mjs",
+        "tools/isswf-compaction-core.mjs",
+        "tools/isswf-dispatch-guard-core.mjs",
+        "tools/isswf-handoff-core.mjs",
+        "tools/isswf-handoff-coverage-core.mjs",
+        "tools/isswf-handoff.mjs",
+        "tools/isswf-launch-notes.mjs",
+        "tools/isswf-parallel-workers-core.mjs",
+        "tools/isswf-plan-core.mjs",
+        "tools/isswf-plan-edit-core.mjs",
+        "tools/isswf-plan-edit.mjs",
+        "tools/isswf-record-check-core.mjs",
+        "tools/isswf-record-new-core.mjs",
+        "tools/isswf-record-new.mjs",
+        "tools/isswf-snapshot-core.mjs",
+        "tools/project-state.mjs",
+        "tools/trusted-git.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "isswf-handoff-coverage-resolutions",
+      "argv": [
+        "node",
+        "tests/isswf-handoff-coverage-resolutions.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tests/isswf-handoff-coverage-resolutions.mjs",
+        "tests/support/git-fixture.mjs",
+        "tests/support/handoff-fixture.mjs",
+        "tests/support/handoff-merge-shape.mjs",
+        "tools/git-evidence.mjs",
+        "tools/isswf-base-branch.mjs",
+        "tools/isswf-branch-guard-core.mjs",
+        "tools/isswf-command-core.mjs",
+        "tools/isswf-compaction-core.mjs",
+        "tools/isswf-dispatch-guard-core.mjs",
+        "tools/isswf-handoff-core.mjs",
+        "tools/isswf-handoff-coverage-core.mjs",
+        "tools/isswf-handoff.mjs",
+        "tools/isswf-launch-notes.mjs",
+        "tools/isswf-parallel-workers-core.mjs",
+        "tools/isswf-plan-core.mjs",
+        "tools/isswf-plan-edit-core.mjs",
+        "tools/isswf-plan-edit.mjs",
+        "tools/isswf-record-check-core.mjs",
+        "tools/isswf-record-new-core.mjs",
+        "tools/isswf-record-new.mjs",
+        "tools/isswf-snapshot-core.mjs",
+        "tools/project-state.mjs",
+        "tools/trusted-git.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
       "id": "isswf-review-prepare",
       "argv": [
         "node",

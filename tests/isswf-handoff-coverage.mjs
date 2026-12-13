@@ -40,13 +40,13 @@ try {
   assert.equal((await check(records)).ok, true, 'a records-only commit after the candidate');
 
   // The PR322 shape: commits that change a test after the reviewed candidate, with no later review.
-  const first = await commit({ 'tests/state-interruption.mjs': 'one\n' }, 'test: first');
-  const second = await commit({ 'tests/state-interruption.mjs': 'two\n', [`${jobDir('J001')}/A002.md`]: '# attempt\n' }, 'test: second');
+  const first = await commit({ 'tests/fixture-code.mjs': 'one\n' }, 'test: first');
+  const second = await commit({ 'tests/fixture-code.mjs': 'two\n', [`${jobDir('J001')}/A002.md`]: '# attempt\n' }, 'test: second');
   const failed = await check(second);
   assert.equal(failed.ok, false, JSON.stringify(failed));
   assert.equal(failed.exitCode, 1);
   assert.equal(failed.code, 'unreviewed-commits');
-  assert.deepEqual(jobOf(failed).uncovered, [{ commit: first, paths: ['tests/state-interruption.mjs'] }, { commit: second, paths: ['tests/state-interruption.mjs'] }]);
+  assert.deepEqual(jobOf(failed).uncovered, [{ commit: first, paths: ['tests/fixture-code.mjs'] }, { commit: second, paths: ['tests/fixture-code.mjs'] }]);
   // A later review of a later candidate covers them; the first review stays in the record.
   const secondReview = await commit({ [`${jobDir('J001')}/V002.md`]: reviewText(second) }, 'records: V002');
   const covered = await check(secondReview);
