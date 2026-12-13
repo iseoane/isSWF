@@ -264,8 +264,8 @@ try {
   assert.equal(ahead.code, 'checks-checkout-not-at-candidate');
   assert.equal((await records()).includes('V003.md'), false, 'the checkout refusal creates no record');
 
-  // A listed command with shell syntax, a listed non-node program and a listed node command are skipped when ineligible; when none
-  // runs the block records the skips with `checks: []` and no passing claim. Finding IDs, error codes and paths are not commands.
+  // A listed command with shell syntax, a listed non-node program and a listed node command are skipped when ineligible; the block
+  // records the skips beside the range whitespace entry. Finding IDs, error codes and paths are not commands.
   await write(BRIEF, '# brief\n\n- Checks and expected evidence: `node tests/partial.mjs --project <dir>`; `node tests/pipe.mjs . | cat`; `npm run check`\n');
   git(root, 'add', BRIEF);
   git(root, 'commit', '-qm', 'brief with ineligible checks');
