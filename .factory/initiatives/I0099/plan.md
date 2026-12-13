@@ -47,13 +47,13 @@ Integration: per-job-pr
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: XS
 - Objective: The coordinator records an inline route in the brief before implementing a job itself
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Coordinator implements inline, then review round 1.
+- Next step: None.
 
 ### Acceptance
 
@@ -61,4 +61,4 @@ Integration: per-job-pr
 
 ### Evidence
 
-- None.
+- CI success at exact head 818ff41c (isswf-ci-state); V001 pass, V002 merge review pass
