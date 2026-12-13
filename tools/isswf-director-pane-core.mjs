@@ -132,16 +132,17 @@ export function piOutcome(text, project, samePath = sameRecordedPath) {
     if (event === null || typeof event !== 'object' || Array.isArray(event)) return { terminal: 'failed', reason: 'malformed-stream' };
     events.push(event);
   }
-  if (events.some(event => /retry|compaction|error/u.test(typeof event.type === 'string' ? event.type : JSON.stringify(event.type)))) return { terminal: 'failed', reason: 'error-event' };
+  const final = events.filter(event => event.type === 'message_end' && event.message?.role === 'assistant').at(-1)?.message;
+  const errorMessage = typeof final?.errorMessage === 'string' && final.errorMessage !== '' ? final.errorMessage.slice(0, MAX_ERROR_CHARS) : undefined;
+  const withError = { ...(errorMessage !== undefined && { errorMessage }) };
+  if (events.some(event => /retry|compaction|error/u.test(typeof event.type === 'string' ? event.type : JSON.stringify(event.type)))) return { terminal: 'failed', reason: 'error-event', ...withError };
   const settled = events.filter(event => event.type === 'agent_settled');
   if (settled.length === 0) return { terminal: 'none' };
   // The child must have run in the project the director chose: exactly one session event, whose cwd is that project.
   const sessions = events.filter(event => event.type === 'session');
   if (sessions.length !== 1 || typeof sessions[0].cwd !== 'string' || !samePath(sessions[0].cwd, project)) return { terminal: 'failed', reason: 'session-cwd-mismatch' };
-  const final = events.filter(event => event.type === 'message_end' && event.message?.role === 'assistant').at(-1)?.message;
   const answer = Array.isArray(final?.content) ? final.content.filter(block => block?.type === 'text' && typeof block.text === 'string').map(block => block.text).join('') : '';
-  const errorMessage = typeof final?.errorMessage === 'string' && final.errorMessage !== '' ? final.errorMessage.slice(0, MAX_ERROR_CHARS) : undefined;
-  if (settled.length !== 1 || settled[0].aborted !== false || final?.stopReason !== 'stop' || (final.errorMessage ?? null) !== null || answer === '') return { terminal: 'failed', reason: 'no-successful-terminal', ...(errorMessage !== undefined && { errorMessage }) };
+  if (settled.length !== 1 || settled[0].aborted !== false || final?.stopReason !== 'stop' || (final.errorMessage ?? null) !== null || answer === '') return { terminal: 'failed', reason: 'no-successful-terminal', ...withError };
   return { terminal: 'finished', ...clip(answer) };
 }
 
