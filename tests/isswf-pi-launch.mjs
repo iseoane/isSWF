@@ -37,10 +37,13 @@ const mode = process.env.STUB_MODE;
 writeFileSync(process.env.STUB_RECORD, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(), bindings: process.env.PI_SUBAGENT_EXTENSION_BINDINGS }));
 const emit = (...events) => process.stdout.write(events.map(event => JSON.stringify(event)).join('\\n') + '\\n');
 const message = text => ({ type: 'message_end', message: { role: 'assistant', provider: 'p', model: 'm', stopReason: 'stop', errorMessage: null, content: [{ type: 'text', text }] } });
+const failed = errorMessage => ({ type: 'message_end', message: { role: 'assistant', provider: 'p', model: 'm', stopReason: 'error', errorMessage, content: [] } });
 const finish = (cwd = process.cwd()) => emit({ type: 'session', id: 'sess-1', cwd }, { type: 'message_end', message: { role: 'system', content: '' } }, message('Findings.'), { type: 'agent_settled', aborted: false });
 if (mode === 'ok') finish();
 else if (mode === 'stdin') { process.stdin.resume(); process.stdin.on('end', () => finish()); }
 else if (mode === 'elsewhere') finish('/somewhere/else');
+else if (mode === 'provider-error') emit({ type: 'session', id: 'sess-1', cwd: process.cwd() }, failed('Codex error: The usage limit has been reached'), { type: 'agent_settled', aborted: false });
+else if (mode === 'retry-exhausted') emit({ type: 'session', id: 'sess-1', cwd: process.cwd() }, { type: 'auto_retry_start' }, failed('503 Service Unavailable'), { type: 'auto_retry_end', success: false }, { type: 'agent_settled', aborted: false });
 else if (mode === 'retry') emit({ type: 'session', id: 'sess-1', cwd: process.cwd() }, { type: 'auto_retry_start' }, { type: 'agent_settled', aborted: false });
 else if (mode === 'silent') emit({ type: 'session', id: 'sess-1', cwd: process.cwd() });
 else if (mode === 'hang') {
@@ -76,6 +79,7 @@ try {
     assert.equal(result.ok, true);
     assert.equal(result.status, 'finished');
     assert.equal(result.result, 'Findings.');
+    assert.equal(result.errorMessage, undefined);
     assert.equal(result.sessionId, 'sess-1');
     assert.equal(result.observedModel, 'p/m');
     const { argv, cwd } = await recorded('ok');
@@ -244,10 +248,23 @@ try {
     assert.ok(!(await exists(trace('reviewer-odd-path'))));
   }
 
-  // The result is judged from the events, not from Pi's exit code, which is 0 in each of these.
+  // A provider failure names its error: the last assistant message's errorMessage travels with the reason for the reader.
+  {
+    const result = await run('provider-error', 'provider-error');
+    assert.deepEqual([result.ok, result.status, result.reason, result.errorMessage], [false, 'failed', 'no-successful-terminal', 'Codex error: The usage limit has been reached']);
+  }
+
+  // Retries that end in a provider error keep the `error-event` reason and still name the error.
+  {
+    const result = await run('retry-exhausted', 'retry-exhausted');
+    assert.deepEqual([result.ok, result.status, result.reason, result.errorMessage], [false, 'failed', 'error-event', '503 Service Unavailable']);
+  }
+
+  // The result is judged from the events, not from Pi's exit code, which is 0 in each of these; none of them carries a provider error.
   for (const [mode, reason] of [['retry', 'error-event'], ['silent', 'terminal-missing'], ['elsewhere', 'session-cwd-mismatch']]) {
     const result = await run(mode, mode);
     assert.deepEqual([result.ok, result.status, result.reason], [false, 'failed', reason], mode);
+    assert.equal(result.errorMessage, undefined, mode);
   }
 
   // A timeout stops the child and the process it started, then reports `timeout`.

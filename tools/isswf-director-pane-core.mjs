@@ -12,6 +12,8 @@ const MAX_RUN_STREAM_BYTES = 8 * 1024 * 1024;
 // The Claude hooks' `$.fs.read` refuses files over 4 MiB and has no ranged read.
 const MAX_UNRANGED_STREAM_BYTES = 4 * 1024 * 1024;
 const MAX_RESULT_CHARS = 32 * 1024;
+// A provider error is a short line; the bound keeps an untrusted trace from inflating the launch result.
+const MAX_ERROR_CHARS = 4096;
 const MAX_RUNS = 5;
 const HOSTS = new Set(['claude', 'pi']);
 // A question is `N.` or `N)` then a space, so `1.8.0` is not one.
@@ -114,6 +116,7 @@ export function claudeOutcome(text) {
  * but a coordinator's assistant messages also carry `toolCall` blocks, which that filter rejects, so it would fail a good run.
  * The rules kept: one `session` event in the project, no retry, compaction or error event, exactly one `agent_settled` that is not aborted, and the text blocks
  * of the last assistant message, which stopped normally without an error. Thinking and tool-call blocks and other roles are ignored.
+ * A failure also carries that last assistant message's `errorMessage` when it has one, so the provider's reason is readable without the trace.
  * `samePath` is the caller's path identity; the director resolves and compares project paths, while a pane compares the recorded paths.
  */
 const recordedPath = path => String(path).replace(/\\/gu, '/').replace(/\/+$/u, '');
@@ -129,15 +132,17 @@ export function piOutcome(text, project, samePath = sameRecordedPath) {
     if (event === null || typeof event !== 'object' || Array.isArray(event)) return { terminal: 'failed', reason: 'malformed-stream' };
     events.push(event);
   }
-  if (events.some(event => /retry|compaction|error/u.test(typeof event.type === 'string' ? event.type : JSON.stringify(event.type)))) return { terminal: 'failed', reason: 'error-event' };
+  const final = events.filter(event => event.type === 'message_end' && event.message?.role === 'assistant').at(-1)?.message;
+  const errorMessage = typeof final?.errorMessage === 'string' && final.errorMessage !== '' ? final.errorMessage.slice(0, MAX_ERROR_CHARS) : undefined;
+  const withError = { ...(errorMessage !== undefined && { errorMessage }) };
+  if (events.some(event => /retry|compaction|error/u.test(typeof event.type === 'string' ? event.type : JSON.stringify(event.type)))) return { terminal: 'failed', reason: 'error-event', ...withError };
   const settled = events.filter(event => event.type === 'agent_settled');
   if (settled.length === 0) return { terminal: 'none' };
   // The child must have run in the project the director chose: exactly one session event, whose cwd is that project.
   const sessions = events.filter(event => event.type === 'session');
   if (sessions.length !== 1 || typeof sessions[0].cwd !== 'string' || !samePath(sessions[0].cwd, project)) return { terminal: 'failed', reason: 'session-cwd-mismatch' };
-  const final = events.filter(event => event.type === 'message_end' && event.message?.role === 'assistant').at(-1)?.message;
   const answer = Array.isArray(final?.content) ? final.content.filter(block => block?.type === 'text' && typeof block.text === 'string').map(block => block.text).join('') : '';
-  if (settled.length !== 1 || settled[0].aborted !== false || final?.stopReason !== 'stop' || (final.errorMessage ?? null) !== null || answer === '') return { terminal: 'failed', reason: 'no-successful-terminal' };
+  if (settled.length !== 1 || settled[0].aborted !== false || final?.stopReason !== 'stop' || (final.errorMessage ?? null) !== null || answer === '') return { terminal: 'failed', reason: 'no-successful-terminal', ...withError };
   return { terminal: 'finished', ...clip(answer) };
 }
 

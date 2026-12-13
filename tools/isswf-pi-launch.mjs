@@ -221,7 +221,7 @@ export async function launch({ project, task, trace, agent = DEFAULT_AGENT, time
   const outcome = piOutcome(text, checkout);
   const { sessionId, model: observedModel } = observed(text);
   const ok = outcome.terminal === 'finished';
-  return { ok, status: ok ? 'finished' : 'failed', ...(outcome.reason && { reason: outcome.reason }), ...(outcome.terminal === 'none' && { reason: 'terminal-missing' }), ...base, sessionId, observedModel, ...(outcome.result !== undefined && { result: outcome.result, ...(outcome.truncated && { truncated: true }) }) };
+  return { ok, status: ok ? 'finished' : 'failed', ...(outcome.reason && { reason: outcome.reason }), ...(outcome.errorMessage !== undefined && { errorMessage: outcome.errorMessage }), ...(outcome.terminal === 'none' && { reason: 'terminal-missing' }), ...base, sessionId, observedModel, ...(outcome.result !== undefined && { result: outcome.result, ...(outcome.truncated && { truncated: true }) }) };
 }
 
 const USAGE = 'Usage: node tools/isswf-pi-launch.mjs [--agent isswf-researcher|isswf-worker|isswf-reviewer] --project <absolute checkout> --task-file <absolute task.md> --trace <absolute trace.jsonl> [--timeout-ms N]';
