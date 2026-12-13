@@ -126,23 +126,34 @@ try {
   assert.equal(configuredRun.out.base, configuredStamp.head);
   assert.equal(JSON.parse(readFileSync(stampPath(configuredStamp.repo, configuredStamp.head), 'utf8')).base, configuredStamp.head);
 
-  // No stamp for a failed check, a dirty tree, --only, a stale manifest or a stale record run.
+  // A run whose checks passed but that cannot vouch for the tree reports what withheld the stamp, so it is not mistaken for a stamped run.
   const unstamped = async (label, repo, head, ...args) => {
     // The head is the default base here, so only the named condition can withhold the stamp.
     git(repo, 'update-ref', 'refs/remotes/origin/main', head);
     const run = await verify(repo, '--base', head, ...args);
     assert.equal(existsSync(stampPath(repo, head)), false, label);
     assert.doesNotMatch(run.stderr, /default base/u, `${label}: not withheld for the base`);
+    return run;
   };
   const failing2 = makeRepo('stamp-failed', [check('ok', node('-e', '')), check('bad', node('-e', 'process.exit(1)'))]);
   await unstamped('failed check', failing2.repo, failing2.head, '--tier', 'job');
   const dirty2 = makeRepo('stamp-dirty', [check('ok', node('-e', ''))]);
   write(dirty2.repo, 'untracked.txt', 'x');
-  await unstamped('dirty tree', dirty2.repo, dirty2.head, '--tier', 'job');
+  const dirtyStampRun = await unstamped('dirty tree', dirty2.repo, dirty2.head, '--tier', 'job');
+  assert.equal(dirtyStampRun.status, 0, 'the run still passes');
+  assert.match(dirtyStampRun.stderr, /no verification stamp written: the working tree has changes \(tracked or untracked\)/u);
+  const unknown2 = makeRepo('stamp-unknown', [check('ok', node('-e', ''))]);
+  write(unknown2.repo, '.git/index', 'not an index');
+  const unknownStampRun = await unstamped('unknown tree', unknown2.repo, unknown2.head, '--tier', 'job');
+  assert.match(unknownStampRun.stderr, /no verification stamp written: the working tree state could not be read/u);
   const only = makeRepo('stamp-only', [check('ok', node('-e', '')), check('other', node('-e', ''))]);
-  await unstamped('--only', only.repo, only.head, '--only', 'ok');
+  const onlyRun = await unstamped('--only', only.repo, only.head, '--only', 'ok');
+  assert.doesNotMatch(onlyRun.stderr, /no verification stamp/u, '--only asks for one check, not a stamp');
   const stale2 = makeRepo('stamp-stale', [check('ok', node('-e', ''))], [recorded('tools/a.txt')], { 'tools/a.txt': 'two' });
   await unstamped('stale manifest', stale2.repo, stale2.head, '--tier', 'job');
+  const staleAllowed = await unstamped('stale manifest with --allow-stale', stale2.repo, stale2.head, '--tier', 'job', '--allow-stale');
+  assert.equal(staleAllowed.status, 0, '--allow-stale keeps the run going');
+  assert.match(staleAllowed.stderr, /no verification stamp written: verification\.json is stale/u);
 
   // A linked worktree writes to the store of the main repository, so either checkout finds it.
   const linkedDir = join(temp, 'stamp-linked');

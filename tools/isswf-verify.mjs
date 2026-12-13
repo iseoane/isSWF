@@ -239,6 +239,17 @@ function coversDefaultBase(project, base, baseRef) {
 }
 
 /**
+ * Why a tier run cannot write a stamp, as a clause naming the condition and how to clear it, or undefined when the run's tree is the one the stamp vouches for.
+ * A stamp names the tree of one commit, so a run that passes with any of these conditions leaves no stamp and the caller has to say so.
+ */
+function withheldStamp(dirty, stale) {
+  if (dirty === true) return 'the working tree has changes (tracked or untracked); commit or remove them (an unfilled review skeleton is filled by review-from, not committed) and run the tier again at that commit';
+  if (dirty === null) return 'the working tree state could not be read';
+  if (stale.length > 0) return 'verification.json is stale and --allow-stale lets the run continue; refresh it from its derivedFrom files and run the tier again';
+  return undefined;
+}
+
+/**
  * Records that this head passed the checks of its tier, in the store under the common git directory that every worktree of the repository shares; the integration gate reads it.
  * Nothing is written for a dirty or unknown tree, a stale manifest or a check that failed or did not run where it should have (a platform skip is fine), so a stamp
  * means every check the tier selected ran clean at exactly this commit; a check left out because no changed path is under its `covers` is recorded as `not run`.
@@ -331,7 +342,12 @@ async function verify(options, warn) {
     const record = { schema: RECORD_SCHEMA, schemaVersion: 1, source: 'local', initiative: options.record, head: candidate, verificationSha256, checks: results.map(({ checkId, status }) => ({ id: checkId, status })) };
     writeFileSync(resolve(project, recordPath), `${JSON.stringify(record, null, 2)}\n`);
   }
-  if (!refused && dirty === false && options.tier !== undefined && options.only === undefined && stale.length === 0) writeStamp({ project, candidate, base, tier: options.tier, costs, selected, unselected, results, verificationSha256, warn });
+  // The withhold is reported, never silent: the integration gate refuses a push over a head without a stamp, and the run that failed to write one has to say why.
+  const withheld = withheldStamp(dirty, stale);
+  if (!refused && options.tier !== undefined && options.only === undefined) {
+    if (withheld === undefined) writeStamp({ project, candidate, base, tier: options.tier, costs, selected, unselected, results, verificationSha256, warn });
+    else warn(`no verification stamp written: ${withheld}`);
+  }
   return { ok: !refused, ...(refused ? { code: 'stale', message: 'verification.json is stale; refresh it from its derivedFrom files or pass --allow-stale' } : {}), base, tier: options.tier ?? null, ...(narrowed ? { selection: paths === undefined ? 'all: changed paths could not be listed' : 'covers' } : {}), ...(recordPath !== undefined && !refused ? { record: recordPath } : {}), stale, results };
 }
 
