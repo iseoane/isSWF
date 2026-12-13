@@ -14,13 +14,13 @@ Integration: per-job-pr
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: S (one tool)
 - Objective: isswf-record-new review-from accepts a relative report path and SHA lines written in backticks
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare a brief.
+- Next step: None.
 
 ### Acceptance
 
@@ -28,17 +28,17 @@ Integration: per-job-pr
 
 ### Evidence
 
-- None.
+- PR #41 merged at 4925efc6; reviews V001-V004 in jobs/J001 (V003, V004 inconclusive with no findings; the Windows drive-relative path is source-traced only).
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: XS (manifest entries)
 - Objective: Job-tier verification runs the handoff coverage tests when the handoff core changes
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare a brief.
+- Next step: None.
 
 ### Acceptance
 
@@ -46,4 +46,4 @@ Integration: per-job-pr
 
 ### Evidence
 
-- None.
+- PR #40 merged at cf7b4949; reviews V001-V004 in jobs/J002 (V004 inconclusive only on whitespace evidence, closed by git diff --check exit 0).
