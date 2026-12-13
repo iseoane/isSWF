@@ -186,6 +186,23 @@ assert.deepEqual(resolutionViolations(nested).map(({ message, line }) => [messag
 assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: `${attemptWithPaths([])}- Finding resolutions: F1 bogus\n`, newRecord: true }).violations, [], 'attempts have no resolutions');
 assert.ok((await readFile(join(source, '.factory/templates/review.md'), 'utf8')).includes(resolutionLabel), 'the template carries the label the check reads');
 
+// A new review states its verdicts: a `Verdict:` line that still holds the template text is refused, naming the field; a filled line,
+// including a value outside the aggregate vocabulary, is accepted, and a record that existed at the base keeps its wording.
+const templateVerdictLine = (await readFile(join(source, '.factory/templates/review.md'), 'utf8')).split('\n').find(line => line.startsWith('- Verdict:'));
+assert.equal(templateVerdictLine, '- Verdict: pass, fail, or inconclusive:', 'the template line the check reads');
+const reviewWithVerdicts = (standards, spec, eol = '\n') => `${attempt([], reviewFields).replace('# Attempt report', '# Review report')}- Review timestamp: 2020-01-01T00:00:00Z (UTC)${eol}- Verdict: ${standards}${eol}- Verdict: ${spec}${eol}`;
+const verdictViolations = (text, newRecord = true) => checkRecord({ path: recordPaths('V001.md')[0], text, newRecord }).violations.filter(({ code }) => code === 'verdict-unfilled');
+const unfilledVerdicts = reviewWithVerdicts('pass, fail, or inconclusive:', 'pass, fail, or inconclusive:');
+const verdictLines = text => text.split('\n').map((line, index) => (line.startsWith('- Verdict:') ? index + 1 : 0)).filter(Boolean);
+assert.deepEqual(verdictViolations(unfilledVerdicts).map(({ code, field, line }) => [code, field, line]), [['verdict-unfilled', 'Verdict:', verdictLines(unfilledVerdicts)[0]], ['verdict-unfilled', 'Verdict:', verdictLines(unfilledVerdicts)[1]]], 'both template verdict lines are refused');
+assert.deepEqual(verdictViolations(reviewWithVerdicts('pass', 'fail')), [], 'filled verdicts');
+assert.deepEqual(verdictViolations(reviewWithVerdicts('maybe', 'pass')), [], 'a value outside the aggregate vocabulary is not the template text');
+assert.deepEqual(verdictViolations(reviewWithVerdicts('pass', 'pass, fail, or inconclusive:')).map(({ line }) => line), [verdictLines(unfilledVerdicts)[1]], 'one filled line leaves only the other refused');
+assert.deepEqual(verdictViolations(reviewWithVerdicts('pass', 'fail'), false), [], 'a record that existed at the base keeps its wording');
+assert.deepEqual(checkRecord({ path: recordPaths('V001.md')[0], text: reviewWithVerdicts('pass, fail, or inconclusive:', 'pass') }).violations.filter(({ code }) => code === 'verdict-unfilled'), [], 'without a base nothing is new');
+assert.deepEqual(verdictViolations(reviewWithVerdicts('pass', 'fail', '\r\n')), [], 'CRLF filled verdicts');
+assert.deepEqual(verdictViolations(reviewWithVerdicts('pass, fail, or inconclusive:', 'pass', '\r\n')).map(({ line }) => line), [verdictLines(unfilledVerdicts)[0]], 'CRLF template verdict line');
+
 // A check an attempt record reports as run names the full commit it ran at; a new record only, and a check reported as not run or skipped needs none.
 const sha = 'a'.repeat(40);
 const checksLabel = 'Checks run and observed results';

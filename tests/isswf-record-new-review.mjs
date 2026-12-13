@@ -205,6 +205,27 @@ try {
   assert.deepEqual([exists.status, exists.out.code], [1, 'record-exists']);
   assert.equal(await written('V006'), kept);
 
+  // A prepared skeleton whose only edit is the coordinator's filled Finding resolutions line is still filled from the report, and that
+  // line is kept, including its nested bullets, on LF and CRLF skeletons.
+  const resolutionsLabel = 'Finding resolutions, recorded afterwards by the coordinator:';
+  const resolutionsLine = `- ${resolutionsLabel} F1 fixed: the prepared resolution survives`;
+  const withResolutions = (value, text = template) => text.split('\n').map(line => (line.startsWith(`- ${resolutionsLabel}`) ? value : line)).join('\n');
+  const keptLine = text => text.split('\n').find(line => line.startsWith(`- ${resolutionsLabel}`));
+  await writeFile(join(jobDir, 'V024.md'), withResolutions(resolutionsLine));
+  const preparedResolution = await inProcess(args('V024', await put('r24.md', report())));
+  assert.equal(preparedResolution.status, 0, JSON.stringify(preparedResolution));
+  assert.equal(keptLine(await written('V024')), resolutionsLine);
+  const nestedResolutions = `- ${resolutionsLabel}\n  - F1 fixed: the first prepared resolution\n  - S1 wrong: the second prepared resolution`;
+  await writeFile(join(jobDir, 'V025.md'), withResolutions(nestedResolutions));
+  const nestedPrepared = await inProcess(args('V025', await put('r25.md', report())));
+  assert.equal(nestedPrepared.status, 0, JSON.stringify(nestedPrepared));
+  const nestedKept = await written('V025');
+  for (const line of nestedResolutions.split('\n')) assert.ok(nestedKept.split('\n').includes(line), `the prepared resolution block keeps ${line}`);
+  await writeFile(join(jobDir, 'V026.md'), withResolutions(resolutionsLine).replaceAll('\n', '\r\n'));
+  const crlfPrepared = await inProcess(args('V026', await put('r26.md', report())));
+  assert.equal(crlfPrepared.status, 0, JSON.stringify(crlfPrepared));
+  assert.equal(keptLine(await written('V026')), resolutionsLine);
+
   // The real command exits 1 with one JSON line on a refusal and 0 on success.
   const viaCli = cliProcess(args('V007', await put('cli.md', report())).slice(0));
   assert.equal(viaCli.status, 0, JSON.stringify(viaCli));
