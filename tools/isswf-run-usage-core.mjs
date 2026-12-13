@@ -7,6 +7,11 @@ import { LIMITS, USAGE_KEYS, integer, parseTranscript, piUsage, safe, single } f
 const UNKNOWN = 'unknown';
 // The session ID Pi reports and `tools/isswf-pi-launch.mjs` names a trace copy after, so it never carries a path.
 export const PI_SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+// The launcher copies a trace only when Pi's stream is at most this size, so a larger file under `pi-runs` is not one:
+// the pane stats it before reading instead of reading it whole.
+export const LAUNCH_TRACE_BYTES = 8 * 1024 * 1024;
+// A `.git` or `commondir` pointer is one short line; a larger file is not read at all.
+const POINTER_BYTES = 4096;
 const ID = {
   'claude session': /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u,
   'claude agent': /^[A-Za-z0-9_-]{1,128}$/u,
@@ -67,20 +72,32 @@ async function locatePi(fs, piDir, project, id) {
 }
 
 // A pointer (`gitdir:` or `commondir`) resolved from `base`: forward slashes, `.` and `..` settled, a lower-case
-// drive letter. The branch guard's `resolveDir` is the same rule, repeated because an installed run-usage core cannot
-// import a module the tool installation does not carry.
+// drive letter and a UNC root kept as its `//server/share`. The branch guard's `resolveDir` is the same rule, repeated
+// because an installed run-usage core cannot import a module the tool installation does not carry.
 const ABSOLUTE_PATH = /^(?:\/|[A-Za-z]:\/)/u;
 function pointerPath(base, path) {
   const target = path.replaceAll('\\', '/');
   const full = ABSOLUTE_PATH.test(target) ? target : `${base.replaceAll('\\', '/')}/${target}`;
-  const drive = /^[A-Za-z]:/u.exec(full)?.[0] ?? '';
+  const unc = /^\/{2,}[^/]+\/[^/]+/u.exec(full)?.[0];
+  const drive = unc ? '' : /^[A-Za-z]:/u.exec(full)?.[0] ?? '';
+  const root = unc ?? drive.toLowerCase();
   const parts = [];
-  for (const part of full.slice(drive.length).split('/')) {
+  for (const part of full.slice(root.length).split('/')) {
     if (part === '' || part === '.') continue;
     if (part === '..') parts.pop();
     else parts.push(part);
   }
-  return `${drive.toLowerCase()}${parts.map(part => `/${part}`).join('')}`;
+  return `${root}${parts.map(part => `/${part}`).join('')}`;
+}
+
+// Stats before reading, so neither a whole oversized file nor a directory is read.
+async function readPointer(fs, path) {
+  try {
+    const { size } = await fs.stat(path);
+    return size > POINTER_BYTES ? null : await fs.read(path);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -91,14 +108,12 @@ function pointerPath(base, path) {
 export async function gitCommonDir(fs, project) {
   const dot = pointerPath(project, '.git');
   if (!(await fs.exists(dot))) return null;
-  let text;
-  try { text = await fs.read(dot); } catch { return dot; }
+  const text = await readPointer(fs, dot);
   const gitdir = typeof text === 'string' ? /^gitdir:\s*(.+?)\s*$/mu.exec(text)?.[1] : undefined;
   if (!gitdir) return dot;
   const dir = pointerPath(project, gitdir);
-  let common;
-  try { common = (await fs.read(`${dir}/commondir`)).trim(); } catch { return dir; }
-  return common === '' ? dir : pointerPath(dir, common);
+  const common = (await readPointer(fs, `${dir}/commondir`))?.trim();
+  return common ? pointerPath(dir, common) : dir;
 }
 
 // A launch's trace copy, keyed by the session ID the record's `Run:` line and the launcher's result name.
@@ -395,6 +410,8 @@ function piEventUsage(text, invalid, project) {
       invalid ??= 'entry-not-object';
       continue;
     }
+    // Pi writes the session header before prompting, so its timestamp is the start of the run.
+    if (event.type === 'session') { collected.time(event.timestamp); continue; }
     if (event.type === 'agent_settled') finished = event.aborted === false;
     if (event.type !== 'message_end') continue;
     const message = event.message;
@@ -411,6 +428,12 @@ async function readFile(fs, path) {
   // Oversized transcripts sum only their complete lines within the first LIMITS.file UTF-16 code units.
   const kept = text.slice(0, LIMITS.file);
   return { size, text: kept.slice(0, kept.lastIndexOf('\n') + 1), full: text, invalid: 'file-size-limit' };
+}
+
+// A launch trace above the launcher's own stream limit never exists, so the size gate runs before `fs.read`.
+async function readLaunchTrace(fs, path) {
+  const { size } = await fs.stat(path);
+  return size > LAUNCH_TRACE_BYTES ? null : { size, text: (await fs.read(path)).replace(/\r\n/g, '\n') };
 }
 
 async function piFinished(fs, meta) {
@@ -443,7 +466,8 @@ export async function resolveRunUsage({ host, kind, id }, { fs, claudeDir, piDir
   if (located.ambiguous) return unknownUsage('ambiguous-transcript');
   let read, usage;
   try {
-    read = await readFile(fs, located.path);
+    read = launchTrace ? await readLaunchTrace(fs, located.path) : await readFile(fs, located.path);
+    if (!read) return { ...unknownUsage('file-size-limit'), found: true };
     usage = host === 'claude' ? claudeUsage(read.text, kind, read.invalid, read.full, project)
       : launchTrace ? piEventUsage(read.text, read.invalid, project)
       : piTranscriptUsage(read.text, await piFinished(fs, located.meta), read.invalid, project);

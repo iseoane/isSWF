@@ -12,7 +12,7 @@ import { BRIEF_PATH, checkReferences, fullShaAfter, guardDispatch, selectionEntr
 import { handoffReferences } from './isswf-handoff-core.mjs';
 import { runGit, validateBinding, validateContentBinding, validateDiffBinding } from './git-evidence.mjs';
 import { planErrorDetail } from './isswf-plan-core.mjs';
-import { PI_SESSION_ID, gitCommonDir } from './isswf-run-usage-core.mjs';
+import { LAUNCH_TRACE_BYTES, PI_SESSION_ID, gitCommonDir } from './isswf-run-usage-core.mjs';
 import { stateDirectory } from './project-state.mjs';
 import { locateGit } from './trusted-git.mjs';
 
@@ -32,7 +32,6 @@ const REVIEW_TIMEOUT_MS = 5000;
 // runs in a background Bash call, which that maximum does not limit.
 const DEFAULT_TIMEOUT_MS = { 'isswf-researcher': 9 * 60 * 1000, 'isswf-worker': 30 * 60 * 1000, 'isswf-reviewer': 9 * 60 * 1000 };
 const MAX_TASK_BYTES = 16 * 1024;
-const MAX_STREAM_BYTES = 8 * 1024 * 1024;
 const KILL_GRACE_MS = 5000;
 const GIT_TIMEOUT_MS = 20_000;
 const PRIVATE_FILE = 0o600;
@@ -233,11 +232,12 @@ export async function launch({ project, task, trace, agent = DEFAULT_AGENT, time
   if (timedOut) return { ok: false, status: 'timeout', timeoutMs, stopped: end.stuck !== true, ...base };
   if (end.error) return { ok: false, status: 'failed', reason: 'host-spawn-failed', ...base };
   const size = (await stat(trace)).size;
-  if (size > MAX_STREAM_BYTES) return { ok: false, status: 'failed', reason: 'stream-too-large', ...base };
+  // The trace copy the pane resolves is bounded by the same limit, so it is never written above it.
+  if (size > LAUNCH_TRACE_BYTES) return { ok: false, status: 'failed', reason: 'stream-too-large', ...base };
   const text = await readFile(trace, 'utf8');
   const outcome = piOutcome(text, checkout);
   const { sessionId, model: observedModel } = observed(text);
-  await keepTrace({ fs: { exists: path => stat(path).then(() => true, () => false), read: path => readFile(path, 'utf8') }, project: checkout, text, sessionId }).catch(() => {});
+  await keepTrace({ fs: { exists: path => stat(path).then(() => true, () => false), stat: path => stat(path), read: path => readFile(path, 'utf8') }, project: checkout, text, sessionId }).catch(() => {});
   const ok = outcome.terminal === 'finished';
   return { ok, status: ok ? 'finished' : 'failed', ...(outcome.reason && { reason: outcome.reason }), ...(outcome.errorMessage !== undefined && { errorMessage: outcome.errorMessage }), ...(outcome.terminal === 'none' && { reason: 'terminal-missing' }), ...base, sessionId, observedModel, ...(outcome.result !== undefined && { result: outcome.result, ...(outcome.truncated && { truncated: true }) }) };
 }
