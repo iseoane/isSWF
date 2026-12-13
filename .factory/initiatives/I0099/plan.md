@@ -11,13 +11,13 @@ Integration: per-job-pr
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: XS
 - Objective: isswf-pi-launch gives the worker a longer timeout than the reviewer
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Coordinator implements inline, then review round 1.
+- Next step: None.
 
 ### Acceptance
 
@@ -25,7 +25,7 @@ Integration: per-job-pr
 
 ### Evidence
 
-- None.
+- CI success at exact head 436ed512 (isswf-ci-state); V002 pass
 
 ## J002
 
