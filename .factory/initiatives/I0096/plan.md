@@ -10,11 +10,11 @@ Integration: per-job-pr
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Size: S (one tool)
 - Objective: isswf-record-new review-from accepts a relative report path and SHA lines written in backticks
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
 - Next step: Prepare a brief.
 
@@ -28,11 +28,11 @@ Integration: per-job-pr
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: XS (manifest entries)
 - Objective: Job-tier verification runs the handoff coverage tests when the handoff core changes
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
 - Next step: Prepare a brief.
 
