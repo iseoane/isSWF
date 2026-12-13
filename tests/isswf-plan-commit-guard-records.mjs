@@ -30,8 +30,11 @@ try {
   // A review is checked too, including a new untracked one added by a chained add; other names are not records.
   const reviewPath = join(recDir, 'V001.md');
   writeFileSync(recordPath, validRecord);
-  writeFileSync(reviewPath, badRecord);
-  assert.match((await recCheck('git add -A && git commit -m new')).deny ?? '', /V001\.md/u, 'a new review added by a chained add is checked');
+  // Its identity line names another review than its path, so the record ID check refuses it.
+  writeFileSync(reviewPath, `${validRecord}- Job ID and review ID: I0001/J001, V002\n`);
+  const newReview = (await recCheck('git add -A && git commit -m new')).deny ?? '';
+  assert.match(newReview, /V001\.md/u, 'a new review added by a chained add is checked');
+  assert.match(newReview, /record-id-mismatch/u, 'a record naming another record ID is refused at commit');
   rmSync(reviewPath);
   writeFileSync(join(recDir, 'notes.md'), badRecord);
   run(recRepo, 'add', '-A');

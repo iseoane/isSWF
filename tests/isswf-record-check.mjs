@@ -40,7 +40,8 @@ const { parseRunLine, readSnapshot } = await import(pathToFileURL(join(source, '
 const attemptFields = ['Deviations from required procedure and consequence:', 'Process deviations observed:'];
 const reviewFields = ['Unreviewed areas and evidence limits:', 'Convergence advice:', 'Process deviations observed:'];
 const withFields = fields => fields.map(label => `- ${label} None.\n`).join('');
-const attempt = (runs, fields = [...attemptFields, ...reviewFields]) => `# Attempt report\n\n## Identity and pinned inputs\n\n- Job ID and attempt ID: J001 A001\n${runs.map(run => `- Run: ${run}\n`).join('')}- Reported status: complete\n\n## Technical result\n\n${withFields(fields)}`;
+// The shared fixture names no ID, so it fits every path it is written to; the identity check has its own cases below.
+const attempt = (runs, fields = [...attemptFields, ...reviewFields]) => `# Attempt report\n\n## Identity and pinned inputs\n\n- Job ID and attempt ID: fixture\n${runs.map(run => `- Run: ${run}\n`).join('')}- Reported status: complete\n\n## Technical result\n\n${withFields(fields)}`;
 const attemptWithPaths = runs => `${attempt(runs)}- Report timestamp and timezone: 2020-01-01T00:00:00Z (UTC)\n- Changed paths:\n`;
 
 const roundLabel = 'Review round in this job, and prior review IDs:';
@@ -679,6 +680,46 @@ try {
   const [violation] = checkRecord({ path: recordPaths('A001.md')[0], text: stamp('A', '2026-12-09T00:00:00Z (UTC)'), newRecord: true, now }).violations.filter(({ code: id }) => id === 'timestamp-future');
   assert.equal(violation.field, 'Report timestamp and timezone');
   assert.equal(violation.line, lineOf(stamp('A', '2026-12-09T00:00:00Z (UTC)'), 'Report timestamp'));
+}
+
+// A new record whose identity line names another initiative, job or record than its path is refused; the line written by isswf-record-new passes.
+{
+  const idCodes = (name, label, value, options = {}) => {
+    const text = `# Report\n\n## Identity and pinned inputs\n\n- ${label} ${value}\n- Reported status: complete\n\n${withFields([...attemptFields, ...reviewFields])}`;
+    return recordPaths(name).map(path => checkRecord({ path, text, newRecord: true, ...options }).violations.map(({ code }) => code).filter(code => code === 'record-id-mismatch'));
+  };
+  const attemptLabel = 'Job ID and attempt ID:';
+  const reviewLabel = 'Job ID and review ID:';
+  // Both separators, for an attempt and a review.
+  assert.deepEqual(idCodes('A001.md', attemptLabel, 'I0001/J001, A001'), [[], []]);
+  assert.deepEqual(idCodes('V002.md', reviewLabel, 'I0001/J001, V002'), [[], []]);
+  assert.deepEqual(idCodes('A001.md', attemptLabel, 'J001 A001'), [[], []], 'a value without an initiative compares the job and record');
+  // A note after the identity may name other records; only the leading identity is compared.
+  assert.deepEqual(idCodes('A002.md', attemptLabel, 'I0001/J001, A002 (coordinator correction after A001; A001 stays as history)'), [[], []]);
+  assert.deepEqual(idCodes('A002.md', attemptLabel, 'I0001/J001, A002, resumes A001-pane after V001'), [[], []]);
+  // Hand-written records separate the IDs with spaces, slashes or commas; each form is compared, not skipped.
+  for (const value of ['I0001 J001 A001', 'I0001 J001, A001', 'I0001 J001 / A001 (resumes A000)', 'I0001/J001/A001', 'J001 / A001']) {
+    assert.deepEqual(idCodes('A001.md', attemptLabel, value), [[], []], value);
+  }
+  for (const [name, label, value] of [
+    ['A001.md', attemptLabel, 'I0002/J001, A001'],
+    ['A001.md', attemptLabel, 'I0001/J002, A001'],
+    ['A001.md', attemptLabel, 'I0001/J001, A002'],
+    ['V002.md', reviewLabel, 'I0001/J001, V001'],
+    ['A001.md', attemptLabel, 'I0001/J001, V001'],
+    ['V002.md', reviewLabel, 'I0001/J001, A002'],
+    ['A001.md', attemptLabel, 'I0002 J001 A001'],
+    ['A001.md', attemptLabel, 'I0001 J001, A002'],
+    ['A001.md', attemptLabel, 'I0001 J002 / A001 (resumes A000)'],
+    ['A001.md', attemptLabel, 'I0001/J001/A002'],
+    ['V002.md', reviewLabel, 'J001 / V003'],
+  ]) assert.deepEqual(idCodes(name, label, value), [['record-id-mismatch'], ['record-id-mismatch']], `${name}: ${value}`);
+  const [mismatch] = checkRecord({ path: recordPaths('A001.md')[0], text: `- ${attemptLabel} I0002/J001, A001\n`, newRecord: true }).violations.filter(({ code }) => code === 'record-id-mismatch');
+  assert.deepEqual([mismatch.field, mismatch.line], ['Job ID and attempt ID', 1]);
+  assert.match(mismatch.message, /I0002.*I0001\/J001\/A001/u);
+  // A record already on the base, or checked without one, keeps its wording.
+  assert.deepEqual(idCodes('A001.md', attemptLabel, 'I0002/J001, A001', { newRecord: false }), [[], []]);
+  assert.deepEqual(idCodes('A001.md', attemptLabel, 'I0002/J001, A001', { newRecord: undefined }), [[], []]);
 }
 
 console.log('record check tests passed');
