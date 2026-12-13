@@ -130,6 +130,13 @@ try {
   const bothText = await written('V021');
   assert.deepEqual([shaLine(bothText, 'Base commit SHA:'), shaLine(bothText, candidateLabel)], [`- Base commit SHA: ${sha}`, `- ${candidateLabel} ${other}`]);
 
+  // A tab after the label is read like a space, and an absolute path is used as written: a missing directory before `..` is still not found.
+  const tabbed = await inProcess(args('V022', await put('tabbed.md', report({ 'Base commit SHA:': `\`${sha}\`` }).replace('- Base commit SHA: ', '- Base commit SHA:\t'))));
+  assert.equal(tabbed.status, 0, JSON.stringify(tabbed));
+  assert.equal(shaLine(await written('V022'), 'Base commit SHA:'), `- Base commit SHA: ${sha}`);
+  const dotted = await inProcess(args('V023', `${scratch}/missing-directory/../relative.md`));
+  assert.deepEqual([dotted.status, dotted.out.code], [1, 'report-not-found']);
+
   // A base line that is not a bare 40-hex SHA, or a missing template label, is refused with the field named and nothing is written.
   const listed = await names();
   for (const base of [`${sha} (the PR base)`, 'd6f1648', '']) {
