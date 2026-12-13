@@ -10,13 +10,13 @@ Integration: per-job-pr
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: isswf-handoff coverage chains a re-review whose base and candidate equal the previous review's
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare a brief.
+- Next step: Implement and review.
 
 ### Acceptance
 
@@ -28,13 +28,13 @@ Integration: per-job-pr
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: No review record lands with template verdict lines; review-from fills a prepared skeleton whose only edit is the resolution line
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare a brief.
+- Next step: Implement and review.
 
 ### Acceptance
 
@@ -46,13 +46,13 @@ Integration: per-job-pr
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: XS
 - Objective: isswf-verify accepts a relative --project path
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare a brief.
+- Next step: Implement and review.
 
 ### Acceptance
 
@@ -64,13 +64,13 @@ Integration: per-job-pr
 
 ## J004
 
-- Status: pending
+- Status: in-progress
 - Size: XS
 - Objective: The coordinator runs job-tier verify before preparing the last review round
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare a brief.
+- Next step: Implement and review.
 
 ### Acceptance
 
