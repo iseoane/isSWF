@@ -11,7 +11,7 @@ Setup records a settled project writing policy: separate worktree per writing as
 The coordinator can do authorized work directly instead of dispatching a writer. An XS job under [the size rule](../../../roles/references/planning.md#size-units-by-verification-cost) is handled this way. Before its first edit it:
 
 1. reads [the worker role](../../../roles/worker.md) and each reference the change triggers — [code quality](../../../roles/references/code-quality.md) and [comments](../../../roles/references/comments.md) for a code change;
-2. says, before the edit and in its attempt record, that it writes the change itself instead of delegating, and why;
+2. writes that route, `coordinator inline` and why, in the brief's `Operation ownership` line before the edit, with a new brief revision when the brief names another implementer, and says it again in its attempt record;
 3. records the application of those references in that attempt record under the report fields the worker completes, with its `Profile` line naming `.agents/skills/isswf-coordinator/SKILL.md` ([records](records.md)).
 
 Before committing a change that touches a file the verification manifest (`<state directory>/verification.json`) derives from — one of its `derivedFrom` paths, such as `tools/check-quality.mjs` or `.github/workflows/quality.yml` in isSWF itself — run `node <factory-root>/tools/isswf-verify.mjs --project <project> --stale`, update the manifest's checks and hashes, and commit them with the change (`docs/en/operations.md`, Verification commit guard).
