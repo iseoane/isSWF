@@ -51,7 +51,7 @@
   "tests/isswf-handoff-coverage-merges.mjs": 443,
   "tests/isswf-handoff-coverage-ranges.mjs": 504,
   "tests/isswf-handoff-coverage-resolutions.mjs": 178,
-  "tests/isswf-handoff-coverage.mjs": 1033,
+  "tests/isswf-handoff-coverage.mjs": 1360,
   "tests/isswf-handoff.mjs": 397,
   "tests/isswf-initiatives-pi.mjs": 0,
   "tests/isswf-integrate-initiative.mjs": 882,
