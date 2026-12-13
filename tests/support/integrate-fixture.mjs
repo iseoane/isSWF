@@ -12,7 +12,8 @@ export const source = resolve(process.argv[2] || '.');
 const load = name => import(pathToFileURL(join(source, 'tools', name)).href);
 export const { integrate, jobState } = await load('isswf-integrate.mjs');
 export const temp = await realpath(await mkdtemp(join(tmpdir(), 'isswf-integrate-')));
-const identity = { GIT_AUTHOR_NAME: 'Fixture', GIT_AUTHOR_EMAIL: 'fixture@example.invalid', GIT_COMMITTER_NAME: 'Fixture', GIT_COMMITTER_EMAIL: 'fixture@example.invalid' };
+// Fixed before the run fixtures' `createdAt`, so a recorded passing review predates those runs.
+const identity = { GIT_AUTHOR_NAME: 'Fixture', GIT_AUTHOR_EMAIL: 'fixture@example.invalid', GIT_COMMITTER_NAME: 'Fixture', GIT_COMMITTER_EMAIL: 'fixture@example.invalid', GIT_AUTHOR_DATE: '2026-12-01T00:00:00Z', GIT_COMMITTER_DATE: '2026-12-01T00:00:00Z' };
 Object.assign(process.env, identity, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'commit.gpgsign', GIT_CONFIG_VALUE_0: 'false' });
 export const git = (cwd, ...args) => {
   const result = spawnSync('git', ['-c', 'core.autocrlf=false', '-c', 'core.fsmonitor=false', ...args], { cwd, encoding: 'utf8', timeout: 30000 });
