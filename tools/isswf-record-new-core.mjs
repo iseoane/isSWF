@@ -97,9 +97,9 @@ const REPORT_SHA_LABELS = [COMPLETION_LABELS.review.base, COMPLETION_LABELS.revi
 // A reviewer may write a SHA as Markdown code; the record holds the bare value the checks read.
 function unwrapShaCode(lines) {
   for (const [index, line] of lines.entries()) {
-    const label = REPORT_SHA_LABELS.find(entry => line.startsWith(`- ${entry} `));
+    const label = REPORT_SHA_LABELS.find(entry => line.startsWith(`- ${entry}`));
     if (label === undefined) continue;
-    const value = line.slice(label.length + 3).trim();
+    const value = line.slice(label.length + 2).trim();
     const bare = value.startsWith('`') && value.endsWith('`') ? value.slice(1, -1) : value;
     if (bare !== value && BARE_SHA.test(bare)) lines[index] = `- ${label} ${bare}`;
   }

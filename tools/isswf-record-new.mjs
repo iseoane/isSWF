@@ -226,8 +226,8 @@ export async function writeReviewFromReport(input) {
   if (!/^V\d{3}$/u.test(record ?? '')) throw recordError('invalid-record');
   if (run !== undefined && !knownRun(run)) throw recordError('invalid-run');
   if (typeof report !== 'string' || report === '') throw recordError('invalid-report');
-  // A relative path belongs to the caller's working directory, not to the project.
-  const reportPath = resolve(report);
+  // A relative path belongs to the caller's working directory, not to the project; an absolute one is used as written, without lexical normalization.
+  const reportPath = isAbsolute(report) ? report : `${process.cwd()}${sep}${report}`;
   // `stat` follows a symlink, so a linked report is read when its target is a regular file under the cap.
   const info = await stat(reportPath).catch(() => undefined);
   if (!info?.isFile() || info.size > MAX_REPORT_BYTES) throw recordError('report-not-found');
