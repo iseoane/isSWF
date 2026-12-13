@@ -134,8 +134,11 @@ try {
   const tabbed = await inProcess(args('V022', await put('tabbed.md', report({ 'Base commit SHA:': `\`${sha}\`` }).replace('- Base commit SHA: ', '- Base commit SHA:\t'))));
   assert.equal(tabbed.status, 0, JSON.stringify(tabbed));
   assert.equal(shaLine(await written('V022'), 'Base commit SHA:'), `- Base commit SHA: ${sha}`);
-  const dotted = await inProcess(args('V023', `${scratch}/missing-directory/../relative.md`));
-  assert.deepEqual([dotted.status, dotted.out.code], [1, 'report-not-found']);
+  // Win32 path handling removes a missing component before `..`, so the refusal is a POSIX property.
+  if (process.platform !== 'win32') {
+    const dotted = await inProcess(args('V023', `${scratch}/missing-directory/../relative.md`));
+    assert.deepEqual([dotted.status, dotted.out.code], [1, 'report-not-found']);
+  }
 
   // A base line that is not a bare 40-hex SHA, or a missing template label, is refused with the field named and nothing is written.
   const listed = await names();
