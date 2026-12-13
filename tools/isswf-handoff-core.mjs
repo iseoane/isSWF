@@ -124,12 +124,48 @@ export const reviewCandidateOf = text => /^- Candidate commit SHA, or reproducib
 export const reviewBaseOf = text => /^- Base commit SHA: *([0-9a-f]{40})\s*$/mu.exec(text)?.[1];
 
 // A coordinator override line excuses a code commit only when the same line records the operator's decision: `Authority: operator YYYY-MM-DD`
-// followed by that decision in ASCII or typographic double quotes.
-const OPERATOR_AUTHORITY = /\sAuthority: operator \d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?!\d)[^"“”\n]*(?:"[^"\n]+"|“[^“”\n]+”)/u;
+// followed by that decision in ASCII or typographic double quotes. The commits the line names are read from the text before that marker, so a SHA
+// quoted as evidence or mentioned in the authority clause is not excused, and a marker written inside a quotation is not authority.
+const AUTHORITY_MARKER = ' Authority: operator ';
+const OVERRIDE_LINE_BREAK = /\r\n|\r|\n/u;
+// A full calendar date that is not followed by a non-space character; the month and day are checked against the calendar afterwards.
+const AUTHORITY_DATE = /^(\d{4})-(\d{2})-(\d{2})(?!\S)/u;
+// The first quoted text after the date, in ASCII or typographic double quotes.
+const QUOTED_DECISION = /^[^"“”]*(?:"([^"]*)"|“([^“”]*)”)/u;
+const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+const isLeapYear = year => (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+
+// Where the authority marker starts outside quoted text, or -1.
+function authorityMarkerIndex(line) {
+  let quote;
+  for (let i = 0; i < line.length; i += 1) {
+    if (quote === undefined && line.startsWith(AUTHORITY_MARKER, i)) return i;
+    if (quote === undefined && (line[i] === '"' || line[i] === '“')) quote = line[i];
+    else if ((quote === '"' && line[i] === '"') || (quote === '“' && line[i] === '”')) quote = undefined;
+  }
+  return -1;
+}
+
+// `operator` when the clause after the marker carries a real date and a non-blank quoted decision, otherwise `coordinator`.
+function authorityOf(clause) {
+  const date = AUTHORITY_DATE.exec(clause.slice(AUTHORITY_MARKER.length));
+  if (date === null) return 'coordinator';
+  const [year, month, day] = date.slice(1).map(Number);
+  if (month < 1 || month > 12) return 'coordinator';
+  const lastDay = month === 2 && isLeapYear(year) ? 29 : MONTH_DAYS[month - 1];
+  if (day < 1 || day > lastDay) return 'coordinator';
+  const quoted = QUOTED_DECISION.exec(clause.slice(AUTHORITY_MARKER.length + date[0].length));
+  return (quoted?.[1] ?? quoted?.[2] ?? '').trim() === '' ? 'coordinator' : 'operator';
+}
 
 /** The commits a review record's coordinator override lines name, each with the authority its line carries: `operator` when the line records the operator's decision, otherwise `coordinator`. */
-export const overrideCommitsOf = text => text.split(/\r?\n/u).filter(line => line.startsWith('- Coordinator override'))
-  .flatMap(line => (line.match(/\b[0-9a-f]{7,40}\b/gu) ?? []).map(commit => ({ commit, authority: OPERATOR_AUTHORITY.test(line) ? 'operator' : 'coordinator' })));
+export const overrideCommitsOf = text => text.split(OVERRIDE_LINE_BREAK).filter(line => line.startsWith('- Coordinator override'))
+  .flatMap(line => {
+    const marker = authorityMarkerIndex(line);
+    const commitText = marker === -1 ? line : line.slice(0, marker);
+    const authority = marker === -1 ? 'coordinator' : authorityOf(line.slice(marker));
+    return (commitText.match(/\b[0-9a-f]{7,40}\b/gu) ?? []).map(commit => ({ commit, authority }));
+  });
 
 /** Documentation an override may excuse: anything under docs/ and the Markdown files at the repository root. */
 export const isDocsPath = path => path.startsWith('docs/') || (!path.includes('/') && /\.md$/iu.test(path));
