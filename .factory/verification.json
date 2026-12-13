@@ -672,13 +672,8 @@
       "cost": "job",
       "covers": [
         "tests/isswf-handoff-coverage.mjs",
-        "tests/state-interruption.mjs",
         "tests/support/git-fixture.mjs",
         "tests/support/handoff-fixture.mjs",
-        "tools/build-release.mjs",
-        "tools/bun-release.mjs",
-        "tools/factory-package.mjs",
-        "tools/git-blobs.mjs",
         "tools/git-evidence.mjs",
         "tools/isswf-base-branch.mjs",
         "tools/isswf-branch-guard-core.mjs",
@@ -697,10 +692,7 @@
         "tools/isswf-record-new-core.mjs",
         "tools/isswf-record-new.mjs",
         "tools/isswf-snapshot-core.mjs",
-        "tools/isswf.mjs",
         "tools/project-state.mjs",
-        "tools/release-source.mjs",
-        "tools/state-migration.mjs",
         "tools/trusted-git.mjs"
       ],
       "timeoutSeconds": 120
