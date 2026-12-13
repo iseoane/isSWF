@@ -123,22 +123,30 @@ export const reviewCandidateOf = text => /^- Candidate commit SHA, or reproducib
 /** The commit a review record names on its base line, or undefined when the line is missing or names no full SHA. */
 export const reviewBaseOf = text => /^- Base commit SHA: *([0-9a-f]{40})\s*$/mu.exec(text)?.[1];
 
-/** The commit SHAs, at least seven characters each, that the review record's coordinator override lines name. */
-export const overrideCommitsOf = text => text.split(/\r?\n/u).filter(line => line.startsWith('- Coordinator override')).flatMap(line => line.match(/\b[0-9a-f]{7,40}\b/gu) ?? []);
+// A coordinator override line excuses a code commit only when the same line records the operator's decision: `Authority: operator YYYY-MM-DD`
+// followed by that decision in ASCII or typographic double quotes.
+const OPERATOR_AUTHORITY = /\sAuthority: operator \d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?!\d)[^"“”\n]*(?:"[^"\n]+"|“[^“”\n]+”)/u;
+
+/** The commits a review record's coordinator override lines name, each with the authority its line carries: `operator` when the line records the operator's decision, otherwise `coordinator`. */
+export const overrideCommitsOf = text => text.split(/\r?\n/u).filter(line => line.startsWith('- Coordinator override'))
+  .flatMap(line => (line.match(/\b[0-9a-f]{7,40}\b/gu) ?? []).map(commit => ({ commit, authority: OPERATOR_AUTHORITY.test(line) ? 'operator' : 'coordinator' })));
 
 /** Documentation an override may excuse: anything under docs/ and the Markdown files at the repository root. */
 export const isDocsPath = path => path.startsWith('docs/') || (!path.includes('/') && /\.md$/iu.test(path));
 
 /**
  * Splits commits into those that still need a review and those a coordinator override excuses.
- * An override names a commit by SHA or by a prefix of at least seven characters and never excuses a commit that changes more than documentation.
- * @param {{ commits: {commit: string, paths: string[]}[], overrides: string[] }} input
+ * An override names a commit by a prefix of at least seven characters; its line excuses a commit that changes more than documentation
+ * only when it carries the operator's authority, and each excused commit reports the authority that excused it.
+ * @param {{ commits: {commit: string, paths: string[]}[], overrides: {commit: string, authority: 'operator' | 'coordinator'}[] }} input
  */
 export function uncoveredCommits({ commits, overrides }) {
   const uncovered = [], overridden = [];
   for (const entry of commits) {
-    const named = overrides.some(name => entry.commit.startsWith(name));
-    (named && entry.paths.every(isDocsPath) ? overridden : uncovered).push(entry);
+    const named = overrides.filter(override => entry.commit.startsWith(override.commit));
+    const authority = named.find(override => override.authority === 'operator')?.authority ?? named[0]?.authority;
+    if (authority !== undefined && (authority === 'operator' || entry.paths.every(isDocsPath))) overridden.push({ ...entry, authority });
+    else uncovered.push(entry);
   }
   return { uncovered, overridden };
 }
