@@ -8,6 +8,7 @@ Integration: per-job-pr
 
 - 2026-12-13: operator accepted I0098 retrospective P1-P3 ("Ok"): J001 = P1, J002 = P2, J003 = P3; per-job-pr merges; no release.
 - 2026-12-13: operator started the initiative (`/isswf:isswf-coordinator I0099`): grants J001-J003 under the initiative-start rule. All three are XS, so the coordinator implements each inline (dispatch.md "Write a change yourself") and records that route in each brief; reviews run on the `pi` reviewer selection through `tools/isswf-pi-launch.mjs`.
+- Operator 2026-12-13: retrospective accepted. Record: `.factory/retrospectives/2026-12-13-i0099.md`.
 
 ## J001
 
