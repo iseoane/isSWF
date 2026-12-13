@@ -8,7 +8,7 @@ import { initRepository } from './support/git-fixture.mjs';
 
 const source = resolve(process.argv[2] || '.');
 const cli = join(source, 'tools/isswf-misses.mjs');
-const { detectMisses } = await import(pathToFileURL(join(source, 'tools/isswf-misses-core.mjs')).href);
+const { detectMisses, squashIntegratedJobs } = await import(pathToFileURL(join(source, 'tools/isswf-misses-core.mjs')).href);
 const { cliResult, ghRuns } = await import(pathToFileURL(join(source, 'tools/isswf-misses.mjs')).href);
 
 const execWith = (cwd, env, ...args) => {
@@ -18,6 +18,7 @@ const execWith = (cwd, env, ...args) => {
 };
 const exec = (cwd, ...args) => execWith(cwd, {}, ...args);
 const at = date => ({ GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date });
+const times = (author, committer) => ({ GIT_AUTHOR_DATE: author, GIT_COMMITTER_DATE: committer });
 const runner = repo => argv => {
   const result = spawnSync('git', ['-c', 'core.autocrlf=false', '-C', repo, ...argv], { encoding: 'utf8', timeout: 30000, maxBuffer: 64 * 1024 * 1024, windowsHide: true });
   return { exitCode: result.status ?? 1, stdout: result.stdout ?? '' };
@@ -34,15 +35,16 @@ try {
   const repo = join(temp, 'repo');
   await mkdir(repo);
   initRepository(repo, ['-b', 'main']);
-  const commit = async (files, message, date) => {
+  const commitAt = async (files, message, env) => {
     for (const [path, content] of Object.entries(files)) {
       await mkdir(join(repo, path, '..'), { recursive: true });
       await writeFile(join(repo, path), content);
     }
-    execWith(repo, date === undefined ? {} : at(date), 'add', '-A');
-    execWith(repo, date === undefined ? {} : at(date), 'commit', '-qm', message);
+    execWith(repo, env, 'add', '-A');
+    execWith(repo, env, 'commit', '-qm', message);
     return exec(repo, 'rev-parse', 'HEAD');
   };
+  const commit = (files, message, date) => commitAt(files, message, date === undefined ? {} : at(date));
   const start = await commit({ 'README.md': 'start\n' }, 'start');
   exec(repo, 'update-ref', 'refs/remotes/origin/main', start);
   const feature = await commit({ 'src/x.mjs': 'export const x = 1;\n' }, 'feature');
@@ -107,12 +109,18 @@ try {
     assert.deepEqual(ciOnly(await detect({ runs: undated })), [['J001', 'V001', feature, 'https://example.invalid/run/9']]);
   });
 
-  // A later edit of the review does not move the commit that added it.
-  test('ci-only uses the review entry commit, not a later edit', async () => {
+  // A later edit, delete or re-addition does not move the commit that first added the review, even with a non-UTC offset and distinct author and committer times.
+  test('ci-only uses the first add when the review is edited, deleted and re-added', async () => {
     reset();
-    await commit({ '.factory/initiatives/I0001/jobs/J001/V001.md': `${review(start, feature)}\n## Notes\n\nEdited after the first run.\n` }, 'records: V001 edit', '2026-12-10T10:00:00Z');
-    const between = [{ databaseId: 11, headSha: feature, conclusion: 'failure', url: 'https://example.invalid/run/11', createdAt: '2026-12-05T10:00:00Z' }];
-    assert.deepEqual(ciOnly(await detect({ runs: between })), [['J001', 'V001', feature, 'https://example.invalid/run/11']]);
+    const reviewPath = '.factory/initiatives/I0001/jobs/J001/V001.md';
+    await commitAt({ [reviewPath]: `${review(start, feature)}\n## Notes\n\nEdited after the first run.\n` }, 'records: V001 edit', times('2026-12-10T09:00:00+02:00', '2026-12-10T10:00:00+02:00'));
+    await rm(join(repo, reviewPath));
+    await commitAt({}, 'records: V001 deleted', times('2026-12-11T09:00:00-05:00', '2026-12-11T10:00:00-05:00'));
+    await commitAt({ [reviewPath]: review(start, feature) }, 'records: V001 re-added', times('2026-12-12T09:00:00+02:00', '2026-12-12T10:00:00+02:00'));
+    const between = [{ databaseId: 12, headSha: feature, conclusion: 'failure', url: 'https://example.invalid/run/12', createdAt: '2026-12-06T10:00:00Z' }];
+    assert.deepEqual(ciOnly(await detect({ runs: between })), [['J001', 'V001', feature, 'https://example.invalid/run/12']]);
+    const after = [{ databaseId: 13, headSha: feature, conclusion: 'failure', url: 'https://example.invalid/run/13', createdAt: '2026-12-13T10:00:00Z' }];
+    assert.deepEqual(ciOnly(await detect({ runs: after })), [['J001', 'V001', feature, 'https://example.invalid/run/13']]);
     reset();
   });
 
@@ -304,8 +312,30 @@ try {
     assert.equal(ghRuns(repo, feature, () => ({ status: 1, stdout: '' })), undefined);
   });
 
-  // A git log that fails lists revert under unchecked instead of reporting no miss.
+  // A review entry date query that fails does not abort the other kinds, and a run it cannot date stays reported.
+  test('unreadable review entry date keeps the other kinds and reports the run', async () => {
+    reset();
+    exec(repo, 'revert', '--no-edit', feature);
+    const reverted = exec(repo, 'rev-parse', 'HEAD');
+    const noEntryDate = argv => argv[0] === 'log' && argv.includes('--diff-filter=A') ? { exitCode: 1, stdout: '' } : runner(repo)(argv);
+    const out = await detectMisses({ git: noEntryDate, initiative: 'I0001', runs: failure });
+    assert.deepEqual(ciOnly(out), [['J001', 'V001', feature, 'https://example.invalid/run/1']]);
+    assert.deepEqual(out.misses.filter(miss => miss.kind === 'revert').map(miss => [miss.job, miss.review, miss.candidate, miss.evidence]), [['J001', 'V001', feature, reverted]]);
+    assert.deepEqual(out.unchecked, []);
+    reset();
+  });
+
+  // The squash check reads passing reviews without their entry date, so a failing date query does not abort it.
+  test('squash check does not read the review entry date', async () => {
+    reset();
+    const noEntryDate = argv => argv[0] === 'log' && argv.includes('--diff-filter=A') ? { exitCode: 1, stdout: '' } : runner(repo)(argv);
+    assert.deepEqual(await squashIntegratedJobs({ git: noEntryDate, initiative: 'I0001', jobs: ['J001'] }), []);
+    reset();
+  });
+
+  // A git log that fails lists revert under unchecked instead of reporting no miss, with a passing review present.
   test('revert log-unavailable is unchecked', async () => {
+    reset();
     const noLog = argv => argv[0] === 'log' ? { exitCode: 1, stdout: '' } : runner(repo)(argv);
     const out = await detectMisses({ git: noLog, initiative: 'I0001', runs: [] });
     assert.deepEqual(out.unchecked.filter(entry => entry.kind === 'revert').map(entry => entry.reason), ['log-unavailable']);
