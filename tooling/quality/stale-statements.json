@@ -260,6 +260,11 @@
       "phrase": "says, before the edit and in its attempt record",
       "reason": "the coordinator-inline route is written in the brief's Operation ownership line before the edit",
       "since": "I0099/J003"
+    },
+    {
+      "phrase": "This repository stays on `observe`",
+      "reason": "the isSWF repository runs its integration gate in enforce",
+      "since": "I0100/J001"
     }
   ]
 }
