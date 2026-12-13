@@ -100,6 +100,16 @@ try {
   assert.equal(noPrior.exitCode, 1);
   assert.equal(noPrior.code, 'usage');
   assert.deepEqual(await records(), [], 'the refusal creates no record');
+  // A first review has no prior record and no named command, yet still carries the reviewed range's whitespace evidence.
+  const firstReview = prepare({ '--out': join(temp, 'out-first') });
+  assert.equal(firstReview.ok, true, JSON.stringify(firstReview));
+  const firstEnvelope = JSON.parse(await readFile(firstReview.handoff.path, 'utf8'));
+  assert.ok(firstEnvelope.checks, 'a first review carries the range check block');
+  const firstBlock = JSON.parse(await readFile(firstEnvelope.checks.path, 'utf8'));
+  assert.deepEqual(firstBlock.checks.map(entry => entry.argv), [['git', 'diff', '--check', base, candidate]], 'a first review carries the range check');
+  assert.equal(firstBlock.checks[0].exitCode, 0, 'the clean range passes');
+  assert.equal(firstBlock.passed, true);
+  await rm(firstReview.record);
   for (const name of held) await rename(join(temp, name), join(root, JOB, name));
 
   // An ambiguous short prefix is refused even though a unique one resolves; these two blob objects share `6cdc`.
@@ -143,7 +153,10 @@ try {
   const envelope = JSON.parse(handoffBytes.toString('utf8'));
   assert.equal(envelope.round, 3);
   assert.deepEqual(envelope.priorReviews, ['V001', 'V002']);
-  assert.equal(envelope.checks, undefined, 'a review that names no command carries no checks block');
+  assert.ok(envelope.checks, 'a review carries the range check block even without a named command');
+  const rangeBlock = JSON.parse(await readFile(envelope.checks.path, 'utf8'));
+  assert.deepEqual(rangeBlock.checks.map(entry => entry.argv), [['git', 'diff', '--check', base, candidate]], 'the block names the reviewed range whitespace check');
+  assert.equal(rangeBlock.passed, true);
   const prompt = made.promptLines.join('\n');
   assert.deepEqual(checkReferences(prompt), { initiative: 'I0001', job: 'J001', revision: '1', path: BRIEF, checkpoint, base }, 'the dispatch guard reads the brief, checkpoint and base from the lines');
   for (const line of [`handoff: ${made.handoff.path}`, `handoff-sha256: ${made.handoff.sha256}`, `candidate ${candidate}`]) assert.ok(made.promptLines.includes(line), line);
@@ -166,7 +179,8 @@ try {
   // The reviewer's checkout: a detached worktree at the candidate is created, then reused, and any other content at that path is refused.
   const tree = join(temp, 'candidate-tree');
   const prepareFresh = async extra => { await rm(join(root, JOB, 'V003.md'), { force: true }); return prepare(extra); };
-  const madeTree = await prepareFresh({ '--worktree': tree });
+  // A separate out directory keeps this block, whose repository is the worktree, from colliding with the project-checkout block.
+  const madeTree = await prepareFresh({ '--worktree': tree, '--out': join(temp, 'out-tree') });
   assert.equal(madeTree.ok, true, JSON.stringify(madeTree));
   assert.equal(madeTree.worktree, tree);
   assert.equal(madeTree.worktreeReused, false);
@@ -174,7 +188,7 @@ try {
   assert.notEqual(spawnSync('git', ['-C', tree, 'symbolic-ref', '-q', 'HEAD'], { encoding: 'utf8', timeout: 30000 }).status, 0, 'the worktree is detached');
   assert.ok(madeTree.promptLines.includes(`candidate-worktree: ${tree}`), 'the prompt names the reviewer checkout');
 
-  const reusedTree = await prepareFresh({ '--worktree': tree });
+  const reusedTree = await prepareFresh({ '--worktree': tree, '--out': join(temp, 'out-tree') });
   assert.equal(reusedTree.ok, true, JSON.stringify(reusedTree));
   assert.equal(reusedTree.worktreeReused, true, 'a worktree already at the candidate is reused');
 
@@ -220,9 +234,10 @@ try {
   assert.equal(block.kind, 'isswf.review-checks');
   assert.equal(block.candidateSha, later);
   assert.equal(block.passed, false, 'a failing check is recorded, not a refusal');
-  assert.deepEqual(block.checks.map(entry => entry.argv), [['node', '--version'], ['git', 'rev-parse', '--verify', 'does-not-exist']]);
-  assert.equal(block.checks[0].exitCode, 0, 'the first named check runs and its exit code is recorded');
-  assert.notEqual(block.checks[1].exitCode, 0, 'a failing named check is recorded, not refused');
+  assert.deepEqual(block.checks.map(entry => entry.argv), [['git', 'diff', '--check', base, later], ['node', '--version'], ['git', 'rev-parse', '--verify', 'does-not-exist']]);
+  assert.equal(block.checks[0].exitCode, 0, 'the clean reviewed range passes');
+  assert.equal(block.checks[1].exitCode, 0, 'the first named check runs and its exit code is recorded');
+  assert.notEqual(block.checks[2].exitCode, 0, 'a failing named check is recorded, not refused');
   assert.deepEqual(block.skipped, [{ command: 'npm run check', reason: 'not-eligible' }, { command: 'node tests/missing.mjs .', reason: 'not-in-brief' }], 'a listed non-node/git command and a command the brief at the checkpoint does not list are skipped');
   const blockBytes = await readFile(checkedEnvelope.checks.path);
   assert.equal(checkedEnvelope.checks.bytes, blockBytes.length);
@@ -237,7 +252,7 @@ try {
   const widened = prepare({ '--checkpoint': later, '--candidate': later, '--worktree': join(temp, 'named-tree'), '--out': join(temp, 'out-widened') });
   assert.equal(widened.ok, true, JSON.stringify(widened));
   const widenedBlock = JSON.parse(await readFile(JSON.parse(await readFile(widened.handoff.path, 'utf8')).checks.path, 'utf8'));
-  assert.deepEqual(widenedBlock.checks.map(entry => entry.argv), [['node', '--version'], ['git', 'rev-parse', '--verify', 'does-not-exist']], 'an uncommitted brief edit adds no command to the run');
+  assert.deepEqual(widenedBlock.checks.map(entry => entry.argv), [['git', 'diff', '--check', base, later], ['node', '--version'], ['git', 'rev-parse', '--verify', 'does-not-exist']], 'an uncommitted brief edit adds no command to the run');
   assert.deepEqual(widenedBlock.skipped, [{ command: 'npm run check', reason: 'not-eligible' }, { command: 'node --help', reason: 'not-in-brief' }, { command: 'node tests/missing.mjs .', reason: 'not-in-brief' }], 'the command only the candidate copy names is recorded as not-in-brief');
 
   // Without --worktree the project checkout must be at the candidate: a later HEAD refuses before the record.
@@ -260,14 +275,39 @@ try {
   assert.equal(ineligibleResult.ok, true, JSON.stringify(ineligibleResult));
   const ineligibleEnvelope = JSON.parse(await readFile(ineligibleResult.handoff.path, 'utf8'));
   const ineligibleBlock = JSON.parse(await readFile(ineligibleEnvelope.checks.path, 'utf8'));
-  assert.equal(ineligibleBlock.passed, undefined, 'no check ran, so the block makes no passing claim');
-  assert.deepEqual(ineligibleBlock.checks, [], 'nothing runs when every named command is ineligible');
+  assert.equal(ineligibleBlock.passed, true, 'the range check passes when every named command is skipped');
+  assert.deepEqual(ineligibleBlock.checks.map(entry => entry.argv), [['git', 'diff', '--check', base, ineligible]], 'the block holds the range check when no named command runs');
   assert.deepEqual(ineligibleBlock.skipped, [
     { command: 'node tests/partial.mjs --project <dir>', reason: 'not-eligible' },
     { command: 'node tests/pipe.mjs . | cat', reason: 'not-eligible' },
     { command: 'npm run check', reason: 'not-eligible' },
   ], 'a listed command with shell syntax or another program is not-eligible, and finding IDs, error codes and paths are ignored');
   assert.ok(ineligibleResult.promptLines.includes(`review-checks: ${ineligibleEnvelope.checks.path}`), 'the prompt names the block of skips');
+
+  // The range check reports trailing whitespace in the reviewed range and passes a clean one.
+  await write('src/a.txt', 'one\ntwo\nthree\nfour\nfive\nsix \n');
+  git(root, 'add', 'src/a.txt');
+  git(root, 'commit', '-qm', 'trailing whitespace');
+  const whitespace = git(root, 'rev-parse', 'HEAD');
+  const whitespaceResult = prepare({ '--checkpoint': whitespace, '--candidate': whitespace, '--base': ineligible, '--worktree': join(temp, 'whitespace-tree'), '--out': join(temp, 'out-whitespace') });
+  assert.equal(whitespaceResult.ok, true, JSON.stringify(whitespaceResult));
+  const whitespaceEnvelope = JSON.parse(await readFile(whitespaceResult.handoff.path, 'utf8'));
+  const whitespaceBlock = JSON.parse(await readFile(whitespaceEnvelope.checks.path, 'utf8'));
+  assert.deepEqual(whitespaceBlock.checks[0].argv, ['git', 'diff', '--check', ineligible, whitespace], 'the range check covers base..candidate');
+  assert.notEqual(whitespaceBlock.checks[0].exitCode, 0, 'trailing whitespace in the range is recorded');
+  assert.equal(whitespaceBlock.passed, false);
+  await rm(whitespaceResult.record);
+  await write('src/a.txt', 'one\ntwo\nthree\nfour\nfive\nsix\n');
+  git(root, 'add', 'src/a.txt');
+  git(root, 'commit', '-qm', 'clean range');
+  const clean = git(root, 'rev-parse', 'HEAD');
+  const cleanResult = prepare({ '--checkpoint': clean, '--candidate': clean, '--base': whitespace, '--worktree': join(temp, 'clean-tree'), '--out': join(temp, 'out-clean') });
+  assert.equal(cleanResult.ok, true, JSON.stringify(cleanResult));
+  const cleanEnvelope = JSON.parse(await readFile(cleanResult.handoff.path, 'utf8'));
+  const cleanBlock = JSON.parse(await readFile(cleanEnvelope.checks.path, 'utf8'));
+  assert.deepEqual(cleanBlock.checks[0].argv, ['git', 'diff', '--check', whitespace, clean], 'the range check covers base..candidate');
+  assert.equal(cleanBlock.checks[0].exitCode, 0, 'a clean range passes');
+  assert.equal(cleanBlock.passed, true);
 } finally {
   await rm(temp, { recursive: true, force: true });
 }
