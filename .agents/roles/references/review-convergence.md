@@ -24,6 +24,8 @@ Mark each finding with its origin:
 
 When a finding is an instance of a defect class, such as a repeated path comparison, an unchecked return value or a platform assumption, search the candidate and its affected consumers for other instances. Report the class once, listing every instance with its origin and the search used, so one correction covers all of them.
 
+When the finding is an input that a parser, guard or authority check wrongly accepts or refuses, its instances are also the input variants of the same class: look-alike field names, the same text inside quotes, code blocks or comments, escaped or typographic characters, extra or missing separators, and values mentioned only as context. Try each variant that applies against the source in this round and list which ones the defect admits, so the correction does not reveal them one round at a time.
+
 Start the summary with the count of findings by severity and origin.
 
 ## Review rounds
