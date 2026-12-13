@@ -245,6 +245,16 @@
       "scope": "docs/*/operations.md",
       "reason": "review-from accepts a relative --report, so invalid-report no longer names a path form",
       "since": "I0096/J001"
+    },
+    {
+      "phrase": "defaults to 9 minutes",
+      "reason": "the worker launch defaults to 30 minutes; the researcher and reviewer keep 9",
+      "since": "I0099/J001"
+    },
+    {
+      "phrase": "(default 9 minutes)",
+      "reason": "the worker launch defaults to 30 minutes; the researcher and reviewer keep 9",
+      "since": "I0099/J001"
     }
   ]
 }

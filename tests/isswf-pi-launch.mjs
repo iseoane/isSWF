@@ -162,6 +162,7 @@ try {
     }
     await refused('worker-elsewhere', 'assignment-mismatch', { task: dispatch(`checkout: ${root}\nbranch: feature\n`) });
     await refused('unknown-agent', 'invalid-agent', { agent: 'isswf-planner' });
+    await refused('unknown-agent-default', 'invalid-agent', { agent: 'isswf-planner', timeoutMs: undefined });
 
     // Pi drops an extension that fails to load without a word, so a guard that does not import stops the run before Pi starts.
     const factory = join(root, 'factory');

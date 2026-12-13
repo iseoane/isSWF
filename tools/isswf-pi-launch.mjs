@@ -27,8 +27,9 @@ const GUARD_EXTENSIONS = ['tools/isswf-record-guard-pi-extension.mjs', 'tools/is
 const REVIEW_LIMITS = { identity: 4096, diff: 192000, content: 65536 };
 const MAX_CONTENT_PATHS = 64;
 const REVIEW_TIMEOUT_MS = 5000;
-// Below the 600000 ms maximum explicit timeout of one Claude Bash call (BASH_MAX_TIMEOUT_MS raises it); the call must pass that timeout.
-const DEFAULT_TIMEOUT_MS = 9 * 60 * 1000;
+// The researcher and reviewer stay below the 600000 ms maximum of a foreground Claude Bash call; a worker on an S job needs longer, so its launch
+// runs in a background Bash call, which that maximum does not limit.
+const DEFAULT_TIMEOUT_MS = { 'isswf-researcher': 9 * 60 * 1000, 'isswf-worker': 30 * 60 * 1000, 'isswf-reviewer': 9 * 60 * 1000 };
 const MAX_TASK_BYTES = 16 * 1024;
 const MAX_STREAM_BYTES = 8 * 1024 * 1024;
 const KILL_GRACE_MS = 5000;
@@ -147,11 +148,11 @@ async function requireLoadable(paths) {
  * The model and thinking level come from that selection. Writes `trace` (Pi's JSON events), `trace.stderr.log` and `trace.launch.json` (argv without the prompt).
  * `host` replaces the Pi executable (tests). Returns `{ ok, status, ... }`: `finished`, `failed` (with `reason`) or `timeout`; a refusal throws with a `code` before anything starts.
  */
-export async function launch({ project, task, trace, agent = DEFAULT_AGENT, timeoutMs = DEFAULT_TIMEOUT_MS, factoryRoot = dirname(dirname(fileURLToPath(import.meta.url))), host, env = process.env, platform = process.platform }) {
+export async function launch({ project, task, trace, agent = DEFAULT_AGENT, timeoutMs = DEFAULT_TIMEOUT_MS[agent], factoryRoot = dirname(dirname(fileURLToPath(import.meta.url))), host, env = process.env, platform = process.platform }) {
   if (typeof project !== 'string' || !isAbsolute(project) || typeof trace !== 'string' || !isAbsolute(trace)) throw fail('absolute-project-and-trace-required');
+  if (!Object.hasOwn(AGENTS, agent)) throw fail('invalid-agent', `the agent must be one of ${Object.keys(AGENTS).join(', ')}`);
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1) throw fail('invalid-timeout');
   if (typeof task !== 'string' || task.trim() === '' || task.includes('\0') || Buffer.byteLength(task) > MAX_TASK_BYTES) throw fail('invalid-task', `the task must be non-empty text of at most ${MAX_TASK_BYTES} bytes`);
-  if (!Object.hasOwn(AGENTS, agent)) throw fail('invalid-agent', `the agent must be one of ${Object.keys(AGENTS).join(', ')}`);
   const checkout = await realpath(project);
   if (AGENTS[agent].assigned) {
     const assigned = assignmentOf(task);
