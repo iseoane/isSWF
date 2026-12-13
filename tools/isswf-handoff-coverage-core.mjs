@@ -55,7 +55,8 @@ async function historyJudgments(git, baseRef = DEFAULT_BASE_REF) {
   };
   const isAncestor = (ancestor, descendant) => probe(['merge-base', '--is-ancestor', ancestor, descendant]);
 
-  // Each job's review chain: the latest review, then each earlier review whose candidate is the base of the review after it. A delta review carries the
+  // Each job's review chain: the latest review, then each earlier review whose candidate is the base of the review after it, or whose base and candidate
+  // repeat that review's range (a same-range re-review) and that range runs from an ancestor to a later commit. A delta review carries the
   // earlier round forward, so the chain together reviewed its ranges; the first review that does not chain ends it. A base after the earlier candidate
   // still chains when the commits between them change only records, such as the earlier review's own record. Merges of the base branch are allowed too: a merge whose other
   // parents are on the base branch and whose own changes are records only, and the commits it brings in from the base branch, change nothing the job branch needs reviewed.
@@ -139,7 +140,10 @@ export async function reviewCoverage({ git, base, head, records = head, baseRef 
     for (const id of ids.toReversed()) {
       const text = await out(['show', `${recordsRef}:${entry.directory}${id}.md`]);
       const link = { text, candidate: reviewCandidateOf(text), base: reviewBaseOf(text) };
-      if (chain.length && !(await chainsTo(link.candidate, chain.at(-1).base))) break;
+      const later = chain.at(-1);
+      const repeatsRange = later !== undefined && link.base !== undefined && link.candidate !== undefined && link.base === later.base && link.candidate === later.candidate
+        && link.base !== link.candidate && await isAncestor(link.base, link.candidate);
+      if (later && !repeatsRange && !(await chainsTo(link.candidate, later.base))) break;
       chain.push(link);
     }
     reviews.push({ ...entry, record: ids.at(-1), candidate: chain[0]?.candidate, chain });

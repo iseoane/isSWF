@@ -152,6 +152,74 @@ try {
   assert.equal((await tool(['coverage', '--project', repo])).code, 'base-not-found');
   assert.equal((await tool(['coverage', '--project', repo, '--base', 'main~0'])).code, 'invalid-base');
   assert.equal(toolProcess(['coverage']).code, 'usage');
+
+  // The I0096 J002 shape: a review re-reviews the previous review's exact range (same base and candidate), so the chain follows it to
+  // the review before that range and keeps the earlier commits covered. Three reviews of one range chain the same way, and a review
+  // with the same candidate but a different base is a different range, so it ends the chain.
+  const rerun = join(coverTemp, 'rerun');
+  await mkdir(rerun);
+  initRepository(rerun, ['-b', 'main']);
+  const rerunCommit = async (files, message) => {
+    for (const [path, content] of Object.entries(files)) {
+      await mkdir(join(rerun, path, '..'), { recursive: true });
+      await writeFile(join(rerun, path), content);
+    }
+    git(rerun, 'add', '-A');
+    git(rerun, 'commit', '-qm', message);
+    return git(rerun, 'rev-parse', 'HEAD');
+  };
+  const rerunBase = await rerunCommit({ 'README.md': 'start\n', '.factory/initiatives/I0001/plan.md': plan('in-progress') }, 'main');
+  const rerunFirst = await rerunCommit({ 'src/a.mjs': 'a\n' }, 'first code');
+  await rerunCommit({ [`${jobDir('J001')}/V001.md`]: reviewText(rerunFirst, '', rerunBase) }, 'records: V001');
+  const rerunFix = await rerunCommit({ 'src/a.mjs': 'b\n' }, 'correction');
+  await rerunCommit({ [`${jobDir('J001')}/V002.md`]: reviewText(rerunFix, '', rerunFirst) }, 'records: V002');
+  const rerunTwice = await rerunCommit({ [`${jobDir('J001')}/V003.md`]: reviewText(rerunFix, '', rerunFirst) }, 'records: V003 same range');
+  const twice = await tool(['coverage', '--project', rerun, '--base', rerunBase, '--head', rerunTwice]);
+  assert.equal(twice.ok, true, JSON.stringify(twice));
+  assert.deepEqual(twice.jobs[0].uncovered, [], 'the same-range re-review keeps the commits before its base covered');
+  const rerunThrice = await rerunCommit({ [`${jobDir('J001')}/V004.md`]: reviewText(rerunFix, '', rerunFirst) }, 'records: V004 same range again');
+  const thrice = await tool(['coverage', '--project', rerun, '--base', rerunBase, '--head', rerunThrice]);
+  assert.equal(thrice.ok, true, JSON.stringify(thrice));
+  assert.deepEqual(thrice.jobs[0].uncovered, [], 'a third review of the same range chains too');
+  // V005 reviewed `rerunFix`..`rerunCode` and V006 reviewed `rerunFirst`..`rerunCode`: the same candidate over a different base, so the
+  // chain stops at V005 and reports `rerunFirst`, which only the review before it covered.
+  const rerunCode = await rerunCommit({ 'src/a.mjs': 'c\n' }, 'correction two');
+  await rerunCommit({ [`${jobDir('J001')}/V005.md`]: reviewText(rerunCode, '', rerunFix) }, 'records: V005 delta');
+  const rerunSameCandidate = await rerunCommit({ [`${jobDir('J001')}/V006.md`]: reviewText(rerunCode, '', rerunFirst) }, 'records: V006 same candidate, earlier base');
+  const sameCandidate = await tool(['coverage', '--project', rerun, '--base', rerunBase, '--head', rerunSameCandidate]);
+  assert.equal(sameCandidate.ok, false, JSON.stringify(sameCandidate));
+  assert.deepEqual(sameCandidate.jobs[0].uncovered.map(entry => entry.commit), [rerunFirst], 'a different base is not the same range, so the chain ends');
+  // Two records over the same base with no parseable candidate are not a same-range pair: the chain stops at the latest, which covers nothing, so `rerunNext` that V001 reviewed is reported.
+  const blank = join(coverTemp, 'blank-candidate');
+  await mkdir(blank);
+  initRepository(blank, ['-b', 'main']);
+  const blankCommit = async (files, message) => {
+    for (const [path, content] of Object.entries(files)) {
+      await mkdir(join(blank, path, '..'), { recursive: true });
+      await writeFile(join(blank, path), content);
+    }
+    git(blank, 'add', '-A');
+    git(blank, 'commit', '-qm', message);
+    return git(blank, 'rev-parse', 'HEAD');
+  };
+  const blankBase = await blankCommit({ 'README.md': 'start\n', '.factory/initiatives/I0001/plan.md': plan('in-progress') }, 'main');
+  const rerunNext = await blankCommit({ 'src/a.mjs': 'a\n' }, 'code');
+  await blankCommit({ [`${jobDir('J001')}/V001.md`]: reviewText(rerunNext, '', blankBase) }, 'records: V001');
+  await blankCommit({ [`${jobDir('J001')}/V002.md`]: reviewText('snapshot-one', '', rerunNext) }, 'records: V002 no candidate');
+  const blankHead = await blankCommit({ [`${jobDir('J001')}/V003.md`]: reviewText('snapshot-two', '', rerunNext) }, 'records: V003 no candidate');
+  const blankRun = await tool(['coverage', '--project', blank, '--base', blankBase, '--head', blankHead]);
+  assert.equal(blankRun.ok, false, JSON.stringify(blankRun));
+  assert.deepEqual(blankRun.jobs[0].uncovered.map(entry => entry.commit), [rerunNext], 'records without a parsed candidate do not repeat a range');
+  // Two records that repeat a base with a full SHA naming no commit are not a valid range, so they do not reach V001 and its commits stay uncovered.
+  const ghostFirst = await blankCommit({ 'src/b.mjs': 'b\n' }, 'more code');
+  await blankCommit({ [`${jobDir('J002')}/V001.md`]: reviewText(ghostFirst, '', blankHead) }, 'records: J002 V001');
+  const ghostNext = await blankCommit({ 'src/b.mjs': 'c\n' }, 'more code again');
+  const ghost = 'f'.repeat(40);
+  await blankCommit({ [`${jobDir('J002')}/V002.md`]: reviewText(ghost, '', ghostFirst) }, 'records: J002 V002 unknown candidate');
+  const ghostHead = await blankCommit({ [`${jobDir('J002')}/V003.md`]: reviewText(ghost, '', ghostFirst) }, 'records: J002 V003 unknown candidate');
+  const ghostRun = await tool(['coverage', '--project', blank, '--base', blankHead, '--head', ghostHead, '--job', 'J002']);
+  assert.equal(ghostRun.ok, false, JSON.stringify(ghostRun));
+  assert.deepEqual(ghostRun.jobs[0].uncovered.map(entry => entry.commit), [ghostFirst, ghostNext], 'a repeated range must name a real base..candidate range');
 } finally {
   await rm(coverTemp, { recursive: true, force: true });
 }
