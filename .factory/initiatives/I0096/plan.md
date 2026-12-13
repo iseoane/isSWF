@@ -12,6 +12,8 @@ Integration: per-job-pr
 
 - 2026-12-13: after inconclusive third rounds with no open findings, the operator chose an extra review round (round 4, over budget) for J001 and J002 ("Revisión extra"): J001 delta f638fa6f..72f97108 (spawn budget), J002 full range 6760b0cc..d9339f5f so the review chain covers 93e9220a.
 
+- Operator 2026-12-13: retrospective accepted, `.factory/retrospectives/2026-12-13-i0096.md`.
+
 ## J001
 
 - Status: completed
