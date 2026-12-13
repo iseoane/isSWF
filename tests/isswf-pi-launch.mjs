@@ -43,6 +43,7 @@ if (mode === 'ok') finish();
 else if (mode === 'stdin') { process.stdin.resume(); process.stdin.on('end', () => finish()); }
 else if (mode === 'elsewhere') finish('/somewhere/else');
 else if (mode === 'provider-error') emit({ type: 'session', id: 'sess-1', cwd: process.cwd() }, failed('Codex error: The usage limit has been reached'), { type: 'agent_settled', aborted: false });
+else if (mode === 'retry-exhausted') emit({ type: 'session', id: 'sess-1', cwd: process.cwd() }, { type: 'auto_retry_start' }, failed('503 Service Unavailable'), { type: 'auto_retry_end', success: false }, { type: 'agent_settled', aborted: false });
 else if (mode === 'retry') emit({ type: 'session', id: 'sess-1', cwd: process.cwd() }, { type: 'auto_retry_start' }, { type: 'agent_settled', aborted: false });
 else if (mode === 'silent') emit({ type: 'session', id: 'sess-1', cwd: process.cwd() });
 else if (mode === 'hang') {
@@ -251,6 +252,12 @@ try {
   {
     const result = await run('provider-error', 'provider-error');
     assert.deepEqual([result.ok, result.status, result.reason, result.errorMessage], [false, 'failed', 'no-successful-terminal', 'Codex error: The usage limit has been reached']);
+  }
+
+  // Retries that end in a provider error keep the `error-event` reason and still name the error.
+  {
+    const result = await run('retry-exhausted', 'retry-exhausted');
+    assert.deepEqual([result.ok, result.status, result.reason, result.errorMessage], [false, 'failed', 'error-event', '503 Service Unavailable']);
   }
 
   // The result is judged from the events, not from Pi's exit code, which is 0 in each of these; none of them carries a provider error.
