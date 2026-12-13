@@ -8,6 +8,8 @@ Integration: per-job-pr
 
 - 2026-12-13: operator started the initiative ("Ok") with J001 (I0094 retrospective P3) and J002 (I0094 J008 V001 F2); merges follow the I0094 per-job-pr flow; no release.
 
+- 2026-12-13: J002 V002 F2: the coordinator includes the test-data string in `tests/isswf-handoff-coverage.mjs` (fixture path renamed to a non-existent file) in J002's scope; it was the source of the false covers chain V001 F1 found.
+
 ## J001
 
 - Status: in-progress
