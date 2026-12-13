@@ -49,13 +49,13 @@ Integration: per-job-pr
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: XS
 - Objective: Every new job worktree gets the quality tools before dispatch
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Coordinator edits inline, then review round 1.
+- Next step: None.
 
 ### Acceptance
 
@@ -64,6 +64,7 @@ Integration: per-job-pr
 ### Evidence
 
 - None yet.
+- PR #61 merged, CI green on the head
 
 ## J004
 
