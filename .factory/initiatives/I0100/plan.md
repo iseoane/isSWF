@@ -68,13 +68,13 @@ Integration: per-job-pr
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: The pane's Agents tab shows the reads, model and tokens of Pi launches
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Worker implements, then review round 1.
+- Next step: None.
 
 ### Acceptance
 
@@ -82,4 +82,4 @@ Integration: per-job-pr
 
 ### Evidence
 
-- None.
+- PR #58 merged, CI green on the head
