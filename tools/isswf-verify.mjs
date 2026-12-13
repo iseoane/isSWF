@@ -39,7 +39,7 @@ function parseArguments(argv) {
     options[argv[index].slice(2)] = argv[index + 1];
     index += 1;
   }
-  if (typeof options.project !== 'string' || !isAbsolute(options.project)) throw fail('invalid-project', '--project needs an absolute path');
+  if (typeof options.project !== 'string' || options.project === '') throw fail('invalid-project', '--project needs a path');
   if (options.tier !== undefined && !Object.hasOwn(TIER_COSTS, options.tier)) throw fail('invalid-tier', '--tier is job or initiative');
   if (options.base !== undefined && !REF.test(options.base)) throw fail('invalid-base');
   if (options.jobs !== undefined && !/^[1-9]\d{0,2}$/u.test(options.jobs)) throw fail('invalid-jobs', '--jobs needs a whole number from 1 to 999');
