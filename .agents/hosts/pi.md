@@ -97,7 +97,7 @@ If the coordinator's own tools disappear mid-work, stop acting. Record the curre
 
 ### Task skeleton for `isswf-pi-launch`
 
-A task launched with `node <factory-root>/tools/isswf-pi-launch.mjs --agent isswf-worker` passes the dispatch guard only with these lines. Commit the plan and brief first and create the worktree at that commit, so the brief is committed in the worktree at the checkpoint:
+This is task-file content for the headless launcher a Claude coordinator uses under [Reverse direction: Claude coordinator to Pi reviewer](#reverse-direction-claude-coordinator-to-pi-reviewer) and the operations guide; it is not the native `subagent` flow above. A worker task passes the dispatch guard only with these lines, where `checkout:` is the same real path given as `--project` (not a symlink or junction alias). Commit the plan and brief first and create the worktree at that commit, so the brief is committed in the worktree at the checkpoint:
 
 ```text
 checkout: <absolute worktree path>
@@ -106,7 +106,7 @@ branch: <job branch>
 - Brief: <brief path>, document-input checkpoint <40-hex SHA of the records commit>, target base <40-hex SHA>.
 ```
 
-The guard takes the first full SHA after the word "base" on a line, so write no other SHA after "base" anywhere in the task. Write the task file with a quoted heredoc (`<<'EOF'`) or an editor: an unquoted heredoc runs backticked commands and puts their output in the task.
+For each of "checkpoint" and "base", the guard reads only the first hex token (7 to 64 characters) within 80 characters after the first occurrence of that word, and refuses unless that token is the full 40-character SHA. So make the skeleton line the first place either word appears, and write no other SHA, full or abbreviated, after "base" earlier in the task. Write the task file with a quoted heredoc (`<<'EOF'`) or an editor: an unquoted heredoc runs backticked commands and puts their output in the task.
 
 ## Bound identity, committed diff and file content for Pi reviewers
 
