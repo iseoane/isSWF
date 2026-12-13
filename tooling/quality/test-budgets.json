@@ -87,8 +87,8 @@
   "tests/isswf-undispatched.mjs": 0,
   "tests/isswf-verification-guard.mjs": 174,
   "tests/isswf-verify-records.mjs": {
-    "win32": 296,
-    "linux": 285
+    "win32": 319,
+    "linux": 308
   },
   "tests/isswf-verify-stale.mjs": 223,
   "tests/isswf-verify.mjs": 546,
