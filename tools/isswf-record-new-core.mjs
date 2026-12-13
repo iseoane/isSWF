@@ -1,7 +1,9 @@
 // No Node imports and no `process` access, like tools/isswf-plan-edit-core.mjs: a runtime without Node built-ins
 // can call these on text. tools/isswf-record-new.mjs is the Node wrapper that reads the files and runs Git.
-import { parseTimestamp } from './isswf-record-check-core.mjs';
+import { parseTimestamp, RESOLUTION_LABEL } from './isswf-record-check-core.mjs';
 import { isInitiativePath, RECORD_NAME } from './isswf-snapshot-core.mjs';
+
+export { isUnfilledReview } from './isswf-record-check-core.mjs';
 
 const KIND_PREFIX = { attempt: 'A', review: 'V' };
 const LAST_NUMBER = 999;
@@ -256,9 +258,6 @@ export function reviewRecordText({ report, template, run, now }) {
   return lines.join('\n');
 }
 
-/** Whether `text` is a review record whose verdict lines all still hold the template's empty text, which a report may replace. */
-export const isUnfilledReview = text => /^- Verdict:/mu.test(text) && !/^- Verdict:(?! pass, fail, or inconclusive:\s*$)/mu.test(text);
-
 // The identity lines that select the reviewed range, so a prepared value wins and a differing report is refused instead of passed over.
 const REVIEW_IDENTITY_COMPARED = [
   'Job ID and review ID:',
@@ -290,5 +289,32 @@ export function keepReviewIdentity({ text, existing }) {
     if (identityValue(lines[at], label) !== value) throw recordError('identity-mismatch', { field: label });
     lines[at] = `- ${label} ${value}`;
   }
+  return lines.join('\n');
+}
+
+// An unfilled resolution value is the template's placeholder (which starts with `<`), an empty value, or `None.`.
+const unfilledResolution = value => {
+  const text = value.trim().replace(/^`([^`]*)`\.?$/u, '$1');
+  return text === '' || text.startsWith('<') || text === 'None.';
+};
+
+/**
+ * Replaces the report's `Finding resolutions` block with the prepared record's when the coordinator already filled it, so a prepared skeleton
+ * edited only in that line survives `review-from`; an unfilled line leaves the report's block in place.
+ */
+export function keepPreparedResolutions({ text, existing }) {
+  const existingLines = existing.split(/\r?\n/u);
+  const start = existingLines.findIndex(line => RESOLUTION_LABEL.test(line));
+  if (start < 0) return text;
+  const block = [existingLines[start]];
+  for (let index = start + 1; index < existingLines.length && /^\s+[-*]\s/u.test(existingLines[index]); index += 1) block.push(existingLines[index]);
+  const filled = block.some((line, index) => !unfilledResolution(index === 0 ? line.replace(RESOLUTION_LABEL, '') : line.replace(/^\s+[-*]\s+/u, '')));
+  if (!filled) return text;
+  const lines = text.split('\n');
+  const at = lines.findIndex(line => RESOLUTION_LABEL.test(line));
+  if (at < 0) return text;
+  let end = at + 1;
+  while (end < lines.length && /^\s+[-*]\s/u.test(lines[end])) end += 1;
+  lines.splice(at, end - at, ...block);
   return lines.join('\n');
 }

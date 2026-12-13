@@ -8,7 +8,7 @@ import { isIdentifier } from './isswf-plan-edit-core.mjs';
 import { checkRecord, launchViolations } from './isswf-record-check-core.mjs';
 import { reviewIds } from './isswf-handoff-coverage-core.mjs';
 import { launchesFor, siblingsOf } from './isswf-launch-notes.mjs';
-import { completeText, extractReport, isUnfilledReview, keepReviewIdentity, nextRecordId, recordBase, recordError, recordPrefix, renderRecord, reviewCandidate, reviewRecordText } from './isswf-record-new-core.mjs';
+import { completeText, extractReport, isUnfilledReview, keepPreparedResolutions, keepReviewIdentity, nextRecordId, recordBase, recordError, recordPrefix, renderRecord, reviewCandidate, reviewRecordText } from './isswf-record-new-core.mjs';
 import { parseRunLine } from './isswf-snapshot-core.mjs';
 import { stateDirectory } from './project-state.mjs';
 import { locateGit } from './trusted-git.mjs';
@@ -217,8 +217,9 @@ const MAX_REPORT_BYTES = 32 * 1024 * 1024;
 
 /**
  * Writes the review record `record` from a reviewer report file or Claude agent transcript, adding the run line and the UTC review time.
- * An existing prepared record keeps the identity lines that select the reviewed range and is replaced only while it is still the unfilled template; the report's own
- * round, REVIEW.md, brief and profile lines stay. A new record verifies the base and any full-SHA candidate commit. A refusal changes nothing. It does not commit the file.
+ * An existing prepared record keeps the identity lines that select the reviewed range and a filled Finding resolutions block, and is replaced only
+ * while it is still the unfilled template; the report's own round, REVIEW.md, brief and profile lines stay. A new record verifies the base and any
+ * full-SHA candidate commit. A refusal changes nothing. It does not commit the file.
  */
 export async function writeReviewFromReport(input) {
   const { initiative, job, record, report, run, beforeLink, beforeRename } = input;
@@ -248,7 +249,7 @@ export async function writeReviewFromReport(input) {
   } else {
     await editFile({ path, what: 'record', beforeRename, edit: existing => {
       if (!isUnfilledReview(existing)) throw recordError('record-exists');
-      return keepReviewIdentity({ text, existing });
+      return keepPreparedResolutions({ text: keepReviewIdentity({ text, existing }), existing });
     } });
   }
   return { ok: true, initiative, job, record, path, violations };
