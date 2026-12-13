@@ -97,7 +97,7 @@ If the coordinator's own tools disappear mid-work, stop acting. Record the curre
 
 ### Task skeleton for `isswf-pi-launch`
 
-This is task-file content for the headless launcher a Claude coordinator uses under [Reverse direction: Claude coordinator to Pi reviewer](#reverse-direction-claude-coordinator-to-pi-reviewer) and the operations guide; it is not the native `subagent` flow above. A worker task passes the dispatch guard only with these lines, where `checkout:` is the same real path given as `--project` (not a symlink or junction alias). Commit the plan and brief first and create the worktree at that commit, so the brief is committed in the worktree at the checkpoint:
+This is task-file content for the headless launcher a Claude coordinator uses under [Operator-authorized Pi researcher, worker and reviewer launch](claude-code.md#operator-authorized-pi-researcher-worker-and-reviewer-launch); it is not the native `subagent` flow above. A worker task passes the dispatch guard only with these lines, where `checkout:` is the same real path given as `--project` (not a symlink or junction alias). Commit the plan and brief first and create the worktree at that commit, so the brief is committed in the worktree at the checkpoint:
 
 ```text
 checkout: <absolute worktree path>
@@ -106,7 +106,7 @@ branch: <job branch>
 - Brief: <brief path>, document-input checkpoint <40-hex SHA of the records commit>, target base <40-hex SHA>.
 ```
 
-For each of "checkpoint" and "base", the guard reads only the first hex token (7 to 64 characters) within 80 characters after the first occurrence of that word on a line that has such a token, and refuses unless that token is the full 40-character SHA. So make the skeleton line the first place either word appears, and write no other SHA, full or abbreviated, after "base" earlier in the task. Write the task file with a quoted heredoc (`<<'EOF'`) or an editor: an unquoted heredoc runs backticked commands and puts their output in the task.
+For each of "checkpoint" and "base", the guard looks for the word in any case and takes the first occurrence followed on the same line by a hex token of 7 to 64 characters that starts within 80 characters of the word; if one occurrence has no such token, it tries the next. It then refuses unless that token is the full 40-character SHA. So keep the skeleton line the first place where either word is followed by a SHA, and write no other SHA, full or abbreviated, near either word earlier in the task. Write the task file with a quoted heredoc (`<<'EOF'`) or an editor: an unquoted heredoc runs backticked commands and puts their output in the task.
 
 ## Bound identity, committed diff and file content for Pi reviewers
 
