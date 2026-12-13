@@ -75,7 +75,7 @@ try {
 
   // An accepted task starts Pi once, in the checkout, with the role profile, only the researcher's tools, the isSWF extensions named explicitly and no ambient resources.
   {
-    const result = await run('ok', 'ok');
+    const result = await run('ok', 'ok', { timeoutMs: undefined });
     assert.equal(result.ok, true);
     assert.equal(result.status, 'finished');
     assert.equal(result.result, 'Findings.');
@@ -97,12 +97,13 @@ try {
     assert.equal(argv.at(-1), `${dispatch().trimEnd()}\n\nTrusted factory root: ${source}\n`);
     assert.equal((await recorded('ok')).bindings, undefined, "the coordinator's evidence bindings do not reach the child");
     const launched = JSON.parse(await readFile(`${trace('ok')}.launch.json`, 'utf8'));
-    assert.deepEqual([launched.kind, launched.model, launched.effort, launched.timeoutMs], ['isswf.pi-launch', MODEL, 'high', 20000]);
+    assert.deepEqual([launched.kind, launched.model, launched.effort, launched.timeoutMs], ['isswf.pi-launch', MODEL, 'high', 9 * 60 * 1000], 'the researcher defaults to 9 minutes');
     assert.ok(!JSON.stringify(launched.argv).includes('Trusted factory root'), 'the launch record omits the prompt');
   }
 
   // Pi in print mode waits for a non-terminal standard input to end; the child gets a closed one, so a stand-in that reads to the end finishes.
   assert.equal((await run('stdin', 'stdin', { timeoutMs: 8000 })).status, 'finished');
+  assert.equal(JSON.parse(await readFile(`${trace('stdin')}.launch.json`, 'utf8')).timeoutMs, 8000, 'an explicit timeout wins over the default');
 
   // Each refusal happens before anything starts: no child, no trace.
   {
@@ -128,7 +129,7 @@ try {
   // The worker runs with the shell and write tools and only the two guards, and only when its task binds it to the checkout it runs in.
   {
     const assigned = `checkout: ${project}\nbranch: feature\n`;
-    const result = await run('worker', 'ok', { agent: 'isswf-worker', task: dispatch(assigned) });
+    const result = await run('worker', 'ok', { agent: 'isswf-worker', task: dispatch(assigned), timeoutMs: undefined });
     assert.equal(result.status, 'finished');
     assert.match(result.note, /Risk HIGH with a one-round correction budget/u, "the dispatch guard's advisory note reaches the result");
     const { argv } = await recorded('worker');
@@ -137,13 +138,9 @@ try {
     assert.equal(value('--tools'), 'read,bash,edit,write');
     assert.ok(value('--append-system-prompt').includes('.agents/roles/worker.md'));
     assert.deepEqual(argv.flatMap((arg, i) => (arg === '-e' ? [argv[i + 1]] : [])), ['record-guard', 'command-guard'].map(name => join(source, 'tools', `isswf-${name}-pi-extension.mjs`)));
-    assert.equal(JSON.parse(await readFile(`${trace('worker')}.launch.json`, 'utf8')).agent, 'isswf-worker');
-
-    // Without --timeout-ms a worker gets 30 minutes, long enough for an S job, and the researcher keeps 9.
-    const launchedTimeout = async name => JSON.parse(await readFile(`${trace(name)}.launch.json`, 'utf8')).timeoutMs;
-    await run('worker-default', 'ok', { agent: 'isswf-worker', task: dispatch(assigned), timeoutMs: undefined });
-    await run('researcher-default', 'ok', { timeoutMs: undefined });
-    assert.deepEqual([await launchedTimeout('worker-default'), await launchedTimeout('researcher-default'), await launchedTimeout('worker')], [30 * 60 * 1000, 9 * 60 * 1000, 20000]);
+    const workerLaunch = JSON.parse(await readFile(`${trace('worker')}.launch.json`, 'utf8'));
+    // 30 minutes, long enough for a worker on an S job to write its attempt record.
+    assert.deepEqual([workerLaunch.agent, workerLaunch.timeoutMs], ['isswf-worker', 30 * 60 * 1000]);
 
     const untouched = async name => assert.ok(!(await exists(join(root, `${name}.record.json`))) && !(await exists(trace(name))), name);
     const refused = async (name, expected, extra) => { assert.equal(await refusal(run(name, 'ok', { agent: 'isswf-worker', task: dispatch(assigned), ...extra })), expected, name); await untouched(name); };
@@ -205,10 +202,9 @@ try {
     const candidate = git('rev-parse', 'HEAD');
     const { promptLines } = await reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: checkpoint, candidate, out: join(root, 'handoff'), host: 'pi' });
     const task = `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${checkpoint}\n${promptLines.join('\n')}\n`;
-    const result = await run('reviewer', 'ok', { agent: 'isswf-reviewer', task });
+    const result = await run('reviewer', 'ok', { agent: 'isswf-reviewer', task, timeoutMs: undefined });
     assert.equal(result.status, 'finished');
-    await run('reviewer-default', 'ok', { agent: 'isswf-reviewer', task, timeoutMs: undefined });
-    assert.equal(JSON.parse(await readFile(`${trace('reviewer-default')}.launch.json`, 'utf8')).timeoutMs, 9 * 60 * 1000, 'the reviewer keeps 9 minutes');
+    assert.equal(JSON.parse(await readFile(`${trace('reviewer')}.launch.json`, 'utf8')).timeoutMs, 9 * 60 * 1000, 'the reviewer keeps 9 minutes');
     const { argv, bindings } = await recorded('reviewer');
     const value = flag => argv[argv.indexOf(flag) + 1];
     assert.equal(value('--tools'), 'read,grep,find,ls,isswf_git_identity,isswf_git_diff,isswf_git_content');
