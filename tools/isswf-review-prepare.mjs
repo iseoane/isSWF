@@ -3,7 +3,7 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { reviewHandoff } from './isswf-handoff.mjs';
 import { planErrorDetail } from './isswf-plan-core.mjs';
-import { recordError } from './isswf-record-new-core.mjs';
+import { recordBase, recordError } from './isswf-record-new-core.mjs';
 import { briefOf, createRecord, gitIn, jobTarget, knownRun, nextId, recordNames } from './isswf-record-new.mjs';
 import { checkRecords } from './isswf-record-check.mjs';
 import { reviewIds } from './isswf-handoff-coverage-core.mjs';
@@ -66,6 +66,17 @@ async function recordText(target, git, id) {
 }
 
 /**
+ * The brief's target base: a record the review range base already holds is still new there, so the record check compares
+ * against this commit rather than the range base. The brief is read at the checkpoint, like the named checks' allowlist.
+ */
+async function briefTargetBase({ target, git, brief, checkpoint }) {
+  const { path } = briefOf(brief, target);
+  const text = gitOr(git, ['show', `${checkpoint}:${path}`]) ?? await readFile(join(target.root, ...path.split('/')), 'utf8').catch(() => undefined);
+  if (text === undefined) throw recordError('brief-not-found');
+  return resolveCommit(git, recordBase('attempt', text), 'base');
+}
+
+/**
  * The `isswf.review-checks` block for the reviewed range and the checks the prior reviews name and the brief lists: the
  * range check always runs, so every review records the whitespace evidence for its `base..candidate`, and the allowlist is
  * the brief at `checkpoint`, never the working tree, so a candidate edit cannot widen what runs. The eligible commands run
@@ -119,6 +130,12 @@ export async function prepareReview({ project, initiative, job, brief, checkpoin
   const target = await jobTarget({ project, initiative, job });
   const git = await gitIn(target.root);
   const prior = reviewIds(await recordNames(target, git));
+  const checkpointSha = resolveCommit(git, checkpoint, 'checkpoint');
+  const candidateSha = resolveCommit(git, candidate, 'candidate');
+  const targetBaseSha = await briefTargetBase({ target, git, brief, checkpoint: checkpointSha });
+  const violations = await rejectedRecords({ target, base: targetBaseSha });
+  if (violations.length) throw recordError('invalid-record', { violations });
+  // The records are checked first, so an invalid prior review is refused by file and violation instead of hiding behind a missing default base.
   let baseSha = base;
   let baseFrom;
   if (baseSha === undefined) {
@@ -126,18 +143,12 @@ export async function prepareReview({ project, initiative, job, brief, checkpoin
     baseSha = baseFrom === undefined ? undefined : reviewCandidateOf(await recordText(target, git, baseFrom) ?? '');
     if (baseSha === undefined) throw recordError('usage');
   }
-  const checkpointSha = resolveCommit(git, checkpoint, 'checkpoint');
   baseSha = resolveCommit(git, baseSha, 'base');
-  const candidateSha = resolveCommit(git, candidate, 'candidate');
   const priorTexts = await Promise.all(prior.map(id => recordText(target, git, id).then(text => text ?? '')));
   const checkout = worktree === undefined ? undefined : await candidateWorktree({ root: target.root, git, path: worktree, candidate: candidateSha });
   // The checks run after the handoff's own refusals and before the handoff files are written, so a refusal leaves no record; a retry
-  // re-runs them. The job's records are checked here too, so a record the reviewer would reject is refused by file instead.
-  const checks = async () => {
-    const violations = await rejectedRecords({ target, base: baseSha });
-    if (violations.length) throw recordError('invalid-record', { violations });
-    return namedChecks({ target, git, priorTexts, brief, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha, checkout: checkout?.path });
-  };
+  // re-runs them.
+  const checks = async () => namedChecks({ target, git, priorTexts, brief, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha, checkout: checkout?.path });
   const { handoff, envelope, promptLines } = await reviewHandoff({ project, initiative, job, brief, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha, prior, out, host, checks });
   const id = await nextId({ project, initiative, job, kind: 'review' });
   const { path: record } = await createRecord({
