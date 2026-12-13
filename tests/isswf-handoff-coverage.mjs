@@ -152,6 +152,43 @@ try {
   assert.equal((await tool(['coverage', '--project', repo])).code, 'base-not-found');
   assert.equal((await tool(['coverage', '--project', repo, '--base', 'main~0'])).code, 'invalid-base');
   assert.equal(toolProcess(['coverage']).code, 'usage');
+
+  // The I0096 J002 shape: a review re-reviews the previous review's exact range (same base and candidate), so the chain follows it to
+  // the review before that range and keeps the earlier commits covered. Three reviews of one range chain the same way, and a review
+  // with the same candidate but a different base is a different range, so it ends the chain.
+  const rerun = join(coverTemp, 'rerun');
+  await mkdir(rerun);
+  initRepository(rerun, ['-b', 'main']);
+  const rerunCommit = async (files, message) => {
+    for (const [path, content] of Object.entries(files)) {
+      await mkdir(join(rerun, path, '..'), { recursive: true });
+      await writeFile(join(rerun, path), content);
+    }
+    git(rerun, 'add', '-A');
+    git(rerun, 'commit', '-qm', message);
+    return git(rerun, 'rev-parse', 'HEAD');
+  };
+  const rerunBase = await rerunCommit({ 'README.md': 'start\n', '.factory/initiatives/I0001/plan.md': plan('in-progress') }, 'main');
+  const rerunFirst = await rerunCommit({ 'src/a.mjs': 'a\n' }, 'first code');
+  await rerunCommit({ [`${jobDir('J001')}/V001.md`]: reviewText(rerunFirst, '', rerunBase) }, 'records: V001');
+  const rerunFix = await rerunCommit({ 'src/a.mjs': 'b\n' }, 'correction');
+  await rerunCommit({ [`${jobDir('J001')}/V002.md`]: reviewText(rerunFix, '', rerunFirst) }, 'records: V002');
+  const rerunTwice = await rerunCommit({ [`${jobDir('J001')}/V003.md`]: reviewText(rerunFix, '', rerunFirst) }, 'records: V003 same range');
+  const twice = await tool(['coverage', '--project', rerun, '--base', rerunBase, '--head', rerunTwice]);
+  assert.equal(twice.ok, true, JSON.stringify(twice));
+  assert.deepEqual(twice.jobs[0].uncovered, [], 'the same-range re-review keeps the commits before its base covered');
+  const rerunThrice = await rerunCommit({ [`${jobDir('J001')}/V004.md`]: reviewText(rerunFix, '', rerunFirst) }, 'records: V004 same range again');
+  const thrice = await tool(['coverage', '--project', rerun, '--base', rerunBase, '--head', rerunThrice]);
+  assert.equal(thrice.ok, true, JSON.stringify(thrice));
+  assert.deepEqual(thrice.jobs[0].uncovered, [], 'a third review of the same range chains too');
+  // V005 reviewed `rerunFix`..`rerunCode` and V006 reviewed `rerunFirst`..`rerunCode`: the same candidate over a different base, so the
+  // chain stops at V005 and reports `rerunFirst`, which only the review before it covered.
+  const rerunCode = await rerunCommit({ 'src/a.mjs': 'c\n' }, 'correction two');
+  await rerunCommit({ [`${jobDir('J001')}/V005.md`]: reviewText(rerunCode, '', rerunFix) }, 'records: V005 delta');
+  const rerunSameCandidate = await rerunCommit({ [`${jobDir('J001')}/V006.md`]: reviewText(rerunCode, '', rerunFirst) }, 'records: V006 same candidate, earlier base');
+  const sameCandidate = await tool(['coverage', '--project', rerun, '--base', rerunBase, '--head', rerunSameCandidate]);
+  assert.equal(sameCandidate.ok, false, JSON.stringify(sameCandidate));
+  assert.deepEqual(sameCandidate.jobs[0].uncovered.map(entry => entry.commit), [rerunFirst], 'a different base is not the same range, so the chain ends');
 } finally {
   await rm(coverTemp, { recursive: true, force: true });
 }
