@@ -8,6 +8,7 @@ Integration: per-job-pr
 
 - 2026-12-13: operator approved I0100 retrospective P1-P4 ("Los 4") and, asked whether to create I0101 with one job per proposal, per-job-pr and no release, answered "Adelante": J001 = P1, J002 = P2, J003 = P3, J004 = P4; grants J001-J004 under the initiative-start rule.
 - 2026-12-13: J001 and J002 are S and go to the `isswf-worker` on its `pi` selection through `tools/isswf-pi-launch.mjs`; J003 and J004 are XS prose, implemented by the coordinator inline (dispatch.md "Write a change yourself"). Reviews run on the `pi` reviewer selection. J001 also records the operator decisions in the I0100 retrospective.
+- 2026-12-13 21:46 local: the Pi reviewer route hit the Codex usage limit (J004 V002 launch failed, no-successful-terminal). Operator: resume the reviews in 2 hours; a session-only reminder is set for 23:47 local.
 - 2026-12-13: P3 is partly documented already (`.agents/skills/isswf-coordinator/references/dispatch.md` "Parallel jobs" installs the quality tools in a new worktree); J003 makes that step apply to every new job worktree, not only parallel batches.
 
 ## J001
