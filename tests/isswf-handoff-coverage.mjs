@@ -96,6 +96,10 @@ try {
     ['date with a suffix', 'Authority: operator 2026-12-13x in conversation ("Corregir y fusionar").'],
     ['blank decision', 'Authority: operator 2026-12-13 in conversation ("   ").'],
     ['authority marker inside a quote', 'query "Authority: operator 2026-12-13 in conversation (“Corregir y fusionar”)."'],
+    ['prose before the decision', 'Authority: operator 2026-12-13, who did not say "Corregir y fusionar".'],
+    ['escaped quote in the decision', 'Authority: operator 2026-12-13 in conversation ("Corregir \\" y fusionar").'],
+    ['text after the decision', 'Authority: operator 2026-12-13 in conversation ("Corregir y fusionar") for another job.'],
+    ['an earlier authority field', 'Authority: coordinator. Authority: operator 2026-12-13 in conversation ("Corregir y fusionar").'],
   ]) {
     const record = await commit({ [`${jobDir('J001')}/V002.md`]: reviewText(second, `- Coordinator override, recorded afterwards by the coordinator and never written into the verdicts above: integrate ${excusedCommits.join(', ')} unreviewed. ${authority}\n`) }, `records: ${label}`);
     const result = await check(record);
@@ -116,6 +120,17 @@ try {
   assert.equal(evidenceResult.ok, false, 'a SHA only inside the decision stays uncovered');
   assert.deepEqual(jobOf(evidenceResult).overridden.map(entry => [entry.commit, entry.authority]), [[refused[0], 'operator']]);
   assert.deepEqual(jobOf(evidenceResult).uncovered.map(entry => entry.commit), [docs, refused[1], refused[2], fix]);
+
+  // Only the template's exact field carries operator authority, and a quotation among the targets leaves the line without it.
+  for (const [label, line] of [
+    ['look-alike field', `- Coordinator overrides discussed: integrate ${excusedCommits.join(', ')} unreviewed. Authority: operator 2026-12-13 in conversation ("Corregir y fusionar").`],
+    ['quoted context among the targets', `- Coordinator override, recorded afterwards by the coordinator and never written into the verdicts above: integrate ${excusedCommits.join(', ')} unreviewed, as "the earlier note" said. Authority: operator 2026-12-13 in conversation ("Corregir y fusionar").`],
+  ]) {
+    const record = await commit({ [`${jobDir('J001')}/V002.md`]: reviewText(second, `${line}\n`) }, `records: ${label}`);
+    const result = await check(record);
+    assert.equal(result.ok, false, label);
+    assert.deepEqual(jobOf(result).uncovered.map(entry => entry.commit), [...refused, fix], label);
+  }
 
   // A candidate that is not in the branch's history leaves every commit unreviewed.
   const orphan = await commit({ [`${jobDir('J001')}/V003.md`]: reviewText('1'.repeat(40)) }, 'records: V003 for another history');
