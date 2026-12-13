@@ -92,6 +92,19 @@ export function recordBase(kind, text) {
   return value;
 }
 
+const REPORT_SHA_LABELS = [COMPLETION_LABELS.review.base, COMPLETION_LABELS.review.candidate];
+
+// A reviewer may write a SHA as Markdown code; the record holds the bare value the checks read.
+function unwrapShaCode(lines) {
+  for (const [index, line] of lines.entries()) {
+    const label = REPORT_SHA_LABELS.find(entry => line.startsWith(`- ${entry} `));
+    if (label === undefined) continue;
+    const value = line.slice(label.length + 3).trim();
+    const bare = value.startsWith('`') && value.endsWith('`') ? value.slice(1, -1) : value;
+    if (bare !== value && BARE_SHA.test(bare)) lines[index] = `- ${label} ${bare}`;
+  }
+}
+
 /** The bare full candidate commit a review record names; a reproducible snapshot identity names none. */
 export function reviewCandidate(text) {
   const value = labelledValue(text, COMPLETION_LABELS.review.candidate);
@@ -217,19 +230,23 @@ const REVIEW_TIMESTAMP = '- Review timestamp:';
 
 /**
  * The review record text built from a reviewer report: refused unless every template label is present, the Base commit SHA line is a bare full SHA,
- * a Candidate line that names a full SHA holds nothing else, and the aggregate verdict is a bare pass, fail or inconclusive.
+ * a Candidate line that names a full SHA holds nothing else, and the aggregate verdict is a bare pass, fail or inconclusive. A Base or Candidate
+ * SHA written as Markdown code is recorded bare.
  * `run` becomes the Run line; the Review timestamp is `now` (an ISO instant) when the report leaves it empty, as a placeholder, or as a value that is not a date-time with a zone.
  */
 export function reviewRecordText({ report, template, run, now }) {
   const lines = report.split('\n');
   normalizeLimitsLabel(lines, template);
+  unwrapShaCode(lines);
   for (const label of reportLabels(template)) {
     if (!lines.some(line => /^\s*- (.*)$/u.exec(line)?.[1].startsWith(label))) throw recordError('template-field-missing', { field: label });
   }
-  recordBase('review', report);
-  const candidate = labelledValue(report, COMPLETION_LABELS.review.candidate);
+  // The checks read the text the report is written as, with the SHA code already unwrapped.
+  const normalized = lines.join('\n');
+  recordBase('review', normalized);
+  const candidate = labelledValue(normalized, COMPLETION_LABELS.review.candidate);
   if (candidate && !BARE_SHA.test(candidate) && FULL_SHA.test(candidate)) throw recordError('candidate-not-bare', { field: COMPLETION_LABELS.review.candidate });
-  if (!BARE_VERDICT.test(labelledValue(report, REVIEW_AGGREGATE_LABEL) ?? '')) throw recordError('verdict-not-bare', { field: REVIEW_AGGREGATE_LABEL });
+  if (!BARE_VERDICT.test(labelledValue(normalized, REVIEW_AGGREGATE_LABEL) ?? '')) throw recordError('verdict-not-bare', { field: REVIEW_AGGREGATE_LABEL });
   const at = lines.findIndex(line => line.startsWith(REVIEW_TIMESTAMP));
   if (at === -1) throw recordError('template-field-missing', { field: 'Review timestamp:' });
   const value = lines[at].slice(REVIEW_TIMESTAMP.length).trim().replace(/^`([^`]*)`\.?$/u, '$1');

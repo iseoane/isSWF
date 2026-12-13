@@ -221,6 +221,30 @@
       "phrase": "la línea Run no tiene forma para él",
       "reason": "a launcher Pi run records its session id as `pi session=<id>`",
       "since": "I0091/J004"
+    },
+    {
+      "phrase": "`--report <absolute file>`",
+      "scope": "docs/*/operations.md",
+      "reason": "review-from resolves a relative --report against the working directory",
+      "since": "I0096/J001"
+    },
+    {
+      "phrase": "`--report` value that is not an absolute path",
+      "scope": "docs/*/operations.md",
+      "reason": "review-from accepts a relative --report, so invalid-report no longer names a path form",
+      "since": "I0096/J001"
+    },
+    {
+      "phrase": "`--report <fichero absoluto>`",
+      "scope": "docs/*/operations.md",
+      "reason": "review-from resolves a relative --report against the working directory",
+      "since": "I0096/J001"
+    },
+    {
+      "phrase": "`--report` que no sea una ruta absoluta",
+      "scope": "docs/*/operations.md",
+      "reason": "review-from accepts a relative --report, so invalid-report no longer names a path form",
+      "since": "I0096/J001"
     }
   ]
 }

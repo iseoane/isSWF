@@ -225,12 +225,14 @@ export async function writeReviewFromReport(input) {
   const target = await jobTarget(input);
   if (!/^V\d{3}$/u.test(record ?? '')) throw recordError('invalid-record');
   if (run !== undefined && !knownRun(run)) throw recordError('invalid-run');
-  if (typeof report !== 'string' || !isAbsolute(report)) throw recordError('invalid-report');
+  if (typeof report !== 'string' || report === '') throw recordError('invalid-report');
+  // A relative path belongs to the caller's working directory, not to the project.
+  const reportPath = resolve(report);
   // `stat` follows a symlink, so a linked report is read when its target is a regular file under the cap.
-  const info = await stat(report).catch(() => undefined);
+  const info = await stat(reportPath).catch(() => undefined);
   if (!info?.isFile() || info.size > MAX_REPORT_BYTES) throw recordError('report-not-found');
   const template = (await readFile(join(FACTORY_ROOT, '.factory/templates/review.md'), 'utf8')).replaceAll('\r\n', '\n');
-  const text = reviewRecordText({ report: extractReport(await readFile(report, 'utf8')), template, run, now: new Date().toISOString() });
+  const text = reviewRecordText({ report: extractReport(await readFile(reportPath, 'utf8')), template, run, now: new Date().toISOString() });
   const path = join(target.root, target.relative, `${record}.md`);
   const { violations } = checkRecord({ path, text });
   if (violations.length) throw recordError('invalid-record', { violations });
