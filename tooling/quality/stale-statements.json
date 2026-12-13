@@ -245,6 +245,11 @@
       "scope": "docs/*/operations.md",
       "reason": "review-from accepts a relative --report, so invalid-report no longer names a path form",
       "since": "I0096/J001"
+    },
+    {
+      "phrase": "says, before the edit and in its attempt record",
+      "reason": "the coordinator-inline route is written in the brief's Operation ownership line before the edit",
+      "since": "I0099/J003"
     }
   ]
 }
