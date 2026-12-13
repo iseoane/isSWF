@@ -48,13 +48,13 @@ Integration: per-job-pr
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: XS
 - Objective: A job that adds a check over existing formats runs it over the existing files before the first review
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Coordinator implements inline, then review round 1.
+- Next step: None.
 
 ### Acceptance
 
@@ -62,7 +62,7 @@ Integration: per-job-pr
 
 ### Evidence
 
-- None.
+- PR #56 merged, CI green on the head
 
 ## J004
 
