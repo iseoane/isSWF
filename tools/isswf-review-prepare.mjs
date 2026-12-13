@@ -7,7 +7,7 @@ import { recordError } from './isswf-record-new-core.mjs';
 import { briefOf, createRecord, gitIn, jobTarget, knownRun, nextId, recordNames } from './isswf-record-new.mjs';
 import { reviewIds } from './isswf-handoff-coverage-core.mjs';
 import { reviewCandidateOf } from './isswf-handoff-core.mjs';
-import { runReviewChecks } from './review-checks.mjs';
+import { runRangeCheck, runReviewChecks } from './review-checks.mjs';
 import { selectChecks } from './isswf-review-checks-core.mjs';
 import { locateGit } from './trusted-git.mjs';
 
@@ -64,28 +64,33 @@ async function recordText(target, git, id) {
 }
 
 /**
- * The `isswf.review-checks` block for the checks the prior reviews name and the brief lists: the allowlist is the brief at
- * `checkpoint`, never the working tree, so a candidate edit cannot widen what runs. The eligible commands run in `checkout`
- * and the others are recorded as skipped; a review that names no command leaves no block, and one whose named commands leave
- * nothing to run gets a block with `checks: []` and no `passed` claim.
+ * The `isswf.review-checks` block for the reviewed range and the checks the prior reviews name and the brief lists: the
+ * range check always runs, so every review records the whitespace evidence for its `base..candidate`, and the allowlist is
+ * the brief at `checkpoint`, never the working tree, so a candidate edit cannot widen what runs. The eligible commands run
+ * in `checkout` and the others are recorded as skipped.
  */
-async function namedChecks({ target, git, priorTexts, brief, checkpoint, candidate, checkout }) {
+async function namedChecks({ target, git, priorTexts, brief, checkpoint, base, candidate, checkout }) {
   const briefPath = briefOf(brief, target).path;
   const briefText = gitOr(git, ['show', `${checkpoint}:${briefPath}`]) ?? '';
   const selected = selectChecks({ brief: briefText, records: priorTexts });
   const runnable = selected.filter(entry => entry.argv !== undefined);
-  if (selected.length === 0) return undefined;
   const skipped = selected.filter(entry => entry.argv === undefined).map(({ command, reason }) => ({ command, reason }));
   const repository = await realpath(checkout ?? target.root);
-  // runReviewChecks refuses an empty command list, so a selection with nothing to run gets a block of skips and no passing claim.
-  if (runnable.length === 0) return { version: 1, status: 'ok', kind: 'isswf.review-checks', candidateSha: candidate, repository, checks: [], skipped };
-  let result;
+  let range;
   try {
-    result = await runReviewChecks({ version: 1, repository, gitExecutable: await locateGit(), candidateSha: candidate, commands: runnable.map(entry => entry.argv) });
+    range = await runRangeCheck({ repository, base, candidate });
   } catch (error) {
     throw recordError(`checks-${error.message}`);
   }
-  return { ...result, skipped };
+  const commands = runnable.map(entry => entry.argv);
+  if (commands.length === 0) return { version: 1, status: 'ok', kind: 'isswf.review-checks', candidateSha: candidate, repository, passed: range.passed, checks: [range.check], skipped };
+  let result;
+  try {
+    result = await runReviewChecks({ version: 1, repository, gitExecutable: await locateGit(), candidateSha: candidate, commands });
+  } catch (error) {
+    throw recordError(`checks-${error.message}`);
+  }
+  return { ...result, passed: result.passed && range.passed, checks: [range.check, ...result.checks], skipped };
 }
 
 /**
@@ -112,7 +117,7 @@ export async function prepareReview({ project, initiative, job, brief, checkpoin
   const priorTexts = await Promise.all(prior.map(id => recordText(target, git, id).then(text => text ?? '')));
   const checkout = worktree === undefined ? undefined : await candidateWorktree({ root: target.root, git, path: worktree, candidate: candidateSha });
   // The checks run after the handoff's own refusals and before the handoff files are written, so a refusal leaves no record; a retry re-runs them.
-  const checks = priorTexts.length === 0 ? undefined : () => namedChecks({ target, git, priorTexts, brief, checkpoint: checkpointSha, candidate: candidateSha, checkout: checkout?.path });
+  const checks = () => namedChecks({ target, git, priorTexts, brief, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha, checkout: checkout?.path });
   const { handoff, envelope, promptLines } = await reviewHandoff({ project, initiative, job, brief, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha, prior, out, host, checks });
   const id = await nextId({ project, initiative, job, kind: 'review' });
   const { path: record } = await createRecord({

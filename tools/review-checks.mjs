@@ -11,6 +11,8 @@ import { runGit } from './git-evidence.mjs';
 const KIND = 'isswf.review-checks';
 const GIT_TIMEOUT_MS = 10000;
 const WORKTREE_TIMEOUT_MS = 60000;
+const DEFAULT_TIMEOUT_MS = 600000;
+const DEFAULT_TAIL_BYTES = 2048;
 const fullSha = value => typeof value === 'string' && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u.test(value);
 const absolute = value => typeof value === 'string' && isAbsolute(value) && !value.includes('\0');
 const validArgv = value => Array.isArray(value) && value.length >= 1 && Boolean(value[0]) && value.every(part => typeof part === 'string' && !part.includes('\0'));
@@ -36,8 +38,8 @@ export function validateSpec(value) {
   const { commands } = value;
   if (!Array.isArray(commands) || commands.length < 1 || commands.length > 32) throw Error('invalid-commands');
   const entries = commands.map(commandEntry);
-  const timeoutMs = value.timeoutMs ?? 600000;
-  const tailBytes = value.tailBytes ?? 2048;
+  const timeoutMs = value.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const tailBytes = value.tailBytes ?? DEFAULT_TAIL_BYTES;
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 3600000) throw Error('invalid-timeout');
   if (!Number.isSafeInteger(tailBytes) || tailBytes < 256 || tailBytes > 65536) throw Error('invalid-tail-bytes');
   return { repository: value.repository, gitExecutable: value.gitExecutable, candidateSha: value.candidateSha, commands: entries, timeoutMs, tailBytes };
@@ -122,6 +124,17 @@ async function runAtCommit(spec, entry) {
 }
 
 const runCheck = (spec, entry) => entry.commit === null ? runCommand(spec, entry, spec.repository) : runAtCommit(spec, entry);
+
+/**
+ * Runs `git diff --check <base> <candidate>` in `repository` and returns its check entry with the pass result. The range
+ * names both commits, so an unclean or detached working tree does not change what it reads.
+ */
+export async function runRangeCheck({ repository, base, candidate }) {
+  if (!absolute(repository)) throw Error('invalid-repository');
+  if (!fullSha(base) || !fullSha(candidate)) throw Error('full-range-sha-required');
+  const check = await runCommand({ repository, timeoutMs: DEFAULT_TIMEOUT_MS, tailBytes: DEFAULT_TAIL_BYTES }, { argv: ['git', 'diff', '--check', base, candidate], commit: null }, repository);
+  return { check, passed: !failed(check) };
+}
 
 export async function runReviewChecks(input) {
   const spec = validateSpec(input);
