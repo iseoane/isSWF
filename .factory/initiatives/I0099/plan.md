@@ -7,16 +7,17 @@ Integration: per-job-pr
 ## Decisions
 
 - 2026-12-13: operator accepted I0098 retrospective P1-P3 ("Ok"): J001 = P1, J002 = P2, J003 = P3; per-job-pr merges; no release.
+- 2026-12-13: operator started the initiative (`/isswf:isswf-coordinator I0099`): grants J001-J003 under the initiative-start rule. All three are XS, so the coordinator implements each inline (dispatch.md "Write a change yourself") and records that route in each brief; reviews run on the `pi` reviewer selection through `tools/isswf-pi-launch.mjs`.
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Size: XS
 - Objective: isswf-pi-launch gives the worker a longer timeout than the reviewer
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare a brief.
+- Next step: Coordinator implements inline, then review round 1.
 
 ### Acceptance
 
@@ -28,13 +29,13 @@ Integration: per-job-pr
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: XS
 - Objective: The record check refuses a record whose ID does not match its path
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare a brief.
+- Next step: Coordinator implements inline, then review round 1.
 
 ### Acceptance
 
@@ -46,13 +47,13 @@ Integration: per-job-pr
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: XS
 - Objective: The coordinator records an inline route in the brief before implementing a job itself
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare a brief.
+- Next step: Coordinator implements inline, then review round 1.
 
 ### Acceptance
 
