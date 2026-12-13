@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { check, file, git, makeRepo, newRepository, node, recorded, runner, sha256, statusOf, temp, verify, write } from './support/verify-fixture.mjs';
 
 try {
@@ -96,6 +96,19 @@ try {
   ]);
   const printed = spawnSync(process.execPath, [runner, '--project', table.repo, '--base', table.head, '--table'], { encoding: 'utf8', timeout: 60000 });
   assert.equal(printed.status, 0, printed.stdout);
+  // A relative --project resolves against the working directory, like the absolute path: `.` from the repository, and its name from its parent.
+  for (const [relative, cwd] of [['.', table.repo], [basename(table.repo), dirname(table.repo)]]) {
+    const fromCwd = spawnSync(process.execPath, [runner, '--project', relative, '--base', table.head, '--table'], { cwd, encoding: 'utf8', timeout: 60000 });
+    assert.deepEqual([fromCwd.status, fromCwd.stdout], [0, printed.stdout], relative);
+  }
+  // A repeated value flag is refused, so a later --project cannot hide a missing or refused earlier one.
+  const repeated = spawnSync(process.execPath, [runner, '--project', '--stale', '--project', '.', '--base', table.head, '--table'], { cwd: table.repo, encoding: 'utf8', timeout: 60000 });
+  assert.deepEqual([repeated.status, JSON.parse(repeated.stdout).code], [1, 'invalid-arguments']);
+  // An empty value, a flag taken as the value and a Windows drive-relative path are refused.
+  for (const value of ['', '--stale', 'D:repo']) {
+    const refused = spawnSync(process.execPath, [runner, '--project', value, '--base', table.head, '--table'], { cwd: table.repo, encoding: 'utf8', timeout: 60000 });
+    assert.deepEqual([refused.status, JSON.parse(refused.stdout).code], [1, 'invalid-project'], value);
+  }
   const rows = Object.fromEntries(printed.stdout.split('\n').filter(line => line.startsWith('| ') && !line.startsWith('| Path class') && !line.startsWith('| ---')).map(line => {
     const [pathClass, checks] = line.split('|').slice(1).map(cell => cell.trim());
     return [pathClass, checks];

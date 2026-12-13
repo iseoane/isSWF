@@ -36,10 +36,16 @@ function parseArguments(argv) {
   for (let index = 0; index < argv.length; index += 1) {
     if (switches.has(argv[index])) { options[argv[index].slice(2)] = true; continue; }
     if (!flags.has(argv[index]) || argv[index + 1] === undefined) throw fail('invalid-arguments', `unknown or incomplete argument: ${argv[index]}`);
+    if (Object.hasOwn(options, argv[index].slice(2))) throw fail('invalid-arguments', `repeated argument: ${argv[index]}`);
     options[argv[index].slice(2)] = argv[index + 1];
     index += 1;
   }
-  if (typeof options.project !== 'string' || !isAbsolute(options.project)) throw fail('invalid-project', '--project needs an absolute path');
+  // A relative project resolves once, here, against the working directory. A value that looks like a flag is a missing value, and a Windows
+  // drive-relative path (`D:repo`) would resolve against that drive's remembered directory instead, so both are refused.
+  if (typeof options.project !== 'string' || options.project === '' || options.project.startsWith('-') || /^[A-Za-z]:(?![\\/])/u.test(options.project)) {
+    throw fail('invalid-project', '--project needs an absolute path or one relative to the working directory');
+  }
+  options.project = resolve(options.project);
   if (options.tier !== undefined && !Object.hasOwn(TIER_COSTS, options.tier)) throw fail('invalid-tier', '--tier is job or initiative');
   if (options.base !== undefined && !REF.test(options.base)) throw fail('invalid-base');
   if (options.jobs !== undefined && !/^[1-9]\d{0,2}$/u.test(options.jobs)) throw fail('invalid-jobs', '--jobs needs a whole number from 1 to 999');
@@ -189,7 +195,7 @@ async function mapLimit(items, limit, task, exclusive = () => false) {
 
 /** Resolves the candidate and base commits and reads the approved verification file at the base. */
 function readApproved(options) {
-  const project = resolve(options.project);
+  const { project } = options;
   const candidate = gitText(project, ['rev-parse', '--verify', 'HEAD^{commit}']);
   if (candidate === undefined) throw fail('not-a-repository');
   const baseRef = baseBranchRef(configuredBaseBranch(argv => gitText(project, argv)));
