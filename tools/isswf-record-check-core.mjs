@@ -195,19 +195,19 @@ function checkViolations(text) {
 }
 
 const ID_LABELS = { A: 'Job ID and attempt ID:', V: 'Job ID and review ID:' };
-// The identity line names the record's initiative, job and record ID, as isswf-record-new writes it (`I0001/J001, A001`); each ID the line names
-// is compared with the one its path gives (`.../I0001/jobs/J001/A001.md`), and an ID it leaves out is not compared.
+// The identity line starts with the record's initiative, job and record ID, as isswf-record-new writes it (`I0001/J001, A001`), and may go on with a
+// note that names other records. Only that leading identity is compared with the path (`.../I0001/jobs/J001/A001.md`); an ID it leaves out is not compared.
+const IDENTITY = /^`?(?:(I\d+)\s*\/\s*)?(?:(J\d+)(?![\w-])[\s,]*)?(?:([AV]\d+)(?![\w-]))?/u;
 function identityViolations(path, name, text) {
   const label = ID_LABELS[name[0]];
   const line = recordLines(text).findIndex(entry => entry.startsWith(label));
   if (line < 0) return [];
-  const value = recordLines(text)[line].slice(label.length);
+  const [, ...named] = IDENTITY.exec(recordLines(text)[line].slice(label.length).trim());
   const [initiative, , job] = path.split(/[\\/]/u).slice(-4, -1);
-  const expected = { I: initiative, J: job, [name[0]]: name.slice(0, 4) };
-  const named = value.match(/\b[IJAV]\d+\b/gu) ?? [];
-  const wrong = named.filter(id => id[0] in expected && id !== expected[id[0]]);
+  const expected = [initiative, job, name.slice(0, 4)];
+  const wrong = named.filter((id, index) => id !== undefined && id !== expected[index]);
   if (!wrong.length) return [];
-  return [{ code: 'record-id-mismatch', field: label.slice(0, -1), line: line + 1, message: `the identity line names ${wrong.join(', ')}, but the record's path is ${initiative}/${job}/${name.slice(0, 4)}` }];
+  return [{ code: 'record-id-mismatch', field: label.slice(0, -1), line: line + 1, message: `the identity line names ${wrong.join(', ')}, but the record's path is ${expected.join('/')}` }];
 }
 
 const ROUND_LABEL = 'Review round in this job, and prior review IDs:';

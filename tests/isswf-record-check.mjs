@@ -694,11 +694,16 @@ try {
   assert.deepEqual(idCodes('A001.md', attemptLabel, 'I0001/J001, A001'), [[], []]);
   assert.deepEqual(idCodes('V002.md', reviewLabel, 'I0001/J001, V002'), [[], []]);
   assert.deepEqual(idCodes('A001.md', attemptLabel, 'J001 A001'), [[], []], 'a value without an initiative compares the job and record');
+  // A note after the identity may name other records; only the leading identity is compared.
+  assert.deepEqual(idCodes('A002.md', attemptLabel, 'I0001/J001, A002 (coordinator correction after A001; A001 stays as history)'), [[], []]);
+  assert.deepEqual(idCodes('A002.md', attemptLabel, 'I0001/J001, A002, resumes A001-pane after V001'), [[], []]);
   for (const [name, label, value] of [
     ['A001.md', attemptLabel, 'I0002/J001, A001'],
     ['A001.md', attemptLabel, 'I0001/J002, A001'],
     ['A001.md', attemptLabel, 'I0001/J001, A002'],
     ['V002.md', reviewLabel, 'I0001/J001, V001'],
+    ['A001.md', attemptLabel, 'I0001/J001, V001'],
+    ['V002.md', reviewLabel, 'I0001/J001, A002'],
   ]) assert.deepEqual(idCodes(name, label, value), [['record-id-mismatch'], ['record-id-mismatch']], `${name}: ${value}`);
   const [mismatch] = checkRecord({ path: recordPaths('A001.md')[0], text: `- ${attemptLabel} I0002/J001, A001\n`, newRecord: true }).violations.filter(({ code }) => code === 'record-id-mismatch');
   assert.deepEqual([mismatch.field, mismatch.line], ['Job ID and attempt ID', 1]);
