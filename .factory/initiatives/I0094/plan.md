@@ -19,7 +19,7 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 - 2026-12-12: J010 cause found: GitHub restricts `pull_request_target` on public repositories by default (probe run 49025982505). Operator chose "Retirar el auto-cierre": remove `identities-pr.yml` and the probe, keep the Actions setting unchanged; the required Identity guard check already blocks merging. Acceptance revised (brief r2).
 - 2026-12-12: J010 V002 F1 (the Identity guard checks commit identities, not the opener login): operator chose "Login en Identity guard": the required Identity guard job also checks the opener login with the base checker. Acceptance revised (brief r3).
 - 2026-12-13: operator added J014 ("Adelante con tu propuesta"): a coordinator override with operator authority also excuses code in the coverage check.
-- Operator 2026-12-13: retrospective accepted ("ok, cuando acabes haz /isswf:isswf-retrospective"); record path follows once written.
+- Operator 2026-12-13: retrospective accepted ("ok, cuando acabes haz /isswf:isswf-retrospective"); record `.factory/retrospectives/2026-12-13-i0094.md`.
 - 2026-12-13: J014 V003 F1/F2 accepted as known limits by the operator ("Aceptar como límite"); documented in the operations guides and the handoff skill.
 - 2026-12-13: J014 V001 F3: the coordinator includes `.agents/skills/isswf-handoff/SKILL.md` in J014's scope; it was the last statement that an override never excuses code.
 
