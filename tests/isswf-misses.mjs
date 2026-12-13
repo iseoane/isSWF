@@ -124,6 +124,18 @@ try {
     reset();
   });
 
+  // The first add is compared as an instant at its committer time: author 07:00Z and committer 15:00Z (+05:00) put one run
+  // between them (not a miss; `%aI` would report it) and one after 15:00Z (a miss; a raw string comparison would skip it).
+  test('ci-only compares the first add by committer instant across offsets', async () => {
+    exec(repo, 'reset', '--hard', feature);
+    await commitAt({ '.factory/initiatives/I0001/jobs/J001/V001.md': review(start, feature) }, 'records: V001 offset', times('2026-12-01T12:00:00+05:00', '2026-12-01T20:00:00+05:00'));
+    const between = [{ databaseId: 14, headSha: feature, conclusion: 'failure', url: 'https://example.invalid/run/14', createdAt: '2026-12-01T10:00:00Z' }];
+    assert.deepEqual(ciOnly(await detect({ runs: between })), []);
+    const after = [{ databaseId: 15, headSha: feature, conclusion: 'failure', url: 'https://example.invalid/run/15', createdAt: '2026-12-01T16:00:00Z' }];
+    assert.deepEqual(ciOnly(await detect({ runs: after })), [['J001', 'V001', feature, 'https://example.invalid/run/15']]);
+    reset();
+  });
+
   // --write appends the block once and a second run leaves the file unchanged.
   test('--write is idempotent', async () => {
     reset();
