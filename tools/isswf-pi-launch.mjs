@@ -3,7 +3,7 @@
 // The Claude hooks never see this child, so Claude's approvals do not cover it: its only limits are the role's tool list and the guards loaded here.
 import { execFile, spawn } from 'node:child_process';
 import { closeSync, openSync } from 'node:fs';
-import { readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { piOutcome, resolveHost } from './isswf-director.mjs';
@@ -12,6 +12,7 @@ import { BRIEF_PATH, checkReferences, fullShaAfter, guardDispatch, selectionEntr
 import { handoffReferences } from './isswf-handoff-core.mjs';
 import { runGit, validateBinding, validateContentBinding, validateDiffBinding } from './git-evidence.mjs';
 import { planErrorDetail } from './isswf-plan-core.mjs';
+import { PI_SESSION_ID, gitCommonDir } from './isswf-run-usage-core.mjs';
 import { stateDirectory } from './project-state.mjs';
 import { locateGit } from './trusted-git.mjs';
 
@@ -132,6 +133,20 @@ function observed(text) {
   return { sessionId: events.find(event => event?.type === 'session')?.id, model: final && `${final.provider}/${final.model}` };
 }
 
+/**
+ * A copy of Pi's JSON event trace under the repository's Git common directory, keyed by the session ID the result
+ * reports, because Pi runs with `--no-session` and the pane resolves a `pi session` run from that file. The copy stays
+ * local and a failure is silent: it never changes the launch's result.
+ */
+async function keepTrace({ fs, project, text, sessionId }) {
+  if (!PI_SESSION_ID.test(sessionId ?? '')) return;
+  const common = await gitCommonDir(fs, project);
+  if (!common) return;
+  const dir = join(common, 'isswf', 'pi-runs');
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, `${sessionId}.jsonl`), text, { mode: PRIVATE_FILE });
+}
+
 /** Pi drops an extension that fails to load without a word in its JSON events, so the launcher imports each extension first; a run does not start without them. */
 async function requireLoadable(paths) {
   for (const path of paths) {
@@ -222,6 +237,7 @@ export async function launch({ project, task, trace, agent = DEFAULT_AGENT, time
   const text = await readFile(trace, 'utf8');
   const outcome = piOutcome(text, checkout);
   const { sessionId, model: observedModel } = observed(text);
+  await keepTrace({ fs: { exists: path => stat(path).then(() => true, () => false), read: path => readFile(path, 'utf8') }, project: checkout, text, sessionId }).catch(() => {});
   const ok = outcome.terminal === 'finished';
   return { ok, status: ok ? 'finished' : 'failed', ...(outcome.reason && { reason: outcome.reason }), ...(outcome.errorMessage !== undefined && { errorMessage: outcome.errorMessage }), ...(outcome.terminal === 'none' && { reason: 'terminal-missing' }), ...base, sessionId, observedModel, ...(outcome.result !== undefined && { result: outcome.result, ...(outcome.truncated && { truncated: true }) }) };
 }
