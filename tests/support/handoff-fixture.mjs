@@ -28,3 +28,5 @@ export const jobDir = job => `.factory/initiatives/I0001/jobs/${job}`;
 export const reviewDefaults = { base: undefined };
 export const reviewText = (candidate, extra = '', base = reviewDefaults.base) => `# review\n\n- Base commit SHA: ${base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n${extra}`;
 export const override = (...shas) => `- Coordinator override, recorded afterwards by the coordinator and never written into the verdicts above: the coordinator applied ${shas.join(' and ')} itself.\n`;
+// The operator's recorded decision, on the same line, is what lets an override excuse a code commit.
+export const operatorOverride = (shas, authority = 'Authority: operator 2026-12-13 in conversation ("Corregir y fusionar").') => `- Coordinator override, recorded afterwards by the coordinator and never written into the verdicts above: integrate ${shas.join(', ')} unreviewed. ${authority}\n`;

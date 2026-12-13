@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { initRepository } from './support/git-fixture.mjs';
-import { git, jobDir, override, plan, reviewDefaults, reviewText, tool, toolProcess } from './support/handoff-fixture.mjs';
+import { git, jobDir, operatorOverride, override, plan, reviewDefaults, reviewText, tool, toolProcess } from './support/handoff-fixture.mjs';
 
 // The unreviewed-commit check, with real Git: a linear history read at different heads.
 const coverTemp = await realpath(await mkdtemp(join(tmpdir(), 'isswf-coverage-')));
@@ -59,7 +59,6 @@ try {
   const named = await commit({ [`${jobDir('J001')}/V002.md`]: reviewText(second, override(docs)) }, 'records: override');
   const passed = await check(named);
   assert.equal(passed.ok, true, JSON.stringify(passed));
-  assert.deepEqual(jobOf(passed).overridden, [{ commit: docs, paths: ['GLOSSARY.md', 'docs/en/operations.md', 'docs/es/operations.md'] }]);
   const short = await commit({ [`${jobDir('J001')}/V002.md`]: reviewText(second, override(docs.slice(0, 9))) }, 'records: abbreviated override');
   assert.equal((await check(short)).ok, true, 'an abbreviated SHA of at least seven characters names the commit');
   const tooShort = await commit({ [`${jobDir('J001')}/V002.md`]: reviewText(second, override(docs.slice(0, 5))) }, 'records: too short');
@@ -74,6 +73,30 @@ try {
     const result = await check(excused);
     assert.equal(result.ok, false, label);
     assert.deepEqual(jobOf(result).uncovered.map(entry => entry.commit), refused, label);
+  }
+
+  // A code commit named by an override passes only when the line records the operator's decision: `Authority: operator <date>` and the decision in quotes.
+  const fix = await commit({ 'src/fix.mjs': 'export const fix = 1;\n' }, 'code: unreviewed fix');
+  const excusedCommits = [docs, ...refused, fix];
+  const authorized = await commit({ [`${jobDir('J001')}/V002.md`]: reviewText(second, operatorOverride(excusedCommits)) }, 'records: operator override');
+  const excused = await check(authorized);
+  assert.equal(excused.ok, true, JSON.stringify(excused));
+  assert.deepEqual(jobOf(excused).overridden.map(entry => [entry.commit, entry.authority]), excusedCommits.map(commit => [commit, 'operator']));
+  const typographic = await commit({ [`${jobDir('J001')}/V002.md`]: reviewText(second, operatorOverride(excusedCommits, 'Authority: operator 2026-12-13 in conversation (“Corregir y fusionar”).')) }, 'records: operator override with typographic quotes');
+  assert.equal((await check(typographic)).ok, true, 'typographic double quotes carry the decision too');
+  // The documentation-only override above reports coordinator authority, because its line records no operator decision.
+  assert.deepEqual(jobOf(passed).overridden, [{ commit: docs, paths: ['GLOSSARY.md', 'docs/en/operations.md', 'docs/es/operations.md'], authority: 'coordinator' }]);
+
+  // Without both the date and the quoted decision the same line is coordinator authority, which still excuses documentation only.
+  for (const [label, authority] of [
+    ['no quoted decision', 'Authority: operator 2026-12-13 in conversation.'],
+    ['no date', 'Authority: operator in conversation ("Corregir y fusionar").'],
+  ]) {
+    const record = await commit({ [`${jobDir('J001')}/V002.md`]: reviewText(second, `- Coordinator override, recorded afterwards by the coordinator and never written into the verdicts above: integrate ${excusedCommits.join(', ')} unreviewed. ${authority}\n`) }, `records: ${label}`);
+    const result = await check(record);
+    assert.equal(result.ok, false, label);
+    assert.deepEqual(jobOf(result).uncovered.map(entry => entry.commit), [...refused, fix], label);
+    assert.deepEqual(jobOf(result).overridden, [{ commit: docs, paths: ['GLOSSARY.md', 'docs/en/operations.md', 'docs/es/operations.md'], authority: 'coordinator' }], label);
   }
 
   // A candidate that is not in the branch's history leaves every commit unreviewed.
