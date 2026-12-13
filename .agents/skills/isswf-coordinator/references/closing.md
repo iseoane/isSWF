@@ -13,6 +13,10 @@ The last job is the one whose close would complete every job. `isswf-integrate i
 3. **Edit the plan.** Set the last job `completed`, `Next step: None.`, `Blocker: None.`, and fill its `### Evidence` (the review, the merged pull request and the green CI run). Keep other jobs' state as it is.
 4. **Commit once.** Stage only the plan and `close-verification.json` and commit them alone (a pathspec, `-a` or a `git add` in the same command counts tracked changes outside `<state directory>/initiatives/`, and the guard refuses them). The plan commit guard allows the commit only when the record is valid and its `head` is at or after the newest commit outside `<state directory>/initiatives/`.
 5. **Push the records-only commit** to the base under the records-only grant, then remove the job's worktree and branch only under the operator's explicit authorization (see [durable work](../../../../docs/durable-work.md)).
-6. **Write the close report** following the Initiative start rule in the [coordinator skill](../SKILL.md): list the open `## Proposals` items for a decision, end with one line proposing a retrospective, and record the answer as the matching line in the plan `## Decisions` (declined, accepted with the record path, or no answer before the next work). That line is a records-only commit too.
+6. **Write the close report.**
+   - Remind the operator of any open `## Proposals` items for a decision.
+   - End with one line proposing a short retrospective (`isswf-retrospective`) of that initiative; the coordinator runs it only after the operator accepts.
+   - Record the answer as one line in the initiative's plan `## Decisions`: when the operator declines, `Operator <date>: retrospective skipped at close.`; when the operator accepts, `Operator <date>: retrospective accepted.` with the record path once written; when the operator does not answer before the next work starts, `Coordinator <date>: retrospective skipped at close (no answer).`
+   - That line is a records-only commit too.
 
 A fault at any step is a recovery case, not a reason to bypass the guard: read [recovery](recovery.md).
