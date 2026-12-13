@@ -210,6 +210,16 @@ try {
   const blankRun = await tool(['coverage', '--project', blank, '--base', blankBase, '--head', blankHead]);
   assert.equal(blankRun.ok, false, JSON.stringify(blankRun));
   assert.deepEqual(blankRun.jobs[0].uncovered.map(entry => entry.commit), [rerunNext], 'records without a parsed candidate do not repeat a range');
+  // Two records that repeat a base with a full SHA naming no commit are not a valid range, so they do not reach V001 and its commits stay uncovered.
+  const ghostFirst = await blankCommit({ 'src/b.mjs': 'b\n' }, 'more code');
+  await blankCommit({ [`${jobDir('J002')}/V001.md`]: reviewText(ghostFirst, '', blankHead) }, 'records: J002 V001');
+  const ghostNext = await blankCommit({ 'src/b.mjs': 'c\n' }, 'more code again');
+  const ghost = 'f'.repeat(40);
+  await blankCommit({ [`${jobDir('J002')}/V002.md`]: reviewText(ghost, '', ghostFirst) }, 'records: J002 V002 unknown candidate');
+  const ghostHead = await blankCommit({ [`${jobDir('J002')}/V003.md`]: reviewText(ghost, '', ghostFirst) }, 'records: J002 V003 unknown candidate');
+  const ghostRun = await tool(['coverage', '--project', blank, '--base', blankHead, '--head', ghostHead, '--job', 'J002']);
+  assert.equal(ghostRun.ok, false, JSON.stringify(ghostRun));
+  assert.deepEqual(ghostRun.jobs[0].uncovered.map(entry => entry.commit), [ghostFirst, ghostNext], 'a repeated range must name a real base..candidate range');
 } finally {
   await rm(coverTemp, { recursive: true, force: true });
 }
