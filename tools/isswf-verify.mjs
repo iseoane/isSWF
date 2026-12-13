@@ -243,7 +243,7 @@ function coversDefaultBase(project, base, baseRef) {
  * A stamp names the tree of one commit, so a run that passes with any of these conditions leaves no stamp and the caller has to say so.
  */
 function withheldStamp(dirty, stale) {
-  if (dirty === true) return 'the working tree has changes (tracked or untracked); commit them and run the tier again at that commit';
+  if (dirty === true) return 'the working tree has changes (tracked or untracked); commit or remove them (an unfilled review skeleton is filled by review-from, not committed) and run the tier again at that commit';
   if (dirty === null) return 'the working tree state could not be read';
   if (stale.length > 0) return 'verification.json is stale and --allow-stale lets the run continue; refresh it from its derivedFrom files and run the tier again';
   return undefined;
