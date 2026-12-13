@@ -10,13 +10,13 @@ Integration: per-job-pr
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Size: XS
 - Objective: The reviewer enumerates only input variants the real flow can produce and treats not-material resolutions as settled
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare a brief.
+- Next step: Implement and review.
 
 ### Acceptance
 
@@ -28,13 +28,13 @@ Integration: per-job-pr
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: XS
 - Objective: isswf-pi-launch names the provider error of a failed launch
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare a brief.
+- Next step: Implement and review.
 
 ### Acceptance
 
@@ -46,13 +46,13 @@ Integration: per-job-pr
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: XS
 - Objective: isswf-review-prepare records git diff --check over the reviewed range
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare a brief.
+- Next step: Implement and review.
 
 ### Acceptance
 
@@ -64,13 +64,13 @@ Integration: per-job-pr
 
 ## J004
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: The integration gate finds the verification stamp of a verified candidate
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare a brief.
+- Next step: Implement and review.
 
 ### Acceptance
 
