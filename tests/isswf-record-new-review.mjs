@@ -102,6 +102,44 @@ try {
     assert.deepEqual([linkedDir.status, linkedDir.out.code], [1, 'report-not-found']);
   }
 
+  // A relative `--report` path resolves against the working directory; a missing one is still refused.
+  const cwd = process.cwd();
+  await writeFile(join(scratch, 'relative.md'), report());
+  process.chdir(scratch);
+  try {
+    const relativeReport = await inProcess(args('V018', 'relative.md'));
+    assert.equal(relativeReport.status, 0, JSON.stringify(relativeReport));
+    assert.equal((await written('V018')).split('\n').find(line => line.startsWith('- Base commit SHA:')), `- Base commit SHA: ${sha}`);
+    const missingRelative = await inProcess(args('V018', 'absent.md'));
+    assert.deepEqual([missingRelative.status, missingRelative.out.code], [1, 'report-not-found']);
+  } finally {
+    process.chdir(cwd);
+  }
+
+  // A report may write the base and candidate SHAs as Markdown code; the record keeps the bare SHA.
+  const shaLine = (text, label) => text.split('\n').find(line => line.startsWith(`- ${label}`));
+  const candidateLabel = 'Candidate commit SHA, or reproducible snapshot identity:';
+  const backtickedBase = await inProcess(args('V019', await put('backticked-base.md', report({ 'Base commit SHA:': `\`${sha}\`` }))));
+  assert.equal(backtickedBase.status, 0, JSON.stringify(backtickedBase));
+  assert.equal(shaLine(await written('V019'), 'Base commit SHA:'), `- Base commit SHA: ${sha}`);
+  const backtickedCandidate = await inProcess(args('V020', await put('backticked-candidate.md', report({ [candidateLabel]: `\`${other}\`` }))));
+  assert.equal(backtickedCandidate.status, 0, JSON.stringify(backtickedCandidate));
+  assert.equal(shaLine(await written('V020'), candidateLabel), `- ${candidateLabel} ${other}`);
+  const backtickedBoth = await inProcess(args('V021', await put('backticked-both.md', report({ 'Base commit SHA:': `\`${sha}\``, [candidateLabel]: `\`${other}\`` }))));
+  assert.equal(backtickedBoth.status, 0, JSON.stringify(backtickedBoth));
+  const bothText = await written('V021');
+  assert.deepEqual([shaLine(bothText, 'Base commit SHA:'), shaLine(bothText, candidateLabel)], [`- Base commit SHA: ${sha}`, `- ${candidateLabel} ${other}`]);
+
+  // A tab after the label is read like a space, and an absolute path is used as written: a missing directory before `..` is still not found.
+  const tabbed = await inProcess(args('V022', await put('tabbed.md', report({ 'Base commit SHA:': `\`${sha}\`` }).replace('- Base commit SHA: ', '- Base commit SHA:\t'))));
+  assert.equal(tabbed.status, 0, JSON.stringify(tabbed));
+  assert.equal(shaLine(await written('V022'), 'Base commit SHA:'), `- Base commit SHA: ${sha}`);
+  // Win32 path handling removes a missing component before `..`, so the refusal is a POSIX property.
+  if (process.platform !== 'win32') {
+    const dotted = await inProcess(args('V023', `${scratch}/missing-directory/../relative.md`));
+    assert.deepEqual([dotted.status, dotted.out.code], [1, 'report-not-found']);
+  }
+
   // A base line that is not a bare 40-hex SHA, or a missing template label, is refused with the field named and nothing is written.
   const listed = await names();
   for (const base of [`${sha} (the PR base)`, 'd6f1648', '']) {
