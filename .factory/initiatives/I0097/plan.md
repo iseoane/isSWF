@@ -10,13 +10,13 @@ Integration: per-job-pr
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: isswf-handoff coverage chains a re-review whose base and candidate equal the previous review's
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Implement and review.
+- Next step: None.
 
 ### Acceptance
 
@@ -24,17 +24,17 @@ Integration: per-job-pr
 
 ### Evidence
 
-- None.
+- PR #44 merged at 3136e989; reviews V001-V003 in jobs/J001 (V003 pass).
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: No review record lands with template verdict lines; review-from fills a prepared skeleton whose only edit is the resolution line
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Implement and review.
+- Next step: None.
 
 ### Acceptance
 
@@ -42,17 +42,17 @@ Integration: per-job-pr
 
 ### Evidence
 
-- None.
+- PR #45 merged at 613c1b59; reviews V001-V002 in jobs/J002 (V002 pass; F2, S1, I1 not-material).
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: XS
 - Objective: isswf-verify accepts a relative --project path
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Implement and review.
+- Next step: None.
 
 ### Acceptance
 
@@ -60,17 +60,17 @@ Integration: per-job-pr
 
 ### Evidence
 
-- None.
+- PR #42 merged at 789c8dcb; reviews V001-V003 in jobs/J003 (V003 inconclusive with no findings, only implementer attestation).
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Size: XS
 - Objective: The coordinator runs job-tier verify before preparing the last review round
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Implement and review.
+- Next step: None.
 
 ### Acceptance
 
@@ -78,4 +78,4 @@ Integration: per-job-pr
 
 ### Evidence
 
-- None.
+- PR #43 merged at a164e7f1; reviews V001-V003 in jobs/J004 (V003 inconclusive with no findings, closed by git diff --check over the range exit 0).
