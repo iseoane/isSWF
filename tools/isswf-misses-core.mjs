@@ -13,6 +13,12 @@ const out = async (git, argv) => {
   return result.stdout;
 };
 
+// The commit that first added a review file: when the review entered Git, which a later edit or re-addition leaves unchanged.
+async function reviewEnteredAt({ git, path }) {
+  const log = await out(git, ['log', '--reverse', '--diff-filter=A', '--format=%cI', 'HEAD', '--', path]);
+  return log.split('\n').map(line => line.trim()).find(Boolean);
+}
+
 async function passingReviews({ git, initiative, job }) {
   const paths = (await out(git, ['ls-tree', '-r', '--name-only', '-z', 'HEAD', '--', `.factory/initiatives/${initiative}/jobs`, `.isswf/initiatives/${initiative}/jobs`]))
     .split('\0').filter(Boolean).sort();
@@ -24,7 +30,7 @@ async function passingReviews({ git, initiative, job }) {
     if (aggregateVerdictOf(text) !== 'pass') continue;
     const candidate = reviewCandidateOf(text), base = reviewBaseOf(text);
     if (candidate === undefined || base === undefined) continue;
-    reviews.push({ job: match[3], review: match[4], candidate, base });
+    reviews.push({ job: match[3], review: match[4], candidate, base, enteredAt: await reviewEnteredAt({ git, path }) });
   }
   return reviews;
 }
@@ -149,7 +155,11 @@ export async function detectMisses({ git, initiative, runs, job, kinds = ['ci-on
   else {
     for (const run of listed) {
       if (run.conclusion !== 'failure') continue;
+      const startedAt = Date.parse(run.createdAt);
       for (const review of await reviewsFor(run.headSha)) {
+        // A run that started before the review entered Git cannot show a defect the review missed.
+        const reviewedAt = Date.parse(review.enteredAt);
+        if (Number.isFinite(startedAt) && Number.isFinite(reviewedAt) && startedAt < reviewedAt) continue;
         misses.push(withBlock({ kind: 'ci-only', job: review.job, review: review.review, candidate: review.candidate,
           evidence: run.url, observer: `CI run ${run.url} concluded failure at reviewed candidate ${review.candidate}` }));
       }
