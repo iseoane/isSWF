@@ -14,7 +14,7 @@
     "pi": {
       "isswf-worker": { "model": "nan/deepseek-v4-flash", "effort": "high" },
       "isswf-researcher": { "model": "nan/deepseek-v4-flash", "effort": "high" },
-      "isswf-reviewer": { "model": "openai-codex/gpt-6.2-sol", "effort": "high" },
+      "isswf-reviewer": { "model": "openai-codex/gpt-6.2-sol", "effort": "medium" },
       "isswf-planner": { "model": "nan/glm5.3-flash", "effort": "medium" }
     }
   },
