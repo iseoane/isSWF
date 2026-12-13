@@ -40,7 +40,8 @@ const { parseRunLine, readSnapshot } = await import(pathToFileURL(join(source, '
 const attemptFields = ['Deviations from required procedure and consequence:', 'Process deviations observed:'];
 const reviewFields = ['Unreviewed areas and evidence limits:', 'Convergence advice:', 'Process deviations observed:'];
 const withFields = fields => fields.map(label => `- ${label} None.\n`).join('');
-const attempt = (runs, fields = [...attemptFields, ...reviewFields]) => `# Attempt report\n\n## Identity and pinned inputs\n\n- Job ID and attempt ID: J001 A001\n${runs.map(run => `- Run: ${run}\n`).join('')}- Reported status: complete\n\n## Technical result\n\n${withFields(fields)}`;
+// The shared fixture names no ID, so it fits every path it is written to; the identity check has its own cases below.
+const attempt = (runs, fields = [...attemptFields, ...reviewFields]) => `# Attempt report\n\n## Identity and pinned inputs\n\n- Job ID and attempt ID: fixture\n${runs.map(run => `- Run: ${run}\n`).join('')}- Reported status: complete\n\n## Technical result\n\n${withFields(fields)}`;
 const attemptWithPaths = runs => `${attempt(runs)}- Report timestamp and timezone: 2020-01-01T00:00:00Z (UTC)\n- Changed paths:\n`;
 
 const roundLabel = 'Review round in this job, and prior review IDs:';

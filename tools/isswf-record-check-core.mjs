@@ -194,6 +194,22 @@ function checkViolations(text) {
     .map(({ line, entry }) => ({ code: 'check-without-commit', field: 'Checks run and observed results', line, message: `check reported as run names no full commit SHA: "${entry.slice(0, 160)}"` }));
 }
 
+const ID_LABELS = { A: 'Job ID and attempt ID:', V: 'Job ID and review ID:' };
+// The identity line names the record's initiative, job and record ID, as isswf-record-new writes it (`I0001/J001, A001`); each ID the line names
+// is compared with the one its path gives (`.../I0001/jobs/J001/A001.md`), and an ID it leaves out is not compared.
+function identityViolations(path, name, text) {
+  const label = ID_LABELS[name[0]];
+  const line = recordLines(text).findIndex(entry => entry.startsWith(label));
+  if (line < 0) return [];
+  const value = recordLines(text)[line].slice(label.length);
+  const [initiative, , job] = path.split(/[\\/]/u).slice(-4, -1);
+  const expected = { I: initiative, J: job, [name[0]]: name.slice(0, 4) };
+  const named = value.match(/\b[IJAV]\d+\b/gu) ?? [];
+  const wrong = named.filter(id => id[0] in expected && id !== expected[id[0]]);
+  if (!wrong.length) return [];
+  return [{ code: 'record-id-mismatch', field: label.slice(0, -1), line: line + 1, message: `the identity line names ${wrong.join(', ')}, but the record's path is ${initiative}/${job}/${name.slice(0, 4)}` }];
+}
+
 const ROUND_LABEL = 'Review round in this job, and prior review IDs:';
 const AGGREGATE_LABEL = "Aggregate verdict, copied verbatim from the reviewer's report header:";
 const recordLines = text => text.split('\n').map(line => line.replace(/^\s*(?:[-*]\s+)?/u, ''));
@@ -348,6 +364,6 @@ export function checkRecord({ path, text, jobFiles, basePlan, newRecord, launche
   const name = baseName(path);
   let violations = [];
   if (name === 'plan.md') violations = planViolations(text, jobFiles, basePlan, newRecord);
-  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...verdictViolations(text), ...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...changedPathsLabelViolations(text), ...changedPathViolations(text, diffPaths)] : []), ...(newRecord === true && name[0] in TIMESTAMP_LABELS ? timestampViolations(name[0], text, now) : []), ...(newRecord === true ? [...memoryViolations(text, brief), ...briefSizeViolations(brief)] : [])];
+  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...verdictViolations(text), ...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...changedPathsLabelViolations(text), ...changedPathViolations(text, diffPaths)] : []), ...(newRecord === true && name[0] in TIMESTAMP_LABELS ? timestampViolations(name[0], text, now) : []), ...(newRecord === true ? [...identityViolations(path, name, text), ...memoryViolations(text, brief), ...briefSizeViolations(brief)] : [])];
   return { ok: violations.length === 0, violations };
 }
