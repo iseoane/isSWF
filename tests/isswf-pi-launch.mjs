@@ -139,6 +139,12 @@ try {
     assert.deepEqual(argv.flatMap((arg, i) => (arg === '-e' ? [argv[i + 1]] : [])), ['record-guard', 'command-guard'].map(name => join(source, 'tools', `isswf-${name}-pi-extension.mjs`)));
     assert.equal(JSON.parse(await readFile(`${trace('worker')}.launch.json`, 'utf8')).agent, 'isswf-worker');
 
+    // Without --timeout-ms a worker gets 30 minutes, long enough for an S job, and the researcher keeps 9.
+    const launchedTimeout = async name => JSON.parse(await readFile(`${trace(name)}.launch.json`, 'utf8')).timeoutMs;
+    await run('worker-default', 'ok', { agent: 'isswf-worker', task: dispatch(assigned), timeoutMs: undefined });
+    await run('researcher-default', 'ok', { timeoutMs: undefined });
+    assert.deepEqual([await launchedTimeout('worker-default'), await launchedTimeout('researcher-default'), await launchedTimeout('worker')], [30 * 60 * 1000, 9 * 60 * 1000, 20000]);
+
     const untouched = async name => assert.ok(!(await exists(join(root, `${name}.record.json`))) && !(await exists(trace(name))), name);
     const refused = async (name, expected, extra) => { assert.equal(await refusal(run(name, 'ok', { agent: 'isswf-worker', task: dispatch(assigned), ...extra })), expected, name); await untouched(name); };
     await refused('worker-no-lines', 'assignment-required', { task: dispatch() });
@@ -200,6 +206,8 @@ try {
     const task = `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${checkpoint}\n${promptLines.join('\n')}\n`;
     const result = await run('reviewer', 'ok', { agent: 'isswf-reviewer', task });
     assert.equal(result.status, 'finished');
+    await run('reviewer-default', 'ok', { agent: 'isswf-reviewer', task, timeoutMs: undefined });
+    assert.equal(JSON.parse(await readFile(`${trace('reviewer-default')}.launch.json`, 'utf8')).timeoutMs, 9 * 60 * 1000, 'the reviewer keeps 9 minutes');
     const { argv, bindings } = await recorded('reviewer');
     const value = flag => argv[argv.indexOf(flag) + 1];
     assert.equal(value('--tools'), 'read,grep,find,ls,isswf_git_identity,isswf_git_diff,isswf_git_content');
