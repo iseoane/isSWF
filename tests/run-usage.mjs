@@ -15,6 +15,11 @@ const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-run-usage-test-'
 const SESSION = '11111111-2222-4333-8444-555555555555';
 const OPEN_SESSION = '66666666-7777-4888-8999-aaaaaaaaaaaa';
 const RESUMED_SESSION = '77777777-8888-4999-8aaa-bbbbbbbbbbbb';
+const PI_ABSENT = '05e6954f-bd18-1a57-f080-cbd27859f4ec';
+const PI_SESSION = '01a2510b-9fd4-7613-bc4c-879e3415b9a8';
+const PI_OPEN = '02b3621c-8ae5-8724-cd5d-98af4526c0b9';
+const PI_WORKTREE = '03c4732d-9bf6-9835-de6e-a9b05637d2ca';
+const PI_WINDOWS = '04d5843e-ac07-0946-ef7f-bac16748e3db';
 const jsonl = entries => entries.map(e => JSON.stringify(e)).join('\n') + '\n';
 const claudeUsage = (input, output, read, write) => ({ input_tokens: input, output_tokens: output, cache_read_input_tokens: read, cache_creation_input_tokens: write });
 const assistant = (requestId, timestamp, usage, content, stop = 'tool_use', model = 'claude-test-1') => ({ type: 'assistant', requestId, timestamp, version: '2.1.300', message: { model, usage, content, stop_reason: stop } });
@@ -42,6 +47,28 @@ const sessionTranscript = jsonl([
 ]);
 const openSession = jsonl([user('2026-01-03T00:00:00.000Z'), assistant('req_o1', '2026-01-03T00:00:02.000Z', claudeUsage(1, 1, 1, 1), [], 'end_turn')]);
 const piRecord = (ts, usage, content) => ({ recordType: 'message', role: 'assistant', ts, model: 'pi-test-1', usage, message: { role: 'assistant', content } });
+// Pi's `--mode json` stream, as `tools/isswf-pi-launch.mjs` copies it: the session header, one `message_end` per
+// message and `agent_settled` for the finish. `tool_execution_start` repeats a call's arguments, so it is not counted twice.
+const piEvent = (timestamp, usage, content) => ({ type: 'message_end', message: { role: 'assistant', model: 'pi-test-2', timestamp, usage, content } });
+const piLaunchTrace = jsonl([
+  { type: 'session', version: 3, id: PI_SESSION, timestamp: '2026-01-04T00:00:00.000Z', cwd: '/repo' },
+  { type: 'agent_start' },
+  { type: 'message_end', message: { role: 'user', content: 'Apply .agents/roles/worker.md and read .agents/skills/isswf-tdd/SKILL.md.', timestamp: 1736000000000 } },
+  piEvent(1736000001000, { input: 10, output: 2, cacheRead: 3, cacheWrite: 0, totalTokens: 15 }, [
+    { type: 'toolCall', id: 'q1', name: 'read', arguments: { path: '/repo/.agents/roles/worker.md' } },
+    { type: 'toolCall', id: 'q2', name: 'bash', arguments: { command: 'node tests/run-usage.mjs .' } },
+    { type: 'toolCall', id: 'q3', name: 'edit', arguments: { path: '/repo/src/a.mjs' } },
+    { type: 'toolCall', id: 'q4', name: 'read', arguments: { path: '/repo/.agents/skills/isswf-tdd/SKILL.md' } },
+  ]),
+  { type: 'tool_execution_start', toolCallId: 'q1', toolName: 'read', args: { path: '/repo/.agents/roles/worker.md' } },
+  piEvent(1736000003000, { input: 1, output: 1, cacheRead: 1, cacheWrite: 1, totalTokens: 4 }, [{ type: 'text', text: 'done' }]),
+  { type: 'agent_settled', aborted: false },
+]);
+const piOpenTrace = jsonl([
+  { type: 'session', version: 3, id: PI_OPEN, timestamp: '2026-01-04T00:10:00.000Z', cwd: '/repo' },
+  piEvent(1736000100000, { input: 2, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 3 }, [{ type: 'text', text: 'working' }]),
+  { type: 'agent_settled', aborted: true },
+]);
 const piTranscript = jsonl([
   { recordType: 'message', role: 'user', ts: 1000, message: { role: 'user', content: [{ type: 'text', text: '[prompt redacted]' }] } },
   // The prompt is redacted; the system sections carry the profile, which names the debug skill.
@@ -56,7 +83,7 @@ const fixture = {
   'project/.factory/initiatives/I0001/plan.md': '# I0001: Usage\n\nType: enhancement\n\n## J001\n\n- Status: in-progress\n- Objective: Use.\n- Depends on: None\n- Brief: [brief-r1.md](jobs/J001/brief-r1.md)\n- Blocker: None.\n- Next step: Continue.\n\n### Acceptance\n\n- Works.\n\n### Evidence\n\n- None.\n',
   'project/.factory/initiatives/I0001/jobs/J001/brief-r1.md': '# Brief\n',
   'project/.factory/initiatives/I0001/jobs/J001/A001.md': record(['claude agent=a1b2c3', `claude session=${SESSION}`, 'pi child=run-pi-1']),
-  'project/.factory/initiatives/I0001/jobs/J001/V001.md': record(['claude agent=missing99', 'pi child=run-pi-open', 'claude agent=broken1', 'claude agent=../escape', 'pi session=01a2510b-9fd4-7613-bc4c-879e3415b9a8']),
+  'project/.factory/initiatives/I0001/jobs/J001/V001.md': record(['claude agent=missing99', 'pi child=run-pi-open', 'claude agent=broken1', 'claude agent=../escape', `pi session=${PI_ABSENT}`, `pi session=${PI_SESSION}`, `pi session=${PI_OPEN}`, 'pi session=not-a-uuid']),
   'claude/projects/-p/9d9d/subagents/agent-a1b2c3.jsonl': agentTranscript,
   'claude/projects/-p/9d9d/subagents/agent-broken1.jsonl': `${jsonl([user('2026-01-01T00:00:00.000Z')])}not json\n${jsonl([assistant('req_b1', '2026-01-01T00:00:01.000Z', claudeUsage(1, 2, 3, 4), [], 'end_turn')])}`,
   'claude/projects/-p/9d9d/subagents/agent-guide1.jsonl': jsonl([
@@ -67,6 +94,9 @@ const fixture = {
   [`claude/projects/-other/${OPEN_SESSION}.jsonl`]: openSession,
   // A resumed `claude -p` session appends after the cost-state of its first exit.
   [`claude/projects/-other/${RESUMED_SESSION}.jsonl`]: sessionTranscript + openSession,
+  // A Pi launch keeps its trace copy under the Git common directory, which for the main checkout is `.git` itself.
+  [`project/.git/isswf/pi-runs/${PI_SESSION}.jsonl`]: piLaunchTrace,
+  [`project/.git/isswf/pi-runs/${PI_OPEN}.jsonl`]: piOpenTrace,
   'pi/sessions/--p--/subagent-artifacts/run-pi-1_isswf-worker_transcript.jsonl': piTranscript,
   'pi/sessions/--p--/subagent-artifacts/run-pi-1_isswf-worker_meta.json': JSON.stringify({ runId: 'run-pi-1', exitCode: 0 }),
   'project/.pi/subagents/artifacts/run-pi-open_isswf-worker_transcript.jsonl': jsonl([piRecord(1, { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 }, [])]),
@@ -107,7 +137,7 @@ try {
     tokens: { input: 101, output: 12, cacheRead: 53, cacheWrite: 9 }, durationMs: 3000,
     skills: { 'isswf-debug': 1 }, agentsReads: { '.agents/skills/isswf-debug/SKILL.md': 1 }, usedSkills: { 'isswf-debug': 1 }, usedReferences: {}, usedHostGuides: {}, costUsd: 'unknown', agent: 'isswf-worker', readPaths: ['/repo/.agents/skills/isswf-debug/SKILL.md'], commands: ['git status'], editedPaths: [],
   });
-  const [missing, openPi, broken, escape, launched] = review.runs.map(r => r.usage);
+  const [missing, openPi, broken, escape, noTrace, launchedPi, openLaunch, badPi] = review.runs.map(r => r.usage);
   const unknown = { finished: 'unknown', model: 'unknown', tokens: 'unknown', durationMs: 'unknown', skills: 'unknown', agentsReads: 'unknown', usedSkills: 'unknown', usedReferences: 'unknown', usedHostGuides: 'unknown', costUsd: 'unknown', readPaths: 'unknown', commands: 'unknown', editedPaths: 'unknown' };
   assert.deepEqual(missing, { found: false, reason: 'transcript-not-found', ...unknown });
   // Valid entries of a found transcript are still summed and the result is marked partial.
@@ -116,9 +146,34 @@ try {
     durationMs: 1000, skills: {}, agentsReads: {}, usedSkills: {}, usedReferences: {}, usedHostGuides: {}, costUsd: 'unknown', readPaths: [], commands: [], editedPaths: [], tokensPartial: true, reason: 'malformed-line',
   });
   assert.deepEqual(escape, { found: false, reason: 'invalid-id', ...unknown });
-  assert.deepEqual(launched, { found: false, reason: 'no-transcript', ...unknown }, 'a launcher Pi session writes no transcript');
+  assert.deepEqual(noTrace, { found: false, reason: 'no-transcript', ...unknown }, 'a launcher Pi session without a trace copy stays no-transcript');
+  assert.deepEqual(badPi, { found: false, reason: 'invalid-id', ...unknown }, 'a pi session id that cannot name a file is refused before any lookup');
+  // A Pi launch trace is Pi's JSON event stream: message ends carry the tokens and tool calls, `agent_settled` the finish.
+  assert.deepEqual(launchedPi, {
+    found: true, finished: true, model: 'pi-test-2',
+    tokens: { input: 11, output: 3, cacheRead: 4, cacheWrite: 1 }, durationMs: 3000,
+    skills: { 'isswf-tdd': 1 }, agentsReads: { '.agents/roles/worker.md': 1, '.agents/skills/isswf-tdd/SKILL.md': 1 },
+    usedSkills: { 'isswf-tdd': 1 }, usedReferences: { '.agents/roles/worker.md': 1 }, usedHostGuides: {}, costUsd: 'unknown',
+    readPaths: ['/repo/.agents/roles/worker.md', '/repo/.agents/skills/isswf-tdd/SKILL.md'], commands: ['node tests/run-usage.mjs .'], editedPaths: ['/repo/src/a.mjs'],
+  });
+  assert.equal(openLaunch.finished, false, 'a Pi launch trace without an un-aborted settle is unfinished');
+  assert.deepEqual(openLaunch.tokens, { input: 2, output: 1, cacheRead: 0, cacheWrite: 0 });
   assert.equal(openPi.finished, false, 'a Pi child without its meta file is unfinished');
   assert.deepEqual(openPi.tokens, { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 });
+
+  // A linked worktree has a `.git` file naming its git dir, whose `commondir` file names the shared one, so the
+  // trace the launcher wrote from the worktree resolves from there too.
+  const common = join(root, 'shared.git');
+  const worktree = join(root, 'worktree');
+  await mkdir(join(common, 'worktrees/wt'), { recursive: true });
+  await mkdir(join(common, 'isswf/pi-runs'), { recursive: true });
+  await writeFile(join(common, 'worktrees/wt/commondir'), '../..\n');
+  await writeFile(join(common, 'isswf/pi-runs', `${PI_WORKTREE}.jsonl`), piLaunchTrace);
+  await mkdir(worktree, { recursive: true });
+  await writeFile(join(worktree, '.git'), `gitdir: ${join(common, 'worktrees/wt')}\n`);
+  const worktreeUsage = await resolveRunUsage({ host: 'pi', kind: 'session', id: PI_WORKTREE }, { fs: nodeFs, claudeDir: env.CLAUDE_CONFIG_DIR, piDir: env.PI_CODING_AGENT_DIR, project: worktree });
+  assert.equal(worktreeUsage.finished, true, 'a trace copied from a linked worktree resolves');
+  assert.deepEqual(worktreeUsage.tokens, { input: 11, output: 3, cacheRead: 4, cacheWrite: 1 });
 
   // A host guide is listed apart from the references a run used.
   const guide = await resolveRunUsage({ host: 'claude', kind: 'agent', id: 'guide1' }, { fs: nodeFs, claudeDir: env.CLAUDE_CONFIG_DIR, piDir: env.PI_CODING_AGENT_DIR, project });
@@ -246,6 +301,17 @@ try {
   assert.equal(many.commands.length, 100);
   assert.equal(many.commands[0], 'x'.repeat(300));
   assert.deepEqual([many.readsTruncated, many.commandsTruncated], [true, true]);
+  // A Pi launch trace on Windows: the `.git` file and its `commondir` may carry backslashes, and the drive letter is compared without case.
+  const winPi = memoryFs({
+    'c:/work/proj/.git': 'gitdir: C:\\repo\\.git\\worktrees\\proj\n',
+    'c:/repo/.git/worktrees/proj/commondir': '../../\n',
+    [`c:/repo/.git/isswf/pi-runs/${PI_WINDOWS}.jsonl`]: piLaunchTrace,
+  });
+  const winPiUsage = await resolveRunUsage({ host: 'pi', kind: 'session', id: PI_WINDOWS }, { fs: winPi, claudeDir: '/c', piDir: '/pi', project: 'C:\\work\\proj' });
+  assert.equal(winPiUsage.found, true, 'a Windows `.git` file and `commondir` reach the shared trace copy');
+  assert.deepEqual(winPiUsage.tokens, { input: 11, output: 3, cacheRead: 4, cacheWrite: 1 });
+  assert.equal(winPiUsage.finished, true);
+
   // Each cut is flagged on its own: a command-only cut leaves the read list complete.
   const shell = await resolve1(Array.from({ length: 105 }, (_, i) => call('Bash', { command: `echo ${i}` })));
   assert.deepEqual([shell.readsTruncated, shell.commandsTruncated], [undefined, true]);
