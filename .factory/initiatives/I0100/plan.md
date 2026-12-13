@@ -12,13 +12,13 @@ Integration: per-job-pr
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: XS
 - Objective: This repository's integration gate runs in enforce mode
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Coordinator implements inline, then review round 1.
+- Next step: None.
 
 ### Acceptance
 
@@ -26,7 +26,7 @@ Integration: per-job-pr
 
 ### Evidence
 
-- None.
+- PR #57 merged, CI green on the head
 
 ## J002
 
