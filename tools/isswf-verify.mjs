@@ -36,6 +36,7 @@ function parseArguments(argv) {
   for (let index = 0; index < argv.length; index += 1) {
     if (switches.has(argv[index])) { options[argv[index].slice(2)] = true; continue; }
     if (!flags.has(argv[index]) || argv[index + 1] === undefined) throw fail('invalid-arguments', `unknown or incomplete argument: ${argv[index]}`);
+    if (Object.hasOwn(options, argv[index].slice(2))) throw fail('invalid-arguments', `repeated argument: ${argv[index]}`);
     options[argv[index].slice(2)] = argv[index + 1];
     index += 1;
   }

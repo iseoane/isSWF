@@ -101,6 +101,9 @@ try {
     const fromCwd = spawnSync(process.execPath, [runner, '--project', relative, '--base', table.head, '--table'], { cwd, encoding: 'utf8', timeout: 60000 });
     assert.deepEqual([fromCwd.status, fromCwd.stdout], [0, printed.stdout], relative);
   }
+  // A repeated value flag is refused, so a later --project cannot hide a missing or refused earlier one.
+  const repeated = spawnSync(process.execPath, [runner, '--project', '--stale', '--project', '.', '--base', table.head, '--table'], { cwd: table.repo, encoding: 'utf8', timeout: 60000 });
+  assert.deepEqual([repeated.status, JSON.parse(repeated.stdout).code], [1, 'invalid-arguments']);
   // An empty value, a flag taken as the value and a Windows drive-relative path are refused.
   for (const value of ['', '--stale', 'D:repo']) {
     const refused = spawnSync(process.execPath, [runner, '--project', value, '--base', table.head, '--table'], { cwd: table.repo, encoding: 'utf8', timeout: 60000 });
