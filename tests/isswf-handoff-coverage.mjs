@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { initRepository } from './support/git-fixture.mjs';
-import { git, jobDir, override, plan, reviewDefaults, reviewText, tool, toolProcess } from './support/handoff-fixture.mjs';
+import { git, jobDir, operatorOverride, override, plan, reviewDefaults, reviewText, tool, toolProcess } from './support/handoff-fixture.mjs';
 
 // The unreviewed-commit check, with real Git: a linear history read at different heads.
 const coverTemp = await realpath(await mkdtemp(join(tmpdir(), 'isswf-coverage-')));
@@ -59,13 +59,12 @@ try {
   const named = await commit({ [`${jobDir('J001')}/V002.md`]: reviewText(second, override(docs)) }, 'records: override');
   const passed = await check(named);
   assert.equal(passed.ok, true, JSON.stringify(passed));
-  assert.deepEqual(jobOf(passed).overridden, [{ commit: docs, paths: ['GLOSSARY.md', 'docs/en/operations.md', 'docs/es/operations.md'] }]);
   const short = await commit({ [`${jobDir('J001')}/V002.md`]: reviewText(second, override(docs.slice(0, 9))) }, 'records: abbreviated override');
   assert.equal((await check(short)).ok, true, 'an abbreviated SHA of at least seven characters names the commit');
   const tooShort = await commit({ [`${jobDir('J001')}/V002.md`]: reviewText(second, override(docs.slice(0, 5))) }, 'records: too short');
   assert.equal((await check(tooShort)).ok, false, 'a five-character prefix does not name a commit');
 
-  // An override never excuses a commit that changes code, tests or agent instructions, even when it also changes documentation.
+  // Without operator authority an override never excuses a commit that changes code, tests or agent instructions, even when it also changes documentation.
   const refused = [];
   for (const [files, label] of [[{ 'tools/x.mjs': 'x\n' }, 'code'], [{ '.agents/skills/x/SKILL.md': 's\n' }, 'agent instructions'], [{ 'docs/en/a.md': 'a\n', 'src/y.mjs': 'y\n' }, 'documentation with code']]) {
     const mixed = await commit(files, `mixed ${label}`);
@@ -74,6 +73,63 @@ try {
     const result = await check(excused);
     assert.equal(result.ok, false, label);
     assert.deepEqual(jobOf(result).uncovered.map(entry => entry.commit), refused, label);
+  }
+
+  // A code commit named by an override passes only when the line records the operator's decision: `Authority: operator <date>` and the decision in quotes.
+  const fix = await commit({ 'src/fix.mjs': 'export const fix = 1;\n' }, 'code: unreviewed fix');
+  const excusedCommits = [docs, ...refused, fix];
+  const authorized = await commit({ [`${jobDir('J001')}/V002.md`]: reviewText(second, operatorOverride(excusedCommits)) }, 'records: operator override');
+  const excused = await check(authorized);
+  assert.equal(excused.ok, true, JSON.stringify(excused));
+  assert.deepEqual(jobOf(excused).overridden.map(entry => [entry.commit, entry.authority]), excusedCommits.map(commit => [commit, 'operator']));
+  const typographic = await commit({ [`${jobDir('J001')}/V002.md`]: reviewText(second, operatorOverride(excusedCommits, 'Authority: operator 2026-12-13 in conversation (“Corregir y fusionar”).')) }, 'records: operator override with typographic quotes');
+  assert.equal((await check(typographic)).ok, true, 'typographic double quotes carry the decision too');
+  // The documentation-only override above reports coordinator authority, because its line records no operator decision.
+  assert.deepEqual(jobOf(passed).overridden, [{ commit: docs, paths: ['GLOSSARY.md', 'docs/en/operations.md', 'docs/es/operations.md'], authority: 'coordinator' }]);
+
+  // Without both the date and the quoted decision the same line is coordinator authority, which still excuses documentation only.
+  for (const [label, authority] of [
+    ['no quoted decision', 'Authority: operator 2026-12-13 in conversation.'],
+    ['no date', 'Authority: operator in conversation ("Corregir y fusionar").'],
+    ['impossible date', 'Authority: operator 2026-02-31 in conversation ("Corregir y fusionar").'],
+    ['impossible month', 'Authority: operator 2026-13-01 in conversation ("Corregir y fusionar").'],
+    ['date with a suffix', 'Authority: operator 2026-12-13x in conversation ("Corregir y fusionar").'],
+    ['blank decision', 'Authority: operator 2026-12-13 in conversation ("   ").'],
+    ['authority marker inside a quote', 'query "Authority: operator 2026-12-13 in conversation (“Corregir y fusionar”)."'],
+    ['prose before the decision', 'Authority: operator 2026-12-13, who did not say "Corregir y fusionar".'],
+    ['escaped quote in the decision', 'Authority: operator 2026-12-13 in conversation ("Corregir \\" y fusionar").'],
+    ['text after the decision', 'Authority: operator 2026-12-13 in conversation ("Corregir y fusionar") for another job.'],
+    ['an earlier authority field', 'Authority: coordinator. Authority: operator 2026-12-13 in conversation ("Corregir y fusionar").'],
+  ]) {
+    const record = await commit({ [`${jobDir('J001')}/V002.md`]: reviewText(second, `- Coordinator override, recorded afterwards by the coordinator and never written into the verdicts above: integrate ${excusedCommits.join(', ')} unreviewed. ${authority}\n`) }, `records: ${label}`);
+    const result = await check(record);
+    assert.equal(result.ok, false, label);
+    assert.deepEqual(jobOf(result).uncovered.map(entry => entry.commit), [...refused, fix], label);
+    assert.deepEqual(jobOf(result).overridden, [{ commit: docs, paths: ['GLOSSARY.md', 'docs/en/operations.md', 'docs/es/operations.md'], authority: 'coordinator' }], label);
+  }
+
+  // A bare CR ends the override line, so an authority clause after it does not authorize the commits named before it.
+  const bareCr = await commit({ [`${jobDir('J001')}/V002.md`]: reviewText(second, `- Coordinator override, recorded afterwards by the coordinator and never written into the verdicts above: integrate ${excusedCommits.join(', ')} unreviewed.\rAuthority: operator 2026-12-13 in conversation ("Corregir y fusionar").\n`) }, 'records: authority after a bare CR');
+  const split = await check(bareCr);
+  assert.equal(split.ok, false, 'a bare CR keeps the authority clause on another line');
+  assert.deepEqual(jobOf(split).uncovered.map(entry => entry.commit), [...refused, fix], 'bare CR');
+
+  // Only the commits named before the authority clause are excused: a SHA quoted as evidence is not an authorized target.
+  const evidence = await commit({ [`${jobDir('J001')}/V002.md`]: reviewText(second, `- Coordinator override, recorded afterwards by the coordinator and never written into the verdicts above: integrate ${refused[0]} unreviewed. Authority: operator 2026-12-13 in conversation ("Corregir y fusionar, incluye ${fix}").\n`) }, 'records: operator override naming another commit as evidence');
+  const evidenceResult = await check(evidence);
+  assert.equal(evidenceResult.ok, false, 'a SHA only inside the decision stays uncovered');
+  assert.deepEqual(jobOf(evidenceResult).overridden.map(entry => [entry.commit, entry.authority]), [[refused[0], 'operator']]);
+  assert.deepEqual(jobOf(evidenceResult).uncovered.map(entry => entry.commit), [docs, refused[1], refused[2], fix]);
+
+  // Only the template's exact field carries operator authority, and a quotation among the targets leaves the line without it.
+  for (const [label, line] of [
+    ['look-alike field', `- Coordinator overrides discussed: integrate ${excusedCommits.join(', ')} unreviewed. Authority: operator 2026-12-13 in conversation ("Corregir y fusionar").`],
+    ['quoted context among the targets', `- Coordinator override, recorded afterwards by the coordinator and never written into the verdicts above: integrate ${excusedCommits.join(', ')} unreviewed, as "the earlier note" said. Authority: operator 2026-12-13 in conversation ("Corregir y fusionar").`],
+  ]) {
+    const record = await commit({ [`${jobDir('J001')}/V002.md`]: reviewText(second, `${line}\n`) }, `records: ${label}`);
+    const result = await check(record);
+    assert.equal(result.ok, false, label);
+    assert.deepEqual(jobOf(result).uncovered.map(entry => entry.commit), [...refused, fix], label);
   }
 
   // A candidate that is not in the branch's history leaves every commit unreviewed.
