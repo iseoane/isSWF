@@ -189,6 +189,27 @@ try {
   const sameCandidate = await tool(['coverage', '--project', rerun, '--base', rerunBase, '--head', rerunSameCandidate]);
   assert.equal(sameCandidate.ok, false, JSON.stringify(sameCandidate));
   assert.deepEqual(sameCandidate.jobs[0].uncovered.map(entry => entry.commit), [rerunFirst], 'a different base is not the same range, so the chain ends');
+  // Two records over the same base with no parseable candidate are not a same-range pair: the chain stops at the latest, which covers nothing, so `rerunNext` that V001 reviewed is reported.
+  const blank = join(coverTemp, 'blank-candidate');
+  await mkdir(blank);
+  initRepository(blank, ['-b', 'main']);
+  const blankCommit = async (files, message) => {
+    for (const [path, content] of Object.entries(files)) {
+      await mkdir(join(blank, path, '..'), { recursive: true });
+      await writeFile(join(blank, path), content);
+    }
+    git(blank, 'add', '-A');
+    git(blank, 'commit', '-qm', message);
+    return git(blank, 'rev-parse', 'HEAD');
+  };
+  const blankBase = await blankCommit({ 'README.md': 'start\n', '.factory/initiatives/I0001/plan.md': plan('in-progress') }, 'main');
+  const rerunNext = await blankCommit({ 'src/a.mjs': 'a\n' }, 'code');
+  await blankCommit({ [`${jobDir('J001')}/V001.md`]: reviewText(rerunNext, '', blankBase) }, 'records: V001');
+  await blankCommit({ [`${jobDir('J001')}/V002.md`]: reviewText('snapshot-one', '', rerunNext) }, 'records: V002 no candidate');
+  const blankHead = await blankCommit({ [`${jobDir('J001')}/V003.md`]: reviewText('snapshot-two', '', rerunNext) }, 'records: V003 no candidate');
+  const blankRun = await tool(['coverage', '--project', blank, '--base', blankBase, '--head', blankHead]);
+  assert.equal(blankRun.ok, false, JSON.stringify(blankRun));
+  assert.deepEqual(blankRun.jobs[0].uncovered.map(entry => entry.commit), [rerunNext], 'records without a parsed candidate do not repeat a range');
 } finally {
   await rm(coverTemp, { recursive: true, force: true });
 }
