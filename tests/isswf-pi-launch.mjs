@@ -13,6 +13,9 @@ const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-pi-launch-')));
 const project = join(root, 'project');
 const stub = join(root, 'stub-pi.mjs');
 const BRIEF = '.factory/initiatives/I0001/jobs/J001/brief-r1.md';
+// The session IDs Pi reports, a UUID the launcher names the trace copy after and run usage resolves.
+const SESSION = '0190f9e1-77a2-7c3d-8b4e-5f60718293a4';
+const WORKTREE_SESSION = '0292f7c0-3d15-4a2b-9c6e-7f8091a2b3c4';
 const MODEL = 'test/model';
 
 const put = async (path, text) => { await mkdir(dirname(path), { recursive: true }); await writeFile(path, text); };
@@ -38,14 +41,15 @@ writeFileSync(process.env.STUB_RECORD, JSON.stringify({ argv: process.argv.slice
 const emit = (...events) => process.stdout.write(events.map(event => JSON.stringify(event)).join('\\n') + '\\n');
 const message = text => ({ type: 'message_end', message: { role: 'assistant', provider: 'p', model: 'm', stopReason: 'stop', errorMessage: null, content: [{ type: 'text', text }] } });
 const failed = errorMessage => ({ type: 'message_end', message: { role: 'assistant', provider: 'p', model: 'm', stopReason: 'error', errorMessage, content: [] } });
-const finish = (cwd = process.cwd()) => emit({ type: 'session', id: 'sess-1', cwd }, { type: 'message_end', message: { role: 'system', content: '' } }, message('Findings.'), { type: 'agent_settled', aborted: false });
+const header = (cwd = process.cwd()) => ({ type: 'session', id: process.env.STUB_SESSION || '${SESSION}', cwd });
+const finish = (cwd = process.cwd()) => emit(header(cwd), { type: 'message_end', message: { role: 'system', content: '' } }, message('Findings.'), { type: 'agent_settled', aborted: false });
 if (mode === 'ok') finish();
 else if (mode === 'stdin') { process.stdin.resume(); process.stdin.on('end', () => finish()); }
 else if (mode === 'elsewhere') finish('/somewhere/else');
-else if (mode === 'provider-error') emit({ type: 'session', id: 'sess-1', cwd: process.cwd() }, failed('Codex error: The usage limit has been reached'), { type: 'agent_settled', aborted: false });
-else if (mode === 'retry-exhausted') emit({ type: 'session', id: 'sess-1', cwd: process.cwd() }, { type: 'auto_retry_start' }, failed('503 Service Unavailable'), { type: 'auto_retry_end', success: false }, { type: 'agent_settled', aborted: false });
-else if (mode === 'retry') emit({ type: 'session', id: 'sess-1', cwd: process.cwd() }, { type: 'auto_retry_start' }, { type: 'agent_settled', aborted: false });
-else if (mode === 'silent') emit({ type: 'session', id: 'sess-1', cwd: process.cwd() });
+else if (mode === 'provider-error') emit(header(), failed('Codex error: The usage limit has been reached'), { type: 'agent_settled', aborted: false });
+else if (mode === 'retry-exhausted') emit(header(), { type: 'auto_retry_start' }, failed('503 Service Unavailable'), { type: 'auto_retry_end', success: false }, { type: 'agent_settled', aborted: false });
+else if (mode === 'retry') emit(header(), { type: 'auto_retry_start' }, { type: 'agent_settled', aborted: false });
+else if (mode === 'silent') emit(header());
 else if (mode === 'hang') {
   const grandchild = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
   writeFileSync(process.env.STUB_PID, String(grandchild.pid));
@@ -80,7 +84,7 @@ try {
     assert.equal(result.status, 'finished');
     assert.equal(result.result, 'Findings.');
     assert.equal(result.errorMessage, undefined);
-    assert.equal(result.sessionId, 'sess-1');
+    assert.equal(result.sessionId, SESSION);
     assert.equal(result.observedModel, 'p/m');
     const { argv, cwd } = await recorded('ok');
     assert.equal(cwd, project);
@@ -99,6 +103,27 @@ try {
     const launched = JSON.parse(await readFile(`${trace('ok')}.launch.json`, 'utf8'));
     assert.deepEqual([launched.kind, launched.model, launched.effort, launched.timeoutMs], ['isswf.pi-launch', MODEL, 'high', 9 * 60 * 1000], 'the researcher defaults to 9 minutes');
     assert.ok(!JSON.stringify(launched.argv).includes('Trusted factory root'), 'the launch record omits the prompt');
+  }
+
+  // The trace of each launch is copied under the repository's Git common directory, keyed by the session ID the
+  // result reports, because Pi runs with `--no-session`; a copy that cannot be written changes nothing.
+  {
+    const copied = join(project, '.git', 'isswf', 'pi-runs', `${SESSION}.jsonl`);
+    assert.equal(await readFile(copied, 'utf8'), await readFile(trace('ok'), 'utf8'));
+    if (process.platform !== 'win32') assert.equal((await stat(copied)).mode & 0o777, 0o600);
+    // A linked worktree has a `.git` file; the copy still lands in the common directory the primary clone owns.
+    const worktree = join(root, 'launch-worktree');
+    git('worktree', 'add', '--detach', worktree, checkpoint);
+    const runFrom = extra => launch({ project: worktree, task: dispatch(), trace: trace('worktree-run'), factoryRoot: source, host, timeoutMs: 20000, ...extra });
+    assert.equal((await runFrom({ env: { ...env('ok', 'worktree-run'), STUB_SESSION: WORKTREE_SESSION } })).status, 'finished');
+    assert.equal(await readFile(join(project, '.git', 'isswf', 'pi-runs', `${WORKTREE_SESSION}.jsonl`), 'utf8'), await readFile(trace('worktree-run'), 'utf8'));
+    // A copy that cannot be written never fails the launch: here `pi-runs` is a file, so the copy directory cannot exist.
+    const runs = join(project, '.git', 'isswf', 'pi-runs');
+    await rm(runs, { recursive: true });
+    await writeFile(runs, 'not a directory\n');
+    const tolerated = await launch({ project, task: dispatch(), trace: trace('copy-fails'), factoryRoot: source, host, env: env('ok', 'copy-fails'), timeoutMs: 20000 });
+    assert.deepEqual([tolerated.ok, tolerated.status], [true, 'finished']);
+    await rm(runs);
   }
 
   // Pi in print mode waits for a non-terminal standard input to end; the child gets a closed one, so a stand-in that reads to the end finishes.
