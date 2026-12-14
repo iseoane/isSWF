@@ -18,7 +18,7 @@ async function main(argv) {
   }
   if (!['--project', '--agent', '--role', '--task-file', '--record-dir', '--acpx'].every(flag => args[flag] !== undefined)) throw fail('usage', USAGE);
   if (!isAbsolute(args['--task-file'])) throw fail('absolute-task-file-required');
-  if (args['--timeout-ms'] !== undefined && !/^[1-9]\d{0,9}$/u.test(args['--timeout-ms'])) throw fail('invalid-timeout');
+  if (args['--timeout-ms'] !== undefined && (!/^[1-9]\d{0,9}$/u.test(args['--timeout-ms']) || Number(args['--timeout-ms']) > 2_147_483_647)) throw fail('invalid-timeout');
   const task = await readFile(args['--task-file'], 'utf8').catch(() => { throw fail('invalid-task', 'the task file is unreadable'); });
   return dispatch({
     project: args['--project'],

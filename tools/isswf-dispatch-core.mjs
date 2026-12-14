@@ -17,20 +17,18 @@ const GUARD_INPUTS = {
   claude: (entry, task) => ({ subagent_type: entry.agent, model: entry.model, effort: entry.effort, prompt: task }),
   pi: (entry, task) => ({ agent: entry.agent, model: `${entry.model}:${entry.effort}`, task }),
 };
-const GUARD_ROUTES = {
-  'ignore-claude-routes': (io, selectionPath) => withoutClaudeRoutes(io, selectionPath),
-  keep: io => io,
-};
 const PROFILE_DELIVERIES = new Set(['append-system-prompt', 'task']);
 const DEFAULT_FACTORY_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const ROLES = ['isswf-worker', 'isswf-reviewer', 'isswf-researcher', 'isswf-planner'];
 const ROLE_TIMEOUT_MS = { 'isswf-worker': 30 * 60 * 1000, 'isswf-reviewer': 9 * 60 * 1000, 'isswf-researcher': 9 * 60 * 1000, 'isswf-planner': 9 * 60 * 1000 };
 const MAX_TASK_BYTES = 16 * 1024;
 const TOOL_REFUSAL = '{"ok":false,"code":';
+const MAX_TIMEOUT_MS = 2_147_483_647;
 const KILL_GRACE_MS = 5000;
 const GIT_TIMEOUT_MS = 20_000;
 const PRIVATE_FILE = 0o600;
 const fail = (code, detail) => Object.assign(Error(detail ?? code), { code });
+const sleep = ms => new Promise(done => setTimeout(done, ms));
 
 const kindOf = info => (info.isDirectory() ? 'dir' : info.isFile() ? 'file' : 'other');
 const git = (argv, cwd) => new Promise((done, reject) => {
@@ -62,18 +60,41 @@ const withoutClaudeRoutes = (io, selectionPath) => ({
     return text;
   },
 });
+const GUARD_ROUTES = {
+  'ignore-claude-routes': (io, selectionPath) => withoutClaudeRoutes(io, selectionPath),
+  keep: io => io,
+};
 
-/** The signal that stops acpx and everything it started: its process group on POSIX, `taskkill /T` on Windows. */
-function killTree(child, platform) {
+const groupAlive = pid => {
+  try { process.kill(-pid, 0); return true; } catch (error) { return error.code === 'EPERM'; }
+};
+
+/** Sends the stop signal and resolves whether cleanup is confirmed: the POSIX process group is gone, or `taskkill /T` exited 0 on Windows. */
+async function killTree(child, platform) {
   if (platform === 'win32') {
     return new Promise(done => {
+      let settled = false;
+      let timer;
+      const finish = confirmed => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        done(confirmed);
+      };
       const killer = spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true, shell: false });
-      killer.once('error', done);
-      killer.once('close', done);
+      killer.once('error', () => finish(false));
+      killer.once('close', code => finish(code === 0));
+      timer = setTimeout(() => finish(false), KILL_GRACE_MS);
+      timer.unref();
     });
   }
-  try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ }
-  return Promise.resolve();
+  try { process.kill(-child.pid, 'SIGKILL'); } catch (error) { if (error.code !== 'ESRCH') return false; }
+  const deadline = Date.now() + KILL_GRACE_MS;
+  while (groupAlive(child.pid)) {
+    if (Date.now() >= deadline) return false;
+    await sleep(50);
+  }
+  return true;
 }
 
 /** The role profile's instructions without its host frontmatter. */
@@ -122,7 +143,7 @@ export async function dispatch({
   if (typeof project !== 'string' || !isAbsolute(project) || typeof recordDir !== 'string' || !isAbsolute(recordDir) || typeof acpx !== 'string' || !isAbsolute(acpx)) {
     throw fail('absolute-paths-required', 'project, recordDir and acpx must be absolute paths');
   }
-  if (timeoutMs !== undefined && (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1)) throw fail('invalid-timeout');
+  if (timeoutMs !== undefined && (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > MAX_TIMEOUT_MS)) throw fail('invalid-timeout', `the timeout must be a whole number from 1 to ${MAX_TIMEOUT_MS} ms`);
   if (typeof task !== 'string' || task.trim() === '' || task.includes('\0') || Buffer.byteLength(task) > MAX_TASK_BYTES) {
     throw fail('invalid-task', `the task must be non-empty text of at most ${MAX_TASK_BYTES} bytes`);
   }
@@ -191,20 +212,22 @@ export async function dispatch({
 
   const closed = new Promise(done => { child.once('error', error => done({ error })); child.once('close', code => done({ code })); });
   let timedOut = false;
+  let termination;
   let giveUp;
   const stuck = new Promise(done => { giveUp = done; });
   const timer = setTimeout(() => {
     timedOut = true;
-    killTree(child, platform);
+    termination = killTree(child, platform);
     setTimeout(() => giveUp({ stuck: true }), KILL_GRACE_MS).unref();
   }, timeoutMs);
-  const interrupt = () => killTree(child, platform);
+  const interrupt = () => { void killTree(child, platform); };
   process.once('SIGINT', interrupt);
   process.once('SIGTERM', interrupt);
   const end = await Promise.race([closed, stuck]);
   clearTimeout(timer);
   process.off('SIGINT', interrupt);
   process.off('SIGTERM', interrupt);
+  const cleanupConfirmed = timedOut ? await termination : false;
 
   const parsed = readStream(await readFile(streamPath, 'utf8').catch(() => ''));
   let status;
@@ -249,7 +272,7 @@ export async function dispatch({
     argv,
     ...(reason !== undefined && { reason }),
     ...(end.error?.message !== undefined && { error: end.error.message }),
-    ...(timedOut && { stopped: end.stuck !== true }),
+    ...(timedOut && { cleanup: cleanupConfirmed ? 'confirmed' : 'unknown' }),
     ...(verdict.note !== undefined && { note: verdict.note }),
   };
   await writeFile(resultPath, `${JSON.stringify(result, null, 2)}\n`, { mode: PRIVATE_FILE });
