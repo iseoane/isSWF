@@ -63,6 +63,7 @@ import { createInterface } from 'node:readline';
 const mode = process.env.STANDIN_MODE || 'ok';
 const record = { argv: process.argv.slice(2), cwd: process.cwd() };
 writeFileSync(process.env.STANDIN_RECORD, JSON.stringify(record));
+if (process.env.STANDIN_SELF_PID) writeFileSync(process.env.STANDIN_SELF_PID, String(process.pid));
 const option = (id, category, values) => ({ id, name: id, type: 'select', ...(category ? { category } : {}), currentValue: values[0], options: values.map(value => ({ value, name: value })) });
 let configOptions = [
   option('model', 'model', ['default', '${CLAUDE_MODEL}', '${PI_MODEL}']),
@@ -85,9 +86,15 @@ rl.on('line', line => {
     send({ jsonrpc: '2.0', id: message.id, result: { configOptions } });
   } else if (message.method === 'session/prompt') {
     writeFileSync(process.env.STANDIN_PROMPT, message.params.prompt.map(block => block.text ?? '').join(''));
-    if (mode === 'hang' || mode === 'hang-detached') {
-      const grandchild = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true, detached: mode === 'hang-detached' });
-      writeFileSync(process.env.STANDIN_PID, String(grandchild.pid));
+    if (mode === 'hang' || mode === 'hang-detached' || mode === 'hang-daemon') {
+      if (mode === 'hang-daemon') {
+        const code = "import { spawn } from 'node:child_process'; import { writeFileSync } from 'node:fs'; const daemon = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true, detached: true }); writeFileSync(process.env.STANDIN_PID, String(daemon.pid)); daemon.unref(); process.exit(0);";
+        const middle = spawn(process.execPath, ['--input-type=module', '-e', code], { stdio: 'ignore', windowsHide: true });
+        middle.unref();
+      } else {
+        const grandchild = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true, detached: mode === 'hang-detached' });
+        writeFileSync(process.env.STANDIN_PID, String(grandchild.pid));
+      }
       setInterval(() => {}, 1000);
       return;
     }
@@ -114,11 +121,25 @@ const envFor = (name, mode) => ({
   STANDIN_RECORD: join(root, `${name}.record.json`),
   STANDIN_PROMPT: join(root, `${name}.prompt.txt`),
   STANDIN_PID: join(root, `${name}.pid`),
+  STANDIN_SELF_PID: join(root, `${name}.standin.pid`),
 });
 const cli = (name, args, mode = 'ok') => spawnSync(process.execPath, [cliPath, ...args], { encoding: 'utf8', windowsHide: true, env: envFor(name, mode), timeout: 30000 });
 const parsedOptions = stream => stream.split(/\r?\n/u).filter(Boolean).map(line => JSON.parse(line))
   .filter(message => message.method === 'session/set_config_option')
   .map(message => `${message.params.configId}=${message.params.value}`);
+const stopFixtureTree = async (acpxPid, standinPid, descendantPid) => {
+  if (acpxPid > 0) {
+    if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(acpxPid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+    else { try { process.kill(-acpxPid, 'SIGKILL'); } catch { /* already gone */ } }
+    await gone(acpxPid);
+  }
+  for (const pid of [standinPid, descendantPid]) {
+    if (!(pid > 0) || pid === acpxPid) continue;
+    if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+    else { try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ } }
+    await gone(pid);
+  }
+};
 
 let checkpoint;
 try {
@@ -360,6 +381,28 @@ try {
     }
   }
 
+  // A descendant that double-forks into its own session is found through the dispatch marker and stopped before cleanup is confirmed.
+  if (process.platform === 'linux') {
+    const name = 'hang-daemon';
+    const pidFile = envFor(name, 'hang-daemon').STANDIN_PID;
+    let pid = 0;
+    try {
+      const started = Date.now();
+      const result = await run(name, 'hang-daemon', { timeoutMs: 2000 });
+      assert.equal(result.status, 'timeout');
+      assert.equal(result.cleanup, 'confirmed');
+      assert.ok(Date.now() - started < 15000, 'the timeout ends the run within its grace period');
+      pid = Number(await readFile(pidFile, 'utf8'));
+      assert.ok(await gone(pid), 'a reparented descendant in its own session is stopped with the acpx tree');
+    } finally {
+      if (pid === 0) pid = Number(await readFile(pidFile, 'utf8').catch(() => '0'));
+      if (pid > 0) {
+        try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }
+        await gone(pid);
+      }
+    }
+  }
+
   // When cleanup cannot be confirmed, dispatch reports unknown and releases the acpx child handle so the process exits within a bound.
   {
     const name = 'hang-unconfirmed';
@@ -393,6 +436,7 @@ console.log(JSON.stringify({ result, elapsedMs: Date.now() - started }));
     let boundTimer;
     const bound = new Promise(done => { boundTimer = setTimeout(() => done({ stuck: true }), 15000); });
     let acpxPid = 0;
+    let standinPid = 0;
     let pid = 0;
     try {
       const outcome = await Promise.race([exited, bound]);
@@ -407,16 +451,14 @@ console.log(JSON.stringify({ result, elapsedMs: Date.now() - started }));
       const saved = JSON.parse(await readFile(join(recordDirFor(name), 'result.json'), 'utf8'));
       assert.deepEqual([saved.status, saved.cleanup], ['timeout', 'unknown']);
       acpxPid = Number(await readFile(childPidFile, 'utf8'));
+      standinPid = Number(await readFile(envFor(name, 'hang').STANDIN_SELF_PID, 'utf8'));
       pid = Number(await readFile(envFor(name, 'hang').STANDIN_PID, 'utf8'));
       assert.ok(alive(pid), 'the descendant stayed alive because cleanup was unconfirmed');
     } finally {
       if (acpxPid === 0) acpxPid = Number(await readFile(childPidFile, 'utf8').catch(() => '0'));
+      if (standinPid === 0) standinPid = Number(await readFile(envFor(name, 'hang').STANDIN_SELF_PID, 'utf8').catch(() => '0'));
       if (pid === 0) pid = Number(await readFile(envFor(name, 'hang').STANDIN_PID, 'utf8').catch(() => '0'));
-      if (acpxPid > 0) { try { process.kill(-acpxPid, 'SIGKILL'); } catch { /* already gone */ } }
-      if (pid > 0) {
-        try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }
-        await gone(pid);
-      }
+      await stopFixtureTree(acpxPid, standinPid, pid);
       clearTimeout(boundTimer);
     }
   }
