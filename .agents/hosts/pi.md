@@ -95,6 +95,19 @@ Before each `subagent` launch, the coordinator prepares and freezes the canonica
 
 If the coordinator's own tools disappear mid-work, stop acting. Record the current state (live runs, consumed results, next step): in the plan only when no writer is active, because plan edits are frozen while a worker writes; otherwise, or when no write tool remains, in the message to the operator. Ask the operator to run `/reload`. After the reload, resume from the recorded state and reconcile live runs; do not repeat a dispatch that already happened.
 
+### Task skeleton for `isswf-pi-launch`
+
+This is task-file content for the headless launcher a Claude coordinator uses under [Operator-authorized Pi researcher, worker and reviewer launch](claude-code.md#operator-authorized-pi-researcher-worker-and-reviewer-launch); it is not the native `subagent` flow above. A worker task passes the dispatch guard only with these lines, where `checkout:` is the same real path given as `--project` (not a symlink or junction alias). Commit the plan and brief first and create the worktree at that commit, so the brief is committed in the worktree at the checkpoint:
+
+```text
+checkout: <absolute worktree path>
+branch: <job branch>
+
+- Brief: <brief path>, document-input checkpoint <40-hex SHA of the records commit>, target base <40-hex SHA>.
+```
+
+Make the skeleton line the first place in the task where "checkpoint" or "base" is followed by a SHA, and write no other SHA, full or abbreviated, anywhere in the task: the guard reads the first SHA it finds after each word and refuses unless it is a full 40-character SHA. Write the task file with a quoted heredoc (`<<'EOF'`) or an editor: an unquoted heredoc runs backticked commands and puts their output in the task.
+
 ## Bound identity, committed diff and file content for Pi reviewers
 
 Before binding, launching or checking a bound Pi review, read the shared [bound review evidence](bound-review-evidence.md) reference in full: it holds the binding namespaces, content path and range rules, repository topology, verifier, operational boundary and [candidate-bound checks](bound-review-evidence.md#supply-candidate-bound-checks). This section adds only the Pi mechanics.
