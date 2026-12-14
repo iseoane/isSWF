@@ -1,0 +1,123 @@
+# I0103: Single delegation route over acpx
+
+Type: enhancement
+
+Integration: initiative-branch
+
+## Decisions
+
+- 2026-12-14: prepared from the I0102 pilot report (`.factory/initiatives/I0102/pilot-report.md`). Operator decisions carried over: one delegation route, `isswf dispatch` over acpx, for Claude and Pi first and more agents later; acpx and its adapters pinned per isSWF release, updated at each release with the tests as the gate; a removal job for what the single route replaces.
+- 2026-12-14: operator: "prepararía todo y un Job al final para comprobar y corregir lo necesario para Windows". Jobs J001-J007 are prepared for Linux; J008 verifies the result on Windows and fixes what fails there. Preparation only: no job is started; each brief is written before its dispatch.
+
+## J001
+
+- Status: pending
+- Size: M
+- Objective: `isswf dispatch` launches an isSWF role on Claude or Pi through acpx
+- Depends on: None
+- Brief: None yet.
+- Blocker: None.
+- Next step: Operator start; then write the brief.
+
+### Acceptance
+
+- One command takes the role, agent, brief, checkpoint and base, applies the current dispatch-guard conditions (selection, plan, brief at checkpoint, full SHAs) before launching, and refuses naming the failed condition.
+- It maps the selected model and effort to each agent (`effort` for Claude, `thought_level` for Pi), runs in the job worktree, and writes the NDJSON stream and the resolved acpx and adapter versions into the run record; covered by tests that do not call a model.
+
+## J002
+
+- Status: pending
+- Size: S
+- Objective: Read-only roles cannot write on Claude or Pi
+- Depends on: J001
+- Brief: None yet.
+- Blocker: None.
+- Next step: After J001.
+
+### Acceptance
+
+- A reviewer, researcher or planner launch on Claude sets `mode=default` with a deny policy for writes; on Pi it relies on the isSWF extensions loaded through pi-acp; a launch for an agent with no proven read-only mechanism is refused. A probe that asks the role to write a file fails on both agents.
+
+## J003
+
+- Status: pending
+- Size: S
+- Objective: Bound reviewers get the git-evidence tools on Claude and Pi
+- Depends on: J001
+- Brief: None yet.
+- Blocker: None.
+- Next step: After J001.
+
+### Acceptance
+
+- Claude reviewers receive `isswf_git_evidence` through the ACP MCP configuration with the bindings; Pi reviewers receive the bound tools through the Pi extension under pi-acp; a reviewer launch whose bound tools are not present is refused.
+
+## J004
+
+- Status: pending
+- Size: S
+- Objective: Run usage and cost reach the run ledger for both agents
+- Depends on: J001
+- Brief: None yet.
+- Blocker: None.
+- Next step: After J001.
+
+### Acceptance
+
+- Claude usage and cost come from the acpx stream; Pi usage comes from the existing projection; the ledger shows both as before.
+
+## J005
+
+- Status: pending
+- Size: S
+- Objective: acpx and adapters are pinned per release and updated at release time
+- Depends on: J001
+- Brief: None yet.
+- Blocker: None.
+- Next step: After J001.
+
+### Acceptance
+
+- The package pins acpx, pi-acp and claude-agent-acp; `isswf dispatch` uses the pinned adapters, not an `npx` cache copy; the command guard allows installing exactly the pinned versions; the release procedure updates them to the latest versions and blocks the release unless the delegation tests pass. Changing the release procedure is reserved to the operator.
+
+## J006
+
+- Status: pending
+- Size: M
+- Objective: Claude and Pi coordinators delegate only through `isswf dispatch`
+- Depends on: J002, J003, J004, J005
+- Brief: None yet.
+- Blocker: None.
+- Next step: After J002-J005.
+
+### Acceptance
+
+- The coordinator skill and host guides use `isswf dispatch` as the only route; host hooks refuse a raw `acpx` call and the old launchers; bilingual guides and tests updated.
+
+## J007
+
+- Status: pending
+- Size: M
+- Objective: Remove what the single route replaces
+- Depends on: J006
+- Brief: None yet.
+- Blocker: None.
+- Next step: After J006.
+
+### Acceptance
+
+- Each candidate in the I0102 report's removal list is removed only after its callers are checked, with its tests and guide sections; kept items (Pi usage projection, Pi read-only and evidence extensions) stay; the full check passes.
+
+## J008
+
+- Status: pending
+- Size: M
+- Objective: The single route works on Windows
+- Depends on: J007
+- Brief: None yet.
+- Blocker: None.
+- Next step: After J007; operator-run on Windows.
+
+### Acceptance
+
+- On Windows, the operator runs the delegation probes (Claude and Pi delegates, Pi coordinating Claude, read-only refusal, bound tools, cancellation) and the tests; each failure is fixed in this job and the probes pass.
