@@ -14,13 +14,13 @@ Integration: per-job-pr
 
 ## J001
 
-- Status: awaiting-human
+- Status: completed
 - Size: S
 - Objective: Pilot acpx for Claude and Pi delegation and estimate the final project
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Operator reviews the pilot report and the estimate and decides whether to plan the final project; Windows run pending.
+- Next step: None.
 
 ### Acceptance
 
@@ -30,3 +30,4 @@ Integration: per-job-pr
 ### Evidence
 
 - Pilot report: [pilot-report.md](pilot-report.md) (Linux; Windows pending).
+- PR #65 merged; operator approved the follow-up initiative I0103 on 2026-12-14.
