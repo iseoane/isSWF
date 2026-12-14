@@ -25,7 +25,7 @@ Not probed: Windows; cancellation; Pi bound-review bindings through pi-acp (envi
 - **Read-only roles need per-agent enforcement:** Claude through `mode=default` plus a deny policy (probe 5); Pi through its own extensions and tool allowlist (probe 4). Each new agent needs its own proven read-only mechanism, or it cannot be a reviewer.
 - **Bound evidence tools differ per agent:** MCP for Claude and most ACP agents (probe 6); the Pi extension for Pi.
 - **Usage data differs per agent:** Claude reports it in the stream; Pi does not, so `tools/pi-jsonl-projection.mjs` (or Pi's session file) stays for Pi.
-- **Floating versions** (operator decision): record the resolved acpx and adapter versions in each run record and run a cheap compatibility probe before dispatch; probe 8 shows the adapter can differ from the one installed.
+- **Versions pinned per release** (operator decision, replaces floating): each isSWF release pins acpx and each adapter; the release procedure updates them to the latest versions and the release ships only when the delegation tests pass. Each run record still states the resolved versions, because probe 8 shows acpx can pick a cached adapter instead of the pinned one.
 - **Host hooks become reinforcement:** on Claude and Pi the existing guards can refuse a raw `acpx` call that bypasses the isSWF command; on agents without hooks a bypass is detectable afterwards, not preventable.
 
 ## Estimate of the final project (Claude and Pi)
@@ -38,11 +38,12 @@ Sizes follow the plan scale (XS, S, M). Order is dependency order.
 | 2 | S | Read-only enforcement per agent: Claude `mode=default` with a deny policy and tests; Pi through the isSWF extensions; refuse a reviewer launch on an agent with no proven mechanism. |
 | 3 | S | Bound evidence tools: MCP config for Claude; Pi bindings through pi-acp (probe first). |
 | 4 | S | Usage and cost into the run ledger: Claude from the stream, Pi through the existing projection. |
-| 5 | S | Version policy: floating acpx and adapters, explicit adapter resolution, compatibility probe, and the command-guard allowance to install them. |
-| 6 | M | Migration: Claude and Pi coordinators use `isswf dispatch`; host hooks refuse raw `acpx` and old launchers; retire `isswf-pi-launch` and `isswf-review-launch`; bilingual guides and tests. |
-| 7 | S | Windows verification of jobs 1–6 (operator-run), plus the cancellation probe. |
+| 5 | S | Version policy: acpx and adapters pinned in the package, explicit adapter resolution (no `npx` cache), a release step that bumps them to the latest versions and runs the delegation tests, and the command-guard allowance to install the pinned versions. |
+| 6 | M | Migration: Claude and Pi coordinators use only `isswf dispatch` (single route, operator decision); host hooks refuse raw `acpx` and the old launchers; bilingual guides and tests. |
+| 7 | M | Removal of what the single route no longer uses. Candidates, each confirmed by its callers before removal: `tools/isswf-pi-launch.mjs`, `tools/isswf-review-launch.mjs`, `tools/isswf-parallel-workers*.mjs`; Claude subagent definitions `agents/isswf-*.md` and the Agent-tool sections of `.agents/hosts/claude-code*.md`; the `pi-subagents` prerequisite and `pi.subagents.agents` in `package.json`; the Pi and Claude dispatch-guard hook entry points once their conditions live in `isswf dispatch`; `tools/token-native-claude*.mjs` if Claude usage comes from the stream; `routes` in `dispatch-selection.json`; their tests and guide sections. Kept: `tools/pi-jsonl-projection.mjs` (Pi reports no usage) and the Pi extensions that enforce read-only and bound evidence. |
+| 8 | S | Windows verification of jobs 1–7 (operator-run), plus the cancellation probe. |
 
-Total: 7 jobs (2 M, 5 S), comparable to a medium initiative. Jobs 2–5 can run in parallel after job 1. Risk: acpx and its adapters are 0.x and floating, so each upgrade can change behavior; job 5 contains that risk.
+Total: 8 jobs (3 M, 5 S). Jobs 2–5 can run in parallel after job 1; job 7 follows job 6. Risk: acpx and its adapters are 0.x, so a release-time update can change behavior; the release tests of job 5 contain that risk.
 
 ## Each additional agent (later)
 
@@ -51,4 +52,4 @@ About one S job per agent: model and effort mapping, a proven read-only mechanis
 ## Open decisions for the operator
 
 1. Plan the final project as a new initiative with the jobs above, or wait for the Windows run first (recommended: run Windows probes 1, 3, 5 and 7 first; it is one short session).
-2. Keep Claude's native Agent tool as an alternative route inside Claude, or move every delegation to `isswf dispatch` (recommended: one route, so behavior is the same on every host).
+2. Decided 2026-12-14: one route, `isswf dispatch`; job 7 removes what it replaces.
