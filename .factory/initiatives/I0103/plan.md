@@ -22,7 +22,7 @@ Integration: initiative-branch
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Correction round 4 (F2 remainder, F8), then delta review V004.
+- Next step: Integrate into initiative/I0103 (V005 pass).
 
 ### Acceptance
 
