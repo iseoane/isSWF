@@ -35,6 +35,7 @@
     "tools/review-checks.mjs",
     "tools/isswf-review-launch.mjs",
     "tools/isswf-pi-launch.mjs",
+    "tools/isswf-dispatch.mjs",
     "tools/git-evidence-pi-extension.mjs",
     "tools/isswf-record-guard-pi-extension.mjs",
     "tools/isswf-dispatch-guard-pi-extension.mjs",

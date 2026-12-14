@@ -7,7 +7,7 @@
     },
     {
       "path": ".github/workflows/quality.yml",
-      "sha256": "7256c07657cc41616d1840bab2ca2b061f2a3b61c6daa79783f7987ec0b8e555"
+      "sha256": "7d853028b243602d47287e62733f1e902561373ce1dc392306e766b0019cd818"
     }
   ],
   "checks": [
@@ -392,6 +392,27 @@
         "tools/isswf-pi-launch.mjs",
         "tools/isswf-director.mjs",
         "tests/isswf-pi-launch.mjs",
+        "tests/support/git-fixture.mjs",
+        "tools/"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "isswf-dispatch",
+      "argv": [
+        "node",
+        "tests/isswf-dispatch.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/isswf-dispatch.mjs",
+        "tools/isswf-dispatch-core.mjs",
+        "tests/isswf-dispatch.mjs",
         "tests/support/git-fixture.mjs",
         "tools/"
       ],
