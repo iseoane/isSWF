@@ -146,6 +146,20 @@ try {
     await put(join(project, '.factory/dispatch-selection.json'), selection({ 'isswf-researcher': { model: MODEL, effort: 'high' }, 'isswf-worker': { model: MODEL, effort: 'medium' }, 'isswf-reviewer': { model: MODEL, effort: 'high' } }));
     await refused('empty-task', 'invalid-task', { task: '  \n' });
     await refused('large-task', 'invalid-task', { task: `${dispatch()}${'x'.repeat(16 * 1024)}` });
+    // An unquoted heredoc runs a backticked command, whose refusal JSON replaces the task text; the child would be told the refusal instead of its instruction.
+    const refusedAt = async (name, task, line) => {
+      const error = await run(name, 'ok', { task }).then(() => undefined, error => error);
+      assert.equal(error?.code, 'invalid-task', name);
+      assert.ok(error.message.includes(`line ${line} `), `${name}: ${error.message}`);
+      await untouched(name);
+    };
+    const toolRefusal = '{"ok":false,"code":"unreadable","detail":"the task file is unreadable"}';
+    await refusedAt('refusal-line', `${dispatch()}${toolRefusal}`, 5);
+    await refusedAt('refusal-embedded', `${dispatch()}Check the tool. Its output was ${toolRefusal} before it stopped.\n`, 5);
+    // A task that quotes the pattern in a code span is refused too: telling a quotation from an accident would need task-text heuristics.
+    await refusedAt('refusal-quoted', `${dispatch()}A refusal looks like \`${toolRefusal}\`.\n`, 5);
+    assert.equal((await run('refusal-lookalike', 'ok', { task: dispatch('The tool reported {"ok":false,"error":"not a refusal line"}.\n') })).status, 'finished', 'a near match launches as before');
+    assert.equal((await run('refusal-prefix', 'ok', { task: dispatch('Another field is {"ok":false,"codes":[]} or {"ok":false,"code .\n') })).status, 'finished', 'a same-prefix non-refusal launches as before');
     await refused('relative-trace', 'absolute-project-and-trace-required', { trace: 'trace.jsonl' });
     await refused('no-profile', 'profile-not-found', { factoryRoot: root });
     await refused('bad-timeout', 'invalid-timeout', { timeoutMs: 0 });

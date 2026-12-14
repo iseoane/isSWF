@@ -32,6 +32,8 @@ const REVIEW_TIMEOUT_MS = 5000;
 // runs in a background Bash call, which that maximum does not limit.
 const DEFAULT_TIMEOUT_MS = { 'isswf-researcher': 9 * 60 * 1000, 'isswf-worker': 30 * 60 * 1000, 'isswf-reviewer': 9 * 60 * 1000 };
 const MAX_TASK_BYTES = 16 * 1024;
+// An unquoted heredoc can run a backticked command whose refusal JSON replaces the task text, so a task carrying one is refused before Pi starts.
+const TOOL_REFUSAL = '{"ok":false,"code":';
 const KILL_GRACE_MS = 5000;
 const GIT_TIMEOUT_MS = 20_000;
 const PRIVATE_FILE = 0o600;
@@ -166,6 +168,8 @@ export async function launch({ project, task, trace, agent = DEFAULT_AGENT, time
   if (typeof project !== 'string' || !isAbsolute(project) || typeof trace !== 'string' || !isAbsolute(trace)) throw fail('absolute-project-and-trace-required');
   if (timeoutMs !== undefined && (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1)) throw fail('invalid-timeout');
   if (typeof task !== 'string' || task.trim() === '' || task.includes('\0') || Buffer.byteLength(task) > MAX_TASK_BYTES) throw fail('invalid-task', `the task must be non-empty text of at most ${MAX_TASK_BYTES} bytes`);
+  const refusedAt = task.split('\n').findIndex(line => line.includes(TOOL_REFUSAL)) + 1;
+  if (refusedAt > 0) throw fail('invalid-task', `the task's line ${refusedAt} carries an isSWF tool refusal (${TOOL_REFUSAL}); the task text was probably replaced by a command's output`);
   if (!Object.hasOwn(AGENTS, agent)) throw fail('invalid-agent', `the agent must be one of ${Object.keys(AGENTS).join(', ')}`);
   timeoutMs ??= DEFAULT_TIMEOUT_MS[agent];
   const checkout = await realpath(project);
