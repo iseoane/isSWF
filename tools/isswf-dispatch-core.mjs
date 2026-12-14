@@ -65,11 +65,40 @@ const GUARD_ROUTES = {
   keep: io => io,
 };
 
+const alive = pid => {
+  try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; }
+};
 const groupAlive = pid => {
   try { process.kill(-pid, 0); return true; } catch (error) { return error.code === 'EPERM'; }
 };
 
-/** Sends the stop signal and resolves whether cleanup is confirmed: the POSIX process group is gone, or `taskkill /T` exited 0 on Windows. */
+/** The descendants of `pid` from the process table, captured before a kill so children that leave its process group are not missed. */
+const listDescendants = pid => new Promise((done, reject) => {
+  execFile('ps', ['-e', '-o', 'pid=,ppid='], { timeout: KILL_GRACE_MS, windowsHide: true }, (error, stdout) => {
+    if (error) { reject(error); return; }
+    const children = new Map();
+    for (const line of stdout.split(/\r?\n/u)) {
+      const match = /^\s*(\d+)\s+(\d+)\s*$/u.exec(line);
+      if (!match) continue;
+      const child = Number(match[1]);
+      const parent = Number(match[2]);
+      if (!children.has(parent)) children.set(parent, []);
+      children.get(parent).push(child);
+    }
+    const found = new Set();
+    const pending = [pid];
+    while (pending.length > 0) {
+      for (const child of children.get(pending.pop()) ?? []) {
+        if (found.has(child)) continue;
+        found.add(child);
+        pending.push(child);
+      }
+    }
+    done([...found]);
+  });
+});
+
+/** Snapshots and kills the POSIX process group and its descendants, confirming cleanup only when all are gone; Windows confirms through `taskkill /T` exit 0. */
 async function killTree(child, platform) {
   if (platform === 'win32') {
     return new Promise(done => {
@@ -88,9 +117,16 @@ async function killTree(child, platform) {
       timer.unref();
     });
   }
-  try { process.kill(-child.pid, 'SIGKILL'); } catch (error) { if (error.code !== 'ESRCH') return false; }
+  let descendants;
+  try { descendants = await listDescendants(child.pid); } catch { descendants = undefined; }
+  let stopped = true;
+  try { process.kill(-child.pid, 'SIGKILL'); } catch (error) { if (error.code !== 'ESRCH') stopped = false; }
+  for (const pid of descendants ?? []) {
+    try { process.kill(pid, 'SIGKILL'); } catch (error) { if (error.code !== 'ESRCH') stopped = false; }
+  }
+  if (descendants === undefined || !stopped) return false;
   const deadline = Date.now() + KILL_GRACE_MS;
-  while (groupAlive(child.pid)) {
+  while (groupAlive(child.pid) || descendants.some(alive)) {
     if (Date.now() >= deadline) return false;
     await sleep(50);
   }
