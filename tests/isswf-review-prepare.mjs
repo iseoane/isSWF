@@ -26,6 +26,11 @@ const planText = status => `# I0001: Synthetic\n\nType: bug\n\n## J001\n\n- Stat
 const JOB = '.factory/initiatives/I0001/jobs/J001';
 const BRIEF = `${JOB}/brief-r1.md`;
 const RESOURCES = ['.agents/roles/reviewer.md', '.agents/skills/isswf-review/SKILL.md', '.agents/roles/references/review.md', '.agents/roles/references/review-convergence.md', '.agents/hosts/claude-code-child.md'];
+// A review record the record check passes at the target base: the template fields, a timestamp and no unfilled verdict line.
+// `fields` replaces the template's convergence-advice line and `corrections` adds the corrections field.
+const reviewRecord = ({ id, base, candidate, fields = '- Convergence advice: None.\n', corrections = '' }) => `# Review report\n\n- Job ID and review ID: I0001/J001, ${id}\n- Base commit SHA: ${base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Review timestamp: 2020-01-01T00:00:00Z (UTC)\n- Unreviewed areas and evidence limits: None.\n${fields}${corrections}- Process deviations observed: None.\n`;
+// An attempt record the same check passes: only the fields a new attempt needs are filled.
+const attemptRecord = `# Attempt report\n\n- Job ID and attempt ID: I0001/J001, A001\n- Reported status: complete\n- Report timestamp and timezone: 2020-01-01T00:00:00Z (UTC)\n- Changed paths:\n- Deviations from required procedure and consequence: None.\n- Process deviations observed: None.\n`;
 const selection = { schemaVersion: 1, agents: { claude: { 'isswf:isswf-reviewer': { model: 'opus', effort: 'medium' }, 'isswf-reviewer': { model: 'opus', effort: 'medium' } }, pi: {} } };
 
 try {
@@ -37,7 +42,6 @@ try {
   await mkdir(root);
   initRepository(root, ['-b', 'main']);
   await write('.factory/initiatives/I0001/plan.md', planText('in-progress'));
-  await write(BRIEF, '# brief\n');
   await write('.factory/dispatch-selection.json', JSON.stringify(selection));
   await write('REVIEW.md', '# review guide\n');
   for (const path of RESOURCES) await write(path, `# ${path}\n`);
@@ -45,16 +49,18 @@ try {
   git(root, 'add', '-A');
   git(root, 'commit', '-qm', 'base');
   const base = git(root, 'rev-parse', 'HEAD');
+  const briefText = extra => `# brief\n\n- Target codebase base (full Git SHA): ${base}\n${extra}`;
+  await write(BRIEF, briefText(''));
   await write('src/a.txt', 'one\ntwo\n');
-  git(root, 'add', 'src/a.txt');
+  git(root, 'add', 'src/a.txt', BRIEF);
   git(root, 'commit', '-qm', 'first candidate');
   const firstCandidate = git(root, 'rev-parse', 'HEAD');
-  await write(`${JOB}/V001.md`, `# review\n\n- Base commit SHA: ${base}\n- Candidate commit SHA, or reproducible snapshot identity: ${firstCandidate}\n`);
+  await write(`${JOB}/V001.md`, reviewRecord({ id: 'V001', base, candidate: firstCandidate }));
   await write('src/a.txt', 'one\ntwo\nthree\n');
   git(root, 'add', 'src/a.txt');
   git(root, 'commit', '-qm', 'second candidate');
   const secondCandidate = git(root, 'rev-parse', 'HEAD');
-  await write(`${JOB}/V002.md`, `# review\n\n- Base commit SHA: ${firstCandidate}\n- Candidate commit SHA, or reproducible snapshot identity: ${secondCandidate}\n`);
+  await write(`${JOB}/V002.md`, reviewRecord({ id: 'V002', base: firstCandidate, candidate: secondCandidate }));
   await write('src/a.txt', 'one\ntwo\nthree\nfour\n');
   git(root, 'add', 'src/a.txt');
   git(root, 'commit', '-qm', 'candidate');
@@ -91,6 +97,37 @@ try {
   await write('.factory/initiatives/I0001/plan.md', planText('pending'));
   await refuses(prepare({ '--checkpoint': base }), 'job-not-in-progress', 'pending job');
   await write('.factory/initiatives/I0001/plan.md', planText('in-progress'));
+
+  // The job's existing records must pass the record check at the target base: a violating attempt or prior review record is
+  // refused by file and violation, and the refusal creates no review record and no handoff file.
+  const A001 = `${JOB}/A001.md`;
+  await write(A001, '# Attempt report\n');
+  const invalidAttempt = prepare({ '--out': join(temp, 'out-invalid-attempt') });
+  await refuses(invalidAttempt, 'invalid-record', 'violating attempt record');
+  assert.deepEqual([...new Set(invalidAttempt.violations.map(({ file }) => file))], [join(root, A001)], 'the refusal names the violating attempt record');
+  assert.ok(invalidAttempt.violations.some(({ code }) => code === 'missing-field'), 'the refusal names the violation');
+  assert.deepEqual(await readdir(join(temp, 'out-invalid-attempt')).catch(() => []), [], 'the refusal writes no handoff file');
+  // A valid attempt record passes, so the check runs over the records instead of refusing the job.
+  await write(A001, attemptRecord);
+  const withAttempt = prepare();
+  assert.equal(withAttempt.ok, true, JSON.stringify(withAttempt));
+  await rm(withAttempt.record);
+  await rm(join(root, A001));
+  const heldV002 = await readFile(join(root, `${JOB}/V002.md`), 'utf8');
+  await write(`${JOB}/V002.md`, '# Review report\n');
+  const invalidReview = prepare({ '--out': join(temp, 'out-invalid-review') });
+  await refuses(invalidReview, 'invalid-record', 'violating prior review record');
+  assert.deepEqual([...new Set(invalidReview.violations.map(({ file }) => file))], [join(root, `${JOB}/V002.md`)], 'the refusal names the violating review record');
+  assert.ok(invalidReview.violations.some(({ code }) => code === 'missing-field'), 'the refusal names the violation');
+  assert.deepEqual(await readdir(join(temp, 'out-invalid-review')).catch(() => []), [], 'the refusal writes no handoff file');
+  // With --base omitted, the invalid prior review is diagnosed before its candidate is read for the default base, so the
+  // refusal still names the file and violation instead of falling back to usage.
+  const invalidDefaultReview = prepare({ '--base': undefined, '--out': join(temp, 'out-invalid-review-default') });
+  await refuses(invalidDefaultReview, 'invalid-record', 'violating prior review record with the base omitted');
+  assert.deepEqual([...new Set(invalidDefaultReview.violations.map(({ file }) => file))], [join(root, `${JOB}/V002.md`)], 'the omitted-base refusal names the violating review record');
+  assert.ok(invalidDefaultReview.violations.some(({ code }) => code === 'missing-field'), 'the omitted-base refusal names the violation');
+  assert.deepEqual(await readdir(join(temp, 'out-invalid-review-default')).catch(() => []), [], 'the omitted-base refusal writes no handoff file');
+  await write(`${JOB}/V002.md`, heldV002);
 
   // Omitting --base is refused while the job has no earlier review to take its candidate from.
   const held = await records();
@@ -170,10 +207,14 @@ try {
   assert.equal(unknown.id, 'V003');
   assert.equal(/^- Run:/mu.test(await readFile(unknown.record, 'utf8')), false);
 
-  // A second preparation for the same candidate finds a record the handoff would now count as a prior review, so it is refused and creates nothing.
+  // A second preparation for the same candidate finds the record the first one created, which is still the unfilled review template:
+  // the record check refuses it before the handoff, and creates no second record.
   const again = prepare();
-  assert.equal(again.ok, false);
-  assert.equal(again.code, 'handoff-exists');
+  assert.equal(again.ok, false, JSON.stringify(again));
+  assert.equal(again.exitCode, 1);
+  assert.equal(again.code, 'invalid-record');
+  assert.deepEqual([...new Set(again.violations.map(({ file }) => file))], [join(root, `${JOB}/V003.md`)], 'the refusal names the unfilled review record');
+  assert.ok(again.violations.some(({ code }) => code === 'verdict-unfilled'), 'the refusal names the unfilled verdict line');
   assert.deepEqual(await records(), ['V001.md', 'V002.md', 'V003.md']);
 
   // The reviewer's checkout: a detached worktree at the candidate is created, then reused, and any other content at that path is refused.
@@ -213,12 +254,13 @@ try {
   await refusesWorktree(await prepareFresh({ '--worktree': join(temp, 'plain-dir') }), 'worktree-exists', 'path is not a worktree');
 
   // Named checks: the prior review's backticked commands run when the brief at the checkpoint lists them and are skipped otherwise.
-  await write(BRIEF, '# brief\n\n- Checks and expected evidence: `node --version`; `git rev-parse --verify does-not-exist`; `npm run check`\n');
+  await write(BRIEF, briefText('\n- Checks and expected evidence: `node --version`; `git rev-parse --verify does-not-exist`; `npm run check`\n'));
   git(root, 'add', BRIEF);
   git(root, 'commit', '-qm', 'brief with checks');
   const later = git(root, 'rev-parse', 'HEAD');
-  const prior = await readFile(join(root, JOB, 'V002.md'), 'utf8');
-  await write(`${JOB}/V002.md`, `${prior}- Convergence advice: run \`node --version\` and \`npm run check\`; \`git rev-parse --verify does-not-exist\` settles F1.\n- Required corrections or unresolved questions:\n  - Run \`node tests/missing.mjs .\` and \`node --version\` again.\n`);
+  const corrections = '- Required corrections or unresolved questions:\n  - Run `node tests/missing.mjs .` and `node --version` again.\n';
+  const advice = (commands, extra = corrections) => reviewRecord({ id: 'V002', base: firstCandidate, candidate: secondCandidate, fields: `- Convergence advice: ${commands}.\n`, corrections: extra });
+  await write(`${JOB}/V002.md`, advice('run `node --version` and `npm run check`; `git rev-parse --verify does-not-exist` settles F1'));
   const checksOut = join(temp, 'out-checks');
   // Without --worktree the project checkout must be clean at the candidate, so an uncommitted change refuses before the record.
   await write('src/a.txt', 'one\ntwo\nthree\nfour\nfive\nsix\n');
@@ -247,8 +289,8 @@ try {
 
   // A candidate edit to the brief widens nothing: the allowlist is the brief at the checkpoint, so the added command is only skipped.
   await rm(checked.record);
-  await write(BRIEF, '# brief\n\n- Checks and expected evidence: `node --version`; `git rev-parse --verify does-not-exist`; `npm run check`; `node --help`\n');
-  await write(`${JOB}/V002.md`, `${prior}- Convergence advice: run \`node --version\`, \`npm run check\` and \`node --help\`; \`git rev-parse --verify does-not-exist\` settles F1.\n- Required corrections or unresolved questions:\n  - Run \`node tests/missing.mjs .\` and \`node --version\` again.\n`);
+  await write(BRIEF, briefText('\n- Checks and expected evidence: `node --version`; `git rev-parse --verify does-not-exist`; `npm run check`; `node --help`\n'));
+  await write(`${JOB}/V002.md`, advice('run `node --version`, `npm run check` and `node --help`; `git rev-parse --verify does-not-exist` settles F1'));
   const widened = prepare({ '--checkpoint': later, '--candidate': later, '--worktree': join(temp, 'named-tree'), '--out': join(temp, 'out-widened') });
   assert.equal(widened.ok, true, JSON.stringify(widened));
   const widenedBlock = JSON.parse(await readFile(JSON.parse(await readFile(widened.handoff.path, 'utf8')).checks.path, 'utf8'));
@@ -266,11 +308,11 @@ try {
 
   // A listed command with shell syntax, a listed non-node program and a listed node command are skipped when ineligible; the block
   // records the skips beside the range whitespace entry. Finding IDs, error codes and paths are not commands.
-  await write(BRIEF, '# brief\n\n- Checks and expected evidence: `node tests/partial.mjs --project <dir>`; `node tests/pipe.mjs . | cat`; `npm run check`\n');
+  await write(BRIEF, briefText('\n- Checks and expected evidence: `node tests/partial.mjs --project <dir>`; `node tests/pipe.mjs . | cat`; `npm run check`\n'));
   git(root, 'add', BRIEF);
   git(root, 'commit', '-qm', 'brief with ineligible checks');
   const ineligible = git(root, 'rev-parse', 'HEAD');
-  await write(`${JOB}/V002.md`, `${prior}- Convergence advice: run \`node tests/partial.mjs --project <dir>\`, \`node tests/pipe.mjs . | cat\` and \`npm run check\`; \`F2\`, \`not-in-brief\` and \`tools/isswf-review-prepare.mjs\` are not commands.\n- Required corrections or unresolved questions:\n  - None.\n`);
+  await write(`${JOB}/V002.md`, advice('run `node tests/partial.mjs --project <dir>`, `node tests/pipe.mjs . | cat` and `npm run check`; `F2`, `not-in-brief` and `tools/isswf-review-prepare.mjs` are not commands', '- Required corrections or unresolved questions:\n  - None.\n'));
   const ineligibleResult = prepare({ '--checkpoint': ineligible, '--candidate': ineligible, '--worktree': join(temp, 'ineligible-tree'), '--out': join(temp, 'out-ineligible') });
   assert.equal(ineligibleResult.ok, true, JSON.stringify(ineligibleResult));
   const ineligibleEnvelope = JSON.parse(await readFile(ineligibleResult.handoff.path, 'utf8'));
@@ -283,6 +325,7 @@ try {
     { command: 'npm run check', reason: 'not-eligible' },
   ], 'a listed command with shell syntax or another program is not-eligible, and finding IDs, error codes and paths are ignored');
   assert.ok(ineligibleResult.promptLines.includes(`review-checks: ${ineligibleEnvelope.checks.path}`), 'the prompt names the block of skips');
+  await rm(ineligibleResult.record);
 
   // The range check reports trailing whitespace in the reviewed range and passes a clean one.
   await write('src/a.txt', 'one\ntwo\nthree\nfour\nfive\nsix \n');
@@ -308,6 +351,27 @@ try {
   assert.deepEqual(cleanBlock.checks[0].argv, ['git', 'diff', '--check', whitespace, clean], 'the range check covers base..candidate');
   assert.equal(cleanBlock.checks[0].exitCode, 0, 'a clean range passes');
   assert.equal(cleanBlock.passed, true);
+
+  // A record the delta base already holds but the brief's target base does not is still new: it is checked with the target base,
+  // not the review range base. The invalid attempt is present at deltaBase and absent at base, so a check against deltaBase would
+  // skip the new-attempt rules that catch its check line without a commit.
+  await rm(join(root, JOB, 'V003.md'), { force: true });
+  await write(`${JOB}/A001.md`, `${attemptRecord}- Checks run and observed results: the suite passed.\n`);
+  await write('src/a.txt', 'one\ntwo\nthree\nfour\nfive\nsix\nseven\n');
+  git(root, 'add', '-A');
+  git(root, 'commit', '-qm', 'attempt record present at the delta base');
+  const deltaBase = git(root, 'rev-parse', 'HEAD');
+  await write('src/a.txt', 'one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\n');
+  git(root, 'add', 'src/a.txt');
+  git(root, 'commit', '-qm', 'candidate after the delta base');
+  const afterDelta = git(root, 'rev-parse', 'HEAD');
+  const deltaRecord = prepare({ '--checkpoint': afterDelta, '--base': deltaBase, '--candidate': afterDelta, '--out': join(temp, 'out-delta-record') });
+  assert.equal(deltaRecord.ok, false, JSON.stringify(deltaRecord));
+  assert.equal(deltaRecord.exitCode, 1);
+  assert.equal(deltaRecord.code, 'invalid-record');
+  assert.deepEqual([...new Set(deltaRecord.violations.map(({ file }) => file))], [join(root, `${JOB}/A001.md`)], 'the refusal names the record the target base does not hold');
+  assert.ok(deltaRecord.violations.some(({ code }) => code === 'check-without-commit'), 'the record is checked with the new-record rules');
+  assert.deepEqual(await readdir(join(temp, 'out-delta-record')).catch(() => []), [], 'the target-base refusal writes no handoff file');
 } finally {
   await rm(temp, { recursive: true, force: true });
 }

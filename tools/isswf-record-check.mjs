@@ -111,13 +111,19 @@ function parseArgs(parts) {
   return args;
 }
 
+/** Checks `files` inside `project` and reports one result per file, in the order given; `base` decides which records are new. */
+export async function checkRecords({ project, files, base }) {
+  const atBase = base === undefined ? undefined : baseAt(resolve(project), base);
+  const results = [];
+  for (const file of files) results.push(await checkFile(resolve(project), file, atBase));
+  return results;
+}
+
 /** The command's outcome: the text it prints on stdout and stderr and its exit code. */
 export async function cliResult(argv) {
   try {
     const { project, base, files } = parseArgs(argv);
-    const atBase = base === undefined ? undefined : baseAt(resolve(project), base);
-    const results = [];
-    for (const file of files) results.push(await checkFile(resolve(project), file, atBase));
+    const results = await checkRecords({ project, files, base });
     return { exitCode: results.some(({ ok }) => !ok) ? 1 : 0, stdout: JSON.stringify({ ok: results.every(({ ok }) => ok), files: results }, null, 2), stderr: '' };
   } catch (error) { return { exitCode: 1, stdout: '', stderr: `${error.message}\n` }; }
 }
