@@ -115,23 +115,28 @@ async function listMarkedProcesses(marker) {
   return found;
 }
 
-/** Kills the process group and every marked process, confirming cleanup only when a fresh `/proc` scan finds no marked process left. */
+/** Kills the Linux process group, its pre-kill ancestry snapshot and every marked process; confirms cleanup only when no snapshotted or marked process remains. */
 async function killMarkedTree(child, marker) {
-  let marked = await listMarkedProcesses(marker);
-  if (marked === undefined) return killPosixTree(child);
+  let descendants;
+  try { descendants = await listDescendants(child.pid); } catch { descendants = undefined; }
+  const marked = await listMarkedProcesses(marker);
   let stopped = true;
-  try { process.kill(-child.pid, 'SIGKILL'); } catch (error) { if (error.code !== 'ESRCH') stopped = false; }
+  const sigkill = pid => {
+    try { process.kill(pid, 'SIGKILL'); } catch (error) { if (error.code !== 'ESRCH') stopped = false; }
+  };
+  const watched = new Set([...(descendants ?? []), ...(marked ?? [])]);
+  sigkill(-child.pid);
+  for (const pid of watched) sigkill(pid);
+  if (descendants === undefined || marked === undefined || !stopped) return false;
   const deadline = Date.now() + KILL_GRACE_MS;
   while (true) {
-    for (const pid of marked) {
-      try { process.kill(pid, 'SIGKILL'); } catch (error) { if (error.code !== 'ESRCH') stopped = false; }
-    }
     await sleep(50);
     const remaining = await listMarkedProcesses(marker);
     if (remaining === undefined) return false;
-    if (remaining.length === 0) return stopped;
+    const stillAlive = [...watched].filter(alive);
+    if (remaining.length === 0 && stillAlive.length === 0 && !groupAlive(child.pid)) return true;
     if (Date.now() >= deadline) return false;
-    marked = remaining;
+    for (const pid of new Set([...remaining, ...stillAlive])) sigkill(pid);
   }
 }
 
@@ -153,7 +158,7 @@ async function killPosixTree(child) {
   return false;
 }
 
-/** Kills the acpx process tree on timeout; Windows confirms through `taskkill /T` exit 0, Linux through the dispatch marker in `/proc`, and other POSIX systems stay unconfirmed. */
+/** Kills the acpx process tree on timeout; Windows confirms through `taskkill /T` exit 0, Linux through the pre-kill ancestry snapshot and dispatch marker in `/proc`, and other POSIX systems stay unconfirmed. */
 async function killTree(child, platform, marker) {
   if (platform === 'win32') {
     return new Promise(done => {
