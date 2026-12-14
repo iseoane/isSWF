@@ -1,5 +1,6 @@
 // Launches an isSWF role on Claude or Pi through acpx, after the dispatch guard accepts the task, and records the NDJSON stream and result.
 import { execFile, spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { closeSync, openSync } from 'node:fs';
 import { mkdir, readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
@@ -23,6 +24,7 @@ const ROLES = ['isswf-worker', 'isswf-reviewer', 'isswf-researcher', 'isswf-plan
 const ROLE_TIMEOUT_MS = { 'isswf-worker': 30 * 60 * 1000, 'isswf-reviewer': 9 * 60 * 1000, 'isswf-researcher': 9 * 60 * 1000, 'isswf-planner': 9 * 60 * 1000 };
 const MAX_TASK_BYTES = 16 * 1024;
 const TOOL_REFUSAL = '{"ok":false,"code":';
+const DISPATCH_MARKER = 'ISSWF_DISPATCH_ID';
 const MAX_TIMEOUT_MS = 2_147_483_647;
 const KILL_GRACE_MS = 5000;
 const GIT_TIMEOUT_MS = 20_000;
@@ -98,8 +100,61 @@ const listDescendants = pid => new Promise((done, reject) => {
   });
 });
 
-/** Snapshots and kills the POSIX process group and its descendants, confirming cleanup only when all are gone; Windows confirms through `taskkill /T` exit 0. */
-async function killTree(child, platform) {
+/** PIDs whose environment carries this dispatch's marker, read from Linux `/proc`; undefined when `/proc` is unavailable. */
+async function listMarkedProcesses(marker) {
+  let entries;
+  try { entries = await readdir('/proc'); } catch { return undefined; }
+  const expected = `${DISPATCH_MARKER}=${marker}`;
+  const found = [];
+  for (const entry of entries) {
+    if (!/^\d+$/u.test(entry)) continue;
+    let environ;
+    try { environ = await readFile(`/proc/${entry}/environ`); } catch { continue; }
+    if (environ.toString('utf8').split('\0').includes(expected)) found.push(Number(entry));
+  }
+  return found;
+}
+
+/** Kills the process group and every marked process, confirming cleanup only when a fresh `/proc` scan finds no marked process left. */
+async function killMarkedTree(child, marker) {
+  let marked = await listMarkedProcesses(marker);
+  if (marked === undefined) return killPosixTree(child);
+  let stopped = true;
+  try { process.kill(-child.pid, 'SIGKILL'); } catch (error) { if (error.code !== 'ESRCH') stopped = false; }
+  const deadline = Date.now() + KILL_GRACE_MS;
+  while (true) {
+    for (const pid of marked) {
+      try { process.kill(pid, 'SIGKILL'); } catch (error) { if (error.code !== 'ESRCH') stopped = false; }
+    }
+    await sleep(50);
+    const remaining = await listMarkedProcesses(marker);
+    if (remaining === undefined) return false;
+    if (remaining.length === 0) return stopped;
+    if (Date.now() >= deadline) return false;
+    marked = remaining;
+  }
+}
+
+/** Snapshots and kills the POSIX process group and its descendants; the snapshot cannot prove a reparented daemon stopped, so cleanup stays unconfirmed. */
+async function killPosixTree(child) {
+  let descendants;
+  try { descendants = await listDescendants(child.pid); } catch { descendants = undefined; }
+  let stopped = true;
+  try { process.kill(-child.pid, 'SIGKILL'); } catch (error) { if (error.code !== 'ESRCH') stopped = false; }
+  for (const pid of descendants ?? []) {
+    try { process.kill(pid, 'SIGKILL'); } catch (error) { if (error.code !== 'ESRCH') stopped = false; }
+  }
+  if (descendants === undefined || !stopped) return false;
+  const deadline = Date.now() + KILL_GRACE_MS;
+  while (groupAlive(child.pid) || descendants.some(alive)) {
+    if (Date.now() >= deadline) return false;
+    await sleep(50);
+  }
+  return false;
+}
+
+/** Kills the acpx process tree on timeout; Windows confirms through `taskkill /T` exit 0, Linux through the dispatch marker in `/proc`, and other POSIX systems stay unconfirmed. */
+async function killTree(child, platform, marker) {
   if (platform === 'win32') {
     return new Promise(done => {
       let settled = false;
@@ -117,20 +172,8 @@ async function killTree(child, platform) {
       timer.unref();
     });
   }
-  let descendants;
-  try { descendants = await listDescendants(child.pid); } catch { descendants = undefined; }
-  let stopped = true;
-  try { process.kill(-child.pid, 'SIGKILL'); } catch (error) { if (error.code !== 'ESRCH') stopped = false; }
-  for (const pid of descendants ?? []) {
-    try { process.kill(pid, 'SIGKILL'); } catch (error) { if (error.code !== 'ESRCH') stopped = false; }
-  }
-  if (descendants === undefined || !stopped) return false;
-  const deadline = Date.now() + KILL_GRACE_MS;
-  while (groupAlive(child.pid) || descendants.some(alive)) {
-    if (Date.now() >= deadline) return false;
-    await sleep(50);
-  }
-  return true;
+  if (platform === 'linux') return killMarkedTree(child, marker);
+  return killPosixTree(child);
 }
 
 /** The role profile's instructions without its host frontmatter. */
@@ -242,11 +285,12 @@ export async function dispatch({
   const stderrPath = join(recordDir, 'stderr.log');
   const resultPath = join(recordDir, 'result.json');
   await mkdir(recordDir, { recursive: true });
+  const dispatchId = randomUUID();
   const fds = [openSync(streamPath, 'w', PRIVATE_FILE), openSync(stderrPath, 'w', PRIVATE_FILE)];
   const startedAt = new Date().toISOString();
   let child;
   try {
-    child = spawn(argv[0], argv.slice(1), { cwd: checkout, stdio: ['pipe', ...fds], env, detached: platform !== 'win32', windowsHide: true, shell: false });
+    child = spawn(argv[0], argv.slice(1), { cwd: checkout, stdio: ['pipe', ...fds], env: { ...env, [DISPATCH_MARKER]: dispatchId }, detached: platform !== 'win32', windowsHide: true, shell: false });
   } catch {
     for (const fd of fds) closeSync(fd);
     throw fail('acpx-spawn-failed');
@@ -262,10 +306,10 @@ export async function dispatch({
   const stuck = new Promise(done => { giveUp = done; });
   const timer = setTimeout(() => {
     timedOut = true;
-    termination = killProcessTree(child, platform);
+    termination = killProcessTree(child, platform, dispatchId);
     setTimeout(() => giveUp({ stuck: true }), KILL_GRACE_MS).unref();
   }, timeoutMs);
-  const interrupt = () => { void killProcessTree(child, platform); };
+  const interrupt = () => { void killProcessTree(child, platform, dispatchId); };
   process.once('SIGINT', interrupt);
   process.once('SIGTERM', interrupt);
   const end = await Promise.race([closed, stuck]);
