@@ -123,6 +123,7 @@ const parsedOptions = stream => stream.split(/\r?\n/u).filter(Boolean).map(line 
 let checkpoint;
 try {
   await put(standin, standinSource);
+  assert.notEqual(project, await realpath(source), 'the fixture checkout is separate from the factory');
   await put(join(project, '.factory/dispatch-selection.json'), selectionText);
   await put(join(project, '.factory/initiatives/I0001/plan.md'), plan('in-progress'));
   await put(join(project, BRIEF), '# brief\n\n## Identity and authorization\n\n- Risk: MEDIUM.\n');
@@ -189,12 +190,13 @@ try {
     const prompt = await readFile(envFor(name, 'ok').STANDIN_PROMPT, 'utf8');
     const recorded = JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
     const profile = agent === 'claude' ? claudeWorkerProfile : piWorkerProfile;
+    const trustedTask = `${task.trimEnd()}\n\nTrusted factory root: ${source}\n`;
     if (agent === 'claude') {
       assert.equal(recorded.sessionNew._meta?.systemPrompt?.append, profile, 'Claude receives the role profile in the session system prompt');
-      assert.equal(prompt.trim(), task.trim());
+      assert.equal(prompt, trustedTask, 'Claude receives the launcher-resolved factory root as trusted context');
     } else {
       assert.equal(recorded.sessionNew._meta?.systemPrompt, undefined, 'Pi receives the role profile in the task, not the Claude system prompt option');
-      assert.equal(prompt, `${profile}\n\n${task.trimEnd()}`);
+      assert.equal(prompt, `${profile}\n\n${trustedTask}`, 'Pi receives the role profile and launcher-resolved factory root in the task');
     }
     const argv = result.argv;
     assert.equal(argv[0], process.execPath);
