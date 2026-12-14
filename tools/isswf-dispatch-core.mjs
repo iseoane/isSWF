@@ -190,7 +190,8 @@ export async function dispatch({
     ? [acpxAgent, 'exec', '--config-option', `${effortOption}=${entry.effort}`]
     : ['--agent', agentCommand, 'exec', '--config-option', `${effortOption}=${entry.effort}`];
   const profileArgs = profileDelivery === 'append-system-prompt' ? ['--append-system-prompt', profile] : [];
-  const taskText = profileDelivery === 'task' ? `${profile}\n\n${task.trimEnd()}` : task;
+  const prompt = `${task.trimEnd()}\n\nTrusted factory root: ${factoryRoot}\n`;
+  const taskText = profileDelivery === 'task' ? `${profile}\n\n${prompt}` : prompt;
   const acpxArgs = ['--format', 'json', '--cwd', checkout, '--model', entry.model, ...profileArgs, ...acpxAgentArgs];
   const argv = [process.execPath, acpx, ...acpxArgs];
   const streamPath = join(recordDir, 'stream.ndjson');

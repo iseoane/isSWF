@@ -190,7 +190,7 @@ try {
     const prompt = await readFile(envFor(name, 'ok').STANDIN_PROMPT, 'utf8');
     const recorded = JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
     const profile = agent === 'claude' ? claudeWorkerProfile : piWorkerProfile;
-    const trustedTask = `${task.trimEnd()}\n\nTrusted factory root: ${source}\n`;
+    const trustedTask = `${task.trimEnd()}\n\nTrusted factory root: ${source}`;
     if (agent === 'claude') {
       assert.equal(recorded.sessionNew._meta?.systemPrompt?.append, profile, 'Claude receives the role profile in the session system prompt');
       assert.equal(prompt, trustedTask, 'Claude receives the launcher-resolved factory root as trusted context');
