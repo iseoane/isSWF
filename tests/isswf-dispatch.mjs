@@ -19,6 +19,12 @@ const PI_MODEL = 'nan/test-model';
 const TOOL_REFUSAL = '{"ok":false,"code":"unreadable","detail":"the task file is unreadable"}';
 
 const put = async (path, text) => { await mkdir(dirname(path), { recursive: true }); await writeFile(path, text); };
+const profileBody = async path => {
+  const text = (await readFile(join(source, path), 'utf8')).replaceAll('\r\n', '\n');
+  return /^---\n[\s\S]*?\n---\n([\s\S]*)$/u.exec(text)[1].trim();
+};
+const claudeWorkerProfile = await profileBody('agents/isswf-worker.md');
+const piWorkerProfile = await profileBody('.agents/hosts/pi/agents/isswf-worker.md');
 const exists = path => stat(path).then(() => true, () => false);
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
 const gone = async pid => { for (let i = 0; i < 60 && alive(pid); i += 1) await new Promise(done => setTimeout(done, 50)); return !alive(pid); };
@@ -55,7 +61,8 @@ import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 const mode = process.env.STANDIN_MODE || 'ok';
-writeFileSync(process.env.STANDIN_RECORD, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd() }));
+const record = { argv: process.argv.slice(2), cwd: process.cwd() };
+writeFileSync(process.env.STANDIN_RECORD, JSON.stringify(record));
 const option = (id, category, values) => ({ id, name: id, type: 'select', ...(category ? { category } : {}), currentValue: values[0], options: values.map(value => ({ value, name: value })) });
 let configOptions = [
   option('model', 'model', ['default', '${CLAUDE_MODEL}', '${PI_MODEL}']),
@@ -70,6 +77,8 @@ rl.on('line', line => {
   if (message.method === 'initialize') {
     send({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: 1, agentCapabilities: { promptCapabilities: {} }, agentInfo: { name: 'standin-acp', version: '9.8.7' } } });
   } else if (message.method === 'session/new') {
+    record.sessionNew = message.params;
+    writeFileSync(process.env.STANDIN_RECORD, JSON.stringify(record));
     send({ jsonrpc: '2.0', id: message.id, result: { sessionId: 'standin-session', configOptions } });
   } else if (message.method === 'session/set_config_option') {
     configOptions = configOptions.map(item => item.id === message.params.configId ? { ...item, currentValue: message.params.value } : item);
@@ -177,7 +186,16 @@ try {
     assert.deepEqual(saved.adapter, { name: 'standin-acp', version: '9.8.7' });
     const stream = await readFile(join(records, 'stream.ndjson'), 'utf8');
     assert.deepEqual(parsedOptions(stream).toSorted(), [`${effortOption}=${effort}`, `model=${model}`].toSorted());
-    assert.equal((await readFile(envFor(name, 'ok').STANDIN_PROMPT, 'utf8')).trim(), task.trim());
+    const prompt = await readFile(envFor(name, 'ok').STANDIN_PROMPT, 'utf8');
+    const recorded = JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
+    const profile = agent === 'claude' ? claudeWorkerProfile : piWorkerProfile;
+    if (agent === 'claude') {
+      assert.equal(recorded.sessionNew._meta?.systemPrompt?.append, profile, 'Claude receives the role profile in the session system prompt');
+      assert.equal(prompt.trim(), task.trim());
+    } else {
+      assert.equal(recorded.sessionNew._meta?.systemPrompt, undefined, 'Pi receives the role profile in the task, not the Claude system prompt option');
+      assert.equal(prompt, `${profile}\n\n${task.trimEnd()}`);
+    }
     const argv = result.argv;
     assert.equal(argv[0], process.execPath);
     assert.equal(argv[1], acpx);
@@ -185,6 +203,8 @@ try {
     assert.equal(argv[argv.indexOf('--cwd') + 1], project);
     assert.equal(argv[argv.indexOf('--model') + 1], model);
     assert.equal(argv[argv.indexOf('--config-option') + 1], `${effortOption}=${effort}`);
+    if (agent === 'claude') assert.equal(argv[argv.indexOf('--append-system-prompt') + 1], profile);
+    else assert.equal(argv.includes('--append-system-prompt'), false);
     if (process.platform !== 'win32') {
       assert.equal(argv[argv.indexOf('--agent') + 1], standinCommand);
       assert.equal(argv.includes(agent), false, 'the --agent escape hatch replaces the positional acpx agent');
@@ -210,6 +230,27 @@ try {
     assert.deepEqual(argv.slice(2), ['--format', 'json', '--cwd', project, '--model', PI_MODEL, 'pi', 'exec', '--config-option', 'thought_level=medium']);
     assert.equal(JSON.parse(await readFile(join(recordDir, 'result.json'), 'utf8')).status, 'finished');
     assert.ok((await readFile(join(recordDir, 'stream.ndjson'), 'utf8')).includes('session/set_config_option'));
+  }
+
+  // The CLI uses the production positional-agent argv for Claude as well, with the role profile appended to the session system prompt.
+  {
+    const task = workerTask();
+    const taskFile = join(root, 'cli-claude-task.md');
+    await put(taskFile, task);
+    const name = 'cli-claude-ok';
+    const recordDir = recordDirFor(name);
+    const ok = cli(name, ['--project', project, '--agent', 'claude', '--role', 'isswf-worker', '--task-file', taskFile, '--record-dir', recordDir, '--acpx', acpx, '--timeout-ms', '20000']);
+    assert.equal(ok.status, 0, ok.stderr.trim());
+    const result = JSON.parse(ok.stdout);
+    assert.deepEqual([result.status, result.stopReason, result.finalText], ['finished', 'end_turn', 'Hello world']);
+    const argv = result.argv;
+    const promptAt = argv.indexOf('--append-system-prompt');
+    assert.ok(promptAt > 0);
+    assert.equal(argv[promptAt + 1], claudeWorkerProfile);
+    assert.deepEqual(argv.slice(2, promptAt), ['--format', 'json', '--cwd', project, '--model', CLAUDE_MODEL]);
+    assert.deepEqual(argv.slice(promptAt + 2), ['claude', 'exec', '--config-option', 'effort=high']);
+    assert.equal(JSON.parse(await readFile(join(recordDir, 'result.json'), 'utf8')).status, 'finished');
+    assert.ok((await readFile(join(recordDir, 'stream.ndjson'), 'utf8')).includes('effort=high'));
   }
 
   // A stop reason other than end_turn is a failed run with the observed stop reason and final text preserved.
@@ -253,6 +294,12 @@ try {
     await refused('worker-no-branch', 'assignment-required', { task: `${baseTask()}\ncheckout: ${project}\n` });
     await refused('worker-elsewhere', 'assignment-mismatch', { task: `${baseTask()}\ncheckout: ${root}\nbranch: feature\n` });
     await refused('refusal-line', 'invalid-task', { task: `${baseTask()}\n${TOOL_REFUSAL}\n` });
+    await refused('reviewer-no-handoff', 'refused-handoff', { role: 'isswf-reviewer', task: baseTask() });
+    const sentinelAcpx = join(root, 'sentinel-acpx.mjs');
+    const sentinelMarker = join(root, 'sentinel-acpx.started');
+    await put(sentinelAcpx, `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(sentinelMarker)}, 'started');\n`);
+    await refused('acpx-boundary-refused', 'refused-references', { task: `No references here.\ncheckpoint ${checkpoint}\nbase ${checkpoint}\n`, acpx: sentinelAcpx });
+    assert.equal(await exists(sentinelMarker), false, 'acpx itself did not start on a refusal');
     await refused('unknown-agent', 'invalid-agent', { agent: 'other' });
     await refused('unknown-role', 'invalid-role', { role: 'other' });
     await refused('missing-acpx', 'invalid-acpx', { acpx: join(root, 'missing-acpx.js') });
