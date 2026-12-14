@@ -250,7 +250,7 @@ try {
     assert.deepEqual(argv.slice(2, promptAt), ['--format', 'json', '--cwd', project, '--model', CLAUDE_MODEL]);
     assert.deepEqual(argv.slice(promptAt + 2), ['claude', 'exec', '--config-option', 'effort=high']);
     assert.equal(JSON.parse(await readFile(join(recordDir, 'result.json'), 'utf8')).status, 'finished');
-    assert.ok((await readFile(join(recordDir, 'stream.ndjson'), 'utf8')).includes('effort=high'));
+    assert.ok(parsedOptions(await readFile(join(recordDir, 'stream.ndjson'), 'utf8')).includes('effort=high'));
   }
 
   // A stop reason other than end_turn is a failed run with the observed stop reason and final text preserved.
@@ -298,7 +298,7 @@ try {
     const sentinelAcpx = join(root, 'sentinel-acpx.mjs');
     const sentinelMarker = join(root, 'sentinel-acpx.started');
     await put(sentinelAcpx, `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(sentinelMarker)}, 'started');\n`);
-    await refused('acpx-boundary-refused', 'refused-references', { task: `No references here.\ncheckpoint ${checkpoint}\nbase ${checkpoint}\n`, acpx: sentinelAcpx });
+    await refused('acpx-boundary-refused', 'refused-references', { task: `No brief.\ncheckpoint ${checkpoint}\nbase ${checkpoint}\ncheckout: ${project}\nbranch: feature\n`, acpx: sentinelAcpx });
     assert.equal(await exists(sentinelMarker), false, 'acpx itself did not start on a refusal');
     await refused('unknown-agent', 'invalid-agent', { agent: 'other' });
     await refused('unknown-role', 'invalid-role', { role: 'other' });

@@ -2,16 +2,27 @@
 import { execFile, spawn } from 'node:child_process';
 import { closeSync, openSync } from 'node:fs';
 import { mkdir, readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises';
-import { isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { assignmentOf, resolveDir, samePath } from './isswf-branch-guard-core.mjs';
 import { guardDispatch, selectionEntry } from './isswf-dispatch-guard-core.mjs';
 import { stateDirectory } from './project-state.mjs';
 
-// One row per target agent: the acpx agent name and the ACP config option that carries the selected effort.
+// One row per target agent: the acpx name, effort option, role-profile location and delivery, and the guard host, input shape and route handling.
 const AGENTS = {
-  claude: { acpxAgent: 'claude', effortOption: 'effort' },
-  pi: { acpxAgent: 'pi', effortOption: 'thought_level' },
+  claude: { acpxAgent: 'claude', effortOption: 'effort', profileDir: 'agents', profileDelivery: 'append-system-prompt', guard: { host: 'claude', input: 'claude', routes: 'ignore-claude-routes' } },
+  pi: { acpxAgent: 'pi', effortOption: 'thought_level', profileDir: '.agents/hosts/pi/agents', profileDelivery: 'task', guard: { host: 'pi', input: 'pi', routes: 'keep' } },
 };
+const GUARD_INPUTS = {
+  claude: (entry, task) => ({ subagent_type: entry.agent, model: entry.model, effort: entry.effort, prompt: task }),
+  pi: (entry, task) => ({ agent: entry.agent, model: `${entry.model}:${entry.effort}`, task }),
+};
+const GUARD_ROUTES = {
+  'ignore-claude-routes': (io, selectionPath) => withoutClaudeRoutes(io, selectionPath),
+  keep: io => io,
+};
+const PROFILE_DELIVERIES = new Set(['append-system-prompt', 'task']);
+const DEFAULT_FACTORY_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const ROLES = ['isswf-worker', 'isswf-reviewer', 'isswf-researcher', 'isswf-planner'];
 const ROLE_TIMEOUT_MS = { 'isswf-worker': 30 * 60 * 1000, 'isswf-reviewer': 9 * 60 * 1000, 'isswf-researcher': 9 * 60 * 1000, 'isswf-planner': 9 * 60 * 1000 };
 const MAX_TASK_BYTES = 16 * 1024;
@@ -65,6 +76,16 @@ function killTree(child, platform) {
   return Promise.resolve();
 }
 
+/** The role profile's instructions without its host frontmatter. */
+async function readProfile(factoryRoot, row, role) {
+  const file = join(factoryRoot, row.profileDir, `${role}.md`);
+  let text;
+  try { text = await readFile(file, 'utf8'); } catch { throw fail('profile-not-found', `the ${role} profile ${file} is unreadable`); }
+  const parsed = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/u.exec(text.replaceAll('\r\n', '\n'));
+  if (!parsed || parsed[2].trim() === '') throw fail('profile-invalid', `${file} needs profile instructions after its frontmatter`);
+  return parsed[2].trim();
+}
+
 /** Reads the versions, stop reason and assistant text from acpx's raw ACP JSON stream. */
 function readStream(text) {
   let acpxVersion = null;
@@ -96,7 +117,7 @@ function readStream(text) {
  */
 export async function dispatch({
   project, agent, role, task, recordDir, acpx, timeoutMs,
-  env = process.env, platform = process.platform, agentCommand,
+  env = process.env, platform = process.platform, agentCommand, factoryRoot = DEFAULT_FACTORY_ROOT,
 } = {}) {
   if (typeof project !== 'string' || !isAbsolute(project) || typeof recordDir !== 'string' || !isAbsolute(recordDir) || typeof acpx !== 'string' || !isAbsolute(acpx)) {
     throw fail('absolute-paths-required', 'project, recordDir and acpx must be absolute paths');
@@ -108,6 +129,13 @@ export async function dispatch({
   const refusedAt = task.split('\n').findIndex(line => line.includes(TOOL_REFUSAL)) + 1;
   if (refusedAt > 0) throw fail('invalid-task', `the task's line ${refusedAt} carries an isSWF tool refusal (${TOOL_REFUSAL}); the task text was probably replaced by a command's output`);
   if (!Object.hasOwn(AGENTS, agent)) throw fail('invalid-agent', `the agent must be one of ${Object.keys(AGENTS).join(', ')}`);
+  const row = AGENTS[agent];
+  const guardHost = row.guard?.host;
+  const guardInput = Object.hasOwn(GUARD_INPUTS, row.guard?.input ?? '') ? GUARD_INPUTS[row.guard.input] : undefined;
+  const guardRoute = Object.hasOwn(GUARD_ROUTES, row.guard?.routes ?? '') ? GUARD_ROUTES[row.guard.routes] : undefined;
+  if (typeof guardHost !== 'string' || typeof guardInput !== 'function' || typeof guardRoute !== 'function' || !PROFILE_DELIVERIES.has(row.profileDelivery)) {
+    throw fail('invalid-agent', `the ${agent} row needs a guard host, input shape, route handling and profile delivery`);
+  }
   if (!ROLES.includes(role)) throw fail('invalid-role', `the role must be one of ${ROLES.join(', ')}`);
   if ((await stat(acpx).catch(() => undefined))?.isFile() !== true) throw fail('invalid-acpx', `the acpx CLI ${acpx} is not a file`);
   timeoutMs ??= ROLE_TIMEOUT_MS[role];
@@ -130,18 +158,19 @@ export async function dispatch({
   } catch (error) {
     throw fail('selection-refused', error.message);
   }
-  const input = agent === 'claude'
-    ? { subagent_type: entry.agent, model: entry.model, effort: entry.effort, prompt: task }
-    : { agent: entry.agent, model: `${entry.model}:${entry.effort}`, task };
-  const io = guardIo(checkout);
-  const verdict = await guardDispatch({ host: agent, input, io: agent === 'claude' ? withoutClaudeRoutes(io, selectionPath) : io });
+  const input = guardInput(entry, task);
+  const io = guardRoute(guardIo(checkout), selectionPath);
+  const verdict = await guardDispatch({ host: guardHost, input, io });
   if (verdict.deny !== undefined) throw fail(`refused-${verdict.condition}`, verdict.deny);
 
-  const { acpxAgent, effortOption } = AGENTS[agent];
+  const profile = await readProfile(factoryRoot, row, role);
+  const { acpxAgent, effortOption, profileDelivery } = row;
   const acpxAgentArgs = agentCommand === undefined
     ? [acpxAgent, 'exec', '--config-option', `${effortOption}=${entry.effort}`]
     : ['--agent', agentCommand, 'exec', '--config-option', `${effortOption}=${entry.effort}`];
-  const acpxArgs = ['--format', 'json', '--cwd', checkout, '--model', entry.model, ...acpxAgentArgs];
+  const profileArgs = profileDelivery === 'append-system-prompt' ? ['--append-system-prompt', profile] : [];
+  const taskText = profileDelivery === 'task' ? `${profile}\n\n${task.trimEnd()}` : task;
+  const acpxArgs = ['--format', 'json', '--cwd', checkout, '--model', entry.model, ...profileArgs, ...acpxAgentArgs];
   const argv = [process.execPath, acpx, ...acpxArgs];
   const streamPath = join(recordDir, 'stream.ndjson');
   const stderrPath = join(recordDir, 'stderr.log');
@@ -158,7 +187,7 @@ export async function dispatch({
   }
   for (const fd of fds) closeSync(fd);
   child.stdin.on('error', () => {});
-  child.stdin.end(task);
+  child.stdin.end(taskText);
 
   const closed = new Promise(done => { child.once('error', error => done({ error })); child.once('close', code => done({ code })); });
   let timedOut = false;
