@@ -8,16 +8,18 @@ Integration: initiative-branch
 
 - 2026-12-14: prepared from the I0102 pilot report (`.factory/initiatives/I0102/pilot-report.md`). Operator decisions carried over: one delegation route, `isswf dispatch` over acpx, for Claude and Pi first and more agents later; acpx and its adapters pinned per isSWF release, updated at each release with the tests as the gate; a removal job for what the single route replaces.
 - 2026-12-14: operator: "prepararía todo y un Job al final para comprobar y corregir lo necesario para Windows". Jobs J001-J007 are prepared for Linux; J008 verifies the result on Windows and fixes what fails there. Preparation only: no job is started; each brief is written before its dispatch.
+- 2026-12-14: operator started the initiative ("Adelante, apruebo la iniciativa coordinador!"); PR #65 merged under that start.
+- 2026-12-14: asked, before J001: (1) J001, J005 and J006 touch reserved paths (dispatch-guard conditions, release procedure and the package-acquisition command guard, hooks refusing raw acpx): approve each before its merge, or now? Operator: "Apruebo ya los tres": those jobs merge after a passing review and green CI like the others. (2) Where acpx comes from in tests: add it pinned to `tooling/host-tests` (operator runs the install once) or a stand-in? Operator: add it to `tooling/host-tests`; end-user delivery of acpx stays in J005.
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: `isswf dispatch` launches an isSWF role on Claude or Pi through acpx
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Operator start; then write the brief.
+- Next step: Operator installs acpx in the job worktree's tooling/host-tests; then dispatch the Pi worker.
 
 ### Acceptance
 
