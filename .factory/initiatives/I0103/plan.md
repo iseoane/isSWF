@@ -10,6 +10,8 @@ Integration: initiative-branch
 - 2026-12-14: operator: "prepararía todo y un Job al final para comprobar y corregir lo necesario para Windows". Jobs J001-J007 are prepared for Linux; J008 verifies the result on Windows and fixes what fails there. Preparation only: no job is started; each brief is written before its dispatch.
 - 2026-12-14: operator started the initiative ("Adelante, apruebo la iniciativa coordinador!"); PR #65 merged under that start.
 - 2026-12-14: asked, before J001: (1) J001, J005 and J006 touch reserved paths (dispatch-guard conditions, release procedure and the package-acquisition command guard, hooks refusing raw acpx): approve each before its merge, or now? Operator: "Apruebo ya los tres": those jobs merge after a passing review and green CI like the others. (2) Where acpx comes from in tests: add it pinned to `tooling/host-tests` (operator runs the install once) or a stand-in? Operator: add it to `tooling/host-tests`; end-user delivery of acpx stays in J005.
+- 2026-12-14: J001 V001 F6: isswf-security considered for the acpx launch boundary and not selected for J001: the role, tool and read-only boundaries are J002 and J003, which select it.
+- 2026-12-14: J001 V001 F5: the RED commit failed on the missing CLI entry point, not on dispatch behavior. Recorded as a known limit; red-first evidence is not reconstructed, and round 2 brings behavioral RED for its new behavior.
 
 ## J001
 
