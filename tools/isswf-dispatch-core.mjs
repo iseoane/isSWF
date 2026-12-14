@@ -143,6 +143,12 @@ async function readProfile(factoryRoot, row, role) {
   return parsed[2].trim();
 }
 
+/** Destroys the acpx child's stdio and unreferences it so an unconfirmed cleanup cannot keep the caller's event loop alive. */
+function releaseChild(child) {
+  for (const stream of child.stdio) stream?.destroy?.();
+  child.unref();
+}
+
 /** Reads the versions, stop reason and assistant text from acpx's raw ACP JSON stream. */
 function readStream(text) {
   let acpxVersion = null;
@@ -171,10 +177,12 @@ function readStream(text) {
  * Refuses validation and guard failures with a named `code` before creating the record directory or starting acpx.
  * Writes `stream.ndjson`, `stderr.log` and `result.json` under `recordDir` and returns the result object.
  * `agentCommand` replaces the positional acpx agent with its `--agent` escape hatch (tests use a stand-in ACP agent).
+ * `killProcessTree` replaces the tree-termination probe so tests can exercise unconfirmed cleanup.
  */
 export async function dispatch({
   project, agent, role, task, recordDir, acpx, timeoutMs,
   env = process.env, platform = process.platform, agentCommand, factoryRoot = DEFAULT_FACTORY_ROOT,
+  killProcessTree = killTree,
 } = {}) {
   if (typeof project !== 'string' || !isAbsolute(project) || typeof recordDir !== 'string' || !isAbsolute(recordDir) || typeof acpx !== 'string' || !isAbsolute(acpx)) {
     throw fail('absolute-paths-required', 'project, recordDir and acpx must be absolute paths');
@@ -254,10 +262,10 @@ export async function dispatch({
   const stuck = new Promise(done => { giveUp = done; });
   const timer = setTimeout(() => {
     timedOut = true;
-    termination = killTree(child, platform);
+    termination = killProcessTree(child, platform);
     setTimeout(() => giveUp({ stuck: true }), KILL_GRACE_MS).unref();
   }, timeoutMs);
-  const interrupt = () => { void killTree(child, platform); };
+  const interrupt = () => { void killProcessTree(child, platform); };
   process.once('SIGINT', interrupt);
   process.once('SIGTERM', interrupt);
   const end = await Promise.race([closed, stuck]);
@@ -265,6 +273,7 @@ export async function dispatch({
   process.off('SIGINT', interrupt);
   process.off('SIGTERM', interrupt);
   const cleanupConfirmed = timedOut ? await termination : false;
+  if (timedOut && (end.stuck || !cleanupConfirmed)) releaseChild(child);
 
   const parsed = readStream(await readFile(streamPath, 'utf8').catch(() => ''));
   let status;
