@@ -308,18 +308,34 @@ try {
     assert.equal(await exists(join(root, 'relative')), false);
   }
 
-  // A timeout stops the acpx process tree, including the stand-in's child, and reports timeout with a record.
+  // A timeout above Node's 2,147,483,647 ms timer ceiling is refused before acpx or a record exists.
+  {
+    const recordDir = recordDirFor('timeout-overflow');
+    const error = await dispatch({ project, agent: 'pi', role: 'isswf-worker', task: workerTask(), recordDir, acpx, env: envFor('timeout-overflow', 'ok'), timeoutMs: 2147483648 }).then(() => undefined, error => error);
+    assert.equal(error?.code, 'invalid-timeout');
+    assert.equal(await exists(recordDir), false, 'an invalid timeout writes no record');
+    assert.equal(await exists(envFor('timeout-overflow', 'ok').STANDIN_RECORD), false, 'an invalid timeout starts no stand-in');
+    const taskFile = join(root, 'overflow-task.md');
+    await put(taskFile, workerTask());
+    const cliRecordDir = recordDirFor('timeout-overflow-cli');
+    const overflow = cli('timeout-overflow-cli', ['--project', project, '--agent', 'pi', '--role', 'isswf-worker', '--task-file', taskFile, '--record-dir', cliRecordDir, '--acpx', acpx, '--timeout-ms', '2147483648']);
+    assert.equal(overflow.status, 2, overflow.stderr.trim());
+    assert.equal(JSON.parse(overflow.stdout).code, 'invalid-timeout');
+    assert.equal(await exists(cliRecordDir), false, 'the CLI refuses an out-of-range timeout without a record');
+  }
+
+  // A timeout stops the acpx process tree, including the stand-in's child, and reports timeout with confirmed cleanup.
   {
     const name = 'hang';
     const started = Date.now();
     const result = await run(name, 'hang', { timeoutMs: 3000 });
     assert.equal(result.status, 'timeout');
-    assert.equal(result.stopped, true);
+    assert.equal(result.cleanup, 'confirmed');
     assert.ok(Date.now() - started < 15000, 'the timeout ends the run within its grace period');
     const pid = Number(await readFile(envFor(name, 'hang').STANDIN_PID, 'utf8'));
     assert.ok(await gone(pid), 'the stand-in grandchild is stopped with the acpx tree');
     const saved = JSON.parse(await readFile(join(recordDirFor(name), 'result.json'), 'utf8'));
-    assert.deepEqual([saved.status, saved.stopped], ['timeout', true]);
+    assert.deepEqual([saved.status, saved.cleanup], ['timeout', 'confirmed']);
   }
 
   console.log('isswf-dispatch tests passed');
