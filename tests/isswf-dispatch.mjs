@@ -85,8 +85,8 @@ rl.on('line', line => {
     send({ jsonrpc: '2.0', id: message.id, result: { configOptions } });
   } else if (message.method === 'session/prompt') {
     writeFileSync(process.env.STANDIN_PROMPT, message.params.prompt.map(block => block.text ?? '').join(''));
-    if (mode === 'hang') {
-      const grandchild = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true });
+    if (mode === 'hang' || mode === 'hang-detached') {
+      const grandchild = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true, detached: mode === 'hang-detached' });
       writeFileSync(process.env.STANDIN_PID, String(grandchild.pid));
       setInterval(() => {}, 1000);
       return;
@@ -338,6 +338,26 @@ try {
     assert.ok(await gone(pid), 'the stand-in grandchild is stopped with the acpx tree');
     const saved = JSON.parse(await readFile(join(recordDirFor(name), 'result.json'), 'utf8'));
     assert.deepEqual([saved.status, saved.cleanup], ['timeout', 'confirmed']);
+  }
+
+  // A descendant that starts its own process group is killed and verified too before cleanup is confirmed.
+  if (process.platform !== 'win32') {
+    const name = 'hang-detached';
+    const pidFile = envFor(name, 'hang-detached').STANDIN_PID;
+    let pid = 0;
+    try {
+      const started = Date.now();
+      const result = await run(name, 'hang-detached', { timeoutMs: 2000 });
+      assert.equal(result.status, 'timeout');
+      assert.equal(result.cleanup, 'confirmed');
+      assert.ok(Date.now() - started < 15000, 'the timeout ends the run within its grace period');
+      pid = Number(await readFile(pidFile, 'utf8'));
+      assert.ok(await gone(pid), 'a descendant in its own process group is stopped with the acpx tree');
+    } finally {
+      if (pid > 0) {
+        try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }
+      }
+    }
   }
 
   console.log('isswf-dispatch tests passed');
