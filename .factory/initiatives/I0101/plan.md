@@ -15,13 +15,13 @@ Integration: per-job-pr
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: isswf-review-prepare refuses when the job's existing records fail the record check
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Worker implements, then review round 1.
+- Next step: None.
 
 ### Acceptance
 
@@ -29,7 +29,7 @@ Integration: per-job-pr
 
 ### Evidence
 
-- None yet.
+- PR #64 merged, CI green on the head
 
 ## J002
 
