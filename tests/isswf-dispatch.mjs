@@ -86,13 +86,16 @@ rl.on('line', line => {
     send({ jsonrpc: '2.0', id: message.id, result: { configOptions } });
   } else if (message.method === 'session/prompt') {
     writeFileSync(process.env.STANDIN_PROMPT, message.params.prompt.map(block => block.text ?? '').join(''));
-    if (mode === 'hang' || mode === 'hang-detached' || mode === 'hang-daemon') {
+    if (mode === 'hang' || mode === 'hang-detached' || mode === 'hang-detached-sanitized' || mode === 'hang-daemon') {
       if (mode === 'hang-daemon') {
         const code = "import { spawn } from 'node:child_process'; import { writeFileSync } from 'node:fs'; const daemon = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true, detached: true }); writeFileSync(process.env.STANDIN_PID, String(daemon.pid)); daemon.unref(); process.exit(0);";
         const middle = spawn(process.execPath, ['--input-type=module', '-e', code], { stdio: 'ignore', windowsHide: true });
         middle.unref();
       } else {
-        const grandchild = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true, detached: mode === 'hang-detached' });
+        const grandchild = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+          stdio: 'ignore', windowsHide: true, detached: mode !== 'hang',
+          ...(mode === 'hang-detached-sanitized' && { env: { PATH: process.env.PATH ?? '' } }),
+        });
         writeFileSync(process.env.STANDIN_PID, String(grandchild.pid));
       }
       setInterval(() => {}, 1000);
@@ -347,21 +350,22 @@ try {
     assert.equal(await exists(cliRecordDir), false, 'the CLI refuses an out-of-range timeout without a record');
   }
 
-  // A timeout stops the acpx process tree, including the stand-in's child, and reports timeout with confirmed cleanup.
+  // A timeout stops the acpx process tree, including the stand-in's child; Linux and Windows confirm cleanup, while other POSIX systems report unknown.
+  const timeoutCleanup = process.platform === 'win32' || process.platform === 'linux' ? 'confirmed' : 'unknown';
   {
     const name = 'hang';
     const started = Date.now();
     const result = await run(name, 'hang', { timeoutMs: 3000 });
     assert.equal(result.status, 'timeout');
-    assert.equal(result.cleanup, 'confirmed');
+    assert.equal(result.cleanup, timeoutCleanup);
     assert.ok(Date.now() - started < 15000, 'the timeout ends the run within its grace period');
     const pid = Number(await readFile(envFor(name, 'hang').STANDIN_PID, 'utf8'));
     assert.ok(await gone(pid), 'the stand-in grandchild is stopped with the acpx tree');
     const saved = JSON.parse(await readFile(join(recordDirFor(name), 'result.json'), 'utf8'));
-    assert.deepEqual([saved.status, saved.cleanup], ['timeout', 'confirmed']);
+    assert.deepEqual([saved.status, saved.cleanup], ['timeout', timeoutCleanup]);
   }
 
-  // A descendant that starts its own process group is killed and verified too before cleanup is confirmed.
+  // A descendant that starts its own process group is killed and verified too; Linux confirms cleanup, while other POSIX systems report unknown.
   if (process.platform !== 'win32') {
     const name = 'hang-detached';
     const pidFile = envFor(name, 'hang-detached').STANDIN_PID;
@@ -370,7 +374,7 @@ try {
       const started = Date.now();
       const result = await run(name, 'hang-detached', { timeoutMs: 2000 });
       assert.equal(result.status, 'timeout');
-      assert.equal(result.cleanup, 'confirmed');
+      assert.equal(result.cleanup, timeoutCleanup);
       assert.ok(Date.now() - started < 15000, 'the timeout ends the run within its grace period');
       pid = Number(await readFile(pidFile, 'utf8'));
       assert.ok(await gone(pid), 'a descendant in its own process group is stopped with the acpx tree');
@@ -394,6 +398,28 @@ try {
       assert.ok(Date.now() - started < 15000, 'the timeout ends the run within its grace period');
       pid = Number(await readFile(pidFile, 'utf8'));
       assert.ok(await gone(pid), 'a reparented descendant in its own session is stopped with the acpx tree');
+    } finally {
+      if (pid === 0) pid = Number(await readFile(pidFile, 'utf8').catch(() => '0'));
+      if (pid > 0) {
+        try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }
+        await gone(pid);
+      }
+    }
+  }
+
+  // A still-parented descendant in its own session that omits the dispatch marker is found through the pre-kill ancestry snapshot and stopped.
+  if (process.platform === 'linux') {
+    const name = 'hang-detached-sanitized';
+    const pidFile = envFor(name, 'hang-detached-sanitized').STANDIN_PID;
+    let pid = 0;
+    try {
+      const started = Date.now();
+      const result = await run(name, 'hang-detached-sanitized', { timeoutMs: 2000 });
+      assert.equal(result.status, 'timeout');
+      assert.equal(result.cleanup, 'confirmed');
+      assert.ok(Date.now() - started < 15000, 'the timeout ends the run within its grace period');
+      pid = Number(await readFile(pidFile, 'utf8'));
+      assert.ok(await gone(pid), 'a still-parented descendant without the dispatch marker is stopped with the acpx tree');
     } finally {
       if (pid === 0) pid = Number(await readFile(pidFile, 'utf8').catch(() => '0'));
       if (pid > 0) {
