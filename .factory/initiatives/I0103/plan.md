@@ -16,18 +16,22 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: `isswf dispatch` launches an isSWF role on Claude or Pi through acpx
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Integrate into initiative/I0103 (V005 pass).
+- Next step: None.
 
 ### Acceptance
 
 - One command takes the role, agent, brief, checkpoint and base, applies the current dispatch-guard conditions (selection, plan, brief at checkpoint, full SHAs) before launching, and refuses naming the failed condition.
 - It maps the selected model and effort to each agent (`effort` for Claude, `thought_level` for Pi), runs in the job worktree, and writes the NDJSON stream and the resolved acpx and adapter versions into the run record; covered by tests that do not call a model.
+
+### Evidence
+
+- Merged into initiative/I0103, review V005 passed, job-tier stamp on the code commit
 
 ## J002
 
