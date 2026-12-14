@@ -1,6 +1,6 @@
 import { initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -357,6 +357,67 @@ try {
       if (pid > 0) {
         try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }
       }
+    }
+  }
+
+  // When cleanup cannot be confirmed, dispatch reports unknown and releases the acpx child handle so the process exits within a bound.
+  {
+    const name = 'hang-unconfirmed';
+    const childPidFile = join(root, 'hang-unconfirmed.child.pid');
+    const helper = join(root, 'hang-unconfirmed.mjs');
+    const options = {
+      project, agent: 'pi', role: 'isswf-worker', task: workerTask(), recordDir: recordDirFor(name), acpx, timeoutMs: 1000,
+      ...(process.platform !== 'win32' && { agentCommand: standinCommand }),
+    };
+    await put(helper, `
+import { writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+const { dispatch } = await import(${JSON.stringify(pathToFileURL(corePath).href)});
+const started = Date.now();
+const result = await dispatch({
+  ...${JSON.stringify(options)},
+  killProcessTree: async child => {
+    writeFileSync(${JSON.stringify(childPidFile)}, String(child.pid));
+    return false;
+  },
+});
+console.log(JSON.stringify({ result, elapsedMs: Date.now() - started }));
+`);
+    const started = Date.now();
+    const helperRun = spawn(process.execPath, [helper], { stdio: ['ignore', 'pipe', 'pipe'], env: envFor(name, 'hang'), windowsHide: true });
+    let stdout = '';
+    let stderr = '';
+    helperRun.stdout.on('data', chunk => { stdout += chunk; });
+    helperRun.stderr.on('data', chunk => { stderr += chunk; });
+    const exited = new Promise(done => helperRun.once('close', (code, signal) => done({ code, signal })));
+    let boundTimer;
+    const bound = new Promise(done => { boundTimer = setTimeout(() => done({ stuck: true }), 15000); });
+    let acpxPid = 0;
+    let pid = 0;
+    try {
+      const outcome = await Promise.race([exited, bound]);
+      clearTimeout(boundTimer);
+      if (outcome.stuck) helperRun.kill('SIGKILL');
+      assert.equal(outcome.stuck, undefined, `the unconfirmed-cleanup helper exits within its bound (stderr: ${stderr})`);
+      assert.equal(outcome.code, 0, stderr);
+      assert.ok(Date.now() - started < 12000, 'dispatch and its process exit within the timeout grace when cleanup is unconfirmed');
+      const output = JSON.parse(stdout);
+      assert.equal(output.result.status, 'timeout');
+      assert.equal(output.result.cleanup, 'unknown');
+      const saved = JSON.parse(await readFile(join(recordDirFor(name), 'result.json'), 'utf8'));
+      assert.deepEqual([saved.status, saved.cleanup], ['timeout', 'unknown']);
+      acpxPid = Number(await readFile(childPidFile, 'utf8'));
+      pid = Number(await readFile(envFor(name, 'hang').STANDIN_PID, 'utf8'));
+      assert.ok(alive(pid), 'the descendant stayed alive because cleanup was unconfirmed');
+    } finally {
+      if (acpxPid === 0) acpxPid = Number(await readFile(childPidFile, 'utf8').catch(() => '0'));
+      if (pid === 0) pid = Number(await readFile(envFor(name, 'hang').STANDIN_PID, 'utf8').catch(() => '0'));
+      if (acpxPid > 0) { try { process.kill(-acpxPid, 'SIGKILL'); } catch { /* already gone */ } }
+      if (pid > 0) {
+        try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }
+        await gone(pid);
+      }
+      clearTimeout(boundTimer);
     }
   }
 
