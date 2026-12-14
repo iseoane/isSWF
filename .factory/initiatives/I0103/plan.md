@@ -15,7 +15,7 @@ Integration: initiative-branch
 - Size: M
 - Objective: `isswf dispatch` launches an isSWF role on Claude or Pi through acpx
 - Depends on: None
-- Brief: None yet.
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
 - Blocker: None.
 - Next step: Operator start; then write the brief.
 
@@ -30,7 +30,7 @@ Integration: initiative-branch
 - Size: S
 - Objective: Read-only roles cannot write on Claude or Pi
 - Depends on: J001
-- Brief: None yet.
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
 - Blocker: None.
 - Next step: After J001.
 
@@ -44,7 +44,7 @@ Integration: initiative-branch
 - Size: S
 - Objective: Bound reviewers get the git-evidence tools on Claude and Pi
 - Depends on: J001
-- Brief: None yet.
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
 - Blocker: None.
 - Next step: After J001.
 
@@ -58,7 +58,7 @@ Integration: initiative-branch
 - Size: S
 - Objective: Run usage and cost reach the run ledger for both agents
 - Depends on: J001
-- Brief: None yet.
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
 - Blocker: None.
 - Next step: After J001.
 
@@ -72,7 +72,7 @@ Integration: initiative-branch
 - Size: S
 - Objective: acpx and adapters are pinned per release and updated at release time
 - Depends on: J001
-- Brief: None yet.
+- Brief: [brief-r1.md](jobs/J005/brief-r1.md) (pending until prepared)
 - Blocker: None.
 - Next step: After J001.
 
@@ -86,7 +86,7 @@ Integration: initiative-branch
 - Size: M
 - Objective: Claude and Pi coordinators delegate only through `isswf dispatch`
 - Depends on: J002, J003, J004, J005
-- Brief: None yet.
+- Brief: [brief-r1.md](jobs/J006/brief-r1.md) (pending until prepared)
 - Blocker: None.
 - Next step: After J002-J005.
 
@@ -100,7 +100,7 @@ Integration: initiative-branch
 - Size: M
 - Objective: Remove what the single route replaces
 - Depends on: J006
-- Brief: None yet.
+- Brief: [brief-r1.md](jobs/J007/brief-r1.md) (pending until prepared)
 - Blocker: None.
 - Next step: After J006.
 
@@ -114,7 +114,7 @@ Integration: initiative-branch
 - Size: M
 - Objective: The single route works on Windows
 - Depends on: J007
-- Brief: None yet.
+- Brief: [brief-r1.md](jobs/J008/brief-r1.md) (pending until prepared)
 - Blocker: None.
 - Next step: After J007; operator-run on Windows.
 
