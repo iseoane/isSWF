@@ -106,7 +106,7 @@ branch: <job branch>
 - Brief: <brief path>, document-input checkpoint <40-hex SHA of the records commit>, target base <40-hex SHA>.
 ```
 
-For each of "checkpoint" and "base", the guard looks for the word in any case and takes the first occurrence followed on the same line by a hex token of 7 to 64 characters that starts within 80 characters of the word; if one occurrence has no such token, it tries the next. It then refuses unless that token is the full 40-character SHA. So keep the skeleton line the first place where either word is followed by a SHA, and write no other SHA, full or abbreviated, near either word earlier in the task. Write the task file with a quoted heredoc (`<<'EOF'`) or an editor: an unquoted heredoc runs backticked commands and puts their output in the task.
+Make the skeleton line the first place in the task where "checkpoint" or "base" is followed by a SHA, and write no other SHA, full or abbreviated, anywhere in the task: the guard reads the first SHA it finds after each word and refuses unless it is a full 40-character SHA. Write the task file with a quoted heredoc (`<<'EOF'`) or an editor: an unquoted heredoc runs backticked commands and puts their output in the task.
 
 ## Bound identity, committed diff and file content for Pi reviewers
 
