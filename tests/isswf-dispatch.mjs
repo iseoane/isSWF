@@ -1,0 +1,281 @@
+import { initRepository } from './support/git-fixture.mjs';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const source = resolve(process.argv[2] || '.');
+const acpx = join(source, 'tooling/host-tests/node_modules/acpx/dist/cli.js');
+const cliPath = join(source, 'tools/isswf-dispatch.mjs');
+const corePath = join(source, 'tools/isswf-dispatch-core.mjs');
+const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-dispatch-')));
+const project = join(root, 'project');
+const standin = join(root, 'standin-acp.mjs');
+const BRIEF = '.factory/initiatives/I0001/jobs/J001/brief-r1.md';
+const CLAUDE_MODEL = 'anthropic/test-model';
+const PI_MODEL = 'nan/test-model';
+const TOOL_REFUSAL = '{"ok":false,"code":"unreadable","detail":"the task file is unreadable"}';
+
+const put = async (path, text) => { await mkdir(dirname(path), { recursive: true }); await writeFile(path, text); };
+const exists = path => stat(path).then(() => true, () => false);
+const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
+const gone = async pid => { for (let i = 0; i < 60 && alive(pid); i += 1) await new Promise(done => setTimeout(done, 50)); return !alive(pid); };
+const git = (...args) => {
+  const result = spawnSync('git', ['-C', project, ...args], { encoding: 'utf8', windowsHide: true });
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout.trim();
+};
+const job = status => `## J001\n\n- Status: ${status}\n- Objective: Synthetic\n- Depends on: None\n- Brief: [brief-r1.md](jobs/J001/brief-r1.md)\n- Blocker: None.\n- Next step: None.\n\n### Acceptance\n\n- Observable outcome\n\n### Evidence\n\n- None.\n`;
+const plan = status => `# I0001: Synthetic\n\nType: bug\n\n${job(status)}`;
+const selection = {
+  schemaVersion: 1,
+  agents: {
+    claude: {
+      'isswf-worker': { model: CLAUDE_MODEL, effort: 'high' },
+      'isswf-researcher': { model: CLAUDE_MODEL, effort: 'low' },
+      'isswf-reviewer': { model: CLAUDE_MODEL, effort: 'low' },
+      'isswf-planner': { model: CLAUDE_MODEL, effort: 'low' },
+    },
+    pi: {
+      'isswf-worker': { model: PI_MODEL, effort: 'medium' },
+      'isswf-researcher': { model: PI_MODEL, effort: 'low' },
+      'isswf-reviewer': { model: PI_MODEL, effort: 'low' },
+      'isswf-planner': { model: PI_MODEL, effort: 'low' },
+    },
+  },
+  routes: { claude: { 'isswf-worker': 'pi-launch', 'isswf:isswf-worker': 'pi-launch' } },
+};
+const selectionText = `${JSON.stringify(selection)}`;
+
+// A stand-in ACP agent reached through acpx: it advertises model and both effort option names and answers one prompt without any model call.
+const standinSource = `
+import { spawn } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { createInterface } from 'node:readline';
+const mode = process.env.STANDIN_MODE || 'ok';
+writeFileSync(process.env.STANDIN_RECORD, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd() }));
+const option = (id, category, values) => ({ id, name: id, type: 'select', ...(category ? { category } : {}), currentValue: values[0], options: values.map(value => ({ value, name: value })) });
+let configOptions = [
+  option('model', 'model', ['default', '${CLAUDE_MODEL}', '${PI_MODEL}']),
+  option('effort', undefined, ['off', 'low', 'medium', 'high']),
+  option('thought_level', undefined, ['off', 'low', 'medium', 'high']),
+];
+const send = message => process.stdout.write(JSON.stringify(message) + '\\n');
+const rl = createInterface({ input: process.stdin });
+rl.on('line', line => {
+  if (!line.trim()) return;
+  const message = JSON.parse(line);
+  if (message.method === 'initialize') {
+    send({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: 1, agentCapabilities: { promptCapabilities: {} }, agentInfo: { name: 'standin-acp', version: '9.8.7' } } });
+  } else if (message.method === 'session/new') {
+    send({ jsonrpc: '2.0', id: message.id, result: { sessionId: 'standin-session', configOptions } });
+  } else if (message.method === 'session/set_config_option') {
+    configOptions = configOptions.map(item => item.id === message.params.configId ? { ...item, currentValue: message.params.value } : item);
+    send({ jsonrpc: '2.0', id: message.id, result: { configOptions } });
+  } else if (message.method === 'session/prompt') {
+    writeFileSync(process.env.STANDIN_PROMPT, message.params.prompt.map(block => block.text ?? '').join(''));
+    if (mode === 'hang') {
+      const grandchild = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true });
+      writeFileSync(process.env.STANDIN_PID, String(grandchild.pid));
+      setInterval(() => {}, 1000);
+      return;
+    }
+    const chunk = text => send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'standin-session', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } } });
+    if (mode === 'refusal') {
+      chunk('Refused.');
+      send({ jsonrpc: '2.0', id: message.id, result: { stopReason: 'refusal' } });
+    } else {
+      chunk('Hello ');
+      chunk('world');
+      send({ jsonrpc: '2.0', id: message.id, result: { stopReason: 'end_turn' } });
+    }
+  } else if (message.id !== undefined) {
+    send({ jsonrpc: '2.0', id: message.id, error: { code: -32601, message: 'unknown method ' + message.method } });
+  }
+});
+rl.on('close', () => { if (mode !== 'hang') process.exit(0); });
+`;
+const quoteArg = value => (/[\s"'\\]/u.test(value) ? `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"` : value);
+const standinCommand = `${quoteArg(process.execPath)} ${quoteArg(standin)}`;
+const envFor = (name, mode) => ({
+  ...process.env,
+  STANDIN_MODE: mode,
+  STANDIN_RECORD: join(root, `${name}.record.json`),
+  STANDIN_PROMPT: join(root, `${name}.prompt.txt`),
+  STANDIN_PID: join(root, `${name}.pid`),
+});
+const cli = (name, args, mode = 'ok') => spawnSync(process.execPath, [cliPath, ...args], { encoding: 'utf8', windowsHide: true, env: envFor(name, mode), timeout: 30000 });
+const parsedOptions = stream => stream.split(/\r?\n/u).filter(Boolean).map(line => JSON.parse(line))
+  .filter(message => message.method === 'session/set_config_option')
+  .map(message => `${message.params.configId}=${message.params.value}`);
+
+let checkpoint;
+try {
+  await put(standin, standinSource);
+  await put(join(project, '.factory/dispatch-selection.json'), selectionText);
+  await put(join(project, '.factory/initiatives/I0001/plan.md'), plan('in-progress'));
+  await put(join(project, BRIEF), '# brief\n\n## Identity and authorization\n\n- Risk: MEDIUM.\n');
+  await put(join(project, '.acpxrc.json'), JSON.stringify({ agents: { claude: { argv: [process.execPath, standin] }, pi: { argv: [process.execPath, standin] } } }));
+  initRepository(project);
+  git('add', '-A');
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'fixture');
+  checkpoint = git('rev-parse', 'HEAD');
+  await put(join(project, '.factory/initiatives/I0001/jobs/J001/brief-r2.md'), '# untracked\n');
+
+  const baseTask = () => `Work on ${BRIEF}.\ncheckpoint ${checkpoint}\nbase ${checkpoint}`;
+  const workerTask = (extra = '') => `${baseTask()}\ncheckout: ${project}\nbranch: feature\n${extra}`;
+
+  // The CLI refuses incomplete invocations and guard failures with a named JSON code before any record or process exists.
+  {
+    const usage = cli('usage', ['--project', project]);
+    assert.equal(usage.status, 2, usage.stderr.trim());
+    assert.equal(JSON.parse(usage.stdout).code, 'usage');
+    const taskFile = join(root, 'refused-task.md');
+    await put(taskFile, 'No references here.\n');
+    const recordDir = join(root, 'cli-refused.records');
+    const refused = cli('cli-refused', ['--project', project, '--agent', 'pi', '--role', 'isswf-researcher', '--task-file', taskFile, '--record-dir', recordDir, '--acpx', acpx]);
+    assert.equal(refused.status, 2, refused.stderr.trim());
+    assert.equal(JSON.parse(refused.stdout).code, 'refused-references');
+    assert.equal(await exists(recordDir), false, 'a refusal writes no record');
+  }
+
+  const { dispatch } = await import(pathToFileURL(corePath).href);
+  const recordDirFor = name => join(root, `${name}.records`);
+  const run = (name, mode, options = {}) => {
+    const env = envFor(name, mode);
+    const args = {
+      project, agent: 'pi', role: 'isswf-worker', task: workerTask(), recordDir: recordDirFor(name), acpx, env, timeoutMs: 20000, ...options,
+    };
+    // On Windows acpx 0.26.0 refuses raw --agent command strings; the fixture's .acpxrc.json selects the same stand-in with the normal positional agent.
+    if (process.platform !== 'win32' && options.agentCommand === undefined) args.agentCommand = standinCommand;
+    return dispatch(args);
+  };
+
+  // Both agents run acpx with the selected model and their own effort config option, and leave the stream and the result record.
+  for (const [agent, model, effort, effortOption] of [
+    ['claude', CLAUDE_MODEL, 'high', 'effort'],
+    ['pi', PI_MODEL, 'medium', 'thought_level'],
+  ]) {
+    const name = `${agent}-ok`;
+    const task = workerTask();
+    const result = await run(name, 'ok', { agent, task });
+    assert.equal(result.status, 'finished');
+    assert.equal(result.stopReason, 'end_turn');
+    assert.equal(result.finalText, 'Hello world');
+    assert.equal(result.acpxVersion, '0.26.0');
+    assert.deepEqual(result.adapter, { name: 'standin-acp', version: '9.8.7' });
+    assert.equal(result.agent, agent);
+    assert.equal(result.role, 'isswf-worker');
+    assert.equal(result.model, model);
+    assert.equal(result.effort, effort);
+    assert.equal(result.effortOption, effortOption);
+    const records = recordDirFor(name);
+    const saved = JSON.parse(await readFile(join(records, 'result.json'), 'utf8'));
+    assert.deepEqual([saved.status, saved.stopReason, saved.finalText, saved.acpxVersion], ['finished', 'end_turn', 'Hello world', '0.26.0']);
+    assert.deepEqual(saved.adapter, { name: 'standin-acp', version: '9.8.7' });
+    const stream = await readFile(join(records, 'stream.ndjson'), 'utf8');
+    assert.deepEqual(parsedOptions(stream).toSorted(), [`${effortOption}=${effort}`, `model=${model}`].toSorted());
+    assert.equal((await readFile(envFor(name, 'ok').STANDIN_PROMPT, 'utf8')).trim(), task.trim());
+    const argv = result.argv;
+    assert.equal(argv[0], process.execPath);
+    assert.equal(argv[1], acpx);
+    assert.ok(argv.includes('--format') && argv[argv.indexOf('--format') + 1] === 'json');
+    assert.equal(argv[argv.indexOf('--cwd') + 1], project);
+    assert.equal(argv[argv.indexOf('--model') + 1], model);
+    assert.equal(argv[argv.indexOf('--config-option') + 1], `${effortOption}=${effort}`);
+    if (process.platform !== 'win32') {
+      assert.equal(argv[argv.indexOf('--agent') + 1], standinCommand);
+      assert.equal(argv.includes(agent), false, 'the --agent escape hatch replaces the positional acpx agent');
+    } else {
+      assert.equal(argv[argv.indexOf(agent) + 1], 'exec');
+    }
+    assert.equal(argv.includes(task), false, 'the task travels on stdin, not as an argument');
+    assert.equal(argv.at(-1), `${effortOption}=${effort}`);
+  }
+
+  // The CLI uses the production positional-agent argv and resolves the fixture stand-in through acpx's project config.
+  {
+    const task = workerTask();
+    const taskFile = join(root, 'cli-task.md');
+    await put(taskFile, task);
+    const name = 'cli-ok';
+    const recordDir = recordDirFor(name);
+    const ok = cli(name, ['--project', project, '--agent', 'pi', '--role', 'isswf-worker', '--task-file', taskFile, '--record-dir', recordDir, '--acpx', acpx, '--timeout-ms', '20000']);
+    assert.equal(ok.status, 0, ok.stderr.trim());
+    const result = JSON.parse(ok.stdout);
+    assert.deepEqual([result.status, result.stopReason, result.finalText], ['finished', 'end_turn', 'Hello world']);
+    const argv = result.argv;
+    assert.deepEqual(argv.slice(2), ['--format', 'json', '--cwd', project, '--model', PI_MODEL, 'pi', 'exec', '--config-option', 'thought_level=medium']);
+    assert.equal(JSON.parse(await readFile(join(recordDir, 'result.json'), 'utf8')).status, 'finished');
+    assert.ok((await readFile(join(recordDir, 'stream.ndjson'), 'utf8')).includes('session/set_config_option'));
+  }
+
+  // A stop reason other than end_turn is a failed run with the observed stop reason and final text preserved.
+  {
+    const result = await run('refusal', 'refusal');
+    assert.equal(result.status, 'failed');
+    assert.equal(result.stopReason, 'refusal');
+    assert.equal(result.finalText, 'Refused.');
+    assert.equal(JSON.parse(await readFile(join(recordDirFor('refusal'), 'result.json'), 'utf8')).status, 'failed');
+  }
+
+  // Each refusal throws its named code, starts no process and writes no record.
+  {
+    const untouched = async name => {
+      assert.equal(await exists(recordDirFor(name)), false, `${name}: record dir`);
+      assert.equal(await exists(envFor(name, 'ok').STANDIN_RECORD), false, `${name}: stand-in started`);
+    };
+    const refused = async (name, expected, options) => {
+      await assert.rejects(run(name, 'ok', options), error => {
+        assert.equal(error.code, expected, `${name}: ${error.message}`);
+        return true;
+      });
+      await untouched(name);
+    };
+    await refused('no-brief', 'refused-references', { task: `No brief.\ncheckpoint ${checkpoint}\nbase ${checkpoint}\ncheckout: ${project}\nbranch: feature\n` });
+    await refused('short-sha', 'refused-references', { task: workerTask().replace(`checkpoint ${checkpoint}`, `checkpoint ${checkpoint.slice(0, 12)}`) });
+    await refused('untracked-brief', 'refused-brief', { task: workerTask().replace('brief-r1', 'brief-r2') });
+    git('add', '.factory/initiatives/I0001/jobs/J001/brief-r2.md');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'add brief r2 after checkpoint');
+    await refused('brief-not-at-checkpoint', 'refused-brief', { task: workerTask().replace('brief-r1', 'brief-r2') });
+    await refused('override-model', 'refused-selection', { task: workerTask('Override: model=other/model effort=low') });
+    await put(join(project, '.factory/initiatives/I0001/plan.md'), 'not a plan\n');
+    await refused('malformed-plan', 'refused-plan');
+    await put(join(project, '.factory/initiatives/I0001/plan.md'), plan('planned'));
+    await refused('not-in-progress', 'refused-plan');
+    await put(join(project, '.factory/initiatives/I0001/plan.md'), plan('in-progress'));
+    await put(join(project, '.factory/dispatch-selection.json'), JSON.stringify({ ...selection, agents: { ...selection.agents, pi: { 'isswf-worker': selection.agents.pi['isswf-worker'] } } }));
+    await refused('missing-entry', 'selection-refused', { role: 'isswf-planner' });
+    await put(join(project, '.factory/dispatch-selection.json'), selectionText);
+    await refused('worker-no-lines', 'assignment-required', { task: baseTask() });
+    await refused('worker-no-branch', 'assignment-required', { task: `${baseTask()}\ncheckout: ${project}\n` });
+    await refused('worker-elsewhere', 'assignment-mismatch', { task: `${baseTask()}\ncheckout: ${root}\nbranch: feature\n` });
+    await refused('refusal-line', 'invalid-task', { task: `${baseTask()}\n${TOOL_REFUSAL}\n` });
+    await refused('unknown-agent', 'invalid-agent', { agent: 'other' });
+    await refused('unknown-role', 'invalid-role', { role: 'other' });
+    await refused('missing-acpx', 'invalid-acpx', { acpx: join(root, 'missing-acpx.js') });
+    const relative = await dispatch({ project, agent: 'pi', role: 'isswf-worker', task: workerTask(), recordDir: 'relative', acpx, env: envFor('relative', 'ok'), timeoutMs: 20000 }).then(() => 'resolved', error => error.code);
+    assert.equal(relative, 'absolute-paths-required');
+    assert.equal(await exists(join(root, 'relative')), false);
+  }
+
+  // A timeout stops the acpx process tree, including the stand-in's child, and reports timeout with a record.
+  {
+    const name = 'hang';
+    const started = Date.now();
+    const result = await run(name, 'hang', { timeoutMs: 3000 });
+    assert.equal(result.status, 'timeout');
+    assert.equal(result.stopped, true);
+    assert.ok(Date.now() - started < 15000, 'the timeout ends the run within its grace period');
+    const pid = Number(await readFile(envFor(name, 'hang').STANDIN_PID, 'utf8'));
+    assert.ok(await gone(pid), 'the stand-in grandchild is stopped with the acpx tree');
+    const saved = JSON.parse(await readFile(join(recordDirFor(name), 'result.json'), 'utf8'));
+    assert.deepEqual([saved.status, saved.stopped], ['timeout', true]);
+  }
+
+  console.log('isswf-dispatch tests passed');
+} finally {
+  await rm(root, { recursive: true, force: true, maxRetries: 5 });
+}
