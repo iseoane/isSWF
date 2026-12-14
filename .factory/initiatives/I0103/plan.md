@@ -12,6 +12,7 @@ Integration: initiative-branch
 - 2026-12-14: asked, before J001: (1) J001, J005 and J006 touch reserved paths (dispatch-guard conditions, release procedure and the package-acquisition command guard, hooks refusing raw acpx): approve each before its merge, or now? Operator: "Apruebo ya los tres": those jobs merge after a passing review and green CI like the others. (2) Where acpx comes from in tests: add it pinned to `tooling/host-tests` (operator runs the install once) or a stand-in? Operator: add it to `tooling/host-tests`; end-user delivery of acpx stays in J005.
 - 2026-12-14: J001 V001 F6: isswf-security considered for the acpx launch boundary and not selected for J001: the role, tool and read-only boundaries are J002 and J003, which select it.
 - 2026-12-14: J001 V001 F5: the RED commit failed on the missing CLI entry point, not on dispatch behavior. Recorded as a known limit; red-first evidence is not reconstructed, and round 2 brings behavioral RED for its new behavior.
+- 2026-12-14: J001 V003 failed with the correction and review budget spent (F2 remainder: reparented descendants; F8: Windows fixture teardown). Operator: "2 rondas más si las necesitas": the J001 budget is extended by two correction cycles and two review rounds.
 
 ## J001
 
@@ -21,7 +22,7 @@ Integration: initiative-branch
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Operator installs acpx in the job worktree's tooling/host-tests; then dispatch the Pi worker.
+- Next step: Correction round 4 (F2 remainder, F8), then delta review V004.
 
 ### Acceptance
 
