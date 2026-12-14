@@ -71,13 +71,13 @@ Integration: per-job-pr
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Size: XS
 - Objective: The Pi host guide gives a worker task skeleton that passes the dispatch guard
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Coordinator edits inline, then review round 1.
+- Next step: None.
 
 ### Acceptance
 
@@ -86,3 +86,4 @@ Integration: per-job-pr
 ### Evidence
 
 - None yet.
+- PR #63 merged, CI green on the head
