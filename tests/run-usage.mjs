@@ -565,6 +565,7 @@ console.log('run usage observed tests passed');
     assert.equal(partialTotals.totalStatus, 'partial-subtotal');
     assert.equal(partialTotals.tokensPerAccepted, null);
     assert.equal(partialTotals.costUsd, null, 'a partial cost estimate is not presented as a complete cost');
+    assert.equal(partialTotals.cacheReadShare, null, 'a partial cache counter does not yield an ordinary cache-read share');
 
     // A completed initiative keeps its dispatch usage in the explicit reporting path and reaches the token report.
     const closedId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
