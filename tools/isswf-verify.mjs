@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execFile, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -328,12 +328,22 @@ async function verify(options, warn) {
   const narrowed = options.tier === 'job' && options.only === undefined;
   const paths = narrowed ? changedPaths(project, base) : undefined;
   if (narrowed && paths === undefined) warn('could not list the changed paths; running every job check');
-  const unselected = new Set(paths === undefined ? [] : selected.filter(check => costs.includes(check.cost) && check.platforms.includes(process.platform) && !touches(check.covers, paths)).map(check => check.id));
+  const notRun = new Map(paths === undefined ? [] : selected.filter(check => costs.includes(check.cost) && check.platforms.includes(process.platform) && !touches(check.covers, paths)).map(check => [check.id, 'no changed path under its covers']));
+  // A base-approved check whose test file the candidate removed cannot run: node's module-not-found failure says nothing about the candidate.
+  // The job tier records such a check as `not run`, naming the file, so the removal stays visible in this run and the diff judges it; the
+  // refreshed manifest at the merged head no longer lists the row and governs CI.
+  if (options.tier === 'job') {
+    for (const check of selected) {
+      const subject = check.argv[0] === 'node' && typeof check.argv[1] === 'string' && /^tests\/.+\.mjs$/u.test(check.argv[1]) ? check.argv[1] : undefined;
+      if (subject !== undefined && !existsSync(resolve(project, subject)) && !notRun.has(check.id)) notRun.set(check.id, `its test file ${subject} does not exist at the candidate`);
+    }
+  }
+  const unselected = new Set(notRun.keys());
   const willRun = check => !unselected.has(check.id) && check.platforms.includes(process.platform) && (options.only !== undefined || costs.includes(check.cost));
   const jobs = options.jobs === undefined ? defaultJobs() : Number(options.jobs);
   const results = await mapLimit(selected, jobs, async check => {
     const stamp = { checkId: check.id, platform: process.platform, argvSha256: sha256(JSON.stringify(check.argv)), candidate, dirty, verificationSha256 };
-    if (unselected.has(check.id)) return { ...stamp, status: 'not run', exitCode: null, message: 'no changed path under its covers' };
+    if (notRun.has(check.id)) return { ...stamp, status: 'not run', exitCode: null, message: notRun.get(check.id) };
     const applies = willRun(check);
     return { ...stamp, ...(applies ? await execute(check, project) : { status: 'not run', exitCode: null }) };
   }, check => check.exclusive === true && willRun(check));

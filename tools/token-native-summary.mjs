@@ -141,8 +141,6 @@ function deltaRows(start, end) {
   });
 }
 
-const sources = new Set(['main', 'subagent', 'auxiliary']);
-
 export function normalizeNative({ input, start, meta }) {
   if (!meta || !['pi', 'claude'].includes(meta.host) || !safeName(meta.hostVersion)) fail();
   if (meta.host === 'claude') {

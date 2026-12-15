@@ -88,7 +88,7 @@ let keep = false;
 try {
   const fixture = join(temp, 'source');
   cloneRepository(source, fixture, ['--shared']);
-  for (const path of ['tools', '.agents', 'agents', 'skills', 'hooks', 'types', '.claude-plugin', 'package.json', 'docs', '.factory/templates']) await cp(join(source, path), join(fixture, path), { recursive: true, force: true });
+  for (const path of ['tools', '.agents', 'skills', 'hooks', 'types', '.claude-plugin', 'package.json', 'docs', '.factory/templates']) await cp(join(source, path), join(fixture, path), { recursive: true, force: true });
   await writeFile(join(fixture, 'tools/isswf-status.mjs'), stub);
   const git = (...args) => run('git', ['-C', fixture, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', ...args]).stdout.trim();
   git('add', '-A'); git('commit', '--allow-empty', '-qm', 'Fixture release with a stub tool');

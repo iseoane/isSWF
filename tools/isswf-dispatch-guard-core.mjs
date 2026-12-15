@@ -36,7 +36,7 @@ const refuse = (condition, detail) => {
   throw new Refusal(condition, detail);
 };
 /** Whether an agent name is an isSWF role agent, the only kind the guard checks. */
-export const isRoleAgent = agent => typeof agent === 'string' && ROLE_AGENT.test(agent);
+const isRoleAgent = agent => typeof agent === 'string' && ROLE_AGENT.test(agent);
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const text = value => typeof value === 'string' && value !== '';
 function splitPiModel(model) {
@@ -47,9 +47,8 @@ function splitPiModel(model) {
 
 /**
  * The delegated children one tool call names (a Pi `action` call is exempt only because none of them is an isSWF role), as `{ agent, model, effort, prompt }` for the host's event shape.
- * Exported so the host hooks read a dispatch with the guard's own parser.
  */
-export function callsOf(host, input) {
+function callsOf(host, input) {
   if (host === 'claude') return [{ agent: input?.subagent_type, model: input?.model, effort: input?.effort, prompt: input?.prompt }];
   if (!isObject(input)) return [];
   const children = [input];

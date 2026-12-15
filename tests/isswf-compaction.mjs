@@ -13,7 +13,6 @@ const CHECKPOINT = 'a1'.repeat(20);
 const BASE = 'b2'.repeat(20);
 const briefPath = (job = 'J001', revision = 1) => `.factory/initiatives/I0001/jobs/${job}/brief-r${revision}.md`;
 const prompt = (job = 'J001') => `Work on the brief ${briefPath(job)}.\nInput checkpoint ${CHECKPOINT}.\nTarget base: main ${BASE}.`;
-const claude = (subagent_type, text = prompt()) => ({ host: 'claude', input: { subagent_type, model: 'sonnet', effort: 'medium', prompt: text } });
 
 // The assignment memory and the texts are shared by both hosts, so they are tested once, away from either host's event shapes.
 const core = await load('tools/isswf-compaction-core.mjs');

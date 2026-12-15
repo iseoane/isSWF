@@ -9,7 +9,7 @@ export const safe = value => typeof value === 'string' && SAFE.test(value) ? val
 export const single = values => values.size === 1 ? [...values][0] : values.size === 0 ? 'unknown' : 'mixed';
 export const integer = value => Number.isSafeInteger(value) && value >= 0;
 
-export class FormatError extends Error {
+class FormatError extends Error {
   constructor(check, versions = new Set()) { super(check); this.versions = versions; }
 }
 const fail = check => { throw new FormatError(check); };

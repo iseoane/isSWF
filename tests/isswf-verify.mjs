@@ -58,6 +58,24 @@ try {
   assert.deepEqual(statusOf((await verify(tiers.repo, '--base', tiers.head, '--only', 'init-one')).out), { 'init-one': 'passed' });
   assert.equal((await verify(tiers.repo, '--base', tiers.head, '--only', 'nope')).out.code, 'check-not-found');
 
+  // A job check whose test file the candidate removed cannot run: node's module-not-found failure says nothing about the candidate.
+  // The job tier records it as `not run`, naming the file; a removed non-test subject still fails, and the initiative tier keeps running it.
+  const removed = makeRepo('removed-test', [
+    check('gone', node('tests/isswf-gone.mjs', '.')),
+    check('toolgone', node('tools/isswf-gone-tool.mjs', '.')),
+    check('kept', node('-e', '')),
+  ], [], { 'tests/isswf-gone.mjs': 'x', 'tools/isswf-gone-tool.mjs': 'x' });
+  rmSync(join(removed.repo, 'tests/isswf-gone.mjs'), { force: true });
+  rmSync(join(removed.repo, 'tools/isswf-gone-tool.mjs'), { force: true });
+  git(removed.repo, 'commit', '-qam', 'remove the retired checks\' subjects');
+  const removedRun = await verify(removed.repo, '--base', removed.head, '--tier', 'job');
+  assert.deepEqual(statusOf(removedRun.out), { gone: 'not run', toolgone: 'failed', kept: 'passed' });
+  const goneResult = removedRun.out.results.find(result => result.checkId === 'gone');
+  assert.equal(goneResult.exitCode, null);
+  assert.match(goneResult.message, /tests\/isswf-gone\.mjs does not exist at the candidate/u);
+  assert.equal(removedRun.status, 1, 'a removed non-test subject still fails the run');
+  assert.equal((await verify(removed.repo, '--base', removed.head, '--only', 'gone', '--tier', 'job')).status, 0, '`--only` of a removed test under the job tier is not run too');
+
   // The job tier runs a check only when a changed path (base..HEAD, or a tracked working-tree change) is under its covers; a directory entry ends in "/", any other entry is one file.
   const selecting = name => makeRepo(name, [
     check('by-file', node('-e', ''), { covers: ['tools/state-migration.mjs'] }),
