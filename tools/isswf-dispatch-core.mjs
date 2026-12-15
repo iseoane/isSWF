@@ -69,8 +69,17 @@ const GUARD_ROUTES = {
   keep: io => io,
 };
 const EVIDENCE_EXTENSION = 'tools/git-evidence-pi-extension.mjs';
+const RESERVED_ENV_NAMES = ['PI_SUBAGENT_EXTENSION_BINDINGS', 'ISSWF_GIT_EVIDENCE_BINDINGS', 'PI_ACP_PI_COMMAND'];
 const shellQuote = value => `'${value.replaceAll("'", "'\\''")}'`;
+const batchToken = value => `"${String(value).replaceAll('%', '%%')}"`;
 const pathValue = env => Object.entries(env).find(([key]) => key.toUpperCase() === 'PATH')?.[1] ?? '';
+const withoutReservedEnv = (env, platform) => Object.fromEntries(Object.entries(env).filter(([name]) => !RESERVED_ENV_NAMES.some(expected => (platform === 'win32' ? name.toUpperCase() === expected : name === expected))));
+const withPathPrefix = (env, entry, platform) => {
+  if (entry === undefined) return env;
+  const key = Object.keys(env).find(name => name.toUpperCase() === 'PATH') ?? 'PATH';
+  const separator = platform === 'win32' ? ';' : ':';
+  return { ...env, [key]: env[key] ? `${entry}${separator}${env[key]}` : entry };
+};
 /** Resolves the Pi executable the review wrapper runs, so a Pi review never starts acpx without one on PATH. */
 async function resolvePiCommand({ platform, env }) {
   if (platform === 'win32') return resolveHost('pi', { platform, env });
@@ -105,13 +114,18 @@ const EVIDENCE_ROUTES = {
     await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`, { mode: PRIVATE_FILE });
     return { args: ['--mcp-config', configPath], env: {} };
   },
-  'pi-extension': async ({ bindings, recordDir, platform, extensionPath }) => {
-    const commandPath = join(recordDir, platform === 'win32' ? 'pi-evidence.cmd' : 'pi-evidence.sh');
+  'pi-extension': async ({ bindings, recordDir, platform, extensionPath, piCommand }) => {
+    // pi-acp spawns PI_ACP_PI_COMMAND through PATH (and cmd.exe on Windows), so the wrapper is a bare command name and the resolved Pi path stays quoted inside it.
+    const binDir = join(recordDir, 'pi-evidence-bin');
+    const commandName = platform === 'win32' ? 'pi-evidence.cmd' : 'pi-evidence.sh';
+    const commandPath = join(binDir, commandName);
+    const args = [piCommand.command, ...piCommand.prefix, '-e', extensionPath];
     const wrapper = platform === 'win32'
-      ? `@echo off\r\npi -e "${extensionPath.replaceAll('%', '%%')}" %*\r\n`
-      : `#!/bin/sh\nexec pi -e ${shellQuote(extensionPath)} "$@"\n`;
+      ? `@echo off\r\n${args.map(batchToken).join(' ')} %*\r\n`
+      : `#!/bin/sh\nexec ${args.map(shellQuote).join(' ')} "$@"\n`;
+    await mkdir(binDir, { recursive: true });
     await writeFile(commandPath, wrapper, { mode: 0o700 });
-    return { args: [], env: { PI_SUBAGENT_EXTENSION_BINDINGS: JSON.stringify(bindings), PI_ACP_PI_COMMAND: commandPath } };
+    return { args: [], env: { PI_SUBAGENT_EXTENSION_BINDINGS: JSON.stringify(bindings), PI_ACP_PI_COMMAND: commandName }, pathEntry: binDir };
   },
 };
 
@@ -331,7 +345,8 @@ export async function dispatch({
   const profile = await readProfile(factoryRoot, row, role);
   const evidenceExtension = role === 'isswf-reviewer' && evidenceRoute === 'pi-extension' ? await requireEvidenceExtension(factoryRoot) : undefined;
   const bindings = role === 'isswf-reviewer' ? await reviewBindings({ project: checkout, task }) : undefined;
-  if (role === 'isswf-reviewer' && evidenceRoute === 'pi-extension') await resolvePiCommand({ platform, env });
+  const inheritedEnv = withoutReservedEnv(env, platform);
+  const piCommand = role === 'isswf-reviewer' && evidenceRoute === 'pi-extension' ? await resolvePiCommand({ platform, env: inheritedEnv }) : undefined;
   const { acpxAgent, effortOption, profileDelivery } = row;
   const profileArgs = profileDelivery === 'append-system-prompt' ? ['--append-system-prompt', profile] : [];
   const prompt = `${task.trimEnd()}\n\nTrusted factory root: ${factoryRoot}\n`;
@@ -340,7 +355,7 @@ export async function dispatch({
   const stderrPath = join(recordDir, 'stderr.log');
   const resultPath = join(recordDir, 'result.json');
   await mkdir(recordDir, { recursive: true });
-  const evidenceOptions = bindings === undefined ? { args: [], env: {} } : await EVIDENCE_ROUTES[evidenceRoute]({ bindings, factoryRoot, recordDir, platform, extensionPath: evidenceExtension });
+  const evidenceOptions = bindings === undefined ? { args: [], env: {} } : await EVIDENCE_ROUTES[evidenceRoute]({ bindings, factoryRoot, recordDir, platform, extensionPath: evidenceExtension, piCommand });
   const acpxAgentArgs = agentCommand === undefined
     ? [acpxAgent, 'exec', '--config-option', `${effortOption}=${entry.effort}`]
     : ['--agent', agentCommand, 'exec', '--config-option', `${effortOption}=${entry.effort}`];
@@ -349,11 +364,7 @@ export async function dispatch({
   const dispatchId = randomUUID();
   const fds = [openSync(streamPath, 'w', PRIVATE_FILE), openSync(stderrPath, 'w', PRIVATE_FILE)];
   const startedAt = new Date().toISOString();
-  // Inherited evidence bindings and launcher overrides never reach the child; a Pi reviewer gets its own from the review task through the evidence extension.
-  // Windows environment names compare case-insensitively, so inherited spellings are removed there in any case.
-  const reservedEnvNames = ['PI_SUBAGENT_EXTENSION_BINDINGS', 'ISSWF_GIT_EVIDENCE_BINDINGS', ...Object.keys(evidenceOptions.env)];
-  const inheritedEnv = Object.fromEntries(Object.entries(env).filter(([name]) => !reservedEnvNames.some(expected => (platform === 'win32' ? name.toUpperCase() === expected.toUpperCase() : name === expected))));
-  const childEnv = { ...inheritedEnv, [DISPATCH_MARKER]: dispatchId, ...evidenceOptions.env };
+  const childEnv = withPathPrefix({ ...inheritedEnv, [DISPATCH_MARKER]: dispatchId, ...evidenceOptions.env }, evidenceOptions.pathEntry, platform);
   let child;
   try {
     child = spawn(argv[0], argv.slice(1), { cwd: checkout, stdio: ['pipe', ...fds], env: childEnv, detached: platform !== 'win32', windowsHide: true, shell: false });
