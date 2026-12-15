@@ -21,6 +21,7 @@ Integration: initiative-branch
 - 2026-12-15: The Codex reviewer hit its usage limit. Operator: delegate reviews to Claude Opus at medium; the reviewer routes to pi-launch were removed from `.factory/dispatch-selection.json`, so reviewers run as native Claude subagents.
 - 2026-12-15: J003 A005 resolved the merge with J002; V005 (Opus medium, merge only) passed. F1 (Claude reviewer deny-all may refuse git-evidence MCP calls) and F2 (Pi evidence extension may load twice) are known-limits carried to J006, decided there by live dispatches. J005 V005 was inconclusive only for missing execution evidence; the coordinator ran the command and branch guard suites on candidate 18fc0f10 and replayed RED 111aa55b (fails at the F8 assertion) and GREEN 9ef094d6 (passes), so it is treated as pass; F12 and F13 are not-material.
 - 2026-12-15: J003 integrated. J005 then conflicted with J002-J004 in `tools/isswf-dispatch-core.mjs`, `tests/isswf-dispatch.mjs` and `tooling/quality/stale-statements.json`. Operator: same as J003, one more J005 worker cycle merges origin/initiative/I0103 keeping all behaviors, then one Opus review round on the merge only, a job-tier stamp, and integration.
+- 2026-12-15: J005 V006 (merge-only) failed on F1: the inherited `.acpxrc.json` fixture names claude and pi, so J005's Windows override refusal stops `tests/isswf-dispatch.mjs` on Windows. Operator: one more correction cycle and a short Opus review, then stamp and integrate.
 
 ## J001
 
