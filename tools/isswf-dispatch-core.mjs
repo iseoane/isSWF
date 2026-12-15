@@ -186,6 +186,7 @@ async function killTree(child, platform, marker) {
 // Pi's read-only roles load only their profile tools and extensions; the user agent files they need to reach a provider stay available by link or copy.
 const PI_AGENT_FILES = ['auth.json', 'models.json', 'models-store.json'];
 const PI_BUILTIN_EXTENSIONS = ['-builtin:mcp', '-builtin:llama.cpp', '-builtin:codemode', '-builtin:tool-search'];
+const PI_AGENT_ENV = 'PI_CODING_AGENT_DIR';
 
 /** The role profile's instructions and frontmatter tool/extension lists; its host frontmatter is not passed to the host. */
 async function readProfile(factoryRoot, row, role) {
@@ -204,241 +205,304 @@ async function createPiReadOnlyAgentDir(baseEnv, profile) {
   const baseDir = baseEnv.PI_CODING_AGENT_DIR ? resolve(baseEnv.PI_CODING_AGENT_DIR) : join(homedir(), '.pi', 'agent');
   const dir = await mkdtemp(join(tmpdir(), 'isswf-pi-role-'));
   try {
-      const settings = {
-        defaultTools: profile.tools,
-        extensions: [...PI_BUILTIN_EXTENSIONS, ...profile.extensions],
-        defaultProjectTrust: 'never',
-        enableSkillCommands: false,
-        quietStartup: true,
-        sessionDir: join(baseDir, 'sessions'),
-      };
-      await writeFile(join(dir, 'settings.json'), `${JSON.stringify(settings, null, 2)}\n`, { mode: PRIVATE_FILE });
-      for (const name of PI_AGENT_FILES) {
-        const source = join(baseDir, name);
-        if ((await stat(source).catch(() => undefined))?.isFile() !== true) continue;
-        const target = join(dir, name);
-        try {
-          await symlink(source, target, 'file');
-        } catch {
-          await copyFile(source, target);
-          await chmod(target, PRIVATE_FILE);
-        }
-      }
-      return dir;
-    } catch (error) {
-      await rm(dir, { recursive: true, force: true });
-      throw fail('read-only-setup-failed', `the Pi read-only agent directory cannot be created: ${error.message}`);
-    }
-  }
-
-  // Per-agent read-only mechanisms, selected by the `readOnly` field of an AGENTS row. Pi's side of pi-acp spawns `pi --mode rpc --no-themes` with no tool flags and inherits the environment (pi-acp 0.0.33 `PiRpcProcess.spawn`), so PI_CODING_AGENT_DIR selects a generated settings file; Claude requests permission for writes in mode=default, which acpx's deny-all policy refuses.
-  const READ_ONLY_MECHANISMS = {
-    'acpx-mode-deny': () => ({
-      acpxGlobalArgs: ['--deny-all'],
-      acpxExecArgs: ['--config-option', 'mode=default'],
-    }),
-    'pi-profile-settings': async ({ profile, env }) => {
-      if (profile.tools.length === 0 || profile.extensions.length === 0) throw fail('profile-invalid', `${profile.file} needs tools and subagentOnlyExtensions for a read-only Pi launch`);
-      const dir = await createPiReadOnlyAgentDir(env, profile);
-      return {
-        env: { PI_CODING_AGENT_DIR: dir },
-        cleanup: () => rm(dir, { recursive: true, force: true }),
-      };
-    },
-  };
-
-  /** Destroys the acpx child's stdio and unreferences it so an unconfirmed cleanup cannot keep the caller's event loop alive. */
-  function releaseChild(child) {
-    for (const stream of child.stdio) stream?.destroy?.();
-    child.unref();
-  }
-
-  /** Reads the versions, stop reason and assistant text from acpx's raw ACP JSON stream. */
-  function readStream(text) {
-    let acpxVersion = null;
-    let adapter = { name: null, version: null };
-    let stopReason = null;
-    const chunks = [];
-    for (const line of text.split(/\r?\n/u)) {
-      if (!line.trim()) continue;
-      let message;
-      try { message = JSON.parse(line); } catch { continue; }
-      if (message?.method === 'initialize' && typeof message.params?.clientInfo?.version === 'string') acpxVersion = message.params.clientInfo.version;
-      if (message?.result?.agentInfo !== undefined) {
-        adapter = { name: message.result.agentInfo?.name ?? null, version: message.result.agentInfo?.version ?? null };
-      }
-      if (message?.method === 'session/update') {
-        const update = message.params?.update;
-        if (update?.sessionUpdate === 'agent_message_chunk' && update.content?.type === 'text' && typeof update.content.text === 'string') chunks.push(update.content.text);
-      }
-      if (message?.result && typeof message.result.stopReason === 'string') stopReason = message.result.stopReason;
-    }
-    return { acpxVersion, adapter, stopReason, finalText: chunks.join('') };
-  }
-
-  /**
-   * Runs a role on one target agent through the real acpx CLI in `project`, a checkout whose state holds the plan, brief and `dispatch-selection.json`.
-   * Refuses validation and guard failures with a named `code` before creating the record directory or starting acpx.
-   * Writes `stream.ndjson`, `stderr.log` and `result.json` under `recordDir` and returns the result object.
-   * `agentCommand` replaces the positional acpx agent with its `--agent` escape hatch (tests use a stand-in ACP agent).
-   * `agentRows` replaces the agent table (tests use a stand-in row).
-   * `killProcessTree` replaces the tree-termination probe so tests can exercise unconfirmed cleanup.
-   */
-  export async function dispatch({
-    project, agent, role, task, recordDir, acpx, timeoutMs,
-    env = process.env, platform = process.platform, agentCommand, factoryRoot = DEFAULT_FACTORY_ROOT,
-    agentRows = AGENTS, killProcessTree = killTree,
-  } = {}) {
-    if (typeof project !== 'string' || !isAbsolute(project) || typeof recordDir !== 'string' || !isAbsolute(recordDir) || typeof acpx !== 'string' || !isAbsolute(acpx)) {
-      throw fail('absolute-paths-required', 'project, recordDir and acpx must be absolute paths');
-    }
-    if (timeoutMs !== undefined && (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > MAX_TIMEOUT_MS)) throw fail('invalid-timeout', `the timeout must be a whole number from 1 to ${MAX_TIMEOUT_MS} ms`);
-    if (typeof task !== 'string' || task.trim() === '' || task.includes('\0') || Buffer.byteLength(task) > MAX_TASK_BYTES) {
-      throw fail('invalid-task', `the task must be non-empty text of at most ${MAX_TASK_BYTES} bytes`);
-    }
-    const refusedAt = task.split('\n').findIndex(line => line.includes(TOOL_REFUSAL)) + 1;
-    if (refusedAt > 0) throw fail('invalid-task', `the task's line ${refusedAt} carries an isSWF tool refusal (${TOOL_REFUSAL}); the task text was probably replaced by a command's output`);
-    if (!Object.hasOwn(agentRows, agent)) throw fail('invalid-agent', `the agent must be one of ${Object.keys(agentRows).join(', ')}`);
-    const row = agentRows[agent];
-    const guardHost = row.guard?.host;
-    const guardInput = Object.hasOwn(GUARD_INPUTS, row.guard?.input ?? '') ? GUARD_INPUTS[row.guard.input] : undefined;
-    const guardRoute = Object.hasOwn(GUARD_ROUTES, row.guard?.routes ?? '') ? GUARD_ROUTES[row.guard.routes] : undefined;
-    if (typeof guardHost !== 'string' || typeof guardInput !== 'function' || typeof guardRoute !== 'function' || !PROFILE_DELIVERIES.has(row.profileDelivery)) {
-      throw fail('invalid-agent', `the ${agent} row needs a guard host, input shape, route handling and profile delivery`);
-    }
-    if (!ROLES.includes(role)) throw fail('invalid-role', `the role must be one of ${ROLES.join(', ')}`);
-    if (READ_ONLY_ROLES.has(role) && !(typeof row.readOnly === 'string' && Object.hasOwn(READ_ONLY_MECHANISMS, row.readOnly))) {
-      throw fail('read-only-mechanism-missing', `the ${agent} row declares no proven read-only mechanism for ${role}`);
-    }
-    if ((await stat(acpx).catch(() => undefined))?.isFile() !== true) throw fail('invalid-acpx', `the acpx CLI ${acpx} is not a file`);
-    timeoutMs ??= ROLE_TIMEOUT_MS[role];
-
-    let checkout;
-    try { checkout = await realpath(project); } catch (error) { throw fail('project-not-found', `the project cannot be resolved: ${error.message}`); }
-    if (role === 'isswf-worker') {
-      const assigned = assignmentOf(task);
-      if (assigned === undefined) throw fail('assignment-required', 'a worker task needs `checkout: <absolute path>` and `branch: <name>` lines');
-      if (!samePath(resolveDir(assigned.checkout, '.'), resolveDir(checkout, '.'))) {
-        throw fail('assignment-mismatch', `the task's checkout line ${assigned.checkout} is not the project's real path ${checkout}`);
-      }
-    }
-
-    const state = stateDirectory(checkout);
-    const selectionPath = join(checkout, state, 'dispatch-selection.json');
-    let entry;
-    try {
-      entry = selectionEntry(JSON.parse(await readFile(selectionPath, 'utf8')), agent, [role, `isswf:${role}`], 'dispatch-selection.json');
-    } catch (error) {
-      throw fail('selection-refused', error.message);
-    }
-    const input = guardInput(entry, task);
-    const io = guardRoute(guardIo(checkout), selectionPath);
-    const verdict = await guardDispatch({ host: guardHost, input, io });
-    if (verdict.deny !== undefined) throw fail(`refused-${verdict.condition}`, verdict.deny);
-
-    const profile = await readProfile(factoryRoot, row, role);
-    const readOnly = READ_ONLY_ROLES.has(role) ? await READ_ONLY_MECHANISMS[row.readOnly]({ profile, env, project: checkout }) : {};
-    const readOnlyGlobalArgs = readOnly.acpxGlobalArgs ?? [];
-    const readOnlyExecArgs = readOnly.acpxExecArgs ?? [];
-    const readOnlyEnv = readOnly.env ?? {};
-    const cleanupReadOnly = readOnly.cleanup ?? (() => {});
-    const { acpxAgent, effortOption, profileDelivery } = row;
-    const acpxAgentArgs = agentCommand === undefined
-      ? [acpxAgent, 'exec', '--config-option', `${effortOption}=${entry.effort}`, ...readOnlyExecArgs]
-      : ['--agent', agentCommand, 'exec', '--config-option', `${effortOption}=${entry.effort}`, ...readOnlyExecArgs];
-    const profileArgs = profileDelivery === 'append-system-prompt' ? ['--append-system-prompt', profile.instructions] : [];
-    const prompt = `${task.trimEnd()}\n\nTrusted factory root: ${factoryRoot}\n`;
-    const taskText = profileDelivery === 'task' ? `${profile.instructions}\n\n${prompt}` : prompt;
-    const acpxArgs = ['--format', 'json', ...readOnlyGlobalArgs, '--cwd', checkout, '--model', entry.model, ...profileArgs, ...acpxAgentArgs];
-    const argv = [process.execPath, acpx, ...acpxArgs];
-    const streamPath = join(recordDir, 'stream.ndjson');
-    const stderrPath = join(recordDir, 'stderr.log');
-    const resultPath = join(recordDir, 'result.json');
-    try {
-    await mkdir(recordDir, { recursive: true });
-    const dispatchId = randomUUID();
-    const fds = [openSync(streamPath, 'w', PRIVATE_FILE), openSync(stderrPath, 'w', PRIVATE_FILE)];
-    const startedAt = new Date().toISOString();
-    let child;
-    try {
-      child = spawn(argv[0], argv.slice(1), { cwd: checkout, stdio: ['pipe', ...fds], env: { ...env, ...readOnlyEnv, [DISPATCH_MARKER]: dispatchId }, detached: platform !== 'win32', windowsHide: true, shell: false });
-    } catch {
-      for (const fd of fds) closeSync(fd);
-      throw fail('acpx-spawn-failed');
-    }
-    for (const fd of fds) closeSync(fd);
-    child.stdin.on('error', () => {});
-    child.stdin.end(taskText);
-
-    const closed = new Promise(done => { child.once('error', error => done({ error })); child.once('close', code => done({ code })); });
-    let timedOut = false;
-    let termination;
-    let giveUp;
-    const stuck = new Promise(done => { giveUp = done; });
-    const timer = setTimeout(() => {
-      timedOut = true;
-      termination = killProcessTree(child, platform, dispatchId);
-      setTimeout(() => giveUp({ stuck: true }), KILL_GRACE_MS).unref();
-    }, timeoutMs);
-    const interrupt = () => { void killProcessTree(child, platform, dispatchId); };
-    process.once('SIGINT', interrupt);
-    process.once('SIGTERM', interrupt);
-    const end = await Promise.race([closed, stuck]);
-    clearTimeout(timer);
-    process.off('SIGINT', interrupt);
-    process.off('SIGTERM', interrupt);
-    const cleanupConfirmed = timedOut ? await termination : false;
-    if (timedOut && (end.stuck || !cleanupConfirmed)) releaseChild(child);
-
-    const parsed = readStream(await readFile(streamPath, 'utf8').catch(() => ''));
-    let status;
-    let reason;
-    if (timedOut) {
-      status = 'timeout';
-    } else if (end.error) {
-      status = 'failed';
-      reason = 'acpx-spawn-failed';
-    } else if (end.code === 0 && parsed.stopReason === 'end_turn') {
-      status = 'finished';
-    } else if (end.code !== 0) {
-      status = 'failed';
-      reason = 'nonzero-exit';
-    } else if (parsed.stopReason === null) {
-      status = 'failed';
-      reason = 'stop-reason-missing';
-    } else {
-      status = 'failed';
-      reason = `stop-reason-${parsed.stopReason}`;
-    }
-    const result = {
-      version: 1,
-      kind: 'isswf.dispatch',
-      ok: status === 'finished',
-      status,
-      stopReason: parsed.stopReason,
-      finalText: parsed.finalText,
-      acpxVersion: parsed.acpxVersion,
-      adapter: parsed.adapter,
-      agent,
-      role,
-      model: entry.model,
-      effort: entry.effort,
-      effortOption,
-      acpxAgent,
-      project: checkout,
-      recordDir,
-      startedAt,
-      timeoutMs,
-      exitCode: end.code ?? null,
-      argv,
-      ...(reason !== undefined && { reason }),
-      ...(end.error?.message !== undefined && { error: end.error.message }),
-      ...(timedOut && { cleanup: cleanupConfirmed ? 'confirmed' : 'unknown' }),
-      ...(verdict.note !== undefined && { note: verdict.note }),
+    const settings = {
+      defaultTools: profile.tools,
+      extensions: [...PI_BUILTIN_EXTENSIONS, ...profile.extensions],
+      defaultProjectTrust: 'never',
+      enableSkillCommands: false,
+      quietStartup: true,
+      sessionDir: join(baseDir, 'sessions'),
     };
-    await writeFile(resultPath, `${JSON.stringify(result, null, 2)}\n`, { mode: PRIVATE_FILE });
-    return result;
-  } finally {
-    await cleanupReadOnly();
+    await writeFile(join(dir, 'settings.json'), `${JSON.stringify(settings, null, 2)}\n`, { mode: PRIVATE_FILE });
+    for (const name of PI_AGENT_FILES) {
+      const source = join(baseDir, name);
+      if ((await stat(source).catch(() => undefined))?.isFile() !== true) continue;
+      const target = join(dir, name);
+      try {
+        await symlink(source, target, 'file');
+      } catch {
+        await copyFile(source, target);
+        await chmod(target, PRIVATE_FILE);
+      }
+    }
+    return dir;
+  } catch (error) {
+    await rm(dir, { recursive: true, force: true });
+    throw fail('read-only-setup-failed', `the Pi read-only agent directory cannot be created: ${error.message}`);
   }
+}
+
+/** Reads an acpx configuration file, treating an absent file as empty; malformed input is refused before a read-only launch. */
+async function readAcpxConfig(file) {
+  let text;
+  try { text = await readFile(file, 'utf8'); } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return undefined;
+    throw fail('read-only-config-invalid', `the acpx configuration ${file} is unreadable: ${error.message}`);
+  }
+  let config;
+  try { config = JSON.parse(text); } catch (error) { throw fail('read-only-config-invalid', `the acpx configuration ${file} is not valid JSON: ${error.message}`); }
+  if (config === null || typeof config !== 'object' || Array.isArray(config)) throw fail('read-only-config-invalid', `the acpx configuration ${file} needs a JSON object`);
+  return config;
+}
+
+/** The effective acpx agent entry for `agentName`; project configuration replaces global configuration as acpx resolves it. */
+async function acpxAgentConfig(project, env, agentName) {
+  const home = process.platform === 'win32' ? (env.USERPROFILE || homedir()) : (env.HOME || homedir());
+  const normalized = agentName.trim().toLowerCase();
+  let effective;
+  for (const file of [join(home, '.acpx', 'config.json'), join(project, '.acpxrc.json')]) {
+    const config = await readAcpxConfig(file);
+    if (config?.agents == null) continue;
+    if (typeof config.agents !== 'object' || Array.isArray(config.agents)) throw fail('read-only-config-invalid', `the acpx configuration ${file} needs an agents object`);
+    for (const [name, entry] of Object.entries(config.agents)) {
+      if (name.trim().toLowerCase() !== normalized) continue;
+      if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) throw fail('read-only-config-invalid', `the acpx configuration ${file} needs an object for agents.${name}`);
+      effective = { file, entry };
+    }
+  }
+  return effective;
+}
+
+/** Refuses an acpx agent entry whose env filtering or overlay drops or replaces the Pi read-only settings selector. */
+function assertPiReadOnlyEnvAllowed(effective, agentName) {
+  if (effective === undefined) return;
+  const { file, entry } = effective;
+  const fold = name => process.platform === 'win32' ? name.toUpperCase() : name;
+  const selector = fold(PI_AGENT_ENV);
+  const keys = values => values.map(fold);
+  const field = `agents.${agentName}.`;
+  const invalid = key => fail('read-only-config-invalid', `the acpx configuration ${file} has an invalid ${field}${key}`);
+  if (entry.envAllow !== undefined) {
+    if (!Array.isArray(entry.envAllow) || !entry.envAllow.every(name => typeof name === 'string')) throw invalid('envAllow');
+    if (!keys(entry.envAllow).includes(selector)) throw fail('read-only-config-conflict', `the acpx configuration ${file} sets ${field}envAllow without ${PI_AGENT_ENV}, so the read-only Pi settings cannot reach the adapter`);
+  }
+  if (entry.envBlock !== undefined) {
+    if (!Array.isArray(entry.envBlock) || !entry.envBlock.every(name => typeof name === 'string')) throw invalid('envBlock');
+    if (keys(entry.envBlock).includes(selector)) throw fail('read-only-config-conflict', `the acpx configuration ${file} sets ${field}envBlock with ${PI_AGENT_ENV}, so the read-only Pi settings cannot reach the adapter`);
+  }
+  if (entry.env !== undefined) {
+    if (entry.env === null || typeof entry.env !== 'object' || Array.isArray(entry.env)) throw invalid('env');
+    for (const [key, value] of Object.entries(entry.env)) {
+      if (typeof value !== 'string') throw invalid('env');
+      if (fold(key) === selector) throw fail('read-only-config-conflict', `the acpx configuration ${file} sets ${field}env to override ${PI_AGENT_ENV}, so the read-only Pi settings would not reach the adapter`);
+    }
+  }
+}
+
+// Per-agent read-only mechanisms, selected by the `readOnly` field of an AGENTS row. Pi's side of pi-acp spawns `pi --mode rpc --no-themes` with no tool flags and inherits the environment (pi-acp 0.0.33 `PiRpcProcess.spawn`), so PI_CODING_AGENT_DIR selects a generated settings file; Claude requests permission for writes in mode=default, which acpx's deny-all policy refuses.
+const READ_ONLY_MECHANISMS = {
+  'acpx-mode-deny': () => ({
+    acpxGlobalArgs: ['--deny-all'],
+    acpxExecArgs: ['--config-option', 'mode=default'],
+  }),
+  'pi-profile-settings': async ({ profile, env, project, acpxAgent, agentCommand }) => {
+    if (profile.tools.length === 0 || profile.extensions.length === 0) throw fail('profile-invalid', `${profile.file} needs tools and subagentOnlyExtensions for a read-only Pi launch`);
+    if (agentCommand === undefined) assertPiReadOnlyEnvAllowed(await acpxAgentConfig(project, env, acpxAgent), acpxAgent);
+    const dir = await createPiReadOnlyAgentDir(env, profile);
+    return {
+      env: { [PI_AGENT_ENV]: dir },
+      cleanup: () => rm(dir, { recursive: true, force: true }),
+    };
+  },
+};
+
+/** Destroys the acpx child's stdio and unreferences it so an unconfirmed cleanup cannot keep the caller's event loop alive. */
+function releaseChild(child) {
+  for (const stream of child.stdio) stream?.destroy?.();
+  child.unref();
+}
+
+/** Reads the versions, stop reason and assistant text from acpx's raw ACP JSON stream. */
+function readStream(text) {
+  let acpxVersion = null;
+  let adapter = { name: null, version: null };
+  let stopReason = null;
+  const chunks = [];
+  for (const line of text.split(/\r?\n/u)) {
+    if (!line.trim()) continue;
+    let message;
+    try { message = JSON.parse(line); } catch { continue; }
+    if (message?.method === 'initialize' && typeof message.params?.clientInfo?.version === 'string') acpxVersion = message.params.clientInfo.version;
+    if (message?.result?.agentInfo !== undefined) {
+      adapter = { name: message.result.agentInfo?.name ?? null, version: message.result.agentInfo?.version ?? null };
+    }
+    if (message?.method === 'session/update') {
+      const update = message.params?.update;
+      if (update?.sessionUpdate === 'agent_message_chunk' && update.content?.type === 'text' && typeof update.content.text === 'string') chunks.push(update.content.text);
+    }
+    if (message?.result && typeof message.result.stopReason === 'string') stopReason = message.result.stopReason;
+  }
+  return { acpxVersion, adapter, stopReason, finalText: chunks.join('') };
+}
+
+/**
+ * Runs a role on one target agent through the real acpx CLI in `project`, a checkout whose state holds the plan, brief and `dispatch-selection.json`.
+ * Refuses validation, guard and read-only configuration failures with a named `code` before creating the record directory or starting acpx.
+ * Writes `stream.ndjson`, `stderr.log` and `result.json` under `recordDir` and returns the result object.
+ * `agentCommand` replaces the positional acpx agent with its `--agent` escape hatch (tests use a stand-in ACP agent).
+ * `agentRows` replaces the agent table (tests use a stand-in row).
+ * `killProcessTree` replaces the tree-termination probe so tests can exercise unconfirmed cleanup.
+ */
+export async function dispatch(options = {}) {
+  const cleanup = [];
+  try {
+    return await runDispatch(options, cleanup);
+  } finally {
+    for (const dispose of cleanup) await dispose();
+  }
+}
+
+async function runDispatch({
+  project, agent, role, task, recordDir, acpx, timeoutMs,
+  env = process.env, platform = process.platform, agentCommand, factoryRoot = DEFAULT_FACTORY_ROOT,
+  agentRows = AGENTS, killProcessTree = killTree,
+} = {}, cleanup) {
+  if (typeof project !== 'string' || !isAbsolute(project) || typeof recordDir !== 'string' || !isAbsolute(recordDir) || typeof acpx !== 'string' || !isAbsolute(acpx)) {
+    throw fail('absolute-paths-required', 'project, recordDir and acpx must be absolute paths');
+  }
+  if (timeoutMs !== undefined && (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > MAX_TIMEOUT_MS)) throw fail('invalid-timeout', `the timeout must be a whole number from 1 to ${MAX_TIMEOUT_MS} ms`);
+  if (typeof task !== 'string' || task.trim() === '' || task.includes('\0') || Buffer.byteLength(task) > MAX_TASK_BYTES) {
+    throw fail('invalid-task', `the task must be non-empty text of at most ${MAX_TASK_BYTES} bytes`);
+  }
+  const refusedAt = task.split('\n').findIndex(line => line.includes(TOOL_REFUSAL)) + 1;
+  if (refusedAt > 0) throw fail('invalid-task', `the task's line ${refusedAt} carries an isSWF tool refusal (${TOOL_REFUSAL}); the task text was probably replaced by a command's output`);
+  if (!Object.hasOwn(agentRows, agent)) throw fail('invalid-agent', `the agent must be one of ${Object.keys(agentRows).join(', ')}`);
+  const row = agentRows[agent];
+  const guardHost = row.guard?.host;
+  const guardInput = Object.hasOwn(GUARD_INPUTS, row.guard?.input ?? '') ? GUARD_INPUTS[row.guard.input] : undefined;
+  const guardRoute = Object.hasOwn(GUARD_ROUTES, row.guard?.routes ?? '') ? GUARD_ROUTES[row.guard.routes] : undefined;
+  if (typeof guardHost !== 'string' || typeof guardInput !== 'function' || typeof guardRoute !== 'function' || !PROFILE_DELIVERIES.has(row.profileDelivery)) {
+    throw fail('invalid-agent', `the ${agent} row needs a guard host, input shape, route handling and profile delivery`);
+  }
+  if (!ROLES.includes(role)) throw fail('invalid-role', `the role must be one of ${ROLES.join(', ')}`);
+  if (READ_ONLY_ROLES.has(role) && !(typeof row.readOnly === 'string' && Object.hasOwn(READ_ONLY_MECHANISMS, row.readOnly))) {
+    throw fail('read-only-mechanism-missing', `the ${agent} row declares no proven read-only mechanism for ${role}`);
+  }
+  if ((await stat(acpx).catch(() => undefined))?.isFile() !== true) throw fail('invalid-acpx', `the acpx CLI ${acpx} is not a file`);
+  timeoutMs ??= ROLE_TIMEOUT_MS[role];
+
+  let checkout;
+  try { checkout = await realpath(project); } catch (error) { throw fail('project-not-found', `the project cannot be resolved: ${error.message}`); }
+  if (role === 'isswf-worker') {
+    const assigned = assignmentOf(task);
+    if (assigned === undefined) throw fail('assignment-required', 'a worker task needs `checkout: <absolute path>` and `branch: <name>` lines');
+    if (!samePath(resolveDir(assigned.checkout, '.'), resolveDir(checkout, '.'))) {
+      throw fail('assignment-mismatch', `the task's checkout line ${assigned.checkout} is not the project's real path ${checkout}`);
+    }
+  }
+
+  const state = stateDirectory(checkout);
+  const selectionPath = join(checkout, state, 'dispatch-selection.json');
+  let entry;
+  try {
+    entry = selectionEntry(JSON.parse(await readFile(selectionPath, 'utf8')), agent, [role, `isswf:${role}`], 'dispatch-selection.json');
+  } catch (error) {
+    throw fail('selection-refused', error.message);
+  }
+  const input = guardInput(entry, task);
+  const io = guardRoute(guardIo(checkout), selectionPath);
+  const verdict = await guardDispatch({ host: guardHost, input, io });
+  if (verdict.deny !== undefined) throw fail(`refused-${verdict.condition}`, verdict.deny);
+
+  const profile = await readProfile(factoryRoot, row, role);
+  const { acpxAgent, effortOption, profileDelivery } = row;
+  const readOnly = READ_ONLY_ROLES.has(role) ? await READ_ONLY_MECHANISMS[row.readOnly]({ profile, env, project: checkout, acpxAgent, agentCommand }) : {};
+  if (typeof readOnly.cleanup === 'function') cleanup.push(readOnly.cleanup);
+  const readOnlyGlobalArgs = readOnly.acpxGlobalArgs ?? [];
+  const readOnlyExecArgs = readOnly.acpxExecArgs ?? [];
+  const readOnlyEnv = readOnly.env ?? {};
+  const acpxAgentArgs = agentCommand === undefined
+    ? [acpxAgent, 'exec', '--config-option', `${effortOption}=${entry.effort}`, ...readOnlyExecArgs]
+    : ['--agent', agentCommand, 'exec', '--config-option', `${effortOption}=${entry.effort}`, ...readOnlyExecArgs];
+  const profileArgs = profileDelivery === 'append-system-prompt' ? ['--append-system-prompt', profile.instructions] : [];
+  const prompt = `${task.trimEnd()}\n\nTrusted factory root: ${factoryRoot}\n`;
+  const taskText = profileDelivery === 'task' ? `${profile.instructions}\n\n${prompt}` : prompt;
+  const acpxArgs = ['--format', 'json', ...readOnlyGlobalArgs, '--cwd', checkout, '--model', entry.model, ...profileArgs, ...acpxAgentArgs];
+  const argv = [process.execPath, acpx, ...acpxArgs];
+  const streamPath = join(recordDir, 'stream.ndjson');
+  const stderrPath = join(recordDir, 'stderr.log');
+  const resultPath = join(recordDir, 'result.json');
+  await mkdir(recordDir, { recursive: true });
+  const dispatchId = randomUUID();
+  const fds = [openSync(streamPath, 'w', PRIVATE_FILE), openSync(stderrPath, 'w', PRIVATE_FILE)];
+  const startedAt = new Date().toISOString();
+  let child;
+  try {
+    child = spawn(argv[0], argv.slice(1), { cwd: checkout, stdio: ['pipe', ...fds], env: { ...env, ...readOnlyEnv, [DISPATCH_MARKER]: dispatchId }, detached: platform !== 'win32', windowsHide: true, shell: false });
+  } catch {
+    for (const fd of fds) closeSync(fd);
+    throw fail('acpx-spawn-failed');
+  }
+  for (const fd of fds) closeSync(fd);
+  child.stdin.on('error', () => {});
+  child.stdin.end(taskText);
+
+  const closed = new Promise(done => { child.once('error', error => done({ error })); child.once('close', code => done({ code })); });
+  let timedOut = false;
+  let termination;
+  let giveUp;
+  const stuck = new Promise(done => { giveUp = done; });
+  const timer = setTimeout(() => {
+    timedOut = true;
+    termination = killProcessTree(child, platform, dispatchId);
+    setTimeout(() => giveUp({ stuck: true }), KILL_GRACE_MS).unref();
+  }, timeoutMs);
+  const interrupt = () => { void killProcessTree(child, platform, dispatchId); };
+  process.once('SIGINT', interrupt);
+  process.once('SIGTERM', interrupt);
+  const end = await Promise.race([closed, stuck]);
+  clearTimeout(timer);
+  process.off('SIGINT', interrupt);
+  process.off('SIGTERM', interrupt);
+  const cleanupConfirmed = timedOut ? await termination : false;
+  if (timedOut && (end.stuck || !cleanupConfirmed)) releaseChild(child);
+
+  const parsed = readStream(await readFile(streamPath, 'utf8').catch(() => ''));
+  let status;
+  let reason;
+  if (timedOut) {
+    status = 'timeout';
+  } else if (end.error) {
+    status = 'failed';
+    reason = 'acpx-spawn-failed';
+  } else if (end.code === 0 && parsed.stopReason === 'end_turn') {
+    status = 'finished';
+  } else if (end.code !== 0) {
+    status = 'failed';
+    reason = 'nonzero-exit';
+  } else if (parsed.stopReason === null) {
+    status = 'failed';
+    reason = 'stop-reason-missing';
+  } else {
+    status = 'failed';
+    reason = `stop-reason-${parsed.stopReason}`;
+  }
+  const result = {
+    version: 1,
+    kind: 'isswf.dispatch',
+    ok: status === 'finished',
+    status,
+    stopReason: parsed.stopReason,
+    finalText: parsed.finalText,
+    acpxVersion: parsed.acpxVersion,
+    adapter: parsed.adapter,
+    agent,
+    role,
+    model: entry.model,
+    effort: entry.effort,
+    effortOption,
+    acpxAgent,
+    project: checkout,
+    recordDir,
+    startedAt,
+    timeoutMs,
+    exitCode: end.code ?? null,
+    argv,
+    ...(reason !== undefined && { reason }),
+    ...(end.error?.message !== undefined && { error: end.error.message }),
+    ...(timedOut && { cleanup: cleanupConfirmed ? 'confirmed' : 'unknown' }),
+    ...(verdict.note !== undefined && { note: verdict.note }),
+  };
+  await writeFile(resultPath, `${JSON.stringify(result, null, 2)}\n`, { mode: PRIVATE_FILE });
+  return result;
 }
