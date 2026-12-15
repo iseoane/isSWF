@@ -662,6 +662,11 @@
       "phrase": "numbered chunks with the whole patch's byte count and SHA-256",
       "reason": "each chunk now also states its own offset, byte count and SHA-256, with the UTF-8 text beside the metadata",
       "since": "I0103/J009"
+    },
+    {
+      "phrase": "`Read(//<file>)`",
+      "reason": "the Read allowlist rule is now written in the platform's rule form (lower-case drive on Windows) and one more rule opens the factory root's .agents directory",
+      "since": "I0103/J008"
     }
   ]
 }

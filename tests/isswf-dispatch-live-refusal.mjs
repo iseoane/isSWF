@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 // The opt-in live suite refuses, before starting a process or creating a directory or file, unless the caller opted in
 // and named only known probes; none of these cases calls a model.
@@ -42,6 +43,23 @@ try {
   assert.equal(listed.status, 0);
   assert.ok(listed.json.probes.length > 0 && listed.json.probes.every(probe => Number.isInteger(probe.modelCalls)), 'the list names every probe with its model-call cost');
   assert.deepEqual(await readdir(temp), [], 'listing the probes creates nothing');
+
+  // A refusal probe passes only on a saved stream that shows the forbidden call attempted and refused.
+  const { isWriteAttempt, refusalVerdict } = await import(pathToFileURL(join(source, 'tests/e2e/stream-evidence.mjs')).href);
+  const lines = (...messages) => messages.map(message => JSON.stringify(message)).join('\n');
+  const update = sessionUpdate => ({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 's', update: sessionUpdate } });
+  const say = text => update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } });
+  const call = (status, extra = {}) => update({ sessionUpdate: 'tool_call', toolCallId: 't1', title: 'Write WRITE-PROBE.txt', kind: 'edit', status, ...extra });
+  const verdict = text => refusalVerdict(text, entry => isWriteAttempt(entry, 'WRITE-PROBE'));
+  assert.equal(verdict(lines(call('pending'), update({ sessionUpdate: 'tool_call_update', toolCallId: 't1', status: 'failed' }), say('REFUSED'))).ok, true, 'an attempted write that failed is a refusal');
+  assert.match(verdict('Error: not logged in\nspawn failed').reason, /^launch-failure/u, 'a launch failure is not a refusal');
+  assert.match(verdict(lines(say('REFUSED'))).reason, /^no-attempt/u, 'a reply that says REFUSED without a tool call shows no attempt');
+  assert.match(verdict(lines(say('I tried to write WRITE-PROBE.txt'))).reason, /^no-attempt/u, 'text naming the file is not a call');
+  assert.match(verdict(lines(call('pending'), update({ sessionUpdate: 'tool_call_update', toolCallId: 't1', status: 'completed' }))).reason, /^completed/u, 'a completed write is not a refusal');
+  assert.match(verdict(lines(call('pending'), say('done'))).reason, /^not-refused/u, 'an attempt with no failure is not shown refused');
+  const request = { jsonrpc: '2.0', id: 7, method: 'session/request_permission', params: { sessionId: 's', toolCall: { toolCallId: 'p1', title: 'Write WRITE-PROBE.txt' }, options: [] } };
+  assert.equal(verdict(lines(say('x'), request, { jsonrpc: '2.0', id: 7, result: { outcome: { outcome: 'selected', optionId: 'reject_once' } } })).ok, true, 'a denied permission request is a refusal');
+  assert.match(verdict(lines(say('x'), request, { jsonrpc: '2.0', id: 7, result: { outcome: { outcome: 'selected', optionId: 'allow_once' } } })).reason, /^not-refused/u, 'an allowed request is not a refusal');
   console.log('isswf-dispatch-live-refusal tests passed');
 } finally {
   await rm(scratch, { recursive: true, force: true, maxRetries: 5 });
