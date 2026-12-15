@@ -230,7 +230,7 @@ async function readJob(fs, job, dirs, initiativeId, skipped) {
   };
 }
 
-async function readInitiative(fs, id, dir, worktreeStateDirs, skipped) {
+async function readInitiative(fs, id, dir, worktreeStateDirs, skipped, { includeCompleted = false } = {}) {
   const join = joiner(dir);
   const planPath = join(dir, 'plan.md');
   const plan = await readBounded(fs, planPath, skipped, { regular: true });
@@ -242,8 +242,8 @@ async function readInitiative(fs, id, dir, worktreeStateDirs, skipped) {
   } catch (error) {
     return { id, title: title ?? UNKNOWN, type: UNKNOWN, status: 'unparsed', planError: planErrorDetail(error), jobs: [], ...(missing && { missing: true }) };
   }
-  // A closed initiative is not drawn, so its job folders are never opened; its counts come from the plan alone.
-  if (jobs.every(job => job.reportedStatus === 'completed')) {
+  // A closed initiative is not drawn by default, so its job folders are never opened; reporting opts in.
+  if (!includeCompleted && jobs.every(job => job.reportedStatus === 'completed')) {
     return { id, title: title ?? UNKNOWN, status: 'closed', jobs: jobs.map(job => ({ id: job.id, status: job.reportedStatus, dependsOn: job.dependencies, blocker: job.blocker })) };
   }
   // Only worktrees that hold this initiative's job folders are listed per job.
@@ -352,7 +352,7 @@ export async function initiativesDir(project, fs) {
 }
 
 /** Every initiative under the active state directory, including unopened and closed ones, with its jobs. */
-export async function readInitiatives(project, fs) {
+export async function readInitiatives(project, fs, options = {}) {
   let join, stateDir;
   ({ project, join, stateDir } = await initiativesDir(project, fs));
   if (!(await fs.exists(stateDir))) throw Error(`no initiatives directory at ${stateDir}`);
@@ -360,13 +360,13 @@ export async function readInitiatives(project, fs) {
   const skipped = [];
   const initiatives = [];
   const ids = (await listDir(fs, stateDir)).filter(e => e.kind === 'dir' && /^I\d+$/.test(e.name)).map(e => e.name).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
-  for (const id of ids) initiatives.push(await readInitiative(fs, id, join(stateDir, id), worktreeStateDirs, skipped));
+  for (const id of ids) initiatives.push(await readInitiative(fs, id, join(stateDir, id), worktreeStateDirs, skipped, options));
   return { schemaVersion: SCHEMA_VERSION, project, stateDir, initiatives, skipped };
 }
 
 /** The initiatives that started work, plus the unopened ones by id and title, for the initiatives pane. */
-export async function readSnapshot(project, fs) {
-  const snapshot = await readInitiatives(project, fs);
+export async function readSnapshot(project, fs, options = {}) {
+  const snapshot = await readInitiatives(project, fs, options);
   const initiatives = [];
   const unopened = [];
   for (const initiative of snapshot.initiatives) {
