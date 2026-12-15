@@ -31,6 +31,7 @@ Integration: initiative-branch
 - 2026-12-15: J006 A003 (Pi glm5.3-flash) fixed V001 F1-F4 and ran the Pi probe (J003 F2 answered: the extension loads once). V002 (Opus medium) inconclusive: F7 the unbound reviewer may not read the handoff diff. Coordinator probes on the over-limit pair: Pi read it; Claude was refused under deny-all. Operator granted one extra Claude probe, then decided: the Claude reviewer `--permission-policy` also auto-approves Read of the verified handoff files only (envelope, diff, review guide, checks, remerge diffs); everything else stays deny-all. Correction cycle 2 of 2 dispatched to the Pi worker (also V002 F8, F9).
 - 2026-12-15: J006 A004 let the unbound Claude reviewer read the handoff (policy plus a `Read(//<dir>/**)` allowlist). V003 (Opus medium, dispatched through `isswf dispatch` unbound) failed on F10 only: the directory grant covers every file there, and with the default `--out` the whole temp directory. Review rounds and correction cycles were spent; operator: one extra correction cycle (per-file allowlist rules, live ranged-read probe) and a delta review.
 - 2026-12-15: J006 A005 replaced the directory grant with one Read allowlist rule per verified handoff file; V004 (delta, Opus medium through `isswf dispatch` unbound) passed. Job-tier stamp on 5b062cf1. Known limits: F5 `claude -p` launcher to J007; native Windows to J008. Note: an acpx dispatch exits 5 (status failed) when the turn ends on a denied tool call; judge from finalText.
+- 2026-12-15: Operator: "ok vamos a por el J007", delegated through acpx. J007 brief r1 on base 962d76c9 (initiative head after J006); worker and reviewer dispatched through `isswf dispatch` from the job worktree.
 
 ## J001
 
@@ -144,13 +145,13 @@ Integration: initiative-branch
 
 ## J007
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: Remove what the single route replaces
 - Depends on: J006
-- Brief: [brief-r1.md](jobs/J007/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J007/brief-r1.md)
 - Blocker: None.
-- Next step: After J006.
+- Next step: Worker A001 dispatched through `isswf dispatch`.
 
 ### Acceptance
 
