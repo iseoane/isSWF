@@ -765,6 +765,10 @@ try {
     assert.deepEqual(server.args, [join(source, 'tools/git-evidence-mcp.mjs')]);
     const bindingEntry = server.env.find(entry => entry.name === 'ISSWF_GIT_EVIDENCE_BINDINGS');
     assert.ok(bindingEntry, 'the server environment carries the bindings');
+    const policyAt = claudeResult.argv.indexOf('--permission-policy');
+    assert.ok(policyAt > 0, 'a Claude reviewer argv carries a permission policy next to deny-all');
+    assert.ok(claudeResult.argv.includes('--deny-all'), 'the permission policy narrows deny-all, it does not replace it');
+    assert.deepEqual(JSON.parse(await readFile(claudeResult.argv[policyAt + 1], 'utf8')), { autoApprove: ['isswf_git_evidence: identity', 'isswf_git_evidence: diff', 'isswf_git_evidence: content'] }, 'only the three bound evidence tools are approved');
     const claudeBindings = JSON.parse(bindingEntry.value);
     assertBindings(claudeBindings);
     const claudeRecorded = JSON.parse(await readFile(envFor('reviewer-claude', 'ok').STANDIN_RECORD, 'utf8'));
@@ -796,19 +800,88 @@ try {
     assert.equal(await exists(recordDirFor('reviewer-odd-path')), false, 'a refused binding writes no record');
     assert.equal(await exists(envFor('reviewer-odd-path', 'ok').STANDIN_RECORD), false, 'a refused binding starts no process');
 
-    // A valid handoff whose patch is over the bound diff tool's limit refuses before acpx starts or a record exists.
+    // A valid handoff whose patch is over the bound diff tool's limit still dispatches: the reviewer runs unbound and reads its evidence from the handoff files instead of the bound evidence tools.
     await put(join(project, 'large-change.txt'), `${'x'.repeat(80)}\n`.repeat(3000));
     git('add', '-A');
     git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'large candidate');
     const largeCandidate = git('rev-parse', 'HEAD');
     const largeHandoff = await reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: oddCandidate, candidate: largeCandidate, out: join(root, 'handoff-large'), host: 'pi' });
     const largeTask = `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${oddCandidate}\n${largeHandoff.promptLines.join('\n')}\n`;
-    await assert.rejects(run('reviewer-over-limit-diff', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: largeTask }), error => {
-      assert.equal(error.code, 'diff-output-limit', error.message);
-      return true;
-    });
-    assert.equal(await exists(recordDirFor('reviewer-over-limit-diff')), false, 'an over-limit patch writes no record');
-    assert.equal(await exists(envFor('reviewer-over-limit-diff', 'ok').STANDIN_RECORD), false, 'an over-limit patch starts no process');
+    const unboundPi = await run('reviewer-over-limit-unbound-pi', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: largeTask });
+    assert.equal(unboundPi.status, 'finished');
+    assert.equal(unboundPi.evidence, 'unbound-handoff', 'an over-limit review is recorded as unbound');
+    assert.match(unboundPi.note ?? '', /diff-output-limit/u, 'the unbound launch names the limit refusal');
+    assert.equal(unboundPi.argv.includes('--mcp-config'), false, 'an unbound review attaches no evidence server');
+    assert.equal(unboundPi.argv.includes('--permission-policy'), false, 'an unbound Pi review attaches no handoff policy');
+    const unboundPiRecorded = JSON.parse(await readFile(envFor('reviewer-over-limit-unbound-pi', 'ok').STANDIN_RECORD, 'utf8'));
+    assert.equal(unboundPiRecorded.env.PI_SUBAGENT_EXTENSION_BINDINGS, undefined, 'an unbound reviewer receives no bindings');
+    assert.equal(unboundPiRecorded.env.PI_ACP_PI_COMMAND, undefined, 'an unbound review needs no evidence wrapper');
+
+    // A review that names more content paths than the binding allows is dispatched unbound the same way, on Claude.
+    for (let index = 0; index < 66; index += 1) await put(join(project, 'wide', `file-${String(index).padStart(2, '0')}.txt`), `change ${index}\n`);
+    git('add', '-A');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'wide candidate');
+    const wideCandidate = git('rev-parse', 'HEAD');
+    const wideHandoff = await reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: largeCandidate, candidate: wideCandidate, out: join(root, 'handoff-wide'), host: 'claude' });
+    const wideTask = `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${largeCandidate}\n${wideHandoff.promptLines.join('\n')}\n`;
+    const unboundClaude = await run('reviewer-over-paths-unbound-claude', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: wideTask });
+    assert.equal(unboundClaude.status, 'finished');
+    assert.equal(unboundClaude.evidence, 'unbound-handoff', 'an over-paths review is recorded as unbound');
+    assert.match(unboundClaude.note ?? '', /content-paths-out-of-range/u, 'the unbound launch names the path-limit refusal');
+    assert.equal(unboundClaude.argv.includes('--mcp-config'), false, 'an unbound Claude review attaches no evidence server');
+    // The unbound reviewer reads its evidence from the handoff files under deny-all, so the launch carries a handoff
+    // permission policy that approves the Read of exactly those files — here the envelope and its diff — and nothing else.
+    const widePolicyAt = unboundClaude.argv.indexOf('--permission-policy');
+    assert.ok(widePolicyAt > 0, 'an unbound Claude review carries a handoff permission policy next to deny-all');
+    assert.ok(unboundClaude.argv.includes('--deny-all'), 'the handoff policy narrows deny-all, it does not replace it');
+    assert.deepEqual(JSON.parse(await readFile(unboundClaude.argv[widePolicyAt + 1], 'utf8')), { autoApprove: [wideHandoff.handoff.path, wideHandoff.envelope.diff.path].map(path => `Read ${path}`) }, 'the policy approves the Read of exactly the handoff files the envelope names');
+    // A ranged Read is titled `Read <path> (start - end)`, which no exact policy rule covers, so the launch also allows ranged reads through the Read allowlist; one exact rule per verified file keeps the grant inside those files.
+    const wideAllowedAt = unboundClaude.argv.indexOf('--allowed-tools');
+    assert.ok(wideAllowedAt > 0, 'an unbound Claude review grants the handoff files in the Read allowlist');
+    assert.deepEqual(unboundClaude.argv[wideAllowedAt + 1].split(','), [wideHandoff.handoff.path, wideHandoff.envelope.diff.path].map(path => `Read(//${path})`), 'the allowlist grants exactly the verified handoff files, one rule per file');
+    assert.ok(!unboundClaude.argv[wideAllowedAt + 1].includes('/**'), 'the allowlist emits no directory or glob rule');
+
+    // A handoff whose envelope also names a review-guide copy and a remerge diff names those files in the policy too.
+    await put(join(project, 'REVIEW.md'), '# Review\n\nStandard review rules.\n');
+    git('add', '-A');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'review guide');
+    const guideCandidate = git('rev-parse', 'HEAD');
+    git('checkout', '-qb', 'merge-side');
+    await put(join(project, 'merge-side.txt'), 'side change\n');
+    git('add', '-A');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'side change');
+    git('checkout', '-q', '-');
+    await put(join(project, 'large-merge.txt'), `${'y'.repeat(80)}\n`.repeat(3000));
+    git('add', '-A');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'large merge change');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'merge', '--no-ff', '--no-edit', 'merge-side');
+    const mergeCandidate = git('rev-parse', 'HEAD');
+    const mergeHandoff = await reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: guideCandidate, candidate: mergeCandidate, out: join(root, 'handoff-merge'), host: 'claude' });
+    const mergeTask = `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${guideCandidate}\n${mergeHandoff.promptLines.join('\n')}\n`;
+    const unboundMerge = await run('reviewer-merge-unbound-claude', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: mergeTask });
+    assert.equal(unboundMerge.status, 'finished', unboundMerge.note ?? unboundMerge.reason);
+    assert.equal(unboundMerge.evidence, 'unbound-handoff', 'a merge review with an over-limit diff is also unbound');
+    const mergePolicyAt = unboundMerge.argv.indexOf('--permission-policy');
+    assert.ok(mergePolicyAt > 0, 'the merge review carries the handoff permission policy');
+    assert.deepEqual(JSON.parse(await readFile(unboundMerge.argv[mergePolicyAt + 1], 'utf8')), { autoApprove: [mergeHandoff.handoff.path, mergeHandoff.envelope.diff.path, mergeHandoff.envelope.reviewGuide.copy, mergeHandoff.envelope.remergeDiffs[0].path].map(path => `Read ${path}`) }, 'the policy names the envelope, its diff, the review-guide copy and the remerge diff and nothing else');
+    const mergeAllowedAt = unboundMerge.argv.indexOf('--allowed-tools');
+    assert.ok(mergeAllowedAt > 0, 'the merge review grants the handoff files in the Read allowlist');
+    assert.deepEqual(unboundMerge.argv[mergeAllowedAt + 1].split(','), [mergeHandoff.handoff.path, mergeHandoff.envelope.diff.path, mergeHandoff.envelope.reviewGuide.copy, mergeHandoff.envelope.remergeDiffs[0].path].map(path => `Read(//${path})`), 'the merge review grants exactly the verified handoff files, one rule per file');
+    assert.ok(!unboundMerge.argv[mergeAllowedAt + 1].includes('/**'), 'the merge review emits no directory or glob rule');
+
+    // A handoff prepared without `--out` lives in the system temp directory, so the grant there must still name files and never that directory.
+    const tempHandoff = await reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: guideCandidate, candidate: mergeCandidate, host: 'claude' });
+    assert.equal(dirname(tempHandoff.handoff.path), resolve(tmpdir()), 'the default-out handoff lands in the temp directory');
+    const tempTask = `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${guideCandidate}\n${tempHandoff.promptLines.join('\n')}\n`;
+    const unboundTemp = await run('reviewer-default-out-unbound-claude', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: tempTask });
+    assert.equal(unboundTemp.status, 'finished', unboundTemp.note ?? unboundTemp.reason);
+    assert.equal(unboundTemp.evidence, 'unbound-handoff', 'a default-out review with an over-limit diff is also unbound');
+    const tempAllowedAt = unboundTemp.argv.indexOf('--allowed-tools');
+    assert.ok(tempAllowedAt > 0, 'a default-out unbound Claude review grants its handoff files in the Read allowlist');
+    const tempFiles = [tempHandoff.handoff.path, tempHandoff.envelope.diff.path, tempHandoff.envelope.reviewGuide.copy, tempHandoff.envelope.remergeDiffs[0].path];
+    assert.deepEqual(unboundTemp.argv[tempAllowedAt + 1].split(','), tempFiles.map(path => `Read(//${path})`), 'a default-out review grants exactly the verified handoff files and never a rule over the temp directory');
+    assert.ok(!unboundTemp.argv[tempAllowedAt + 1].includes('/**'), 'a default-out review emits no directory or glob rule');
+    await Promise.all(tempFiles.map(path => rm(path, { force: true })));
 
     // An agent row with no bound-evidence route refuses a reviewer before acpx starts or a record exists.
     const standinRow = { acpxAgent: 'pi', effortOption: 'thought_level', profileDir: '.agents/hosts/pi/agents', profileDelivery: 'task', guard: { host: 'pi', input: 'pi', routes: 'keep' } };
@@ -855,6 +928,7 @@ try {
       assert.equal(result.status, 'finished');
       const argv = result.argv;
       assert.ok(argv.includes('--deny-all'), 'Claude read-only adds --deny-all');
+      assert.equal(argv.includes('--permission-policy'), false, 'a Claude researcher approves no MCP evidence tool');
       assert.ok(argv.some((arg, index) => arg === '--config-option' && argv[index + 1] === 'mode=default'), 'Claude read-only adds --config-option mode=default');
       const stream = await readFile(join(recordDirFor(name), 'stream.ndjson'), 'utf8');
       assert.ok(parsedOptions(stream).includes('mode=default'), 'acpx applies mode=default to the session');

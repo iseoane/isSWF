@@ -62,7 +62,7 @@ The coordinator picks the least costly way to verify that covers the acceptance 
 
 A change can combine them. A mechanical or empirical result can close a covered change without a model call, unless the risk or an explicit rule requires an independent reviewer. The author's own checks never count as independent.
 
-Hooks and guards make some rules deterministic as well. The Claude Code plugin and the Pi extensions refuse, before it runs, a commit on the wrong branch, a record written outside the worker's checkout, a delegation that fails its conditions, or a shell command that waits on CI in a loop. See the [dispatch guard](operations.md#dispatch-guard), [shell command guard](operations.md#shell-command-guard), [branch guard](operations.md#branch-guard), [record location guard](operations.md#record-location-guard), [plan commit guard](operations.md#plan-commit-guard) and [records push guard](operations.md#records-push-guard). They are process rules, not permissions.
+Hooks and guards make some rules deterministic as well. The Claude Code plugin and the Pi extensions refuse, before it runs, a commit on the wrong branch, a record written outside the worker's checkout, a direct `Agent`-tool or `subagent` dispatch to an isSWF role, raw `acpx` and the retired Pi launcher, a delegation that fails its conditions, or a shell command that waits on CI in a loop. Every role is delegated through `isswf dispatch`. See the [dispatch guard](operations.md#dispatch-guard), [shell command guard](operations.md#shell-command-guard), [branch guard](operations.md#branch-guard), [record location guard](operations.md#record-location-guard), [plan commit guard](operations.md#plan-commit-guard) and [records push guard](operations.md#records-push-guard). They are process rules, not permissions.
 
 ## More safeguards and reports
 
@@ -111,7 +111,7 @@ The instructions in `.agents/` come in four kinds, each with its own folder:
 | Reference | Detailed rules that a skill or role reads only when they apply, such as [review](../../.agents/roles/references/review.md) or [planning](../../.agents/roles/references/planning.md). | [`.agents/roles/references/`](../../.agents/roles/references/) |
 | Principle | A reference that holds general judgment rather than a procedure: [design](../../.agents/roles/references/design-principles.md), [execution](../../.agents/roles/references/execution-principles.md) and [verification](../../.agents/roles/references/verification-principles.md). The coordinator supplies one only when it applies; none is a checklist. | `.agents/roles/references/` |
 
-The host guides in [`.agents/hosts/`](../../.agents/hosts/) describe how Pi and Claude Code launch each role. The next section lists the skills.
+The host guides in [`.agents/hosts/`](../../.agents/hosts/) describe how Pi and Claude Code dispatch each role through `isswf dispatch`. The next section lists the skills.
 
 ## Skills you use
 

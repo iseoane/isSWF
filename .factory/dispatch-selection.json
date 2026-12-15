@@ -2,28 +2,64 @@
   "schemaVersion": 1,
   "agents": {
     "claude": {
-      "isswf:isswf-worker": { "model": "nan/deepseek-v4-flash", "effort": "high" },
-      "isswf-worker": { "model": "nan/deepseek-v4-flash", "effort": "high" },
-      "isswf:isswf-reviewer": { "model": "opus", "effort": "medium" },
-      "isswf-reviewer": { "model": "opus", "effort": "medium" },
-      "isswf:isswf-researcher": { "model": "nan/deepseek-v4-flash", "effort": "high" },
-      "isswf-researcher": { "model": "nan/deepseek-v4-flash", "effort": "high" },
-      "isswf:isswf-planner": { "model": "opus", "effort": "low" },
-      "isswf-planner": { "model": "opus", "effort": "low" }
+      "isswf:isswf-worker": {
+        "model": "sonnet",
+        "effort": "medium"
+      },
+      "isswf-worker": {
+        "model": "sonnet",
+        "effort": "medium"
+      },
+      "isswf:isswf-reviewer": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "isswf-reviewer": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "isswf:isswf-researcher": {
+        "model": "nan/deepseek-v4-flash",
+        "effort": "high"
+      },
+      "isswf-researcher": {
+        "model": "nan/deepseek-v4-flash",
+        "effort": "high"
+      },
+      "isswf:isswf-planner": {
+        "model": "opus",
+        "effort": "low"
+      },
+      "isswf-planner": {
+        "model": "opus",
+        "effort": "low"
+      }
     },
     "pi": {
-      "isswf-worker": { "model": "nan/deepseek-v4-flash", "effort": "high" },
-      "isswf-researcher": { "model": "nan/deepseek-v4-flash", "effort": "high" },
-      "isswf-reviewer": { "model": "openai-codex/gpt-6.2-sol", "effort": "medium" },
-      "isswf-planner": { "model": "nan/glm5.3-flash", "effort": "medium" }
+      "isswf-worker": {
+        "model": "nan/glm5.3-flash",
+        "effort": "high"
+      },
+      "isswf-researcher": {
+        "model": "nan/deepseek-v4-flash",
+        "effort": "high"
+      },
+      "isswf-reviewer": {
+        "model": "nan/glm5.3-flash",
+        "effort": "medium"
+      },
+      "isswf-planner": {
+        "model": "nan/glm5.3-flash",
+        "effort": "medium"
+      }
     }
   },
   "routes": {
     "claude": {
-      "isswf:isswf-worker": "pi-launch",
-      "isswf-worker": "pi-launch",
       "isswf:isswf-researcher": "pi-launch",
-      "isswf-researcher": "pi-launch"
+      "isswf-researcher": "pi-launch",
+      "isswf:isswf-worker": "pi-launch",
+      "isswf-worker": "pi-launch"
     }
   }
 }

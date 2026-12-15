@@ -8,7 +8,7 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { piOutcome, resolveHost } from './isswf-director.mjs';
 import { assignmentOf, resolveDir, samePath } from './isswf-branch-guard-core.mjs';
-import { guardDispatch, selectionEntry } from './isswf-dispatch-guard-core.mjs';
+import { validateDispatch, selectionEntry } from './isswf-dispatch-guard-core.mjs';
 import { reviewBindings } from './git-evidence-bindings.mjs';
 import { planErrorDetail } from './isswf-plan-core.mjs';
 import { LAUNCH_TRACE_BYTES, PI_SESSION_ID, gitCommonDir } from './isswf-run-usage-core.mjs';
@@ -102,7 +102,7 @@ async function requireLoadable(paths) {
 }
 
 /**
- * Runs the researcher (default), the worker or the reviewer on the task in `project`, a checkout whose state holds the plan, brief and `dispatch-selection.json` that `guardDispatch` checks for host `pi`.
+ * Runs the researcher (default), the worker or the reviewer on the task in `project`, a checkout whose state holds the plan, brief and `dispatch-selection.json` that `validateDispatch` checks for host `pi`.
  * A worker task must carry `checkout:` and `branch:` lines, and its `checkout:` must name `project`'s real path, in the form the branch guard compares.
  * `note` is the dispatch guard's advisory text for the brief, when it has one.
  * A reviewer task binds its git evidence tools to the `base` and `candidate` lines of its review prompt.
@@ -129,7 +129,7 @@ export async function launch({ project, task, trace, agent = DEFAULT_AGENT, time
   let entry;
   try { entry = selectionEntry(JSON.parse(await readFile(join(checkout, stateDirectory(checkout), 'dispatch-selection.json'), 'utf8')), 'pi', [agent], 'dispatch-selection.json'); } catch (error) { throw fail('selection-refused', error.message); }
   const model = `${entry.model}:${entry.effort}`;
-  const verdict = await guardDispatch({ host: 'pi', input: { agent, task: prompt, model }, io: guardIo(checkout) });
+  const verdict = await validateDispatch({ host: 'pi', input: { agent, task: prompt, model }, io: guardIo(checkout) });
   if (verdict.deny !== undefined) throw fail(`refused-${verdict.condition}`, verdict.deny);
 
   const profile = await readProfile(factoryRoot, agent);

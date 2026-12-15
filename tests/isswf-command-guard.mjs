@@ -322,6 +322,33 @@ for (const command of [
   '# npx x',
 ]) allowed(command);
 
+// Delegation routes: raw acpx and the retired Pi launcher are refused with a reason that points at isswf dispatch; isswf dispatch itself is allowed.
+for (const command of [
+  'acpx --format json pi exec "hi"',
+  '/opt/pinned/node_modules/.bin/acpx pi exec',
+  'acpx.cmd --format json claude exec hi',
+  'sudo env ACPX_LOG=1 acpx pi exec hi',
+  'node /opt/x/node_modules/acpx/dist/cli.js claude exec hi',
+  'node C:\\x\\node_modules\\acpx\\dist\\cli.js pi exec',
+]) refused(command, 'raw-acpx');
+for (const command of [
+  'node /repo/tools/isswf-pi-launch.mjs --project /p --task-file /t --trace /x',
+  'node tools/isswf-pi-launch.mjs --project /p',
+  'C:\\repo\\tools\\isswf-pi-launch.mjs',
+  'sudo node ./tools/isswf-pi-launch.mjs --project /p',
+  'FOO=1 node tools/isswf-pi-launch.mjs --project /p',
+]) refused(command, 'retired-launcher');
+for (const command of [
+  'node tools/isswf-dispatch.mjs --project /p --agent pi --role isswf-worker --task-file /tmp/t.md --record-dir /tmp/r --acpx /home/me/.local/share/isswf/acpx/node_modules/acpx/dist/cli.js',
+  'node /factory/tools/isswf-dispatch.mjs --project /p --agent claude --role isswf-reviewer --task-file /tmp/t.md --record-dir /tmp/r --acpx C:\\Users\\me\\acpx\\node_modules\\acpx\\dist\\cli.js',
+]) allowed(command);
+{
+  const raw = guardCommand('acpx --format json pi exec "hi"');
+  for (const part of ['raw-acpx', 'isswf dispatch', 'tools/isswf-dispatch.mjs', 'not a retry signal']) assert.ok(raw.deny?.includes(part), part);
+  const launcher = guardCommand('node tools/isswf-pi-launch.mjs --project /p');
+  for (const part of ['retired-launcher', 'isswf dispatch', 'tools/isswf-dispatch.mjs', 'not a retry signal']) assert.ok(launcher.deny?.includes(part), part);
+}
+
 // A refusal names the installed local tools, the locked installs, the pinned delegation install and that it is not a retry signal.
 {
   const verdict = guardCommand('npx --version');
@@ -350,6 +377,13 @@ for (const command of [
     assert.equal(blocked.block, true, toolName);
     assert.equal(blocked.reason, guardCommand('watch -n 30 gh pr checks').deny, toolName);
     assert.match((await call(toolName, 'npx --version')).reason, /package-acquisition/u, toolName);
+    const raw = await call(toolName, 'acpx --format json pi exec hi');
+    assert.equal(raw?.block, true, `${toolName} raw acpx`);
+    assert.match(raw.reason, /raw-acpx[\s\S]*isswf dispatch/u, toolName);
+    const launcher = await call(toolName, 'node tools/isswf-pi-launch.mjs --project /p');
+    assert.equal(launcher?.block, true, `${toolName} retired launcher`);
+    assert.match(launcher.reason, /retired-launcher[\s\S]*isswf dispatch/u, toolName);
+    assert.equal(await call(toolName, 'node tools/isswf-dispatch.mjs --project /p --agent pi --role isswf-worker --task-file /tmp/t.md --record-dir /tmp/r --acpx /abs/acpx/dist/cli.js'), undefined, `${toolName} isswf dispatch`);
     assert.equal(await call(toolName, 'node --version'), undefined, toolName);
     assert.equal(await call(toolName, 'sleep 900 && gh pr checks 1'), undefined, toolName);
   }

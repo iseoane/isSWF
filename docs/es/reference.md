@@ -62,7 +62,7 @@ El coordinador elige la forma menos costosa de verificar que cubra los criterios
 
 Un cambio puede combinarlas. Un resultado mecánico o empírico puede cerrar un cambio cubierto sin llamar a un modelo, salvo que el riesgo o una regla explícita exijan un revisor independiente. Las comprobaciones de quien hizo el cambio nunca cuentan como independientes.
 
-Los hooks y las guardas también vuelven deterministas algunas reglas. El plugin de Claude Code y las extensiones de Pi rechazan, antes de que ocurra, un commit en la rama equivocada, un registro escrito fuera del checkout del worker, una delegación que incumple sus condiciones o un comando de shell que espera a la CI en un bucle. Consulta la [guarda de despacho](operations.md#guarda-de-despacho), la [guarda de comandos de shell](operations.md#guarda-de-comandos-de-shell), la [guarda de rama](operations.md#guarda-de-ramas), la [guarda de ubicación de registros](operations.md#guarda-de-ubicación-de-registros), la [guarda de commit del plan](operations.md#guarda-de-commits-de-planes) y la [guarda de push de registros](operations.md#guarda-de-pushes-de-registros). Son reglas de proceso, no permisos.
+Los hooks y las guardas también vuelven deterministas algunas reglas. El plugin de Claude Code y las extensiones de Pi rechazan, antes de que ocurra, un commit en la rama equivocada, un registro escrito fuera del checkout del worker, un despacho directo con la herramienta `Agent` o `subagent` a un rol de isSWF, `acpx` directo y el lanzador de Pi retirado, una delegación que incumple sus condiciones o un comando de shell que espera a la CI en un bucle. Todos los roles se delegan mediante `isswf dispatch`. Consulta la [guarda de despacho](operations.md#guarda-de-despacho), la [guarda de comandos de shell](operations.md#guarda-de-comandos-de-shell), la [guarda de rama](operations.md#guarda-de-ramas), la [guarda de ubicación de registros](operations.md#guarda-de-ubicación-de-registros), la [guarda de commit del plan](operations.md#guarda-de-commits-de-planes) y la [guarda de push de registros](operations.md#guarda-de-pushes-de-registros). Son reglas de proceso, no permisos.
 
 ## Más guardas e informes
 
@@ -111,7 +111,7 @@ Las instrucciones de `.agents/` son de cuatro tipos, cada uno en su carpeta:
 | Referencia | Reglas detalladas que una skill o un rol leen solo cuando se aplican, como [revisión](../../.agents/roles/references/review.md) o [planificación](../../.agents/roles/references/planning.md). | [`.agents/roles/references/`](../../.agents/roles/references/) |
 | Principio | Una referencia con criterio general en vez de un procedimiento: [diseño](../../.agents/roles/references/design-principles.md), [ejecución](../../.agents/roles/references/execution-principles.md) y [verificación](../../.agents/roles/references/verification-principles.md). El coordinador aporta uno solo cuando se aplica; ninguno es una lista de comprobación. | `.agents/roles/references/` |
 
-Las guías de host de [`.agents/hosts/`](../../.agents/hosts/) describen cómo Pi y Claude Code lanzan cada rol. La sección siguiente enumera las skills.
+Las guías de host de [`.agents/hosts/`](../../.agents/hosts/) describen cómo Pi y Claude Code despachan cada rol mediante `isswf dispatch`. La sección siguiente enumera las skills.
 
 ## Skills que utilizas
 

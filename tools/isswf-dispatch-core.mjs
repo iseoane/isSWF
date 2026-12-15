@@ -9,14 +9,15 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { assignmentOf, resolveDir, samePath } from './isswf-branch-guard-core.mjs';
 import { ACPX_PINS } from './isswf-acpx-pins.mjs';
 import { resolveHost } from './isswf-director.mjs';
-import { guardDispatch, selectionEntry } from './isswf-dispatch-guard-core.mjs';
+import { validateDispatch, selectionEntry } from './isswf-dispatch-guard-core.mjs';
+import { handoffReferences } from './isswf-handoff-core.mjs';
 import { reviewBindings } from './git-evidence-bindings.mjs';
 import { stateDirectory } from './project-state.mjs';
 
 // One row per target agent: the acpx name, effort option, role-profile location and delivery, guard host, input shape, route handling, reviewer evidence route and proven read-only mechanism.
 const AGENTS = {
-  claude: { acpxAgent: 'claude', effortOption: 'effort', profileDir: 'agents', profileDelivery: 'append-system-prompt', guard: { host: 'claude', input: 'claude', routes: 'ignore-claude-routes' }, evidence: 'acp-mcp', readOnly: 'acpx-mode-deny' },
-  pi: { acpxAgent: 'pi', effortOption: 'thought_level', profileDir: '.agents/hosts/pi/agents', profileDelivery: 'task', guard: { host: 'pi', input: 'pi', routes: 'keep' }, evidence: 'pi-extension', readOnly: 'pi-profile-settings' },
+  claude: { acpxAgent: 'claude', effortOption: 'effort', profileDir: 'agents', profileDelivery: 'append-system-prompt', guard: { host: 'claude', input: 'claude' }, evidence: 'acp-mcp', readOnly: 'acpx-mode-deny' },
+  pi: { acpxAgent: 'pi', effortOption: 'thought_level', profileDir: '.agents/hosts/pi/agents', profileDelivery: 'task', guard: { host: 'pi', input: 'pi' }, evidence: 'pi-extension', readOnly: 'pi-profile-settings' },
 };
 const GUARD_INPUTS = {
   claude: (entry, task) => ({ subagent_type: entry.agent, model: entry.model, effort: entry.effort, prompt: task }),
@@ -49,28 +50,6 @@ const guardIo = project => ({
   stat: async file => ({ kind: kindOf(await stat(file)) }),
   git,
 });
-// `routes.claude` refuses Claude's Agent-tool dispatch of a role; this command is the direct acpx route and still checks the selection entries and model/effort.
-const withoutClaudeRoutes = (io, selectionPath) => ({
-  ...io,
-  read: async file => {
-    const text = await io.read(file);
-    if (file !== selectionPath) return text;
-    try {
-      const selection = JSON.parse(text);
-      if (selection && typeof selection === 'object' && !Array.isArray(selection)) {
-        delete selection.routes;
-        return JSON.stringify(selection);
-      }
-    } catch {
-      // The guard reports the malformed selection itself.
-    }
-    return text;
-  },
-});
-const GUARD_ROUTES = {
-  'ignore-claude-routes': (io, selectionPath) => withoutClaudeRoutes(io, selectionPath),
-  keep: io => io,
-};
 const EVIDENCE_EXTENSION = 'tools/git-evidence-pi-extension.mjs';
 const RESERVED_ENV_NAMES = ['PI_SUBAGENT_EXTENSION_BINDINGS', 'ISSWF_GIT_EVIDENCE_BINDINGS', 'PI_ACP_PI_COMMAND'];
 const shellQuote = value => `'${value.replaceAll("'", "'\\''")}'`;
@@ -102,6 +81,7 @@ async function requireEvidenceExtension(factoryRoot) {
   if (typeof loaded.default !== 'function') throw fail('extension-load-failed', `the extension ${path} exports no extension function`);
   return path;
 }
+const EVIDENCE_TOOL_TITLES = ['identity', 'diff', 'content'].map(tool => `isswf_git_evidence: ${tool}`);
 // Reviewer evidence routes: the Claude ACP client receives an MCP server config file; Pi loads the evidence extension through a per-launch command wrapper and reads the bindings from its child environment.
 const EVIDENCE_ROUTES = {
   'acp-mcp': async ({ bindings, factoryRoot, recordDir }) => {
@@ -115,7 +95,10 @@ const EVIDENCE_ROUTES = {
       }],
     };
     await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`, { mode: PRIVATE_FILE });
-    return { args: ['--mcp-config', configPath], env: {} };
+    // The reviewer's deny-all mode refuses MCP calls too (live probe, J006); acpx matches an approve rule on the permission title, so only the three bound evidence tools are approved and every other request stays denied.
+    const policyPath = join(recordDir, 'permission-policy.json');
+    await writeFile(policyPath, `${JSON.stringify({ autoApprove: EVIDENCE_TOOL_TITLES }, null, 2)}\n`, { mode: PRIVATE_FILE });
+    return { args: ['--mcp-config', configPath, '--permission-policy', policyPath], env: {} };
   },
   'pi-extension': async ({ bindings, recordDir, platform, extensionPath, piCommand }) => {
     // pi-acp spawns PI_ACP_PI_COMMAND through PATH (and cmd.exe on Windows), so the wrapper is a bare command name and the resolved Pi path stays quoted inside it.
@@ -131,6 +114,49 @@ const EVIDENCE_ROUTES = {
     return { args: [], env: { PI_SUBAGENT_EXTENSION_BINDINGS: JSON.stringify(bindings), PI_ACP_PI_COMMAND: commandName }, pathEntry: binDir };
   },
 };
+
+/**
+ * The reviewer's evidence decision, made before acpx starts: a pair within the binding limits stays bound, and a pair over
+ * the bound diff or content-path limit dispatches unbound — the reviewer reads the handoff diff file, which the dispatch
+ * guard verified against its envelope up to the handoff's 4 MiB limit. Every other binding failure still refuses.
+ */
+async function reviewerBindings(project, task) {
+  try {
+    return { bindings: await reviewBindings({ project, task }) };
+  } catch (error) {
+    if (error.code !== 'diff-output-limit' && error.code !== 'content-paths-out-of-range') throw error;
+    return { unboundReason: `${error.code}: ${error.message}` };
+  }
+}
+
+/**
+ * The read approvals for an unbound Claude reviewer: the Read of exactly the handoff files — the envelope, its diff and the
+ * review-guide copy, review-checks and remerge diffs the envelope names. acpx matches a permission-policy rule on the whole
+ * permission title, and the Claude adapter titles a ranged Read `Read <path> (start - end)`, so the policy alone cannot cover
+ * a ranged read; the allowlist rules are matched on the Read tool's file path instead, so one exact rule per verified file
+ * covers its whole-file and ranged reads while nothing else in its directory matches. Deny-all keeps refusing every other
+ * request, and the guard hashed the envelope before this runs, so an unreadable or changed envelope refuses the launch.
+ */
+async function unboundHandoffOptions({ task, recordDir }) {
+  const named = handoffReferences(task);
+  if (named.error) throw fail('handoff-policy-refused', `the unbound reviewer's handoff lines do not resolve for its permission policy: ${named.error}`);
+  let envelope;
+  try { envelope = JSON.parse(await readFile(named.path, 'utf8')); } catch (error) {
+    throw fail('handoff-policy-refused', `the handoff file ${named.path} cannot be read for the unbound reviewer's permission policy: ${error.message}`);
+  }
+  const paths = [
+    named.path,
+    ...(typeof envelope?.diff?.path === 'string' ? [envelope.diff.path] : []),
+    ...(typeof envelope?.reviewGuide?.copy === 'string' ? [envelope.reviewGuide.copy] : []),
+    ...(typeof envelope?.checks?.path === 'string' ? [envelope.checks.path] : []),
+    ...(Array.isArray(envelope?.remergeDiffs) ? envelope.remergeDiffs.map(entry => (typeof entry?.path === 'string' ? entry.path : undefined)).filter(Boolean) : []),
+  ];
+  const policyPath = join(recordDir, 'handoff-permission-policy.json');
+  await writeFile(policyPath, `${JSON.stringify({ autoApprove: [...new Set(paths)].map(path => `Read ${path}`) }, null, 2)}\n`, { mode: PRIVATE_FILE });
+  // `//` makes each rule absolute from the filesystem root, and one exact rule per verified file keeps the grant inside the handoff files.
+  const allowTools = [...new Set(paths)].map(path => `Read(//${path})`).join(',');
+  return { args: ['--allowed-tools', allowTools, '--permission-policy', policyPath], env: {} };
+}
 
 const alive = pid => {
   try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; }
@@ -587,9 +613,8 @@ async function runDispatch({
   const row = agentRows[agent];
   const guardHost = row.guard?.host;
   const guardInput = Object.hasOwn(GUARD_INPUTS, row.guard?.input ?? '') ? GUARD_INPUTS[row.guard.input] : undefined;
-  const guardRoute = Object.hasOwn(GUARD_ROUTES, row.guard?.routes ?? '') ? GUARD_ROUTES[row.guard.routes] : undefined;
-  if (typeof guardHost !== 'string' || typeof guardInput !== 'function' || typeof guardRoute !== 'function' || !PROFILE_DELIVERIES.has(row.profileDelivery)) {
-    throw fail('invalid-agent', `the ${agent} row needs a guard host, input shape, route handling and profile delivery`);
+  if (typeof guardHost !== 'string' || typeof guardInput !== 'function' || !PROFILE_DELIVERIES.has(row.profileDelivery)) {
+    throw fail('invalid-agent', `the ${agent} row needs a guard host, input shape and profile delivery`);
   }
   if (!ROLES.includes(role)) throw fail('invalid-role', `the role must be one of ${ROLES.join(', ')}`);
   const evidenceRoute = role === 'isswf-reviewer' ? row.evidence : undefined;
@@ -621,14 +646,15 @@ async function runDispatch({
     throw fail('selection-refused', error.message);
   }
   const input = guardInput(entry, task);
-  const io = guardRoute(guardIo(checkout), selectionPath);
-  const verdict = await guardDispatch({ host: guardHost, input, io });
+  const verdict = await validateDispatch({ host: guardHost, input, io: guardIo(checkout) });
   if (verdict.deny !== undefined) throw fail(`refused-${verdict.condition}`, verdict.deny);
 
   const profile = await readProfile(factoryRoot, row, role);
   const pinned = Object.hasOwn(ACPX_PINS.adapters, agent) ? await resolvePinnedInstall(acpx, agent) : undefined;
-  const evidenceExtension = role === 'isswf-reviewer' && evidenceRoute === 'pi-extension' ? await requireEvidenceExtension(factoryRoot) : undefined;
-  const bindings = role === 'isswf-reviewer' ? await reviewBindings({ project: checkout, task }) : undefined;
+  const review = role === 'isswf-reviewer' ? await reviewerBindings(checkout, task) : {};
+  const bindings = review.bindings;
+  const unboundReason = review.unboundReason;
+  const evidenceExtension = role === 'isswf-reviewer' && evidenceRoute === 'pi-extension' && bindings !== undefined ? await requireEvidenceExtension(factoryRoot) : undefined;
   const { acpxAgent, effortOption, profileDelivery } = row;
   const readOnly = READ_ONLY_ROLES.has(role) ? await READ_ONLY_MECHANISMS[row.readOnly]({ profile, env, project: checkout, acpxAgent, agentCommand }) : {};
   if (typeof readOnly.cleanup === 'function') cleanup.push(readOnly.cleanup);
@@ -647,7 +673,7 @@ async function runDispatch({
     }
   }
   const inheritedEnv = withoutReservedEnv(spawnEnv, platform);
-  const piCommand = role === 'isswf-reviewer' && evidenceRoute === 'pi-extension' ? await resolvePiCommand({ platform, env: inheritedEnv, cwd: checkout }) : undefined;
+  const piCommand = role === 'isswf-reviewer' && evidenceRoute === 'pi-extension' && bindings !== undefined ? await resolvePiCommand({ platform, env: inheritedEnv, cwd: checkout }) : undefined;
   const readOnlyGlobalArgs = readOnly.acpxGlobalArgs ?? [];
   const readOnlyExecArgs = readOnly.acpxExecArgs ?? [];
   const readOnlyEnv = readOnly.env ?? {};
@@ -664,7 +690,9 @@ async function runDispatch({
     if (error.code === 'EEXIST') throw fail('record-dir-exists', `the record directory ${recordDir} already exists; use a new directory for each launch`);
     throw error;
   }
-  const evidenceOptions = bindings === undefined ? { args: [], env: {} } : await EVIDENCE_ROUTES[evidenceRoute]({ bindings, factoryRoot, recordDir, platform, extensionPath: evidenceExtension, piCommand });
+  const evidenceOptions = bindings === undefined
+    ? (evidenceRoute === 'acp-mcp' ? await unboundHandoffOptions({ task, recordDir }) : { args: [], env: {} })
+    : await EVIDENCE_ROUTES[evidenceRoute]({ bindings, factoryRoot, recordDir, platform, extensionPath: evidenceExtension, piCommand });
   const acpxAgentArgs = explicitAdapter === undefined
     ? [acpxAgent, 'exec', '--config-option', `${effortOption}=${entry.effort}`, ...readOnlyExecArgs]
     : ['--agent', explicitAdapter, 'exec', '--config-option', `${effortOption}=${entry.effort}`, ...readOnlyExecArgs];
@@ -725,6 +753,7 @@ async function runDispatch({
     status = 'failed';
     reason = `stop-reason-${parsed.stopReason}`;
   }
+  const notes = [verdict.note, unboundReason === undefined ? undefined : `the review pair exceeds the bound-evidence limits (${unboundReason}); the reviewer runs unbound and reads the handoff files the dispatch guard verified — the envelope and its diff by digest, plus the review-guide copy, review-checks and remerge diffs the envelope names — and its Read of exactly those files is approved (the handoff permission policy and one allowlist rule per verified handoff file) while every other request stays denied`].filter(Boolean);
   const result = {
     version: 1,
     kind: 'isswf.dispatch',
@@ -743,6 +772,7 @@ async function runDispatch({
     effort: entry.effort,
     effortOption,
     acpxAgent,
+    ...(role === 'isswf-reviewer' && { evidence: bindings === undefined ? 'unbound-handoff' : evidenceRoute }),
     project: checkout,
     recordDir,
     startedAt,
@@ -752,7 +782,7 @@ async function runDispatch({
     ...(reason !== undefined && { reason }),
     ...(end.error?.message !== undefined && { error: end.error.message }),
     ...(timedOut && { cleanup: cleanupConfirmed ? 'confirmed' : 'unknown' }),
-    ...(verdict.note !== undefined && { note: verdict.note }),
+    ...(notes.length > 0 && { note: notes.join('\n') }),
   };
   await writeFile(resultPath, `${JSON.stringify(result, null, 2)}\n`, { mode: PRIVATE_FILE });
   return result;

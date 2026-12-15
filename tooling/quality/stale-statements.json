@@ -300,6 +300,164 @@
       "phrase": "(`claude`/`agent`, `claude`/`session`, `pi`/`child` o `pi`/`session`), o una lista vacía.",
       "reason": "snapshot runs also include dispatch runs as { host: 'dispatch', kind: 'id', id, recordDir }",
       "since": "I0103/J004"
+    },
+    {
+      "phrase": "Pi with the separately installed `pi-subagents` extension and Claude Code with native agents.",
+      "scope": "docs/*/architecture.md",
+      "reason": "every isSWF role delegates through isswf dispatch over pinned acpx on both hosts",
+      "since": "I0103/J006"
+    },
+    {
+      "phrase": "Pi con la extensión `pi-subagents`, instalada por separado, y Claude Code con agentes nativos.",
+      "scope": "docs/*/architecture.md",
+      "reason": "every isSWF role delegates through isswf dispatch over pinned acpx on both hosts",
+      "since": "I0103/J006"
+    },
+    {
+      "phrase": "An optional `routes` object records a host's route for one role",
+      "scope": "docs/*/operations.md",
+      "reason": "routes entries are obsolete and ignored with a note; isswf dispatch is the single route",
+      "since": "I0103/J006"
+    },
+    {
+      "phrase": "Un objeto `routes` opcional registra la vía de un host para un rol",
+      "scope": "docs/*/operations.md",
+      "reason": "routes entries are obsolete and ignored with a note; isswf dispatch is the single route",
+      "since": "I0103/J006"
+    },
+    {
+      "phrase": "Running the researcher or worker as a Pi child from Claude Code",
+      "scope": "docs/*/operations.md",
+      "reason": "tools/isswf-pi-launch.mjs is retired and refused; isswf dispatch is the single route",
+      "since": "I0103/J006"
+    },
+    {
+      "phrase": "Ejecutar al investigador o al trabajador como hijo de Pi desde Claude Code",
+      "scope": "docs/*/operations.md",
+      "reason": "tools/isswf-pi-launch.mjs is retired and refused; isswf dispatch is the single route",
+      "since": "I0103/J006"
+    },
+    {
+      "phrase": "isSWF delegates work in Pi through the `pi-subagents` extension, which isSWF does not install.",
+      "scope": "docs/*/installation.md",
+      "reason": "pi-subagents is no longer a delegation prerequisite; every role uses isswf dispatch",
+      "since": "I0103/J006"
+    },
+    {
+      "phrase": "isSWF delega el trabajo en Pi mediante la extensión `pi-subagents`, que isSWF no instala.",
+      "scope": "docs/*/installation.md",
+      "reason": "pi-subagents is no longer a delegation prerequisite; every role uses isswf dispatch",
+      "since": "I0103/J006"
+    },
+    {
+      "phrase": "`tools/isswf-pi-launch.mjs` runs the isSWF researcher (the default), the worker or the reviewer",
+      "scope": "docs/*/operations.md",
+      "reason": "tools/isswf-pi-launch.mjs is retired and refused; isswf dispatch is the single route",
+      "since": "I0103/J006"
+    },
+    {
+      "phrase": "`tools/isswf-pi-launch.mjs` ejecuta al investigador de isSWF (por defecto), al trabajador o al revisor",
+      "scope": "docs/*/operations.md",
+      "reason": "tools/isswf-pi-launch.mjs is retired and refused; isswf dispatch is the single route",
+      "since": "I0103/J006"
+    },
+    {
+      "phrase": "binds them to the assigned review pair",
+      "scope": "docs/*/installation.md",
+      "reason": "isswf dispatch binds only a reviewer; a researcher or planner runs unbound",
+      "since": "I0103/J006 correction 1"
+    },
+    {
+      "phrase": "las vincula al par de revisión asignado",
+      "scope": "docs/*/installation.md",
+      "reason": "isswf dispatch binds only a reviewer; a researcher or planner runs unbound",
+      "since": "I0103/J006 correction 1"
+    },
+    {
+      "phrase": "carry the three Git evidence tools, bound through",
+      "scope": ".agents/**",
+      "reason": "isswf dispatch binds only a reviewer; a researcher or planner runs unbound",
+      "since": "I0103/J006 correction 1"
+    },
+    {
+      "phrase": "A reviewer without the bound route is unbound",
+      "scope": ".agents/**",
+      "reason": "an over-limit review is dispatched unbound by isswf dispatch and reads the handoff diff file",
+      "since": "I0103/J006 correction 1"
+    },
+    {
+      "phrase": "For an unbound review dispatched through `isswf dispatch`",
+      "scope": ".agents/**",
+      "reason": "every dispatched review carries the handoff; the binding limit decides bound or unbound",
+      "since": "I0103/J006 correction 1"
+    },
+    {
+      "phrase": "A worker dispatch is counted against a limit",
+      "scope": "docs/*/operations.md",
+      "reason": "isswf dispatch runs are neither counted nor remembered; the ledger is scheduled for removal in J007",
+      "since": "I0103/J006 correction 1"
+    },
+    {
+      "phrase": "Un despacho de worker se cuenta contra un límite",
+      "scope": "docs/*/operations.md",
+      "reason": "isswf dispatch runs are neither counted nor remembered; the ledger is scheduled for removal in J007",
+      "since": "I0103/J006 correction 1"
+    },
+    {
+      "phrase": "the envelope for a reviewer that has no bound git-evidence tools",
+      "scope": "docs/*/operations.md",
+      "reason": "the handoff serves every reviewer; the binding limit decides bound or unbound",
+      "since": "I0103/J006 correction 1"
+    },
+    {
+      "phrase": "el sobre para un revisor que no tiene herramientas de evidencia de Git vinculadas",
+      "scope": "docs/*/operations.md",
+      "reason": "the handoff serves every reviewer; the binding limit decides bound or unbound",
+      "since": "I0103/J006 correction 1"
+    },
+    {
+      "phrase": "the reviewer reads the handoff diff file",
+      "scope": ".agents/hosts/claude-code.md",
+      "reason": "the unbound reviewer reads the handoff files the envelope names (envelope, diff, review-guide copy, review-checks, remerge diffs), with Read approved for exactly those files",
+      "since": "I0103/J006 correction 2"
+    },
+    {
+      "phrase": "its reviewer reads the handoff diff file instead of the bound evidence tools",
+      "scope": ".agents/skills/isswf-coordinator/references/review-dispatch.md",
+      "reason": "the unbound reviewer reads the handoff files the envelope names, with Read approved for exactly those files",
+      "since": "I0103/J006 correction 2"
+    },
+    {
+      "phrase": "el revisor lee el archivo de diff del handoff, que la guarda verificó",
+      "scope": "docs/*/operations.md",
+      "reason": "the unbound reviewer reads the handoff files the envelope names; the guard verifies the envelope and its diff by digest",
+      "since": "I0103/J006 correction 2"
+    },
+    {
+      "phrase": "the reviewer reads the handoff diff file, which the guard verified",
+      "scope": "docs/*/operations.md",
+      "reason": "the unbound reviewer reads the handoff files the envelope names; the guard verifies the envelope and its diff by digest",
+      "since": "I0103/J006 correction 2"
+    },
+    {
+      "phrase": "the handoff directory in the Read allowlist",
+      "reason": "the unbound Claude grant is one Read allowlist rule per verified handoff file; a directory rule would grant every file in the handoff directory, and the system temp directory when prepare runs without --out",
+      "since": "I0103/J006 correction 3"
+    },
+    {
+      "phrase": "Read(//<handoff directory>/**)",
+      "reason": "the unbound Claude grant is one exact Read allowlist rule per verified handoff file, not a directory glob",
+      "since": "I0103/J006 correction 3"
+    },
+    {
+      "phrase": "el directorio del handoff en la lista de permitidos de lectura",
+      "reason": "la concesión de Claude sin vincular es una regla de la lista de permitidos de lectura por cada archivo del handoff verificado, no una regla de directorio",
+      "since": "I0103/J006 correction 3"
+    },
+    {
+      "phrase": "Read(//<directorio del handoff>/**)",
+      "reason": "la concesión de Claude sin vincular es una regla exacta de la lista de permitidos de lectura por cada archivo del handoff verificado, no un glob de directorio",
+      "since": "I0103/J006 correction 3"
     }
   ]
 }

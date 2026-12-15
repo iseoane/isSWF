@@ -22,6 +22,10 @@ Integration: initiative-branch
 - 2026-12-15: J003 A005 resolved the merge with J002; V005 (Opus medium, merge only) passed. F1 (Claude reviewer deny-all may refuse git-evidence MCP calls) and F2 (Pi evidence extension may load twice) are known-limits carried to J006, decided there by live dispatches. J005 V005 was inconclusive only for missing execution evidence; the coordinator ran the command and branch guard suites on candidate 18fc0f10 and replayed RED 111aa55b (fails at the F8 assertion) and GREEN 9ef094d6 (passes), so it is treated as pass; F12 and F13 are not-material.
 - 2026-12-15: J003 integrated. J005 then conflicted with J002-J004 in `tools/isswf-dispatch-core.mjs`, `tests/isswf-dispatch.mjs` and `tooling/quality/stale-statements.json`. Operator: same as J003, one more J005 worker cycle merges origin/initiative/I0103 keeping all behaviors, then one Opus review round on the merge only, a job-tier stamp, and integration.
 - 2026-12-15: J005 V006 (merge-only) failed on F1: the inherited `.acpxrc.json` fixture names claude and pi, so J005's Windows override refusal stops `tests/isswf-dispatch.mjs` on Windows. Operator: one more correction cycle and a short Opus review, then stamp and integrate.
+- 2026-12-15: J005 A007 fixed V006 F1 (fixture acpx config names only standin; the override test restores the file). V007 (Opus) passed; F1-F3 not-material. Native Windows is still unobserved; J008 covers the Windows run.
+- 2026-12-15: J005 integrated; J002-J005 all closed. Full `node tools/check-quality.mjs` on initiative head c54e31e5: pass (69 s; host-native delegation NOT_RUN, a separate CI check). Next: J006 brief.
+- 2026-12-15: Operator: "Ok adelante coordinador". J006 brief r1 prepared on base c54e31e5 (initiative head after J002-J005); worker on its pi selection, reviewer Claude Opus medium; live reviewer probes for J003 F1/F2 allowed (two per agent).
+- 2026-12-15: The J006 A001 worker stopped mid-attempt: the nan/deepseek-v4-flash quota is spent until 2027-01-05 (402). It left RED 6f976543 and GREEN 4eda885b, plus uncommitted guide edits. Operator: continue with Claude Sonnet medium as worker; the worker routes to pi-launch were removed from `.factory/dispatch-selection.json`.
 
 ## J001
 
@@ -98,27 +102,31 @@ Integration: initiative-branch
 
 ## J005
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: acpx and adapters are pinned per release and updated at release time
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: Worker A001 running in parallel.
+- Next step: None.
 
 ### Acceptance
 
 - The package pins acpx, pi-acp and claude-agent-acp; `isswf dispatch` uses the pinned adapters, not an `npx` cache copy; the command guard allows installing exactly the pinned versions; the release procedure updates them to the latest versions and blocks the release unless the delegation tests pass. Changing the release procedure is reserved to the operator.
 
+### Evidence
+
+- Merged into initiative/I0103, V007 pass, job-tier stamp on the last code commit
+
 ## J006
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: Claude and Pi coordinators delegate only through `isswf dispatch`
 - Depends on: J002, J003, J004, J005
-- Brief: [brief-r1.md](jobs/J006/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J006/brief-r1.md)
 - Blocker: None.
-- Next step: After J002-J005.
+- Next step: Worker A001 dispatched.
 
 ### Acceptance
 
