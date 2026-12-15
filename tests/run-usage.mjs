@@ -444,18 +444,30 @@ console.log('run usage observed tests passed');
     const plan = '# I0001: Dispatch usage\n\nType: enhancement\n\n## J001\n\n- Status: in-progress\n- Objective: Usage.\n- Depends on: None\n- Brief: [brief-r1.md](jobs/J001/brief-r1.md)\n- Blocker: None.\n- Next step: Continue.\n\n### Acceptance\n\n- Works.\n\n### Evidence\n\n- None.\n';
     const claudeId = '11111111-2222-4333-8444-555555555555';
     const piId = '66666666-7777-4888-8999-aaaaaaaaaaaa';
+    const customPiId = '88888888-9999-4aaa-8bbb-cccccccccccc';
     const missingPiId = '77777777-8888-4999-8aaa-bbbbbbbbbbbb';
     const piSession = '01a2510b-9fd4-7613-bc4c-879e3415b9a8';
+    const customPiSession = '02b3621c-8ae5-8724-cd5d-98af4526c0b9';
+    const missingPiSession = '03c4732d-9bf6-9835-de6e-a9b05637d2ca';
     const claudeRunDir = join(dir, 'dispatch-runs/claude');
     const piRunDir = join(dir, 'dispatch-runs/pi-found');
+    const customPiRunDir = join(dir, 'dispatch-runs/pi-custom');
     const missingPiDir = join(dir, 'dispatch-runs/pi-missing');
+    const customSessionFile = join(dir, 'configured-session-dir/2026-01-04T00-00-00-000Z_custom.jsonl');
+    const piAcpMap = join(dir, 'pi-acp/session-map.json');
     const resultOf = (id, agent, recordDir, extra = {}) => JSON.stringify({ version: 1, kind: 'isswf.dispatch', dispatchId: id, recordDir, project, agent, status: 'finished', ok: true, ...extra });
     await put(`${job}/brief-r1.md`, '# Brief\n');
     await put('project/.factory/initiatives/I0001/plan.md', plan);
-    await put(`${job}/A001.md`, `# Attempt\n\n- Brief path: I0001/jobs/J001/brief-r1.md\n- Run: claude agent=a1b2c3\n- Run: dispatch id=${claudeId} dir=${claudeRunDir}\n- Run: dispatch id=${piId} dir=${piRunDir}\n- Run: dispatch id=${missingPiId} dir=${missingPiDir}\n`);
+    await put(`${job}/A001.md`, `# Attempt\n\n- Brief path: I0001/jobs/J001/brief-r1.md\n- Run: claude agent=a1b2c3\n- Run: dispatch id=${claudeId} dir=${claudeRunDir}\n- Run: dispatch id=${piId} dir=${piRunDir}\n- Run: dispatch id=${customPiId} dir=${customPiRunDir}\n- Run: dispatch id=${missingPiId} dir=${missingPiDir}\n`);
     await put('dispatch-runs/claude/result.json', resultOf(claudeId, 'claude', claudeRunDir, { usage: { input: 2, output: 5, cacheRead: 9622, cacheWrite: 9420, total: 19049, costUsd: 0.00210872 } }));
     await put('dispatch-runs/pi-found/result.json', resultOf(piId, 'pi', piRunDir, { sessionId: piSession }));
-    await put('dispatch-runs/pi-missing/result.json', resultOf(missingPiId, 'pi', missingPiDir, { sessionId: '02b3621c-8ae5-8724-cd5d-98af4526c0b9' }));
+    await put('dispatch-runs/pi-custom/result.json', resultOf(customPiId, 'pi', customPiRunDir, { sessionId: customPiSession }));
+    await put('dispatch-runs/pi-missing/result.json', resultOf(missingPiId, 'pi', missingPiDir, { sessionId: missingPiSession }));
+    await put('pi-acp/session-map.json', JSON.stringify({ version: 1, sessions: { [customPiSession]: { sessionId: customPiSession, cwd: '/repo', sessionFile: customSessionFile } } }));
+    await put('configured-session-dir/2026-01-04T00-00-00-000Z_custom.jsonl', jsonl([
+      { type: 'session', version: 3, id: customPiSession, timestamp: '2026-01-04T00:01:00.000Z', cwd: '/repo' },
+      { type: 'message', id: 'c1', timestamp: '2026-01-04T00:01:01.000Z', message: { role: 'assistant', model: 'pi-custom', usage: { input: 7, output: 1, cacheRead: 1, cacheWrite: 0, totalTokens: 9 }, stopReason: 'stop', content: [{ type: 'text', text: 'done' }], timestamp: '2026-01-04T00:01:01.000Z' } },
+    ]));
     await put(`dispatch-pi/sessions/--repo--/2026-01-04T00-00-00-000Z_${piSession}.jsonl`, jsonl([
       { type: 'session', version: 3, id: piSession, timestamp: '2026-01-04T00:00:00.000Z', cwd: '/repo' },
       { type: 'message', id: 'm1', timestamp: '2026-01-04T00:00:00.500Z', message: { role: 'system', content: '', sections: { preamble: 'Read .agents/roles/worker.md.' }, timestamp: '2026-01-04T00:00:00.500Z' } },
@@ -463,16 +475,17 @@ console.log('run usage observed tests passed');
       { type: 'message', id: 'm3', timestamp: '2026-01-04T00:00:02.000Z', message: { role: 'assistant', model: 'pi-test-3', usage: { input: 10, output: 2, cacheRead: 3, cacheWrite: 4, totalTokens: 19 }, stopReason: 'stop', content: [{ type: 'toolCall', id: 'q1', name: 'read', arguments: { path: '/repo/.agents/roles/worker.md' } }, { type: 'text', text: 'done' }], timestamp: '2026-01-04T00:00:02.000Z' } },
     ]));
     const snapshot = await readSnapshot(project, nodeFs);
-    await addRunUsage(snapshot, { fs: nodeFs, claudeDir, piDir, project, cache: new Map() });
+    await addRunUsage(snapshot, { fs: nodeFs, claudeDir, piDir, piAcpMap, project, cache: new Map() });
     const entry = snapshot.initiatives[0].jobs[0].rounds[0].entries.find(item => item.id === 'A001');
     assert.deepEqual(entry.runs.map(({ host, kind, id }) => [host, kind, id]), [
       ['claude', 'agent', 'a1b2c3'],
       ['dispatch', 'id', claudeId],
       ['dispatch', 'id', piId],
+      ['dispatch', 'id', customPiId],
       ['dispatch', 'id', missingPiId],
     ]);
     assert.equal(entry.runs[1].recordDir, claudeRunDir);
-    const [existing, claude, pi, missing] = entry.runs.map(run => run.usage);
+    const [existing, claude, pi, customPi, missing] = entry.runs.map(run => run.usage);
     assert.equal(existing.reason, 'transcript-not-found');
     assert.deepEqual(claude, {
       found: true, finished: true, model: 'unknown', tokens: { input: 2, output: 5, cacheRead: 9622, cacheWrite: 9420 },
@@ -487,6 +500,9 @@ console.log('run usage observed tests passed');
     assert.deepEqual(pi.usedReferences, { '.agents/roles/worker.md': 1 });
     assert.deepEqual(pi.readPaths, ['/repo/.agents/roles/worker.md']);
     assert.equal(pi.costUsd, 'unknown');
+    assert.equal(customPi.found, true, 'a Pi session outside the default sessions tree resolves through pi-acp\'s stored sessionFile');
+    assert.equal(customPi.model, 'pi-custom');
+    assert.deepEqual(customPi.tokens, { input: 7, output: 1, cacheRead: 1, cacheWrite: 0 });
     assert.deepEqual([missing.found, missing.reason, missing.tokens, missing.finished], [false, 'no-transcript', 'unknown', 'unknown']);
   } finally {
     await rm(dir, { recursive: true, force: true });
