@@ -165,7 +165,7 @@ function validateManifest(bytes) {
   let manifest;
   try { manifest = JSON.parse(bytes.toString('utf8')); }
   catch { fail('The committed package.json is not valid JSON'); }
-  const nativeProfiles = Object.hasOwn(manifest?.pi ?? {}, 'subagents') ? { subagents: { agents: ['./.agents/hosts/pi/agents'] }, extensions: ['./tools/isswf-record-guard-pi-extension.mjs', './tools/isswf-dispatch-guard-pi-extension.mjs', './tools/isswf-command-guard-pi-extension.mjs', './tools/isswf-compaction-pi-extension.mjs', './tools/isswf-initiatives-pi-extension.mjs'] } : {};
+  const nativeProfiles = Object.hasOwn(manifest?.pi ?? {}, 'subagents') ? { subagents: { agents: ['./.agents/hosts/pi/agents'] }, extensions: ['./tools/isswf-record-guard-pi-extension.mjs', './tools/isswf-dispatch-guard-pi-extension.mjs', './tools/isswf-command-guard-pi-extension.mjs', './tools/isswf-compaction-pi-extension.mjs', './tools/isswf-initiatives-pi-extension.mjs', './tools/git-evidence-pi-extension.mjs'] } : {};
   const manifestKeys = ['bin,description,files,keywords,name,pi,scripts,version', 'bin,description,files,keywords,name,pi,version'];
   const keys = plainObject(manifest) ? Object.keys(manifest).sort().join(',') : '';
   if (

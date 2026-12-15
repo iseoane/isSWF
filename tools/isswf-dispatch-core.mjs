@@ -7,12 +7,13 @@ import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assignmentOf, resolveDir, samePath } from './isswf-branch-guard-core.mjs';
 import { guardDispatch, selectionEntry } from './isswf-dispatch-guard-core.mjs';
+import { reviewBindings } from './git-evidence-bindings.mjs';
 import { stateDirectory } from './project-state.mjs';
 
-// One row per target agent: the acpx name, effort option, role-profile location and delivery, and the guard host, input shape and route handling.
+// One row per target agent: the acpx name, effort option, role-profile location and delivery, the guard host, input shape and route handling, and the reviewer evidence route.
 const AGENTS = {
-  claude: { acpxAgent: 'claude', effortOption: 'effort', profileDir: 'agents', profileDelivery: 'append-system-prompt', guard: { host: 'claude', input: 'claude', routes: 'ignore-claude-routes' } },
-  pi: { acpxAgent: 'pi', effortOption: 'thought_level', profileDir: '.agents/hosts/pi/agents', profileDelivery: 'task', guard: { host: 'pi', input: 'pi', routes: 'keep' } },
+  claude: { acpxAgent: 'claude', effortOption: 'effort', profileDir: 'agents', profileDelivery: 'append-system-prompt', guard: { host: 'claude', input: 'claude', routes: 'ignore-claude-routes' }, evidence: 'acp-mcp' },
+  pi: { acpxAgent: 'pi', effortOption: 'thought_level', profileDir: '.agents/hosts/pi/agents', profileDelivery: 'task', guard: { host: 'pi', input: 'pi', routes: 'keep' }, evidence: 'pi-extension' },
 };
 const GUARD_INPUTS = {
   claude: (entry, task) => ({ subagent_type: entry.agent, model: entry.model, effort: entry.effort, prompt: task }),
@@ -65,6 +66,23 @@ const withoutClaudeRoutes = (io, selectionPath) => ({
 const GUARD_ROUTES = {
   'ignore-claude-routes': (io, selectionPath) => withoutClaudeRoutes(io, selectionPath),
   keep: io => io,
+};
+// Reviewer evidence routes: the Claude ACP client receives an MCP server config file; Pi reads the bindings from its child environment and loads its package evidence extension.
+const EVIDENCE_ROUTES = {
+  'acp-mcp': async ({ bindings, factoryRoot, recordDir }) => {
+    const configPath = join(recordDir, 'mcp-config.json');
+    const config = {
+      mcpServers: [{
+        name: 'isswf_git_evidence',
+        command: process.execPath,
+        args: [join(factoryRoot, 'tools/git-evidence-mcp.mjs')],
+        env: [{ name: 'ISSWF_GIT_EVIDENCE_BINDINGS', value: JSON.stringify(bindings) }],
+      }],
+    };
+    await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`, { mode: PRIVATE_FILE });
+    return { args: ['--mcp-config', configPath], env: false };
+  },
+  'pi-extension': async () => ({ args: [], env: true }),
 };
 
 const alive = pid => {
@@ -230,7 +248,7 @@ function readStream(text) {
 export async function dispatch({
   project, agent, role, task, recordDir, acpx, timeoutMs,
   env = process.env, platform = process.platform, agentCommand, factoryRoot = DEFAULT_FACTORY_ROOT,
-  killProcessTree = killTree,
+  killProcessTree = killTree, agentRows = AGENTS,
 } = {}) {
   if (typeof project !== 'string' || !isAbsolute(project) || typeof recordDir !== 'string' || !isAbsolute(recordDir) || typeof acpx !== 'string' || !isAbsolute(acpx)) {
     throw fail('absolute-paths-required', 'project, recordDir and acpx must be absolute paths');
@@ -241,8 +259,8 @@ export async function dispatch({
   }
   const refusedAt = task.split('\n').findIndex(line => line.includes(TOOL_REFUSAL)) + 1;
   if (refusedAt > 0) throw fail('invalid-task', `the task's line ${refusedAt} carries an isSWF tool refusal (${TOOL_REFUSAL}); the task text was probably replaced by a command's output`);
-  if (!Object.hasOwn(AGENTS, agent)) throw fail('invalid-agent', `the agent must be one of ${Object.keys(AGENTS).join(', ')}`);
-  const row = AGENTS[agent];
+  if (!Object.hasOwn(agentRows, agent)) throw fail('invalid-agent', `the agent must be one of ${Object.keys(agentRows).join(', ')}`);
+  const row = agentRows[agent];
   const guardHost = row.guard?.host;
   const guardInput = Object.hasOwn(GUARD_INPUTS, row.guard?.input ?? '') ? GUARD_INPUTS[row.guard.input] : undefined;
   const guardRoute = Object.hasOwn(GUARD_ROUTES, row.guard?.routes ?? '') ? GUARD_ROUTES[row.guard.routes] : undefined;
@@ -250,6 +268,10 @@ export async function dispatch({
     throw fail('invalid-agent', `the ${agent} row needs a guard host, input shape, route handling and profile delivery`);
   }
   if (!ROLES.includes(role)) throw fail('invalid-role', `the role must be one of ${ROLES.join(', ')}`);
+  const evidenceRoute = role === 'isswf-reviewer' ? row.evidence : undefined;
+  if (role === 'isswf-reviewer' && !Object.hasOwn(EVIDENCE_ROUTES, evidenceRoute ?? '')) {
+    throw fail('evidence-route-missing', `the ${agent} row declares no bound-evidence route for reviewers`);
+  }
   if ((await stat(acpx).catch(() => undefined))?.isFile() !== true) throw fail('invalid-acpx', `the acpx CLI ${acpx} is not a file`);
   timeoutMs ??= ROLE_TIMEOUT_MS[role];
 
@@ -277,25 +299,30 @@ export async function dispatch({
   if (verdict.deny !== undefined) throw fail(`refused-${verdict.condition}`, verdict.deny);
 
   const profile = await readProfile(factoryRoot, row, role);
+  const bindings = role === 'isswf-reviewer' ? await reviewBindings({ project: checkout, task }) : undefined;
   const { acpxAgent, effortOption, profileDelivery } = row;
-  const acpxAgentArgs = agentCommand === undefined
-    ? [acpxAgent, 'exec', '--config-option', `${effortOption}=${entry.effort}`]
-    : ['--agent', agentCommand, 'exec', '--config-option', `${effortOption}=${entry.effort}`];
   const profileArgs = profileDelivery === 'append-system-prompt' ? ['--append-system-prompt', profile] : [];
   const prompt = `${task.trimEnd()}\n\nTrusted factory root: ${factoryRoot}\n`;
   const taskText = profileDelivery === 'task' ? `${profile}\n\n${prompt}` : prompt;
-  const acpxArgs = ['--format', 'json', '--cwd', checkout, '--model', entry.model, ...profileArgs, ...acpxAgentArgs];
-  const argv = [process.execPath, acpx, ...acpxArgs];
   const streamPath = join(recordDir, 'stream.ndjson');
   const stderrPath = join(recordDir, 'stderr.log');
   const resultPath = join(recordDir, 'result.json');
   await mkdir(recordDir, { recursive: true });
+  const evidenceOptions = bindings === undefined ? { args: [], env: false } : await EVIDENCE_ROUTES[evidenceRoute]({ bindings, factoryRoot, recordDir });
+  const acpxAgentArgs = agentCommand === undefined
+    ? [acpxAgent, 'exec', '--config-option', `${effortOption}=${entry.effort}`]
+    : ['--agent', agentCommand, 'exec', '--config-option', `${effortOption}=${entry.effort}`];
+  const acpxArgs = ['--format', 'json', '--cwd', checkout, '--model', entry.model, ...profileArgs, ...evidenceOptions.args, ...acpxAgentArgs];
+  const argv = [process.execPath, acpx, ...acpxArgs];
   const dispatchId = randomUUID();
   const fds = [openSync(streamPath, 'w', PRIVATE_FILE), openSync(stderrPath, 'w', PRIVATE_FILE)];
   const startedAt = new Date().toISOString();
+  // Inherited evidence bindings never reach the child; a Pi reviewer gets its own from the review task through the package evidence extension.
+  const { PI_SUBAGENT_EXTENSION_BINDINGS: _inheritedPi, ISSWF_GIT_EVIDENCE_BINDINGS: _inheritedClaude, ...inheritedEnv } = env;
+  const childEnv = { ...inheritedEnv, [DISPATCH_MARKER]: dispatchId, ...(evidenceOptions.env && { PI_SUBAGENT_EXTENSION_BINDINGS: JSON.stringify(bindings) }) };
   let child;
   try {
-    child = spawn(argv[0], argv.slice(1), { cwd: checkout, stdio: ['pipe', ...fds], env: { ...env, [DISPATCH_MARKER]: dispatchId }, detached: platform !== 'win32', windowsHide: true, shell: false });
+    child = spawn(argv[0], argv.slice(1), { cwd: checkout, stdio: ['pipe', ...fds], env: childEnv, detached: platform !== 'win32', windowsHide: true, shell: false });
   } catch {
     for (const fd of fds) closeSync(fd);
     throw fail('acpx-spawn-failed');
