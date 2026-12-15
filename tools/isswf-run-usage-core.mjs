@@ -125,8 +125,30 @@ async function locatePiRun(fs, project, id) {
   return (await fs.exists(path)) ? { path } : null;
 }
 
-// pi-acp starts Pi without `--no-session`, so Pi writes `sessions/<encoded cwd>/<timestamp>_<sessionId>.jsonl`.
-async function locatePiAcpSession(fs, piDir, id) {
+// pi-acp records the sessionFile Pi actually opened in its session map, which covers session directories configured
+// outside Pi's default `sessions/` tree.
+const MAP_BYTES = 1024 * 1024;
+const MAP_PATH = /^(?:\/|[A-Za-z]:[\\/]|\\\\)/u;
+async function mappedPiAcpSession(fs, piAcpMap, id) {
+  if (typeof piAcpMap !== 'string' || piAcpMap === '') return null;
+  try {
+    const { size } = await fs.stat(piAcpMap);
+    if (size > MAP_BYTES) return null;
+    const map = JSON.parse(await fs.read(piAcpMap));
+    if (!map || map.version !== 1 || typeof map.sessions !== 'object' || map.sessions === null || Array.isArray(map.sessions)) return null;
+    const path = map.sessions[id]?.sessionFile;
+    if (typeof path !== 'string' || !MAP_PATH.test(path)) return null;
+    return (await fs.exists(path)) ? { path } : null;
+  } catch {
+    return null;
+  }
+}
+
+// pi-acp starts Pi without `--no-session`, so Pi writes `sessions/<encoded cwd>/<timestamp>_<sessionId>.jsonl`;
+// a configured session directory is found through pi-acp's stored path first.
+async function locatePiAcpSession(fs, piDir, id, piAcpMap) {
+  const mapped = await mappedPiAcpSession(fs, piAcpMap, id);
+  if (mapped) return mapped;
   if (typeof piDir !== 'string' || piDir === '') return null;
   const join = joiner(piDir);
   const sessions = join(piDir, 'sessions');
@@ -474,8 +496,8 @@ async function piFinished(fs, meta) {
 }
 
 // Resolves a dispatch run from its record directory: Claude's usage comes from result.json and Pi's from
-// the session file pi-acp leaves under Pi's sessions directory.
-async function resolveDispatchUsage({ id, recordDir }, { fs, piDir, project }) {
+// the session file pi-acp leaves under Pi's configured session directory.
+async function resolveDispatchUsage({ id, recordDir }, { fs, piDir, piAcpMap, project }) {
   if (typeof recordDir !== 'string' || recordDir === '') return unknownUsage('invalid-record-dir');
   let read;
   try { read = await readFile(fs, joiner(recordDir)(recordDir, 'result.json')); } catch { return unknownUsage('result-not-found'); }
@@ -499,7 +521,7 @@ async function resolveDispatchUsage({ id, recordDir }, { fs, piDir, project }) {
   }
   if (result.agent === 'pi') {
     if (typeof result.sessionId !== 'string' || !PI_SESSION_ID.test(result.sessionId)) return unknownUsage('session-id-missing');
-    const located = await locatePiAcpSession(fs, piDir, result.sessionId);
+    const located = await locatePiAcpSession(fs, piDir, result.sessionId, piAcpMap);
     if (!located) return unknownUsage('no-transcript');
     if (located.ambiguous) return unknownUsage('ambiguous-transcript');
     let trace;

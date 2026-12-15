@@ -44,7 +44,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         // Same roots the hosts use: CLAUDE_CONFIG_DIR (as token-native-claude-transcript.mjs) and PI_CODING_AGENT_DIR.
         const claudeDir = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
         const piDir = process.env.PI_CODING_AGENT_DIR || join(homedir(), '.pi', 'agent');
-        await addRunUsage(snapshot, { fs: nodeFs, claudeDir, piDir, cache: new Map() });
+        const piAcpMap = join(homedir(), '.pi', 'pi-acp', 'session-map.json');
+        await addRunUsage(snapshot, { fs: nodeFs, claudeDir, piDir, piAcpMap, cache: new Map() });
       }
       console.log(JSON.stringify(snapshot, null, 2));
     } catch (error) {
