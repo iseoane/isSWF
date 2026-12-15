@@ -259,6 +259,22 @@ try {
     assert.deepEqual(saved.usage, result.usage);
   }
 
+  // Reusing a record directory is refused before overwriting the first launch, so its run identity remains resolvable.
+  {
+    const recordDir = recordDirFor('reuse');
+    const first = await run('reuse', 'usage', { agent: 'claude' });
+    assert.equal(first.status, 'finished');
+    const savedBefore = await readFile(join(recordDir, 'result.json'), 'utf8');
+    const second = await run('reuse', 'usage', { agent: 'claude' }).then(() => undefined, error => error);
+    assert.equal(second?.code, 'record-dir-exists');
+    assert.equal(await readFile(join(recordDir, 'result.json'), 'utf8'), savedBefore);
+    const { resolveRunUsage } = await import(pathToFileURL(join(source, 'tools/isswf-run-usage-core.mjs')).href);
+    const { nodeFs } = await import(pathToFileURL(join(source, 'tools/isswf-snapshot.mjs')).href);
+    const usage = await resolveRunUsage({ host: 'dispatch', kind: 'id', id: first.dispatchId, recordDir }, { fs: nodeFs, claudeDir: join(root, 'none'), piDir: join(root, 'none'), project });
+    assert.equal(usage.found, true);
+    assert.deepEqual(usage.tokens, { input: 2, output: 5, cacheRead: 9622, cacheWrite: 9420 });
+  }
+
   // The CLI uses the production positional-agent argv and resolves the fixture stand-in through acpx's project config.
   {
     const task = workerTask();
