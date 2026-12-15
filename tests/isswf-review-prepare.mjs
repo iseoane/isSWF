@@ -426,9 +426,12 @@ try {
   assert.doesNotMatch(recordDeltaText, /initiatives\/I0001\/jobs/u, 'the delta diff excludes the record path');
   assert.match(await readFile(recordEnvelope.diff.path, 'utf8'), /initiatives\/I0001\/jobs\/J001\/A001\.md/u, 'the full diff still carries the record path the delta excludes');
   // Git reads a backslash in a pathspec as an escape on POSIX, so the Windows-form exclusion keeps the record path; the
-  // delta pathspec stays in the forward-slash form Git applies on Windows too, where it normalizes the separators.
-  const windowsForm = git(root, 'diff', '--name-only', deltaBase, deltaCandidate, '--', '.', ':(exclude).factory\\initiatives');
-  assert.match(windowsForm, /initiatives\/I0001\/jobs/u, 'a Windows-form pathspec keeps the record path, so the delta pathspec must stay in the forward-slash form');
+  // delta pathspec stays in the forward-slash form Git applies on Windows too, where it normalizes the separators. The
+  // Windows-form check is that POSIX negative control, so it runs on POSIX only.
+  if (process.platform !== 'win32') {
+    const windowsForm = git(root, 'diff', '--name-only', deltaBase, deltaCandidate, '--', '.', ':(exclude).factory\\initiatives');
+    assert.match(windowsForm, /initiatives\/I0001\/jobs/u, 'a Windows-form pathspec keeps the record path on POSIX, so the delta pathspec must stay in the forward-slash form');
+  }
   await rm(recordDelta.record);
 } finally {
   await rm(temp, { recursive: true, force: true });
