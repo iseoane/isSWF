@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { chmod, lstat, mkdir, mkdtemp, readFile, realpath, rm, rmdir, stat, symlink, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { delimiter, dirname, join, resolve } from 'node:path';
+import { delimiter, dirname, join, posix, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
@@ -290,9 +290,11 @@ try {
 
   // Without --acpx the dispatch resolves the standard pinned prefix under the user data directory, per platform.
   {
-    assert.equal(defaultAcpxPath({ env: { XDG_DATA_HOME: join(root, 'data') }, platform: 'linux' }), join(root, 'data', 'isswf', 'acpx', 'node_modules', 'acpx', 'dist', 'cli.js'));
-    assert.equal(defaultAcpxPath({ env: { HOME: join(root, 'home') }, platform: 'linux' }), join(root, 'home', '.local', 'share', 'isswf', 'acpx', 'node_modules', 'acpx', 'dist', 'cli.js'));
-    assert.equal(defaultAcpxPath({ env: { XDG_DATA_HOME: 'relative', HOME: join(root, 'home') }, platform: 'linux' }), join(root, 'home', '.local', 'share', 'isswf', 'acpx', 'node_modules', 'acpx', 'dist', 'cli.js'), 'a non-absolute XDG_DATA_HOME is ignored');
+    // Linux resolution follows POSIX rules, so its fixtures are POSIX paths even on a Windows host.
+    const posixRoot = '/var/isswf-fixture';
+    assert.equal(defaultAcpxPath({ env: { XDG_DATA_HOME: posix.join(posixRoot, 'data') }, platform: 'linux' }), posix.join(posixRoot, 'data', 'isswf', 'acpx', 'node_modules', 'acpx', 'dist', 'cli.js'));
+    assert.equal(defaultAcpxPath({ env: { HOME: posix.join(posixRoot, 'home') }, platform: 'linux' }), posix.join(posixRoot, 'home', '.local', 'share', 'isswf', 'acpx', 'node_modules', 'acpx', 'dist', 'cli.js'));
+    assert.equal(defaultAcpxPath({ env: { XDG_DATA_HOME: 'relative', HOME: posix.join(posixRoot, 'home') }, platform: 'linux' }), posix.join(posixRoot, 'home', '.local', 'share', 'isswf', 'acpx', 'node_modules', 'acpx', 'dist', 'cli.js'), 'a non-absolute XDG_DATA_HOME is ignored');
     assert.equal(defaultAcpxPath({ env: { LOCALAPPDATA: 'C:\\Users\\u\\AppData\\Local' }, platform: 'win32' }), 'C:\\Users\\u\\AppData\\Local\\isswf\\acpx\\node_modules\\acpx\\dist\\cli.js');
     assert.equal(defaultAcpxPath({ env: { XDG_DATA_HOME: 'C:/data' }, platform: 'win32' }), undefined, 'win32 resolves only %LOCALAPPDATA%');
     assert.equal(defaultAcpxPath({ env: { LOCALAPPDATA: 'C:/data' }, platform: 'linux' }), undefined, 'linux ignores %LOCALAPPDATA%');
@@ -304,7 +306,7 @@ try {
     const emptyHome = join(root, 'no-acpx-home');
     const recordDir = recordDirFor('default-acpx-missing');
     await assert.rejects(
-      dispatch({ project, agent: 'pi', role: 'isswf-researcher', task: baseTask(), recordDir, env: { ...envFor('default-acpx-missing', 'ok'), XDG_DATA_HOME: '', HOME: emptyHome }, timeoutMs: 20000 }),
+      dispatch({ project, agent: 'pi', role: 'isswf-researcher', task: baseTask(), recordDir, env: { ...envFor('default-acpx-missing', 'ok'), XDG_DATA_HOME: '', HOME: emptyHome, LOCALAPPDATA: emptyHome }, timeoutMs: 20000 }),
       error => {
         assert.equal(error.code, 'default-acpx-missing', error.message);
         assert.match(error.message, /no acpx CLI at .+isswf[/\\]acpx[/\\]node_modules[/\\]acpx[/\\]dist[/\\]cli\.js/u);
@@ -314,7 +316,7 @@ try {
       },
     );
     assert.equal(await exists(recordDir), false, 'the missing-prefix refusal writes no record');
-    const missingDataDir = await dispatch({ project, agent: 'pi', role: 'isswf-researcher', task: baseTask(), recordDir, env: { XDG_DATA_HOME: '', HOME: '' }, timeoutMs: 20000 }).then(() => undefined, error => error);
+    const missingDataDir = await dispatch({ project, agent: 'pi', role: 'isswf-researcher', task: baseTask(), recordDir, env: { XDG_DATA_HOME: '', HOME: '', LOCALAPPDATA: '' }, timeoutMs: 20000 }).then(() => undefined, error => error);
     assert.equal(missingDataDir.code, 'default-acpx-missing', missingDataDir.message);
     assert.match(missingDataDir.message, /cannot be resolved/u);
   }
@@ -323,7 +325,7 @@ try {
   {
     const taskFile = join(root, 'default-acpx-task.md');
     await put(taskFile, `${baseTask()}\n`);
-    const env = { ...envFor('cli-default-acpx-missing', 'ok'), XDG_DATA_HOME: '', HOME: join(root, 'no-acpx-home') };
+    const env = { ...envFor('cli-default-acpx-missing', 'ok'), XDG_DATA_HOME: '', HOME: join(root, 'no-acpx-home'), LOCALAPPDATA: join(root, 'no-acpx-home') };
     const recordDir = recordDirFor('cli-default-acpx-missing');
     const refused = cli('cli-default-acpx-missing', ['--project', project, '--agent', 'pi', '--role', 'isswf-researcher', '--task-file', taskFile, '--record-dir', recordDir], 'ok', env);
     assert.equal(refused.status, 2, refused.stderr.trim());
@@ -772,42 +774,60 @@ try {
     const relativeBin = join(project, 'relative-bin');
     const previousCwd = process.cwd();
     try {
-      await put(join(relativeBin, 'pi'), `#!${process.execPath}\n${fakePiSource}`);
-      await chmod(join(relativeBin, 'pi'), 0o755);
       process.chdir(dispatcherDir);
-      const relativeEnv = { ...envFor('reviewer-relative-path', 'ok'), PATH: 'relative-bin' };
-      const relativeResult = await run('reviewer-relative-path', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, env: relativeEnv }).catch(error => error);
-      assert.equal(relativeResult.status, 'finished', relativeResult.code ?? relativeResult.message);
-      const relativeRecorded = JSON.parse(await readFile(envFor('reviewer-relative-path', 'ok').STANDIN_RECORD, 'utf8'));
-      const relativeWrapper = join(relativeRecorded.path.split(delimiter)[0], relativeRecorded.env.PI_ACP_PI_COMMAND);
-      assert.ok((await readFile(relativeWrapper, 'utf8')).includes(`exec '${join(relativeBin, 'pi')}'`), 'the wrapper runs the Pi executable resolved in the target checkout as an absolute path');
-      const wrappedRelative = runWrapper(relativeRecorded.env.PI_ACP_PI_COMMAND, { ...envFor('reviewer-relative-path', 'ok'), ...relativeRecorded.env, PATH: relativeRecorded.path }, false);
-      assert.equal(wrappedRelative.status, 0, wrappedRelative.stderr);
-      const relativeFakePi = JSON.parse(await readFile(envFor('reviewer-relative-path', 'ok').FAKE_PI_RECORD, 'utf8'));
-      assert.deepEqual(relativeFakePi.tools, ['isswf_git_content', 'isswf_git_diff', 'isswf_git_identity'], 'the relative-PATH launch registers all three bound evidence tools');
-      assert.deepEqual(relativeFakePi.errors, []);
+      // The shebang executable is a POSIX fixture; native Windows resolves a pi.cmd and pi-launcher.js pair instead.
+      if (process.platform !== 'win32') {
+        await put(join(relativeBin, 'pi'), `#!${process.execPath}\n${fakePiSource}`);
+        await chmod(join(relativeBin, 'pi'), 0o755);
+        const relativeEnv = { ...envFor('reviewer-relative-path', 'ok'), PATH: 'relative-bin' };
+        const relativeResult = await run('reviewer-relative-path', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, env: relativeEnv }).catch(error => error);
+        assert.equal(relativeResult.status, 'finished', relativeResult.code ?? relativeResult.message);
+        const relativeRecorded = JSON.parse(await readFile(envFor('reviewer-relative-path', 'ok').STANDIN_RECORD, 'utf8'));
+        const relativeWrapper = join(relativeRecorded.path.split(delimiter)[0], relativeRecorded.env.PI_ACP_PI_COMMAND);
+        assert.ok((await readFile(relativeWrapper, 'utf8')).includes(`exec '${join(relativeBin, 'pi')}'`), 'the wrapper runs the Pi executable resolved in the target checkout as an absolute path');
+        const wrappedRelative = runWrapper(relativeRecorded.env.PI_ACP_PI_COMMAND, { ...envFor('reviewer-relative-path', 'ok'), ...relativeRecorded.env, PATH: relativeRecorded.path }, false);
+        assert.equal(wrappedRelative.status, 0, wrappedRelative.stderr);
+        const relativeFakePi = JSON.parse(await readFile(envFor('reviewer-relative-path', 'ok').FAKE_PI_RECORD, 'utf8'));
+        assert.deepEqual(relativeFakePi.tools, ['isswf_git_content', 'isswf_git_diff', 'isswf_git_identity'], 'the relative-PATH launch registers all three bound evidence tools');
+        assert.deepEqual(relativeFakePi.errors, []);
 
-      // A relative entry that exists only under the dispatcher's directory does not let preflight accept an executable the child cannot run.
-      await rm(relativeBin, { recursive: true, force: true });
-      await put(join(dispatcherDir, 'relative-bin', 'pi'), `#!${process.execPath}\n${fakePiSource}`);
-      await chmod(join(dispatcherDir, 'relative-bin', 'pi'), 0o755);
-      await assert.rejects(run('reviewer-relative-outside', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, env: { ...envFor('reviewer-relative-outside', 'ok'), PATH: 'relative-bin' } }), error => {
-        assert.equal(error.code, 'host-executable-not-found', error.message);
-        return true;
-      });
-      assert.equal(await exists(recordDirFor('reviewer-relative-outside')), false, 'a Pi executable only in the dispatcher directory writes no record');
-      assert.equal(await exists(envFor('reviewer-relative-outside', 'ok').STANDIN_RECORD), false, 'a Pi executable only in the dispatcher directory starts no process');
+        // A relative entry that exists only under the dispatcher's directory does not let preflight accept an executable the child cannot run.
+        await rm(relativeBin, { recursive: true, force: true });
+        await put(join(dispatcherDir, 'relative-bin', 'pi'), `#!${process.execPath}\n${fakePiSource}`);
+        await chmod(join(dispatcherDir, 'relative-bin', 'pi'), 0o755);
+        await assert.rejects(run('reviewer-relative-outside', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, env: { ...envFor('reviewer-relative-outside', 'ok'), PATH: 'relative-bin' } }), error => {
+          assert.equal(error.code, 'host-executable-not-found', error.message);
+          return true;
+        });
+        assert.equal(await exists(recordDirFor('reviewer-relative-outside')), false, 'a Pi executable only in the dispatcher directory writes no record');
+        assert.equal(await exists(envFor('reviewer-relative-outside', 'ok').STANDIN_RECORD), false, 'a Pi executable only in the dispatcher directory starts no process');
+      }
 
-      // On Windows a relative PATH entry resolves the shim to an absolute launcher path for the wrapper.
+      // A relative PATH entry resolves the Windows shim to an absolute launcher path for the wrapper. The simulated case runs on every host; native Windows also runs it without the platform override.
       const relativeWin = join(project, 'relative-win');
-      await put(join(relativeWin, 'pi.cmd'), '@echo off\r\n');
-      await put(join(relativeWin, 'pi-launcher.js'), fakePiSource);
-      const winRelative = await run('reviewer-relative-win', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, platform: 'win32', env: { ...envFor('reviewer-relative-win', 'ok'), PATH: 'relative-win' } }).catch(error => error);
-      assert.equal(winRelative.status, 'finished', winRelative.code ?? winRelative.message);
-      const winRelativeRecorded = JSON.parse(await readFile(envFor('reviewer-relative-win', 'ok').STANDIN_RECORD, 'utf8'));
-      const winRelativeWrapper = join(recordDirFor('reviewer-relative-win'), 'pi-evidence-bin', winRelativeRecorded.env.PI_ACP_PI_COMMAND);
-      assert.ok((await readFile(winRelativeWrapper, 'utf8')).includes(`"${join(relativeWin, 'pi-launcher.js').replaceAll('%', '%%')}"`), 'the Windows wrapper runs an absolute launcher path resolved in the target checkout');
-      await rm(relativeWin, { recursive: true, force: true });
+      const winCases = [{ name: 'reviewer-relative-win', options: { platform: 'win32' } }, ...(process.platform === 'win32' ? [{ name: 'reviewer-relative-win-native', options: {} }] : [])];
+      for (const { name, options } of winCases) {
+        await put(join(relativeWin, 'pi.cmd'), '@echo off\r\n');
+        await put(join(relativeWin, 'pi-launcher.js'), fakePiSource);
+        const winRelative = await run(name, 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, ...options, env: { ...envFor(name, 'ok'), PATH: 'relative-win' } }).catch(error => error);
+        assert.equal(winRelative.status, 'finished', winRelative.code ?? winRelative.message);
+        const winRelativeRecorded = JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
+        const winRelativeWrapper = join(recordDirFor(name), 'pi-evidence-bin', winRelativeRecorded.env.PI_ACP_PI_COMMAND);
+        assert.ok((await readFile(winRelativeWrapper, 'utf8')).includes(`"${join(relativeWin, 'pi-launcher.js').replaceAll('%', '%%')}"`), 'the Windows wrapper runs an absolute launcher path resolved in the target checkout');
+
+        // A pair that exists only under the dispatcher's directory does not let preflight accept a shim the child cannot run.
+        await rm(relativeWin, { recursive: true, force: true });
+        await put(join(dispatcherDir, 'relative-win', 'pi.cmd'), '@echo off\r\n');
+        await put(join(dispatcherDir, 'relative-win', 'pi-launcher.js'), fakePiSource);
+        const outsideName = `${name}-outside`;
+        await assert.rejects(run(outsideName, 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, ...options, env: { ...envFor(outsideName, 'ok'), PATH: 'relative-win' } }), error => {
+          assert.equal(error.code, 'host-executable-not-found', error.message);
+          return true;
+        });
+        assert.equal(await exists(recordDirFor(outsideName)), false, 'a Windows shim only in the dispatcher directory writes no record');
+        assert.equal(await exists(envFor(outsideName, 'ok').STANDIN_RECORD), false, 'a Windows shim only in the dispatcher directory starts no process');
+        await rm(join(dispatcherDir, 'relative-win'), { recursive: true, force: true });
+      }
     } finally {
       process.chdir(previousCwd);
       await rm(relativeBin, { recursive: true, force: true });
@@ -1345,7 +1365,7 @@ try {
       ...(process.platform !== 'win32' && { agentCommand: standinCommand }),
     };
     await put(helper, `
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 const { dispatch } = await import(${JSON.stringify(pathToFileURL(corePath).href)});
 const started = Date.now();
@@ -1356,7 +1376,9 @@ const result = await dispatch({
     return false;
   },
 });
-console.log(JSON.stringify({ result, elapsedMs: Date.now() - started }));
+const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
+const descendantAlive = alive(Number(readFileSync(process.env.STANDIN_PID, 'utf8')));
+console.log(JSON.stringify({ result, descendantAlive, elapsedMs: Date.now() - started }));
 `);
     const started = Date.now();
     const helperRun = spawn(process.execPath, [helper], { stdio: ['ignore', 'pipe', 'pipe'], env: envFor(name, 'hang'), windowsHide: true });
@@ -1385,7 +1407,9 @@ console.log(JSON.stringify({ result, elapsedMs: Date.now() - started }));
       acpxPid = Number(await readFile(childPidFile, 'utf8'));
       standinPid = Number(await readFile(envFor(name, 'hang').STANDIN_SELF_PID, 'utf8'));
       pid = Number(await readFile(envFor(name, 'hang').STANDIN_PID, 'utf8'));
-      assert.ok(alive(pid), 'the descendant stayed alive because cleanup was unconfirmed');
+      assert.equal(output.descendantAlive, true, 'the descendant stayed alive because cleanup was unconfirmed');
+      // libuv's kill-on-close job ends a non-detached Windows descendant when the helper exits, so only POSIX observes it afterwards.
+      if (process.platform !== 'win32') assert.ok(alive(pid), 'the descendant outlives the helper process');
     } finally {
       if (acpxPid === 0) acpxPid = Number(await readFile(childPidFile, 'utf8').catch(() => '0'));
       if (standinPid === 0) standinPid = Number(await readFile(envFor(name, 'hang').STANDIN_SELF_PID, 'utf8').catch(() => '0'));
