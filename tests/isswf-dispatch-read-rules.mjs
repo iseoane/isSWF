@@ -17,12 +17,14 @@ const checkHelper = () => {
   assert.equal(rule('C:/Users/me/repo/a.json', 'win32'), '//c/Users/me/repo/a.json');
   assert.equal(rule('D:\\x\\y', 'win32'), '//d/x/y');
   assert.equal(rule('c:\\Users\\Me\\.agents', 'win32', { subtree: true }), '//c/Users/Me/.agents/**');
+  assert.equal(rule('C:\\Users\\Ana Pérez\\a b.json', 'win32'), '//c/Users/Ana Pérez/a b.json', 'a space stays inside the rule');
+  assert.equal(rule('/home/ana p/a b.json', 'linux'), '///home/ana p/a b.json');
   assert.equal(rule('/tmp/a/b.json', 'linux'), '///tmp/a/b.json', 'the POSIX rule form is unchanged');
   assert.equal(rule('/tmp/a/.agents', 'linux', { subtree: true }), '///tmp/a/.agents/**');
   assert.equal(rule('/Users/me/a.json', 'darwin'), '///Users/me/a.json');
   for (const platform of ['win32', 'linux']) {
     const base = platform === 'win32' ? 'C:\\work\\' : '/work/';
-    for (const name of ['with space', 'a,b', 'a(b', 'a)b', 'a*b', 'a?b', 'a[b', 'a]b', 'a{b', 'a}b', 'a\0b']) {
+    for (const name of ['with\ttab', 'with\nline', 'a,b', 'a(b', 'a)b', 'a*b', 'a?b', 'a[b', 'a]b', 'a{b', 'a}b', 'a\0b']) {
       refused(() => rule(`${base}${name}`, platform), 'read-rule-path-refused');
     }
     refused(() => rule('relative/path', platform), 'read-rule-path-refused');
@@ -80,13 +82,13 @@ try {
   }
 
   // A path whose characters would widen or split a rule refuses the launch and issues no policy.
-  for (const name of ['with space', 'a,b', 'a(b)', 'a*b']) {
+  for (const name of ['a,b', 'a(b)', 'a*b']) {
     const hostile = await optionsFor({ diff: { path: join(project, 'out', name) } });
     await assert.rejects(hostile.call(), error => { assert.equal(error.code, 'read-rule-path-refused', error.message); return true; });
     assert.equal(await stat(join(hostile.recordDir, 'permission-policy.json')).then(() => true, () => false), false, `a refused path (${name}) issues no policy`);
   }
-  await mkdir(join(scratch, 'fac tory', '.agents'), { recursive: true });
-  const hostileRoot = await optionsFor({ diff: { path: diff } }, { factoryRoot: join(scratch, 'fac tory') });
+  await mkdir(join(scratch, 'fac,tory', '.agents'), { recursive: true });
+  const hostileRoot = await optionsFor({ diff: { path: diff } }, { factoryRoot: join(scratch, 'fac,tory') });
   await assert.rejects(hostileRoot.call(), error => { assert.equal(error.code, 'read-rule-path-refused', error.message); return true; });
 } finally {
   await rm(scratch, { recursive: true, force: true, maxRetries: 5 });
