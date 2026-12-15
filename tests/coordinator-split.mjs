@@ -36,6 +36,13 @@ const REWORDED = new Map([
   ["If a step lacks a product decision or authorization that only the operator can supply, record the affected job as `awaiting-human`, with the exact question, evidence/options and resume condition in the existing brief and plan's blocker/next step.", 'record the exact question, the evidence and options and, once given, the answer'],
   ['Mark the brief **Brief ready** (see [§6]) only when objective, scope, authorization, acceptance, and next step are clear.', 'is grounded or listed under Pending decisions'],
   ["Only then close the last job by hand, bringing its job folder to the base, with the initiative close verification at the base's head.", "Only then close the last job by hand, with its records already on the base and the initiative close verification at the base's head"],
+  // I0103 J006: every delegation to an isSWF role goes through `isswf dispatch`, so the host-native default sentences name that route.
+  ['For new ordinary assignments, isSWF owns methodology and the host owns execution.', 'For new ordinary assignments, isSWF owns methodology and every delegation to an isSWF role'],
+  ['Neither path requires a factory runtime pin, compiled executable, external grant file or capacity store.', 'This path requires no compiled factory executable, external grant file or capacity store'],
+  ['Missing host capabilities block only the affected delegation; ask before installing a missing extension, and continue independently authorized coordinator work.', 'ask before installing a missing capability, and continue independently authorized coordinator work'],
+  ["The host's dispatch guard refuses a delegation to an isSWF role agent before the child starts and names the failed condition (`docs/en/operations.md`, Dispatch guard).", "The host's dispatch guard refuses a direct `Agent`-tool or `subagent` dispatch to an isSWF role before the child starts"],
+  ['The coordinator can do authorized work directly; delegate through the approved host mechanism, not a new dispatcher or an unapproved third-party launcher.', 'delegate every isSWF role through `isswf dispatch`'],
+  ['For an unbound Agent-tool review, supply the exact base/candidate diff in the handoff.', 'For an unbound review dispatched through `isswf dispatch`, supply the exact base/candidate diff in the handoff.'],
 ]);
 // Pre-split sentences dropped on purpose, each with its reason, so the removal shows in review.
 const REMOVED = new Map();
