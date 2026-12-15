@@ -968,6 +968,15 @@ try {
     const deltaHandoff = await reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: wideCandidate, candidate: deltaLargeCandidate, since: mergeCandidate, out: join(root, 'handoff-delta'), host: 'claude' });
     assert.ok(deltaHandoff.envelope.deltaDiff, 'the delta handoff envelope carries the delta diff entry');
     assert.equal(deltaHandoff.envelope.deltaDiff.since, mergeCandidate, 'the delta handoff records the since commit');
+    // The delta body is the range since..candidate, not base..candidate: the changes between the base and the since commit
+    // (the review guide and both merge-side commits) sit before `since`, so they stay out of the delta while the full patch
+    // keeps them. A regression computing the full range would put them back into the delta.
+    const deltaText = await readFile(deltaHandoff.envelope.deltaDiff.path, 'utf8');
+    assert.match(deltaText, /delta-large\.txt/u, 'the delta diff holds the change after the since commit');
+    assert.doesNotMatch(deltaText, /merge-side\.txt/u, 'the delta diff omits the merge-side change before the since commit');
+    assert.doesNotMatch(deltaText, /large-merge\.txt/u, 'the delta diff omits the other change before the since commit');
+    assert.doesNotMatch(deltaText, /REVIEW\.md/u, 'the delta diff omits the review-guide change before the since commit');
+    assert.match(await readFile(deltaHandoff.envelope.diff.path, 'utf8'), /merge-side\.txt/u, 'the full patch still carries the change before the since commit');
     const deltaTask = `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${wideCandidate}\n${deltaHandoff.promptLines.join('\n')}\n`;
     const unboundDelta = await run('reviewer-delta-unbound-claude', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: deltaTask });
     assert.equal(unboundDelta.status, 'finished', unboundDelta.note ?? unboundDelta.reason);
