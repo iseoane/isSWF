@@ -64,7 +64,7 @@ export function runGit(binding, args, deadline, maxBuffer = 8192, extraEnv = {})
   return result.stdout;
 }
 
-async function assertSupportedRepository(binding, deadline) {
+export async function assertSupportedRepository(binding, deadline) {
   const root = await realpath(binding.repository);
   if (root !== binding.repository) throw Error('repository-binding-not-canonical');
   const gitEntry = join(root, '.git');
@@ -106,6 +106,12 @@ async function assertSupportedRepository(binding, deadline) {
     const key = entry.slice(0, entry.indexOf('\n')).toLowerCase();
     if (key.startsWith('include.') || key.startsWith('includeif.') || ['core.fsmonitor', 'core.sshcommand', 'core.gitproxy', 'core.askpass', 'core.hookspath', 'core.alternaterefscommand', 'core.attributesfile'].includes(key) || key.startsWith('filter.') || key.startsWith('diff.') || key.startsWith('merge.')) throw Error('executable-or-external-git-configuration-refused');
   }
+}
+
+export async function assertSupportedDiffRepository(binding, deadline) {
+  await assertSupportedRepository(binding, deadline);
+  try { await lstat(join(binding.repository, '.git', 'info', 'attributes')); throw Error('local-attributes-refused'); }
+  catch (error) { if (error.code !== 'ENOENT') throw error; }
 }
 
 export function validateDiffBinding(value) {
@@ -195,9 +201,7 @@ export async function diff(input) {
     binding = validateDiffBinding(input);
     const bindingSha256 = digest(binding);
     const deadline = Date.now() + binding.timeoutMs;
-    await assertSupportedRepository(binding, deadline);
-    try { await lstat(join(binding.repository, '.git', 'info', 'attributes')); throw Error('local-attributes-refused'); }
-    catch (error) { if (error.code !== 'ENOENT') throw error; }
+    await assertSupportedDiffRepository(binding, deadline);
     const expectedFormat = binding.baseSha.length === 64 ? 'sha256' : 'sha1';
     const objectFormat = runGit(binding, ['rev-parse', '--show-object-format'], deadline).toString('ascii').trim();
     if (objectFormat !== expectedFormat) throw Error('commit-format-mismatch');
