@@ -13,6 +13,7 @@ const corePath = join(source, 'tools/isswf-dispatch-core.mjs');
 const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-dispatch-')));
 const project = join(root, 'project');
 const standin = join(root, 'standin-acp.mjs');
+const fakePiBin = join(root, 'fake pi bin');
 const BRIEF = '.factory/initiatives/I0001/jobs/J001/brief-r1.md';
 const CLAUDE_MODEL = 'anthropic/test-model';
 const PI_MODEL = 'nan/test-model';
@@ -119,8 +120,25 @@ rl.on('close', () => { if (mode !== 'hang') process.exit(0); });
 `;
 const quoteArg = value => (/[\s"'\\]/u.test(value) ? `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"` : value);
 const standinCommand = `${quoteArg(process.execPath)} ${quoteArg(standin)}`;
+const fakePiLoader = pathToFileURL(join(source, 'tooling/host-tests/node_modules/@earendil-works/pi-coding-agent/dist/index.js')).href;
+const fakePiSource = `
+import { writeFileSync } from 'node:fs';
+import { discoverAndLoadExtensions } from ${JSON.stringify(fakePiLoader)};
+const args = process.argv.slice(2);
+const marker = process.env.FAKE_PI_RECORD;
+const extensionAt = args.indexOf('-e');
+let tools = [];
+let errors = [];
+if (extensionAt >= 0) {
+  const loaded = await discoverAndLoadExtensions([args[extensionAt + 1]], process.cwd(), ${JSON.stringify(join(root, 'empty-agent-dir'))});
+  tools = loaded.extensions.flatMap(extension => [...extension.tools.keys()]).sort();
+  errors = loaded.errors.map(error => error.error);
+}
+if (marker) writeFileSync(marker, JSON.stringify({ argv: args, tools, errors, bindings: process.env.PI_SUBAGENT_EXTENSION_BINDINGS }));
+`;
 const envFor = (name, mode) => ({
   ...process.env,
+  PATH: `${fakePiBin}${delimiter}${process.env.PATH ?? ''}`,
   PI_SUBAGENT_EXTENSION_BINDINGS: 'inherited-coordinator-binding',
   ISSWF_GIT_EVIDENCE_BINDINGS: 'inherited-claude-binding',
   STANDIN_MODE: mode,
@@ -128,6 +146,7 @@ const envFor = (name, mode) => ({
   STANDIN_PROMPT: join(root, `${name}.prompt.txt`),
   STANDIN_PID: join(root, `${name}.pid`),
   STANDIN_SELF_PID: join(root, `${name}.standin.pid`),
+  FAKE_PI_RECORD: join(root, `${name}.fake-pi.json`),
 });
 const cli = (name, args, mode = 'ok') => spawnSync(process.execPath, [cliPath, ...args], { encoding: 'utf8', windowsHide: true, env: envFor(name, mode), timeout: 30000 });
 const parsedOptions = stream => stream.split(/\r?\n/u).filter(Boolean).map(line => JSON.parse(line))
@@ -150,6 +169,10 @@ const stopFixtureTree = async (acpxPid, standinPid, descendantPid) => {
 let checkpoint;
 try {
   await put(standin, standinSource);
+  await put(join(fakePiBin, 'pi'), `#!${process.execPath}\n${fakePiSource}`);
+  await chmod(join(fakePiBin, 'pi'), 0o755);
+  await put(join(fakePiBin, 'pi-launcher.js'), fakePiSource);
+  await put(join(fakePiBin, 'pi.cmd'), `@echo off\r\n"${process.execPath.replaceAll('%', '%%')}" "%~dp0pi-launcher.js" %*\r\n`);
   assert.notEqual(project, await realpath(source), 'the fixture checkout is separate from the factory');
   await put(join(project, '.factory/dispatch-selection.json'), selectionText);
   await put(join(project, '.factory/initiatives/I0001/plan.md'), plan('in-progress'));
@@ -402,6 +425,16 @@ try {
     });
     assert.equal(await exists(recordDirFor('reviewer-broken-extension')), false, 'a broken evidence extension writes no record');
     assert.equal(await exists(envFor('reviewer-broken-extension', 'ok').STANDIN_RECORD), false, 'a broken evidence extension starts no process');
+
+    // No Pi executable on the child PATH refuses a Pi review before acpx starts or a record exists.
+    const emptyBin = join(root, 'empty-bin');
+    await mkdir(emptyBin, { recursive: true });
+    await assert.rejects(run('reviewer-no-pi', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, env: { ...envFor('reviewer-no-pi', 'ok'), PATH: emptyBin } }), error => {
+      assert.equal(error.code, 'host-executable-not-found', error.message);
+      return true;
+    });
+    assert.equal(await exists(recordDirFor('reviewer-no-pi')), false, 'a missing Pi executable writes no record');
+    assert.equal(await exists(envFor('reviewer-no-pi', 'ok').STANDIN_RECORD), false, 'a missing Pi executable starts no process');
 
     const claudeTask = taskFor((await handoff('claude')).promptLines);
     const claudeResult = await run('reviewer-claude', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: claudeTask });
