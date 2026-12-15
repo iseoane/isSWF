@@ -800,7 +800,7 @@ try {
     assert.equal(await exists(recordDirFor('reviewer-odd-path')), false, 'a refused binding writes no record');
     assert.equal(await exists(envFor('reviewer-odd-path', 'ok').STANDIN_RECORD), false, 'a refused binding starts no process');
 
-    // A valid handoff whose patch is over the bound diff tool's limit still dispatches: the reviewer runs unbound and reads the handoff diff file instead of the bound evidence tools.
+    // A valid handoff whose patch is over the bound diff tool's limit still dispatches: the reviewer runs unbound and reads its evidence from the handoff files instead of the bound evidence tools.
     await put(join(project, 'large-change.txt'), `${'x'.repeat(80)}\n`.repeat(3000));
     git('add', '-A');
     git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'large candidate');
@@ -812,6 +812,7 @@ try {
     assert.equal(unboundPi.evidence, 'unbound-handoff', 'an over-limit review is recorded as unbound');
     assert.match(unboundPi.note ?? '', /diff-output-limit/u, 'the unbound launch names the limit refusal');
     assert.equal(unboundPi.argv.includes('--mcp-config'), false, 'an unbound review attaches no evidence server');
+    assert.equal(unboundPi.argv.includes('--permission-policy'), false, 'an unbound Pi review attaches no handoff policy');
     const unboundPiRecorded = JSON.parse(await readFile(envFor('reviewer-over-limit-unbound-pi', 'ok').STANDIN_RECORD, 'utf8'));
     assert.equal(unboundPiRecorded.env.PI_SUBAGENT_EXTENSION_BINDINGS, undefined, 'an unbound reviewer receives no bindings');
     assert.equal(unboundPiRecorded.env.PI_ACP_PI_COMMAND, undefined, 'an unbound review needs no evidence wrapper');
@@ -828,7 +829,36 @@ try {
     assert.equal(unboundClaude.evidence, 'unbound-handoff', 'an over-paths review is recorded as unbound');
     assert.match(unboundClaude.note ?? '', /content-paths-out-of-range/u, 'the unbound launch names the path-limit refusal');
     assert.equal(unboundClaude.argv.includes('--mcp-config'), false, 'an unbound Claude review attaches no evidence server');
-    assert.equal(unboundClaude.argv.includes('--permission-policy'), false, 'an unbound Claude review approves no evidence tool');
+    // The unbound reviewer reads its evidence from the handoff files under deny-all, so the launch carries a handoff
+    // permission policy that approves the Read of exactly those files — here the envelope and its diff — and nothing else.
+    const widePolicyAt = unboundClaude.argv.indexOf('--permission-policy');
+    assert.ok(widePolicyAt > 0, 'an unbound Claude review carries a handoff permission policy next to deny-all');
+    assert.ok(unboundClaude.argv.includes('--deny-all'), 'the handoff policy narrows deny-all, it does not replace it');
+    assert.deepEqual(JSON.parse(await readFile(unboundClaude.argv[widePolicyAt + 1], 'utf8')), { autoApprove: [wideHandoff.handoff.path, wideHandoff.envelope.diff.path].map(path => `Read ${path}`) }, 'the policy approves the Read of exactly the handoff files the envelope names');
+
+    // A handoff whose envelope also names a review-guide copy and a remerge diff names those files in the policy too.
+    await put(join(project, 'REVIEW.md'), '# Review\n\nStandard review rules.\n');
+    git('add', '-A');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'review guide');
+    const guideCandidate = git('rev-parse', 'HEAD');
+    git('checkout', '-qb', 'merge-side');
+    await put(join(project, 'merge-side.txt'), 'side change\n');
+    git('add', '-A');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'side change');
+    git('checkout', '-q', '-');
+    await put(join(project, 'large-merge.txt'), `${'y'.repeat(80)}\n`.repeat(3000));
+    git('add', '-A');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'large merge change');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'merge', '--no-ff', '--no-edit', 'merge-side');
+    const mergeCandidate = git('rev-parse', 'HEAD');
+    const mergeHandoff = await reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: guideCandidate, candidate: mergeCandidate, out: join(root, 'handoff-merge'), host: 'claude' });
+    const mergeTask = `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${guideCandidate}\n${mergeHandoff.promptLines.join('\n')}\n`;
+    const unboundMerge = await run('reviewer-merge-unbound-claude', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: mergeTask });
+    assert.equal(unboundMerge.status, 'finished', unboundMerge.note ?? unboundMerge.reason);
+    assert.equal(unboundMerge.evidence, 'unbound-handoff', 'a merge review with an over-limit diff is also unbound');
+    const mergePolicyAt = unboundMerge.argv.indexOf('--permission-policy');
+    assert.ok(mergePolicyAt > 0, 'the merge review carries the handoff permission policy');
+    assert.deepEqual(JSON.parse(await readFile(unboundMerge.argv[mergePolicyAt + 1], 'utf8')), { autoApprove: [mergeHandoff.handoff.path, mergeHandoff.envelope.diff.path, mergeHandoff.envelope.reviewGuide.copy, mergeHandoff.envelope.remergeDiffs[0].path].map(path => `Read ${path}`) }, 'the policy names the envelope, its diff, the review-guide copy and the remerge diff and nothing else');
 
     // An agent row with no bound-evidence route refuses a reviewer before acpx starts or a record exists.
     const standinRow = { acpxAgent: 'pi', effortOption: 'thought_level', profileDir: '.agents/hosts/pi/agents', profileDelivery: 'task', guard: { host: 'pi', input: 'pi', routes: 'keep' } };
