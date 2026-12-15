@@ -6,7 +6,7 @@ Integration: initiative-branch
 
 ## Decisions
 
-- 2026-12-15: prepared from `.factory/retrospectives/2026-12-15-i0103-partial.md` P1-P6, all accepted by the operator ("Todas"); operator "Adelante con lo que puedas". Not started: starts after I0103 closes, because J001-J003 and J005-J006 touch `isswf dispatch` and `isswf-review-prepare`, which I0103 J008 may still change. Briefs are written at start on the then-current main.
+- 2026-12-15: prepared from `.factory/retrospectives/2026-12-15-i0103-partial.md` P1-P6, all accepted by the operator ("Todas"); operator "Adelante con lo que puedas". Not started: starts after I0103 closes, because J001-J003 and J005-J006 touch `isswf dispatch` and `isswf-review-prepare`, which I0103 J008 may still change. Briefs r1 prepared 2026-12-15 (operator "Prepara ya") on base 2159ed1a; r2 if I0103 changes their paths.
 
 ## J001
 
@@ -14,9 +14,9 @@ Integration: initiative-branch
 - Size: M
 - Objective: Review records are filled from the dispatch result
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Brief after I0103 closes.
+- Next step: Dispatch after I0103 closes and the operator starts I0104.
 
 ### Acceptance
 
@@ -28,9 +28,9 @@ Integration: initiative-branch
 - Size: S
 - Objective: Dispatch reads the model selection from the primary checkout
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Brief after I0103 closes.
+- Next step: Dispatch after I0103 closes and the operator starts I0104.
 
 ### Acceptance
 
@@ -42,9 +42,9 @@ Integration: initiative-branch
 - Size: M
 - Objective: Review preparation replays the recorded RED and GREEN
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Brief after I0103 closes.
+- Next step: Dispatch after I0103 closes and the operator starts I0104.
 
 ### Acceptance
 
@@ -56,9 +56,9 @@ Integration: initiative-branch
 - Size: S
 - Objective: Coordinator sizing rule for dispatch and host-boundary jobs
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Brief after I0103 closes.
+- Next step: Dispatch after I0103 closes and the operator starts I0104.
 
 ### Acceptance
 
@@ -70,9 +70,9 @@ Integration: initiative-branch
 - Size: S
 - Objective: A dispatch that ends on a refused tool reports its own status
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J005/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: Brief after I0103 closes.
+- Next step: Dispatch after I0103 closes and the operator starts I0104.
 
 ### Acceptance
 
@@ -84,9 +84,9 @@ Integration: initiative-branch
 - Size: XS
 - Objective: Worker timeout follows the brief size
 - Depends on: J002
-- Brief: [brief-r1.md](jobs/J006/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J006/brief-r1.md)
 - Blocker: None.
-- Next step: Brief after I0103 closes.
+- Next step: Dispatch after I0103 closes and the operator starts I0104.
 
 ### Acceptance
 
