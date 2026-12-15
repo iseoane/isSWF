@@ -24,6 +24,7 @@ Integration: initiative-branch
 - 2026-12-15: J005 V006 (merge-only) failed on F1: the inherited `.acpxrc.json` fixture names claude and pi, so J005's Windows override refusal stops `tests/isswf-dispatch.mjs` on Windows. Operator: one more correction cycle and a short Opus review, then stamp and integrate.
 - 2026-12-15: J005 A007 fixed V006 F1 (fixture acpx config names only standin; the override test restores the file). V007 (Opus) passed; F1-F3 not-material. Native Windows is still unobserved; J008 covers the Windows run.
 - 2026-12-15: J005 integrated; J002-J005 all closed. Full `node tools/check-quality.mjs` on initiative head c54e31e5: pass (69 s; host-native delegation NOT_RUN, a separate CI check). Next: J006 brief.
+- 2026-12-15: Operator: "Ok adelante coordinador". J006 brief r1 prepared on base c54e31e5 (initiative head after J002-J005); worker on its pi selection, reviewer Claude Opus medium; live reviewer probes for J003 F1/F2 allowed (two per agent).
 
 ## J001
 
@@ -118,13 +119,13 @@ Integration: initiative-branch
 
 ## J006
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: Claude and Pi coordinators delegate only through `isswf dispatch`
 - Depends on: J002, J003, J004, J005
-- Brief: [brief-r1.md](jobs/J006/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J006/brief-r1.md)
 - Blocker: None.
-- Next step: After J002-J005.
+- Next step: Worker A001 dispatched.
 
 ### Acceptance
 
