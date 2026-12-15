@@ -3,7 +3,7 @@ import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { closeSync, constants, openSync } from 'node:fs';
 import { access, mkdir, readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises';
-import { dirname, isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { assignmentOf, resolveDir, samePath } from './isswf-branch-guard-core.mjs';
 import { resolveHost } from './isswf-director.mjs';
@@ -80,11 +80,11 @@ const withPathPrefix = (env, entry, platform) => {
   const separator = platform === 'win32' ? ';' : ':';
   return { ...env, [key]: env[key] ? `${entry}${separator}${env[key]}` : entry };
 };
-/** Resolves the Pi executable the review wrapper runs, so a Pi review never starts acpx without one on PATH. */
-async function resolvePiCommand({ platform, env }) {
-  if (platform === 'win32') return resolveHost('pi', { platform, env });
+/** Resolves the Pi executable the review wrapper runs, so a Pi review never starts acpx without one on PATH; relative PATH entries resolve against the child's checkout and the wrapper receives an absolute command. */
+async function resolvePiCommand({ platform, env, cwd }) {
+  if (platform === 'win32') return resolveHost('pi', { platform, env, cwd });
   for (const directory of pathValue(env).split(':').filter(Boolean)) {
-    const candidate = join(directory, 'pi');
+    const candidate = resolve(cwd, directory, 'pi');
     const file = await stat(candidate).catch(() => undefined);
     if (file?.isFile() !== true) continue;
     try { await access(candidate, constants.X_OK); return { command: candidate, prefix: [] }; } catch { /* not executable */ }
@@ -346,7 +346,7 @@ export async function dispatch({
   const evidenceExtension = role === 'isswf-reviewer' && evidenceRoute === 'pi-extension' ? await requireEvidenceExtension(factoryRoot) : undefined;
   const bindings = role === 'isswf-reviewer' ? await reviewBindings({ project: checkout, task }) : undefined;
   const inheritedEnv = withoutReservedEnv(env, platform);
-  const piCommand = role === 'isswf-reviewer' && evidenceRoute === 'pi-extension' ? await resolvePiCommand({ platform, env: inheritedEnv }) : undefined;
+  const piCommand = role === 'isswf-reviewer' && evidenceRoute === 'pi-extension' ? await resolvePiCommand({ platform, env: inheritedEnv, cwd: checkout }) : undefined;
   const { acpxAgent, effortOption, profileDelivery } = row;
   const profileArgs = profileDelivery === 'append-system-prompt' ? ['--append-system-prompt', profile] : [];
   const prompt = `${task.trimEnd()}\n\nTrusted factory root: ${factoryRoot}\n`;
