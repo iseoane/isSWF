@@ -438,6 +438,26 @@
       "scope": "docs/*/operations.md",
       "reason": "the unbound reviewer reads the handoff files the envelope names; the guard verifies the envelope and its diff by digest",
       "since": "I0103/J006 correction 2"
+    },
+    {
+      "phrase": "the handoff directory in the Read allowlist",
+      "reason": "the unbound Claude grant is one Read allowlist rule per verified handoff file; a directory rule would grant every file in the handoff directory, and the system temp directory when prepare runs without --out",
+      "since": "I0103/J006 correction 3"
+    },
+    {
+      "phrase": "Read(//<handoff directory>/**)",
+      "reason": "the unbound Claude grant is one exact Read allowlist rule per verified handoff file, not a directory glob",
+      "since": "I0103/J006 correction 3"
+    },
+    {
+      "phrase": "el directorio del handoff en la lista de permitidos de lectura",
+      "reason": "la concesión de Claude sin vincular es una regla de la lista de permitidos de lectura por cada archivo del handoff verificado, no una regla de directorio",
+      "since": "I0103/J006 correction 3"
+    },
+    {
+      "phrase": "Read(//<directorio del handoff>/**)",
+      "reason": "la concesión de Claude sin vincular es una regla exacta de la lista de permitidos de lectura por cada archivo del handoff verificado, no un glob de directorio",
+      "since": "I0103/J006 correction 3"
     }
   ]
 }
