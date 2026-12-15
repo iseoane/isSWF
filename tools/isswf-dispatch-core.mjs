@@ -1,11 +1,12 @@
 // Launches an isSWF role on Claude or Pi through acpx, after the dispatch guard accepts the task, and records the NDJSON stream and result.
 import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { closeSync, openSync } from 'node:fs';
-import { mkdir, readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises';
+import { closeSync, constants, openSync } from 'node:fs';
+import { access, mkdir, readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { assignmentOf, resolveDir, samePath } from './isswf-branch-guard-core.mjs';
+import { resolveHost } from './isswf-director.mjs';
 import { guardDispatch, selectionEntry } from './isswf-dispatch-guard-core.mjs';
 import { reviewBindings } from './git-evidence-bindings.mjs';
 import { stateDirectory } from './project-state.mjs';
@@ -69,6 +70,18 @@ const GUARD_ROUTES = {
 };
 const EVIDENCE_EXTENSION = 'tools/git-evidence-pi-extension.mjs';
 const shellQuote = value => `'${value.replaceAll("'", "'\\''")}'`;
+const pathValue = env => Object.entries(env).find(([key]) => key.toUpperCase() === 'PATH')?.[1] ?? '';
+/** Resolves the Pi executable the review wrapper runs, so a Pi review never starts acpx without one on PATH. */
+async function resolvePiCommand({ platform, env }) {
+  if (platform === 'win32') return resolveHost('pi', { platform, env });
+  for (const directory of pathValue(env).split(':').filter(Boolean)) {
+    const candidate = join(directory, 'pi');
+    const file = await stat(candidate).catch(() => undefined);
+    if (file?.isFile() !== true) continue;
+    try { await access(candidate, constants.X_OK); return { command: candidate, prefix: [] }; } catch { /* not executable */ }
+  }
+  throw fail('host-executable-not-found', 'the pi executable is not on PATH for the review launch');
+}
 /** Pi drops an extension that fails to load without an error, so a review launch imports it before creating a record or starting acpx. */
 async function requireEvidenceExtension(factoryRoot) {
   const path = join(factoryRoot, EVIDENCE_EXTENSION);
@@ -318,6 +331,7 @@ export async function dispatch({
   const profile = await readProfile(factoryRoot, row, role);
   const evidenceExtension = role === 'isswf-reviewer' && evidenceRoute === 'pi-extension' ? await requireEvidenceExtension(factoryRoot) : undefined;
   const bindings = role === 'isswf-reviewer' ? await reviewBindings({ project: checkout, task }) : undefined;
+  if (role === 'isswf-reviewer' && evidenceRoute === 'pi-extension') await resolvePiCommand({ platform, env });
   const { acpxAgent, effortOption, profileDelivery } = row;
   const profileArgs = profileDelivery === 'append-system-prompt' ? ['--append-system-prompt', profile] : [];
   const prompt = `${task.trimEnd()}\n\nTrusted factory root: ${factoryRoot}\n`;
