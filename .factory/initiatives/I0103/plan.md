@@ -60,17 +60,21 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: Bound reviewers get the git-evidence tools on Claude and Pi
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Worker A001 running in parallel.
+- Next step: None.
 
 ### Acceptance
 
 - Claude reviewers receive `isswf_git_evidence` through the ACP MCP configuration with the bindings; Pi reviewers receive the bound tools through the Pi extension under pi-acp; a reviewer launch whose bound tools are not present is refused.
+
+### Evidence
+
+- Merged into initiative/I0103, V005 pass (merge only), job-tier stamp on the merge commit
 
 ## J004
 
