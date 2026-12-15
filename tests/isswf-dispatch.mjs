@@ -74,8 +74,6 @@ const selection = {
 const selectionText = `${JSON.stringify(selection)}`;
 const acpxConfig = {
   agents: {
-    claude: { argv: [process.execPath, standin] },
-    pi: { argv: [process.execPath, standin] },
     standin: { argv: [process.execPath, standin] },
   },
 };
@@ -225,15 +223,6 @@ try {
   await chmod(join(fakePiBin, 'pi'), 0o755);
   await put(join(fakePiBin, 'pi-launcher.js'), fakePiSource);
   await put(join(fakePiBin, 'pi.cmd'), `@echo off\r\n"${process.execPath.replaceAll('%', '%%')}" "%~dp0pi-launcher.js" %*\r\n`);
-  const fakeBin = join(root, 'fake-bin');
-  const fakeNpx = join(fakeBin, process.platform === 'win32' ? 'npx.cmd' : 'npx');
-  if (process.platform === 'win32') {
-    await put(fakeNpx, `@echo off\r\n"${process.execPath}" "${standin}" %*\r\n`);
-  } else {
-    await put(fakeNpx, `#!${process.execPath}\nconst { spawnSync } = require('node:child_process');\nconst result = spawnSync(process.execPath, [${JSON.stringify(standin)}, ...process.argv.slice(2)], { stdio: 'inherit' });\nprocess.exit(result.status ?? 1);\n`);
-    await chmod(fakeNpx, 0o755);
-  }
-  const fakeNpxPath = { PATH: `${fakeBin}${delimiter}${process.env.PATH ?? ''}` };
   const hostAcpx = await realpath(join(source, 'tooling/host-tests/node_modules/acpx'));
   const pinnedModules = join(pinnedPrefix, 'node_modules');
   await mkdir(pinnedModules, { recursive: true });
@@ -517,6 +506,7 @@ try {
     const name = 'windows-project-override';
     const overridePath = join(project, '.acpxrc.json');
     const recordDir = recordDirFor(name);
+    const previous = await readFile(overridePath, 'utf8');
     await put(overridePath, JSON.stringify({ agents: { Pi: { argv: [process.execPath, standin] } } }));
     try {
       await assert.rejects(
@@ -526,7 +516,7 @@ try {
       assert.equal(await exists(recordDir), false, `${name}: refusal writes no record`);
       assert.equal(await exists(envFor(name, 'ok').STANDIN_RECORD), false, `${name}: refusal starts no adapter`);
     } finally {
-      await rm(overridePath, { force: true });
+      await put(overridePath, previous);
     }
   }
 
@@ -869,12 +859,12 @@ try {
       const stream = await readFile(join(recordDirFor(name), 'stream.ndjson'), 'utf8');
       assert.ok(parsedOptions(stream).includes('mode=default'), 'acpx applies mode=default to the session');
     });
-    // Criterion 2: Pi read-only goes through the production positional acpx agent, so the vetted settings reach the adapter through acpx's default Pi route.
+    // Criterion 2: Pi read-only reaches the pinned Pi adapter with its launch-scoped settings, through --agent on POSIX and the private positional config on Windows.
     await check('pi read-only', async () => {
       const name = 'pi-readonly';
       const home = join(root, 'home-pi-readonly');
-      const env = { ...envFor(name, 'ok'), ...fakeNpxPath, HOME: home, USERPROFILE: home };
-      const withoutPi = { ...acpxConfig, agents: { claude: acpxConfig.agents.claude, standin: acpxConfig.agents.standin } };
+      const env = { ...envFor(name, 'ok'), HOME: home, USERPROFILE: home };
+      const withoutPi = { ...acpxConfig, agents: { standin: acpxConfig.agents.standin } };
       await put(join(project, '.acpxrc.json'), JSON.stringify(withoutPi));
       try {
         const result = await dispatch({
@@ -903,7 +893,7 @@ try {
       await check(`pi read-only config ${variant}`, async () => {
         const name = `pi-readonly-config-${variant.toLowerCase()}`;
         const recordDir = recordDirFor(name);
-        await put(join(project, '.acpxrc.json'), JSON.stringify({ ...acpxConfig, agents: { ...acpxConfig.agents, pi: { ...acpxConfig.agents.pi, ...envConfig } } }));
+        await put(join(project, '.acpxrc.json'), JSON.stringify({ ...acpxConfig, agents: { ...acpxConfig.agents, pi: envConfig } }));
         try {
           const error = await dispatch({
             project, agent: 'pi', role: 'isswf-researcher', task: baseTask(), recordDir, acpx,
@@ -983,7 +973,7 @@ try {
           if (scope === 'project') {
             await put(join(project, '.acpxrc.json'), JSON.stringify({ ...acpxConfig, agents: { ...acpxConfig.agents, pi: replacement } }));
           } else {
-            await put(join(project, '.acpxrc.json'), JSON.stringify({ ...acpxConfig, agents: { claude: acpxConfig.agents.claude, standin: acpxConfig.agents.standin } }));
+            await put(join(project, '.acpxrc.json'), JSON.stringify(acpxConfig));
             await put(join(home, '.acpx', 'config.json'), JSON.stringify({ agents: { pi: replacement } }));
           }
           const env = { ...envFor(name, 'ok'), HOME: home, USERPROFILE: home };
