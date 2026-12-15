@@ -386,6 +386,28 @@ try {
     await refused('pinned-missing-acpx-package', { acpxPackage: false, adapters: pinnedAdapters }, 'pinned-install-missing');
   }
 
+  // The caller's acpx path must be the package manifest's acpx bin entry point, not another file inside the package.
+  {
+    const name = 'pinned-wrong-acpx-entry';
+    const modules = join(root, name, 'node_modules');
+    const marker = join(root, `${name}.started`);
+    const recordDir = recordDirFor(name);
+    await put(join(modules, 'acpx/package.json'), `${JSON.stringify({ name: 'acpx', version: ACPX_PINS.acpx.version, bin: { acpx: 'dist/cli.js' } })}\n`);
+    await put(join(modules, 'acpx/dist/cli.js'), `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(`${marker}.cli`)}, 'cli');\n`);
+    await put(join(modules, 'acpx/dist/other.js'), `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(marker)}, 'other');\n`);
+    const pin = adapterPin('pi');
+    const packageRoot = join(modules, ...pin.name.split('/'));
+    await put(join(packageRoot, 'package.json'), `${JSON.stringify({ name: pin.name, version: pin.version, bin: { [pin.bin]: 'dist/index.js' } })}\n`);
+    await put(join(packageRoot, 'dist/index.js'), 'process.exit(1);\n');
+    await assert.rejects(
+      dispatch({ project, agent: 'pi', role: 'isswf-worker', task: workerTask(), recordDir, acpx: join(modules, 'acpx/dist/other.js'), env: envFor(name, 'ok'), timeoutMs: 20000 }),
+      error => { assert.equal(error.code, 'pinned-install-missing', `${name}: ${error.message}`); return true; },
+    );
+    assert.equal(await exists(recordDir), false, `${name}: refusal writes no record`);
+    assert.equal(await exists(marker), false, `${name}: the non-bin acpx file did not start`);
+    assert.equal(await exists(`${marker}.cli`), false, `${name}: the manifest acpx bin did not start`);
+  }
+
   // A stop reason other than end_turn is a failed run with the observed stop reason and final text preserved.
   {
     const result = await run('refusal', 'refusal');
