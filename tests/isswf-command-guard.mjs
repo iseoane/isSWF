@@ -375,7 +375,7 @@ for (const command of [
       'package.json': await readFile(join(source, 'delegation/package.json'), 'utf8'),
       'package-lock.json': await readFile(join(source, 'delegation/package-lock.json'), 'utf8'),
     };
-    const prefix = join(prefixRoot, 'isswf', 'acpx');
+    const prefix = join(prefixRoot, 'with space', 'isswf', 'acpx');
     await mkdir(prefix, { recursive: true });
     const writePair = async (files = shipped) => {
       for (const name of ['package.json', 'package-lock.json']) {
@@ -383,7 +383,7 @@ for (const command of [
         else await writeFile(join(prefix, name), files[name]);
       }
     };
-    const command = `npm ci --prefix ${prefix} --ignore-scripts`;
+    const command = `npm ci --prefix "${prefix}" --ignore-scripts`;
     await writePair();
     assert.equal(await call(command), undefined, 'the exact shipped delegation pair is allowed');
     const staleManifest = JSON.parse(shipped['package.json']);
