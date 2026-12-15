@@ -1,4 +1,4 @@
-import { initRepository } from './support/git-fixture.mjs';
+import { gitFixtureArgs, initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
@@ -30,7 +30,7 @@ const exists = path => stat(path).then(() => true, () => false);
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
 const gone = async pid => { for (let i = 0; i < 60 && alive(pid); i += 1) await new Promise(done => setTimeout(done, 50)); return !alive(pid); };
 const git = (...args) => {
-  const result = spawnSync('git', ['-C', project, ...args], { encoding: 'utf8', windowsHide: true });
+  const result = spawnSync('git', gitFixtureArgs(['-C', project, ...args]), { encoding: 'utf8', windowsHide: true });
   assert.equal(result.status, 0, result.stderr);
   return result.stdout.trim();
 };
@@ -155,7 +155,7 @@ try {
   await put(join(project, '.factory/initiatives/I0001/plan.md'), plan('in-progress'));
   await put(join(project, BRIEF), '# brief\n\n## Identity and authorization\n\n- Risk: MEDIUM.\n');
   await put(join(project, '.acpxrc.json'), JSON.stringify({ agents: { claude: { argv: [process.execPath, standin] }, pi: { argv: [process.execPath, standin] } } }));
-  initRepository(project);
+  initRepository(project, [], { localConfig: false });
   git('add', '-A');
   git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'fixture');
   checkpoint = git('rev-parse', 'HEAD');
@@ -414,6 +414,24 @@ try {
     });
     assert.equal(await exists(recordDirFor('reviewer-no-evidence-route')), false, 'a missing evidence route writes no record');
     assert.equal(await exists(envFor('reviewer-no-evidence-route', 'ok').STANDIN_RECORD), false, 'a missing evidence route starts no process');
+
+    // The evidence tools refuse these repository configurations themselves, so the launch refuses before acpx or a record exists.
+    git('config', '--local', 'core.fsmonitor', 'false');
+    await assert.rejects(run('reviewer-refused-repo-config', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask }), error => {
+      assert.equal(error.code, 'binding-refused', error.message);
+      return true;
+    });
+    assert.equal(await exists(recordDirFor('reviewer-refused-repo-config')), false, 'a refused repository configuration writes no record');
+    assert.equal(await exists(envFor('reviewer-refused-repo-config', 'ok').STANDIN_RECORD), false, 'a refused repository configuration starts no process');
+    git('config', '--local', '--unset', 'core.fsmonitor');
+    await put(join(project, '.git/info/attributes'), '*.txt -diff\n');
+    await assert.rejects(run('reviewer-refused-local-attributes', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: claudeTask }), error => {
+      assert.equal(error.code, 'binding-refused', error.message);
+      return true;
+    });
+    assert.equal(await exists(recordDirFor('reviewer-refused-local-attributes')), false, 'local attributes refusal writes no record');
+    assert.equal(await exists(envFor('reviewer-refused-local-attributes', 'ok').STANDIN_RECORD), false, 'local attributes refusal starts no process');
+    await rm(join(project, '.git/info/attributes'));
   }
 
   // A timeout above Node's 2,147,483,647 ms timer ceiling is refused before acpx or a record exists.
