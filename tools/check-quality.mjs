@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 import { verifyPackage } from './factory-package.mjs';
 import { unrunTests } from '../tooling/quality/unrun-tests.mjs';
 import { coverageEnforced, coverageRefusal } from '../tooling/quality/coverage-mode.mjs';
-import { missingToolMessage, toolsSeparate } from '../tooling/quality/quality-tools.mjs';
+import { NOT_RUN_TOOLS, missingToolMessage, toolsSeparate } from '../tooling/quality/quality-tools.mjs';
 import { BUDGET_FILE, budgetsEnforced, countingEnvironment, countSpawns, evaluateScripts, poolConcurrency, runPool } from '../tooling/quality/test-budgets.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -128,7 +128,7 @@ async function verifyMaterializedPackage() {
 }
 const qualityModules = join(source, 'tooling/quality/node_modules');
 // A locked tool that was never installed fails the run, naming the exact install command; CI's portable job sets
-// ISSWF_QUALITY_TOOLS=separate and runs the tools in its own steps, so those runs omit them here.
+// ISSWF_QUALITY_TOOLS=separate and runs the tools in its own steps, so those runs report them NOT RUN instead of owning them.
 function lockedTool(key, name, args, binary = join(qualityModules, name, 'bin', `${name}.js`)) {
   return {
     key, label: name,
@@ -139,6 +139,9 @@ function lockedTool(key, name, args, binary = join(qualityModules, name, 'bin', 
     },
   };
 }
+// A separate-mode run does not own the locked tools; the report names the omission instead of dropping the keys, so its PASS
+// cannot be read as if oxlint and Knip had run.
+const notRunTool = (key, name) => ({ key, label: name, run: async () => NOT_RUN_TOOLS });
 
 // Slowest first, so the pool's wall clock approaches the longest single script. Each test path is a quoted literal here because
 // tooling/quality/unrun-tests.mjs and tests/isswf-branch-guard.mjs read this file for it.
@@ -251,7 +254,7 @@ const tasks = [
   nodeTask('firstSessionCheck', 'tooling/maintenance/first-session.mjs', '--check', '--root', source),
   nodeTask('ciMinutesTest', 'tests/ci-minutes.mjs', source),
   coverageTask(),
-  ...(separateTools ? [] : [
+  ...(separateTools ? [notRunTool('oxlintResult', 'oxlint'), notRunTool('knipResult', 'knip')] : [
     lockedTool('oxlintResult', 'oxlint', ['--config', 'tooling/quality/oxlint.config.json', 'tools', 'tests', 'tooling/quality'], join(qualityModules, 'oxlint', 'bin', 'oxlint')),
     lockedTool('knipResult', 'knip', ['--config', 'tooling/quality/knip.json', '--no-progress']),
   ]),
@@ -269,5 +272,5 @@ console.log(JSON.stringify({
   ...Object.fromEntries(reported.map(key => [key, results.get(key)])),
   revision, scripts: evaluation.scripts, warnings: evaluation.warnings, syntaxFiles: syntaxFiles.length, markdownFiles: markdownFiles.length, checkedLinks,
   package: 'materialized committed HEAD and verified receipt/payload',
-  limits: 'oxlint and Knip fail the run when they are not installed under tooling/quality, naming `npm ci --prefix tooling/quality --ignore-scripts --no-audit --no-fund`; CI sets ISSWF_QUALITY_TOOLS=separate and runs them in dedicated steps, so such a run omits them. Providers, Python and external-service behavior are not checked. When Bun is available, bunReleaseResult checks a real compiled artifact; otherwise that artifact check is explicitly skipped. Optional real Pi package-manager installation is reported by releasePackageResult.',
+  limits: 'oxlint and Knip fail the run when they are not installed under tooling/quality, naming `npm ci --prefix tooling/quality --ignore-scripts --no-audit --no-fund`; CI sets ISSWF_QUALITY_TOOLS=separate and runs them in dedicated steps, so such a run reports them NOT RUN. Providers, Python and external-service behavior are not checked. When Bun is available, bunReleaseResult checks a real compiled artifact; otherwise that artifact check is explicitly skipped. Optional real Pi package-manager installation is reported by releasePackageResult.',
 }, null, 2));

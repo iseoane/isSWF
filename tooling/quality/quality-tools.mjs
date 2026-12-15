@@ -5,7 +5,9 @@
 export const QUALITY_INSTALL_COMMAND = 'npm ci --prefix tooling/quality --ignore-scripts --no-audit --no-fund';
 
 // CI's portable job runs oxlint and Knip in dedicated steps after its check-quality run, so it sets
-// ISSWF_QUALITY_TOOLS=separate and this run omits them; a local run without the variable fails on a missing tool.
+// ISSWF_QUALITY_TOOLS=separate and this run reports them NOT RUN instead of owning them; a local run without
+// the variable fails on a missing tool.
+export const NOT_RUN_TOOLS = 'NOT RUN: ISSWF_QUALITY_TOOLS=separate (dedicated CI steps)';
 export function toolsSeparate(env) {
   const value = env.ISSWF_QUALITY_TOOLS;
   if (value === undefined || value === '') return false;
