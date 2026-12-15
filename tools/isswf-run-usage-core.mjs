@@ -516,7 +516,7 @@ async function resolveDispatchUsage({ id, recordDir }, { fs, piDir, piAcpMap, pr
     return {
       found: true, finished: result.status === 'finished', model: UNKNOWN, tokens, durationMs: UNKNOWN,
       skills: {}, agentsReads: {}, usedSkills: {}, usedReferences: {}, usedHostGuides: {}, costUsd,
-      readPaths: [], commands: [], editedPaths: [],
+      readPaths: [], commands: [], editedPaths: [], host: 'claude',
     };
   }
   if (result.agent === 'pi') {
@@ -526,7 +526,7 @@ async function resolveDispatchUsage({ id, recordDir }, { fs, piDir, piAcpMap, pr
     if (located.ambiguous) return unknownUsage('ambiguous-transcript');
     let trace;
     try { trace = await readFile(fs, located.path); } catch { return { ...unknownUsage('unreadable-transcript'), found: true }; }
-    return piEventUsage(trace.text, trace.invalid, project);
+    return { ...piEventUsage(trace.text, trace.invalid, project), host: 'pi' };
   }
   return unknownUsage('result-invalid');
 }
