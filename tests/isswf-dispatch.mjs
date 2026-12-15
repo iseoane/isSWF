@@ -74,7 +74,7 @@ import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 const mode = process.env.STANDIN_MODE || 'ok';
-const record = { argv: process.argv.slice(2), cwd: process.cwd(), script: process.argv[1] };
+const record = { argv: process.argv.slice(2), cwd: process.cwd(), script: process.argv[1], home: process.env.HOME ?? null, userProfile: process.env.USERPROFILE ?? null };
 writeFileSync(process.env.STANDIN_RECORD, JSON.stringify(record));
 if (process.env.STANDIN_SELF_PID) writeFileSync(process.env.STANDIN_SELF_PID, String(process.pid));
 const option = (id, category, values) => ({ id, name: id, type: 'select', ...(category ? { category } : {}), currentValue: values[0], options: values.map(value => ({ value, name: value })) });
@@ -447,11 +447,13 @@ try {
     const name = 'windows-global-override';
     const userHome = join(root, `${name}.home`);
     await put(join(userHome, '.acpx/config.json'), JSON.stringify({ agents: { pi: { argv: [process.execPath, standin] } } }));
-    const result = await dispatch({ project, agent: 'pi', role: 'isswf-worker', task: workerTask(), recordDir: recordDirFor(name), acpx, env: { ...envFor(name, 'ok'), HOME: userHome }, timeoutMs: 20000, platform: 'win32' });
+    const result = await dispatch({ project, agent: 'pi', role: 'isswf-worker', task: workerTask(), recordDir: recordDirFor(name), acpx, env: { ...envFor(name, 'ok'), HOME: userHome, USERPROFILE: userHome }, timeoutMs: 20000, platform: 'win32' });
     assert.equal(result.status, 'finished', `global override: ${result.reason ?? ''}`);
     assert.deepEqual(result.adapter, { name: 'pi-acp', version: adapterPin('pi').version });
     const recorded = JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
     assert.equal(await realpath(recorded.script), await realpath(adapterBinPath('pi')), 'global override: the pinned adapter entry point ran');
+    assert.equal(recorded.home, userHome, 'global override: the adapter observes the fixture HOME');
+    assert.equal(recorded.userProfile, userHome, 'global override: the adapter observes the fixture USERPROFILE');
   }
 
   // A stop reason other than end_turn is a failed run with the observed stop reason and final text preserved.
