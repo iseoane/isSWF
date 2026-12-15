@@ -8,10 +8,15 @@ export const QUOTED = /(["'])(?:(?!\1)[\s\S])*\1/g;
 
 // Stands for quoted text that is not a plain word; it keeps its place as an argument and never matches a command or a flag.
 const OPAQUE = '\u0001';
-// Keeps the spaces of a quoted absolute path inside one word until lex builds the argument.
-const QUOTED_SPACE = '\u0002';
+// Escapes the literal characters of a quoted absolute path that lex would split or read as operators, and restores them in its word.
+const QUOTED_ESCAPE = '\u0002';
 const SAFE_QUOTED = /^(["'])[\w@./:=+,\\-]*\1$/u;
-const QUOTED_PATH = /^(["'])((?:\/|[A-Za-z]:[\\/])[^"';&|<>(){}`$\n\r\t]* [^"';&|<>(){}`$\n\r\t]*)\1$/u;
+const QUOTED_PATH_START = /^(?:\/|[A-Za-z]:[\\/])/u;
+const QUOTED_PATH_UNSAFE = /[\u0001\u0002`$\n\r\t]/u;
+const ESCAPED_CHAR = /[^\w@./:=+,\\-]/gu;
+const UNESCAPED_CHAR = /\u0002([0-9a-f]+)\u0002/gu;
+const escapeQuoted = text => text.replace(ESCAPED_CHAR, ch => `${QUOTED_ESCAPE}${ch.codePointAt(0).toString(16)}${QUOTED_ESCAPE}`);
+const unescapeQuoted = text => text.replace(UNESCAPED_CHAR, (_, hex) => String.fromCodePoint(parseInt(hex, 16)));
 const ASSIGNMENT = /^[A-Za-z_]\w*=/u;
 const LOOP_KEYWORDS = new Set(['while', 'until', 'for', 'foreach']);
 // A `for` or `foreach` header lists values, not a command.
@@ -24,7 +29,9 @@ const CI_STATE_QUOTED = /^(["'])[^"']*[\\/]isswf-ci-state\.mjs\1$/u;
 const maskQuoted = quoted => {
   if (CI_STATE_QUOTED.test(quoted)) return 'isswf-ci-state.mjs';
   if (SAFE_QUOTED.test(quoted)) return quoted.slice(1, -1);
-  if (QUOTED_PATH.test(quoted)) return quoted.slice(1, -1).replaceAll(' ', QUOTED_SPACE);
+  const inner = quoted.slice(1, -1);
+  // A quoted absolute path without shell expansion stays one literal argument even when it contains spaces, parentheses or shell operators.
+  if (QUOTED_PATH_START.test(inner) && !QUOTED_PATH_UNSAFE.test(inner)) return escapeQuoted(inner);
   return OPAQUE;
 };
 
@@ -40,7 +47,7 @@ function lex(text) {
   let blocks = 0;
   let inline = 0;
   const flush = () => {
-    if (word) tokens.push({ word: word.replaceAll(QUOTED_SPACE, ' ') });
+    if (word) tokens.push({ word: unescapeQuoted(word) });
     word = '';
   };
   const operator = op => {
