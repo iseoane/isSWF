@@ -9,6 +9,7 @@ import { promisify } from 'node:util';
 import { verifyPackage } from './factory-package.mjs';
 import { unrunTests } from '../tooling/quality/unrun-tests.mjs';
 import { coverageEnforced, coverageRefusal } from '../tooling/quality/coverage-mode.mjs';
+import { missingToolMessage, toolsSeparate } from '../tooling/quality/quality-tools.mjs';
 import { BUDGET_FILE, budgetsEnforced, countingEnvironment, countSpawns, evaluateScripts, poolConcurrency, runPool } from '../tooling/quality/test-budgets.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -17,10 +18,12 @@ const SUMMARY_LIMIT = 400;
 let concurrency;
 let enforceBudgets;
 let enforceCoverage;
+let separateTools;
 try {
   concurrency = poolConcurrency(process.env);
   enforceBudgets = budgetsEnforced(process.env);
   enforceCoverage = coverageEnforced(process.env);
+  separateTools = toolsSeparate(process.env);
 } catch (error) {
   console.error(error.message);
   process.exit(1);
@@ -124,11 +127,13 @@ async function verifyMaterializedPackage() {
   }
 }
 const qualityModules = join(source, 'tooling/quality/node_modules');
-function optionalTool(key, name, args, binary = join(qualityModules, name, 'bin', `${name}.js`)) {
+// A locked tool that was never installed fails the run, naming the exact install command; CI's portable job sets
+// ISSWF_QUALITY_TOOLS=separate and runs the tools in its own steps, so those runs omit them here.
+function lockedTool(key, name, args, binary = join(qualityModules, name, 'bin', `${name}.js`)) {
   return {
     key, label: name,
     run: async () => {
-      if (!existsSync(binary)) return `SKIPPED: ${name} is not installed; run npm ci --prefix tooling/quality --ignore-scripts`;
+      if (!existsSync(binary)) throw new Error(missingToolMessage(name));
       await run(process.execPath, [binary, ...args]);
       return 'PASS';
     },
@@ -245,8 +250,10 @@ const tasks = [
   nodeTask('firstSessionCheck', 'tooling/maintenance/first-session.mjs', '--check', '--root', source),
   nodeTask('ciMinutesTest', 'tests/ci-minutes.mjs', source),
   coverageTask(),
-  optionalTool('oxlintResult', 'oxlint', ['--config', 'tooling/quality/oxlint.config.json', 'tools', 'tests', 'tooling/quality'], join(qualityModules, 'oxlint', 'bin', 'oxlint')),
-  optionalTool('knipResult', 'knip', ['--config', 'tooling/quality/knip.json', '--no-progress']),
+  ...(separateTools ? [] : [
+    lockedTool('oxlintResult', 'oxlint', ['--config', 'tooling/quality/oxlint.config.json', 'tools', 'tests', 'tooling/quality'], join(qualityModules, 'oxlint', 'bin', 'oxlint')),
+    lockedTool('knipResult', 'knip', ['--config', 'tooling/quality/knip.json', '--no-progress']),
+  ]),
 ];
 const { results, failures } = await runPool(tasks, concurrency, summarize);
 await rm(spawnLogs, { recursive: true, force: true, maxRetries: 5 });
@@ -261,5 +268,5 @@ console.log(JSON.stringify({
   ...Object.fromEntries(reported.map(key => [key, results.get(key)])),
   revision, scripts: evaluation.scripts, warnings: evaluation.warnings, syntaxFiles: syntaxFiles.length, markdownFiles: markdownFiles.length, checkedLinks,
   package: 'materialized committed HEAD and verified receipt/payload',
-  limits: 'oxlint and Knip run only when installed under tooling/quality; otherwise oxlintResult and knipResult say SKIPPED. Providers, Python and external-service behavior are not checked. When Bun is available, bunReleaseResult checks a real compiled artifact; otherwise that artifact check is explicitly skipped. Optional real Pi package-manager installation is reported by releasePackageResult.',
+  limits: 'oxlint and Knip fail the run when they are not installed under tooling/quality, naming `npm ci --prefix tooling/quality --ignore-scripts --no-audit --no-fund`; CI sets ISSWF_QUALITY_TOOLS=separate and runs them in dedicated steps, so such a run omits them. Providers, Python and external-service behavior are not checked. When Bun is available, bunReleaseResult checks a real compiled artifact; otherwise that artifact check is explicitly skipped. Optional real Pi package-manager installation is reported by releasePackageResult.',
 }, null, 2));

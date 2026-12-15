@@ -120,6 +120,9 @@ jobs:
       - run: node tools/check-quality.mjs
         env:
           ISSWF_TEST_BUN: bun
+          # Lint and Knip run in the dedicated steps below this job, so this run omits them instead of failing on the
+          # not-yet-installed tools; a local run without this variable fails on a missing tool instead of skipping.
+          ISSWF_QUALITY_TOOLS: separate
           # A draft pull request reports unreviewed commits as a warning; a ready one and pushes enforce them. The empty value counts as unset.
           ISSWF_COVERAGE: ${{ (github.event_name == 'push' || github.event.pull_request.draft == false) && 'enforce' || '' }}
       - name: Install locked local analysis tools

@@ -3,11 +3,11 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "55e5e6d4528516c936d310a6f080b123815d88159e305c6524e4560da13d1831"
+      "sha256": "a77a777b6b498220c35ad216ff6ddaade4ec887343bc4cda21f1a8dee461c35f"
     },
     {
       "path": ".github/workflows/quality.yml",
-      "sha256": "330bcfaaa9db93b5caf8edc14140ae5af7a02334a03a1ed3524c0350e14ebfd5"
+      "sha256": "bca85c9d79e60c2ae67572aef9abd39556bf5ba2d9b018ce9cef7df1728b10fa"
     }
   ],
   "checks": [

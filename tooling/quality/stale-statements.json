@@ -593,6 +593,12 @@
       "phrase": "tests/host-native-delegation.mjs",
       "reason": "the host-native delegation test is removed with the retired routes",
       "since": "I0103/J007"
+    },
+    {
+      "phrase": "reports each as `SKIPPED`",
+      "scope": "docs/*.md",
+      "reason": "check-quality fails on a missing locked tool, naming the exact install command; it no longer reports SKIPPED",
+      "since": "I0103/J007"
     }
   ]
 }
