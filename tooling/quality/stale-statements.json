@@ -265,6 +265,26 @@
       "phrase": "This repository stays on `observe`",
       "reason": "the isSWF repository runs its integration gate in enforce",
       "since": "I0100/J001"
+    },
+    {
+      "phrase": "`--launch-result <file>` reads it instead from a `tools/isswf-pi-launch.mjs` result file, as `pi session=<sessionId>` (`launch-result-invalid` when the file has no valid `sessionId`",
+      "reason": "--launch-result also accepts an isswf-dispatch result file as dispatch id=<dispatchId> dir=<recordDir>",
+      "since": "I0103/J004"
+    },
+    {
+      "phrase": "`--launch-result <fichero>` lo lee en su lugar de un fichero de resultado de `tools/isswf-pi-launch.mjs`, como `pi session=<sessionId>` (`launch-result-invalid` si el fichero no tiene un `sessionId` válido",
+      "reason": "--launch-result also accepts an isswf-dispatch result file as dispatch id=<dispatchId> dir=<recordDir>",
+      "since": "I0103/J004"
+    },
+    {
+      "phrase": "(`claude`/`agent`, `claude`/`session`, `pi`/`child` or `pi`/`session`), or an empty array.",
+      "reason": "snapshot runs also include dispatch runs as { host: 'dispatch', kind: 'id', id, recordDir }",
+      "since": "I0103/J004"
+    },
+    {
+      "phrase": "(`claude`/`agent`, `claude`/`session`, `pi`/`child` o `pi`/`session`), o una lista vacía.",
+      "reason": "snapshot runs also include dispatch runs as { host: 'dispatch', kind: 'id', id, recordDir }",
+      "since": "I0103/J004"
     }
   ]
 }

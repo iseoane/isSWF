@@ -7,9 +7,9 @@ import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
 const tool = join(source, 'tools/isswf-snapshot.mjs');
-const { nodeFs } = await import(pathToFileURL(tool).href);
+const { nodeFs, readSnapshot } = await import(pathToFileURL(tool).href);
 const { LIMITS } = await import(pathToFileURL(join(source, 'tools/token-native-transcript-core.mjs')).href);
-const { LAUNCH_TRACE_BYTES, gitCommonDir, resolveRunUsage } = await import(pathToFileURL(join(source, 'tools/isswf-run-usage-core.mjs')).href);
+const { LAUNCH_TRACE_BYTES, addRunUsage, gitCommonDir, resolveRunUsage } = await import(pathToFileURL(join(source, 'tools/isswf-run-usage-core.mjs')).href);
 const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-run-usage-test-')));
 
 const SESSION = '11111111-2222-4333-8444-555555555555';
@@ -430,3 +430,211 @@ try {
   }
 }
 console.log('run usage observed tests passed');
+
+// Dispatch runs: Claude usage and cost come from the record directory's result.json, Pi usage from the
+// session file pi-acp leaves under Pi's sessions directory, and an absent Pi session stays unknown with a reason.
+{
+  const dir = await realpath(await mkdtemp(join(tmpdir(), 'isswf-dispatch-usage-')));
+  try {
+    const project = join(dir, 'project');
+    const job = 'project/.factory/initiatives/I0001/jobs/J001';
+    const claudeDir = join(dir, 'dispatch-claude');
+    const piDir = join(dir, 'dispatch-pi');
+    const put = async (relative, text) => { const path = join(dir, relative); await mkdir(dirname(path), { recursive: true }); await writeFile(path, text); };
+    const plan = '# I0001: Dispatch usage\n\nType: enhancement\n\n## J001\n\n- Status: in-progress\n- Objective: Usage.\n- Depends on: None\n- Brief: [brief-r1.md](jobs/J001/brief-r1.md)\n- Blocker: None.\n- Next step: Continue.\n\n### Acceptance\n\n- Works.\n\n### Evidence\n\n- None.\n';
+    const claudeId = '11111111-2222-4333-8444-555555555555';
+    const piId = '66666666-7777-4888-8999-aaaaaaaaaaaa';
+    const customPiId = '88888888-9999-4aaa-8bbb-cccccccccccc';
+    const missingPiId = '77777777-8888-4999-8aaa-bbbbbbbbbbbb';
+    const piSession = '01a2510b-9fd4-7613-bc4c-879e3415b9a8';
+    const customPiSession = '02b3621c-8ae5-8724-cd5d-98af4526c0b9';
+    const missingPiSession = '03c4732d-9bf6-9835-de6e-a9b05637d2ca';
+    const claudeRunDir = join(dir, 'dispatch-runs/claude');
+    const piRunDir = join(dir, 'dispatch-runs/pi-found');
+    const customPiRunDir = join(dir, 'dispatch-runs/pi-custom');
+    const missingPiDir = join(dir, 'dispatch-runs/pi-missing');
+    const customSessionFile = join(dir, 'configured-session-dir/2026-01-04T00-00-00-000Z_custom.jsonl');
+    const piAcpMap = join(dir, 'pi-acp/session-map.json');
+    const resultOf = (id, agent, recordDir, extra = {}) => JSON.stringify({ version: 1, kind: 'isswf.dispatch', dispatchId: id, recordDir, project, agent, status: 'finished', ok: true, ...extra });
+    await put(`${job}/brief-r1.md`, '# Brief\n\nUse .agents/roles/worker.md and `node tests/run-usage.mjs .`.\n');
+    await put('project/.factory/initiatives/I0001/plan.md', plan);
+    await put(`${job}/A001.md`, `# Attempt\n\n- Brief path: I0001/jobs/J001/brief-r1.md\n- Run: claude agent=a1b2c3\n- Run: dispatch id=${claudeId} dir=${claudeRunDir}\n- Run: dispatch id=${piId} dir=${piRunDir}\n- Run: dispatch id=${customPiId} dir=${customPiRunDir}\n- Run: dispatch id=${missingPiId} dir=${missingPiDir}\n`);
+    await put('dispatch-runs/claude/result.json', resultOf(claudeId, 'claude', claudeRunDir, { usage: { input: 2, output: 5, cacheRead: 9622, cacheWrite: 9420, total: 19049, costUsd: 0.00210872 } }));
+    await put('dispatch-claude/projects/-repo/s1/subagents/agent-a1b2c3.jsonl', jsonl([
+      user('2026-01-04T00:00:00.000Z', 'go'),
+      assistant('req_existing', '2026-01-04T00:00:01.000Z', claudeUsage(3, 4, 5, 6), [{ type: 'text', text: 'ok' }], 'end_turn', 'claude-existing'),
+    ]));
+    await put('dispatch-runs/pi-found/result.json', resultOf(piId, 'pi', piRunDir, { sessionId: piSession }));
+    await put('dispatch-runs/pi-custom/result.json', resultOf(customPiId, 'pi', customPiRunDir, { sessionId: customPiSession }));
+    await put('dispatch-runs/pi-missing/result.json', resultOf(missingPiId, 'pi', missingPiDir, { sessionId: missingPiSession }));
+    await put('pi-acp/session-map.json', JSON.stringify({ version: 1, sessions: { [customPiSession]: { sessionId: customPiSession, cwd: '/repo', sessionFile: customSessionFile } } }));
+    await put('configured-session-dir/2026-01-04T00-00-00-000Z_custom.jsonl', jsonl([
+      { type: 'session', version: 3, id: customPiSession, timestamp: '2026-01-04T00:01:00.000Z', cwd: '/repo' },
+      { type: 'message', id: 'c1', timestamp: '2026-01-04T00:01:01.000Z', message: { role: 'assistant', model: 'pi-custom', usage: { input: 7, output: 1, cacheRead: 1, cacheWrite: 0, totalTokens: 9 }, stopReason: 'stop', content: [{ type: 'text', text: 'done' }], timestamp: '2026-01-04T00:01:01.000Z' } },
+    ]));
+    await put(`dispatch-pi/sessions/--repo--/2026-01-04T00-00-00-000Z_${piSession}.jsonl`, jsonl([
+      { type: 'session', version: 3, id: piSession, timestamp: '2026-01-04T00:00:00.000Z', cwd: '/repo' },
+      { type: 'message', id: 'm1', timestamp: '2026-01-04T00:00:00.500Z', message: { role: 'system', content: '', sections: { preamble: 'Read .agents/roles/worker.md.' }, timestamp: '2026-01-04T00:00:00.500Z' } },
+      { type: 'message', id: 'm2', timestamp: '2026-01-04T00:00:01.000Z', message: { role: 'user', content: 'Apply .agents/roles/worker.md.', timestamp: '2026-01-04T00:00:01.000Z' } },
+      { type: 'message', id: 'm3', timestamp: '2026-01-04T00:00:02.000Z', message: { role: 'assistant', model: 'pi-test-3', usage: { input: 10, output: 2, cacheRead: 3, cacheWrite: 4, totalTokens: 19 }, stopReason: 'stop', content: [{ type: 'toolCall', id: 'q1', name: 'read', arguments: { path: '/repo/.agents/roles/worker.md' } }, { type: 'text', text: 'done' }], timestamp: '2026-01-04T00:00:02.000Z' } },
+    ]));
+    const snapshot = await readSnapshot(project, nodeFs);
+    await addRunUsage(snapshot, { fs: nodeFs, claudeDir, piDir, piAcpMap, project, cache: new Map() });
+    const snapshotPath = join(dir, 'snapshot.json');
+    await writeFile(snapshotPath, JSON.stringify(snapshot));
+    const reportRun = spawnSync(process.execPath, [join(source, 'tools/token-report.mjs'), '--snapshot', snapshotPath], { encoding: 'utf8', timeout: 15000 });
+    assert.equal(reportRun.status, 0, reportRun.stderr);
+    const reported = JSON.parse(reportRun.stdout);
+    const reportRows = reported.totals.rows;
+    const reportedDispatchClaude = reportRows.find(row => row.host === 'claude' && row.counters.input === 2);
+    assert.ok(reportedDispatchClaude, 'the token report includes the Claude dispatch run beside existing runs');
+    assert.deepEqual(reportedDispatchClaude.counters, { input: 2, output: 5, cacheRead: 9622, cacheWrite: 9420 });
+    assert.equal(reportedDispatchClaude.costUsd, 0.00210872);
+    assert.deepEqual(reportRows.find(row => row.host === 'claude' && row.model === 'claude-existing')?.counters, { input: 3, output: 4, cacheRead: 5, cacheWrite: 6 });
+    assert.deepEqual(reportRows.find(row => row.host === 'pi' && row.model === 'pi-test-3')?.counters, { input: 10, output: 2, cacheRead: 3, cacheWrite: 4 });
+    assert.equal(reported.totals.processed, 3 + 4 + 5 + 6 + 2 + 5 + 9622 + 9420 + 10 + 2 + 3 + 4 + 7 + 1 + 1);
+    const entry = snapshot.initiatives[0].jobs[0].rounds[0].entries.find(item => item.id === 'A001');
+    assert.deepEqual(entry.runs.map(({ host, kind, id }) => [host, kind, id]), [
+      ['claude', 'agent', 'a1b2c3'],
+      ['dispatch', 'id', claudeId],
+      ['dispatch', 'id', piId],
+      ['dispatch', 'id', customPiId],
+      ['dispatch', 'id', missingPiId],
+    ]);
+    assert.equal(entry.runs[1].recordDir, claudeRunDir);
+    const [existing, claude, pi, customPi, missing] = entry.runs.map(run => run.usage);
+    assert.equal(existing.found, true);
+    assert.equal(existing.model, 'claude-existing');
+    assert.deepEqual(existing.tokens, { input: 3, output: 4, cacheRead: 5, cacheWrite: 6 });
+    assert.deepEqual(claude, {
+      found: true, finished: true, model: 'unknown', tokens: { input: 2, output: 5, cacheRead: 9622, cacheWrite: 9420 },
+      durationMs: 'unknown', skills: 'unknown', agentsReads: 'unknown', usedSkills: 'unknown', usedReferences: 'unknown', usedHostGuides: 'unknown', costUsd: 0.00210872,
+      readPaths: 'unknown', commands: 'unknown', editedPaths: 'unknown', host: 'claude',
+    });
+    const { summarizeRuns, compareBrief } = await import(pathToFileURL(join(source, 'tools/isswf-run-usage-core.mjs')).href);
+    const claudeSummary = summarizeRuns([claude]);
+    assert.deepEqual([claudeSummary.skills, claudeSummary.references, claudeSummary.hostGuides, claudeSummary.resolved, claudeSummary.unresolved, claudeSummary.noReads], [undefined, undefined, undefined, 0, 1, false], 'counters-only Claude dispatch is not treated as a resolved no-reads trace');
+    assert.equal(compareBrief('Use .agents/roles/worker.md and `node tests/run-usage.mjs .`.\n', [claude]), undefined, 'counters-only Claude dispatch does not claim the brief was unread');
+    assert.equal(pi.found, true);
+    assert.equal(pi.finished, true);
+    assert.equal(pi.model, 'pi-test-3');
+    assert.equal(pi.durationMs, 2000);
+    assert.deepEqual(pi.tokens, { input: 10, output: 2, cacheRead: 3, cacheWrite: 4 });
+    assert.deepEqual(pi.usedReferences, { '.agents/roles/worker.md': 1 });
+    assert.deepEqual(pi.readPaths, ['/repo/.agents/roles/worker.md']);
+    assert.equal(pi.costUsd, 'unknown');
+    assert.equal(pi.host, 'pi');
+    assert.equal(customPi.found, true, 'a Pi session outside the default sessions tree resolves through pi-acp\'s stored sessionFile');
+    assert.equal(customPi.model, 'pi-custom');
+    assert.deepEqual(customPi.tokens, { input: 7, output: 1, cacheRead: 1, cacheWrite: 0 });
+    assert.deepEqual([missing.found, missing.reason, missing.tokens, missing.finished], [false, 'no-transcript', 'unknown', 'unknown']);
+    await put(`${job}/A002.md`, `# Attempt report\n\n- Brief path: I0001/jobs/J001/brief-r1.md\n- Run: dispatch id=${claudeId} dir=${claudeRunDir}\n- Report timestamp and timezone: 2020-01-01T00:00:00Z (UTC)\n- Checks run and observed results: node tests/run-usage.mjs . exit 0 at ${'4'.repeat(40)}\n- Deviations from required procedure and consequence: None.\n- Process deviations observed: None.\n`);
+    const checked = spawnSync(process.execPath, [join(source, 'tools/isswf-record-check.mjs'), '--project', project, '--file', join(dir, job, 'A002.md')], { encoding: 'utf8', timeout: 15000, env: { ...process.env, CLAUDE_CONFIG_DIR: claudeDir, PI_CODING_AGENT_DIR: piDir } });
+    assert.equal(checked.status, 0, checked.stderr);
+    const notes = JSON.parse(checked.stdout).files[0].notes ?? [];
+    assert.equal(notes.some(note => note.includes('brief names methodology') || note.includes('reported check not among')), false, `record checker infers no negative observations: ${JSON.stringify(notes)}`);
+
+    // A partial transcript keeps its lower-bound counters and cost flagged as partial through the report.
+    const partialPiId = '99999999-aaaa-4bbb-8ccc-dddddddddddd';
+    const partialPiSession = '04d5843e-ac07-0946-ef7f-bac16748e3db';
+    const partialRunDir = join(dir, 'dispatch-runs/pi-partial');
+    const partialProject = join(dir, 'partial-project');
+    const partialJob = 'partial-project/.factory/initiatives/I0002/jobs/J001';
+    await put(`${partialJob}/brief-r1.md`, '# Brief\n');
+    await put('partial-project/.factory/initiatives/I0002/plan.md', '# I0002: Partial usage\n\nType: enhancement\n\n## J001\n\n- Status: in-progress\n- Objective: Usage.\n- Depends on: None\n- Brief: [brief-r1.md](jobs/J001/brief-r1.md)\n- Blocker: None.\n- Next step: Continue.\n\n### Acceptance\n\n- Works.\n\n### Evidence\n\n- None.\n');
+    await put(`${partialJob}/A001.md`, `# Attempt\n\n- Brief path: I0002/jobs/J001/brief-r1.md\n- Run: dispatch id=${partialPiId} dir=${partialRunDir}\n`);
+    await put('dispatch-runs/pi-partial/result.json', resultOf(partialPiId, 'pi', partialRunDir, { sessionId: partialPiSession }));
+    await put(`dispatch-pi/sessions/--repo--/2026-01-05T00-00-00-000Z_${partialPiSession}.jsonl`, `not json\n${jsonl([
+      { type: 'session', version: 3, id: partialPiSession, timestamp: '2026-01-05T00:00:00.000Z', cwd: '/repo' },
+      { type: 'message', id: 'p1', timestamp: '2026-01-05T00:00:01.000Z', message: { role: 'assistant', model: 'claude-haiku-4-5', usage: { input: 1000000, output: 1000000, cacheRead: 1000000, cacheWrite: 1000000, totalTokens: 4000000 }, stopReason: 'stop', content: [], timestamp: '2026-01-05T00:00:01.000Z' } },
+    ])}`);
+    const partialSnapshot = await readSnapshot(partialProject, nodeFs);
+    await addRunUsage(partialSnapshot, { fs: nodeFs, claudeDir, piDir, piAcpMap, project: partialProject, cache: new Map() });
+    const partialSnapshotPath = join(dir, 'partial-snapshot.json');
+    await writeFile(partialSnapshotPath, JSON.stringify(partialSnapshot));
+    const partialReportRun = spawnSync(process.execPath, [join(source, 'tools/token-report.mjs'), '--snapshot', partialSnapshotPath], { encoding: 'utf8', timeout: 15000 });
+    assert.equal(partialReportRun.status, 0, partialReportRun.stderr);
+    const partialTotals = JSON.parse(partialReportRun.stdout).totals;
+    const partialRow = partialTotals.rows[0];
+    assert.deepEqual([partialRow.tokensPartial, partialRow.costPartial], [true, true], 'a partial resolved run keeps its partial flags in the report row');
+    assert.deepEqual(partialRow.counters, { input: 1000000, output: 1000000, cacheRead: 1000000, cacheWrite: 1000000 });
+    assert.equal(partialRow.costUsd, 7.35);
+    assert.deepEqual([partialTotals.tokensPartial, partialTotals.costPartial], [true, true], 'partial flags survive aggregation');
+    assert.equal(partialTotals.processed, null, 'partial token counters are not presented as a complete total');
+    assert.equal(partialTotals.processedSubtotal, 4000000);
+    assert.equal(partialTotals.totalStatus, 'partial-subtotal');
+    assert.equal(partialTotals.tokensPerAccepted, null);
+    assert.equal(partialTotals.costUsd, null, 'a partial cost estimate is not presented as a complete cost');
+    assert.equal(partialTotals.cacheReadShare, null, 'a partial cache counter does not yield an ordinary cache-read share');
+
+    // A completed initiative keeps its dispatch usage in the explicit reporting path and reaches the token report.
+    const closedId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+    const closedRunDir = join(dir, 'dispatch-runs/closed-claude');
+    const closedProject = join(dir, 'closed-project');
+    const closedJob = 'closed-project/.factory/initiatives/I0003/jobs/J001';
+    await put(`${closedJob}/brief-r1.md`, '# Brief\n');
+    await put('closed-project/.factory/initiatives/I0003/plan.md', '# I0003: Closed usage\n\nType: enhancement\n\n## J001\n\n- Status: completed\n- Objective: Usage.\n- Depends on: None\n- Brief: [brief-r1.md](jobs/J001/brief-r1.md)\n- Blocker: None.\n- Next step: None.\n\n### Acceptance\n\n- Works.\n\n### Evidence\n\n- Done.\n');
+    await put(`${closedJob}/A001.md`, `# Attempt\n\n- Brief path: I0003/jobs/J001/brief-r1.md\n- Report timestamp and timezone: 2020-01-01T00:00:00Z (UTC)\n- Run: dispatch id=${closedId} dir=${closedRunDir}\n`);
+    await put('dispatch-runs/closed-claude/result.json', resultOf(closedId, 'claude', closedRunDir, { usage: { input: 11, output: 12, cacheRead: 13, cacheWrite: 14, total: 50, costUsd: 0.5 } }));
+    const closedEnv = { ...process.env, CLAUDE_CONFIG_DIR: claudeDir, PI_CODING_AGENT_DIR: piDir };
+    const closedDefault = spawnSync(process.execPath, [tool, '--project', closedProject, '--usage'], { encoding: 'utf8', timeout: 15000, env: closedEnv });
+    assert.equal(closedDefault.status, 0, closedDefault.stderr);
+    assert.deepEqual(JSON.parse(closedDefault.stdout).initiatives, [], 'the default snapshot still omits completed initiatives');
+    const closedSnapshotRun = spawnSync(process.execPath, [tool, '--project', closedProject, '--usage', '--all'], { encoding: 'utf8', timeout: 15000, env: closedEnv });
+    assert.equal(closedSnapshotRun.status, 0, closedSnapshotRun.stderr);
+    const closedSnapshot = JSON.parse(closedSnapshotRun.stdout);
+    const closedEntry = closedSnapshot.initiatives.find(item => item.id === 'I0003')?.jobs[0]?.rounds[0]?.entries.find(item => item.id === 'A001');
+    assert.ok(closedEntry, '--all includes a completed initiative and opens its records');
+    assert.deepEqual(closedEntry.runs[0].usage.tokens, { input: 11, output: 12, cacheRead: 13, cacheWrite: 14 });
+    assert.equal(closedEntry.runs[0].usage.costUsd, 0.5);
+    const closedSnapshotPath = join(dir, 'closed-snapshot.json');
+    await writeFile(closedSnapshotPath, JSON.stringify(closedSnapshot));
+    const closedReportRun = spawnSync(process.execPath, [join(source, 'tools/token-report.mjs'), '--snapshot', closedSnapshotPath], { encoding: 'utf8', timeout: 15000 });
+    assert.equal(closedReportRun.status, 0, closedReportRun.stderr);
+    const closedTotals = JSON.parse(closedReportRun.stdout).totals;
+    assert.deepEqual(closedTotals.rows.map(row => [row.host, row.counters, row.costUsd]), [['claude', { input: 11, output: 12, cacheRead: 13, cacheWrite: 14 }, 0.5]]);
+    assert.equal(closedTotals.processed, 50, 'the completed initiative dispatch run is in the token report total');
+    assert.equal(closedTotals.costUsd, 0.5);
+
+    // A bounded selector keeps a completed dispatch reportable when retained history exceeds the report limits.
+    const historyProject = join(dir, 'history-project');
+    const historyIds = Array.from({ length: 101 }, (_, i) => `10000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
+    const boundedId = 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff';
+    const boundedRunDir = join(dir, 'dispatch-runs/bounded-claude');
+    const completedPlan = (id, title) => `# ${id}: ${title}\n\nType: enhancement\n\n## J001\n\n- Status: completed\n- Objective: Usage.\n- Depends on: None\n- Brief: [brief-r1.md](jobs/J001/brief-r1.md)\n- Blocker: None.\n- Next step: None.\n\n### Acceptance\n\n- Works.\n\n### Evidence\n\n- Done.\n`;
+    await put('history-project/.factory/initiatives/I0001/plan.md', completedPlan('I0001', 'History'));
+    await put('history-project/.factory/initiatives/I0001/jobs/J001/brief-r1.md', '# Brief\n');
+    await put('history-project/.factory/initiatives/I0001/jobs/J001/A001.md', `# Attempt\n\n- Brief path: I0001/jobs/J001/brief-r1.md\n${historyIds.map((id, i) => `- Run: dispatch id=${id} dir=${join(dir, 'dispatch-runs/history', String(i))}\n`).join('')}`);
+    for (const [i, id] of historyIds.entries()) {
+      const recordDir = join(dir, 'dispatch-runs/history', String(i));
+      await put(`dispatch-runs/history/${i}/result.json`, resultOf(id, 'claude', recordDir, { usage: { input: 1, output: 0, cacheRead: 0, cacheWrite: 0, total: 1, costUsd: 0 } }));
+    }
+    await put('history-project/.factory/initiatives/I0002/plan.md', completedPlan('I0002', 'Bounded'));
+    await put('history-project/.factory/initiatives/I0002/jobs/J001/brief-r1.md', '# Brief\n');
+    await put('history-project/.factory/initiatives/I0002/jobs/J001/A001.md', `# Attempt\n\n- Brief path: I0002/jobs/J001/brief-r1.md\n- Run: dispatch id=${boundedId} dir=${boundedRunDir}\n`);
+    await put('dispatch-runs/bounded-claude/result.json', resultOf(boundedId, 'claude', boundedRunDir, { usage: { input: 21, output: 22, cacheRead: 23, cacheWrite: 24, total: 90, costUsd: 0.75 } }));
+    const historyEnv = { ...process.env, CLAUDE_CONFIG_DIR: claudeDir, PI_CODING_AGENT_DIR: piDir };
+    const historySnapshotRun = spawnSync(process.execPath, [tool, '--project', historyProject, '--usage', '--all'], { encoding: 'utf8', timeout: 15000, env: historyEnv });
+    assert.equal(historySnapshotRun.status, 0, historySnapshotRun.stderr);
+    assert.equal(JSON.parse(historySnapshotRun.stdout).initiatives.flatMap(item => item.jobs).flatMap(job => job.rounds).flatMap(round => round.entries).flatMap(entry => entry.runs).length, 102);
+    const historySnapshotPath = join(dir, 'history-snapshot.json');
+    await writeFile(historySnapshotPath, historySnapshotRun.stdout);
+    const historyReportRun = spawnSync(process.execPath, [join(source, 'tools/token-report.mjs'), '--snapshot', historySnapshotPath], { encoding: 'utf8', timeout: 15000 });
+    assert.equal(historyReportRun.status, 1);
+    assert.match(historyReportRun.stderr, /row limit exceeded/u);
+    const boundedSnapshotRun = spawnSync(process.execPath, [tool, '--project', historyProject, '--usage', '--initiative', 'I0002', '--job', 'J001'], { encoding: 'utf8', timeout: 15000, env: historyEnv });
+    assert.equal(boundedSnapshotRun.status, 0, boundedSnapshotRun.stderr);
+    const boundedSnapshot = JSON.parse(boundedSnapshotRun.stdout);
+    assert.deepEqual(boundedSnapshot.initiatives.map(item => item.id), ['I0002'], 'the selector omits unrelated retained initiatives');
+    const boundedSnapshotPath = join(dir, 'bounded-snapshot.json');
+    await writeFile(boundedSnapshotPath, boundedSnapshotRun.stdout);
+    const boundedReportRun = spawnSync(process.execPath, [join(source, 'tools/token-report.mjs'), '--snapshot', boundedSnapshotPath], { encoding: 'utf8', timeout: 15000 });
+    assert.equal(boundedReportRun.status, 0, boundedReportRun.stderr);
+    const boundedTotals = JSON.parse(boundedReportRun.stdout).totals;
+    assert.deepEqual(boundedTotals.rows.map(row => [row.host, row.counters, row.costUsd]), [['claude', { input: 21, output: 22, cacheRead: 23, cacheWrite: 24 }, 0.75]]);
+    assert.equal(boundedTotals.processed, 90);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+console.log('run usage dispatch tests passed');

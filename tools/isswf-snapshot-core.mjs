@@ -138,10 +138,14 @@ const AGENT_ROLE = new RegExp(`\\bisswf-(${ROLES})\\b`);
 export const roleOfAgent = name => (typeof name === 'string' ? name.match(AGENT_ROLE)?.[1] : undefined);
 
 const RUN_LINE = /^\s*-\s*Run:\s*(claude (?:agent|session)|pi (?:child|session))=(\S+)\s*$/;
+const DISPATCH_RUN_LINE = /^\s*-\s*Run:\s*dispatch id=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}) dir=(\S(?:.*\S)?)\s*$/u;
 
 /** The launch identity a `Run:` line records, or null when the pane would ignore the line. */
 export function parseRunLine(line) {
-  const match = line.replace(/\r$/, '').match(RUN_LINE);
+  const text = line.replace(/\r$/, '');
+  const dispatch = text.match(DISPATCH_RUN_LINE);
+  if (dispatch) return { host: 'dispatch', kind: 'id', id: dispatch[1], recordDir: dispatch[2] };
+  const match = text.match(RUN_LINE);
   if (!match) return null;
   const [host, kind] = match[1].split(' ');
   return { host, kind, id: match[2] };
@@ -226,7 +230,7 @@ async function readJob(fs, job, dirs, initiativeId, skipped) {
   };
 }
 
-async function readInitiative(fs, id, dir, worktreeStateDirs, skipped) {
+async function readInitiative(fs, id, dir, worktreeStateDirs, skipped, { includeCompleted = false, job: selectedJob } = {}) {
   const join = joiner(dir);
   const planPath = join(dir, 'plan.md');
   const plan = await readBounded(fs, planPath, skipped, { regular: true });
@@ -238,8 +242,12 @@ async function readInitiative(fs, id, dir, worktreeStateDirs, skipped) {
   } catch (error) {
     return { id, title: title ?? UNKNOWN, type: UNKNOWN, status: 'unparsed', planError: planErrorDetail(error), jobs: [], ...(missing && { missing: true }) };
   }
-  // A closed initiative is not drawn, so its job folders are never opened; its counts come from the plan alone.
-  if (jobs.every(job => job.reportedStatus === 'completed')) {
+  if (selectedJob !== undefined) {
+    jobs = jobs.filter(job => job.id === selectedJob);
+    if (jobs.length === 0) throw Error(`job not found: ${selectedJob}`);
+  }
+  // A closed initiative is not drawn by default, so its job folders are never opened; reporting opts in.
+  if (!includeCompleted && jobs.every(job => job.reportedStatus === 'completed')) {
     return { id, title: title ?? UNKNOWN, status: 'closed', jobs: jobs.map(job => ({ id: job.id, status: job.reportedStatus, dependsOn: job.dependencies, blocker: job.blocker })) };
   }
   // Only worktrees that hold this initiative's job folders are listed per job.
@@ -348,21 +356,31 @@ export async function initiativesDir(project, fs) {
 }
 
 /** Every initiative under the active state directory, including unopened and closed ones, with its jobs. */
-export async function readInitiatives(project, fs) {
+export async function readInitiatives(project, fs, options = {}) {
+  const { initiative: selectedInitiative, job: selectedJob } = options;
+  if (selectedJob !== undefined && selectedInitiative === undefined) throw Error('job selection requires initiative');
+  if (selectedInitiative !== undefined && !/^I\d+$/u.test(selectedInitiative)) throw Error(`invalid initiative selector: ${selectedInitiative}`);
+  if (selectedJob !== undefined && !/^J\d+$/u.test(selectedJob)) throw Error(`invalid job selector: ${selectedJob}`);
   let join, stateDir;
   ({ project, join, stateDir } = await initiativesDir(project, fs));
   if (!(await fs.exists(stateDir))) throw Error(`no initiatives directory at ${stateDir}`);
   const worktreeStateDirs = await linkedStateDirs(fs, project, join, stateDir);
   const skipped = [];
   const initiatives = [];
-  const ids = (await listDir(fs, stateDir)).filter(e => e.kind === 'dir' && /^I\d+$/.test(e.name)).map(e => e.name).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
-  for (const id of ids) initiatives.push(await readInitiative(fs, id, join(stateDir, id), worktreeStateDirs, skipped));
+  let ids = (await listDir(fs, stateDir)).filter(e => e.kind === 'dir' && /^I\d+$/.test(e.name)).map(e => e.name).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
+  if (selectedInitiative !== undefined) {
+    if (!ids.includes(selectedInitiative)) throw Error(`initiative not found: ${selectedInitiative}`);
+    ids = [selectedInitiative];
+  }
+  // Explicit selection opens the chosen initiative even when every job is completed.
+  const selectedOptions = selectedInitiative === undefined ? options : { ...options, includeCompleted: true };
+  for (const id of ids) initiatives.push(await readInitiative(fs, id, join(stateDir, id), worktreeStateDirs, skipped, selectedOptions));
   return { schemaVersion: SCHEMA_VERSION, project, stateDir, initiatives, skipped };
 }
 
 /** The initiatives that started work, plus the unopened ones by id and title, for the initiatives pane. */
-export async function readSnapshot(project, fs) {
-  const snapshot = await readInitiatives(project, fs);
+export async function readSnapshot(project, fs, options = {}) {
+  const snapshot = await readInitiatives(project, fs, options);
   const initiatives = [];
   const unopened = [];
   for (const initiative of snapshot.initiatives) {
