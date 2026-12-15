@@ -55,7 +55,7 @@
   2. Linux and Windows path handling covered by tests where paths are involved; Claude and Pi hosts considered.
   3. `node tooling/quality/check-docs.mjs` and `git diff --check` pass; job-tier verify passes.
 - Checks and expected evidence: `node tooling/quality/check-docs.mjs`, `node tooling/quality/check-docs.mjs`, `git diff --check`, `node tools/isswf-verify.mjs --project <worktree> --tier job`; wall-clock time of each.
-- Required engineering references: `.agents/roles/references/code-quality.md`, `.agents/roles/references/tdd.md` where TDD is selected.
+- Required engineering references: none beyond isswf-writing (documentation only; design and verification principles not triggered).
 
 ## Independent review
 
