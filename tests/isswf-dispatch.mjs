@@ -146,7 +146,7 @@ const envFor = (name, mode) => ({
   STANDIN_PID: join(root, `${name}.pid`),
   STANDIN_SELF_PID: join(root, `${name}.standin.pid`),
 });
-const cli = (name, args, mode = 'ok') => spawnSync(process.execPath, [cliPath, ...args], { encoding: 'utf8', windowsHide: true, env: envFor(name, mode), timeout: 30000 });
+const cli = (name, args, mode = 'ok', env = envFor(name, mode)) => spawnSync(process.execPath, [cliPath, ...args], { encoding: 'utf8', windowsHide: true, env, timeout: 30000 });
 const parsedOptions = stream => stream.split(/\r?\n/u).filter(Boolean).map(line => JSON.parse(line))
   .filter(message => message.method === 'session/set_config_option')
   .map(message => `${message.params.configId}=${message.params.value}`);
@@ -442,6 +442,35 @@ try {
       assert.ok(error.message.includes('agents.global-agent.envBlock'), error.message);
       assert.equal(await exists(recordDir), false, 'the global config refusal writes no record');
       assert.equal(await exists(envFor(name, 'ok').STANDIN_RECORD), false, 'the global config refusal starts no stand-in');
+    });
+    // Malformed acpx configuration is refused without echoing parser diagnostics that can include secret values.
+    await check('pi read-only malformed config does not echo input', async () => {
+      const marker = 'LEAKME42';
+      const taskFile = join(root, 'malformed-config-task.md');
+      await put(taskFile, baseTask());
+      const malformed = `{"agents":{"pi":{"argv":["pi-acp"],"env":{"TOKEN":${marker}}}}}`;
+      for (const scope of ['project', 'global']) {
+        const name = `pi-readonly-config-malformed-${scope}`;
+        const recordDir = recordDirFor(name);
+        const home = join(root, `home-malformed-${scope}`);
+        const configPath = scope === 'project' ? join(project, '.acpxrc.json') : join(home, '.acpx', 'config.json');
+        const previousProject = await readFile(join(project, '.acpxrc.json'), 'utf8');
+        try {
+          await put(configPath, malformed);
+          const env = { ...envFor(name, 'ok'), HOME: home, USERPROFILE: home };
+          const refused = cli(name, ['--project', project, '--agent', 'pi', '--role', 'isswf-researcher', '--task-file', taskFile, '--record-dir', recordDir, '--acpx', acpx, '--timeout-ms', '20000'], 'ok', env);
+          assert.equal(refused.status, 2, refused.stderr.trim());
+          const printed = JSON.parse(refused.stdout);
+          assert.equal(printed.code, 'read-only-config-invalid', printed.detail);
+          assert.ok(printed.detail.includes(configPath), printed.detail);
+          assert.equal(refused.stdout.includes(marker), false, `the ${scope} malformed config refusal does not echo input`);
+          assert.equal(refused.stderr.includes(marker), false, `the ${scope} malformed config refusal stderr does not echo input`);
+          assert.equal(await exists(recordDir), false, `the ${scope} malformed config refusal writes no record`);
+          assert.equal(await exists(envFor(name, 'ok').STANDIN_RECORD), false, `the ${scope} malformed config refusal starts no stand-in`);
+        } finally {
+          await put(join(project, '.acpxrc.json'), previousProject);
+        }
+      }
     });
     const standinRow = {
       acpxAgent: 'standin',
