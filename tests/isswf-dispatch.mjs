@@ -63,7 +63,7 @@ import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 const mode = process.env.STANDIN_MODE || 'ok';
-const record = { argv: process.argv.slice(2), cwd: process.cwd(), env: { PI_SUBAGENT_EXTENSION_BINDINGS: process.env.PI_SUBAGENT_EXTENSION_BINDINGS, ISSWF_GIT_EVIDENCE_BINDINGS: process.env.ISSWF_GIT_EVIDENCE_BINDINGS, PI_ACP_PI_COMMAND: process.env.PI_ACP_PI_COMMAND }, bindingEnvKeys: Object.keys(process.env).filter(key => ['PI_SUBAGENT_EXTENSION_BINDINGS', 'ISSWF_GIT_EVIDENCE_BINDINGS'].includes(key.toUpperCase())).sort() };
+const record = { argv: process.argv.slice(2), cwd: process.cwd(), env: { PI_SUBAGENT_EXTENSION_BINDINGS: process.env.PI_SUBAGENT_EXTENSION_BINDINGS, ISSWF_GIT_EVIDENCE_BINDINGS: process.env.ISSWF_GIT_EVIDENCE_BINDINGS, PI_ACP_PI_COMMAND: process.env.PI_ACP_PI_COMMAND }, bindingEnvKeys: Object.keys(process.env).filter(key => ['PI_SUBAGENT_EXTENSION_BINDINGS', 'ISSWF_GIT_EVIDENCE_BINDINGS'].includes(key.toUpperCase())).sort(), path: Object.entries(process.env).find(([key]) => key.toUpperCase() === 'PATH')?.[1] ?? '' };
 writeFileSync(process.env.STANDIN_RECORD, JSON.stringify(record));
 if (process.env.STANDIN_SELF_PID) writeFileSync(process.env.STANDIN_SELF_PID, String(process.pid));
 const option = (id, category, values) => ({ id, name: id, type: 'select', ...(category ? { category } : {}), currentValue: values[0], options: values.map(value => ({ value, name: value })) });
@@ -391,20 +391,49 @@ try {
     const evidenceExtension = join(source, 'tools/git-evidence-pi-extension.mjs');
     const piCommand = piRecorded.env.PI_ACP_PI_COMMAND;
     assert.ok(piCommand, 'the Pi review launch arranges for pi-acp to load the evidence extension');
-    assert.equal(await exists(piCommand), true, 'the evidence extension launch wrapper exists');
-    const wrapperText = await readFile(piCommand, 'utf8');
-    assert.ok(wrapperText.includes(evidenceExtension), 'the wrapper passes the evidence extension to Pi');
-    if (process.platform !== 'win32') {
-      const fakeBin = join(root, 'fake-pi-bin');
-      const fakePiMarker = join(root, 'fake-pi.argv.json');
-      await put(join(fakeBin, 'pi'), `#!/usr/bin/env node\nimport { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(fakePiMarker)}, JSON.stringify(process.argv.slice(2)));\n`);
-      await chmod(join(fakeBin, 'pi'), 0o755);
-      const wrapped = spawnSync(piCommand, ['--mode', 'rpc', '--no-themes'], { encoding: 'utf8', env: { ...process.env, PATH: `${fakeBin}${delimiter}${process.env.PATH}` }, windowsHide: true });
-      assert.equal(wrapped.status, 0, wrapped.stderr);
-      assert.deepEqual(JSON.parse(await readFile(fakePiMarker, 'utf8')), ['-e', evidenceExtension, '--mode', 'rpc', '--no-themes']);
-    } else {
-      assert.match(wrapperText, /%\*/u, 'the Windows wrapper forwards pi-acp arguments');
+    assert.equal(/[\\/]/u.test(piCommand), false, 'the Pi adapter command is a bare PATH name, so a record path with spaces cannot break the adapter spawn');
+    const piPath = piRecorded.path.split(delimiter);
+    let wrapperPath;
+    for (const directory of piPath) {
+      const candidate = join(directory, piCommand);
+      if (await exists(candidate)) { wrapperPath = candidate; break; }
     }
+    assert.ok(wrapperPath, 'the Pi adapter command resolves on the child PATH');
+    assert.equal(dirname(wrapperPath), piPath[0], 'the launch wrapper directory comes first on the child PATH');
+    const wrapperText = await readFile(wrapperPath, 'utf8');
+    assert.ok(wrapperText.includes(evidenceExtension), 'the wrapper passes the evidence extension to Pi');
+    const runWrapper = (command, env, shell) => spawnSync(command, ['--mode', 'rpc', '--no-themes'], { cwd: project, encoding: 'utf8', env, shell, windowsHide: true });
+    const assertRegistered = async () => {
+      const fakePi = JSON.parse(await readFile(envFor('reviewer-pi', 'ok').FAKE_PI_RECORD, 'utf8'));
+      assert.deepEqual(fakePi.argv, ['-e', evidenceExtension, '--mode', 'rpc', '--no-themes']);
+      assert.deepEqual(fakePi.tools, ['isswf_git_content', 'isswf_git_diff', 'isswf_git_identity'], 'Pi registers all three bound evidence tools from the wrapper extension');
+      assert.deepEqual(fakePi.errors, []);
+      assert.equal(fakePi.bindings, piRecorded.env.PI_SUBAGENT_EXTENSION_BINDINGS);
+    };
+    if (process.platform !== 'win32') {
+      const wrapped = runWrapper(piCommand, { ...envFor('reviewer-pi', 'ok'), ...piRecorded.env, PATH: piRecorded.path }, false);
+      assert.equal(wrapped.status, 0, wrapped.stderr);
+      await assertRegistered();
+    } else {
+      const wrapped = runWrapper(piCommand, { ...envFor('reviewer-pi', 'ok'), ...piRecorded.env, PATH: piRecorded.path }, true);
+      assert.equal(wrapped.status, 0, wrapped.stderr);
+      await assertRegistered();
+    }
+
+    // On Windows the wrapper command is a bare PATH name and the wrapper quotes its resolved Pi command, so a record directory with spaces cannot break pi-acp's shell spawn.
+    const spacedRecordDir = join(root, 'record dir with spaces');
+    const spacedResult = await run('reviewer-pi-windows', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, platform: 'win32', recordDir: spacedRecordDir, env: { ...envFor('reviewer-pi-windows', 'ok'), PATH: fakePiBin } });
+    assert.equal(spacedResult.status, 'finished');
+    const spacedRecorded = JSON.parse(await readFile(envFor('reviewer-pi-windows', 'ok').STANDIN_RECORD, 'utf8'));
+    assert.equal(spacedRecorded.env.PI_ACP_PI_COMMAND, 'pi-evidence.cmd', 'the Windows adapter command is a bare PATH name');
+    const winPath = spacedRecorded.path.split(';');
+    assert.equal(winPath[0], join(spacedRecordDir, 'pi-evidence-bin'));
+    const winWrapper = join(winPath[0], spacedRecorded.env.PI_ACP_PI_COMMAND);
+    assert.equal(await exists(winWrapper), true, 'the Windows wrapper is on the child PATH under a record directory with spaces');
+    const winText = await readFile(winWrapper, 'utf8');
+    assert.ok(winText.includes(`"${join(fakePiBin, 'pi-launcher.js').replaceAll('%', '%%')}"`), 'the Windows wrapper quotes the resolved Pi launcher path');
+    assert.ok(winText.includes(`"${evidenceExtension.replaceAll('%', '%%')}"`), 'the Windows wrapper passes the quoted evidence extension');
+    assert.match(winText, /%\*/u, 'the Windows wrapper forwards pi-acp arguments');
 
     // The evidence extension must load before a Pi review starts; missing or broken packages refuse with no record or process.
     const profile = await profileBody('.agents/hosts/pi/agents/isswf-reviewer.md');
