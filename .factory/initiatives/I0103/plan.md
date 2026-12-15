@@ -125,18 +125,22 @@ Integration: initiative-branch
 
 ## J006
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: Claude and Pi coordinators delegate only through `isswf dispatch`
 - Depends on: J002, J003, J004, J005
 - Brief: [brief-r1.md](jobs/J006/brief-r1.md)
 - Blocker: None.
-- Next step: Worker A001 dispatched.
+- Next step: None.
 
 ### Acceptance
 
 - The coordinator skill and host guides use `isswf dispatch` as the only route; host hooks refuse a raw `acpx` call and the old launchers; bilingual guides and tests updated.
 - J003 V005 F1 and F2 (known-limits carried here): a live Claude reviewer and a live Pi reviewer dispatched through `isswf dispatch` each call the git-evidence `identity` tool successfully (deny-all must not refuse the MCP call; the Pi evidence extension must not fail from a double load).
+
+### Evidence
+
+- V004 pass (F10 resolved); V001-V003 findings resolved or known-limit (F5 to J007); job-tier stamp on 5b062cf1; live probes Claude and Pi through isswf dispatch
 
 ## J007
 
