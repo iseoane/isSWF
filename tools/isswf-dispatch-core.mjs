@@ -3,9 +3,10 @@ import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { closeSync, openSync } from 'node:fs';
 import { mkdir, readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises';
-import { dirname, isAbsolute, join } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assignmentOf, resolveDir, samePath } from './isswf-branch-guard-core.mjs';
+import { ACPX_PINS } from './isswf-acpx-pins.mjs';
 import { guardDispatch, selectionEntry } from './isswf-dispatch-guard-core.mjs';
 import { stateDirectory } from './project-state.mjs';
 
@@ -220,11 +221,64 @@ function readStream(text) {
   return { acpxVersion, adapter, stopReason, finalText: chunks.join('') };
 }
 
+/** Reads the package manifest a pinned installation directory must hold. */
+const readManifest = async root => {
+  try { return JSON.parse(await readFile(join(root, 'package.json'), 'utf8')); } catch { return undefined; }
+};
+
+// The `node_modules` directory a package file lives in, found without resolving symlinks so a fixture prefix keeps its own adapters.
+const nodeModulesOf = file => {
+  let directory = dirname(resolve(file));
+  while (true) {
+    if (basename(directory).toLowerCase() === 'node_modules') return directory;
+    const parent = dirname(directory);
+    if (parent === directory) return undefined;
+    directory = parent;
+  }
+};
+
+const manifestBin = (manifest, name) => {
+  if (typeof manifest?.bin === 'string') return manifest.bin;
+  if (manifest?.bin && typeof manifest.bin === 'object') {
+    if (typeof manifest.bin[name] === 'string') return manifest.bin[name];
+    const values = Object.values(manifest.bin).filter(value => typeof value === 'string');
+    if (values.length === 1) return values[0];
+  }
+  return undefined;
+};
+
+/** Resolves the adapter entry point from the pinned node_modules installation holding `acpx`; missing or mismatched packages are refused before launch. */
+async function resolvePinnedInstall(acpx, agent) {
+  const nodeModules = nodeModulesOf(acpx);
+  if (nodeModules === undefined) throw fail('pinned-install-missing', `the acpx CLI ${acpx} is not inside a node_modules installation`);
+  const acpxRoot = join(nodeModules, ...ACPX_PINS.acpx.name.split('/'));
+  const acpxInside = relative(acpxRoot, resolve(acpx));
+  if (acpxInside.startsWith('..') || isAbsolute(acpxInside)) throw fail('pinned-install-missing', `the acpx CLI ${acpx} is outside the pinned ${ACPX_PINS.acpx.name} package`);
+  const acpxManifest = await readManifest(acpxRoot);
+  if (acpxManifest?.name !== ACPX_PINS.acpx.name || acpxManifest?.version === undefined) throw fail('pinned-install-missing', `the pinned ${ACPX_PINS.acpx.name} package is not installed in ${nodeModules}`);
+  if (acpxManifest.version !== ACPX_PINS.acpx.version) throw fail('pinned-install-mismatch', `expected ${ACPX_PINS.acpx.name}@${ACPX_PINS.acpx.version}, found ${acpxManifest.version} in ${nodeModules}`);
+  const pin = ACPX_PINS.adapters[agent];
+  if (pin === undefined) throw fail('invalid-agent', `no pinned adapter is defined for ${agent}`);
+  const adapterRoot = join(nodeModules, ...pin.name.split('/'));
+  const adapterManifest = await readManifest(adapterRoot);
+  if (adapterManifest?.name !== pin.name || adapterManifest?.version === undefined) throw fail('pinned-install-missing', `the pinned adapter ${pin.name}@${pin.version} is not installed in ${nodeModules}`);
+  if (adapterManifest.version !== pin.version) throw fail('pinned-install-mismatch', `expected ${pin.name}@${pin.version}, found ${adapterManifest.version} in ${nodeModules}`);
+  const bin = manifestBin(adapterManifest, pin.bin);
+  if (typeof bin !== 'string' || bin === '') throw fail('pinned-install-missing', `${pin.name} in ${nodeModules} has no ${pin.bin} entry point`);
+  const adapterBin = resolve(adapterRoot, bin);
+  const inside = relative(adapterRoot, adapterBin);
+  if (inside.startsWith('..') || isAbsolute(inside)) throw fail('pinned-install-missing', `${pin.name} entry point escapes its package`);
+  if ((await stat(adapterBin).catch(() => undefined))?.isFile() !== true) throw fail('pinned-install-missing', `${pin.name} entry point ${adapterBin} is not a file`);
+  return { adapterBin };
+}
+
+const quoteCommandArg = value => (/[\s"'\\]/u.test(value) ? `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"` : value);
+
 /**
  * Runs a role on one target agent through the real acpx CLI in `project`, a checkout whose state holds the plan, brief and `dispatch-selection.json`.
  * Refuses validation and guard failures with a named `code` before creating the record directory or starting acpx.
  * Writes `stream.ndjson`, `stderr.log` and `result.json` under `recordDir` and returns the result object.
- * `agentCommand` replaces the positional acpx agent with its `--agent` escape hatch (tests use a stand-in ACP agent).
+ * `agentCommand` overrides the pinned adapter command passed through acpx's `--agent` escape hatch (tests use a stand-in ACP agent).
  * `killProcessTree` replaces the tree-termination probe so tests can exercise unconfirmed cleanup.
  */
 export async function dispatch({
@@ -277,10 +331,13 @@ export async function dispatch({
   if (verdict.deny !== undefined) throw fail(`refused-${verdict.condition}`, verdict.deny);
 
   const profile = await readProfile(factoryRoot, row, role);
+  const pinned = await resolvePinnedInstall(acpx, agent);
   const { acpxAgent, effortOption, profileDelivery } = row;
-  const acpxAgentArgs = agentCommand === undefined
+  // acpx 0.26.0 rejects raw --agent command strings on Windows; there the positional agent resolves the installed pinned adapter beside acpx.
+  const explicitAdapter = agentCommand ?? (platform === 'win32' ? undefined : `${quoteCommandArg(process.execPath)} ${quoteCommandArg(pinned.adapterBin)}`);
+  const acpxAgentArgs = explicitAdapter === undefined
     ? [acpxAgent, 'exec', '--config-option', `${effortOption}=${entry.effort}`]
-    : ['--agent', agentCommand, 'exec', '--config-option', `${effortOption}=${entry.effort}`];
+    : ['--agent', explicitAdapter, 'exec', '--config-option', `${effortOption}=${entry.effort}`];
   const profileArgs = profileDelivery === 'append-system-prompt' ? ['--append-system-prompt', profile] : [];
   const prompt = `${task.trimEnd()}\n\nTrusted factory root: ${factoryRoot}\n`;
   const taskText = profileDelivery === 'task' ? `${profile}\n\n${prompt}` : prompt;

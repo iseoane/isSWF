@@ -39,6 +39,7 @@ export const nativePiResources = [
   "tools/isswf-parallel-workers-core.mjs",
   "tools/isswf-command-guard-pi-extension.mjs",
   "tools/isswf-command-core.mjs",
+  "tools/isswf-acpx-pins.mjs",
   "tools/isswf-branch-guard-core.mjs",
   "tools/isswf-plan-commit-guard-core.mjs",
   "tools/isswf-verification-guard-core.mjs",

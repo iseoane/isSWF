@@ -24,6 +24,8 @@ Use a trusted release folder provided by the maintainer, or follow [build a loca
 
 The package supplies `bin/isswf`, or `bin/isswf.exe` on Windows, plus the resources for both hosts. Source files are retained for provenance and task snapshots. Native Linux x64 is verified; the complete installed mutation and worker workflow still requires Linux. Other target builds do not establish equivalent platform support.
 
+Delegation through `isswf dispatch` uses acpx and the pi-acp and claude-agent-acp adapters at the exact versions pinned by the release in `tools/isswf-acpx-pins.mjs`. They are not package dependencies; install those exact versions into a pinned prefix whose absolute path ends in `/isswf/acpx` (for example `/home/you/.local/share/isswf/acpx`; the command guard allows the exact pinned install command described in the [operations guide](operations.md#shell-command-guard)) and pass `<prefix>/node_modules/acpx/dist/cli.js` as the launcher's acpx path.
+
 Replace `/path/to/isswf-release` in the commands below with that folder's absolute path.
 
 ## Install in Pi

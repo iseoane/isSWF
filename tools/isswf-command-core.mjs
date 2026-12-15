@@ -1,4 +1,5 @@
 // No Node imports and no `process` access, like the other guard cores: the Claude hooks module and the Pi extensions share it.
+import { ACPX_PINS } from './isswf-acpx-pins.mjs';
 
 // Heredoc bodies and quoted text with spaces, such as commit messages or scripts, only mention paths;
 // a quoted single path is still an operand.
@@ -278,7 +279,9 @@ function sleepSeconds({ command, args }) {
 
 const SHARED_NOTE = 'This is a process rule, not a retry signal: do not rephrase the command to get past it. Use the alternative, or report the blocker.';
 const CI_REASON = `Continuous CI waiting is refused. Use a native completion event (\`gh pr checks --watch\` or \`gh run watch\`, in the background where the host supports it), one bounded deferred check (one sleep of at most ${MAX_SLEEP_SECONDS} seconds, then one \`gh pr checks\` or \`node tools/isswf-ci-state.mjs --pr <n>\`), or report CI as pending; see .agents/roles/references/feature-delivery.md. ${SHARED_NOTE}`;
-const PACKAGE_REASON = `Package acquisition is refused. Use the installed local tools: \`node tooling/quality/node_modules/oxlint/bin/oxlint --config tooling/quality/oxlint.config.json tools tests tooling/quality\` and \`node tooling/quality/node_modules/knip/bin/knip.js --config tooling/quality/knip.json --no-progress\` (docs/en/development.md, Quality checks). The only installs allowed are \`npm ci --prefix tooling/quality --ignore-scripts\` and \`npm ci --prefix tooling/host-tests --ignore-scripts\`, with no package arguments. ${SHARED_NOTE}`;
+const PINNED_INSTALL_PACKAGES = [ACPX_PINS.acpx, ACPX_PINS.adapters.pi, ACPX_PINS.adapters.claude].map(pin => `${pin.name}@${pin.version}`);
+const PINNED_INSTALL_COMMAND = `npm install --prefix tooling/host-tests --ignore-scripts ${PINNED_INSTALL_PACKAGES.join(' ')}`;
+const PACKAGE_REASON = `Package acquisition is refused. Use the installed local tools: \`node tooling/quality/node_modules/oxlint/bin/oxlint --config tooling/quality/oxlint.config.json tools tests tooling/quality\` and \`node tooling/quality/node_modules/knip/bin/knip.js --config tooling/quality/knip.json --no-progress\` (docs/en/development.md, Quality checks). The only installs allowed are \`npm ci --prefix tooling/quality --ignore-scripts\`, \`npm ci --prefix tooling/host-tests --ignore-scripts\`, and \`${PINNED_INSTALL_COMMAND}\` (the pinned prefix is tooling/host-tests or a path ending in /isswf/acpx, with optional --no-audit and --no-fund). ${SHARED_NOTE}`;
 
 // `node <path>/isswf-ci-state.mjs` reads a PR's CI state once, so it is a bounded check like `gh`.
 const CI_STATE_TOOL = /(?:^|[\\/])isswf-ci-state\.mjs$/u;
@@ -307,13 +310,16 @@ function ciWaiting(segments) {
 }
 
 const LOCKED_PREFIXES = ['tooling/quality', 'tooling/host-tests'];
+const PINNED_INSTALL_PREFIXES = ['tooling/host-tests', 'isswf/acpx'];
 const normalizedPath = path => (path ?? '').replaceAll('\\', '/').replace(/^(?:\.\/)+/u, '').replace(/\/+$/u, '');
 // A relative locked path, or an absolute one with no `.` or `..` segment that ends in a locked path. The core has no
 // project root, so an absolute path is not checked to be inside the project.
-const isLockedPrefix = path => {
+const isSafePrefix = (path, prefixes) => {
   const n = normalizedPath(path);
-  return LOCKED_PREFIXES.includes(n) || (/^(?:\/|[A-Za-z]:\/)/u.test(n) && !n.split('/').some(part => part === '.' || part === '..') && LOCKED_PREFIXES.some(l => n.endsWith(`/${l}`)));
+  return prefixes.includes(n) || (/^(?:\/|[A-Za-z]:\/)/u.test(n) && !n.split('/').some(part => part === '.' || part === '..') && prefixes.some(l => n.endsWith(`/${l}`)));
 };
+const isLockedPrefix = path => isSafePrefix(path, LOCKED_PREFIXES);
+const isPinnedInstallPrefix = path => isSafePrefix(path, PINNED_INSTALL_PREFIXES);
 // Redirection words are not arguments of the command they follow; a lone operator also consumes its target.
 const REDIRECTION = /^(?:\d*|\*|&)?(?:>>?|<|>&|&>|>\|)/u;
 const REDIRECTION_ALONE = /^(?:\d*|\*|&)?(?:>>?|<|>&|&>|>\|)$/u;
@@ -339,6 +345,26 @@ function lockedInstall(args) {
   }
   return ci === 1 && ignoreScripts && isLockedPrefix(prefix);
 }
+// `npm install`/`i --prefix <pinned prefix> --ignore-scripts` with exactly the pinned acpx and adapter versions, no other package or version.
+function pinnedInstall(args) {
+  let prefix;
+  let ignoreScripts = false;
+  let install = 0;
+  const specs = [];
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === 'install' || arg === 'i') install++;
+    else if (arg === '--ignore-scripts') ignoreScripts = true;
+    else if (arg === '--prefix') prefix = args[++i];
+    else if (arg.startsWith('--prefix=')) prefix = arg.slice('--prefix='.length);
+    else if (arg === '--no-audit' || arg === '--no-fund') {}
+    else if (arg.startsWith('-')) return false;
+    else specs.push(arg);
+  }
+  if (install !== 1 || !ignoreScripts || !isPinnedInstallPrefix(prefix) || specs.length !== PINNED_INSTALL_PACKAGES.length) return false;
+  const expected = new Set(PINNED_INSTALL_PACKAGES);
+  return new Set(specs).size === specs.length && specs.every(spec => expected.has(spec));
+}
 
 const VALUE_FLAGS = new Set(['--prefix', '-c', '--workspace', '-w', '--registry', '--cache', '--userconfig', '--loglevel', '--cwd', '--dir', '-C', '--filter']);
 // The first word that is neither a flag nor the value of a flag that takes one.
@@ -363,6 +389,7 @@ function acquires({ command, args }) {
   if (ALWAYS.has(command)) return true;
   const { name, next } = subcommand(args);
   if (command === 'npm' && name === 'ci') return !lockedInstall(args);
+  if (command === 'npm' && (name === 'install' || name === 'i')) return !pinnedInstall(args);
   if (command === 'yarn' && name === undefined) return !args.some(arg => /^(?:-v|--version|-h|--help)$/u.test(arg));
   if (command === 'pip' || command === 'pip3') return name === 'install';
   if (command === 'uv') return (name === 'pip' || name === 'tool') && subcommand(args, next).name === 'install';

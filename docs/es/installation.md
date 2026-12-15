@@ -24,6 +24,8 @@ Utiliza una carpeta de versión de confianza facilitada por quien mantiene el pr
 
 El paquete incluye `bin/isswf`, o `bin/isswf.exe` en Windows, y los recursos de ambos hosts. Los archivos fuente se conservan para procedencia y snapshots de tareas. Se ha verificado Linux x64 nativo; el flujo instalado completo de mutaciones y workers sigue necesitando Linux. Construir otros destinos no demuestra compatibilidad equivalente.
 
+La delegación mediante `isswf dispatch` usa acpx y los adaptadores pi-acp y claude-agent-acp en las versiones exactas que fija la release en `tools/isswf-acpx-pins.mjs`. No son dependencias del paquete; instala esas versiones exactas en un prefijo fijado cuya ruta absoluta termine en `/isswf/acpx` (por ejemplo `/home/you/.local/share/isswf/acpx`; la guarda de comandos permite el comando de instalación fijado exacto que describe la [guía de operaciones](operations.md#guarda-de-comandos-de-shell)) y pasa `<prefijo>/node_modules/acpx/dist/cli.js` como ruta de acpx al lanzador.
+
 Sustituye `/path/to/isswf-release` en los comandos siguientes por la ruta absoluta de esa carpeta.
 
 ## Instalar en Pi

@@ -265,6 +265,21 @@
       "phrase": "This repository stays on `observe`",
       "reason": "the isSWF repository runs its integration gate in enforce",
       "since": "I0100/J001"
+    },
+    {
+      "phrase": "The only installs allowed are `npm ci --prefix tooling/quality --ignore-scripts` and `npm ci --prefix tooling/host-tests --ignore-scripts`, with no package arguments.",
+      "reason": "the command guard now also allows installing the exact pinned delegation packages and versions",
+      "since": "I0103/J005"
+    },
+    {
+      "phrase": "allows the two documented locked installs",
+      "reason": "the command guard now also allows installing the exact pinned delegation packages and versions",
+      "since": "I0103/J005"
+    },
+    {
+      "phrase": "permite las dos instalaciones bloqueadas documentadas",
+      "reason": "the command guard now also allows installing the exact pinned delegation packages and versions",
+      "since": "I0103/J005"
     }
   ]
 }
