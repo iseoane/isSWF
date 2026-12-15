@@ -1,4 +1,4 @@
-import { defaultAcpxPath } from '../tools/isswf-dispatch-core.mjs';
+import { defaultAcpxPath, handoffReadOptions } from '../tools/isswf-dispatch-core.mjs';
 import { gitFixtureArgs, initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -276,7 +276,7 @@ try {
 
 
 
-  const { dispatch, handoffReadOptions } = await import(pathToFileURL(corePath).href);
+  const { dispatch } = await import(pathToFileURL(corePath).href);
   const recordDirFor = name => join(root, `${name}.records`);
   const run = (name, mode, options = {}) => {
     const env = envFor(name, mode);
