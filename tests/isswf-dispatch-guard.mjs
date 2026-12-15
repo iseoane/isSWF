@@ -562,6 +562,8 @@ try {
     for (const part of parts) assert.ok(result.reason.includes(part), `${part}\n${result.reason}`);
   };
 
+  // A direct subagent call to an isSWF role is blocked before any condition is read.
+  blocked(await call({ agent: 'isswf-worker', task: task(), model: `${PI_MODEL}:high` }), 'isswf dispatch');
   // An allowed call, and the calls the guard does not own, return nothing so the tool runs unchanged.
   assert.equal(await call({ agent: 'isswf-worker', task: task(), model: `${PI_MODEL}:high` }), undefined, 'a call that meets every condition');
   // A researcher may name a committed retrospective record instead of a job brief (#355), through real Git.
@@ -701,6 +703,27 @@ try {
 } finally {
   await rm(temp, { recursive: true, force: true });
 }
+// Direct Agent and subagent dispatch to an isSWF role is retired; both hosts point at isswf dispatch.
+{
+  for (const subagent_type of ['isswf:isswf-worker', 'isswf-worker', 'isswf:isswf-reviewer', 'isswf:isswf-researcher', 'isswf:isswf-planner']) {
+    const verdict = await guardDispatch({ host: 'claude', input: claudeCall({ subagent_type }), io: undefined });
+    assert.equal(verdict.condition, 'delegation-route', JSON.stringify(verdict));
+    for (const part of ['isswf dispatch', 'tools/isswf-dispatch.mjs', '--agent', '--role', '--task-file', '--record-dir']) assert.ok(verdict.deny.includes(part), part);
+  }
+  for (const input of [
+    { agent: 'isswf-worker', task: 'x', model: `${PI_MODEL}:high` },
+    { tasks: [{ agent: 'isswf-worker', task: 'x' }] },
+    { chain: [{ parallel: [{ agent: 'isswf-reviewer', task: 'x' }] }] },
+  ]) {
+    const verdict = await guardDispatch({ host: 'pi', input, io: undefined });
+    assert.equal(verdict.condition, 'delegation-route', JSON.stringify(verdict));
+    assert.ok(verdict.deny.includes('isswf dispatch'));
+  }
+  assert.deepEqual(await guardDispatch({ host: 'claude', input: claudeCall({ subagent_type: 'general-purpose', model: undefined, effort: undefined, prompt: 'hi' }), io: undefined }), { allow: true }, 'another agent is not routed');
+  assert.deepEqual(await guardDispatch({ host: 'pi', input: { agent: 'scout', task: 'x' }, io: undefined }), { allow: true }, 'a Pi non-role agent is not routed');
+  assert.deepEqual(await guardDispatch({ host: 'claude', input: undefined, io: undefined }), { allow: true }, 'no call');
+}
+
 // Packaging: the package declares the extension for the Pi main session, next to the record guard's.
 const manifest = JSON.parse(await readFile(join(source, 'package.json'), 'utf8'));
 assert.deepEqual(manifest.pi.extensions, ['./tools/isswf-record-guard-pi-extension.mjs', './tools/isswf-dispatch-guard-pi-extension.mjs', './tools/isswf-command-guard-pi-extension.mjs', './tools/isswf-compaction-pi-extension.mjs', './tools/isswf-initiatives-pi-extension.mjs', './tools/git-evidence-pi-extension.mjs']);

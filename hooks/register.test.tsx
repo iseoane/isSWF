@@ -983,6 +983,25 @@ test('the mod no longer adds the reminder on SessionStart: the plugin hook scrip
   expect(host.assignments()).toEqual([])
 })
 
+test('the Claude hook refuses direct Agent dispatches to isSWF roles and its shell guard refuses raw acpx and the retired launcher', async ($, on) => {
+  dispatchHost(on)
+  on('process.run', (_: unknown, e: { argv: string[] }) => {
+    const command = e.argv.slice(2).join(' ')
+    const stdout = command === 'rev-parse --show-toplevel' ? CWD : command.startsWith('ls-files') ? '.factory/dispatch-selection.json\n' : ''
+    return { value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  on('tool.call', () => ({ result: {} }))
+  const direct = await $.tool.call(worker())
+  expect(direct.deny).toContain('isswf dispatch')
+  expect(direct.condition).toBe('delegation-route')
+  const raw = await $.tool.call({ tool: 'Bash', command: 'acpx --format json pi exec hi' })
+  expect(raw.deny).toMatch(/raw-acpx[\s\S]*isswf dispatch/u)
+  const launcher = await $.tool.call({ tool: 'Bash', command: 'node tools/isswf-pi-launch.mjs --project /p' })
+  expect(launcher.deny).toMatch(/retired-launcher[\s\S]*isswf dispatch/u)
+  const allowed = await $.tool.call({ tool: 'Bash', command: 'node tools/isswf-dispatch.mjs --project /p --agent pi --role isswf-worker --task-file /tmp/t.md --record-dir /tmp/r --acpx /abs/acpx/dist/cli.js' })
+  expect(allowed.deny).toBeUndefined()
+})
+
 test('the reminder source lists the accepted dispatches, and a refused one is not remembered', async ($, on) => {
   dispatchHost(on)
   const host = noteHost(on)
