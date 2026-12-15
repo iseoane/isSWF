@@ -331,7 +331,7 @@ export async function guardDispatch({ host, input } = {}) {
   if (!roles.length) return { allow: true };
   const agents = [...new Set(roles.map(call => call.agent))];
   return {
-    deny: `isSWF dispatch refused for ${agents.join(', ')}: condition delegation-route: direct Agent and subagent dispatch to an isSWF role is retired; delegate through node <factory-root>/tools/isswf-dispatch.mjs --project <checkout> --agent <claude|pi> --role <role> --task-file <absolute task.md> --record-dir <absolute dir> --acpx <absolute path to acpx cli.js> (isswf dispatch) instead.`,
+    deny: `isSWF dispatch refused for ${agents.join(', ')}: condition delegation-route: direct Agent and subagent dispatch to an isSWF role is retired; delegate through node <factory-root>/tools/isswf-dispatch.mjs --project <checkout> --agent <claude|pi> --role <role> --task-file <absolute task.md> --record-dir <absolute dir> [--acpx <absolute path to acpx cli.js>] (isswf dispatch) instead.`,
     condition: 'delegation-route',
   };
 }

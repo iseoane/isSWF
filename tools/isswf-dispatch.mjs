@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { dispatch } from './isswf-dispatch-core.mjs';
 import { planErrorDetail } from './isswf-plan-core.mjs';
 
-const USAGE = 'Usage: node tools/isswf-dispatch.mjs --project <absolute checkout> --agent <claude|pi> --role <isswf-worker|isswf-reviewer|isswf-researcher|isswf-planner> --task-file <absolute task.md> --record-dir <absolute dir> --acpx <absolute path to acpx cli.js> [--timeout-ms N]';
+const USAGE = 'Usage: node tools/isswf-dispatch.mjs --project <absolute checkout> --agent <claude|pi> --role <isswf-worker|isswf-reviewer|isswf-researcher|isswf-planner> --task-file <absolute task.md> --record-dir <absolute dir> [--acpx <absolute path to acpx cli.js>] [--timeout-ms N]';
 const FLAGS = new Set(['--project', '--agent', '--role', '--task-file', '--record-dir', '--acpx', '--timeout-ms']);
 const fail = (code, detail) => Object.assign(Error(detail ?? code), { code });
 
@@ -16,7 +16,7 @@ async function main(argv) {
     if (!FLAGS.has(argv[i]) || argv[i + 1] === undefined || Object.hasOwn(args, argv[i])) throw fail('usage', USAGE);
     args[argv[i]] = argv[i + 1];
   }
-  if (!['--project', '--agent', '--role', '--task-file', '--record-dir', '--acpx'].every(flag => args[flag] !== undefined)) throw fail('usage', USAGE);
+  if (!['--project', '--agent', '--role', '--task-file', '--record-dir'].every(flag => args[flag] !== undefined)) throw fail('usage', USAGE);
   if (!isAbsolute(args['--task-file'])) throw fail('absolute-task-file-required');
   if (args['--timeout-ms'] !== undefined && (!/^[1-9]\d{0,9}$/u.test(args['--timeout-ms']) || Number(args['--timeout-ms']) > 2_147_483_647)) throw fail('invalid-timeout');
   const task = await readFile(args['--task-file'], 'utf8').catch(() => { throw fail('invalid-task', 'the task file is unreadable'); });

@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { closeSync, constants, openSync } from 'node:fs';
 import { access, chmod, copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
-import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, posix, relative, resolve, win32 } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { assignmentOf, resolveDir, samePath } from './isswf-branch-guard-core.mjs';
 import { ACPX_PINS } from './isswf-acpx-pins.mjs';
@@ -477,6 +477,31 @@ const nodeModulesOf = file => {
   }
 };
 
+/**
+ * The acpx CLI path of the standard pinned delegation prefix under the user data directory: Linux `$XDG_DATA_HOME`
+ * or `~/.local/share`, Windows `%LOCALAPPDATA%` — the location the installation guide's pinned-prefix example uses.
+ * Only an absolute value counts; without one the answer is undefined and the caller refuses with the install steps.
+ */
+export function defaultAcpxPath({ env = process.env, platform = process.platform } = {}) {
+  const paths = platform === 'win32' ? win32 : posix;
+  const absolute = value => typeof value === 'string' && value !== '' && paths.isAbsolute(value) ? value : undefined;
+  const home = absolute(env.HOME);
+  const dataDir = platform === 'win32'
+    ? absolute(env.LOCALAPPDATA)
+    : absolute(env.XDG_DATA_HOME) ?? (home !== undefined ? paths.join(home, '.local', 'share') : undefined);
+  return dataDir === undefined ? undefined : paths.join(dataDir, 'isswf', 'acpx', 'node_modules', 'acpx', 'dist', 'cli.js');
+}
+
+const DEFAULT_ACPX_STEPS = 'create a pinned prefix whose absolute path ends in /isswf/acpx, copy the release\'s delegation/package.json and delegation/package-lock.json into it, install them with `npm ci --prefix <pinned prefix> --ignore-scripts`, and pass <prefix>/node_modules/acpx/dist/cli.js as --acpx (docs/en/installation.md)';
+
+/** Resolves the acpx CLI for a dispatch that passed no `--acpx`: the standard pinned prefix's CLI, refused with the install steps when it is absent. */
+async function resolveDefaultAcpx({ env, platform }) {
+  const standard = defaultAcpxPath({ env, platform });
+  if (standard === undefined) throw fail('default-acpx-missing', `no --acpx path was passed and the user data directory cannot be resolved (${platform === 'win32' ? '%LOCALAPPDATA%' : '$XDG_DATA_HOME or ~/.local/share'}); ${DEFAULT_ACPX_STEPS}`);
+  if ((await stat(standard).catch(() => undefined))?.isFile() !== true) throw fail('default-acpx-missing', `no --acpx path was passed and the standard pinned prefix has no acpx CLI at ${standard}; ${DEFAULT_ACPX_STEPS}`);
+  return standard;
+}
+
 const manifestBin = (manifest, name) => {
   if (typeof manifest?.bin === 'string') return manifest.bin;
   if (manifest?.bin && typeof manifest.bin === 'object') {
@@ -600,7 +625,7 @@ async function runDispatch({
   env = process.env, platform = process.platform, agentCommand, factoryRoot = DEFAULT_FACTORY_ROOT,
   agentRows = AGENTS, killProcessTree = killTree,
 } = {}, cleanup) {
-  if (typeof project !== 'string' || !isAbsolute(project) || typeof recordDir !== 'string' || !isAbsolute(recordDir) || typeof acpx !== 'string' || !isAbsolute(acpx)) {
+  if (typeof project !== 'string' || !isAbsolute(project) || typeof recordDir !== 'string' || !isAbsolute(recordDir) || !(acpx === undefined || (typeof acpx === 'string' && isAbsolute(acpx)))) {
     throw fail('absolute-paths-required', 'project, recordDir and acpx must be absolute paths');
   }
   if (timeoutMs !== undefined && (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > MAX_TIMEOUT_MS)) throw fail('invalid-timeout', `the timeout must be a whole number from 1 to ${MAX_TIMEOUT_MS} ms`);
@@ -624,7 +649,9 @@ async function runDispatch({
   if (READ_ONLY_ROLES.has(role) && !(typeof row.readOnly === 'string' && Object.hasOwn(READ_ONLY_MECHANISMS, row.readOnly))) {
     throw fail('read-only-mechanism-missing', `the ${agent} row declares no proven read-only mechanism for ${role}`);
   }
-  if ((await stat(acpx).catch(() => undefined))?.isFile() !== true) throw fail('invalid-acpx', `the acpx CLI ${acpx} is not a file`);
+  // `--acpx` is optional: without it the dispatch uses the standard pinned prefix under the user data directory.
+  const acpxCli = acpx ?? await resolveDefaultAcpx({ env, platform });
+  if ((await stat(acpxCli).catch(() => undefined))?.isFile() !== true) throw fail('invalid-acpx', `the acpx CLI ${acpxCli} is not a file`);
   timeoutMs ??= ROLE_TIMEOUT_MS[role];
 
   let checkout;
@@ -650,7 +677,7 @@ async function runDispatch({
   if (verdict.deny !== undefined) throw fail(`refused-${verdict.condition}`, verdict.deny);
 
   const profile = await readProfile(factoryRoot, row, role);
-  const pinned = Object.hasOwn(ACPX_PINS.adapters, agent) ? await resolvePinnedInstall(acpx, agent) : undefined;
+  const pinned = Object.hasOwn(ACPX_PINS.adapters, agent) ? await resolvePinnedInstall(acpxCli, agent) : undefined;
   const review = role === 'isswf-reviewer' ? await reviewerBindings(checkout, task) : {};
   const bindings = review.bindings;
   const unboundReason = review.unboundReason;
@@ -697,7 +724,7 @@ async function runDispatch({
     ? [acpxAgent, 'exec', '--config-option', `${effortOption}=${entry.effort}`, ...readOnlyExecArgs]
     : ['--agent', explicitAdapter, 'exec', '--config-option', `${effortOption}=${entry.effort}`, ...readOnlyExecArgs];
   const acpxArgs = ['--format', 'json', ...readOnlyGlobalArgs, '--cwd', checkout, '--model', entry.model, ...profileArgs, ...evidenceOptions.args, ...acpxAgentArgs];
-  const argv = [process.execPath, acpx, ...acpxArgs];
+  const argv = [process.execPath, acpxCli, ...acpxArgs];
   const dispatchId = randomUUID();
   const startedAt = new Date().toISOString();
   const fds = [openSync(streamPath, 'w', PRIVATE_FILE), openSync(stderrPath, 'w', PRIVATE_FILE)];
