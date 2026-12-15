@@ -139,7 +139,7 @@ async function reviewerBindings(project, task) {
  * else in its directory matches. Deny-all keeps refusing every other request, and the guard hashed the envelope before this
  * runs, so an unreadable or changed envelope refuses the launch.
  */
-async function handoffReadOptions({ task, recordDir, policyName, extraApprovals = [] }) {
+export async function handoffReadOptions({ task, recordDir, policyName, extraApprovals = [] }) {
   const named = handoffReferences(task);
   if (named.error) throw fail('handoff-policy-refused', `the reviewer's handoff lines do not resolve for its permission policy: ${named.error}`);
   let envelope;

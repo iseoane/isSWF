@@ -276,7 +276,7 @@ try {
 
 
 
-  const { dispatch } = await import(pathToFileURL(corePath).href);
+  const { dispatch, handoffReadOptions } = await import(pathToFileURL(corePath).href);
   const recordDirFor = name => join(root, `${name}.records`);
   const run = (name, mode, options = {}) => {
     const env = envFor(name, mode);
@@ -847,6 +847,26 @@ try {
     assert.equal(sentServer.env.find(entry => entry.name === 'ISSWF_GIT_EVIDENCE_BINDINGS')?.value, bindingEntry.value);
     assert.equal(claudeRecorded.env.ISSWF_GIT_EVIDENCE_BINDINGS, undefined, 'an inherited Claude binding does not reach the child');
     assert.equal(claudeRecorded.env.PI_SUBAGENT_EXTENSION_BINDINGS, undefined, 'an inherited Pi binding does not reach the Claude child');
+
+    // The permission policy and Read allowlist derive only from envelope bytes that hash to the prompt's handoff-sha256 —
+    // the same digest the dispatch guard verified — so an envelope changed after the guard's verification refuses the
+    // derivation and issues no policy.
+    {
+      const changedHandoff = await reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: checkpoint, candidate, out: join(root, 'handoff-changed-envelope'), host: 'claude' });
+      const changedTask = taskFor(changedHandoff.promptLines);
+      // Keep the file valid JSON, so only the digest check can refuse the derivation.
+      const changedEnvelope = JSON.parse(await readFile(changedHandoff.handoff.path, 'utf8'));
+      changedEnvelope.round = 99;
+      await put(changedHandoff.handoff.path, `${JSON.stringify(changedEnvelope, null, 2)}\n`);
+      const changedRecordDir = recordDirFor('reviewer-changed-envelope');
+      await mkdir(changedRecordDir, { recursive: true });
+      await assert.rejects(handoffReadOptions({ task: changedTask, recordDir: changedRecordDir, policyName: 'permission-policy.json' }), error => {
+        assert.equal(error.code, 'handoff-policy-refused', error.message);
+        assert.match(error.message, /does not match the handoff-sha256/u, error.message);
+        return true;
+      });
+      assert.equal(await exists(join(changedRecordDir, 'permission-policy.json')), false, 'a changed envelope after verification issues no policy');
+    }
 
     for (const [agent, env] of Object.entries(workerEnvs)) {
       assert.equal(env.PI_SUBAGENT_EXTENSION_BINDINGS, undefined, `${agent}: an inherited Pi binding does not reach a non-reviewer`);
