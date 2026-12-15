@@ -930,6 +930,28 @@ try {
     assert.deepEqual(unboundMerge.argv[mergeAllowedAt + 1].split(','), [mergeHandoff.handoff.path, mergeHandoff.envelope.diff.path, mergeHandoff.envelope.reviewGuide.copy, mergeHandoff.envelope.remergeDiffs[0].path].map(path => `Read(//${path})`), 'the merge review grants exactly the verified handoff files, one rule per file');
     assert.ok(!unboundMerge.argv[mergeAllowedAt + 1].includes('/**'), 'the merge review emits no directory or glob rule');
 
+    // A handoff prepared with `--since` also names its delta diff in the policy and the Read allowlist — one more envelope
+    // file, and nothing beyond the envelope files.
+    await put(join(project, 'delta-large.txt'), `${'z'.repeat(80)}\n`.repeat(3000));
+    git('add', '-A');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'delta large candidate');
+    const deltaLargeCandidate = git('rev-parse', 'HEAD');
+    const deltaHandoff = await reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: wideCandidate, candidate: deltaLargeCandidate, since: mergeCandidate, out: join(root, 'handoff-delta'), host: 'claude' });
+    assert.ok(deltaHandoff.envelope.deltaDiff, 'the delta handoff envelope carries the delta diff entry');
+    assert.equal(deltaHandoff.envelope.deltaDiff.since, mergeCandidate, 'the delta handoff records the since commit');
+    const deltaTask = `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${wideCandidate}\n${deltaHandoff.promptLines.join('\n')}\n`;
+    const unboundDelta = await run('reviewer-delta-unbound-claude', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: deltaTask });
+    assert.equal(unboundDelta.status, 'finished', unboundDelta.note ?? unboundDelta.reason);
+    assert.equal(unboundDelta.evidence, 'unbound-handoff', 'a delta review with an over-limit diff is also unbound');
+    const deltaPolicyAt = unboundDelta.argv.indexOf('--permission-policy');
+    assert.ok(deltaPolicyAt > 0, 'the delta review carries the handoff permission policy');
+    const deltaFiles = [deltaHandoff.handoff.path, deltaHandoff.envelope.diff.path, ...(deltaHandoff.envelope.reviewGuide.copy ? [deltaHandoff.envelope.reviewGuide.copy] : []), deltaHandoff.envelope.deltaDiff.path];
+    assert.deepEqual(JSON.parse(await readFile(unboundDelta.argv[deltaPolicyAt + 1], 'utf8')), { autoApprove: deltaFiles.map(path => `Read ${path}`) }, 'the delta policy names the envelope, its diff and the delta diff and nothing else');
+    const deltaAllowedAt = unboundDelta.argv.indexOf('--allowed-tools');
+    assert.ok(deltaAllowedAt > 0, 'the delta review grants the handoff files in the Read allowlist');
+    assert.deepEqual(unboundDelta.argv[deltaAllowedAt + 1].split(','), deltaFiles.map(path => `Read(//${path})`), 'the delta review grants exactly the verified handoff files, one rule per file');
+    assert.ok(!unboundDelta.argv[deltaAllowedAt + 1].includes('/**'), 'the delta review emits no directory or glob rule');
+
     // A handoff prepared without `--out` lives in the system temp directory, so the grant there must still name files and never that directory.
     const tempHandoff = await reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: guideCandidate, candidate: mergeCandidate, host: 'claude' });
     assert.equal(dirname(tempHandoff.handoff.path), resolve(tmpdir()), 'the default-out handoff lands in the temp directory');
