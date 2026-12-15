@@ -38,6 +38,7 @@
     ".isswf-release.json",
     ".isswf-sources",
     "agents",
+    "delegation",
     "skills",
     "hooks/hooks.json",
     "hooks/register.tsx",
