@@ -62,7 +62,7 @@ import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 const mode = process.env.STANDIN_MODE || 'ok';
-const record = { argv: process.argv.slice(2), cwd: process.cwd(), env: { PI_SUBAGENT_EXTENSION_BINDINGS: process.env.PI_SUBAGENT_EXTENSION_BINDINGS, ISSWF_GIT_EVIDENCE_BINDINGS: process.env.ISSWF_GIT_EVIDENCE_BINDINGS } };
+const record = { argv: process.argv.slice(2), cwd: process.cwd(), env: { PI_SUBAGENT_EXTENSION_BINDINGS: process.env.PI_SUBAGENT_EXTENSION_BINDINGS, ISSWF_GIT_EVIDENCE_BINDINGS: process.env.ISSWF_GIT_EVIDENCE_BINDINGS }, bindingEnvKeys: Object.keys(process.env).filter(key => ['PI_SUBAGENT_EXTENSION_BINDINGS', 'ISSWF_GIT_EVIDENCE_BINDINGS'].includes(key.toUpperCase())).sort() };
 writeFileSync(process.env.STANDIN_RECORD, JSON.stringify(record));
 if (process.env.STANDIN_SELF_PID) writeFileSync(process.env.STANDIN_SELF_PID, String(process.pid));
 const option = (id, category, values) => ({ id, name: id, type: 'select', ...(category ? { category } : {}), currentValue: values[0], options: values.map(value => ({ value, name: value })) });
@@ -392,6 +392,10 @@ try {
       assert.equal(env.PI_SUBAGENT_EXTENSION_BINDINGS, undefined, `${agent}: an inherited Pi binding does not reach a non-reviewer`);
       assert.equal(env.ISSWF_GIT_EVIDENCE_BINDINGS, undefined, `${agent}: an inherited Claude binding does not reach a non-reviewer`);
     }
+    const windowsCaseEnv = { ...envFor('windows-inherited-case', 'ok'), pi_subagent_extension_bindings: 'inherited-lower-pi', ISSWF_git_evidence_bindings: 'inherited-mixed-claude' };
+    assert.equal((await run('windows-inherited-case', 'ok', { env: windowsCaseEnv, platform: 'win32' })).status, 'finished');
+    const windowsCaseRecorded = JSON.parse(await readFile(envFor('windows-inherited-case', 'ok').STANDIN_RECORD, 'utf8'));
+    assert.deepEqual(windowsCaseRecorded.bindingEnvKeys, [], 'Windows environment names compare case-insensitively, so inherited bindings do not reach a non-reviewer');
 
     // A binding the validators reject stops the launch with binding-refused before acpx starts or a record exists.
     await put(join(project, 'odd[1].txt'), 'glob\n');
