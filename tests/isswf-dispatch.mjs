@@ -447,6 +447,20 @@ try {
     assert.equal(await exists(recordDirFor('reviewer-odd-path')), false, 'a refused binding writes no record');
     assert.equal(await exists(envFor('reviewer-odd-path', 'ok').STANDIN_RECORD), false, 'a refused binding starts no process');
 
+    // A valid handoff whose patch is over the bound diff tool's limit refuses before acpx starts or a record exists.
+    await put(join(project, 'large-change.txt'), `${'x'.repeat(80)}\n`.repeat(3000));
+    git('add', '-A');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'large candidate');
+    const largeCandidate = git('rev-parse', 'HEAD');
+    const largeHandoff = await reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: oddCandidate, candidate: largeCandidate, out: join(root, 'handoff-large'), host: 'pi' });
+    const largeTask = `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${oddCandidate}\n${largeHandoff.promptLines.join('\n')}\n`;
+    await assert.rejects(run('reviewer-over-limit-diff', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: largeTask }), error => {
+      assert.equal(error.code, 'diff-output-limit', error.message);
+      return true;
+    });
+    assert.equal(await exists(recordDirFor('reviewer-over-limit-diff')), false, 'an over-limit patch writes no record');
+    assert.equal(await exists(envFor('reviewer-over-limit-diff', 'ok').STANDIN_RECORD), false, 'an over-limit patch starts no process');
+
     // An agent row with no bound-evidence route refuses a reviewer before acpx starts or a record exists.
     const standinRow = { acpxAgent: 'pi', effortOption: 'thought_level', profileDir: '.agents/hosts/pi/agents', profileDelivery: 'task', guard: { host: 'pi', input: 'pi', routes: 'keep' } };
     await assert.rejects(run('reviewer-no-evidence-route', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, agentRows: { pi: standinRow } }), error => {
