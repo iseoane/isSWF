@@ -945,7 +945,7 @@ try {
     assert.equal(unboundDelta.evidence, 'unbound-handoff', 'a delta review with an over-limit diff is also unbound');
     const deltaPolicyAt = unboundDelta.argv.indexOf('--permission-policy');
     assert.ok(deltaPolicyAt > 0, 'the delta review carries the handoff permission policy');
-    const deltaFiles = [deltaHandoff.handoff.path, deltaHandoff.envelope.diff.path, ...(deltaHandoff.envelope.reviewGuide.copy ? [deltaHandoff.envelope.reviewGuide.copy] : []), deltaHandoff.envelope.deltaDiff.path];
+    const deltaFiles = [deltaHandoff.handoff.path, deltaHandoff.envelope.diff.path, ...(deltaHandoff.envelope.reviewGuide.copy ? [deltaHandoff.envelope.reviewGuide.copy] : []), deltaHandoff.envelope.deltaDiff.path, ...deltaHandoff.envelope.remergeDiffs.map(entry => entry.path)];
     assert.deepEqual(JSON.parse(await readFile(unboundDelta.argv[deltaPolicyAt + 1], 'utf8')), { autoApprove: deltaFiles.map(path => `Read ${path}`) }, 'the delta policy names the envelope, its diff and the delta diff and nothing else');
     const deltaAllowedAt = unboundDelta.argv.indexOf('--allowed-tools');
     assert.ok(deltaAllowedAt > 0, 'the delta review grants the handoff files in the Read allowlist');

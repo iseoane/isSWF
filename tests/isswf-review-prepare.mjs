@@ -390,7 +390,7 @@ try {
   assert.deepEqual(await readdir(join(temp, 'out-delta-record')).catch(() => []), [], 'the target-base refusal writes no handoff file');
 
   // A valid attempt record again, so the following --since refusals fail on the range, not on the records.
-  await write(join(root, JOB, 'A001.md'), attemptRecord);
+  await write(`${JOB}/A001.md`, attemptRecord);
   git(root, 'add', '-A');
   git(root, 'commit', '-qm', 'restore the attempt record');
   const restores = git(root, 'rev-parse', 'HEAD');

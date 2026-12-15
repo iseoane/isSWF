@@ -26,6 +26,10 @@ const isInside = (parent, child) => {
   return path === '' || (path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path));
 };
 
+const isAncestor = (git, from, to) => {
+  try { git(['merge-base', '--is-ancestor', from, to]); return true; } catch { return false; }
+};
+
 // The real location of a path that may not exist yet: the nearest existing ancestor, resolved, with the missing names appended.
 async function realLocation(path) {
   const missing = [];
@@ -56,8 +60,8 @@ async function writeOnce(path, bytes) {
   }
 }
 
-/** Writes the exact `base..candidate` diff and its `isswf.handoff/1` envelope outside the project and returns the envelope and the prompt lines the dispatch guard reads. */
-export async function reviewHandoff({ project, initiative, job, brief: briefInput, checkpoint, base, candidate, prior, out, host = 'claude', checks }) {
+/** Writes the exact `base..candidate` diff and its `isswf.handoff/1` envelope outside the project and returns the envelope and the prompt lines the dispatch guard reads. A `since` commit also writes the delta diff of the unreviewed range beside it. */
+export async function reviewHandoff({ project, initiative, job, brief: briefInput, checkpoint, base, candidate, since, prior, out, host = 'claude', checks }) {
   if (out !== undefined && !isAbsolute(out)) throw recordError('invalid-out');
   if (!Object.hasOwn(HOST_GUIDES, host)) throw recordError('invalid-host');
   const target = await jobTarget({ project, initiative, job });
@@ -65,14 +69,22 @@ export async function reviewHandoff({ project, initiative, job, brief: briefInpu
   checkSha(checkpoint, 'checkpoint');
   checkSha(base, 'base');
   checkSha(candidate, 'candidate');
+  checkSha(since, 'since', { optional: true });
   const git = await gitIn(target.root);
   assertCommit(git, checkpoint, 'checkpoint');
+  // The delta range must be inside the reviewed one, so a misplaced since refuses before any file or record exists. The base
+  // itself counts as descending from the base (the default delta base is the previous candidate, which `--since` names too).
+  if (since !== undefined) {
+    assertCommit(git, since, 'since');
+    if (!isAncestor(git, since, candidate)) throw recordError('since-not-ancestor', { field: 'since' });
+    if (!isAncestor(git, base, since)) throw recordError('since-not-descendant', { field: 'since' });
+  }
   await requireInProgress(target, initiative, job, git, checkpoint);
   await requireBrief(target, brief, git, checkpoint);
   const names = await recordNames(target, git);
   const priorReviews = prior ?? reviewIds(names);
   return writeHandoff({
-    target, git, base, candidate, out, host, stem: `${job}-${candidate.slice(0, 12)}`, resourceRevision: checkpoint,
+    target, git, base, candidate, since, out, host, stem: `${job}-${candidate.slice(0, 12)}`, resourceRevision: checkpoint,
     fields: { initiative, job, brief: { path: brief.path, revision: brief.revision, checkpoint, blob: blobAt(git, checkpoint, brief.path) }, round: priorReviews.length + 1, priorReviews },
     checks,
   });
@@ -123,12 +135,12 @@ function mergeRemergeDiffs({ git, binding, directory, stem, base, candidate }) {
   });
 }
 
-async function writeHandoff({ target, git, base, candidate, out, host, stem, resourceRevision, fields, checks }) {
+async function writeHandoff({ target, git, base, candidate, since, out, host, stem, resourceRevision, fields, checks }) {
   const directory = resolve(out ?? tmpdir());
   if (isInside(await realpath(target.root), await realLocation(directory))) throw recordError('out-inside-project');
 
   for (const [sha, flag] of [[base, 'base'], [candidate, 'candidate']]) assertCommit(git, sha, flag);
-  try { git(['merge-base', '--is-ancestor', base, candidate]); } catch { throw recordError('candidate-not-descendant'); }
+  if (!isAncestor(git, base, candidate)) throw recordError('candidate-not-descendant');
   const reviewer = await reviewerSelection(target, host);
   const resources = [...REVIEW_RESOURCES, HOST_GUIDES[host]];
   for (const path of resources) if (!(await lstat(join(FACTORY_ROOT, ...path.split('/'))).catch(() => undefined))?.isFile()) throw recordError('resource-not-found', { field: path });
@@ -151,6 +163,21 @@ async function writeHandoff({ target, git, base, candidate, out, host, stem, res
 
   const merges = mergeRemergeDiffs({ git, binding, directory, stem, base, candidate });
 
+  // A delta review also reads the range since..candidate without record paths — the smaller file an unbound reviewer reads when
+  // the full diff is too large to consume. The pathspec uses forward slashes, so Git applies the same record exclusion on Windows.
+  let delta;
+  if (since !== undefined) {
+    let deltaPatch;
+    try {
+      deltaPatch = runGit(binding, [...diffArguments(since, candidate), '--', '.', `:(exclude)${target.state}/initiatives`], Date.now() + GIT_TIMEOUT_MS, MAX_DIFF_BYTES + 1, diffEnvironment());
+    } catch (error) {
+      throw recordError(error.message === 'git-output-limit' ? 'delta-diff-too-large' : 'delta-diff-failed');
+    }
+    if (deltaPatch.length === 0) throw recordError('delta-diff-empty');
+    if (deltaPatch.length > MAX_DIFF_BYTES) throw recordError('delta-diff-too-large');
+    delta = { since, path: join(directory, `${stem}.delta-${since.slice(0, 12)}.diff`), bytes: deltaPatch.length, sha256: createHash('sha256').update(deltaPatch).digest('hex'), patch: deltaPatch };
+  }
+
   const diffPath = join(directory, `${stem}.diff`);
   // REVIEW.md is read at the base, so a candidate cannot change the rules that judge it.
   const guideBlob = blobAt(git, base, 'REVIEW.md');
@@ -160,6 +187,7 @@ async function writeHandoff({ target, git, base, candidate, out, host, stem, res
     ...fields, base, candidate,
     diff: { path: diffPath, argv, bytes: patch.length, sha256: createHash('sha256').update(patch).digest('hex') },
     remergeDiffs: merges.map(({ merge, path, bytes, sha256 }) => ({ merge, path, bytes, sha256 })),
+    ...(delta && { deltaDiff: delta }),
     reviewGuide: { revision: base, blob: guideBlob, copy: guideCopy, changed: guideChanged },
     reviewer,
     resources: resources.map(path => ({ path, absolutePath: join(FACTORY_ROOT, ...path.split('/')), blob: blobAt(git, resourceRevision, path) })),
@@ -171,6 +199,7 @@ async function writeHandoff({ target, git, base, candidate, out, host, stem, res
   if (checksPath) await writeOnce(checksPath, checksBytes);
   if (guideCopy) await writeOnce(guideCopy, Buffer.from(git(['cat-file', 'blob', guideBlob]), 'utf8'));
   for (const merge of merges) await writeOnce(merge.path, merge.patch);
+  if (delta) await writeOnce(delta.path, delta.patch);
   const handoffPath = join(directory, `${stem}.handoff.json`);
   await writeOnce(handoffPath, text);
   const handoff = { path: handoffPath, sha256: createHash('sha256').update(text).digest('hex'), bytes: text.length };
@@ -179,7 +208,8 @@ async function writeHandoff({ target, git, base, candidate, out, host, stem, res
     guideCopy ? `review-guide: ${guideCopy} (REVIEW.md at base ${base})` : `review-guide: absent at base ${base}`,
     ...(guideChanged ? ["review-guide-changed: the candidate changes REVIEW.md; it needs a person's approval"] : []),
     ...(checksPath ? [`review-checks: ${checksPath}`] : []),
-    ...merges.map(merge => `remerge-diff: ${merge.path} (merge ${merge.merge})`)] };
+    ...merges.map(merge => `remerge-diff: ${merge.path} (merge ${merge.merge})`),
+    ...(delta ? [`delta-diff: ${delta.path} (since ${delta.since})`] : [])] };
 }
 
 // The injected git of the coverage core: one process per call, with the exit code returned so the core judges the merge-tree conflict status itself.

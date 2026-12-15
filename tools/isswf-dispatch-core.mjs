@@ -131,7 +131,7 @@ async function reviewerBindings(project, task) {
 
 /**
  * The read approvals for an unbound Claude reviewer: the Read of exactly the handoff files — the envelope, its diff and the
- * review-guide copy, review-checks and remerge diffs the envelope names. acpx matches a permission-policy rule on the whole
+ * review-guide copy, review-checks, delta diff and remerge diffs the envelope names. acpx matches a permission-policy rule on the whole
  * permission title, and the Claude adapter titles a ranged Read `Read <path> (start - end)`, so the policy alone cannot cover
  * a ranged read; the allowlist rules are matched on the Read tool's file path instead, so one exact rule per verified file
  * covers its whole-file and ranged reads while nothing else in its directory matches. Deny-all keeps refusing every other
@@ -149,6 +149,7 @@ async function unboundHandoffOptions({ task, recordDir }) {
     ...(typeof envelope?.diff?.path === 'string' ? [envelope.diff.path] : []),
     ...(typeof envelope?.reviewGuide?.copy === 'string' ? [envelope.reviewGuide.copy] : []),
     ...(typeof envelope?.checks?.path === 'string' ? [envelope.checks.path] : []),
+    ...(typeof envelope?.deltaDiff?.path === 'string' ? [envelope.deltaDiff.path] : []),
     ...(Array.isArray(envelope?.remergeDiffs) ? envelope.remergeDiffs.map(entry => (typeof entry?.path === 'string' ? entry.path : undefined)).filter(Boolean) : []),
   ];
   const policyPath = join(recordDir, 'handoff-permission-policy.json');
