@@ -33,6 +33,7 @@ Integration: initiative-branch
 - 2026-12-15: J006 A005 replaced the directory grant with one Read allowlist rule per verified handoff file; V004 (delta, Opus medium through `isswf dispatch` unbound) passed. Job-tier stamp on 5b062cf1. Known limits: F5 `claude -p` launcher to J007; native Windows to J008. Note: an acpx dispatch exits 5 (status failed) when the turn ends on a denied tool call; judge from finalText.
 - 2026-12-15: Operator: "ok vamos a por el J007", delegated through acpx. J007 brief r1 on base 962d76c9 (initiative head after J006); worker and reviewer dispatched through `isswf dispatch` from the job worktree.
 - 2026-12-15: J007 scope additions approved by the operator: (1) `isswf dispatch --acpx` optional, defaulting to the user-level pinned prefix (`~/.local/share/isswf/acpx`, operator installed it); (2) `check-quality` and `isswf-verify` fail, not skip, when the locked lint/Knip tools are missing, naming the install command; (3) a coordinator command creates a job worktree and runs the two locked `npm ci` installs. (1) is in correction cycle 1 (A003); (2) and (3) go to the next cycle. V001 F4 (unreachable `ASSIGNED` map) is proposed as a follow-up.
+- 2026-12-15: J007 V002 (Opus medium, cycles 1 and 2 reviewed together as round 3) failed on F6 (verify "not run" rule hides renamed tests or removed tests whose row is kept) and F7 (suggestion: explicit NOT RUN for separate lint/Knip). Budgets spent; operator approved one extra correction cycle (A005, Pi glm5.3-flash) plus a short delta review.
 
 ## J001
 
