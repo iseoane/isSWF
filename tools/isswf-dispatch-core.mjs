@@ -2,7 +2,8 @@
 import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { closeSync, openSync } from 'node:fs';
-import { mkdir, readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assignmentOf, resolveDir, samePath } from './isswf-branch-guard-core.mjs';
@@ -281,6 +282,62 @@ async function resolvePinnedInstall(acpx, agent) {
 }
 
 const quoteCommandArg = value => (/[\s"'\\]/u.test(value) ? `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"` : value);
+const isPlainObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const agentConfigName = name => name.trim().toLowerCase();
+
+/** Refuses a project acpx config that overrides the selected agent, since project config wins over the dispatch-owned pinned config. */
+async function assertNoProjectAgentOverride(checkout, acpxAgent) {
+  const file = join(checkout, '.acpxrc.json');
+  let text;
+  try { text = await readFile(file, 'utf8'); } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return;
+    throw fail('acpx-config-unreadable', `the project acpx config ${file} cannot be read: ${error.message}`);
+  }
+  let config;
+  try { config = JSON.parse(text); } catch (error) { throw fail('acpx-config-invalid', `the project acpx config ${file} is not valid JSON: ${error.message}`); }
+  if (!isPlainObject(config) || !isPlainObject(config.agents)) return;
+  if (Object.keys(config.agents).some(name => agentConfigName(name) === acpxAgent)) {
+    throw fail('pinned-adapter-override', `the project acpx config ${file} overrides the ${acpxAgent} agent; dispatch runs only the pinned adapter`);
+  }
+}
+
+/** Builds a temporary acpx home whose selected agent launches the resolved pinned adapter and restores the adapter's original home. */
+async function prepareWindowsAcpxHome({ env, acpxAgent, adapterBin }) {
+  const userHome = env.USERPROFILE ?? env.HOME ?? homedir();
+  const globalPath = join(userHome, '.acpx', 'config.json');
+  let globalConfig = {};
+  let text;
+  try { text = await readFile(globalPath, 'utf8'); } catch (error) {
+    if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw fail('acpx-config-unreadable', `the acpx config ${globalPath} cannot be read: ${error.message}`);
+  }
+  if (text !== undefined) {
+    try { globalConfig = JSON.parse(text); } catch (error) { throw fail('acpx-config-invalid', `the acpx config ${globalPath} is not valid JSON: ${error.message}`); }
+    if (!isPlainObject(globalConfig)) throw fail('acpx-config-invalid', `the acpx config ${globalPath} must be a JSON object`);
+  }
+  const agents = {};
+  let selected;
+  for (const [name, value] of Object.entries(isPlainObject(globalConfig.agents) ? globalConfig.agents : {})) {
+    if (agentConfigName(name) === acpxAgent) selected = value;
+    else agents[name] = value;
+  }
+  const preserved = isPlainObject(selected) ? selected : {};
+  const restored = { ...(isPlainObject(preserved.env) ? preserved.env : {}), HOME: env.HOME ?? userHome, USERPROFILE: env.USERPROFILE ?? userHome };
+  agents[acpxAgent] = {
+    ...(Array.isArray(preserved.envAllow) && { envAllow: preserved.envAllow }),
+    ...(Array.isArray(preserved.envBlock) && { envBlock: preserved.envBlock }),
+    argv: [process.execPath, adapterBin],
+    env: restored,
+  };
+  const home = await mkdtemp(join(tmpdir(), 'isswf-acpx-home-'));
+  try {
+    await mkdir(join(home, '.acpx'), { recursive: true });
+    await writeFile(join(home, '.acpx', 'config.json'), `${JSON.stringify({ ...globalConfig, agents }, null, 2)}\n`, { mode: PRIVATE_FILE });
+  } catch (error) {
+    await rm(home, { recursive: true, force: true, maxRetries: 5 });
+    throw error;
+  }
+  return { home, env: { ...env, HOME: home, USERPROFILE: home } };
+}
 
 /**
  * Runs a role on one target agent through the real acpx CLI in `project`, a checkout whose state holds the plan, brief and `dispatch-selection.json`.
@@ -341,8 +398,15 @@ export async function dispatch({
   const profile = await readProfile(factoryRoot, row, role);
   const pinned = await resolvePinnedInstall(acpx, agent);
   const { acpxAgent, effortOption, profileDelivery } = row;
-  // acpx 0.26.0 rejects raw --agent command strings on Windows; there the positional agent resolves the installed pinned adapter beside acpx.
+  // acpx 0.26.0 rejects raw --agent command strings on Windows; there dispatch supplies a private acpx config whose selected agent argv is the pinned adapter.
   const explicitAdapter = agentCommand ?? (platform === 'win32' ? undefined : `${quoteCommandArg(process.execPath)} ${quoteCommandArg(pinned.adapterBin)}`);
+  let acpxHome;
+  let spawnEnv = env;
+  if (explicitAdapter === undefined) {
+    await assertNoProjectAgentOverride(checkout, acpxAgent);
+    acpxHome = await prepareWindowsAcpxHome({ env, acpxAgent, adapterBin: pinned.adapterBin });
+    spawnEnv = acpxHome.env;
+  }
   const acpxAgentArgs = explicitAdapter === undefined
     ? [acpxAgent, 'exec', '--config-option', `${effortOption}=${entry.effort}`]
     : ['--agent', explicitAdapter, 'exec', '--config-option', `${effortOption}=${entry.effort}`];
@@ -354,87 +418,94 @@ export async function dispatch({
   const streamPath = join(recordDir, 'stream.ndjson');
   const stderrPath = join(recordDir, 'stderr.log');
   const resultPath = join(recordDir, 'result.json');
-  await mkdir(recordDir, { recursive: true });
   const dispatchId = randomUUID();
-  const fds = [openSync(streamPath, 'w', PRIVATE_FILE), openSync(stderrPath, 'w', PRIVATE_FILE)];
   const startedAt = new Date().toISOString();
-  let child;
   try {
-    child = spawn(argv[0], argv.slice(1), { cwd: checkout, stdio: ['pipe', ...fds], env: { ...env, [DISPATCH_MARKER]: dispatchId }, detached: platform !== 'win32', windowsHide: true, shell: false });
-  } catch {
+    await mkdir(recordDir, { recursive: true });
+    const fds = [openSync(streamPath, 'w', PRIVATE_FILE), openSync(stderrPath, 'w', PRIVATE_FILE)];
+    let child;
+    try {
+      child = spawn(argv[0], argv.slice(1), { cwd: checkout, stdio: ['pipe', ...fds], env: { ...spawnEnv, [DISPATCH_MARKER]: dispatchId }, detached: platform !== 'win32', windowsHide: true, shell: false });
+    } catch {
+      for (const fd of fds) closeSync(fd);
+      throw fail('acpx-spawn-failed');
+    }
     for (const fd of fds) closeSync(fd);
-    throw fail('acpx-spawn-failed');
-  }
-  for (const fd of fds) closeSync(fd);
-  child.stdin.on('error', () => {});
-  child.stdin.end(taskText);
+    child.stdin.on('error', () => {});
+    child.stdin.end(taskText);
 
-  const closed = new Promise(done => { child.once('error', error => done({ error })); child.once('close', code => done({ code })); });
-  let timedOut = false;
-  let termination;
-  let giveUp;
-  const stuck = new Promise(done => { giveUp = done; });
-  const timer = setTimeout(() => {
-    timedOut = true;
-    termination = killProcessTree(child, platform, dispatchId);
-    setTimeout(() => giveUp({ stuck: true }), KILL_GRACE_MS).unref();
-  }, timeoutMs);
-  const interrupt = () => { void killProcessTree(child, platform, dispatchId); };
-  process.once('SIGINT', interrupt);
-  process.once('SIGTERM', interrupt);
-  const end = await Promise.race([closed, stuck]);
-  clearTimeout(timer);
-  process.off('SIGINT', interrupt);
-  process.off('SIGTERM', interrupt);
-  const cleanupConfirmed = timedOut ? await termination : false;
-  if (timedOut && (end.stuck || !cleanupConfirmed)) releaseChild(child);
+    const closed = new Promise(done => { child.once('error', error => done({ error })); child.once('close', code => done({ code })); });
+    let timedOut = false;
+    let termination;
+    let giveUp;
+    const stuck = new Promise(done => { giveUp = done; });
+    const timer = setTimeout(() => {
+      timedOut = true;
+      termination = killProcessTree(child, platform, dispatchId);
+      setTimeout(() => giveUp({ stuck: true }), KILL_GRACE_MS).unref();
+    }, timeoutMs);
+    const interrupt = () => { void killProcessTree(child, platform, dispatchId); };
+    process.once('SIGINT', interrupt);
+    process.once('SIGTERM', interrupt);
+    const end = await Promise.race([closed, stuck]);
+    clearTimeout(timer);
+    process.off('SIGINT', interrupt);
+    process.off('SIGTERM', interrupt);
+    const cleanupConfirmed = timedOut ? await termination : false;
+    if (timedOut && (end.stuck || !cleanupConfirmed)) releaseChild(child);
 
-  const parsed = readStream(await readFile(streamPath, 'utf8').catch(() => ''));
-  let status;
-  let reason;
-  if (timedOut) {
-    status = 'timeout';
-  } else if (end.error) {
-    status = 'failed';
-    reason = 'acpx-spawn-failed';
-  } else if (end.code === 0 && parsed.stopReason === 'end_turn') {
-    status = 'finished';
-  } else if (end.code !== 0) {
-    status = 'failed';
-    reason = 'nonzero-exit';
-  } else if (parsed.stopReason === null) {
-    status = 'failed';
-    reason = 'stop-reason-missing';
-  } else {
-    status = 'failed';
-    reason = `stop-reason-${parsed.stopReason}`;
+    const parsed = readStream(await readFile(streamPath, 'utf8').catch(() => ''));
+    let status;
+    let reason;
+    if (timedOut) {
+      status = 'timeout';
+    } else if (end.error) {
+      status = 'failed';
+      reason = 'acpx-spawn-failed';
+    } else if (end.code === 0 && parsed.stopReason === 'end_turn') {
+      status = 'finished';
+    } else if (end.code !== 0) {
+      status = 'failed';
+      reason = 'nonzero-exit';
+    } else if (parsed.stopReason === null) {
+      status = 'failed';
+      reason = 'stop-reason-missing';
+    } else {
+      status = 'failed';
+      reason = `stop-reason-${parsed.stopReason}`;
+    }
+    const result = {
+      version: 1,
+      kind: 'isswf.dispatch',
+      ok: status === 'finished',
+      status,
+      stopReason: parsed.stopReason,
+      finalText: parsed.finalText,
+      acpxVersion: parsed.acpxVersion,
+      adapter: parsed.adapter,
+      agent,
+      role,
+      model: entry.model,
+      effort: entry.effort,
+      effortOption,
+      acpxAgent,
+      project: checkout,
+      recordDir,
+      startedAt,
+      timeoutMs,
+      exitCode: end.code ?? null,
+      argv,
+      ...(reason !== undefined && { reason }),
+      ...(end.error?.message !== undefined && { error: end.error.message }),
+      ...(timedOut && { cleanup: cleanupConfirmed ? 'confirmed' : 'unknown' }),
+      ...(verdict.note !== undefined && { note: verdict.note }),
+    };
+    await writeFile(resultPath, `${JSON.stringify(result, null, 2)}\n`, { mode: PRIVATE_FILE });
+    return result;
+  } finally {
+    if (acpxHome !== undefined) {
+      // A lingering unconfirmed child can hold the temporary config open on Windows.
+      await rm(acpxHome.home, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
+    }
   }
-  const result = {
-    version: 1,
-    kind: 'isswf.dispatch',
-    ok: status === 'finished',
-    status,
-    stopReason: parsed.stopReason,
-    finalText: parsed.finalText,
-    acpxVersion: parsed.acpxVersion,
-    adapter: parsed.adapter,
-    agent,
-    role,
-    model: entry.model,
-    effort: entry.effort,
-    effortOption,
-    acpxAgent,
-    project: checkout,
-    recordDir,
-    startedAt,
-    timeoutMs,
-    exitCode: end.code ?? null,
-    argv,
-    ...(reason !== undefined && { reason }),
-    ...(end.error?.message !== undefined && { error: end.error.message }),
-    ...(timedOut && { cleanup: cleanupConfirmed ? 'confirmed' : 'unknown' }),
-    ...(verdict.note !== undefined && { note: verdict.note }),
-  };
-  await writeFile(resultPath, `${JSON.stringify(result, null, 2)}\n`, { mode: PRIVATE_FILE });
-  return result;
 }
