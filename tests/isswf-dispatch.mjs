@@ -274,7 +274,11 @@ try {
     assert.equal(await exists(recordDir), false, 'a refusal writes no record');
   }
 
-
+  // The opt-in live suite refuses without its opt-in; this focused check calls no model and runs here so CI and the job tier execute it.
+  {
+    const refusal = spawnSync(process.execPath, [join(source, 'tests/isswf-dispatch-live-refusal.mjs'), source], { encoding: 'utf8', windowsHide: true, timeout: 60000 });
+    assert.equal(refusal.status, 0, `${refusal.stdout}${refusal.stderr}`);
+  }
 
   const { dispatch } = await import(pathToFileURL(corePath).href);
   const recordDirFor = name => join(root, `${name}.records`);
