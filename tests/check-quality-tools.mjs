@@ -12,4 +12,9 @@ assert.throws(() => toolsSeparate({ ISSWF_QUALITY_TOOLS: 'ci' }), /ISSWF_QUALITY
 assert.equal(missingToolMessage('oxlint'), `oxlint is not installed; run ${INSTALL}`);
 assert.equal(missingToolMessage('knip'), `knip is not installed; run ${INSTALL}`);
 
+// A separate-mode run does not own the locked tools; check-quality reports the omission instead of dropping the keys, so a
+// PASS cannot be read as if oxlint and Knip had run.
+const { NOT_RUN_TOOLS } = await import('../tooling/quality/quality-tools.mjs');
+assert.equal(NOT_RUN_TOOLS, 'NOT RUN: ISSWF_QUALITY_TOOLS=separate (dedicated CI steps)');
+
 console.log('PASS check-quality locked-tool mode and the missing-tool install command');

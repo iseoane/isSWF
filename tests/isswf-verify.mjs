@@ -59,7 +59,8 @@ try {
   assert.equal((await verify(tiers.repo, '--base', tiers.head, '--only', 'nope')).out.code, 'check-not-found');
 
   // A job check whose test file the candidate removed cannot run: node's module-not-found failure says nothing about the candidate.
-  // The job tier records it as `not run`, naming the file; a removed non-test subject still fails, and the initiative tier keeps running it.
+  // The job tier records it as `not run`, naming the file, only when the candidate's own manifest no longer lists the row; a removed
+  // non-test subject still fails, and the initiative tier keeps running it.
   const removed = makeRepo('removed-test', [
     check('gone', node('tests/isswf-gone.mjs', '.')),
     check('toolgone', node('tools/isswf-gone-tool.mjs', '.')),
@@ -67,7 +68,8 @@ try {
   ], [], { 'tests/isswf-gone.mjs': 'x', 'tools/isswf-gone-tool.mjs': 'x' });
   rmSync(join(removed.repo, 'tests/isswf-gone.mjs'), { force: true });
   rmSync(join(removed.repo, 'tools/isswf-gone-tool.mjs'), { force: true });
-  git(removed.repo, 'commit', '-qam', 'remove the retired checks\' subjects');
+  write(removed.repo, '.factory/verification.json', file([check('kept', node('-e', ''))]));
+  git(removed.repo, 'commit', '-qam', "remove the retired checks' subjects and their rows");
   const removedRun = await verify(removed.repo, '--base', removed.head, '--tier', 'job');
   assert.deepEqual(statusOf(removedRun.out), { gone: 'not run', toolgone: 'failed', kept: 'passed' });
   const goneResult = removedRun.out.results.find(result => result.checkId === 'gone');
@@ -75,6 +77,25 @@ try {
   assert.match(goneResult.message, /tests\/isswf-gone\.mjs does not exist at the candidate/u);
   assert.equal(removedRun.status, 1, 'a removed non-test subject still fails the run');
   assert.equal((await verify(removed.repo, '--base', removed.head, '--only', 'gone', '--tier', 'job')).status, 0, '`--only` of a removed test under the job tier is not run too');
+
+  // The not-run escape above applies only when the candidate's manifest no longer lists the row: a renamed or deleted test file
+  // whose row the candidate kept fails instead, naming the missing file and the row still listed, so no stamp vouches for it.
+  const renamedRow = makeRepo('renamed-row-kept', [check('moved', node('tests/isswf-moved.mjs', '.'))], [], { 'tests/isswf-moved.mjs': 'x' });
+  git(renamedRow.repo, 'mv', 'tests/isswf-moved.mjs', 'tests/isswf-moved-here.mjs');
+  write(renamedRow.repo, '.factory/verification.json', file([check('moved', node('tests/isswf-moved-here.mjs', '.'))]));
+  git(renamedRow.repo, 'commit', '-qam', 'rename the test file, keep its row');
+  const renamedRun = await verify(renamedRow.repo, '--base', renamedRow.head, '--tier', 'job');
+  assert.deepEqual(statusOf(renamedRun.out), { moved: 'failed' }, 'a renamed test whose row is still listed fails the run');
+  assert.match(renamedRun.out.results[0].message, /its test file tests\/isswf-moved\.mjs does not exist at the candidate and verification\.json still lists the row/u);
+  assert.equal(renamedRun.status, 1);
+
+  const deletedRow = makeRepo('deleted-row-kept', [check('gone', node('tests/isswf-gone-row.mjs', '.'))], [], { 'tests/isswf-gone-row.mjs': 'x' });
+  rmSync(join(deletedRow.repo, 'tests/isswf-gone-row.mjs'), { force: true });
+  git(deletedRow.repo, 'commit', '-qam', 'delete the test file, keep its row');
+  const deletedRun = await verify(deletedRow.repo, '--base', deletedRow.head, '--tier', 'job');
+  assert.deepEqual(statusOf(deletedRun.out), { gone: 'failed' }, 'a deleted test whose row is still listed fails the run');
+  assert.match(deletedRun.out.results[0].message, /its test file tests\/isswf-gone-row\.mjs does not exist at the candidate and verification\.json still lists the row/u);
+  assert.equal(deletedRun.status, 1);
 
   // A locked analysis tool (oxlint or Knip under tooling/quality) that was never installed fails the run, and the
   // failure names the exact install command instead of node's module-not-found loader error.
