@@ -15,6 +15,9 @@ Integration: initiative-branch
 - 2026-12-15: briefs J002-J005 prepared at base 4f7d154e (initiative/I0103 after J001), to run in parallel; J002, J003 and J004 share `tools/isswf-dispatch-core.mjs`, conflicts resolved at merge.
 - 2026-12-15: operator ("No veo que esté haciendo nada") asked to proceed: J002-J005 dispatched in parallel.
 - 2026-12-14: J001 V003 failed with the correction and review budget spent (F2 remainder: reparented descendants; F8: Windows fixture teardown). Operator: "2 rondas más si las necesitas": the J001 budget is extended by two correction cycles and two review rounds.
+- 2026-12-15: J002-J005 budgets spent (V003). Asked: (1) J002 V003 inconclusive only for a missing behavioral RED on criterion 3 (refusal verified): accept as known-limit and integrate? (2) J003 (Pi evidence preflight vs wrapper executable lookup), J004 (F2 bounded consumer, F8 unsupported verification claims) and J005 (effective-lock selection, portable fixture) still fail: extend each by one correction cycle and one review round? Operator: (1) "Sí, integrar": J002 V003 criterion-3 RED recorded as known-limit, J002 integrates. (2) "Ampliar los tres": J003, J004 and J005 each get one more correction cycle and one more review round.
+- 2026-12-15: J003-J005 V004 failed with the extended budget spent. Asked: (1) J003: only F7 left (a new POSIX-only test fixture fails on native Windows; code F1 resolved): integrate with F7 as known-limit fixed in J008? (2) J004: only F8 left (verification claims not bound to the candidate; F2, F6 resolved): coordinator runs the record-new tests and the job-tier stamp on the exact head and integrates if they pass? (3) J005: F8 left (command guard rejects some valid quoted install prefixes with spaces or parentheses): one more correction and review round? Operator: (1) integrate J003, F7 known-limit fixed in J008; (2) coordinator verifies J004 on the exact head and integrates if it passes; (3) J005 gets one more correction and review round.
+- 2026-12-15: J004 integrated (records head c5a0cb4d, code stamp a96de683; stamps had been missing because the stamp worktrees lacked the lint and Knip tools). J003 integration hit a content conflict with J002 in `tools/isswf-dispatch-core.mjs` and `tests/isswf-dispatch.mjs` (read-only mechanisms vs reviewer evidence routes). Asked how to resolve it. Operator: "Worker + revisión corta": one more J003 worker cycle merges origin/initiative/I0103 and keeps both behaviors, then one review round on the merge only, a job-tier stamp, and integration. J005 V005 reviewer launch failed before reviewing (Codex usage limit reached).
 
 ## J001
 
@@ -37,17 +40,21 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: Read-only roles cannot write on Claude or Pi
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Worker A001 running in parallel.
+- Next step: None.
 
 ### Acceptance
 
 - A reviewer, researcher or planner launch on Claude sets `mode=default` with a deny policy for writes; on Pi it relies on the isSWF extensions loaded through pi-acp; a launch for an agent with no proven read-only mechanism is refused. A probe that asks the role to write a file fails on both agents.
+
+### Evidence
+
+- Merged into initiative/I0103, review V003 known-limit accepted by operator, job-tier stamp on the head
 
 ## J003
 
@@ -65,17 +72,21 @@ Integration: initiative-branch
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: Run usage and cost reach the run ledger for both agents
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Worker A001 running in parallel.
+- Next step: None.
 
 ### Acceptance
 
 - Claude usage and cost come from the acpx stream; Pi usage comes from the existing projection; the ledger shows both as before.
+
+### Evidence
+
+- Merged into initiative/I0103, V004 dispositions by operator, job-tier stamp on the last code commit
 
 ## J005
 
@@ -131,4 +142,5 @@ Integration: initiative-branch
 
 ### Acceptance
 
+- J003 V004 F7 (known-limit carried here): `tests/isswf-dispatch.mjs` runs a POSIX-only `pi` shebang fixture with a relative PATH unconditionally; make it pass on native Windows.
 - On Windows, the operator runs the delegation probes (Claude and Pi delegates, Pi coordinating Claude, read-only refusal, bound tools, cancellation) and the tests; each failure is fixed in this job and the probes pass.
