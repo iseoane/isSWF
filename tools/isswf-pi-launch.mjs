@@ -138,7 +138,7 @@ export async function launch({ project, task, trace, agent = DEFAULT_AGENT, time
   for (const path of extensions) if (!(await stat(path).catch(() => undefined))?.isFile()) throw fail('extension-not-found', `the extension ${path} does not exist`);
   await requireLoadable(extensions);
   const evidence = AGENTS[agent].review ? await reviewBindings({ project: checkout, task }) : undefined;
-  const { command, prefix } = host ?? await resolveHost('pi', { platform, env });
+  const { command, prefix } = host ?? await resolveHost('pi', { platform, env, cwd: checkout });
   const args = ['--mode', 'json', '-p', '--model', model, '--tools', profile.tools.join(','), '--append-system-prompt', profile.instructions, '--no-extensions', ...extensions.flatMap(path => ['-e', path]),
     '--no-mcp', '--no-skills', '--no-prompt-templates', '--no-themes', '--no-context-files', '--no-approve', '--offline', '--no-session', '--', prompt];
   const argv = [command, ...prefix, ...args];
