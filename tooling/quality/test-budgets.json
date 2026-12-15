@@ -108,7 +108,7 @@
   "tests/release-source-batch.mjs": 0,
   "tests/review-checks.mjs": 58,
   "tests/review-guidance.mjs": 16,
-  "tests/run-usage.mjs": 8,
+  "tests/run-usage.mjs": 18,
   "tests/skill-wrapper-descriptions.mjs": 0,
   "tests/stale-statements.mjs": 1,
   "tests/token-native-auto-pi.mjs": 2,
