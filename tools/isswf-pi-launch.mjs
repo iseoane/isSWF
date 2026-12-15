@@ -8,13 +8,11 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { piOutcome, resolveHost } from './isswf-director.mjs';
 import { assignmentOf, resolveDir, samePath } from './isswf-branch-guard-core.mjs';
-import { BRIEF_PATH, checkReferences, fullShaAfter, guardDispatch, selectionEntry } from './isswf-dispatch-guard-core.mjs';
-import { handoffReferences } from './isswf-handoff-core.mjs';
-import { runGit, validateBinding, validateContentBinding, validateDiffBinding } from './git-evidence.mjs';
+import { guardDispatch, selectionEntry } from './isswf-dispatch-guard-core.mjs';
+import { reviewBindings } from './git-evidence-bindings.mjs';
 import { planErrorDetail } from './isswf-plan-core.mjs';
 import { LAUNCH_TRACE_BYTES, PI_SESSION_ID, gitCommonDir } from './isswf-run-usage-core.mjs';
 import { stateDirectory } from './project-state.mjs';
-import { locateGit } from './trusted-git.mjs';
 
 const DEFAULT_AGENT = 'isswf-researcher';
 // The worker has a shell and write tools, so its guards are its only limit; its task must carry `checkout:` and `branch:` lines that name the checkout it runs in.
@@ -23,11 +21,6 @@ const AGENTS = { 'isswf-researcher': { assigned: false, guards: true }, 'isswf-w
 const profilePath = agent => `.agents/hosts/pi/agents/${agent}.md`;
 // Loaded explicitly because `--no-extensions` drops every other one; for the researcher, which has no shell or write tool, these two only bind a task's `checkout:` and `branch:` lines.
 const GUARD_EXTENSIONS = ['tools/isswf-record-guard-pi-extension.mjs', 'tools/isswf-command-guard-pi-extension.mjs'];
-// The binding limits of the reviewer's three evidence tools: the identity envelope, the raw patch and the raw content bytes, each
-// inside the maximum its validator accepts.
-const REVIEW_LIMITS = { identity: 4096, diff: 192000, content: 65536 };
-const MAX_CONTENT_PATHS = 64;
-const REVIEW_TIMEOUT_MS = 5000;
 // The researcher and reviewer stay below the 600000 ms maximum of a foreground Claude Bash call; a worker on an S job needs longer, so its launch
 // runs in a background Bash call, which that maximum does not limit.
 const DEFAULT_TIMEOUT_MS = { 'isswf-researcher': 9 * 60 * 1000, 'isswf-worker': 30 * 60 * 1000, 'isswf-reviewer': 9 * 60 * 1000 };
@@ -44,54 +37,6 @@ const kindOf = info => (info.isDirectory() ? 'dir' : info.isFile() ? 'file' : 'o
 const git = (argv, cwd) => new Promise((done, reject) => {
   execFile('git', argv, { cwd, timeout: GIT_TIMEOUT_MS, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }, error => (!error ? done(0) : typeof error.code === 'number' ? done(error.code) : reject(error)));
 });
-const reviewPair = task => {
-  // The guard's own parsers, so the binding cannot name a pair the guard did not verify: the candidate is the line-anchored
-  // `candidate` line that refuses conflicting values, and the base is the first full SHA after the word "base" on its line.
-  const candidate = handoffReferences(task).candidate;
-  const base = fullShaAfter(task, 'base');
-  if (!base || !candidate) throw fail('references-required', 'a reviewer task needs the review prompt lines `base <sha>` and `candidate <sha>`');
-  return { base, candidate };
-};
-
-/**
- * The three evidence bindings for a review task: exactly the pair its prompt names, the project's primary clone, and the changed paths plus the review policy files.
- * A candidate worktree has a `.git` file, which the evidence tools refuse, so the repository is the primary clone that owns it and shares its commits.
- */
-async function reviewBindings({ project, task }) {
-  const { base, candidate } = reviewPair(task);
-  const gitExecutable = await locateGit(undefined, 'git-not-found');
-  // The isolated runner the evidence tools use, with the same deadline and no inherited `GIT_*`; a refusal is the launcher's own code.
-  const run = (repository, argv, maxBuffer) => {
-    const binding = { repository, gitExecutable, timeoutMs: REVIEW_TIMEOUT_MS };
-    try { return runGit(binding, argv, Date.now() + REVIEW_TIMEOUT_MS, maxBuffer); } catch (error) {
-      throw fail('review-git-failed', `the review binding cannot read ${base}..${candidate} in ${repository}: ${error.message}`);
-    }
-  };
-  const dotGit = await stat(join(project, '.git')).catch(() => undefined);
-  const repository = dotGit?.isDirectory() ? await realpath(project)
-    : await realpath(dirname(run(project, ['rev-parse', '--path-format=absolute', '--git-common-dir']).toString('utf8').trim()));
-  const changed = run(repository, ['-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', '-z', base, candidate], 1 << 20).toString('utf8').split('\0').filter(Boolean);
-  // The brief path is the guard's: its own parser decides whether the task names one, and its reader resolves the path the same prompt wrote.
-  const brief = BRIEF_PATH.test(task) ? checkReferences(task).path : undefined;
-  const paths = [...new Set([...changed, 'REVIEW.md', ...(brief ? [brief] : [])])];
-  if (paths.length > MAX_CONTENT_PATHS) throw fail('content-paths-out-of-range', `the review names ${paths.length} content paths; the binding allows at most ${MAX_CONTENT_PATHS}`);
-  const common = { version: 1, repository, baseSha: base, candidateSha: candidate, gitExecutable, timeoutMs: REVIEW_TIMEOUT_MS };
-  const bindings = {
-    'isswf.git-evidence/1': { ...common, outputBytes: REVIEW_LIMITS.identity },
-    'isswf.git-evidence.diff/1': { ...common, outputBytes: REVIEW_LIMITS.diff },
-    'isswf.git-evidence.content/1': { ...common, outputBytes: REVIEW_LIMITS.content, paths },
-  };
-  // Each evidence call validates its own binding, so a value it rejects would fail every call inside the child while the launch reported `finished`.
-  try {
-    validateBinding(bindings['isswf.git-evidence/1']);
-    validateDiffBinding(bindings['isswf.git-evidence.diff/1']);
-    validateContentBinding(bindings['isswf.git-evidence.content/1']);
-  } catch (error) {
-    throw fail('binding-refused', `the review evidence binding is refused: ${error.message}`);
-  }
-  return bindings;
-}
-
 const guardIo = project => ({
   project: () => project,
   read: file => readFile(file, 'utf8'),
