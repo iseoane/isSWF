@@ -212,91 +212,62 @@ const claudeSkill = await read('skills/isswf-coordinator/SKILL.md');
 assert.match(claudeSkill, /Required child context/);
 assert.doesNotMatch(claudeSkill, /locate|runtimeId|artifactId/);
 const host = await read('.agents/hosts/claude-code.md');
-const claudeCompletion = host.slice(host.indexOf('A candidate commit is not terminal execution status'), host.indexOf('\n\n## Bound identity'));
-for (const pattern of [/native Agent call's returned completion\/result/u, /consume any known returned result references/u, /before elective successful-path stopping/u, /check known accessible result artifacts/u, /Do not invent a `TaskOutput` API/u, /must not delay cessation/u, /keep an unsafe actor alive/u, /Preserve partial work/u, /never fabricate retrospective RED/u]) assert.match(claudeCompletion, pattern);
+// Single delegation route on both hosts: isswf dispatch, with direct old routes refused.
+assert.match(host, /Every delegation to `isswf-worker`, `isswf-reviewer`, `isswf-researcher` or `isswf-planner` uses `isswf dispatch`/u);
+assert.match(host, /Direct `Agent`-tool dispatch of an isSWF role, a raw `acpx` shell command and `tools\/isswf-pi-launch\.mjs` are refused/u);
 assert.match(host, /## Required child context/);
 assert.match(host, /## Selected writing-workspace policy/);
 assert.match(host, /isswf\.worktreeRoot/u);
 assert.match(host, /if unavailable or unverified, block the writer without falling back to the primary checkout/u);
 assert.match(host, /## Parallel-writer capability disclosure/u);
 assert.match(host, /inspect the installed host\/version/u);
-assert.match(host, /record separate-worktree mode as unavailable or unverified/u);
 assert.match(host, /Shared-sequential writers may use the assigned feature-branch checkout only when that mode is explicitly selected/u);
-assert.match(host, /missing worktree binding is not permission to serialize or use the primary checkout as fallback/u);
-assert.match(host, /Do not make a model call/u);
 assert.match(host, /## Writer permission preflight and refusals/u);
-assert.match(host, /effective Claude Code permission mode\/rules/u);
-assert.match(host, /Filesystem writability.*Write.*Edit.*do not establish native approval/u);
-assert.match(host, /cannot predict whether a later per-action auto-mode classifier/u);
-assert.match(host, /ordinary interactive prompt-supported editing may proceed/u);
-assert.match(host, /known denial, read-only workspace, or unavailable required approval route blocks/u);
-assert.match(host, /unknown.*do not represent it as permission or as a guaranteed denial/u);
-assert.match(host, /“gave no verdict”/u);
-assert.match(host, /stop the affected mutation immediately/u);
-assert.match(host, /Preserve the exact diagnostic and any partial work/u);
-assert.match(host, /Respect host-tool and assignment instructions not to retry/u);
-assert.match(host, /do not automatically retry.*Bash\/PowerShell or another tool\/actor/u);
-assert.match(skill, /For a Claude writer, apply that guide's writer permission preflight before dispatch/u);
-assert.match(host, /verifies the actor has stopped.*remaining budget/u);
-assert.match(host, /resumes only after supported permission\/technical resolution under current explicit authority/u);
-assert.match(host, /Apply the writer permission preflight above before writer dispatch/u);
-assert.match(host, /future version-specific or hook-based mechanism requires its own evidence and authorization/u);
 for (const field of ['Factory resources', 'Task', 'Checkout', 'Review', 'Host and model', 'Documents']) assert.ok(host.includes(field));
 assert.match(host, /no factory release receipt, project runtime pin/);
 assert.match(host, /acknowledge/);
 assert.match(host, /Selected methodology/u);
 assert.match(host, /absolute resource paths or full canonical contents/u);
 assert.match(host, /actually consumed \(read or received in full\)/u);
-assert.match(host, /Do not claim all present or future Claude children lack Skill support/u);
-assert.match(host, /if unavailable or unverified, block the writer/);
-assert.match(host, /Bash.*not.*sandbox/i);
-assert.match(host, /exact retained candidate.*stopped writer|stopped writer.*partial candidate/i);
-assert.doesNotMatch(host, /bypassPermissions|permissionMode:|hooks:|mcpServers:/i);
-assert.match(host, /verify actual capability and permissions first/u);
-assert.match(host, /CLI background-session help does not establish Agent API support/u);
-assert.match(host, /feature-delivery\.md#drive-the-work-through-delivery/u);
-assert.match(host, /completion notification is not itself a CI event/u);
-// Static policy guards for the continuation branch; they do not show that a model follows it.
-const claudeContinuation = host.slice(host.indexOf('### Live direction and eligible continuation'), host.indexOf('\n\n## Bound identity'));
-for (const pattern of [
-  /verify the installed Claude Code version and its exposed native capability/u,
-  /exact agent ID returned by the Agent call/u,
-  /supported `SendMessage`/u,
-  /Do not invent an `Agent\.resume` call/u,
-  /observed on Windows 11, Claude Code 2.1.337, recorded 2026-12-06/u,
-  /`maxTurns` partial or missing report as partial work, not normal success/u,
-  /generic stopped label does not prove eligibility/u,
-  /stopped with `TaskStop` after its native process exited is eligible, but continuing it resumes its interrupted assignment/u,
-  /cancelled by the user is refused by the host/u,
-  /unknown eligibility blocks continuation without redispatch or replacement/u,
-  /not a new assignment, candidate adoption or budget reset/u,
-  /cumulative actor, call, context and time budgets/u,
-  /Do not apply Pi's `steer`\/`resume` semantics to Claude or add an automatic restart/u,
-  /duplicate, late or stale notice for an already consumed identity triggers reconciliation/u,
-  /no repeated dispatch, message, correction, commit, push, PR or other publication/u,
-  /last consumed or observed state, not as instantaneous universal freshness/u,
-  /feature-delivery\.md#drive-the-work-through-delivery/u,
-]) assert.match(claudeContinuation, pattern);
+assert.match(host, /Do not claim all present and future Claude children lack Skill support/u);
+assert.match(host, /## Delegating with isswf dispatch/u);
+assert.match(host, /node <factory-root>\/tools\/isswf-dispatch\.mjs --project \/absolute\/checkout --agent claude --role isswf-worker --task-file/u);
+assert.match(host, /--record-dir/u);
+assert.match(host, /dispatch-selection\.json/u);
+assert.match(host, /routes` object in an existing selection file is read without error and ignored with a note/u);
+assert.match(host, /## Bound identity, committed diff and file content for Claude reviewers/u);
+assert.match(host, /## Continue a unit in a fresh coordinator context/u);
+assert.match(host, /### Headless coordinator launch/u);
+assert.match(host, /trusted correction inbox/u);
+assert.match(host, /delegated-coordinator route itself was not observed on Windows/u);
+assert.match(host, /feature-delivery\.md#trusted-corrections-and-portable-checkpoint-inbox/u);
+assert.match(host, /feature-delivery\.md#close-each-functional-unit-with-a-compact-handoff/u);
 const piHost = await read('.agents/hosts/pi.md');
-assert.match(piHost, /long independent work with explicit `async: true`/u);
-assert.match(piHost, /Native completion notifications wake/u);
-assert.match(piHost, /duplicate, late or mismatched notices cause status\/result reconciliation only/u);
-assert.match(piHost, /live run, use supported `steer` guidance only against its exact current run ID/u);
-assert.match(piHost, /ceased, inspect its exact status and result before considering continuation/u);
-assert.match(piHost, /call `resume` only when the current host reports that context eligible/u);
-assert.match(piHost, /Resume's eligibility check is authoritative; stopped runs are not resumable/u);
-assert.match(piHost, /preserving the assignment's remaining authority and budgets/u);
-assert.match(piHost, /unknown, reconcile or block rather than guessing/u);
-assert.match(piHost, /feature-delivery\.md#drive-the-work-through-delivery/u);
-assert.doesNotMatch(piHost, /For long CI, use an already verified native completion event/u);
-assert.doesNotMatch(piHost, /Use foreground `async: false` for the normal initial path/u);
-const piCompletion = piHost.slice(piHost.indexOf('5. For normal completion'), piHost.indexOf('\n\n## Bound identity'));
-for (const pattern of [/supported `output` launch parameter/u, /terminal execution status/u, /consume known completion\/result references/u, /verify the required report\/evidence/u, /do not infer a lost report from context stop alone/u, /check known accessible result artifacts/u, /On safety stop.*denial\/no-retry.*timeout.*cancellation.*exhausted budget/u, /stop promptly/u, /do not let evidence collection delay cessation/u, /keep an unsafe actor alive or authorize another call/u, /Preserve partial work/u]) assert.match(piCompletion, pattern);
-assert.match(piHost, /pi-subagents.*0\.83\.0/);
-assert.match(piHost, /agentOverrides/);
-assert.match(piHost, /thinking/);
-const piOptionalTools = piHost.slice(piHost.indexOf('#### Add CodeGraph and Engram tools when installed'), piHost.indexOf('\n\nFor current Pi work'));
-for (const pattern of [/`isswf-worker`, `isswf-researcher` and `isswf-planner`/u, /Never add them to `isswf-reviewer`/u, /replaces the profile allowlist instead of merging/u, /`subagentOnlyExtensions`/u, /`codegraph`/u, /`mem_current_project`, `mem_context`, `mem_search`, `mem_get_observation` and `mem_save`/u, /installed and loaded/u, /never install/u, /user settings/u]) assert.match(piOptionalTools, pattern);
+assert.match(piHost, /every delegation to `isswf-worker`, `isswf-reviewer`, `isswf-researcher` or `isswf-planner` uses `isswf dispatch`/u);
+assert.match(piHost, /A direct Pi `subagent` call to an isSWF role, a raw `acpx` shell command and `tools\/isswf-pi-launch\.mjs` are refused/u);
+assert.match(piHost, /## Setup and role selections/u);
+assert.match(piHost, /## Apply the selected writing-workspace policy/u);
+assert.match(piHost, /settled setup policy/u);
+assert.match(piHost, /explicitly selected shared-sequential/u);
+assert.match(piHost, /without fallback to the primary checkout/u);
+assert.match(piHost, /verifying cwd, branch, baseline\/HEAD and exclusive ownership before edits/u);
+assert.match(piHost, /## Delegating with isswf dispatch/u);
+assert.match(piHost, /node <factory-root>\/tools\/isswf-dispatch\.mjs --project \/absolute\/checkout --agent pi --role isswf-worker --task-file/u);
+assert.match(piHost, /--record-dir/u);
+assert.match(piHost, /checkout: <absolute path>/u);
+assert.match(piHost, /branch: <name>/u);
+assert.match(piHost, /dispatch-selection\.json/u);
+assert.match(piHost, /Existing `routes` entries are read without error and ignored with a note/u);
+assert.match(piHost, /read-only/u);
+assert.match(piHost, /PI_SUBAGENT_EXTENSION_BINDINGS/u);
+assert.match(piHost, /## Bound identity, committed diff and file content for Pi reviewers/u);
+assert.match(piHost, /## Continue a unit in a fresh coordinator context/u);
+assert.match(piHost, /trusted correction inbox/u);
+assert.match(piHost, /feature-delivery\.md#trusted-corrections-and-portable-checkpoint-inbox/u);
+assert.match(piHost, /feature-delivery\.md#close-each-functional-unit-with-a-compact-handoff/u);
+assert.match(piHost, /## Boundaries/u);
+const piOptionalTools = piHost.slice(piHost.indexOf('#### Add CodeGraph and Engram tools when installed'), piHost.indexOf('## Apply the selected writing-workspace policy'));
+for (const pattern of [/`isswf-worker`, `isswf-researcher` and `isswf-planner`/u, /Never add them to `isswf-reviewer`/u, /installed and loaded/u, /never install/u, /user settings/u]) assert.match(piOptionalTools, pattern);
 for (const role of ['worker', 'researcher', 'planner', 'reviewer']) assert.doesNotMatch(await read(`.agents/hosts/pi/agents/isswf-${role}.md`), /codegraph|mem_/u, `Shipped Pi ${role} profile must not require optional providers`);
 assert.match(await read('.agents/skills/isswf-setup/SKILL.md'), /\[CodeGraph and Engram tools\]\(.*hosts\/pi\.md#add-codegraph-and-engram-tools-when-installed/u);
 const indexSetup = (await read('.agents/skills/isswf-setup/SKILL.md')).split('### Report project memory and code index')[1]?.split('\n### ')[0] ?? '';
@@ -306,23 +277,16 @@ assert.match(indexSetup, /Only on an explicit yes, run `codegraph init` at the p
 assert.match(indexSetup, /Ask the operator for the project's Engram identity.*never derive it from a directory or worktree name/u);
 assert.match(indexSetup, /Record each state, the Engram project identity \(name and source[^)]*\), the selected host.s open gaps from the check, the Codegraph decision/u);
 assert.match(indexSetup, /tools\/isswf-memory-check\.mjs --host claude-code\|pi/u);
-assert.match(piHost, /async: false/);
-assert.match(piHost, /contact_supervisor/);
-assert.match(piHost, /does not install.*automatically/i);
-assert.match(piHost, /selected method skill and required reference/u);
-assert.match(piHost, /absolute path or full canonical contents/u);
-assert.match(piHost, /actually read or supplied in full/u);
-assert.match(piHost, /selection alone is not consumption/u);
 const docs = await read('docs/host-portability.md');
 const coordinatorFlow = coordinator.backbone;
 assert.match(coordinatorFlow, /keeps the operator conversation available while long work runs/u);
 assert.match(coordinatorFlow, /Duplicate, late or stale notices trigger reconciliation/u);
 assert.match(coordinatorFlow, /no automatic retry or budget reset/u);
 assert.match(await read('.agents/roles/references/feature-delivery.md'), /one bounded deferred read-only check/u);
-assert.match(await read('docs/host-portability.md'), /Pi-native delegation contract/u);
+assert.match(await read('docs/host-portability.md'), /single-route dispatch contract/u);
 assert.doesNotMatch(await read('docs/host-portability.md'), /foreground delegation contract/u);
-assert.match(await read('docs/en/operations.md'), /consumes its completion\/result before dependent actions/u);
-assert.match(await read('docs/es/operations.md'), /consume su resultado antes de realizar acciones dependientes/u);
+assert.match(await read('docs/en/operations.md'), /consumes that result before dependent actions/u);
+assert.match(await read('docs/es/operations.md'), /consume ese resultado antes de realizar acciones dependientes/u);
 assert.match(docs, /--plugin-dir/);
 assert.match(docs, /\/isswf:isswf-coordinator/);
 assert.match(docs, /static contract check, not proof of live delegation/i);
