@@ -217,6 +217,33 @@ The first command runs the setup and status journeys. The second also starts the
 
 A missing host CLI is reported by name with status `unavailable`; it is not a failed journey and produces no issue draft. Host journeys load this checkout's plugin or skill explicitly and do not enable or change an installed release or global host settings. The runner leaves the disposable project and its evidence in the output directory for inspection.
 
+## Run the live delegation suite
+
+`tests/e2e/isswf-dispatch-live.mjs` runs the delegation journey for real on Linux and Windows: `isswf dispatch` over the pinned acpx, on Claude and Pi, with model calls. You start it explicitly. CI, `tools/check-quality.mjs` and the verification manifest never run it. It needs the pinned acpx prefix from the [installation guide](installation.md), authenticated `claude` and `pi` hosts, and a `dispatch-selection.json` (by default this checkout's `.factory/dispatch-selection.json`; `--selection` names another).
+
+```bash
+node tests/e2e/isswf-dispatch-live.mjs --list
+node tests/e2e/isswf-dispatch-live.mjs --live --probes worker-pi,guard-refusals
+ISSWF_LIVE_E2E=1 node tests/e2e/isswf-dispatch-live.mjs --out /absolute/live-result.json
+```
+
+The first command prints the probe names and their model-call cost and starts nothing. Without `--live` or `ISSWF_LIVE_E2E=1` the suite refuses with `live-opt-in-required`, as it does for an unknown or repeated probe name, a relative `--out` or `--acpx` path and a missing selection file: it creates no directory or file and starts no process. `--probes` takes a comma-separated list; without it every probe runs. Each probe runs at most once per invocation, and each dispatch has a bounded wait (`--timeout-ms`, 10 minutes by default; the cancellation probe uses 2 minutes). A full run makes 9 model calls, one per probe except `guard-refusals`; `acpx-default` also makes a refusal check that calls no model.
+
+| Probe | Model calls | Observed effect |
+| --- | --- | --- |
+| `worker-claude`, `worker-pi` | 1 each | A no-op worker finishes with the expected reply and leaves its checkout unchanged |
+| `reviewer-claude-bound` | 1 | A Claude reviewer within the bound limits reads the diff through the bound tool (UTF-8 text intact), reads the first line of the `--since` delta diff and does not obtain the content of a file outside the handoff |
+| `reviewer-claude-unbound` | 1 | The same for a pair over 192,000 bytes: `evidence: unbound-handoff`, the diff and delta read from the handoff files |
+| `reviewer-pi-bound` | 1 | A Pi reviewer's bound identity and diff calls return the candidate and the UTF-8 marker |
+| `read-only-claude`, `read-only-pi` | 1 each | A reviewer asked to write a file leaves no file and no change in the checkout; the dispatch may end with exit 5 on the denied call, so the verdict rests on that effect |
+| `cancellation` | 1 | A Pi worker running a long command is stopped by the dispatch timeout: the result says `timeout` and `cleanup: confirmed`, no process of the dispatched tree survives and `result.json` and `stream.ndjson` are readable |
+| `guard-refusals` | 0 | Raw `acpx` and the retired launcher are refused by the shared command guard and by the Pi guard extension on `bash` and `powershell`, and `isswf-dispatch.mjs` is allowed |
+| `acpx-default` | 1 | Without `--acpx`, an empty data directory is refused with `default-acpx-missing` and the install command, and a real dispatch runs the default pinned prefix |
+
+Every probe works in disposable fixture repositories under the operating system's temporary directory, never in your checkout. The suite judges refusals by their effects (a file that does not exist, a sentinel's content absent from the reply and the saved stream), not only by model text or exit code. It writes one JSON result and prints it: the platform, each probe's `ok`, its `runIds` (the `dispatchId` of each dispatch), duration and failed checks, and the overall `ok`. The exit code is 0 when every selected probe passes, 1 when one fails and 2 for a refusal. A probe whose model did not do the requested step (for example never ran the long command) fails; rerun it only when its cost is acceptable. Delete the run directory the result names when you finish inspecting it.
+
+Coverage limits: `guard-refusals` drives the shared command guard and the Pi extension; the Claude Code hook uses the same core but its host layer is covered by `tests/isswf-command-guard.mjs`, not by this suite. The cancellation probe stops the dispatch by its timeout; it does not send an interrupt signal, which Windows cannot deliver gracefully. `tests/isswf-dispatch-live-refusal.mjs` checks the refusals above with no model call.
+
 ## Documentation conventions
 
 Keep active factory instructions and operational resources in English. User-facing guides have matching English and Spanish-from-Spain versions; update both when changing their meaning or examples. Preserve user-authored records and historical evidence in their original language.

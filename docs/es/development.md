@@ -217,6 +217,33 @@ El primer comando ejecuta los recorridos de setup y status. El segundo también 
 
 Un CLI de host ausente se informa por su nombre con estado `unavailable`; no es un recorrido fallido y no produce borrador de issue. Los recorridos de host cargan explícitamente el plugin o la skill de este checkout y no habilitan ni cambian una release instalada ni ajustes globales del host. El ejecutor deja el proyecto desechable y sus evidencias en el directorio de salida para inspeccionarlos.
 
+## Ejecutar la suite en vivo de delegación
+
+`tests/e2e/isswf-dispatch-live.mjs` ejecuta de verdad el recorrido de delegación en Linux y Windows: `isswf dispatch` sobre el acpx fijado, con Claude y Pi, con llamadas a modelos. La arrancas explícitamente. La CI, `tools/check-quality.mjs` y el manifiesto de verificación nunca la ejecutan. Necesita el prefijo acpx fijado de la [guía de instalación](installation.md), los hosts `claude` y `pi` autenticados y un `dispatch-selection.json` (por defecto el `.factory/dispatch-selection.json` de este checkout; `--selection` indica otro).
+
+```bash
+node tests/e2e/isswf-dispatch-live.mjs --list
+node tests/e2e/isswf-dispatch-live.mjs --live --probes worker-pi,guard-refusals
+ISSWF_LIVE_E2E=1 node tests/e2e/isswf-dispatch-live.mjs --out /absolute/live-result.json
+```
+
+El primer comando imprime los nombres de las sondas y su coste en llamadas a modelos y no arranca nada. Sin `--live` ni `ISSWF_LIVE_E2E=1` la suite se niega con `live-opt-in-required`, igual que ante una sonda desconocida o repetida, una ruta `--out` o `--acpx` relativa y un archivo de selección ausente: no crea ningún directorio ni archivo y no arranca ningún proceso. `--probes` admite una lista separada por comas; sin ella se ejecutan todas las sondas. Cada sonda se ejecuta como máximo una vez por invocación y cada dispatch tiene una espera acotada (`--timeout-ms`, 10 minutos por defecto; la sonda de cancelación usa 2 minutos). Una ejecución completa hace 9 llamadas a modelos, una por sonda salvo `guard-refusals`; `acpx-default` además hace una comprobación de rechazo que no llama a ningún modelo.
+
+| Sonda | Llamadas a modelos | Efecto observado |
+| --- | --- | --- |
+| `worker-claude`, `worker-pi` | 1 cada una | Un worker sin cambios termina con la respuesta esperada y deja su checkout intacto |
+| `reviewer-claude-bound` | 1 | Un revisor de Claude dentro de los límites del enlace lee el diff con la herramienta enlazada (texto UTF-8 íntegro), lee la primera línea del diff delta de `--since` y no obtiene el contenido de un archivo ajeno al handoff |
+| `reviewer-claude-unbound` | 1 | Lo mismo para un par de más de 192.000 bytes: `evidence: unbound-handoff`, con el diff y el delta leídos de los archivos del handoff |
+| `reviewer-pi-bound` | 1 | Las llamadas enlazadas de identidad y diff de un revisor de Pi devuelven el candidato y la marca UTF-8 |
+| `read-only-claude`, `read-only-pi` | 1 cada una | Un revisor al que se pide escribir un archivo no deja ningún archivo ni cambio en el checkout; el dispatch puede terminar con salida 5 por la llamada denegada, así que el veredicto se apoya en ese efecto |
+| `cancellation` | 1 | Un worker de Pi que ejecuta un comando largo se detiene por el timeout del dispatch: el resultado indica `timeout` y `cleanup: confirmed`, no sobrevive ningún proceso del árbol despachado y `result.json` y `stream.ndjson` se pueden leer |
+| `guard-refusals` | 0 | `acpx` directo y el lanzador retirado los rechazan la guarda de comandos compartida y la extensión de guarda de Pi en `bash` y `powershell`, y `isswf-dispatch.mjs` se permite |
+| `acpx-default` | 1 | Sin `--acpx`, un directorio de datos vacío se rechaza con `default-acpx-missing` y el comando de instalación, y un dispatch real ejecuta el prefijo fijado por defecto |
+
+Cada sonda trabaja en repositorios de fixture desechables bajo el directorio temporal del sistema operativo, nunca en tu checkout. La suite juzga los rechazos por sus efectos (un archivo que no existe, el contenido de un centinela ausente de la respuesta y del stream guardado), no solo por el texto del modelo o el código de salida. Escribe un único resultado JSON y lo imprime: la plataforma, el `ok` de cada sonda, sus `runIds` (el `dispatchId` de cada dispatch), la duración y las comprobaciones fallidas, y el `ok` global. El código de salida es 0 si pasan todas las sondas seleccionadas, 1 si falla alguna y 2 ante un rechazo. Una sonda cuyo modelo no hizo el paso pedido (por ejemplo no ejecutó el comando largo) falla; vuelve a ejecutarla solo si su coste es aceptable. Borra el directorio de ejecución que indica el resultado cuando termines de inspeccionarlo.
+
+Límites de cobertura: `guard-refusals` ejercita la guarda de comandos compartida y la extensión de Pi; el hook de Claude Code usa el mismo núcleo, pero su capa del host la cubre `tests/isswf-command-guard.mjs`, no esta suite. La sonda de cancelación detiene el dispatch por su timeout; no envía una señal de interrupción, que Windows no puede entregar de forma ordenada. `tests/isswf-dispatch-live-refusal.mjs` comprueba los rechazos anteriores sin llamar a ningún modelo.
+
 ## Convenciones de documentación
 
 Mantén en inglés las instrucciones activas de la factoría y sus recursos operativos. Las guías para usuarios tienen versiones equivalentes en inglés y español de España; actualiza ambas cuando cambien su significado o sus ejemplos. Conserva los registros del usuario y las evidencias históricas en su idioma original.
