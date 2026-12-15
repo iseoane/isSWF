@@ -377,18 +377,18 @@ for (const command of [
     };
     const prefix = join(prefixRoot, 'with space', 'isswf', 'acpx');
     await mkdir(prefix, { recursive: true });
-    const writePair = async (files = shipped) => {
+    const writePair = async (target, files = shipped) => {
       for (const name of ['package.json', 'package-lock.json']) {
-        if (files[name] === undefined) await rm(join(prefix, name), { force: true });
-        else await writeFile(join(prefix, name), files[name]);
+        if (files[name] === undefined) await rm(join(target, name), { force: true });
+        else await writeFile(join(target, name), files[name]);
       }
     };
     const command = `npm ci --prefix "${prefix}" --ignore-scripts`;
-    await writePair();
+    await writePair(prefix);
     assert.equal(await call(command), undefined, 'the exact shipped delegation pair is allowed');
     const staleManifest = JSON.parse(shipped['package.json']);
     staleManifest.dependencies.acpx = '0.25.0';
-    await writePair({ ...shipped, 'package.json': `${JSON.stringify(staleManifest, null, 2)}\n` });
+    await writePair(prefix, { ...shipped, 'package.json': `${JSON.stringify(staleManifest, null, 2)}\n` });
     const stale = await call(command);
     assert.equal(stale?.block, true, 'a stale prefix manifest is refused');
     assert.match(stale.reason, /package-acquisition/u);
@@ -396,14 +396,14 @@ for (const command of [
     const lock = JSON.parse(shipped['package-lock.json']);
     const changed = structuredClone(lock);
     changed.packages['node_modules/zod'].version = '4.6.8';
-    await writePair({ ...shipped, 'package-lock.json': `${JSON.stringify(changed, null, 2)}\n` });
+    await writePair(prefix, { ...shipped, 'package-lock.json': `${JSON.stringify(changed, null, 2)}\n` });
     const mismatched = await call(command);
     assert.equal(mismatched?.block, true, 'a prefix lock with a different transitive entry is refused even when direct pins match');
     assert.match(mismatched.reason, /package-lock\.json/u);
-    await writePair({ 'package.json': shipped['package.json'] });
+    await writePair(prefix, { 'package.json': shipped['package.json'] });
     const missing = await call(command);
     assert.equal(missing?.block, true, 'a prefix without the controlled lockfile is refused');
-    await writePair();
+    await writePair(prefix);
     const shrinkwrap = structuredClone(lock);
     shrinkwrap.packages['node_modules/zod'].version = '4.6.8';
     await writeFile(join(prefix, 'npm-shrinkwrap.json'), `${JSON.stringify(shrinkwrap, null, 2)}\n`);
@@ -411,6 +411,16 @@ for (const command of [
     assert.equal(overridden?.block, true, 'a prefix npm-shrinkwrap.json is refused because npm would use it instead of the checked lockfile');
     assert.match(overridden.reason, /package-acquisition/u);
     assert.match(overridden.reason, /npm-shrinkwrap\.json/u);
+    for (const [directory, quote, label] of [
+      ['Tools (Local) with space', '"', 'spaces and parentheses in double quotes'],
+      ["O'Brien & Co (Local) with space", '"', 'an apostrophe, an ampersand, parentheses and spaces in double quotes'],
+      ['Tools & Co (Local) with space', "'", 'an ampersand, parentheses and spaces in single quotes'],
+    ]) {
+      const quotedPrefix = join(prefixRoot, directory, 'isswf', 'acpx');
+      await mkdir(quotedPrefix, { recursive: true });
+      await writePair(quotedPrefix);
+      assert.equal(await call(`npm ci --prefix ${quote}${quotedPrefix}${quote} --ignore-scripts`), undefined, `a quoted pinned prefix with ${label} is allowed`);
+    }
   } finally {
     await rm(repo, { recursive: true, force: true });
     await rm(prefixRoot, { recursive: true, force: true });
