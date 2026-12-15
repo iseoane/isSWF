@@ -345,7 +345,8 @@ async function main(argv, env) {
   const [{ gitFixtureArgs, initRepository }, { reviewHandoff }, { defaultAcpxPath }, command, { default: registerGuard }] = await Promise.all([
     load('tests/support/git-fixture.mjs'), load('tools/isswf-handoff.mjs'), load('tools/isswf-dispatch-core.mjs'), load('tools/isswf-command-core.mjs'), load('tools/isswf-command-guard-pi-extension.mjs'),
   ]);
-  const runDir = await realpath(await mkdtemp(join(tmpdir(), 'isswf-live-')));
+  // The space runs every launch path, rule and wrapper under a directory name common on Windows.
+  const runDir = await realpath(await mkdtemp(join(tmpdir(), 'isswf live-')));
   context = { runDir, selectionText, acpx: invocation.acpx, timeoutMs: invocation.timeoutMs, tools: { gitFixtureArgs, initRepository, reviewHandoff, defaultAcpxPath, command, registerGuard } };
   const outPath = invocation.out ?? join(runDir, 'result.json');
   const probes = [];

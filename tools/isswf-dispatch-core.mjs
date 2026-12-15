@@ -130,8 +130,9 @@ async function reviewerBindings(project, task) {
   }
 }
 
-// Whitespace and commas split `--allowed-tools`, parentheses end a rule and the glob characters, backslash and NUL widen or alter its pattern, so a path holding one is refused rather than escaped.
-const RULE_UNSAFE_CHARACTERS = /[\s,()*?[\]{}\\\0]/u;
+// Commas split `--allowed-tools`, parentheses end a rule and the glob characters, backslash and NUL widen or alter its pattern, so a path holding one is refused rather than escaped.
+// A plain space stays inside its rule (live Claude Code on Windows reads the named file and refuses its space-truncated sibling); other whitespace is refused.
+const RULE_UNSAFE_CHARACTERS = /[^\S ]|[,()*?[\]{}\\\0]/u;
 
 /**
  * The path part of a Claude `Read(...)` allowlist rule for an absolute native path, with `/**` appended for the directory's subtree.
@@ -144,7 +145,7 @@ export function claudeReadRule(path, { platform = process.platform, subtree = fa
   const absolute = platform === 'win32' ? drive !== null : text.startsWith('/');
   const rest = platform === 'win32' ? text.slice(2).replaceAll('\\', '/') : text;
   if (!absolute || RULE_UNSAFE_CHARACTERS.test(rest)) {
-    throw fail('read-rule-path-refused', `the path ${JSON.stringify(path)} cannot be granted as a Read rule: it must be an absolute local path without whitespace, commas, parentheses, glob characters or backslashes`);
+    throw fail('read-rule-path-refused', `the path ${JSON.stringify(path)} cannot be granted as a Read rule: it must be an absolute local path without commas, whitespace other than spaces, parentheses, glob characters or backslashes`);
   }
   const rule = platform === 'win32' ? `//${drive[1].toLowerCase()}${rest}` : `//${rest}`;
   return subtree ? `${rule}/**` : rule;
