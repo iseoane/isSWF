@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -360,6 +360,55 @@ for (const command of [
   assert.equal(await handler(undefined, {}), undefined, 'an unreadable event is left alone');
 }
 
+// The pinned delegation install is allowed only when the prefix holds the release's own delegation manifest and lockfile.
+{
+  const repo = await mkdtemp(join(tmpdir(), 'isswf-pinned-guard-'));
+  const prefixRoot = await mkdtemp(join(tmpdir(), 'isswf-pinned-prefix-'));
+  try {
+    await initRepository(repo);
+    await mkdir(join(repo, '.factory'));
+    const handlers = [];
+    registerGuard({ on: (name, handler) => handlers.push([name, handler]) });
+    const toolCall = handlers.find(([name]) => name === 'tool_call')[1];
+    const call = command => toolCall({ toolName: 'bash', input: { command } }, { cwd: repo });
+    const shipped = {
+      'package.json': await readFile(join(source, 'delegation/package.json'), 'utf8'),
+      'package-lock.json': await readFile(join(source, 'delegation/package-lock.json'), 'utf8'),
+    };
+    const prefix = join(prefixRoot, 'isswf', 'acpx');
+    await mkdir(prefix, { recursive: true });
+    const writePair = async (files = shipped) => {
+      for (const name of ['package.json', 'package-lock.json']) {
+        if (files[name] === undefined) await rm(join(prefix, name), { force: true });
+        else await writeFile(join(prefix, name), files[name]);
+      }
+    };
+    const command = `npm ci --prefix ${prefix} --ignore-scripts`;
+    await writePair();
+    assert.equal(await call(command), undefined, 'the exact shipped delegation pair is allowed');
+    const staleManifest = JSON.parse(shipped['package.json']);
+    staleManifest.dependencies.acpx = '0.25.0';
+    await writePair({ ...shipped, 'package.json': `${JSON.stringify(staleManifest, null, 2)}\n` });
+    const stale = await call(command);
+    assert.equal(stale?.block, true, 'a stale prefix manifest is refused');
+    assert.match(stale.reason, /package-acquisition/u);
+    assert.match(stale.reason, /package\.json/u);
+    const lock = JSON.parse(shipped['package-lock.json']);
+    const changed = structuredClone(lock);
+    changed.packages['node_modules/zod'].version = '4.6.8';
+    await writePair({ ...shipped, 'package-lock.json': `${JSON.stringify(changed, null, 2)}\n` });
+    const mismatched = await call(command);
+    assert.equal(mismatched?.block, true, 'a prefix lock with a different transitive entry is refused even when direct pins match');
+    assert.match(mismatched.reason, /package-lock\.json/u);
+    await writePair({ 'package.json': shipped['package.json'] });
+    const missing = await call(command);
+    assert.equal(missing?.block, true, 'a prefix without the controlled lockfile is refused');
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+    await rm(prefixRoot, { recursive: true, force: true });
+  }
+}
+
 // Fail open: a fault inside a rule allows the command, and an input that is not text is not a command.
 assert.deepEqual(guardCommand('npx x', [() => { throw new Error('rule fault'); }]), {});
 assert.deepEqual(guardCommand('npx x', [() => ({ rule: 'late', reason: 'after a fault' })]), { deny: 'isSWF command guard (late): after a fault' });
@@ -379,6 +428,9 @@ assert.ok(shellAt > 0 && shellAt < hook.indexOf('await next(e)'), 'the guard run
 assert.ok(hook.slice(0, shellAt).includes("e.tool === 'Bash'") && hook.slice(0, shellAt).includes("e.tool === 'PowerShell'"), 'both shell tools are guarded');
 assert.ok(hook.slice(shellAt, hook.indexOf('await next(e)')).includes('return { deny:'), 'a refusal is a deny');
 assert.ok(!hook.slice(0, shellAt).includes('agentId'), 'children and the main session are guarded alike');
+const pinnedAt = hook.indexOf('checkPinnedInstallInputs(');
+assert.ok(/\bcheckPinnedInstallInputs\b/u.test(coreImport), 'the hook imports the pinned install input check');
+assert.ok(pinnedAt > shellAt && pinnedAt < hook.indexOf('await next(e)'), 'the hook checks pinned install inputs after the command rule and before the tool is called');
 for (const event of [{ tool: 'Bash', command: 'npx --version' }, { tool: 'PowerShell', command: 'npx --version' }, { tool: 'Bash', command: 'npx --version', agentId: 'a1b2c3' }]) {
   assert.match(guardCommand(event.command).deny, /package-acquisition/u, JSON.stringify(event));
 }
