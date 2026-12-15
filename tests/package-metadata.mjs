@@ -22,6 +22,7 @@ const git = (...args) => {
 initRepository(root);
 const cases = [
   ['native', () => {}, true],
+  ['previous-native', manifest => { manifest.pi.extensions = manifest.pi.extensions.filter(entry => entry !== './tools/git-evidence-pi-extension.mjs'); }, true],
   ['legacy', manifest => { delete manifest.pi.subagents; delete manifest.pi.extensions; }, true],
   ['unknown-agent-path', manifest => { manifest.pi.subagents = { agents: ['./unapproved'] }; }, false],
   ['unknown-extension-path', manifest => { manifest.pi.extensions = ['./tools/unapproved.mjs']; }, false],
@@ -60,4 +61,4 @@ for (const [name, mutate, accepted] of cases) {
   }
   assert.deepEqual(missing, [], 'every relative import of a nativePiResources module is itself listed');
 }
-console.log('PASS both CLI metadata validators admit exact native and legacy manifests; reject unknown paths/settings and production dependencies. Manifest-only fixture, not a package build.');
+console.log('PASS both CLI metadata validators admit current and previous native and legacy manifests; reject unknown paths/settings and production dependencies. Manifest-only fixture, not a package build.');

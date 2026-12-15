@@ -355,6 +355,7 @@ function findHomes($: EngineInterface) {
       home,
       claudeDir: (await $.env.get('CLAUDE_CONFIG_DIR')) || at(home, '.claude'),
       piDir: (await $.env.get('PI_CODING_AGENT_DIR')) || at(home, '.pi', 'agent'),
+      piAcpMap: at(home, '.pi', 'pi-acp', 'session-map.json'),
     }
   })()
   return homes
@@ -402,7 +403,7 @@ function resolveUsage($: EngineInterface, runs: any[], project: string) {
   void (async () => {
     let changed = false
     try {
-      const { claudeDir, piDir } = await findHomes($)
+      const { claudeDir, piDir, piAcpMap } = await findHomes($)
       // The engine refuses `$.fs` passed as a value, so each call is spelled out.
       const fs = {
         exists: (path: string) => $.fs.exists(path),
@@ -412,7 +413,7 @@ function resolveUsage($: EngineInterface, runs: any[], project: string) {
       }
       for (const run of pending) {
         const host = run.host === 'claude' ? claudeDir : piDir
-        const found = host ? await resolveRunUsage(run, { fs, claudeDir, piDir, project, cache: finishedRuns }) : null
+        const found = host ? await resolveRunUsage(run, { fs, claudeDir, piDir, piAcpMap, project, cache: finishedRuns }) : null
         if (found && JSON.stringify(found) !== JSON.stringify(usage.get(runKey(run)))) {
           usage.set(runKey(run), found)
           changed = true

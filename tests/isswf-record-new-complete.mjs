@@ -183,6 +183,16 @@ try {
     assert.equal((await cli('complete', completeArgs('A017', { '--run': 'pi session=0190f9e1-77a2-7c3d-8b4e-5f60718293a4' }))).status, 0);
     const lines017 = (await readFile(file('A017.md'), 'utf8')).split('\n');
     assert.equal(lines017[lines017.findIndex(line => line.startsWith('- Job ID and attempt ID:')) + 1], '- Run: pi session=0190f9e1-77a2-7c3d-8b4e-5f60718293a4');
+
+    // A dispatch result file adds the dispatch identity and record directory after the launch.
+    const dispatchId = '01234567-89ab-4cde-8f01-23456789abcd';
+    const dispatchRunDir = join(root, 'dispatch-run');
+    const dispatchOut = join(root, 'dispatch.out');
+    await writeFile(dispatchOut, `${JSON.stringify({ version: 1, kind: 'isswf.dispatch', dispatchId, recordDir: dispatchRunDir })}\n`);
+    await attempt('A018');
+    assert.equal((await cli('complete', completeArgs('A018', { '--launch-result': dispatchOut }))).status, 0);
+    const lines018 = (await readFile(file('A018.md'), 'utf8')).split('\n');
+    assert.equal(lines018[lines018.findIndex(line => line.startsWith('- Job ID and attempt ID:')) + 1], `- Run: dispatch id=${dispatchId} dir=${dispatchRunDir}`);
   }
   console.log('isswf-record-new complete test ok');
 } finally {
