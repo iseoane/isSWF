@@ -385,6 +385,8 @@ function acquires({ command, args }) {
 const packageAcquisition = segments => (segments.some(acquires) ? { rule: 'package-acquisition', reason: PACKAGE_REASON } : undefined);
 
 const PINNED_FILES = ['package.json', 'package-lock.json'];
+const LOCK_OVERRIDE = 'npm-shrinkwrap.json';
+const refusePinned = detail => ({ rule: 'package-acquisition', reason: `Package acquisition is refused. ${detail} ${SHARED_NOTE}` });
 
 /** The normalized prefixes of every syntactically allowed pinned delegation `npm ci` in `command`. */
 export function pinnedInstallPrefixes(command) {
@@ -399,20 +401,22 @@ export function pinnedInstallPrefixes(command) {
 }
 
 /**
- * Refuses a pinned delegation install unless the prefix holds the release's own `delegation` manifest and lockfile bytes.
+ * Refuses a pinned delegation install unless the prefix holds the release's own `delegation` manifest and lockfile bytes
+ * and npm would use that lockfile as its effective input: no `npm-shrinkwrap.json` may override it in the release or prefix.
  * `readRelease(file)` and `readPrefix(prefix, file)` return each file's text; missing or different content is a refusal.
  */
 export async function checkPinnedInstallInputs(command, { readRelease, readPrefix }) {
-  for (const prefix of pinnedInstallPrefixes(command)) {
+  const prefixes = pinnedInstallPrefixes(command);
+  if (!prefixes.length) return undefined;
+  const releaseOverride = await readRelease(LOCK_OVERRIDE).catch(() => undefined);
+  if (typeof releaseOverride === 'string') return refusePinned(`The release delegation directory must not ship ${LOCK_OVERRIDE}; npm would use it instead of delegation/package-lock.json.`);
+  for (const prefix of prefixes) {
+    const prefixOverride = await readPrefix(prefix, LOCK_OVERRIDE).catch(() => undefined);
+    if (typeof prefixOverride === 'string') return refusePinned(`The pinned delegation prefix ${prefix} must not contain ${LOCK_OVERRIDE}; npm uses it instead of the checked package-lock.json, so it is missing or differs from the release copy.`);
     for (const file of PINNED_FILES) {
       const shipped = await readRelease(file).catch(() => undefined);
       const actual = await readPrefix(prefix, file).catch(() => undefined);
-      if (typeof shipped !== 'string' || actual !== shipped) {
-        return {
-          rule: 'package-acquisition',
-          reason: `Package acquisition is refused. The pinned delegation prefix ${prefix} must hold the release's delegation/package.json and delegation/package-lock.json unchanged; ${file} is missing or differs from the release copy. ${SHARED_NOTE}`,
-        };
-      }
+      if (typeof shipped !== 'string' || actual !== shipped) return refusePinned(`The pinned delegation prefix ${prefix} must hold the release's delegation/package.json and delegation/package-lock.json unchanged; ${file} is missing or differs from the release copy.`);
     }
   }
   return undefined;
