@@ -114,6 +114,20 @@ const EVIDENCE_ROUTES = {
   },
 };
 
+/**
+ * The reviewer's evidence decision, made before acpx starts: a pair within the binding limits stays bound, and a pair over
+ * the bound diff or content-path limit dispatches unbound — the reviewer reads the handoff diff file, which the dispatch
+ * guard verified against its envelope up to the handoff's 4 MiB limit. Every other binding failure still refuses.
+ */
+async function reviewerBindings(project, task) {
+  try {
+    return { bindings: await reviewBindings({ project, task }) };
+  } catch (error) {
+    if (error.code !== 'diff-output-limit' && error.code !== 'content-paths-out-of-range') throw error;
+    return { unboundReason: `${error.code}: ${error.message}` };
+  }
+}
+
 const alive = pid => {
   try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; }
 };
@@ -607,8 +621,10 @@ async function runDispatch({
 
   const profile = await readProfile(factoryRoot, row, role);
   const pinned = Object.hasOwn(ACPX_PINS.adapters, agent) ? await resolvePinnedInstall(acpx, agent) : undefined;
-  const evidenceExtension = role === 'isswf-reviewer' && evidenceRoute === 'pi-extension' ? await requireEvidenceExtension(factoryRoot) : undefined;
-  const bindings = role === 'isswf-reviewer' ? await reviewBindings({ project: checkout, task }) : undefined;
+  const review = role === 'isswf-reviewer' ? await reviewerBindings(checkout, task) : {};
+  const bindings = review.bindings;
+  const unboundReason = review.unboundReason;
+  const evidenceExtension = role === 'isswf-reviewer' && evidenceRoute === 'pi-extension' && bindings !== undefined ? await requireEvidenceExtension(factoryRoot) : undefined;
   const { acpxAgent, effortOption, profileDelivery } = row;
   const readOnly = READ_ONLY_ROLES.has(role) ? await READ_ONLY_MECHANISMS[row.readOnly]({ profile, env, project: checkout, acpxAgent, agentCommand }) : {};
   if (typeof readOnly.cleanup === 'function') cleanup.push(readOnly.cleanup);
@@ -627,7 +643,7 @@ async function runDispatch({
     }
   }
   const inheritedEnv = withoutReservedEnv(spawnEnv, platform);
-  const piCommand = role === 'isswf-reviewer' && evidenceRoute === 'pi-extension' ? await resolvePiCommand({ platform, env: inheritedEnv, cwd: checkout }) : undefined;
+  const piCommand = role === 'isswf-reviewer' && evidenceRoute === 'pi-extension' && bindings !== undefined ? await resolvePiCommand({ platform, env: inheritedEnv, cwd: checkout }) : undefined;
   const readOnlyGlobalArgs = readOnly.acpxGlobalArgs ?? [];
   const readOnlyExecArgs = readOnly.acpxExecArgs ?? [];
   const readOnlyEnv = readOnly.env ?? {};
@@ -705,6 +721,7 @@ async function runDispatch({
     status = 'failed';
     reason = `stop-reason-${parsed.stopReason}`;
   }
+  const notes = [verdict.note, unboundReason === undefined ? undefined : `the review pair exceeds the bound-evidence limits (${unboundReason}); the reviewer runs unbound and reads the handoff diff file, which the dispatch guard verified up to the handoff's 4 MiB limit`].filter(Boolean);
   const result = {
     version: 1,
     kind: 'isswf.dispatch',
@@ -723,6 +740,7 @@ async function runDispatch({
     effort: entry.effort,
     effortOption,
     acpxAgent,
+    ...(role === 'isswf-reviewer' && { evidence: bindings === undefined ? 'unbound-handoff' : evidenceRoute }),
     project: checkout,
     recordDir,
     startedAt,
@@ -732,7 +750,7 @@ async function runDispatch({
     ...(reason !== undefined && { reason }),
     ...(end.error?.message !== undefined && { error: end.error.message }),
     ...(timedOut && { cleanup: cleanupConfirmed ? 'confirmed' : 'unknown' }),
-    ...(verdict.note !== undefined && { note: verdict.note }),
+    ...(notes.length > 0 && { note: notes.join('\n') }),
   };
   await writeFile(resultPath, `${JSON.stringify(result, null, 2)}\n`, { mode: PRIVATE_FILE });
   return result;
