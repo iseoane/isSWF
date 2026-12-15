@@ -19,6 +19,7 @@ Integration: initiative-branch
 - 2026-12-15: J003-J005 V004 failed with the extended budget spent. Asked: (1) J003: only F7 left (a new POSIX-only test fixture fails on native Windows; code F1 resolved): integrate with F7 as known-limit fixed in J008? (2) J004: only F8 left (verification claims not bound to the candidate; F2, F6 resolved): coordinator runs the record-new tests and the job-tier stamp on the exact head and integrates if they pass? (3) J005: F8 left (command guard rejects some valid quoted install prefixes with spaces or parentheses): one more correction and review round? Operator: (1) integrate J003, F7 known-limit fixed in J008; (2) coordinator verifies J004 on the exact head and integrates if it passes; (3) J005 gets one more correction and review round.
 - 2026-12-15: J004 integrated (records head c5a0cb4d, code stamp a96de683; stamps had been missing because the stamp worktrees lacked the lint and Knip tools). J003 integration hit a content conflict with J002 in `tools/isswf-dispatch-core.mjs` and `tests/isswf-dispatch.mjs` (read-only mechanisms vs reviewer evidence routes). Asked how to resolve it. Operator: "Worker + revisión corta": one more J003 worker cycle merges origin/initiative/I0103 and keeps both behaviors, then one review round on the merge only, a job-tier stamp, and integration. J005 V005 reviewer launch failed before reviewing (Codex usage limit reached).
 - 2026-12-15: The Codex reviewer hit its usage limit. Operator: delegate reviews to Claude Opus at medium; the reviewer routes to pi-launch were removed from `.factory/dispatch-selection.json`, so reviewers run as native Claude subagents.
+- 2026-12-15: J003 A005 resolved the merge with J002; V005 (Opus medium, merge only) passed. F1 (Claude reviewer deny-all may refuse git-evidence MCP calls) and F2 (Pi evidence extension may load twice) are known-limits carried to J006, decided there by live dispatches. J005 V005 was inconclusive only for missing execution evidence; the coordinator ran the command and branch guard suites on candidate 18fc0f10 and replayed RED 111aa55b (fails at the F8 assertion) and GREEN 9ef094d6 (passes), so it is treated as pass; F12 and F13 are not-material.
 
 ## J001
 
@@ -116,6 +117,7 @@ Integration: initiative-branch
 ### Acceptance
 
 - The coordinator skill and host guides use `isswf dispatch` as the only route; host hooks refuse a raw `acpx` call and the old launchers; bilingual guides and tests updated.
+- J003 V005 F1 and F2 (known-limits carried here): a live Claude reviewer and a live Pi reviewer dispatched through `isswf dispatch` each call the git-evidence `identity` tool successfully (deny-all must not refuse the MCP call; the Pi evidence extension must not fail from a double load).
 
 ## J007
 
