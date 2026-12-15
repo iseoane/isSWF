@@ -2,7 +2,7 @@ import { update } from 'claude-code'
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import { assignmentOf, checkBranch, observeBranch, refreshBranches } from '../tools/isswf-branch-guard-core.mjs'
-import { guardCommand, HEREDOC, QUOTED } from '../tools/isswf-command-core.mjs'
+import { checkPinnedInstallInputs, guardCommand, HEREDOC, QUOTED } from '../tools/isswf-command-core.mjs'
 import { compactionInstructions, isCoordinatorSkill, isDirectorSkill, noteFileName, NOTE_DIR, rememberDispatch, serializeNote } from '../tools/isswf-compaction-core.mjs'
 import { directorLines, directorStateLocation, inventoryLocation, readDirectorRuns, readPortfolio } from '../tools/isswf-director-pane-core.mjs'
 import { callsOf, guardDispatch, isRoleAgent, workerCalls } from '../tools/isswf-dispatch-guard-core.mjs'
@@ -720,6 +720,11 @@ export const register: Register = (on, options) => {
         if (top.exitCode === 0 && await branches.usesIsswf(top.stdout.trim())) {
           const verdict = guardCommand(command)
           if ('deny' in verdict) return { deny: verdict.deny }
+          const inputs = await checkPinnedInstallInputs(command, {
+            readRelease: (file: string) => $.fs.read(joiner($.plugin.root)($.plugin.root, 'delegation', file)),
+            readPrefix: (prefix: string, file: string) => $.fs.read(joiner(prefix)(prefix, file)),
+          })
+          if (inputs !== undefined) return { deny: `isSWF command guard (${inputs.rule}): ${inputs.reason}` }
         }
       } catch {}
       // The hook runtime has no process platform; Windows sets OS=Windows_NT, and an unknown platform, or a failed lookup, gets the default wording.

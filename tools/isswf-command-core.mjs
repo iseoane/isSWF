@@ -341,9 +341,12 @@ function lockedInstall(args) {
     else if (args[i] === '--ignore-scripts') ignoreScripts = true;
     else if (args[i] === '--prefix') prefix = args[++i];
     else if (args[i].startsWith('--prefix=')) prefix = args[i].slice('--prefix='.length);
-    else if (args[i] !== '--no-audit' && args[i] !== '--no-fund') return false;
+    else if (args[i] !== '--no-audit' && args[i] !== '--no-fund') return undefined;
   }
-  return ci === 1 && ignoreScripts && (isLockedPrefix(prefix) || isPinnedInstallPrefix(prefix));
+  if (ci !== 1 || !ignoreScripts) return undefined;
+  if (isLockedPrefix(prefix)) return { kind: 'locked', prefix: normalizedPath(prefix) };
+  if (isPinnedInstallPrefix(prefix)) return { kind: 'pinned', prefix: normalizedPath(prefix) };
+  return undefined;
 }
 
 const VALUE_FLAGS = new Set(['--prefix', '-c', '--workspace', '-w', '--registry', '--cache', '--userconfig', '--loglevel', '--cwd', '--dir', '-C', '--filter']);
@@ -368,7 +371,7 @@ const ALWAYS = new Set(['npx', 'bunx', 'uvx', 'corepack']);
 function acquires({ command, args }) {
   if (ALWAYS.has(command)) return true;
   const { name, next } = subcommand(args);
-  if (command === 'npm' && name === 'ci') return !lockedInstall(args);
+  if (command === 'npm' && name === 'ci') return lockedInstall(args) === undefined;
   if (command === 'yarn' && name === undefined) return !args.some(arg => /^(?:-v|--version|-h|--help)$/u.test(arg));
   if (command === 'pip' || command === 'pip3') return name === 'install';
   if (command === 'uv') return (name === 'pip' || name === 'tool') && subcommand(args, next).name === 'install';
@@ -380,6 +383,40 @@ function acquires({ command, args }) {
 }
 
 const packageAcquisition = segments => (segments.some(acquires) ? { rule: 'package-acquisition', reason: PACKAGE_REASON } : undefined);
+
+const PINNED_FILES = ['package.json', 'package-lock.json'];
+
+/** The normalized prefixes of every syntactically allowed pinned delegation `npm ci` in `command`. */
+export function pinnedInstallPrefixes(command) {
+  if (typeof command !== 'string') return [];
+  const prefixes = [];
+  for (const segment of tokenize(command)) {
+    if (segment.command !== 'npm' || subcommand(segment.args).name !== 'ci') continue;
+    const install = lockedInstall(segment.args);
+    if (install?.kind === 'pinned') prefixes.push(install.prefix);
+  }
+  return prefixes;
+}
+
+/**
+ * Refuses a pinned delegation install unless the prefix holds the release's own `delegation` manifest and lockfile bytes.
+ * `readRelease(file)` and `readPrefix(prefix, file)` return each file's text; missing or different content is a refusal.
+ */
+export async function checkPinnedInstallInputs(command, { readRelease, readPrefix }) {
+  for (const prefix of pinnedInstallPrefixes(command)) {
+    for (const file of PINNED_FILES) {
+      const shipped = await readRelease(file).catch(() => undefined);
+      const actual = await readPrefix(prefix, file).catch(() => undefined);
+      if (typeof shipped !== 'string' || actual !== shipped) {
+        return {
+          rule: 'package-acquisition',
+          reason: `Package acquisition is refused. The pinned delegation prefix ${prefix} must hold the release's delegation/package.json and delegation/package-lock.json unchanged; ${file} is missing or differs from the release copy. ${SHARED_NOTE}`,
+        };
+      }
+    }
+  }
+  return undefined;
+}
 
 const RULES = [ciWaiting, packageAcquisition];
 
