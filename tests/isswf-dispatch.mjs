@@ -465,6 +465,42 @@ try {
     assert.equal(await exists(recordDirFor('reviewer-no-pi')), false, 'a missing Pi executable writes no record');
     assert.equal(await exists(envFor('reviewer-no-pi', 'ok').STANDIN_RECORD), false, 'a missing Pi executable starts no process');
 
+    // A relative PATH entry resolves against the checkout the review child runs in, not the dispatcher's working directory, and the wrapper runs that absolute executable.
+    const dispatcherDir = join(root, 'dispatcher-cwd');
+    await mkdir(dispatcherDir, { recursive: true });
+    const relativeBin = join(project, 'relative-bin');
+    const previousCwd = process.cwd();
+    try {
+      await put(join(relativeBin, 'pi'), `#!${process.execPath}\n${fakePiSource}`);
+      await chmod(join(relativeBin, 'pi'), 0o755);
+      process.chdir(dispatcherDir);
+      const relativeEnv = { ...envFor('reviewer-relative-path', 'ok'), PATH: 'relative-bin' };
+      const relativeResult = await run('reviewer-relative-path', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, env: relativeEnv }).catch(error => error);
+      assert.equal(relativeResult.status, 'finished', relativeResult.code ?? relativeResult.message);
+      const relativeRecorded = JSON.parse(await readFile(envFor('reviewer-relative-path', 'ok').STANDIN_RECORD, 'utf8'));
+      const relativeWrapper = join(relativeRecorded.path.split(delimiter)[0], relativeRecorded.env.PI_ACP_PI_COMMAND);
+      assert.ok((await readFile(relativeWrapper, 'utf8')).includes(`exec '${join(relativeBin, 'pi')}'`), 'the wrapper runs the Pi executable resolved in the target checkout as an absolute path');
+      const wrappedRelative = runWrapper(relativeRecorded.env.PI_ACP_PI_COMMAND, { ...envFor('reviewer-relative-path', 'ok'), ...relativeRecorded.env, PATH: relativeRecorded.path }, false);
+      assert.equal(wrappedRelative.status, 0, wrappedRelative.stderr);
+      const relativeFakePi = JSON.parse(await readFile(envFor('reviewer-relative-path', 'ok').FAKE_PI_RECORD, 'utf8'));
+      assert.deepEqual(relativeFakePi.tools, ['isswf_git_content', 'isswf_git_diff', 'isswf_git_identity'], 'the relative-PATH launch registers all three bound evidence tools');
+      assert.deepEqual(relativeFakePi.errors, []);
+
+      // A relative entry that exists only under the dispatcher's directory does not let preflight accept an executable the child cannot run.
+      await rm(relativeBin, { recursive: true, force: true });
+      await put(join(dispatcherDir, 'relative-bin', 'pi'), `#!${process.execPath}\n${fakePiSource}`);
+      await chmod(join(dispatcherDir, 'relative-bin', 'pi'), 0o755);
+      await assert.rejects(run('reviewer-relative-outside', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, env: { ...envFor('reviewer-relative-outside', 'ok'), PATH: 'relative-bin' } }), error => {
+        assert.equal(error.code, 'host-executable-not-found', error.message);
+        return true;
+      });
+      assert.equal(await exists(recordDirFor('reviewer-relative-outside')), false, 'a Pi executable only in the dispatcher directory writes no record');
+      assert.equal(await exists(envFor('reviewer-relative-outside', 'ok').STANDIN_RECORD), false, 'a Pi executable only in the dispatcher directory starts no process');
+    } finally {
+      process.chdir(previousCwd);
+      await rm(relativeBin, { recursive: true, force: true });
+    }
+
     const claudeTask = taskFor((await handoff('claude')).promptLines);
     const claudeResult = await run('reviewer-claude', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: claudeTask });
     assert.equal(claudeResult.status, 'finished');
