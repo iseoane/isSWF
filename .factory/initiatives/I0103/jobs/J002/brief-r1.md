@@ -43,7 +43,7 @@
 ## Inputs and bases
 
 - Document-input checkpoint (full Git SHA): the commit that adds this brief.
-- Target codebase base (full Git SHA): 4f7d154eb16be650d4f8f1145fe0d7156434d98b (`initiative/I0103` after J001).
+- Target codebase base (full Git SHA): 4f7d154eb16be650d4f8f1145fe0d7156434d98b
 - Referenced input paths: `.factory/initiatives/I0103/plan.md`, `.factory/initiatives/I0102/pilot-report.md`, `.factory/initiatives/I0103/jobs/J001/brief-r1.md`
 - Quality inventory (isSWF): lint oxlint and Knip (`tooling/quality`), tests `tests/*.mjs` through `tools/check-quality.mjs`, no build step outside the release, dead code Knip, duplicated logic by review; `isswf-verify --stale` reported nothing stale on 2026-12-15.
 - Grounding: `tools/isswf-dispatch-core.mjs` `AGENTS` (13-16), `ROLES` (23), acpx argv (280-288); `tools/isswf-pi-launch.mjs` current Pi read-only route (`--tools` from the profile, `--no-extensions` plus `-e`, 197-199) as the behavior to preserve; I0102 probes 4-5.
