@@ -71,17 +71,21 @@ Integration: initiative-branch
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: Run usage and cost reach the run ledger for both agents
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Worker A001 running in parallel.
+- Next step: None.
 
 ### Acceptance
 
 - Claude usage and cost come from the acpx stream; Pi usage comes from the existing projection; the ledger shows both as before.
+
+### Evidence
+
+- Merged into initiative/I0103, V004 dispositions by operator, job-tier stamp on the last code commit
 
 ## J005
 
