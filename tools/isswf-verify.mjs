@@ -150,6 +150,12 @@ function execute(check, project) {
   const root = primary?.root;
   const [command, ...args] = check.argv.map(element => (root !== undefined && element.startsWith(PRIMARY_ROOT) ? root + element.slice(PRIMARY_ROOT.length) : element));
   if (isLauncher(command)) return Promise.resolve({ status: 'refused', exitCode: null, message: `${command} needs a shell on Windows; call \`node <cli.js>\` instead` });
+  // A locked analysis tool (oxlint or Knip) that was never installed makes node exit with MODULE_NOT_FOUND, which names no
+  // fix; fail instead, naming the exact install command. Other missing subjects keep node's own loader failure.
+  const subject = command === 'node' && !usesRoot ? args[0] : undefined;
+  if (typeof subject === 'string' && /^tooling\/quality\/node_modules\//u.test(subject) && !existsSync(resolve(project, subject))) {
+    return Promise.resolve({ status: 'failed', exitCode: 1, durationMs: 0, stdoutTail: '', stderrTail: '', message: `${subject} is not installed; run npm ci --prefix tooling/quality --ignore-scripts --no-audit --no-fund` });
+  }
   const started = Date.now();
   return new Promise(done => {
     const child = execFile(command === 'node' ? process.execPath : command, args, {

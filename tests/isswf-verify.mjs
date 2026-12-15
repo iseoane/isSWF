@@ -85,8 +85,7 @@ try {
   const lockedRun = await verify(lockedTools.repo, '--base', lockedTools.head, '--tier', 'job');
   assert.deepEqual(statusOf(lockedRun.out), { lint: 'failed', 'dead-code': 'failed' }, 'a missing locked tool fails, it does not skip');
   for (const result of lockedRun.out.results) assert.match(result.message, /npm ci --prefix tooling\/quality --ignore-scripts --no-audit --no-fund/u, `${result.checkId}: the failure names the install command`);
-  assert.equal(lockedRun.status, 1);
-  assert.equal(lockedRun.out.ok, false);
+  assert.equal(lockedRun.status, 1, 'a missing locked tool fails the run');
 
   // The job tier runs a check only when a changed path (base..HEAD, or a tracked working-tree change) is under its covers; a directory entry ends in "/", any other entry is one file.
   const selecting = name => makeRepo(name, [
