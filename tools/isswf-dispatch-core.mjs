@@ -10,6 +10,7 @@ import { assignmentOf, resolveDir, samePath } from './isswf-branch-guard-core.mj
 import { ACPX_PINS } from './isswf-acpx-pins.mjs';
 import { resolveHost } from './isswf-director.mjs';
 import { validateDispatch, selectionEntry } from './isswf-dispatch-guard-core.mjs';
+import { handoffReferences } from './isswf-handoff-core.mjs';
 import { reviewBindings } from './git-evidence-bindings.mjs';
 import { stateDirectory } from './project-state.mjs';
 
@@ -126,6 +127,31 @@ async function reviewerBindings(project, task) {
     if (error.code !== 'diff-output-limit' && error.code !== 'content-paths-out-of-range') throw error;
     return { unboundReason: `${error.code}: ${error.message}` };
   }
+}
+
+/**
+ * The permission policy for an unbound Claude reviewer: `Read` approved for exactly the handoff files — the envelope, its
+ * diff and the review-guide copy, review-checks and remerge diffs the envelope names — and nothing else, so the
+ * reviewer's evidence stays the guard-verified handoff while deny-all keeps refusing every other request. The guard
+ * hashed the envelope against the prompt before this runs, so an unreadable or changed envelope refuses the launch.
+ */
+async function unboundHandoffOptions({ task, recordDir }) {
+  const named = handoffReferences(task);
+  if (named.error) throw fail('handoff-policy-refused', `the unbound reviewer's handoff lines do not resolve for its permission policy: ${named.error}`);
+  let envelope;
+  try { envelope = JSON.parse(await readFile(named.path, 'utf8')); } catch (error) {
+    throw fail('handoff-policy-refused', `the handoff file ${named.path} cannot be read for the unbound reviewer's permission policy: ${error.message}`);
+  }
+  const paths = [
+    named.path,
+    ...(typeof envelope?.diff?.path === 'string' ? [envelope.diff.path] : []),
+    ...(typeof envelope?.reviewGuide?.copy === 'string' ? [envelope.reviewGuide.copy] : []),
+    ...(typeof envelope?.checks?.path === 'string' ? [envelope.checks.path] : []),
+    ...(Array.isArray(envelope?.remergeDiffs) ? envelope.remergeDiffs.map(entry => (typeof entry?.path === 'string' ? entry.path : undefined)).filter(Boolean) : []),
+  ];
+  const policyPath = join(recordDir, 'handoff-permission-policy.json');
+  await writeFile(policyPath, `${JSON.stringify({ autoApprove: [...new Set(paths)].map(path => `Read ${path}`) }, null, 2)}\n`, { mode: PRIVATE_FILE });
+  return { args: ['--permission-policy', policyPath], env: {} };
 }
 
 const alive = pid => {
@@ -660,7 +686,9 @@ async function runDispatch({
     if (error.code === 'EEXIST') throw fail('record-dir-exists', `the record directory ${recordDir} already exists; use a new directory for each launch`);
     throw error;
   }
-  const evidenceOptions = bindings === undefined ? { args: [], env: {} } : await EVIDENCE_ROUTES[evidenceRoute]({ bindings, factoryRoot, recordDir, platform, extensionPath: evidenceExtension, piCommand });
+  const evidenceOptions = bindings === undefined
+    ? (evidenceRoute === 'acp-mcp' ? await unboundHandoffOptions({ task, recordDir }) : { args: [], env: {} })
+    : await EVIDENCE_ROUTES[evidenceRoute]({ bindings, factoryRoot, recordDir, platform, extensionPath: evidenceExtension, piCommand });
   const acpxAgentArgs = explicitAdapter === undefined
     ? [acpxAgent, 'exec', '--config-option', `${effortOption}=${entry.effort}`, ...readOnlyExecArgs]
     : ['--agent', explicitAdapter, 'exec', '--config-option', `${effortOption}=${entry.effort}`, ...readOnlyExecArgs];
@@ -721,7 +749,7 @@ async function runDispatch({
     status = 'failed';
     reason = `stop-reason-${parsed.stopReason}`;
   }
-  const notes = [verdict.note, unboundReason === undefined ? undefined : `the review pair exceeds the bound-evidence limits (${unboundReason}); the reviewer runs unbound and reads the handoff diff file, which the dispatch guard verified up to the handoff's 4 MiB limit`].filter(Boolean);
+  const notes = [verdict.note, unboundReason === undefined ? undefined : `the review pair exceeds the bound-evidence limits (${unboundReason}); the reviewer runs unbound and reads the handoff files the dispatch guard verified — the envelope and its diff by digest, plus the review-guide copy, review-checks and remerge diffs the envelope names — and its Read of exactly those files is approved while every other request stays denied`].filter(Boolean);
   const result = {
     version: 1,
     kind: 'isswf.dispatch',
