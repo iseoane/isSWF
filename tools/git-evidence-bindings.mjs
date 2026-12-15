@@ -3,7 +3,7 @@ import { realpath, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { BRIEF_PATH, checkReferences, fullShaAfter } from './isswf-dispatch-guard-core.mjs';
 import { handoffReferences } from './isswf-handoff-core.mjs';
-import { assertSupportedDiffRepository, runGit, validateBinding, validateContentBinding, validateDiffBinding } from './git-evidence.mjs';
+import { assertSupportedDiffRepository, diffArguments, diffEnvironment, runGit, validateBinding, validateContentBinding, validateDiffBinding } from './git-evidence.mjs';
 import { locateGit } from './trusted-git.mjs';
 
 // The binding limits of the reviewer's three evidence tools: the identity envelope, the raw patch and the raw content bytes, each
@@ -43,6 +43,15 @@ export async function reviewBindings({ project, task }) {
   try { await assertSupportedDiffRepository({ repository, gitExecutable, timeoutMs: REVIEW_TIMEOUT_MS }, Date.now() + REVIEW_TIMEOUT_MS); }
   catch (error) { throw fail('binding-refused', `the review evidence binding is refused: ${error.message}`); }
   const changed = run(repository, ['-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', '-z', base, candidate], 1 << 20).toString('utf8').split('\0').filter(Boolean);
+  // The bound diff tool refuses a patch above its output bound, so the launch refuses the same review before a record or acpx exists.
+  let patch;
+  try {
+    patch = runGit({ repository, gitExecutable, timeoutMs: REVIEW_TIMEOUT_MS }, diffArguments(base, candidate), Date.now() + REVIEW_TIMEOUT_MS, REVIEW_LIMITS.diff + 1, diffEnvironment());
+  } catch (error) {
+    if (error.message === 'git-output-limit') throw fail('diff-output-limit', `the review patch is over ${REVIEW_LIMITS.diff} bytes`);
+    throw fail('review-git-failed', `the review binding cannot read ${base}..${candidate} in ${repository}: ${error.message}`);
+  }
+  if (patch.length > REVIEW_LIMITS.diff) throw fail('diff-output-limit', `the review patch is ${patch.length} bytes; the binding allows at most ${REVIEW_LIMITS.diff}`);
   // The brief path is the guard's: its own parser decides whether the task names one, and its reader resolves the path the same prompt wrote.
   const brief = BRIEF_PATH.test(task) ? checkReferences(task).path : undefined;
   const paths = [...new Set([...changed, 'REVIEW.md', ...(brief ? [brief] : [])])];
