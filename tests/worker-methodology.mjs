@@ -36,7 +36,7 @@ assert.match(coordinatorSkill, /provide each child the selected canonical path a
 assert.match(coordinatorSkill, /On return, compare required method evidence with the current candidate[\s\S]*missing or stale application evidence[\s\S]*Do not begin dependent review or delivery/u);
 assert.match(coordinatorSkill, /For coordinator-owned PR\/delivery, apply the existing feature-delivery and isswf-pr contracts[\s\S]*including risk and verification evidence[\s\S]*not a dispatch gate or proof of universal adherence/u);
 const claudeHost = await readFile(join(source, '.agents/hosts/claude-code.md'), 'utf8');
-assert.match(claudeHost, /A review over the binding limits is dispatched unbound[\s\S]*handoff diff file[\s\S]*reviewer\.md#required-input/u);
+assert.match(claudeHost, /A review over the binding limits is dispatched unbound[\s\S]*approves the reviewer's Read of exactly the handoff files[\s\S]*reviewer\.md#required-input/u);
 assert.match(actualWorker, /For each selected method[\s\S]*required observed evidence[\s\S]*retrospective red-first proof/u);
 // Record fields keep one canonical definition, in the template. Dropping part of it fails here; the files that
 // name the field must not restate it (their old wording is listed in tooling/quality/stale-statements.json).

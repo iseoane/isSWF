@@ -414,6 +414,30 @@
       "scope": "docs/*/operations.md",
       "reason": "the handoff serves every reviewer; the binding limit decides bound or unbound",
       "since": "I0103/J006 correction 1"
+    },
+    {
+      "phrase": "the reviewer reads the handoff diff file",
+      "scope": ".agents/hosts/claude-code.md",
+      "reason": "the unbound reviewer reads the handoff files the envelope names (envelope, diff, review-guide copy, review-checks, remerge diffs), with Read approved for exactly those files",
+      "since": "I0103/J006 correction 2"
+    },
+    {
+      "phrase": "its reviewer reads the handoff diff file instead of the bound evidence tools",
+      "scope": ".agents/skills/isswf-coordinator/references/review-dispatch.md",
+      "reason": "the unbound reviewer reads the handoff files the envelope names, with Read approved for exactly those files",
+      "since": "I0103/J006 correction 2"
+    },
+    {
+      "phrase": "el revisor lee el archivo de diff del handoff, que la guarda verificó",
+      "scope": "docs/*/operations.md",
+      "reason": "the unbound reviewer reads the handoff files the envelope names; the guard verifies the envelope and its diff by digest",
+      "since": "I0103/J006 correction 2"
+    },
+    {
+      "phrase": "the reviewer reads the handoff diff file, which the guard verified",
+      "scope": "docs/*/operations.md",
+      "reason": "the unbound reviewer reads the handoff files the envelope names; the guard verifies the envelope and its diff by digest",
+      "since": "I0103/J006 correction 2"
     }
   ]
 }
