@@ -1,6 +1,6 @@
 ---
 name: isswf-handoff
-description: Generate the exact diff file, digest and review envelope an unbound reviewer needs, and check that no commit after the last reviewed candidate escaped review. Use before dispatching an Agent-tool or Pi reviewer, and before opening a pull request or merging.
+description: Generate the exact diff file, digest and review envelope a reviewer dispatch needs, and check that no commit after the last reviewed candidate escaped review. Use before dispatching a reviewer through `isswf dispatch`, and before opening a pull request or merging.
 ---
 
 # Hand a reviewer the exact diff, and check review coverage

@@ -42,7 +42,7 @@ const REWORDED = new Map([
   ['Missing host capabilities block only the affected delegation; ask before installing a missing extension, and continue independently authorized coordinator work.', 'ask before installing a missing capability, and continue independently authorized coordinator work'],
   ["The host's dispatch guard refuses a delegation to an isSWF role agent before the child starts and names the failed condition (`docs/en/operations.md`, Dispatch guard).", "The host's dispatch guard refuses a direct `Agent`-tool or `subagent` dispatch to an isSWF role before the child starts"],
   ['The coordinator can do authorized work directly; delegate through the approved host mechanism, not a new dispatcher or an unapproved third-party launcher.', 'delegate every isSWF role through `isswf dispatch`'],
-  ['For an unbound Agent-tool review, supply the exact base/candidate diff in the handoff.', 'For an unbound review dispatched through `isswf dispatch`, supply the exact base/candidate diff in the handoff.'],
+  ['For an unbound Agent-tool review, supply the exact base/candidate diff in the handoff.', 'Every dispatched review carries the handoff with the exact base/candidate diff'],
 ]);
 // Pre-split sentences dropped on purpose, each with its reason, so the removal shows in review.
 const REMOVED = new Map();

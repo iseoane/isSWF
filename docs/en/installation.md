@@ -82,7 +82,7 @@ Restart or reload Claude Code after installation. Project configuration does not
 
 The plugin supplies Claude Code skills, hooks and panes. Role delegation uses `isswf dispatch` on both Claude Code and Pi, so the plugin does not add a separate launcher or recovery mechanism. See [current support](reference.md#current-support) before using it for important work. These commands are documented here; no Claude execution was used to verify this documentation change.
 
-The plugin's researcher and planner profiles carry the three Git evidence tools, read-only, and `isswf dispatch` binds them to the assigned review pair. When a writer may change the checkout, the coordinator gives a read-only child a detached worktree at the brief's base as its checkout (not write-protected; the children have no file-writing tool) and removes it afterwards; a source read from the live checkout is reported as such.
+Only a dispatched reviewer is bound to its assigned review pair. A researcher or planner is dispatched read-only without bound Git evidence tools: on Claude it receives no evidence server, and on Pi the evidence extension loads without bindings, so its calls fail closed. When a writer may change the checkout, the coordinator gives a read-only child a detached worktree at the brief's base as its checkout (not write-protected; the children have no file-writing tool) and removes it afterwards; a source read from the live checkout is reported as such.
 
 isSWF does not install or configure Engram or Codegraph. When they are connected to the session, the coordinator uses them as its skill describes; set each up with its own installer (for Codegraph, `codegraph install`), which also adds that tool's own hooks and instructions.
 

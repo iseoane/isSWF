@@ -360,6 +360,60 @@
       "scope": "docs/*/operations.md",
       "reason": "tools/isswf-pi-launch.mjs is retired and refused; isswf dispatch is the single route",
       "since": "I0103/J006"
+    },
+    {
+      "phrase": "binds them to the assigned review pair",
+      "scope": "docs/*/installation.md",
+      "reason": "isswf dispatch binds only a reviewer; a researcher or planner runs unbound",
+      "since": "I0103/J006 correction 1"
+    },
+    {
+      "phrase": "las vincula al par de revisión asignado",
+      "scope": "docs/*/installation.md",
+      "reason": "isswf dispatch binds only a reviewer; a researcher or planner runs unbound",
+      "since": "I0103/J006 correction 1"
+    },
+    {
+      "phrase": "carry the three Git evidence tools, bound through",
+      "scope": ".agents/**",
+      "reason": "isswf dispatch binds only a reviewer; a researcher or planner runs unbound",
+      "since": "I0103/J006 correction 1"
+    },
+    {
+      "phrase": "A reviewer without the bound route is unbound",
+      "scope": ".agents/**",
+      "reason": "an over-limit review is dispatched unbound by isswf dispatch and reads the handoff diff file",
+      "since": "I0103/J006 correction 1"
+    },
+    {
+      "phrase": "For an unbound review dispatched through `isswf dispatch`",
+      "scope": ".agents/**",
+      "reason": "every dispatched review carries the handoff; the binding limit decides bound or unbound",
+      "since": "I0103/J006 correction 1"
+    },
+    {
+      "phrase": "A worker dispatch is counted against a limit",
+      "scope": "docs/*/operations.md",
+      "reason": "isswf dispatch runs are neither counted nor remembered; the ledger is scheduled for removal in J007",
+      "since": "I0103/J006 correction 1"
+    },
+    {
+      "phrase": "Un despacho de worker se cuenta contra un límite",
+      "scope": "docs/*/operations.md",
+      "reason": "isswf dispatch runs are neither counted nor remembered; the ledger is scheduled for removal in J007",
+      "since": "I0103/J006 correction 1"
+    },
+    {
+      "phrase": "the envelope for a reviewer that has no bound git-evidence tools",
+      "scope": "docs/*/operations.md",
+      "reason": "the handoff serves every reviewer; the binding limit decides bound or unbound",
+      "since": "I0103/J006 correction 1"
+    },
+    {
+      "phrase": "el sobre para un revisor que no tiene herramientas de evidencia de Git vinculadas",
+      "scope": "docs/*/operations.md",
+      "reason": "the handoff serves every reviewer; the binding limit decides bound or unbound",
+      "since": "I0103/J006 correction 1"
     }
   ]
 }
