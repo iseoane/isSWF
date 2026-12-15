@@ -84,7 +84,7 @@ async function requireEvidenceExtension(factoryRoot) {
 const EVIDENCE_TOOL_TITLES = ['identity', 'diff', 'content'].map(tool => `isswf_git_evidence: ${tool}`);
 // Reviewer evidence routes: the Claude ACP client receives an MCP server config file; Pi loads the evidence extension through a per-launch command wrapper and reads the bindings from its child environment.
 const EVIDENCE_ROUTES = {
-  'acp-mcp': async ({ bindings, factoryRoot, recordDir }) => {
+  'acp-mcp': async ({ task, bindings, factoryRoot, recordDir }) => {
     const configPath = join(recordDir, 'mcp-config.json');
     const config = {
       mcpServers: [{
@@ -96,9 +96,10 @@ const EVIDENCE_ROUTES = {
     };
     await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`, { mode: PRIVATE_FILE });
     // The reviewer's deny-all mode refuses MCP calls too (live probe, J006); acpx matches an approve rule on the permission title, so only the three bound evidence tools are approved and every other request stays denied.
-    const policyPath = join(recordDir, 'permission-policy.json');
-    await writeFile(policyPath, `${JSON.stringify({ autoApprove: EVIDENCE_TOOL_TITLES }, null, 2)}\n`, { mode: PRIVATE_FILE });
-    return { args: ['--mcp-config', configPath, '--permission-policy', policyPath], env: {} };
+    // A bound reviewer also reads the handoff files the guard verified, so their Read approvals join the evidence-tool
+    // approvals in one policy, and the Read allowlist covers the ranged reads no exact policy rule titles.
+    const handoff = await handoffReadOptions({ task, recordDir, policyName: 'permission-policy.json', extraApprovals: EVIDENCE_TOOL_TITLES });
+    return { args: ['--mcp-config', configPath, ...handoff.args], env: {} };
   },
   'pi-extension': async ({ bindings, recordDir, platform, extensionPath, piCommand }) => {
     // pi-acp spawns PI_ACP_PI_COMMAND through PATH (and cmd.exe on Windows), so the wrapper is a bare command name and the resolved Pi path stays quoted inside it.
@@ -130,19 +131,20 @@ async function reviewerBindings(project, task) {
 }
 
 /**
- * The read approvals for an unbound Claude reviewer: the Read of exactly the handoff files — the envelope, its diff and the
- * review-guide copy, review-checks, delta diff and remerge diffs the envelope names. acpx matches a permission-policy rule on the whole
- * permission title, and the Claude adapter titles a ranged Read `Read <path> (start - end)`, so the policy alone cannot cover
- * a ranged read; the allowlist rules are matched on the Read tool's file path instead, so one exact rule per verified file
- * covers its whole-file and ranged reads while nothing else in its directory matches. Deny-all keeps refusing every other
- * request, and the guard hashed the envelope before this runs, so an unreadable or changed envelope refuses the launch.
+ * The Read approvals for a Claude reviewer's handoff files, shared by the bound and unbound launch shapes: the Read of exactly
+ * the handoff files — the envelope, its diff and the review-guide copy, review-checks, delta diff and remerge diffs the
+ * envelope names. acpx matches a permission-policy rule on the whole permission title, and the Claude adapter titles a ranged
+ * Read `Read <path> (start - end)`, so the policy alone cannot cover a ranged read; the allowlist rules are matched on the
+ * Read tool's file path instead, so one exact rule per verified file covers its whole-file and ranged reads while nothing
+ * else in its directory matches. Deny-all keeps refusing every other request, and the guard hashed the envelope before this
+ * runs, so an unreadable or changed envelope refuses the launch.
  */
-async function unboundHandoffOptions({ task, recordDir }) {
+async function handoffReadOptions({ task, recordDir, policyName, extraApprovals = [] }) {
   const named = handoffReferences(task);
-  if (named.error) throw fail('handoff-policy-refused', `the unbound reviewer's handoff lines do not resolve for its permission policy: ${named.error}`);
+  if (named.error) throw fail('handoff-policy-refused', `the reviewer's handoff lines do not resolve for its permission policy: ${named.error}`);
   let envelope;
   try { envelope = JSON.parse(await readFile(named.path, 'utf8')); } catch (error) {
-    throw fail('handoff-policy-refused', `the handoff file ${named.path} cannot be read for the unbound reviewer's permission policy: ${error.message}`);
+    throw fail('handoff-policy-refused', `the handoff file ${named.path} cannot be read for the reviewer's permission policy: ${error.message}`);
   }
   const paths = [
     named.path,
@@ -152,10 +154,11 @@ async function unboundHandoffOptions({ task, recordDir }) {
     ...(typeof envelope?.deltaDiff?.path === 'string' ? [envelope.deltaDiff.path] : []),
     ...(Array.isArray(envelope?.remergeDiffs) ? envelope.remergeDiffs.map(entry => (typeof entry?.path === 'string' ? entry.path : undefined)).filter(Boolean) : []),
   ];
-  const policyPath = join(recordDir, 'handoff-permission-policy.json');
-  await writeFile(policyPath, `${JSON.stringify({ autoApprove: [...new Set(paths)].map(path => `Read ${path}`) }, null, 2)}\n`, { mode: PRIVATE_FILE });
+  const uniquePaths = [...new Set(paths)];
+  const policyPath = join(recordDir, policyName);
+  await writeFile(policyPath, `${JSON.stringify({ autoApprove: [...extraApprovals, ...uniquePaths.map(path => `Read ${path}`)] }, null, 2)}\n`, { mode: PRIVATE_FILE });
   // `//` makes each rule absolute from the filesystem root, and one exact rule per verified file keeps the grant inside the handoff files.
-  const allowTools = [...new Set(paths)].map(path => `Read(//${path})`).join(',');
+  const allowTools = uniquePaths.map(path => `Read(//${path})`).join(',');
   return { args: ['--allowed-tools', allowTools, '--permission-policy', policyPath], env: {} };
 }
 
@@ -719,8 +722,8 @@ async function runDispatch({
     throw error;
   }
   const evidenceOptions = bindings === undefined
-    ? (evidenceRoute === 'acp-mcp' ? await unboundHandoffOptions({ task, recordDir }) : { args: [], env: {} })
-    : await EVIDENCE_ROUTES[evidenceRoute]({ bindings, factoryRoot, recordDir, platform, extensionPath: evidenceExtension, piCommand });
+    ? (evidenceRoute === 'acp-mcp' ? await handoffReadOptions({ task, recordDir, policyName: 'handoff-permission-policy.json' }) : { args: [], env: {} })
+    : await EVIDENCE_ROUTES[evidenceRoute]({ task, bindings, factoryRoot, recordDir, platform, extensionPath: evidenceExtension, piCommand });
   const acpxAgentArgs = explicitAdapter === undefined
     ? [acpxAgent, 'exec', '--config-option', `${effortOption}=${entry.effort}`, ...readOnlyExecArgs]
     : ['--agent', explicitAdapter, 'exec', '--config-option', `${effortOption}=${entry.effort}`, ...readOnlyExecArgs];
@@ -781,7 +784,15 @@ async function runDispatch({
     status = 'failed';
     reason = `stop-reason-${parsed.stopReason}`;
   }
-  const notes = [verdict.note, unboundReason === undefined ? undefined : `the review pair exceeds the bound-evidence limits (${unboundReason}); the reviewer runs unbound and reads the handoff files the dispatch guard verified — the envelope and its diff by digest, plus the review-guide copy, review-checks and remerge diffs the envelope names — and its Read of exactly those files is approved (the handoff permission policy and one allowlist rule per verified handoff file) while every other request stays denied`].filter(Boolean);
+  // Both launch shapes of a Claude reviewer approve the Reads of the same handoff files, so the note names the same list on either shape.
+  const handoffReadNote = 'the reviewer reads the handoff files the dispatch guard verified — the envelope and its diff by digest, plus the review-guide copy, review-checks, delta diff and remerge diffs the envelope names — and its Read of exactly those files is approved (the permission policy and one allowlist rule per verified handoff file) while every other request stays denied';
+  const boundHandoffReads = role === 'isswf-reviewer' && evidenceRoute === 'acp-mcp' && bindings !== undefined;
+  const notes = [
+    verdict.note,
+    unboundReason === undefined
+      ? (boundHandoffReads ? `the review pair is within the bound-evidence limits; the reviewer keeps its bound evidence tools and also ${handoffReadNote}` : undefined)
+      : `the review pair exceeds the bound-evidence limits (${unboundReason}); the reviewer runs unbound and ${handoffReadNote}`,
+  ].filter(Boolean);
   const result = {
     version: 1,
     kind: 'isswf.dispatch',
