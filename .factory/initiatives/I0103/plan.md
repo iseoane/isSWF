@@ -147,17 +147,21 @@ Integration: initiative-branch
 
 ## J007
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: Remove what the single route replaces
 - Depends on: J006
 - Brief: [brief-r1.md](jobs/J007/brief-r1.md)
 - Blocker: None.
-- Next step: Worker A001 dispatched through `isswf dispatch`.
+- Next step: None.
 
 ### Acceptance
 
 - Each candidate in the I0102 report's removal list is removed only after its callers are checked, with its tests and guide sections; kept items (Pi usage projection, Pi read-only and evidence extensions) stay; the full check passes.
+
+### Evidence
+
+- V003 delta review: F6/F7 closed by source; inconclusive (delta diff unreadable) closed by coordinator override with path check and focused tests; job stamp ac474f38
 
 ## J008
 
