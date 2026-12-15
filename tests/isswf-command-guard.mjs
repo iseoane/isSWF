@@ -10,7 +10,7 @@ const { HEREDOC, QUOTED, tokenize, checkCommand, guardCommand } = await load('to
 const { initRepository } = await load('tests/support/git-fixture.mjs');
 const { default: registerGuard } = await load('tools/isswf-command-guard-pi-extension.mjs');
 const fallbackPins = {
-  acpx: { name: 'acpx', version: '0.26.0' },
+  acpx: { name: 'acpx', version: '0.26.0', bin: 'acpx' },
   adapters: {
     claude: { name: '@agentclientprotocol/claude-agent-acp', version: '0.117.1', bin: 'claude-agent-acp' },
     pi: { name: 'pi-acp', version: '0.0.36', bin: 'pi-acp' },
@@ -23,6 +23,7 @@ const refused = (command, rule) => assert.equal(checkCommand(command)?.rule, rul
 const allowed = command => assert.equal(checkCommand(command), undefined, `should allow: ${command}`);
 const pinSpecs = [ACPX_PINS.acpx, ACPX_PINS.adapters.pi, ACPX_PINS.adapters.claude].map(pin => `${pin.name}@${pin.version}`);
 const pinnedInstall = (prefix = 'tooling/host-tests', specs = pinSpecs, flags = '--ignore-scripts') => `npm install --prefix ${prefix} ${flags} ${specs.join(' ')}`;
+const pinnedCi = (prefix = '/home/me/.local/share/isswf/acpx', flags = '--ignore-scripts') => `npm ci --prefix ${prefix} ${flags}`;
 const commands = command => tokenize(command).map(segment => segment.command);
 
 // Tokenizer: segments split on && || ; | and newlines, after heredoc and quoted text are set aside.
@@ -239,6 +240,18 @@ for (const command of [
   pinnedInstall('/x/../isswf/acpx'),
   pinnedInstall('tooling/host-tests', pinSpecs, ''),
   `${pinnedInstall('tooling/host-tests')} --registry https://example.test`,
+  pinnedInstall('tooling/host-tests'),
+  pinnedInstall('isswf/acpx'),
+  pinnedInstall('/home/me/.local/share/isswf/acpx'),
+  pinnedInstall('tooling/host-tests', pinSpecs, '--ignore-scripts --no-audit --no-fund'),
+  `npm install --ignore-scripts --prefix=tooling/host-tests ${pinSpecs.join(' ')}`,
+  `npm i --prefix tooling/host-tests --ignore-scripts ${pinSpecs.join(' ')}`,
+  `npm install --prefix /home/me/.local/share/isswf/acpx --ignore-scripts --save-exact ${pinSpecs.join(' ')}`,
+  'npm ci --prefix /x/./isswf/acpx --ignore-scripts',
+  'npm ci --prefix /x/../isswf/acpx --ignore-scripts',
+  'npm ci --prefix /x/isswf/acpx-extra --ignore-scripts',
+  'npm ci --prefix issfw/acpx --ignore-scripts',
+  'npm ci --prefix /home/me/.local/share/isswf/acpx',
 ]) refused(command, 'package-acquisition');
 for (const command of [
   'npm ci --prefix tooling/quality --ignore-scripts',
@@ -294,13 +307,13 @@ for (const command of [
   'npm ci --prefix=/home/me/repo/tooling/host-tests/ --ignore-scripts',
   'npm ci --prefix C:\\Users\\me\\repo\\tooling\\quality --ignore-scripts',
   'npm ci --prefix=C:/Users/me/repo/tooling/host-tests --ignore-scripts',
-  pinnedInstall('tooling/host-tests'),
-  pinnedInstall('tooling/host-tests', pinSpecs, '--ignore-scripts --no-audit --no-fund'),
-  pinnedInstall('isswf/acpx'),
-  pinnedInstall('/home/me/.local/share/isswf/acpx'),
-  pinnedInstall('tooling/host-tests', [...pinSpecs].reverse()),
-  `npm i --prefix tooling/host-tests --ignore-scripts ${pinSpecs.join(' ')}`,
-  `npm install --ignore-scripts --prefix=tooling/host-tests ${pinSpecs.join(' ')}`,
+  pinnedCi(),
+  pinnedCi('/home/me/.local/share/isswf/acpx', '--ignore-scripts --no-audit --no-fund'),
+  pinnedCi('/home/me/.local/share/isswf/acpx', '--no-fund --no-audit --ignore-scripts'),
+  'npm ci --ignore-scripts --prefix /home/me/.local/share/isswf/acpx',
+  'npm ci --prefix=/home/me/.local/share/isswf/acpx --ignore-scripts',
+  'npm ci --prefix C:\\Users\\me\\isswf\\acpx --ignore-scripts',
+  'npm ci --prefix=C:/Users/me/isswf/acpx --ignore-scripts',
   'sleep 60; gh pr checks 1 2>&1',
   'nice make',
   'cmd /c dir',
@@ -312,7 +325,7 @@ for (const command of [
 // A refusal names the installed local tools, the locked installs, the pinned delegation install and that it is not a retry signal.
 {
   const verdict = guardCommand('npx --version');
-  for (const part of ['package-acquisition', 'tooling/quality/node_modules/oxlint/bin/oxlint', 'tooling/quality/node_modules/knip/bin/knip.js', 'npm ci --prefix tooling/quality --ignore-scripts', 'npm ci --prefix tooling/host-tests --ignore-scripts', 'npm install --prefix tooling/host-tests --ignore-scripts', ...pinSpecs, 'not a retry signal']) assert.ok(verdict.deny?.includes(part), part);
+  for (const part of ['package-acquisition', 'tooling/quality/node_modules/oxlint/bin/oxlint', 'tooling/quality/node_modules/knip/bin/knip.js', 'npm ci --prefix tooling/quality --ignore-scripts', 'npm ci --prefix tooling/host-tests --ignore-scripts', 'npm ci --prefix <pinned prefix> --ignore-scripts', '/isswf/acpx', 'not a retry signal']) assert.ok(verdict.deny?.includes(part), part);
 }
 
 // Pi: the `tool_call` handler blocks `bash` and `powershell` with the refusal text and leaves every other call alone.
@@ -394,4 +407,14 @@ for (const [role, shell] of [['worker', true], ['planner', false], ['researcher'
 }
 assert.match(await readFile(join(source, '.agents/hosts/pi/agents/isswf-worker.md'), 'utf8'), /^subagentOnlyExtensions: \.\.\/\.\.\/\.\.\/\.\.\/tools\/isswf-record-guard-pi-extension\.mjs, \.\.\/\.\.\/\.\.\/\.\.\/tools\/isswf-command-guard-pi-extension\.mjs$/mu, 'the worker keeps its record guard');
 
+// The controlled pinned delegation prefix uses the same exact versions as the pin module.
+{
+  const delegationManifest = JSON.parse(await readFile(join(source, 'delegation/package.json'), 'utf8'));
+  const delegationLock = JSON.parse(await readFile(join(source, 'delegation/package-lock.json'), 'utf8'));
+  for (const pin of [ACPX_PINS.acpx, ACPX_PINS.adapters.pi, ACPX_PINS.adapters.claude]) {
+    assert.equal(delegationManifest.dependencies[pin.name], pin.version, `${pin.name} is pinned in delegation/package.json`);
+    assert.equal(delegationLock.packages[''].dependencies[pin.name], pin.version, `${pin.name} is pinned in the delegation lockfile root`);
+    assert.equal(delegationLock.packages[`node_modules/${pin.name}`]?.version, pin.version, `${pin.name} is locked at its pinned version in delegation/package-lock.json`);
+  }
+}
 console.log('PASS command guard');
