@@ -5,7 +5,7 @@ import { PRICES } from './isswf-prices.mjs';
 import { LIMITS, USAGE_KEYS, integer, parseTranscript, piUsage, safe, single } from './token-native-transcript-core.mjs';
 
 const UNKNOWN = 'unknown';
-// The session ID Pi reports and `tools/isswf-pi-launch.mjs` names a trace copy after, so it never carries a path.
+// The session ID Pi reports, so it never carries a path; a historical launch trace copy is named after it.
 export const PI_SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 // The launcher copies a trace only when Pi's stream is at most this size, so a larger file under `pi-runs` is not one:
 // the pane stats it before reading instead of reading it whole.
@@ -550,7 +550,7 @@ export async function resolveRunUsage(run, options) {
   const located = host === 'claude' ? await locateClaude(fs, claudeDir, kind, id)
     : launchTrace ? await locatePiRun(fs, project, id)
     : await locatePi(fs, piDir, project, id);
-  // isswf-pi-launch starts Pi with --no-session: an absent trace copy is the only evidence there is.
+  // A launch started Pi with --no-session: an absent trace copy is the only evidence there is.
   if (!located) return unknownUsage(launchTrace ? 'no-transcript' : 'transcript-not-found');
   if (located.ambiguous) return unknownUsage('ambiguous-transcript');
   let read, usage;

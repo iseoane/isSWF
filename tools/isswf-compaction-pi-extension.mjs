@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { compactionReminder, isCoordinatorSkill, rememberDispatch } from './isswf-compaction-core.mjs';
+import { compactionReminder, isCoordinatorSkill } from './isswf-compaction-core.mjs';
 import { checkMemoryTools } from './isswf-memory-check-core.mjs';
 import { memoryAvailability, memoryUseNote, unusedMemoryTools, usedMemoryTools } from './isswf-memory-use-core.mjs';
 import { findUndispatched, freshUndispatched, undispatchedWarning } from './isswf-undispatched-core.mjs';
@@ -24,7 +24,6 @@ const memoryIo = { read: file => readFile(file, 'utf8').catch(() => null), exist
 // It is registered through the package for the main session only, and each handler fails open: a fault never reaches Pi.
 export default function (pi) {
   let active = false;
-  let assignments = [];
   let remind = false;
   let warned = new Set();
   let memoryUsed = new Set();
@@ -36,7 +35,6 @@ export default function (pi) {
     // Pi keeps a status line until it is cleared, so a note from the previous session must not carry over.
     if (memoryNote) try { ctx?.ui?.setStatus('isswf-memory-use', undefined); } catch {}
     active = false;
-    assignments = [];
     remind = false;
     warned = new Set();
     memoryUsed = new Set();
@@ -56,14 +54,6 @@ export default function (pi) {
       if (event?.toolName === 'read' && COORDINATOR_FILE.test(event.input?.path)) active = true;
       const command = event?.input?.command;
       for (const name of usedMemoryTools([{ tool: String(event?.toolName), ...(typeof command === 'string' ? { command } : {}) }])) memoryUsed.add(name);
-    } catch {}
-    return undefined;
-  });
-
-  // A blocked call never reaches `tool_result`, so only an accepted dispatch is remembered.
-  pi.on('tool_result', event => {
-    try {
-      if (active && event?.toolName === 'subagent' && !event.isError) assignments = rememberDispatch(assignments, { host: 'pi', input: event.input, runId: event.details?.runId ?? event.details?.asyncId });
     } catch {}
     return undefined;
   });
@@ -90,7 +80,7 @@ export default function (pi) {
     } catch {}
     try {
       if (!active || event?.aborted === true || event?.error != null) return;
-      const found = await findUndispatched({ assignments, warned, io: { project: () => ctx.cwd, list, read: file => readFile(file, 'utf8'), git } });
+      const found = await findUndispatched({ warned, io: { project: () => ctx.cwd, list, read: file => readFile(file, 'utf8'), git } });
       const text = undispatchedWarning(freshUndispatched(found, warned));
       if (text) ctx.ui.setStatus('isswf-undispatched', text);
       else if (!found.length && warned.size) ctx.ui.setStatus('isswf-undispatched', undefined);
@@ -105,7 +95,7 @@ export default function (pi) {
     if (!remind) return undefined;
     remind = false;
     try {
-      return { message: { customType: 'isswf-compaction', content: compactionReminder({ host: 'pi', assignments }), display: true } };
+      return { message: { customType: 'isswf-compaction', content: compactionReminder({ host: 'pi' }), display: true } };
     } catch {
       return undefined;
     }

@@ -1,9 +1,5 @@
 // No Node imports and no `process` access, like tools/isswf-dispatch-guard-core.mjs: the Claude hooks module has only
 // its injected host. The Claude hooks module and the Pi extension keep their own session state and pass it in.
-import { callsOf, checkReferences, isRoleAgent } from './isswf-dispatch-guard-core.mjs';
-
-/** The accepted dispatches kept per session, newest last; the reminder lists exactly these. */
-export const MAX_ASSIGNMENTS = 5;
 const COORDINATOR_SKILL = 'isswf-coordinator';
 const DIRECTOR_SKILL = 'isswf-director';
 // What reaches the model text from a prompt or a host result is limited to these characters.
@@ -17,36 +13,21 @@ export const isCoordinatorSkill = name => typeof name === 'string' && (name === 
 /** Whether a skill name, with or without a plugin prefix, is the director skill, whose panes show the project portfolio. */
 export const isDirectorSkill = name => typeof name === 'string' && (name === DIRECTOR_SKILL || name.endsWith(`:${DIRECTOR_SKILL}`));
 
-/**
- * Returns the assignment list with the isSWF role dispatches one accepted call names added, newest last and bounded to
- * MAX_ASSIGNMENTS. `host` and `input` are the guard's: Claude's `Agent` input or Pi's `subagent` input. `runId` is the
- * identity the host returned for the call, when it returned one. A child the guard's parser cannot read is left out.
- */
-export function rememberDispatch(assignments, { host, input, runId } = {}) {
-  const kept = [];
-  for (const call of callsOf(host, input).filter(candidate => isRoleAgent(candidate.agent) && SAFE_NAME.test(candidate.agent))) {
-    try {
-      const { initiative, job, path, checkpoint, base } = checkReferences(call.prompt);
-      kept.push({ agent: call.agent, initiative, job, path, checkpoint, base, ...(typeof runId === 'string' && SAFE_RUN.test(runId) ? { run: runId } : {}) });
-    } catch {
-      // The guard refuses such a call, or it is not an isSWF assignment; either way there is nothing to remember.
-    }
-  }
-  return [...(assignments ?? []), ...kept].slice(-MAX_ASSIGNMENTS);
-}
-
 /** The directory under the Claude config directory that holds one note per session. */
 export const NOTE_DIR = ['isswf', 'compaction'];
 const SESSION_ID = /^[A-Za-z0-9_-]{1,100}$/u;
 const SHA = /^[0-9a-f]{40,64}$/iu;
 // A brief path is one line of printable text; anything else never reaches model text.
 const SAFE_PATH = /^[^\u0000-\u001f\u007f]{1,300}$/u;
+// The assignment entries a note may hold. The single delegation route remembers no dispatch, so new notes carry an empty
+// list and an entry can only come from a note an earlier isSWF version wrote; the entries stay bounded and validated.
+const MAX_ASSIGNMENTS = 5;
 
 /** The note's file name for a session, or undefined when the ID is not a plain token (it becomes a path segment). */
 export const noteFileName = sessionId => (typeof sessionId === 'string' && SESSION_ID.test(sessionId) ? `${sessionId}.json` : undefined);
 
-/** The note the Claude mod writes for an activated session: the assignment list its `$.state` holds. */
-export const serializeNote = assignments => JSON.stringify({ version: 1, assignments: assignments ?? [] });
+/** The note the Claude mod writes for an activated session: its activation, with no remembered dispatch. */
+export const serializeNote = () => JSON.stringify({ version: 1, assignments: [] });
 
 const validEntry = entry => entry !== null && typeof entry === 'object'
   && typeof entry.agent === 'string' && SAFE_NAME.test(entry.agent)
@@ -58,6 +39,7 @@ const validEntry = entry => entry !== null && typeof entry === 'object'
 /**
  * The assignments of a note, or undefined when the text is not a note (the session never recorded an activation). The note is
  * a file another process could have changed, so each entry is checked again and an entry with an unsafe field is dropped.
+ * Only a note an earlier isSWF version wrote can hold entries.
  */
 export function parseNote(text) {
   try {
@@ -88,7 +70,7 @@ export function compactionInstructions(existing) {
 const describe = ({ agent, initiative, job, path, checkpoint, base, run }) =>
   `- ${agent}: ${initiative}/${job}, brief ${path}, checkpoint ${checkpoint}, base ${base}${run ? `, run ${run}` : ''}`;
 
-/** The first message after a compaction of a session whose coordinator was active, for `host` `claude` or `pi`. */
+/** The first message after a compaction of a session whose coordinator was active, for `host` `claude` or `pi`. The single delegation route records no dispatch, so the assignment list is empty unless the note predates it. */
 export function compactionReminder({ host, assignments }) {
   const recent = assignments ?? [];
   const lines = [

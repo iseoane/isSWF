@@ -36,7 +36,6 @@ export const nativePiResources = [
   "tools/isswf-base-branch.mjs",
   "tools/isswf-handoff-core.mjs",
   "tools/isswf-handoff-coverage-core.mjs",
-  "tools/isswf-parallel-workers-core.mjs",
   "tools/isswf-command-guard-pi-extension.mjs",
   "tools/isswf-command-core.mjs",
   "tools/isswf-acpx-pins.mjs",
@@ -240,7 +239,6 @@ function validateManifest(bytes) {
   } catch {
     fail("The committed package.json is not valid JSON");
   }
-  const hasSubagents = Object.hasOwn(manifest?.pi ?? {}, "subagents");
   const hasWriting = manifest?.pi?.skills?.includes("./.agents/skills/isswf-writing");
   const hasUnderstanding = manifest?.pi?.skills?.includes("./.agents/skills/isswf-understanding");
   const hasPr = manifest?.pi?.skills?.includes("./.agents/skills/isswf-pr");
@@ -273,10 +271,9 @@ function validateManifest(bytes) {
     !/^\d+\.\d+\.\d+$/u.test(manifest.version ?? "") ||
     typeof manifest.description !== "string" ||
     !manifest.pi ||
-    Object.keys(manifest.pi).sort().join(",") !== (hasSubagents ? "extensions,skills,subagents" : "skills") ||
+    ![["extensions", "skills"], ["skills"]].some(keys => Object.keys(manifest.pi).sort().join(",") === keys.join(",")) ||
     JSON.stringify(manifest.pi.skills) !== JSON.stringify(skills) ||
-    (hasSubagents && JSON.stringify(manifest.pi.subagents) !== JSON.stringify({ agents: ["./.agents/hosts/pi/agents"] })) ||
-    (hasSubagents && !knownNativeExtensions.some(extensions => JSON.stringify(manifest.pi.extensions) === JSON.stringify(extensions))) ||
+    (manifest.pi.extensions !== undefined && !knownNativeExtensions.some(extensions => JSON.stringify(manifest.pi.extensions) === JSON.stringify(extensions))) ||
     (released && (
       JSON.stringify(manifest.bin) !== JSON.stringify({ isswf: "tools/isswf.mjs" }) ||
       JSON.stringify(manifest.keywords) !== JSON.stringify(["pi-package"]) ||
@@ -324,7 +321,7 @@ async function materialize({ source, revision, store }) {
     ...(hasE2e ? e2ePayloadPaths : []),
     ...taskSkills.filter(name => JSON.parse(manifestBytes).pi.skills.includes(`./.agents/skills/isswf-${name}`)).flatMap(name => taskPayloadPaths[name]),
   ];
-  if (JSON.parse(manifestBytes).pi.subagents) selectedPaths.push(...nativePiResources);
+  selectedPaths.push(...nativePiResources);
   if (!coordinatorEntry || coordinatorEntry.type !== "blob" || !["100644", "100755"].includes(coordinatorEntry.mode)) fail("Missing regular coordinator skill");
   if (leadingBlobs.get(coordinatorEntry.object).toString("utf8").includes(featureDeliveryLink)) selectedPaths.push(featureDeliveryPath);
   const objects = selectedPaths.map((path) => {
@@ -404,7 +401,7 @@ export async function verifyPackage(packageRoot, expectedRevision) {
     ...(hasE2e ? e2ePayloadPaths : []),
     ...taskSkills.filter(name => JSON.parse(manifestBytes).pi.skills.includes(`./.agents/skills/isswf-${name}`)).flatMap(name => taskPayloadPaths[name]),
   ];
-  if (JSON.parse(manifestBytes).pi.subagents) selectedPaths.push(...nativePiResources);
+  selectedPaths.push(...nativePiResources);
   const coordinatorStat = await lstat(join(root, coordinatorPath));
   if (!coordinatorStat.isFile() || coordinatorStat.isSymbolicLink()) fail("Missing regular coordinator skill");
   if ((await readFile(join(root, coordinatorPath), "utf8")).includes(featureDeliveryLink)) selectedPaths.push(featureDeliveryPath);

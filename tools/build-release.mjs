@@ -46,7 +46,6 @@ const fixedInventoryPaths = [
   '.agents/hosts/claude-code.md',
   '.agents/hosts/claude-code-child.md',
   '.agents/hosts/claude-code-evidence.md',
-  '.agents/hosts/claude-code-review-launch.md',
   '.agents/hosts/bound-review-evidence.md',
   '.agents/skills/isswf-coordinator/SKILL.md',
   '.agents/skills/isswf-coordinator/references/version-advisory.md',
@@ -131,7 +130,7 @@ function isSourcePath(path) {
   if (path.startsWith('delegation/')) return true;
   if (path.startsWith('.agents/roles/') || path.startsWith('agents/')) return true;
   if (path.startsWith('skills/') || path.startsWith('.agents/skills/isswf-writing/') || path.startsWith('.agents/skills/isswf-understanding/') || path.startsWith('.agents/skills/isswf-pr/') || path.startsWith('.agents/skills/isswf-issue/') || path.startsWith('.agents/skills/isswf-e2e/') || path.startsWith('.agents/skills/isswf-debug/') || path.startsWith('.agents/skills/isswf-review/') || path.startsWith('.agents/skills/isswf-retrospective/') || path.startsWith('.agents/skills/isswf-tdd/') || path.startsWith('.agents/skills/isswf-security/') || path.startsWith('.agents/skills/isswf-performance/') || path.startsWith('.agents/skills/isswf-observability/') || path.startsWith('.agents/skills/isswf-triage/') || path.startsWith('.agents/skills/isswf-interview/') || path.startsWith('.agents/skills/isswf-howto/') || path.startsWith('.agents/skills/isswf-director/') || path.startsWith('.agents/skills/isswf-handoff/')) return true;
-  if (['.agents/hosts/claude-code.md', '.agents/hosts/claude-code-child.md', '.agents/hosts/claude-code-evidence.md', '.agents/hosts/claude-code-review-launch.md', '.agents/hosts/bound-review-evidence.md', '.agents/skills/isswf-coordinator/SKILL.md', '.agents/skills/isswf-coordinator/references/version-advisory.md', '.agents/skills/isswf-coordinator/references/planning.md', '.agents/skills/isswf-coordinator/references/records.md', '.agents/skills/isswf-coordinator/references/brief.md', '.agents/skills/isswf-coordinator/references/dispatch.md', '.agents/skills/isswf-coordinator/references/review-dispatch.md', '.agents/skills/isswf-coordinator/references/integration.md', '.agents/skills/isswf-coordinator/references/closing.md', '.agents/skills/isswf-coordinator/references/recovery.md', '.agents/skills/isswf-coordinator/references/issues.md', '.agents/skills/isswf-setup/SKILL.md', 'docs/durable-work.md', 'docs/host-portability.md'].includes(path)) return true;
+  if (['.agents/hosts/claude-code.md', '.agents/hosts/claude-code-child.md', '.agents/hosts/claude-code-evidence.md', '.agents/hosts/bound-review-evidence.md', '.agents/skills/isswf-coordinator/SKILL.md', '.agents/skills/isswf-coordinator/references/version-advisory.md', '.agents/skills/isswf-coordinator/references/planning.md', '.agents/skills/isswf-coordinator/references/records.md', '.agents/skills/isswf-coordinator/references/brief.md', '.agents/skills/isswf-coordinator/references/dispatch.md', '.agents/skills/isswf-coordinator/references/review-dispatch.md', '.agents/skills/isswf-coordinator/references/integration.md', '.agents/skills/isswf-coordinator/references/closing.md', '.agents/skills/isswf-coordinator/references/recovery.md', '.agents/skills/isswf-coordinator/references/issues.md', '.agents/skills/isswf-setup/SKILL.md', 'docs/durable-work.md', 'docs/host-portability.md'].includes(path)) return true;
   return false;
 }
 function parseArgs(argv) {
@@ -171,8 +170,8 @@ function validateManifest(bytes) {
   const nativeExtensions = ['./tools/isswf-record-guard-pi-extension.mjs', './tools/isswf-dispatch-guard-pi-extension.mjs', './tools/isswf-command-guard-pi-extension.mjs', './tools/isswf-compaction-pi-extension.mjs', './tools/isswf-initiatives-pi-extension.mjs'];
   const nativeProfiles = [
     { skills: piSkills },
-    { subagents: { agents: ['./.agents/hosts/pi/agents'] }, extensions: nativeExtensions, skills: piSkills },
-    { subagents: { agents: ['./.agents/hosts/pi/agents'] }, extensions: [...nativeExtensions, './tools/git-evidence-pi-extension.mjs'], skills: piSkills },
+    { extensions: nativeExtensions, skills: piSkills },
+    { extensions: [...nativeExtensions, './tools/git-evidence-pi-extension.mjs'], skills: piSkills },
   ];
   const manifestKeys = ['bin,description,files,keywords,name,pi,scripts,version', 'bin,description,files,keywords,name,pi,version'];
   const keys = plainObject(manifest) ? Object.keys(manifest).sort().join(',') : '';
@@ -213,7 +212,7 @@ async function build({ '--source': source, '--revision': revision, '--output': o
   if (!inventory.has('tools/isswf.mjs')) fail('The release bin target tools/isswf.mjs must be committed');
   const plugin = JSON.parse(inventory.get('.claude-plugin/plugin.json').bytes.toString('utf8'));
   if (plugin.version !== manifest.version) fail('Pi package, core and plugin must share one release version');
-  for (const path of [...fixedInventoryPaths, ...(manifest.pi.subagents ? nativePiResources : [])]) if (!inventory.has(path)) fail(`Required release path is missing: ${path}`);
+  for (const path of [...fixedInventoryPaths, ...nativePiResources]) if (!inventory.has(path)) fail(`Required release path is missing: ${path}`);
   runGit(sourceRoot, ['rev-parse', '--verify', `${legacyMethodologySha}^{commit}`]);
   const historicalEntries = treeEntries(sourceRoot, legacyMethodologySha);
   const historical = new Map();

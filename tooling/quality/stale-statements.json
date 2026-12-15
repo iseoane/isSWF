@@ -458,6 +458,102 @@
       "phrase": "Read(//<directorio del handoff>/**)",
       "reason": "la concesión de Claude sin vincular es una regla exacta de la lista de permitidos de lectura por cada archivo del handoff verificado, no un glob de directorio",
       "since": "I0103/J006 correction 3"
+    },
+    {
+      "phrase": "tools/isswf-review-launch.mjs",
+      "reason": "the Claude bound review launcher is removed; reviews launch through isswf dispatch",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "claude-code-review-launch.md",
+      "reason": "the bound review launch guide is removed; binding rules live in bound-review-evidence.md and the host guides",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "tools/isswf-parallel-workers",
+      "reason": "the parallel-worker ledger is removed; no dispatch is counted or opened in it",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "isswf\\.maxParallelWorkers",
+      "reason": "the parallel-worker limit is removed with the ledger; no worker limit remains",
+      "since": "I0103/J007",
+      "regex": true
+    },
+    {
+      "phrase": "isswf\\.parallelWorkersMode",
+      "reason": "the parallel-worker limit is removed with the ledger; no worker limit remains",
+      "since": "I0103/J007",
+      "regex": true
+    },
+    {
+      "phrase": "Parallel worker limit",
+      "reason": "the parallel-worker limit is removed with the ledger",
+      "since": "I0103/J007",
+      "scope": "docs/*.md"
+    },
+    {
+      "phrase": "Límite de workers en paralelo",
+      "reason": "the parallel-worker limit is removed with the ledger",
+      "since": "I0103/J007",
+      "scope": "docs/*.md"
+    },
+    {
+      "phrase": "token-native-claude",
+      "reason": "the Claude native capture and transcript tools are removed; Claude run usage comes from the acpx stream and the shared transcript core",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "token-native-summary.mjs --otel",
+      "reason": "the Claude OTel capture is removed with token-native-claude.mjs",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "observed-snapshot",
+      "reason": "the Claude OTel observed-series snapshot mode is removed with token-native-claude.mjs",
+      "since": "I0103/J007",
+      "scope": "docs/*.md"
+    },
+    {
+      "phrase": "pi.subagents",
+      "reason": "the package no longer declares Pi subagent agents; the profiles serve the dispatch route",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "separately installed `pi-subagents`",
+      "reason": "pi-subagents is not a delegation prerequisite",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "Pi necesita además la extensión `pi-subagents`",
+      "reason": "pi-subagents is not a delegation prerequisite",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "Assignment memory (both hosts)",
+      "reason": "no dispatch is remembered since the single delegation route",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "Memoria de asignaciones (ambos hosts)",
+      "reason": "no dispatch is remembered since the single delegation route",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "keeps the last 5 dispatches",
+      "reason": "no dispatch is remembered since the single delegation route",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "conserva los últimos 5 despachos",
+      "reason": "no dispatch is remembered since the single delegation route",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "`--launch-result <file>` reads it instead from a `tools/isswf-pi-launch.mjs` result file",
+      "reason": "--launch-result reads only an isswf-dispatch result file",
+      "since": "I0103/J007",
+      "scope": "docs/*.md"
     }
   ]
 }

@@ -1,6 +1,6 @@
 # Claude Code host evidence
 
-The dated runs behind the observed statements in the [Claude Code delegation guide](claude-code.md) and the [Claude Code review launch](claude-code-review-launch.md). The guides hold the rules; this record holds the host versions, dates, models and attempt records that support them. A run here is evidence for that version and platform only.
+The dated runs behind the observed statements in the [Claude Code delegation guide](claude-code.md). The guide holds the rules; this record holds the host versions, dates, models and attempt records that support them. A run here is evidence for that version and platform only.
 
 ## Worktree binding for background workers
 

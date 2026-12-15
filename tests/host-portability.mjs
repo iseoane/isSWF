@@ -299,7 +299,7 @@ assert.equal(loadedReleaseVersion, piManifest.version, 'Loaded coordinator ident
 assert.equal(loadedReleaseVersion, manifest.version, 'Loaded coordinator identity must match Claude plugin version');
 assert.deepEqual(piManifest.pi.skills, ['./.agents/skills/isswf-coordinator', './.agents/skills/isswf-setup', './.agents/skills/isswf-writing', './.agents/skills/isswf-understanding', './.agents/skills/isswf-pr', './.agents/skills/isswf-issue', './.agents/skills/isswf-e2e', './.agents/skills/isswf-debug', './.agents/skills/isswf-review', './.agents/skills/isswf-retrospective', './.agents/skills/isswf-tdd', './.agents/skills/isswf-security', './.agents/skills/isswf-performance', './.agents/skills/isswf-observability', './.agents/skills/isswf-triage', './.agents/skills/isswf-interview', './.agents/skills/isswf-howto', './.agents/skills/isswf-director', './.agents/skills/isswf-handoff']);
 assert.deepEqual(piManifest.bin, { isswf: 'tools/isswf.mjs' }, 'Retained legacy executable is not removed');
-assert.deepEqual(piManifest.pi.subagents, { agents: ['./.agents/hosts/pi/agents'] });
+assert.equal(piManifest.pi.subagents, undefined, 'the Pi subagent registration is removed; the profiles serve the dispatch route');
 for (const role of ['worker', 'reviewer', 'researcher', 'planner']) {
   const body = await read('.agents/hosts/pi/agents/isswf-' + role + '.md');
   assert.match(body, new RegExp('name: isswf-' + role));
