@@ -257,6 +257,14 @@ async function resolvePinnedInstall(acpx, agent) {
   const acpxManifest = await readManifest(acpxRoot);
   if (acpxManifest?.name !== ACPX_PINS.acpx.name || acpxManifest?.version === undefined) throw fail('pinned-install-missing', `the pinned ${ACPX_PINS.acpx.name} package is not installed in ${nodeModules}`);
   if (acpxManifest.version !== ACPX_PINS.acpx.version) throw fail('pinned-install-mismatch', `expected ${ACPX_PINS.acpx.name}@${ACPX_PINS.acpx.version}, found ${acpxManifest.version} in ${nodeModules}`);
+  const acpxBinName = ACPX_PINS.acpx.bin;
+  const acpxBinEntry = manifestBin(acpxManifest, acpxBinName);
+  if (typeof acpxBinEntry !== 'string' || acpxBinEntry === '') throw fail('pinned-install-missing', `${ACPX_PINS.acpx.name} in ${nodeModules} has no ${acpxBinName} entry point`);
+  const acpxBin = resolve(acpxRoot, acpxBinEntry);
+  const acpxBinInside = relative(acpxRoot, acpxBin);
+  if (acpxBinInside.startsWith('..') || isAbsolute(acpxBinInside)) throw fail('pinned-install-missing', `${ACPX_PINS.acpx.name} entry point escapes its package`);
+  if ((await stat(acpxBin).catch(() => undefined))?.isFile() !== true) throw fail('pinned-install-missing', `${ACPX_PINS.acpx.name} entry point ${acpxBin} is not a file`);
+  if (!samePath(resolve(acpx), acpxBin)) throw fail('pinned-install-missing', `the acpx CLI ${acpx} is not the ${ACPX_PINS.acpx.name} manifest ${acpxBinName} entry point`);
   const pin = ACPX_PINS.adapters[agent];
   if (pin === undefined) throw fail('invalid-agent', `no pinned adapter is defined for ${agent}`);
   const adapterRoot = join(nodeModules, ...pin.name.split('/'));
