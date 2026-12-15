@@ -147,8 +147,9 @@ export function invokeEvidence({ cli, operation, binding, slot, path, offset, le
     details[operation === 'diff' ? 'patchTextEncoding' : 'contentTextEncoding'] = view === null ? 'unavailable-non-utf8' : 'utf8';
     if (view !== null) content.push({ type: 'text', text: view });
     content[0].text = view === null ? JSON.stringify(details) : modelVisible(details, operation === 'diff' ? ['patch', 'patchEncoding'] : ['content', 'contentEncoding']);
-    // The model-visible text and these details together state every field once: the details keep the exact verified bytes
-    // for a native consumer, so no encoding is duplicated between them.
+    // A decodable result states every field once: the model-visible text carries the metadata beside the UTF-8 view, and
+    // the details keep the exact verified bytes for a native consumer. Bytes that do not decode have no text view, so
+    // their base64 appears in both the model-visible JSON and the details.
   }
   const output = { content, details, ...(failed ? { isError: true } : {}) };
   if (Buffer.byteLength(JSON.stringify(output) + '\n') > spec.display) throw Error(`${spec.label} tool result exceeds its bounded display envelope.`);
