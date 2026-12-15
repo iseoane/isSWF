@@ -50,10 +50,20 @@ const selection = {
       'isswf-reviewer': { model: PI_MODEL, effort: 'low' },
       'isswf-planner': { model: PI_MODEL, effort: 'low' },
     },
+    standin: {
+      'isswf-researcher': { model: CLAUDE_MODEL, effort: 'low' },
+    },
   },
   routes: { claude: { 'isswf-worker': 'pi-launch', 'isswf:isswf-worker': 'pi-launch' } },
 };
 const selectionText = `${JSON.stringify(selection)}`;
+const acpxConfig = {
+  agents: {
+    claude: { argv: [process.execPath, standin] },
+    pi: { argv: [process.execPath, standin] },
+    standin: { argv: [process.execPath, standin] },
+  },
+};
 
 // A stand-in ACP agent reached through acpx: it advertises model and both effort option names and answers one prompt without any model call.
 const standinSource = `
@@ -162,7 +172,7 @@ try {
   await put(join(project, '.factory/dispatch-selection.json'), selectionText);
   await put(join(project, '.factory/initiatives/I0001/plan.md'), plan('in-progress'));
   await put(join(project, BRIEF), '# brief\n\n## Identity and authorization\n\n- Risk: MEDIUM.\n');
-  await put(join(project, '.acpxrc.json'), JSON.stringify({ agents: { claude: { argv: [process.execPath, standin] }, pi: { argv: [process.execPath, standin] } } }));
+  await put(join(project, '.acpxrc.json'), JSON.stringify(acpxConfig));
   initRepository(project);
   git('add', '-A');
   git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'fixture');
@@ -368,10 +378,13 @@ try {
       const stream = await readFile(join(recordDirFor(name), 'stream.ndjson'), 'utf8');
       assert.ok(parsedOptions(stream).includes('mode=default'), 'acpx applies mode=default to the session');
     });
-    // Criterion 2: Pi read-only points Pi at a launch-scoped agent directory whose settings load only the profile tools and extensions.
+    // Criterion 2: Pi read-only goes through the production positional acpx agent, so the vetted settings reach the adapter through acpx's configuration resolution.
     await check('pi read-only', async () => {
       const name = 'pi-readonly';
-      const result = await run(name, 'ok', { agent: 'pi', role: 'isswf-researcher', task: baseTask() });
+      const result = await dispatch({
+        project, agent: 'pi', role: 'isswf-researcher', task: baseTask(), recordDir: recordDirFor(name), acpx,
+        env: envFor(name, 'ok'), timeoutMs: 20000,
+      });
       assert.equal(result.status, 'finished');
       const recorded = JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
       assert.notEqual(recorded.piAgentDir, join(root, 'pi-agent'), 'Pi read-only uses a launch-scoped agent directory');
@@ -382,23 +395,78 @@ try {
       assert.equal(recorded.piSettings.defaultProjectTrust, 'never');
       assert.equal(await exists(recorded.piAgentDir), false, 'the launch-scoped agent directory is removed after the run');
     });
+    // Pi read-only refuses an acpx agent configuration that filters or overrides the launch-scoped agent directory before acpx starts.
+    for (const [variant, envConfig] of [
+      ['envAllow', { envAllow: ['PATH'] }],
+      ['envBlock', { envBlock: ['PI_CODING_AGENT_DIR'] }],
+      ['env', { env: { PI_CODING_AGENT_DIR: join(root, 'plain-pi-agent') } }],
+    ]) {
+      await check(`pi read-only config ${variant}`, async () => {
+        const name = `pi-readonly-config-${variant.toLowerCase()}`;
+        const recordDir = recordDirFor(name);
+        await put(join(project, '.acpxrc.json'), JSON.stringify({ ...acpxConfig, agents: { ...acpxConfig.agents, pi: { ...acpxConfig.agents.pi, ...envConfig } } }));
+        try {
+          const error = await dispatch({
+            project, agent: 'pi', role: 'isswf-researcher', task: baseTask(), recordDir, acpx,
+            env: envFor(name, 'ok'), timeoutMs: 20000,
+          }).then(() => undefined, caught => caught);
+          assert.equal(error?.code, 'read-only-config-conflict', error?.message ?? 'the launch was not refused');
+          assert.ok(error.message.includes(`agents.pi.${variant}`), error.message);
+          assert.equal(await exists(recordDir), false, `the ${variant} config refusal writes no record`);
+          assert.equal(await exists(envFor(name, 'ok').STANDIN_RECORD), false, `the ${variant} config refusal starts no stand-in`);
+        } finally {
+          await put(join(project, '.acpxrc.json'), JSON.stringify(acpxConfig));
+        }
+      });
+    }
+    await check('pi read-only global config', async () => {
+      const name = 'pi-readonly-config-global';
+      const recordDir = recordDirFor(name);
+      const home = join(root, 'home-global-config');
+      await put(join(home, '.acpx', 'config.json'), JSON.stringify({ agents: { 'global-agent': { argv: [process.execPath, standin], envBlock: ['PI_CODING_AGENT_DIR'] } } }));
+      const env = { ...envFor(name, 'ok'), HOME: home, USERPROFILE: home };
+      const agentRows = {
+        pi: {
+          acpxAgent: 'global-agent',
+          effortOption: 'thought_level',
+          profileDir: '.agents/hosts/pi/agents',
+          profileDelivery: 'task',
+          guard: { host: 'pi', input: 'pi', routes: 'keep' },
+          readOnly: 'pi-profile-settings',
+        },
+      };
+      const error = await dispatch({
+        project, agent: 'pi', role: 'isswf-researcher', task: baseTask(), recordDir, acpx, env, timeoutMs: 20000, agentRows,
+      }).then(() => undefined, caught => caught);
+      assert.equal(error?.code, 'read-only-config-conflict', error?.message ?? 'the launch was not refused');
+      assert.ok(error.message.includes('agents.global-agent.envBlock'), error.message);
+      assert.equal(await exists(recordDir), false, 'the global config refusal writes no record');
+      assert.equal(await exists(envFor(name, 'ok').STANDIN_RECORD), false, 'the global config refusal starts no stand-in');
+    });
+    const standinRow = {
+      acpxAgent: 'standin',
+      effortOption: 'effort',
+      profileDir: 'agents',
+      profileDelivery: 'append-system-prompt',
+      guard: { host: 'claude', input: 'claude', routes: 'ignore-claude-routes' },
+    };
+    // Criterion 3 negative control: the same stand-in row with a supported mechanism launches through the positional acpx path.
+    await check('standin supported control', async () => {
+      const name = 'standin-readonly-control';
+      const result = await dispatch({
+        project, agent: 'standin', role: 'isswf-researcher', task: baseTask(), recordDir: recordDirFor(name), acpx,
+        env: envFor(name, 'ok'), timeoutMs: 20000, agentRows: { standin: { ...standinRow, readOnly: 'acpx-mode-deny' } },
+      });
+      assert.equal(result.status, 'finished');
+      assert.ok(await exists(envFor(name, 'ok').STANDIN_RECORD), 'the supported stand-in row launches');
+    });
     // Criterion 3: a read-only launch on a row with no proven mechanism is refused before acpx starts and writes no record.
     await check('missing read-only mechanism', async () => {
       const name = 'standin-no-readonly';
       const recordDir = recordDirFor(name);
-      const agentRows = {
-        standin: {
-          acpxAgent: 'standin',
-          effortOption: 'effort',
-          profileDir: 'agents',
-          profileDelivery: 'append-system-prompt',
-          guard: { host: 'claude', input: 'claude', routes: 'ignore-claude-routes' },
-        },
-      };
       const error = await dispatch({
         project, agent: 'standin', role: 'isswf-researcher', task: baseTask(), recordDir, acpx,
-        env: envFor(name, 'ok'), timeoutMs: 20000, agentRows,
-        ...(process.platform === 'win32' ? {} : { agentCommand: standinCommand }),
+        env: envFor(name, 'ok'), timeoutMs: 20000, agentRows: { standin: standinRow },
       }).then(() => undefined, caught => caught);
       assert.equal(error?.code, 'read-only-mechanism-missing', error?.message);
       assert.equal(await exists(recordDir), false, 'a read-only mechanism refusal writes no record');
