@@ -835,6 +835,10 @@ try {
     assert.ok(widePolicyAt > 0, 'an unbound Claude review carries a handoff permission policy next to deny-all');
     assert.ok(unboundClaude.argv.includes('--deny-all'), 'the handoff policy narrows deny-all, it does not replace it');
     assert.deepEqual(JSON.parse(await readFile(unboundClaude.argv[widePolicyAt + 1], 'utf8')), { autoApprove: [wideHandoff.handoff.path, wideHandoff.envelope.diff.path].map(path => `Read ${path}`) }, 'the policy approves the Read of exactly the handoff files the envelope names');
+    // A ranged Read is titled `Read <path> (start - end)`, which no exact policy rule covers, so the launch also grants the handoff directory in the Read allowlist.
+    const wideAllowedAt = unboundClaude.argv.indexOf('--allowed-tools');
+    assert.ok(wideAllowedAt > 0, 'an unbound Claude review grants the handoff directory in the Read allowlist');
+    assert.deepEqual(unboundClaude.argv[wideAllowedAt + 1].split(','), [dirname(wideHandoff.handoff.path)].map(directory => `Read(//${directory}/**)`), 'the allowlist grants only the handoff directories');
 
     // A handoff whose envelope also names a review-guide copy and a remerge diff names those files in the policy too.
     await put(join(project, 'REVIEW.md'), '# Review\n\nStandard review rules.\n');
@@ -859,6 +863,9 @@ try {
     const mergePolicyAt = unboundMerge.argv.indexOf('--permission-policy');
     assert.ok(mergePolicyAt > 0, 'the merge review carries the handoff permission policy');
     assert.deepEqual(JSON.parse(await readFile(unboundMerge.argv[mergePolicyAt + 1], 'utf8')), { autoApprove: [mergeHandoff.handoff.path, mergeHandoff.envelope.diff.path, mergeHandoff.envelope.reviewGuide.copy, mergeHandoff.envelope.remergeDiffs[0].path].map(path => `Read ${path}`) }, 'the policy names the envelope, its diff, the review-guide copy and the remerge diff and nothing else');
+    const mergeAllowedAt = unboundMerge.argv.indexOf('--allowed-tools');
+    assert.ok(mergeAllowedAt > 0, 'the merge review grants the handoff directory in the Read allowlist');
+    assert.deepEqual(unboundMerge.argv[mergeAllowedAt + 1].split(','), [dirname(mergeHandoff.handoff.path)].map(directory => `Read(//${directory}/**)`), 'the merge review grants only the handoff directory');
 
     // An agent row with no bound-evidence route refuses a reviewer before acpx starts or a record exists.
     const standinRow = { acpxAgent: 'pi', effortOption: 'thought_level', profileDir: '.agents/hosts/pi/agents', profileDelivery: 'task', guard: { host: 'pi', input: 'pi', routes: 'keep' } };
