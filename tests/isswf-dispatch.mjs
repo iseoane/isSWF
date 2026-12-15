@@ -124,6 +124,11 @@ rl.on('line', line => {
     if (mode === 'refusal') {
       chunk('Refused.');
       send({ jsonrpc: '2.0', id: message.id, result: { stopReason: 'refusal' } });
+    } else if (mode === 'usage') {
+      send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'standin-session', update: { sessionUpdate: 'usage_update', used: 19049, size: 1000000, cost: { amount: 0.00210872, currency: 'USD' } } } });
+      chunk('Hello ');
+      chunk('world');
+      send({ jsonrpc: '2.0', id: message.id, result: { stopReason: 'end_turn', usage: { inputTokens: 2, outputTokens: 5, cachedReadTokens: 9622, cachedWriteTokens: 9420, totalTokens: 19049 } } });
     } else {
       chunk('Hello ');
       chunk('world');
@@ -235,10 +240,13 @@ try {
     assert.equal(result.model, model);
     assert.equal(result.effort, effort);
     assert.equal(result.effortOption, effortOption);
+    assert.equal(result.usage, null);
     const records = recordDirFor(name);
     const saved = JSON.parse(await readFile(join(records, 'result.json'), 'utf8'));
     assert.deepEqual([saved.status, saved.stopReason, saved.finalText, saved.acpxVersion], ['finished', 'end_turn', 'Hello world', '0.26.0']);
     assert.deepEqual(saved.adapter, { name: 'standin-acp', version: '9.8.7' });
+    assert.equal('usage' in saved, true);
+    assert.equal(saved.usage, null);
     const stream = await readFile(join(records, 'stream.ndjson'), 'utf8');
     assert.deepEqual(parsedOptions(stream).toSorted(), [`${effortOption}=${effort}`, `model=${model}`].toSorted());
     const prompt = await readFile(envFor(name, 'ok').STANDIN_PROMPT, 'utf8');
@@ -271,6 +279,32 @@ try {
     assert.equal(argv.at(-1), `${effortOption}=${effort}`);
     assert.equal(argv.includes('--deny-all'), false, 'a worker launch has no read-only deny-all policy');
     assert.equal(argv.some((arg, index) => arg === '--config-option' && argv[index + 1] === 'mode=default'), false, 'a worker launch has no read-only mode=default');
+  }
+
+  // A Claude dispatch stream that reports usage and cost writes them in result.json; the stand-in mirrors the Claude ACP result and usage update.
+  {
+    const name = 'claude-usage';
+    const result = await run(name, 'usage', { agent: 'claude' });
+    assert.equal(result.status, 'finished');
+    assert.deepEqual(result.usage, { input: 2, output: 5, cacheRead: 9622, cacheWrite: 9420, total: 19049, costUsd: 0.00210872 });
+    const saved = JSON.parse(await readFile(join(recordDirFor(name), 'result.json'), 'utf8'));
+    assert.deepEqual(saved.usage, result.usage);
+  }
+
+  // Reusing a record directory is refused before overwriting the first launch, so its run identity remains resolvable.
+  {
+    const recordDir = recordDirFor('reuse');
+    const first = await run('reuse', 'usage', { agent: 'claude' });
+    assert.equal(first.status, 'finished');
+    const savedBefore = await readFile(join(recordDir, 'result.json'), 'utf8');
+    const second = await run('reuse', 'usage', { agent: 'claude' }).then(() => undefined, error => error);
+    assert.equal(second?.code, 'record-dir-exists');
+    assert.equal(await readFile(join(recordDir, 'result.json'), 'utf8'), savedBefore);
+    const { resolveRunUsage } = await import(pathToFileURL(join(source, 'tools/isswf-run-usage-core.mjs')).href);
+    const { nodeFs } = await import(pathToFileURL(join(source, 'tools/isswf-snapshot.mjs')).href);
+    const usage = await resolveRunUsage({ host: 'dispatch', kind: 'id', id: first.dispatchId, recordDir }, { fs: nodeFs, claudeDir: join(root, 'none'), piDir: join(root, 'none'), project });
+    assert.equal(usage.found, true);
+    assert.deepEqual(usage.tokens, { input: 2, output: 5, cacheRead: 9622, cacheWrite: 9420 });
   }
 
   // The CLI uses the production positional-agent argv and resolves the fixture stand-in through acpx's project config.

@@ -42,6 +42,8 @@ try {
     const target = { '--project': project, '--initiative': 'I0001', '--job': 'J001' };
     const attemptArgs = { ...target, '--kind': 'attempt', '--id': 'A001', '--role': 'worker', '--brief': `${jobRel}/brief-r1.md`, '--checkpoint': checkpoint, '--base': base, '--model': 'sonnet', '--effort': 'medium' };
     const piSession = '0190f9e1-77a2-7c3d-8b4e-5f60718293a4';
+    const dispatchId = '01234567-89ab-4cde-8f01-23456789abcd';
+    const dispatchRunDir = join(root, 'dispatch-run');
     const reviewArgs = { ...target, '--kind': 'review', '--id': 'V001', '--role': 'reviewer', '--brief': `${jobRel}/brief-r1.md`, '--checkpoint': checkpoint, '--base': base, '--model': 'haiku', '--effort': 'high', '--candidate': candidate };
 
     // The expected record is the template with exactly these lines replaced or removed.
@@ -127,6 +129,7 @@ try {
     }
     assert.deepEqual(parseRunLine('- Run: claude agent=a1b2c3'), { host: 'claude', kind: 'agent', id: 'a1b2c3' });
     assert.deepEqual(parseRunLine(`- Run: pi session=${piSession}`), { host: 'pi', kind: 'session', id: piSession });
+    assert.deepEqual(parseRunLine(`- Run: dispatch id=${dispatchId} dir=${dispatchRunDir}`), { host: 'dispatch', kind: 'id', id: dispatchId, recordDir: dispatchRunDir });
     const api = {
       list: async dir => (await readdir(dir, { withFileTypes: true })).map(entry => ({ name: entry.name, kind: entry.isDirectory() ? 'dir' : 'file' })),
       stat: path => stat(path),
@@ -168,9 +171,13 @@ try {
     await refuse({ ...next, '--checkout': 'relative' }, 'invalid-checkout');
     await refuse({ ...next, '--branch': 'two words' }, 'invalid-branch');
     const launchOut = join(root, 'launch.out'), noSession = join(root, 'launch-no-session.out');
+    const dispatchOut = join(root, 'dispatch.out'), dispatchNoDir = join(root, 'dispatch-no-dir.out');
     await writeFile(launchOut, `${JSON.stringify({ ok: true, status: 'finished', sessionId: piSession })}\n`);
     await writeFile(noSession, `${JSON.stringify({ ok: false, code: 'refused-references' })}\n`);
+    await writeFile(dispatchOut, `${JSON.stringify({ version: 1, kind: 'isswf.dispatch', dispatchId, recordDir: dispatchRunDir })}\n`);
+    await writeFile(dispatchNoDir, `${JSON.stringify({ version: 1, kind: 'isswf.dispatch', dispatchId })}\n`);
     await refuse({ ...next, '--launch-result': noSession }, 'launch-result-invalid');
+    await refuse({ ...next, '--launch-result': dispatchNoDir }, 'launch-result-invalid');
     await refuse({ ...next, '--launch-result': join(root, 'missing.out') }, 'launch-result-invalid');
     await refuse({ ...next, '--launch-result': launchOut, '--run': `pi session=${piSession}` }, 'usage');
     assert.deepEqual((await readdir(jobDir)).sort(), before, 'a refusal creates nothing');
@@ -197,6 +204,11 @@ try {
     assert.deepEqual(checkRecord({ path: join(jobDir, 'A004.md'), text: correctedText }), { ok: true, violations: [] });
     const coordinator = (await readSnapshot(project, api)).initiatives[0].jobs[0].rounds.flatMap(round => round.entries).find(entry => entry.id === 'A004');
     assert.equal(coordinator.role, 'coordinator');
+
+    // A dispatch result fills the Run line with its dispatch identity and record directory.
+    const dispatched = await cli('create', { ...next, '--id': 'A005', '--launch-result': dispatchOut });
+    assert.equal(dispatched.status, 0, JSON.stringify(dispatched));
+    assert.match(await readFile(join(jobDir, 'A005.md'), 'utf8'), new RegExp(`^- Run: dispatch id=${dispatchId} dir=${dispatchRunDir.replace(/[\\^$.*+?()[\]{}|]/gu, '\\$&')}$`, 'mu'));
   }
   // A worker's checkout need not carry the brief or the in-progress plan: `create` reads them at the checkpoint, and refuses when neither the tree nor the checkpoint has them.
   {
