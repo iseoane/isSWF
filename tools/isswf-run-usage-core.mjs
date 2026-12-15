@@ -515,8 +515,8 @@ async function resolveDispatchUsage({ id, recordDir }, { fs, piDir, piAcpMap, pr
     const costUsd = typeof usage.costUsd === 'number' && Number.isFinite(usage.costUsd) && usage.costUsd >= 0 ? usage.costUsd : UNKNOWN;
     return {
       found: true, finished: result.status === 'finished', model: UNKNOWN, tokens, durationMs: UNKNOWN,
-      skills: {}, agentsReads: {}, usedSkills: {}, usedReferences: {}, usedHostGuides: {}, costUsd,
-      readPaths: [], commands: [], editedPaths: [], host: 'claude',
+      skills: UNKNOWN, agentsReads: UNKNOWN, usedSkills: UNKNOWN, usedReferences: UNKNOWN, usedHostGuides: UNKNOWN, costUsd,
+      readPaths: UNKNOWN, commands: UNKNOWN, editedPaths: UNKNOWN, host: 'claude',
     };
   }
   if (result.agent === 'pi') {
