@@ -565,6 +565,35 @@ console.log('run usage observed tests passed');
     assert.equal(partialTotals.totalStatus, 'partial-subtotal');
     assert.equal(partialTotals.tokensPerAccepted, null);
     assert.equal(partialTotals.costUsd, null, 'a partial cost estimate is not presented as a complete cost');
+
+    // A completed initiative keeps its dispatch usage in the explicit reporting path and reaches the token report.
+    const closedId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+    const closedRunDir = join(dir, 'dispatch-runs/closed-claude');
+    const closedProject = join(dir, 'closed-project');
+    const closedJob = 'closed-project/.factory/initiatives/I0003/jobs/J001';
+    await put(`${closedJob}/brief-r1.md`, '# Brief\n');
+    await put('closed-project/.factory/initiatives/I0003/plan.md', '# I0003: Closed usage\n\nType: enhancement\n\n## J001\n\n- Status: completed\n- Objective: Usage.\n- Depends on: None\n- Brief: [brief-r1.md](jobs/J001/brief-r1.md)\n- Blocker: None.\n- Next step: None.\n\n### Acceptance\n\n- Works.\n\n### Evidence\n\n- Done.\n');
+    await put(`${closedJob}/A001.md`, `# Attempt\n\n- Brief path: I0003/jobs/J001/brief-r1.md\n- Report timestamp and timezone: 2020-01-01T00:00:00Z (UTC)\n- Run: dispatch id=${closedId} dir=${closedRunDir}\n`);
+    await put('dispatch-runs/closed-claude/result.json', resultOf(closedId, 'claude', closedRunDir, { usage: { input: 11, output: 12, cacheRead: 13, cacheWrite: 14, total: 50, costUsd: 0.5 } }));
+    const closedEnv = { ...process.env, CLAUDE_CONFIG_DIR: claudeDir, PI_CODING_AGENT_DIR: piDir };
+    const closedDefault = spawnSync(process.execPath, [tool, '--project', closedProject, '--usage'], { encoding: 'utf8', timeout: 15000, env: closedEnv });
+    assert.equal(closedDefault.status, 0, closedDefault.stderr);
+    assert.deepEqual(JSON.parse(closedDefault.stdout).initiatives, [], 'the default snapshot still omits completed initiatives');
+    const closedSnapshotRun = spawnSync(process.execPath, [tool, '--project', closedProject, '--usage', '--all'], { encoding: 'utf8', timeout: 15000, env: closedEnv });
+    assert.equal(closedSnapshotRun.status, 0, closedSnapshotRun.stderr);
+    const closedSnapshot = JSON.parse(closedSnapshotRun.stdout);
+    const closedEntry = closedSnapshot.initiatives.find(item => item.id === 'I0003')?.jobs[0]?.rounds[0]?.entries.find(item => item.id === 'A001');
+    assert.ok(closedEntry, '--all includes a completed initiative and opens its records');
+    assert.deepEqual(closedEntry.runs[0].usage.tokens, { input: 11, output: 12, cacheRead: 13, cacheWrite: 14 });
+    assert.equal(closedEntry.runs[0].usage.costUsd, 0.5);
+    const closedSnapshotPath = join(dir, 'closed-snapshot.json');
+    await writeFile(closedSnapshotPath, JSON.stringify(closedSnapshot));
+    const closedReportRun = spawnSync(process.execPath, [join(source, 'tools/token-report.mjs'), '--snapshot', closedSnapshotPath], { encoding: 'utf8', timeout: 15000 });
+    assert.equal(closedReportRun.status, 0, closedReportRun.stderr);
+    const closedTotals = JSON.parse(closedReportRun.stdout).totals;
+    assert.deepEqual(closedTotals.rows.map(row => [row.host, row.counters, row.costUsd]), [['claude', { input: 11, output: 12, cacheRead: 13, cacheWrite: 14 }, 0.5]]);
+    assert.equal(closedTotals.processed, 50, 'the completed initiative dispatch run is in the token report total');
+    assert.equal(closedTotals.costUsd, 0.5);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
