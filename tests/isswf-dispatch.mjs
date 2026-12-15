@@ -813,7 +813,8 @@ try {
       await rm(relativeBin, { recursive: true, force: true });
     }
 
-    const claudeTask = taskFor((await handoff('claude')).promptLines);
+    const claudeHandoff = await handoff('claude');
+    const claudeTask = taskFor(claudeHandoff.promptLines);
     const claudeResult = await run('reviewer-claude', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: claudeTask });
     assert.equal(claudeResult.status, 'finished');
     const configAt = claudeResult.argv.indexOf('--mcp-config');
@@ -829,7 +830,15 @@ try {
     const policyAt = claudeResult.argv.indexOf('--permission-policy');
     assert.ok(policyAt > 0, 'a Claude reviewer argv carries a permission policy next to deny-all');
     assert.ok(claudeResult.argv.includes('--deny-all'), 'the permission policy narrows deny-all, it does not replace it');
-    assert.deepEqual(JSON.parse(await readFile(claudeResult.argv[policyAt + 1], 'utf8')), { autoApprove: ['isswf_git_evidence: identity', 'isswf_git_evidence: diff', 'isswf_git_evidence: content'] }, 'only the three bound evidence tools are approved');
+    // A pair within the bound limits keeps its three bound evidence tools, and the launch also approves the Read of exactly
+    // the handoff files the envelope names — the same per-file rules an unbound launch grants, one rule per file, nothing wider.
+    const claudeHandoffFiles = [claudeHandoff.handoff.path, claudeHandoff.envelope.diff.path];
+    assert.deepEqual(JSON.parse(await readFile(claudeResult.argv[policyAt + 1], 'utf8')), { autoApprove: ['isswf_git_evidence: identity', 'isswf_git_evidence: diff', 'isswf_git_evidence: content', ...claudeHandoffFiles.map(path => `Read ${path}`)] }, 'the policy approves the three bound evidence tools and the Read of exactly the handoff files');
+    const claudeAllowedAt = claudeResult.argv.indexOf('--allowed-tools');
+    assert.ok(claudeAllowedAt > 0, 'a bound Claude review grants the handoff files in the Read allowlist');
+    assert.deepEqual(claudeResult.argv[claudeAllowedAt + 1].split(','), claudeHandoffFiles.map(path => `Read(//${path})`), 'the bound allowlist grants exactly the verified handoff files, one rule per file');
+    assert.ok(!claudeResult.argv[claudeAllowedAt + 1].includes('/**'), 'the bound allowlist emits no directory or glob rule');
+    assert.match(claudeResult.note ?? '', /within the bound-evidence limits/u, 'the bound launch notes the approved handoff reads');
     const claudeBindings = JSON.parse(bindingEntry.value);
     assertBindings(claudeBindings);
     const claudeRecorded = JSON.parse(await readFile(envFor('reviewer-claude', 'ok').STANDIN_RECORD, 'utf8'));
@@ -951,6 +960,30 @@ try {
     assert.ok(deltaAllowedAt > 0, 'the delta review grants the handoff files in the Read allowlist');
     assert.deepEqual(unboundDelta.argv[deltaAllowedAt + 1].split(','), deltaFiles.map(path => `Read(//${path})`), 'the delta review grants exactly the verified handoff files, one rule per file');
     assert.ok(!unboundDelta.argv[deltaAllowedAt + 1].includes('/**'), 'the delta review emits no directory or glob rule');
+    assert.match(unboundDelta.note ?? '', /delta diff/u, 'the unbound note names the delta diff among the approved handoff files');
+
+    // A pair within the bound limits is allowed the same handoff reads, so `--since` works on both launch shapes: the bound
+    // delta reviewer keeps its evidence tools and its policy and allowlist name the delta diff too.
+    await put(join(project, 'delta-small.txt'), 'small bound delta\n');
+    git('add', '-A');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'small bound delta candidate');
+    const deltaSmallCandidate = git('rev-parse', 'HEAD');
+    const deltaBoundHandoff = await reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: deltaLargeCandidate, candidate: deltaSmallCandidate, since: deltaLargeCandidate, out: join(root, 'handoff-delta-bound'), host: 'claude' });
+    assert.ok(deltaBoundHandoff.envelope.deltaDiff, 'the bound delta handoff envelope carries the delta diff entry');
+    assert.equal(deltaBoundHandoff.envelope.deltaDiff.since, deltaLargeCandidate, 'the bound delta handoff records the since commit');
+    const deltaBoundTask = `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${deltaLargeCandidate}\n${deltaBoundHandoff.promptLines.join('\n')}\n`;
+    const boundDelta = await run('reviewer-delta-bound-claude', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: deltaBoundTask });
+    assert.equal(boundDelta.status, 'finished', boundDelta.note ?? boundDelta.reason);
+    assert.equal(boundDelta.evidence, 'acp-mcp', 'a delta review within the limits keeps its bound evidence route');
+    const boundDeltaPolicyAt = boundDelta.argv.indexOf('--permission-policy');
+    assert.ok(boundDeltaPolicyAt > 0, 'the bound delta review carries the permission policy');
+    const boundDeltaFiles = [deltaBoundHandoff.handoff.path, deltaBoundHandoff.envelope.diff.path, deltaBoundHandoff.envelope.reviewGuide.copy, deltaBoundHandoff.envelope.deltaDiff.path];
+    assert.deepEqual(JSON.parse(await readFile(boundDelta.argv[boundDeltaPolicyAt + 1], 'utf8')), { autoApprove: ['isswf_git_evidence: identity', 'isswf_git_evidence: diff', 'isswf_git_evidence: content', ...boundDeltaFiles.map(path => `Read ${path}`)] }, 'the bound delta policy approves the evidence tools and the Read of exactly the handoff files the envelope names, including the delta diff');
+    const boundDeltaAllowedAt = boundDelta.argv.indexOf('--allowed-tools');
+    assert.ok(boundDeltaAllowedAt > 0, 'the bound delta review grants the handoff files in the Read allowlist');
+    assert.deepEqual(boundDelta.argv[boundDeltaAllowedAt + 1].split(','), boundDeltaFiles.map(path => `Read(//${path})`), 'the bound delta allowlist grants exactly the verified handoff files, one rule per file');
+    assert.ok(!boundDelta.argv[boundDeltaAllowedAt + 1].includes('/**'), 'the bound delta allowlist emits no directory or glob rule');
+    assert.match(boundDelta.note ?? '', /within the bound-evidence limits/u, 'the bound delta launch notes the approved handoff reads');
 
     // A handoff prepared without `--out` lives in the system temp directory, so the grant there must still name files and never that directory.
     const tempHandoff = await reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: guideCandidate, candidate: mergeCandidate, host: 'claude' });
