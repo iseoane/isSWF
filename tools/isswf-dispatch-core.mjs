@@ -325,7 +325,13 @@ export async function dispatch({
   const streamPath = join(recordDir, 'stream.ndjson');
   const stderrPath = join(recordDir, 'stderr.log');
   const resultPath = join(recordDir, 'result.json');
-  await mkdir(recordDir, { recursive: true });
+  await mkdir(dirname(recordDir), { recursive: true });
+  try {
+    await mkdir(recordDir);
+  } catch (error) {
+    if (error.code === 'EEXIST') throw fail('record-dir-exists', `the record directory ${recordDir} already exists; use a new directory for each launch`);
+    throw error;
+  }
   const dispatchId = randomUUID();
   const fds = [openSync(streamPath, 'w', PRIVATE_FILE), openSync(stderrPath, 'w', PRIVATE_FILE)];
   const startedAt = new Date().toISOString();
