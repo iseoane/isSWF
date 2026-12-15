@@ -16,7 +16,7 @@ Integration: initiative-branch
 - 2026-12-15: operator ("No veo que esté haciendo nada") asked to proceed: J002-J005 dispatched in parallel.
 - 2026-12-14: J001 V003 failed with the correction and review budget spent (F2 remainder: reparented descendants; F8: Windows fixture teardown). Operator: "2 rondas más si las necesitas": the J001 budget is extended by two correction cycles and two review rounds.
 - 2026-12-15: J002-J005 budgets spent (V003). Asked: (1) J002 V003 inconclusive only for a missing behavioral RED on criterion 3 (refusal verified): accept as known-limit and integrate? (2) J003 (Pi evidence preflight vs wrapper executable lookup), J004 (F2 bounded consumer, F8 unsupported verification claims) and J005 (effective-lock selection, portable fixture) still fail: extend each by one correction cycle and one review round? Operator: (1) "Sí, integrar": J002 V003 criterion-3 RED recorded as known-limit, J002 integrates. (2) "Ampliar los tres": J003, J004 and J005 each get one more correction cycle and one more review round.
-- 2026-12-15: J003-J005 V004 failed with the extended budget spent. Asked: (1) J003: only F7 left (a new POSIX-only test fixture fails on native Windows; code F1 resolved): integrate with F7 as known-limit fixed in J008? (2) J004: only F8 left (verification claims not bound to the candidate; F2, F6 resolved): coordinator runs the record-new tests and the job-tier stamp on the exact head and integrates if they pass? (3) J005: F8 left (command guard rejects some valid quoted install prefixes with spaces or parentheses): one more correction and review round? Answer pending.
+- 2026-12-15: J003-J005 V004 failed with the extended budget spent. Asked: (1) J003: only F7 left (a new POSIX-only test fixture fails on native Windows; code F1 resolved): integrate with F7 as known-limit fixed in J008? (2) J004: only F8 left (verification claims not bound to the candidate; F2, F6 resolved): coordinator runs the record-new tests and the job-tier stamp on the exact head and integrates if they pass? (3) J005: F8 left (command guard rejects some valid quoted install prefixes with spaces or parentheses): one more correction and review round? Operator: (1) integrate J003, F7 known-limit fixed in J008; (2) coordinator verifies J004 on the exact head and integrates if it passes; (3) J005 gets one more correction and review round.
 
 ## J001
 
@@ -137,4 +137,5 @@ Integration: initiative-branch
 
 ### Acceptance
 
+- J003 V004 F7 (known-limit carried here): `tests/isswf-dispatch.mjs` runs a POSIX-only `pi` shebang fixture with a relative PATH unconditionally; make it pass on native Windows.
 - On Windows, the operator runs the delegation probes (Claude and Pi delegates, Pi coordinating Claude, read-only refusal, bound tools, cancellation) and the tests; each failure is fixed in this job and the probes pass.
