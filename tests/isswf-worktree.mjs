@@ -10,13 +10,15 @@ const source = resolve(process.argv[2] ?? '.');
 const cli = join(source, 'tools/isswf-worktree.mjs');
 const root = await mkdtemp(join(tmpdir(), 'isswf-worktree-'));
 const project = join(root, 'project');
-await mkdir(project);
-initRepository(project, ['-b', 'main']);
 const git = (...args) => {
   const result = spawnSync('git', ['-C', project, ...args], { encoding: 'utf8', timeout: 15000 });
   assert.equal(result.status, 0, result.stderr);
   return result.stdout.trim();
 };
+await mkdir(project);
+initRepository(project, ['-b', 'main']);
+git('config', 'user.email', 't@example.invalid');
+git('config', 'user.name', 'T');
 await writeFile(join(project, 'source.txt'), 'baseline\n');
 git('add', '.');
 git('commit', '-qm', 'baseline');
