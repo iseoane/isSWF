@@ -1285,7 +1285,8 @@ try {
   {
     const name = 'hang';
     const started = Date.now();
-    const result = await run(name, 'hang', { timeoutMs: 3000 });
+    // Windows acpx takes about 3.7 s to bring the stand-in to its prompt; a timeout during that startup races with process creation, so taskkill can exit nonzero and leave cleanup unknown.
+    const result = await run(name, 'hang', { timeoutMs: process.platform === 'win32' ? 9000 : 3000 });
     assert.equal(result.status, 'timeout');
     assert.equal(result.cleanup, timeoutCleanup);
     assert.ok(Date.now() - started < 15000, 'the timeout ends the run within its grace period');
