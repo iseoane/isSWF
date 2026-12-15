@@ -28,6 +28,12 @@ const standin = join(root, 'standin-acp.mjs');
 const adapterPin = agent => ACPX_PINS.adapters[agent];
 const adapterBinPath = agent => join(pinnedPrefix, 'node_modules', ...adapterPin(agent).name.split('/'), 'dist/index.js');
 const fakePiBin = join(root, 'fake pi bin');
+const realSource = await realpath(source);
+const nativeReadRule = (path, subtree = false) => {
+  const text = process.platform === 'win32' ? `//${path[0].toLowerCase()}${path.slice(2).replaceAll('\\', '/')}` : `//${path}`;
+  return subtree ? `${text}/**` : text;
+};
+const factoryAgentsRule = `Read(${nativeReadRule(join(realSource, '.agents'), true)})`;
 const BRIEF = '.factory/initiatives/I0001/jobs/J001/brief-r1.md';
 const CLAUDE_MODEL = 'anthropic/test-model';
 const PI_MODEL = 'nan/test-model';
@@ -278,6 +284,12 @@ try {
   {
     const refusal = spawnSync(process.execPath, [join(source, 'tests/isswf-dispatch-live-refusal.mjs'), source], { encoding: 'utf8', windowsHide: true, timeout: 60000 });
     assert.equal(refusal.status, 0, `${refusal.stdout}${refusal.stderr}`);
+  }
+
+  // The Read allowlist rule forms and the factory-root grant are checked by a focused test that calls no model.
+  {
+    const rules = spawnSync(process.execPath, [join(source, 'tests/isswf-dispatch-read-rules.mjs'), source], { encoding: 'utf8', windowsHide: true, timeout: 60000 });
+    assert.equal(rules.status, 0, `${rules.stdout}${rules.stderr}`);
   }
 
   const { dispatch } = await import(pathToFileURL(corePath).href);
@@ -860,8 +872,8 @@ try {
     assert.deepEqual(JSON.parse(await readFile(claudeResult.argv[policyAt + 1], 'utf8')), { autoApprove: ['isswf_git_evidence: identity', 'isswf_git_evidence: diff', 'isswf_git_evidence: content', ...claudeHandoffFiles.map(path => `Read ${path}`)] }, 'the policy approves the three bound evidence tools and the Read of exactly the handoff files');
     const claudeAllowedAt = claudeResult.argv.indexOf('--allowed-tools');
     assert.ok(claudeAllowedAt > 0, 'a bound Claude review grants the handoff files in the Read allowlist');
-    assert.deepEqual(claudeResult.argv[claudeAllowedAt + 1].split(','), claudeHandoffFiles.map(path => `Read(//${path})`), 'the bound allowlist grants exactly the verified handoff files, one rule per file');
-    assert.ok(!claudeResult.argv[claudeAllowedAt + 1].includes('/**'), 'the bound allowlist emits no directory or glob rule');
+    assert.deepEqual(claudeResult.argv[claudeAllowedAt + 1].split(','), claudeHandoffFiles.map(path => `Read(${nativeReadRule(path)})`).concat(factoryAgentsRule), 'the bound allowlist grants exactly the verified handoff files, one rule per file');
+    assert.equal(claudeResult.argv[claudeAllowedAt + 1].split(',').filter(entry => entry.includes('*')).length, 1, 'the bound allowlist emits no glob rule except the factory .agents directory');
     assert.match(claudeResult.note ?? '', /within the bound-evidence limits/u, 'the bound launch notes the approved handoff reads');
     const claudeBindings = JSON.parse(bindingEntry.value);
     assertBindings(claudeBindings);
@@ -884,7 +896,7 @@ try {
       await put(changedHandoff.handoff.path, `${JSON.stringify(changedEnvelope, null, 2)}\n`);
       const changedRecordDir = recordDirFor('reviewer-changed-envelope');
       await mkdir(changedRecordDir, { recursive: true });
-      await assert.rejects(handoffReadOptions({ task: changedTask, recordDir: changedRecordDir, policyName: 'permission-policy.json' }), error => {
+      await assert.rejects(handoffReadOptions({ task: changedTask, recordDir: changedRecordDir, policyName: 'permission-policy.json', factoryRoot: realSource }), error => {
         assert.equal(error.code, 'handoff-policy-refused', error.message);
         assert.match(error.message, /does not match the handoff-sha256/u, error.message);
         return true;
@@ -952,8 +964,8 @@ try {
     // A ranged Read is titled `Read <path> (start - end)`, which no exact policy rule covers, so the launch also allows ranged reads through the Read allowlist; one exact rule per verified file keeps the grant inside those files.
     const wideAllowedAt = unboundClaude.argv.indexOf('--allowed-tools');
     assert.ok(wideAllowedAt > 0, 'an unbound Claude review grants the handoff files in the Read allowlist');
-    assert.deepEqual(unboundClaude.argv[wideAllowedAt + 1].split(','), [wideHandoff.handoff.path, wideHandoff.envelope.diff.path].map(path => `Read(//${path})`), 'the allowlist grants exactly the verified handoff files, one rule per file');
-    assert.ok(!unboundClaude.argv[wideAllowedAt + 1].includes('/**'), 'the allowlist emits no directory or glob rule');
+    assert.deepEqual(unboundClaude.argv[wideAllowedAt + 1].split(','), [wideHandoff.handoff.path, wideHandoff.envelope.diff.path].map(path => `Read(${nativeReadRule(path)})`).concat(factoryAgentsRule), 'the allowlist grants exactly the verified handoff files, one rule per file');
+    assert.equal(unboundClaude.argv[wideAllowedAt + 1].split(',').filter(entry => entry.includes('*')).length, 1, 'the allowlist emits no glob rule except the factory .agents directory');
 
     // A handoff whose envelope also names a review-guide copy and a remerge diff names those files in the policy too.
     await put(join(project, 'REVIEW.md'), '# Review\n\nStandard review rules.\n');
@@ -980,8 +992,8 @@ try {
     assert.deepEqual(JSON.parse(await readFile(unboundMerge.argv[mergePolicyAt + 1], 'utf8')), { autoApprove: [mergeHandoff.handoff.path, mergeHandoff.envelope.diff.path, mergeHandoff.envelope.reviewGuide.copy, mergeHandoff.envelope.remergeDiffs[0].path].map(path => `Read ${path}`) }, 'the policy names the envelope, its diff, the review-guide copy and the remerge diff and nothing else');
     const mergeAllowedAt = unboundMerge.argv.indexOf('--allowed-tools');
     assert.ok(mergeAllowedAt > 0, 'the merge review grants the handoff files in the Read allowlist');
-    assert.deepEqual(unboundMerge.argv[mergeAllowedAt + 1].split(','), [mergeHandoff.handoff.path, mergeHandoff.envelope.diff.path, mergeHandoff.envelope.reviewGuide.copy, mergeHandoff.envelope.remergeDiffs[0].path].map(path => `Read(//${path})`), 'the merge review grants exactly the verified handoff files, one rule per file');
-    assert.ok(!unboundMerge.argv[mergeAllowedAt + 1].includes('/**'), 'the merge review emits no directory or glob rule');
+    assert.deepEqual(unboundMerge.argv[mergeAllowedAt + 1].split(','), [mergeHandoff.handoff.path, mergeHandoff.envelope.diff.path, mergeHandoff.envelope.reviewGuide.copy, mergeHandoff.envelope.remergeDiffs[0].path].map(path => `Read(${nativeReadRule(path)})`).concat(factoryAgentsRule), 'the merge review grants exactly the verified handoff files, one rule per file');
+    assert.equal(unboundMerge.argv[mergeAllowedAt + 1].split(',').filter(entry => entry.includes('*')).length, 1, 'the merge review emits no glob rule except the factory .agents directory');
 
     // A handoff prepared with `--since` also names its delta diff in the policy and the Read allowlist — one more envelope
     // file, and nothing beyond the envelope files.
@@ -1011,8 +1023,8 @@ try {
     assert.deepEqual(JSON.parse(await readFile(unboundDelta.argv[deltaPolicyAt + 1], 'utf8')), { autoApprove: deltaFiles.map(path => `Read ${path}`) }, 'the delta policy names the envelope, its diff and the delta diff and nothing else');
     const deltaAllowedAt = unboundDelta.argv.indexOf('--allowed-tools');
     assert.ok(deltaAllowedAt > 0, 'the delta review grants the handoff files in the Read allowlist');
-    assert.deepEqual(unboundDelta.argv[deltaAllowedAt + 1].split(','), deltaFiles.map(path => `Read(//${path})`), 'the delta review grants exactly the verified handoff files, one rule per file');
-    assert.ok(!unboundDelta.argv[deltaAllowedAt + 1].includes('/**'), 'the delta review emits no directory or glob rule');
+    assert.deepEqual(unboundDelta.argv[deltaAllowedAt + 1].split(','), deltaFiles.map(path => `Read(${nativeReadRule(path)})`).concat(factoryAgentsRule), 'the delta review grants exactly the verified handoff files, one rule per file');
+    assert.equal(unboundDelta.argv[deltaAllowedAt + 1].split(',').filter(entry => entry.includes('*')).length, 1, 'the delta review emits no glob rule except the factory .agents directory');
     assert.match(unboundDelta.note ?? '', /delta diff/u, 'the unbound note names the delta diff among the approved handoff files');
 
     // A pair within the bound limits is allowed the same handoff reads, so `--since` works on both launch shapes: the bound
@@ -1034,8 +1046,8 @@ try {
     assert.deepEqual(JSON.parse(await readFile(boundDelta.argv[boundDeltaPolicyAt + 1], 'utf8')), { autoApprove: ['isswf_git_evidence: identity', 'isswf_git_evidence: diff', 'isswf_git_evidence: content', ...boundDeltaFiles.map(path => `Read ${path}`)] }, 'the bound delta policy approves the evidence tools and the Read of exactly the handoff files the envelope names, including the delta diff');
     const boundDeltaAllowedAt = boundDelta.argv.indexOf('--allowed-tools');
     assert.ok(boundDeltaAllowedAt > 0, 'the bound delta review grants the handoff files in the Read allowlist');
-    assert.deepEqual(boundDelta.argv[boundDeltaAllowedAt + 1].split(','), boundDeltaFiles.map(path => `Read(//${path})`), 'the bound delta allowlist grants exactly the verified handoff files, one rule per file');
-    assert.ok(!boundDelta.argv[boundDeltaAllowedAt + 1].includes('/**'), 'the bound delta allowlist emits no directory or glob rule');
+    assert.deepEqual(boundDelta.argv[boundDeltaAllowedAt + 1].split(','), boundDeltaFiles.map(path => `Read(${nativeReadRule(path)})`).concat(factoryAgentsRule), 'the bound delta allowlist grants exactly the verified handoff files, one rule per file');
+    assert.equal(boundDelta.argv[boundDeltaAllowedAt + 1].split(',').filter(entry => entry.includes('*')).length, 1, 'the bound delta allowlist emits no glob rule except the factory .agents directory');
     assert.match(boundDelta.note ?? '', /within the bound-evidence limits/u, 'the bound delta launch notes the approved handoff reads');
 
     // A handoff prepared without `--out` lives in the system temp directory, so the grant there must still name files and never that directory.
@@ -1048,8 +1060,8 @@ try {
     const tempAllowedAt = unboundTemp.argv.indexOf('--allowed-tools');
     assert.ok(tempAllowedAt > 0, 'a default-out unbound Claude review grants its handoff files in the Read allowlist');
     const tempFiles = [tempHandoff.handoff.path, tempHandoff.envelope.diff.path, tempHandoff.envelope.reviewGuide.copy, tempHandoff.envelope.remergeDiffs[0].path];
-    assert.deepEqual(unboundTemp.argv[tempAllowedAt + 1].split(','), tempFiles.map(path => `Read(//${path})`), 'a default-out review grants exactly the verified handoff files and never a rule over the temp directory');
-    assert.ok(!unboundTemp.argv[tempAllowedAt + 1].includes('/**'), 'a default-out review emits no directory or glob rule');
+    assert.deepEqual(unboundTemp.argv[tempAllowedAt + 1].split(','), tempFiles.map(path => `Read(${nativeReadRule(path)})`).concat(factoryAgentsRule), 'a default-out review grants exactly the verified handoff files and never a rule over the temp directory');
+    assert.equal(unboundTemp.argv[tempAllowedAt + 1].split(',').filter(entry => entry.includes('*')).length, 1, 'a default-out review emits no glob rule except the factory .agents directory');
     await Promise.all(tempFiles.map(path => rm(path, { force: true })));
 
     // An agent row with no bound-evidence route refuses a reviewer before acpx starts or a record exists.
