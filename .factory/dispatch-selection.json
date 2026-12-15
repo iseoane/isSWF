@@ -37,7 +37,7 @@
     },
     "pi": {
       "isswf-worker": {
-        "model": "nan/deepseek-v4-flash",
+        "model": "nan/glm5.3-flash",
         "effort": "high"
       },
       "isswf-researcher": {
@@ -57,7 +57,9 @@
   "routes": {
     "claude": {
       "isswf:isswf-researcher": "pi-launch",
-      "isswf-researcher": "pi-launch"
+      "isswf-researcher": "pi-launch",
+      "isswf:isswf-worker": "pi-launch",
+      "isswf-worker": "pi-launch"
     }
   }
 }

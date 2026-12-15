@@ -26,6 +26,7 @@ Integration: initiative-branch
 - 2026-12-15: J005 integrated; J002-J005 all closed. Full `node tools/check-quality.mjs` on initiative head c54e31e5: pass (69 s; host-native delegation NOT_RUN, a separate CI check). Next: J006 brief.
 - 2026-12-15: Operator: "Ok adelante coordinador". J006 brief r1 prepared on base c54e31e5 (initiative head after J002-J005); worker on its pi selection, reviewer Claude Opus medium; live reviewer probes for J003 F1/F2 allowed (two per agent).
 - 2026-12-15: The J006 A001 worker stopped mid-attempt: the nan/deepseek-v4-flash quota is spent until 2027-01-05 (402). It left RED 6f976543 and GREEN 4eda885b, plus uncommitted guide edits. Operator: continue with Claude Sonnet medium as worker; the worker routes to pi-launch were removed from `.factory/dispatch-selection.json`.
+- 2026-12-15: Operator: from the next worker launch on, the worker runs on Pi with nan/glm5.3-flash; the worker routes to pi-launch are restored. The running J006 A002 (Claude Sonnet) continues.
 
 ## J001
 
