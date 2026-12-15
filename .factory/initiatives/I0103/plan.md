@@ -23,6 +23,7 @@ Integration: initiative-branch
 - 2026-12-15: J003 integrated. J005 then conflicted with J002-J004 in `tools/isswf-dispatch-core.mjs`, `tests/isswf-dispatch.mjs` and `tooling/quality/stale-statements.json`. Operator: same as J003, one more J005 worker cycle merges origin/initiative/I0103 keeping all behaviors, then one Opus review round on the merge only, a job-tier stamp, and integration.
 - 2026-12-15: J005 V006 (merge-only) failed on F1: the inherited `.acpxrc.json` fixture names claude and pi, so J005's Windows override refusal stops `tests/isswf-dispatch.mjs` on Windows. Operator: one more correction cycle and a short Opus review, then stamp and integrate.
 - 2026-12-15: J005 A007 fixed V006 F1 (fixture acpx config names only standin; the override test restores the file). V007 (Opus) passed; F1-F3 not-material. Native Windows is still unobserved; J008 covers the Windows run.
+- 2026-12-15: J005 integrated; J002-J005 all closed. Full `node tools/check-quality.mjs` on initiative head c54e31e5: pass (69 s; host-native delegation NOT_RUN, a separate CI check). Next: J006 brief.
 
 ## J001
 
