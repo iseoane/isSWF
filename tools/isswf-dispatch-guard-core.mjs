@@ -211,7 +211,7 @@ async function checkBrief(project, relative, checkpoint, join, io, label = 'brie
   if (committed !== 0) refuse(5, `the ${label} ${relative} is not committed at the checkpoint ${checkpoint}`);
 }
 
-// Advisory notes, whatever the parallel-worker mode, from a brief the guard has already accepted; a read or parse fault gives no note, never a refusal.
+// Advisory notes, never refusals, from a brief the guard has already accepted; a read or parse fault gives no note, never a refusal.
 const PERSON_SECTION = /^##[ \t]+Always needs a person[ \t]*$/mu;
 const IDENTITY_SECTION = /^##[ \t]+Identity and authorization[ \t]*$/mu;
 const HIGH_RISK = /\b(?:Risk:?[ \t]+HIGH|HIGH[ -]risk)\b/iu;
