@@ -800,19 +800,35 @@ try {
     assert.equal(await exists(recordDirFor('reviewer-odd-path')), false, 'a refused binding writes no record');
     assert.equal(await exists(envFor('reviewer-odd-path', 'ok').STANDIN_RECORD), false, 'a refused binding starts no process');
 
-    // A valid handoff whose patch is over the bound diff tool's limit refuses before acpx starts or a record exists.
+    // A valid handoff whose patch is over the bound diff tool's limit still dispatches: the reviewer runs unbound and reads the handoff diff file instead of the bound evidence tools.
     await put(join(project, 'large-change.txt'), `${'x'.repeat(80)}\n`.repeat(3000));
     git('add', '-A');
     git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'large candidate');
     const largeCandidate = git('rev-parse', 'HEAD');
     const largeHandoff = await reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: oddCandidate, candidate: largeCandidate, out: join(root, 'handoff-large'), host: 'pi' });
     const largeTask = `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${oddCandidate}\n${largeHandoff.promptLines.join('\n')}\n`;
-    await assert.rejects(run('reviewer-over-limit-diff', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: largeTask }), error => {
-      assert.equal(error.code, 'diff-output-limit', error.message);
-      return true;
-    });
-    assert.equal(await exists(recordDirFor('reviewer-over-limit-diff')), false, 'an over-limit patch writes no record');
-    assert.equal(await exists(envFor('reviewer-over-limit-diff', 'ok').STANDIN_RECORD), false, 'an over-limit patch starts no process');
+    const unboundPi = await run('reviewer-over-limit-unbound-pi', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: largeTask });
+    assert.equal(unboundPi.status, 'finished');
+    assert.equal(unboundPi.evidence, 'unbound-handoff', 'an over-limit review is recorded as unbound');
+    assert.match(unboundPi.note ?? '', /diff-output-limit/u, 'the unbound launch names the limit refusal');
+    assert.equal(unboundPi.argv.includes('--mcp-config'), false, 'an unbound review attaches no evidence server');
+    const unboundPiRecorded = JSON.parse(await readFile(envFor('reviewer-over-limit-unbound-pi', 'ok').STANDIN_RECORD, 'utf8'));
+    assert.equal(unboundPiRecorded.env.PI_SUBAGENT_EXTENSION_BINDINGS, undefined, 'an unbound reviewer receives no bindings');
+    assert.equal(unboundPiRecorded.env.PI_ACP_PI_COMMAND, undefined, 'an unbound review needs no evidence wrapper');
+
+    // A review that names more content paths than the binding allows is dispatched unbound the same way, on Claude.
+    for (let index = 0; index < 66; index += 1) await put(join(project, 'wide', `file-${String(index).padStart(2, '0')}.txt`), `change ${index}\n`);
+    git('add', '-A');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'wide candidate');
+    const wideCandidate = git('rev-parse', 'HEAD');
+    const wideHandoff = await reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: largeCandidate, candidate: wideCandidate, out: join(root, 'handoff-wide'), host: 'claude' });
+    const wideTask = `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${largeCandidate}\n${wideHandoff.promptLines.join('\n')}\n`;
+    const unboundClaude = await run('reviewer-over-paths-unbound-claude', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: wideTask });
+    assert.equal(unboundClaude.status, 'finished');
+    assert.equal(unboundClaude.evidence, 'unbound-handoff', 'an over-paths review is recorded as unbound');
+    assert.match(unboundClaude.note ?? '', /content-paths-out-of-range/u, 'the unbound launch names the path-limit refusal');
+    assert.equal(unboundClaude.argv.includes('--mcp-config'), false, 'an unbound Claude review attaches no evidence server');
+    assert.equal(unboundClaude.argv.includes('--permission-policy'), false, 'an unbound Claude review approves no evidence tool');
 
     // An agent row with no bound-evidence route refuses a reviewer before acpx starts or a record exists.
     const standinRow = { acpxAgent: 'pi', effortOption: 'thought_level', profileDir: '.agents/hosts/pi/agents', profileDelivery: 'task', guard: { host: 'pi', input: 'pi', routes: 'keep' } };

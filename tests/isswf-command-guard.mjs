@@ -328,6 +328,8 @@ for (const command of [
   '/opt/pinned/node_modules/.bin/acpx pi exec',
   'acpx.cmd --format json claude exec hi',
   'sudo env ACPX_LOG=1 acpx pi exec hi',
+  'node /opt/x/node_modules/acpx/dist/cli.js claude exec hi',
+  'node C:\\x\\node_modules\\acpx\\dist\\cli.js pi exec',
 ]) refused(command, 'raw-acpx');
 for (const command of [
   'node /repo/tools/isswf-pi-launch.mjs --project /p --task-file /t --trace /x',
