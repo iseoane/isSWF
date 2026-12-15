@@ -88,6 +88,14 @@ try {
     assert.equal(await code(call({ ...win, host: 'pi', dryRun: true })), 'host-executable-not-found');
     await put(join(bin, 'pi-launcher.js'), '');
     assert.deepEqual((await call({ ...win, host: 'pi', dryRun: true })).argv.slice(0, 2), [process.execPath, join(bin, 'pi-launcher.js')]);
+    // A relative PATH entry resolves against the child's project directory, and the launcher path in argv is absolute.
+    const relativeBin = join(project, 'relative-bin');
+    await put(join(relativeBin, 'pi.cmd'), '');
+    await put(join(relativeBin, 'pi-launcher.js'), '');
+    const relativeWin = { ...base, platform: 'win32', env: { Path: 'relative-bin' } };
+    const relativeArgv = await call({ ...relativeWin, host: 'pi', dryRun: true }).then(result => result.argv.slice(0, 2), error => error.code);
+    assert.deepEqual(relativeArgv, [process.execPath, join(relativeBin, 'pi-launcher.js')]);
+    await rm(relativeBin, { recursive: true, force: true });
     // A continuation builds the same no-shell argv on Windows, including the host's resume flag.
     const winState = join(root, 'continue-windows-state');
     const winClaude = '20261129T102200Z-00000081';

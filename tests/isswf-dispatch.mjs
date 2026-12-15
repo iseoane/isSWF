@@ -496,6 +496,17 @@ try {
       });
       assert.equal(await exists(recordDirFor('reviewer-relative-outside')), false, 'a Pi executable only in the dispatcher directory writes no record');
       assert.equal(await exists(envFor('reviewer-relative-outside', 'ok').STANDIN_RECORD), false, 'a Pi executable only in the dispatcher directory starts no process');
+
+      // On Windows a relative PATH entry resolves the shim to an absolute launcher path for the wrapper.
+      const relativeWin = join(project, 'relative-win');
+      await put(join(relativeWin, 'pi.cmd'), '@echo off\r\n');
+      await put(join(relativeWin, 'pi-launcher.js'), fakePiSource);
+      const winRelative = await run('reviewer-relative-win', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, platform: 'win32', env: { ...envFor('reviewer-relative-win', 'ok'), PATH: 'relative-win' } }).catch(error => error);
+      assert.equal(winRelative.status, 'finished', winRelative.code ?? winRelative.message);
+      const winRelativeRecorded = JSON.parse(await readFile(envFor('reviewer-relative-win', 'ok').STANDIN_RECORD, 'utf8'));
+      const winRelativeWrapper = join(recordDirFor('reviewer-relative-win'), 'pi-evidence-bin', winRelativeRecorded.env.PI_ACP_PI_COMMAND);
+      assert.ok((await readFile(winRelativeWrapper, 'utf8')).includes(`"${join(relativeWin, 'pi-launcher.js').replaceAll('%', '%%')}"`), 'the Windows wrapper runs an absolute launcher path resolved in the target checkout');
+      await rm(relativeWin, { recursive: true, force: true });
     } finally {
       process.chdir(previousCwd);
       await rm(relativeBin, { recursive: true, force: true });
