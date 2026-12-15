@@ -10,31 +10,40 @@ Integration: initiative-branch
 - 2026-12-14: operator: "prepararía todo y un Job al final para comprobar y corregir lo necesario para Windows". Jobs J001-J007 are prepared for Linux; J008 verifies the result on Windows and fixes what fails there. Preparation only: no job is started; each brief is written before its dispatch.
 - 2026-12-14: operator started the initiative ("Adelante, apruebo la iniciativa coordinador!"); PR #65 merged under that start.
 - 2026-12-14: asked, before J001: (1) J001, J005 and J006 touch reserved paths (dispatch-guard conditions, release procedure and the package-acquisition command guard, hooks refusing raw acpx): approve each before its merge, or now? Operator: "Apruebo ya los tres": those jobs merge after a passing review and green CI like the others. (2) Where acpx comes from in tests: add it pinned to `tooling/host-tests` (operator runs the install once) or a stand-in? Operator: add it to `tooling/host-tests`; end-user delivery of acpx stays in J005.
+- 2026-12-14: J001 V001 F6: isswf-security considered for the acpx launch boundary and not selected for J001: the role, tool and read-only boundaries are J002 and J003, which select it.
+- 2026-12-14: J001 V001 F5: the RED commit failed on the missing CLI entry point, not on dispatch behavior. Recorded as a known limit; red-first evidence is not reconstructed, and round 2 brings behavioral RED for its new behavior.
+- 2026-12-15: briefs J002-J005 prepared at base 4f7d154e (initiative/I0103 after J001), to run in parallel; J002, J003 and J004 share `tools/isswf-dispatch-core.mjs`, conflicts resolved at merge.
+- 2026-12-15: operator ("No veo que esté haciendo nada") asked to proceed: J002-J005 dispatched in parallel.
+- 2026-12-14: J001 V003 failed with the correction and review budget spent (F2 remainder: reparented descendants; F8: Windows fixture teardown). Operator: "2 rondas más si las necesitas": the J001 budget is extended by two correction cycles and two review rounds.
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: `isswf dispatch` launches an isSWF role on Claude or Pi through acpx
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Operator installs acpx in the job worktree's tooling/host-tests; then dispatch the Pi worker.
+- Next step: None.
 
 ### Acceptance
 
 - One command takes the role, agent, brief, checkpoint and base, applies the current dispatch-guard conditions (selection, plan, brief at checkpoint, full SHAs) before launching, and refuses naming the failed condition.
 - It maps the selected model and effort to each agent (`effort` for Claude, `thought_level` for Pi), runs in the job worktree, and writes the NDJSON stream and the resolved acpx and adapter versions into the run record; covered by tests that do not call a model.
 
+### Evidence
+
+- Merged into initiative/I0103, review V005 passed, job-tier stamp on the code commit
+
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: Read-only roles cannot write on Claude or Pi
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: After J001.
+- Next step: Worker A001 running in parallel.
 
 ### Acceptance
 
@@ -42,13 +51,13 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: Bound reviewers get the git-evidence tools on Claude and Pi
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: After J001.
+- Next step: Worker A001 running in parallel.
 
 ### Acceptance
 
@@ -56,13 +65,13 @@ Integration: initiative-branch
 
 ## J004
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: Run usage and cost reach the run ledger for both agents
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: After J001.
+- Next step: Worker A001 running in parallel.
 
 ### Acceptance
 
@@ -70,13 +79,13 @@ Integration: initiative-branch
 
 ## J005
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: acpx and adapters are pinned per release and updated at release time
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J005/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: After J001.
+- Next step: Worker A001 running in parallel.
 
 ### Acceptance
 
