@@ -230,7 +230,7 @@ async function readJob(fs, job, dirs, initiativeId, skipped) {
   };
 }
 
-async function readInitiative(fs, id, dir, worktreeStateDirs, skipped, { includeCompleted = false } = {}) {
+async function readInitiative(fs, id, dir, worktreeStateDirs, skipped, { includeCompleted = false, job: selectedJob } = {}) {
   const join = joiner(dir);
   const planPath = join(dir, 'plan.md');
   const plan = await readBounded(fs, planPath, skipped, { regular: true });
@@ -241,6 +241,10 @@ async function readInitiative(fs, id, dir, worktreeStateDirs, skipped, { include
     jobs = parsePlan(plan ?? '');
   } catch (error) {
     return { id, title: title ?? UNKNOWN, type: UNKNOWN, status: 'unparsed', planError: planErrorDetail(error), jobs: [], ...(missing && { missing: true }) };
+  }
+  if (selectedJob !== undefined) {
+    jobs = jobs.filter(job => job.id === selectedJob);
+    if (jobs.length === 0) throw Error(`job not found: ${selectedJob}`);
   }
   // A closed initiative is not drawn by default, so its job folders are never opened; reporting opts in.
   if (!includeCompleted && jobs.every(job => job.reportedStatus === 'completed')) {
@@ -353,14 +357,24 @@ export async function initiativesDir(project, fs) {
 
 /** Every initiative under the active state directory, including unopened and closed ones, with its jobs. */
 export async function readInitiatives(project, fs, options = {}) {
+  const { initiative: selectedInitiative, job: selectedJob } = options;
+  if (selectedJob !== undefined && selectedInitiative === undefined) throw Error('job selection requires initiative');
+  if (selectedInitiative !== undefined && !/^I\d+$/u.test(selectedInitiative)) throw Error(`invalid initiative selector: ${selectedInitiative}`);
+  if (selectedJob !== undefined && !/^J\d+$/u.test(selectedJob)) throw Error(`invalid job selector: ${selectedJob}`);
   let join, stateDir;
   ({ project, join, stateDir } = await initiativesDir(project, fs));
   if (!(await fs.exists(stateDir))) throw Error(`no initiatives directory at ${stateDir}`);
   const worktreeStateDirs = await linkedStateDirs(fs, project, join, stateDir);
   const skipped = [];
   const initiatives = [];
-  const ids = (await listDir(fs, stateDir)).filter(e => e.kind === 'dir' && /^I\d+$/.test(e.name)).map(e => e.name).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
-  for (const id of ids) initiatives.push(await readInitiative(fs, id, join(stateDir, id), worktreeStateDirs, skipped, options));
+  let ids = (await listDir(fs, stateDir)).filter(e => e.kind === 'dir' && /^I\d+$/.test(e.name)).map(e => e.name).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
+  if (selectedInitiative !== undefined) {
+    if (!ids.includes(selectedInitiative)) throw Error(`initiative not found: ${selectedInitiative}`);
+    ids = [selectedInitiative];
+  }
+  // Explicit selection opens the chosen initiative even when every job is completed.
+  const selectedOptions = selectedInitiative === undefined ? options : { ...options, includeCompleted: true };
+  for (const id of ids) initiatives.push(await readInitiative(fs, id, join(stateDir, id), worktreeStateDirs, skipped, selectedOptions));
   return { schemaVersion: SCHEMA_VERSION, project, stateDir, initiatives, skipped };
 }
 

@@ -31,19 +31,38 @@ export async function readSnapshot(project, fs = nodeFs, options = {}) {
   return snapshot;
 }
 
+function parseArguments(argv) {
+  const options = {};
+  const switches = new Set(['--usage', '--all']);
+  const valued = new Set(['--project', '--initiative', '--job']);
+  for (let index = 0; index < argv.length; index += 1) {
+    const argument = argv[index];
+    if (switches.has(argument)) {
+      if (Object.hasOwn(options, argument.slice(2))) return null;
+      options[argument.slice(2)] = true;
+      continue;
+    }
+    if (!valued.has(argument) || Object.hasOwn(options, argument.slice(2))) return null;
+    const value = argv[index + 1];
+    if (value === undefined || value.startsWith('--')) return null;
+    options[argument.slice(2)] = value;
+    index += 1;
+  }
+  if (typeof options.project !== 'string' || !isAbsolute(options.project)) return null;
+  if (options.initiative !== undefined && !/^I\d+$/u.test(options.initiative)) return null;
+  if (options.job !== undefined && (options.initiative === undefined || !/^J\d+$/u.test(options.job))) return null;
+  return options;
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const [flag, project, ...rest] = process.argv.slice(2);
-  const flags = new Set(rest);
-  const validFlags = rest.every(flag => flag === '--usage' || flag === '--all') && flags.size === rest.length;
-  const usage = flags.has('--usage');
-  const all = flags.has('--all');
-  if (flag !== '--project' || !project || !validFlags || !isAbsolute(project)) {
-    console.error('Usage: node tools/isswf-snapshot.mjs --project /absolute/project [--usage] [--all]');
+  const options = parseArguments(process.argv.slice(2));
+  if (!options) {
+    console.error('Usage: node tools/isswf-snapshot.mjs --project /absolute/project [--usage] [--all] [--initiative I<id> [--job J<id>]]');
     process.exitCode = 2;
   } else {
     try {
-      const snapshot = await readSnapshot(project, nodeFs, { includeCompleted: all });
-      if (usage) {
+      const snapshot = await readSnapshot(options.project, nodeFs, { includeCompleted: options.all === true, initiative: options.initiative, job: options.job });
+      if (options.usage) {
         // Same roots the hosts use: CLAUDE_CONFIG_DIR (as token-native-claude-transcript.mjs) and PI_CODING_AGENT_DIR.
         const claudeDir = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
         const piDir = process.env.PI_CODING_AGENT_DIR || join(homedir(), '.pi', 'agent');
