@@ -1,9 +1,9 @@
 import { gitFixtureArgs, initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { delimiter, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
@@ -62,7 +62,7 @@ import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 const mode = process.env.STANDIN_MODE || 'ok';
-const record = { argv: process.argv.slice(2), cwd: process.cwd(), env: { PI_SUBAGENT_EXTENSION_BINDINGS: process.env.PI_SUBAGENT_EXTENSION_BINDINGS, ISSWF_GIT_EVIDENCE_BINDINGS: process.env.ISSWF_GIT_EVIDENCE_BINDINGS }, bindingEnvKeys: Object.keys(process.env).filter(key => ['PI_SUBAGENT_EXTENSION_BINDINGS', 'ISSWF_GIT_EVIDENCE_BINDINGS'].includes(key.toUpperCase())).sort() };
+const record = { argv: process.argv.slice(2), cwd: process.cwd(), env: { PI_SUBAGENT_EXTENSION_BINDINGS: process.env.PI_SUBAGENT_EXTENSION_BINDINGS, ISSWF_GIT_EVIDENCE_BINDINGS: process.env.ISSWF_GIT_EVIDENCE_BINDINGS, PI_ACP_PI_COMMAND: process.env.PI_ACP_PI_COMMAND }, bindingEnvKeys: Object.keys(process.env).filter(key => ['PI_SUBAGENT_EXTENSION_BINDINGS', 'ISSWF_GIT_EVIDENCE_BINDINGS'].includes(key.toUpperCase())).sort() };
 writeFileSync(process.env.STANDIN_RECORD, JSON.stringify(record));
 if (process.env.STANDIN_SELF_PID) writeFileSync(process.env.STANDIN_SELF_PID, String(process.pid));
 const option = (id, category, values) => ({ id, name: id, type: 'select', ...(category ? { category } : {}), currentValue: values[0], options: values.map(value => ({ value, name: value })) });
@@ -365,6 +365,43 @@ try {
     assertBindings(JSON.parse(piRecorded.env.PI_SUBAGENT_EXTENSION_BINDINGS));
     const manifest = JSON.parse(await readFile(join(source, 'package.json'), 'utf8'));
     assert.ok(manifest.pi.extensions.includes('./tools/git-evidence-pi-extension.mjs'), 'the Pi package loads the evidence extension in the Pi process pi-acp starts');
+    const evidenceExtension = join(source, 'tools/git-evidence-pi-extension.mjs');
+    const piCommand = piRecorded.env.PI_ACP_PI_COMMAND;
+    assert.ok(piCommand, 'the Pi review launch arranges for pi-acp to load the evidence extension');
+    assert.equal(await exists(piCommand), true, 'the evidence extension launch wrapper exists');
+    const wrapperText = await readFile(piCommand, 'utf8');
+    assert.ok(wrapperText.includes(evidenceExtension), 'the wrapper passes the evidence extension to Pi');
+    if (process.platform !== 'win32') {
+      const fakeBin = join(root, 'fake-pi-bin');
+      const fakePiMarker = join(root, 'fake-pi.argv.json');
+      await put(join(fakeBin, 'pi'), `#!/usr/bin/env node\nimport { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(fakePiMarker)}, JSON.stringify(process.argv.slice(2)));\n`);
+      await chmod(join(fakeBin, 'pi'), 0o755);
+      const wrapped = spawnSync(piCommand, ['--mode', 'rpc', '--no-themes'], { encoding: 'utf8', env: { ...process.env, PATH: `${fakeBin}${delimiter}${process.env.PATH}` }, windowsHide: true });
+      assert.equal(wrapped.status, 0, wrapped.stderr);
+      assert.deepEqual(JSON.parse(await readFile(fakePiMarker, 'utf8')), ['-e', evidenceExtension, '--mode', 'rpc', '--no-themes']);
+    } else {
+      assert.match(wrapperText, /%\*/u, 'the Windows wrapper forwards pi-acp arguments');
+    }
+
+    // The evidence extension must load before a Pi review starts; missing or broken packages refuse with no record or process.
+    const profile = await profileBody('.agents/hosts/pi/agents/isswf-reviewer.md');
+    const minimalFactory = join(root, 'factory-no-evidence');
+    await put(join(minimalFactory, '.agents/hosts/pi/agents/isswf-reviewer.md'), `---\ntools: read\nsubagentOnlyExtensions: ./missing.mjs\n---\n${profile}\n`);
+    await assert.rejects(run('reviewer-no-extension', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, factoryRoot: minimalFactory }), error => {
+      assert.equal(error.code, 'extension-not-found', error.message);
+      return true;
+    });
+    assert.equal(await exists(recordDirFor('reviewer-no-extension')), false, 'a missing evidence extension writes no record');
+    assert.equal(await exists(envFor('reviewer-no-extension', 'ok').STANDIN_RECORD), false, 'a missing evidence extension starts no process');
+    const brokenFactory = join(root, 'factory-broken-evidence');
+    await put(join(brokenFactory, '.agents/hosts/pi/agents/isswf-reviewer.md'), `---\ntools: read\nsubagentOnlyExtensions: ./missing.mjs\n---\n${profile}\n`);
+    await put(join(brokenFactory, 'tools/git-evidence-pi-extension.mjs'), "import './missing.mjs';\nexport default function () {}\n");
+    await assert.rejects(run('reviewer-broken-extension', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, factoryRoot: brokenFactory }), error => {
+      assert.equal(error.code, 'extension-load-failed', error.message);
+      return true;
+    });
+    assert.equal(await exists(recordDirFor('reviewer-broken-extension')), false, 'a broken evidence extension writes no record');
+    assert.equal(await exists(envFor('reviewer-broken-extension', 'ok').STANDIN_RECORD), false, 'a broken evidence extension starts no process');
 
     const claudeTask = taskFor((await handoff('claude')).promptLines);
     const claudeResult = await run('reviewer-claude', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: claudeTask });
