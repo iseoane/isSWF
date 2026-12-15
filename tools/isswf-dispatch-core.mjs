@@ -237,10 +237,10 @@ async function readAcpxConfig(file) {
   let text;
   try { text = await readFile(file, 'utf8'); } catch (error) {
     if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return undefined;
-    throw fail('read-only-config-invalid', `the acpx configuration ${file} is unreadable: ${error.message}`);
+    throw fail('read-only-config-invalid', `the acpx configuration ${file} is unreadable (${error.code ?? 'unknown'})`);
   }
   let config;
-  try { config = JSON.parse(text); } catch (error) { throw fail('read-only-config-invalid', `the acpx configuration ${file} is not valid JSON: ${error.message}`); }
+  try { config = JSON.parse(text); } catch { throw fail('read-only-config-invalid', `the acpx configuration ${file} is not valid JSON`); }
   if (config === null || typeof config !== 'object' || Array.isArray(config)) throw fail('read-only-config-invalid', `the acpx configuration ${file} needs a JSON object`);
   return config;
 }
