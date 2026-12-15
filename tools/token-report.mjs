@@ -71,7 +71,7 @@ function summarize(input) {
   const unattributedRows = rows.filter(row => row.scope === 'unattributed').length;
   const attribution = rows.length === 0 ? 'unknown' : unattributedRows && (individualRows || aggregateRows) ? 'partial' : unattributedRows ? 'unattributed' : aggregateRows && individualRows ? 'mixed-aggregate-and-individual' : aggregateRows ? 'aggregate-only' : 'individual';
   const costUsd = rows.length > 0 && rows.every(row => typeof row.costUsd === 'number') && !costPartial ? rows.reduce((sum, row) => sum + row.costUsd, 0) : null;
-  return { rows, counters, processed, processedSubtotal: processed === null ? knownSubtotal : null, totalStatus: processed === null ? 'partial-subtotal' : 'complete', tokensPartial, costPartial, accepted, tokensPerAccepted: accepted > 0 && processed !== null ? processed / accepted : null, cacheReadShare: cacheDenominator > 0 ? counters.cacheRead / cacheDenominator : null, attribution, coverage: { individualRows, aggregateRows, unattributedRows }, costUsd };
+  return { rows, counters, processed, processedSubtotal: processed === null ? knownSubtotal : null, totalStatus: processed === null ? 'partial-subtotal' : 'complete', tokensPartial, costPartial, accepted, tokensPerAccepted: accepted > 0 && processed !== null ? processed / accepted : null, cacheReadShare: !tokensPartial && cacheDenominator > 0 ? counters.cacheRead / cacheDenominator : null, attribution, coverage: { individualRows, aggregateRows, unattributedRows }, costUsd };
 }
 const SAFE_TEXT = /^[A-Za-z0-9][A-Za-z0-9._:+-]{0,127}$/u;
 const shortHash = value => createHash('sha256').update(String(value)).digest('hex').slice(0, 24);
