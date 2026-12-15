@@ -460,6 +460,10 @@ console.log('run usage observed tests passed');
     await put('project/.factory/initiatives/I0001/plan.md', plan);
     await put(`${job}/A001.md`, `# Attempt\n\n- Brief path: I0001/jobs/J001/brief-r1.md\n- Run: claude agent=a1b2c3\n- Run: dispatch id=${claudeId} dir=${claudeRunDir}\n- Run: dispatch id=${piId} dir=${piRunDir}\n- Run: dispatch id=${customPiId} dir=${customPiRunDir}\n- Run: dispatch id=${missingPiId} dir=${missingPiDir}\n`);
     await put('dispatch-runs/claude/result.json', resultOf(claudeId, 'claude', claudeRunDir, { usage: { input: 2, output: 5, cacheRead: 9622, cacheWrite: 9420, total: 19049, costUsd: 0.00210872 } }));
+    await put('dispatch-claude/projects/-repo/s1/subagents/agent-a1b2c3.jsonl', jsonl([
+      user('2026-01-04T00:00:00.000Z', 'go'),
+      assistant('req_existing', '2026-01-04T00:00:01.000Z', claudeUsage(3, 4, 5, 6), [{ type: 'text', text: 'ok' }], 'end_turn', 'claude-existing'),
+    ]));
     await put('dispatch-runs/pi-found/result.json', resultOf(piId, 'pi', piRunDir, { sessionId: piSession }));
     await put('dispatch-runs/pi-custom/result.json', resultOf(customPiId, 'pi', customPiRunDir, { sessionId: customPiSession }));
     await put('dispatch-runs/pi-missing/result.json', resultOf(missingPiId, 'pi', missingPiDir, { sessionId: missingPiSession }));
@@ -476,6 +480,19 @@ console.log('run usage observed tests passed');
     ]));
     const snapshot = await readSnapshot(project, nodeFs);
     await addRunUsage(snapshot, { fs: nodeFs, claudeDir, piDir, piAcpMap, project, cache: new Map() });
+    const snapshotPath = join(dir, 'snapshot.json');
+    await writeFile(snapshotPath, JSON.stringify(snapshot));
+    const reportRun = spawnSync(process.execPath, [join(source, 'tools/token-report.mjs'), '--snapshot', snapshotPath], { encoding: 'utf8', timeout: 15000 });
+    assert.equal(reportRun.status, 0, reportRun.stderr);
+    const reported = JSON.parse(reportRun.stdout);
+    const reportRows = reported.totals.rows;
+    const reportedDispatchClaude = reportRows.find(row => row.host === 'claude' && row.counters.input === 2);
+    assert.ok(reportedDispatchClaude, 'the token report includes the Claude dispatch run beside existing runs');
+    assert.deepEqual(reportedDispatchClaude.counters, { input: 2, output: 5, cacheRead: 9622, cacheWrite: 9420 });
+    assert.equal(reportedDispatchClaude.costUsd, 0.00210872);
+    assert.deepEqual(reportRows.find(row => row.host === 'claude' && row.model === 'claude-existing')?.counters, { input: 3, output: 4, cacheRead: 5, cacheWrite: 6 });
+    assert.deepEqual(reportRows.find(row => row.host === 'pi' && row.model === 'pi-test-3')?.counters, { input: 10, output: 2, cacheRead: 3, cacheWrite: 4 });
+    assert.equal(reported.totals.processed, 3 + 4 + 5 + 6 + 2 + 5 + 9622 + 9420 + 10 + 2 + 3 + 4 + 7 + 1 + 1);
     const entry = snapshot.initiatives[0].jobs[0].rounds[0].entries.find(item => item.id === 'A001');
     assert.deepEqual(entry.runs.map(({ host, kind, id }) => [host, kind, id]), [
       ['claude', 'agent', 'a1b2c3'],
@@ -486,11 +503,13 @@ console.log('run usage observed tests passed');
     ]);
     assert.equal(entry.runs[1].recordDir, claudeRunDir);
     const [existing, claude, pi, customPi, missing] = entry.runs.map(run => run.usage);
-    assert.equal(existing.reason, 'transcript-not-found');
+    assert.equal(existing.found, true);
+    assert.equal(existing.model, 'claude-existing');
+    assert.deepEqual(existing.tokens, { input: 3, output: 4, cacheRead: 5, cacheWrite: 6 });
     assert.deepEqual(claude, {
       found: true, finished: true, model: 'unknown', tokens: { input: 2, output: 5, cacheRead: 9622, cacheWrite: 9420 },
       durationMs: 'unknown', skills: {}, agentsReads: {}, usedSkills: {}, usedReferences: {}, usedHostGuides: {}, costUsd: 0.00210872,
-      readPaths: [], commands: [], editedPaths: [],
+      readPaths: [], commands: [], editedPaths: [], host: 'claude',
     });
     assert.equal(pi.found, true);
     assert.equal(pi.finished, true);
@@ -500,6 +519,7 @@ console.log('run usage observed tests passed');
     assert.deepEqual(pi.usedReferences, { '.agents/roles/worker.md': 1 });
     assert.deepEqual(pi.readPaths, ['/repo/.agents/roles/worker.md']);
     assert.equal(pi.costUsd, 'unknown');
+    assert.equal(pi.host, 'pi');
     assert.equal(customPi.found, true, 'a Pi session outside the default sessions tree resolves through pi-acp\'s stored sessionFile');
     assert.equal(customPi.model, 'pi-custom');
     assert.deepEqual(customPi.tokens, { input: 7, output: 1, cacheRead: 1, cacheWrite: 0 });
