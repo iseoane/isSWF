@@ -15,6 +15,7 @@ Integration: initiative-branch
 - 2026-12-15: briefs J002-J005 prepared at base 4f7d154e (initiative/I0103 after J001), to run in parallel; J002, J003 and J004 share `tools/isswf-dispatch-core.mjs`, conflicts resolved at merge.
 - 2026-12-15: operator ("No veo que esté haciendo nada") asked to proceed: J002-J005 dispatched in parallel.
 - 2026-12-14: J001 V003 failed with the correction and review budget spent (F2 remainder: reparented descendants; F8: Windows fixture teardown). Operator: "2 rondas más si las necesitas": the J001 budget is extended by two correction cycles and two review rounds.
+- 2026-12-15: J002-J005 budgets spent (V003). Asked: (1) J002 V003 inconclusive only for a missing behavioral RED on criterion 3 (refusal verified): accept as known-limit and integrate? (2) J003 (Pi evidence preflight vs wrapper executable lookup), J004 (F2 bounded consumer, F8 unsupported verification claims) and J005 (effective-lock selection, portable fixture) still fail: extend each by one correction cycle and one review round? Answer pending.
 
 ## J001
 
