@@ -533,6 +533,38 @@ console.log('run usage observed tests passed');
     assert.equal(checked.status, 0, checked.stderr);
     const notes = JSON.parse(checked.stdout).files[0].notes ?? [];
     assert.equal(notes.some(note => note.includes('brief names methodology') || note.includes('reported check not among')), false, `record checker infers no negative observations: ${JSON.stringify(notes)}`);
+
+    // A partial transcript keeps its lower-bound counters and cost flagged as partial through the report.
+    const partialPiId = '99999999-aaaa-4bbb-8ccc-dddddddddddd';
+    const partialPiSession = '04d5843e-ac07-0946-ef7f-bac16748e3db';
+    const partialRunDir = join(dir, 'dispatch-runs/pi-partial');
+    const partialProject = join(dir, 'partial-project');
+    const partialJob = 'partial-project/.factory/initiatives/I0002/jobs/J001';
+    await put(`${partialJob}/brief-r1.md`, '# Brief\n');
+    await put('partial-project/.factory/initiatives/I0002/plan.md', '# I0002: Partial usage\n\nType: enhancement\n\n## J001\n\n- Status: in-progress\n- Objective: Usage.\n- Depends on: None\n- Brief: [brief-r1.md](jobs/J001/brief-r1.md)\n- Blocker: None.\n- Next step: Continue.\n\n### Acceptance\n\n- Works.\n\n### Evidence\n\n- None.\n');
+    await put(`${partialJob}/A001.md`, `# Attempt\n\n- Brief path: I0002/jobs/J001/brief-r1.md\n- Run: dispatch id=${partialPiId} dir=${partialRunDir}\n`);
+    await put('dispatch-runs/pi-partial/result.json', resultOf(partialPiId, 'pi', partialRunDir, { sessionId: partialPiSession }));
+    await put(`dispatch-pi/sessions/--repo--/2026-01-05T00-00-00-000Z_${partialPiSession}.jsonl`, `not json\n${jsonl([
+      { type: 'session', version: 3, id: partialPiSession, timestamp: '2026-01-05T00:00:00.000Z', cwd: '/repo' },
+      { type: 'message', id: 'p1', timestamp: '2026-01-05T00:00:01.000Z', message: { role: 'assistant', model: 'claude-haiku-4-5', usage: { input: 1000000, output: 1000000, cacheRead: 1000000, cacheWrite: 1000000, totalTokens: 4000000 }, stopReason: 'stop', content: [], timestamp: '2026-01-05T00:00:01.000Z' } },
+    ])}`);
+    const partialSnapshot = await readSnapshot(partialProject, nodeFs);
+    await addRunUsage(partialSnapshot, { fs: nodeFs, claudeDir, piDir, piAcpMap, project: partialProject, cache: new Map() });
+    const partialSnapshotPath = join(dir, 'partial-snapshot.json');
+    await writeFile(partialSnapshotPath, JSON.stringify(partialSnapshot));
+    const partialReportRun = spawnSync(process.execPath, [join(source, 'tools/token-report.mjs'), '--snapshot', partialSnapshotPath], { encoding: 'utf8', timeout: 15000 });
+    assert.equal(partialReportRun.status, 0, partialReportRun.stderr);
+    const partialTotals = JSON.parse(partialReportRun.stdout).totals;
+    const partialRow = partialTotals.rows[0];
+    assert.deepEqual([partialRow.tokensPartial, partialRow.costPartial], [true, true], 'a partial resolved run keeps its partial flags in the report row');
+    assert.deepEqual(partialRow.counters, { input: 1000000, output: 1000000, cacheRead: 1000000, cacheWrite: 1000000 });
+    assert.equal(partialRow.costUsd, 7.35);
+    assert.deepEqual([partialTotals.tokensPartial, partialTotals.costPartial], [true, true], 'partial flags survive aggregation');
+    assert.equal(partialTotals.processed, null, 'partial token counters are not presented as a complete total');
+    assert.equal(partialTotals.processedSubtotal, 4000000);
+    assert.equal(partialTotals.totalStatus, 'partial-subtotal');
+    assert.equal(partialTotals.tokensPerAccepted, null);
+    assert.equal(partialTotals.costUsd, null, 'a partial cost estimate is not presented as a complete cost');
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
