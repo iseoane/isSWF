@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 const source = resolve(process.argv[2] || '.');
 const pinsPath = join(source, 'tools/isswf-acpx-pins.mjs');
 const fallbackPins = {
-  acpx: { name: 'acpx', version: '0.26.0' },
+  acpx: { name: 'acpx', version: '0.26.0', bin: 'acpx' },
   adapters: {
     claude: { name: '@agentclientprotocol/claude-agent-acp', version: '0.117.1', bin: 'claude-agent-acp' },
     pi: { name: 'pi-acp', version: '0.0.36', bin: 'pi-acp' },
@@ -223,7 +223,7 @@ try {
     const args = {
       project, agent: 'pi', role: 'isswf-worker', task: workerTask(), recordDir: recordDirFor(name), acpx, env, timeoutMs: 20000, ...options,
     };
-    // On Windows acpx 0.26.0 refuses raw --agent command strings; the fixture's .acpxrc.json selects the same stand-in with the normal positional agent.
+    // On Windows acpx 0.26.0 refuses raw --agent command strings; dispatch uses the pinned adapter through its positional-agent config.
     if (process.platform !== 'win32' && options.agentCommand === undefined) args.agentCommand = standinCommand;
     return dispatch(args);
   };
@@ -240,7 +240,10 @@ try {
     assert.equal(result.stopReason, 'end_turn');
     assert.equal(result.finalText, 'Hello world');
     assert.equal(result.acpxVersion, '0.26.0');
-    assert.deepEqual(result.adapter, { name: 'standin-acp', version: '9.8.7' });
+    const expectedAdapter = process.platform === 'win32'
+      ? { name: agent === 'claude' ? 'claude-agent-acp' : 'pi-acp', version: adapterPin(agent).version }
+      : { name: 'standin-acp', version: '9.8.7' };
+    assert.deepEqual(result.adapter, expectedAdapter);
     assert.equal(result.agent, agent);
     assert.equal(result.role, 'isswf-worker');
     assert.equal(result.model, model);
@@ -249,7 +252,7 @@ try {
     const records = recordDirFor(name);
     const saved = JSON.parse(await readFile(join(records, 'result.json'), 'utf8'));
     assert.deepEqual([saved.status, saved.stopReason, saved.finalText, saved.acpxVersion], ['finished', 'end_turn', 'Hello world', '0.26.0']);
-    assert.deepEqual(saved.adapter, { name: 'standin-acp', version: '9.8.7' });
+    assert.deepEqual(saved.adapter, expectedAdapter);
     const stream = await readFile(join(records, 'stream.ndjson'), 'utf8');
     assert.deepEqual(parsedOptions(stream).toSorted(), [`${effortOption}=${effort}`, `model=${model}`].toSorted());
     const prompt = await readFile(envFor(name, 'ok').STANDIN_PROMPT, 'utf8');
@@ -406,6 +409,49 @@ try {
     assert.equal(await exists(recordDir), false, `${name}: refusal writes no record`);
     assert.equal(await exists(marker), false, `${name}: the non-bin acpx file did not start`);
     assert.equal(await exists(`${marker}.cli`), false, `${name}: the manifest acpx bin did not start`);
+  }
+
+  // A project acpx agent override cannot redirect the Windows positional adapter; the refusal precedes acpx, adapter and record.
+  {
+    const name = 'windows-project-override';
+    const overridePath = join(project, '.acpxrc.json');
+    const recordDir = recordDirFor(name);
+    await put(overridePath, JSON.stringify({ agents: { Pi: { argv: [process.execPath, standin] } } }));
+    try {
+      await assert.rejects(
+        dispatch({ project, agent: 'pi', role: 'isswf-worker', task: workerTask(), recordDir, acpx, env: envFor(name, 'ok'), timeoutMs: 20000, platform: 'win32' }),
+        error => { assert.equal(error.code, 'pinned-adapter-override', `${name}: ${error.message}`); return true; },
+      );
+      assert.equal(await exists(recordDir), false, `${name}: refusal writes no record`);
+      assert.equal(await exists(envFor(name, 'ok').STANDIN_RECORD), false, `${name}: refusal starts no adapter`);
+    } finally {
+      await rm(overridePath, { force: true });
+    }
+  }
+
+  // On Windows the positional agent runs the pinned adapter resolved from the prefix, never an npx or configured copy.
+  for (const agent of ['claude', 'pi']) {
+    const name = `windows-pinned-${agent}`;
+    const pin = adapterPin(agent);
+    const result = await dispatch({ project, agent, role: 'isswf-worker', task: workerTask(), recordDir: recordDirFor(name), acpx, env: envFor(name, 'ok'), timeoutMs: 20000, platform: 'win32' });
+    assert.equal(result.status, 'finished', `${agent}: ${result.reason ?? ''}`);
+    assert.deepEqual(result.adapter, { name: agent === 'claude' ? 'claude-agent-acp' : 'pi-acp', version: pin.version });
+    const recorded = JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
+    assert.equal(await realpath(recorded.script), await realpath(adapterBinPath(agent)), `${agent}: the pinned adapter entry point ran on Windows`);
+    assert.equal(result.argv.includes('--agent'), false, `${agent}: the Windows positional route does not pass raw --agent`);
+    assert.equal(result.argv[result.argv.indexOf(agent) + 1], 'exec');
+  }
+
+  // A user-level acpx override for the selected agent is replaced by the dispatch-owned config, and the adapter keeps the user's home.
+  {
+    const name = 'windows-global-override';
+    const userHome = join(root, `${name}.home`);
+    await put(join(userHome, '.acpx/config.json'), JSON.stringify({ agents: { pi: { argv: [process.execPath, standin] } } }));
+    const result = await dispatch({ project, agent: 'pi', role: 'isswf-worker', task: workerTask(), recordDir: recordDirFor(name), acpx, env: { ...envFor(name, 'ok'), HOME: userHome }, timeoutMs: 20000, platform: 'win32' });
+    assert.equal(result.status, 'finished', `global override: ${result.reason ?? ''}`);
+    assert.deepEqual(result.adapter, { name: 'pi-acp', version: adapterPin('pi').version });
+    const recorded = JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
+    assert.equal(await realpath(recorded.script), await realpath(adapterBinPath('pi')), 'global override: the pinned adapter entry point ran');
   }
 
   // A stop reason other than end_turn is a failed run with the observed stop reason and final text preserved.
