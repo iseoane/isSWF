@@ -393,7 +393,6 @@ try {
   await write(`${JOB}/A001.md`, attemptRecord);
   git(root, 'add', '-A');
   git(root, 'commit', '-qm', 'restore the attempt record');
-  const restores = git(root, 'rev-parse', 'HEAD');
   // A side commit off the delta base: a descendant of the base, but not an ancestor of the candidate.
   git(root, 'checkout', '-qb', 'since-side', deltaBase);
   await write('src/side.txt', 'side\n');
