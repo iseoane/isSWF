@@ -94,8 +94,8 @@ const WIN_BASE = 'a'.repeat(40);
 {
   const destination = 'C:\\repo-worktrees\\worker-one';
   const fake = fakeRun(argv => {
-    if (argv[4] === 'refs/heads/worker-one') return { status: 1, stdout: '', stderr: '' }; // the branch does not exist yet
-    if (argv[2] === 'rev-parse') return revParse(`${WIN_BASE}\n`); // the repository check and the base resolution
+    if (argv[6] === 'refs/heads/worker-one') return { status: 1, stdout: '', stderr: '' }; // the branch does not exist yet
+    if (argv[3] === 'rev-parse') return revParse(`${WIN_BASE}\n`); // the repository check and the base resolution
     return undefined; // the worktree add and the installs succeed
   });
   const result = await prepareWorktree({ project: 'C:\\repo', branch: 'worker-one', path: destination, base: WIN_BASE }, {
@@ -109,7 +109,7 @@ const WIN_BASE = 'a'.repeat(40);
     { name: 'tooling/quality', status: 'installed' },
     { name: 'tooling/host-tests', status: 'installed' },
   ]);
-  const add = fake.calls.find(call => call.argv[2] === 'worktree');
+  const add = fake.calls.find(call => call.argv[3] === 'worktree');
   assert.deepEqual(add, { argv: ['git', '-C', 'C:\\repo', 'worktree', 'add', '-b', 'worker-one', destination, WIN_BASE], cwd: 'C:\\repo' });
   const quality = fake.calls.find(call => call.argv.includes('tooling/quality'));
   assert.deepEqual(quality, { argv: npm, cwd: destination }, 'the locked install runs in the created worktree');
@@ -139,38 +139,38 @@ const WIN_BASE = 'a'.repeat(40);
 // An existing branch refuses before the worktree add runs.
 {
   const fake = fakeRun(argv => {
-    if (argv[4] === 'refs/heads/worker-one') return { status: 0, stdout: `${WIN_BASE}\n`, stderr: '' };
-    if (argv[2] === 'rev-parse') return revParse(`${WIN_BASE}\n`);
+    if (argv[6] === 'refs/heads/worker-one') return { status: 0, stdout: `${WIN_BASE}\n`, stderr: '' };
+    if (argv[3] === 'rev-parse') return revParse(`${WIN_BASE}\n`);
     return undefined;
   });
   await assert.rejects(
     prepareWorktree({ project: 'C:\\repo', branch: 'worker-one', path: 'C:\\repo-worktrees\\worker-one', base: WIN_BASE }, { path: win32, npmCommand: ['npm'], exists: existsFake({}), run: fake.run }),
     error => error.code === 'branch-exists',
   );
-  assert.equal(fake.calls.some(call => call.argv[2] === 'worktree'), false, 'an existing branch refuses before the worktree is created');
+  assert.equal(fake.calls.some(call => call.argv[3] === 'worktree'), false, 'an existing branch refuses before the worktree is created');
 }
 
 // A base that resolves to no commit refuses before the worktree add runs.
 {
   const fake = fakeRun(argv => {
-    if (argv[4] === 'refs/heads/worker-two') return { status: 1, stdout: '', stderr: '' };
-    if (argv[4] === `${WIN_BASE}^{commit}`) return { status: 1, stdout: '', stderr: '' };
-    if (argv[2] === 'rev-parse') return revParse(`${WIN_BASE}\n`);
+    if (argv[6] === 'refs/heads/worker-two') return { status: 1, stdout: '', stderr: '' };
+    if (argv[5] === `${WIN_BASE}^{commit}`) return { status: 1, stdout: '', stderr: '' };
+    if (argv[3] === 'rev-parse') return revParse(`${WIN_BASE}\n`);
     return undefined;
   });
   await assert.rejects(
     prepareWorktree({ project: 'C:\\repo', branch: 'worker-two', path: 'C:\\repo-worktrees\\worker-two', base: WIN_BASE }, { path: win32, npmCommand: ['npm'], exists: existsFake({}), run: fake.run }),
     error => error.code === 'base-not-found',
   );
-  assert.equal(fake.calls.some(call => call.argv[2] === 'worktree'), false);
+  assert.equal(fake.calls.some(call => call.argv[3] === 'worktree'), false);
 }
 
 // A failed worktree add is reported with Git's stderr, and no install runs.
 {
   const fake = fakeRun(argv => {
-    if (argv[2] === 'worktree') return { status: 128, stdout: '', stderr: 'fatal: something failed\n' };
-    if (argv[2] === 'rev-parse') return revParse(`${WIN_BASE}\n`);
-    if (argv[4] === 'refs/heads/worker-one') return { status: 1, stdout: '', stderr: '' };
+    if (argv[6] === 'refs/heads/worker-one') return { status: 1, stdout: '', stderr: '' }; // the branch does not exist yet
+    if (argv[3] === 'worktree') return { status: 128, stdout: '', stderr: 'fatal: something failed\n' };
+    if (argv[3] === 'rev-parse') return revParse(`${WIN_BASE}\n`);
     return undefined;
   });
   await assert.rejects(
@@ -183,15 +183,16 @@ const WIN_BASE = 'a'.repeat(40);
 // A failed install is reported with the step's name and npm's stderr, after the worktree was created.
 {
   const fake = fakeRun(argv => {
+    if (argv[6] === 'refs/heads/worker-one') return { status: 1, stdout: '', stderr: '' }; // the branch does not exist yet
     if (argv[0] === 'npm' && argv.includes('tooling/quality')) return { status: 1, stdout: '', stderr: 'npm error locked\n' };
-    if (argv[4] === 'refs/heads/worker-one') return { status: 1, stdout: '', stderr: '' };
+    if (argv[3] === 'rev-parse') return revParse(`${WIN_BASE}\n`);
     return undefined;
   });
   await assert.rejects(
     prepareWorktree({ project: 'C:\\repo', branch: 'worker-one', path: 'C:\\repo-worktrees\\worker-one', base: WIN_BASE }, { path: win32, npmCommand: ['npm'], exists: existsFake({ 'C:\\repo-worktrees\\worker-one\\tooling\\quality\\package.json': true }), run: fake.run }),
     error => error.code === 'install-failed' && error.step === 'tooling/quality' && /npm error locked/u.test(error.message),
   );
-  assert.match(fake.calls.find(call => call.argv[2] === 'worktree').cwd, /repo$/u, 'the worktree add ran before the install failed');
+  assert.match(fake.calls.find(call => call.argv[3] === 'worktree').cwd, /repo$/u, 'the worktree add ran before the install failed');
 }
 
 console.log('PASS worktree prepare: creation, refusals before mutation, Windows and POSIX path semantics, locked installs');

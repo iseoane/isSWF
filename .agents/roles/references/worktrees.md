@@ -40,7 +40,7 @@ For either selected mode, the coordinator and writer verify the full base SHA, f
 
 Before each creation, re-read and validate the local choice. Require an authorized assignment, full base SHA, fresh branch and worktree identity, exclusive ownership, available capacity and disk space. The destination must be a previously absent direct child of the approved root. Never use job text as a path or shell fragment. Do not reuse an occupied destination or remove it to retry.
 
-After validating `PROJECT`, `WORKTREE_ROOT`, `WORKTREE_ID`, `WORKTREE_BRANCH` and `BASE_SHA`, create the external root if absent with private directory permissions, then run:
+After validating `PROJECT`, `WORKTREE_ROOT`, `WORKTREE_ID`, `WORKTREE_BRANCH` and `BASE_SHA`, create the external root if absent with private directory permissions. In a source checkout that carries the factory tools, create the worktree with `node <factory-root>/tools/isswf-worktree.mjs prepare --project "$PROJECT" --branch "$WORKTREE_BRANCH" --path "$WORKTREE_ROOT/$WORKTREE_ID" --base "$BASE_SHA"`: it performs the Git call below, refuses an existing path or branch before creating anything, reports one JSON object, and prepares the factory's two locked installs (`npm ci --prefix tooling/quality --ignore-scripts --no-audit --no-fund` and the same for `tooling/host-tests`; a project without those prefixes reports each `not-applicable`). The recipe below is the portable equivalent:
 
 ```sh
 git -C "$PROJECT" worktree add -b "$WORKTREE_BRANCH" -- "$WORKTREE_ROOT/$WORKTREE_ID" "$BASE_SHA"

@@ -599,6 +599,18 @@
       "scope": "docs/*.md",
       "reason": "check-quality fails on a missing locked tool, naming the exact install command; it no longer reports SKIPPED",
       "since": "I0103/J007"
+    },
+    {
+      "phrase": "In a new worktree, first install the quality tools",
+      "scope": "docs/*.md",
+      "reason": "the coordinator creates the worktree with tools/isswf-worktree.mjs, which also runs the locked installs",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "instala primero las herramientas de calidad",
+      "scope": "docs/*.md",
+      "reason": "el coordinador crea el worktree con tools/isswf-worktree.mjs, que también ejecuta las instalaciones bloqueadas",
+      "since": "I0103/J007"
     }
   ]
 }

@@ -43,7 +43,8 @@ const run = (argv, cwd) => new Promise(done => {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const args = parseArgs(process.argv.slice(2));
-    console.log(JSON.stringify(await prepareWorktree(args, { path, npmCommand: npmCommand(), exists: p => lstat(p).then(() => true, () => false), run })));
+    const params = Object.fromEntries(Object.entries(args).map(([flag, value]) => [flag.slice(2), value]));
+    console.log(JSON.stringify(await prepareWorktree(params, { path, npmCommand: npmCommand(), exists: p => lstat(p).then(() => true, () => false), run })));
   } catch (error) {
     if (!error.code) throw error;
     console.log(JSON.stringify({ ok: false, code: error.code, message: error.message, ...(error.step && { step: error.step }) }));
