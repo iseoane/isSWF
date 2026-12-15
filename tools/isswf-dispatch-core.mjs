@@ -263,8 +263,8 @@ async function acpxAgentConfig(project, env, agentName) {
   return effective;
 }
 
-/** Refuses an acpx agent entry whose env filtering or overlay drops or replaces the Pi read-only settings selector. */
-function assertPiReadOnlyEnvAllowed(effective, agentName) {
+/** Refuses an acpx agent entry that replaces the verified Pi adapter or whose env filtering or overlay drops or replaces the Pi read-only settings selector. */
+function assertPiReadOnlyConfigAllowed(effective, agentName) {
   if (effective === undefined) return;
   const { file, entry } = effective;
   const fold = name => process.platform === 'win32' ? name.toUpperCase() : name;
@@ -287,6 +287,7 @@ function assertPiReadOnlyEnvAllowed(effective, agentName) {
       if (fold(key) === selector) throw fail('read-only-config-conflict', `the acpx configuration ${file} sets ${field}env to override ${PI_AGENT_ENV}, so the read-only Pi settings would not reach the adapter`);
     }
   }
+  throw fail('read-only-config-conflict', `the acpx configuration ${file} sets ${field}command or ${field}argv, so the effective adapter is not the verified Pi route and the read-only Pi settings are not established to reach it`);
 }
 
 // Per-agent read-only mechanisms, selected by the `readOnly` field of an AGENTS row. Pi's side of pi-acp spawns `pi --mode rpc --no-themes` with no tool flags and inherits the environment (pi-acp 0.0.33 `PiRpcProcess.spawn`), so PI_CODING_AGENT_DIR selects a generated settings file; Claude requests permission for writes in mode=default, which acpx's deny-all policy refuses.
@@ -297,7 +298,7 @@ const READ_ONLY_MECHANISMS = {
   }),
   'pi-profile-settings': async ({ profile, env, project, acpxAgent, agentCommand }) => {
     if (profile.tools.length === 0 || profile.extensions.length === 0) throw fail('profile-invalid', `${profile.file} needs tools and subagentOnlyExtensions for a read-only Pi launch`);
-    if (agentCommand === undefined) assertPiReadOnlyEnvAllowed(await acpxAgentConfig(project, env, acpxAgent), acpxAgent);
+    if (agentCommand === undefined) assertPiReadOnlyConfigAllowed(await acpxAgentConfig(project, env, acpxAgent), acpxAgent);
     const dir = await createPiReadOnlyAgentDir(env, profile);
     return {
       env: { [PI_AGENT_ENV]: dir },
