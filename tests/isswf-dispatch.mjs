@@ -17,6 +17,7 @@ const BRIEF = '.factory/initiatives/I0001/jobs/J001/brief-r1.md';
 const CLAUDE_MODEL = 'anthropic/test-model';
 const PI_MODEL = 'nan/test-model';
 const TOOL_REFUSAL = '{"ok":false,"code":"unreadable","detail":"the task file is unreadable"}';
+const { reviewHandoff } = await import(pathToFileURL(join(source, 'tools/isswf-handoff.mjs')).href);
 
 const put = async (path, text) => { await mkdir(dirname(path), { recursive: true }); await writeFile(path, text); };
 const profileBody = async path => {
@@ -61,7 +62,7 @@ import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 const mode = process.env.STANDIN_MODE || 'ok';
-const record = { argv: process.argv.slice(2), cwd: process.cwd() };
+const record = { argv: process.argv.slice(2), cwd: process.cwd(), env: { PI_SUBAGENT_EXTENSION_BINDINGS: process.env.PI_SUBAGENT_EXTENSION_BINDINGS, ISSWF_GIT_EVIDENCE_BINDINGS: process.env.ISSWF_GIT_EVIDENCE_BINDINGS } };
 writeFileSync(process.env.STANDIN_RECORD, JSON.stringify(record));
 if (process.env.STANDIN_SELF_PID) writeFileSync(process.env.STANDIN_SELF_PID, String(process.pid));
 const option = (id, category, values) => ({ id, name: id, type: 'select', ...(category ? { category } : {}), currentValue: values[0], options: values.map(value => ({ value, name: value })) });
@@ -120,6 +121,8 @@ const quoteArg = value => (/[\s"'\\]/u.test(value) ? `"${value.replaceAll('\\', 
 const standinCommand = `${quoteArg(process.execPath)} ${quoteArg(standin)}`;
 const envFor = (name, mode) => ({
   ...process.env,
+  PI_SUBAGENT_EXTENSION_BINDINGS: 'inherited-coordinator-binding',
+  ISSWF_GIT_EVIDENCE_BINDINGS: 'inherited-claude-binding',
   STANDIN_MODE: mode,
   STANDIN_RECORD: join(root, `${name}.record.json`),
   STANDIN_PROMPT: join(root, `${name}.prompt.txt`),
@@ -188,6 +191,7 @@ try {
   };
 
   // Both agents run acpx with the selected model and their own effort config option, and leave the stream and the result record.
+  const workerEnvs = {};
   for (const [agent, model, effort, effortOption] of [
     ['claude', CLAUDE_MODEL, 'high', 'effort'],
     ['pi', PI_MODEL, 'medium', 'thought_level'],
@@ -213,6 +217,7 @@ try {
     assert.deepEqual(parsedOptions(stream).toSorted(), [`${effortOption}=${effort}`, `model=${model}`].toSorted());
     const prompt = await readFile(envFor(name, 'ok').STANDIN_PROMPT, 'utf8');
     const recorded = JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
+    workerEnvs[agent] = recorded.env;
     const profile = agent === 'claude' ? claudeWorkerProfile : piWorkerProfile;
     const trustedTask = `${task.trimEnd()}\n\nTrusted factory root: ${source}`;
     if (agent === 'claude') {
@@ -332,6 +337,83 @@ try {
     const relative = await dispatch({ project, agent: 'pi', role: 'isswf-worker', task: workerTask(), recordDir: 'relative', acpx, env: envFor('relative', 'ok'), timeoutMs: 20000 }).then(() => 'resolved', error => error.code);
     assert.equal(relative, 'absolute-paths-required');
     assert.equal(await exists(join(root, 'relative')), false);
+  }
+
+  // A reviewer launch builds the bindings from the review task before acpx starts: Claude receives the git-evidence MCP server in its ACP configuration, Pi receives the bindings in its child environment, and both cover exactly the reviewed pair.
+  {
+    await put(join(project, 'reviewed.txt'), 'candidate change\n');
+    git('add', '-A');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'review candidate');
+    const candidate = git('rev-parse', 'HEAD');
+    const handoff = async host => reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: checkpoint, candidate, out: join(root, `handoff-${host}`), host });
+    const taskFor = promptLines => `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${checkpoint}\n${promptLines.join('\n')}\n`;
+    const assertBindings = bindings => {
+      const identity = bindings['isswf.git-evidence/1'];
+      assert.deepEqual([identity.baseSha, identity.candidateSha], [checkpoint, candidate]);
+      assert.equal(identity.repository, project);
+      assert.ok(bindings['isswf.git-evidence.content/1'].paths.includes('reviewed.txt'));
+    };
+
+    const piTask = taskFor((await handoff('pi')).promptLines);
+    const piResult = await run('reviewer-pi', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask });
+    assert.equal(piResult.status, 'finished');
+    assert.equal(piResult.argv.includes('--mcp-config'), false, 'Pi uses its extension route, not the Claude MCP configuration');
+    const piRecorded = JSON.parse(await readFile(envFor('reviewer-pi', 'ok').STANDIN_RECORD, 'utf8'));
+    assert.equal(piRecorded.env.ISSWF_GIT_EVIDENCE_BINDINGS, undefined, 'an inherited Claude binding does not reach the Pi child');
+    assert.notEqual(piRecorded.env.PI_SUBAGENT_EXTENSION_BINDINGS, undefined, 'the Pi child receives its evidence bindings');
+    assert.notEqual(piRecorded.env.PI_SUBAGENT_EXTENSION_BINDINGS, 'inherited-coordinator-binding', 'the inherited Pi binding is replaced');
+    assertBindings(JSON.parse(piRecorded.env.PI_SUBAGENT_EXTENSION_BINDINGS));
+    const manifest = JSON.parse(await readFile(join(source, 'package.json'), 'utf8'));
+    assert.ok(manifest.pi.extensions.includes('./tools/git-evidence-pi-extension.mjs'), 'the Pi package loads the evidence extension in the Pi process pi-acp starts');
+
+    const claudeTask = taskFor((await handoff('claude')).promptLines);
+    const claudeResult = await run('reviewer-claude', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: claudeTask });
+    assert.equal(claudeResult.status, 'finished');
+    const configAt = claudeResult.argv.indexOf('--mcp-config');
+    assert.ok(configAt > 0, 'the Claude acpx argv carries --mcp-config');
+    const config = JSON.parse(await readFile(claudeResult.argv[configAt + 1], 'utf8'));
+    assert.ok(Array.isArray(config.mcpServers), 'the acpx MCP configuration uses the mcpServers array');
+    const server = config.mcpServers.find(entry => entry.name === 'isswf_git_evidence');
+    assert.ok(server, 'the configuration registers the isswf_git_evidence server');
+    assert.equal(server.command, process.execPath);
+    assert.deepEqual(server.args, [join(source, 'tools/git-evidence-mcp.mjs')]);
+    const bindingEntry = server.env.find(entry => entry.name === 'ISSWF_GIT_EVIDENCE_BINDINGS');
+    assert.ok(bindingEntry, 'the server environment carries the bindings');
+    const claudeBindings = JSON.parse(bindingEntry.value);
+    assertBindings(claudeBindings);
+    const claudeRecorded = JSON.parse(await readFile(envFor('reviewer-claude', 'ok').STANDIN_RECORD, 'utf8'));
+    const sentServer = claudeRecorded.sessionNew.mcpServers.find(entry => entry.name === 'isswf_git_evidence');
+    assert.ok(sentServer, 'the ACP session receives the isswf_git_evidence server');
+    assert.equal(sentServer.env.find(entry => entry.name === 'ISSWF_GIT_EVIDENCE_BINDINGS')?.value, bindingEntry.value);
+    assert.equal(claudeRecorded.env.ISSWF_GIT_EVIDENCE_BINDINGS, undefined, 'an inherited Claude binding does not reach the child');
+    assert.equal(claudeRecorded.env.PI_SUBAGENT_EXTENSION_BINDINGS, undefined, 'an inherited Pi binding does not reach the Claude child');
+
+    for (const [agent, env] of Object.entries(workerEnvs)) {
+      assert.equal(env.PI_SUBAGENT_EXTENSION_BINDINGS, undefined, `${agent}: an inherited Pi binding does not reach a non-reviewer`);
+      assert.equal(env.ISSWF_GIT_EVIDENCE_BINDINGS, undefined, `${agent}: an inherited Claude binding does not reach a non-reviewer`);
+    }
+
+    // A binding the validators reject stops the launch with binding-refused before acpx starts or a record exists.
+    await put(join(project, 'odd[1].txt'), 'glob\n');
+    git('add', '-A');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'odd path candidate');
+    const oddCandidate = git('rev-parse', 'HEAD');
+    const oddTask = taskFor((await reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: checkpoint, candidate: oddCandidate, out: join(root, 'handoff-odd'), host: 'claude' })).promptLines);
+    await assert.rejects(run('reviewer-odd-path', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: oddTask }), error => {
+      assert.equal(error.code, 'binding-refused', error.message);
+      return true;
+    });
+    assert.equal(await exists(recordDirFor('reviewer-odd-path')), false, 'a refused binding writes no record');
+    assert.equal(await exists(envFor('reviewer-odd-path', 'ok').STANDIN_RECORD), false, 'a refused binding starts no process');
+
+    // An agent row with no bound-evidence route refuses a reviewer before acpx starts or a record exists.
+    const standinRow = { acpxAgent: 'pi', effortOption: 'thought_level', profileDir: '.agents/hosts/pi/agents', profileDelivery: 'task', guard: { host: 'pi', input: 'pi', routes: 'keep' } };
+    await assert.rejects(run('reviewer-no-evidence-route', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, agentRows: { pi: standinRow } }), error => {
+      assert.equal(error.code, 'evidence-route-missing', error.message);
+      return true;
+    });
+    assert.equal(await exists(recordDirFor('reviewer-no-evidence-route')), false, 'a missing evidence route writes no record');
+    assert.equal(await exists(envFor('reviewer-no-evidence-route', 'ok').STANDIN_RECORD), false, 'a missing evidence route starts no process');
   }
 
   // A timeout above Node's 2,147,483,647 ms timer ceiling is refused before acpx or a record exists.
