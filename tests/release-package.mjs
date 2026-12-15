@@ -63,7 +63,7 @@ const checkpoint = () => { run('git', ['-C', project, 'add', '.']); run('git', [
 let keep = false;
 try {
   cloneRepository(source, fixture, ['--shared']);
-  for (const path of ['tools', '.agents', 'agents', 'skills', 'hooks', 'types', '.claude-plugin', 'package.json', 'docs', '.factory/templates']) await cp(join(source, path), join(fixture, path), { recursive: true, force: true });
+  for (const path of ['tools', '.agents', 'skills', 'hooks', 'types', '.claude-plugin', 'package.json', 'docs', '.factory/templates']) await cp(join(source, path), join(fixture, path), { recursive: true, force: true });
   const revisionA = commit('Fixture installable release A');
   const releaseA = join(temp, 'release-a'), markdownStore = join(temp, 'markdown-packages');
   // Builds and materialization read one committed revision and write their own output, so they overlap; the legacy build also owns its clone.
@@ -98,7 +98,7 @@ try {
     assert.deepEqual(await readFile(join(releaseA, path)), await readFile(join(source, path)), 'Native Pi resources must survive committed-source construction');
     assert.deepEqual(await readFile(join(markdownRoot, path)), await readFile(join(source, path)), 'Native Pi resources must survive Markdown materialization');
   }
-  // The Claude evidence server and everything it launches or imports ship with the release (build-release includes every top-level tools/*.mjs; this fixture keeps pi.subagents).
+  // The Claude evidence server and everything it launches or imports ship with the release (build-release includes every top-level tools/*.mjs).
   const plugin = await readJSON(join(releaseA, '.claude-plugin/plugin.json'));
   const serverPath = plugin.mcpServers.isswf_git_evidence.args[0].replace('${CLAUDE_PLUGIN_ROOT}', releaseA);
   // plugin.json keeps a portable '/' path after ${CLAUDE_PLUGIN_ROOT}; compare it as a native path.

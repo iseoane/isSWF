@@ -37,7 +37,6 @@
     ".factory/templates",
     ".isswf-release.json",
     ".isswf-sources",
-    "agents",
     "delegation",
     "skills",
     "hooks/hooks.json",

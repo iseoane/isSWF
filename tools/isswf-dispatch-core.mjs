@@ -16,7 +16,7 @@ import { stateDirectory } from './project-state.mjs';
 
 // One row per target agent: the acpx name, effort option, role-profile location and delivery, guard host, input shape, route handling, reviewer evidence route and proven read-only mechanism.
 const AGENTS = {
-  claude: { acpxAgent: 'claude', effortOption: 'effort', profileDir: 'agents', profileDelivery: 'append-system-prompt', guard: { host: 'claude', input: 'claude' }, evidence: 'acp-mcp', readOnly: 'acpx-mode-deny' },
+  claude: { acpxAgent: 'claude', effortOption: 'effort', profileDir: '.agents/hosts/claude/agents', profileDelivery: 'append-system-prompt', guard: { host: 'claude', input: 'claude' }, evidence: 'acp-mcp', readOnly: 'acpx-mode-deny' },
   pi: { acpxAgent: 'pi', effortOption: 'thought_level', profileDir: '.agents/hosts/pi/agents', profileDelivery: 'task', guard: { host: 'pi', input: 'pi' }, evidence: 'pi-extension', readOnly: 'pi-profile-settings' },
 };
 const GUARD_INPUTS = {

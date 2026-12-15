@@ -4,7 +4,7 @@ isSWF supplies shared methodology on native Windows and Linux. Every delegation 
 
 ## Shared instructions and entry points
 
-Both hosts read `.agents/skills/` and `.agents/roles/`. Pi role profiles live in `.agents/hosts/pi/agents/`; Claude's `skills/`, `agents/isswf-*.md` and `.claude-plugin/` remain thin wrappers around the shared methodology. Do not copy the methodology or build another dispatcher for a new host.
+Both hosts read `.agents/skills/` and `.agents/roles/`. Role profiles live in `.agents/hosts/pi/agents/` for Pi and `.agents/hosts/claude/agents/` for Claude, and `isswf dispatch` reads them from there; Claude's `skills/` and `.claude-plugin/` remain thin wrappers around the shared methodology. Do not copy the methodology or build another dispatcher for a new host.
 
 Role model and effort selections live in `<selected-state>/dispatch-selection.json`, one entry per agent under its host (`claude` or `pi`), not in the legacy executor's `.factory/models.json`:
 

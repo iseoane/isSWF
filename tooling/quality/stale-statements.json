@@ -554,6 +554,45 @@
       "reason": "--launch-result reads only an isswf-dispatch result file",
       "since": "I0103/J007",
       "scope": "docs/*.md"
+    },
+    {
+      "phrase": "agents/isswf-*.md",
+      "reason": "the Claude subagent definitions are removed; the Claude role profiles serve the dispatch route from .agents/hosts/claude/agents/",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "default `agents/` directory",
+      "reason": "the Claude role profiles moved out of the Agent-discovery directory to .agents/hosts/claude/agents/",
+      "since": "I0103/J007",
+      "scope": "docs/*.md"
+    },
+    {
+      "phrase": "directorio predeterminado `agents/`",
+      "reason": "the Claude role profiles moved out of the Agent-discovery directory to .agents/hosts/claude/agents/",
+      "since": "I0103/J007",
+      "scope": "docs/*.md"
+    },
+    {
+      "phrase": "native delegation still has the limitations",
+      "reason": "Claude has no native delegation route; both hosts delegate through isswf dispatch",
+      "since": "I0103/J007",
+      "scope": "docs/*.md"
+    },
+    {
+      "phrase": "entradas y delegación nativa",
+      "reason": "Claude has no native delegation route; both hosts delegate through isswf dispatch",
+      "since": "I0103/J007",
+      "scope": "docs/*.md"
+    },
+    {
+      "phrase": "tests/host-prerequisites.mjs",
+      "reason": "the host-native delegation test and its prerequisite check are removed with the retired routes",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "tests/host-native-delegation.mjs",
+      "reason": "the host-native delegation test is removed with the retired routes",
+      "since": "I0103/J007"
     }
   ]
 }

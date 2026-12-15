@@ -14,11 +14,11 @@ assert.equal(manifest.name, 'isswf');
 assert.ok(manifest.skills.includes('./skills/isswf-coordinator'));
 assert.equal(manifest.agents, undefined, 'Use Claude default-directory discovery, not per-file manifest entries');
 assert.deepEqual(manifest.mcpServers, { isswf_git_evidence: { command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/tools/git-evidence-mcp.mjs'], env: { ISSWF_GIT_EVIDENCE_BINDINGS: '${ISSWF_GIT_EVIDENCE_BINDINGS:-}' } } }, 'Plugin registers only the bound evidence server; its binding comes from the launching process environment');
-assert.deepEqual((await readdir(path.join(root, 'agents'))).sort(), ['isswf-planner.md', 'isswf-researcher.md', 'isswf-reviewer.md', 'isswf-worker.md']);
+assert.deepEqual((await readdir(path.join(root, '.agents/hosts/claude/agents'))).sort(), ['isswf-planner.md', 'isswf-researcher.md', 'isswf-reviewer.md', 'isswf-worker.md']);
 for (const file of manifest.skills.map(skill => `${skill}/SKILL.md`)) {
   assert.ok((await read(file)).length > 0, `missing manifest entry ${file}`);
 }
-for (const [file, role] of [['agents/isswf-worker.md','worker'],['agents/isswf-reviewer.md','reviewer'],['agents/isswf-researcher.md','researcher'],['agents/isswf-planner.md','planner']]) {
+for (const [file, role] of [['.agents/hosts/claude/agents/isswf-worker.md','worker'],['.agents/hosts/claude/agents/isswf-reviewer.md','reviewer'],['.agents/hosts/claude/agents/isswf-researcher.md','researcher'],['.agents/hosts/claude/agents/isswf-planner.md','planner']]) {
   const body = await read(file);
   assert.match(body, new RegExp(`\\.agents/roles/${role}\\.md`));
   assert.match(body, /Read /);
@@ -27,12 +27,13 @@ for (const [file, role] of [['agents/isswf-worker.md','worker'],['agents/isswf-r
   assert.doesNotMatch(body, /Read `\.agents\/hosts\/claude-code\.md`/, `${file} does not load the full host guide`);
   assert.match(body, /before.*work/i);
   assert.match(body, /missing.*block|block.*missing/i);
-  if (role === 'reviewer') assert.match(body, /^tools: Read, Grep, Glob, mcp__plugin_isswf_isswf_git_evidence__identity, mcp__plugin_isswf_isswf_git_evidence__diff, mcp__plugin_isswf_isswf_git_evidence__content$/m, 'Claude reviewer has only read tools and the three bound evidence tools');
+  // The dispatch route delivers the instructions through acpx's append-system-prompt; the frontmatter tools are no
+  // longer an Agent-tool allowlist, so the file must not read as a subagent definition.
+  assert.doesNotMatch(body, /^model: inherit$/mu, `${file} is a dispatch profile, not an Agent-tool subagent definition`);
+  assert.doesNotMatch(body, /^description: /mu, `${file} is a dispatch profile, not an Agent-tool subagent definition`);
   const knowledge = ['mcp__codegraph__codegraph_explore', 'mcp__engram__mem_context', 'mcp__engram__mem_search', 'mcp__engram__mem_save'];
   const toolLine = body.match(/^tools: (.*)$/m)?.[1] ?? '';
-  if (role === 'reviewer') assert.ok(knowledge.every(tool => !toolLine.includes(tool)), 'Claude reviewer must not read the live index or memory instead of the bound candidate');
-  else assert.ok(knowledge.every(tool => toolLine.includes(tool)), `${role} must be able to use installed CodeGraph and Engram`);
-  if (role === "researcher" || role === "planner") assert.match(toolLine, /mcp__plugin_isswf_isswf_git_evidence__identity, mcp__plugin_isswf_isswf_git_evidence__diff, mcp__plugin_isswf_isswf_git_evidence__content$/u, `${role} reads its base through the three evidence tools`);
+  if (role !== 'reviewer') assert.ok(knowledge.every(tool => toolLine.includes(tool)), `${role} must be able to use installed CodeGraph and Engram`);
   // J008 V004 N2: the planner and researcher write nothing and run no shell, so their records come back in the handoff.
   if (role === 'researcher' || role === 'planner') assert.ok(!toolLine.split(',').some(tool => ['Write', 'Edit', 'MultiEdit', 'Bash', 'PowerShell'].includes(tool.trim())), `${role} lists no Write, Edit or Bash tool`);
   assert.ok(body.length < 1500, `${file} should remain a thin wrapper`);
@@ -594,7 +595,7 @@ const childOnly = await readOne('.agents/hosts/claude-code-child.md');
 for (const pattern of [/## Required child context/u, /## Writer permission preflight and refusals/u, /Required-resource consumption/u, /stop the affected mutation immediately/u, /pre-dispatch-refusal-conditions/u, /Acknowledge/u, /File-only children/u, /If editing is allowed, proceed within the assignment/u]) assert.match(childOnly, pattern);
 // A host file a profile requires must ship: the release inventory lists host files one by one.
 const releaseInventory = await readOne('tools/build-release.mjs');
-for (const file of ['agents/isswf-worker.md', 'agents/isswf-reviewer.md', 'agents/isswf-researcher.md', 'agents/isswf-planner.md', 'skills/isswf-coordinator/SKILL.md']) {
+for (const file of ['.agents/hosts/claude/agents/isswf-worker.md', '.agents/hosts/claude/agents/isswf-reviewer.md', '.agents/hosts/claude/agents/isswf-researcher.md', '.agents/hosts/claude/agents/isswf-planner.md', 'skills/isswf-coordinator/SKILL.md']) {
   for (const [, hostFile] of (await readOne(file)).matchAll(/(\.agents\/hosts\/[\w-]+\.md)/gu)) assert.ok(releaseInventory.includes(`'${hostFile}'`), `${hostFile}, required by ${file}, is in the release inventory`);
 }
 console.log('host-portability: static manifest and preserved contract checks ok; no Claude invocation');

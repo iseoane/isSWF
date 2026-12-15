@@ -263,7 +263,7 @@ See [installation and updates](installation.md) for the user flow and the [techn
 
 Pi is the reference execution host. Its isolated workers require the documented Linux tools, supported model access, and explicit authority for the job.
 
-The Claude Code plugin provides its own entry points and native delegation. This does not establish feature parity with Pi. The new installation flow does not claim fresh live validation in Claude.
+The Claude Code plugin provides its own entry points, and both hosts delegate through `isswf dispatch`. This does not establish feature parity with Pi. The new installation flow does not claim fresh live validation in Claude.
 
 The newer complete-package installation and migration work is being prepared for release. The repository's version number is not evidence of an npm publication or public marketplace availability.
 

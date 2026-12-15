@@ -38,7 +38,7 @@ const profileBody = async path => {
   const text = (await readFile(join(source, path), 'utf8')).replaceAll('\r\n', '\n');
   return /^---\n[\s\S]*?\n---\n([\s\S]*)$/u.exec(text)[1].trim();
 };
-const claudeWorkerProfile = await profileBody('agents/isswf-worker.md');
+const claudeWorkerProfile = await profileBody('.agents/hosts/claude/agents/isswf-worker.md');
 const piWorkerProfile = await profileBody('.agents/hosts/pi/agents/isswf-worker.md');
 const exists = path => stat(path).then(() => true, () => false);
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
@@ -1066,7 +1066,7 @@ try {
     const standinRow = {
       acpxAgent: 'standin',
       effortOption: 'effort',
-      profileDir: 'agents',
+      profileDir: '.agents/hosts/claude/agents',
       profileDelivery: 'append-system-prompt',
       guard: { host: 'claude', input: 'claude', routes: 'ignore-claude-routes' },
     };

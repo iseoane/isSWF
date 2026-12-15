@@ -28,7 +28,6 @@
   "tests/git-literal-pathspecs.mjs": 18,
   "tests/git-optional-locks.mjs": 0,
   "tests/host-portability.mjs": 1,
-  "tests/host-prerequisites.mjs": 6,
   "tests/initiative-dependencies.mjs": 4,
   "tests/initiative-next-action.mjs": 7,
   "tests/initiative-plan.mjs": 40,

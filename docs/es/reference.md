@@ -263,7 +263,7 @@ La [guía de instalación y actualizaciones](installation.md) explica el uso hab
 
 Pi es el entorno de ejecución de referencia. Sus workers aislados necesitan las herramientas Linux documentadas, acceso a modelos compatibles y autorización explícita para el encargo.
 
-El plugin de Claude Code proporciona sus propias entradas y delegación nativa. Esto no acredita las mismas funciones que Pi. El nuevo flujo de instalación no afirma una validación real reciente en Claude.
+El plugin de Claude Code proporciona sus propias entradas, y ambos hosts delegan mediante `isswf dispatch`. Esto no acredita las mismas funciones que Pi. El nuevo flujo de instalación no afirma una validación real reciente en Claude.
 
 El trabajo más reciente de instalación del paquete completo y migraciones se está preparando para su publicación. El número de versión del repositorio no demuestra que exista una publicación en npm o un marketplace público.
 
