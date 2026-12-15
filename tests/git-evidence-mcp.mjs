@@ -501,7 +501,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         assert.equal(meta.patchIntegrity, 'verified');
         assert.equal(meta.chunkOffset, expectedOffset, `chunk ${number} states its offset in the patch`);
         assert.ok(meta.chunkBytes > 0 && meta.chunkBytes <= 24576);
-        encodings.add(meta.patchTextEncoding);
+        encodings.add(meta.patchTextEncoding === 'utf8' ? 'utf8' : 'base64');
         const bytes = meta.patchTextEncoding === 'utf8'
           ? Buffer.from(result.content[1].text, 'utf8')
           : Buffer.from(meta.chunkBase64, 'base64');

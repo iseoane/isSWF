@@ -40,7 +40,7 @@ export default function (pi) {
   pi.registerTool({
     name: 'isswf_git_diff',
     label: 'Bound committed Git diff',
-    description: 'Return the exact bounded committed patch between the coordinator-bound commits. The patch is base64-encoded bytes with length and SHA-256; no arguments are accepted.',
+    description: 'Return the exact bounded committed patch between the coordinator-bound commits. A valid-UTF-8 patch returns as text beside its byte count and SHA-256, non-UTF-8 bytes as base64; no arguments are accepted.',
     parameters: noArguments,
     async execute(_toolCallId, params) { return run('diff', 'Diff evidence unavailable', params); },
   });

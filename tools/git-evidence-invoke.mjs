@@ -72,6 +72,15 @@ function chunkBoundaries(patch, size) {
 
 const decodeUtf8 = bytes => { try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); } catch { return null; } };
 
+// The model-visible JSON carries the verified metadata and its encoding statement; the exact bytes ride beside it as a UTF-8
+// text view when they decode, and only bytes without one keep their base64 in the JSON. A host that persists an oversized
+// result to a file then shows the reviewer metadata it can verify by hashing the text view, not undecodable base64.
+const modelVisible = (details, dataKeys) => {
+  const copy = { ...details };
+  for (const key of dataKeys) delete copy[key];
+  return JSON.stringify(copy);
+};
+
 // Throws unless a successful result carries the bound provenance and the operation's own fields; a refusal may omit fields
 // (the CLI bounds its error output), but any field it reports that contradicts the binding also throws.
 function checkProvenance(operation, evidence, binding, { slot, path, offset, length }) {
@@ -130,16 +139,16 @@ export function invokeEvidence({ cli, operation, binding, slot, path, offset, le
       Object.assign(details, { chunk, chunkCount: bounds.length, chunkBytes: piece.length, chunkOffset: start, chunkSha256: createHash('sha256').update(piece).digest('hex'), chunkEncoding: 'base64', chunkBase64: piece.toString('base64') });
       const view = decodeUtf8(piece);
       details.patchTextEncoding = view === null ? 'unavailable-non-utf8' : 'utf8';
-      content[0].text = JSON.stringify(details);
+      content[0].text = view === null ? JSON.stringify(details) : modelVisible(details, ['chunkBase64', 'chunkEncoding']);
       if (view !== null) content.push({ type: 'text', text: view });
       return { content, details, ...(failed ? { isError: true } : {}) };
     }
     const view = decodeUtf8(bytes);
     details[operation === 'diff' ? 'patchTextEncoding' : 'contentTextEncoding'] = view === null ? 'unavailable-non-utf8' : 'utf8';
     if (view !== null) content.push({ type: 'text', text: view });
-    content[0].text = JSON.stringify(details);
-    // The model-visible text already carries the base64; repeating it in content details would double the result size.
-    if (operation === 'content') delete details.content;
+    content[0].text = view === null ? JSON.stringify(details) : modelVisible(details, operation === 'diff' ? ['patch', 'patchEncoding'] : ['content', 'contentEncoding']);
+    // The model-visible text and these details together state every field once: the details keep the exact verified bytes
+    // for a native consumer, so no encoding is duplicated between them.
   }
   const output = { content, details, ...(failed ? { isError: true } : {}) };
   if (Buffer.byteLength(JSON.stringify(output) + '\n') > spec.display) throw Error(`${spec.label} tool result exceeds its bounded display envelope.`);

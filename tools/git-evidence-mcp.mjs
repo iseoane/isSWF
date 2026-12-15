@@ -15,16 +15,20 @@ const bindings = Object.fromEntries(['identity', 'diff', 'content'].map(operatio
 delete process.env.ISSWF_GIT_EVIDENCE_BINDINGS;
 
 const maxFrameBytes = 65536;
-// Claude Code truncates MCP text beyond MAX_MCP_OUTPUT_TOKENS (default 25,000 tokens), which the coordinator raises for the
-// review process. This server refuses any result above this bound whole; it cannot see or enforce the host's limit.
+// Two host limits decide whether the reviewer sees a result in the conversation: Claude Code truncates MCP text beyond
+// MAX_MCP_OUTPUT_TOKENS (default 25,000 tokens), which the coordinator raises for the review process, and it saves a
+// successful text result over 50,000 characters to a session file regardless of that setting. A bound reviewer's Read
+// allowlist covers no session file, so a result that would be persisted is refused whole instead; the server cannot see
+// or enforce the host's own limits, it only bounds its own results inside them.
 const displayBoundBytes = 98304;
+const inlineResultChars = 50000;
 const diffChunkBytes = 24576;
 const protocolVersions = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const noArguments = { type: 'object', properties: {}, additionalProperties: false };
 const tools = [
   { name: 'identity', description: 'Return only the coordinator-bound repository, base commit, candidate commit, observed HEAD, and bounded identity errors. No arguments are accepted.', inputSchema: noArguments },
-  { name: 'diff', description: `Return the exact committed patch between the coordinator-bound commits as numbered chunks of at most ${diffChunkBytes} bytes. Every chunk repeats the whole-patch byte count and SHA-256 and states its chunk number and count; the patch is complete only when chunks 1..chunkCount concatenate to that digest. Optional argument: chunk (default 1).`, inputSchema: { type: 'object', properties: { ...diffChunkParameters }, additionalProperties: false } },
-  { name: 'content', description: 'Return exact bytes for one allowlisted regular file from the coordinator-bound base or candidate commit. Select only a bound path and slot, plus an optional byte `offset` and `length` (given together) to read part of a large file; no repository or revision can be supplied. A result beyond the display bound is refused whole.', inputSchema: { type: 'object', properties: { slot: { type: 'string', enum: ['base', 'candidate'] }, path: { type: 'string' }, offset: { type: 'integer', minimum: 0 }, length: { type: 'integer', minimum: 1 } }, required: ['slot', 'path'], additionalProperties: false } },
+  { name: 'diff', description: `Return the exact committed patch between the coordinator-bound commits as numbered chunks of at most ${diffChunkBytes} bytes. Every chunk carries its offset, byte count and SHA-256 and repeats the whole patch's byte count and SHA-256; a chunk whose bytes are valid UTF-8 returns that text, and only a non-UTF-8 chunk returns base64. The patch is complete only when chunks 1..chunkCount concatenate to the whole-patch digest. Optional argument: chunk (default 1).`, inputSchema: { type: 'object', properties: { ...diffChunkParameters }, additionalProperties: false } },
+  { name: 'content', description: 'Return exact bytes for one allowlisted regular file from the coordinator-bound base or candidate commit. Select only a bound path and slot, plus an optional byte `offset` and `length` (given together) to read part of a large file; no repository or revision can be supplied. Valid UTF-8 bytes return as text beside their byte count and SHA-256, non-UTF-8 bytes as base64. A result beyond the display bound is refused whole.', inputSchema: { type: 'object', properties: { slot: { type: 'string', enum: ['base', 'candidate'] }, path: { type: 'string' }, offset: { type: 'integer', minimum: 0 }, length: { type: 'integer', minimum: 1 } }, required: ['slot', 'path'], additionalProperties: false } },
 ];
 const unavailable = { identity: 'Identity evidence unavailable', diff: 'Diff evidence unavailable', content: 'Committed content unavailable' };
 
@@ -34,7 +38,8 @@ function callTool(name, args) {
     const captured = bindings[name];
     if (!captured.binding) throw Error(`${unavailable[name]}: ${captured.error}`);
     const result = invokeEvidence({ ...args, cli, operation: name, binding: captured.binding, chunkBytes: diffChunkBytes });
-    if (result.content.reduce((sum, block) => sum + Buffer.byteLength(block.text), 0) > displayBoundBytes) throw Error('Result exceeds the display bound for this host; no partial evidence is returned. Use a smaller bound or chunk.');
+    const text = result.content.map(block => block.text).join('');
+    if (Buffer.byteLength(text, 'utf8') > displayBoundBytes || text.length > inlineResultChars) throw Error('Result exceeds the display bound for this host; no partial evidence is returned. Use a smaller bound or chunk.');
     return { content: result.content, ...(result.isError ? { isError: true } : {}) };
   } catch (error) {
     return { content: [{ type: 'text', text: typeof error?.message === 'string' ? error.message.slice(0, 240) : 'Evidence tool failed.' }], isError: true };
