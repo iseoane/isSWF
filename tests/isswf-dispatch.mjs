@@ -835,10 +835,11 @@ try {
     assert.ok(widePolicyAt > 0, 'an unbound Claude review carries a handoff permission policy next to deny-all');
     assert.ok(unboundClaude.argv.includes('--deny-all'), 'the handoff policy narrows deny-all, it does not replace it');
     assert.deepEqual(JSON.parse(await readFile(unboundClaude.argv[widePolicyAt + 1], 'utf8')), { autoApprove: [wideHandoff.handoff.path, wideHandoff.envelope.diff.path].map(path => `Read ${path}`) }, 'the policy approves the Read of exactly the handoff files the envelope names');
-    // A ranged Read is titled `Read <path> (start - end)`, which no exact policy rule covers, so the launch also grants the handoff directory in the Read allowlist.
+    // A ranged Read is titled `Read <path> (start - end)`, which no exact policy rule covers, so the launch also allows ranged reads through the Read allowlist; one exact rule per verified file keeps the grant inside those files.
     const wideAllowedAt = unboundClaude.argv.indexOf('--allowed-tools');
-    assert.ok(wideAllowedAt > 0, 'an unbound Claude review grants the handoff directory in the Read allowlist');
-    assert.deepEqual(unboundClaude.argv[wideAllowedAt + 1].split(','), [dirname(wideHandoff.handoff.path)].map(directory => `Read(//${directory}/**)`), 'the allowlist grants only the handoff directories');
+    assert.ok(wideAllowedAt > 0, 'an unbound Claude review grants the handoff files in the Read allowlist');
+    assert.deepEqual(unboundClaude.argv[wideAllowedAt + 1].split(','), [wideHandoff.handoff.path, wideHandoff.envelope.diff.path].map(path => `Read(//${path})`), 'the allowlist grants exactly the verified handoff files, one rule per file');
+    assert.ok(!unboundClaude.argv[wideAllowedAt + 1].includes('/**'), 'the allowlist emits no directory or glob rule');
 
     // A handoff whose envelope also names a review-guide copy and a remerge diff names those files in the policy too.
     await put(join(project, 'REVIEW.md'), '# Review\n\nStandard review rules.\n');
@@ -864,8 +865,23 @@ try {
     assert.ok(mergePolicyAt > 0, 'the merge review carries the handoff permission policy');
     assert.deepEqual(JSON.parse(await readFile(unboundMerge.argv[mergePolicyAt + 1], 'utf8')), { autoApprove: [mergeHandoff.handoff.path, mergeHandoff.envelope.diff.path, mergeHandoff.envelope.reviewGuide.copy, mergeHandoff.envelope.remergeDiffs[0].path].map(path => `Read ${path}`) }, 'the policy names the envelope, its diff, the review-guide copy and the remerge diff and nothing else');
     const mergeAllowedAt = unboundMerge.argv.indexOf('--allowed-tools');
-    assert.ok(mergeAllowedAt > 0, 'the merge review grants the handoff directory in the Read allowlist');
-    assert.deepEqual(unboundMerge.argv[mergeAllowedAt + 1].split(','), [dirname(mergeHandoff.handoff.path)].map(directory => `Read(//${directory}/**)`), 'the merge review grants only the handoff directory');
+    assert.ok(mergeAllowedAt > 0, 'the merge review grants the handoff files in the Read allowlist');
+    assert.deepEqual(unboundMerge.argv[mergeAllowedAt + 1].split(','), [mergeHandoff.handoff.path, mergeHandoff.envelope.diff.path, mergeHandoff.envelope.reviewGuide.copy, mergeHandoff.envelope.remergeDiffs[0].path].map(path => `Read(//${path})`), 'the merge review grants exactly the verified handoff files, one rule per file');
+    assert.ok(!unboundMerge.argv[mergeAllowedAt + 1].includes('/**'), 'the merge review emits no directory or glob rule');
+
+    // A handoff prepared without `--out` lives in the system temp directory, so the grant there must still name files and never that directory.
+    const tempHandoff = await reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: guideCandidate, candidate: mergeCandidate, host: 'claude' });
+    assert.equal(dirname(tempHandoff.handoff.path), resolve(tmpdir()), 'the default-out handoff lands in the temp directory');
+    const tempTask = `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${guideCandidate}\n${tempHandoff.promptLines.join('\n')}\n`;
+    const unboundTemp = await run('reviewer-default-out-unbound-claude', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: tempTask });
+    assert.equal(unboundTemp.status, 'finished', unboundTemp.note ?? unboundTemp.reason);
+    assert.equal(unboundTemp.evidence, 'unbound-handoff', 'a default-out review with an over-limit diff is also unbound');
+    const tempAllowedAt = unboundTemp.argv.indexOf('--allowed-tools');
+    assert.ok(tempAllowedAt > 0, 'a default-out unbound Claude review grants its handoff files in the Read allowlist');
+    const tempFiles = [tempHandoff.handoff.path, tempHandoff.envelope.diff.path, tempHandoff.envelope.reviewGuide.copy, tempHandoff.envelope.remergeDiffs[0].path];
+    assert.deepEqual(unboundTemp.argv[tempAllowedAt + 1].split(','), tempFiles.map(path => `Read(//${path})`), 'a default-out review grants exactly the verified handoff files and never a rule over the temp directory');
+    assert.ok(!unboundTemp.argv[tempAllowedAt + 1].includes('/**'), 'a default-out review emits no directory or glob rule');
+    await Promise.all(tempFiles.map(path => rm(path, { force: true })));
 
     // An agent row with no bound-evidence route refuses a reviewer before acpx starts or a record exists.
     const standinRow = { acpxAgent: 'pi', effortOption: 'thought_level', profileDir: '.agents/hosts/pi/agents', profileDelivery: 'task', guard: { host: 'pi', input: 'pi', routes: 'keep' } };
