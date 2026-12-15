@@ -8,6 +8,8 @@ Integration: initiative-branch
 
 - 2026-12-15: prepared from `.factory/retrospectives/2026-12-15-i0103-partial.md` P1-P6, all accepted by the operator ("Todas"); operator "Adelante con lo que puedas". Not started: starts after I0103 closes, because J001-J003 and J005-J006 touch `isswf dispatch` and `isswf-review-prepare`, which I0103 J008 may still change. Briefs r1 prepared 2026-12-15 (operator "Prepara ya") on base 2159ed1a; r2 if I0103 changes their paths.
 
+- 2026-12-15: Operator: methodology resources (design/verification principles, E2E) were missed in J009 briefs; "que no vuelva a ocurrir… que los consideres". Added J007: brief commit check requires every trigger-table resource to be marked selected or not selected with a reason. Applied by hand meanwhile (I0103 J008 r2, I0104 briefs).
+
 ## J001
 
 - Status: pending
@@ -91,3 +93,17 @@ Integration: initiative-branch
 ### Acceptance
 
 - The default worker timeout is 60 minutes for M and larger briefs (30 for S and XS), overridable with `--timeout-ms`; tests.
+
+## J007
+
+- Status: pending
+- Size: S
+- Objective: Every brief considers every methodology resource, checked at commit
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J007/brief-r1.md)
+- Blocker: None.
+- Next step: Dispatch after I0103 closes and the operator starts I0104.
+
+### Acceptance
+
+- The job-brief template's `Methodology considered` lists every resource of the coordinator skill's optional methodology triggers table, each `selected` or `not selected: <reason>`; a commit that adds or changes a brief is refused when a resource is missing or has no reason, naming it; the resource list is read from the skill's table (single source); tests; en/es guides.

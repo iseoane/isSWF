@@ -3,73 +3,46 @@
 ## Identity and authorization
 
 - Job ID and brief revision: I0104 J003, r1
-- Source issue or request: `.factory/retrospectives/2026-12-15-i0103-partial.md` (proposals accepted by the operator 2026-12-15, "Todas"); operator "Prepara ya" of 2026-12-15.
+- Source issue or request: `.factory/retrospectives/2026-12-15-i0103-partial.md`, proposals accepted by the operator 2026-12-15 ("Todas"); operator "Prepara ya" of 2026-12-15.
 - Trusted authorization reference: none yet for execution: I0104 is not started. This brief is preparation only; dispatch needs the operator's start of I0104.
 - Request mode: prepared, not started.
 - Repository and permitted side effects (after start): `iseoane/isSWF`; worker: edits and commits on branch `i0104-j003` in its worktree only; no package installs, no live model dispatches. Coordinator: merge into `initiative/I0104` after a passing review and a job-tier stamp.
 - Operation ownership: `isswf-worker` on its `pi` selection through `node tools/isswf-dispatch.mjs` from the job worktree.
 - Coordinator-assigned ID; do not reuse it: I0104-J003-r1
 - Memory and index: Engram project `isswf`; Codegraph optional.
-- Profile path and applicable skills: `.agents/roles/worker.md`; isswf-tdd, isswf-security (running recorded commands).
+- Profile path and applicable skills: `.agents/roles/worker.md`; isswf-writing, isswf-tdd, isswf-security, isswf-handoff.
 
 ## Objective
 
-- Observable outcome: Review preparation replays the recorded RED and GREEN
-- Depends on: J001
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
-- Blocker: None.
-- Next step: Brief after I0103 closes.
-
-### Acceptance
-
-- `isswf-review-prepare` runs the attempt's recorded RED and GREEN commands at their commits in detached, bounded worktrees and adds the results to review-checks; a missing or unreproducible pair is reported, not hidden; tests.
-
-## J004
-
-- Status: pending
-- Size: S
-- Objective: Coordinator sizing rule for dispatch and host-boundary jobs
-- Depends on: None
-- Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
-- Blocker: None.
-- Next step: Brief after I0103 closes.
-
-### Acceptance
-
-- The coordinator's sizing guidance says a job changing dispatch or guards together with a host boundary is at least M with three correction cycles; en/es guides; check-docs passes.
-
-## J005
-
-- Status: pending
-- Size: S
-- Objective: A dispatch that ends on a refused tool reports its own status
-- Depends on: None
-- Brief: [brief-r1.md](jobs/J005/brief-r1.md) (pending until prepared)
-- Blocker: None.
-- Next step: Brief after I0103 closes.
-
-### Acceptance
-
-- When acpx exits 5 with a non-empty final text, `isswf dispatch` reports a distinct status (for example `finished-with-refusal`) instead of `failed`, keeping the exit code visible; tests.
-
-## J006
-
-- Status: pending
-- Size: XS
-- Objective: Worker timeout follows the brief size.
-- Why this work is needed: see the retrospective finding behind this proposal.
+- Observable outcome: `isswf-review-prepare` runs the attempt's recorded RED and GREEN commands at their commits in detached, bounded worktrees and adds the results to review-checks; a missing or unreproducible pair is reported, not hidden; tests.
+- Why this work is needed: see the retrospective finding behind this proposal in `.factory/retrospectives/2026-12-15-i0103-partial.md`.
+- Objective (plan): Review preparation replays the recorded RED and GREEN.
 - Size: M.
 
 ## Scope and acceptance
 
 - Included: tools/isswf-review-prepare.mjs, tools/isswf-handoff*.mjs, tests/isswf-review-prepare.mjs, reviewer and coordinator references, en/es guides.
-- Explicit exclusions: other retrospective proposals (their own jobs); native Windows runs beyond tests with Windows path forms.
+- Explicit exclusions: other I0104 jobs; native Windows runs beyond tests with Windows path forms.
 - Acceptance criteria:
-  1. The default worker timeout is 60 minutes for M and larger briefs (30 for S and XS), overridable with `--timeout-ms`; tests.
-  2. Linux and Windows path handling covered by tests where paths are involved; Claude and Pi hosts considered.
+  1. The observable outcome above, covered by tests that do not call a model.
+  2. Linux and Windows path forms covered by tests where paths are involved; Claude and Pi hosts considered.
   3. `node tooling/quality/check-docs.mjs` and `git diff --check` pass; job-tier verify passes.
 - Checks and expected evidence: `node tests/isswf-review-prepare.mjs .`, `node tooling/quality/check-docs.mjs`, `git diff --check`, `node tools/isswf-verify.mjs --project <worktree> --tier job`; wall-clock time of each.
-- Required engineering references: `.agents/roles/references/code-quality.md`, `.agents/roles/references/comments.md`, `.agents/roles/references/design-principles.md` (the job changes a data shape or command contract), `.agents/roles/references/verification-principles.md` (acceptance needs evidence beyond existing tests (RED/GREEN replay)), `.agents/roles/references/tdd.md` where TDD is selected.
+- Methodology considered (every resource of the coordinator trigger table):
+  - isswf-writing: selected: en/es guides describe the change.
+  - isswf-interview: not selected: acceptance is written; no product gap.
+  - researcher: not selected: facts come from the target code.
+  - design principles: selected: the job changes a command contract or data shape.
+  - execution principles: selected: detached worktrees per replay must be bounded and cleaned up.
+  - verification principles: selected: the job produces replay evidence.
+  - isswf-debug: not selected: no defect to diagnose.
+  - isswf-tdd: selected: a cheap behavioral test seam exists.
+  - isswf-e2e: not selected: internal tool change; the I0103 J008 live suite covers the journey.
+  - isswf-security: selected: prepare runs recorded commands.
+  - isswf-performance: not selected: no budget or slowness.
+  - isswf-observability: not selected: no instrumentation question.
+  - isswf-handoff: selected: reviews use isswf-review-prepare handoffs.
+- Required engineering references: `.agents/roles/references/comments.md`, `.agents/roles/references/code-quality.md`, `.agents/roles/references/design-principles.md`, `.agents/roles/references/execution-principles.md`, `.agents/roles/references/verification-principles.md`, `.agents/roles/references/tdd.md`.
 
 ## Independent review
 
@@ -87,11 +60,7 @@
 
 ## Dependencies and ownership
 
-- Dependencies: J002
-- Brief: [brief-r1.md](jobs/J006/brief-r1.md) (pending until prepared)
-- Blocker: None.
-- Next step: Brief after I0103 closes.
-; I0103 closed (merged to main) before start.
+- Dependencies: J001; I0103 closed (merged to main) before start.
 - Exclusive writable checkout or worktree: created with `tools/isswf-worktree.mjs prepare` at start.
 - Coordinator owns the plan and this brief; the worker writes the attempt record.
 

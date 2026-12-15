@@ -192,7 +192,7 @@ Integration: initiative-branch
 - Size: M
 - Objective: The single route works on Windows
 - Depends on: J009
-- Brief: [brief-r1.md](jobs/J008/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J008/brief-r2.md)
 - Blocker: None.
 - Next step: Operator starts a coordinator session on Windows with this brief.
 
