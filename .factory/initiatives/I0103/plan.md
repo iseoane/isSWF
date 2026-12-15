@@ -36,6 +36,7 @@ Integration: initiative-branch
 - 2026-12-15: J007 V002 (Opus medium, cycles 1 and 2 reviewed together as round 3) failed on F6 (verify "not run" rule hides renamed tests or removed tests whose row is kept) and F7 (suggestion: explicit NOT RUN for separate lint/Knip). Budgets spent; operator approved one extra correction cycle (A005, Pi glm5.3-flash) plus a short delta review.
 - 2026-12-15: Operator approved adding J009 ("ok", "atácalo ya"): delta reviews get a handoff-generated, digest-bound delta diff so the Claude reviewer's per-file allowlist covers it (J007 V003 was inconclusive for this). J008 now depends on J009 so Windows also covers it.
 - 2026-12-15: Operator: include in J009 now ("Nada propuesta, incluye la corrección ya") the bound git-evidence `diff` defect seen in J009 V001: chunks 1-3 reached the Claude reviewer only as base64 (likely the model-visible JSON repeats the chunk in base64 next to the text view, so Claude Code persists the oversized result to a file the reviewer cannot read). Added as an extra correction attempt after A002, with its own review.
+- 2026-12-15: Operator: "Puedes volver a usar chatgpt como revisor": pi isswf-reviewer back to openai-codex/gpt-6.2-sol (high); J009 reviews go to the Pi reviewer through isswf dispatch.
 
 ## J001
 
