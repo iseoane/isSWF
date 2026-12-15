@@ -38,17 +38,21 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: Read-only roles cannot write on Claude or Pi
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Worker A001 running in parallel.
+- Next step: None.
 
 ### Acceptance
 
 - A reviewer, researcher or planner launch on Claude sets `mode=default` with a deny policy for writes; on Pi it relies on the isSWF extensions loaded through pi-acp; a launch for an agent with no proven read-only mechanism is refused. A probe that asks the role to write a file fails on both agents.
+
+### Evidence
+
+- Merged into initiative/I0103, review V003 known-limit accepted by operator, job-tier stamp on the head
 
 ## J003
 
