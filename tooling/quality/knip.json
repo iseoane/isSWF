@@ -24,6 +24,7 @@
     "tools/isswf-memory-check.mjs",
     "tools/isswf-integrate.mjs",
     "tools/isswf-verify.mjs",
+    "tools/isswf-worktree.mjs",
     "hooks/register.tsx",
     "hooks/register.test.tsx",
     "tools/check-test-budgets.mjs",
@@ -62,6 +63,17 @@
     "tooling/quality/spawn-counter.mjs",
     "tooling/maintenance/*.mjs"
   ],
-  "project": ["tools/**/*.mjs", "tests/**/*.mjs", "tooling/quality/*.mjs", "tooling/maintenance/**/*.mjs", "hooks/*.tsx"],
-  "include": ["files", "exports", "duplicates", "unresolved"]
+  "project": [
+    "tools/**/*.mjs",
+    "tests/**/*.mjs",
+    "tooling/quality/*.mjs",
+    "tooling/maintenance/**/*.mjs",
+    "hooks/*.tsx"
+  ],
+  "include": [
+    "files",
+    "exports",
+    "duplicates",
+    "unresolved"
+  ]
 }

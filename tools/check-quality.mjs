@@ -237,6 +237,7 @@ const testTable = [
   ['checkBudgetsResult', 'tests/check-budgets.mjs'],
   ['coverageModeResult', 'tests/check-coverage-mode.mjs'],
   ['qualityToolsResult', 'tests/check-quality-tools.mjs'],
+  ['worktreePrepareResult', 'tests/isswf-worktree.mjs'],
   ['docsOnlyResult', 'tests/docs-only.mjs'],
   ['gitBlobsResult', 'tests/git-blobs.mjs'],];
 const spawnLogs = await mkdtemp(join(tmpdir(), 'isswf-quality-spawns-'));
