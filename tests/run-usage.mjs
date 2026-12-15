@@ -594,6 +594,44 @@ console.log('run usage observed tests passed');
     assert.deepEqual(closedTotals.rows.map(row => [row.host, row.counters, row.costUsd]), [['claude', { input: 11, output: 12, cacheRead: 13, cacheWrite: 14 }, 0.5]]);
     assert.equal(closedTotals.processed, 50, 'the completed initiative dispatch run is in the token report total');
     assert.equal(closedTotals.costUsd, 0.5);
+
+    // A bounded selector keeps a completed dispatch reportable when retained history exceeds the report limits.
+    const historyProject = join(dir, 'history-project');
+    const historyIds = Array.from({ length: 101 }, (_, i) => `10000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
+    const boundedId = 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff';
+    const boundedRunDir = join(dir, 'dispatch-runs/bounded-claude');
+    const completedPlan = (id, title) => `# ${id}: ${title}\n\nType: enhancement\n\n## J001\n\n- Status: completed\n- Objective: Usage.\n- Depends on: None\n- Brief: [brief-r1.md](jobs/J001/brief-r1.md)\n- Blocker: None.\n- Next step: None.\n\n### Acceptance\n\n- Works.\n\n### Evidence\n\n- Done.\n`;
+    await put('history-project/.factory/initiatives/I0001/plan.md', completedPlan('I0001', 'History'));
+    await put('history-project/.factory/initiatives/I0001/jobs/J001/brief-r1.md', '# Brief\n');
+    await put('history-project/.factory/initiatives/I0001/jobs/J001/A001.md', `# Attempt\n\n- Brief path: I0001/jobs/J001/brief-r1.md\n${historyIds.map((id, i) => `- Run: dispatch id=${id} dir=${join(dir, 'dispatch-runs/history', String(i))}\n`).join('')}`);
+    for (const [i, id] of historyIds.entries()) {
+      const recordDir = join(dir, 'dispatch-runs/history', String(i));
+      await put(`dispatch-runs/history/${i}/result.json`, resultOf(id, 'claude', recordDir, { usage: { input: 1, output: 0, cacheRead: 0, cacheWrite: 0, total: 1, costUsd: 0 } }));
+    }
+    await put('history-project/.factory/initiatives/I0002/plan.md', completedPlan('I0002', 'Bounded'));
+    await put('history-project/.factory/initiatives/I0002/jobs/J001/brief-r1.md', '# Brief\n');
+    await put('history-project/.factory/initiatives/I0002/jobs/J001/A001.md', `# Attempt\n\n- Brief path: I0002/jobs/J001/brief-r1.md\n- Run: dispatch id=${boundedId} dir=${boundedRunDir}\n`);
+    await put('dispatch-runs/bounded-claude/result.json', resultOf(boundedId, 'claude', boundedRunDir, { usage: { input: 21, output: 22, cacheRead: 23, cacheWrite: 24, total: 90, costUsd: 0.75 } }));
+    const historyEnv = { ...process.env, CLAUDE_CONFIG_DIR: claudeDir, PI_CODING_AGENT_DIR: piDir };
+    const historySnapshotRun = spawnSync(process.execPath, [tool, '--project', historyProject, '--usage', '--all'], { encoding: 'utf8', timeout: 15000, env: historyEnv });
+    assert.equal(historySnapshotRun.status, 0, historySnapshotRun.stderr);
+    assert.equal(JSON.parse(historySnapshotRun.stdout).initiatives.flatMap(item => item.jobs).flatMap(job => job.rounds).flatMap(round => round.entries).flatMap(entry => entry.runs).length, 102);
+    const historySnapshotPath = join(dir, 'history-snapshot.json');
+    await writeFile(historySnapshotPath, historySnapshotRun.stdout);
+    const historyReportRun = spawnSync(process.execPath, [join(source, 'tools/token-report.mjs'), '--snapshot', historySnapshotPath], { encoding: 'utf8', timeout: 15000 });
+    assert.equal(historyReportRun.status, 1);
+    assert.match(historyReportRun.stderr, /row limit exceeded/u);
+    const boundedSnapshotRun = spawnSync(process.execPath, [tool, '--project', historyProject, '--usage', '--initiative', 'I0002', '--job', 'J001'], { encoding: 'utf8', timeout: 15000, env: historyEnv });
+    assert.equal(boundedSnapshotRun.status, 0, boundedSnapshotRun.stderr);
+    const boundedSnapshot = JSON.parse(boundedSnapshotRun.stdout);
+    assert.deepEqual(boundedSnapshot.initiatives.map(item => item.id), ['I0002'], 'the selector omits unrelated retained initiatives');
+    const boundedSnapshotPath = join(dir, 'bounded-snapshot.json');
+    await writeFile(boundedSnapshotPath, boundedSnapshotRun.stdout);
+    const boundedReportRun = spawnSync(process.execPath, [join(source, 'tools/token-report.mjs'), '--snapshot', boundedSnapshotPath], { encoding: 'utf8', timeout: 15000 });
+    assert.equal(boundedReportRun.status, 0, boundedReportRun.stderr);
+    const boundedTotals = JSON.parse(boundedReportRun.stdout).totals;
+    assert.deepEqual(boundedTotals.rows.map(row => [row.host, row.counters, row.costUsd]), [['claude', { input: 21, output: 22, cacheRead: 23, cacheWrite: 24 }, 0.75]]);
+    assert.equal(boundedTotals.processed, 90);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
