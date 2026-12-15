@@ -414,7 +414,9 @@
         "tools/isswf-dispatch-core.mjs",
         "tests/isswf-dispatch.mjs",
         "tests/support/git-fixture.mjs",
-        "tools/"
+        "tools/",
+        "tooling/host-tests/package.json",
+        "tooling/host-tests/package-lock.json"
       ],
       "timeoutSeconds": 300
     },
@@ -1039,7 +1041,9 @@
         "tests/isswf-command-guard.mjs",
         "hooks/register.tsx",
         "tests/support/git-fixture.mjs",
-        "tools/"
+        "tools/",
+        "delegation/package.json",
+        "delegation/package-lock.json"
       ],
       "timeoutSeconds": 120
     },
