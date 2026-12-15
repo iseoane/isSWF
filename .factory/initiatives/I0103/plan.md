@@ -99,17 +99,21 @@ Integration: initiative-branch
 
 ## J005
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: acpx and adapters are pinned per release and updated at release time
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: Worker A001 running in parallel.
+- Next step: None.
 
 ### Acceptance
 
 - The package pins acpx, pi-acp and claude-agent-acp; `isswf dispatch` uses the pinned adapters, not an `npx` cache copy; the command guard allows installing exactly the pinned versions; the release procedure updates them to the latest versions and blocks the release unless the delegation tests pass. Changing the release procedure is reserved to the operator.
+
+### Evidence
+
+- Merged into initiative/I0103, V007 pass, job-tier stamp on the last code commit
 
 ## J006
 
