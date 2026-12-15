@@ -23,9 +23,7 @@
       "isswf:isswf-worker": "pi-launch",
       "isswf-worker": "pi-launch",
       "isswf:isswf-researcher": "pi-launch",
-      "isswf-researcher": "pi-launch",
-      "isswf:isswf-reviewer": "pi-launch",
-      "isswf-reviewer": "pi-launch"
+      "isswf-researcher": "pi-launch"
     }
   }
 }

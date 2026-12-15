@@ -4,9 +4,10 @@ import { randomUUID } from 'node:crypto';
 import { closeSync, constants, openSync } from 'node:fs';
 import { access, chmod, copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { assignmentOf, resolveDir, samePath } from './isswf-branch-guard-core.mjs';
+import { ACPX_PINS } from './isswf-acpx-pins.mjs';
 import { resolveHost } from './isswf-director.mjs';
 import { guardDispatch, selectionEntry } from './isswf-dispatch-guard-core.mjs';
 import { reviewBindings } from './git-evidence-bindings.mjs';
@@ -434,11 +435,128 @@ function readStream(text) {
   return { acpxVersion, adapter, stopReason, sessionId, usage, finalText: chunks.join('') };
 }
 
+/** Reads the package manifest a pinned installation directory must hold. */
+const readManifest = async root => {
+  try { return JSON.parse(await readFile(join(root, 'package.json'), 'utf8')); } catch { return undefined; }
+};
+
+// The `node_modules` directory a package file lives in, found without resolving symlinks so a fixture prefix keeps its own adapters.
+const nodeModulesOf = file => {
+  let directory = dirname(resolve(file));
+  while (true) {
+    if (basename(directory).toLowerCase() === 'node_modules') return directory;
+    const parent = dirname(directory);
+    if (parent === directory) return undefined;
+    directory = parent;
+  }
+};
+
+const manifestBin = (manifest, name) => {
+  if (typeof manifest?.bin === 'string') return manifest.bin;
+  if (manifest?.bin && typeof manifest.bin === 'object') {
+    if (typeof manifest.bin[name] === 'string') return manifest.bin[name];
+    const values = Object.values(manifest.bin).filter(value => typeof value === 'string');
+    if (values.length === 1) return values[0];
+  }
+  return undefined;
+};
+
+/** Resolves the adapter entry point from the pinned node_modules installation holding `acpx`; missing or mismatched packages are refused before launch. */
+async function resolvePinnedInstall(acpx, agent) {
+  const nodeModules = nodeModulesOf(acpx);
+  if (nodeModules === undefined) throw fail('pinned-install-missing', `the acpx CLI ${acpx} is not inside a node_modules installation`);
+  const acpxRoot = join(nodeModules, ...ACPX_PINS.acpx.name.split('/'));
+  const acpxInside = relative(acpxRoot, resolve(acpx));
+  if (acpxInside.startsWith('..') || isAbsolute(acpxInside)) throw fail('pinned-install-missing', `the acpx CLI ${acpx} is outside the pinned ${ACPX_PINS.acpx.name} package`);
+  const acpxManifest = await readManifest(acpxRoot);
+  if (acpxManifest?.name !== ACPX_PINS.acpx.name || acpxManifest?.version === undefined) throw fail('pinned-install-missing', `the pinned ${ACPX_PINS.acpx.name} package is not installed in ${nodeModules}`);
+  if (acpxManifest.version !== ACPX_PINS.acpx.version) throw fail('pinned-install-mismatch', `expected ${ACPX_PINS.acpx.name}@${ACPX_PINS.acpx.version}, found ${acpxManifest.version} in ${nodeModules}`);
+  const acpxBinName = ACPX_PINS.acpx.bin;
+  const acpxBinEntry = manifestBin(acpxManifest, acpxBinName);
+  if (typeof acpxBinEntry !== 'string' || acpxBinEntry === '') throw fail('pinned-install-missing', `${ACPX_PINS.acpx.name} in ${nodeModules} has no ${acpxBinName} entry point`);
+  const acpxBin = resolve(acpxRoot, acpxBinEntry);
+  const acpxBinInside = relative(acpxRoot, acpxBin);
+  if (acpxBinInside.startsWith('..') || isAbsolute(acpxBinInside)) throw fail('pinned-install-missing', `${ACPX_PINS.acpx.name} entry point escapes its package`);
+  if ((await stat(acpxBin).catch(() => undefined))?.isFile() !== true) throw fail('pinned-install-missing', `${ACPX_PINS.acpx.name} entry point ${acpxBin} is not a file`);
+  if (!samePath(resolve(acpx), acpxBin)) throw fail('pinned-install-missing', `the acpx CLI ${acpx} is not the ${ACPX_PINS.acpx.name} manifest ${acpxBinName} entry point`);
+  const pin = ACPX_PINS.adapters[agent];
+  if (pin === undefined) throw fail('invalid-agent', `no pinned adapter is defined for ${agent}`);
+  const adapterRoot = join(nodeModules, ...pin.name.split('/'));
+  const adapterManifest = await readManifest(adapterRoot);
+  if (adapterManifest?.name !== pin.name || adapterManifest?.version === undefined) throw fail('pinned-install-missing', `the pinned adapter ${pin.name}@${pin.version} is not installed in ${nodeModules}`);
+  if (adapterManifest.version !== pin.version) throw fail('pinned-install-mismatch', `expected ${pin.name}@${pin.version}, found ${adapterManifest.version} in ${nodeModules}`);
+  const bin = manifestBin(adapterManifest, pin.bin);
+  if (typeof bin !== 'string' || bin === '') throw fail('pinned-install-missing', `${pin.name} in ${nodeModules} has no ${pin.bin} entry point`);
+  const adapterBin = resolve(adapterRoot, bin);
+  const inside = relative(adapterRoot, adapterBin);
+  if (inside.startsWith('..') || isAbsolute(inside)) throw fail('pinned-install-missing', `${pin.name} entry point escapes its package`);
+  if ((await stat(adapterBin).catch(() => undefined))?.isFile() !== true) throw fail('pinned-install-missing', `${pin.name} entry point ${adapterBin} is not a file`);
+  return { adapterBin };
+}
+
+const quoteCommandArg = value => (/[\s"'\\]/u.test(value) ? `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"` : value);
+const isPlainObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const agentConfigName = name => name.trim().toLowerCase();
+
+/** Refuses a project acpx config that overrides the selected agent, since project config wins over the dispatch-owned pinned config. */
+async function assertNoProjectAgentOverride(checkout, acpxAgent) {
+  const file = join(checkout, '.acpxrc.json');
+  let text;
+  try { text = await readFile(file, 'utf8'); } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return;
+    throw fail('acpx-config-unreadable', `the project acpx config ${file} cannot be read: ${error.message}`);
+  }
+  let config;
+  try { config = JSON.parse(text); } catch (error) { throw fail('acpx-config-invalid', `the project acpx config ${file} is not valid JSON: ${error.message}`); }
+  if (!isPlainObject(config) || !isPlainObject(config.agents)) return;
+  if (Object.keys(config.agents).some(name => agentConfigName(name) === acpxAgent)) {
+    throw fail('pinned-adapter-override', `the project acpx config ${file} overrides the ${acpxAgent} agent; dispatch runs only the pinned adapter`);
+  }
+}
+
+/** Builds a temporary acpx home whose selected agent launches the resolved pinned adapter and restores the adapter's original home. */
+async function prepareWindowsAcpxHome({ env, acpxAgent, adapterBin }) {
+  const userHome = env.USERPROFILE ?? env.HOME ?? homedir();
+  const globalPath = join(userHome, '.acpx', 'config.json');
+  let globalConfig = {};
+  let text;
+  try { text = await readFile(globalPath, 'utf8'); } catch (error) {
+    if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw fail('acpx-config-unreadable', `the acpx config ${globalPath} cannot be read: ${error.message}`);
+  }
+  if (text !== undefined) {
+    try { globalConfig = JSON.parse(text); } catch (error) { throw fail('acpx-config-invalid', `the acpx config ${globalPath} is not valid JSON: ${error.message}`); }
+    if (!isPlainObject(globalConfig)) throw fail('acpx-config-invalid', `the acpx config ${globalPath} must be a JSON object`);
+  }
+  const agents = {};
+  let selected;
+  for (const [name, value] of Object.entries(isPlainObject(globalConfig.agents) ? globalConfig.agents : {})) {
+    if (agentConfigName(name) === acpxAgent) selected = value;
+    else agents[name] = value;
+  }
+  const preserved = isPlainObject(selected) ? selected : {};
+  const restored = { ...(isPlainObject(preserved.env) ? preserved.env : {}), HOME: env.HOME ?? userHome, USERPROFILE: env.USERPROFILE ?? userHome };
+  agents[acpxAgent] = {
+    ...(Array.isArray(preserved.envAllow) && { envAllow: preserved.envAllow }),
+    ...(Array.isArray(preserved.envBlock) && { envBlock: preserved.envBlock }),
+    argv: [process.execPath, adapterBin],
+    env: restored,
+  };
+  const home = await mkdtemp(join(tmpdir(), 'isswf-acpx-home-'));
+  try {
+    await mkdir(join(home, '.acpx'), { recursive: true });
+    await writeFile(join(home, '.acpx', 'config.json'), `${JSON.stringify({ ...globalConfig, agents }, null, 2)}\n`, { mode: PRIVATE_FILE });
+  } catch (error) {
+    await rm(home, { recursive: true, force: true, maxRetries: 5 });
+    throw error;
+  }
+  return { home, env: { ...env, HOME: home, USERPROFILE: home } };
+}
+
 /**
  * Runs a role on one target agent through the real acpx CLI in `project`, a checkout whose state holds the plan, brief and `dispatch-selection.json`.
  * Refuses validation, guard and read-only configuration failures with a named `code` before creating the record directory or starting acpx.
  * Writes `stream.ndjson`, `stderr.log` and `result.json` under `recordDir` and returns the result object.
- * `agentCommand` replaces the positional acpx agent with its `--agent` escape hatch (tests use a stand-in ACP agent).
+ * `agentCommand` replaces the pinned adapter command passed through acpx's `--agent` escape hatch (tests use a stand-in ACP agent).
  * `agentRows` replaces the agent table (tests use a stand-in row).
  * `killProcessTree` replaces the tree-termination probe so tests can exercise unconfirmed cleanup.
  */
@@ -508,13 +626,28 @@ async function runDispatch({
   if (verdict.deny !== undefined) throw fail(`refused-${verdict.condition}`, verdict.deny);
 
   const profile = await readProfile(factoryRoot, row, role);
+  const pinned = Object.hasOwn(ACPX_PINS.adapters, agent) ? await resolvePinnedInstall(acpx, agent) : undefined;
   const evidenceExtension = role === 'isswf-reviewer' && evidenceRoute === 'pi-extension' ? await requireEvidenceExtension(factoryRoot) : undefined;
   const bindings = role === 'isswf-reviewer' ? await reviewBindings({ project: checkout, task }) : undefined;
-  const inheritedEnv = withoutReservedEnv(env, platform);
-  const piCommand = role === 'isswf-reviewer' && evidenceRoute === 'pi-extension' ? await resolvePiCommand({ platform, env: inheritedEnv, cwd: checkout }) : undefined;
   const { acpxAgent, effortOption, profileDelivery } = row;
   const readOnly = READ_ONLY_ROLES.has(role) ? await READ_ONLY_MECHANISMS[row.readOnly]({ profile, env, project: checkout, acpxAgent, agentCommand }) : {};
   if (typeof readOnly.cleanup === 'function') cleanup.push(readOnly.cleanup);
+  // acpx 0.26.0 rejects raw --agent command strings on Windows; there dispatch supplies a private acpx config whose selected agent argv is the pinned adapter.
+  let explicitAdapter = agentCommand;
+  let spawnEnv = env;
+  if (explicitAdapter === undefined && pinned !== undefined) {
+    if (platform === 'win32') {
+      await assertNoProjectAgentOverride(checkout, acpxAgent);
+      const acpxHome = await prepareWindowsAcpxHome({ env, acpxAgent, adapterBin: pinned.adapterBin });
+      spawnEnv = acpxHome.env;
+      // A lingering unconfirmed child can hold the temporary config open on Windows.
+      cleanup.push(() => rm(acpxHome.home, { recursive: true, force: true, maxRetries: 5 }).catch(() => {}));
+    } else {
+      explicitAdapter = `${quoteCommandArg(process.execPath)} ${quoteCommandArg(pinned.adapterBin)}`;
+    }
+  }
+  const inheritedEnv = withoutReservedEnv(spawnEnv, platform);
+  const piCommand = role === 'isswf-reviewer' && evidenceRoute === 'pi-extension' ? await resolvePiCommand({ platform, env: inheritedEnv, cwd: checkout }) : undefined;
   const readOnlyGlobalArgs = readOnly.acpxGlobalArgs ?? [];
   const readOnlyExecArgs = readOnly.acpxExecArgs ?? [];
   const readOnlyEnv = readOnly.env ?? {};
@@ -532,14 +665,14 @@ async function runDispatch({
     throw error;
   }
   const evidenceOptions = bindings === undefined ? { args: [], env: {} } : await EVIDENCE_ROUTES[evidenceRoute]({ bindings, factoryRoot, recordDir, platform, extensionPath: evidenceExtension, piCommand });
-  const acpxAgentArgs = agentCommand === undefined
+  const acpxAgentArgs = explicitAdapter === undefined
     ? [acpxAgent, 'exec', '--config-option', `${effortOption}=${entry.effort}`, ...readOnlyExecArgs]
-    : ['--agent', agentCommand, 'exec', '--config-option', `${effortOption}=${entry.effort}`, ...readOnlyExecArgs];
+    : ['--agent', explicitAdapter, 'exec', '--config-option', `${effortOption}=${entry.effort}`, ...readOnlyExecArgs];
   const acpxArgs = ['--format', 'json', ...readOnlyGlobalArgs, '--cwd', checkout, '--model', entry.model, ...profileArgs, ...evidenceOptions.args, ...acpxAgentArgs];
   const argv = [process.execPath, acpx, ...acpxArgs];
   const dispatchId = randomUUID();
-  const fds = [openSync(streamPath, 'w', PRIVATE_FILE), openSync(stderrPath, 'w', PRIVATE_FILE)];
   const startedAt = new Date().toISOString();
+  const fds = [openSync(streamPath, 'w', PRIVATE_FILE), openSync(stderrPath, 'w', PRIVATE_FILE)];
   const childEnv = withPathPrefix({ ...inheritedEnv, ...readOnlyEnv, [DISPATCH_MARKER]: dispatchId, ...evidenceOptions.env }, evidenceOptions.pathEntry, platform);
   let child;
   try {

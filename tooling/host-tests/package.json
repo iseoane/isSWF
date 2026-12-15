@@ -4,9 +4,11 @@
   "version": "1.0.0",
   "description": "Development-only pinned hosts for no-model installation and discovery checks.",
   "dependencies": {
+    "@agentclientprotocol/claude-agent-acp": "0.117.1",
     "@anthropic-ai/claude-code": "2.1.311",
     "@earendil-works/pi-coding-agent": "1.4.0",
     "acpx": "0.26.0",
+    "pi-acp": "0.0.36",
     "pi-subagents": "0.83.0"
   }
 }

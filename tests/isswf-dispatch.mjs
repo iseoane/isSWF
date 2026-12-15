@@ -1,18 +1,31 @@
 import { gitFixtureArgs, initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdir, mkdtemp, readFile, realpath, rm, rmdir, stat, symlink, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
-const acpx = join(source, 'tooling/host-tests/node_modules/acpx/dist/cli.js');
+const pinsPath = join(source, 'tools/isswf-acpx-pins.mjs');
+const fallbackPins = {
+  acpx: { name: 'acpx', version: '0.26.0', bin: 'acpx' },
+  adapters: {
+    claude: { name: '@agentclientprotocol/claude-agent-acp', version: '0.117.1', bin: 'claude-agent-acp' },
+    pi: { name: 'pi-acp', version: '0.0.36', bin: 'pi-acp' },
+  },
+};
+let ACPX_PINS = fallbackPins;
+try { ({ ACPX_PINS } = await import(pathToFileURL(pinsPath).href)); } catch (error) { if (error?.code !== 'ERR_MODULE_NOT_FOUND') throw error; }
 const cliPath = join(source, 'tools/isswf-dispatch.mjs');
 const corePath = join(source, 'tools/isswf-dispatch-core.mjs');
 const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-dispatch-')));
+const pinnedPrefix = join(root, 'pinned-install');
+const acpx = join(pinnedPrefix, 'node_modules/acpx/dist/cli.js');
 const project = join(root, 'project');
 const standin = join(root, 'standin-acp.mjs');
+const adapterPin = agent => ACPX_PINS.adapters[agent];
+const adapterBinPath = agent => join(pinnedPrefix, 'node_modules', ...adapterPin(agent).name.split('/'), 'dist/index.js');
 const fakePiBin = join(root, 'fake pi bin');
 const BRIEF = '.factory/initiatives/I0001/jobs/J001/brief-r1.md';
 const CLAUDE_MODEL = 'anthropic/test-model';
@@ -61,14 +74,12 @@ const selection = {
 const selectionText = `${JSON.stringify(selection)}`;
 const acpxConfig = {
   agents: {
-    claude: { argv: [process.execPath, standin] },
-    pi: { argv: [process.execPath, standin] },
     standin: { argv: [process.execPath, standin] },
   },
 };
 
 // A stand-in ACP agent reached through acpx: it advertises model and both effort option names and answers one prompt without any model call.
-const standinSource = `
+const standinSource = (adapterName = 'standin-acp', adapterVersion = '9.8.7') => `
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -79,6 +90,9 @@ const piSettingsPath = piAgentDir ? join(piAgentDir, 'settings.json') : undefine
 const record = {
   argv: process.argv.slice(2),
   cwd: process.cwd(),
+  script: process.argv[1],
+  home: process.env.HOME ?? null,
+  userProfile: process.env.USERPROFILE ?? null,
   env: { PI_SUBAGENT_EXTENSION_BINDINGS: process.env.PI_SUBAGENT_EXTENSION_BINDINGS, ISSWF_GIT_EVIDENCE_BINDINGS: process.env.ISSWF_GIT_EVIDENCE_BINDINGS, PI_ACP_PI_COMMAND: process.env.PI_ACP_PI_COMMAND },
   bindingEnvKeys: Object.keys(process.env).filter(key => ['PI_SUBAGENT_EXTENSION_BINDINGS', 'ISSWF_GIT_EVIDENCE_BINDINGS'].includes(key.toUpperCase())).sort(),
   path: Object.entries(process.env).find(([key]) => key.toUpperCase() === 'PATH')?.[1] ?? '',
@@ -100,7 +114,7 @@ rl.on('line', line => {
   if (!line.trim()) return;
   const message = JSON.parse(line);
   if (message.method === 'initialize') {
-    send({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: 1, agentCapabilities: { promptCapabilities: {} }, agentInfo: { name: 'standin-acp', version: '9.8.7' } } });
+    send({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: 1, agentCapabilities: { promptCapabilities: {} }, agentInfo: { name: '${adapterName}', version: '${adapterVersion}' } } });
   } else if (message.method === 'session/new') {
     record.sessionNew = message.params;
     writeFileSync(process.env.STANDIN_RECORD, JSON.stringify(record));
@@ -147,6 +161,7 @@ rl.on('close', () => { if (mode !== 'hang') process.exit(0); });
 `;
 const quoteArg = value => (/[\s"'\\]/u.test(value) ? `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"` : value);
 const standinCommand = `${quoteArg(process.execPath)} ${quoteArg(standin)}`;
+const adapterCommand = agent => `${quoteArg(process.execPath)} ${quoteArg(adapterBinPath(agent))}`;
 const fakePiLoader = pathToFileURL(join(source, 'tooling/host-tests/node_modules/@earendil-works/pi-coding-agent/dist/index.js')).href;
 const fakePiSource = `
 import { writeFileSync } from 'node:fs';
@@ -180,6 +195,12 @@ const cli = (name, args, mode = 'ok', env = envFor(name, mode)) => spawnSync(pro
 const parsedOptions = stream => stream.split(/\r?\n/u).filter(Boolean).map(line => JSON.parse(line))
   .filter(message => message.method === 'session/set_config_option')
   .map(message => `${message.params.configId}=${message.params.value}`);
+const removeLink = async path => {
+  const info = await lstat(path).catch(() => undefined);
+  if (!info?.isSymbolicLink()) return;
+  if (process.platform === 'win32') await rmdir(path);
+  else await unlink(path);
+};
 const stopFixtureTree = async (acpxPid, standinPid, descendantPid) => {
   if (acpxPid > 0) {
     if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(acpxPid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
@@ -197,20 +218,21 @@ const stopFixtureTree = async (acpxPid, standinPid, descendantPid) => {
 let checkpoint;
 try {
   await mkdir(join(root, 'pi-agent'), { recursive: true });
-  await put(standin, standinSource);
+  await put(standin, standinSource());
   await put(join(fakePiBin, 'pi'), `#!${process.execPath}\n${fakePiSource}`);
   await chmod(join(fakePiBin, 'pi'), 0o755);
   await put(join(fakePiBin, 'pi-launcher.js'), fakePiSource);
   await put(join(fakePiBin, 'pi.cmd'), `@echo off\r\n"${process.execPath.replaceAll('%', '%%')}" "%~dp0pi-launcher.js" %*\r\n`);
-  const fakeBin = join(root, 'fake-bin');
-  const fakeNpx = join(fakeBin, process.platform === 'win32' ? 'npx.cmd' : 'npx');
-  if (process.platform === 'win32') {
-    await put(fakeNpx, `@echo off\r\n"${process.execPath}" "${standin}" %*\r\n`);
-  } else {
-    await put(fakeNpx, `#!${process.execPath}\nconst { spawnSync } = require('node:child_process');\nconst result = spawnSync(process.execPath, [${JSON.stringify(standin)}, ...process.argv.slice(2)], { stdio: 'inherit' });\nprocess.exit(result.status ?? 1);\n`);
-    await chmod(fakeNpx, 0o755);
+  const hostAcpx = await realpath(join(source, 'tooling/host-tests/node_modules/acpx'));
+  const pinnedModules = join(pinnedPrefix, 'node_modules');
+  await mkdir(pinnedModules, { recursive: true });
+  await symlink(hostAcpx, join(pinnedModules, 'acpx'), process.platform === 'win32' ? 'junction' : 'dir');
+  for (const agent of ['claude', 'pi']) {
+    const pin = adapterPin(agent);
+    const packageRoot = join(pinnedModules, ...pin.name.split('/'));
+    await put(join(packageRoot, 'package.json'), `${JSON.stringify({ name: pin.name, version: pin.version, bin: { [pin.bin]: 'dist/index.js' } }, null, 2)}\n`);
+    await put(join(packageRoot, 'dist/index.js'), standinSource(agent === 'claude' ? 'claude-agent-acp' : 'pi-acp', pin.version));
   }
-  const fakeNpxPath = { PATH: `${fakeBin}${delimiter}${process.env.PATH ?? ''}` };
   assert.notEqual(project, await realpath(source), 'the fixture checkout is separate from the factory');
   await put(join(project, '.factory/dispatch-selection.json'), selectionText);
   await put(join(project, '.factory/initiatives/I0001/plan.md'), plan('in-progress'));
@@ -221,6 +243,18 @@ try {
   git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'fixture');
   checkpoint = git('rev-parse', 'HEAD');
   await put(join(project, '.factory/initiatives/I0001/jobs/J001/brief-r2.md'), '# untracked\n');
+
+  // The pins live in one module; the host-tests manifest and lockfile use the same exact versions.
+  {
+    const hostManifest = JSON.parse(await readFile(join(source, 'tooling/host-tests/package.json'), 'utf8'));
+    const hostLock = JSON.parse(await readFile(join(source, 'tooling/host-tests/package-lock.json'), 'utf8'));
+    for (const pin of [ACPX_PINS.acpx, ACPX_PINS.adapters.pi, ACPX_PINS.adapters.claude]) {
+      assert.equal(hostManifest.dependencies[pin.name], pin.version, `${pin.name} is pinned in tooling/host-tests/package.json`);
+      assert.equal(hostLock.packages[''].dependencies[pin.name], pin.version, `${pin.name} is pinned in the host-tests lockfile root`);
+      assert.equal(hostLock.packages[`node_modules/${pin.name}`]?.version, pin.version, `${pin.name} is locked at its pinned version`);
+    }
+    assert.ok((await readFile(pinsPath, 'utf8')).length > 0, 'the single pin module exists');
+  }
 
   const baseTask = () => `Work on ${BRIEF}.\ncheckpoint ${checkpoint}\nbase ${checkpoint}`;
   const workerTask = (extra = '') => `${baseTask()}\ncheckout: ${project}\nbranch: feature\n${extra}`;
@@ -246,7 +280,7 @@ try {
     const args = {
       project, agent: 'pi', role: 'isswf-worker', task: workerTask(), recordDir: recordDirFor(name), acpx, env, timeoutMs: 20000, ...options,
     };
-    // On Windows acpx 0.26.0 refuses raw --agent command strings; the fixture's .acpxrc.json selects the same stand-in with the normal positional agent.
+    // On Windows acpx 0.26.0 refuses raw --agent command strings; dispatch uses the pinned adapter through its positional-agent config.
     if (process.platform !== 'win32' && options.agentCommand === undefined) args.agentCommand = standinCommand;
     return dispatch(args);
   };
@@ -264,7 +298,10 @@ try {
     assert.equal(result.stopReason, 'end_turn');
     assert.equal(result.finalText, 'Hello world');
     assert.equal(result.acpxVersion, '0.26.0');
-    assert.deepEqual(result.adapter, { name: 'standin-acp', version: '9.8.7' });
+    const expectedAdapter = process.platform === 'win32'
+      ? { name: agent === 'claude' ? 'claude-agent-acp' : 'pi-acp', version: adapterPin(agent).version }
+      : { name: 'standin-acp', version: '9.8.7' };
+    assert.deepEqual(result.adapter, expectedAdapter);
     assert.equal(result.agent, agent);
     assert.equal(result.role, 'isswf-worker');
     assert.equal(result.model, model);
@@ -274,7 +311,7 @@ try {
     const records = recordDirFor(name);
     const saved = JSON.parse(await readFile(join(records, 'result.json'), 'utf8'));
     assert.deepEqual([saved.status, saved.stopReason, saved.finalText, saved.acpxVersion], ['finished', 'end_turn', 'Hello world', '0.26.0']);
-    assert.deepEqual(saved.adapter, { name: 'standin-acp', version: '9.8.7' });
+    assert.deepEqual(saved.adapter, expectedAdapter);
     assert.equal('usage' in saved, true);
     assert.equal(saved.usage, null);
     const stream = await readFile(join(records, 'stream.ndjson'), 'utf8');
@@ -350,7 +387,17 @@ try {
     const result = JSON.parse(ok.stdout);
     assert.deepEqual([result.status, result.stopReason, result.finalText], ['finished', 'end_turn', 'Hello world']);
     const argv = result.argv;
-    assert.deepEqual(argv.slice(2), ['--format', 'json', '--cwd', project, '--model', PI_MODEL, 'pi', 'exec', '--config-option', 'thought_level=medium']);
+    assert.deepEqual(result.adapter, { name: 'pi-acp', version: ACPX_PINS.adapters.pi.version });
+    if (process.platform !== 'win32') {
+      const at = argv.indexOf('--agent');
+      assert.ok(at > 0, 'the pinned adapter is passed through --agent');
+      assert.equal(argv[at + 1], adapterCommand('pi'));
+      assert.deepEqual(argv.slice(2, at), ['--format', 'json', '--cwd', project, '--model', PI_MODEL]);
+      assert.deepEqual(argv.slice(at + 2), ['exec', '--config-option', 'thought_level=medium']);
+      assert.equal(argv.includes('pi'), false, 'no positional agent is used when --agent names the pinned adapter');
+    } else {
+      assert.deepEqual(argv.slice(2), ['--format', 'json', '--cwd', project, '--model', PI_MODEL, 'pi', 'exec', '--config-option', 'thought_level=medium']);
+    }
     assert.equal(JSON.parse(await readFile(join(recordDir, 'result.json'), 'utf8')).status, 'finished');
     assert.ok((await readFile(join(recordDir, 'stream.ndjson'), 'utf8')).includes('session/set_config_option'));
   }
@@ -367,13 +414,137 @@ try {
     const result = JSON.parse(ok.stdout);
     assert.deepEqual([result.status, result.stopReason, result.finalText], ['finished', 'end_turn', 'Hello world']);
     const argv = result.argv;
+    assert.deepEqual(result.adapter, { name: 'claude-agent-acp', version: ACPX_PINS.adapters.claude.version });
     const promptAt = argv.indexOf('--append-system-prompt');
     assert.ok(promptAt > 0);
     assert.equal(argv[promptAt + 1], claudeWorkerProfile);
     assert.deepEqual(argv.slice(2, promptAt), ['--format', 'json', '--cwd', project, '--model', CLAUDE_MODEL]);
-    assert.deepEqual(argv.slice(promptAt + 2), ['claude', 'exec', '--config-option', 'effort=high']);
+    if (process.platform !== 'win32') {
+      assert.deepEqual(argv.slice(promptAt + 2), ['--agent', adapterCommand('claude'), 'exec', '--config-option', 'effort=high']);
+    } else {
+      assert.deepEqual(argv.slice(promptAt + 2), ['claude', 'exec', '--config-option', 'effort=high']);
+    }
     assert.equal(JSON.parse(await readFile(join(recordDir, 'result.json'), 'utf8')).status, 'finished');
     assert.ok(parsedOptions(await readFile(join(recordDir, 'stream.ndjson'), 'utf8')).includes('effort=high'));
+  }
+
+  // A dispatch with the pinned installation runs the pinned adapter resolved from that prefix, not a cache copy.
+  for (const agent of ['claude', 'pi']) {
+    const name = `pinned-${agent}`;
+    const pin = adapterPin(agent);
+    const result = await dispatch({ project, agent, role: 'isswf-worker', task: workerTask(), recordDir: recordDirFor(name), acpx, env: envFor(name, 'ok'), timeoutMs: 20000 });
+    assert.equal(result.status, 'finished', `${agent}: ${result.reason ?? ''}`);
+    assert.deepEqual(result.adapter, { name: agent === 'claude' ? 'claude-agent-acp' : 'pi-acp', version: pin.version });
+    const recorded = JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
+    assert.equal(await realpath(recorded.script), await realpath(adapterBinPath(agent)), `${agent}: the pinned adapter entry point ran`);
+    assert.equal(result.argv[1], acpx);
+    if (process.platform !== 'win32') {
+      const at = result.argv.indexOf('--agent');
+      assert.equal(result.argv[at + 1], adapterCommand(agent), `${agent}: acpx receives the resolved pinned adapter explicitly`);
+      assert.equal(result.argv.includes(agent), false, `${agent}: the positional agent is replaced by the pinned adapter`);
+    }
+    assert.equal(JSON.parse(await readFile(join(recordDirFor(name), 'result.json'), 'utf8')).adapter.version, pin.version);
+  }
+
+  // A missing or mismatched pinned installation is refused with a named code before acpx starts or a record exists.
+  {
+    const refusalPrefix = async (name, { acpxVersion = ACPX_PINS.acpx.version, acpxPackage = true, adapters = {} }) => {
+      const prefix = join(root, name), modules = join(prefix, 'node_modules');
+      const marker = join(root, `${name}.acpx-started`);
+      if (acpxPackage) await put(join(modules, 'acpx/package.json'), `${JSON.stringify({ name: 'acpx', version: acpxVersion, bin: { acpx: 'dist/cli.js' } })}\n`);
+      await put(join(modules, 'acpx/dist/cli.js'), `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(marker)}, 'started');\n`);
+      for (const [agent, version] of Object.entries(adapters)) {
+        const pin = adapterPin(agent);
+        const packageRoot = join(modules, ...pin.name.split('/'));
+        await put(join(packageRoot, 'package.json'), `${JSON.stringify({ name: pin.name, version, bin: { [pin.bin]: 'dist/index.js' } })}\n`);
+        await put(join(packageRoot, 'dist/index.js'), 'process.exit(1);\n');
+      }
+      return { acpx: join(modules, 'acpx/dist/cli.js'), marker };
+    };
+    const refused = async (name, setup, expected, agent = 'pi') => {
+      const { acpx: fixtureAcpx, marker } = await refusalPrefix(name, setup);
+      const recordDir = recordDirFor(name);
+      await assert.rejects(
+        dispatch({ project, agent, role: 'isswf-worker', task: workerTask(), recordDir, acpx: fixtureAcpx, env: envFor(name, 'ok'), timeoutMs: 20000 }),
+        error => { assert.equal(error.code, expected, `${name}: ${error.message}`); return true; },
+      );
+      assert.equal(await exists(recordDir), false, `${name}: refusal writes no record`);
+      assert.equal(await exists(marker), false, `${name}: refusal starts no acpx`);
+      assert.equal(await exists(envFor(name, 'ok').STANDIN_RECORD), false, `${name}: refusal starts no adapter`);
+    };
+    const pinnedAdapters = { claude: ACPX_PINS.adapters.claude.version, pi: ACPX_PINS.adapters.pi.version };
+    await refused('pinned-missing-adapter', { adapters: { claude: ACPX_PINS.adapters.claude.version } }, 'pinned-install-missing');
+    await refused('pinned-mismatch-adapter', { adapters: { ...pinnedAdapters, pi: '0.0.35' } }, 'pinned-install-mismatch');
+    await refused('pinned-mismatch-acpx', { acpxVersion: '0.25.0', adapters: pinnedAdapters }, 'pinned-install-mismatch');
+    await refused('pinned-missing-acpx-package', { acpxPackage: false, adapters: pinnedAdapters }, 'pinned-install-missing');
+  }
+
+  // The caller's acpx path must be the package manifest's acpx bin entry point, not another file inside the package.
+  {
+    const name = 'pinned-wrong-acpx-entry';
+    const modules = join(root, name, 'node_modules');
+    const marker = join(root, `${name}.started`);
+    const recordDir = recordDirFor(name);
+    await put(join(modules, 'acpx/package.json'), `${JSON.stringify({ name: 'acpx', version: ACPX_PINS.acpx.version, bin: { acpx: 'dist/cli.js' } })}\n`);
+    await put(join(modules, 'acpx/dist/cli.js'), `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(`${marker}.cli`)}, 'cli');\n`);
+    await put(join(modules, 'acpx/dist/other.js'), `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(marker)}, 'other');\n`);
+    const pin = adapterPin('pi');
+    const packageRoot = join(modules, ...pin.name.split('/'));
+    await put(join(packageRoot, 'package.json'), `${JSON.stringify({ name: pin.name, version: pin.version, bin: { [pin.bin]: 'dist/index.js' } })}\n`);
+    await put(join(packageRoot, 'dist/index.js'), 'process.exit(1);\n');
+    await assert.rejects(
+      dispatch({ project, agent: 'pi', role: 'isswf-worker', task: workerTask(), recordDir, acpx: join(modules, 'acpx/dist/other.js'), env: envFor(name, 'ok'), timeoutMs: 20000 }),
+      error => { assert.equal(error.code, 'pinned-install-missing', `${name}: ${error.message}`); return true; },
+    );
+    assert.equal(await exists(recordDir), false, `${name}: refusal writes no record`);
+    assert.equal(await exists(marker), false, `${name}: the non-bin acpx file did not start`);
+    assert.equal(await exists(`${marker}.cli`), false, `${name}: the manifest acpx bin did not start`);
+  }
+
+  // A project acpx agent override cannot redirect the Windows positional adapter; the refusal precedes acpx, adapter and record.
+  {
+    const name = 'windows-project-override';
+    const overridePath = join(project, '.acpxrc.json');
+    const recordDir = recordDirFor(name);
+    const previous = await readFile(overridePath, 'utf8');
+    await put(overridePath, JSON.stringify({ agents: { Pi: { argv: [process.execPath, standin] } } }));
+    try {
+      await assert.rejects(
+        dispatch({ project, agent: 'pi', role: 'isswf-worker', task: workerTask(), recordDir, acpx, env: envFor(name, 'ok'), timeoutMs: 20000, platform: 'win32' }),
+        error => { assert.equal(error.code, 'pinned-adapter-override', `${name}: ${error.message}`); return true; },
+      );
+      assert.equal(await exists(recordDir), false, `${name}: refusal writes no record`);
+      assert.equal(await exists(envFor(name, 'ok').STANDIN_RECORD), false, `${name}: refusal starts no adapter`);
+    } finally {
+      await put(overridePath, previous);
+    }
+  }
+
+  // On Windows the positional agent runs the pinned adapter resolved from the prefix, never an npx or configured copy.
+  for (const agent of ['claude', 'pi']) {
+    const name = `windows-pinned-${agent}`;
+    const pin = adapterPin(agent);
+    const result = await dispatch({ project, agent, role: 'isswf-worker', task: workerTask(), recordDir: recordDirFor(name), acpx, env: envFor(name, 'ok'), timeoutMs: 20000, platform: 'win32' });
+    assert.equal(result.status, 'finished', `${agent}: ${result.reason ?? ''}`);
+    assert.deepEqual(result.adapter, { name: agent === 'claude' ? 'claude-agent-acp' : 'pi-acp', version: pin.version });
+    const recorded = JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
+    assert.equal(await realpath(recorded.script), await realpath(adapterBinPath(agent)), `${agent}: the pinned adapter entry point ran on Windows`);
+    assert.equal(result.argv.includes('--agent'), false, `${agent}: the Windows positional route does not pass raw --agent`);
+    assert.equal(result.argv[result.argv.indexOf(agent) + 1], 'exec');
+  }
+
+  // A user-level acpx override for the selected agent is replaced by the dispatch-owned config, and the adapter keeps the user's home.
+  {
+    const name = 'windows-global-override';
+    const userHome = join(root, `${name}.home`);
+    await put(join(userHome, '.acpx/config.json'), JSON.stringify({ agents: { pi: { argv: [process.execPath, standin] } } }));
+    const result = await dispatch({ project, agent: 'pi', role: 'isswf-worker', task: workerTask(), recordDir: recordDirFor(name), acpx, env: { ...envFor(name, 'ok'), HOME: userHome, USERPROFILE: userHome }, timeoutMs: 20000, platform: 'win32' });
+    assert.equal(result.status, 'finished', `global override: ${result.reason ?? ''}`);
+    assert.deepEqual(result.adapter, { name: 'pi-acp', version: adapterPin('pi').version });
+    const recorded = JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
+    assert.equal(await realpath(recorded.script), await realpath(adapterBinPath('pi')), 'global override: the pinned adapter entry point ran');
+    assert.equal(recorded.home, userHome, 'global override: the adapter observes the fixture HOME');
+    assert.equal(recorded.userProfile, userHome, 'global override: the adapter observes the fixture USERPROFILE');
   }
 
   // A stop reason other than end_turn is a failed run with the observed stop reason and final text preserved.
@@ -688,12 +859,12 @@ try {
       const stream = await readFile(join(recordDirFor(name), 'stream.ndjson'), 'utf8');
       assert.ok(parsedOptions(stream).includes('mode=default'), 'acpx applies mode=default to the session');
     });
-    // Criterion 2: Pi read-only goes through the production positional acpx agent, so the vetted settings reach the adapter through acpx's default Pi route.
+    // Criterion 2: Pi read-only reaches the pinned Pi adapter with its launch-scoped settings, through --agent on POSIX and the private positional config on Windows.
     await check('pi read-only', async () => {
       const name = 'pi-readonly';
       const home = join(root, 'home-pi-readonly');
-      const env = { ...envFor(name, 'ok'), ...fakeNpxPath, HOME: home, USERPROFILE: home };
-      const withoutPi = { ...acpxConfig, agents: { claude: acpxConfig.agents.claude, standin: acpxConfig.agents.standin } };
+      const env = { ...envFor(name, 'ok'), HOME: home, USERPROFILE: home };
+      const withoutPi = { ...acpxConfig, agents: { standin: acpxConfig.agents.standin } };
       await put(join(project, '.acpxrc.json'), JSON.stringify(withoutPi));
       try {
         const result = await dispatch({
@@ -722,7 +893,7 @@ try {
       await check(`pi read-only config ${variant}`, async () => {
         const name = `pi-readonly-config-${variant.toLowerCase()}`;
         const recordDir = recordDirFor(name);
-        await put(join(project, '.acpxrc.json'), JSON.stringify({ ...acpxConfig, agents: { ...acpxConfig.agents, pi: { ...acpxConfig.agents.pi, ...envConfig } } }));
+        await put(join(project, '.acpxrc.json'), JSON.stringify({ ...acpxConfig, agents: { ...acpxConfig.agents, pi: envConfig } }));
         try {
           const error = await dispatch({
             project, agent: 'pi', role: 'isswf-researcher', task: baseTask(), recordDir, acpx,
@@ -802,7 +973,7 @@ try {
           if (scope === 'project') {
             await put(join(project, '.acpxrc.json'), JSON.stringify({ ...acpxConfig, agents: { ...acpxConfig.agents, pi: replacement } }));
           } else {
-            await put(join(project, '.acpxrc.json'), JSON.stringify({ ...acpxConfig, agents: { claude: acpxConfig.agents.claude, standin: acpxConfig.agents.standin } }));
+            await put(join(project, '.acpxrc.json'), JSON.stringify(acpxConfig));
             await put(join(home, '.acpx', 'config.json'), JSON.stringify({ agents: { pi: replacement } }));
           }
           const env = { ...envFor(name, 'ok'), HOME: home, USERPROFILE: home };
@@ -1007,5 +1178,6 @@ console.log(JSON.stringify({ result, elapsedMs: Date.now() - started }));
 
   console.log('isswf-dispatch tests passed');
 } finally {
+  await removeLink(join(pinnedPrefix, 'node_modules/acpx'));
   await rm(root, { recursive: true, force: true, maxRetries: 5 });
 }

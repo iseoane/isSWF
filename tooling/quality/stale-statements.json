@@ -267,6 +267,21 @@
       "since": "I0100/J001"
     },
     {
+      "phrase": "The only installs allowed are `npm ci --prefix tooling/quality --ignore-scripts` and `npm ci --prefix tooling/host-tests --ignore-scripts`, with no package arguments.",
+      "reason": "the command guard now also allows installing the exact pinned delegation packages and versions",
+      "since": "I0103/J005"
+    },
+    {
+      "phrase": "allows the two documented locked installs",
+      "reason": "the command guard now also allows installing the exact pinned delegation packages and versions",
+      "since": "I0103/J005"
+    },
+    {
+      "phrase": "permite las dos instalaciones bloqueadas documentadas",
+      "reason": "the command guard now also allows installing the exact pinned delegation packages and versions",
+      "since": "I0103/J005"
+    },
+    {
       "phrase": "`--launch-result <file>` reads it instead from a `tools/isswf-pi-launch.mjs` result file, as `pi session=<sessionId>` (`launch-result-invalid` when the file has no valid `sessionId`",
       "reason": "--launch-result also accepts an isswf-dispatch result file as dispatch id=<dispatchId> dir=<recordDir>",
       "since": "I0103/J004"

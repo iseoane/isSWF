@@ -1,9 +1,10 @@
 import { execFile } from 'node:child_process';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { assignmentOf, checkBranch, observeFromFiles, refreshBranches } from './isswf-branch-guard-core.mjs';
-import { guardCommand } from './isswf-command-core.mjs';
+import { checkPinnedInstallInputs, guardCommand } from './isswf-command-core.mjs';
 import { checkReferences } from './isswf-dispatch-guard-core.mjs';
 import { acceptedLaunches, checkPlanCommit } from './isswf-plan-commit-guard-core.mjs';
 import { checkVerificationCommit } from './isswf-verification-guard-core.mjs';
@@ -12,6 +13,7 @@ import { checkIntegrationGate } from './isswf-integration-gate-core.mjs';
 import { gateCoverage } from './isswf-handoff-coverage-core.mjs';
 
 const SHELL_TOOLS = new Set(['bash', 'powershell']);
+const RELEASE_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 
 // `git` without a shell, so a path is passed as one argument on Linux and Windows; a missing `git` resolves as a failure and the guard allows the call.
 const git = (argv, cwd) => new Promise(done => {
@@ -65,6 +67,11 @@ export default function (pi) {
     if (top.exitCode === 0 && await usesIsswf(top.stdout.trim())) {
       const { deny } = guardCommand(command);
       if (deny !== undefined) return { block: true, reason: deny };
+      const inputs = await checkPinnedInstallInputs(command, {
+        readRelease: file => readFile(join(RELEASE_ROOT, 'delegation', file), 'utf8'),
+        readPrefix: (prefix, file) => readFile(join(prefix, file), 'utf8'),
+      });
+      if (inputs !== undefined) return { block: true, reason: `isSWF command guard (${inputs.rule}): ${inputs.reason}` };
     }
     const branch = await checkBranch({ command, cwd: ctx.cwd, loop: 'main', store, observe, assignment, usesIsswf });
     if (branch.deny !== undefined) return { block: true, reason: branch.deny };
