@@ -318,7 +318,9 @@ export async function dispatch({
   const fds = [openSync(streamPath, 'w', PRIVATE_FILE), openSync(stderrPath, 'w', PRIVATE_FILE)];
   const startedAt = new Date().toISOString();
   // Inherited evidence bindings never reach the child; a Pi reviewer gets its own from the review task through the package evidence extension.
-  const { PI_SUBAGENT_EXTENSION_BINDINGS: _inheritedPi, ISSWF_GIT_EVIDENCE_BINDINGS: _inheritedClaude, ...inheritedEnv } = env;
+  // Windows environment names compare case-insensitively, so inherited spellings are removed there in any case.
+  const bindingEnvNames = ['PI_SUBAGENT_EXTENSION_BINDINGS', 'ISSWF_GIT_EVIDENCE_BINDINGS'];
+  const inheritedEnv = Object.fromEntries(Object.entries(env).filter(([name]) => !bindingEnvNames.some(expected => (platform === 'win32' ? name.toUpperCase() === expected : name === expected))));
   const childEnv = { ...inheritedEnv, [DISPATCH_MARKER]: dispatchId, ...(evidenceOptions.env && { PI_SUBAGENT_EXTENSION_BINDINGS: JSON.stringify(bindings) }) };
   let child;
   try {
