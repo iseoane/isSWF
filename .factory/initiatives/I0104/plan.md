@@ -10,6 +10,8 @@ Integration: initiative-branch
 
 - 2026-12-15: Operator: methodology resources (design/verification principles, E2E) were missed in J009 briefs; "que no vuelva a ocurrir… que los consideres". Added J007: brief commit check requires every trigger-table resource to be marked selected or not selected with a reason. Applied by hand meanwhile (I0103 J008 r2, I0104 briefs).
 
+- 2026-12-15: The I0058 unread-methodology check (tools/isswf-record-check.mjs) stopped firing because dispatched attempt records carry no `Run:` line (I0103 1/36) and the error is swallowed. Operator approved widening J007 ("Si actualiza"): dispatch provides the Run identity, a missing transcript is reported visibly, a stub-acpx test proves the note fires. J007 size S→M.
+
 ## J001
 
 - Status: pending
@@ -97,8 +99,8 @@ Integration: initiative-branch
 ## J007
 
 - Status: pending
-- Size: S
-- Objective: Every brief considers every methodology resource, checked at commit
+- Size: M
+- Objective: Every brief considers every methodology resource, checked at commit; the unread-methodology check fires again for dispatched runs
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J007/brief-r1.md)
 - Blocker: None.
