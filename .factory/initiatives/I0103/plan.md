@@ -169,17 +169,21 @@ Integration: initiative-branch
 
 ## J009
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: Delta reviews read a handoff-generated delta diff
 - Depends on: J007
 - Brief: [brief-r1.md](jobs/J009/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 through isswf dispatch.
+- Next step: None.
 
 ### Acceptance
 
 - `isswf-review-prepare --since <previous candidate>` writes a digest-bound delta diff into the handoff; a live Claude reviewer reads it through `isswf dispatch` while files outside the handoff stay refused; guides en/es updated.
+
+### Evidence
+
+- V003 delta (gpt-6.2-sol): F6/F7/F8, V001 F2/F4 resolved; inconclusive only for TDD replay, coordinator replayed F6 RED/GREEN; live Claude probes bound+unbound; job stamp 10e4c61a
 
 ## J008
 
