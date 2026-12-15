@@ -39,6 +39,7 @@ Integration: initiative-branch
 - 2026-12-15: Operator: "Puedes volver a usar chatgpt como revisor": pi isswf-reviewer back to openai-codex/gpt-6.2-sol (high); J009 reviews go to the Pi reviewer through isswf dispatch.
 - 2026-12-15: J009 V002 (gpt-6.2-sol) failed on F6 (Read policy built from a second, unverified envelope read); operator approved one more correction cycle (A004: F6, F7, F8, V001 F2/F4 residuals) plus a delta review.
 - 2026-12-15: J009 closed (V003 delta; coordinator replayed the F6 RED/GREEN). J008 brief r1 written (operator "Redacta") on base 2159ed1a; operator-run on Windows.
+- 2026-12-15: Operator started the Windows coordinator session ("completa la iniciativa I0103") and set the J008 models: reviewer Claude Opus medium, worker Claude Sonnet medium, both through `isswf dispatch --agent claude`.
 
 ## J001
 
@@ -188,13 +189,13 @@ Integration: initiative-branch
 
 ## J008
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: The single route works on Windows
 - Depends on: J009
 - Brief: [brief-r2.md](jobs/J008/brief-r2.md)
 - Blocker: None.
-- Next step: Operator starts a coordinator session on Windows with this brief.
+- Next step: Prepare the Windows worktree, observe the test baseline, then dispatch worker A001 through isswf dispatch.
 
 ### Acceptance
 
