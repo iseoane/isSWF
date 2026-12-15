@@ -9,9 +9,20 @@ const load = name => import(pathToFileURL(join(source, name)));
 const { HEREDOC, QUOTED, tokenize, checkCommand, guardCommand } = await load('tools/isswf-command-core.mjs');
 const { initRepository } = await load('tests/support/git-fixture.mjs');
 const { default: registerGuard } = await load('tools/isswf-command-guard-pi-extension.mjs');
+const fallbackPins = {
+  acpx: { name: 'acpx', version: '0.26.0' },
+  adapters: {
+    claude: { name: '@agentclientprotocol/claude-agent-acp', version: '0.117.1', bin: 'claude-agent-acp' },
+    pi: { name: 'pi-acp', version: '0.0.36', bin: 'pi-acp' },
+  },
+};
+let ACPX_PINS = fallbackPins;
+try { ({ ACPX_PINS } = await load('tools/isswf-acpx-pins.mjs')); } catch (error) { if (error?.code !== 'ERR_MODULE_NOT_FOUND') throw error; }
 
 const refused = (command, rule) => assert.equal(checkCommand(command)?.rule, rule, `should refuse (${rule}): ${command}`);
 const allowed = command => assert.equal(checkCommand(command), undefined, `should allow: ${command}`);
+const pinSpecs = [ACPX_PINS.acpx, ACPX_PINS.adapters.pi, ACPX_PINS.adapters.claude].map(pin => `${pin.name}@${pin.version}`);
+const pinnedInstall = (prefix = 'tooling/host-tests', specs = pinSpecs, flags = '--ignore-scripts') => `npm install --prefix ${prefix} ${flags} ${specs.join(' ')}`;
 const commands = command => tokenize(command).map(segment => segment.command);
 
 // Tokenizer: segments split on && || ; | and newlines, after heredoc and quoted text are set aside.
@@ -217,6 +228,17 @@ for (const command of [
   'npm install x 2>&1',
   'npm ci --prefix C:/repo/tooling/quality/../../x/tooling/quality --ignore-scripts',
   'npm ci --prefix /x/./tooling/quality --ignore-scripts',
+  pinnedInstall('tooling/host-tests', [`${ACPX_PINS.acpx.name}@0.25.0`, `${ACPX_PINS.adapters.pi.name}@${ACPX_PINS.adapters.pi.version}`, `${ACPX_PINS.adapters.claude.name}@${ACPX_PINS.adapters.claude.version}`]),
+  pinnedInstall('tooling/host-tests', [`${ACPX_PINS.acpx.name}@^${ACPX_PINS.acpx.version}`, `${ACPX_PINS.adapters.pi.name}@${ACPX_PINS.adapters.pi.version}`, `${ACPX_PINS.adapters.claude.name}@${ACPX_PINS.adapters.claude.version}`]),
+  pinnedInstall('tooling/host-tests', [`${ACPX_PINS.acpx.name}@latest`, `${ACPX_PINS.adapters.pi.name}@${ACPX_PINS.adapters.pi.version}`, `${ACPX_PINS.adapters.claude.name}@${ACPX_PINS.adapters.claude.version}`]),
+  pinnedInstall('tooling/host-tests', [ACPX_PINS.acpx.name, ...pinSpecs.slice(1)]),
+  pinnedInstall('tooling/host-tests', [...pinSpecs, 'left-pad@1.0.0']),
+  pinnedInstall('tooling/host-tests', [pinSpecs[0]]),
+  pinnedInstall('tooling/quality'),
+  pinnedInstall('/x/./isswf/acpx'),
+  pinnedInstall('/x/../isswf/acpx'),
+  pinnedInstall('tooling/host-tests', pinSpecs, ''),
+  `${pinnedInstall('tooling/host-tests')} --registry https://example.test`,
 ]) refused(command, 'package-acquisition');
 for (const command of [
   'npm ci --prefix tooling/quality --ignore-scripts',
@@ -272,6 +294,13 @@ for (const command of [
   'npm ci --prefix=/home/me/repo/tooling/host-tests/ --ignore-scripts',
   'npm ci --prefix C:\\Users\\me\\repo\\tooling\\quality --ignore-scripts',
   'npm ci --prefix=C:/Users/me/repo/tooling/host-tests --ignore-scripts',
+  pinnedInstall('tooling/host-tests'),
+  pinnedInstall('tooling/host-tests', pinSpecs, '--ignore-scripts --no-audit --no-fund'),
+  pinnedInstall('isswf/acpx'),
+  pinnedInstall('/home/me/.local/share/isswf/acpx'),
+  pinnedInstall('tooling/host-tests', [...pinSpecs].reverse()),
+  `npm i --prefix tooling/host-tests --ignore-scripts ${pinSpecs.join(' ')}`,
+  `npm install --ignore-scripts --prefix=tooling/host-tests ${pinSpecs.join(' ')}`,
   'sleep 60; gh pr checks 1 2>&1',
   'nice make',
   'cmd /c dir',
@@ -280,10 +309,10 @@ for (const command of [
   '# npx x',
 ]) allowed(command);
 
-// A refusal names the installed local tools, the locked installs and that it is not a retry signal.
+// A refusal names the installed local tools, the locked installs, the pinned delegation install and that it is not a retry signal.
 {
   const verdict = guardCommand('npx --version');
-  for (const part of ['package-acquisition', 'tooling/quality/node_modules/oxlint/bin/oxlint', 'tooling/quality/node_modules/knip/bin/knip.js', 'npm ci --prefix tooling/quality --ignore-scripts', 'npm ci --prefix tooling/host-tests --ignore-scripts', 'not a retry signal']) assert.ok(verdict.deny?.includes(part), part);
+  for (const part of ['package-acquisition', 'tooling/quality/node_modules/oxlint/bin/oxlint', 'tooling/quality/node_modules/knip/bin/knip.js', 'npm ci --prefix tooling/quality --ignore-scripts', 'npm ci --prefix tooling/host-tests --ignore-scripts', 'npm install --prefix tooling/host-tests --ignore-scripts', ...pinSpecs, 'not a retry signal']) assert.ok(verdict.deny?.includes(part), part);
 }
 
 // Pi: the `tool_call` handler blocks `bash` and `powershell` with the refusal text and leaves every other call alone.
