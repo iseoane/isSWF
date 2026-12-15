@@ -337,6 +337,8 @@ for (const command of [
   'C:\\repo\\tools\\isswf-pi-launch.mjs',
   'sudo node ./tools/isswf-pi-launch.mjs --project /p',
   'FOO=1 node tools/isswf-pi-launch.mjs --project /p',
+  'node /repo/tools/isswf-review-launch.mjs --project /p',
+  'node tools/isswf-review-launch.mjs --review',
 ]) refused(command, 'retired-launcher');
 for (const command of [
   'node tools/isswf-dispatch.mjs --project /p --agent pi --role isswf-worker --task-file /tmp/t.md --record-dir /tmp/r --acpx /home/me/.local/share/isswf/acpx/node_modules/acpx/dist/cli.js',

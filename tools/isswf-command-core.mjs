@@ -440,7 +440,7 @@ export async function checkPinnedInstallInputs(command, { readRelease, readPrefi
 // Direct host delegation routes bypass isswf dispatch, which owns the pinned adapters, role read-only and evidence guards.
 const SHARED_ROUTE_NOTE = 'This is a process rule, not a retry signal: do not rephrase the command to get past it. Delegate the role through `node <factory-root>/tools/isswf-dispatch.mjs --project <checkout> --agent <claude|pi> --role <role> --task-file <absolute task.md> --record-dir <absolute dir> --acpx <absolute path to acpx cli.js>` (`isswf dispatch`) instead.';
 const RAW_ACPX_REASON = `Direct acpx use is refused (raw-acpx). ${SHARED_ROUTE_NOTE}`;
-const RETIRED_LAUNCHER_REASON = `The retired Pi launcher is refused (retired-launcher). ${SHARED_ROUTE_NOTE}`;
+const RETIRED_LAUNCHER_REASON = `A retired launcher is refused (retired-launcher). ${SHARED_ROUTE_NOTE}`;
 const NODE_VALUE_FLAGS = new Set(['-e', '--eval', '-p', '--print', '-r', '--require', '--import', '--loader', '--experimental-loader', '--conditions', '-C', '--input-type', '--env-file', '--env-file-if-exists']);
 // Node runs the first operand that is not one of its own flags as the script.
 function nodeScript(args) {
@@ -454,7 +454,7 @@ function nodeScript(args) {
 }
 const slashPath = value => typeof value === 'string' ? value.replaceAll('\\', '/') : '';
 const isAcpxCall = ({ command, args }) => command === 'acpx' || (command === 'node' && /(?:^|\/)node_modules\/acpx\/dist\/cli\.js$|(?:^|\/)acpx\/dist\/cli\.js$/u.test(slashPath(nodeScript(args))));
-const isRetiredLauncher = ({ command, args }) => command === 'isswf-pi-launch' || command === 'isswf-pi-launch.mjs' || (command === 'node' && /(?:^|\/)isswf-pi-launch\.mjs$/u.test(slashPath(nodeScript(args))));
+const isRetiredLauncher = ({ command, args }) => command === 'isswf-pi-launch' || command === 'isswf-pi-launch.mjs' || command === 'isswf-review-launch' || command === 'isswf-review-launch.mjs' || (command === 'node' && /(?:^|\/)isswf-(?:pi|review)-launch\.mjs$/u.test(slashPath(nodeScript(args))));
 const delegationRoute = segments => {
   if (segments.some(isAcpxCall)) return { rule: 'raw-acpx', reason: RAW_ACPX_REASON };
   if (segments.some(isRetiredLauncher)) return { rule: 'retired-launcher', reason: RETIRED_LAUNCHER_REASON };

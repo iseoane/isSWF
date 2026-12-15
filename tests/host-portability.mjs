@@ -215,7 +215,7 @@ assert.doesNotMatch(claudeSkill, /locate|runtimeId|artifactId/);
 const host = await read('.agents/hosts/claude-code.md');
 // Single delegation route on both hosts: isswf dispatch, with direct old routes refused.
 assert.match(host, /Every delegation to `isswf-worker`, `isswf-reviewer`, `isswf-researcher` or `isswf-planner` uses `isswf dispatch`/u);
-assert.match(host, /Direct `Agent`-tool dispatch of an isSWF role, a raw `acpx` shell command and `tools\/isswf-pi-launch\.mjs` are refused/u);
+assert.match(host, /Direct `Agent`-tool dispatch of an isSWF role, a raw `acpx` shell command and a retired launcher are refused/u);
 assert.match(host, /## Required child context/);
 assert.match(host, /## Selected writing-workspace policy/);
 assert.match(host, /isswf\.worktreeRoot/u);
@@ -245,7 +245,7 @@ assert.match(host, /feature-delivery\.md#trusted-corrections-and-portable-checkp
 assert.match(host, /feature-delivery\.md#close-each-functional-unit-with-a-compact-handoff/u);
 const piHost = await read('.agents/hosts/pi.md');
 assert.match(piHost, /every delegation to `isswf-worker`, `isswf-reviewer`, `isswf-researcher` or `isswf-planner` uses `isswf dispatch`/u);
-assert.match(piHost, /A direct Pi `subagent` call to an isSWF role, a raw `acpx` shell command and `tools\/isswf-pi-launch\.mjs` are refused/u);
+assert.match(piHost, /A direct Pi `subagent` call to an isSWF role, a raw `acpx` shell command and a retired launcher are refused/u);
 assert.match(piHost, /## Setup and role selections/u);
 assert.match(piHost, /## Apply the selected writing-workspace policy/u);
 assert.match(piHost, /settled setup policy/u);
