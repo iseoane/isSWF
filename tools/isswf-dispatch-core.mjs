@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { closeSync, openSync } from 'node:fs';
 import { mkdir, readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { assignmentOf, resolveDir, samePath } from './isswf-branch-guard-core.mjs';
 import { guardDispatch, selectionEntry } from './isswf-dispatch-guard-core.mjs';
 import { reviewBindings } from './git-evidence-bindings.mjs';
@@ -67,7 +67,17 @@ const GUARD_ROUTES = {
   'ignore-claude-routes': (io, selectionPath) => withoutClaudeRoutes(io, selectionPath),
   keep: io => io,
 };
-// Reviewer evidence routes: the Claude ACP client receives an MCP server config file; Pi reads the bindings from its child environment and loads its package evidence extension.
+const EVIDENCE_EXTENSION = 'tools/git-evidence-pi-extension.mjs';
+const shellQuote = value => `'${value.replaceAll("'", "'\\''")}'`;
+/** Pi drops an extension that fails to load without an error, so a review launch imports it before creating a record or starting acpx. */
+async function requireEvidenceExtension(factoryRoot) {
+  const path = join(factoryRoot, EVIDENCE_EXTENSION);
+  if ((await stat(path).catch(() => undefined))?.isFile() !== true) throw fail('extension-not-found', `the evidence extension ${path} does not exist`);
+  const loaded = await import(pathToFileURL(path).href).catch(error => { throw fail('extension-load-failed', `the extension ${path} does not load: ${error.message}`); });
+  if (typeof loaded.default !== 'function') throw fail('extension-load-failed', `the extension ${path} exports no extension function`);
+  return path;
+}
+// Reviewer evidence routes: the Claude ACP client receives an MCP server config file; Pi loads the evidence extension through a per-launch command wrapper and reads the bindings from its child environment.
 const EVIDENCE_ROUTES = {
   'acp-mcp': async ({ bindings, factoryRoot, recordDir }) => {
     const configPath = join(recordDir, 'mcp-config.json');
@@ -80,9 +90,16 @@ const EVIDENCE_ROUTES = {
       }],
     };
     await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`, { mode: PRIVATE_FILE });
-    return { args: ['--mcp-config', configPath], env: false };
+    return { args: ['--mcp-config', configPath], env: {} };
   },
-  'pi-extension': async () => ({ args: [], env: true }),
+  'pi-extension': async ({ bindings, recordDir, platform, extensionPath }) => {
+    const commandPath = join(recordDir, platform === 'win32' ? 'pi-evidence.cmd' : 'pi-evidence.sh');
+    const wrapper = platform === 'win32'
+      ? `@echo off\r\npi -e "${extensionPath.replaceAll('%', '%%')}" %*\r\n`
+      : `#!/bin/sh\nexec pi -e ${shellQuote(extensionPath)} "$@"\n`;
+    await writeFile(commandPath, wrapper, { mode: 0o700 });
+    return { args: [], env: { PI_SUBAGENT_EXTENSION_BINDINGS: JSON.stringify(bindings), PI_ACP_PI_COMMAND: commandPath } };
+  },
 };
 
 const alive = pid => {
@@ -299,6 +316,7 @@ export async function dispatch({
   if (verdict.deny !== undefined) throw fail(`refused-${verdict.condition}`, verdict.deny);
 
   const profile = await readProfile(factoryRoot, row, role);
+  const evidenceExtension = role === 'isswf-reviewer' && evidenceRoute === 'pi-extension' ? await requireEvidenceExtension(factoryRoot) : undefined;
   const bindings = role === 'isswf-reviewer' ? await reviewBindings({ project: checkout, task }) : undefined;
   const { acpxAgent, effortOption, profileDelivery } = row;
   const profileArgs = profileDelivery === 'append-system-prompt' ? ['--append-system-prompt', profile] : [];
@@ -308,7 +326,7 @@ export async function dispatch({
   const stderrPath = join(recordDir, 'stderr.log');
   const resultPath = join(recordDir, 'result.json');
   await mkdir(recordDir, { recursive: true });
-  const evidenceOptions = bindings === undefined ? { args: [], env: false } : await EVIDENCE_ROUTES[evidenceRoute]({ bindings, factoryRoot, recordDir });
+  const evidenceOptions = bindings === undefined ? { args: [], env: {} } : await EVIDENCE_ROUTES[evidenceRoute]({ bindings, factoryRoot, recordDir, platform, extensionPath: evidenceExtension });
   const acpxAgentArgs = agentCommand === undefined
     ? [acpxAgent, 'exec', '--config-option', `${effortOption}=${entry.effort}`]
     : ['--agent', agentCommand, 'exec', '--config-option', `${effortOption}=${entry.effort}`];
@@ -317,11 +335,11 @@ export async function dispatch({
   const dispatchId = randomUUID();
   const fds = [openSync(streamPath, 'w', PRIVATE_FILE), openSync(stderrPath, 'w', PRIVATE_FILE)];
   const startedAt = new Date().toISOString();
-  // Inherited evidence bindings never reach the child; a Pi reviewer gets its own from the review task through the package evidence extension.
+  // Inherited evidence bindings and launcher overrides never reach the child; a Pi reviewer gets its own from the review task through the evidence extension.
   // Windows environment names compare case-insensitively, so inherited spellings are removed there in any case.
-  const bindingEnvNames = ['PI_SUBAGENT_EXTENSION_BINDINGS', 'ISSWF_GIT_EVIDENCE_BINDINGS'];
-  const inheritedEnv = Object.fromEntries(Object.entries(env).filter(([name]) => !bindingEnvNames.some(expected => (platform === 'win32' ? name.toUpperCase() === expected : name === expected))));
-  const childEnv = { ...inheritedEnv, [DISPATCH_MARKER]: dispatchId, ...(evidenceOptions.env && { PI_SUBAGENT_EXTENSION_BINDINGS: JSON.stringify(bindings) }) };
+  const reservedEnvNames = ['PI_SUBAGENT_EXTENSION_BINDINGS', 'ISSWF_GIT_EVIDENCE_BINDINGS', ...Object.keys(evidenceOptions.env)];
+  const inheritedEnv = Object.fromEntries(Object.entries(env).filter(([name]) => !reservedEnvNames.some(expected => (platform === 'win32' ? name.toUpperCase() === expected.toUpperCase() : name === expected))));
+  const childEnv = { ...inheritedEnv, [DISPATCH_MARKER]: dispatchId, ...evidenceOptions.env };
   let child;
   try {
     child = spawn(argv[0], argv.slice(1), { cwd: checkout, stdio: ['pipe', ...fds], env: childEnv, detached: platform !== 'win32', windowsHide: true, shell: false });
