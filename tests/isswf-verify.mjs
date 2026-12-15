@@ -76,6 +76,18 @@ try {
   assert.equal(removedRun.status, 1, 'a removed non-test subject still fails the run');
   assert.equal((await verify(removed.repo, '--base', removed.head, '--only', 'gone', '--tier', 'job')).status, 0, '`--only` of a removed test under the job tier is not run too');
 
+  // A locked analysis tool (oxlint or Knip under tooling/quality) that was never installed fails the run, and the
+  // failure names the exact install command instead of node's module-not-found loader error.
+  const lockedTools = makeRepo('locked-tools', [
+    check('lint', node('tooling/quality/node_modules/oxlint/bin/oxlint', '--config', 'tooling/quality/oxlint.config.json', 'tools', 'tests', 'tooling/quality')),
+    check('dead-code', node('tooling/quality/node_modules/knip/bin/knip.js', '--config', 'tooling/quality/knip.json', '--no-progress')),
+  ]);
+  const lockedRun = await verify(lockedTools.repo, '--base', lockedTools.head, '--tier', 'job');
+  assert.deepEqual(statusOf(lockedRun.out), { lint: 'failed', 'dead-code': 'failed' }, 'a missing locked tool fails, it does not skip');
+  for (const result of lockedRun.out.results) assert.match(result.message, /npm ci --prefix tooling\/quality --ignore-scripts --no-audit --no-fund/u, `${result.checkId}: the failure names the install command`);
+  assert.equal(lockedRun.status, 1);
+  assert.equal(lockedRun.out.ok, false);
+
   // The job tier runs a check only when a changed path (base..HEAD, or a tracked working-tree change) is under its covers; a directory entry ends in "/", any other entry is one file.
   const selecting = name => makeRepo(name, [
     check('by-file', node('-e', ''), { covers: ['tools/state-migration.mjs'] }),
