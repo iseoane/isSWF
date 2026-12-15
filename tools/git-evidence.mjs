@@ -64,7 +64,7 @@ export function runGit(binding, args, deadline, maxBuffer = 8192, extraEnv = {})
   return result.stdout;
 }
 
-export async function assertSupportedRepository(binding, deadline) {
+async function assertSupportedRepository(binding, deadline) {
   const root = await realpath(binding.repository);
   if (root !== binding.repository) throw Error('repository-binding-not-canonical');
   const gitEntry = join(root, '.git');
