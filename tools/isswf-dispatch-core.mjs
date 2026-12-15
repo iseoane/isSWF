@@ -80,6 +80,7 @@ async function requireEvidenceExtension(factoryRoot) {
   if (typeof loaded.default !== 'function') throw fail('extension-load-failed', `the extension ${path} exports no extension function`);
   return path;
 }
+const EVIDENCE_TOOL_TITLES = ['identity', 'diff', 'content'].map(tool => `isswf_git_evidence: ${tool}`);
 // Reviewer evidence routes: the Claude ACP client receives an MCP server config file; Pi loads the evidence extension through a per-launch command wrapper and reads the bindings from its child environment.
 const EVIDENCE_ROUTES = {
   'acp-mcp': async ({ bindings, factoryRoot, recordDir }) => {
@@ -93,7 +94,10 @@ const EVIDENCE_ROUTES = {
       }],
     };
     await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`, { mode: PRIVATE_FILE });
-    return { args: ['--mcp-config', configPath], env: {} };
+    // The reviewer's deny-all mode refuses MCP calls too (live probe, J006); acpx matches an approve rule on the permission title, so only the three bound evidence tools are approved and every other request stays denied.
+    const policyPath = join(recordDir, 'permission-policy.json');
+    await writeFile(policyPath, `${JSON.stringify({ autoApprove: EVIDENCE_TOOL_TITLES }, null, 2)}\n`, { mode: PRIVATE_FILE });
+    return { args: ['--mcp-config', configPath, '--permission-policy', policyPath], env: {} };
   },
   'pi-extension': async ({ bindings, recordDir, platform, extensionPath, piCommand }) => {
     // pi-acp spawns PI_ACP_PI_COMMAND through PATH (and cmd.exe on Windows), so the wrapper is a bare command name and the resolved Pi path stays quoted inside it.
