@@ -133,9 +133,9 @@ async function reviewerBindings(project, task) {
  * The read approvals for an unbound Claude reviewer: the Read of exactly the handoff files — the envelope, its diff and the
  * review-guide copy, review-checks and remerge diffs the envelope names. acpx matches a permission-policy rule on the whole
  * permission title, and the Claude adapter titles a ranged Read `Read <path> (start - end)`, so the policy alone cannot cover
- * a ranged read; the handoff directory in the Read allowlist covers those, and the handoff directory holds exactly the files
- * the coordinator wrote into it. Deny-all keeps refusing every other request, and the guard hashed the envelope before this
- * runs, so an unreadable or changed envelope refuses the launch.
+ * a ranged read; the allowlist rules are matched on the Read tool's file path instead, so one exact rule per verified file
+ * covers its whole-file and ranged reads while nothing else in its directory matches. Deny-all keeps refusing every other
+ * request, and the guard hashed the envelope before this runs, so an unreadable or changed envelope refuses the launch.
  */
 async function unboundHandoffOptions({ task, recordDir }) {
   const named = handoffReferences(task);
@@ -153,8 +153,8 @@ async function unboundHandoffOptions({ task, recordDir }) {
   ];
   const policyPath = join(recordDir, 'handoff-permission-policy.json');
   await writeFile(policyPath, `${JSON.stringify({ autoApprove: [...new Set(paths)].map(path => `Read ${path}`) }, null, 2)}\n`, { mode: PRIVATE_FILE });
-  // `//` makes the rule absolute from the filesystem root, and the comma list keeps one rule per distinct directory.
-  const allowTools = [...new Set(paths.map(path => dirname(path)))].map(directory => `Read(//${directory}/**)`).join(',');
+  // `//` makes each rule absolute from the filesystem root, and one exact rule per verified file keeps the grant inside the handoff files.
+  const allowTools = [...new Set(paths)].map(path => `Read(//${path})`).join(',');
   return { args: ['--allowed-tools', allowTools, '--permission-policy', policyPath], env: {} };
 }
 
@@ -753,7 +753,7 @@ async function runDispatch({
     status = 'failed';
     reason = `stop-reason-${parsed.stopReason}`;
   }
-  const notes = [verdict.note, unboundReason === undefined ? undefined : `the review pair exceeds the bound-evidence limits (${unboundReason}); the reviewer runs unbound and reads the handoff files the dispatch guard verified — the envelope and its diff by digest, plus the review-guide copy, review-checks and remerge diffs the envelope names — and its Read of exactly those files is approved (the handoff permission policy and the handoff directory in the Read allowlist) while every other request stays denied`].filter(Boolean);
+  const notes = [verdict.note, unboundReason === undefined ? undefined : `the review pair exceeds the bound-evidence limits (${unboundReason}); the reviewer runs unbound and reads the handoff files the dispatch guard verified — the envelope and its diff by digest, plus the review-guide copy, review-checks and remerge diffs the envelope names — and its Read of exactly those files is approved (the handoff permission policy and one allowlist rule per verified handoff file) while every other request stays denied`].filter(Boolean);
   const result = {
     version: 1,
     kind: 'isswf.dispatch',
