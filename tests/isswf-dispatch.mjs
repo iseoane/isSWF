@@ -765,6 +765,10 @@ try {
     assert.deepEqual(server.args, [join(source, 'tools/git-evidence-mcp.mjs')]);
     const bindingEntry = server.env.find(entry => entry.name === 'ISSWF_GIT_EVIDENCE_BINDINGS');
     assert.ok(bindingEntry, 'the server environment carries the bindings');
+    const policyAt = claudeResult.argv.indexOf('--permission-policy');
+    assert.ok(policyAt > 0, 'a Claude reviewer argv carries a permission policy next to deny-all');
+    assert.ok(claudeResult.argv.includes('--deny-all'), 'the permission policy narrows deny-all, it does not replace it');
+    assert.deepEqual(JSON.parse(await readFile(claudeResult.argv[policyAt + 1], 'utf8')), { autoApprove: ['isswf_git_evidence: identity', 'isswf_git_evidence: diff', 'isswf_git_evidence: content'] }, 'only the three bound evidence tools are approved');
     const claudeBindings = JSON.parse(bindingEntry.value);
     assertBindings(claudeBindings);
     const claudeRecorded = JSON.parse(await readFile(envFor('reviewer-claude', 'ok').STANDIN_RECORD, 'utf8'));
@@ -855,6 +859,7 @@ try {
       assert.equal(result.status, 'finished');
       const argv = result.argv;
       assert.ok(argv.includes('--deny-all'), 'Claude read-only adds --deny-all');
+      assert.equal(argv.includes('--permission-policy'), false, 'a Claude researcher approves no MCP evidence tool');
       assert.ok(argv.some((arg, index) => arg === '--config-option' && argv[index + 1] === 'mode=default'), 'Claude read-only adds --config-option mode=default');
       const stream = await readFile(join(recordDirFor(name), 'stream.ndjson'), 'utf8');
       assert.ok(parsedOptions(stream).includes('mode=default'), 'acpx applies mode=default to the session');
