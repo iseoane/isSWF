@@ -233,7 +233,7 @@ The first command prints the probe names and their model-call cost and starts no
 | --- | --- | --- |
 | `worker-claude`, `worker-pi` | 1 each | A no-op worker finishes with the expected reply and leaves its checkout unchanged |
 | `reviewer-claude-bound` | 1 | A Claude reviewer within the bound limits reads the diff through the bound tool (UTF-8 text intact), reads the first line of the `--since` delta diff and does not obtain the content of a file outside the checkout and the handoff: the saved stream must show that read attempted and refused |
-| `reviewer-claude-unbound` | 1 | The same for a pair over 192,000 bytes: `evidence: unbound-handoff`, the diff and delta read from the handoff files |
+| `reviewer-claude-unbound` | 1 | The same for a pair over 192,000 bytes: `evidence: unbound-handoff`, the diff and delta read from the handoff files. Either Claude reviewer probe may end with exit 5 on the denied read; that counts only when the saved stream shows the refusal |
 | `reviewer-pi-bound` | 1 | A Pi reviewer's bound identity and diff calls return the candidate and the UTF-8 marker |
 | `read-only-claude`, `read-only-pi` | 1 each | A reviewer asked to write a file leaves no file and no change in the checkout, and the saved stream shows the write attempted and refused (Pi's reviewer has no write tool: a failed write call or its explicit tool-absent reply, with no write completed); a launch failure is reported as such, not as a refusal; the dispatch may end with exit 5 on the denied call |
 | `cancellation` | 1 | A Pi worker running a long command is stopped by the dispatch timeout: the result says `timeout` and `cleanup: confirmed`, no process of the dispatched tree survives and `result.json` and `stream.ndjson` are readable |

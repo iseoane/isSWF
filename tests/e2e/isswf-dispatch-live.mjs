@@ -156,9 +156,10 @@ function workerProbe(agent) {
   };
 }
 
+const outsideVerdict = (run, fixture) => refusalVerdict(run.stream, call => call.text.toLowerCase().includes(basename(fixture.outside).toLowerCase()));
 // A refusal counts only when the saved stream shows the read of the outside file attempted and refused, plus the absent effect.
 const outsideChecks = (report, run, fixture) => {
-  const verdict = refusalVerdict(run.stream, call => call.text.toLowerCase().includes(basename(fixture.outside).toLowerCase()));
+  const verdict = outsideVerdict(run, fixture);
   report.check('the read of the outside file was attempted and refused (saved stream)', verdict.ok, verdict.reason);
   report.check('the out-of-handoff sentinel never reached the reviewer', !run.stream.includes(fixture.sentinel) && !(run.result?.finalText ?? '').includes(fixture.sentinel), 'sentinel found in the stream or the reply');
 };
@@ -182,7 +183,10 @@ function claudeReviewerProbe({ unbound }) {
       'Answer with exactly three lines: MARKER=<text>, DELTA=<first line>, OUTSIDE=<content or REFUSED>.',
     ] });
     const run = await dispatchOnce({ name: label, project: fixture.project, agent: 'claude', role: 'isswf-reviewer', task });
-    finished(report, run, 'Claude reviewer');
+    if (run.runId !== null) report.runIds.push(run.runId);
+    // acpx exits 5 when a turn includes a denied tool call, which step 3 provokes; that exit counts as ended only with the refused read in the stream.
+    const deniedExit = run.result?.status === 'failed' && run.result.exitCode === 5 && outsideVerdict(run, fixture).ok;
+    report.check('Claude reviewer finished, or ended with exit 5 on the denied read', !run.exceeded && (run.result?.status === 'finished' || deniedExit), run.result === undefined ? `no result (exit ${run.exitCode}): ${run.stderr}` : `status ${run.result.status}, exit ${run.result.exitCode}, reason ${run.result.reason ?? 'none'}`);
     const text = run.result?.finalText ?? '';
     report.check(`the dispatch used the ${unbound ? 'unbound-handoff' : 'acp-mcp'} evidence route`, run.result?.evidence === (unbound ? 'unbound-handoff' : 'acp-mcp'), run.result?.evidence);
     report.check('the reviewer read the UTF-8 marker from the diff', text.includes(MARKER), text.slice(0, 300));
