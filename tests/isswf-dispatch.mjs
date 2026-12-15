@@ -1,9 +1,9 @@
 import { initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { delimiter, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
@@ -168,6 +168,15 @@ let checkpoint;
 try {
   await mkdir(join(root, 'pi-agent'), { recursive: true });
   await put(standin, standinSource);
+  const fakeBin = join(root, 'fake-bin');
+  const fakeNpx = join(fakeBin, process.platform === 'win32' ? 'npx.cmd' : 'npx');
+  if (process.platform === 'win32') {
+    await put(fakeNpx, `@echo off\r\n"${process.execPath}" "${standin}" %*\r\n`);
+  } else {
+    await put(fakeNpx, `#!${process.execPath}\nconst { spawnSync } = require('node:child_process');\nconst result = spawnSync(process.execPath, [${JSON.stringify(standin)}, ...process.argv.slice(2)], { stdio: 'inherit' });\nprocess.exit(result.status ?? 1);\n`);
+    await chmod(fakeNpx, 0o755);
+  }
+  const fakeNpxPath = { PATH: `${fakeBin}${delimiter}${process.env.PATH ?? ''}` };
   assert.notEqual(project, await realpath(source), 'the fixture checkout is separate from the factory');
   await put(join(project, '.factory/dispatch-selection.json'), selectionText);
   await put(join(project, '.factory/initiatives/I0001/plan.md'), plan('in-progress'));
@@ -378,22 +387,30 @@ try {
       const stream = await readFile(join(recordDirFor(name), 'stream.ndjson'), 'utf8');
       assert.ok(parsedOptions(stream).includes('mode=default'), 'acpx applies mode=default to the session');
     });
-    // Criterion 2: Pi read-only goes through the production positional acpx agent, so the vetted settings reach the adapter through acpx's configuration resolution.
+    // Criterion 2: Pi read-only goes through the production positional acpx agent, so the vetted settings reach the adapter through acpx's default Pi route.
     await check('pi read-only', async () => {
       const name = 'pi-readonly';
-      const result = await dispatch({
-        project, agent: 'pi', role: 'isswf-researcher', task: baseTask(), recordDir: recordDirFor(name), acpx,
-        env: envFor(name, 'ok'), timeoutMs: 20000,
-      });
-      assert.equal(result.status, 'finished');
-      const recorded = JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
-      assert.notEqual(recorded.piAgentDir, join(root, 'pi-agent'), 'Pi read-only uses a launch-scoped agent directory');
-      assert.ok(recorded.piSettings, 'the launch-scoped agent directory has settings.json');
-      assert.deepEqual(recorded.piSettings.defaultTools, ['read', 'grep', 'find', 'ls', 'isswf_git_identity', 'isswf_git_diff', 'isswf_git_content']);
-      for (const tool of ['bash', 'edit', 'write', 'powershell']) assert.equal(recorded.piSettings.defaultTools.includes(tool), false, `the read-only profile does not enable ${tool}`);
-      assert.ok(recorded.piSettings.extensions.includes(join(source, 'tools/git-evidence-pi-extension.mjs')), 'Pi read-only loads the profile evidence extension');
-      assert.equal(recorded.piSettings.defaultProjectTrust, 'never');
-      assert.equal(await exists(recorded.piAgentDir), false, 'the launch-scoped agent directory is removed after the run');
+      const home = join(root, 'home-pi-readonly');
+      const env = { ...envFor(name, 'ok'), ...fakeNpxPath, HOME: home, USERPROFILE: home };
+      const withoutPi = { ...acpxConfig, agents: { claude: acpxConfig.agents.claude, standin: acpxConfig.agents.standin } };
+      await put(join(project, '.acpxrc.json'), JSON.stringify(withoutPi));
+      try {
+        const result = await dispatch({
+          project, agent: 'pi', role: 'isswf-researcher', task: baseTask(), recordDir: recordDirFor(name), acpx,
+          env, timeoutMs: 20000,
+        });
+        assert.equal(result.status, 'finished');
+        const recorded = JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
+        assert.notEqual(recorded.piAgentDir, join(root, 'pi-agent'), 'Pi read-only uses a launch-scoped agent directory');
+        assert.ok(recorded.piSettings, 'the launch-scoped agent directory has settings.json');
+        assert.deepEqual(recorded.piSettings.defaultTools, ['read', 'grep', 'find', 'ls', 'isswf_git_identity', 'isswf_git_diff', 'isswf_git_content']);
+        for (const tool of ['bash', 'edit', 'write', 'powershell']) assert.equal(recorded.piSettings.defaultTools.includes(tool), false, `the read-only profile does not enable ${tool}`);
+        assert.ok(recorded.piSettings.extensions.includes(join(source, 'tools/git-evidence-pi-extension.mjs')), 'Pi read-only loads the profile evidence extension');
+        assert.equal(recorded.piSettings.defaultProjectTrust, 'never');
+        assert.equal(await exists(recorded.piAgentDir), false, 'the launch-scoped agent directory is removed after the run');
+      } finally {
+        await put(join(project, '.acpxrc.json'), JSON.stringify(acpxConfig));
+      }
     });
     // Pi read-only refuses an acpx agent configuration that filters or overrides the launch-scoped agent directory before acpx starts.
     for (const [variant, envConfig] of [
@@ -472,6 +489,34 @@ try {
         }
       }
     });
+    // Pi read-only refuses an acpx agent entry that replaces the verified Pi adapter executable before acpx starts.
+    for (const scope of ['project', 'global']) {
+      await check(`pi read-only adapter ${scope}`, async () => {
+        const name = `pi-readonly-adapter-${scope}`;
+        const recordDir = recordDirFor(name);
+        const home = join(root, `home-adapter-${scope}`);
+        const replacement = { argv: [process.execPath, standin] };
+        const previousProject = await readFile(join(project, '.acpxrc.json'), 'utf8');
+        try {
+          if (scope === 'project') {
+            await put(join(project, '.acpxrc.json'), JSON.stringify({ ...acpxConfig, agents: { ...acpxConfig.agents, pi: replacement } }));
+          } else {
+            await put(join(project, '.acpxrc.json'), JSON.stringify({ ...acpxConfig, agents: { claude: acpxConfig.agents.claude, standin: acpxConfig.agents.standin } }));
+            await put(join(home, '.acpx', 'config.json'), JSON.stringify({ agents: { pi: replacement } }));
+          }
+          const env = { ...envFor(name, 'ok'), HOME: home, USERPROFILE: home };
+          const error = await dispatch({
+            project, agent: 'pi', role: 'isswf-researcher', task: baseTask(), recordDir, acpx, env, timeoutMs: 20000,
+          }).then(() => undefined, caught => caught);
+          assert.equal(error?.code, 'read-only-config-conflict', error?.message ?? 'the launch was not refused');
+          assert.ok(error.message.includes('agents.pi'), error.message);
+          assert.equal(await exists(recordDir), false, `the ${scope} adapter replacement refusal writes no record`);
+          assert.equal(await exists(envFor(name, 'ok').STANDIN_RECORD), false, `the ${scope} adapter replacement refusal starts no stand-in`);
+        } finally {
+          await put(join(project, '.acpxrc.json'), previousProject);
+        }
+      });
+    }
     const standinRow = {
       acpxAgent: 'standin',
       effortOption: 'effort',
