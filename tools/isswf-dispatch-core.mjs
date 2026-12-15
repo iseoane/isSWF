@@ -10,7 +10,7 @@ import { assignmentOf, resolveDir, samePath } from './isswf-branch-guard-core.mj
 import { ACPX_PINS } from './isswf-acpx-pins.mjs';
 import { resolveHost } from './isswf-director.mjs';
 import { validateDispatch, selectionEntry } from './isswf-dispatch-guard-core.mjs';
-import { handoffReferences } from './isswf-handoff-core.mjs';
+import { MAX_HANDOFF_BYTES, handoffReferences, sha256Hex } from './isswf-handoff-core.mjs';
 import { reviewBindings } from './git-evidence-bindings.mjs';
 import { stateDirectory } from './project-state.mjs';
 
@@ -136,15 +136,22 @@ async function reviewerBindings(project, task) {
  * envelope names. acpx matches a permission-policy rule on the whole permission title, and the Claude adapter titles a ranged
  * Read `Read <path> (start - end)`, so the policy alone cannot cover a ranged read; the allowlist rules are matched on the
  * Read tool's file path instead, so one exact rule per verified file covers its whole-file and ranged reads while nothing
- * else in its directory matches. Deny-all keeps refusing every other request, and the guard hashed the envelope before this
- * runs, so an unreadable or changed envelope refuses the launch.
+ * else in its directory matches. Deny-all keeps refusing every other request. The derivation verifies the envelope bytes
+ * itself against the prompt's handoff-sha256 — the digest the dispatch guard verified — so a guard pass followed by a
+ * changed or unreadable envelope refuses here and issues no policy from unverified bytes.
  */
 export async function handoffReadOptions({ task, recordDir, policyName, extraApprovals = [] }) {
   const named = handoffReferences(task);
   if (named.error) throw fail('handoff-policy-refused', `the reviewer's handoff lines do not resolve for its permission policy: ${named.error}`);
-  let envelope;
-  try { envelope = JSON.parse(await readFile(named.path, 'utf8')); } catch (error) {
+  let bytes;
+  try { bytes = await readFile(named.path); } catch (error) {
     throw fail('handoff-policy-refused', `the handoff file ${named.path} cannot be read for the reviewer's permission policy: ${error.message}`);
+  }
+  if (bytes.length > MAX_HANDOFF_BYTES) throw fail('handoff-policy-refused', `the handoff file ${named.path} is over 1 MiB`);
+  if (sha256Hex(bytes) !== named.sha256) throw fail('handoff-policy-refused', `the handoff file ${named.path} does not match the handoff-sha256 in the prompt (it changed after the digest was taken)`);
+  let envelope;
+  try { envelope = JSON.parse(new TextDecoder().decode(bytes)); } catch (error) {
+    throw fail('handoff-policy-refused', `the handoff file ${named.path} is not valid JSON for the reviewer's permission policy: ${error.message}`);
   }
   const paths = [
     named.path,

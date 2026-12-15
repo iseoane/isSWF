@@ -4,7 +4,7 @@
 export const HANDOFF_SCHEMA = 'isswf.handoff/1';
 // The Claude hook cannot read a file over 4 MiB, so a diff above it could not be verified there and is refused when it is written.
 export const MAX_DIFF_BYTES = 4 * 1024 * 1024;
-const MAX_HANDOFF_BYTES = 1024 * 1024;
+export const MAX_HANDOFF_BYTES = 1024 * 1024;
 const LINE_PREFIX = String.raw`^[ \t]*(?:[-*][ \t]+)?`;
 // A drive path or a path from the root; a UNC path (`\\host\share`, `//host/share`) would make the guard read from a network share.
 const ABSOLUTE_PATH = /^(?:[A-Za-z]:[\\/]|[\\/][^\\/\s])/u;
