@@ -125,13 +125,14 @@ async function rejectedRecords({ target, base }) {
  * Everything that can refuse runs before the record is created, so a refusal leaves no record; the handoff files are write-once,
  * so a retry after a refusal re-runs the candidate-bound checks and may record different output tails.
  */
-export async function prepareReview({ project, initiative, job, brief, checkpoint, base, candidate, out, host, worktree, run }) {
+export async function prepareReview({ project, initiative, job, brief, checkpoint, base, candidate, since, out, host, worktree, run }) {
   if (run !== undefined && !knownRun(run)) throw recordError('invalid-run');
   const target = await jobTarget({ project, initiative, job });
   const git = await gitIn(target.root);
   const prior = reviewIds(await recordNames(target, git));
   const checkpointSha = resolveCommit(git, checkpoint, 'checkpoint');
   const candidateSha = resolveCommit(git, candidate, 'candidate');
+  const sinceSha = since === undefined ? undefined : resolveCommit(git, since, 'since');
   const targetBaseSha = await briefTargetBase({ target, git, brief, checkpoint: checkpointSha });
   const violations = await rejectedRecords({ target, base: targetBaseSha });
   if (violations.length) throw recordError('invalid-record', { violations });
@@ -149,7 +150,7 @@ export async function prepareReview({ project, initiative, job, brief, checkpoin
   // The checks run after the handoff's own refusals and before the handoff files are written, so a refusal leaves no record; a retry
   // re-runs them.
   const checks = async () => namedChecks({ target, git, priorTexts, brief, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha, checkout: checkout?.path });
-  const { handoff, envelope, promptLines } = await reviewHandoff({ project, initiative, job, brief, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha, prior, out, host, checks });
+  const { handoff, envelope, promptLines } = await reviewHandoff({ project, initiative, job, brief, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha, since: sinceSha, prior, out, host, checks });
   const id = await nextId({ project, initiative, job, kind: 'review' });
   const { path: record } = await createRecord({
     project, initiative, job, kind: 'review', id, role: 'reviewer', brief, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha,
@@ -164,7 +165,7 @@ export async function prepareReview({ project, initiative, job, brief, checkpoin
 }
 
 const REQUIRED = ['--project', '--initiative', '--job', '--brief', '--checkpoint', '--candidate'];
-const OPTIONAL = ['--base', '--out', '--host', '--worktree', '--run'];
+const OPTIONAL = ['--base', '--out', '--host', '--worktree', '--run', '--since'];
 
 /** Parses `prepare --flag VALUE ...`: every required flag once, each optional flag at most once. */
 function parseArgs([command, ...parts]) {
@@ -181,8 +182,8 @@ function parseArgs([command, ...parts]) {
 
 async function run(argv) {
   const args = parseArgs(argv);
-  const [project, initiative, job, brief, checkpoint, candidate, base, out, host, worktree, launch] = [...REQUIRED, ...OPTIONAL].map(flag => args[flag]);
-  return prepareReview({ project, initiative, job, brief, checkpoint, base, candidate, out, host, worktree, run: launch });
+  const [project, initiative, job, brief, checkpoint, candidate, base, out, host, worktree, launch, since] = [...REQUIRED, ...OPTIONAL].map(flag => args[flag]);
+  return prepareReview({ project, initiative, job, brief, checkpoint, base, candidate, since, out, host, worktree, run: launch });
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

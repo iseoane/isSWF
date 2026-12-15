@@ -173,6 +173,20 @@ try {
   assert.ok((await readFile(delta.record, 'utf8')).includes(`- Base commit SHA: ${secondCandidate}\n`), 'the default base is the latest prior candidate');
   await rm(delta.record);
 
+  // With --since the handoff also holds the delta diff of the range since..candidate, its digest is in the envelope and the
+  // prompt lines name it. The default base here is the same previous candidate, so the delta is the full diff without record
+  // paths — the smaller file an unbound reviewer reads when the full diff is too large to consume.
+  const sinceReview = prepare({ '--base': undefined, '--since': secondCandidate, '--out': join(temp, 'out-since') });
+  assert.equal(sinceReview.ok, true, JSON.stringify(sinceReview));
+  const sinceEnvelope = JSON.parse(await readFile(sinceReview.handoff.path, 'utf8'));
+  const sincePath = join(temp, 'out-since', `J001-${candidate.slice(0, 12)}.delta-${secondCandidate.slice(0, 12)}.diff`);
+  const sinceBytes = await readFile(sincePath);
+  assert.deepEqual(sinceEnvelope.deltaDiff, { since: secondCandidate, path: sincePath, bytes: sinceBytes.length, sha256: sha256(sinceBytes) });
+  assert.match(sinceBytes.toString('utf8'), /src\/a\.txt/u, 'the delta diff holds the change after the previous candidate');
+  assert.doesNotMatch(sinceBytes.toString('utf8'), /initiatives\/I0001/u, 'the delta diff names no record path');
+  assert.ok(sinceReview.promptLines.includes(`delta-diff: ${sincePath} (since ${secondCandidate})`), 'the prompt names the delta diff');
+  await rm(sinceReview.record);
+
   // Success: the handoff, the next review record with the right round, and the prompt lines the dispatch guard reads.
   const made = prepare({ '--run': 'claude agent=a9' });
   assert.equal(made.ok, true, JSON.stringify(made));
@@ -199,6 +213,8 @@ try {
   for (const line of [`handoff: ${made.handoff.path}`, `handoff-sha256: ${made.handoff.sha256}`, `candidate ${candidate}`]) assert.ok(made.promptLines.includes(line), line);
   assert.ok(made.promptLines.some(line => line.startsWith('review-guide: ')), 'the review guide line is printed');
   assert.ok(made.promptLines.includes(`review-record: ${made.record}`), 'the reviewer is told which record to write');
+  assert.equal(envelope.deltaDiff, undefined, 'without --since the handoff carries no delta diff');
+  assert.equal(made.promptLines.some(line => line.startsWith('delta-diff: ')), false, 'without --since no prompt line names a delta diff');
 
   // The run identity is optional: a launch whose identity is unknown leaves no Run line.
   await rm(made.record);
@@ -372,6 +388,51 @@ try {
   assert.deepEqual([...new Set(deltaRecord.violations.map(({ file }) => file))], [join(root, `${JOB}/A001.md`)], 'the refusal names the record the target base does not hold');
   assert.ok(deltaRecord.violations.some(({ code }) => code === 'check-without-commit'), 'the record is checked with the new-record rules');
   assert.deepEqual(await readdir(join(temp, 'out-delta-record')).catch(() => []), [], 'the target-base refusal writes no handoff file');
+
+  // A valid attempt record again, so the following --since refusals fail on the range, not on the records.
+  await write(`${JOB}/A001.md`, attemptRecord);
+  git(root, 'add', '-A');
+  git(root, 'commit', '-qm', 'restore the attempt record');
+  // A side commit off the delta base: a descendant of the base, but not an ancestor of the candidate.
+  git(root, 'checkout', '-qb', 'since-side', deltaBase);
+  await write('src/side.txt', 'side\n');
+  git(root, 'add', 'src/side.txt');
+  git(root, 'commit', '-qm', 'side commit');
+  const sideCommit = git(root, 'rev-parse', 'HEAD');
+  git(root, 'checkout', '-q', '-');
+  const sinceRefuses = async (result, code, label) => {
+    assert.equal(result.ok, false, `${label}: ${JSON.stringify(result)}`);
+    assert.equal(result.exitCode, 1, label);
+    assert.equal(result.code, code, `${label}: ${JSON.stringify(result)}`);
+  };
+  await sinceRefuses(prepare({ '--checkpoint': afterDelta, '--base': deltaBase, '--candidate': afterDelta, '--since': sideCommit }), 'since-not-ancestor', 'a since outside the candidate history');
+  // The delta base predates the range base (here the base equals the candidate), so a since at the delta base does not descend from that base.
+  await sinceRefuses(prepare({ '--checkpoint': afterDelta, '--base': afterDelta, '--candidate': afterDelta, '--since': deltaBase }), 'since-not-descendant', 'a since that predates the base');
+  await sinceRefuses(prepare({ '--checkpoint': afterDelta, '--base': deltaBase, '--candidate': afterDelta, '--since': 'no-such-sha' }), 'invalid-since', 'a since that is not a SHA');
+  await sinceRefuses(prepare({ '--checkpoint': afterDelta, '--base': deltaBase, '--candidate': afterDelta, '--since': '0'.repeat(40) }), 'commit-not-found', 'an unknown full since');
+
+  // The delta diff excludes record paths the full diff carries: a commit that changes a record and code between the delta
+  // base and the candidate names only the code. The pathspec is written with forward slashes, so Git applies the same
+  // record exclusion on Windows, where the file paths themselves use the platform separator.
+  await write('src/a.txt', 'one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\n');
+  git(root, 'add', '-A');
+  git(root, 'commit', '-qm', 'record and code after the delta base');
+  const deltaCandidate = git(root, 'rev-parse', 'HEAD');
+  const recordDelta = prepare({ '--checkpoint': deltaCandidate, '--base': deltaBase, '--candidate': deltaCandidate, '--since': deltaBase, '--out': join(temp, 'out-since-record') });
+  assert.equal(recordDelta.ok, true, JSON.stringify(recordDelta));
+  const recordEnvelope = JSON.parse(await readFile(recordDelta.handoff.path, 'utf8'));
+  const recordDeltaText = (await readFile(recordEnvelope.deltaDiff.path, 'utf8'));
+  assert.match(recordDeltaText, /src\/a\.txt/u, 'the delta diff holds the code change');
+  assert.doesNotMatch(recordDeltaText, /initiatives\/I0001\/jobs/u, 'the delta diff excludes the record path');
+  assert.match(await readFile(recordEnvelope.diff.path, 'utf8'), /initiatives\/I0001\/jobs\/J001\/A001\.md/u, 'the full diff still carries the record path the delta excludes');
+  // Git reads a backslash in a pathspec as an escape on POSIX, so the Windows-form exclusion keeps the record path; the
+  // delta pathspec stays in the forward-slash form Git applies on Windows too, where it normalizes the separators. The
+  // Windows-form check is that POSIX negative control, so it runs on POSIX only.
+  if (process.platform !== 'win32') {
+    const windowsForm = git(root, 'diff', '--name-only', deltaBase, deltaCandidate, '--', '.', ':(exclude).factory\\initiatives');
+    assert.match(windowsForm, /initiatives\/I0001\/jobs/u, 'a Windows-form pathspec keeps the record path on POSIX, so the delta pathspec must stay in the forward-slash form');
+  }
+  await rm(recordDelta.record);
 } finally {
   await rm(temp, { recursive: true, force: true });
 }

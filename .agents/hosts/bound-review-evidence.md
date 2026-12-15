@@ -9,7 +9,7 @@ The coordinator supplies three JSON namespaces. Each requires its own explicit b
 Every namespace holds `version: 1`, the canonical `repository`, the full `baseSha` and `candidateSha`, the trusted absolute `gitExecutable`, `timeoutMs` and `outputBytes`.
 
 - **Identity (`isswf.git-evidence/1`).** The tool takes no arguments and returns the bound repository, base and candidate commits, the observed HEAD and bounded identity errors.
-- **Diff (`isswf.git-evidence.diff/1`).** The tool returns the exact committed patch between base and candidate as base64, with byte count and SHA-256. The binding allows at most 192,000 raw patch bytes and a separate 256 KiB encoded response. How the patch is delivered (whole or in chunks) is host-specific.
+- **Diff (`isswf.git-evidence.diff/1`).** The tool returns the exact committed patch between base and candidate with byte count and SHA-256; whole or per chunk, the model-visible result carries the verified metadata (offsets, byte counts, SHA-256 digests, encodings) beside the exact UTF-8 text when the bytes decode, and only bytes that do not decode stay base64-only. The binding allows at most 192,000 raw patch bytes and a separate 256 KiB encoded response. How the patch is delivered (whole or in chunks) is host-specific.
 - **Content (`isswf.git-evidence.content/1`).** The binding adds `paths`; its `outputBytes` is the raw content limit (at most 65,536 bytes, lower on Claude as its host guide states). The rules below apply.
 
 ### Content paths and ranges
@@ -18,7 +18,7 @@ Every namespace holds `version: 1`, the canonical `repository`, the full `baseSh
 - **Path limits.** Each path is at most 1,024 UTF-8 bytes, and all paths together at most 8,192 bytes. Absolute, drive, UNC, backslash and traversal paths are rejected.
 - **Selection.** The model may select only a listed path and the `base` or `candidate` slot, plus an optional byte `offset` and `length` given together.
 - **Ranges.** A range reads part of a blob too large to return whole (blobs up to 64 MiB; `length` at most `outputBytes`). The result adds `range`, the whole blob's `blobBytes` and `blobSha256`, and the length and digest of the returned slice. A range past the end is shortened to the blob; an offset at or after its end is refused as `content-range-out-of-bounds`. A slice that cuts a multi-byte UTF-8 character is returned base64-only.
-- **Result.** The tool returns the selected commit/path and the exact blob bytes as base64, byte count and SHA-256. An absent path is `status: absent`; a present empty blob is `status: ok` with zero bytes and the empty-byte digest.
+- **Result.** The tool returns the selected commit/path and the exact blob bytes with byte count and SHA-256; the model-visible result carries that metadata and the exact UTF-8 view when the bytes decode, and stays base64-only otherwise. An absent path is `status: absent`; a present empty blob is `status: ok` with zero bytes and the empty-byte digest.
 - **Entry types.** Only regular 100644/100755 blobs are returned; symlinks, submodules, trees and other entry types are refused. No content is obtained from the working tree.
 - **CLI cap.** The complete CLI response is capped at 96 KiB. Each host adds its own display cap; see its guide.
 
@@ -42,7 +42,7 @@ Both hosts use one verifier. Before returning anything it checks:
 - provenance for every operation: repository, base and candidate commits and binding digest; plus the Git executable for identity, and the commit and path for content;
 - canonical base64, byte count and SHA-256 for diff and content.
 
-A refusal may omit provenance fields but must not contradict the binding. The verifier exposes an exact UTF-8 view (fatal decoding, preserving BOM and line endings) only when the bytes decode; otherwise the evidence stays base64-only. The invoker performs decoding and digest checks; do not attribute those computations to a reviewer that has no execution tool. A coordinator-supplied result or a synthetic fixture does not prove that the reviewer invoked a tool.
+A refusal may omit provenance fields but must not contradict the binding. The verifier exposes an exact UTF-8 view (fatal decoding, preserving BOM and line endings) only when the bytes decode; otherwise the evidence stays base64-only. On Pi the result details also keep the verified base64 bytes for a native consumer. The invoker performs decoding and digest checks; do not attribute those computations to a reviewer that has no execution tool. A coordinator-supplied result or a synthetic fixture does not prove that the reviewer invoked a tool.
 
 ## Operational boundary
 

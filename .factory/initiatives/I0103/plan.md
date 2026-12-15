@@ -32,6 +32,9 @@ Integration: initiative-branch
 - 2026-12-15: J006 A004 let the unbound Claude reviewer read the handoff (policy plus a `Read(//<dir>/**)` allowlist). V003 (Opus medium, dispatched through `isswf dispatch` unbound) failed on F10 only: the directory grant covers every file there, and with the default `--out` the whole temp directory. Review rounds and correction cycles were spent; operator: one extra correction cycle (per-file allowlist rules, live ranged-read probe) and a delta review.
 - 2026-12-15: J006 A005 replaced the directory grant with one Read allowlist rule per verified handoff file; V004 (delta, Opus medium through `isswf dispatch` unbound) passed. Job-tier stamp on 5b062cf1. Known limits: F5 `claude -p` launcher to J007; native Windows to J008. Note: an acpx dispatch exits 5 (status failed) when the turn ends on a denied tool call; judge from finalText.
 - 2026-12-15: Operator: "ok vamos a por el J007", delegated through acpx. J007 brief r1 on base 962d76c9 (initiative head after J006); worker and reviewer dispatched through `isswf dispatch` from the job worktree.
+- 2026-12-15: J007 scope additions approved by the operator: (1) `isswf dispatch --acpx` optional, defaulting to the user-level pinned prefix (`~/.local/share/isswf/acpx`, operator installed it); (2) `check-quality` and `isswf-verify` fail, not skip, when the locked lint/Knip tools are missing, naming the install command; (3) a coordinator command creates a job worktree and runs the two locked `npm ci` installs. (1) is in correction cycle 1 (A003); (2) and (3) go to the next cycle. V001 F4 (unreachable `ASSIGNED` map) is proposed as a follow-up.
+- 2026-12-15: J007 V002 (Opus medium, cycles 1 and 2 reviewed together as round 3) failed on F6 (verify "not run" rule hides renamed tests or removed tests whose row is kept) and F7 (suggestion: explicit NOT RUN for separate lint/Knip). Budgets spent; operator approved one extra correction cycle (A005, Pi glm5.3-flash) plus a short delta review.
+- 2026-12-15: Operator approved adding J009 ("ok", "atácalo ya"): delta reviews get a handoff-generated, digest-bound delta diff so the Claude reviewer's per-file allowlist covers it (J007 V003 was inconclusive for this). J008 now depends on J009 so Windows also covers it.
 
 ## J001
 
@@ -145,27 +148,45 @@ Integration: initiative-branch
 
 ## J007
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: Remove what the single route replaces
 - Depends on: J006
 - Brief: [brief-r1.md](jobs/J007/brief-r1.md)
 - Blocker: None.
-- Next step: Worker A001 dispatched through `isswf dispatch`.
+- Next step: None.
 
 ### Acceptance
 
 - Each candidate in the I0102 report's removal list is removed only after its callers are checked, with its tests and guide sections; kept items (Pi usage projection, Pi read-only and evidence extensions) stay; the full check passes.
+
+### Evidence
+
+- V003 delta review: F6/F7 closed by source; inconclusive (delta diff unreadable) closed by coordinator override with path check and focused tests; job stamp ac474f38
+
+## J009
+
+- Status: in-progress
+- Size: S
+- Objective: Delta reviews read a handoff-generated delta diff
+- Depends on: J007
+- Brief: [brief-r1.md](jobs/J009/brief-r1.md)
+- Blocker: None.
+- Next step: Worker attempt A001 through isswf dispatch.
+
+### Acceptance
+
+- `isswf-review-prepare --since <previous candidate>` writes a digest-bound delta diff into the handoff; a live Claude reviewer reads it through `isswf dispatch` while files outside the handoff stay refused; guides en/es updated.
 
 ## J008
 
 - Status: pending
 - Size: M
 - Objective: The single route works on Windows
-- Depends on: J007
+- Depends on: J009
 - Brief: [brief-r1.md](jobs/J008/brief-r1.md) (pending until prepared)
 - Blocker: None.
-- Next step: After J007; operator-run on Windows.
+- Next step: After J009; operator-run on Windows.
 
 ### Acceptance
 

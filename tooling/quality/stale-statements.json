@@ -611,6 +611,57 @@
       "scope": "docs/*.md",
       "reason": "el coordinador crea el worktree con tools/isswf-worktree.mjs, que también ejecuta las instalaciones bloqueadas",
       "since": "I0103/J007"
+    },
+    {
+      "phrase": "the base64 appears once in the model-visible text",
+      "reason": "the model-visible result carries the verified metadata beside the UTF-8 view; only bytes that do not decode stay base64-only",
+      "since": "I0103/J009"
+    },
+    {
+      "phrase": "el base64 aparece una sola vez en el texto visible para el modelo",
+      "reason": "el resultado visible para el modelo lleva los metadatos verificados junto a la vista UTF-8; solo los bytes que no decodifican quedan en base64",
+      "since": "I0103/J009"
+    },
+    {
+      "phrase": "regular blob bytes are returned as base64",
+      "reason": "the model-visible result carries metadata beside the exact UTF-8 view; only non-UTF-8 bytes stay base64-only",
+      "since": "I0103/J009"
+    },
+    {
+      "phrase": "blobs regulares en base64",
+      "reason": "espejo retirado del enunciado inglés: la vista UTF-8 sustituye al base64 cuando los bytes decodifican",
+      "since": "I0103/J009"
+    },
+    {
+      "phrase": "as base64, with byte count and SHA-256",
+      "scope": ".agents/**",
+      "reason": "the diff result carries verified metadata beside the UTF-8 view; only non-UTF-8 bytes stay base64-only",
+      "since": "I0103/J009"
+    },
+    {
+      "phrase": "blob bytes as base64",
+      "reason": "the content result carries metadata beside the exact UTF-8 view; only non-UTF-8 bytes stay base64-only",
+      "since": "I0103/J009"
+    },
+    {
+      "phrase": "base64-encoded bytes with length and SHA-256",
+      "reason": "the Pi diff tool description states the view-plus-metadata result; base64 remains only for non-UTF-8 bytes",
+      "since": "I0103/J009"
+    },
+    {
+      "phrase": "numbered chunks, each with the whole patch's byte count",
+      "reason": "each chunk now also states its own offset, byte count and SHA-256, and the server refuses over the host inline character bound too",
+      "since": "I0103/J009"
+    },
+    {
+      "phrase": "fragmentos numerados, cada uno con el tamaño total del parche",
+      "reason": "cada fragmento indica también su propio desplazamiento, longitud y SHA-256, y el servidor rechaza también por encima del límite de caracteres inline del host",
+      "since": "I0103/J009"
+    },
+    {
+      "phrase": "numbered chunks with the whole patch's byte count and SHA-256",
+      "reason": "each chunk now also states its own offset, byte count and SHA-256, with the UTF-8 text beside the metadata",
+      "since": "I0103/J009"
     }
   ]
 }
