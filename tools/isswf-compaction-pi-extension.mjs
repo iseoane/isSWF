@@ -59,7 +59,7 @@ export default function (pi) {
   });
 
   // When a settled run of a coordinator session was not aborted or failed, a status line tells once about an in-progress job whose committed
-  // brief has no attempt record and no accepted dispatch (isswf-undispatched-core). A fault never reaches Pi.
+  // brief has no attempt record (isswf-undispatched-core). A fault never reaches Pi.
   // The same settled run of a coordinator session also reports, once, an Engram or Codegraph that was available and never called (observe mode).
   // Only this session's own calls are seen, so a Pi child run is not reported here.
   pi.on('agent_settled', async (event, ctx) => {

@@ -27,7 +27,7 @@ const TAB = { plugin: 'isswf', key: 'tab' } as const
 const RESUME = { plugin: 'isswf', key: 'resumeOnQuota' } as const
 const TREE = { plugin: 'isswf', key: 'tree' } as const
 const BRANCHES = { plugin: 'isswf', key: 'branches' } as const
-// The last session-note assignments, kept only for the note format; the single delegation route remembers no dispatch, so the list stays empty.
+// A role agent run's assigned checkout and branch, by the agent id the host gave the run; a coordinator call carries no agent id, so it records none.
 const ASSIGNED = { plugin: 'isswf', key: 'assigned' } as const
 // The job and brief revisions already warned about in this session (isswf-undispatched-core).
 const WARNED = { plugin: 'isswf', key: 'warned' } as const

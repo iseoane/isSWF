@@ -36,7 +36,7 @@ const refuse = (condition, detail) => {
   throw new Refusal(condition, detail);
 };
 /** Whether an agent name is an isSWF role agent, the only kind the guard checks. */
-const isRoleAgent = agent => typeof agent === 'string' && ROLE_AGENT.test(agent);
+export const isRoleAgent = agent => typeof agent === 'string' && ROLE_AGENT.test(agent);
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const text = value => typeof value === 'string' && value !== '';
 function splitPiModel(model) {
@@ -47,8 +47,9 @@ function splitPiModel(model) {
 
 /**
  * The delegated children one tool call names (a Pi `action` call is exempt only because none of them is an isSWF role), as `{ agent, model, effort, prompt }` for the host's event shape.
+ * Exported so the host hooks read a dispatch with the guard's own parser.
  */
-function callsOf(host, input) {
+export function callsOf(host, input) {
   if (host === 'claude') return [{ agent: input?.subagent_type, model: input?.model, effort: input?.effort, prompt: input?.prompt }];
   if (!isObject(input)) return [];
   const children = [input];
@@ -58,7 +59,6 @@ function callsOf(host, input) {
 }
 const piCall = (input, child) => ({ agent: child.agent, ...splitPiModel(child.model), prompt: typeof child.task === 'string' ? child.task : input.task });
 
-// Pi runs `tasks` and a step's `parallel` group at once and the steps of a `chain` one after another.
 async function stateDirectory(project, io) {
   const names = (await io.list(project)).filter(entry => entry.kind === 'dir').map(entry => entry.name);
   const found = STATE_DIRECTORIES.filter(name => names.includes(name));
@@ -297,7 +297,7 @@ async function checkCall(host, call, io) {
 }
 
 /**
- * Validates a role task for a trusted launcher (`isswf dispatch` or the retired launcher). `input` is Claude's `Agent`
+ * Validates a role task for the trusted launcher (`isswf dispatch`). `input` is Claude's `Agent`
  * shape (`subagent_type`, `model`, `effort`, `prompt`) or Pi's `subagent` shape (`agent`, `task`, `model` with an
  * optional `:level` suffix, and the `tasks` and `chain` forms). `io` supplies `project()`, `read(path)`,
  * `readBytes(path)` (the file's bytes, for a reviewer's handoff), `list(dir)` as `{ name, kind }` entries, `stat(path)` as `{ kind }` and `git(argv, cwd)`, which resolves with the exit code.
