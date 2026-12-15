@@ -98,6 +98,11 @@ try {
     assert.deepEqual(await readFile(join(releaseA, path)), await readFile(join(source, path)), 'Native Pi resources must survive committed-source construction');
     assert.deepEqual(await readFile(join(markdownRoot, path)), await readFile(join(source, path)), 'Native Pi resources must survive Markdown materialization');
   }
+  // `isswf dispatch --agent claude` reads its role profiles from this directory; a release without them refuses every Claude role with `profile-not-found`.
+  for (const role of ['worker', 'reviewer', 'planner', 'researcher']) {
+    const path = `.agents/hosts/claude/agents/isswf-${role}.md`;
+    assert.deepEqual(await readFile(join(releaseA, path)), await readFile(join(source, path)), `The Claude role profile ${path} must ship in the release`);
+  }
   // The Claude evidence server and everything it launches or imports ship with the release (build-release includes every top-level tools/*.mjs).
   const plugin = await readJSON(join(releaseA, '.claude-plugin/plugin.json'));
   const serverPath = plugin.mcpServers.isswf_git_evidence.args[0].replace('${CLAUDE_PLUGIN_ROOT}', releaseA);
