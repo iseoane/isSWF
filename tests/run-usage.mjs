@@ -456,7 +456,7 @@ console.log('run usage observed tests passed');
     const customSessionFile = join(dir, 'configured-session-dir/2026-01-04T00-00-00-000Z_custom.jsonl');
     const piAcpMap = join(dir, 'pi-acp/session-map.json');
     const resultOf = (id, agent, recordDir, extra = {}) => JSON.stringify({ version: 1, kind: 'isswf.dispatch', dispatchId: id, recordDir, project, agent, status: 'finished', ok: true, ...extra });
-    await put(`${job}/brief-r1.md`, '# Brief\n');
+    await put(`${job}/brief-r1.md`, '# Brief\n\nUse .agents/roles/worker.md and `node tests/run-usage.mjs .`.\n');
     await put('project/.factory/initiatives/I0001/plan.md', plan);
     await put(`${job}/A001.md`, `# Attempt\n\n- Brief path: I0001/jobs/J001/brief-r1.md\n- Run: claude agent=a1b2c3\n- Run: dispatch id=${claudeId} dir=${claudeRunDir}\n- Run: dispatch id=${piId} dir=${piRunDir}\n- Run: dispatch id=${customPiId} dir=${customPiRunDir}\n- Run: dispatch id=${missingPiId} dir=${missingPiDir}\n`);
     await put('dispatch-runs/claude/result.json', resultOf(claudeId, 'claude', claudeRunDir, { usage: { input: 2, output: 5, cacheRead: 9622, cacheWrite: 9420, total: 19049, costUsd: 0.00210872 } }));
@@ -508,9 +508,13 @@ console.log('run usage observed tests passed');
     assert.deepEqual(existing.tokens, { input: 3, output: 4, cacheRead: 5, cacheWrite: 6 });
     assert.deepEqual(claude, {
       found: true, finished: true, model: 'unknown', tokens: { input: 2, output: 5, cacheRead: 9622, cacheWrite: 9420 },
-      durationMs: 'unknown', skills: {}, agentsReads: {}, usedSkills: {}, usedReferences: {}, usedHostGuides: {}, costUsd: 0.00210872,
-      readPaths: [], commands: [], editedPaths: [], host: 'claude',
+      durationMs: 'unknown', skills: 'unknown', agentsReads: 'unknown', usedSkills: 'unknown', usedReferences: 'unknown', usedHostGuides: 'unknown', costUsd: 0.00210872,
+      readPaths: 'unknown', commands: 'unknown', editedPaths: 'unknown', host: 'claude',
     });
+    const { summarizeRuns, compareBrief } = await import(pathToFileURL(join(source, 'tools/isswf-run-usage-core.mjs')).href);
+    const claudeSummary = summarizeRuns([claude]);
+    assert.deepEqual([claudeSummary.skills, claudeSummary.references, claudeSummary.hostGuides, claudeSummary.resolved, claudeSummary.unresolved, claudeSummary.noReads], [undefined, undefined, undefined, 0, 1, false], 'counters-only Claude dispatch is not treated as a resolved no-reads trace');
+    assert.equal(compareBrief('Use .agents/roles/worker.md and `node tests/run-usage.mjs .`.\n', [claude]), undefined, 'counters-only Claude dispatch does not claim the brief was unread');
     assert.equal(pi.found, true);
     assert.equal(pi.finished, true);
     assert.equal(pi.model, 'pi-test-3');
@@ -524,6 +528,11 @@ console.log('run usage observed tests passed');
     assert.equal(customPi.model, 'pi-custom');
     assert.deepEqual(customPi.tokens, { input: 7, output: 1, cacheRead: 1, cacheWrite: 0 });
     assert.deepEqual([missing.found, missing.reason, missing.tokens, missing.finished], [false, 'no-transcript', 'unknown', 'unknown']);
+    await put(`${job}/A002.md`, `# Attempt report\n\n- Brief path: I0001/jobs/J001/brief-r1.md\n- Run: dispatch id=${claudeId} dir=${claudeRunDir}\n- Report timestamp and timezone: 2020-01-01T00:00:00Z (UTC)\n- Checks run and observed results: node tests/run-usage.mjs . exit 0 at ${'4'.repeat(40)}\n- Deviations from required procedure and consequence: None.\n- Process deviations observed: None.\n`);
+    const checked = spawnSync(process.execPath, [join(source, 'tools/isswf-record-check.mjs'), '--project', project, '--file', join(dir, job, 'A002.md')], { encoding: 'utf8', timeout: 15000, env: { ...process.env, CLAUDE_CONFIG_DIR: claudeDir, PI_CODING_AGENT_DIR: piDir } });
+    assert.equal(checked.status, 0, checked.stderr);
+    const notes = JSON.parse(checked.stdout).files[0].notes ?? [];
+    assert.equal(notes.some(note => note.includes('brief names methodology') || note.includes('reported check not among')), false, `record checker infers no negative observations: ${JSON.stringify(notes)}`);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
