@@ -8,7 +8,10 @@ export const QUOTED = /(["'])(?:(?!\1)[\s\S])*\1/g;
 
 // Stands for quoted text that is not a plain word; it keeps its place as an argument and never matches a command or a flag.
 const OPAQUE = '\u0001';
-const SAFE_QUOTED = /^(["'])[\w@./:=+,-]*\1$/u;
+// Keeps the spaces of a quoted absolute path inside one word until lex builds the argument.
+const QUOTED_SPACE = '\u0002';
+const SAFE_QUOTED = /^(["'])[\w@./:=+,\\-]*\1$/u;
+const QUOTED_PATH = /^(["'])((?:\/|[A-Za-z]:[\\/])[^"';&|<>(){}`$\n\r\t]* [^"';&|<>(){}`$\n\r\t]*)\1$/u;
 const ASSIGNMENT = /^[A-Za-z_]\w*=/u;
 const LOOP_KEYWORDS = new Set(['while', 'until', 'for', 'foreach']);
 // A `for` or `foreach` header lists values, not a command.
@@ -18,7 +21,12 @@ const BRACE_LOOP_COMMANDS = new Set(['foreach-object', '%']);
 
 // A quoted script path with spaces stays one word that ends in the tool name, so the CI-wait rule still sees it.
 const CI_STATE_QUOTED = /^(["'])[^"']*[\\/]isswf-ci-state\.mjs\1$/u;
-const maskQuoted = quoted => (CI_STATE_QUOTED.test(quoted) ? 'isswf-ci-state.mjs' : SAFE_QUOTED.test(quoted) ? quoted.slice(1, -1) : OPAQUE);
+const maskQuoted = quoted => {
+  if (CI_STATE_QUOTED.test(quoted)) return 'isswf-ci-state.mjs';
+  if (SAFE_QUOTED.test(quoted)) return quoted.slice(1, -1);
+  if (QUOTED_PATH.test(quoted)) return quoted.slice(1, -1).replaceAll(' ', QUOTED_SPACE);
+  return OPAQUE;
+};
 
 const wordsOnly = command => command
   .replace(/\\\r?\n/gu, ' ')
@@ -32,7 +40,7 @@ function lex(text) {
   let blocks = 0;
   let inline = 0;
   const flush = () => {
-    if (word) tokens.push({ word });
+    if (word) tokens.push({ word: word.replaceAll(QUOTED_SPACE, ' ') });
     word = '';
   };
   const operator = op => {
