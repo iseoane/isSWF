@@ -403,6 +403,14 @@ for (const command of [
     await writePair({ 'package.json': shipped['package.json'] });
     const missing = await call(command);
     assert.equal(missing?.block, true, 'a prefix without the controlled lockfile is refused');
+    await writePair();
+    const shrinkwrap = structuredClone(lock);
+    shrinkwrap.packages['node_modules/zod'].version = '4.6.8';
+    await writeFile(join(prefix, 'npm-shrinkwrap.json'), `${JSON.stringify(shrinkwrap, null, 2)}\n`);
+    const overridden = await call(command);
+    assert.equal(overridden?.block, true, 'a prefix npm-shrinkwrap.json is refused because npm would use it instead of the checked lockfile');
+    assert.match(overridden.reason, /package-acquisition/u);
+    assert.match(overridden.reason, /npm-shrinkwrap\.json/u);
   } finally {
     await rm(repo, { recursive: true, force: true });
     await rm(prefixRoot, { recursive: true, force: true });
