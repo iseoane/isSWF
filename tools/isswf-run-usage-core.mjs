@@ -17,6 +17,7 @@ const ID = {
   'claude agent': /^[A-Za-z0-9_-]{1,128}$/u,
   'pi child': /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u,
   'pi session': PI_SESSION_ID,
+  'dispatch id': PI_SESSION_ID,
 };
 const COUNTERS = ['input', 'output', 'cacheRead', 'cacheWrite'];
 
@@ -122,6 +123,24 @@ async function locatePiRun(fs, project, id) {
   if (!common) return null;
   const path = `${common}/isswf/pi-runs/${id}.jsonl`;
   return (await fs.exists(path)) ? { path } : null;
+}
+
+// pi-acp starts Pi without `--no-session`, so Pi writes `sessions/<encoded cwd>/<timestamp>_<sessionId>.jsonl`.
+async function locatePiAcpSession(fs, piDir, id) {
+  if (typeof piDir !== 'string' || piDir === '') return null;
+  const join = joiner(piDir);
+  const sessions = join(piDir, 'sessions');
+  const found = [];
+  for (const dir of await listDirs(fs, sessions)) {
+    const path = join(sessions, dir);
+    let entries = [];
+    try { entries = await fs.list(path); } catch { continue; }
+    for (const { name, kind } of entries) {
+      if (kind === 'file' && (name === `${id}.jsonl` || name.endsWith(`_${id}.jsonl`))) found.push(join(path, name));
+    }
+  }
+  if (found.length > 1) return { ambiguous: true };
+  return found[0] ? { path: found[0] } : null;
 }
 
 // Bounds of the observed lists; a cut is disclosed as `readsTruncated`, `commandsTruncated` or `editsTruncated`.
@@ -388,7 +407,8 @@ function piMessage(collected, counters, { role, content, usage, model, sections,
 }
 
 // Pi's JSON mode writes a session header, a `message_end` per message and `agent_settled` when the run stops; the
-// launcher copies that stream under the Git common directory. `message_update` carries deltas only and adds nothing.
+// launcher copies that stream under the Git common directory. Pi's own session file, written by pi-acp, has
+// the same session header and `message` records instead of `message_end`. `message_update` carries deltas only and adds nothing.
 function piEventUsage(text, invalid, project) {
   const collected = collector(project);
   const counters = Object.fromEntries(COUNTERS.map(key => [key, 0]));
@@ -413,6 +433,14 @@ function piEventUsage(text, invalid, project) {
     // Pi writes the session header before prompting, so its timestamp is the start of the run.
     if (event.type === 'session') { collected.time(event.timestamp); continue; }
     if (event.type === 'agent_settled') finished = event.aborted === false;
+    if (event.type === 'message') {
+      const message = event.message;
+      if (!message || typeof message !== 'object' || Array.isArray(message)) continue;
+      invalid = piMessage(collected, counters, message, message.timestamp ?? event.timestamp, invalid);
+      if (message.role === 'assistant') finished = message.stopReason === 'stop' || message.stopReason === 'end_turn';
+      else if (message.role === 'user') finished = false;
+      continue;
+    }
     if (event.type !== 'message_end') continue;
     const message = event.message;
     if (!message || typeof message !== 'object' || Array.isArray(message)) continue;
@@ -445,14 +473,53 @@ async function piFinished(fs, meta) {
   }
 }
 
+// Resolves a dispatch run from its record directory: Claude's usage comes from result.json and Pi's from
+// the session file pi-acp leaves under Pi's sessions directory.
+async function resolveDispatchUsage({ id, recordDir }, { fs, piDir, project }) {
+  if (typeof recordDir !== 'string' || recordDir === '') return unknownUsage('invalid-record-dir');
+  let read;
+  try { read = await readFile(fs, joiner(recordDir)(recordDir, 'result.json')); } catch { return unknownUsage('result-not-found'); }
+  let result;
+  try { result = JSON.parse(read.text); } catch { return unknownUsage('result-invalid'); }
+  if (!result || typeof result !== 'object' || Array.isArray(result) || result.kind !== 'isswf.dispatch' || result.dispatchId !== id) return unknownUsage('result-invalid');
+  if (result.agent === 'claude') {
+    const usage = result.usage;
+    if (!usage || typeof usage !== 'object' || Array.isArray(usage)) return unknownUsage('usage-missing');
+    const tokens = {};
+    for (const key of COUNTERS) {
+      if (!Number.isSafeInteger(usage[key]) || usage[key] < 0) return unknownUsage('usage-missing');
+      tokens[key] = usage[key];
+    }
+    const costUsd = typeof usage.costUsd === 'number' && Number.isFinite(usage.costUsd) && usage.costUsd >= 0 ? usage.costUsd : UNKNOWN;
+    return {
+      found: true, finished: result.status === 'finished', model: UNKNOWN, tokens, durationMs: UNKNOWN,
+      skills: {}, agentsReads: {}, usedSkills: {}, usedReferences: {}, usedHostGuides: {}, costUsd,
+      readPaths: [], commands: [], editedPaths: [],
+    };
+  }
+  if (result.agent === 'pi') {
+    if (typeof result.sessionId !== 'string' || !PI_SESSION_ID.test(result.sessionId)) return unknownUsage('session-id-missing');
+    const located = await locatePiAcpSession(fs, piDir, result.sessionId);
+    if (!located) return unknownUsage('no-transcript');
+    if (located.ambiguous) return unknownUsage('ambiguous-transcript');
+    let trace;
+    try { trace = await readFile(fs, located.path); } catch { return { ...unknownUsage('unreadable-transcript'), found: true }; }
+    return piEventUsage(trace.text, trace.invalid, project);
+  }
+  return unknownUsage('result-invalid');
+}
+
 /**
  * Resolves one snapshot `runs` entry to usage. `cache` is a caller-owned Map: finished runs are kept
  * under host+kind+id with their transcript size and reused while that size is unchanged, because a
  * same-ID continuation appends to a transcript that already looked finished.
  */
-export async function resolveRunUsage({ host, kind, id }, { fs, claudeDir, piDir, project, cache }) {
+export async function resolveRunUsage(run, options) {
+  const { host, kind, id } = run;
+  const { fs, claudeDir, piDir, project, cache } = options;
   const key = `${host} ${kind}`;
   if (!ID[key]?.test(id)) return unknownUsage('invalid-id');
+  if (key === 'dispatch id') return resolveDispatchUsage(run, options);
   const launchTrace = key === 'pi session';
   const cached = cache?.get(`${key} ${id}`);
   if (cached) {

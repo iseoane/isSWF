@@ -197,11 +197,36 @@ function releaseChild(child) {
   child.unref();
 }
 
-/** Reads the versions, stop reason and assistant text from acpx's raw ACP JSON stream. */
+function streamCounters(usage) {
+  if (!usage || typeof usage !== 'object' || Array.isArray(usage)) return null;
+  const counter = keys => {
+    for (const key of keys) if (Number.isSafeInteger(usage[key]) && usage[key] >= 0) return usage[key];
+    return null;
+  };
+  const counters = {
+    input: counter(['inputTokens', 'input_tokens']),
+    output: counter(['outputTokens', 'output_tokens']),
+    cacheRead: counter(['cachedReadTokens', 'cacheReadInputTokens', 'cache_read_input_tokens']),
+    cacheWrite: counter(['cachedWriteTokens', 'cacheCreationInputTokens', 'cache_creation_input_tokens']),
+    total: counter(['totalTokens', 'total_tokens']),
+  };
+  return Object.values(counters).includes(null) ? null : counters;
+}
+
+function usdCost(cost) {
+  if (typeof cost === 'number' && Number.isFinite(cost) && cost >= 0) return cost;
+  if (cost && typeof cost === 'object' && !Array.isArray(cost) && cost.currency === 'USD' && Number.isFinite(cost.amount) && cost.amount >= 0) return cost.amount;
+  return undefined;
+}
+
+/** Reads the versions, session id, stop reason, assistant text and reported usage from acpx's raw ACP JSON stream. */
 function readStream(text) {
   let acpxVersion = null;
   let adapter = { name: null, version: null };
   let stopReason = null;
+  let sessionId = null;
+  let counters = null;
+  let costUsd;
   const chunks = [];
   for (const line of text.split(/\r?\n/u)) {
     if (!line.trim()) continue;
@@ -211,13 +236,24 @@ function readStream(text) {
     if (message?.result?.agentInfo !== undefined) {
       adapter = { name: message.result.agentInfo?.name ?? null, version: message.result.agentInfo?.version ?? null };
     }
+    if (typeof message?.result?.sessionId === 'string') sessionId = message.result.sessionId;
     if (message?.method === 'session/update') {
       const update = message.params?.update;
       if (update?.sessionUpdate === 'agent_message_chunk' && update.content?.type === 'text' && typeof update.content.text === 'string') chunks.push(update.content.text);
+      if (update?.sessionUpdate === 'usage_update') {
+        const amount = usdCost(update.cost);
+        if (amount !== undefined) costUsd = amount;
+      }
     }
-    if (message?.result && typeof message.result.stopReason === 'string') stopReason = message.result.stopReason;
+    if (message?.result && typeof message.result.stopReason === 'string') {
+      stopReason = message.result.stopReason;
+      counters = streamCounters(message.result.usage);
+      const amount = usdCost(message.result.cost);
+      if (amount !== undefined) costUsd = amount;
+    }
   }
-  return { acpxVersion, adapter, stopReason, finalText: chunks.join('') };
+  const usage = counters === null ? null : { ...counters, costUsd: costUsd ?? null };
+  return { acpxVersion, adapter, stopReason, sessionId, usage, finalText: chunks.join('') };
 }
 
 /**
@@ -347,10 +383,13 @@ export async function dispatch({
   const result = {
     version: 1,
     kind: 'isswf.dispatch',
+    dispatchId,
     ok: status === 'finished',
     status,
     stopReason: parsed.stopReason,
+    sessionId: parsed.sessionId,
     finalText: parsed.finalText,
+    usage: parsed.usage,
     acpxVersion: parsed.acpxVersion,
     adapter: parsed.adapter,
     agent,

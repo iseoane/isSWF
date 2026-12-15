@@ -138,10 +138,14 @@ const AGENT_ROLE = new RegExp(`\\bisswf-(${ROLES})\\b`);
 export const roleOfAgent = name => (typeof name === 'string' ? name.match(AGENT_ROLE)?.[1] : undefined);
 
 const RUN_LINE = /^\s*-\s*Run:\s*(claude (?:agent|session)|pi (?:child|session))=(\S+)\s*$/;
+const DISPATCH_RUN_LINE = /^\s*-\s*Run:\s*dispatch id=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}) dir=(\S(?:.*\S)?)\s*$/u;
 
 /** The launch identity a `Run:` line records, or null when the pane would ignore the line. */
 export function parseRunLine(line) {
-  const match = line.replace(/\r$/, '').match(RUN_LINE);
+  const text = line.replace(/\r$/, '');
+  const dispatch = text.match(DISPATCH_RUN_LINE);
+  if (dispatch) return { host: 'dispatch', kind: 'id', id: dispatch[1], recordDir: dispatch[2] };
+  const match = text.match(RUN_LINE);
   if (!match) return null;
   const [host, kind] = match[1].split(' ');
   return { host, kind, id: match[2] };
