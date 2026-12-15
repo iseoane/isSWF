@@ -7,9 +7,9 @@ import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
 const tool = join(source, 'tools/isswf-snapshot.mjs');
-const { nodeFs } = await import(pathToFileURL(tool).href);
+const { nodeFs, readSnapshot } = await import(pathToFileURL(tool).href);
 const { LIMITS } = await import(pathToFileURL(join(source, 'tools/token-native-transcript-core.mjs')).href);
-const { LAUNCH_TRACE_BYTES, gitCommonDir, resolveRunUsage } = await import(pathToFileURL(join(source, 'tools/isswf-run-usage-core.mjs')).href);
+const { LAUNCH_TRACE_BYTES, addRunUsage, gitCommonDir, resolveRunUsage } = await import(pathToFileURL(join(source, 'tools/isswf-run-usage-core.mjs')).href);
 const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-run-usage-test-')));
 
 const SESSION = '11111111-2222-4333-8444-555555555555';
@@ -430,3 +430,66 @@ try {
   }
 }
 console.log('run usage observed tests passed');
+
+// Dispatch runs: Claude usage and cost come from the record directory's result.json, Pi usage from the
+// session file pi-acp leaves under Pi's sessions directory, and an absent Pi session stays unknown with a reason.
+{
+  const dir = await realpath(await mkdtemp(join(tmpdir(), 'isswf-dispatch-usage-')));
+  try {
+    const project = join(dir, 'project');
+    const job = 'project/.factory/initiatives/I0001/jobs/J001';
+    const claudeDir = join(dir, 'dispatch-claude');
+    const piDir = join(dir, 'dispatch-pi');
+    const put = async (relative, text) => { const path = join(dir, relative); await mkdir(dirname(path), { recursive: true }); await writeFile(path, text); };
+    const plan = '# I0001: Dispatch usage\n\nType: enhancement\n\n## J001\n\n- Status: in-progress\n- Objective: Usage.\n- Depends on: None\n- Brief: [brief-r1.md](jobs/J001/brief-r1.md)\n- Blocker: None.\n- Next step: Continue.\n\n### Acceptance\n\n- Works.\n\n### Evidence\n\n- None.\n';
+    const claudeId = '11111111-2222-4333-8444-555555555555';
+    const piId = '66666666-7777-4888-8999-aaaaaaaaaaaa';
+    const missingPiId = '77777777-8888-4999-8aaa-bbbbbbbbbbbb';
+    const piSession = '01a2510b-9fd4-7613-bc4c-879e3415b9a8';
+    const claudeRunDir = join(dir, 'dispatch-runs/claude');
+    const piRunDir = join(dir, 'dispatch-runs/pi-found');
+    const missingPiDir = join(dir, 'dispatch-runs/pi-missing');
+    const resultOf = (id, agent, recordDir, extra = {}) => JSON.stringify({ version: 1, kind: 'isswf.dispatch', dispatchId: id, recordDir, project, agent, status: 'finished', ok: true, ...extra });
+    await put(`${job}/brief-r1.md`, '# Brief\n');
+    await put('project/.factory/initiatives/I0001/plan.md', plan);
+    await put(`${job}/A001.md`, `# Attempt\n\n- Brief path: I0001/jobs/J001/brief-r1.md\n- Run: claude agent=a1b2c3\n- Run: dispatch id=${claudeId} dir=${claudeRunDir}\n- Run: dispatch id=${piId} dir=${piRunDir}\n- Run: dispatch id=${missingPiId} dir=${missingPiDir}\n`);
+    await put('dispatch-runs/claude/result.json', resultOf(claudeId, 'claude', claudeRunDir, { usage: { input: 2, output: 5, cacheRead: 9622, cacheWrite: 9420, total: 19049, costUsd: 0.00210872 } }));
+    await put('dispatch-runs/pi-found/result.json', resultOf(piId, 'pi', piRunDir, { sessionId: piSession }));
+    await put('dispatch-runs/pi-missing/result.json', resultOf(missingPiId, 'pi', missingPiDir, { sessionId: '02b3621c-8ae5-8724-cd5d-98af4526c0b9' }));
+    await put(`dispatch-pi/sessions/--repo--/2026-01-04T00-00-00-000Z_${piSession}.jsonl`, jsonl([
+      { type: 'session', version: 3, id: piSession, timestamp: '2026-01-04T00:00:00.000Z', cwd: '/repo' },
+      { type: 'message', id: 'm1', timestamp: '2026-01-04T00:00:00.500Z', message: { role: 'system', content: '', sections: { preamble: 'Read .agents/roles/worker.md.' }, timestamp: '2026-01-04T00:00:00.500Z' } },
+      { type: 'message', id: 'm2', timestamp: '2026-01-04T00:00:01.000Z', message: { role: 'user', content: 'Apply .agents/roles/worker.md.', timestamp: '2026-01-04T00:00:01.000Z' } },
+      { type: 'message', id: 'm3', timestamp: '2026-01-04T00:00:02.000Z', message: { role: 'assistant', model: 'pi-test-3', usage: { input: 10, output: 2, cacheRead: 3, cacheWrite: 4, totalTokens: 19 }, stopReason: 'stop', content: [{ type: 'toolCall', id: 'q1', name: 'read', arguments: { path: '/repo/.agents/roles/worker.md' } }, { type: 'text', text: 'done' }], timestamp: '2026-01-04T00:00:02.000Z' } },
+    ]));
+    const snapshot = await readSnapshot(project, nodeFs);
+    await addRunUsage(snapshot, { fs: nodeFs, claudeDir, piDir, project, cache: new Map() });
+    const entry = snapshot.initiatives[0].jobs[0].rounds[0].entries.find(item => item.id === 'A001');
+    assert.deepEqual(entry.runs.map(({ host, kind, id }) => [host, kind, id]), [
+      ['claude', 'agent', 'a1b2c3'],
+      ['dispatch', 'id', claudeId],
+      ['dispatch', 'id', piId],
+      ['dispatch', 'id', missingPiId],
+    ]);
+    assert.equal(entry.runs[1].recordDir, claudeRunDir);
+    const [existing, claude, pi, missing] = entry.runs.map(run => run.usage);
+    assert.equal(existing.reason, 'transcript-not-found');
+    assert.deepEqual(claude, {
+      found: true, finished: true, model: 'unknown', tokens: { input: 2, output: 5, cacheRead: 9622, cacheWrite: 9420 },
+      durationMs: 'unknown', skills: {}, agentsReads: {}, usedSkills: {}, usedReferences: {}, usedHostGuides: {}, costUsd: 0.00210872,
+      readPaths: [], commands: [], editedPaths: [],
+    });
+    assert.equal(pi.found, true);
+    assert.equal(pi.finished, true);
+    assert.equal(pi.model, 'pi-test-3');
+    assert.equal(pi.durationMs, 2000);
+    assert.deepEqual(pi.tokens, { input: 10, output: 2, cacheRead: 3, cacheWrite: 4 });
+    assert.deepEqual(pi.usedReferences, { '.agents/roles/worker.md': 1 });
+    assert.deepEqual(pi.readPaths, ['/repo/.agents/roles/worker.md']);
+    assert.equal(pi.costUsd, 'unknown');
+    assert.deepEqual([missing.found, missing.reason, missing.tokens, missing.finished], [false, 'no-transcript', 'unknown', 'unknown']);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+console.log('run usage dispatch tests passed');
