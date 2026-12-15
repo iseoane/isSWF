@@ -37,6 +37,7 @@ Integration: initiative-branch
 - 2026-12-15: Operator approved adding J009 ("ok", "atácalo ya"): delta reviews get a handoff-generated, digest-bound delta diff so the Claude reviewer's per-file allowlist covers it (J007 V003 was inconclusive for this). J008 now depends on J009 so Windows also covers it.
 - 2026-12-15: Operator: include in J009 now ("Nada propuesta, incluye la corrección ya") the bound git-evidence `diff` defect seen in J009 V001: chunks 1-3 reached the Claude reviewer only as base64 (likely the model-visible JSON repeats the chunk in base64 next to the text view, so Claude Code persists the oversized result to a file the reviewer cannot read). Added as an extra correction attempt after A002, with its own review.
 - 2026-12-15: Operator: "Puedes volver a usar chatgpt como revisor": pi isswf-reviewer back to openai-codex/gpt-6.2-sol (high); J009 reviews go to the Pi reviewer through isswf dispatch.
+- 2026-12-15: J009 V002 (gpt-6.2-sol) failed on F6 (Read policy built from a second, unverified envelope read); operator approved one more correction cycle (A004: F6, F7, F8, V001 F2/F4 residuals) plus a delta review.
 
 ## J001
 
