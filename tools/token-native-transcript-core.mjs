@@ -1,5 +1,5 @@
 // No Node imports and no Node globals: tools/isswf-run-usage-core.mjs loads this module in runtimes
-// that only offer an injected fs. tools/token-native-claude-transcript.mjs re-exports it.
+// that only offer an injected fs.
 export const LIMITS = Object.freeze({ file: 64 * 1024 * 1024, total: 256 * 1024 * 1024, entries: 200_000, subagents: 99 });
 const MAX_LINE = 4 * 1024 * 1024;
 const SAFE = /^[A-Za-z0-9][A-Za-z0-9._:+-]{0,127}$/u;
@@ -9,7 +9,7 @@ export const safe = value => typeof value === 'string' && SAFE.test(value) ? val
 export const single = values => values.size === 1 ? [...values][0] : values.size === 0 ? 'unknown' : 'mixed';
 export const integer = value => Number.isSafeInteger(value) && value >= 0;
 
-export class FormatError extends Error {
+class FormatError extends Error {
   constructor(check, versions = new Set()) { super(check); this.versions = versions; }
 }
 const fail = check => { throw new FormatError(check); };

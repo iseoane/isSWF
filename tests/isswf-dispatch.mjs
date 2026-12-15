@@ -1,3 +1,4 @@
+import { defaultAcpxPath } from '../tools/isswf-dispatch-core.mjs';
 import { gitFixtureArgs, initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -38,7 +39,7 @@ const profileBody = async path => {
   const text = (await readFile(join(source, path), 'utf8')).replaceAll('\r\n', '\n');
   return /^---\n[\s\S]*?\n---\n([\s\S]*)$/u.exec(text)[1].trim();
 };
-const claudeWorkerProfile = await profileBody('agents/isswf-worker.md');
+const claudeWorkerProfile = await profileBody('.agents/hosts/claude/agents/isswf-worker.md');
 const piWorkerProfile = await profileBody('.agents/hosts/pi/agents/isswf-worker.md');
 const exists = path => stat(path).then(() => true, () => false);
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
@@ -273,6 +274,8 @@ try {
     assert.equal(await exists(recordDir), false, 'a refusal writes no record');
   }
 
+
+
   const { dispatch } = await import(pathToFileURL(corePath).href);
   const recordDirFor = name => join(root, `${name}.records`);
   const run = (name, mode, options = {}) => {
@@ -285,6 +288,64 @@ try {
     return dispatch(args);
   };
 
+  // Without --acpx the dispatch resolves the standard pinned prefix under the user data directory, per platform.
+  {
+    assert.equal(defaultAcpxPath({ env: { XDG_DATA_HOME: join(root, 'data') }, platform: 'linux' }), join(root, 'data', 'isswf', 'acpx', 'node_modules', 'acpx', 'dist', 'cli.js'));
+    assert.equal(defaultAcpxPath({ env: { HOME: join(root, 'home') }, platform: 'linux' }), join(root, 'home', '.local', 'share', 'isswf', 'acpx', 'node_modules', 'acpx', 'dist', 'cli.js'));
+    assert.equal(defaultAcpxPath({ env: { XDG_DATA_HOME: 'relative', HOME: join(root, 'home') }, platform: 'linux' }), join(root, 'home', '.local', 'share', 'isswf', 'acpx', 'node_modules', 'acpx', 'dist', 'cli.js'), 'a non-absolute XDG_DATA_HOME is ignored');
+    assert.equal(defaultAcpxPath({ env: { LOCALAPPDATA: 'C:\\Users\\u\\AppData\\Local' }, platform: 'win32' }), 'C:\\Users\\u\\AppData\\Local\\isswf\\acpx\\node_modules\\acpx\\dist\\cli.js');
+    assert.equal(defaultAcpxPath({ env: { XDG_DATA_HOME: 'C:/data' }, platform: 'win32' }), undefined, 'win32 resolves only %LOCALAPPDATA%');
+    assert.equal(defaultAcpxPath({ env: { LOCALAPPDATA: 'C:/data' }, platform: 'linux' }), undefined, 'linux ignores %LOCALAPPDATA%');
+    assert.equal(defaultAcpxPath({ env: {}, platform: 'linux' }), undefined, 'no data directory, no default path');
+  }
+
+  // A dispatch without --acpx and without the standard pinned prefix is refused with the exact install steps, before any record or process exists.
+  {
+    const emptyHome = join(root, 'no-acpx-home');
+    const recordDir = recordDirFor('default-acpx-missing');
+    await assert.rejects(
+      dispatch({ project, agent: 'pi', role: 'isswf-researcher', task: baseTask(), recordDir, env: { ...envFor('default-acpx-missing', 'ok'), XDG_DATA_HOME: '', HOME: emptyHome }, timeoutMs: 20000 }),
+      error => {
+        assert.equal(error.code, 'default-acpx-missing', error.message);
+        assert.match(error.message, /no acpx CLI at .+isswf[/\\]acpx[/\\]node_modules[/\\]acpx[/\\]dist[/\\]cli\.js/u);
+        assert.match(error.message, /npm ci --prefix/u);
+        assert.match(error.message, /delegation\/package\.json/u);
+        return true;
+      },
+    );
+    assert.equal(await exists(recordDir), false, 'the missing-prefix refusal writes no record');
+    const missingDataDir = await dispatch({ project, agent: 'pi', role: 'isswf-researcher', task: baseTask(), recordDir, env: { XDG_DATA_HOME: '', HOME: '' }, timeoutMs: 20000 }).then(() => undefined, error => error);
+    assert.equal(missingDataDir.code, 'default-acpx-missing', missingDataDir.message);
+    assert.match(missingDataDir.message, /cannot be resolved/u);
+  }
+
+  // The CLI accepts a full invocation without --acpx and reports the same refusal.
+  {
+    const taskFile = join(root, 'default-acpx-task.md');
+    await put(taskFile, `${baseTask()}\n`);
+    const env = { ...envFor('cli-default-acpx-missing', 'ok'), XDG_DATA_HOME: '', HOME: join(root, 'no-acpx-home') };
+    const recordDir = recordDirFor('cli-default-acpx-missing');
+    const refused = cli('cli-default-acpx-missing', ['--project', project, '--agent', 'pi', '--role', 'isswf-researcher', '--task-file', taskFile, '--record-dir', recordDir], 'ok', env);
+    assert.equal(refused.status, 2, refused.stderr.trim());
+    assert.equal(JSON.parse(refused.stdout).code, 'default-acpx-missing');
+    assert.equal(await exists(recordDir), false, 'the CLI refusal writes no record');
+  }
+
+  // A dispatch without --acpx runs the standard pinned prefix when the user data directory holds one.
+  {
+    const dataHome = join(root, 'xdg-data-home');
+    const standardModules = join(dataHome, 'isswf', 'acpx', 'node_modules');
+    await mkdir(standardModules, { recursive: true });
+    await symlink(hostAcpx, join(standardModules, 'acpx'), process.platform === 'win32' ? 'junction' : 'dir');
+    const pin = adapterPin('pi');
+    const packageRoot = join(standardModules, ...pin.name.split('/'));
+    await put(join(packageRoot, 'package.json'), `${JSON.stringify({ name: pin.name, version: pin.version, bin: { [pin.bin]: 'dist/index.js' } }, null, 2)}\n`);
+    await put(join(packageRoot, 'dist/index.js'), standinSource('pi-acp', pin.version));
+    const name = 'default-acpx-ok';
+    const result = await run(name, 'ok', { acpx: undefined, env: { ...envFor(name, 'ok'), XDG_DATA_HOME: dataHome, LOCALAPPDATA: dataHome } });
+    assert.equal(result.status, 'finished', result.reason ?? '');
+    assert.equal(result.argv[1], join(dataHome, 'isswf', 'acpx', 'node_modules', 'acpx', 'dist', 'cli.js'), 'the standard pinned prefix ran');
+  }
   // Both agents run acpx with the selected model and their own effort config option, and leave the stream and the result record.
   const workerEnvs = {};
   for (const [agent, model, effort, effortOption] of [
@@ -1066,7 +1127,7 @@ try {
     const standinRow = {
       acpxAgent: 'standin',
       effortOption: 'effort',
-      profileDir: 'agents',
+      profileDir: '.agents/hosts/claude/agents',
       profileDelivery: 'append-system-prompt',
       guard: { host: 'claude', input: 'claude', routes: 'ignore-claude-routes' },
     };

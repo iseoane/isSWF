@@ -277,20 +277,15 @@ function parseArgs([command, ...parts]) {
   return { command, args };
 }
 
-/** The Run value from an isswf-pi-launch or isswf-dispatch result file, so the coordinator copies no identity by hand. */
+/** The Run value from an isswf-dispatch result file, so the coordinator copies no identity by hand. */
 async function launchRun(file) {
   let result;
   try { result = JSON.parse(await readFile(file, 'utf8')); } catch { throw recordError('launch-result-invalid', { file }); }
-  if (result?.kind === 'isswf.dispatch') {
-    const id = result?.dispatchId;
-    const recordDir = result?.recordDir;
-    const run = typeof id === 'string' && typeof recordDir === 'string' && isAbsolute(recordDir) ? `dispatch id=${id} dir=${recordDir}` : '';
-    if (!run || !parseRunLine(`- Run: ${run}`)) throw recordError('launch-result-invalid', { file });
-    return run;
-  }
-  const id = result?.sessionId;
-  if (typeof id !== 'string' || !parseRunLine(`- Run: pi session=${id}`)) throw recordError('launch-result-invalid', { file });
-  return `pi session=${id}`;
+  const id = result?.dispatchId;
+  const recordDir = result?.recordDir;
+  const run = typeof id === 'string' && typeof recordDir === 'string' && isAbsolute(recordDir) ? `dispatch id=${id} dir=${recordDir}` : '';
+  if (!run || !parseRunLine(`- Run: ${run}`)) throw recordError('launch-result-invalid', { file });
+  return run;
 }
 
 async function run(argv) {

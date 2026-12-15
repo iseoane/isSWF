@@ -170,16 +170,15 @@ try {
     await refuse({ ...next, '--brief': brief.replace('brief-r1', 'brief-r9') }, 'brief-not-found');
     await refuse({ ...next, '--checkout': 'relative' }, 'invalid-checkout');
     await refuse({ ...next, '--branch': 'two words' }, 'invalid-branch');
-    const launchOut = join(root, 'launch.out'), noSession = join(root, 'launch-no-session.out');
-    const dispatchOut = join(root, 'dispatch.out'), dispatchNoDir = join(root, 'dispatch-no-dir.out');
-    await writeFile(launchOut, `${JSON.stringify({ ok: true, status: 'finished', sessionId: piSession })}\n`);
-    await writeFile(noSession, `${JSON.stringify({ ok: false, code: 'refused-references' })}\n`);
+    // A result file that is not a dispatch result is refused; the retired Pi launcher's result files are no longer read.
+    const notDispatch = join(root, 'launch.out'), dispatchOut = join(root, 'dispatch.out'), dispatchNoDir = join(root, 'dispatch-no-dir.out');
+    await writeFile(notDispatch, `${JSON.stringify({ ok: true, status: 'finished', sessionId: piSession })}\n`);
     await writeFile(dispatchOut, `${JSON.stringify({ version: 1, kind: 'isswf.dispatch', dispatchId, recordDir: dispatchRunDir })}\n`);
     await writeFile(dispatchNoDir, `${JSON.stringify({ version: 1, kind: 'isswf.dispatch', dispatchId })}\n`);
-    await refuse({ ...next, '--launch-result': noSession }, 'launch-result-invalid');
+    await refuse({ ...next, '--launch-result': notDispatch }, 'launch-result-invalid');
     await refuse({ ...next, '--launch-result': dispatchNoDir }, 'launch-result-invalid');
     await refuse({ ...next, '--launch-result': join(root, 'missing.out') }, 'launch-result-invalid');
-    await refuse({ ...next, '--launch-result': launchOut, '--run': `pi session=${piSession}` }, 'usage');
+    await refuse({ ...next, '--launch-result': dispatchOut, '--run': `dispatch id=${dispatchId} dir=${dispatchRunDir}` }, 'usage');
     assert.deepEqual((await readdir(jobDir)).sort(), before, 'a refusal creates nothing');
 
     // A record that appears between the check and the publication is not replaced.
@@ -189,11 +188,11 @@ try {
     assert.equal(await readFile(racer, 'utf8'), 'theirs\n');
     assert.deepEqual((await readdir(jobDir)).filter(name => name.endsWith('.tmp')), [], 'no temporary file is left behind');
 
-    // The launcher's result file fills the Run line, so no session id is copied by hand.
+    // The dispatch result file fills the Run line, so no identity is copied by hand.
     await rm(racer);
-    const launched = await cli('create', { ...next, '--launch-result': launchOut });
+    const launched = await cli('create', { ...next, '--launch-result': dispatchOut });
     assert.equal(launched.status, 0, JSON.stringify(launched));
-    assert.match(await readFile(racer, 'utf8'), new RegExp(`^- Run: pi session=${piSession}$`, 'mu'));
+    assert.match(await readFile(racer, 'utf8'), new RegExp(`^- Run: dispatch id=${dispatchId} dir=${dispatchRunDir.replaceAll('\\', '\\\\')}$`, 'mu'));
 
     // A correction the coordinator applies itself is recorded under its own role, with the skill as profile and the round it corrects.
     const corrected = await cli('create', { ...next, '--id': 'A004', '--role': 'coordinator', '--round': '1' });

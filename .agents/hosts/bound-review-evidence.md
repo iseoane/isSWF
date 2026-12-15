@@ -1,6 +1,6 @@
 # Bound review evidence
 
-Read this in full before you bind, launch or check a bound review on either host: a Pi reviewer with the `isswf_git_*` tools, or a Claude reviewer launched as its own `claude -p` process with the `isswf_git_evidence` server. It holds the binding, its limits, the result verifier, the operational boundary and the candidate-bound checks that both hosts share. Launch mechanics stay in each host's guide: [Pi bound review](pi.md#bound-identity-committed-diff-and-file-content-for-pi-reviewers) and [Claude bound review launch](claude-code-review-launch.md).
+Read this in full before you bind, launch or check a bound review on either host: a Pi reviewer with the `isswf_git_*` tools, or a Claude reviewer with the `isswf_git_evidence` MCP server. It holds the binding, its limits, the result verifier, the operational boundary and the candidate-bound checks that both hosts share. Launch mechanics stay in each host's guide: [Pi bound review](pi.md#bound-identity-committed-diff-and-file-content-for-pi-reviewers) and [Claude Code delegation](claude-code.md).
 
 ## Binding namespaces
 
@@ -10,7 +10,7 @@ Every namespace holds `version: 1`, the canonical `repository`, the full `baseSh
 
 - **Identity (`isswf.git-evidence/1`).** The tool takes no arguments and returns the bound repository, base and candidate commits, the observed HEAD and bounded identity errors.
 - **Diff (`isswf.git-evidence.diff/1`).** The tool returns the exact committed patch between base and candidate as base64, with byte count and SHA-256. The binding allows at most 192,000 raw patch bytes and a separate 256 KiB encoded response. How the patch is delivered (whole or in chunks) is host-specific.
-- **Content (`isswf.git-evidence.content/1`).** The binding adds `paths`; its `outputBytes` is the raw content limit (at most 65,536 bytes, lower on Claude as its launch reference states). The rules below apply.
+- **Content (`isswf.git-evidence.content/1`).** The binding adds `paths`; its `outputBytes` is the raw content limit (at most 65,536 bytes, lower on Claude as its host guide states). The rules below apply.
 
 ### Content paths and ranges
 

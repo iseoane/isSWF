@@ -86,7 +86,7 @@ node tooling/quality/fsmonitor-orphans.mjs
 
 When Bun is available, the portable check also builds and installs a real Bun package in temporary directories. It tests external SDK-style package exports and transitive dependencies, absolute and relative `.mjs` scripts and pinned binary handoff. Without Bun, the artifact check reports SKIP. Set `ISSWF_TEST_BUN` to a compiler path to require it. CI installs the pinned Bun compiler and requires the artifact check. Locally, `ISSWF_TEST_BUN_TMPDIR` can place large binary fixtures on a separate disk. These fixtures do not execute Claude or real providers.
 
-CI also runs two host checks outside the portable check: `tests/host-prerequisites.mjs` and `tests/source-host-isolation.mjs`. Run both locally with one command:
+CI also runs one host check outside the portable check: `tests/source-host-isolation.mjs`. Run it locally through the same command:
 
 ```bash
 node tooling/quality/host-checks.mjs
@@ -117,7 +117,7 @@ node tooling/quality/node_modules/oxlint/bin/oxlint --config tooling/quality/oxl
 node tooling/quality/node_modules/knip/bin/knip.js --config tooling/quality/knip.json --no-progress
 ```
 
-`node tools/check-quality.mjs` runs both commands when they are installed and otherwise reports each as `SKIPPED`. It also fails when a top-level `tests/*.mjs` file is run by neither `check-quality` nor a CI workflow nor imported or run by path by another test; a test that needs an external tool is exempted, with its reason, in `tooling/quality/unrun-tests.mjs`.
+`node tools/check-quality.mjs` runs both commands when they are installed and otherwise fails, naming `npm ci --prefix tooling/quality --ignore-scripts --no-audit --no-fund` for each missing one. CI's portable job sets `ISSWF_QUALITY_TOOLS=separate` and runs both commands in its dedicated steps, so its check-quality run reports them `NOT RUN: ISSWF_QUALITY_TOOLS=separate (dedicated CI steps)`. It also fails when a top-level `tests/*.mjs` file is run by neither `check-quality` nor a CI workflow nor imported or run by path by another test; a test that needs an external tool is exempted, with its reason, in `tooling/quality/unrun-tests.mjs`.
 
 oxlint performs lint and static checks with the rules and options in `tooling/quality/oxlint.config.json`. It has no `no-dupe-args` rule because every linted file is an ES module, where a duplicate parameter is already a parse error that oxlint reports. Knip reports unused files, dependencies, exports, and unresolved references within its configured scope. Neither is a proof that every dead-code path has been found. Source checks have no separate compilation or type-check step. Constructing a standalone release adds the explicit Bun compilation step.
 
@@ -165,13 +165,6 @@ jobs:
 The placeholder stands for the pinned launcher form that the operations guide describes for installed projects; the source-checkout path is not a version-selection shortcut. A record written in the runner is discarded with it: after the run passes, the coordinator writes the `source: "ci"` record in the project and commits it. Use the project's own full-suite and E2E commands in place of the `isswf-verify` step when they do not fit the approved checks, and add Windows or macOS jobs only when the close needs them. The per-pull-request fast tier stays automatic. This repository's own workflows are unchanged by this guide.
 
 ## Platform and host discovery checks
-
-The host-native integration check uses the locked host dependencies, an isolated profile and a loopback synthetic provider. It discovers the packaged roles and checks worker/reviewer model and effort, tools, workspace effects, returned errors and cancellation without real model calls. Missing required host prerequisites are reported as structured `BLOCKED` with exit code 2; existing but broken dependencies remain failures. Pi-only mode does not require the unused Claude executable. The portable quality summary explicitly marks this separate required check `NOT_RUN`; the CI native-host check must pass and a `BLOCKED` result cannot pass its gate. It does not certify Claude live delegation, background execution or OS containment.
-
-```bash
-npm ci --prefix tooling/host-tests --ignore-scripts --no-audit --no-fund
-node tests/host-native-delegation.mjs .
-```
 
 The Quality workflow keeps the full Linux quality and Bubblewrap job. Its native Linux/Windows matrix runs the focused source-writer fault checks and, in a run started by hand for a release, builds and installs one Bun artifact per platform. Each installed artifact exercises initialization and the pinned plan tool's successful prepare/repeat and uncertain-claim refusal; a Node release-launcher journey checks the same shared path. Windows owner records bind PID, process-creation time and OS boot time; unknown evidence fails closed. Linux retains its existing owner format and fatal directory-sync checks. Windows omits unsupported directory flushes and does not claim equivalent directory-entry persistence after power loss. `tests/state-interruption.mjs` stops a real Node release-launcher `migrate-state` owner at three migration steps on both platforms, terminates it and runs public `recover-state`, with refusal controls; the compiled Bun artifact is not covered there. These checks cover the shared CLI path used with Pi and Claude resources, not live model execution, power-loss durability, worker execution or OS isolation. The matrix also covers exact release receipts, CLI version and read-only inspection, paths with spaces and Unicode, external Git worktrees and native host discovery. Windows does not assert POSIX permission modes.
 

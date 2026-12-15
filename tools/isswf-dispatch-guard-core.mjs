@@ -1,7 +1,6 @@
 // No Node imports and no `process` access, like tools/isswf-record-guard-core.mjs: the Claude hooks module has
 // only an injected fs. The Pi extension and hooks/register.tsx pass their own `io`.
 import { verifyHandoff } from './isswf-handoff-core.mjs';
-import { checkWorkerLimit } from './isswf-parallel-workers-core.mjs';
 import { parsePlan, planErrorDetail } from './isswf-plan-core.mjs';
 import { joiner } from './isswf-snapshot-core.mjs';
 
@@ -48,7 +47,7 @@ function splitPiModel(model) {
 
 /**
  * The delegated children one tool call names (a Pi `action` call is exempt only because none of them is an isSWF role), as `{ agent, model, effort, prompt }` for the host's event shape.
- * Exported so the compaction memory reads a dispatch with the guard's own parser.
+ * Exported so the host hooks read a dispatch with the guard's own parser.
  */
 export function callsOf(host, input) {
   if (host === 'claude') return [{ agent: input?.subagent_type, model: input?.model, effort: input?.effort, prompt: input?.prompt }];
@@ -59,31 +58,6 @@ export function callsOf(host, input) {
   return children.filter(isObject).map(child => piCall(input, child));
 }
 const piCall = (input, child) => ({ agent: child.agent, ...splitPiModel(child.model), prompt: typeof child.task === 'string' ? child.task : input.task });
-
-// Pi runs `tasks` and a step's `parallel` group at once and the steps of a `chain` one after another, so a chain adds the workers of its widest step.
-function concurrentCalls(host, input) {
-  if (host !== 'pi' || !isObject(input)) return callsOf(host, input);
-  const calls = [piCall(input, input)];
-  if (Array.isArray(input.tasks)) calls.push(...input.tasks.filter(isObject).map(task => piCall(input, task)));
-  if (Array.isArray(input.chain)) {
-    const widest = input.chain.filter(isObject).map(step => (Array.isArray(step.parallel) ? step.parallel.filter(isObject) : [step]).map(child => piCall(input, child)).filter(call => WORKER_AGENT.test(call.agent)));
-    calls.push(...widest.reduce((best, group) => (group.length > best.length ? group : best), []));
-  }
-  return calls;
-}
-
-/** The workers one tool call runs at once, as `{ agent, job, brief }`; the parallel-worker ledger counts these and no other agent. */
-export function workerCalls(host, input) {
-  return concurrentCalls(host, input).filter(call => WORKER_AGENT.test(call.agent)).map(call => {
-    let references;
-    try {
-      references = checkReferences(call.prompt);
-    } catch {
-      // A worker call without a brief is refused by condition 3; the count only needs what it can read.
-    }
-    return { agent: call.agent, job: references && `${references.initiative}/${references.job}`, brief: references?.path };
-  });
-}
 
 async function stateDirectory(project, io) {
   const names = (await io.list(project)).filter(entry => entry.kind === 'dir').map(entry => entry.name);
@@ -236,7 +210,7 @@ async function checkBrief(project, relative, checkpoint, join, io, label = 'brie
   if (committed !== 0) refuse(5, `the ${label} ${relative} is not committed at the checkpoint ${checkpoint}`);
 }
 
-// Advisory notes, whatever the parallel-worker mode, from a brief the guard has already accepted; a read or parse fault gives no note, never a refusal.
+// Advisory notes, never refusals, from a brief the guard has already accepted; a read or parse fault gives no note, never a refusal.
 const PERSON_SECTION = /^##[ \t]+Always needs a person[ \t]*$/mu;
 const IDENTITY_SECTION = /^##[ \t]+Identity and authorization[ \t]*$/mu;
 const HIGH_RISK = /\b(?:Risk:?[ \t]+HIGH|HIGH[ -]risk)\b/iu;
@@ -323,15 +297,13 @@ async function checkCall(host, call, io) {
 }
 
 /**
- * Validates a role task for a trusted launcher (`isswf dispatch` or the retired launcher). `input` is Claude's `Agent`
+ * Validates a role task for the trusted launcher (`isswf dispatch`). `input` is Claude's `Agent`
  * shape (`subagent_type`, `model`, `effort`, `prompt`) or Pi's `subagent` shape (`agent`, `task`, `model` with an
  * optional `:level` suffix, and the `tasks` and `chain` forms). `io` supplies `project()`, `read(path)`,
  * `readBytes(path)` (the file's bytes, for a reviewer's handoff), `list(dir)` as `{ name, kind }` entries, `stat(path)` as `{ kind }` and `git(argv, cwd)`, which resolves with the exit code.
  * An obsolete `pi-launch` value under `routes` in the selection file is ignored with a note. Another agent is allowed
  * without reading anything. A failure of the condition check refuses the isSWF role call, never any other. The verdict
- * only refuses: `{ allow: true }` is not an authorization to dispatch. A worker call also counts the clone's open
- * workers (`io.gitOut(argv, cwd)` as `{ exitCode, stdout }`); over the limit, `observe` mode allows with a `note` and
- * `enforce` mode refuses with condition `parallel-limit`. A worker call whose brief scope names a REVIEW.md
+ * only refuses: `{ allow: true }` is not an authorization to dispatch. A worker call whose brief scope names a REVIEW.md
  * person-approval path, or whose brief is Risk HIGH with a one-round correction budget, adds a `note` too; notes are
  * joined and never refuse.
  * @returns {Promise<{ allow: true, note?: string } | { deny: string, condition: string }>}
@@ -346,14 +318,6 @@ export async function validateDispatch({ host, input, io } = {}) {
       return { deny: `isSWF dispatch refused for ${call.agent}: dispatch guard error: ${error?.message ?? error}`, condition: 'error' };
     }
   }
-  // The count only reads the ledger: `io.gitOut` is how a host opts in, and a host without it is not counted.
-  const workers = typeof io?.gitOut === 'function' ? workerCalls(host, input) : [];
-  if (workers.length) {
-    // The project was resolved above for each role call, so a fault here is the count's own and observe mode never refuses on it.
-    const verdict = await (async () => checkWorkerLimit({ count: workers.length, cwd: await io.project(), io }))().catch(() => ({}));
-    if (verdict.deny !== undefined) return { deny: `isSWF dispatch refused for ${workers[0].agent}: ${verdict.deny}`, condition: 'parallel-limit' };
-    if (verdict.note !== undefined) notes.push(verdict.note);
-  }
   return notes.length ? { allow: true, note: notes.join('\n') } : { allow: true };
 }
 
@@ -367,7 +331,7 @@ export async function guardDispatch({ host, input } = {}) {
   if (!roles.length) return { allow: true };
   const agents = [...new Set(roles.map(call => call.agent))];
   return {
-    deny: `isSWF dispatch refused for ${agents.join(', ')}: condition delegation-route: direct Agent and subagent dispatch to an isSWF role is retired; delegate through node <factory-root>/tools/isswf-dispatch.mjs --project <checkout> --agent <claude|pi> --role <role> --task-file <absolute task.md> --record-dir <absolute dir> --acpx <absolute path to acpx cli.js> (isswf dispatch) instead.`,
+    deny: `isSWF dispatch refused for ${agents.join(', ')}: condition delegation-route: direct Agent and subagent dispatch to an isSWF role is retired; delegate through node <factory-root>/tools/isswf-dispatch.mjs --project <checkout> --agent <claude|pi> --role <role> --task-file <absolute task.md> --record-dir <absolute dir> [--acpx <absolute path to acpx cli.js>] (isswf dispatch) instead.`,
     condition: 'delegation-route',
   };
 }

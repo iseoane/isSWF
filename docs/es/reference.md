@@ -84,9 +84,9 @@ Se ejecutan junto al trabajo, y la [guía de operaciones](operations.md) describ
 
 Los trabajos independientes pueden ejecutarse a la vez, cada uno en su propio worktree de Git (un segundo checkout del mismo repositorio) y en su propia rama. Un trabajo que depende de otro espera. La configuración ofrece una carpeta para los worktrees, por defecto junto al repositorio como `../<repo>-worktrees/<feature>`, guardada en tu configuración local de Git como `isswf.worktreeRoot`.
 
-Cuántos workers se ejecutan a la vez es un límite local de tu clon: `git config --local isswf.maxParallelWorkers`, que vale 2 cuando falta o no es válido. La configuración te lo pregunta. En el modo `observe`, que es el predeterminado, un despacho por encima del límite se permite con un aviso; con `isswf.parallelWorkersMode` en `enforce`, la guarda de despacho lo rechaza. A cada worker en segundo plano se le indica su checkout y su rama, y la guarda de rama rechaza sus commits en cualquier otro sitio. Cada rama se comprueba y se revisa por separado. Las iniciativas nuevas se integran por defecto mediante la rama de la iniciativa; un plan que declara `Integration: per-job-pr` se integra como una PR por trabajo o una PR agrupada.
+A cada worker en segundo plano se le indica su checkout y su rama, y la guarda de rama rechaza sus commits en cualquier otro sitio. Cada rama se comprueba y se revisa por separado. Las iniciativas nuevas se integran por defecto mediante la rama de la iniciativa; un plan que declara `Integration: per-job-pr` se integra como una PR por trabajo o una PR agrupada.
 
-Esto se observó con workers en segundo plano de Claude Code en Windows. No se observaron workers en primer plano, Linux en directo ni Pi. Consulta el [trabajo en paralelo](operations.md#trabajo-en-paralelo), [el límite de workers](operations.md#límite-de-workers-en-paralelo), la [guía de instalación](installation.md#inicializar-un-proyecto) y la sección «Parallel jobs» de la [referencia de despacho del coordinador](../../.agents/skills/isswf-coordinator/references/dispatch.md#parallel-jobs), en inglés.
+Esto se observó con workers en segundo plano de Claude Code en Windows. No se observaron workers en primer plano, Linux en directo ni Pi. Consulta el [trabajo en paralelo](operations.md#trabajo-en-paralelo), la [guía de instalación](installation.md#inicializar-un-proyecto) y la sección «Parallel jobs» de la [referencia de despacho del coordinador](../../.agents/skills/isswf-coordinator/references/dispatch.md#parallel-jobs), en inglés.
 
 ## Cómo llegan los cambios a main
 
@@ -263,7 +263,7 @@ La [guía de instalación y actualizaciones](installation.md) explica el uso hab
 
 Pi es el entorno de ejecución de referencia. Sus workers aislados necesitan las herramientas Linux documentadas, acceso a modelos compatibles y autorización explícita para el encargo.
 
-El plugin de Claude Code proporciona sus propias entradas y delegación nativa. Esto no acredita las mismas funciones que Pi. El nuevo flujo de instalación no afirma una validación real reciente en Claude.
+El plugin de Claude Code proporciona sus propias entradas, y ambos hosts delegan mediante `isswf dispatch`. Esto no acredita las mismas funciones que Pi. El nuevo flujo de instalación no afirma una validación real reciente en Claude.
 
 El trabajo más reciente de instalación del paquete completo y migraciones se está preparando para su publicación. El número de versión del repositorio no demuestra que exista una publicación en npm o un marketplace público.
 

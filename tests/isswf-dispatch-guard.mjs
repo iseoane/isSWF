@@ -99,31 +99,7 @@ for (const subagent_type of ['isswf:isswf-worker', 'isswf-worker']) {
   assert.deepEqual(io.calls.git.map(argv => argv.slice(0, 3)), [['ls-files', '--error-unmatch', '--'], ['check-ignore', '--no-index', '-q'], ['cat-file', '-e', `${CHECKPOINT}:./${BRIEF}`]]);
   assert.equal(io.calls.git[2][2], `${CHECKPOINT}:./${BRIEF}`, 'the brief must exist at the named checkpoint');
 }
-// The parallel-worker limit: a worker call counts the ledger entries; reviewers and other agents are not counted.
-{
-  const gitAnswers = mode => async argv => {
-    if (argv[0] === 'rev-parse') return { exitCode: 0, stdout: '.git\n' };
-    const value = { 'isswf.maxParallelWorkers': '1', 'isswf.parallelWorkersMode': mode }[argv.at(-1)];
-    return value === undefined ? { exitCode: 1, stdout: '' } : { exitCode: 0, stdout: `${value}\n` };
-  };
-  const counted = (mode, open = 1) => {
-    const io = memoryIo(project());
-    const names = Array.from({ length: open }, (_, index) => ({ name: `t${index}.json`, kind: 'file' }));
-    io.gitOut = gitAnswers(mode);
-    io.list = async dir => (dir === '/work/project/.git/isswf/parallel-workers' ? names : [{ name: '.factory', kind: 'dir' }]);
-    return io;
-  };
-  refused(await claude(claudeCall(), counted('enforce')), 'parallel-limit', '1 open', 'limit 1');
-  const noted = await claude(claudeCall(), counted('observe'));
-  assert.equal(noted.deny, undefined);
-  assert.ok(noted.allow && noted.note.includes('1 open') && noted.note.includes('clear'), JSON.stringify(noted));
-  assert.deepEqual(await claude(claudeCall(), counted('enforce', 0)), { allow: true }, 'below the limit');
-  const down = counted('enforce');
-  down.gitOut = async () => { throw Error('git is not available'); };
-  assert.deepEqual(await claude(claudeCall(), Object.assign(counted('observe'), { gitOut: down.gitOut })), { allow: true }, 'a Git fault in observe mode');
-  assert.deepEqual(await claude(claudeCall({ subagent_type: 'isswf:isswf-planner', prompt: dispatchPrompt() }), counted('enforce')).then(verdict => verdict.condition === 'parallel-limit'), false, 'only workers are counted');
-}
-// Brief notes (advisory, any parallel-worker mode): a scope path REVIEW.md marks as needing a person, or a HIGH-risk brief with a one-round correction budget, is noted and never refused.
+// Brief notes (advisory, never refusals): a scope path REVIEW.md marks as needing a person, or a HIGH-risk brief with a one-round correction budget, is noted and never refused.
 {
   const REVIEW = '# Review\n\n## Always needs a person\n\nWhen the candidate touches one of these paths, say so.\n\n- `.github/workflows/**`\n- Host boundaries: `.agents/hosts/**`, `tools/build-release.mjs`\n- Grant code: any change\n\n## Skip unless\n\n- `docs/**`\n';
   const briefText = ({ scope = '- In: `tools/a.mjs`, `docs/en/x.md`.\n- Out: `.github/workflows/ci.yml` stays untouched.', risk = 'Risk MEDIUM', budget = 'Correction budget: 2 cycles.' } = {}) => `# Job brief\n\n## Identity and authorization\n\n- Authorization: implement. ${risk}.\n- Profile: worker, separate worktree. ${budget}\n\n## Scope\n\n${scope}\n\n## Grounding\n\n- \`.github/workflows/ci.yml\` is only context.\n`;
@@ -175,17 +151,12 @@ for (const subagent_type of ['isswf:isswf-worker', 'isswf-worker']) {
   assert.deepEqual(await noted(i0070.replace('Budget: one worker call plus at most one correction round', 'Budget: two rounds, not `Budget: one correction round`')), { allow: true }, 'a quoted budget mid-bullet');
   const both = await noted(briefText({ scope: '- In: `.agents/hosts/claude-code.md`.', risk: 'Risk HIGH', budget: 'Correction budget: 1.' }));
   assert.ok(both.note.includes('.agents/hosts/**') && both.note.includes('one-round correction budget'), 'both notes are kept');
-  // Only a worker call is noted, and a note joins the parallel-limit note instead of replacing it.
+  // Only a worker call is noted.
   const flagged = briefText({ scope: '- In: `.agents/hosts/claude-code.md`.' });
   const reviewerFiles = { ...project().files, [`/work/project/${BRIEF}`]: flagged, '/work/project/REVIEW.md': REVIEW };
   const plannerSelection = selectionFile({ ...claudeAgents, claude: { ...claudeAgents.claude, 'isswf:isswf-planner': { model: 'opus', effort: 'low' } } });
   const planned = await claude(claudeCall({ subagent_type: 'isswf:isswf-planner', model: 'opus', effort: 'low' }), memoryIo({ ...project(), files: { ...reviewerFiles, '/work/project/.factory/dispatch-selection.json': plannerSelection } }));
   assert.deepEqual(planned, { allow: true }, `a planner is allowed and not noted: ${JSON.stringify(planned)}`);
-  const limited = memoryIo({ ...project(), files: reviewerFiles });
-  limited.gitOut = async argv => (argv[0] === 'rev-parse' ? { exitCode: 0, stdout: '.git\n' } : { exitCode: 0, stdout: argv.at(-1) === 'isswf.maxParallelWorkers' ? '1\n' : 'observe\n' });
-  limited.list = async dir => (dir === '/work/project/.git/isswf/parallel-workers' ? [{ name: 't0.json', kind: 'file' }] : [{ name: '.factory', kind: 'dir' }]);
-  const joined = await claude(claudeCall(), limited);
-  assert.ok(joined.note.includes('1 open') && joined.note.includes('.agents/hosts/**'), joined.note);
   // Pi reaches the same notes through the shared guard core.
   const piVerdict = await validateDispatch({ host: 'pi', input: { agent: 'isswf-worker', model: `${PI_MODEL}:high`, task: dispatchPrompt() }, io: memoryIo({ ...project(), files: reviewerFiles }) });
   assert.ok(piVerdict.note?.includes('.agents/hosts/**'), JSON.stringify(piVerdict));
@@ -535,7 +506,7 @@ try {
 
   const handlers = [];
   registerGuard({ on: (name, handler) => handlers.push([name, handler]) });
-  assert.deepEqual(handlers.map(([name]) => name), ['tool_call', 'tool_result'], 'the call event refuses and opens; the result event closes');
+  assert.deepEqual(handlers.map(([name]) => name), ['tool_call'], 'the call event refuses; the extension opens no ledger entry');
   const [[, handler]] = handlers;
   const ctx = { cwd: root };
   const guardGit = (argv, cwd) => new Promise((resolve, reject) => {
@@ -716,10 +687,9 @@ const guardAt = hook.indexOf('guardDispatch(');
 assert.ok(guardAt > 0 && guardAt < hook.indexOf('await next(e)'), 'the guard runs before the tool is called');
 assert.ok(hook.slice(0, guardAt).includes("e.tool === 'Agent'"), 'only the Agent tool is guarded');
 assert.ok(hooks.includes('$.process.run('), 'Git runs through the host');
-for (const part of ["host: 'claude'", 'gitRun($, ', '$.session.cwd()', '$.fs.read(', '$.fs.list(', '$.fs.stat(', "as: 'bytes'", 'readBytes', 'return { deny:']) assert.ok(hook.includes(part), part);
-for (const part of ['openWorkers(', 'closeWorker(', 'markWorkerRun(', 'closeWorkerRun(', "status === 'async_launched'", 'gitOut']) assert.ok(hooks.includes(part), part);
-assert.ok(hooks.slice(hooks.indexOf("on('turn.complete'")).includes('closeWorkerRun('), 'a child turn closes its ledger entry');
-assert.ok(hooks.includes('if (exitCode !== 0) throw'), 'a failed removal leaves the entry'); // source check: register.tsx has no runner
+for (const part of ["host: 'claude'", 'return { deny:']) assert.ok(hook.includes(part), part);
+// The parallel-worker ledger and the dispatch assignment memory are removed; the hook references neither.
+for (const part of ['openWorkers(', 'closeWorker(', 'markWorkerRun(', 'closeWorkerRun(', "status === 'async_launched'", 'rememberDispatch']) assert.ok(!hooks.includes(part), `retired: ${part}`);
 // The reference parser stays linear on a long unbroken token and still returns the brief path with its state root.
 {
   const { checkReferences } = await load('tools/isswf-dispatch-guard-core.mjs');

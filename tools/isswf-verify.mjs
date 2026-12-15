@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execFile, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -150,6 +150,12 @@ function execute(check, project) {
   const root = primary?.root;
   const [command, ...args] = check.argv.map(element => (root !== undefined && element.startsWith(PRIMARY_ROOT) ? root + element.slice(PRIMARY_ROOT.length) : element));
   if (isLauncher(command)) return Promise.resolve({ status: 'refused', exitCode: null, message: `${command} needs a shell on Windows; call \`node <cli.js>\` instead` });
+  // A locked analysis tool (oxlint or Knip) that was never installed makes node exit with MODULE_NOT_FOUND, which names no
+  // fix; fail instead, naming the exact install command. Other missing subjects keep node's own loader failure.
+  const subject = command === 'node' && !usesRoot ? args[0] : undefined;
+  if (typeof subject === 'string' && /^tooling\/quality\/node_modules\//u.test(subject) && !existsSync(resolve(project, subject))) {
+    return Promise.resolve({ status: 'failed', exitCode: 1, durationMs: 0, stdoutTail: '', stderrTail: '', message: `${subject} is not installed; run npm ci --prefix tooling/quality --ignore-scripts --no-audit --no-fund` });
+  }
   const started = Date.now();
   return new Promise(done => {
     const child = execFile(command === 'node' ? process.execPath : command, args, {
@@ -309,7 +315,8 @@ async function verify(options, warn) {
   // Staleness compares the candidate's own derivedFrom, so a branch that refreshes the file is fresh; the base file falls back when the candidate has none.
   let candidateFile;
   try { candidateFile = readFileSync(resolve(project, path)); } catch (error) { if (error.code !== 'ENOENT') throw fail('verification-invalid', `${path} cannot be read: ${error.code ?? error.message}`); }
-  const { derivedFrom } = candidateFile === undefined ? parseVerification(blob.stdout) : parseVerification(candidateFile);
+  const candidateManifest = candidateFile === undefined ? undefined : parseVerification(candidateFile);
+  const { derivedFrom } = candidateManifest ?? parseVerification(blob.stdout);
   const stale = staleEntries(derivedFrom, project);
   if (options.stale) return { ok: stale.length === 0, ...(stale.length ? { code: 'stale' } : {}), base, stale, results: [] };
   if (options.only !== undefined && !checks.some(entry => entry.id === options.only)) throw fail('check-not-found', `no check ${options.only}`);
@@ -328,12 +335,30 @@ async function verify(options, warn) {
   const narrowed = options.tier === 'job' && options.only === undefined;
   const paths = narrowed ? changedPaths(project, base) : undefined;
   if (narrowed && paths === undefined) warn('could not list the changed paths; running every job check');
-  const unselected = new Set(paths === undefined ? [] : selected.filter(check => costs.includes(check.cost) && check.platforms.includes(process.platform) && !touches(check.covers, paths)).map(check => check.id));
-  const willRun = check => !unselected.has(check.id) && check.platforms.includes(process.platform) && (options.only !== undefined || costs.includes(check.cost));
+  const notRun = new Map(paths === undefined ? [] : selected.filter(check => costs.includes(check.cost) && check.platforms.includes(process.platform) && !touches(check.covers, paths)).map(check => [check.id, 'no changed path under its covers']));
+  const failed = new Map();
+  const willRun = check => !notRun.has(check.id) && !failed.has(check.id) && check.platforms.includes(process.platform) && (options.only !== undefined || costs.includes(check.cost));
+  // A base-approved check whose test file the candidate removed cannot run: node's module-not-found failure says nothing about the candidate.
+  // The job tier records it as `not run`, naming the file, only when the candidate's own refreshed manifest no longer lists the row, because
+  // that manifest governs CI at the merged head; a missing candidate manifest names no row either. A row the candidate still lists (a renamed
+  // or deleted file whose row it kept) fails instead, naming the missing file and the row, so no stamp vouches for a test that never ran.
+  if (options.tier === 'job') {
+    const candidateIds = new Set(candidateManifest === undefined ? [] : candidateManifest.checks.map(check => check.id));
+    for (const check of selected) {
+      const subject = check.argv[0] === 'node' && typeof check.argv[1] === 'string' && /^tests\/.+\.mjs$/u.test(check.argv[1]) ? check.argv[1] : undefined;
+      if (subject === undefined || notRun.has(check.id) || existsSync(resolve(project, subject))) continue;
+      if (candidateManifest === undefined || candidateIds.has(check.id)) {
+        if (willRun(check)) failed.set(check.id, `its test file ${subject} does not exist at the candidate and verification.json still lists the row`);
+        else notRun.set(check.id, `its test file ${subject} does not exist at the candidate`);
+      } else notRun.set(check.id, `its test file ${subject} does not exist at the candidate`);
+    }
+  }
+  const unselected = new Set(notRun.keys());
   const jobs = options.jobs === undefined ? defaultJobs() : Number(options.jobs);
   const results = await mapLimit(selected, jobs, async check => {
     const stamp = { checkId: check.id, platform: process.platform, argvSha256: sha256(JSON.stringify(check.argv)), candidate, dirty, verificationSha256 };
-    if (unselected.has(check.id)) return { ...stamp, status: 'not run', exitCode: null, message: 'no changed path under its covers' };
+    if (notRun.has(check.id)) return { ...stamp, status: 'not run', exitCode: null, message: notRun.get(check.id) };
+    if (failed.has(check.id)) return { ...stamp, status: 'failed', exitCode: 1, durationMs: 0, stdoutTail: '', stderrTail: '', message: failed.get(check.id) };
     const applies = willRun(check);
     return { ...stamp, ...(applies ? await execute(check, project) : { status: 'not run', exitCode: null }) };
   }, check => check.exclusive === true && willRun(check));

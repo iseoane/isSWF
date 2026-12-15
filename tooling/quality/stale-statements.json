@@ -458,6 +458,159 @@
       "phrase": "Read(//<directorio del handoff>/**)",
       "reason": "la concesión de Claude sin vincular es una regla exacta de la lista de permitidos de lectura por cada archivo del handoff verificado, no un glob de directorio",
       "since": "I0103/J006 correction 3"
+    },
+    {
+      "phrase": "tools/isswf-review-launch.mjs",
+      "reason": "the Claude bound review launcher is removed; reviews launch through isswf dispatch",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "claude-code-review-launch.md",
+      "reason": "the bound review launch guide is removed; binding rules live in bound-review-evidence.md and the host guides",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "tools/isswf-parallel-workers",
+      "reason": "the parallel-worker ledger is removed; no dispatch is counted or opened in it",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "isswf\\.maxParallelWorkers",
+      "reason": "the parallel-worker limit is removed with the ledger; no worker limit remains",
+      "since": "I0103/J007",
+      "regex": true
+    },
+    {
+      "phrase": "isswf\\.parallelWorkersMode",
+      "reason": "the parallel-worker limit is removed with the ledger; no worker limit remains",
+      "since": "I0103/J007",
+      "regex": true
+    },
+    {
+      "phrase": "Parallel worker limit",
+      "reason": "the parallel-worker limit is removed with the ledger",
+      "since": "I0103/J007",
+      "scope": "docs/*.md"
+    },
+    {
+      "phrase": "Límite de workers en paralelo",
+      "reason": "the parallel-worker limit is removed with the ledger",
+      "since": "I0103/J007",
+      "scope": "docs/*.md"
+    },
+    {
+      "phrase": "token-native-claude",
+      "reason": "the Claude native capture and transcript tools are removed; Claude run usage comes from the acpx stream and the shared transcript core",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "token-native-summary.mjs --otel",
+      "reason": "the Claude OTel capture is removed with token-native-claude.mjs",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "observed-snapshot",
+      "reason": "the Claude OTel observed-series snapshot mode is removed with token-native-claude.mjs",
+      "since": "I0103/J007",
+      "scope": "docs/*.md"
+    },
+    {
+      "phrase": "pi.subagents",
+      "reason": "the package no longer declares Pi subagent agents; the profiles serve the dispatch route",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "separately installed `pi-subagents`",
+      "reason": "pi-subagents is not a delegation prerequisite",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "Pi necesita además la extensión `pi-subagents`",
+      "reason": "pi-subagents is not a delegation prerequisite",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "Assignment memory (both hosts)",
+      "reason": "no dispatch is remembered since the single delegation route",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "Memoria de asignaciones (ambos hosts)",
+      "reason": "no dispatch is remembered since the single delegation route",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "keeps the last 5 dispatches",
+      "reason": "no dispatch is remembered since the single delegation route",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "conserva los últimos 5 despachos",
+      "reason": "no dispatch is remembered since the single delegation route",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "`--launch-result <file>` reads it instead from a `tools/isswf-pi-launch.mjs` result file",
+      "reason": "--launch-result reads only an isswf-dispatch result file",
+      "since": "I0103/J007",
+      "scope": "docs/*.md"
+    },
+    {
+      "phrase": "agents/isswf-*.md",
+      "reason": "the Claude subagent definitions are removed; the Claude role profiles serve the dispatch route from .agents/hosts/claude/agents/",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "default `agents/` directory",
+      "reason": "the Claude role profiles moved out of the Agent-discovery directory to .agents/hosts/claude/agents/",
+      "since": "I0103/J007",
+      "scope": "docs/*.md"
+    },
+    {
+      "phrase": "directorio predeterminado `agents/`",
+      "reason": "the Claude role profiles moved out of the Agent-discovery directory to .agents/hosts/claude/agents/",
+      "since": "I0103/J007",
+      "scope": "docs/*.md"
+    },
+    {
+      "phrase": "native delegation still has the limitations",
+      "reason": "Claude has no native delegation route; both hosts delegate through isswf dispatch",
+      "since": "I0103/J007",
+      "scope": "docs/*.md"
+    },
+    {
+      "phrase": "entradas y delegación nativa",
+      "reason": "Claude has no native delegation route; both hosts delegate through isswf dispatch",
+      "since": "I0103/J007",
+      "scope": "docs/*.md"
+    },
+    {
+      "phrase": "tests/host-prerequisites.mjs",
+      "reason": "the host-native delegation test and its prerequisite check are removed with the retired routes",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "tests/host-native-delegation.mjs",
+      "reason": "the host-native delegation test is removed with the retired routes",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "reports each as `SKIPPED`",
+      "scope": "docs/*.md",
+      "reason": "check-quality fails on a missing locked tool, naming the exact install command; it no longer reports SKIPPED",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "In a new worktree, first install the quality tools",
+      "scope": "docs/*.md",
+      "reason": "the coordinator creates the worktree with tools/isswf-worktree.mjs, which also runs the locked installs",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "instala primero las herramientas de calidad",
+      "scope": "docs/*.md",
+      "reason": "el coordinador crea el worktree con tools/isswf-worktree.mjs, que también ejecuta las instalaciones bloqueadas",
+      "since": "I0103/J007"
     }
   ]
 }

@@ -23,10 +23,10 @@ initRepository(root);
 const cases = [
   ['native', () => {}, true],
   ['previous-native', manifest => { manifest.pi.extensions = manifest.pi.extensions.filter(entry => entry !== './tools/git-evidence-pi-extension.mjs'); }, true],
-  ['legacy', manifest => { delete manifest.pi.subagents; delete manifest.pi.extensions; }, true],
+  ['legacy', manifest => { delete manifest.pi.extensions; }, true],
   ['unknown-agent-path', manifest => { manifest.pi.subagents = { agents: ['./unapproved'] }; }, false],
   ['unknown-extension-path', manifest => { manifest.pi.extensions = ['./tools/unapproved.mjs']; }, false],
-  ['extra-setting', manifest => { manifest.pi.subagents.enabled = true; }, false],
+  ['unknown-subagents-key', manifest => { manifest.pi.subagents = { agents: ['./.agents/hosts/pi/agents'] }; }, false],
   ['unknown-script', manifest => { manifest.scripts.postinstall = 'node tools/unapproved.mjs'; }, false],
   ['runtime-dependency', manifest => { manifest.dependencies = { 'pi-subagents': '0.83.0' }; }, false],
 ];

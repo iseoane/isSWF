@@ -1,10 +1,10 @@
 # Host support: Pi and Claude Code
 
-isSWF supplies shared methodology on native Windows and Linux. Every delegation to an isSWF role (worker, reviewer, researcher or planner) uses `isswf dispatch` (`node <factory-root>/tools/isswf-dispatch.mjs`) over the pinned acpx installation on Pi and Claude Code. Host hooks and guard extensions refuse direct `Agent`-tool or `subagent` role dispatch, raw `acpx` shell commands and `tools/isswf-pi-launch.mjs`. Neither installation, configuration nor skill discovery authorises a model call.
+isSWF supplies shared methodology on native Windows and Linux. Every delegation to an isSWF role (worker, reviewer, researcher or planner) uses `isswf dispatch` (`node <factory-root>/tools/isswf-dispatch.mjs`) over the pinned acpx installation on Pi and Claude Code. Host hooks and guard extensions refuse direct `Agent`-tool or `subagent` role dispatch, raw `acpx` shell commands and the retired launchers. Neither installation, configuration nor skill discovery authorises a model call.
 
 ## Shared instructions and entry points
 
-Both hosts read `.agents/skills/` and `.agents/roles/`. Pi role profiles live in `.agents/hosts/pi/agents/`; Claude's `skills/`, `agents/isswf-*.md` and `.claude-plugin/` remain thin wrappers around the shared methodology. Do not copy the methodology or build another dispatcher for a new host.
+Both hosts read `.agents/skills/` and `.agents/roles/`. Role profiles live in `.agents/hosts/pi/agents/` for Pi and `.agents/hosts/claude/agents/` for Claude, and `isswf dispatch` reads them from there; Claude's `skills/` and `.claude-plugin/` remain thin wrappers around the shared methodology. Do not copy the methodology or build another dispatcher for a new host.
 
 Role model and effort selections live in `<selected-state>/dispatch-selection.json`, one entry per agent under its host (`claude` or `pi`), not in the legacy executor's `.factory/models.json`:
 

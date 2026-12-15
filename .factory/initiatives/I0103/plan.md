@@ -26,6 +26,12 @@ Integration: initiative-branch
 - 2026-12-15: J005 integrated; J002-J005 all closed. Full `node tools/check-quality.mjs` on initiative head c54e31e5: pass (69 s; host-native delegation NOT_RUN, a separate CI check). Next: J006 brief.
 - 2026-12-15: Operator: "Ok adelante coordinador". J006 brief r1 prepared on base c54e31e5 (initiative head after J002-J005); worker on its pi selection, reviewer Claude Opus medium; live reviewer probes for J003 F1/F2 allowed (two per agent).
 - 2026-12-15: The J006 A001 worker stopped mid-attempt: the nan/deepseek-v4-flash quota is spent until 2027-01-05 (402). It left RED 6f976543 and GREEN 4eda885b, plus uncommitted guide edits. Operator: continue with Claude Sonnet medium as worker; the worker routes to pi-launch were removed from `.factory/dispatch-selection.json`.
+- 2026-12-15: Operator: from the next worker launch on, the worker runs on Pi with nan/glm5.3-flash; the worker routes to pi-launch are restored. The running J006 A002 (Claude Sonnet) continues.
+- 2026-12-15: J006 V001 (Opus medium) failed: F1 no route for reviews over the binding limits (192 KB or 64 paths), F2-F3 guide claims the code lacks, F4 missing pinned `node …/acpx/dist/cli.js` refusal test, F5 `claude -p` launcher known-limit to J007 (its brief must list `tools/isswf-review-launch.mjs`, `.agents/hosts/claude-code-review-launch.md` and the claude-code-child.md Review-row link), F6 Pi probe unobserved. Operator: (1) large reviews go through `isswf dispatch` as an unbound reviewer that reads the handoff diff file; (2) run the Pi probe with nan/glm5.3-flash as the Pi reviewer selection; (3) the reviewer `--permission-policy` that auto-approves only the `isswf_git_evidence` identity, diff and content tools is approved for integration. Correction cycle 1 of 2 dispatched to the Pi worker.
+- 2026-12-15: J006 A003 (Pi glm5.3-flash) fixed V001 F1-F4 and ran the Pi probe (J003 F2 answered: the extension loads once). V002 (Opus medium) inconclusive: F7 the unbound reviewer may not read the handoff diff. Coordinator probes on the over-limit pair: Pi read it; Claude was refused under deny-all. Operator granted one extra Claude probe, then decided: the Claude reviewer `--permission-policy` also auto-approves Read of the verified handoff files only (envelope, diff, review guide, checks, remerge diffs); everything else stays deny-all. Correction cycle 2 of 2 dispatched to the Pi worker (also V002 F8, F9).
+- 2026-12-15: J006 A004 let the unbound Claude reviewer read the handoff (policy plus a `Read(//<dir>/**)` allowlist). V003 (Opus medium, dispatched through `isswf dispatch` unbound) failed on F10 only: the directory grant covers every file there, and with the default `--out` the whole temp directory. Review rounds and correction cycles were spent; operator: one extra correction cycle (per-file allowlist rules, live ranged-read probe) and a delta review.
+- 2026-12-15: J006 A005 replaced the directory grant with one Read allowlist rule per verified handoff file; V004 (delta, Opus medium through `isswf dispatch` unbound) passed. Job-tier stamp on 5b062cf1. Known limits: F5 `claude -p` launcher to J007; native Windows to J008. Note: an acpx dispatch exits 5 (status failed) when the turn ends on a denied tool call; judge from finalText.
+- 2026-12-15: Operator: "ok vamos a por el J007", delegated through acpx. J007 brief r1 on base 962d76c9 (initiative head after J006); worker and reviewer dispatched through `isswf dispatch` from the job worktree.
 
 ## J001
 
@@ -120,28 +126,32 @@ Integration: initiative-branch
 
 ## J006
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: Claude and Pi coordinators delegate only through `isswf dispatch`
 - Depends on: J002, J003, J004, J005
 - Brief: [brief-r1.md](jobs/J006/brief-r1.md)
 - Blocker: None.
-- Next step: Worker A001 dispatched.
+- Next step: None.
 
 ### Acceptance
 
 - The coordinator skill and host guides use `isswf dispatch` as the only route; host hooks refuse a raw `acpx` call and the old launchers; bilingual guides and tests updated.
 - J003 V005 F1 and F2 (known-limits carried here): a live Claude reviewer and a live Pi reviewer dispatched through `isswf dispatch` each call the git-evidence `identity` tool successfully (deny-all must not refuse the MCP call; the Pi evidence extension must not fail from a double load).
 
+### Evidence
+
+- V004 pass (F10 resolved); V001-V003 findings resolved or known-limit (F5 to J007); job-tier stamp on 5b062cf1; live probes Claude and Pi through isswf dispatch
+
 ## J007
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: Remove what the single route replaces
 - Depends on: J006
-- Brief: [brief-r1.md](jobs/J007/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J007/brief-r1.md)
 - Blocker: None.
-- Next step: After J006.
+- Next step: Worker A001 dispatched through `isswf dispatch`.
 
 ### Acceptance
 

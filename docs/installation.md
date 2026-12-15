@@ -66,7 +66,7 @@ For a one-session evaluation without installation:
 claude --plugin-dir /absolute/releases/isswf-1.4.0
 ```
 
-These commands do not configure Pi models as Claude models. Claude's native delegation still has the limitations in [host portability](host-portability.md).
+These commands do not configure Pi models as Claude models. Both hosts delegate roles through `isswf dispatch`; see [host portability](host-portability.md).
 
 ## Initialize a repository
 

@@ -3,10 +3,9 @@ import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import { assignmentOf, checkBranch, observeBranch, refreshBranches } from '../tools/isswf-branch-guard-core.mjs'
 import { checkPinnedInstallInputs, guardCommand, HEREDOC, QUOTED } from '../tools/isswf-command-core.mjs'
-import { compactionInstructions, isCoordinatorSkill, isDirectorSkill, noteFileName, NOTE_DIR, rememberDispatch, serializeNote } from '../tools/isswf-compaction-core.mjs'
+import { compactionInstructions, isCoordinatorSkill, isDirectorSkill, noteFileName, NOTE_DIR, serializeNote } from '../tools/isswf-compaction-core.mjs'
 import { directorLines, directorStateLocation, inventoryLocation, readDirectorRuns, readPortfolio } from '../tools/isswf-director-pane-core.mjs'
-import { callsOf, guardDispatch, isRoleAgent, workerCalls } from '../tools/isswf-dispatch-guard-core.mjs'
-import { closeWorker, closeWorkerRun, markWorkerRun, openWorkers } from '../tools/isswf-parallel-workers-core.mjs'
+import { callsOf, guardDispatch, isRoleAgent } from '../tools/isswf-dispatch-guard-core.mjs'
 import { acceptedLaunches, checkPlanCommit } from '../tools/isswf-plan-commit-guard-core.mjs'
 import { checkVerificationCommit } from '../tools/isswf-verification-guard-core.mjs'
 import { checkRecordsPush } from '../tools/isswf-records-push-guard-core.mjs'
@@ -28,8 +27,7 @@ const TAB = { plugin: 'isswf', key: 'tab' } as const
 const RESUME = { plugin: 'isswf', key: 'resumeOnQuota' } as const
 const TREE = { plugin: 'isswf', key: 'tree' } as const
 const BRANCHES = { plugin: 'isswf', key: 'branches' } as const
-// The last accepted dispatches of a session that activated the coordinator; the post-compaction reminder lists them.
-const ASSIGNMENTS = { plugin: 'isswf', key: 'assignments' } as const
+// A role agent run's assigned checkout and branch, by the agent id the host gave the run; a coordinator call carries no agent id, so it records none.
 const ASSIGNED = { plugin: 'isswf', key: 'assigned' } as const
 // The job and brief revisions already warned about in this session (isswf-undispatched-core).
 const WARNED = { plugin: 'isswf', key: 'warned' } as const
@@ -369,8 +367,7 @@ async function writeNote($: EngineInterface) {
   const name = noteFileName(await $.session.id())
   const { claudeDir } = await findHomes($)
   if (!name || !claudeDir) return
-  const { value: assignments } = await $.state.get(ASSIGNMENTS)
-  await $.fs.write(joiner(claudeDir)(claudeDir, ...NOTE_DIR, name), serializeNote(assignments))
+  await $.fs.write(joiner(claudeDir)(claudeDir, ...NOTE_DIR, name), serializeNote())
 }
 
 async function activateCoordinator($: EngineInterface) {
@@ -667,38 +664,6 @@ function branchHost($: EngineInterface, e: { agentId?: string }) {
   }
 }
 
-// The parallel-worker ledger's io. The engine has no way to delete a file, so `remove` runs one `rmSync` in Node, with the path as an argument.
-function ledgerIo($: EngineInterface) {
-  return {
-    gitOut: async (argv: string[], cwd: string) => {
-      const { exitCode, stdout } = await gitRun($, argv, cwd)
-      return { exitCode, stdout }
-    },
-    list: (dir: string) => $.fs.list(dir),
-    read: (file: string) => $.fs.read(file),
-    write: (file: string, text: string) => $.fs.write(file, text),
-    remove: async (file: string) => {
-      const { exitCode } = await $.process.run(['node', '-e', "require('node:fs').rmSync(process.argv[1], { force: true })", file], { cwd: await $.session.cwd() })
-      // A failed removal (for example no `node` on the hook's PATH) leaves the entry for the operator's `clear`.
-      if (exitCode !== 0) throw new Error(`could not remove ${file}`)
-    },
-  }
-}
-
-// A worker's ledger entries once its `Agent` call has returned: a background launch keeps them under its agent id until that child's
-// `turn.complete`; a foreground result, a refusal or an error closes them. A fault never changes the tool's result.
-async function settleWorkers($: EngineInterface, tokens: string[], ran: { deny?: unknown; isError?: boolean; result?: unknown } | undefined) {
-  const result = ran?.result as { status?: unknown; agentId?: unknown } | undefined
-  const run = ran?.deny === undefined && !ran?.isError && result?.status === 'async_launched' && typeof result.agentId === 'string' ? result.agentId : undefined
-  for (const token of tokens) {
-    try {
-      const cwd = await $.session.cwd()
-      if (run !== undefined) await markWorkerRun({ token, run, cwd, io: ledgerIo($) })
-      else await closeWorker({ token, cwd, io: ledgerIo($) })
-    } catch {}
-  }
-}
-
 export const register: Register = (on, options) => {
   snapshotCache = undefined
   // The engine accepts one unmatched `tool.call` hook, so this one serves the shell and dispatch guards and the record check,
@@ -708,9 +673,6 @@ export const register: Register = (on, options) => {
     let reobserve: string[] = []
     // The integration gate's observe-mode note, shown as context once the command has run.
     let gateNote: string | undefined
-    // The parallel-worker limit's observe-mode note, and the ledger entries opened for this call's workers.
-    let workerNote: string | undefined
-    let workerTokens: string[] = []
     const branches = branchHost($, e)
     // A delegated child's shell calls reach this hook too. Both cores fail open, so a fault in them never blocks a call.
     if (e.tool === 'Bash' || e.tool === 'PowerShell') {
@@ -792,28 +754,8 @@ export const register: Register = (on, options) => {
     }
     // The guard refuses before the child starts, so it runs ahead of `next(e)`; `$.fs` and `$.process` are spelled out per call.
     if (e.tool === 'Agent') {
-      const verdict = await guardDispatch({
-        host: 'claude',
-        input: e,
-        io: {
-          project: () => $.session.cwd(),
-          read: (file: string) => $.fs.read(file),
-          readBytes: async (file: string) => Uint8Array.from(atob((await $.fs.read(file, { as: 'bytes' })).base64), char => char.charCodeAt(0)),
-          list: (dir: string) => $.fs.list(dir),
-          stat: (file: string) => $.fs.stat(file),
-          git: async (argv: string[], cwd: string) => (await gitRun($, argv, cwd)).exitCode,
-          gitOut: async (argv: string[], cwd: string) => {
-            const { exitCode, stdout } = await gitRun($, argv, cwd)
-            return { exitCode, stdout }
-          },
-        },
-      })
+      const verdict = await guardDispatch({ host: 'claude', input: e })
       if ('deny' in verdict) return { deny: verdict.deny }
-      workerNote = verdict.note
-      try {
-        const workers = workerCalls('claude', e)
-        if (workers.length) workerTokens = await openWorkers({ workers, host: 'claude', cwd: await $.session.cwd(), io: ledgerIo($) })
-      } catch {}
     }
     // A child's attempt or review record must land in the checkout its prompt assigned, known under its agent id. A coordinator write carries no agent id.
     const writePath = (e as { file_path?: unknown }).file_path
@@ -828,22 +770,11 @@ export const register: Register = (on, options) => {
     try {
       ran = await next(e)
     } catch (error) {
-      await settleWorkers($, workerTokens, undefined)
       if (!READ_ONLY_TOOLS.has(e.tool)) recordsGeneration++
       throw error
     }
     if (!READ_ONLY_TOOLS.has(e.tool)) recordsGeneration++
-    await settleWorkers($, workerTokens, ran)
-    // The coordinator's accepted dispatches outlive a compaction in `$.state`; a failure here never changes the tool's result.
-    if (e.tool === 'Agent' && ran.deny === undefined && !ran.isError) {
-      try {
-        if ((await $.state.get(IS_ACTIVATED)).value) {
-          const runId = (ran.result as { agentId?: unknown } | undefined)?.agentId
-          await update($, ASSIGNMENTS, (list: unknown[] | undefined) => rememberDispatch(list, { host: 'claude', input: e, runId }))
-          await writeNote($)
-        }
-      } catch {}
-    }
+    // A role dispatch is always refused, so no accepted dispatch is remembered for compaction; the note below carries only the activation.
     // A role agent's checkout and branch are known under the run id the host gave, which a foreground call gives only once the child has finished.
     if (e.tool === 'Agent' && ran.deny === undefined && !ran.isError) {
       try {
@@ -891,7 +822,7 @@ export const register: Register = (on, options) => {
       const text = WRITE_TOOLS.has(e.tool) && typeof path === 'string'
         ? await guardRecord({ path, read: (file: string) => $.fs.read(file), list: (dir: string) => $.fs.list(dir) })
         : undefined
-      const notes = [gateNote, workerNote, text].filter((note): note is string => Boolean(note))
+      const notes = [gateNote, text].filter((note): note is string => Boolean(note))
       return notes.length ? { ...ran, context: [...(ran.context ?? []), ...notes] } : ran
     } catch {
       return ran
@@ -935,19 +866,14 @@ export const register: Register = (on, options) => {
   })
 
   // After a turn of the main conversation that was not aborted or failed, a coordinator session is told once about an in-progress job whose
-  // committed brief has no attempt record and no accepted dispatch. The warning is a status line only and a fault never changes the turn.
+  // committed brief has no attempt record. A dispatch-route launch is not visible to the session, so the warning can also show for a job whose
+  // dispatch is already running. The warning is a status line only and a fault never changes the turn.
   on('turn.complete', async ($, e, next) => {
-    // A background worker's turn is its run's end: its ledger entry closes whatever the turn's outcome.
-    try {
-      const agentId = (e as { agentId?: unknown }).agentId
-      if (typeof agentId === 'string') await closeWorkerRun({ run: agentId, cwd: await $.session.cwd(), io: ledgerIo($) })
-    } catch {}
     try {
       const turn = e as { agentId?: unknown; aborted?: unknown; error?: unknown; isError?: unknown }
       if (turn.agentId === undefined && turn.aborted !== true && turn.error == null && turn.isError !== true && (await $.state.get(IS_ACTIVATED)).value) {
         const cwd = await $.session.cwd()
         const found = await findUndispatched({
-          assignments: (await $.state.get(ASSIGNMENTS)).value ?? [],
           warned: new Set<string>((await $.state.get(WARNED)).value ?? []),
           io: {
             project: () => cwd,

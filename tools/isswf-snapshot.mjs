@@ -63,7 +63,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     try {
       const snapshot = await readSnapshot(options.project, nodeFs, { includeCompleted: options.all === true, initiative: options.initiative, job: options.job });
       if (options.usage) {
-        // Same roots the hosts use: CLAUDE_CONFIG_DIR (as token-native-claude-transcript.mjs) and PI_CODING_AGENT_DIR.
+        // Same roots the hosts use: CLAUDE_CONFIG_DIR and PI_CODING_AGENT_DIR.
         const claudeDir = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
         const piDir = process.env.PI_CODING_AGENT_DIR || join(homedir(), '.pi', 'agent');
         const piAcpMap = join(homedir(), '.pi', 'pi-acp', 'session-map.json');

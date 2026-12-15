@@ -3,11 +3,11 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "9e353f8b96958530c6e79b8d2f172424e53b1958d3ba56384a52ecd600c2024e"
+      "sha256": "5876f36f51ba46a601157ef914df968dce2d72e76a5da8aa7b579186685f53f3"
     },
     {
       "path": ".github/workflows/quality.yml",
-      "sha256": "7d853028b243602d47287e62733f1e902561373ce1dc392306e766b0019cd818"
+      "sha256": "bca85c9d79e60c2ae67572aef9abd39556bf5ba2d9b018ce9cef7df1728b10fa"
     }
   ],
   "checks": [
@@ -317,27 +317,6 @@
       "timeoutSeconds": 300
     },
     {
-      "id": "isswf-parallel-workers",
-      "argv": [
-        "node",
-        "tests/isswf-parallel-workers.mjs",
-        "."
-      ],
-      "platforms": [
-        "linux",
-        "win32"
-      ],
-      "cost": "job",
-      "covers": [
-        "tools/isswf-parallel-workers-core.mjs",
-        "tools/isswf-parallel-workers.mjs",
-        "tests/isswf-parallel-workers.mjs",
-        "tests/support/git-fixture.mjs",
-        "tools/"
-      ],
-      "timeoutSeconds": 300
-    },
-    {
       "id": "isswf-projects",
       "argv": [
         "node",
@@ -372,27 +351,6 @@
       "covers": [
         "tools/isswf-director.mjs",
         "tests/isswf-director.mjs",
-        "tools/"
-      ],
-      "timeoutSeconds": 300
-    },
-    {
-      "id": "isswf-pi-launch",
-      "argv": [
-        "node",
-        "tests/isswf-pi-launch.mjs",
-        "."
-      ],
-      "platforms": [
-        "linux",
-        "win32"
-      ],
-      "cost": "job",
-      "covers": [
-        "tools/isswf-pi-launch.mjs",
-        "tools/isswf-director.mjs",
-        "tests/isswf-pi-launch.mjs",
-        "tests/support/git-fixture.mjs",
         "tools/"
       ],
       "timeoutSeconds": 300
@@ -668,7 +626,6 @@
         "tools/isswf-handoff-coverage-core.mjs",
         "tools/isswf-handoff.mjs",
         "tools/isswf-launch-notes.mjs",
-        "tools/isswf-parallel-workers-core.mjs",
         "tools/isswf-plan-core.mjs",
         "tools/isswf-plan-edit-core.mjs",
         "tools/isswf-plan-edit.mjs",
@@ -709,7 +666,6 @@
         "tools/isswf-handoff-coverage-core.mjs",
         "tools/isswf-handoff.mjs",
         "tools/isswf-launch-notes.mjs",
-        "tools/isswf-parallel-workers-core.mjs",
         "tools/isswf-plan-core.mjs",
         "tools/isswf-plan-edit-core.mjs",
         "tools/isswf-plan-edit.mjs",
@@ -750,7 +706,6 @@
         "tools/isswf-handoff-coverage-core.mjs",
         "tools/isswf-handoff.mjs",
         "tools/isswf-launch-notes.mjs",
-        "tools/isswf-parallel-workers-core.mjs",
         "tools/isswf-plan-core.mjs",
         "tools/isswf-plan-edit-core.mjs",
         "tools/isswf-plan-edit.mjs",
@@ -790,7 +745,6 @@
         "tools/isswf-handoff-coverage-core.mjs",
         "tools/isswf-handoff.mjs",
         "tools/isswf-launch-notes.mjs",
-        "tools/isswf-parallel-workers-core.mjs",
         "tools/isswf-plan-core.mjs",
         "tools/isswf-plan-edit-core.mjs",
         "tools/isswf-plan-edit.mjs",
@@ -831,7 +785,6 @@
         "tools/isswf-handoff-coverage-core.mjs",
         "tools/isswf-handoff.mjs",
         "tools/isswf-launch-notes.mjs",
-        "tools/isswf-parallel-workers-core.mjs",
         "tools/isswf-plan-core.mjs",
         "tools/isswf-plan-edit-core.mjs",
         "tools/isswf-plan-edit.mjs",
@@ -870,7 +823,6 @@
         "tools/isswf-handoff-coverage-core.mjs",
         "tools/isswf-handoff.mjs",
         "tools/isswf-launch-notes.mjs",
-        "tools/isswf-parallel-workers-core.mjs",
         "tools/isswf-plan-core.mjs",
         "tools/isswf-plan-edit-core.mjs",
         "tools/isswf-plan-edit.mjs",
@@ -1062,7 +1014,6 @@
       "covers": [
         "tools/isswf-dispatch-guard-core.mjs",
         "tools/isswf-dispatch-guard-pi-extension.mjs",
-        "tools/isswf-parallel-workers-core.mjs",
         "hooks/register.tsx",
         "tests/isswf-dispatch-guard.mjs",
         "tests/support/git-fixture.mjs",

@@ -265,6 +265,8 @@ for (const command of [
   'node tooling/quality/node_modules/oxlint/bin/oxlint --config tooling/quality/oxlint.config.json tools tests tooling/quality',
   'node tooling/quality/node_modules/knip/bin/knip.js --config tooling/quality/knip.json --no-progress',
   'node tests/isswf-command-guard.mjs .',
+  'node tools/isswf-worktree.mjs prepare --project /home/me/factory --branch i0103-j008 --path /home/me/Work/isSWF-worktrees/i0103-j008 --base 962d76c975811b4b345854f55877a69130f0ebe6',
+  'node "$FACTORY_ROOT/tools/isswf-worktree.mjs" prepare --project "$PROJECT" --branch "$WORKTREE_BRANCH" --path "$WORKTREE_ROOT/$WORKTREE_ID" --base "$BASE_SHA"',
   'npm run build',
   'npm test',
   'npm run lint -- --fix',
@@ -337,6 +339,8 @@ for (const command of [
   'C:\\repo\\tools\\isswf-pi-launch.mjs',
   'sudo node ./tools/isswf-pi-launch.mjs --project /p',
   'FOO=1 node tools/isswf-pi-launch.mjs --project /p',
+  'node /repo/tools/isswf-review-launch.mjs --project /p',
+  'node tools/isswf-review-launch.mjs --review',
 ]) refused(command, 'retired-launcher');
 for (const command of [
   'node tools/isswf-dispatch.mjs --project /p --agent pi --role isswf-worker --task-file /tmp/t.md --record-dir /tmp/r --acpx /home/me/.local/share/isswf/acpx/node_modules/acpx/dist/cli.js',
