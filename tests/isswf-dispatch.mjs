@@ -1,4 +1,4 @@
-import { initRepository } from './support/git-fixture.mjs';
+import { gitFixtureArgs, initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
@@ -13,10 +13,12 @@ const corePath = join(source, 'tools/isswf-dispatch-core.mjs');
 const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-dispatch-')));
 const project = join(root, 'project');
 const standin = join(root, 'standin-acp.mjs');
+const fakePiBin = join(root, 'fake pi bin');
 const BRIEF = '.factory/initiatives/I0001/jobs/J001/brief-r1.md';
 const CLAUDE_MODEL = 'anthropic/test-model';
 const PI_MODEL = 'nan/test-model';
 const TOOL_REFUSAL = '{"ok":false,"code":"unreadable","detail":"the task file is unreadable"}';
+const { reviewHandoff } = await import(pathToFileURL(join(source, 'tools/isswf-handoff.mjs')).href);
 
 const put = async (path, text) => { await mkdir(dirname(path), { recursive: true }); await writeFile(path, text); };
 const profileBody = async path => {
@@ -29,7 +31,7 @@ const exists = path => stat(path).then(() => true, () => false);
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
 const gone = async pid => { for (let i = 0; i < 60 && alive(pid); i += 1) await new Promise(done => setTimeout(done, 50)); return !alive(pid); };
 const git = (...args) => {
-  const result = spawnSync('git', ['-C', project, ...args], { encoding: 'utf8', windowsHide: true });
+  const result = spawnSync('git', gitFixtureArgs(['-C', project, ...args]), { encoding: 'utf8', windowsHide: true });
   assert.equal(result.status, 0, result.stderr);
   return result.stdout.trim();
 };
@@ -77,6 +79,9 @@ const piSettingsPath = piAgentDir ? join(piAgentDir, 'settings.json') : undefine
 const record = {
   argv: process.argv.slice(2),
   cwd: process.cwd(),
+  env: { PI_SUBAGENT_EXTENSION_BINDINGS: process.env.PI_SUBAGENT_EXTENSION_BINDINGS, ISSWF_GIT_EVIDENCE_BINDINGS: process.env.ISSWF_GIT_EVIDENCE_BINDINGS, PI_ACP_PI_COMMAND: process.env.PI_ACP_PI_COMMAND },
+  bindingEnvKeys: Object.keys(process.env).filter(key => ['PI_SUBAGENT_EXTENSION_BINDINGS', 'ISSWF_GIT_EVIDENCE_BINDINGS'].includes(key.toUpperCase())).sort(),
+  path: Object.entries(process.env).find(([key]) => key.toUpperCase() === 'PATH')?.[1] ?? '',
   piAgentDir: piAgentDir ?? null,
   piSettings: piSettingsPath && existsSync(piSettingsPath) ? JSON.parse(readFileSync(piSettingsPath, 'utf8')) : null,
 };
@@ -142,14 +147,34 @@ rl.on('close', () => { if (mode !== 'hang') process.exit(0); });
 `;
 const quoteArg = value => (/[\s"'\\]/u.test(value) ? `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"` : value);
 const standinCommand = `${quoteArg(process.execPath)} ${quoteArg(standin)}`;
+const fakePiLoader = pathToFileURL(join(source, 'tooling/host-tests/node_modules/@earendil-works/pi-coding-agent/dist/index.js')).href;
+const fakePiSource = `
+import { writeFileSync } from 'node:fs';
+import { discoverAndLoadExtensions } from ${JSON.stringify(fakePiLoader)};
+const args = process.argv.slice(2);
+const marker = process.env.FAKE_PI_RECORD;
+const extensionAt = args.indexOf('-e');
+let tools = [];
+let errors = [];
+if (extensionAt >= 0) {
+  const loaded = await discoverAndLoadExtensions([args[extensionAt + 1]], process.cwd(), ${JSON.stringify(join(root, 'empty-agent-dir'))});
+  tools = loaded.extensions.flatMap(extension => [...extension.tools.keys()]).sort();
+  errors = loaded.errors.map(error => error.error);
+}
+if (marker) writeFileSync(marker, JSON.stringify({ argv: args, tools, errors, bindings: process.env.PI_SUBAGENT_EXTENSION_BINDINGS }));
+`;
 const envFor = (name, mode) => ({
   ...process.env,
+  PATH: `${fakePiBin}${delimiter}${process.env.PATH ?? ''}`,
+  PI_SUBAGENT_EXTENSION_BINDINGS: 'inherited-coordinator-binding',
+  ISSWF_GIT_EVIDENCE_BINDINGS: 'inherited-claude-binding',
   PI_CODING_AGENT_DIR: join(root, 'pi-agent'),
   STANDIN_MODE: mode,
   STANDIN_RECORD: join(root, `${name}.record.json`),
   STANDIN_PROMPT: join(root, `${name}.prompt.txt`),
   STANDIN_PID: join(root, `${name}.pid`),
   STANDIN_SELF_PID: join(root, `${name}.standin.pid`),
+  FAKE_PI_RECORD: join(root, `${name}.fake-pi.json`),
 });
 const cli = (name, args, mode = 'ok', env = envFor(name, mode)) => spawnSync(process.execPath, [cliPath, ...args], { encoding: 'utf8', windowsHide: true, env, timeout: 30000 });
 const parsedOptions = stream => stream.split(/\r?\n/u).filter(Boolean).map(line => JSON.parse(line))
@@ -173,6 +198,10 @@ let checkpoint;
 try {
   await mkdir(join(root, 'pi-agent'), { recursive: true });
   await put(standin, standinSource);
+  await put(join(fakePiBin, 'pi'), `#!${process.execPath}\n${fakePiSource}`);
+  await chmod(join(fakePiBin, 'pi'), 0o755);
+  await put(join(fakePiBin, 'pi-launcher.js'), fakePiSource);
+  await put(join(fakePiBin, 'pi.cmd'), `@echo off\r\n"${process.execPath.replaceAll('%', '%%')}" "%~dp0pi-launcher.js" %*\r\n`);
   const fakeBin = join(root, 'fake-bin');
   const fakeNpx = join(fakeBin, process.platform === 'win32' ? 'npx.cmd' : 'npx');
   if (process.platform === 'win32') {
@@ -187,7 +216,7 @@ try {
   await put(join(project, '.factory/initiatives/I0001/plan.md'), plan('in-progress'));
   await put(join(project, BRIEF), '# brief\n\n## Identity and authorization\n\n- Risk: MEDIUM.\n');
   await put(join(project, '.acpxrc.json'), JSON.stringify(acpxConfig));
-  initRepository(project);
+  initRepository(project, [], { localConfig: false });
   git('add', '-A');
   git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'fixture');
   checkpoint = git('rev-parse', 'HEAD');
@@ -223,6 +252,7 @@ try {
   };
 
   // Both agents run acpx with the selected model and their own effort config option, and leave the stream and the result record.
+  const workerEnvs = {};
   for (const [agent, model, effort, effortOption] of [
     ['claude', CLAUDE_MODEL, 'high', 'effort'],
     ['pi', PI_MODEL, 'medium', 'thought_level'],
@@ -251,6 +281,7 @@ try {
     assert.deepEqual(parsedOptions(stream).toSorted(), [`${effortOption}=${effort}`, `model=${model}`].toSorted());
     const prompt = await readFile(envFor(name, 'ok').STANDIN_PROMPT, 'utf8');
     const recorded = JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
+    workerEnvs[agent] = recorded.env;
     const profile = agent === 'claude' ? claudeWorkerProfile : piWorkerProfile;
     const trustedTask = `${task.trimEnd()}\n\nTrusted factory root: ${source}`;
     if (agent === 'claude') {
@@ -398,6 +429,242 @@ try {
     const relative = await dispatch({ project, agent: 'pi', role: 'isswf-worker', task: workerTask(), recordDir: 'relative', acpx, env: envFor('relative', 'ok'), timeoutMs: 20000 }).then(() => 'resolved', error => error.code);
     assert.equal(relative, 'absolute-paths-required');
     assert.equal(await exists(join(root, 'relative')), false);
+  }
+
+  // A reviewer launch builds the bindings from the review task before acpx starts: Claude receives the git-evidence MCP server in its ACP configuration, Pi receives the bindings in its child environment, and both cover exactly the reviewed pair.
+  {
+    await put(join(project, 'reviewed.txt'), 'candidate change\n');
+    git('add', '-A');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'review candidate');
+    const candidate = git('rev-parse', 'HEAD');
+    const handoff = async host => reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: checkpoint, candidate, out: join(root, `handoff-${host}`), host });
+    const taskFor = promptLines => `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${checkpoint}\n${promptLines.join('\n')}\n`;
+    const assertBindings = bindings => {
+      const identity = bindings['isswf.git-evidence/1'];
+      assert.deepEqual([identity.baseSha, identity.candidateSha], [checkpoint, candidate]);
+      assert.equal(identity.repository, project);
+      assert.ok(bindings['isswf.git-evidence.content/1'].paths.includes('reviewed.txt'));
+    };
+
+    const piTask = taskFor((await handoff('pi')).promptLines);
+    const piResult = await run('reviewer-pi', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask });
+    assert.equal(piResult.status, 'finished');
+    assert.equal(piResult.argv.includes('--mcp-config'), false, 'Pi uses its extension route, not the Claude MCP configuration');
+    const piRecorded = JSON.parse(await readFile(envFor('reviewer-pi', 'ok').STANDIN_RECORD, 'utf8'));
+    assert.equal(piRecorded.env.ISSWF_GIT_EVIDENCE_BINDINGS, undefined, 'an inherited Claude binding does not reach the Pi child');
+    assert.notEqual(piRecorded.env.PI_SUBAGENT_EXTENSION_BINDINGS, undefined, 'the Pi child receives its evidence bindings');
+    assert.notEqual(piRecorded.env.PI_SUBAGENT_EXTENSION_BINDINGS, 'inherited-coordinator-binding', 'the inherited Pi binding is replaced');
+    assertBindings(JSON.parse(piRecorded.env.PI_SUBAGENT_EXTENSION_BINDINGS));
+    const manifest = JSON.parse(await readFile(join(source, 'package.json'), 'utf8'));
+    assert.ok(manifest.pi.extensions.includes('./tools/git-evidence-pi-extension.mjs'), 'the Pi package loads the evidence extension in the Pi process pi-acp starts');
+    const evidenceExtension = join(source, 'tools/git-evidence-pi-extension.mjs');
+    const piCommand = piRecorded.env.PI_ACP_PI_COMMAND;
+    assert.ok(piCommand, 'the Pi review launch arranges for pi-acp to load the evidence extension');
+    assert.equal(/[\\/]/u.test(piCommand), false, 'the Pi adapter command is a bare PATH name, so a record path with spaces cannot break the adapter spawn');
+    const piPath = piRecorded.path.split(delimiter);
+    let wrapperPath;
+    for (const directory of piPath) {
+      const candidate = join(directory, piCommand);
+      if (await exists(candidate)) { wrapperPath = candidate; break; }
+    }
+    assert.ok(wrapperPath, 'the Pi adapter command resolves on the child PATH');
+    assert.equal(dirname(wrapperPath), piPath[0], 'the launch wrapper directory comes first on the child PATH');
+    const wrapperText = await readFile(wrapperPath, 'utf8');
+    assert.ok(wrapperText.includes(evidenceExtension), 'the wrapper passes the evidence extension to Pi');
+    const runWrapper = (command, env, shell) => spawnSync(command, ['--mode', 'rpc', '--no-themes'], { cwd: project, encoding: 'utf8', env, shell, windowsHide: true });
+    const assertRegistered = async () => {
+      const fakePi = JSON.parse(await readFile(envFor('reviewer-pi', 'ok').FAKE_PI_RECORD, 'utf8'));
+      assert.deepEqual(fakePi.argv, ['-e', evidenceExtension, '--mode', 'rpc', '--no-themes']);
+      assert.deepEqual(fakePi.tools, ['isswf_git_content', 'isswf_git_diff', 'isswf_git_identity'], 'Pi registers all three bound evidence tools from the wrapper extension');
+      assert.deepEqual(fakePi.errors, []);
+      assert.equal(fakePi.bindings, piRecorded.env.PI_SUBAGENT_EXTENSION_BINDINGS);
+    };
+    if (process.platform !== 'win32') {
+      const wrapped = runWrapper(piCommand, { ...envFor('reviewer-pi', 'ok'), ...piRecorded.env, PATH: piRecorded.path }, false);
+      assert.equal(wrapped.status, 0, wrapped.stderr);
+      await assertRegistered();
+    } else {
+      const wrapped = runWrapper(piCommand, { ...envFor('reviewer-pi', 'ok'), ...piRecorded.env, PATH: piRecorded.path }, true);
+      assert.equal(wrapped.status, 0, wrapped.stderr);
+      await assertRegistered();
+    }
+
+    // On Windows the wrapper command is a bare PATH name and the wrapper quotes its resolved Pi command, so a record directory with spaces cannot break pi-acp's shell spawn.
+    const spacedRecordDir = join(root, 'record dir with spaces');
+    const spacedResult = await run('reviewer-pi-windows', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, platform: 'win32', recordDir: spacedRecordDir, env: { ...envFor('reviewer-pi-windows', 'ok'), PATH: fakePiBin } });
+    assert.equal(spacedResult.status, 'finished');
+    const spacedRecorded = JSON.parse(await readFile(envFor('reviewer-pi-windows', 'ok').STANDIN_RECORD, 'utf8'));
+    assert.equal(spacedRecorded.env.PI_ACP_PI_COMMAND, 'pi-evidence.cmd', 'the Windows adapter command is a bare PATH name');
+    const winPath = spacedRecorded.path.split(';');
+    assert.equal(winPath[0], join(spacedRecordDir, 'pi-evidence-bin'));
+    const winWrapper = join(winPath[0], spacedRecorded.env.PI_ACP_PI_COMMAND);
+    assert.equal(await exists(winWrapper), true, 'the Windows wrapper is on the child PATH under a record directory with spaces');
+    const winText = await readFile(winWrapper, 'utf8');
+    assert.ok(winText.includes(`"${join(fakePiBin, 'pi-launcher.js').replaceAll('%', '%%')}"`), 'the Windows wrapper quotes the resolved Pi launcher path');
+    assert.ok(winText.includes(`"${evidenceExtension.replaceAll('%', '%%')}"`), 'the Windows wrapper passes the quoted evidence extension');
+    assert.match(winText, /%\*/u, 'the Windows wrapper forwards pi-acp arguments');
+
+    // The evidence extension must load before a Pi review starts; missing or broken packages refuse with no record or process.
+    const profile = await profileBody('.agents/hosts/pi/agents/isswf-reviewer.md');
+    const minimalFactory = join(root, 'factory-no-evidence');
+    await put(join(minimalFactory, '.agents/hosts/pi/agents/isswf-reviewer.md'), `---\ntools: read\nsubagentOnlyExtensions: ./missing.mjs\n---\n${profile}\n`);
+    await assert.rejects(run('reviewer-no-extension', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, factoryRoot: minimalFactory }), error => {
+      assert.equal(error.code, 'extension-not-found', error.message);
+      return true;
+    });
+    assert.equal(await exists(recordDirFor('reviewer-no-extension')), false, 'a missing evidence extension writes no record');
+    assert.equal(await exists(envFor('reviewer-no-extension', 'ok').STANDIN_RECORD), false, 'a missing evidence extension starts no process');
+    const brokenFactory = join(root, 'factory-broken-evidence');
+    await put(join(brokenFactory, '.agents/hosts/pi/agents/isswf-reviewer.md'), `---\ntools: read\nsubagentOnlyExtensions: ./missing.mjs\n---\n${profile}\n`);
+    await put(join(brokenFactory, 'tools/git-evidence-pi-extension.mjs'), "import './missing.mjs';\nexport default function () {}\n");
+    await assert.rejects(run('reviewer-broken-extension', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, factoryRoot: brokenFactory }), error => {
+      assert.equal(error.code, 'extension-load-failed', error.message);
+      return true;
+    });
+    assert.equal(await exists(recordDirFor('reviewer-broken-extension')), false, 'a broken evidence extension writes no record');
+    assert.equal(await exists(envFor('reviewer-broken-extension', 'ok').STANDIN_RECORD), false, 'a broken evidence extension starts no process');
+
+    // No Pi executable on the child PATH refuses a Pi review before acpx starts or a record exists.
+    const emptyBin = join(root, 'empty-bin');
+    await mkdir(emptyBin, { recursive: true });
+    await assert.rejects(run('reviewer-no-pi', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, env: { ...envFor('reviewer-no-pi', 'ok'), PATH: emptyBin } }), error => {
+      assert.equal(error.code, 'host-executable-not-found', error.message);
+      return true;
+    });
+    assert.equal(await exists(recordDirFor('reviewer-no-pi')), false, 'a missing Pi executable writes no record');
+    assert.equal(await exists(envFor('reviewer-no-pi', 'ok').STANDIN_RECORD), false, 'a missing Pi executable starts no process');
+
+    // A relative PATH entry resolves against the checkout the review child runs in, not the dispatcher's working directory, and the wrapper runs that absolute executable.
+    const dispatcherDir = join(root, 'dispatcher-cwd');
+    await mkdir(dispatcherDir, { recursive: true });
+    const relativeBin = join(project, 'relative-bin');
+    const previousCwd = process.cwd();
+    try {
+      await put(join(relativeBin, 'pi'), `#!${process.execPath}\n${fakePiSource}`);
+      await chmod(join(relativeBin, 'pi'), 0o755);
+      process.chdir(dispatcherDir);
+      const relativeEnv = { ...envFor('reviewer-relative-path', 'ok'), PATH: 'relative-bin' };
+      const relativeResult = await run('reviewer-relative-path', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, env: relativeEnv }).catch(error => error);
+      assert.equal(relativeResult.status, 'finished', relativeResult.code ?? relativeResult.message);
+      const relativeRecorded = JSON.parse(await readFile(envFor('reviewer-relative-path', 'ok').STANDIN_RECORD, 'utf8'));
+      const relativeWrapper = join(relativeRecorded.path.split(delimiter)[0], relativeRecorded.env.PI_ACP_PI_COMMAND);
+      assert.ok((await readFile(relativeWrapper, 'utf8')).includes(`exec '${join(relativeBin, 'pi')}'`), 'the wrapper runs the Pi executable resolved in the target checkout as an absolute path');
+      const wrappedRelative = runWrapper(relativeRecorded.env.PI_ACP_PI_COMMAND, { ...envFor('reviewer-relative-path', 'ok'), ...relativeRecorded.env, PATH: relativeRecorded.path }, false);
+      assert.equal(wrappedRelative.status, 0, wrappedRelative.stderr);
+      const relativeFakePi = JSON.parse(await readFile(envFor('reviewer-relative-path', 'ok').FAKE_PI_RECORD, 'utf8'));
+      assert.deepEqual(relativeFakePi.tools, ['isswf_git_content', 'isswf_git_diff', 'isswf_git_identity'], 'the relative-PATH launch registers all three bound evidence tools');
+      assert.deepEqual(relativeFakePi.errors, []);
+
+      // A relative entry that exists only under the dispatcher's directory does not let preflight accept an executable the child cannot run.
+      await rm(relativeBin, { recursive: true, force: true });
+      await put(join(dispatcherDir, 'relative-bin', 'pi'), `#!${process.execPath}\n${fakePiSource}`);
+      await chmod(join(dispatcherDir, 'relative-bin', 'pi'), 0o755);
+      await assert.rejects(run('reviewer-relative-outside', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, env: { ...envFor('reviewer-relative-outside', 'ok'), PATH: 'relative-bin' } }), error => {
+        assert.equal(error.code, 'host-executable-not-found', error.message);
+        return true;
+      });
+      assert.equal(await exists(recordDirFor('reviewer-relative-outside')), false, 'a Pi executable only in the dispatcher directory writes no record');
+      assert.equal(await exists(envFor('reviewer-relative-outside', 'ok').STANDIN_RECORD), false, 'a Pi executable only in the dispatcher directory starts no process');
+
+      // On Windows a relative PATH entry resolves the shim to an absolute launcher path for the wrapper.
+      const relativeWin = join(project, 'relative-win');
+      await put(join(relativeWin, 'pi.cmd'), '@echo off\r\n');
+      await put(join(relativeWin, 'pi-launcher.js'), fakePiSource);
+      const winRelative = await run('reviewer-relative-win', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, platform: 'win32', env: { ...envFor('reviewer-relative-win', 'ok'), PATH: 'relative-win' } }).catch(error => error);
+      assert.equal(winRelative.status, 'finished', winRelative.code ?? winRelative.message);
+      const winRelativeRecorded = JSON.parse(await readFile(envFor('reviewer-relative-win', 'ok').STANDIN_RECORD, 'utf8'));
+      const winRelativeWrapper = join(recordDirFor('reviewer-relative-win'), 'pi-evidence-bin', winRelativeRecorded.env.PI_ACP_PI_COMMAND);
+      assert.ok((await readFile(winRelativeWrapper, 'utf8')).includes(`"${join(relativeWin, 'pi-launcher.js').replaceAll('%', '%%')}"`), 'the Windows wrapper runs an absolute launcher path resolved in the target checkout');
+      await rm(relativeWin, { recursive: true, force: true });
+    } finally {
+      process.chdir(previousCwd);
+      await rm(relativeBin, { recursive: true, force: true });
+    }
+
+    const claudeTask = taskFor((await handoff('claude')).promptLines);
+    const claudeResult = await run('reviewer-claude', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: claudeTask });
+    assert.equal(claudeResult.status, 'finished');
+    const configAt = claudeResult.argv.indexOf('--mcp-config');
+    assert.ok(configAt > 0, 'the Claude acpx argv carries --mcp-config');
+    const config = JSON.parse(await readFile(claudeResult.argv[configAt + 1], 'utf8'));
+    assert.ok(Array.isArray(config.mcpServers), 'the acpx MCP configuration uses the mcpServers array');
+    const server = config.mcpServers.find(entry => entry.name === 'isswf_git_evidence');
+    assert.ok(server, 'the configuration registers the isswf_git_evidence server');
+    assert.equal(server.command, process.execPath);
+    assert.deepEqual(server.args, [join(source, 'tools/git-evidence-mcp.mjs')]);
+    const bindingEntry = server.env.find(entry => entry.name === 'ISSWF_GIT_EVIDENCE_BINDINGS');
+    assert.ok(bindingEntry, 'the server environment carries the bindings');
+    const claudeBindings = JSON.parse(bindingEntry.value);
+    assertBindings(claudeBindings);
+    const claudeRecorded = JSON.parse(await readFile(envFor('reviewer-claude', 'ok').STANDIN_RECORD, 'utf8'));
+    const sentServer = claudeRecorded.sessionNew.mcpServers.find(entry => entry.name === 'isswf_git_evidence');
+    assert.ok(sentServer, 'the ACP session receives the isswf_git_evidence server');
+    assert.equal(sentServer.env.find(entry => entry.name === 'ISSWF_GIT_EVIDENCE_BINDINGS')?.value, bindingEntry.value);
+    assert.equal(claudeRecorded.env.ISSWF_GIT_EVIDENCE_BINDINGS, undefined, 'an inherited Claude binding does not reach the child');
+    assert.equal(claudeRecorded.env.PI_SUBAGENT_EXTENSION_BINDINGS, undefined, 'an inherited Pi binding does not reach the Claude child');
+
+    for (const [agent, env] of Object.entries(workerEnvs)) {
+      assert.equal(env.PI_SUBAGENT_EXTENSION_BINDINGS, undefined, `${agent}: an inherited Pi binding does not reach a non-reviewer`);
+      assert.equal(env.ISSWF_GIT_EVIDENCE_BINDINGS, undefined, `${agent}: an inherited Claude binding does not reach a non-reviewer`);
+    }
+    const windowsCaseEnv = { ...envFor('windows-inherited-case', 'ok'), pi_subagent_extension_bindings: 'inherited-lower-pi', ISSWF_git_evidence_bindings: 'inherited-mixed-claude' };
+    assert.equal((await run('windows-inherited-case', 'ok', { env: windowsCaseEnv, platform: 'win32' })).status, 'finished');
+    const windowsCaseRecorded = JSON.parse(await readFile(envFor('windows-inherited-case', 'ok').STANDIN_RECORD, 'utf8'));
+    assert.deepEqual(windowsCaseRecorded.bindingEnvKeys, [], 'Windows environment names compare case-insensitively, so inherited bindings do not reach a non-reviewer');
+
+    // A binding the validators reject stops the launch with binding-refused before acpx starts or a record exists.
+    await put(join(project, 'odd[1].txt'), 'glob\n');
+    git('add', '-A');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'odd path candidate');
+    const oddCandidate = git('rev-parse', 'HEAD');
+    const oddTask = taskFor((await reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: checkpoint, candidate: oddCandidate, out: join(root, 'handoff-odd'), host: 'claude' })).promptLines);
+    await assert.rejects(run('reviewer-odd-path', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: oddTask }), error => {
+      assert.equal(error.code, 'binding-refused', error.message);
+      return true;
+    });
+    assert.equal(await exists(recordDirFor('reviewer-odd-path')), false, 'a refused binding writes no record');
+    assert.equal(await exists(envFor('reviewer-odd-path', 'ok').STANDIN_RECORD), false, 'a refused binding starts no process');
+
+    // A valid handoff whose patch is over the bound diff tool's limit refuses before acpx starts or a record exists.
+    await put(join(project, 'large-change.txt'), `${'x'.repeat(80)}\n`.repeat(3000));
+    git('add', '-A');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'large candidate');
+    const largeCandidate = git('rev-parse', 'HEAD');
+    const largeHandoff = await reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: oddCandidate, candidate: largeCandidate, out: join(root, 'handoff-large'), host: 'pi' });
+    const largeTask = `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${oddCandidate}\n${largeHandoff.promptLines.join('\n')}\n`;
+    await assert.rejects(run('reviewer-over-limit-diff', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: largeTask }), error => {
+      assert.equal(error.code, 'diff-output-limit', error.message);
+      return true;
+    });
+    assert.equal(await exists(recordDirFor('reviewer-over-limit-diff')), false, 'an over-limit patch writes no record');
+    assert.equal(await exists(envFor('reviewer-over-limit-diff', 'ok').STANDIN_RECORD), false, 'an over-limit patch starts no process');
+
+    // An agent row with no bound-evidence route refuses a reviewer before acpx starts or a record exists.
+    const standinRow = { acpxAgent: 'pi', effortOption: 'thought_level', profileDir: '.agents/hosts/pi/agents', profileDelivery: 'task', guard: { host: 'pi', input: 'pi', routes: 'keep' } };
+    await assert.rejects(run('reviewer-no-evidence-route', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, agentRows: { pi: standinRow } }), error => {
+      assert.equal(error.code, 'evidence-route-missing', error.message);
+      return true;
+    });
+    assert.equal(await exists(recordDirFor('reviewer-no-evidence-route')), false, 'a missing evidence route writes no record');
+    assert.equal(await exists(envFor('reviewer-no-evidence-route', 'ok').STANDIN_RECORD), false, 'a missing evidence route starts no process');
+
+    // The evidence tools refuse these repository configurations themselves, so the launch refuses before acpx or a record exists.
+    git('config', '--local', 'core.fsmonitor', 'false');
+    await assert.rejects(run('reviewer-refused-repo-config', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask }), error => {
+      assert.equal(error.code, 'binding-refused', error.message);
+      return true;
+    });
+    assert.equal(await exists(recordDirFor('reviewer-refused-repo-config')), false, 'a refused repository configuration writes no record');
+    assert.equal(await exists(envFor('reviewer-refused-repo-config', 'ok').STANDIN_RECORD), false, 'a refused repository configuration starts no process');
+    git('config', '--local', '--unset', 'core.fsmonitor');
+    await put(join(project, '.git/info/attributes'), '*.txt -diff\n');
+    await assert.rejects(run('reviewer-refused-local-attributes', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: claudeTask }), error => {
+      assert.equal(error.code, 'binding-refused', error.message);
+      return true;
+    });
+    assert.equal(await exists(recordDirFor('reviewer-refused-local-attributes')), false, 'local attributes refusal writes no record');
+    assert.equal(await exists(envFor('reviewer-refused-local-attributes', 'ok').STANDIN_RECORD), false, 'local attributes refusal starts no process');
+    await rm(join(project, '.git/info/attributes'));
   }
 
   // Read-only roles add their per-agent write boundary; a row with no proven mechanism is refused before any process or record.

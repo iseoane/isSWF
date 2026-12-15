@@ -263,6 +263,8 @@ function validateManifest(bytes) {
     ...selectedTaskSkills.map(name => `.agents/skills/isswf-${name}`),
   );
   const legacy = Object.keys(manifest ?? {}).sort().join(",") === "description,name,pi,version";
+  const nativeExtensions = ["./tools/isswf-record-guard-pi-extension.mjs", "./tools/isswf-dispatch-guard-pi-extension.mjs", "./tools/isswf-command-guard-pi-extension.mjs", "./tools/isswf-compaction-pi-extension.mjs", "./tools/isswf-initiatives-pi-extension.mjs"];
+  const knownNativeExtensions = [nativeExtensions, [...nativeExtensions, "./tools/git-evidence-pi-extension.mjs"]];
   const released = ["bin,description,files,keywords,name,pi,version", "bin,description,files,keywords,name,pi,scripts,version"].includes(Object.keys(manifest ?? {}).sort().join(","));
   if (
     !legacy && !released ||
@@ -273,7 +275,7 @@ function validateManifest(bytes) {
     Object.keys(manifest.pi).sort().join(",") !== (hasSubagents ? "extensions,skills,subagents" : "skills") ||
     JSON.stringify(manifest.pi.skills) !== JSON.stringify(skills) ||
     (hasSubagents && JSON.stringify(manifest.pi.subagents) !== JSON.stringify({ agents: ["./.agents/hosts/pi/agents"] })) ||
-    (hasSubagents && JSON.stringify(manifest.pi.extensions) !== JSON.stringify(["./tools/isswf-record-guard-pi-extension.mjs", "./tools/isswf-dispatch-guard-pi-extension.mjs", "./tools/isswf-command-guard-pi-extension.mjs", "./tools/isswf-compaction-pi-extension.mjs", "./tools/isswf-initiatives-pi-extension.mjs"])) ||
+    (hasSubagents && !knownNativeExtensions.some(extensions => JSON.stringify(manifest.pi.extensions) === JSON.stringify(extensions))) ||
     (released && (
       JSON.stringify(manifest.bin) !== JSON.stringify({ isswf: "tools/isswf.mjs" }) ||
       JSON.stringify(manifest.keywords) !== JSON.stringify(["pi-package"]) ||

@@ -1,19 +1,21 @@
 // Launches an isSWF role on Claude or Pi through acpx, after the dispatch guard accepts the task, and records the NDJSON stream and result.
 import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { closeSync, openSync } from 'node:fs';
-import { chmod, copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { closeSync, constants, openSync } from 'node:fs';
+import { access, chmod, copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { assignmentOf, resolveDir, samePath } from './isswf-branch-guard-core.mjs';
+import { resolveHost } from './isswf-director.mjs';
 import { guardDispatch, selectionEntry } from './isswf-dispatch-guard-core.mjs';
+import { reviewBindings } from './git-evidence-bindings.mjs';
 import { stateDirectory } from './project-state.mjs';
 
-// One row per target agent: the acpx name, effort option, role-profile location and delivery, guard host, input shape and route handling, and its proven read-only mechanism.
+// One row per target agent: the acpx name, effort option, role-profile location and delivery, guard host, input shape, route handling, reviewer evidence route and proven read-only mechanism.
 const AGENTS = {
-  claude: { acpxAgent: 'claude', effortOption: 'effort', profileDir: 'agents', profileDelivery: 'append-system-prompt', guard: { host: 'claude', input: 'claude', routes: 'ignore-claude-routes' }, readOnly: 'acpx-mode-deny' },
-  pi: { acpxAgent: 'pi', effortOption: 'thought_level', profileDir: '.agents/hosts/pi/agents', profileDelivery: 'task', guard: { host: 'pi', input: 'pi', routes: 'keep' }, readOnly: 'pi-profile-settings' },
+  claude: { acpxAgent: 'claude', effortOption: 'effort', profileDir: 'agents', profileDelivery: 'append-system-prompt', guard: { host: 'claude', input: 'claude', routes: 'ignore-claude-routes' }, evidence: 'acp-mcp', readOnly: 'acpx-mode-deny' },
+  pi: { acpxAgent: 'pi', effortOption: 'thought_level', profileDir: '.agents/hosts/pi/agents', profileDelivery: 'task', guard: { host: 'pi', input: 'pi', routes: 'keep' }, evidence: 'pi-extension', readOnly: 'pi-profile-settings' },
 };
 const GUARD_INPUTS = {
   claude: (entry, task) => ({ subagent_type: entry.agent, model: entry.model, effort: entry.effort, prompt: task }),
@@ -67,6 +69,66 @@ const withoutClaudeRoutes = (io, selectionPath) => ({
 const GUARD_ROUTES = {
   'ignore-claude-routes': (io, selectionPath) => withoutClaudeRoutes(io, selectionPath),
   keep: io => io,
+};
+const EVIDENCE_EXTENSION = 'tools/git-evidence-pi-extension.mjs';
+const RESERVED_ENV_NAMES = ['PI_SUBAGENT_EXTENSION_BINDINGS', 'ISSWF_GIT_EVIDENCE_BINDINGS', 'PI_ACP_PI_COMMAND'];
+const shellQuote = value => `'${value.replaceAll("'", "'\\''")}'`;
+const batchToken = value => `"${String(value).replaceAll('%', '%%')}"`;
+const pathValue = env => Object.entries(env).find(([key]) => key.toUpperCase() === 'PATH')?.[1] ?? '';
+const withoutReservedEnv = (env, platform) => Object.fromEntries(Object.entries(env).filter(([name]) => !RESERVED_ENV_NAMES.some(expected => (platform === 'win32' ? name.toUpperCase() === expected : name === expected))));
+const withPathPrefix = (env, entry, platform) => {
+  if (entry === undefined) return env;
+  const key = Object.keys(env).find(name => name.toUpperCase() === 'PATH') ?? 'PATH';
+  const separator = platform === 'win32' ? ';' : ':';
+  return { ...env, [key]: env[key] ? `${entry}${separator}${env[key]}` : entry };
+};
+/** Resolves the Pi executable the review wrapper runs, so a Pi review never starts acpx without one on PATH; relative PATH entries resolve against the child's checkout and the wrapper receives an absolute command. */
+async function resolvePiCommand({ platform, env, cwd }) {
+  if (platform === 'win32') return resolveHost('pi', { platform, env, cwd });
+  for (const directory of pathValue(env).split(':').filter(Boolean)) {
+    const candidate = resolve(cwd, directory, 'pi');
+    const file = await stat(candidate).catch(() => undefined);
+    if (file?.isFile() !== true) continue;
+    try { await access(candidate, constants.X_OK); return { command: candidate, prefix: [] }; } catch { /* not executable */ }
+  }
+  throw fail('host-executable-not-found', 'the pi executable is not on PATH for the review launch');
+}
+/** Pi drops an extension that fails to load without an error, so a review launch imports it before creating a record or starting acpx. */
+async function requireEvidenceExtension(factoryRoot) {
+  const path = join(factoryRoot, EVIDENCE_EXTENSION);
+  if ((await stat(path).catch(() => undefined))?.isFile() !== true) throw fail('extension-not-found', `the evidence extension ${path} does not exist`);
+  const loaded = await import(pathToFileURL(path).href).catch(error => { throw fail('extension-load-failed', `the extension ${path} does not load: ${error.message}`); });
+  if (typeof loaded.default !== 'function') throw fail('extension-load-failed', `the extension ${path} exports no extension function`);
+  return path;
+}
+// Reviewer evidence routes: the Claude ACP client receives an MCP server config file; Pi loads the evidence extension through a per-launch command wrapper and reads the bindings from its child environment.
+const EVIDENCE_ROUTES = {
+  'acp-mcp': async ({ bindings, factoryRoot, recordDir }) => {
+    const configPath = join(recordDir, 'mcp-config.json');
+    const config = {
+      mcpServers: [{
+        name: 'isswf_git_evidence',
+        command: process.execPath,
+        args: [join(factoryRoot, 'tools/git-evidence-mcp.mjs')],
+        env: [{ name: 'ISSWF_GIT_EVIDENCE_BINDINGS', value: JSON.stringify(bindings) }],
+      }],
+    };
+    await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`, { mode: PRIVATE_FILE });
+    return { args: ['--mcp-config', configPath], env: {} };
+  },
+  'pi-extension': async ({ bindings, recordDir, platform, extensionPath, piCommand }) => {
+    // pi-acp spawns PI_ACP_PI_COMMAND through PATH (and cmd.exe on Windows), so the wrapper is a bare command name and the resolved Pi path stays quoted inside it.
+    const binDir = join(recordDir, 'pi-evidence-bin');
+    const commandName = platform === 'win32' ? 'pi-evidence.cmd' : 'pi-evidence.sh';
+    const commandPath = join(binDir, commandName);
+    const args = [piCommand.command, ...piCommand.prefix, '-e', extensionPath];
+    const wrapper = platform === 'win32'
+      ? `@echo off\r\n${args.map(batchToken).join(' ')} %*\r\n`
+      : `#!/bin/sh\nexec ${args.map(shellQuote).join(' ')} "$@"\n`;
+    await mkdir(binDir, { recursive: true });
+    await writeFile(commandPath, wrapper, { mode: 0o700 });
+    return { args: [], env: { PI_SUBAGENT_EXTENSION_BINDINGS: JSON.stringify(bindings), PI_ACP_PI_COMMAND: commandName }, pathEntry: binDir };
+  },
 };
 
 const alive = pid => {
@@ -412,6 +474,10 @@ async function runDispatch({
     throw fail('invalid-agent', `the ${agent} row needs a guard host, input shape, route handling and profile delivery`);
   }
   if (!ROLES.includes(role)) throw fail('invalid-role', `the role must be one of ${ROLES.join(', ')}`);
+  const evidenceRoute = role === 'isswf-reviewer' ? row.evidence : undefined;
+  if (role === 'isswf-reviewer' && !Object.hasOwn(EVIDENCE_ROUTES, evidenceRoute ?? '')) {
+    throw fail('evidence-route-missing', `the ${agent} row declares no bound-evidence route for reviewers`);
+  }
   if (READ_ONLY_ROLES.has(role) && !(typeof row.readOnly === 'string' && Object.hasOwn(READ_ONLY_MECHANISMS, row.readOnly))) {
     throw fail('read-only-mechanism-missing', `the ${agent} row declares no proven read-only mechanism for ${role}`);
   }
@@ -442,20 +508,19 @@ async function runDispatch({
   if (verdict.deny !== undefined) throw fail(`refused-${verdict.condition}`, verdict.deny);
 
   const profile = await readProfile(factoryRoot, row, role);
+  const evidenceExtension = role === 'isswf-reviewer' && evidenceRoute === 'pi-extension' ? await requireEvidenceExtension(factoryRoot) : undefined;
+  const bindings = role === 'isswf-reviewer' ? await reviewBindings({ project: checkout, task }) : undefined;
+  const inheritedEnv = withoutReservedEnv(env, platform);
+  const piCommand = role === 'isswf-reviewer' && evidenceRoute === 'pi-extension' ? await resolvePiCommand({ platform, env: inheritedEnv, cwd: checkout }) : undefined;
   const { acpxAgent, effortOption, profileDelivery } = row;
   const readOnly = READ_ONLY_ROLES.has(role) ? await READ_ONLY_MECHANISMS[row.readOnly]({ profile, env, project: checkout, acpxAgent, agentCommand }) : {};
   if (typeof readOnly.cleanup === 'function') cleanup.push(readOnly.cleanup);
   const readOnlyGlobalArgs = readOnly.acpxGlobalArgs ?? [];
   const readOnlyExecArgs = readOnly.acpxExecArgs ?? [];
   const readOnlyEnv = readOnly.env ?? {};
-  const acpxAgentArgs = agentCommand === undefined
-    ? [acpxAgent, 'exec', '--config-option', `${effortOption}=${entry.effort}`, ...readOnlyExecArgs]
-    : ['--agent', agentCommand, 'exec', '--config-option', `${effortOption}=${entry.effort}`, ...readOnlyExecArgs];
   const profileArgs = profileDelivery === 'append-system-prompt' ? ['--append-system-prompt', profile.instructions] : [];
   const prompt = `${task.trimEnd()}\n\nTrusted factory root: ${factoryRoot}\n`;
   const taskText = profileDelivery === 'task' ? `${profile.instructions}\n\n${prompt}` : prompt;
-  const acpxArgs = ['--format', 'json', ...readOnlyGlobalArgs, '--cwd', checkout, '--model', entry.model, ...profileArgs, ...acpxAgentArgs];
-  const argv = [process.execPath, acpx, ...acpxArgs];
   const streamPath = join(recordDir, 'stream.ndjson');
   const stderrPath = join(recordDir, 'stderr.log');
   const resultPath = join(recordDir, 'result.json');
@@ -466,12 +531,19 @@ async function runDispatch({
     if (error.code === 'EEXIST') throw fail('record-dir-exists', `the record directory ${recordDir} already exists; use a new directory for each launch`);
     throw error;
   }
+  const evidenceOptions = bindings === undefined ? { args: [], env: {} } : await EVIDENCE_ROUTES[evidenceRoute]({ bindings, factoryRoot, recordDir, platform, extensionPath: evidenceExtension, piCommand });
+  const acpxAgentArgs = agentCommand === undefined
+    ? [acpxAgent, 'exec', '--config-option', `${effortOption}=${entry.effort}`, ...readOnlyExecArgs]
+    : ['--agent', agentCommand, 'exec', '--config-option', `${effortOption}=${entry.effort}`, ...readOnlyExecArgs];
+  const acpxArgs = ['--format', 'json', ...readOnlyGlobalArgs, '--cwd', checkout, '--model', entry.model, ...profileArgs, ...evidenceOptions.args, ...acpxAgentArgs];
+  const argv = [process.execPath, acpx, ...acpxArgs];
   const dispatchId = randomUUID();
   const fds = [openSync(streamPath, 'w', PRIVATE_FILE), openSync(stderrPath, 'w', PRIVATE_FILE)];
   const startedAt = new Date().toISOString();
+  const childEnv = withPathPrefix({ ...inheritedEnv, ...readOnlyEnv, [DISPATCH_MARKER]: dispatchId, ...evidenceOptions.env }, evidenceOptions.pathEntry, platform);
   let child;
   try {
-    child = spawn(argv[0], argv.slice(1), { cwd: checkout, stdio: ['pipe', ...fds], env: { ...env, ...readOnlyEnv, [DISPATCH_MARKER]: dispatchId }, detached: platform !== 'win32', windowsHide: true, shell: false });
+    child = spawn(argv[0], argv.slice(1), { cwd: checkout, stdio: ['pipe', ...fds], env: childEnv, detached: platform !== 'win32', windowsHide: true, shell: false });
   } catch {
     for (const fd of fds) closeSync(fd);
     throw fail('acpx-spawn-failed');

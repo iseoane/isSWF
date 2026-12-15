@@ -1,4 +1,4 @@
-import { initRepository } from './support/git-fixture.mjs';
+import { gitFixtureArgs, initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { chmod, symlink, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
@@ -20,7 +20,7 @@ const MODEL = 'test/model';
 
 const put = async (path, text) => { await mkdir(dirname(path), { recursive: true }); await writeFile(path, text); };
 const git = (...args) => {
-  const result = spawnSync('git', ['-C', project, ...args], { encoding: 'utf8', windowsHide: true });
+  const result = spawnSync('git', gitFixtureArgs(['-C', project, ...args]), { encoding: 'utf8', windowsHide: true });
   assert.equal(result.status, 0, result.stderr);
   return result.stdout.trim();
 };
@@ -71,7 +71,7 @@ try {
   await put(join(project, '.factory/dispatch-selection.json'), selection({ 'isswf-researcher': { model: MODEL, effort: 'high' }, 'isswf-worker': { model: MODEL, effort: 'medium' }, 'isswf-reviewer': { model: MODEL, effort: 'high' } }, CLAUDE_ROUTE));
   await put(join(project, '.factory/initiatives/I0001/plan.md'), `# I0001: Synthetic\n\nType: bug\n\n${job('in-progress')}`);
   await put(join(project, BRIEF), '# brief\n\n## Identity and authorization\n\n- Risk: HIGH. Correction budget: 1.\n');
-  initRepository(project);
+  initRepository(project, [], { localConfig: false });
   git('add', '-A');
   git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'fixture');
   checkpoint = git('rev-parse', 'HEAD');
