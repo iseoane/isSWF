@@ -9,14 +9,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { assignmentOf, resolveDir, samePath } from './isswf-branch-guard-core.mjs';
 import { ACPX_PINS } from './isswf-acpx-pins.mjs';
 import { resolveHost } from './isswf-director.mjs';
-import { guardDispatch, selectionEntry } from './isswf-dispatch-guard-core.mjs';
+import { validateDispatch, selectionEntry } from './isswf-dispatch-guard-core.mjs';
 import { reviewBindings } from './git-evidence-bindings.mjs';
 import { stateDirectory } from './project-state.mjs';
 
 // One row per target agent: the acpx name, effort option, role-profile location and delivery, guard host, input shape, route handling, reviewer evidence route and proven read-only mechanism.
 const AGENTS = {
-  claude: { acpxAgent: 'claude', effortOption: 'effort', profileDir: 'agents', profileDelivery: 'append-system-prompt', guard: { host: 'claude', input: 'claude', routes: 'ignore-claude-routes' }, evidence: 'acp-mcp', readOnly: 'acpx-mode-deny' },
-  pi: { acpxAgent: 'pi', effortOption: 'thought_level', profileDir: '.agents/hosts/pi/agents', profileDelivery: 'task', guard: { host: 'pi', input: 'pi', routes: 'keep' }, evidence: 'pi-extension', readOnly: 'pi-profile-settings' },
+  claude: { acpxAgent: 'claude', effortOption: 'effort', profileDir: 'agents', profileDelivery: 'append-system-prompt', guard: { host: 'claude', input: 'claude' }, evidence: 'acp-mcp', readOnly: 'acpx-mode-deny' },
+  pi: { acpxAgent: 'pi', effortOption: 'thought_level', profileDir: '.agents/hosts/pi/agents', profileDelivery: 'task', guard: { host: 'pi', input: 'pi' }, evidence: 'pi-extension', readOnly: 'pi-profile-settings' },
 };
 const GUARD_INPUTS = {
   claude: (entry, task) => ({ subagent_type: entry.agent, model: entry.model, effort: entry.effort, prompt: task }),
@@ -49,28 +49,6 @@ const guardIo = project => ({
   stat: async file => ({ kind: kindOf(await stat(file)) }),
   git,
 });
-// `routes.claude` refuses Claude's Agent-tool dispatch of a role; this command is the direct acpx route and still checks the selection entries and model/effort.
-const withoutClaudeRoutes = (io, selectionPath) => ({
-  ...io,
-  read: async file => {
-    const text = await io.read(file);
-    if (file !== selectionPath) return text;
-    try {
-      const selection = JSON.parse(text);
-      if (selection && typeof selection === 'object' && !Array.isArray(selection)) {
-        delete selection.routes;
-        return JSON.stringify(selection);
-      }
-    } catch {
-      // The guard reports the malformed selection itself.
-    }
-    return text;
-  },
-});
-const GUARD_ROUTES = {
-  'ignore-claude-routes': (io, selectionPath) => withoutClaudeRoutes(io, selectionPath),
-  keep: io => io,
-};
 const EVIDENCE_EXTENSION = 'tools/git-evidence-pi-extension.mjs';
 const RESERVED_ENV_NAMES = ['PI_SUBAGENT_EXTENSION_BINDINGS', 'ISSWF_GIT_EVIDENCE_BINDINGS', 'PI_ACP_PI_COMMAND'];
 const shellQuote = value => `'${value.replaceAll("'", "'\\''")}'`;
@@ -587,9 +565,8 @@ async function runDispatch({
   const row = agentRows[agent];
   const guardHost = row.guard?.host;
   const guardInput = Object.hasOwn(GUARD_INPUTS, row.guard?.input ?? '') ? GUARD_INPUTS[row.guard.input] : undefined;
-  const guardRoute = Object.hasOwn(GUARD_ROUTES, row.guard?.routes ?? '') ? GUARD_ROUTES[row.guard.routes] : undefined;
-  if (typeof guardHost !== 'string' || typeof guardInput !== 'function' || typeof guardRoute !== 'function' || !PROFILE_DELIVERIES.has(row.profileDelivery)) {
-    throw fail('invalid-agent', `the ${agent} row needs a guard host, input shape, route handling and profile delivery`);
+  if (typeof guardHost !== 'string' || typeof guardInput !== 'function' || !PROFILE_DELIVERIES.has(row.profileDelivery)) {
+    throw fail('invalid-agent', `the ${agent} row needs a guard host, input shape and profile delivery`);
   }
   if (!ROLES.includes(role)) throw fail('invalid-role', `the role must be one of ${ROLES.join(', ')}`);
   const evidenceRoute = role === 'isswf-reviewer' ? row.evidence : undefined;
@@ -621,8 +598,7 @@ async function runDispatch({
     throw fail('selection-refused', error.message);
   }
   const input = guardInput(entry, task);
-  const io = guardRoute(guardIo(checkout), selectionPath);
-  const verdict = await guardDispatch({ host: guardHost, input, io });
+  const verdict = await validateDispatch({ host: guardHost, input, io: guardIo(checkout) });
   if (verdict.deny !== undefined) throw fail(`refused-${verdict.condition}`, verdict.deny);
 
   const profile = await readProfile(factoryRoot, row, role);

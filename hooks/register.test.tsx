@@ -1,5 +1,4 @@
 import { expect, mock, test } from 'claude-code/testing'
-import { buildEnvelope, diffCommandArguments, sha256Hex } from '../tools/isswf-handoff-core.mjs'
 
 const ON = { options: { initiativesPane: true } }
 const AGENT = 'abc123'
@@ -929,7 +928,11 @@ function dispatchHost(on: any, extra: Record<string, string | Uint8Array> = {}) 
     if (!(native(path) in files)) return { deny: 'ENOENT' }
     return { value: { kind: 'file', size: files[native(path)].length, mtimeMs: 0, isLink: false } }
   })
-  on('process.run', (_: unknown, e: { argv: string[] }) => ({ value: { exitCode: e.argv.includes('check-ignore') ? 1 : 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
+  on('process.run', (_: unknown, e: { argv: string[] }) => {
+    const command = e.argv.slice(2).join(' ')
+    const stdout = command === 'rev-parse --show-toplevel' ? CWD : command.startsWith('ls-files') ? '.factory/dispatch-selection.json\n' : ''
+    return { value: { exitCode: e.argv.includes('check-ignore') ? 1 : 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
   on('tool.call', () => ({ result: { agentId: 'agent-77' } }))
 }
 const worker = (prompt = DISPATCH) => ({ tool: 'Agent', subagent_type: 'isswf:isswf-worker', model: 'sonnet', effort: 'medium', prompt })
@@ -985,15 +988,8 @@ test('the mod no longer adds the reminder on SessionStart: the plugin hook scrip
 
 test('the Claude hook refuses direct Agent dispatches to isSWF roles and its shell guard refuses raw acpx and the retired launcher', async ($, on) => {
   dispatchHost(on)
-  on('process.run', (_: unknown, e: { argv: string[] }) => {
-    const command = e.argv.slice(2).join(' ')
-    const stdout = command === 'rev-parse --show-toplevel' ? CWD : command.startsWith('ls-files') ? '.factory/dispatch-selection.json\n' : ''
-    return { value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
-  })
-  on('tool.call', () => ({ result: {} }))
   const direct = await $.tool.call(worker())
   expect(direct.deny).toContain('isswf dispatch')
-  expect(direct.condition).toBe('delegation-route')
   const raw = await $.tool.call({ tool: 'Bash', command: 'acpx --format json pi exec hi' })
   expect(raw.deny).toMatch(/raw-acpx[\s\S]*isswf dispatch/u)
   const launcher = await $.tool.call({ tool: 'Bash', command: 'node tools/isswf-pi-launch.mjs --project /p' })
@@ -1002,38 +998,24 @@ test('the Claude hook refuses direct Agent dispatches to isSWF roles and its she
   expect(allowed.deny).toBeUndefined()
 })
 
-test('the reminder source lists the accepted dispatches, and a refused one is not remembered', async ($, on) => {
+test('direct dispatches are refused and the refusal source remembers nothing', async ($, on) => {
   dispatchHost(on)
   const host = noteHost(on)
   await activate($)
-  const ran = await $.tool.call(worker())
-  expect(ran.result).toEqual({ agentId: 'agent-77' })
-  const refused = await $.tool.call(worker('no references'))
-  expect(refused.deny).toContain('isSWF dispatch refused')
-  expect(host.assignments()).toEqual([{ agent: 'isswf:isswf-worker', initiative: 'I0001', job: 'J001', path: BRIEF, checkpoint: CHECKPOINT, base: BASE, run: 'agent-77' }])
+  const direct = await $.tool.call(worker())
+  expect(direct.deny).toContain('isswf dispatch')
+  expect(host.assignments()).toEqual([])
 })
 
-test('a reviewer dispatch needs a handoff whose digests verify, and the worker needs none', async ($, on) => {
-  const diff = new TextEncoder().encode('diff --git a/x b/x\n+changed\n')
-  const CANDIDATE = 'c3'.repeat(20)
-  const handoffPath = `C:${SEP}tmp${SEP}J001.handoff.json`
-  const diffPath = `C:${SEP}tmp${SEP}J001.diff`
-  const envelope = buildEnvelope({
-    initiative: 'I0001', job: 'J001', base: BASE, candidate: CANDIDATE,
-    diff: { path: diffPath, argv: diffCommandArguments(BASE, CANDIDATE, 'NUL'), bytes: diff.length, sha256: sha256Hex(diff) },
-    brief: { path: BRIEF, revision: '1', checkpoint: CHECKPOINT, blob: null }, reviewGuide: null, round: 1, priorReviews: [],
-    reviewer: { host: 'claude', agent: 'isswf:isswf-reviewer', model: 'opus', effort: 'medium' }, resources: [],
-  })
-  const handoff = new TextEncoder().encode(JSON.stringify(envelope, null, 2))
-  dispatchHost(on, { [handoffPath]: handoff, [diffPath]: diff })
-  const reviewer = (extra: string) => ({ tool: 'Agent', subagent_type: 'isswf:isswf-reviewer', model: 'opus', effort: 'medium', prompt: `${DISPATCH}\n${extra}` })
-  const lines = (digest: string) => `handoff: ${handoffPath}\nhandoff-sha256: ${digest}\ncandidate ${CANDIDATE}`
-  expect((await $.tool.call(reviewer(lines(sha256Hex(handoff))))).result).toEqual({ agentId: 'agent-77' })
-  const missing = await $.tool.call(reviewer(''))
-  expect(missing.deny).toContain('condition 6 (handoff)')
-  const wrong = await $.tool.call(reviewer(lines('0'.repeat(64))))
-  expect(wrong.deny).toContain('does not match')
-  expect((await $.tool.call(worker())).result).toEqual({ agentId: 'agent-77' })
+test('a direct reviewer dispatch is refused before its handoff is read', async ($, on) => {
+  dispatchHost(on)
+  const host = noteHost(on)
+  await activate($)
+  const reviewer = { tool: 'Agent', subagent_type: 'isswf:isswf-reviewer', model: 'opus', effort: 'medium', prompt: DISPATCH }
+  const refused = await $.tool.call(reviewer)
+  expect(refused.deny).toContain('isswf dispatch')
+  expect((await $.tool.call(worker())).deny).toContain('isswf dispatch')
+  expect(host.assignments()).toEqual([])
 })
 
 test('a session that never activated the coordinator remembers no dispatch', async ($, on) => {
