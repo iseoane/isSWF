@@ -6,6 +6,7 @@
   },
   "tests/check-budgets.mjs": 1,
   "tests/check-coverage-mode.mjs": 1,
+  "tests/check-quality-tools.mjs": 0,
   "tests/check-test-budgets.mjs": 70,
   "tests/checkout-line-endings.mjs": 22,
   "tests/check-identities.mjs": 69,

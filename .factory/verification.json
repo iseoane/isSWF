@@ -3,7 +3,7 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "4c5f21644e35efc1071cb4025bae6c00561d313cdc4309f057ac59f5cef752ee"
+      "sha256": "55e5e6d4528516c936d310a6f080b123815d88159e305c6524e4560da13d1831"
     },
     {
       "path": ".github/workflows/quality.yml",
