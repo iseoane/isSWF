@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { initRepository } from './support/git-fixture.mjs';
-import { checker, commit, edit, ENFORCE, makeRepo, run, stamp, temp, write } from './support/integration-gate-fixture.mjs';
+import { checker, commit, DECLARED, edit, ENFORCE, makeRepo, openInitiative, run, stamp, temp, write } from './support/integration-gate-fixture.mjs';
 
 try {
   // off disables the gate. The mode is read from the setup record on <remote>/<base>, so a line in the working tree or in a commit of the branch under review is no setting.
@@ -64,6 +64,113 @@ try {
   for (const command of ['git merge --cleanup strip feat', 'git merge --cleanup=strip feat']) {
     assert.match((await checker(gh)(command)).deny ?? '', new RegExp(ghHead.slice(0, 7), 'u'), command);
   }
+
+
+  // Outside initiative: while an initiative is open, a pull request from another head says why. Cases that must not be refused come first.
+  const noteLine = /Outside initiative: <reason>/u;
+  const quiet = makeRepo('quiet', ENFORCE);
+  assert.deepEqual(await checker(quiet)('gh pr create --title t'), {}, 'no initiative is open');
+  const bare = makeRepo('bare', ENFORCE);
+  openInitiative(bare, 'I0002');
+  run(bare, 'switch', '-q', 'main');
+  run(bare, 'rm', '-rq', '.factory');
+  run(bare, 'commit', '-qm', 'drop state');
+  run(bare, 'push', '-q', 'origin', 'main');
+  run(bare, 'switch', '-q', '-C', 'feat');
+  assert.deepEqual(await checker(bare)('gh pr create --title t'), {}, 'a repository without isSWF is never checked, though initiative/I0002 exists on the remote');
+  const merged = makeRepo('merged-initiative', ENFORCE);
+  openInitiative(merged, 'I0003', { statuses: ['completed', 'completed'] });
+  assert.deepEqual(await checker(merged)('gh pr create --title t'), {}, 'a merged initiative whose remote branch still exists is not open');
+  const perJob = makeRepo('per-job', ENFORCE);
+  openInitiative(perJob, 'I0004', { integration: 'per-job-pr' });
+  assert.deepEqual(await checker(perJob)('gh pr create --title t'), {}, 'a per-job-pr plan is not open');
+  const unparsed = makeRepo('unparsed', ENFORCE);
+  openInitiative(unparsed, 'I0005');
+  run(unparsed, 'switch', '-q', 'main');
+  edit(unparsed, '.factory/initiatives/I0005/plan.md', 'not a plan\n', 'break the plan');
+  run(unparsed, 'push', '-q', 'origin', 'main');
+  run(unparsed, 'switch', '-q', 'feat');
+  assert.deepEqual(await checker(unparsed)('gh pr create --title t'), {}, 'a plan that does not parse is not open');
+  const noBranch = makeRepo('no-branch', ENFORCE);
+  openInitiative(noBranch, 'I0006', { branch: false });
+  assert.deepEqual(await checker(noBranch)('gh pr create --title t'), {}, 'without the remote branch the initiative is not open');
+
+  const open = makeRepo('open', ENFORCE);
+  openInitiative(open, 'I0002', { statuses: ['completed', 'in-progress'] });
+  const refused = (await checker(open)('gh pr create --title t')).deny ?? '';
+  assert.match(refused, /I0002/u);
+  assert.match(refused, /initiative\/I0002/u);
+  assert.match(refused, noteLine);
+  assert.match((await checker(open)('gh pr create --title t --head other-topic')).deny ?? '', noteLine, '--head names another branch');
+  assert.match((await checker(open)('gh pr create -H fork-owner:topic')).deny ?? '', noteLine, 'a fork head is another head');
+  assert.match((await checker(open)('gh pr create --title t --body "no reason here"')).deny ?? '', noteLine);
+  assert.match((await checker(open)('gh pr create --title t --body "Outside initiative: "')).deny ?? '', noteLine, 'an empty reason is no reason');
+  assert.match((await checker(open)('gh pr create --title t --body-file missing.md')).deny ?? '', noteLine, 'an unreadable body file declares nothing');
+  assert.match((await checker(open)('gh pr create --title t --body "$(cat missing.md)"')).deny ?? '', noteLine, 'a body the command does not spell out declares nothing');
+  assert.match((await checker(open)('echo "Outside initiative: x" && gh pr create --title t')).deny ?? '', noteLine, 'text of another command is no declaration');
+
+  // The initiative branch itself is allowed, as the current branch or as --head.
+  run(open, 'switch', '-q', '-c', 'initiative/I0002');
+  assert.deepEqual(await checker(open)('gh pr create --title t'), {});
+  run(open, 'switch', '-q', 'feat');
+  assert.deepEqual(await checker(open)('gh pr create --title t --head initiative/I0002'), {});
+
+  // A line "Outside initiative: <reason>" in the body, however the body is given.
+  write(open, 'notes/body.md', 'Summary\n\nOutside initiative: release hotfix\n');
+  write(open, 'sub/dir/other.md', 'Outside initiative: from a subdirectory\n');
+  const absolute = join(open, 'notes', 'body.md');
+  for (const command of [
+    DECLARED,
+    "gh pr create --title t --body='Outside initiative: hotfix'",
+    "gh pr create --title t -b 'Summary\n\nOutside initiative: hotfix'",
+    'gh pr create --title t --body-file notes/body.md',
+    'gh pr create --title t -F notes/body.md',
+    'gh pr create --title t --body-file=notes/body.md',
+    `gh pr create --title t -F "${absolute}"`,
+    'cd sub/dir && gh pr create --title t -F other.md',
+    "gh pr create --title t --body \"$(cat <<'EOF'\nSummary, don't panic\n\nOutside initiative: hotfix\nEOF\n)\"",
+  ]) assert.deepEqual(await checker(open)(command), {}, command);
+  assert.deepEqual(await checker(open)('gh pr create --title t --body-file notes\\body.md'), {}, 'a Windows relative path reads the same file');
+
+  // The stamp is still needed: both reasons are in one message.
+  const unstamped = edit(open, 'tools/x.mjs', 'x\n', 'code');
+  const both = (await checker(open)('gh pr create --title t')).deny ?? '';
+  assert.match(both, noteLine);
+  assert.match(both, new RegExp(`No verification stamp.*${unstamped.slice(0, 7)}`, 'u'));
+  const stampOnly = (await checker(open)(DECLARED)).deny ?? '';
+  assert.match(stampOnly, /No verification stamp/u);
+  assert.doesNotMatch(stampOnly, noteLine);
+  stamp(open, unstamped);
+  assert.deepEqual(await checker(open)(DECLARED), {});
+  assert.match((await checker(open)('gh pr create --title t')).deny ?? '', noteLine, 'a stamp is no declaration');
+
+  // Another repository than the remote is not this rule's business; the one the remote names is.
+  const remoteName = run(open, 'remote', 'get-url', 'origin').replaceAll('\\', '/').replace(/\.git$/u, '').split('/').slice(-2).join('/');
+  assert.deepEqual(await checker(open)('gh pr create --title t -R someone/else'), {});
+  assert.deepEqual(await checker(open)('gh --repo someone/else pr create --title t'), {});
+  assert.match((await checker(open)(`gh pr create --title t --repo ${remoteName}`)).deny ?? '', noteLine);
+
+  // observe notes, off skips, and a git fault allows.
+  const watching = makeRepo('watching');
+  openInitiative(watching, 'I0002');
+  const noted = await checker(watching)('gh pr create --title t');
+  assert.equal(noted.deny, undefined);
+  assert.match(noted.note ?? '', /integration gate \(observe\).*I0002.*Outside initiative: <reason>/su);
+  assert.deepEqual(await checker(watching)(DECLARED), {});
+  const silent = makeRepo('silent', '- Integration gate: off');
+  openInitiative(silent, 'I0002');
+  assert.deepEqual(await checker(silent)('gh pr create --title t'), {});
+  assert.deepEqual(await checker(temp)('gh pr create --title t'), {}, 'a directory that is no repository');
+
+  // The selected state may be .isswf/.
+  const modernOpen = makeRepo('modern-open', ENFORCE);
+  run(modernOpen, 'switch', '-q', 'main');
+  write(modernOpen, '.isswf/project-setup.md', `# Setup\n\n${ENFORCE}\n`);
+  commit(modernOpen, 'new state');
+  run(modernOpen, 'push', '-q', 'origin', 'main');
+  run(modernOpen, 'switch', '-q', '-C', 'feat');
+  openInitiative(modernOpen, 'I0002', { state: '.isswf' });
+  assert.match((await checker(modernOpen)('gh pr create --title t')).deny ?? '', noteLine);
 
   // A stamp written from a linked worktree is found from the main checkout, and the reverse.
   const shared = makeRepo('shared', ENFORCE);

@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { checker, checkIntegrationGate, covering, edit, ENFORCE, git, makeRepo, review, run, source, stamp, storeFile, temp } from './support/integration-gate-fixture.mjs';
+import { checker, checkIntegrationGate, covering, DECLARED, edit, ENFORCE, git, makeRepo, openInitiative, review, run, source, stamp, storeFile, temp } from './support/integration-gate-fixture.mjs';
 
 try {
   // Review coverage on a push of a job branch: a reviewed push is allowed, a commit after the review is refused in enforce mode and noted in observe mode.
@@ -80,6 +80,15 @@ try {
   run(initiative, 'branch', '-m', 'feat', 'initiative/I0001');
   const initiativeGate = await covering(initiative)('git push origin initiative/I0001');
   assert.match(initiativeGate.deny ?? '', new RegExp(`Unreviewed commits: ${initiativeCode.slice(0, 7)}`, 'u'));
+
+  // Both hosts share the core: Pi refuses a pull request outside the open initiative on `tool_call`, and allows a declared one and one from the initiative branch.
+  const outside = makeRepo('outside', ENFORCE);
+  openInitiative(outside, 'I0002');
+  const outsideRefusal = (await piCall(outside, 'p8', 'gh pr create --title t'))?.reason ?? '';
+  assert.match(outsideRefusal, /I0002.*initiative\/I0002.*Outside initiative: <reason>/su);
+  assert.equal(await piCall(outside, 'p9', DECLARED), undefined, 'a declared pull request passes');
+  assert.equal(await piCall(outside, 'p10', 'gh pr create --title t --head initiative/I0002'), undefined, 'the initiative branch passes');
+  assert.equal(await piCall(clean, 'p11', 'gh pr create --title t'), undefined, 'no open initiative');
 
   // register.tsx has no runner here, so the Claude hook is a source check: the gate runs after the records push guard, refuses before the call and adds its note after it.
   const hooks = await readFile(join(source, 'hooks/register.tsx'), 'utf8');
