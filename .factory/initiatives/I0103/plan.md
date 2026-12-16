@@ -45,6 +45,7 @@ Integration: initiative-branch
 - 2026-12-16: J008 could not get a Windows job-tier stamp: five checks exceeded their time limits while their assertions passed or were cut short. Asked: raise the limits on `main`, or stamp from Linux (WSL) with acceptance 5 as an accepted exception? Operator: raise the limits on `main`. PR #66 (merge a6fb2160) raised the manifest timeouts; the 300 s to 900 s per-script Windows limit in `tools/check-quality.mjs` and `tools/check-test-budgets.mjs` goes in J008 (494f63ee), where it is reviewed.
 - 2026-12-15: Operator: "entregame la iniciativa cerrada y con Windows ok"; Sophos slows this Windows machine, so a timed-out check is rerun alone before it counts as a failure.
 - 2026-12-16: CI failed on PR #67 at 0f123a9a, on Linux and Windows: the CI-only `tests/j030-reverse-protocol.mjs` still required the "Portable JSONL projection" section that J006 (ac5af0cd) removed from the Claude host guide. The later CI steps pass locally on Windows. Fixed forward in J010, as the integration procedure requires; covered by the initiative start.
+- 2026-12-16: CI on PR #67 at 2cc0fe9a passed on Linux and failed on Windows in `tests/isswf-dispatch.mjs:700` (`host-executable-not-found`). The test sets `PATH` beside the inherited `Path` that PowerShell uses, so the stand-in Pi is not found. Reproduced locally with `Path`; the CI steps after it pass that way. Fixed forward in J011, covered by the initiative start.
 
 ## J001
 
@@ -220,6 +221,24 @@ Integration: initiative-branch
 ### Acceptance
 
 - `node tests/j030-reverse-protocol.mjs .` passes and still covers the projection tool; no shipped text points to the retired guide section; CI passes on PR #67.
+
+### Evidence
+
+- None.
+
+## J011
+
+- Status: in-progress
+- Size: XS
+- Objective: The dispatch test passes on Windows when the host spells the variable `Path`
+- Depends on: J010
+- Brief: [brief-r1.md](jobs/J011/brief-r1.md)
+- Blocker: None.
+- Next step: Coordinator fixes the test environment; independent review; Windows stamp.
+
+### Acceptance
+
+- `node tests/isswf-dispatch.mjs .` passes on Windows with the variable spelled `Path` and no real Pi installed, and with `PATH`; CI passes on PR #67.
 
 ### Evidence
 
