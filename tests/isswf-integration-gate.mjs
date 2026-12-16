@@ -151,6 +151,21 @@ try {
   run(subbed, 'commit', '-qm', 'move the submodule');
   const gitlinkChanged = run(subbed, 'rev-parse', 'HEAD');
   assert.match((await checker(subbed)('git push origin feat')).deny ?? '', new RegExp(gitlinkChanged.slice(0, 7), 'u'), 'a changed gitlink outside the initiatives directory is not equivalent');
+  // A merge of the base counts by what it adds beyond the automatic merge, and that classification must see committed gitlinks
+  // too: a merge whose only own change is a gitlink an ignore setting hides is not a clean merge either.
+  stamp(subbed, gitlinkChanged);
+  run(subbed, 'switch', '-q', 'main');
+  edit(subbed, 'tools/m.mjs', 'm\n', 'main moves');
+  run(subbed, 'push', '-q', 'origin', 'main');
+  run(subbed, 'switch', '-q', 'feat');
+  run(subbed, 'merge', '-q', '--no-edit', 'main');
+  write(subSource, 'lib.txt', 'three\n');
+  run(subSource, 'add', '-A');
+  run(subSource, 'commit', '-qm', 'three');
+  run(subbed, 'update-index', '--cacheinfo', `160000,${run(subSource, 'rev-parse', 'HEAD')},vendor/sub`);
+  run(subbed, 'commit', '-q', '--amend', '--no-edit');
+  const mergeGitlink = run(subbed, 'rev-parse', 'HEAD');
+  assert.match((await checker(subbed)('git push origin feat')).deny ?? '', new RegExp(mergeGitlink.slice(0, 7), 'u'), 'a merge whose only own change is an ignored gitlink needs a stamp');
   // The drive-letter spelling of the common directory, as Windows reports it, is used as given and not resolved against the checkout; the fixture maps it into the repository.
   const drive = makeRepo('drive', ENFORCE);
   stamp(drive, edit(drive, 'tools/a.mjs', 'a\n', 'code'));
