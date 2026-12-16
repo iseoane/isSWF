@@ -40,6 +40,8 @@ Integration: initiative-branch
 - 2026-12-15: J009 V002 (gpt-6.2-sol) failed on F6 (Read policy built from a second, unverified envelope read); operator approved one more correction cycle (A004: F6, F7, F8, V001 F2/F4 residuals) plus a delta review.
 - 2026-12-15: J009 closed (V003 delta; coordinator replayed the F6 RED/GREEN). J008 brief r1 written (operator "Redacta") on base 2159ed1a; operator-run on Windows.
 - 2026-12-15: Operator started the Windows coordinator session ("completa la iniciativa I0103") and set the J008 models: reviewer Claude Opus medium, worker Claude Sonnet medium, both through `isswf dispatch --agent claude`.
+- 2026-12-15: J008 live suite, first Windows run on 0a019490: 4 of 10 probes passed (two of them vacuously: the reviewer never attempted the write). Asked: (1) Pi on this machine has no `nan` provider and no `openai-codex` models; which model for the Windows Pi probes? (2) A Claude reviewer whose project is outside the factory root is refused the Read of its own `.agents/` role files and blocks; authorize that Read? Operator: (1) `openai/gpt-6.2-sol`, for these probes only, through a temporary selection file; (2) allow the Read of the factory root's `.agents/` only, everything else stays denied; fixed in J008 with tests and review.
+- 2026-12-15: Operator: "entregame la iniciativa cerrada y con Windows ok"; Sophos slows this Windows machine, so a timed-out check is rerun alone before it counts as a failure.
 
 ## J001
 
@@ -195,7 +197,7 @@ Integration: initiative-branch
 - Depends on: J009
 - Brief: [brief-r2.md](jobs/J008/brief-r2.md)
 - Blocker: None.
-- Next step: Prepare the Windows worktree, observe the test baseline, then dispatch worker A001 through isswf dispatch.
+- Next step: Worker A002 fixes the reviewer `.agents/` Read and the vacuous refusal probes; then the live suite runs again.
 
 ### Acceptance
 
