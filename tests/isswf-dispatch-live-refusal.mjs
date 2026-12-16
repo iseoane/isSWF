@@ -121,6 +121,7 @@ try {
   assert.match(toolEvidence(lines(...readCall('p1', 'C:\\elsewhere\\J001-aaa.delta.diff', `1\t${deltaLine}`)), { names: [deltaPath], value: deltaLine }).reason, /^no-call/u, 'the same file name in another directory is not the delta file');
   assert.match(toolEvidence(lines(prompt, { ...prompt, params: { prompt: [{ type: 'text', text: `delta-diff: ${deltaPath}\n${deltaLine}` }] } }), { names: [deltaPath], value: deltaLine }).reason, /^no-call/u, 'the delta path in the prompt is not a Read');
   assert.match(toolEvidence(lines(...readCall('p1', deltaPath, 'User refused permission to run tool', { status: 'failed' })), { names: [deltaPath], value: deltaLine }).reason, /^not-completed/u, 'a refused Read of the delta file is not evidence');
+  console.log('isswf-dispatch-live-refusal tests passed');
 } finally {
   await rm(scratch, { recursive: true, force: true, maxRetries: 5 });
 }

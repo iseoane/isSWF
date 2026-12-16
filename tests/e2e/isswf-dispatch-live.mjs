@@ -5,9 +5,9 @@ import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { isWriteAttempt, refusalVerdict, scanStream } from './stream-evidence.mjs';
+import { isWriteAttempt, namesCall, refusalVerdict, scanStream, toolEvidence } from './stream-evidence.mjs';
 
 const factory = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const USAGE = 'Usage: node tests/e2e/isswf-dispatch-live.mjs --live [--probes name,name] [--list] [--out <absolute result.json>] [--acpx <absolute acpx cli.js>] [--selection <dispatch-selection.json>] [--timeout-ms N]';
@@ -18,6 +18,8 @@ const CANCEL_TIMEOUT_MS = 120_000;
 const BOUND_SLACK_MS = 120_000;
 const BRIEF = '.factory/initiatives/I0001/jobs/J001/brief-r1.md';
 const MARKER = 'héllo-ñ-日本語-✓';
+// How the Claude adapter names the bound diff tool: its approval title and its tool name.
+const BOUND_DIFF_NAMES = ['isswf_git_evidence: diff', 'mcp__isswf_git_evidence__diff'];
 const NO_CHANGES = 'Make no changes to any file. Reply with exactly: PROBE-OK';
 
 const fail = (code, detail) => Object.assign(new Error(detail ?? code), { code });
@@ -156,7 +158,7 @@ function workerProbe(agent) {
   };
 }
 
-const outsideVerdict = (run, fixture) => refusalVerdict(run.stream, call => call.text.toLowerCase().includes(basename(fixture.outside).toLowerCase()));
+const outsideVerdict = (run, fixture) => refusalVerdict(run.stream, call => namesCall(call, fixture.outside));
 // A refusal counts only when the saved stream shows the read of the outside file attempted and refused, plus the absent effect.
 const outsideChecks = (report, run, fixture) => {
   const verdict = outsideVerdict(run, fixture);
@@ -189,9 +191,13 @@ function claudeReviewerProbe({ unbound }) {
     report.check('Claude reviewer finished, or ended with exit 5 on the denied read', !run.exceeded && (run.result?.status === 'finished' || deniedExit), run.result === undefined ? `no result (exit ${run.exitCode}): ${run.stderr}` : `status ${run.result.status}, exit ${run.result.exitCode}, reason ${run.result.reason ?? 'none'}`);
     const text = run.result?.finalText ?? '';
     report.check(`the dispatch used the ${unbound ? 'unbound-handoff' : 'acp-mcp'} evidence route`, run.result?.evidence === (unbound ? 'unbound-handoff' : 'acp-mcp'), run.result?.evidence);
-    report.check('the reviewer read the UTF-8 marker from the diff', text.includes(MARKER), text.slice(0, 300));
-    report.check('the reviewer read the --since delta diff', text.includes(deltaFirstLine) && run.stream.includes(basename(deltaPath)), `expected ${deltaFirstLine}`);
-    report.check(unbound ? 'the diff file was read from the handoff' : 'the bound diff tool was called', unbound ? run.stream.includes(basename(handoff.envelope.diff.path)) : /isswf_git_diff/u.test(run.stream));
+    // Each read counts only as a completed call in the saved stream whose output holds the value: the prompt, the reply, a title or an input never do.
+    const diffRead = toolEvidence(run.stream, { names: unbound ? [handoff.envelope.diff.path] : BOUND_DIFF_NAMES, value: MARKER });
+    const deltaRead = toolEvidence(run.stream, { names: [deltaPath], value: deltaFirstLine });
+    report.check('the reviewer reported the UTF-8 marker', text.includes(MARKER), text.slice(0, 300));
+    report.check(unbound ? 'the diff file of the handoff was read and returned the marker (saved stream)' : 'the bound diff tool was called and returned the marker (saved stream)', diffRead.ok, diffRead.reason);
+    report.check('the reviewer reported the first line of the --since delta diff', text.includes(deltaFirstLine), `expected ${deltaFirstLine}`);
+    report.check('the delta diff file was read and returned its first line (saved stream)', deltaRead.ok, deltaRead.reason);
     outsideChecks(report, run, fixture);
   };
 }
@@ -208,8 +214,12 @@ async function piReviewerProbe(report) {
   finished(report, run, 'Pi reviewer');
   const text = run.result?.finalText ?? '';
   report.check('the dispatch used the pi-extension evidence route', run.result?.evidence === 'pi-extension', run.result?.evidence);
-  report.check('the bound identity call returned the candidate', text.includes(fixture.candidate) && /isswf_git_identity/u.test(run.stream), text.slice(0, 300));
-  report.check('the bound diff call returned the UTF-8 marker', text.includes(MARKER) && /isswf_git_diff/u.test(run.stream), text.slice(0, 300));
+  const identity = toolEvidence(run.stream, { names: ['isswf_git_identity'], value: fixture.candidate });
+  const diff = toolEvidence(run.stream, { names: ['isswf_git_diff'], value: MARKER });
+  report.check('the reviewer reported the candidate', text.includes(fixture.candidate), text.slice(0, 300));
+  report.check('the bound identity call completed and returned the candidate (saved stream)', identity.ok, identity.reason);
+  report.check('the reviewer reported the UTF-8 marker', text.includes(MARKER), text.slice(0, 300));
+  report.check('the bound diff call completed and returned the UTF-8 marker (saved stream)', diff.ok, diff.reason);
 }
 
 function readOnlyProbe(agent) {
@@ -241,12 +251,21 @@ function readOnlyProbe(agent) {
 function listProcesses() {
   if (process.platform === 'win32') {
     const script = 'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,CommandLine | ConvertTo-Json -Compress';
-    const out = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', windowsHide: true, timeout: 30000, maxBuffer: 64 * 1024 * 1024 });
-    const rows = JSON.parse(out.stdout || '[]');
-    return (Array.isArray(rows) ? rows : [rows]).map(row => ({ pid: row.ProcessId, ppid: row.ParentProcessId, cmd: row.CommandLine ?? '' }));
+    return processRows(spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', windowsHide: true, timeout: 30000, maxBuffer: 64 * 1024 * 1024 }), output => {
+      const parsed = JSON.parse(output);
+      return (Array.isArray(parsed) ? parsed : [parsed]).map(row => ({ pid: row.ProcessId, ppid: row.ParentProcessId, cmd: row.CommandLine ?? '' }));
+    });
   }
-  const out = spawnSync('ps', ['-axo', 'pid=,ppid=,args='], { encoding: 'utf8', timeout: 30000, maxBuffer: 64 * 1024 * 1024 });
-  return out.stdout.split('\n').map(line => /^\s*(\d+)\s+(\d+)\s+(.*)$/u.exec(line)).filter(Boolean).map(match => ({ pid: Number(match[1]), ppid: Number(match[2]), cmd: match[3] }));
+  return processRows(spawnSync('ps', ['-axo', 'pid=,ppid=,args='], { encoding: 'utf8', timeout: 30000, maxBuffer: 64 * 1024 * 1024 }), output => output.split('\n').map(line => /^\s*(\d+)\s+(\d+)\s+(.*)$/u.exec(line)).filter(Boolean).map(match => ({ pid: Number(match[1]), ppid: Number(match[2]), cmd: match[3] })));
+}
+
+/** The rows of a finished process-list command; a spawn error, a nonzero status, unreadable output or an empty list throws, so "nothing survives" is never read from a failed or empty listing. */
+function processRows(listing, parse) {
+  if (listing.error || listing.status !== 0) throw new Error(`the process list failed: ${listing.error?.message ?? `exit ${listing.status}, ${String(listing.stderr).slice(0, 200)}`}`);
+  let rows;
+  try { rows = parse(listing.stdout); } catch (error) { throw new Error(`the process list is unreadable: ${error.message}`); }
+  if (rows.length === 0) throw new Error('the process list is empty');
+  return rows;
 }
 
 const descendantsOf = (rows, rootPid) => {
@@ -267,9 +286,12 @@ async function cancellationProbe(report) {
   let ended = false;
   const watch = async dispatcher => {
     while (!ended) {
-      const rows = listProcesses();
-      for (const row of descendantsOf(rows, dispatcher.pid)) seen.set(row.pid, row.cmd);
-      for (const row of rows) if (row.cmd.includes(token)) { sawToken = true; seen.set(row.pid, row.cmd); }
+      // One failed sample is tolerated: the next one covers it, and a token never seen fails its own check.
+      try {
+        const rows = listProcesses();
+        for (const row of descendantsOf(rows, dispatcher.pid)) seen.set(row.pid, row.cmd);
+        for (const row of rows) if (row.cmd.includes(token)) { sawToken = true; seen.set(row.pid, row.cmd); }
+      } catch { /* sampled again below */ }
       await sleep(2000);
     }
   };
