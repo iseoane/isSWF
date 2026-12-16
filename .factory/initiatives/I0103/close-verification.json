@@ -1,0 +1,16 @@
+{
+  "schema": "isswf.close-verification",
+  "schemaVersion": 1,
+  "source": "ci",
+  "initiative": "I0103",
+  "head": "0b1e69ff6cbd41c18f5e84609447e533c4cbdae4",
+  "runUrl": "https://github.com/iseoane/isSWF/actions/runs/49738823673",
+  "checks": [
+    { "id": "Classify changed paths", "status": "passed" },
+    { "id": "Identity guard", "status": "passed" },
+    { "id": "Portable checks", "status": "passed" },
+    { "id": "Package and host discovery (ubuntu-latest)", "status": "passed" },
+    { "id": "Package and host discovery (windows-latest)", "status": "passed" },
+    { "id": "Platform checks", "status": "passed" }
+  ]
+}

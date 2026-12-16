@@ -195,18 +195,25 @@ Integration: initiative-branch
 
 ## J008
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: The single route works on Windows
 - Depends on: J009
 - Brief: [brief-r2.md](jobs/J008/brief-r2.md)
 - Blocker: None.
-- Next step: Initiative pull request to main, green CI at its exact head, merge and close (merged into initiative/I0103 as 0f123a9a).
+- Next step: None.
 
 ### Acceptance
 
 - J003 V004 F7 (known-limit carried here): `tests/isswf-dispatch.mjs` runs a POSIX-only `pi` shebang fixture with a relative PATH unconditionally; make it pass on native Windows.
 - On Windows, the operator runs the delegation probes (Claude and Pi delegates, Pi coordinating Claude, read-only refusal, bound tools, cancellation) and the tests; each failure is fixed in this job and the probes pass.
+
+### Evidence
+
+- Reviews: V001 failed (F1 to F7, fixed in A005); V002 passed at 34cf715e. Merged into initiative/I0103 as 0f123a9a
+- Windows live probes: all ten passed across two runs (A003), before the last corrections; not run again
+- Windows job-tier stamp on 470b22c6: 47 passed, 0 failed
+- PR #67 merged into main as 0b1e69ff after green CI at e043b460; CI on main passed on Linux and Windows: https://github.com/iseoane/isSWF/actions/runs/49738823673
 
 ## J010
 
