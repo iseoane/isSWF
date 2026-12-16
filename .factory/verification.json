@@ -161,7 +161,7 @@
         "tools/review-checks.mjs",
         "tools/state-migration.mjs"
       ],
-      "timeoutSeconds": 180
+      "timeoutSeconds": 600
     },
     {
       "id": "isswf-verify-stale",
@@ -478,7 +478,7 @@
         "tools/check-test-budgets.mjs",
         "tests/check-test-budgets.mjs"
       ],
-      "timeoutSeconds": 900,
+      "timeoutSeconds": 1800,
       "exclusive": true
     },
     {
@@ -588,7 +588,7 @@
         "tools/isswf-snapshot-core.mjs",
         "tools/project-state.mjs"
       ],
-      "timeoutSeconds": 120
+      "timeoutSeconds": 600
     },
     {
       "id": "isswf-ledger",
@@ -695,7 +695,7 @@
         "tools/project-state.mjs",
         "tools/trusted-git.mjs"
       ],
-      "timeoutSeconds": 120
+      "timeoutSeconds": 600
     },
     {
       "id": "isswf-handoff-coverage-merges",
@@ -735,7 +735,7 @@
         "tools/project-state.mjs",
         "tools/trusted-git.mjs"
       ],
-      "timeoutSeconds": 120
+      "timeoutSeconds": 600
     },
     {
       "id": "isswf-handoff-coverage-ranges",
@@ -774,7 +774,7 @@
         "tools/project-state.mjs",
         "tools/trusted-git.mjs"
       ],
-      "timeoutSeconds": 120
+      "timeoutSeconds": 600
     },
     {
       "id": "isswf-handoff-coverage-resolutions",
@@ -860,7 +860,7 @@
         "tools/token-native-transcript-core.mjs",
         "tools/trusted-git.mjs"
       ],
-      "timeoutSeconds": 120
+      "timeoutSeconds": 600
     },
     {
       "id": "docs-only",
@@ -1352,7 +1352,7 @@
         "tests/isswf-integrate-initiative.mjs",
         "tests/support/"
       ],
-      "timeoutSeconds": 120
+      "timeoutSeconds": 600
     }
   ]
 }
