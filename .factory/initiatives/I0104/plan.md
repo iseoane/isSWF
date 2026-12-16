@@ -21,6 +21,8 @@ Integration: initiative-branch
 - 2026-12-16: Asked whether to start I0104 in the proposed order, with J008 third. Operator: "ok". This starts every job of I0104. Order (value for effort, Windows jobs last): J010, J011, J008, J013, J002, J006, J005, J001, J009, J014, J015, J007, J004, J003, J016, J017, J012.
 - 2026-12-16: Asked which worker to use, because this Windows machine has no `nan` provider in Pi. Operator: Claude Sonnet medium. The reviewer is Pi `openai-codex/gpt-6.2-sol` high. This applies to every I0104 job dispatched from this machine and replaces the worker line of the r1 briefs.
 - 2026-12-16: Operator: "effort low por favor", right after asking whether the reviewer is OpenAI. Applied to the reviewer: Pi `openai-codex/gpt-6.2-sol` at `low` for every I0104 review, through an `Override:` line in each dispatch. This replaces the `high` of the briefs. The worker stays at `medium`.
+- 2026-12-16: Operator: one pull request per initiative. PR #69 (reviewer effort to low) was opened by mistake and closed; its commit 67d46437 is on `initiative/I0104` and still needs review coverage. The rule was already in `integration.md`, which the coordinator had read; the integration gate does not check it.
+- 2026-12-16: Found while dispatching the J010 review, for J002 r2: `isswf dispatch` always sends the effort of `dispatch-selection.json`, so the documented `Override:` line is refused (`refused-selection`); it also reads the plan and the brief from the checkout, so a job worktree older than main is refused (`refused-plan`, `refused-brief`). Every brief needs a bare SHA on its target base line, because `isswf-review-prepare` refuses a note there; the r1 briefs are fixed at their r2.
 
 ## J001
 
@@ -156,7 +158,7 @@ Integration: initiative-branch
 - Depends on: None
 - Brief: [brief-r3.md](jobs/J010/brief-r3.md)
 - Blocker: None.
-- Next step: Review V001 of candidate 616d7f2a and its job-tier stamp.
+- Next step: Attempt A002 corrects V001 F1 (correction cycle 1 of 2), then a delta review.
 
 ### Acceptance
 
