@@ -15,6 +15,8 @@ Integration: initiative-branch
 - 2026-12-16: I0103 closed (main 0b1e69ff, close 78c5b695). Operator accepted P7-P11 of `.factory/retrospectives/2026-12-16-i0103.md` ("si"): J008 to J012 added, prepared and not started. J012 is the only job that matters on Windows alone; J008 also needs Windows times for its rows.
 - 2026-12-16: the J001 to J007 briefs name the base 2159ed1a. I0103 J008 changed `tools/isswf-dispatch-core.mjs` and other included paths afterwards, so each brief is checked against main and revised (r2) before its dispatch. J001 r2 also covers shortened template labels and a preface on the heading line (`.factory/retrospectives/2026-12-16-i0103.md` F10).
 
+- 2026-12-16: Operator ("sí, añádelo a I0104"): J013 added, so retrospectives count as records. Prepared and not started. It relaxes a gate, so it needs an independent review.
+
 ## J001
 
 - Status: pending
@@ -182,3 +184,17 @@ Integration: initiative-branch
 ### Acceptance
 
 - On Windows, `isswf-verify` starts its checks with the variable spelled `Path` and no second spelling; other platforms are unchanged; a test covers it.
+
+## J013
+
+- Status: pending
+- Size: S
+- Objective: Retrospectives count as records
+- Depends on: J011
+- Brief: [brief-r1.md](jobs/J013/brief-r1.md)
+- Blocker: None.
+- Next step: Dispatch after J011 closes and the operator starts I0104.
+
+### Acceptance
+
+- A commit that changes only `<state>/initiatives/` and `<state>/retrospectives/*.md` is records-only for the records push guard, the integration gate and the CI path rules: it goes to the base under the existing records-only grant, needs no stamp, and starts no heavy CI job; any other path in the commit, another file type in `retrospectives/`, a `..` segment or a rename from or to another path keeps the current behavior; the retrospective procedure and the en/es guides say so; negative tests cover each refusal.
