@@ -1,4 +1,4 @@
-# I0104: Retrospective I0103 proposals P1-P6
+# I0104: Retrospective I0103 proposals P1-P11
 
 Type: enhancement
 
@@ -12,6 +12,9 @@ Integration: initiative-branch
 
 - 2026-12-15: The I0058 unread-methodology check (tools/isswf-record-check.mjs) stopped firing because dispatched attempt records carry no `Run:` line (I0103 1/36) and the error is swallowed. Operator approved widening J007 ("Si actualiza"): dispatch provides the Run identity, a missing transcript is reported visibly, a stub-acpx test proves the note fires. J007 size S→M.
 
+- 2026-12-16: I0103 closed (main 0b1e69ff, close 78c5b695). Operator accepted P7-P11 of `.factory/retrospectives/2026-12-16-i0103.md` ("si"): J008 to J012 added, prepared and not started. J012 is the only job that matters on Windows alone; J008 also needs Windows times for its rows.
+- 2026-12-16: the J001 to J007 briefs name the base 2159ed1a. I0103 J008 changed `tools/isswf-dispatch-core.mjs` and other included paths afterwards, so each brief is checked against main and revised (r2) before its dispatch. J001 r2 also covers shortened template labels and a preface on the heading line (`.factory/retrospectives/2026-12-16-i0103.md` F10).
+
 ## J001
 
 - Status: pending
@@ -20,7 +23,7 @@ Integration: initiative-branch
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch after I0103 closes and the operator starts I0104.
+- Next step: Revise the brief on main if needed, then dispatch after the operator starts I0104.
 
 ### Acceptance
 
@@ -34,7 +37,7 @@ Integration: initiative-branch
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch after I0103 closes and the operator starts I0104.
+- Next step: Revise the brief on main if needed, then dispatch after the operator starts I0104.
 
 ### Acceptance
 
@@ -48,7 +51,7 @@ Integration: initiative-branch
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch after I0103 closes and the operator starts I0104.
+- Next step: Revise the brief on main if needed, then dispatch after the operator starts I0104.
 
 ### Acceptance
 
@@ -62,7 +65,7 @@ Integration: initiative-branch
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch after I0103 closes and the operator starts I0104.
+- Next step: Revise the brief on main if needed, then dispatch after the operator starts I0104.
 
 ### Acceptance
 
@@ -76,7 +79,7 @@ Integration: initiative-branch
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch after I0103 closes and the operator starts I0104.
+- Next step: Revise the brief on main if needed, then dispatch after the operator starts I0104.
 
 ### Acceptance
 
@@ -90,7 +93,7 @@ Integration: initiative-branch
 - Depends on: J002
 - Brief: [brief-r1.md](jobs/J006/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch after I0103 closes and the operator starts I0104.
+- Next step: Revise the brief on main if needed, then dispatch after the operator starts I0104.
 
 ### Acceptance
 
@@ -104,8 +107,78 @@ Integration: initiative-branch
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J007/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch after I0103 closes and the operator starts I0104.
+- Next step: Revise the brief on main if needed, then dispatch after the operator starts I0104.
 
 ### Acceptance
 
 - The job-brief template's `Methodology considered` lists every resource of the coordinator skill's optional methodology triggers table, each `selected` or `not selected: <reason>`; a commit that adds or changes a brief is refused when a resource is missing or has no reason, naming it; the resource list is read from the skill's table (single source); tests; en/es guides.
+
+## J008
+
+- Status: pending
+- Size: M
+- Objective: Every CI test has a local check row or a written exemption
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J008/brief-r1.md)
+- Blocker: None.
+- Next step: Dispatch after the operator starts I0104.
+
+### Acceptance
+
+- Each test that `.github/workflows/quality.yml` runs is run by a row of `.factory/verification.json` with its platforms, or is listed as exempt with a reason (including the tests only `check-quality` runs, which Windows does not get); a test fails when a workflow test has neither; the ten tests of finding F1 are resolved; `windows-identity-failure` names the platforms it applies to.
+
+## J009
+
+- Status: pending
+- Size: M
+- Objective: Shell guards check a commit whose directory is a variable
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J009/brief-r1.md)
+- Blocker: None.
+- Next step: Dispatch after the operator starts I0104.
+
+### Acceptance
+
+- The guards resolve a literal assignment made earlier in the same command (`R=C:/x; cd $R && git commit`), so the plan, record and branch guards check that commit; a `git commit` whose directory stays unresolved is refused when the session checkout has staged initiative records, naming the literal-path form; other commands keep their current behavior; negative tests cover quoted, reassigned and computed values.
+
+## J010
+
+- Status: pending
+- Size: S
+- Objective: Closing the last job writes its evidence under that job
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J010/brief-r1.md)
+- Blocker: None.
+- Next step: Dispatch after the operator starts I0104.
+
+### Acceptance
+
+- In the plan editor and the plan parser, a job section ends at the next level-2 heading, whatever it is; closing the last job of a plan followed by `## Proposals` puts the evidence under the job; text under another section never counts as job evidence; every existing plan in the repository still parses, or the ones that do not are listed and fixed.
+
+## J011
+
+- Status: pending
+- Size: M
+- Objective: The stamp gate accepts code that is already stamped
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J011/brief-r1.md)
+- Blocker: None.
+- Next step: Dispatch after the operator starts I0104.
+
+### Acceptance
+
+- A commit whose files outside the initiatives directory are identical to those of a stamped commit needs no new stamp; any other difference, including a file mode or a deletion, still needs one; `isswf-integrate` and the push gate use the same lookup; negative tests cover each difference.
+
+## J012
+
+- Status: pending
+- Size: XS
+- Objective: Windows local checks see the variable as PowerShell spells it
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J012/brief-r1.md)
+- Blocker: None.
+- Next step: Dispatch after the operator starts I0104.
+
+### Acceptance
+
+- On Windows, `isswf-verify` starts its checks with the variable spelled `Path` and no second spelling; other platforms are unchanged; a test covers it.

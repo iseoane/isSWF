@@ -46,6 +46,7 @@ Integration: initiative-branch
 - 2026-12-15: Operator: "entregame la iniciativa cerrada y con Windows ok"; Sophos slows this Windows machine, so a timed-out check is rerun alone before it counts as a failure.
 - 2026-12-16: CI failed on PR #67 at 0f123a9a, on Linux and Windows: the CI-only `tests/j030-reverse-protocol.mjs` still required the "Portable JSONL projection" section that J006 (ac5af0cd) removed from the Claude host guide. The later CI steps pass locally on Windows. Fixed forward in J010, as the integration procedure requires; covered by the initiative start.
 - 2026-12-16: CI on PR #67 at 2cc0fe9a passed on Linux and failed on Windows in `tests/isswf-dispatch.mjs:700` (`host-executable-not-found`). The test sets `PATH` beside the inherited `Path` that PowerShell uses, so the stand-in Pi is not found. Reproduced locally with `Path`; the CI steps after it pass that way. Fixed forward in J011, covered by the initiative start.
+- Operator 2026-12-16: retrospective accepted, record `.factory/retrospectives/2026-12-16-i0103.md`; its P7-P11 accepted and prepared as I0104 J008-J012.
 
 ## J001
 
