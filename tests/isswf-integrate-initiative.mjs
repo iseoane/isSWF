@@ -27,8 +27,8 @@ async function optedIn({ stamp = true, plan = EXPLICIT, recordsOnBase = true, re
   const f = await fixture({ recordsOnBase, recordsOnBranch, ...options });
   forgeCommit(f, { [PLAN_PATH]: plan }, 'docs: plan');
   git(f.project, 'push', '-q', 'origin', `${f.base}:refs/heads/${BRANCH}`);
-  // The stamp is keyed by the code commit; a records-only head above it is covered by that stamp.
-  if (stamp) await put(f.project, `.git/isswf/verification-stamps/${f.candidate}.json`, JSON.stringify({ candidate: f.candidate, tier: 'job', checks: [] }));
+  // The stamp is keyed by the code commit; a records-only head above it is covered by that stamp. Its base is the merge base with origin/main, as the job tier records it.
+  if (stamp) await put(f.project, `.git/isswf/verification-stamps/${f.candidate}.json`, JSON.stringify({ candidate: f.candidate, tier: 'job', base: git(f.project, 'merge-base', f.candidate, 'origin/main'), checks: [] }));
   return f;
 }
 const initiativeTip = f => git(f.origin, 'rev-parse', BRANCH);
@@ -208,7 +208,7 @@ try {
     // The integration gate on the branch's head: integrate's merge commit carries no stamp of its own, so `gh pr create` is covered by an initiative-tier stamp at the head.
     const gate = () => unstampedCommit(f.project, head, 'origin/main', '.factory', async (argv, cwd) => { const run = spawnSync('git', ['-C', cwd, ...argv], { encoding: 'utf8' }); return { exitCode: run.status, stdout: run.stdout }; }, path => readFile(path, 'utf8'));
     assert.equal(await gate(), head);
-    await put(f.project, `.git/isswf/verification-stamps/${head}.json`, JSON.stringify({ candidate: head, tier: 'initiative', checks: [] }));
+    await put(f.project, `.git/isswf/verification-stamps/${head}.json`, JSON.stringify({ candidate: head, tier: 'initiative', base: git(f.project, 'merge-base', head, 'origin/main'), checks: [] }));
     assert.equal(await gate(), undefined);
 
     for (const [name, options] of [['pending', { ci: 'PENDING' }], ['stale head', { ciHead: 'b'.repeat(40) }]]) {

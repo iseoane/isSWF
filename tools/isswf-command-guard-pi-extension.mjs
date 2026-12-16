@@ -95,7 +95,7 @@ export default function (pi) {
     if (verification.deny !== undefined) return { block: true, reason: verification.deny };
     const pushes = await checkRecordsPush({ command, cwd: ctx.cwd, git });
     if (pushes.deny !== undefined) return { block: true, reason: pushes.deny };
-    const gate = await checkIntegrationGate({ command, cwd: ctx.cwd, git, read: readLimited, coverage: gateCoverage(git), platform: process.platform });
+    const gate = await checkIntegrationGate({ command, cwd: ctx.cwd, git, read: readLimited, list: dir => readdir(dir), coverage: gateCoverage(git), platform: process.platform });
     if (gate.deny !== undefined) return { block: true, reason: gate.deny };
     if (gate.note !== undefined && event.toolCallId !== undefined) notes.set(event.toolCallId, gate.note);
     if (branch.reobserve.length && event.toolCallId !== undefined) switching.set(event.toolCallId, branch.reobserve);
