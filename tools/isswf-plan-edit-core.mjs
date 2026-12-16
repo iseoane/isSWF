@@ -1,12 +1,11 @@
 // No Node imports, as in isswf-plan-core.mjs: a runtime without Node built-ins can call these on plan text.
-import { canTransition, jobStates, parsePlan, planErrorDetail, planType } from './isswf-plan-core.mjs';
+import { canTransition, isLevel2Heading, jobStates, parsePlan, planErrorDetail, planType } from './isswf-plan-core.mjs';
 
 // Lines keep their own endings, so an edit never touches the bytes of the lines around it.
 const linesOf = text => text.split(/(?<=\n)/u);
 const content = line => line.replace(/\r?\n$/u, '');
 const ending = line => line.slice(content(line).length);
 const identifier = /^[A-Z][A-Z0-9-]{0,63}$/u;
-const level2 = /^## /u;
 const eolOf = text => (text.includes('\r\n') ? '\r\n' : '\n');
 const editableFields = ['Status', 'Brief', 'Blocker', 'Next step'];
 
@@ -31,7 +30,7 @@ function guarded(text, change) {
 function locate(lines, job) {
   const start = lines.findIndex(line => content(line) === `## ${job}`);
   if (start < 0) throw editError('unknown-job', { job });
-  const next = lines.findIndex((line, index) => index > start && level2.test(content(line)));
+  const next = lines.findIndex((line, index) => index > start && isLevel2Heading(content(line)));
   return { start, end: next < 0 ? lines.length : next };
 }
 

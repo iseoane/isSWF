@@ -102,6 +102,8 @@ export const jobSize = value => {
   const token = sizeToken(value);
   return token && JOB_SIZES.includes(token) ? token : null;
 };
+/** A level-2 Markdown heading: up to three leading spaces, `##`, then a space, a tab or the end of the line. Any such heading ends a job; only `## <ID>` starts one. */
+export const isLevel2Heading = line => /^ {0,3}##(?:[ \t]|$)/u.test(line);
 const FIELDS = ['Objective', 'Depends on', 'Brief', 'Blocker', 'Next step'];
 export function parsePlan(markdown) {
   const jobs = [], seen = new Set(); let current, section, type, typeLine;
@@ -116,7 +118,7 @@ export function parsePlan(markdown) {
     if (header) {
       if (seen.has(header[1])) throw planError('duplicate-job', { job: header[1], line: lineNo });
       seen.add(header[1]); current = { id: header[1], acceptance: [], evidence: [], line: lineNo, lines: {} }; jobs.push(current); section = null;
-    } else if (/^## /u.test(line)) current = undefined; // another level-2 section ends the job; its lines are not the job's
+    } else if (isLevel2Heading(line)) current = undefined; // another level-2 section ends the job; its lines are not the job's
     else if (current) {
       const field = section ? null : /^- (Status|Size|Objective|Depends on|Brief|Blocker|Next step): (.+)$/u.exec(line);
       if (field) {
