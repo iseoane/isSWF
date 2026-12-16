@@ -209,13 +209,13 @@ Integration: initiative-branch
 
 ## J010
 
-- Status: in-progress
+- Status: completed
 - Size: XS
 - Objective: The initiative's CI passes after the reverse route's guide section was retired
 - Depends on: J009
 - Brief: [brief-r1.md](jobs/J010/brief-r1.md)
 - Blocker: None.
-- Next step: Coordinator fixes the stale test and texts; independent review; Windows stamp.
+- Next step: None.
 
 ### Acceptance
 
@@ -232,3 +232,4 @@ Integration: initiative-branch
 - J008: on Windows, a timeout that fires while acpx is still starting can leave `cleanup: unknown` and surviving processes when dispatch runs in-process (A001).
 - J008: `isswf-record-new review-from` answers `report-not-found` when the reviewer's preface ends on the same line as `# Review report`, as in the joined `finalText` of a dispatch (observed with V001).
 - J008: `isswf-verify --tier initiative` runs base-manifest checks whose test files the initiative removed, so an initiative that retires a test cannot get that stamp; only the job tier handles the case (by source reading).
+- Merged into initiative/I0103, review V001 passed, Windows job-tier stamp on 4df8376e
