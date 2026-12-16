@@ -1,0 +1,11 @@
+{
+  "name": "isswf-acpx-prefix",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Controlled manifest for the pinned isSWF delegation prefix.",
+  "dependencies": {
+    "acpx": "0.26.0",
+    "pi-acp": "0.0.36",
+    "@agentclientprotocol/claude-agent-acp": "0.117.1"
+  }
+}

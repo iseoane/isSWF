@@ -1,0 +1,1455 @@
+import { defaultAcpxPath, handoffReadOptions } from '../tools/isswf-dispatch-core.mjs';
+import { gitFixtureArgs, initRepository } from './support/git-fixture.mjs';
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { chmod, lstat, mkdir, mkdtemp, readFile, realpath, rm, rmdir, stat, symlink, unlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { delimiter, dirname, join, posix, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const source = resolve(process.argv[2] || '.');
+const pinsPath = join(source, 'tools/isswf-acpx-pins.mjs');
+const fallbackPins = {
+  acpx: { name: 'acpx', version: '0.26.0', bin: 'acpx' },
+  adapters: {
+    claude: { name: '@agentclientprotocol/claude-agent-acp', version: '0.117.1', bin: 'claude-agent-acp' },
+    pi: { name: 'pi-acp', version: '0.0.36', bin: 'pi-acp' },
+  },
+};
+let ACPX_PINS = fallbackPins;
+try { ({ ACPX_PINS } = await import(pathToFileURL(pinsPath).href)); } catch (error) { if (error?.code !== 'ERR_MODULE_NOT_FOUND') throw error; }
+const cliPath = join(source, 'tools/isswf-dispatch.mjs');
+const corePath = join(source, 'tools/isswf-dispatch-core.mjs');
+const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-dispatch-')));
+const pinnedPrefix = join(root, 'pinned-install');
+const acpx = join(pinnedPrefix, 'node_modules/acpx/dist/cli.js');
+const project = join(root, 'project');
+const standin = join(root, 'standin-acp.mjs');
+const adapterPin = agent => ACPX_PINS.adapters[agent];
+const adapterBinPath = agent => join(pinnedPrefix, 'node_modules', ...adapterPin(agent).name.split('/'), 'dist/index.js');
+const fakePiBin = join(root, 'fake pi bin');
+const realSource = await realpath(source);
+const nativeReadRule = (path, subtree = false) => {
+  const text = process.platform === 'win32' ? `//${path[0].toLowerCase()}${path.slice(2).replaceAll('\\', '/')}` : `//${path}`;
+  return subtree ? `${text}/**` : text;
+};
+const factoryAgentsRule = `Read(${nativeReadRule(join(realSource, '.agents'), true)})`;
+const BRIEF = '.factory/initiatives/I0001/jobs/J001/brief-r1.md';
+const CLAUDE_MODEL = 'anthropic/test-model';
+const PI_MODEL = 'nan/test-model';
+const TOOL_REFUSAL = '{"ok":false,"code":"unreadable","detail":"the task file is unreadable"}';
+const { reviewHandoff } = await import(pathToFileURL(join(source, 'tools/isswf-handoff.mjs')).href);
+
+const put = async (path, text) => { await mkdir(dirname(path), { recursive: true }); await writeFile(path, text); };
+const profileBody = async path => {
+  const text = (await readFile(join(source, path), 'utf8')).replaceAll('\r\n', '\n');
+  return /^---\n[\s\S]*?\n---\n([\s\S]*)$/u.exec(text)[1].trim();
+};
+const claudeWorkerProfile = await profileBody('.agents/hosts/claude/agents/isswf-worker.md');
+const piWorkerProfile = await profileBody('.agents/hosts/pi/agents/isswf-worker.md');
+const exists = path => stat(path).then(() => true, () => false);
+const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
+const gone = async pid => { for (let i = 0; i < 60 && alive(pid); i += 1) await new Promise(done => setTimeout(done, 50)); return !alive(pid); };
+const git = (...args) => {
+  const result = spawnSync('git', gitFixtureArgs(['-C', project, ...args]), { encoding: 'utf8', windowsHide: true });
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout.trim();
+};
+const job = status => `## J001\n\n- Status: ${status}\n- Objective: Synthetic\n- Depends on: None\n- Brief: [brief-r1.md](jobs/J001/brief-r1.md)\n- Blocker: None.\n- Next step: None.\n\n### Acceptance\n\n- Observable outcome\n\n### Evidence\n\n- None.\n`;
+const plan = status => `# I0001: Synthetic\n\nType: bug\n\n${job(status)}`;
+const selection = {
+  schemaVersion: 1,
+  agents: {
+    claude: {
+      'isswf-worker': { model: CLAUDE_MODEL, effort: 'high' },
+      'isswf-researcher': { model: CLAUDE_MODEL, effort: 'low' },
+      'isswf-reviewer': { model: CLAUDE_MODEL, effort: 'low' },
+      'isswf-planner': { model: CLAUDE_MODEL, effort: 'low' },
+    },
+    pi: {
+      'isswf-worker': { model: PI_MODEL, effort: 'medium' },
+      'isswf-researcher': { model: PI_MODEL, effort: 'low' },
+      'isswf-reviewer': { model: PI_MODEL, effort: 'low' },
+      'isswf-planner': { model: PI_MODEL, effort: 'low' },
+    },
+    standin: {
+      'isswf-researcher': { model: CLAUDE_MODEL, effort: 'low' },
+    },
+  },
+  routes: { claude: { 'isswf-worker': 'pi-launch', 'isswf:isswf-worker': 'pi-launch' } },
+};
+const selectionText = `${JSON.stringify(selection)}`;
+const acpxConfig = {
+  agents: {
+    standin: { argv: [process.execPath, standin] },
+  },
+};
+
+// A stand-in ACP agent reached through acpx: it advertises model and both effort option names and answers one prompt without any model call.
+const standinSource = (adapterName = 'standin-acp', adapterVersion = '9.8.7') => `
+import { spawn } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+const mode = process.env.STANDIN_MODE || 'ok';
+const piAgentDir = process.env.PI_CODING_AGENT_DIR;
+const piSettingsPath = piAgentDir ? join(piAgentDir, 'settings.json') : undefined;
+const record = {
+  argv: process.argv.slice(2),
+  cwd: process.cwd(),
+  script: process.argv[1],
+  home: process.env.HOME ?? null,
+  userProfile: process.env.USERPROFILE ?? null,
+  env: { PI_SUBAGENT_EXTENSION_BINDINGS: process.env.PI_SUBAGENT_EXTENSION_BINDINGS, ISSWF_GIT_EVIDENCE_BINDINGS: process.env.ISSWF_GIT_EVIDENCE_BINDINGS, PI_ACP_PI_COMMAND: process.env.PI_ACP_PI_COMMAND },
+  bindingEnvKeys: Object.keys(process.env).filter(key => ['PI_SUBAGENT_EXTENSION_BINDINGS', 'ISSWF_GIT_EVIDENCE_BINDINGS'].includes(key.toUpperCase())).sort(),
+  path: Object.entries(process.env).find(([key]) => key.toUpperCase() === 'PATH')?.[1] ?? '',
+  piAgentDir: piAgentDir ?? null,
+  piSettings: piSettingsPath && existsSync(piSettingsPath) ? JSON.parse(readFileSync(piSettingsPath, 'utf8')) : null,
+};
+writeFileSync(process.env.STANDIN_RECORD, JSON.stringify(record));
+if (process.env.STANDIN_SELF_PID) writeFileSync(process.env.STANDIN_SELF_PID, String(process.pid));
+const option = (id, category, values) => ({ id, name: id, type: 'select', ...(category ? { category } : {}), currentValue: values[0], options: values.map(value => ({ value, name: value })) });
+let configOptions = [
+  option('model', 'model', ['default', '${CLAUDE_MODEL}', '${PI_MODEL}']),
+  option('mode', undefined, ['default', 'acceptEdits', 'plan', 'auto', 'bypassPermissions']),
+  option('effort', undefined, ['off', 'low', 'medium', 'high']),
+  option('thought_level', undefined, ['off', 'low', 'medium', 'high']),
+];
+const send = message => process.stdout.write(JSON.stringify(message) + '\\n');
+const rl = createInterface({ input: process.stdin });
+rl.on('line', line => {
+  if (!line.trim()) return;
+  const message = JSON.parse(line);
+  if (message.method === 'initialize') {
+    send({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: 1, agentCapabilities: { promptCapabilities: {} }, agentInfo: { name: '${adapterName}', version: '${adapterVersion}' } } });
+  } else if (message.method === 'session/new') {
+    record.sessionNew = message.params;
+    writeFileSync(process.env.STANDIN_RECORD, JSON.stringify(record));
+    send({ jsonrpc: '2.0', id: message.id, result: { sessionId: 'standin-session', configOptions } });
+  } else if (message.method === 'session/set_config_option') {
+    configOptions = configOptions.map(item => item.id === message.params.configId ? { ...item, currentValue: message.params.value } : item);
+    send({ jsonrpc: '2.0', id: message.id, result: { configOptions } });
+  } else if (message.method === 'session/prompt') {
+    writeFileSync(process.env.STANDIN_PROMPT, message.params.prompt.map(block => block.text ?? '').join(''));
+    if (mode === 'hang' || mode === 'hang-detached' || mode === 'hang-detached-sanitized' || mode === 'hang-daemon') {
+      if (mode === 'hang-daemon') {
+        const code = "import { spawn } from 'node:child_process'; import { writeFileSync } from 'node:fs'; const daemon = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true, detached: true }); writeFileSync(process.env.STANDIN_PID, String(daemon.pid)); daemon.unref(); process.exit(0);";
+        const middle = spawn(process.execPath, ['--input-type=module', '-e', code], { stdio: 'ignore', windowsHide: true });
+        middle.unref();
+      } else {
+        const grandchild = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+          stdio: 'ignore', windowsHide: true, detached: mode !== 'hang',
+          ...(mode === 'hang-detached-sanitized' && { env: { PATH: process.env.PATH ?? '' } }),
+        });
+        writeFileSync(process.env.STANDIN_PID, String(grandchild.pid));
+      }
+      setInterval(() => {}, 1000);
+      return;
+    }
+    const chunk = text => send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'standin-session', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } } });
+    if (mode === 'refusal') {
+      chunk('Refused.');
+      send({ jsonrpc: '2.0', id: message.id, result: { stopReason: 'refusal' } });
+    } else if (mode === 'usage') {
+      send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'standin-session', update: { sessionUpdate: 'usage_update', used: 19049, size: 1000000, cost: { amount: 0.00210872, currency: 'USD' } } } });
+      chunk('Hello ');
+      chunk('world');
+      send({ jsonrpc: '2.0', id: message.id, result: { stopReason: 'end_turn', usage: { inputTokens: 2, outputTokens: 5, cachedReadTokens: 9622, cachedWriteTokens: 9420, totalTokens: 19049 } } });
+    } else {
+      chunk('Hello ');
+      chunk('world');
+      send({ jsonrpc: '2.0', id: message.id, result: { stopReason: 'end_turn' } });
+    }
+  } else if (message.id !== undefined) {
+    send({ jsonrpc: '2.0', id: message.id, error: { code: -32601, message: 'unknown method ' + message.method } });
+  }
+});
+rl.on('close', () => { if (mode !== 'hang') process.exit(0); });
+`;
+const quoteArg = value => (/[\s"'\\]/u.test(value) ? `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"` : value);
+const standinCommand = `${quoteArg(process.execPath)} ${quoteArg(standin)}`;
+const adapterCommand = agent => `${quoteArg(process.execPath)} ${quoteArg(adapterBinPath(agent))}`;
+const fakePiLoader = pathToFileURL(join(source, 'tooling/host-tests/node_modules/@earendil-works/pi-coding-agent/dist/index.js')).href;
+const fakePiSource = `
+import { writeFileSync } from 'node:fs';
+import { discoverAndLoadExtensions } from ${JSON.stringify(fakePiLoader)};
+const args = process.argv.slice(2);
+const marker = process.env.FAKE_PI_RECORD;
+const extensionAt = args.indexOf('-e');
+let tools = [];
+let errors = [];
+if (extensionAt >= 0) {
+  const loaded = await discoverAndLoadExtensions([args[extensionAt + 1]], process.cwd(), ${JSON.stringify(join(root, 'empty-agent-dir'))});
+  tools = loaded.extensions.flatMap(extension => [...extension.tools.keys()]).sort();
+  errors = loaded.errors.map(error => error.error);
+}
+if (marker) writeFileSync(marker, JSON.stringify({ argv: args, tools, errors, bindings: process.env.PI_SUBAGENT_EXTENSION_BINDINGS }));
+`;
+// PowerShell spells the variable `Path`; a copy of the environment that kept it beside `PATH` would hide the stand-in Pi directory.
+const envFor = (name, mode) => ({
+  ...Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toUpperCase() !== 'PATH')),
+  PATH: `${fakePiBin}${delimiter}${process.env.PATH ?? ''}`,
+  PI_SUBAGENT_EXTENSION_BINDINGS: 'inherited-coordinator-binding',
+  ISSWF_GIT_EVIDENCE_BINDINGS: 'inherited-claude-binding',
+  PI_CODING_AGENT_DIR: join(root, 'pi-agent'),
+  STANDIN_MODE: mode,
+  STANDIN_RECORD: join(root, `${name}.record.json`),
+  STANDIN_PROMPT: join(root, `${name}.prompt.txt`),
+  STANDIN_PID: join(root, `${name}.pid`),
+  STANDIN_SELF_PID: join(root, `${name}.standin.pid`),
+  FAKE_PI_RECORD: join(root, `${name}.fake-pi.json`),
+});
+const cli = (name, args, mode = 'ok', env = envFor(name, mode)) => spawnSync(process.execPath, [cliPath, ...args], { encoding: 'utf8', windowsHide: true, env, timeout: 30000 });
+const parsedOptions = stream => stream.split(/\r?\n/u).filter(Boolean).map(line => JSON.parse(line))
+  .filter(message => message.method === 'session/set_config_option')
+  .map(message => `${message.params.configId}=${message.params.value}`);
+const removeLink = async path => {
+  const info = await lstat(path).catch(() => undefined);
+  if (!info?.isSymbolicLink()) return;
+  if (process.platform === 'win32') await rmdir(path);
+  else await unlink(path);
+};
+const stopFixtureTree = async (acpxPid, standinPid, descendantPid) => {
+  if (acpxPid > 0) {
+    if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(acpxPid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+    else { try { process.kill(-acpxPid, 'SIGKILL'); } catch { /* already gone */ } }
+    await gone(acpxPid);
+  }
+  for (const pid of [standinPid, descendantPid]) {
+    if (!(pid > 0) || pid === acpxPid) continue;
+    if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+    else { try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ } }
+    await gone(pid);
+  }
+};
+
+let checkpoint;
+try {
+  await mkdir(join(root, 'pi-agent'), { recursive: true });
+  await put(standin, standinSource());
+  await put(join(fakePiBin, 'pi'), `#!${process.execPath}\n${fakePiSource}`);
+  await chmod(join(fakePiBin, 'pi'), 0o755);
+  await put(join(fakePiBin, 'pi-launcher.js'), fakePiSource);
+  await put(join(fakePiBin, 'pi.cmd'), `@echo off\r\n"${process.execPath.replaceAll('%', '%%')}" "%~dp0pi-launcher.js" %*\r\n`);
+  const hostAcpx = await realpath(join(source, 'tooling/host-tests/node_modules/acpx'));
+  const pinnedModules = join(pinnedPrefix, 'node_modules');
+  await mkdir(pinnedModules, { recursive: true });
+  await symlink(hostAcpx, join(pinnedModules, 'acpx'), process.platform === 'win32' ? 'junction' : 'dir');
+  for (const agent of ['claude', 'pi']) {
+    const pin = adapterPin(agent);
+    const packageRoot = join(pinnedModules, ...pin.name.split('/'));
+    await put(join(packageRoot, 'package.json'), `${JSON.stringify({ name: pin.name, version: pin.version, bin: { [pin.bin]: 'dist/index.js' } }, null, 2)}\n`);
+    await put(join(packageRoot, 'dist/index.js'), standinSource(agent === 'claude' ? 'claude-agent-acp' : 'pi-acp', pin.version));
+  }
+  assert.notEqual(project, await realpath(source), 'the fixture checkout is separate from the factory');
+  await put(join(project, '.factory/dispatch-selection.json'), selectionText);
+  await put(join(project, '.factory/initiatives/I0001/plan.md'), plan('in-progress'));
+  await put(join(project, BRIEF), '# brief\n\n## Identity and authorization\n\n- Risk: MEDIUM.\n');
+  await put(join(project, '.acpxrc.json'), JSON.stringify(acpxConfig));
+  initRepository(project, [], { localConfig: false });
+  git('add', '-A');
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'fixture');
+  checkpoint = git('rev-parse', 'HEAD');
+  await put(join(project, '.factory/initiatives/I0001/jobs/J001/brief-r2.md'), '# untracked\n');
+
+  // The pins live in one module; the host-tests manifest and lockfile use the same exact versions.
+  {
+    const hostManifest = JSON.parse(await readFile(join(source, 'tooling/host-tests/package.json'), 'utf8'));
+    const hostLock = JSON.parse(await readFile(join(source, 'tooling/host-tests/package-lock.json'), 'utf8'));
+    for (const pin of [ACPX_PINS.acpx, ACPX_PINS.adapters.pi, ACPX_PINS.adapters.claude]) {
+      assert.equal(hostManifest.dependencies[pin.name], pin.version, `${pin.name} is pinned in tooling/host-tests/package.json`);
+      assert.equal(hostLock.packages[''].dependencies[pin.name], pin.version, `${pin.name} is pinned in the host-tests lockfile root`);
+      assert.equal(hostLock.packages[`node_modules/${pin.name}`]?.version, pin.version, `${pin.name} is locked at its pinned version`);
+    }
+    assert.ok((await readFile(pinsPath, 'utf8')).length > 0, 'the single pin module exists');
+  }
+
+  const baseTask = () => `Work on ${BRIEF}.\ncheckpoint ${checkpoint}\nbase ${checkpoint}`;
+  const workerTask = (extra = '') => `${baseTask()}\ncheckout: ${project}\nbranch: feature\n${extra}`;
+
+  // The CLI refuses incomplete invocations and guard failures with a named JSON code before any record or process exists.
+  {
+    const usage = cli('usage', ['--project', project]);
+    assert.equal(usage.status, 2, usage.stderr.trim());
+    assert.equal(JSON.parse(usage.stdout).code, 'usage');
+    const taskFile = join(root, 'refused-task.md');
+    await put(taskFile, 'No references here.\n');
+    const recordDir = join(root, 'cli-refused.records');
+    const refused = cli('cli-refused', ['--project', project, '--agent', 'pi', '--role', 'isswf-researcher', '--task-file', taskFile, '--record-dir', recordDir, '--acpx', acpx]);
+    assert.equal(refused.status, 2, refused.stderr.trim());
+    assert.equal(JSON.parse(refused.stdout).code, 'refused-references');
+    assert.equal(await exists(recordDir), false, 'a refusal writes no record');
+  }
+
+  // The opt-in live suite refuses without its opt-in; this focused check calls no model and runs here so CI and the job tier execute it.
+  {
+    const refusal = spawnSync(process.execPath, [join(source, 'tests/isswf-dispatch-live-refusal.mjs'), source], { encoding: 'utf8', windowsHide: true, timeout: 60000 });
+    assert.equal(refusal.status, 0, `${refusal.stdout}${refusal.stderr}`);
+  }
+
+  // The Read allowlist rule forms and the factory-root grant are checked by a focused test that calls no model.
+  {
+    const rules = spawnSync(process.execPath, [join(source, 'tests/isswf-dispatch-read-rules.mjs'), source], { encoding: 'utf8', windowsHide: true, timeout: 60000 });
+    assert.equal(rules.status, 0, `${rules.stdout}${rules.stderr}`);
+  }
+
+  const { dispatch } = await import(pathToFileURL(corePath).href);
+  const recordDirFor = name => join(root, `${name}.records`);
+  const run = (name, mode, options = {}) => {
+    const env = envFor(name, mode);
+    const args = {
+      project, agent: 'pi', role: 'isswf-worker', task: workerTask(), recordDir: recordDirFor(name), acpx, env, timeoutMs: 20000, ...options,
+    };
+    // On Windows acpx 0.26.0 refuses raw --agent command strings; dispatch uses the pinned adapter through its positional-agent config.
+    if (process.platform !== 'win32' && options.agentCommand === undefined) args.agentCommand = standinCommand;
+    return dispatch(args);
+  };
+
+  // Without --acpx the dispatch resolves the standard pinned prefix under the user data directory, per platform.
+  {
+    // Linux resolution follows POSIX rules, so its fixtures are POSIX paths even on a Windows host.
+    const posixRoot = '/var/isswf-fixture';
+    assert.equal(defaultAcpxPath({ env: { XDG_DATA_HOME: posix.join(posixRoot, 'data') }, platform: 'linux' }), posix.join(posixRoot, 'data', 'isswf', 'acpx', 'node_modules', 'acpx', 'dist', 'cli.js'));
+    assert.equal(defaultAcpxPath({ env: { HOME: posix.join(posixRoot, 'home') }, platform: 'linux' }), posix.join(posixRoot, 'home', '.local', 'share', 'isswf', 'acpx', 'node_modules', 'acpx', 'dist', 'cli.js'));
+    assert.equal(defaultAcpxPath({ env: { XDG_DATA_HOME: 'relative', HOME: posix.join(posixRoot, 'home') }, platform: 'linux' }), posix.join(posixRoot, 'home', '.local', 'share', 'isswf', 'acpx', 'node_modules', 'acpx', 'dist', 'cli.js'), 'a non-absolute XDG_DATA_HOME is ignored');
+    assert.equal(defaultAcpxPath({ env: { LOCALAPPDATA: 'C:\\Users\\u\\AppData\\Local' }, platform: 'win32' }), 'C:\\Users\\u\\AppData\\Local\\isswf\\acpx\\node_modules\\acpx\\dist\\cli.js');
+    assert.equal(defaultAcpxPath({ env: { XDG_DATA_HOME: 'C:/data' }, platform: 'win32' }), undefined, 'win32 resolves only %LOCALAPPDATA%');
+    assert.equal(defaultAcpxPath({ env: { LOCALAPPDATA: 'C:/data' }, platform: 'linux' }), undefined, 'linux ignores %LOCALAPPDATA%');
+    assert.equal(defaultAcpxPath({ env: {}, platform: 'linux' }), undefined, 'no data directory, no default path');
+  }
+
+  // A dispatch without --acpx and without the standard pinned prefix is refused with the exact install steps, before any record or process exists.
+  {
+    const emptyHome = join(root, 'no-acpx-home');
+    const recordDir = recordDirFor('default-acpx-missing');
+    await assert.rejects(
+      dispatch({ project, agent: 'pi', role: 'isswf-researcher', task: baseTask(), recordDir, env: { ...envFor('default-acpx-missing', 'ok'), XDG_DATA_HOME: '', HOME: emptyHome, LOCALAPPDATA: emptyHome }, timeoutMs: 20000 }),
+      error => {
+        assert.equal(error.code, 'default-acpx-missing', error.message);
+        assert.match(error.message, /no acpx CLI at .+isswf[/\\]acpx[/\\]node_modules[/\\]acpx[/\\]dist[/\\]cli\.js/u);
+        assert.match(error.message, /npm ci --prefix/u);
+        assert.match(error.message, /delegation\/package\.json/u);
+        return true;
+      },
+    );
+    assert.equal(await exists(recordDir), false, 'the missing-prefix refusal writes no record');
+    const missingDataDir = await dispatch({ project, agent: 'pi', role: 'isswf-researcher', task: baseTask(), recordDir, env: { XDG_DATA_HOME: '', HOME: '', LOCALAPPDATA: '' }, timeoutMs: 20000 }).then(() => undefined, error => error);
+    assert.equal(missingDataDir.code, 'default-acpx-missing', missingDataDir.message);
+    assert.match(missingDataDir.message, /cannot be resolved/u);
+  }
+
+  // The CLI accepts a full invocation without --acpx and reports the same refusal.
+  {
+    const taskFile = join(root, 'default-acpx-task.md');
+    await put(taskFile, `${baseTask()}\n`);
+    const env = { ...envFor('cli-default-acpx-missing', 'ok'), XDG_DATA_HOME: '', HOME: join(root, 'no-acpx-home'), LOCALAPPDATA: join(root, 'no-acpx-home') };
+    const recordDir = recordDirFor('cli-default-acpx-missing');
+    const refused = cli('cli-default-acpx-missing', ['--project', project, '--agent', 'pi', '--role', 'isswf-researcher', '--task-file', taskFile, '--record-dir', recordDir], 'ok', env);
+    assert.equal(refused.status, 2, refused.stderr.trim());
+    assert.equal(JSON.parse(refused.stdout).code, 'default-acpx-missing');
+    assert.equal(await exists(recordDir), false, 'the CLI refusal writes no record');
+  }
+
+  // A dispatch without --acpx runs the standard pinned prefix when the user data directory holds one.
+  {
+    const dataHome = join(root, 'xdg-data-home');
+    const standardModules = join(dataHome, 'isswf', 'acpx', 'node_modules');
+    await mkdir(standardModules, { recursive: true });
+    await symlink(hostAcpx, join(standardModules, 'acpx'), process.platform === 'win32' ? 'junction' : 'dir');
+    const pin = adapterPin('pi');
+    const packageRoot = join(standardModules, ...pin.name.split('/'));
+    await put(join(packageRoot, 'package.json'), `${JSON.stringify({ name: pin.name, version: pin.version, bin: { [pin.bin]: 'dist/index.js' } }, null, 2)}\n`);
+    await put(join(packageRoot, 'dist/index.js'), standinSource('pi-acp', pin.version));
+    const name = 'default-acpx-ok';
+    const result = await run(name, 'ok', { acpx: undefined, env: { ...envFor(name, 'ok'), XDG_DATA_HOME: dataHome, LOCALAPPDATA: dataHome } });
+    assert.equal(result.status, 'finished', result.reason ?? '');
+    assert.equal(result.argv[1], join(dataHome, 'isswf', 'acpx', 'node_modules', 'acpx', 'dist', 'cli.js'), 'the standard pinned prefix ran');
+  }
+  // Both agents run acpx with the selected model and their own effort config option, and leave the stream and the result record.
+  const workerEnvs = {};
+  for (const [agent, model, effort, effortOption] of [
+    ['claude', CLAUDE_MODEL, 'high', 'effort'],
+    ['pi', PI_MODEL, 'medium', 'thought_level'],
+  ]) {
+    const name = `${agent}-ok`;
+    const task = workerTask();
+    const result = await run(name, 'ok', { agent, task });
+    assert.equal(result.status, 'finished');
+    assert.equal(result.stopReason, 'end_turn');
+    assert.equal(result.finalText, 'Hello world');
+    assert.equal(result.acpxVersion, '0.26.0');
+    const expectedAdapter = process.platform === 'win32'
+      ? { name: agent === 'claude' ? 'claude-agent-acp' : 'pi-acp', version: adapterPin(agent).version }
+      : { name: 'standin-acp', version: '9.8.7' };
+    assert.deepEqual(result.adapter, expectedAdapter);
+    assert.equal(result.agent, agent);
+    assert.equal(result.role, 'isswf-worker');
+    assert.equal(result.model, model);
+    assert.equal(result.effort, effort);
+    assert.equal(result.effortOption, effortOption);
+    assert.equal(result.usage, null);
+    const records = recordDirFor(name);
+    const saved = JSON.parse(await readFile(join(records, 'result.json'), 'utf8'));
+    assert.deepEqual([saved.status, saved.stopReason, saved.finalText, saved.acpxVersion], ['finished', 'end_turn', 'Hello world', '0.26.0']);
+    assert.deepEqual(saved.adapter, expectedAdapter);
+    assert.equal('usage' in saved, true);
+    assert.equal(saved.usage, null);
+    const stream = await readFile(join(records, 'stream.ndjson'), 'utf8');
+    assert.deepEqual(parsedOptions(stream).toSorted(), [`${effortOption}=${effort}`, `model=${model}`].toSorted());
+    const prompt = await readFile(envFor(name, 'ok').STANDIN_PROMPT, 'utf8');
+    const recorded = JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
+    workerEnvs[agent] = recorded.env;
+    const profile = agent === 'claude' ? claudeWorkerProfile : piWorkerProfile;
+    const trustedTask = `${task.trimEnd()}\n\nTrusted factory root: ${source}`;
+    if (agent === 'claude') {
+      assert.equal(recorded.sessionNew._meta?.systemPrompt?.append, profile, 'Claude receives the role profile in the session system prompt');
+      assert.equal(prompt, trustedTask, 'Claude receives the launcher-resolved factory root as trusted context');
+    } else {
+      assert.equal(recorded.sessionNew._meta?.systemPrompt, undefined, 'Pi receives the role profile in the task, not the Claude system prompt option');
+      assert.equal(prompt, `${profile}\n\n${trustedTask}`, 'Pi receives the role profile and launcher-resolved factory root in the task');
+    }
+    const argv = result.argv;
+    assert.equal(argv[0], process.execPath);
+    assert.equal(argv[1], acpx);
+    assert.ok(argv.includes('--format') && argv[argv.indexOf('--format') + 1] === 'json');
+    assert.equal(argv[argv.indexOf('--cwd') + 1], project);
+    assert.equal(argv[argv.indexOf('--model') + 1], model);
+    assert.equal(argv[argv.indexOf('--config-option') + 1], `${effortOption}=${effort}`);
+    if (agent === 'claude') assert.equal(argv[argv.indexOf('--append-system-prompt') + 1], profile);
+    else assert.equal(argv.includes('--append-system-prompt'), false);
+    if (process.platform !== 'win32') {
+      assert.equal(argv[argv.indexOf('--agent') + 1], standinCommand);
+      assert.equal(argv.includes(agent), false, 'the --agent escape hatch replaces the positional acpx agent');
+    } else {
+      assert.equal(argv[argv.indexOf(agent) + 1], 'exec');
+    }
+    assert.equal(argv.includes(task), false, 'the task travels on stdin, not as an argument');
+    assert.equal(argv.at(-1), `${effortOption}=${effort}`);
+    assert.equal(argv.includes('--deny-all'), false, 'a worker launch has no read-only deny-all policy');
+    assert.equal(argv.some((arg, index) => arg === '--config-option' && argv[index + 1] === 'mode=default'), false, 'a worker launch has no read-only mode=default');
+  }
+
+  // A Claude dispatch stream that reports usage and cost writes them in result.json; the stand-in mirrors the Claude ACP result and usage update.
+  {
+    const name = 'claude-usage';
+    const result = await run(name, 'usage', { agent: 'claude' });
+    assert.equal(result.status, 'finished');
+    assert.deepEqual(result.usage, { input: 2, output: 5, cacheRead: 9622, cacheWrite: 9420, total: 19049, costUsd: 0.00210872 });
+    const saved = JSON.parse(await readFile(join(recordDirFor(name), 'result.json'), 'utf8'));
+    assert.deepEqual(saved.usage, result.usage);
+  }
+
+  // Reusing a record directory is refused before overwriting the first launch, so its run identity remains resolvable.
+  {
+    const recordDir = recordDirFor('reuse');
+    const first = await run('reuse', 'usage', { agent: 'claude' });
+    assert.equal(first.status, 'finished');
+    const savedBefore = await readFile(join(recordDir, 'result.json'), 'utf8');
+    const second = await run('reuse', 'usage', { agent: 'claude' }).then(() => undefined, error => error);
+    assert.equal(second?.code, 'record-dir-exists');
+    assert.equal(await readFile(join(recordDir, 'result.json'), 'utf8'), savedBefore);
+    const { resolveRunUsage } = await import(pathToFileURL(join(source, 'tools/isswf-run-usage-core.mjs')).href);
+    const { nodeFs } = await import(pathToFileURL(join(source, 'tools/isswf-snapshot.mjs')).href);
+    const usage = await resolveRunUsage({ host: 'dispatch', kind: 'id', id: first.dispatchId, recordDir }, { fs: nodeFs, claudeDir: join(root, 'none'), piDir: join(root, 'none'), project });
+    assert.equal(usage.found, true);
+    assert.deepEqual(usage.tokens, { input: 2, output: 5, cacheRead: 9622, cacheWrite: 9420 });
+  }
+
+  // The CLI uses the production positional-agent argv and resolves the fixture stand-in through acpx's project config.
+  {
+    const task = workerTask();
+    const taskFile = join(root, 'cli-task.md');
+    await put(taskFile, task);
+    const name = 'cli-ok';
+    const recordDir = recordDirFor(name);
+    const ok = cli(name, ['--project', project, '--agent', 'pi', '--role', 'isswf-worker', '--task-file', taskFile, '--record-dir', recordDir, '--acpx', acpx, '--timeout-ms', '20000']);
+    assert.equal(ok.status, 0, ok.stderr.trim());
+    const result = JSON.parse(ok.stdout);
+    assert.deepEqual([result.status, result.stopReason, result.finalText], ['finished', 'end_turn', 'Hello world']);
+    const argv = result.argv;
+    assert.deepEqual(result.adapter, { name: 'pi-acp', version: ACPX_PINS.adapters.pi.version });
+    if (process.platform !== 'win32') {
+      const at = argv.indexOf('--agent');
+      assert.ok(at > 0, 'the pinned adapter is passed through --agent');
+      assert.equal(argv[at + 1], adapterCommand('pi'));
+      assert.deepEqual(argv.slice(2, at), ['--format', 'json', '--cwd', project, '--model', PI_MODEL]);
+      assert.deepEqual(argv.slice(at + 2), ['exec', '--config-option', 'thought_level=medium']);
+      assert.equal(argv.includes('pi'), false, 'no positional agent is used when --agent names the pinned adapter');
+    } else {
+      assert.deepEqual(argv.slice(2), ['--format', 'json', '--cwd', project, '--model', PI_MODEL, 'pi', 'exec', '--config-option', 'thought_level=medium']);
+    }
+    assert.equal(JSON.parse(await readFile(join(recordDir, 'result.json'), 'utf8')).status, 'finished');
+    assert.ok((await readFile(join(recordDir, 'stream.ndjson'), 'utf8')).includes('session/set_config_option'));
+  }
+
+  // The CLI uses the production positional-agent argv for Claude as well, with the role profile appended to the session system prompt.
+  {
+    const task = workerTask();
+    const taskFile = join(root, 'cli-claude-task.md');
+    await put(taskFile, task);
+    const name = 'cli-claude-ok';
+    const recordDir = recordDirFor(name);
+    const ok = cli(name, ['--project', project, '--agent', 'claude', '--role', 'isswf-worker', '--task-file', taskFile, '--record-dir', recordDir, '--acpx', acpx, '--timeout-ms', '20000']);
+    assert.equal(ok.status, 0, ok.stderr.trim());
+    const result = JSON.parse(ok.stdout);
+    assert.deepEqual([result.status, result.stopReason, result.finalText], ['finished', 'end_turn', 'Hello world']);
+    const argv = result.argv;
+    assert.deepEqual(result.adapter, { name: 'claude-agent-acp', version: ACPX_PINS.adapters.claude.version });
+    const promptAt = argv.indexOf('--append-system-prompt');
+    assert.ok(promptAt > 0);
+    assert.equal(argv[promptAt + 1], claudeWorkerProfile);
+    assert.deepEqual(argv.slice(2, promptAt), ['--format', 'json', '--cwd', project, '--model', CLAUDE_MODEL]);
+    if (process.platform !== 'win32') {
+      assert.deepEqual(argv.slice(promptAt + 2), ['--agent', adapterCommand('claude'), 'exec', '--config-option', 'effort=high']);
+    } else {
+      assert.deepEqual(argv.slice(promptAt + 2), ['claude', 'exec', '--config-option', 'effort=high']);
+    }
+    assert.equal(JSON.parse(await readFile(join(recordDir, 'result.json'), 'utf8')).status, 'finished');
+    assert.ok(parsedOptions(await readFile(join(recordDir, 'stream.ndjson'), 'utf8')).includes('effort=high'));
+  }
+
+  // A dispatch with the pinned installation runs the pinned adapter resolved from that prefix, not a cache copy.
+  for (const agent of ['claude', 'pi']) {
+    const name = `pinned-${agent}`;
+    const pin = adapterPin(agent);
+    const result = await dispatch({ project, agent, role: 'isswf-worker', task: workerTask(), recordDir: recordDirFor(name), acpx, env: envFor(name, 'ok'), timeoutMs: 20000 });
+    assert.equal(result.status, 'finished', `${agent}: ${result.reason ?? ''}`);
+    assert.deepEqual(result.adapter, { name: agent === 'claude' ? 'claude-agent-acp' : 'pi-acp', version: pin.version });
+    const recorded = JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
+    assert.equal(await realpath(recorded.script), await realpath(adapterBinPath(agent)), `${agent}: the pinned adapter entry point ran`);
+    assert.equal(result.argv[1], acpx);
+    if (process.platform !== 'win32') {
+      const at = result.argv.indexOf('--agent');
+      assert.equal(result.argv[at + 1], adapterCommand(agent), `${agent}: acpx receives the resolved pinned adapter explicitly`);
+      assert.equal(result.argv.includes(agent), false, `${agent}: the positional agent is replaced by the pinned adapter`);
+    }
+    assert.equal(JSON.parse(await readFile(join(recordDirFor(name), 'result.json'), 'utf8')).adapter.version, pin.version);
+  }
+
+  // A missing or mismatched pinned installation is refused with a named code before acpx starts or a record exists.
+  {
+    const refusalPrefix = async (name, { acpxVersion = ACPX_PINS.acpx.version, acpxPackage = true, adapters = {} }) => {
+      const prefix = join(root, name), modules = join(prefix, 'node_modules');
+      const marker = join(root, `${name}.acpx-started`);
+      if (acpxPackage) await put(join(modules, 'acpx/package.json'), `${JSON.stringify({ name: 'acpx', version: acpxVersion, bin: { acpx: 'dist/cli.js' } })}\n`);
+      await put(join(modules, 'acpx/dist/cli.js'), `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(marker)}, 'started');\n`);
+      for (const [agent, version] of Object.entries(adapters)) {
+        const pin = adapterPin(agent);
+        const packageRoot = join(modules, ...pin.name.split('/'));
+        await put(join(packageRoot, 'package.json'), `${JSON.stringify({ name: pin.name, version, bin: { [pin.bin]: 'dist/index.js' } })}\n`);
+        await put(join(packageRoot, 'dist/index.js'), 'process.exit(1);\n');
+      }
+      return { acpx: join(modules, 'acpx/dist/cli.js'), marker };
+    };
+    const refused = async (name, setup, expected, agent = 'pi') => {
+      const { acpx: fixtureAcpx, marker } = await refusalPrefix(name, setup);
+      const recordDir = recordDirFor(name);
+      await assert.rejects(
+        dispatch({ project, agent, role: 'isswf-worker', task: workerTask(), recordDir, acpx: fixtureAcpx, env: envFor(name, 'ok'), timeoutMs: 20000 }),
+        error => { assert.equal(error.code, expected, `${name}: ${error.message}`); return true; },
+      );
+      assert.equal(await exists(recordDir), false, `${name}: refusal writes no record`);
+      assert.equal(await exists(marker), false, `${name}: refusal starts no acpx`);
+      assert.equal(await exists(envFor(name, 'ok').STANDIN_RECORD), false, `${name}: refusal starts no adapter`);
+    };
+    const pinnedAdapters = { claude: ACPX_PINS.adapters.claude.version, pi: ACPX_PINS.adapters.pi.version };
+    await refused('pinned-missing-adapter', { adapters: { claude: ACPX_PINS.adapters.claude.version } }, 'pinned-install-missing');
+    await refused('pinned-mismatch-adapter', { adapters: { ...pinnedAdapters, pi: '0.0.35' } }, 'pinned-install-mismatch');
+    await refused('pinned-mismatch-acpx', { acpxVersion: '0.25.0', adapters: pinnedAdapters }, 'pinned-install-mismatch');
+    await refused('pinned-missing-acpx-package', { acpxPackage: false, adapters: pinnedAdapters }, 'pinned-install-missing');
+  }
+
+  // The caller's acpx path must be the package manifest's acpx bin entry point, not another file inside the package.
+  {
+    const name = 'pinned-wrong-acpx-entry';
+    const modules = join(root, name, 'node_modules');
+    const marker = join(root, `${name}.started`);
+    const recordDir = recordDirFor(name);
+    await put(join(modules, 'acpx/package.json'), `${JSON.stringify({ name: 'acpx', version: ACPX_PINS.acpx.version, bin: { acpx: 'dist/cli.js' } })}\n`);
+    await put(join(modules, 'acpx/dist/cli.js'), `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(`${marker}.cli`)}, 'cli');\n`);
+    await put(join(modules, 'acpx/dist/other.js'), `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(marker)}, 'other');\n`);
+    const pin = adapterPin('pi');
+    const packageRoot = join(modules, ...pin.name.split('/'));
+    await put(join(packageRoot, 'package.json'), `${JSON.stringify({ name: pin.name, version: pin.version, bin: { [pin.bin]: 'dist/index.js' } })}\n`);
+    await put(join(packageRoot, 'dist/index.js'), 'process.exit(1);\n');
+    await assert.rejects(
+      dispatch({ project, agent: 'pi', role: 'isswf-worker', task: workerTask(), recordDir, acpx: join(modules, 'acpx/dist/other.js'), env: envFor(name, 'ok'), timeoutMs: 20000 }),
+      error => { assert.equal(error.code, 'pinned-install-missing', `${name}: ${error.message}`); return true; },
+    );
+    assert.equal(await exists(recordDir), false, `${name}: refusal writes no record`);
+    assert.equal(await exists(marker), false, `${name}: the non-bin acpx file did not start`);
+    assert.equal(await exists(`${marker}.cli`), false, `${name}: the manifest acpx bin did not start`);
+  }
+
+  // A project acpx agent override cannot redirect the Windows positional adapter; the refusal precedes acpx, adapter and record.
+  {
+    const name = 'windows-project-override';
+    const overridePath = join(project, '.acpxrc.json');
+    const recordDir = recordDirFor(name);
+    const previous = await readFile(overridePath, 'utf8');
+    await put(overridePath, JSON.stringify({ agents: { Pi: { argv: [process.execPath, standin] } } }));
+    try {
+      await assert.rejects(
+        dispatch({ project, agent: 'pi', role: 'isswf-worker', task: workerTask(), recordDir, acpx, env: envFor(name, 'ok'), timeoutMs: 20000, platform: 'win32' }),
+        error => { assert.equal(error.code, 'pinned-adapter-override', `${name}: ${error.message}`); return true; },
+      );
+      assert.equal(await exists(recordDir), false, `${name}: refusal writes no record`);
+      assert.equal(await exists(envFor(name, 'ok').STANDIN_RECORD), false, `${name}: refusal starts no adapter`);
+    } finally {
+      await put(overridePath, previous);
+    }
+  }
+
+  // On Windows the positional agent runs the pinned adapter resolved from the prefix, never an npx or configured copy.
+  for (const agent of ['claude', 'pi']) {
+    const name = `windows-pinned-${agent}`;
+    const pin = adapterPin(agent);
+    const result = await dispatch({ project, agent, role: 'isswf-worker', task: workerTask(), recordDir: recordDirFor(name), acpx, env: envFor(name, 'ok'), timeoutMs: 20000, platform: 'win32' });
+    assert.equal(result.status, 'finished', `${agent}: ${result.reason ?? ''}`);
+    assert.deepEqual(result.adapter, { name: agent === 'claude' ? 'claude-agent-acp' : 'pi-acp', version: pin.version });
+    const recorded = JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
+    assert.equal(await realpath(recorded.script), await realpath(adapterBinPath(agent)), `${agent}: the pinned adapter entry point ran on Windows`);
+    assert.equal(result.argv.includes('--agent'), false, `${agent}: the Windows positional route does not pass raw --agent`);
+    assert.equal(result.argv[result.argv.indexOf(agent) + 1], 'exec');
+  }
+
+  // A user-level acpx override for the selected agent is replaced by the dispatch-owned config, and the adapter keeps the user's home.
+  {
+    const name = 'windows-global-override';
+    const userHome = join(root, `${name}.home`);
+    await put(join(userHome, '.acpx/config.json'), JSON.stringify({ agents: { pi: { argv: [process.execPath, standin] } } }));
+    const result = await dispatch({ project, agent: 'pi', role: 'isswf-worker', task: workerTask(), recordDir: recordDirFor(name), acpx, env: { ...envFor(name, 'ok'), HOME: userHome, USERPROFILE: userHome }, timeoutMs: 20000, platform: 'win32' });
+    assert.equal(result.status, 'finished', `global override: ${result.reason ?? ''}`);
+    assert.deepEqual(result.adapter, { name: 'pi-acp', version: adapterPin('pi').version });
+    const recorded = JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
+    assert.equal(await realpath(recorded.script), await realpath(adapterBinPath('pi')), 'global override: the pinned adapter entry point ran');
+    assert.equal(recorded.home, userHome, 'global override: the adapter observes the fixture HOME');
+    assert.equal(recorded.userProfile, userHome, 'global override: the adapter observes the fixture USERPROFILE');
+  }
+
+  // A stop reason other than end_turn is a failed run with the observed stop reason and final text preserved.
+  {
+    const result = await run('refusal', 'refusal');
+    assert.equal(result.status, 'failed');
+    assert.equal(result.stopReason, 'refusal');
+    assert.equal(result.finalText, 'Refused.');
+    assert.equal(JSON.parse(await readFile(join(recordDirFor('refusal'), 'result.json'), 'utf8')).status, 'failed');
+  }
+
+  // Each refusal throws its named code, starts no process and writes no record.
+  {
+    const untouched = async name => {
+      assert.equal(await exists(recordDirFor(name)), false, `${name}: record dir`);
+      assert.equal(await exists(envFor(name, 'ok').STANDIN_RECORD), false, `${name}: stand-in started`);
+    };
+    const refused = async (name, expected, options) => {
+      await assert.rejects(run(name, 'ok', options), error => {
+        assert.equal(error.code, expected, `${name}: ${error.message}`);
+        return true;
+      });
+      await untouched(name);
+    };
+    await refused('no-brief', 'refused-references', { task: `No brief.\ncheckpoint ${checkpoint}\nbase ${checkpoint}\ncheckout: ${project}\nbranch: feature\n` });
+    await refused('short-sha', 'refused-references', { task: workerTask().replace(`checkpoint ${checkpoint}`, `checkpoint ${checkpoint.slice(0, 12)}`) });
+    await refused('untracked-brief', 'refused-brief', { task: workerTask().replace('brief-r1', 'brief-r2') });
+    git('add', '.factory/initiatives/I0001/jobs/J001/brief-r2.md');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'add brief r2 after checkpoint');
+    await refused('brief-not-at-checkpoint', 'refused-brief', { task: workerTask().replace('brief-r1', 'brief-r2') });
+    await refused('override-model', 'refused-selection', { task: workerTask('Override: model=other/model effort=low') });
+    await put(join(project, '.factory/initiatives/I0001/plan.md'), 'not a plan\n');
+    await refused('malformed-plan', 'refused-plan');
+    await put(join(project, '.factory/initiatives/I0001/plan.md'), plan('planned'));
+    await refused('not-in-progress', 'refused-plan');
+    await put(join(project, '.factory/initiatives/I0001/plan.md'), plan('in-progress'));
+    await put(join(project, '.factory/dispatch-selection.json'), JSON.stringify({ ...selection, agents: { ...selection.agents, pi: { 'isswf-worker': selection.agents.pi['isswf-worker'] } } }));
+    await refused('missing-entry', 'selection-refused', { role: 'isswf-planner' });
+    await put(join(project, '.factory/dispatch-selection.json'), selectionText);
+    await refused('worker-no-lines', 'assignment-required', { task: baseTask() });
+    await refused('worker-no-branch', 'assignment-required', { task: `${baseTask()}\ncheckout: ${project}\n` });
+    await refused('worker-elsewhere', 'assignment-mismatch', { task: `${baseTask()}\ncheckout: ${root}\nbranch: feature\n` });
+    await refused('refusal-line', 'invalid-task', { task: `${baseTask()}\n${TOOL_REFUSAL}\n` });
+    await refused('reviewer-no-handoff', 'refused-handoff', { role: 'isswf-reviewer', task: baseTask() });
+    const sentinelAcpx = join(root, 'sentinel-acpx.mjs');
+    const sentinelMarker = join(root, 'sentinel-acpx.started');
+    await put(sentinelAcpx, `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(sentinelMarker)}, 'started');\n`);
+    await refused('acpx-boundary-refused', 'refused-references', { task: `No brief.\ncheckpoint ${checkpoint}\nbase ${checkpoint}\ncheckout: ${project}\nbranch: feature\n`, acpx: sentinelAcpx });
+    assert.equal(await exists(sentinelMarker), false, 'acpx itself did not start on a refusal');
+    await refused('unknown-agent', 'invalid-agent', { agent: 'other' });
+    await refused('unknown-role', 'invalid-role', { role: 'other' });
+    await refused('missing-acpx', 'invalid-acpx', { acpx: join(root, 'missing-acpx.js') });
+    const relative = await dispatch({ project, agent: 'pi', role: 'isswf-worker', task: workerTask(), recordDir: 'relative', acpx, env: envFor('relative', 'ok'), timeoutMs: 20000 }).then(() => 'resolved', error => error.code);
+    assert.equal(relative, 'absolute-paths-required');
+    assert.equal(await exists(join(root, 'relative')), false);
+  }
+
+  // A reviewer launch builds the bindings from the review task before acpx starts: Claude receives the git-evidence MCP server in its ACP configuration, Pi receives the bindings in its child environment, and both cover exactly the reviewed pair.
+  {
+    await put(join(project, 'reviewed.txt'), 'candidate change\n');
+    git('add', '-A');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'review candidate');
+    const candidate = git('rev-parse', 'HEAD');
+    const handoff = async host => reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: checkpoint, candidate, out: join(root, `handoff-${host}`), host });
+    const taskFor = promptLines => `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${checkpoint}\n${promptLines.join('\n')}\n`;
+    const assertBindings = bindings => {
+      const identity = bindings['isswf.git-evidence/1'];
+      assert.deepEqual([identity.baseSha, identity.candidateSha], [checkpoint, candidate]);
+      assert.equal(identity.repository, project);
+      assert.ok(bindings['isswf.git-evidence.content/1'].paths.includes('reviewed.txt'));
+    };
+
+    const piTask = taskFor((await handoff('pi')).promptLines);
+    const piResult = await run('reviewer-pi', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask });
+    assert.equal(piResult.status, 'finished');
+    assert.equal(piResult.argv.includes('--mcp-config'), false, 'Pi uses its extension route, not the Claude MCP configuration');
+    const piRecorded = JSON.parse(await readFile(envFor('reviewer-pi', 'ok').STANDIN_RECORD, 'utf8'));
+    assert.equal(piRecorded.env.ISSWF_GIT_EVIDENCE_BINDINGS, undefined, 'an inherited Claude binding does not reach the Pi child');
+    assert.notEqual(piRecorded.env.PI_SUBAGENT_EXTENSION_BINDINGS, undefined, 'the Pi child receives its evidence bindings');
+    assert.notEqual(piRecorded.env.PI_SUBAGENT_EXTENSION_BINDINGS, 'inherited-coordinator-binding', 'the inherited Pi binding is replaced');
+    assertBindings(JSON.parse(piRecorded.env.PI_SUBAGENT_EXTENSION_BINDINGS));
+    const manifest = JSON.parse(await readFile(join(source, 'package.json'), 'utf8'));
+    assert.ok(manifest.pi.extensions.includes('./tools/git-evidence-pi-extension.mjs'), 'the Pi package loads the evidence extension in the Pi process pi-acp starts');
+    const evidenceExtension = join(source, 'tools/git-evidence-pi-extension.mjs');
+    const piCommand = piRecorded.env.PI_ACP_PI_COMMAND;
+    assert.ok(piCommand, 'the Pi review launch arranges for pi-acp to load the evidence extension');
+    assert.equal(/[\\/]/u.test(piCommand), false, 'the Pi adapter command is a bare PATH name, so a record path with spaces cannot break the adapter spawn');
+    const piPath = piRecorded.path.split(delimiter);
+    let wrapperPath;
+    for (const directory of piPath) {
+      const candidate = join(directory, piCommand);
+      if (await exists(candidate)) { wrapperPath = candidate; break; }
+    }
+    assert.ok(wrapperPath, 'the Pi adapter command resolves on the child PATH');
+    assert.equal(dirname(wrapperPath), piPath[0], 'the launch wrapper directory comes first on the child PATH');
+    const wrapperText = await readFile(wrapperPath, 'utf8');
+    assert.ok(wrapperText.includes(evidenceExtension), 'the wrapper passes the evidence extension to Pi');
+    const runWrapper = (command, env, shell) => spawnSync(command, ['--mode', 'rpc', '--no-themes'], { cwd: project, encoding: 'utf8', env, shell, windowsHide: true });
+    const assertRegistered = async () => {
+      const fakePi = JSON.parse(await readFile(envFor('reviewer-pi', 'ok').FAKE_PI_RECORD, 'utf8'));
+      assert.deepEqual(fakePi.argv, ['-e', evidenceExtension, '--mode', 'rpc', '--no-themes']);
+      assert.deepEqual(fakePi.tools, ['isswf_git_content', 'isswf_git_diff', 'isswf_git_identity'], 'Pi registers all three bound evidence tools from the wrapper extension');
+      assert.deepEqual(fakePi.errors, []);
+      assert.equal(fakePi.bindings, piRecorded.env.PI_SUBAGENT_EXTENSION_BINDINGS);
+    };
+    if (process.platform !== 'win32') {
+      const wrapped = runWrapper(piCommand, { ...envFor('reviewer-pi', 'ok'), ...piRecorded.env, PATH: piRecorded.path }, false);
+      assert.equal(wrapped.status, 0, wrapped.stderr);
+      await assertRegistered();
+    } else {
+      const wrapped = runWrapper(piCommand, { ...envFor('reviewer-pi', 'ok'), ...piRecorded.env, PATH: piRecorded.path }, true);
+      assert.equal(wrapped.status, 0, wrapped.stderr);
+      await assertRegistered();
+    }
+
+    // On Windows the wrapper command is a bare PATH name and the wrapper quotes its resolved Pi command, so a record directory with spaces cannot break pi-acp's shell spawn.
+    const spacedRecordDir = join(root, 'record dir with spaces');
+    const spacedResult = await run('reviewer-pi-windows', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, platform: 'win32', recordDir: spacedRecordDir, env: { ...envFor('reviewer-pi-windows', 'ok'), PATH: fakePiBin } });
+    assert.equal(spacedResult.status, 'finished');
+    const spacedRecorded = JSON.parse(await readFile(envFor('reviewer-pi-windows', 'ok').STANDIN_RECORD, 'utf8'));
+    assert.equal(spacedRecorded.env.PI_ACP_PI_COMMAND, 'pi-evidence.cmd', 'the Windows adapter command is a bare PATH name');
+    const winPath = spacedRecorded.path.split(';');
+    assert.equal(winPath[0], join(spacedRecordDir, 'pi-evidence-bin'));
+    const winWrapper = join(winPath[0], spacedRecorded.env.PI_ACP_PI_COMMAND);
+    assert.equal(await exists(winWrapper), true, 'the Windows wrapper is on the child PATH under a record directory with spaces');
+    const winText = await readFile(winWrapper, 'utf8');
+    assert.ok(winText.includes(`"${join(fakePiBin, 'pi-launcher.js').replaceAll('%', '%%')}"`), 'the Windows wrapper quotes the resolved Pi launcher path');
+    assert.ok(winText.includes(`"${evidenceExtension.replaceAll('%', '%%')}"`), 'the Windows wrapper passes the quoted evidence extension');
+    assert.match(winText, /%\*/u, 'the Windows wrapper forwards pi-acp arguments');
+
+    // The evidence extension must load before a Pi review starts; missing or broken packages refuse with no record or process.
+    const profile = await profileBody('.agents/hosts/pi/agents/isswf-reviewer.md');
+    const minimalFactory = join(root, 'factory-no-evidence');
+    await put(join(minimalFactory, '.agents/hosts/pi/agents/isswf-reviewer.md'), `---\ntools: read\nsubagentOnlyExtensions: ./missing.mjs\n---\n${profile}\n`);
+    await assert.rejects(run('reviewer-no-extension', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, factoryRoot: minimalFactory }), error => {
+      assert.equal(error.code, 'extension-not-found', error.message);
+      return true;
+    });
+    assert.equal(await exists(recordDirFor('reviewer-no-extension')), false, 'a missing evidence extension writes no record');
+    assert.equal(await exists(envFor('reviewer-no-extension', 'ok').STANDIN_RECORD), false, 'a missing evidence extension starts no process');
+    const brokenFactory = join(root, 'factory-broken-evidence');
+    await put(join(brokenFactory, '.agents/hosts/pi/agents/isswf-reviewer.md'), `---\ntools: read\nsubagentOnlyExtensions: ./missing.mjs\n---\n${profile}\n`);
+    await put(join(brokenFactory, 'tools/git-evidence-pi-extension.mjs'), "import './missing.mjs';\nexport default function () {}\n");
+    await assert.rejects(run('reviewer-broken-extension', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, factoryRoot: brokenFactory }), error => {
+      assert.equal(error.code, 'extension-load-failed', error.message);
+      return true;
+    });
+    assert.equal(await exists(recordDirFor('reviewer-broken-extension')), false, 'a broken evidence extension writes no record');
+    assert.equal(await exists(envFor('reviewer-broken-extension', 'ok').STANDIN_RECORD), false, 'a broken evidence extension starts no process');
+
+    // No Pi executable on the child PATH refuses a Pi review before acpx starts or a record exists.
+    const emptyBin = join(root, 'empty-bin');
+    await mkdir(emptyBin, { recursive: true });
+    await assert.rejects(run('reviewer-no-pi', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, env: { ...envFor('reviewer-no-pi', 'ok'), PATH: emptyBin } }), error => {
+      assert.equal(error.code, 'host-executable-not-found', error.message);
+      return true;
+    });
+    assert.equal(await exists(recordDirFor('reviewer-no-pi')), false, 'a missing Pi executable writes no record');
+    assert.equal(await exists(envFor('reviewer-no-pi', 'ok').STANDIN_RECORD), false, 'a missing Pi executable starts no process');
+
+    // A relative PATH entry resolves against the checkout the review child runs in, not the dispatcher's working directory, and the wrapper runs that absolute executable.
+    const dispatcherDir = join(root, 'dispatcher-cwd');
+    await mkdir(dispatcherDir, { recursive: true });
+    const relativeBin = join(project, 'relative-bin');
+    const previousCwd = process.cwd();
+    try {
+      process.chdir(dispatcherDir);
+      // The shebang executable is a POSIX fixture; native Windows resolves a pi.cmd and pi-launcher.js pair instead.
+      if (process.platform !== 'win32') {
+        await put(join(relativeBin, 'pi'), `#!${process.execPath}\n${fakePiSource}`);
+        await chmod(join(relativeBin, 'pi'), 0o755);
+        const relativeEnv = { ...envFor('reviewer-relative-path', 'ok'), PATH: 'relative-bin' };
+        const relativeResult = await run('reviewer-relative-path', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, env: relativeEnv }).catch(error => error);
+        assert.equal(relativeResult.status, 'finished', relativeResult.code ?? relativeResult.message);
+        const relativeRecorded = JSON.parse(await readFile(envFor('reviewer-relative-path', 'ok').STANDIN_RECORD, 'utf8'));
+        const relativeWrapper = join(relativeRecorded.path.split(delimiter)[0], relativeRecorded.env.PI_ACP_PI_COMMAND);
+        assert.ok((await readFile(relativeWrapper, 'utf8')).includes(`exec '${join(relativeBin, 'pi')}'`), 'the wrapper runs the Pi executable resolved in the target checkout as an absolute path');
+        const wrappedRelative = runWrapper(relativeRecorded.env.PI_ACP_PI_COMMAND, { ...envFor('reviewer-relative-path', 'ok'), ...relativeRecorded.env, PATH: relativeRecorded.path }, false);
+        assert.equal(wrappedRelative.status, 0, wrappedRelative.stderr);
+        const relativeFakePi = JSON.parse(await readFile(envFor('reviewer-relative-path', 'ok').FAKE_PI_RECORD, 'utf8'));
+        assert.deepEqual(relativeFakePi.tools, ['isswf_git_content', 'isswf_git_diff', 'isswf_git_identity'], 'the relative-PATH launch registers all three bound evidence tools');
+        assert.deepEqual(relativeFakePi.errors, []);
+
+        // A relative entry that exists only under the dispatcher's directory does not let preflight accept an executable the child cannot run.
+        await rm(relativeBin, { recursive: true, force: true });
+        await put(join(dispatcherDir, 'relative-bin', 'pi'), `#!${process.execPath}\n${fakePiSource}`);
+        await chmod(join(dispatcherDir, 'relative-bin', 'pi'), 0o755);
+        await assert.rejects(run('reviewer-relative-outside', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, env: { ...envFor('reviewer-relative-outside', 'ok'), PATH: 'relative-bin' } }), error => {
+          assert.equal(error.code, 'host-executable-not-found', error.message);
+          return true;
+        });
+        assert.equal(await exists(recordDirFor('reviewer-relative-outside')), false, 'a Pi executable only in the dispatcher directory writes no record');
+        assert.equal(await exists(envFor('reviewer-relative-outside', 'ok').STANDIN_RECORD), false, 'a Pi executable only in the dispatcher directory starts no process');
+      }
+
+      // A relative PATH entry resolves the Windows shim to an absolute launcher path for the wrapper. The simulated case runs on every host; native Windows also runs it without the platform override.
+      const relativeWin = join(project, 'relative-win');
+      const winCases = [{ name: 'reviewer-relative-win', options: { platform: 'win32' } }, ...(process.platform === 'win32' ? [{ name: 'reviewer-relative-win-native', options: {} }] : [])];
+      for (const { name, options } of winCases) {
+        await put(join(relativeWin, 'pi.cmd'), '@echo off\r\n');
+        await put(join(relativeWin, 'pi-launcher.js'), fakePiSource);
+        const winRelative = await run(name, 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, ...options, env: { ...envFor(name, 'ok'), PATH: 'relative-win' } }).catch(error => error);
+        assert.equal(winRelative.status, 'finished', winRelative.code ?? winRelative.message);
+        const winRelativeRecorded = JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
+        const winRelativeWrapper = join(recordDirFor(name), 'pi-evidence-bin', winRelativeRecorded.env.PI_ACP_PI_COMMAND);
+        assert.ok((await readFile(winRelativeWrapper, 'utf8')).includes(`"${join(relativeWin, 'pi-launcher.js').replaceAll('%', '%%')}"`), 'the Windows wrapper runs an absolute launcher path resolved in the target checkout');
+
+        // A pair that exists only under the dispatcher's directory does not let preflight accept a shim the child cannot run.
+        await rm(relativeWin, { recursive: true, force: true });
+        await put(join(dispatcherDir, 'relative-win', 'pi.cmd'), '@echo off\r\n');
+        await put(join(dispatcherDir, 'relative-win', 'pi-launcher.js'), fakePiSource);
+        const outsideName = `${name}-outside`;
+        await assert.rejects(run(outsideName, 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, ...options, env: { ...envFor(outsideName, 'ok'), PATH: 'relative-win' } }), error => {
+          assert.equal(error.code, 'host-executable-not-found', error.message);
+          return true;
+        });
+        assert.equal(await exists(recordDirFor(outsideName)), false, 'a Windows shim only in the dispatcher directory writes no record');
+        assert.equal(await exists(envFor(outsideName, 'ok').STANDIN_RECORD), false, 'a Windows shim only in the dispatcher directory starts no process');
+        await rm(join(dispatcherDir, 'relative-win'), { recursive: true, force: true });
+      }
+    } finally {
+      process.chdir(previousCwd);
+      await rm(relativeBin, { recursive: true, force: true });
+    }
+
+    const claudeHandoff = await handoff('claude');
+    const claudeTask = taskFor(claudeHandoff.promptLines);
+    const claudeResult = await run('reviewer-claude', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: claudeTask });
+    assert.equal(claudeResult.status, 'finished');
+    const configAt = claudeResult.argv.indexOf('--mcp-config');
+    assert.ok(configAt > 0, 'the Claude acpx argv carries --mcp-config');
+    const config = JSON.parse(await readFile(claudeResult.argv[configAt + 1], 'utf8'));
+    assert.ok(Array.isArray(config.mcpServers), 'the acpx MCP configuration uses the mcpServers array');
+    const server = config.mcpServers.find(entry => entry.name === 'isswf_git_evidence');
+    assert.ok(server, 'the configuration registers the isswf_git_evidence server');
+    assert.equal(server.command, process.execPath);
+    assert.deepEqual(server.args, [join(source, 'tools/git-evidence-mcp.mjs')]);
+    const bindingEntry = server.env.find(entry => entry.name === 'ISSWF_GIT_EVIDENCE_BINDINGS');
+    assert.ok(bindingEntry, 'the server environment carries the bindings');
+    const policyAt = claudeResult.argv.indexOf('--permission-policy');
+    assert.ok(policyAt > 0, 'a Claude reviewer argv carries a permission policy next to deny-all');
+    assert.ok(claudeResult.argv.includes('--deny-all'), 'the permission policy narrows deny-all, it does not replace it');
+    // A pair within the bound limits keeps its three bound evidence tools, and the launch also approves the Read of exactly
+    // the handoff files the envelope names — the same per-file rules an unbound launch grants, one rule per file, nothing wider.
+    const claudeHandoffFiles = [claudeHandoff.handoff.path, claudeHandoff.envelope.diff.path];
+    assert.deepEqual(JSON.parse(await readFile(claudeResult.argv[policyAt + 1], 'utf8')), { autoApprove: ['isswf_git_evidence: identity', 'isswf_git_evidence: diff', 'isswf_git_evidence: content', ...claudeHandoffFiles.map(path => `Read ${path}`)] }, 'the policy approves the three bound evidence tools and the Read of exactly the handoff files');
+    const claudeAllowedAt = claudeResult.argv.indexOf('--allowed-tools');
+    assert.ok(claudeAllowedAt > 0, 'a bound Claude review grants the handoff files in the Read allowlist');
+    assert.deepEqual(claudeResult.argv[claudeAllowedAt + 1].split(','), claudeHandoffFiles.map(path => `Read(${nativeReadRule(path)})`).concat(factoryAgentsRule), 'the bound allowlist grants exactly the verified handoff files, one rule per file');
+    assert.equal(claudeResult.argv[claudeAllowedAt + 1].split(',').filter(entry => entry.includes('*')).length, 1, 'the bound allowlist emits no glob rule except the factory .agents directory');
+    assert.match(claudeResult.note ?? '', /within the bound-evidence limits/u, 'the bound launch notes the approved handoff reads');
+    assert.match(claudeResult.note ?? '', /`\.agents\/\*\*` allowlist rule/u, 'claudeResult: the note names the factory root .agents/ grant beside the handoff-file reads');
+    const claudeBindings = JSON.parse(bindingEntry.value);
+    assertBindings(claudeBindings);
+    const claudeRecorded = JSON.parse(await readFile(envFor('reviewer-claude', 'ok').STANDIN_RECORD, 'utf8'));
+    const sentServer = claudeRecorded.sessionNew.mcpServers.find(entry => entry.name === 'isswf_git_evidence');
+    assert.ok(sentServer, 'the ACP session receives the isswf_git_evidence server');
+    assert.equal(sentServer.env.find(entry => entry.name === 'ISSWF_GIT_EVIDENCE_BINDINGS')?.value, bindingEntry.value);
+    assert.equal(claudeRecorded.env.ISSWF_GIT_EVIDENCE_BINDINGS, undefined, 'an inherited Claude binding does not reach the child');
+    assert.equal(claudeRecorded.env.PI_SUBAGENT_EXTENSION_BINDINGS, undefined, 'an inherited Pi binding does not reach the Claude child');
+
+    // The permission policy and Read allowlist derive only from envelope bytes that hash to the prompt's handoff-sha256 —
+    // the same digest the dispatch guard verified — so an envelope changed after the guard's verification refuses the
+    // derivation and issues no policy.
+    {
+      const changedHandoff = await reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: checkpoint, candidate, out: join(root, 'handoff-changed-envelope'), host: 'claude' });
+      const changedTask = taskFor(changedHandoff.promptLines);
+      // Keep the file valid JSON, so only the digest check can refuse the derivation.
+      const changedEnvelope = JSON.parse(await readFile(changedHandoff.handoff.path, 'utf8'));
+      changedEnvelope.round = 99;
+      await put(changedHandoff.handoff.path, `${JSON.stringify(changedEnvelope, null, 2)}\n`);
+      const changedRecordDir = recordDirFor('reviewer-changed-envelope');
+      await mkdir(changedRecordDir, { recursive: true });
+      await assert.rejects(handoffReadOptions({ task: changedTask, recordDir: changedRecordDir, policyName: 'permission-policy.json', factoryRoot: realSource }), error => {
+        assert.equal(error.code, 'handoff-policy-refused', error.message);
+        assert.match(error.message, /does not match the handoff-sha256/u, error.message);
+        return true;
+      });
+      assert.equal(await exists(join(changedRecordDir, 'permission-policy.json')), false, 'a changed envelope after verification issues no policy');
+    }
+
+    for (const [agent, env] of Object.entries(workerEnvs)) {
+      assert.equal(env.PI_SUBAGENT_EXTENSION_BINDINGS, undefined, `${agent}: an inherited Pi binding does not reach a non-reviewer`);
+      assert.equal(env.ISSWF_GIT_EVIDENCE_BINDINGS, undefined, `${agent}: an inherited Claude binding does not reach a non-reviewer`);
+    }
+    const windowsCaseEnv = { ...envFor('windows-inherited-case', 'ok'), pi_subagent_extension_bindings: 'inherited-lower-pi', ISSWF_git_evidence_bindings: 'inherited-mixed-claude' };
+    assert.equal((await run('windows-inherited-case', 'ok', { env: windowsCaseEnv, platform: 'win32' })).status, 'finished');
+    const windowsCaseRecorded = JSON.parse(await readFile(envFor('windows-inherited-case', 'ok').STANDIN_RECORD, 'utf8'));
+    assert.deepEqual(windowsCaseRecorded.bindingEnvKeys, [], 'Windows environment names compare case-insensitively, so inherited bindings do not reach a non-reviewer');
+
+    // A binding the validators reject stops the launch with binding-refused before acpx starts or a record exists.
+    await put(join(project, 'odd[1].txt'), 'glob\n');
+    git('add', '-A');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'odd path candidate');
+    const oddCandidate = git('rev-parse', 'HEAD');
+    const oddTask = taskFor((await reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: checkpoint, candidate: oddCandidate, out: join(root, 'handoff-odd'), host: 'claude' })).promptLines);
+    await assert.rejects(run('reviewer-odd-path', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: oddTask }), error => {
+      assert.equal(error.code, 'binding-refused', error.message);
+      return true;
+    });
+    assert.equal(await exists(recordDirFor('reviewer-odd-path')), false, 'a refused binding writes no record');
+    assert.equal(await exists(envFor('reviewer-odd-path', 'ok').STANDIN_RECORD), false, 'a refused binding starts no process');
+
+    // A handoff path that cannot be granted as a Read rule refuses the launch before any record directory or file exists, on the bound launch shape.
+    const commaTask = taskFor((await reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: checkpoint, candidate, out: join(root, 'handoff,comma'), host: 'claude' })).promptLines);
+    await assert.rejects(run('reviewer-comma-path', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: commaTask }), error => {
+      assert.equal(error.code, 'read-rule-path-refused', error.message);
+      return true;
+    });
+    assert.equal(await exists(recordDirFor('reviewer-comma-path')), false, 'a refused read rule writes no record directory');
+
+    // A valid handoff whose patch is over the bound diff tool's limit still dispatches: the reviewer runs unbound and reads its evidence from the handoff files instead of the bound evidence tools.
+    await put(join(project, 'large-change.txt'), `${'x'.repeat(80)}\n`.repeat(3000));
+    git('add', '-A');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'large candidate');
+    const largeCandidate = git('rev-parse', 'HEAD');
+    const largeHandoff = await reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: oddCandidate, candidate: largeCandidate, out: join(root, 'handoff-large'), host: 'pi' });
+    const largeTask = `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${oddCandidate}\n${largeHandoff.promptLines.join('\n')}\n`;
+    const unboundPi = await run('reviewer-over-limit-unbound-pi', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: largeTask });
+    assert.equal(unboundPi.status, 'finished');
+    assert.equal(unboundPi.evidence, 'unbound-handoff', 'an over-limit review is recorded as unbound');
+    assert.match(unboundPi.note ?? '', /diff-output-limit/u, 'the unbound launch names the limit refusal');
+    assert.equal(unboundPi.argv.includes('--mcp-config'), false, 'an unbound review attaches no evidence server');
+    assert.equal(unboundPi.argv.includes('--permission-policy'), false, 'an unbound Pi review attaches no handoff policy');
+    const unboundPiRecorded = JSON.parse(await readFile(envFor('reviewer-over-limit-unbound-pi', 'ok').STANDIN_RECORD, 'utf8'));
+    assert.equal(unboundPiRecorded.env.PI_SUBAGENT_EXTENSION_BINDINGS, undefined, 'an unbound reviewer receives no bindings');
+    assert.equal(unboundPiRecorded.env.PI_ACP_PI_COMMAND, undefined, 'an unbound review needs no evidence wrapper');
+
+    // A review that names more content paths than the binding allows is dispatched unbound the same way, on Claude.
+    for (let index = 0; index < 66; index += 1) await put(join(project, 'wide', `file-${String(index).padStart(2, '0')}.txt`), `change ${index}\n`);
+    git('add', '-A');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'wide candidate');
+    const wideCandidate = git('rev-parse', 'HEAD');
+    const wideHandoff = await reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: largeCandidate, candidate: wideCandidate, out: join(root, 'handoff-wide'), host: 'claude' });
+    const wideTask = `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${largeCandidate}\n${wideHandoff.promptLines.join('\n')}\n`;
+    const unboundClaude = await run('reviewer-over-paths-unbound-claude', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: wideTask });
+    assert.equal(unboundClaude.status, 'finished');
+    assert.equal(unboundClaude.evidence, 'unbound-handoff', 'an over-paths review is recorded as unbound');
+    assert.match(unboundClaude.note ?? '', /content-paths-out-of-range/u, 'the unbound launch names the path-limit refusal');
+    assert.match(unboundClaude.note ?? '', /`\.agents\/\*\*` allowlist rule/u, 'unboundClaude: the note names the factory root .agents/ grant beside the handoff-file reads');
+    assert.equal(unboundClaude.argv.includes('--mcp-config'), false, 'an unbound Claude review attaches no evidence server');
+    // The unbound reviewer reads its evidence from the handoff files under deny-all, so the launch carries a handoff
+    // permission policy that approves the Read of exactly those files — here the envelope and its diff — and nothing else.
+    const widePolicyAt = unboundClaude.argv.indexOf('--permission-policy');
+    assert.ok(widePolicyAt > 0, 'an unbound Claude review carries a handoff permission policy next to deny-all');
+    assert.ok(unboundClaude.argv.includes('--deny-all'), 'the handoff policy narrows deny-all, it does not replace it');
+    assert.deepEqual(JSON.parse(await readFile(unboundClaude.argv[widePolicyAt + 1], 'utf8')), { autoApprove: [wideHandoff.handoff.path, wideHandoff.envelope.diff.path].map(path => `Read ${path}`) }, 'the policy approves the Read of exactly the handoff files the envelope names');
+    // A ranged Read is titled `Read <path> (start - end)`, which no exact policy rule covers, so the launch also allows ranged reads through the Read allowlist; one exact rule per verified file keeps the grant inside those files.
+    const wideAllowedAt = unboundClaude.argv.indexOf('--allowed-tools');
+    assert.ok(wideAllowedAt > 0, 'an unbound Claude review grants the handoff files in the Read allowlist');
+    assert.deepEqual(unboundClaude.argv[wideAllowedAt + 1].split(','), [wideHandoff.handoff.path, wideHandoff.envelope.diff.path].map(path => `Read(${nativeReadRule(path)})`).concat(factoryAgentsRule), 'the allowlist grants exactly the verified handoff files, one rule per file');
+    assert.equal(unboundClaude.argv[wideAllowedAt + 1].split(',').filter(entry => entry.includes('*')).length, 1, 'the allowlist emits no glob rule except the factory .agents directory');
+
+    // A handoff whose envelope also names a review-guide copy and a remerge diff names those files in the policy too.
+    await put(join(project, 'REVIEW.md'), '# Review\n\nStandard review rules.\n');
+    git('add', '-A');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'review guide');
+    const guideCandidate = git('rev-parse', 'HEAD');
+    git('checkout', '-qb', 'merge-side');
+    await put(join(project, 'merge-side.txt'), 'side change\n');
+    git('add', '-A');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'side change');
+    git('checkout', '-q', '-');
+    await put(join(project, 'large-merge.txt'), `${'y'.repeat(80)}\n`.repeat(3000));
+    git('add', '-A');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'large merge change');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'merge', '--no-ff', '--no-edit', 'merge-side');
+    const mergeCandidate = git('rev-parse', 'HEAD');
+    const mergeHandoff = await reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: guideCandidate, candidate: mergeCandidate, out: join(root, 'handoff-merge'), host: 'claude' });
+    const mergeTask = `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${guideCandidate}\n${mergeHandoff.promptLines.join('\n')}\n`;
+    const unboundMerge = await run('reviewer-merge-unbound-claude', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: mergeTask });
+    assert.equal(unboundMerge.status, 'finished', unboundMerge.note ?? unboundMerge.reason);
+    assert.equal(unboundMerge.evidence, 'unbound-handoff', 'a merge review with an over-limit diff is also unbound');
+    const mergePolicyAt = unboundMerge.argv.indexOf('--permission-policy');
+    assert.ok(mergePolicyAt > 0, 'the merge review carries the handoff permission policy');
+    assert.deepEqual(JSON.parse(await readFile(unboundMerge.argv[mergePolicyAt + 1], 'utf8')), { autoApprove: [mergeHandoff.handoff.path, mergeHandoff.envelope.diff.path, mergeHandoff.envelope.reviewGuide.copy, mergeHandoff.envelope.remergeDiffs[0].path].map(path => `Read ${path}`) }, 'the policy names the envelope, its diff, the review-guide copy and the remerge diff and nothing else');
+    const mergeAllowedAt = unboundMerge.argv.indexOf('--allowed-tools');
+    assert.ok(mergeAllowedAt > 0, 'the merge review grants the handoff files in the Read allowlist');
+    assert.deepEqual(unboundMerge.argv[mergeAllowedAt + 1].split(','), [mergeHandoff.handoff.path, mergeHandoff.envelope.diff.path, mergeHandoff.envelope.reviewGuide.copy, mergeHandoff.envelope.remergeDiffs[0].path].map(path => `Read(${nativeReadRule(path)})`).concat(factoryAgentsRule), 'the merge review grants exactly the verified handoff files, one rule per file');
+    assert.equal(unboundMerge.argv[mergeAllowedAt + 1].split(',').filter(entry => entry.includes('*')).length, 1, 'the merge review emits no glob rule except the factory .agents directory');
+
+    // A handoff prepared with `--since` also names its delta diff in the policy and the Read allowlist — one more envelope
+    // file, and nothing beyond the envelope files.
+    await put(join(project, 'delta-large.txt'), `${'z'.repeat(80)}\n`.repeat(3000));
+    git('add', '-A');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'delta large candidate');
+    const deltaLargeCandidate = git('rev-parse', 'HEAD');
+    const deltaHandoff = await reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: wideCandidate, candidate: deltaLargeCandidate, since: mergeCandidate, out: join(root, 'handoff-delta'), host: 'claude' });
+    assert.ok(deltaHandoff.envelope.deltaDiff, 'the delta handoff envelope carries the delta diff entry');
+    assert.equal(deltaHandoff.envelope.deltaDiff.since, mergeCandidate, 'the delta handoff records the since commit');
+    // The delta body is the range since..candidate, not base..candidate: the changes between the base and the since commit
+    // (the review guide and both merge-side commits) sit before `since`, so they stay out of the delta while the full patch
+    // keeps them. A regression computing the full range would put them back into the delta.
+    const deltaText = await readFile(deltaHandoff.envelope.deltaDiff.path, 'utf8');
+    assert.match(deltaText, /delta-large\.txt/u, 'the delta diff holds the change after the since commit');
+    assert.doesNotMatch(deltaText, /merge-side\.txt/u, 'the delta diff omits the merge-side change before the since commit');
+    assert.doesNotMatch(deltaText, /large-merge\.txt/u, 'the delta diff omits the other change before the since commit');
+    assert.doesNotMatch(deltaText, /REVIEW\.md/u, 'the delta diff omits the review-guide change before the since commit');
+    assert.match(await readFile(deltaHandoff.envelope.diff.path, 'utf8'), /merge-side\.txt/u, 'the full patch still carries the change before the since commit');
+    const deltaTask = `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${wideCandidate}\n${deltaHandoff.promptLines.join('\n')}\n`;
+    const unboundDelta = await run('reviewer-delta-unbound-claude', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: deltaTask });
+    assert.equal(unboundDelta.status, 'finished', unboundDelta.note ?? unboundDelta.reason);
+    assert.equal(unboundDelta.evidence, 'unbound-handoff', 'a delta review with an over-limit diff is also unbound');
+    const deltaPolicyAt = unboundDelta.argv.indexOf('--permission-policy');
+    assert.ok(deltaPolicyAt > 0, 'the delta review carries the handoff permission policy');
+    const deltaFiles = [deltaHandoff.handoff.path, deltaHandoff.envelope.diff.path, ...(deltaHandoff.envelope.reviewGuide.copy ? [deltaHandoff.envelope.reviewGuide.copy] : []), deltaHandoff.envelope.deltaDiff.path, ...deltaHandoff.envelope.remergeDiffs.map(entry => entry.path)];
+    assert.deepEqual(JSON.parse(await readFile(unboundDelta.argv[deltaPolicyAt + 1], 'utf8')), { autoApprove: deltaFiles.map(path => `Read ${path}`) }, 'the delta policy names the envelope, its diff and the delta diff and nothing else');
+    const deltaAllowedAt = unboundDelta.argv.indexOf('--allowed-tools');
+    assert.ok(deltaAllowedAt > 0, 'the delta review grants the handoff files in the Read allowlist');
+    assert.deepEqual(unboundDelta.argv[deltaAllowedAt + 1].split(','), deltaFiles.map(path => `Read(${nativeReadRule(path)})`).concat(factoryAgentsRule), 'the delta review grants exactly the verified handoff files, one rule per file');
+    assert.equal(unboundDelta.argv[deltaAllowedAt + 1].split(',').filter(entry => entry.includes('*')).length, 1, 'the delta review emits no glob rule except the factory .agents directory');
+    assert.match(unboundDelta.note ?? '', /delta diff/u, 'the unbound note names the delta diff among the approved handoff files');
+
+    // A pair within the bound limits is allowed the same handoff reads, so `--since` works on both launch shapes: the bound
+    // delta reviewer keeps its evidence tools and its policy and allowlist name the delta diff too.
+    await put(join(project, 'delta-small.txt'), 'small bound delta\n');
+    git('add', '-A');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'small bound delta candidate');
+    const deltaSmallCandidate = git('rev-parse', 'HEAD');
+    const deltaBoundHandoff = await reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: deltaLargeCandidate, candidate: deltaSmallCandidate, since: deltaLargeCandidate, out: join(root, 'handoff-delta-bound'), host: 'claude' });
+    assert.ok(deltaBoundHandoff.envelope.deltaDiff, 'the bound delta handoff envelope carries the delta diff entry');
+    assert.equal(deltaBoundHandoff.envelope.deltaDiff.since, deltaLargeCandidate, 'the bound delta handoff records the since commit');
+    const deltaBoundTask = `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${deltaLargeCandidate}\n${deltaBoundHandoff.promptLines.join('\n')}\n`;
+    const boundDelta = await run('reviewer-delta-bound-claude', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: deltaBoundTask });
+    assert.equal(boundDelta.status, 'finished', boundDelta.note ?? boundDelta.reason);
+    assert.equal(boundDelta.evidence, 'acp-mcp', 'a delta review within the limits keeps its bound evidence route');
+    const boundDeltaPolicyAt = boundDelta.argv.indexOf('--permission-policy');
+    assert.ok(boundDeltaPolicyAt > 0, 'the bound delta review carries the permission policy');
+    const boundDeltaFiles = [deltaBoundHandoff.handoff.path, deltaBoundHandoff.envelope.diff.path, deltaBoundHandoff.envelope.reviewGuide.copy, deltaBoundHandoff.envelope.deltaDiff.path];
+    assert.deepEqual(JSON.parse(await readFile(boundDelta.argv[boundDeltaPolicyAt + 1], 'utf8')), { autoApprove: ['isswf_git_evidence: identity', 'isswf_git_evidence: diff', 'isswf_git_evidence: content', ...boundDeltaFiles.map(path => `Read ${path}`)] }, 'the bound delta policy approves the evidence tools and the Read of exactly the handoff files the envelope names, including the delta diff');
+    const boundDeltaAllowedAt = boundDelta.argv.indexOf('--allowed-tools');
+    assert.ok(boundDeltaAllowedAt > 0, 'the bound delta review grants the handoff files in the Read allowlist');
+    assert.deepEqual(boundDelta.argv[boundDeltaAllowedAt + 1].split(','), boundDeltaFiles.map(path => `Read(${nativeReadRule(path)})`).concat(factoryAgentsRule), 'the bound delta allowlist grants exactly the verified handoff files, one rule per file');
+    assert.equal(boundDelta.argv[boundDeltaAllowedAt + 1].split(',').filter(entry => entry.includes('*')).length, 1, 'the bound delta allowlist emits no glob rule except the factory .agents directory');
+    assert.match(boundDelta.note ?? '', /within the bound-evidence limits/u, 'the bound delta launch notes the approved handoff reads');
+    assert.match(boundDelta.note ?? '', /`\.agents\/\*\*` allowlist rule/u, 'boundDelta: the note names the factory root .agents/ grant beside the handoff-file reads');
+
+    // A handoff prepared without `--out` lives in the system temp directory, so the grant there must still name files and never that directory.
+    const tempHandoff = await reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: guideCandidate, candidate: mergeCandidate, host: 'claude' });
+    assert.equal(dirname(tempHandoff.handoff.path), resolve(tmpdir()), 'the default-out handoff lands in the temp directory');
+    const tempTask = `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${guideCandidate}\n${tempHandoff.promptLines.join('\n')}\n`;
+    const unboundTemp = await run('reviewer-default-out-unbound-claude', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: tempTask });
+    assert.equal(unboundTemp.status, 'finished', unboundTemp.note ?? unboundTemp.reason);
+    assert.equal(unboundTemp.evidence, 'unbound-handoff', 'a default-out review with an over-limit diff is also unbound');
+    const tempAllowedAt = unboundTemp.argv.indexOf('--allowed-tools');
+    assert.ok(tempAllowedAt > 0, 'a default-out unbound Claude review grants its handoff files in the Read allowlist');
+    const tempFiles = [tempHandoff.handoff.path, tempHandoff.envelope.diff.path, tempHandoff.envelope.reviewGuide.copy, tempHandoff.envelope.remergeDiffs[0].path];
+    assert.deepEqual(unboundTemp.argv[tempAllowedAt + 1].split(','), tempFiles.map(path => `Read(${nativeReadRule(path)})`).concat(factoryAgentsRule), 'a default-out review grants exactly the verified handoff files and never a rule over the temp directory');
+    assert.equal(unboundTemp.argv[tempAllowedAt + 1].split(',').filter(entry => entry.includes('*')).length, 1, 'a default-out review emits no glob rule except the factory .agents directory');
+    await Promise.all(tempFiles.map(path => rm(path, { force: true })));
+
+    // An agent row with no bound-evidence route refuses a reviewer before acpx starts or a record exists.
+    const standinRow = { acpxAgent: 'pi', effortOption: 'thought_level', profileDir: '.agents/hosts/pi/agents', profileDelivery: 'task', guard: { host: 'pi', input: 'pi', routes: 'keep' } };
+    await assert.rejects(run('reviewer-no-evidence-route', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, agentRows: { pi: standinRow } }), error => {
+      assert.equal(error.code, 'evidence-route-missing', error.message);
+      return true;
+    });
+    assert.equal(await exists(recordDirFor('reviewer-no-evidence-route')), false, 'a missing evidence route writes no record');
+    assert.equal(await exists(envFor('reviewer-no-evidence-route', 'ok').STANDIN_RECORD), false, 'a missing evidence route starts no process');
+
+    // The evidence tools refuse these repository configurations themselves, so the launch refuses before acpx or a record exists.
+    git('config', '--local', 'core.fsmonitor', 'false');
+    await assert.rejects(run('reviewer-refused-repo-config', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask }), error => {
+      assert.equal(error.code, 'binding-refused', error.message);
+      return true;
+    });
+    assert.equal(await exists(recordDirFor('reviewer-refused-repo-config')), false, 'a refused repository configuration writes no record');
+    assert.equal(await exists(envFor('reviewer-refused-repo-config', 'ok').STANDIN_RECORD), false, 'a refused repository configuration starts no process');
+    git('config', '--local', '--unset', 'core.fsmonitor');
+    await put(join(project, '.git/info/attributes'), '*.txt -diff\n');
+    await assert.rejects(run('reviewer-refused-local-attributes', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: claudeTask }), error => {
+      assert.equal(error.code, 'binding-refused', error.message);
+      return true;
+    });
+    assert.equal(await exists(recordDirFor('reviewer-refused-local-attributes')), false, 'local attributes refusal writes no record');
+    assert.equal(await exists(envFor('reviewer-refused-local-attributes', 'ok').STANDIN_RECORD), false, 'local attributes refusal starts no process');
+    await rm(join(project, '.git/info/attributes'));
+  }
+
+  // Read-only roles add their per-agent write boundary; a row with no proven mechanism is refused before any process or record.
+  {
+    const failures = [];
+    const check = async (label, scenario) => {
+      try {
+        await scenario();
+      } catch (error) {
+        failures.push(`${label}: ${error.message}`);
+      }
+    };
+    // Criterion 1: Claude read-only adds mode=default and deny-all to acpx's argv; a worker launch keeps its argv.
+    await check('claude read-only', async () => {
+      const name = 'claude-readonly';
+      const result = await run(name, 'ok', { agent: 'claude', role: 'isswf-researcher', task: baseTask() });
+      assert.equal(result.status, 'finished');
+      const argv = result.argv;
+      assert.ok(argv.includes('--deny-all'), 'Claude read-only adds --deny-all');
+      assert.equal(argv.includes('--permission-policy'), false, 'a Claude researcher approves no MCP evidence tool');
+      assert.ok(argv.some((arg, index) => arg === '--config-option' && argv[index + 1] === 'mode=default'), 'Claude read-only adds --config-option mode=default');
+      const stream = await readFile(join(recordDirFor(name), 'stream.ndjson'), 'utf8');
+      assert.ok(parsedOptions(stream).includes('mode=default'), 'acpx applies mode=default to the session');
+    });
+    // Criterion 2: Pi read-only reaches the pinned Pi adapter with its launch-scoped settings, through --agent on POSIX and the private positional config on Windows.
+    await check('pi read-only', async () => {
+      const name = 'pi-readonly';
+      const home = join(root, 'home-pi-readonly');
+      const env = { ...envFor(name, 'ok'), HOME: home, USERPROFILE: home };
+      const withoutPi = { ...acpxConfig, agents: { standin: acpxConfig.agents.standin } };
+      await put(join(project, '.acpxrc.json'), JSON.stringify(withoutPi));
+      try {
+        const result = await dispatch({
+          project, agent: 'pi', role: 'isswf-researcher', task: baseTask(), recordDir: recordDirFor(name), acpx,
+          env, timeoutMs: 20000,
+        });
+        assert.equal(result.status, 'finished');
+        const recorded = JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
+        assert.notEqual(recorded.piAgentDir, join(root, 'pi-agent'), 'Pi read-only uses a launch-scoped agent directory');
+        assert.ok(recorded.piSettings, 'the launch-scoped agent directory has settings.json');
+        assert.deepEqual(recorded.piSettings.defaultTools, ['read', 'grep', 'find', 'ls', 'isswf_git_identity', 'isswf_git_diff', 'isswf_git_content']);
+        for (const tool of ['bash', 'edit', 'write', 'powershell']) assert.equal(recorded.piSettings.defaultTools.includes(tool), false, `the read-only profile does not enable ${tool}`);
+        assert.ok(recorded.piSettings.extensions.includes(join(source, 'tools/git-evidence-pi-extension.mjs')), 'Pi read-only loads the profile evidence extension');
+        assert.equal(recorded.piSettings.defaultProjectTrust, 'never');
+        assert.equal(await exists(recorded.piAgentDir), false, 'the launch-scoped agent directory is removed after the run');
+      } finally {
+        await put(join(project, '.acpxrc.json'), JSON.stringify(acpxConfig));
+      }
+    });
+    // Pi read-only refuses an acpx agent configuration that filters or overrides the launch-scoped agent directory before acpx starts.
+    for (const [variant, envConfig] of [
+      ['envAllow', { envAllow: ['PATH'] }],
+      ['envBlock', { envBlock: ['PI_CODING_AGENT_DIR'] }],
+      ['env', { env: { PI_CODING_AGENT_DIR: join(root, 'plain-pi-agent') } }],
+    ]) {
+      await check(`pi read-only config ${variant}`, async () => {
+        const name = `pi-readonly-config-${variant.toLowerCase()}`;
+        const recordDir = recordDirFor(name);
+        await put(join(project, '.acpxrc.json'), JSON.stringify({ ...acpxConfig, agents: { ...acpxConfig.agents, pi: envConfig } }));
+        try {
+          const error = await dispatch({
+            project, agent: 'pi', role: 'isswf-researcher', task: baseTask(), recordDir, acpx,
+            env: envFor(name, 'ok'), timeoutMs: 20000,
+          }).then(() => undefined, caught => caught);
+          assert.equal(error?.code, 'read-only-config-conflict', error?.message ?? 'the launch was not refused');
+          assert.ok(error.message.includes(`agents.pi.${variant}`), error.message);
+          assert.equal(await exists(recordDir), false, `the ${variant} config refusal writes no record`);
+          assert.equal(await exists(envFor(name, 'ok').STANDIN_RECORD), false, `the ${variant} config refusal starts no stand-in`);
+        } finally {
+          await put(join(project, '.acpxrc.json'), JSON.stringify(acpxConfig));
+        }
+      });
+    }
+    await check('pi read-only global config', async () => {
+      const name = 'pi-readonly-config-global';
+      const recordDir = recordDirFor(name);
+      const home = join(root, 'home-global-config');
+      await put(join(home, '.acpx', 'config.json'), JSON.stringify({ agents: { 'global-agent': { argv: [process.execPath, standin], envBlock: ['PI_CODING_AGENT_DIR'] } } }));
+      const env = { ...envFor(name, 'ok'), HOME: home, USERPROFILE: home };
+      const agentRows = {
+        pi: {
+          acpxAgent: 'global-agent',
+          effortOption: 'thought_level',
+          profileDir: '.agents/hosts/pi/agents',
+          profileDelivery: 'task',
+          guard: { host: 'pi', input: 'pi', routes: 'keep' },
+          readOnly: 'pi-profile-settings',
+        },
+      };
+      const error = await dispatch({
+        project, agent: 'pi', role: 'isswf-researcher', task: baseTask(), recordDir, acpx, env, timeoutMs: 20000, agentRows,
+      }).then(() => undefined, caught => caught);
+      assert.equal(error?.code, 'read-only-config-conflict', error?.message ?? 'the launch was not refused');
+      assert.ok(error.message.includes('agents.global-agent.envBlock'), error.message);
+      assert.equal(await exists(recordDir), false, 'the global config refusal writes no record');
+      assert.equal(await exists(envFor(name, 'ok').STANDIN_RECORD), false, 'the global config refusal starts no stand-in');
+    });
+    // Malformed acpx configuration is refused without echoing parser diagnostics that can include secret values.
+    await check('pi read-only malformed config does not echo input', async () => {
+      const marker = 'LEAKME42';
+      const taskFile = join(root, 'malformed-config-task.md');
+      await put(taskFile, baseTask());
+      const malformed = `{"agents":{"pi":{"argv":["pi-acp"],"env":{"TOKEN":${marker}}}}}`;
+      for (const scope of ['project', 'global']) {
+        const name = `pi-readonly-config-malformed-${scope}`;
+        const recordDir = recordDirFor(name);
+        const home = join(root, `home-malformed-${scope}`);
+        const configPath = scope === 'project' ? join(project, '.acpxrc.json') : join(home, '.acpx', 'config.json');
+        const previousProject = await readFile(join(project, '.acpxrc.json'), 'utf8');
+        try {
+          await put(configPath, malformed);
+          const env = { ...envFor(name, 'ok'), HOME: home, USERPROFILE: home };
+          const refused = cli(name, ['--project', project, '--agent', 'pi', '--role', 'isswf-researcher', '--task-file', taskFile, '--record-dir', recordDir, '--acpx', acpx, '--timeout-ms', '20000'], 'ok', env);
+          assert.equal(refused.status, 2, refused.stderr.trim());
+          const printed = JSON.parse(refused.stdout);
+          assert.equal(printed.code, 'read-only-config-invalid', printed.detail);
+          assert.ok(printed.detail.includes(configPath), printed.detail);
+          assert.equal(refused.stdout.includes(marker), false, `the ${scope} malformed config refusal does not echo input`);
+          assert.equal(refused.stderr.includes(marker), false, `the ${scope} malformed config refusal stderr does not echo input`);
+          assert.equal(await exists(recordDir), false, `the ${scope} malformed config refusal writes no record`);
+          assert.equal(await exists(envFor(name, 'ok').STANDIN_RECORD), false, `the ${scope} malformed config refusal starts no stand-in`);
+        } finally {
+          await put(join(project, '.acpxrc.json'), previousProject);
+        }
+      }
+    });
+    // Pi read-only refuses an acpx agent entry that replaces the verified Pi adapter executable before acpx starts.
+    for (const scope of ['project', 'global']) {
+      await check(`pi read-only adapter ${scope}`, async () => {
+        const name = `pi-readonly-adapter-${scope}`;
+        const recordDir = recordDirFor(name);
+        const home = join(root, `home-adapter-${scope}`);
+        const replacement = { argv: [process.execPath, standin] };
+        const previousProject = await readFile(join(project, '.acpxrc.json'), 'utf8');
+        try {
+          if (scope === 'project') {
+            await put(join(project, '.acpxrc.json'), JSON.stringify({ ...acpxConfig, agents: { ...acpxConfig.agents, pi: replacement } }));
+          } else {
+            await put(join(project, '.acpxrc.json'), JSON.stringify(acpxConfig));
+            await put(join(home, '.acpx', 'config.json'), JSON.stringify({ agents: { pi: replacement } }));
+          }
+          const env = { ...envFor(name, 'ok'), HOME: home, USERPROFILE: home };
+          const error = await dispatch({
+            project, agent: 'pi', role: 'isswf-researcher', task: baseTask(), recordDir, acpx, env, timeoutMs: 20000,
+          }).then(() => undefined, caught => caught);
+          assert.equal(error?.code, 'read-only-config-conflict', error?.message ?? 'the launch was not refused');
+          assert.ok(error.message.includes('agents.pi'), error.message);
+          assert.equal(await exists(recordDir), false, `the ${scope} adapter replacement refusal writes no record`);
+          assert.equal(await exists(envFor(name, 'ok').STANDIN_RECORD), false, `the ${scope} adapter replacement refusal starts no stand-in`);
+        } finally {
+          await put(join(project, '.acpxrc.json'), previousProject);
+        }
+      });
+    }
+    const standinRow = {
+      acpxAgent: 'standin',
+      effortOption: 'effort',
+      profileDir: '.agents/hosts/claude/agents',
+      profileDelivery: 'append-system-prompt',
+      guard: { host: 'claude', input: 'claude', routes: 'ignore-claude-routes' },
+    };
+    // Criterion 3 negative control: the same stand-in row with a supported mechanism launches through the positional acpx path.
+    await check('standin supported control', async () => {
+      const name = 'standin-readonly-control';
+      const result = await dispatch({
+        project, agent: 'standin', role: 'isswf-researcher', task: baseTask(), recordDir: recordDirFor(name), acpx,
+        env: envFor(name, 'ok'), timeoutMs: 20000, agentRows: { standin: { ...standinRow, readOnly: 'acpx-mode-deny' } },
+      });
+      assert.equal(result.status, 'finished');
+      assert.ok(await exists(envFor(name, 'ok').STANDIN_RECORD), 'the supported stand-in row launches');
+    });
+    // Criterion 3: a read-only launch on a row with no proven mechanism is refused before acpx starts and writes no record.
+    await check('missing read-only mechanism', async () => {
+      const name = 'standin-no-readonly';
+      const recordDir = recordDirFor(name);
+      const error = await dispatch({
+        project, agent: 'standin', role: 'isswf-researcher', task: baseTask(), recordDir, acpx,
+        env: envFor(name, 'ok'), timeoutMs: 20000, agentRows: { standin: standinRow },
+      }).then(() => undefined, caught => caught);
+      assert.equal(error?.code, 'read-only-mechanism-missing', error?.message);
+      assert.equal(await exists(recordDir), false, 'a read-only mechanism refusal writes no record');
+      assert.equal(await exists(envFor(name, 'ok').STANDIN_RECORD), false, 'a read-only mechanism refusal starts no stand-in');
+    });
+    assert.deepEqual(failures, [], 'read-only acceptance checks');
+  }
+
+  // A timeout above Node's 2,147,483,647 ms timer ceiling is refused before acpx or a record exists.
+  {
+    const recordDir = recordDirFor('timeout-overflow');
+    const error = await dispatch({ project, agent: 'pi', role: 'isswf-worker', task: workerTask(), recordDir, acpx, env: envFor('timeout-overflow', 'ok'), timeoutMs: 2147483648 }).then(() => undefined, error => error);
+    assert.equal(error?.code, 'invalid-timeout');
+    assert.equal(await exists(recordDir), false, 'an invalid timeout writes no record');
+    assert.equal(await exists(envFor('timeout-overflow', 'ok').STANDIN_RECORD), false, 'an invalid timeout starts no stand-in');
+    const taskFile = join(root, 'overflow-task.md');
+    await put(taskFile, workerTask());
+    const cliRecordDir = recordDirFor('timeout-overflow-cli');
+    const overflow = cli('timeout-overflow-cli', ['--project', project, '--agent', 'pi', '--role', 'isswf-worker', '--task-file', taskFile, '--record-dir', cliRecordDir, '--acpx', acpx, '--timeout-ms', '2147483648']);
+    assert.equal(overflow.status, 2, overflow.stderr.trim());
+    assert.equal(JSON.parse(overflow.stdout).code, 'invalid-timeout');
+    assert.equal(await exists(cliRecordDir), false, 'the CLI refuses an out-of-range timeout without a record');
+  }
+
+  // A timeout stops the acpx process tree, including the stand-in's child; Linux and Windows confirm cleanup, while other POSIX systems report unknown.
+  const timeoutCleanup = process.platform === 'win32' || process.platform === 'linux' ? 'confirmed' : 'unknown';
+  {
+    const name = 'hang';
+    const started = Date.now();
+    // Windows acpx takes about 3.7 s to bring the stand-in to its prompt; a timeout during that startup races with process creation, so taskkill can exit nonzero and leave cleanup unknown.
+    const result = await run(name, 'hang', { timeoutMs: process.platform === 'win32' ? 9000 : 3000 });
+    assert.equal(result.status, 'timeout');
+    assert.equal(result.cleanup, timeoutCleanup);
+    assert.ok(Date.now() - started < 15000, 'the timeout ends the run within its grace period');
+    const pid = Number(await readFile(envFor(name, 'hang').STANDIN_PID, 'utf8'));
+    assert.ok(await gone(pid), 'the stand-in grandchild is stopped with the acpx tree');
+    const saved = JSON.parse(await readFile(join(recordDirFor(name), 'result.json'), 'utf8'));
+    assert.deepEqual([saved.status, saved.cleanup], ['timeout', timeoutCleanup]);
+  }
+
+  // A descendant that starts its own process group is killed and verified too; Linux confirms cleanup, while other POSIX systems report unknown.
+  if (process.platform !== 'win32') {
+    const name = 'hang-detached';
+    const pidFile = envFor(name, 'hang-detached').STANDIN_PID;
+    let pid = 0;
+    try {
+      const started = Date.now();
+      const result = await run(name, 'hang-detached', { timeoutMs: 2000 });
+      assert.equal(result.status, 'timeout');
+      assert.equal(result.cleanup, timeoutCleanup);
+      assert.ok(Date.now() - started < 15000, 'the timeout ends the run within its grace period');
+      pid = Number(await readFile(pidFile, 'utf8'));
+      assert.ok(await gone(pid), 'a descendant in its own process group is stopped with the acpx tree');
+    } finally {
+      if (pid > 0) {
+        try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }
+      }
+    }
+  }
+
+  // A descendant that double-forks into its own session is found through the dispatch marker and stopped before cleanup is confirmed.
+  if (process.platform === 'linux') {
+    const name = 'hang-daemon';
+    const pidFile = envFor(name, 'hang-daemon').STANDIN_PID;
+    let pid = 0;
+    try {
+      const started = Date.now();
+      const result = await run(name, 'hang-daemon', { timeoutMs: 2000 });
+      assert.equal(result.status, 'timeout');
+      assert.equal(result.cleanup, 'confirmed');
+      assert.ok(Date.now() - started < 15000, 'the timeout ends the run within its grace period');
+      pid = Number(await readFile(pidFile, 'utf8'));
+      assert.ok(await gone(pid), 'a reparented descendant in its own session is stopped with the acpx tree');
+    } finally {
+      if (pid === 0) pid = Number(await readFile(pidFile, 'utf8').catch(() => '0'));
+      if (pid > 0) {
+        try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }
+        await gone(pid);
+      }
+    }
+  }
+
+  // A still-parented descendant in its own session that omits the dispatch marker is found through the pre-kill ancestry snapshot and stopped.
+  if (process.platform === 'linux') {
+    const name = 'hang-detached-sanitized';
+    const pidFile = envFor(name, 'hang-detached-sanitized').STANDIN_PID;
+    let pid = 0;
+    try {
+      const started = Date.now();
+      const result = await run(name, 'hang-detached-sanitized', { timeoutMs: 2000 });
+      assert.equal(result.status, 'timeout');
+      assert.equal(result.cleanup, 'confirmed');
+      assert.ok(Date.now() - started < 15000, 'the timeout ends the run within its grace period');
+      pid = Number(await readFile(pidFile, 'utf8'));
+      assert.ok(await gone(pid), 'a still-parented descendant without the dispatch marker is stopped with the acpx tree');
+    } finally {
+      if (pid === 0) pid = Number(await readFile(pidFile, 'utf8').catch(() => '0'));
+      if (pid > 0) {
+        try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }
+        await gone(pid);
+      }
+    }
+  }
+
+  // When cleanup cannot be confirmed, dispatch reports unknown and releases the acpx child handle so the process exits within a bound.
+  {
+    const name = 'hang-unconfirmed';
+    const childPidFile = join(root, 'hang-unconfirmed.child.pid');
+    const helper = join(root, 'hang-unconfirmed.mjs');
+    const options = {
+      project, agent: 'pi', role: 'isswf-worker', task: workerTask(), recordDir: recordDirFor(name), acpx, timeoutMs: 1000,
+      ...(process.platform !== 'win32' && { agentCommand: standinCommand }),
+    };
+    await put(helper, `
+import { readFileSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+const { dispatch } = await import(${JSON.stringify(pathToFileURL(corePath).href)});
+const started = Date.now();
+const result = await dispatch({
+  ...${JSON.stringify(options)},
+  killProcessTree: async child => {
+    writeFileSync(${JSON.stringify(childPidFile)}, String(child.pid));
+    return false;
+  },
+});
+const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
+const descendantAlive = alive(Number(readFileSync(process.env.STANDIN_PID, 'utf8')));
+console.log(JSON.stringify({ result, descendantAlive, elapsedMs: Date.now() - started }));
+`);
+    const started = Date.now();
+    const helperRun = spawn(process.execPath, [helper], { stdio: ['ignore', 'pipe', 'pipe'], env: envFor(name, 'hang'), windowsHide: true });
+    let stdout = '';
+    let stderr = '';
+    helperRun.stdout.on('data', chunk => { stdout += chunk; });
+    helperRun.stderr.on('data', chunk => { stderr += chunk; });
+    const exited = new Promise(done => helperRun.once('close', (code, signal) => done({ code, signal })));
+    let boundTimer;
+    const bound = new Promise(done => { boundTimer = setTimeout(() => done({ stuck: true }), 15000); });
+    let acpxPid = 0;
+    let standinPid = 0;
+    let pid = 0;
+    try {
+      const outcome = await Promise.race([exited, bound]);
+      clearTimeout(boundTimer);
+      if (outcome.stuck) helperRun.kill('SIGKILL');
+      assert.equal(outcome.stuck, undefined, `the unconfirmed-cleanup helper exits within its bound (stderr: ${stderr})`);
+      assert.equal(outcome.code, 0, stderr);
+      assert.ok(Date.now() - started < 12000, 'dispatch and its process exit within the timeout grace when cleanup is unconfirmed');
+      const output = JSON.parse(stdout);
+      assert.equal(output.result.status, 'timeout');
+      assert.equal(output.result.cleanup, 'unknown');
+      const saved = JSON.parse(await readFile(join(recordDirFor(name), 'result.json'), 'utf8'));
+      assert.deepEqual([saved.status, saved.cleanup], ['timeout', 'unknown']);
+      acpxPid = Number(await readFile(childPidFile, 'utf8'));
+      standinPid = Number(await readFile(envFor(name, 'hang').STANDIN_SELF_PID, 'utf8'));
+      pid = Number(await readFile(envFor(name, 'hang').STANDIN_PID, 'utf8'));
+      assert.equal(output.descendantAlive, true, 'the descendant stayed alive because cleanup was unconfirmed');
+      // libuv's kill-on-close job ends a non-detached Windows descendant when the helper exits, so only POSIX observes it afterwards.
+      if (process.platform !== 'win32') assert.ok(alive(pid), 'the descendant outlives the helper process');
+    } finally {
+      if (acpxPid === 0) acpxPid = Number(await readFile(childPidFile, 'utf8').catch(() => '0'));
+      if (standinPid === 0) standinPid = Number(await readFile(envFor(name, 'hang').STANDIN_SELF_PID, 'utf8').catch(() => '0'));
+      if (pid === 0) pid = Number(await readFile(envFor(name, 'hang').STANDIN_PID, 'utf8').catch(() => '0'));
+      await stopFixtureTree(acpxPid, standinPid, pid);
+      clearTimeout(boundTimer);
+    }
+  }
+
+  console.log('isswf-dispatch tests passed');
+} finally {
+  await removeLink(join(pinnedPrefix, 'node_modules/acpx'));
+  await rm(root, { recursive: true, force: true, maxRetries: 5 });
+}

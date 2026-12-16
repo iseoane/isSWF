@@ -78,7 +78,7 @@ if (available.error || available.status !== 0) {
   let passed = false, installation, newerBuild, legacyPreparation, legacyCheck;
   try {
     cloneRepository(source, fixture, ['--shared']);
-    for (const path of ['tools', '.agents', 'agents', 'skills', 'hooks', 'types', '.claude-plugin', 'package.json', 'docs', '.factory/templates']) await cp(join(source, path), join(fixture, path), { recursive: true, force: true });
+    for (const path of ['tools', '.agents', 'skills', 'hooks', 'types', '.claude-plugin', 'package.json', 'docs', '.factory/templates']) await cp(join(source, path), join(fixture, path), { recursive: true, force: true });
     const revisionA = commit('Bun release candidate A'), releaseA = join(temp, 'release-a');
     const builder = join(source, 'tools/build-release.mjs');
     const marker = join(fixture, 'tools/isswf-status.mjs');

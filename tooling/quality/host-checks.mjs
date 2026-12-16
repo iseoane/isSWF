@@ -9,7 +9,6 @@ const source = resolve(process.argv[2] || join(dirname(fileURLToPath(import.meta
 const platformRoot = process.env.ISSWF_PLATFORM_ROOT && resolve(process.env.ISSWF_PLATFORM_ROOT);
 
 const checks = [
-  { name: 'tests/host-prerequisites.mjs', missing: () => null },
   {
     name: 'tests/source-host-isolation.mjs',
     missing: () => {

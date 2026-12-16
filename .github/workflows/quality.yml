@@ -120,6 +120,9 @@ jobs:
       - run: node tools/check-quality.mjs
         env:
           ISSWF_TEST_BUN: bun
+          # Lint and Knip run in the dedicated steps below this job, so this run omits them instead of failing on the
+          # not-yet-installed tools; a local run without this variable fails on a missing tool instead of skipping.
+          ISSWF_QUALITY_TOOLS: separate
           # A draft pull request reports unreviewed commits as a warning; a ready one and pushes enforce them. The empty value counts as unset.
           ISSWF_COVERAGE: ${{ (github.event_name == 'push' || github.event.pull_request.draft == false) && 'enforce' || '' }}
       - name: Install locked local analysis tools
@@ -216,8 +219,6 @@ jobs:
         run: node tests/j030-reverse-protocol.mjs .
       - name: Verify Claude plugin skill descriptions match shared skills
         run: node tests/skill-wrapper-descriptions.mjs .
-      - name: Verify missing host prerequisites stay blocked without hiding failures
-        run: node tests/host-prerequisites.mjs .
       - name: Verify shared exact-byte Git fixture policy
         run: node tests/git-fixture-helper.mjs .
       - name: Verify bounded committed Git diff CLI and identity
@@ -226,30 +227,21 @@ jobs:
         run: node tests/git-content.mjs .
       - name: Verify candidate-bound review checks block
         run: node tests/review-checks.mjs .
-      - name: Verify bound review launch preparation, preset and trace reading
-        run: node tests/isswf-review-launch.mjs .
-      - name: Verify the guarded Pi researcher launcher with a stand-in Pi
-        run: node tests/isswf-pi-launch.mjs .
       - name: Install locked host test dependencies without lifecycle scripts
         run: npm ci --prefix tooling/host-tests --ignore-scripts --no-audit --no-fund
+      - name: Verify the acpx dispatch launcher with a stand-in ACP agent
+        run: node tests/isswf-dispatch.mjs .
       - name: Verify the Claude Code hook tests
         run: node tooling/host-tests/node_modules/@anthropic-ai/claude-code/cli-wrapper.cjs plugin test .
       - name: Verify native Pi bound identity, diff and content invokers
         run: node tests/git-evidence-pi.mjs .
       - name: Verify stdio MCP evidence server for the Claude reviewer
         run: node tests/git-evidence-mcp.mjs .
-      - name: Verify pinned Claude lists exactly the bound evidence tools in the reviewer context, without models
-        run: node tests/claude-reviewer-tools.mjs .
       - name: Build and install native package; test CLI, resources and worktrees
         if: github.event_name == 'workflow_dispatch'
         env:
           ISSWF_PLATFORM_ROOT: ${{ runner.temp }}/isswf-platform
         run: node tests/platform-package.mjs .
-      - name: Verify installed host-native roles without real models
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          ISSWF_PLATFORM_ROOT: ${{ runner.temp }}/isswf-platform
-        run: node tests/host-native-delegation.mjs .
       - name: Install and discover skills with real Pi and Claude hosts, without models
         if: github.event_name == 'workflow_dispatch'
         env:

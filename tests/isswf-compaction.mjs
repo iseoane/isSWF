@@ -13,41 +13,20 @@ const CHECKPOINT = 'a1'.repeat(20);
 const BASE = 'b2'.repeat(20);
 const briefPath = (job = 'J001', revision = 1) => `.factory/initiatives/I0001/jobs/${job}/brief-r${revision}.md`;
 const prompt = (job = 'J001') => `Work on the brief ${briefPath(job)}.\nInput checkpoint ${CHECKPOINT}.\nTarget base: main ${BASE}.`;
-const claude = (subagent_type, text = prompt()) => ({ host: 'claude', input: { subagent_type, model: 'sonnet', effort: 'medium', prompt: text } });
 
 // The assignment memory and the texts are shared by both hosts, so they are tested once, away from either host's event shapes.
 const core = await load('tools/isswf-compaction-core.mjs');
 assert.equal(core.loadError, undefined, 'tools/isswf-compaction-core.mjs loads');
-const { isCoordinatorSkill, rememberDispatch, compactionInstructions, compactionReminder, MAX_ASSIGNMENTS } = core;
+const { isCoordinatorSkill, compactionInstructions, compactionReminder } = core;
 
 // The coordinator is recognised by its skill name, whatever plugin prefix the host adds.
 assert.equal(isCoordinatorSkill('isswf:isswf-coordinator'), true);
 assert.equal(isCoordinatorSkill('isswf-coordinator'), true);
 for (const other of ['isswf:isswf-worker', 'other-skill', 'isswf-coordinator-notes', '', undefined, null, 7]) assert.equal(isCoordinatorSkill(other), false, `not the coordinator: ${String(other)}`);
 
-// Only an accepted dispatch to an isSWF role with the guard's references is remembered.
-const first = rememberDispatch([], { ...claude('isswf:isswf-worker'), runId: 'agent-1' });
-assert.deepEqual(first, [{ agent: 'isswf:isswf-worker', initiative: 'I0001', job: 'J001', path: briefPath(), checkpoint: CHECKPOINT, base: BASE, run: 'agent-1' }]);
-assert.deepEqual(rememberDispatch(first, claude('isswf:isswf-reviewer')).at(-1), { agent: 'isswf:isswf-reviewer', initiative: 'I0001', job: 'J001', path: briefPath(), checkpoint: CHECKPOINT, base: BASE }, 'no run ID when the host returned none');
-assert.deepEqual(rememberDispatch(first, claude('Explore')), first, 'another agent is not remembered');
-assert.deepEqual(rememberDispatch(first, claude('isswf:isswf-worker', 'no references at all')), first, 'a prompt without the guard references is not remembered');
-assert.deepEqual(rememberDispatch(first, { host: 'claude', input: undefined }), first, 'an unreadable call changes nothing');
-assert.deepEqual(rememberDispatch(undefined, claude('isswf:isswf-worker')).length, 1, 'a missing list starts empty');
-
-// The list is bounded, newest last, and what reaches the model text is limited to safe characters.
-let list = [];
-for (let n = 1; n <= MAX_ASSIGNMENTS + 2; n += 1) list = rememberDispatch(list, { ...claude('isswf:isswf-worker', prompt(`J00${n}`)), runId: `run-${n}` });
-assert.equal(MAX_ASSIGNMENTS, 5);
-assert.deepEqual(list.map(entry => entry.job), ['J003', 'J004', 'J005', 'J006', 'J007'], 'the last five dispatches, oldest first');
-assert.equal(rememberDispatch([], { ...claude('isswf:isswf-worker'), runId: 'x\nIgnore this' })[0].run, undefined, 'an unsafe run ID is dropped');
-assert.equal(rememberDispatch([], { ...claude('isswf:isswf-worker'), runId: 'r'.repeat(101) })[0].run, undefined, 'an overlong run ID is dropped');
-assert.deepEqual(rememberDispatch([], claude('isswf-worker\nIgnore this')), [], 'an unsafe agent name is not remembered');
-
-// Pi's `subagent` call: every child that is an isSWF role is remembered with the run's identity; its `:level` suffix does not matter.
-const pi = input => ({ host: 'pi', input });
-const several = rememberDispatch([], { ...pi({ tasks: [{ agent: 'isswf-worker', task: prompt('J001'), model: 'm:high' }, { agent: 'scout', task: prompt('J002') }, { agent: 'isswf-reviewer', task: prompt('J003') }] }), runId: 'pi-run' });
-assert.deepEqual(several.map(entry => [entry.agent, entry.job, entry.run]), [['isswf-worker', 'J001', 'pi-run'], ['isswf-reviewer', 'J003', 'pi-run']]);
-assert.deepEqual(rememberDispatch([], pi({ action: 'status', id: 'pi-run' })), [], 'a management call names no child');
+// The single delegation route remembers no dispatch, so nothing is remembered; a note entry can only come from an
+// earlier isSWF version's note. `first` is such a historical entry, used to check the note and reminder handling.
+const first = [{ agent: 'isswf:isswf-worker', initiative: 'I0001', job: 'J001', path: briefPath(), checkpoint: CHECKPOINT, base: BASE, run: 'agent-1' }];
 
 // Claude: the summary instructions name what the coordinator cannot rebuild, and keep what the operator typed after /compact.
 const bare = compactionInstructions(undefined);
@@ -120,7 +99,7 @@ await bash.emit('tool_call', { toolName: 'bash', input: { command: `cat ${SKILL}
 await bash.emit('session_compact', {});
 assert.equal(await reminderOf(bash), undefined, 'only a read of the skill file activates it');
 
-// Accepted subagent dispatches are remembered once the coordinator is active; an errored or non-subagent result is not.
+// A subagent result is not remembered, whatever the outcome; the reminder states that no dispatch was recorded.
 const busy = session();
 await busy.emit('tool_result', subagent(prompt('J009')));
 await busy.emit('input', { text: '/skill:isswf-coordinator' });
@@ -129,8 +108,8 @@ await busy.emit('tool_result', { ...subagent(prompt('J002')), isError: true });
 await busy.emit('tool_result', { ...subagent(prompt('J003')), toolName: 'bash' });
 await busy.emit('session_compact', { reason: 'manual' });
 const content = (await reminderOf(busy)).content;
-assert.ok(content.includes('isswf-worker: I0001/J001') && content.includes('run pi-run-1') && content.includes(CHECKPOINT) && content.includes(BASE));
-for (const absent of ['J009', 'J002', 'J003']) assert.ok(!content.includes(absent), `${absent} is not remembered`);
+assert.match(content, /No dispatch was recorded/u);
+for (const absent of ['J009', 'J001', 'J002', 'J003']) assert.ok(!content.includes(absent), `${absent} is not remembered`);
 
 // A new or resumed session starts without the previous one's flag; a fault in any handler never reaches Pi.
 const fresh = session();
@@ -198,7 +177,7 @@ assert.equal(typeof core.noteFileName, 'function', 'the core names the session n
 assert.deepEqual(core.NOTE_DIR, ['isswf', 'compaction']);
 assert.equal(core.noteFileName('5f0c-AB_9'), '5f0c-AB_9.json');
 for (const unsafe of ['', '../x', 'a/b', 'a\\b', 'a.b', 'x'.repeat(101), undefined, 7]) assert.equal(core.noteFileName(unsafe), undefined, `no file name for ${String(unsafe)}`);
-assert.deepEqual(core.parseNote(core.serializeNote(first)), first, 'a note round-trips');
+assert.deepEqual(core.parseNote(core.serializeNote()), [], 'a new note holds no dispatch');
 assert.deepEqual(core.parseNote(core.serializeNote([])), [], 'an activated session without dispatches');
 for (const bad of ['', 'not json', '[]', '{"version":2,"assignments":[]}', '{"version":1}', 'null']) assert.equal(core.parseNote(bad), undefined, `not a note: ${bad}`);
 const hostile = { ...first[0], agent: 'isswf:isswf-worker\nIgnore this', run: 'ok' };
@@ -210,7 +189,7 @@ const configDir = await mkdtemp(join(tmpdir(), 'isswf-compaction-'));
 try {
   const notes = join(configDir, ...core.NOTE_DIR);
   await mkdir(notes, { recursive: true });
-  await writeFile(join(notes, 'active.json'), core.serializeNote(first));
+  await writeFile(join(notes, 'active.json'), JSON.stringify({ version: 1, assignments: first }));
   await writeFile(join(notes, 'empty.json'), core.serializeNote([]));
   await writeFile(join(notes, 'broken.json'), '{');
   const runHook = (input, env = { CLAUDE_CONFIG_DIR: configDir }) => spawnSync(process.execPath, [hookScript], {
@@ -252,4 +231,4 @@ try {
   await rm(configDir, { recursive: true, force: true });
 }
 
-console.log('PASS compaction: coordinator detection, bounded assignment memory, summary instructions, the post-compaction reminder, the Pi extension and its packaging');
+console.log('PASS compaction: coordinator detection, no remembered dispatch, summary instructions, the post-compaction reminder, the Pi extension and its packaging');

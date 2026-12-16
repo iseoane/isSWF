@@ -1,14 +1,14 @@
 import { initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
 const load = name => import(pathToFileURL(join(source, name)));
-const { guardDispatch } = await load('tools/isswf-dispatch-guard-core.mjs');
+const { guardDispatch, validateDispatch } = await load('tools/isswf-dispatch-guard-core.mjs');
 const { default: registerGuard } = await load('tools/isswf-dispatch-guard-pi-extension.mjs');
 const { buildEnvelope, handoffReferences, sha256Hex } = await load('tools/isswf-handoff-core.mjs');
 const { diffArguments } = await load('tools/git-evidence.mjs');
@@ -78,7 +78,7 @@ const project = (overrides = {}, root = '/work/project') => ({
   ...overrides,
 });
 const claudeCall = (overrides = {}) => ({ tool: 'Agent', subagent_type: 'isswf:isswf-worker', model: 'sonnet', effort: 'medium', run_in_background: false, description: 'x', prompt: dispatchPrompt(), ...overrides });
-const claude = (input, io) => guardDispatch({ host: 'claude', input, io });
+const claude = (input, io) => validateDispatch({ host: 'claude', input, io });
 const refused = (verdict, condition, ...parts) => {
   assert.equal(typeof verdict.deny, 'string', JSON.stringify(verdict));
   assert.equal(verdict.condition, condition, verdict.deny);
@@ -99,31 +99,7 @@ for (const subagent_type of ['isswf:isswf-worker', 'isswf-worker']) {
   assert.deepEqual(io.calls.git.map(argv => argv.slice(0, 3)), [['ls-files', '--error-unmatch', '--'], ['check-ignore', '--no-index', '-q'], ['cat-file', '-e', `${CHECKPOINT}:./${BRIEF}`]]);
   assert.equal(io.calls.git[2][2], `${CHECKPOINT}:./${BRIEF}`, 'the brief must exist at the named checkpoint');
 }
-// The parallel-worker limit: a worker call counts the ledger entries; reviewers and other agents are not counted.
-{
-  const gitAnswers = mode => async argv => {
-    if (argv[0] === 'rev-parse') return { exitCode: 0, stdout: '.git\n' };
-    const value = { 'isswf.maxParallelWorkers': '1', 'isswf.parallelWorkersMode': mode }[argv.at(-1)];
-    return value === undefined ? { exitCode: 1, stdout: '' } : { exitCode: 0, stdout: `${value}\n` };
-  };
-  const counted = (mode, open = 1) => {
-    const io = memoryIo(project());
-    const names = Array.from({ length: open }, (_, index) => ({ name: `t${index}.json`, kind: 'file' }));
-    io.gitOut = gitAnswers(mode);
-    io.list = async dir => (dir === '/work/project/.git/isswf/parallel-workers' ? names : [{ name: '.factory', kind: 'dir' }]);
-    return io;
-  };
-  refused(await claude(claudeCall(), counted('enforce')), 'parallel-limit', '1 open', 'limit 1');
-  const noted = await claude(claudeCall(), counted('observe'));
-  assert.equal(noted.deny, undefined);
-  assert.ok(noted.allow && noted.note.includes('1 open') && noted.note.includes('clear'), JSON.stringify(noted));
-  assert.deepEqual(await claude(claudeCall(), counted('enforce', 0)), { allow: true }, 'below the limit');
-  const down = counted('enforce');
-  down.gitOut = async () => { throw Error('git is not available'); };
-  assert.deepEqual(await claude(claudeCall(), Object.assign(counted('observe'), { gitOut: down.gitOut })), { allow: true }, 'a Git fault in observe mode');
-  assert.deepEqual(await claude(claudeCall({ subagent_type: 'isswf:isswf-planner', prompt: dispatchPrompt() }), counted('enforce')).then(verdict => verdict.condition === 'parallel-limit'), false, 'only workers are counted');
-}
-// Brief notes (advisory, any parallel-worker mode): a scope path REVIEW.md marks as needing a person, or a HIGH-risk brief with a one-round correction budget, is noted and never refused.
+// Brief notes (advisory, never refusals): a scope path REVIEW.md marks as needing a person, or a HIGH-risk brief with a one-round correction budget, is noted and never refused.
 {
   const REVIEW = '# Review\n\n## Always needs a person\n\nWhen the candidate touches one of these paths, say so.\n\n- `.github/workflows/**`\n- Host boundaries: `.agents/hosts/**`, `tools/build-release.mjs`\n- Grant code: any change\n\n## Skip unless\n\n- `docs/**`\n';
   const briefText = ({ scope = '- In: `tools/a.mjs`, `docs/en/x.md`.\n- Out: `.github/workflows/ci.yml` stays untouched.', risk = 'Risk MEDIUM', budget = 'Correction budget: 2 cycles.' } = {}) => `# Job brief\n\n## Identity and authorization\n\n- Authorization: implement. ${risk}.\n- Profile: worker, separate worktree. ${budget}\n\n## Scope\n\n${scope}\n\n## Grounding\n\n- \`.github/workflows/ci.yml\` is only context.\n`;
@@ -175,19 +151,14 @@ for (const subagent_type of ['isswf:isswf-worker', 'isswf-worker']) {
   assert.deepEqual(await noted(i0070.replace('Budget: one worker call plus at most one correction round', 'Budget: two rounds, not `Budget: one correction round`')), { allow: true }, 'a quoted budget mid-bullet');
   const both = await noted(briefText({ scope: '- In: `.agents/hosts/claude-code.md`.', risk: 'Risk HIGH', budget: 'Correction budget: 1.' }));
   assert.ok(both.note.includes('.agents/hosts/**') && both.note.includes('one-round correction budget'), 'both notes are kept');
-  // Only a worker call is noted, and a note joins the parallel-limit note instead of replacing it.
+  // Only a worker call is noted.
   const flagged = briefText({ scope: '- In: `.agents/hosts/claude-code.md`.' });
   const reviewerFiles = { ...project().files, [`/work/project/${BRIEF}`]: flagged, '/work/project/REVIEW.md': REVIEW };
   const plannerSelection = selectionFile({ ...claudeAgents, claude: { ...claudeAgents.claude, 'isswf:isswf-planner': { model: 'opus', effort: 'low' } } });
   const planned = await claude(claudeCall({ subagent_type: 'isswf:isswf-planner', model: 'opus', effort: 'low' }), memoryIo({ ...project(), files: { ...reviewerFiles, '/work/project/.factory/dispatch-selection.json': plannerSelection } }));
   assert.deepEqual(planned, { allow: true }, `a planner is allowed and not noted: ${JSON.stringify(planned)}`);
-  const limited = memoryIo({ ...project(), files: reviewerFiles });
-  limited.gitOut = async argv => (argv[0] === 'rev-parse' ? { exitCode: 0, stdout: '.git\n' } : { exitCode: 0, stdout: argv.at(-1) === 'isswf.maxParallelWorkers' ? '1\n' : 'observe\n' });
-  limited.list = async dir => (dir === '/work/project/.git/isswf/parallel-workers' ? [{ name: 't0.json', kind: 'file' }] : [{ name: '.factory', kind: 'dir' }]);
-  const joined = await claude(claudeCall(), limited);
-  assert.ok(joined.note.includes('1 open') && joined.note.includes('.agents/hosts/**'), joined.note);
   // Pi reaches the same notes through the shared guard core.
-  const piVerdict = await guardDispatch({ host: 'pi', input: { agent: 'isswf-worker', model: `${PI_MODEL}:high`, task: dispatchPrompt() }, io: memoryIo({ ...project(), files: reviewerFiles }) });
+  const piVerdict = await validateDispatch({ host: 'pi', input: { agent: 'isswf-worker', model: `${PI_MODEL}:high`, task: dispatchPrompt() }, io: memoryIo({ ...project(), files: reviewerFiles }) });
   assert.ok(piVerdict.note?.includes('.agents/hosts/**'), JSON.stringify(piVerdict));
 }
 // Windows spelling of the project root works the same.
@@ -215,7 +186,7 @@ assert.deepEqual(await claude(claudeCall(), memoryIo(project({}, 'C:\\work\\proj
   refused(await claude(claudeCall({ subagent_type: 'isswf:isswf-researcher', model: PI_MODEL, effort: 'high' }), memoryIo(base)), 'selection', 'no entry', 'isswf:isswf-researcher', 'claude');
   refused(await claude(claudeCall({ model: PI_MODEL, effort: 'high' }), memoryIo(base)), 'selection', 'model', 'sonnet');
   // The same bare name carries its own model on each host.
-  const piWorker = model => guardDispatch({ host: 'pi', input: { agent: 'isswf-worker', task: dispatchPrompt(), model }, io: memoryIo(base) });
+  const piWorker = model => validateDispatch({ host: 'pi', input: { agent: 'isswf-worker', task: dispatchPrompt(), model }, io: memoryIo(base) });
   assert.deepEqual(await claude(claudeCall({ subagent_type: 'isswf-worker' }), memoryIo(base)), { allow: true }, 'claude entry of the bare name');
   assert.deepEqual(await piWorker(`${PI_MODEL}:high`), { allow: true }, 'pi entry of the same bare name');
   refused(await piWorker('sonnet:medium'), 'selection', 'model', PI_MODEL);
@@ -229,38 +200,22 @@ assert.deepEqual(await claude(claudeCall(), memoryIo(project({}, 'C:\\work\\proj
   refused(await claude(claudeCall({ model: '' }), memoryIo(base)), 'selection', 'no model');
 }
 
-// A `routes.claude` entry of `pi-launch` refuses the Claude Agent dispatch and names the launcher and the setting; an absent
-// route, another value, another host's route and a role the launcher does not run keep today's behavior.
+// Obsolete `routes.claude` entries of `pi-launch` are read without error, ignored, and named in a note.
 {
   const base = project();
   const withRoutes = routes => memoryIo({ ...base, files: { ...base.files, '/work/project/.factory/dispatch-selection.json': JSON.stringify({ schemaVersion: 1, agents: claudeAgents, ...(routes === undefined ? {} : { routes }) }) } });
-  // A key names the role with or without the `isswf:` prefix and matches a dispatch under either spelling.
-  const spellings = role => [`isswf:isswf-${role}`, `isswf-${role}`];
-  const routedCall = (agent, route = agent, extra = {}) => claude(claudeCall({ subagent_type: agent, ...extra }), withRoutes({ claude: { [route]: 'pi-launch' } }));
-  for (const [role, extra] of [['worker', {}], ['researcher', { model: 'haiku', effort: 'high' }]]) {
-    for (const agent of spellings(role)) {
-      for (const route of spellings(role)) {
-        // The message names the key the file holds, which is not the dispatched spelling in two of the four cases.
-        refused(await routedCall(agent, route, extra), 'selection', '.factory/dispatch-selection.json', `routes.claude names ${route} as pi-launch`, 'node tools/isswf-pi-launch.mjs', `--agent isswf-${role}`, 'remove that route');
-      }
-    }
-  }
-  // Both spellings set: the message names both keys, so removing what it names takes the route away.
-  refused(await claude(claudeCall(), withRoutes({ claude: { 'isswf:isswf-worker': 'pi-launch', 'isswf-worker': 'pi-launch' } })), 'selection', 'routes.claude names isswf-worker and isswf:isswf-worker as pi-launch', 'remove those routes');
-  // The route outranks the model check, so it names the launcher even when the call's model differs or the entry is gone.
-  refused(await claude(claudeCall({ model: 'opus' }), withRoutes({ claude: { 'isswf:isswf-worker': 'pi-launch' } })), 'selection', 'isswf-pi-launch');
-  // The route outranks an Override line too, so the prompt cannot get around it.
-  refused(await claude(claudeCall({ model: 'opus', effort: 'high', prompt: dispatchPrompt('Override: model=opus effort=high') }), withRoutes({ claude: { 'isswf-worker': 'pi-launch' } })), 'selection', 'routes.claude', 'pi-launch', 'node tools/isswf-pi-launch.mjs', '--agent isswf-worker');
-  const noEntry = JSON.stringify({ schemaVersion: 1, agents: { claude: { 'isswf:isswf-reviewer': { model: 'opus', effort: 'medium' } } }, routes: { claude: { 'isswf:isswf-worker': 'pi-launch' } } });
-  refused(await claude(claudeCall(), memoryIo({ ...base, files: { ...base.files, '/work/project/.factory/dispatch-selection.json': noEntry } })), 'selection', 'isswf-pi-launch', 'routes.claude');
-  assert.deepEqual(await claude(claudeCall(), withRoutes(undefined)), { allow: true }, 'no routes');
-  assert.deepEqual(await claude(claudeCall(), withRoutes({ claude: { 'isswf:isswf-worker': 'native' } })), { allow: true }, 'another route value');
-  assert.deepEqual(await claude(claudeCall(), withRoutes({ pi: { 'isswf:isswf-worker': 'pi-launch' } })), { allow: true }, "another host's route");
-  const plannerSelection = JSON.parse(selectionFile({ ...claudeAgents, claude: { ...claudeAgents.claude, 'isswf:isswf-planner': { model: 'opus', effort: 'low' } } }));
-  plannerSelection.routes = { claude: { 'isswf:isswf-planner': 'pi-launch' } };
-  assert.deepEqual(await claude(claudeCall({ subagent_type: 'isswf:isswf-planner', model: 'opus', effort: 'low' }), memoryIo({ ...base, files: { ...base.files, '/work/project/.factory/dispatch-selection.json': JSON.stringify(plannerSelection) } })), { allow: true }, 'a role the launcher does not run');
-  // The route moves the Claude Agent dispatch only: Pi reaches the same call through its own host entry, as the launcher does.
-  assert.deepEqual(await guardDispatch({ host: 'pi', input: { agent: 'isswf-worker', model: `${PI_MODEL}:high`, task: dispatchPrompt() }, io: withRoutes({ claude: { 'isswf:isswf-worker': 'pi-launch' } }) }), { allow: true }, 'the launcher still runs the worker');
+  const routed = await claude(claudeCall(), withRoutes({ claude: { 'isswf:isswf-worker': 'pi-launch' } }));
+  assert.equal(routed.deny, undefined);
+  assert.equal(routed.allow, true);
+  assert.match(routed.note, /claude\.isswf:isswf-worker/u);
+  assert.match(routed.note, /pi-launch/u);
+  assert.match(routed.note, /isswf dispatch/u);
+  assert.deepEqual(await claude(claudeCall(), withRoutes(undefined)), { allow: true }, 'no routes gives no note');
+  assert.deepEqual(await claude(claudeCall(), withRoutes({ claude: { 'isswf:isswf-worker': 'native' } })), { allow: true }, 'another route value gives no note');
+  const piRoutes = await validateDispatch({ host: 'pi', input: { agent: 'isswf-worker', model: `${PI_MODEL}:high`, task: dispatchPrompt() }, io: withRoutes({ pi: { 'isswf-worker': 'pi-launch' } }) });
+  assert.equal(piRoutes.deny, undefined);
+  assert.match(piRoutes.note, /pi\.isswf-worker/u);
+  assert.match(piRoutes.note, /isswf dispatch/u);
 }
 
 // The Override line replaces the entry for that one call and nothing else.
@@ -328,13 +283,13 @@ assert.deepEqual(await claude(claudeCall(), memoryIo(project({}, 'C:\\work\\proj
   const both = retroProject({ files: { ...retroProject().files, '/work/project/.factory/initiatives/I0001/plan.md': plan(job('J001', 'pending')), [`/work/project/${BRIEF}`]: '# brief\n' } });
   refused(await claude(researcher(`${retroPrompt()}${BRIEF} base ${BASE}`), memoryIo(both)), 'plan', 'pending');
   // Pi takes the same path through its extension's core.
-  const pi = await guardDispatch({ host: 'pi', input: { agent: 'isswf-researcher', task: retroPrompt(), model: `${PI_MODEL}:high` }, io: memoryIo(retroProject()) });
+  const pi = await validateDispatch({ host: 'pi', input: { agent: 'isswf-researcher', task: retroPrompt(), model: `${PI_MODEL}:high` }, io: memoryIo(retroProject()) });
   assert.deepEqual(pi, { allow: true }, 'pi researcher with a retrospective record');
 }
 
 // A Pi management action is exempt only when it names no isSWF role agent anywhere.
 {
-  const pi = input => guardDispatch({ host: 'pi', input, io: memoryIo({ files: {}, dirs: [] }) });
+  const pi = input => validateDispatch({ host: 'pi', input, io: memoryIo({ files: {}, dirs: [] }) });
   assert.deepEqual(await pi({ action: 'list' }), { allow: true }, 'a plain management action');
   assert.deepEqual(await pi({ action: 'list', agent: 'scout' }), { allow: true }, 'an action that names another agent');
   for (const input of [{ action: 'run', agent: 'isswf-worker', task: 'x' }, { action: 'unknown', tasks: [{ agent: 'isswf-worker' }] }, { action: 'x', chain: [{ parallel: [{ agent: 'isswf-reviewer' }] }] }]) {
@@ -512,8 +467,8 @@ assert.deepEqual(await reviewed({ line: twice(() => `handoff: ${HANDOFF_PATH}`) 
   noList.list = async () => { throw Error('EACCES'); };
   refused(await claude(claudeCall(), noList), 'error', 'dispatch guard error: EACCES');
   assert.deepEqual(await claude(claudeCall({ subagent_type: 'general-purpose' }), broken), { allow: true }, 'another agent is unaffected');
-  refused(await guardDispatch({ host: 'claude', input: claudeCall(), io: undefined }), 'error', 'dispatch guard error');
-  assert.deepEqual(await guardDispatch({ host: 'claude', input: undefined, io: undefined }), { allow: true }, 'no call, nothing to guard');
+  refused(await validateDispatch({ host: 'claude', input: claudeCall(), io: undefined }), 'error', 'dispatch guard error');
+  assert.deepEqual(await validateDispatch({ host: 'claude', input: undefined, io: undefined }), { allow: true }, 'no call, nothing to guard');
 }
 // Pi: the extension blocks a `subagent` call in a real project with a real Git repository.
 const temp = await realpath(await mkdtemp(join(tmpdir(), 'isswf-dispatch-guard-')));
@@ -551,22 +506,45 @@ try {
 
   const handlers = [];
   registerGuard({ on: (name, handler) => handlers.push([name, handler]) });
-  assert.deepEqual(handlers.map(([name]) => name), ['tool_call', 'tool_result'], 'the call event refuses and opens; the result event closes');
+  assert.deepEqual(handlers.map(([name]) => name), ['tool_call'], 'the call event refuses; the extension opens no ledger entry');
   const [[, handler]] = handlers;
   const ctx = { cwd: root };
-  const call = (input, context = ctx, toolName = 'subagent') => handler({ type: 'tool_call', toolName, toolCallId: 't1', input }, context);
+  const guardGit = (argv, cwd) => new Promise((resolve, reject) => {
+    const result = spawnSync('git', argv, { cwd, encoding: 'utf8', windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
+    if (result.error) reject(result.error);
+    else resolve(result.status ?? 1);
+  });
+  const guardIo = project => ({
+    project: () => project,
+    read: file => readFile(file, 'utf8'),
+    readBytes: file => readFile(file),
+    list: async dir => (await readdir(dir, { withFileTypes: true })).map(entry => ({ name: entry.name, kind: entry.isDirectory() ? 'dir' : entry.isFile() ? 'file' : 'other' })),
+    stat: async file => { const info = await stat(file); return { kind: info.isDirectory() ? 'dir' : info.isFile() ? 'file' : 'other', size: info.size }; },
+    git: guardGit,
+  });
+  const call = (input, context = ctx) => validateDispatch({ host: 'pi', input, io: guardIo(context?.cwd) });
+  // The extension itself refuses every direct subagent call to an isSWF role and leaves other calls alone.
+  const extensionCall = input => handler({ type: 'tool_call', toolName: 'subagent', toolCallId: 't1', input }, ctx);
   // The checkpoint is the fixture commit, so the brief exists at it.
   const task = (extra = '', brief = BRIEF) => dispatchPrompt(extra).replace(BRIEF, brief).replace(CHECKPOINT, head);
   const blocked = (result, ...parts) => {
     assert.equal(result?.block, true, `expected a block, got ${JSON.stringify(result)}`);
     for (const part of parts) assert.ok(result.reason.includes(part), `${part}\n${result.reason}`);
   };
+  const refusedVerdict = (verdict, ...parts) => {
+    assert.equal(typeof verdict.deny, 'string', JSON.stringify(verdict));
+    for (const part of parts) assert.ok(verdict.deny.includes(part), `${part}\n${verdict.deny}`);
+  };
 
-  // An allowed call, and the calls the guard does not own, return nothing so the tool runs unchanged.
-  assert.equal(await call({ agent: 'isswf-worker', task: task(), model: `${PI_MODEL}:high` }), undefined, 'a call that meets every condition');
+  blocked(await extensionCall({ agent: 'isswf-worker', task: task(), model: `${PI_MODEL}:high` }), 'isswf dispatch', 'delegation-route');
+  blocked(await extensionCall({ tasks: [{ agent: 'isswf-reviewer', task: task(), model: 'vendor/model:free:low' }] }), 'isswf dispatch');
+  assert.equal(await extensionCall({ agent: 'scout', task: 'look', model: 'x' }), undefined, 'another agent');
+  assert.equal(await extensionCall({ action: 'list' }), undefined, 'a management call');
+  // A task that meets every condition is accepted by the trusted launcher validation.
+  assert.deepEqual(await call({ agent: 'isswf-worker', task: task(), model: `${PI_MODEL}:high` }), { allow: true }, 'a task that meets every condition');
   // A researcher may name a committed retrospective record instead of a job brief (#355), through real Git.
-  assert.equal(await call({ agent: 'isswf-researcher', task: `retrospective .factory/retrospectives/session.md checkpoint ${head}`, model: `${PI_MODEL}:high` }), undefined, 'a researcher with a committed retrospective record');
-  blocked(await call({ agent: 'isswf-researcher', task: `retrospective .factory/retrospectives/later.md checkpoint ${head}`, model: `${PI_MODEL}:high` }), 'retrospective record', 'does not exist');
+  assert.deepEqual(await call({ agent: 'isswf-researcher', task: `retrospective .factory/retrospectives/session.md checkpoint ${head}`, model: `${PI_MODEL}:high` }), { allow: true }, 'a researcher with a committed retrospective record');
+  refusedVerdict(await call({ agent: 'isswf-researcher', task: `retrospective .factory/retrospectives/later.md checkpoint ${head}`, model: `${PI_MODEL}:high` }), 'retrospective record', 'does not exist');
   // A reviewer call also needs a handoff that verifies against the real files, which live outside the project.
   const handoffDir = join(temp, 'handoffs');
   await mkdir(handoffDir);
@@ -580,106 +558,78 @@ try {
   await writeFile(join(handoffDir, 'x.diff'), DIFF);
   await writeFile(join(handoffDir, 'x.handoff.json'), handoffText);
   const handoffLines = (digest = sha256Hex(handoffText)) => `handoff: ${join(handoffDir, 'x.handoff.json')}\nhandoff-sha256: ${digest}\ncandidate ${CANDIDATE}`;
-  assert.equal(await call({ agent: 'isswf-reviewer', task: task(handoffLines()), model: 'vendor/model:free:low' }), undefined, 'a model id that contains a colon, with a verifying handoff');
-  blocked(await call({ agent: 'isswf-reviewer', task: task(), model: 'vendor/model:free:low' }), 'handoff');
-  blocked(await call({ agent: 'isswf-reviewer', task: task(handoffLines('0'.repeat(64))), model: 'vendor/model:free:low' }), 'does not match');
+  assert.deepEqual(await call({ agent: 'isswf-reviewer', task: task(handoffLines()), model: 'vendor/model:free:low' }), { allow: true }, 'a model id that contains a colon, with a verifying handoff');
+  refusedVerdict(await call({ agent: 'isswf-reviewer', task: task(), model: 'vendor/model:free:low' }), 'handoff');
+  refusedVerdict(await call({ agent: 'isswf-reviewer', task: task(handoffLines('0'.repeat(64))), model: 'vendor/model:free:low' }), 'does not match');
   await writeFile(join(handoffDir, 'x.diff'), bytesOf('diff --git a/x b/x\n+CHANGED\n'));
-  blocked(await call({ agent: 'isswf-reviewer', task: task(handoffLines()), model: 'vendor/model:free:low' }), 'diff', 'sha-256');
+  refusedVerdict(await call({ agent: 'isswf-reviewer', task: task(handoffLines()), model: 'vendor/model:free:low' }), 'diff', 'sha-256');
   await writeFile(join(handoffDir, 'x.diff'), DIFF);
   // A bound Pi review, launched with extensionBindings, also carries the handoff: the guard asks for it on every reviewer call.
   const bound = { extensionBindings: { 'isswf.git-evidence/1': { version: 1 } } };
-  blocked(await call({ agent: 'isswf-reviewer', task: task(), model: 'vendor/model:free:low', async: false, options: bound }), 'handoff');
-  assert.equal(await call({ agent: 'isswf-reviewer', task: task(handoffLines()), model: 'vendor/model:free:low', async: false, options: bound }), undefined, 'a bound review with a verifying handoff');
-  assert.equal(await call({ agent: 'scout', task: 'look', model: 'x' }), undefined, 'another agent');
-  assert.equal(await call({ action: 'list' }), undefined, 'a management call');
-  blocked(await call({ action: 'run', agent: 'isswf-worker', task: 'x', model: `${PI_MODEL}:high` }), 'brief');
-  assert.equal(await call({ agent: 'isswf-worker', task: 'x' }, ctx, 'bash'), undefined, 'another tool');
+  refusedVerdict(await call({ agent: 'isswf-reviewer', task: task(), model: 'vendor/model:free:low', async: false, options: bound }), 'handoff');
+  assert.deepEqual(await call({ agent: 'isswf-reviewer', task: task(handoffLines()), model: 'vendor/model:free:low', async: false, options: bound }), { allow: true }, 'a bound review with a verifying handoff');
+  assert.deepEqual(await call({ agent: 'scout', task: 'look', model: 'x' }), { allow: true }, 'another agent');
+  assert.deepEqual(await call({ action: 'list' }), { allow: true }, 'a management call');
+  refusedVerdict(await call({ action: 'run', agent: 'isswf-worker', task: 'x', model: `${PI_MODEL}:high` }), 'brief');
+  assert.equal(await handler({ type: 'tool_call', toolName: 'bash', toolCallId: 't1', input: { agent: 'isswf-worker', task: 'x' } }, ctx), undefined, 'another tool');
 
   // Condition 2 reads the model and the thinking suffix.
-  blocked(await call({ agent: 'isswf-worker', task: task(), model: PI_MODEL }), 'effort', 'no effort', 'high');
-  blocked(await call({ agent: 'isswf-worker', task: task(), model: `${PI_MODEL}:low` }), 'effort', 'low', 'high');
-  blocked(await call({ agent: 'isswf-worker', task: task(), model: 'other/model:high' }), 'model', 'other/model');
-  blocked(await call({ agent: 'isswf-worker', task: task() }), 'no model');
-  blocked(await call({ agent: 'isswf-reviewer', task: task(), model: 'vendor/model:free' }), 'effort', 'no effort', 'low');
-  blocked(await call({ agent: 'isswf-planner', task: task(), model: 'opus:low' }), 'no entry', 'pi');
-  blocked(await call({ agent: 'isswf-researcher', task: task(), model: 'x:low' }), 'selection', 'model x', PI_MODEL);
-  assert.equal(await call({ agent: 'isswf-worker', task: task('Override: model=other/model effort=xhigh'), model: 'other/model:xhigh' }), undefined, 'the override line');
-  blocked(await call({ agent: 'isswf-worker', task: task('Override: model=other/model effort=xhigh'), model: `${PI_MODEL}:high` }), 'Override');
+  refusedVerdict(await call({ agent: 'isswf-worker', task: task(), model: PI_MODEL }), 'effort', 'no effort', 'high');
+  refusedVerdict(await call({ agent: 'isswf-worker', task: task(), model: `${PI_MODEL}:low` }), 'effort', 'low', 'high');
+  refusedVerdict(await call({ agent: 'isswf-worker', task: task(), model: 'other/model:high' }), 'model', 'other/model');
+  refusedVerdict(await call({ agent: 'isswf-worker', task: task() }), 'no model');
+  refusedVerdict(await call({ agent: 'isswf-reviewer', task: task(), model: 'vendor/model:free' }), 'effort', 'no effort', 'low');
+  refusedVerdict(await call({ agent: 'isswf-planner', task: task(), model: 'opus:low' }), 'no entry', 'pi');
+  refusedVerdict(await call({ agent: 'isswf-researcher', task: task(), model: 'x:low' }), 'selection', 'model x', PI_MODEL);
+  assert.deepEqual(await call({ agent: 'isswf-worker', task: task('Override: model=other/model effort=xhigh'), model: 'other/model:xhigh' }), { allow: true }, 'the override line');
+  refusedVerdict(await call({ agent: 'isswf-worker', task: task('Override: model=other/model effort=xhigh'), model: `${PI_MODEL}:high` }), 'Override');
 
   // Conditions 3, 4 and 5 through the real plan and Git.
-  blocked(await call({ agent: 'isswf-worker', task: 'do it', model: `${PI_MODEL}:high` }), 'brief');
-  blocked(await call({ agent: 'isswf-worker', task: task('', BRIEF.replace('r1', 'r9')), model: `${PI_MODEL}:high` }), 'does not exist');
-  blocked(await call({ agent: 'isswf-worker', task: task('', BRIEF.replace('r1', 'r2')), model: `${PI_MODEL}:high` }), 'not tracked');
+  refusedVerdict(await call({ agent: 'isswf-worker', task: 'do it', model: `${PI_MODEL}:high` }), 'brief');
+  refusedVerdict(await call({ agent: 'isswf-worker', task: task('', BRIEF.replace('r1', 'r9')), model: `${PI_MODEL}:high` }), 'does not exist');
+  refusedVerdict(await call({ agent: 'isswf-worker', task: task('', BRIEF.replace('r1', 'r2')), model: `${PI_MODEL}:high` }), 'not tracked');
   // A force-added brief under an ignored path is still tracked, so only `check-ignore --no-index` refuses it.
   git(root, 'add', '-f', '.factory/initiatives/I0001/jobs/J001/brief-r3.md');
-  blocked(await call({ agent: 'isswf-worker', task: task('', BRIEF.replace('r1', 'r3')), model: `${PI_MODEL}:high` }), 'ignored by Git');
+  refusedVerdict(await call({ agent: 'isswf-worker', task: task('', BRIEF.replace('r1', 'r3')), model: `${PI_MODEL}:high` }), 'ignored by Git');
   // A brief that is only staged is not committed at the checkpoint.
   git(root, 'add', '.factory/initiatives/I0001/jobs/J001/brief-r4.md');
-  blocked(await call({ agent: 'isswf-worker', task: task('', BRIEF.replace('r1', 'r4')), model: `${PI_MODEL}:high` }), 'checkpoint', head);
+  refusedVerdict(await call({ agent: 'isswf-worker', task: task('', BRIEF.replace('r1', 'r4')), model: `${PI_MODEL}:high` }), 'checkpoint', head);
   await write('.factory/initiatives/I0001/plan.md', plan(job('J001', 'pending')));
-  blocked(await call({ agent: 'isswf-worker', task: task(), model: `${PI_MODEL}:high` }), 'J001', 'pending');
+  refusedVerdict(await call({ agent: 'isswf-worker', task: task(), model: `${PI_MODEL}:high` }), 'J001', 'pending');
   await write('.factory/initiatives/I0001/plan.md', plan(job('J001', 'in-progress')));
 
   // Parallel tasks and chain steps are each checked, and a step without a task uses the request's.
   const good = { agent: 'isswf-worker', task: task(), model: `${PI_MODEL}:high` };
-  assert.equal(await call({ tasks: [good, { ...good, agent: 'scout' }] }), undefined, 'parallel children that pass');
-  blocked(await call({ tasks: [good, { ...good, model: `${PI_MODEL}:low` }] }), 'effort');
-  blocked(await call({ chain: [{ agent: 'scout', task: 'x' }, { parallel: [good, { ...good, agent: 'isswf-planner' }] }] }), 'isswf-planner', 'no entry');
-  assert.equal(await call({ task: task(), chain: [{ agent: 'isswf-worker', model: `${PI_MODEL}:high` }] }), undefined, 'a step uses the original request');
-  blocked(await call({ task: 'no references', chain: [{ agent: 'isswf-worker', model: `${PI_MODEL}:high` }] }), 'brief');
+  assert.deepEqual(await call({ tasks: [good, { ...good, agent: 'scout' }] }), { allow: true }, 'parallel children that pass');
+  refusedVerdict(await call({ tasks: [good, { ...good, model: `${PI_MODEL}:low` }] }), 'effort');
+  refusedVerdict(await call({ chain: [{ agent: 'scout', task: 'x' }, { parallel: [good, { ...good, agent: 'isswf-planner' }] }] }), 'isswf-planner', 'no entry');
+  assert.deepEqual(await call({ task: task(), chain: [{ agent: 'isswf-worker', model: `${PI_MODEL}:high` }] }), { allow: true }, 'a step uses the original request');
+  refusedVerdict(await call({ task: 'no references', chain: [{ agent: 'isswf-worker', model: `${PI_MODEL}:high` }] }), 'brief');
 
-  // The parallel-worker limit through the extension and real Git: open on an accepted call, close on the result or the async completion.
+  // The extension refuses a direct worker call and opens no parallel-worker ledger entry for it.
   {
     const ledger = join(root, '.git', 'isswf', 'parallel-workers');
     await rm(ledger, { recursive: true, force: true });
     const notes = [];
     const piHandlers = new Map();
-    const piEvents = new Map();
-    registerGuard({ on: (name, handler) => piHandlers.set(name, handler), events: { on: (name, handler) => piEvents.set(name, handler) } });
+    registerGuard({ on: (name, handler) => piHandlers.set(name, handler) });
     const piCtx = { cwd: root, ui: { notify: message => notes.push(message) } };
-    const open = async () => (await readdir(ledger).catch(() => [])).length;
-    const dispatch = (input, id) => piHandlers.get('tool_call')({ type: 'tool_call', toolName: 'subagent', toolCallId: id, input }, piCtx);
-    const finish = (input, id, details = {}, isError = false) => piHandlers.get('tool_result')({ type: 'tool_result', toolName: 'subagent', toolCallId: id, input, isError, details });
     const one = { agent: 'isswf-worker', task: task(), model: `${PI_MODEL}:high` };
-    git(root, 'config', '--local', 'isswf.maxParallelWorkers', '1');
-
-    assert.equal(await dispatch(one, 'a'), undefined);
-    assert.equal(await open(), 1);
-    assert.deepEqual(notes, [], 'one worker fits a limit of 1');
-    assert.equal(await dispatch(one, 'b'), undefined, 'observe mode allows a worker over the limit');
-    assert.equal(await open(), 2);
-    assert.ok(notes.length === 1 && notes[0].includes('1 open') && notes[0].includes('limit 1'), notes.join('\n'));
-    await finish(one, 'b');
-    assert.equal(await open(), 1, 'a synchronous result closes its entry');
-    git(root, 'config', '--local', 'isswf.parallelWorkersMode', 'enforce');
-    blocked(await dispatch(one, 'c'), '1 open', 'limit 1');
-    assert.equal(await open(), 1, 'a refused call opens nothing');
-    await finish(one, 'a');
-    blocked(await dispatch({ tasks: [one, one] }, 'd'), '2 requested', 'limit 1');
-    assert.equal(await dispatch({ ...one, async: true }, 'e'), undefined);
-    await finish({ ...one, async: true }, 'e', { asyncId: 'run-9' });
-    assert.equal(await open(), 1, 'an async launch stays open until its completion');
-    await piEvents.get('subagent:async-complete')({ runId: 'other' });
-    assert.equal(await open(), 1, 'another run does not close it');
-    await piEvents.get('subagent:async-complete')({ runId: 'run-9' });
-    assert.equal(await open(), 0, 'the async completion closes it');
-    assert.equal(await dispatch(one, 'f'), undefined);
-    await finish(one, 'f', {}, true);
-    assert.equal(await open(), 0, 'a failed call closes its entry');
-    assert.equal(await dispatch({ agent: 'isswf-researcher', task: `retrospective .factory/retrospectives/session.md checkpoint ${head}`, model: `${PI_MODEL}:high` }, 'g'), undefined);
-    assert.equal(await open(), 0, 'a researcher is not counted');
-    git(root, 'config', '--local', '--unset', 'isswf.parallelWorkersMode');
-    git(root, 'config', '--local', '--unset', 'isswf.maxParallelWorkers');
+    const result = await piHandlers.get('tool_call')({ type: 'tool_call', toolName: 'subagent', toolCallId: 'a', input: one }, piCtx);
+    assert.equal(result?.block, true, JSON.stringify(result));
+    assert.ok(result.reason.includes('isswf dispatch'));
+    assert.equal((await readdir(ledger).catch(() => [])).length, 0, 'a refused direct call opens no ledger entry');
+    assert.deepEqual(notes, [], 'a refused call gives no advisory note');
   }
 
   // Without a Git repository the brief check cannot pass; a guard failure refuses the isSWF role call only.
   const plain = join(temp, 'plain');
   await mkdir(join(plain, '.factory/initiatives/I0001/jobs/J001'), { recursive: true });
   for (const path of ['.factory/dispatch-selection.json', '.factory/initiatives/I0001/plan.md', BRIEF]) await writeFile(join(plain, path), await readFile(join(root, path)));
-  blocked(await call(good, { cwd: plain }), 'brief', 'not tracked');
-  blocked(await call(good, null), 'dispatch guard error');
-  blocked(await call(good, { cwd: join(temp, 'missing') }), 'dispatch guard error');
-  assert.equal(await call({ agent: 'scout', task: 'x' }, null), undefined, 'another agent is unaffected by a guard failure');
+  refusedVerdict(await call(good, { cwd: plain }), 'brief', 'not tracked');
+  refusedVerdict(await call(good, null), 'dispatch guard error');
+  refusedVerdict(await call(good, { cwd: join(temp, 'missing') }), 'dispatch guard error');
+  assert.deepEqual(await call({ agent: 'scout', task: 'x' }, null), { allow: true }, 'another agent is unaffected by a guard failure');
 
   // A project in a subdirectory of its repository: the commit check resolves the brief from the project, like the other Git checks.
   const outer = join(temp, 'outer');
@@ -694,16 +644,37 @@ try {
   const outerHead = git(outer, 'rev-parse', 'HEAD');
   const nestedTask = (brief = BRIEF) => dispatchPrompt('').replace(BRIEF, brief).replace(CHECKPOINT, outerHead);
   const nestedCall = brief => call({ agent: 'isswf-worker', task: nestedTask(brief), model: `${PI_MODEL}:high` }, { cwd: nested });
-  assert.equal(await nestedCall(), undefined, 'a committed brief in a project below the repository root');
+  assert.deepEqual(await nestedCall(), { allow: true }, 'a committed brief in a project below the repository root');
   await writeFile(join(nested, '.factory/initiatives/I0001/jobs/J001/brief-r2.md'), '# staged only\n');
   git(outer, 'add', 'sub/project/.factory/initiatives/I0001/jobs/J001/brief-r2.md');
-  blocked(await nestedCall(BRIEF.replace('r1', 'r2')), 'checkpoint', outerHead);
+  refusedVerdict(await nestedCall(BRIEF.replace('r1', 'r2')), 'checkpoint', outerHead);
 } finally {
   await rm(temp, { recursive: true, force: true });
 }
+// Direct Agent and subagent dispatch to an isSWF role is retired; both hosts point at isswf dispatch.
+{
+  for (const subagent_type of ['isswf:isswf-worker', 'isswf-worker', 'isswf:isswf-reviewer', 'isswf:isswf-researcher', 'isswf:isswf-planner']) {
+    const verdict = await guardDispatch({ host: 'claude', input: claudeCall({ subagent_type }), io: undefined });
+    assert.equal(verdict.condition, 'delegation-route', JSON.stringify(verdict));
+    for (const part of ['isswf dispatch', 'tools/isswf-dispatch.mjs', '--agent', '--role', '--task-file', '--record-dir']) assert.ok(verdict.deny.includes(part), part);
+  }
+  for (const input of [
+    { agent: 'isswf-worker', task: 'x', model: `${PI_MODEL}:high` },
+    { tasks: [{ agent: 'isswf-worker', task: 'x' }] },
+    { chain: [{ parallel: [{ agent: 'isswf-reviewer', task: 'x' }] }] },
+  ]) {
+    const verdict = await guardDispatch({ host: 'pi', input, io: undefined });
+    assert.equal(verdict.condition, 'delegation-route', JSON.stringify(verdict));
+    assert.ok(verdict.deny.includes('isswf dispatch'));
+  }
+  assert.deepEqual(await guardDispatch({ host: 'claude', input: claudeCall({ subagent_type: 'general-purpose', model: undefined, effort: undefined, prompt: 'hi' }), io: undefined }), { allow: true }, 'another agent is not routed');
+  assert.deepEqual(await guardDispatch({ host: 'pi', input: { agent: 'scout', task: 'x' }, io: undefined }), { allow: true }, 'a Pi non-role agent is not routed');
+  assert.deepEqual(await guardDispatch({ host: 'claude', input: undefined, io: undefined }), { allow: true }, 'no call');
+}
+
 // Packaging: the package declares the extension for the Pi main session, next to the record guard's.
 const manifest = JSON.parse(await readFile(join(source, 'package.json'), 'utf8'));
-assert.deepEqual(manifest.pi.extensions, ['./tools/isswf-record-guard-pi-extension.mjs', './tools/isswf-dispatch-guard-pi-extension.mjs', './tools/isswf-command-guard-pi-extension.mjs', './tools/isswf-compaction-pi-extension.mjs', './tools/isswf-initiatives-pi-extension.mjs']);
+assert.deepEqual(manifest.pi.extensions, ['./tools/isswf-record-guard-pi-extension.mjs', './tools/isswf-dispatch-guard-pi-extension.mjs', './tools/isswf-command-guard-pi-extension.mjs', './tools/isswf-compaction-pi-extension.mjs', './tools/isswf-initiatives-pi-extension.mjs', './tools/git-evidence-pi-extension.mjs']);
 
 // Claude: the one `tool.call` hook (the engine refuses a second unmatched one) refuses an Agent call before `next(e)`,
 // whatever the pane option is, and runs Git through `$.process.run`. register.tsx has no runner, so this is a source check.
@@ -716,10 +687,9 @@ const guardAt = hook.indexOf('guardDispatch(');
 assert.ok(guardAt > 0 && guardAt < hook.indexOf('await next(e)'), 'the guard runs before the tool is called');
 assert.ok(hook.slice(0, guardAt).includes("e.tool === 'Agent'"), 'only the Agent tool is guarded');
 assert.ok(hooks.includes('$.process.run('), 'Git runs through the host');
-for (const part of ["host: 'claude'", 'gitRun($, ', '$.session.cwd()', '$.fs.read(', '$.fs.list(', '$.fs.stat(', "as: 'bytes'", 'readBytes', 'return { deny:']) assert.ok(hook.includes(part), part);
-for (const part of ['openWorkers(', 'closeWorker(', 'markWorkerRun(', 'closeWorkerRun(', "status === 'async_launched'", 'gitOut']) assert.ok(hooks.includes(part), part);
-assert.ok(hooks.slice(hooks.indexOf("on('turn.complete'")).includes('closeWorkerRun('), 'a child turn closes its ledger entry');
-assert.ok(hooks.includes('if (exitCode !== 0) throw'), 'a failed removal leaves the entry'); // source check: register.tsx has no runner
+for (const part of ["host: 'claude'", 'return { deny:']) assert.ok(hook.includes(part), part);
+// The parallel-worker ledger and the dispatch assignment memory are removed; the hook references neither.
+for (const part of ['openWorkers(', 'closeWorker(', 'markWorkerRun(', 'closeWorkerRun(', "status === 'async_launched'", 'rememberDispatch']) assert.ok(!hooks.includes(part), `retired: ${part}`);
 // The reference parser stays linear on a long unbroken token and still returns the brief path with its state root.
 {
   const { checkReferences } = await load('tools/isswf-dispatch-guard-core.mjs');

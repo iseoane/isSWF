@@ -83,6 +83,9 @@ class Client {
 
 const failures = [];
 const passed = [];
+// Claude Code keeps a successful text result in the conversation only up to 50,000 characters; a longer one is saved to a
+// session file that a bound reviewer's Read allowlist does not cover (Claude Code docs, MCP output limits; 2.1.346 changelog).
+const inlineResultChars = 50000;
 async function check(name, run) {
   try { await run(); passed.push(name); } catch (error) { failures.push({ name, message: String(error?.message ?? error).split('\n').slice(0, 6).join(' | ') }); }
 }
@@ -177,13 +180,17 @@ try {
       assert.equal(evidence.chunkCount, 1);
       assert.equal(evidence.patchBytes, evidence.chunkBytes);
       assert.equal(evidence.chunkSha256, evidence.patchSha256);
+      assert.equal(evidence.chunkOffset, 0);
       assert.equal(evidence.patch, undefined, 'the whole-patch field is replaced by the chunk');
-      const patch = Buffer.from(evidence.chunkBase64, 'base64');
-      assert.equal(sha256(patch), evidence.patchSha256);
-      assert.match(patch.toString('utf8'), /\+review this committed change\n/u);
-      assert.doesNotMatch(patch.toString('utf8'), /CANARY/u);
-      assert.equal(result.content[1].text, patch.toString('utf8'));
-      assert.equal((await client.call('diff', { chunk: 1 })).content[1].text, patch.toString('utf8'));
+      assert.equal(evidence.patchTextEncoding, 'utf8');
+      assert.equal(evidence.chunkBase64, undefined, 'a decodable chunk carries metadata plus its text view, not base64');
+      assert.equal(evidence.chunkEncoding, undefined);
+      const patch = Buffer.from(result.content[1].text, 'utf8');
+      assert.equal(sha256(patch), evidence.chunkSha256, 'the text view re-encodes to the verified chunk digest');
+      assert.match(result.content[1].text, /\+review this committed change\n/u);
+      assert.doesNotMatch(result.content[1].text, /CANARY/u);
+      assert.ok(result.content.map(block => block.text).join('').length <= inlineResultChars, 'the model-visible result stays inside the inline bound');
+      assert.equal((await client.call('diff', { chunk: 1 })).content[1].text, result.content[1].text);
     });
   });
 
@@ -191,6 +198,7 @@ try {
     await withClient(bindings, async client => {
       const text = await client.call('content', { slot: 'candidate', path: 'tracked.txt' });
       assert.equal(JSON.parse(text.content[0].text).contentIntegrity, 'verified');
+      assert.equal(JSON.parse(text.content[0].text).content, undefined, 'the UTF-8 view replaces the base64 in the model-visible JSON');
       assert.equal(text.content[1].text, 'review this committed change\n', 'committed bytes, not the working-tree canary');
       const baseText = await client.call('content', { slot: 'base', path: 'tracked.txt' });
       assert.equal(JSON.parse(baseText.content[0].text).commitSha, base);
@@ -203,6 +211,7 @@ try {
       assert.equal(binary.content.length, 1);
       const ranged = await client.call('content', { slot: 'candidate', path: 'tracked.txt', offset: 7, length: 4 });
       assert.equal(JSON.parse(ranged.content[0].text).contentIntegrity, 'verified');
+      assert.equal(JSON.parse(ranged.content[0].text).content, undefined);
       assert.deepEqual(JSON.parse(ranged.content[0].text).range, { offset: 7, length: 4 });
       assert.equal(ranged.content[1].text, 'this', 'a byte range returns exactly those committed bytes');
       const halfRange = await client.call('content', { slot: 'candidate', path: 'tracked.txt', offset: 7 });
@@ -457,17 +466,20 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   });
 
   // Last: it adds a commit, so HEAD moves away from the identity fixture.
-  await check('a large diff is delivered as numbered UTF-8-aligned chunks that concatenate to the full-patch digest', async () => {
-    const lines = Array.from({ length: 4000 }, (_, index) => `line ${index} \u00e9\u4e2d\u{1f600} ${'x'.repeat(index % 17)}\n`);
+  await check('a large diff is delivered as numbered chunks whose model-visible metadata and UTF-8 views fit the host inline bound', async () => {
+    const lines = Array.from({ length: 1500 }, (_, index) => `line ${index} \u00e9\u4e2d\u{1f600} ${'x'.repeat(index % 17)}\n`);
     await writeFile(join(workspace, 'big.txt'), lines.join(''));
     await writeFile(join(workspace, 'huge.txt'), 'a'.repeat(60000));
-    gitRun(['add', 'big.txt', 'huge.txt']);
+    await writeFile(join(workspace, 'fits.txt'), 'a'.repeat(48000));
+    // A run of invalid UTF-8 bytes longer than one chunk: the chunk it fills must keep its base64 in the metadata.
+    await writeFile(join(workspace, 'raw.dat'), Buffer.from(Array.from({ length: 28000 }, (_, index) => 0x80 + (index % 64))));
+    gitRun(['add', 'big.txt', 'huge.txt', 'fits.txt', 'raw.dat']);
     commit('large');
     const large = gitRun(['rev-parse', 'HEAD']);
     const bigBindings = {
       'isswf.git-evidence/1': { ...common, candidateSha: large, outputBytes: 4096 },
       'isswf.git-evidence.diff/1': { ...common, baseSha: candidate, candidateSha: large, outputBytes: 192000 },
-      'isswf.git-evidence.content/1': { ...common, candidateSha: large, outputBytes: 65536, paths: ['huge.txt', 'big.txt'] },
+      'isswf.git-evidence.content/1': { ...common, candidateSha: large, outputBytes: 65536, paths: ['huge.txt', 'big.txt', 'fits.txt'] },
     };
     await withClient(bigBindings, async client => {
       const first = await client.call('diff', {});
@@ -475,7 +487,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       const head = JSON.parse(first.content[0].text);
       assert.ok(head.chunkCount >= 4, `expected several chunks, got ${head.chunkCount}`);
       assert.ok(head.patchBytes > 100000);
-      const parts = [], views = [];
+      const parts = [];
+      const encodings = new Set();
+      let expectedOffset = 0;
       for (let number = 1; number <= head.chunkCount; number += 1) {
         const result = await client.call('diff', { chunk: number });
         assert.equal(result.isError, undefined, `chunk ${number}`);
@@ -484,30 +498,47 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         assert.equal(meta.chunkCount, head.chunkCount);
         assert.equal(meta.patchSha256, head.patchSha256, 'every chunk carries the full-patch digest');
         assert.equal(meta.patchBytes, head.patchBytes, 'every chunk carries the full-patch length');
-        const bytes = Buffer.from(meta.chunkBase64, 'base64');
+        assert.equal(meta.patchIntegrity, 'verified');
+        assert.equal(meta.chunkOffset, expectedOffset, `chunk ${number} states its offset in the patch`);
+        assert.ok(meta.chunkBytes > 0 && meta.chunkBytes <= 24576);
+        encodings.add(meta.patchTextEncoding === 'utf8' ? 'utf8' : 'base64');
+        const bytes = meta.patchTextEncoding === 'utf8'
+          ? Buffer.from(result.content[1].text, 'utf8')
+          : Buffer.from(meta.chunkBase64, 'base64');
         assert.equal(bytes.length, meta.chunkBytes);
-        assert.equal(sha256(bytes), meta.chunkSha256);
-        assert.ok(bytes.length <= 24576);
-        assert.equal(result.content.length, 2, `chunk ${number} keeps its readable view only when its boundary is a character boundary`);
-        assert.equal(result.content[1].text, bytes.toString('utf8'), 'chunk boundaries never split a UTF-8 character');
-        const total = result.content.reduce((sum, block) => sum + Buffer.byteLength(block.text), 0);
-        assert.ok(total < 98304, `chunk ${number} is ${total} bytes`);
+        assert.equal(sha256(bytes), meta.chunkSha256, `chunk ${number} bytes match its stated digest`);
+        const modelVisible = result.content.map(block => block.text).join('');
+        assert.ok(modelVisible.length <= inlineResultChars, `chunk ${number} renders ${modelVisible.length} characters, over the inline bound`);
+        if (meta.patchTextEncoding === 'utf8') {
+          assert.equal(meta.chunkBase64, undefined, 'a decodable chunk carries no base64 in the model-visible metadata');
+          assert.equal(result.content.length, 2, `chunk ${number} keeps its readable view`);
+          assert.equal(result.content[1].text, bytes.toString('utf8'), 'chunk boundaries never split a UTF-8 character');
+        } else {
+          assert.equal(meta.chunkBase64, bytes.toString('base64'), 'only a non-UTF-8 chunk keeps its base64 in the metadata');
+          assert.equal(result.content.length, 1, `chunk ${number} has no text view to keep`);
+        }
         parts.push(bytes);
-        views.push(result.content[1].text);
+        expectedOffset += meta.chunkBytes;
       }
+      assert.deepEqual(encodings, new Set(['utf8', 'base64']), 'the fixture exercises both the UTF-8 view and the base64-only chunk');
+      assert.equal(expectedOffset, head.patchBytes, 'chunk offsets tile the whole patch');
       const whole = Buffer.concat(parts);
       assert.equal(whole.length, head.patchBytes);
       assert.equal(sha256(whole), head.patchSha256, 'completeness holds only when the concatenation matches the digest');
-      assert.equal(views.join(''), whole.toString('utf8'));
-      assert.match(whole.toString('utf8'), /\+line 3999 /u);
+      assert.match(whole.toString('utf8'), /\+line 1499 /u);
       const beyond = await client.call('diff', { chunk: head.chunkCount + 1 });
       assert.equal(beyond.isError, true);
       assert.match(textOf(beyond).join(' '), /out of range/u);
       const refused = await client.call('content', { slot: 'candidate', path: 'huge.txt' });
-      assert.equal(refused.isError, true, 'a content result over the Claude display bound is refused whole');
+      assert.equal(refused.isError, true, 'a content result beyond the host inline bound is refused whole');
       assert.match(textOf(refused).join(' '), /display bound/u);
       assert.equal(refused.content.length, 1);
       assert.doesNotMatch(refused.content[0].text, /aaaa/u, 'no partial bytes accompany the refusal');
+      const inline = await client.call('content', { slot: 'candidate', path: 'fits.txt' });
+      assert.equal(inline.isError, undefined, 'a content result within the inline bound stays in the conversation');
+      assert.equal(JSON.parse(inline.content[0].text).content, undefined);
+      assert.equal(inline.content[1].text, 'a'.repeat(48000));
+      assert.ok(inline.content.map(block => block.text).join('').length <= inlineResultChars);
     });
   });
 } finally {

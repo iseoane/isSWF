@@ -1,7 +1,6 @@
 // No Node imports and no `process` access, like tools/isswf-record-guard-core.mjs: the Claude hooks module has
 // only an injected fs. The Pi extension and hooks/register.tsx pass their own `io`.
 import { verifyHandoff } from './isswf-handoff-core.mjs';
-import { checkWorkerLimit } from './isswf-parallel-workers-core.mjs';
 import { parsePlan, planErrorDetail } from './isswf-plan-core.mjs';
 import { joiner } from './isswf-snapshot-core.mjs';
 
@@ -12,9 +11,6 @@ const WORKER_AGENT = /^(?:isswf:)?isswf-worker$/u;
 const REVIEWER_AGENT = /^(?:isswf:)?isswf-reviewer$/u;
 // Read-only roles that may analyse a committed retrospective record instead of a job (#355).
 const READ_ONLY_AGENT = /^(?:isswf:)?isswf-(?:researcher|planner)$/u;
-// The roles tools/isswf-pi-launch.mjs runs, so a `routes.claude` entry for any other role keeps the native dispatch.
-const LAUNCH_AGENT = /^(?:isswf:)?isswf-(?:worker|researcher|reviewer)$/u;
-const LAUNCH_ROUTE = 'pi-launch';
 const STATE_DIRECTORIES = ['.isswf', '.factory'];
 // Pi has no thinking field: the level is a suffix of the model, and a model id may contain ':' itself.
 const PI_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
@@ -43,13 +39,6 @@ const refuse = (condition, detail) => {
 export const isRoleAgent = agent => typeof agent === 'string' && ROLE_AGENT.test(agent);
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const text = value => typeof value === 'string' && value !== '';
-// A selection file may key a role by either spelling, so a route matches the role named with or without the `isswf:` prefix.
-// The keys it returns are the ones the file holds, so a message can name the entry to remove.
-const launchRoute = (routes, agent) => {
-  const role = agent.replace(/^isswf:/u, '');
-  return isObject(routes) ? [role, `isswf:${role}`].filter(name => routes[name] === LAUNCH_ROUTE) : [];
-};
-
 function splitPiModel(model) {
   if (!text(model)) return { model, effort: undefined };
   const at = model.lastIndexOf(':');
@@ -58,7 +47,7 @@ function splitPiModel(model) {
 
 /**
  * The delegated children one tool call names (a Pi `action` call is exempt only because none of them is an isSWF role), as `{ agent, model, effort, prompt }` for the host's event shape.
- * Exported so the compaction memory reads a dispatch with the guard's own parser.
+ * Exported so the host hooks read a dispatch with the guard's own parser.
  */
 export function callsOf(host, input) {
   if (host === 'claude') return [{ agent: input?.subagent_type, model: input?.model, effort: input?.effort, prompt: input?.prompt }];
@@ -69,31 +58,6 @@ export function callsOf(host, input) {
   return children.filter(isObject).map(child => piCall(input, child));
 }
 const piCall = (input, child) => ({ agent: child.agent, ...splitPiModel(child.model), prompt: typeof child.task === 'string' ? child.task : input.task });
-
-// Pi runs `tasks` and a step's `parallel` group at once and the steps of a `chain` one after another, so a chain adds the workers of its widest step.
-function concurrentCalls(host, input) {
-  if (host !== 'pi' || !isObject(input)) return callsOf(host, input);
-  const calls = [piCall(input, input)];
-  if (Array.isArray(input.tasks)) calls.push(...input.tasks.filter(isObject).map(task => piCall(input, task)));
-  if (Array.isArray(input.chain)) {
-    const widest = input.chain.filter(isObject).map(step => (Array.isArray(step.parallel) ? step.parallel.filter(isObject) : [step]).map(child => piCall(input, child)).filter(call => WORKER_AGENT.test(call.agent)));
-    calls.push(...widest.reduce((best, group) => (group.length > best.length ? group : best), []));
-  }
-  return calls;
-}
-
-/** The workers one tool call runs at once, as `{ agent, job, brief }`; the parallel-worker ledger counts these and no other agent. */
-export function workerCalls(host, input) {
-  return concurrentCalls(host, input).filter(call => WORKER_AGENT.test(call.agent)).map(call => {
-    let references;
-    try {
-      references = checkReferences(call.prompt);
-    } catch {
-      // A worker call without a brief is refused by condition 3; the count only needs what it can read.
-    }
-    return { agent: call.agent, job: references && `${references.initiative}/${references.job}`, brief: references?.path };
-  });
-}
 
 async function stateDirectory(project, io) {
   const names = (await io.list(project)).filter(entry => entry.kind === 'dir').map(entry => entry.name);
@@ -136,14 +100,6 @@ async function checkSelection(host, call, state, file, io) {
   } catch {
     refuse(2, `${state}/dispatch-selection.json is missing or is not valid JSON`);
   }
-  // A `pi-launch` route takes the role off this host's Agent tool, so it refuses before the model and effort that the launcher reads for itself.
-  if (isObject(selection) && selection.schemaVersion === 1 && host === 'claude' && LAUNCH_AGENT.test(call.agent)) {
-    const keys = launchRoute(selection.routes?.claude, call.agent);
-    if (keys.length) {
-      const agent = call.agent.replace(/^isswf:/u, '');
-      refuse(2, `${state}/dispatch-selection.json routes.claude names ${keys.join(' and ')} as ${LAUNCH_ROUTE}; run it with node tools/isswf-pi-launch.mjs --agent ${agent} instead of an Agent dispatch, or remove ${keys.length > 1 ? 'those routes' : 'that route'}`);
-    }
-  }
   const entry = selectionEntry(selection, host, [call.agent], `${state}/dispatch-selection.json`);
   const override = overrideOf(call.prompt);
   const expected = override ?? entry;
@@ -152,6 +108,15 @@ async function checkSelection(host, call, state, file, io) {
     if (!text(call[field])) refuse(2, `the call has no ${field}; ${call.agent} expects ${field} ${expected[field]} (${source})`);
     if (call[field] !== expected[field]) refuse(2, `the call has ${field} ${call[field]}; ${call.agent} expects ${field} ${expected[field]} (${source})`);
   }
+  // `routes` is kept readable for existing projects, where `pi-launch` values are obsolete and have no effect.
+  const ignored = [];
+  if (isObject(selection) && isObject(selection.routes)) {
+    for (const [routeHost, byAgent] of Object.entries(selection.routes)) {
+      if (!isObject(byAgent)) continue;
+      for (const [agent, route] of Object.entries(byAgent)) if (route === 'pi-launch') ignored.push(`${routeHost}.${agent}`);
+    }
+  }
+  return ignored.length ? [`${state}/dispatch-selection.json has obsolete pi-launch routes (${ignored.join(', ')}); they are ignored; delegate through isswf dispatch.`] : [];
 }
 
 /**
@@ -245,7 +210,7 @@ async function checkBrief(project, relative, checkpoint, join, io, label = 'brie
   if (committed !== 0) refuse(5, `the ${label} ${relative} is not committed at the checkpoint ${checkpoint}`);
 }
 
-// Advisory notes, whatever the parallel-worker mode, from a brief the guard has already accepted; a read or parse fault gives no note, never a refusal.
+// Advisory notes, never refusals, from a brief the guard has already accepted; a read or parse fault gives no note, never a refusal.
 const PERSON_SECTION = /^##[ \t]+Always needs a person[ \t]*$/mu;
 const IDENTITY_SECTION = /^##[ \t]+Identity and authorization[ \t]*$/mu;
 const HIGH_RISK = /\b(?:Risk:?[ \t]+HIGH|HIGH[ -]risk)\b/iu;
@@ -307,17 +272,17 @@ async function checkCall(host, call, io) {
   const project = await io.project();
   const join = joiner(project);
   const state = await stateDirectory(project, io);
-  await checkSelection(host, call, state, join(project, state, 'dispatch-selection.json'), io);
+  const notes = await checkSelection(host, call, state, join(project, state, 'dispatch-selection.json'), io);
   const retrospective = READ_ONLY_AGENT.test(call.agent) ? retrospectiveOf(call.prompt) : undefined;
   if (retrospective) {
     await checkBrief(project, `${state}/retrospectives/${retrospective.name}.md`, retrospective.checkpoint, join, io, 'retrospective record');
-    return;
+    return notes;
   }
   const codeOnly = REVIEWER_AGENT.test(call.agent) ? codeOnlyOf(call.prompt) : undefined;
   if (codeOnly) {
     const reason = await verifyHandoff({ prompt: call.prompt, host, agent: call.agent, references: codeOnly, io });
     if (reason) refuse(6, reason);
-    return;
+    return notes;
   }
   const references = checkReferences(call.prompt);
   const { initiative, job, revision, checkpoint } = references;
@@ -327,19 +292,23 @@ async function checkCall(host, call, io) {
     const reason = await verifyHandoff({ prompt: call.prompt, host, agent: call.agent, references, io });
     if (reason) refuse(6, reason);
   }
-  return WORKER_AGENT.test(call.agent) ? briefNotes(project, state, references, join, io) : [];
+  if (WORKER_AGENT.test(call.agent)) notes.push(...await briefNotes(project, state, references, join, io));
+  return notes;
 }
 
 /**
- * Decides whether a delegation to an isSWF role agent may start. `input` is the host's raw tool input:
- * Claude's `Agent` call (`subagent_type`, `model`, `effort`, `prompt`) or Pi's `subagent` call (`agent`, `task`,
- * `model` with an optional `:level` suffix, and the `tasks` and `chain` forms). `io` supplies `project()`,
- * `read(path)`, `readBytes(path)` (the file's bytes, for a reviewer's handoff), `list(dir)` as `{ name, kind }` entries, `stat(path)` as `{ kind }` and `git(argv, cwd)`, which resolves with the
- * exit code. A `routes.claude` entry of `pi-launch` in the selection file refuses a Claude Agent dispatch of that role and names the launcher. Another agent is allowed without reading anything. A failure of the guard itself refuses the isSWF
- * role call, never any other. The verdict only refuses: `{ allow: true }` is not an authorization to dispatch. A worker call also counts the clone's open workers (`io.gitOut(argv, cwd)` as `{ exitCode, stdout }`); over the limit, `observe` mode allows with a `note` and `enforce` mode refuses with condition `parallel-limit`. A worker call whose brief scope names a REVIEW.md person-approval path, or whose brief is Risk HIGH with a one-round correction budget, adds a `note` too; notes are joined and never refuse.
+ * Validates a role task for the trusted launcher (`isswf dispatch`). `input` is Claude's `Agent`
+ * shape (`subagent_type`, `model`, `effort`, `prompt`) or Pi's `subagent` shape (`agent`, `task`, `model` with an
+ * optional `:level` suffix, and the `tasks` and `chain` forms). `io` supplies `project()`, `read(path)`,
+ * `readBytes(path)` (the file's bytes, for a reviewer's handoff), `list(dir)` as `{ name, kind }` entries, `stat(path)` as `{ kind }` and `git(argv, cwd)`, which resolves with the exit code.
+ * An obsolete `pi-launch` value under `routes` in the selection file is ignored with a note. Another agent is allowed
+ * without reading anything. A failure of the condition check refuses the isSWF role call, never any other. The verdict
+ * only refuses: `{ allow: true }` is not an authorization to dispatch. A worker call whose brief scope names a REVIEW.md
+ * person-approval path, or whose brief is Risk HIGH with a one-round correction budget, adds a `note` too; notes are
+ * joined and never refuse.
  * @returns {Promise<{ allow: true, note?: string } | { deny: string, condition: string }>}
  */
-export async function guardDispatch({ host, input, io } = {}) {
+export async function validateDispatch({ host, input, io } = {}) {
   const notes = [];
   for (const call of callsOf(host, input).filter(candidate => isRoleAgent(candidate.agent))) {
     try {
@@ -349,13 +318,20 @@ export async function guardDispatch({ host, input, io } = {}) {
       return { deny: `isSWF dispatch refused for ${call.agent}: dispatch guard error: ${error?.message ?? error}`, condition: 'error' };
     }
   }
-  // The count only reads the ledger: `io.gitOut` is how a host opts in, and a host without it is not counted.
-  const workers = typeof io?.gitOut === 'function' ? workerCalls(host, input) : [];
-  if (workers.length) {
-    // The project was resolved above for each role call, so a fault here is the count's own and observe mode never refuses on it.
-    const verdict = await (async () => checkWorkerLimit({ count: workers.length, cwd: await io.project(), io }))().catch(() => ({}));
-    if (verdict.deny !== undefined) return { deny: `isSWF dispatch refused for ${workers[0].agent}: ${verdict.deny}`, condition: 'parallel-limit' };
-    if (verdict.note !== undefined) notes.push(verdict.note);
-  }
   return notes.length ? { allow: true, note: notes.join('\n') } : { allow: true };
+}
+
+/**
+ * The host-facing guard: direct `Agent` and `subagent` dispatch to an isSWF role is retired because every role is
+ * delegated through `isswf dispatch`. Non-role agents are allowed unchanged.
+ * @returns {Promise<{ allow: true } | { deny: string, condition: string }>}
+ */
+export async function guardDispatch({ host, input } = {}) {
+  const roles = callsOf(host, input).filter(call => isRoleAgent(call.agent));
+  if (!roles.length) return { allow: true };
+  const agents = [...new Set(roles.map(call => call.agent))];
+  return {
+    deny: `isSWF dispatch refused for ${agents.join(', ')}: condition delegation-route: direct Agent and subagent dispatch to an isSWF role is retired; delegate through node <factory-root>/tools/isswf-dispatch.mjs --project <checkout> --agent <claude|pi> --role <role> --task-file <absolute task.md> --record-dir <absolute dir> [--acpx <absolute path to acpx cli.js>] (isswf dispatch) instead.`,
+    condition: 'delegation-route',
+  };
 }

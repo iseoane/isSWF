@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
@@ -8,6 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { gitFixtureArgs, initRepository } from './support/git-fixture.mjs';
 
 const source = resolve(process.argv[2] ?? '.');
+const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const sdkRoot = join(source, 'tooling/host-tests/node_modules/@earendil-works/pi-coding-agent');
 const require = createRequire(join(sdkRoot, 'package.json'));
 const sdk = require(sdkRoot);
@@ -84,16 +86,18 @@ try {
   const patchEvidence = JSON.parse(patchResult.content[0].text);
   assert.equal(patchEvidence.status, 'ok');
   assert.equal(patchEvidence.operation, 'diff');
-  assert.equal(patchEvidence.patchEncoding, 'base64');
-  const decodedPatch = Buffer.from(patchEvidence.patch, 'base64').toString('utf8');
-  assert.match(decodedPatch, /\+review this committed change\n/u);
-  assert.equal(patchResult.content[1]?.text, decodedPatch, 'reviewer receives the exact valid UTF-8 patch without decoding code execution');
+  assert.equal(patchEvidence.patchTextEncoding, 'utf8');
+  assert.equal(patchEvidence.patch, undefined, 'the UTF-8 view replaces the base64 in the model-visible JSON');
+  assert.equal(sha256(Buffer.from(patchResult.content[1].text, 'utf8')), patchEvidence.patchSha256, 'the view re-encodes to the verified patch digest');
+  assert.match(patchResult.content[1].text, /\+review this committed change\n/u);
   assert.equal(patchResult.details.patchIntegrity, 'verified', 'native consumer validates decoded byte length and digest');
+  assert.equal(Buffer.from(patchResult.details.patch, 'base64').toString('utf8'), patchResult.content[1].text, 'the Pi details keep the exact verified patch bytes');
   const contentResult = await contentTool.execute('content-test', { slot: 'candidate', path: 'tracked.txt' }, new AbortController().signal, () => {}, session.extensionRunner.createToolContext('content-test', undefined));
   const contentEvidence = JSON.parse(contentResult.content[0].text);
   assert.equal(contentEvidence.status, 'ok');
   assert.equal(contentEvidence.contentIntegrity, 'verified');
   assert.equal(contentEvidence.contentTextEncoding, 'utf8');
+  assert.equal(contentEvidence.content, undefined, 'the UTF-8 view replaces the base64 in the model-visible JSON');
   assert.equal(contentResult.content[1].text, 'review this committed change\n');
   const exactResult = await contentTool.execute('content-exact-utf8', { slot: 'candidate', path: 'exact.txt' }, new AbortController().signal, () => {}, session.extensionRunner.createToolContext('content-exact-utf8', undefined));
   assert.equal(exactResult.content[1].text, '\uFEFFbase\r\n', 'fatal UTF-8 view preserves BOM and CRLF');
@@ -101,6 +105,7 @@ try {
   assert.equal(nearLimitResult.isError, undefined, 'a 65,536-byte UTF-8 blob fits the documented raw limit');
   assert.equal(nearLimitResult.details.contentBytes, 65536);
   assert.equal(nearLimitResult.details.contentIntegrity, 'verified');
+  assert.equal(Buffer.from(nearLimitResult.details.content, 'base64').length, 65536, 'the Pi details keep the exact verified content bytes');
   assert.equal(nearLimitResult.content[1].text, nearLimit.repeat(1024), 'the exact near-limit text view is returned without truncation');
   await assert.rejects(() => contentTool.execute('content-escape-heavy', { slot: 'candidate', path: 'escape-heavy.txt' }, new AbortController().signal, () => {}, session.extensionRunner.createToolContext('content-escape-heavy', undefined)), /bounded display envelope/u, 'escape-heavy text beyond the display envelope fails closed with no partial content');
   process.env.PI_SUBAGENT_EXTENSION_BINDINGS = JSON.stringify({});

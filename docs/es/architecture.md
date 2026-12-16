@@ -8,7 +8,7 @@ Esta guía describe la estructura actual del código, no una arquitectura propue
 
 Las instrucciones compartidas están en `.agents/skills/` y `.agents/roles/`. Las referencias de los roles explican cómo investigar, implementar, comprobar y revisar trabajos. Se utilizan cuando corresponden, no como una secuencia obligatoria.
 
-El flujo normal de desarrollo utiliza la delegación del host en Windows y Linux: Pi con la extensión `pi-subagents`, instalada por separado, y Claude Code con agentes nativos. isSWF aporta la metodología, no un supervisor de procesos ni un aislamiento equivalente entre hosts. Los perfiles de Pi están en `.agents/hosts/pi/agents/`, declarados mediante `pi.subagents.agents` en `package.json`; los de Claude utilizan su directorio predeterminado `agents/`. Consulta la configuración y los límites de verificación observados en [compatibilidad de los hosts](../host-portability.md).
+El flujo normal de desarrollo delega todos los roles compartidos de isSWF mediante `isswf dispatch` (`tools/isswf-dispatch.mjs`) sobre la instalación fijada de acpx en Windows y Linux, para Pi y Claude Code. Los hooks y extensiones de guarda del host refuerzan esa única vía al rechazar un despacho directo de rol con la herramienta `Agent` o `subagent`, `acpx` directo y los lanzadores retirados. isSWF aporta la metodología, no un supervisor de procesos ni un aislamiento equivalente entre hosts. Los perfiles de Pi están en `.agents/hosts/pi/agents/`; los de Claude están en `.agents/hosts/claude/agents/`. Consulta la configuración y los límites de verificación observados en [compatibilidad de los hosts](../host-portability.md).
 
 Pi descubre las skills declaradas en `package.json`. Las carpetas `skills/`, `agents/` y `.claude-plugin/` adaptan las instrucciones compartidas a Claude Code. No deben mantener otra copia de la metodología. Un archivo de rol describe responsabilidades; no es un agente en ejecución ni un permiso para ejecutar.
 
@@ -24,16 +24,15 @@ Estas herramientas empaquetan la fábrica, gestionan la instalación de un proye
 | Crear registros de intento y de revisión | `tools/isswf-record-new.mjs`, `tools/isswf-record-new-core.mjs` |
 | Registrar los proyectos con una configuración de isSWF | `tools/isswf-projects.mjs` |
 | Encargar una tarea concedida al coordinador de un proyecto e informar de sus sesiones | `tools/isswf-director.mjs` |
-| Ejecutar al investigador o al trabajador como hijo de Pi con guardas para un coordinador de Claude | `tools/isswf-pi-launch.mjs` |
+| Delegar un rol en Claude o Pi mediante la vía fijada de acpx | `tools/isswf-dispatch.mjs`, `tools/isswf-dispatch-core.mjs`, `tools/isswf-dispatch-guard-core.mjs` |
 | Ejecutar las comprobaciones de verificación aprobadas e imprimir la tabla de comprobaciones | `tools/isswf-verify.mjs` |
 | Dar al revisor el diff exacto y comprobar que todo commit está revisado | `tools/isswf-handoff.mjs`, `tools/isswf-review-prepare.mjs`, `tools/isswf-handoff-core.mjs`, `tools/isswf-dispatch-guard-core.mjs`, `tools/check-quality.mjs` |
 | Leer registros | `tools/isswf-status.mjs`, `tools/isswf-snapshot.mjs`, `tools/isswf-snapshot-core.mjs`, `tools/isswf-record-check.mjs`, `tools/isswf-record-check-core.mjs`, `tools/isswf-record-guard-core.mjs`, `tools/isswf-record-guard-pi-extension.mjs`, `tools/isswf-run-usage-core.mjs`, `tools/isswf-prices.mjs`, `tools/isswf-response.mjs` |
-| Rechazar un despacho fallido a un agente de rol de isSWF | `tools/isswf-dispatch-guard-core.mjs`, `tools/isswf-dispatch-guard-pi-extension.mjs`, `hooks/register.tsx` |
+| Rechazar un despacho directo de rol y validar una tarea de rol despachada | `tools/isswf-dispatch-guard-core.mjs`, `tools/isswf-dispatch-guard-pi-extension.mjs`, `hooks/register.tsx` |
 | Comprobar que Engram y Codegraph instalados están configurados para el host elegido y escribir la identidad de proyecto de Engram | `tools/isswf-memory-check-core.mjs`, `tools/isswf-memory-check.mjs` |
-| Contar los workers abiertos contra el límite local del clon y listar o limpiar entradas obsoletas | `tools/isswf-parallel-workers-core.mjs`, `tools/isswf-parallel-workers.mjs`, `tools/isswf-dispatch-guard-core.mjs`, `tools/isswf-dispatch-guard-pi-extension.mjs`, `hooks/register.tsx` |
 | Leer una vez el estado del CI de un pull request para su cabeza exacta | `tools/isswf-ci-state-core.mjs`, `tools/isswf-ci-state.mjs` |
 | Integrar un trabajo revisado y derivar el estado de su ciclo de entrega | `tools/isswf-delivery-core.mjs`, `tools/isswf-integrate.mjs` |
-| Rechazar un comando de shell que espera al CI o adquiere paquetes | `tools/isswf-command-core.mjs`, `tools/isswf-command-guard-pi-extension.mjs`, `hooks/register.tsx` |
+| Rechazar un comando de shell que espera al CI, adquiere paquetes o usa una vía de delegación retirada | `tools/isswf-command-core.mjs`, `tools/isswf-command-guard-pi-extension.mjs`, `hooks/register.tsx` |
 | Conservar la asignación del coordinador durante una compactación | `tools/isswf-compaction-core.mjs`, `tools/isswf-compaction-pi-extension.mjs`, `hooks/register.tsx` |
 | Mostrar un resumen compacto de iniciativas bajo el editor de Pi | `tools/isswf-initiatives-pi-extension.mjs`, `tools/isswf-snapshot-core.mjs` |
 | Mostrar cada proyecto inventariado en un panel del director en ambos hosts | `tools/isswf-director-pane-core.mjs`, `hooks/register.tsx`, `tools/isswf-initiatives-pi-extension.mjs` |

@@ -3,11 +3,11 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "9e353f8b96958530c6e79b8d2f172424e53b1958d3ba56384a52ecd600c2024e"
+      "sha256": "9c5ea1a656439c31e020a431e051fc84c4775c161c3c35a4ea35730fdcdb8291"
     },
     {
       "path": ".github/workflows/quality.yml",
-      "sha256": "7256c07657cc41616d1840bab2ca2b061f2a3b61c6daa79783f7987ec0b8e555"
+      "sha256": "bca85c9d79e60c2ae67572aef9abd39556bf5ba2d9b018ce9cef7df1728b10fa"
     }
   ],
   "checks": [
@@ -317,27 +317,6 @@
       "timeoutSeconds": 300
     },
     {
-      "id": "isswf-parallel-workers",
-      "argv": [
-        "node",
-        "tests/isswf-parallel-workers.mjs",
-        "."
-      ],
-      "platforms": [
-        "linux",
-        "win32"
-      ],
-      "cost": "job",
-      "covers": [
-        "tools/isswf-parallel-workers-core.mjs",
-        "tools/isswf-parallel-workers.mjs",
-        "tests/isswf-parallel-workers.mjs",
-        "tests/support/git-fixture.mjs",
-        "tools/"
-      ],
-      "timeoutSeconds": 300
-    },
-    {
       "id": "isswf-projects",
       "argv": [
         "node",
@@ -377,10 +356,10 @@
       "timeoutSeconds": 300
     },
     {
-      "id": "isswf-pi-launch",
+      "id": "isswf-dispatch",
       "argv": [
         "node",
-        "tests/isswf-pi-launch.mjs",
+        "tests/isswf-dispatch.mjs",
         "."
       ],
       "platforms": [
@@ -389,13 +368,19 @@
       ],
       "cost": "job",
       "covers": [
-        "tools/isswf-pi-launch.mjs",
-        "tools/isswf-director.mjs",
-        "tests/isswf-pi-launch.mjs",
+        "tools/isswf-dispatch.mjs",
+        "tools/isswf-dispatch-core.mjs",
+        "tests/isswf-dispatch.mjs",
+        "tests/isswf-dispatch-live-refusal.mjs",
+        "tests/isswf-dispatch-read-rules.mjs",
+        "tests/e2e/isswf-dispatch-live.mjs",
+        "tests/e2e/stream-evidence.mjs",
         "tests/support/git-fixture.mjs",
-        "tools/"
+        "tools/",
+        "tooling/host-tests/package.json",
+        "tooling/host-tests/package-lock.json"
       ],
-      "timeoutSeconds": 300
+      "timeoutSeconds": 600
     },
     {
       "id": "fsmonitor-orphans",
@@ -638,13 +623,13 @@
         "tools/isswf-base-branch.mjs",
         "tools/isswf-branch-guard-core.mjs",
         "tools/isswf-command-core.mjs",
+        "tools/isswf-acpx-pins.mjs",
         "tools/isswf-compaction-core.mjs",
         "tools/isswf-dispatch-guard-core.mjs",
         "tools/isswf-handoff-core.mjs",
         "tools/isswf-handoff-coverage-core.mjs",
         "tools/isswf-handoff.mjs",
         "tools/isswf-launch-notes.mjs",
-        "tools/isswf-parallel-workers-core.mjs",
         "tools/isswf-plan-core.mjs",
         "tools/isswf-plan-edit-core.mjs",
         "tools/isswf-plan-edit.mjs",
@@ -678,13 +663,13 @@
         "tools/isswf-base-branch.mjs",
         "tools/isswf-branch-guard-core.mjs",
         "tools/isswf-command-core.mjs",
+        "tools/isswf-acpx-pins.mjs",
         "tools/isswf-compaction-core.mjs",
         "tools/isswf-dispatch-guard-core.mjs",
         "tools/isswf-handoff-core.mjs",
         "tools/isswf-handoff-coverage-core.mjs",
         "tools/isswf-handoff.mjs",
         "tools/isswf-launch-notes.mjs",
-        "tools/isswf-parallel-workers-core.mjs",
         "tools/isswf-plan-core.mjs",
         "tools/isswf-plan-edit-core.mjs",
         "tools/isswf-plan-edit.mjs",
@@ -718,13 +703,13 @@
         "tools/isswf-base-branch.mjs",
         "tools/isswf-branch-guard-core.mjs",
         "tools/isswf-command-core.mjs",
+        "tools/isswf-acpx-pins.mjs",
         "tools/isswf-compaction-core.mjs",
         "tools/isswf-dispatch-guard-core.mjs",
         "tools/isswf-handoff-core.mjs",
         "tools/isswf-handoff-coverage-core.mjs",
         "tools/isswf-handoff.mjs",
         "tools/isswf-launch-notes.mjs",
-        "tools/isswf-parallel-workers-core.mjs",
         "tools/isswf-plan-core.mjs",
         "tools/isswf-plan-edit-core.mjs",
         "tools/isswf-plan-edit.mjs",
@@ -757,13 +742,13 @@
         "tools/isswf-base-branch.mjs",
         "tools/isswf-branch-guard-core.mjs",
         "tools/isswf-command-core.mjs",
+        "tools/isswf-acpx-pins.mjs",
         "tools/isswf-compaction-core.mjs",
         "tools/isswf-dispatch-guard-core.mjs",
         "tools/isswf-handoff-core.mjs",
         "tools/isswf-handoff-coverage-core.mjs",
         "tools/isswf-handoff.mjs",
         "tools/isswf-launch-notes.mjs",
-        "tools/isswf-parallel-workers-core.mjs",
         "tools/isswf-plan-core.mjs",
         "tools/isswf-plan-edit-core.mjs",
         "tools/isswf-plan-edit.mjs",
@@ -797,13 +782,13 @@
         "tools/isswf-base-branch.mjs",
         "tools/isswf-branch-guard-core.mjs",
         "tools/isswf-command-core.mjs",
+        "tools/isswf-acpx-pins.mjs",
         "tools/isswf-compaction-core.mjs",
         "tools/isswf-dispatch-guard-core.mjs",
         "tools/isswf-handoff-core.mjs",
         "tools/isswf-handoff-coverage-core.mjs",
         "tools/isswf-handoff.mjs",
         "tools/isswf-launch-notes.mjs",
-        "tools/isswf-parallel-workers-core.mjs",
         "tools/isswf-plan-core.mjs",
         "tools/isswf-plan-edit-core.mjs",
         "tools/isswf-plan-edit.mjs",
@@ -835,13 +820,13 @@
         "tools/isswf-base-branch.mjs",
         "tools/isswf-branch-guard-core.mjs",
         "tools/isswf-command-core.mjs",
+        "tools/isswf-acpx-pins.mjs",
         "tools/isswf-compaction-core.mjs",
         "tools/isswf-dispatch-guard-core.mjs",
         "tools/isswf-handoff-core.mjs",
         "tools/isswf-handoff-coverage-core.mjs",
         "tools/isswf-handoff.mjs",
         "tools/isswf-launch-notes.mjs",
-        "tools/isswf-parallel-workers-core.mjs",
         "tools/isswf-plan-core.mjs",
         "tools/isswf-plan-edit-core.mjs",
         "tools/isswf-plan-edit.mjs",
@@ -1012,7 +997,9 @@
         "tests/isswf-command-guard.mjs",
         "hooks/register.tsx",
         "tests/support/git-fixture.mjs",
-        "tools/"
+        "tools/",
+        "delegation/package.json",
+        "delegation/package-lock.json"
       ],
       "timeoutSeconds": 120
     },
@@ -1031,7 +1018,6 @@
       "covers": [
         "tools/isswf-dispatch-guard-core.mjs",
         "tools/isswf-dispatch-guard-pi-extension.mjs",
-        "tools/isswf-parallel-workers-core.mjs",
         "hooks/register.tsx",
         "tests/isswf-dispatch-guard.mjs",
         "tests/support/git-fixture.mjs",

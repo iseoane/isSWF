@@ -108,6 +108,12 @@ async function assertSupportedRepository(binding, deadline) {
   }
 }
 
+export async function assertSupportedDiffRepository(binding, deadline) {
+  await assertSupportedRepository(binding, deadline);
+  try { await lstat(join(binding.repository, '.git', 'info', 'attributes')); throw Error('local-attributes-refused'); }
+  catch (error) { if (error.code !== 'ENOENT') throw error; }
+}
+
 export function validateDiffBinding(value) {
   try { return validateGitBinding(value, 192000); }
   catch (error) {
@@ -195,9 +201,7 @@ export async function diff(input) {
     binding = validateDiffBinding(input);
     const bindingSha256 = digest(binding);
     const deadline = Date.now() + binding.timeoutMs;
-    await assertSupportedRepository(binding, deadline);
-    try { await lstat(join(binding.repository, '.git', 'info', 'attributes')); throw Error('local-attributes-refused'); }
-    catch (error) { if (error.code !== 'ENOENT') throw error; }
+    await assertSupportedDiffRepository(binding, deadline);
     const expectedFormat = binding.baseSha.length === 64 ? 'sha256' : 'sha1';
     const objectFormat = runGit(binding, ['rev-parse', '--show-object-format'], deadline).toString('ascii').trim();
     if (objectFormat !== expectedFormat) throw Error('commit-format-mismatch');

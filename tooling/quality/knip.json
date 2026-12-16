@@ -17,7 +17,6 @@
     "tools/isswf-handoff-core.mjs",
     "tools/isswf-handoff-coverage-core.mjs",
     "tools/isswf-review-prepare.mjs",
-    "tools/isswf-parallel-workers.mjs",
     "tools/isswf-ci-state.mjs",
     "tools/isswf-misses.mjs",
     "tools/isswf-misses-core.mjs",
@@ -25,6 +24,9 @@
     "tools/isswf-memory-check.mjs",
     "tools/isswf-integrate.mjs",
     "tools/isswf-verify.mjs",
+    "tools/isswf-worktree.mjs",
+    "hooks/register.tsx",
+    "hooks/register.test.tsx",
     "tools/check-test-budgets.mjs",
     "tools/isswf-dogfood.mjs",
     "tools/isswf-snapshot.mjs",
@@ -33,8 +35,7 @@
     "tools/isswf-run-usage-core.mjs",
     "tools/git-evidence.mjs",
     "tools/review-checks.mjs",
-    "tools/isswf-review-launch.mjs",
-    "tools/isswf-pi-launch.mjs",
+    "tools/isswf-dispatch.mjs",
     "tools/git-evidence-pi-extension.mjs",
     "tools/isswf-record-guard-pi-extension.mjs",
     "tools/isswf-dispatch-guard-pi-extension.mjs",
@@ -52,21 +53,28 @@
     "tools/isswf-undispatched-core.mjs",
     "tools/isswf-command-guard-pi-extension.mjs",
     "tools/token-native-pi.mjs",
-    "tools/token-native-claude.mjs",
-    "tools/token-native-claude-transcript.mjs",
     "tools/git-evidence-mcp.mjs",
     "tools/pi-jsonl-projection.mjs",
     "tools/factory-package.mjs",
-    "tools/check-identities.mjs",
-    "tools/install-identity-hooks.mjs",
     "tests/*.mjs",
-    "tooling/quality/check-docs.mjs",
+    "tests/e2e/*.mjs",
     "tooling/quality/host-checks.mjs",
     "tooling/quality/fsmonitor-daemons.mjs",
     "tooling/quality/fsmonitor-orphans.mjs",
     "tooling/quality/spawn-counter.mjs",
     "tooling/maintenance/*.mjs"
   ],
-  "project": ["tools/**/*.mjs", "tests/**/*.mjs", "tooling/quality/*.mjs", "tooling/maintenance/**/*.mjs"],
-  "include": ["files", "exports", "duplicates", "unresolved"]
+  "project": [
+    "tools/**/*.mjs",
+    "tests/**/*.mjs",
+    "tooling/quality/*.mjs",
+    "tooling/maintenance/**/*.mjs",
+    "hooks/*.tsx"
+  ],
+  "include": [
+    "files",
+    "exports",
+    "duplicates",
+    "unresolved"
+  ]
 }

@@ -28,7 +28,7 @@ assert.match(reviewConvergence, /Repeat the reviewer limits and convergence advi
 const coordinator = await readCoordinator(source);
 const coordinatorSkill = coordinator.backbone;
 assert.match(coordinator.references.brief, /For each selected method[\s\S]*observed failing regression before implementation[\s\S]*disclosure does not waive/u);
-assert.match(coordinator.references['review-dispatch'], /For an unbound Agent-tool review, supply the exact base\/candidate diff[\s\S]*reviewer\.md#required-input[\s\S]*reject any complete pass or fail report/u);
+assert.match(coordinator.references['review-dispatch'], /Every dispatched review carries the handoff with the exact base\/candidate diff[\s\S]*reviewer\.md#required-input[\s\S]*reject any complete pass or fail report/u);
 assert.match(coordinatorSkill, /### Apply methodology across the coordinator lifecycle[\s\S]*grounding\/design, assignment, consuming a result, review, PR\/delivery, or resuming/u);
 assert.match(coordinatorSkill, /`Methodology considered` field records the trigger-table decisions for child work[\s\S]*coordinator's own action[\s\S]*a declined one with its reason[\s\S]*unassessed optional trigger remains minor/u);
 assert.match(coordinatorSkill, /For a selected resource governing the coordinator's own action, consume its canonical content before acting[\s\S]*selection, reading, a checklist, or an unrelated passing test is not application/u);
@@ -36,7 +36,7 @@ assert.match(coordinatorSkill, /provide each child the selected canonical path a
 assert.match(coordinatorSkill, /On return, compare required method evidence with the current candidate[\s\S]*missing or stale application evidence[\s\S]*Do not begin dependent review or delivery/u);
 assert.match(coordinatorSkill, /For coordinator-owned PR\/delivery, apply the existing feature-delivery and isswf-pr contracts[\s\S]*including risk and verification evidence[\s\S]*not a dispatch gate or proof of universal adherence/u);
 const claudeHost = await readFile(join(source, '.agents/hosts/claude-code.md'), 'utf8');
-assert.match(claudeHost, /An Agent-tool reviewer is unbound[\s\S]*reviewer\.md#required-input[\s\S]*exact base\.\.head committed diff/u);
+assert.match(claudeHost, /A review over the binding limits is dispatched unbound[\s\S]*approves the reviewer's Read of exactly the handoff files[\s\S]*reviewer\.md#required-input/u);
 assert.match(actualWorker, /For each selected method[\s\S]*required observed evidence[\s\S]*retrospective red-first proof/u);
 // Record fields keep one canonical definition, in the template. Dropping part of it fails here; the files that
 // name the field must not restate it (their old wording is listed in tooling/quality/stale-statements.json).

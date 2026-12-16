@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -9,9 +9,21 @@ const load = name => import(pathToFileURL(join(source, name)));
 const { HEREDOC, QUOTED, tokenize, checkCommand, guardCommand } = await load('tools/isswf-command-core.mjs');
 const { initRepository } = await load('tests/support/git-fixture.mjs');
 const { default: registerGuard } = await load('tools/isswf-command-guard-pi-extension.mjs');
+const fallbackPins = {
+  acpx: { name: 'acpx', version: '0.26.0', bin: 'acpx' },
+  adapters: {
+    claude: { name: '@agentclientprotocol/claude-agent-acp', version: '0.117.1', bin: 'claude-agent-acp' },
+    pi: { name: 'pi-acp', version: '0.0.36', bin: 'pi-acp' },
+  },
+};
+let ACPX_PINS = fallbackPins;
+try { ({ ACPX_PINS } = await load('tools/isswf-acpx-pins.mjs')); } catch (error) { if (error?.code !== 'ERR_MODULE_NOT_FOUND') throw error; }
 
 const refused = (command, rule) => assert.equal(checkCommand(command)?.rule, rule, `should refuse (${rule}): ${command}`);
 const allowed = command => assert.equal(checkCommand(command), undefined, `should allow: ${command}`);
+const pinSpecs = [ACPX_PINS.acpx, ACPX_PINS.adapters.pi, ACPX_PINS.adapters.claude].map(pin => `${pin.name}@${pin.version}`);
+const pinnedInstall = (prefix = 'tooling/host-tests', specs = pinSpecs, flags = '--ignore-scripts') => `npm install --prefix ${prefix} ${flags} ${specs.join(' ')}`;
+const pinnedCi = (prefix = '/home/me/.local/share/isswf/acpx', flags = '--ignore-scripts') => `npm ci --prefix ${prefix} ${flags}`;
 const commands = command => tokenize(command).map(segment => segment.command);
 
 // Tokenizer: segments split on && || ; | and newlines, after heredoc and quoted text are set aside.
@@ -217,6 +229,29 @@ for (const command of [
   'npm install x 2>&1',
   'npm ci --prefix C:/repo/tooling/quality/../../x/tooling/quality --ignore-scripts',
   'npm ci --prefix /x/./tooling/quality --ignore-scripts',
+  pinnedInstall('tooling/host-tests', [`${ACPX_PINS.acpx.name}@0.25.0`, `${ACPX_PINS.adapters.pi.name}@${ACPX_PINS.adapters.pi.version}`, `${ACPX_PINS.adapters.claude.name}@${ACPX_PINS.adapters.claude.version}`]),
+  pinnedInstall('tooling/host-tests', [`${ACPX_PINS.acpx.name}@^${ACPX_PINS.acpx.version}`, `${ACPX_PINS.adapters.pi.name}@${ACPX_PINS.adapters.pi.version}`, `${ACPX_PINS.adapters.claude.name}@${ACPX_PINS.adapters.claude.version}`]),
+  pinnedInstall('tooling/host-tests', [`${ACPX_PINS.acpx.name}@latest`, `${ACPX_PINS.adapters.pi.name}@${ACPX_PINS.adapters.pi.version}`, `${ACPX_PINS.adapters.claude.name}@${ACPX_PINS.adapters.claude.version}`]),
+  pinnedInstall('tooling/host-tests', [ACPX_PINS.acpx.name, ...pinSpecs.slice(1)]),
+  pinnedInstall('tooling/host-tests', [...pinSpecs, 'left-pad@1.0.0']),
+  pinnedInstall('tooling/host-tests', [pinSpecs[0]]),
+  pinnedInstall('tooling/quality'),
+  pinnedInstall('/x/./isswf/acpx'),
+  pinnedInstall('/x/../isswf/acpx'),
+  pinnedInstall('tooling/host-tests', pinSpecs, ''),
+  `${pinnedInstall('tooling/host-tests')} --registry https://example.test`,
+  pinnedInstall('tooling/host-tests'),
+  pinnedInstall('isswf/acpx'),
+  pinnedInstall('/home/me/.local/share/isswf/acpx'),
+  pinnedInstall('tooling/host-tests', pinSpecs, '--ignore-scripts --no-audit --no-fund'),
+  `npm install --ignore-scripts --prefix=tooling/host-tests ${pinSpecs.join(' ')}`,
+  `npm i --prefix tooling/host-tests --ignore-scripts ${pinSpecs.join(' ')}`,
+  `npm install --prefix /home/me/.local/share/isswf/acpx --ignore-scripts --save-exact ${pinSpecs.join(' ')}`,
+  'npm ci --prefix /x/./isswf/acpx --ignore-scripts',
+  'npm ci --prefix /x/../isswf/acpx --ignore-scripts',
+  'npm ci --prefix /x/isswf/acpx-extra --ignore-scripts',
+  'npm ci --prefix issfw/acpx --ignore-scripts',
+  'npm ci --prefix /home/me/.local/share/isswf/acpx',
 ]) refused(command, 'package-acquisition');
 for (const command of [
   'npm ci --prefix tooling/quality --ignore-scripts',
@@ -230,6 +265,8 @@ for (const command of [
   'node tooling/quality/node_modules/oxlint/bin/oxlint --config tooling/quality/oxlint.config.json tools tests tooling/quality',
   'node tooling/quality/node_modules/knip/bin/knip.js --config tooling/quality/knip.json --no-progress',
   'node tests/isswf-command-guard.mjs .',
+  'node tools/isswf-worktree.mjs prepare --project /home/me/factory --branch i0103-j008 --path /home/me/Work/isSWF-worktrees/i0103-j008 --base 962d76c975811b4b345854f55877a69130f0ebe6',
+  'node "$FACTORY_ROOT/tools/isswf-worktree.mjs" prepare --project "$PROJECT" --branch "$WORKTREE_BRANCH" --path "$WORKTREE_ROOT/$WORKTREE_ID" --base "$BASE_SHA"',
   'npm run build',
   'npm test',
   'npm run lint -- --fix',
@@ -272,6 +309,13 @@ for (const command of [
   'npm ci --prefix=/home/me/repo/tooling/host-tests/ --ignore-scripts',
   'npm ci --prefix C:\\Users\\me\\repo\\tooling\\quality --ignore-scripts',
   'npm ci --prefix=C:/Users/me/repo/tooling/host-tests --ignore-scripts',
+  pinnedCi(),
+  pinnedCi('/home/me/.local/share/isswf/acpx', '--ignore-scripts --no-audit --no-fund'),
+  pinnedCi('/home/me/.local/share/isswf/acpx', '--no-fund --no-audit --ignore-scripts'),
+  'npm ci --ignore-scripts --prefix /home/me/.local/share/isswf/acpx',
+  'npm ci --prefix=/home/me/.local/share/isswf/acpx --ignore-scripts',
+  'npm ci --prefix C:\\Users\\me\\isswf\\acpx --ignore-scripts',
+  'npm ci --prefix=C:/Users/me/isswf/acpx --ignore-scripts',
   'sleep 60; gh pr checks 1 2>&1',
   'nice make',
   'cmd /c dir',
@@ -280,10 +324,39 @@ for (const command of [
   '# npx x',
 ]) allowed(command);
 
-// A refusal names the installed local tools, the locked installs and that it is not a retry signal.
+// Delegation routes: raw acpx and the retired Pi launcher are refused with a reason that points at isswf dispatch; isswf dispatch itself is allowed.
+for (const command of [
+  'acpx --format json pi exec "hi"',
+  '/opt/pinned/node_modules/.bin/acpx pi exec',
+  'acpx.cmd --format json claude exec hi',
+  'sudo env ACPX_LOG=1 acpx pi exec hi',
+  'node /opt/x/node_modules/acpx/dist/cli.js claude exec hi',
+  'node C:\\x\\node_modules\\acpx\\dist\\cli.js pi exec',
+]) refused(command, 'raw-acpx');
+for (const command of [
+  'node /repo/tools/isswf-pi-launch.mjs --project /p --task-file /t --trace /x',
+  'node tools/isswf-pi-launch.mjs --project /p',
+  'C:\\repo\\tools\\isswf-pi-launch.mjs',
+  'sudo node ./tools/isswf-pi-launch.mjs --project /p',
+  'FOO=1 node tools/isswf-pi-launch.mjs --project /p',
+  'node /repo/tools/isswf-review-launch.mjs --project /p',
+  'node tools/isswf-review-launch.mjs --review',
+]) refused(command, 'retired-launcher');
+for (const command of [
+  'node tools/isswf-dispatch.mjs --project /p --agent pi --role isswf-worker --task-file /tmp/t.md --record-dir /tmp/r --acpx /home/me/.local/share/isswf/acpx/node_modules/acpx/dist/cli.js',
+  'node /factory/tools/isswf-dispatch.mjs --project /p --agent claude --role isswf-reviewer --task-file /tmp/t.md --record-dir /tmp/r --acpx C:\\Users\\me\\acpx\\node_modules\\acpx\\dist\\cli.js',
+]) allowed(command);
+{
+  const raw = guardCommand('acpx --format json pi exec "hi"');
+  for (const part of ['raw-acpx', 'isswf dispatch', 'tools/isswf-dispatch.mjs', 'not a retry signal']) assert.ok(raw.deny?.includes(part), part);
+  const launcher = guardCommand('node tools/isswf-pi-launch.mjs --project /p');
+  for (const part of ['retired-launcher', 'isswf dispatch', 'tools/isswf-dispatch.mjs', 'not a retry signal']) assert.ok(launcher.deny?.includes(part), part);
+}
+
+// A refusal names the installed local tools, the locked installs, the pinned delegation install and that it is not a retry signal.
 {
   const verdict = guardCommand('npx --version');
-  for (const part of ['package-acquisition', 'tooling/quality/node_modules/oxlint/bin/oxlint', 'tooling/quality/node_modules/knip/bin/knip.js', 'npm ci --prefix tooling/quality --ignore-scripts', 'npm ci --prefix tooling/host-tests --ignore-scripts', 'not a retry signal']) assert.ok(verdict.deny?.includes(part), part);
+  for (const part of ['package-acquisition', 'tooling/quality/node_modules/oxlint/bin/oxlint', 'tooling/quality/node_modules/knip/bin/knip.js', 'npm ci --prefix tooling/quality --ignore-scripts', 'npm ci --prefix tooling/host-tests --ignore-scripts', 'npm ci --prefix <pinned prefix> --ignore-scripts', '/isswf/acpx', 'not a retry signal']) assert.ok(verdict.deny?.includes(part), part);
 }
 
 // Pi: the `tool_call` handler blocks `bash` and `powershell` with the refusal text and leaves every other call alone.
@@ -308,6 +381,13 @@ for (const command of [
     assert.equal(blocked.block, true, toolName);
     assert.equal(blocked.reason, guardCommand('watch -n 30 gh pr checks').deny, toolName);
     assert.match((await call(toolName, 'npx --version')).reason, /package-acquisition/u, toolName);
+    const raw = await call(toolName, 'acpx --format json pi exec hi');
+    assert.equal(raw?.block, true, `${toolName} raw acpx`);
+    assert.match(raw.reason, /raw-acpx[\s\S]*isswf dispatch/u, toolName);
+    const launcher = await call(toolName, 'node tools/isswf-pi-launch.mjs --project /p');
+    assert.equal(launcher?.block, true, `${toolName} retired launcher`);
+    assert.match(launcher.reason, /retired-launcher[\s\S]*isswf dispatch/u, toolName);
+    assert.equal(await call(toolName, 'node tools/isswf-dispatch.mjs --project /p --agent pi --role isswf-worker --task-file /tmp/t.md --record-dir /tmp/r --acpx /abs/acpx/dist/cli.js'), undefined, `${toolName} isswf dispatch`);
     assert.equal(await call(toolName, 'node --version'), undefined, toolName);
     assert.equal(await call(toolName, 'sleep 900 && gh pr checks 1'), undefined, toolName);
   }
@@ -316,6 +396,73 @@ for (const command of [
   assert.equal(await handler({ toolName: 'bash', input: {} }, {}), undefined, 'a call without a command is left alone');
   assert.equal(await handler({ toolName: 'bash' }, {}), undefined, 'a call without input is left alone');
   assert.equal(await handler(undefined, {}), undefined, 'an unreadable event is left alone');
+}
+
+// The pinned delegation install is allowed only when the prefix holds the release's own delegation manifest and lockfile.
+{
+  const repo = await mkdtemp(join(tmpdir(), 'isswf-pinned-guard-'));
+  const prefixRoot = await mkdtemp(join(tmpdir(), 'isswf-pinned-prefix-'));
+  try {
+    await initRepository(repo);
+    await mkdir(join(repo, '.factory'));
+    const handlers = [];
+    registerGuard({ on: (name, handler) => handlers.push([name, handler]) });
+    const toolCall = handlers.find(([name]) => name === 'tool_call')[1];
+    const call = command => toolCall({ toolName: 'bash', input: { command } }, { cwd: repo });
+    const shipped = {
+      'package.json': await readFile(join(source, 'delegation/package.json'), 'utf8'),
+      'package-lock.json': await readFile(join(source, 'delegation/package-lock.json'), 'utf8'),
+    };
+    const prefix = join(prefixRoot, 'with space', 'isswf', 'acpx');
+    await mkdir(prefix, { recursive: true });
+    const writePair = async (target, files = shipped) => {
+      for (const name of ['package.json', 'package-lock.json']) {
+        if (files[name] === undefined) await rm(join(target, name), { force: true });
+        else await writeFile(join(target, name), files[name]);
+      }
+    };
+    const command = `npm ci --prefix "${prefix}" --ignore-scripts`;
+    await writePair(prefix);
+    assert.equal(await call(command), undefined, 'the exact shipped delegation pair is allowed');
+    const staleManifest = JSON.parse(shipped['package.json']);
+    staleManifest.dependencies.acpx = '0.25.0';
+    await writePair(prefix, { ...shipped, 'package.json': `${JSON.stringify(staleManifest, null, 2)}\n` });
+    const stale = await call(command);
+    assert.equal(stale?.block, true, 'a stale prefix manifest is refused');
+    assert.match(stale.reason, /package-acquisition/u);
+    assert.match(stale.reason, /package\.json/u);
+    const lock = JSON.parse(shipped['package-lock.json']);
+    const changed = structuredClone(lock);
+    changed.packages['node_modules/zod'].version = '4.6.8';
+    await writePair(prefix, { ...shipped, 'package-lock.json': `${JSON.stringify(changed, null, 2)}\n` });
+    const mismatched = await call(command);
+    assert.equal(mismatched?.block, true, 'a prefix lock with a different transitive entry is refused even when direct pins match');
+    assert.match(mismatched.reason, /package-lock\.json/u);
+    await writePair(prefix, { 'package.json': shipped['package.json'] });
+    const missing = await call(command);
+    assert.equal(missing?.block, true, 'a prefix without the controlled lockfile is refused');
+    await writePair(prefix);
+    const shrinkwrap = structuredClone(lock);
+    shrinkwrap.packages['node_modules/zod'].version = '4.6.8';
+    await writeFile(join(prefix, 'npm-shrinkwrap.json'), `${JSON.stringify(shrinkwrap, null, 2)}\n`);
+    const overridden = await call(command);
+    assert.equal(overridden?.block, true, 'a prefix npm-shrinkwrap.json is refused because npm would use it instead of the checked lockfile');
+    assert.match(overridden.reason, /package-acquisition/u);
+    assert.match(overridden.reason, /npm-shrinkwrap\.json/u);
+    for (const [directory, quote, label] of [
+      ['Tools (Local) with space', '"', 'spaces and parentheses in double quotes'],
+      ["O'Brien & Co (Local) with space", '"', 'an apostrophe, an ampersand, parentheses and spaces in double quotes'],
+      ['Tools & Co (Local) with space', "'", 'an ampersand, parentheses and spaces in single quotes'],
+    ]) {
+      const quotedPrefix = join(prefixRoot, directory, 'isswf', 'acpx');
+      await mkdir(quotedPrefix, { recursive: true });
+      await writePair(quotedPrefix);
+      assert.equal(await call(`npm ci --prefix ${quote}${quotedPrefix}${quote} --ignore-scripts`), undefined, `a quoted pinned prefix with ${label} is allowed`);
+    }
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+    await rm(prefixRoot, { recursive: true, force: true });
+  }
 }
 
 // Fail open: a fault inside a rule allows the command, and an input that is not text is not a command.
@@ -337,6 +484,9 @@ assert.ok(shellAt > 0 && shellAt < hook.indexOf('await next(e)'), 'the guard run
 assert.ok(hook.slice(0, shellAt).includes("e.tool === 'Bash'") && hook.slice(0, shellAt).includes("e.tool === 'PowerShell'"), 'both shell tools are guarded');
 assert.ok(hook.slice(shellAt, hook.indexOf('await next(e)')).includes('return { deny:'), 'a refusal is a deny');
 assert.ok(!hook.slice(0, shellAt).includes('agentId'), 'children and the main session are guarded alike');
+const pinnedAt = hook.indexOf('checkPinnedInstallInputs(');
+assert.ok(/\bcheckPinnedInstallInputs\b/u.test(coreImport), 'the hook imports the pinned install input check');
+assert.ok(pinnedAt > shellAt && pinnedAt < hook.indexOf('await next(e)'), 'the hook checks pinned install inputs after the command rule and before the tool is called');
 for (const event of [{ tool: 'Bash', command: 'npx --version' }, { tool: 'PowerShell', command: 'npx --version' }, { tool: 'Bash', command: 'npx --version', agentId: 'a1b2c3' }]) {
   assert.match(guardCommand(event.command).deny, /package-acquisition/u, JSON.stringify(event));
 }
@@ -355,7 +505,7 @@ assert.equal(paneText('git commit -F - <<EOF > out.txt\n.factory/initiatives/I00
 // for its child. `subagentOnlyExtensions` takes a comma-separated list, so the worker keeps its record guard next to it.
 const extension = 'tools/isswf-command-guard-pi-extension.mjs';
 const manifest = JSON.parse(await readFile(join(source, 'package.json'), 'utf8'));
-assert.deepEqual(manifest.pi.extensions, ['./tools/isswf-record-guard-pi-extension.mjs', './tools/isswf-dispatch-guard-pi-extension.mjs', `./${extension}`, './tools/isswf-compaction-pi-extension.mjs', './tools/isswf-initiatives-pi-extension.mjs']);
+assert.deepEqual(manifest.pi.extensions, ['./tools/isswf-record-guard-pi-extension.mjs', './tools/isswf-dispatch-guard-pi-extension.mjs', `./${extension}`, './tools/isswf-compaction-pi-extension.mjs', './tools/isswf-initiatives-pi-extension.mjs', './tools/git-evidence-pi-extension.mjs']);
 for (const [role, shell] of [['worker', true], ['planner', false], ['researcher', false], ['reviewer', false]]) {
   const profile = await readFile(join(source, `.agents/hosts/pi/agents/isswf-${role}.md`), 'utf8');
   const tools = /^tools: (.*)$/mu.exec(profile)[1].split(',').map(tool => tool.trim());
@@ -365,4 +515,14 @@ for (const [role, shell] of [['worker', true], ['planner', false], ['researcher'
 }
 assert.match(await readFile(join(source, '.agents/hosts/pi/agents/isswf-worker.md'), 'utf8'), /^subagentOnlyExtensions: \.\.\/\.\.\/\.\.\/\.\.\/tools\/isswf-record-guard-pi-extension\.mjs, \.\.\/\.\.\/\.\.\/\.\.\/tools\/isswf-command-guard-pi-extension\.mjs$/mu, 'the worker keeps its record guard');
 
+// The controlled pinned delegation prefix uses the same exact versions as the pin module.
+{
+  const delegationManifest = JSON.parse(await readFile(join(source, 'delegation/package.json'), 'utf8'));
+  const delegationLock = JSON.parse(await readFile(join(source, 'delegation/package-lock.json'), 'utf8'));
+  for (const pin of [ACPX_PINS.acpx, ACPX_PINS.adapters.pi, ACPX_PINS.adapters.claude]) {
+    assert.equal(delegationManifest.dependencies[pin.name], pin.version, `${pin.name} is pinned in delegation/package.json`);
+    assert.equal(delegationLock.packages[''].dependencies[pin.name], pin.version, `${pin.name} is pinned in the delegation lockfile root`);
+    assert.equal(delegationLock.packages[`node_modules/${pin.name}`]?.version, pin.version, `${pin.name} is locked at its pinned version in delegation/package-lock.json`);
+  }
+}
 console.log('PASS command guard');

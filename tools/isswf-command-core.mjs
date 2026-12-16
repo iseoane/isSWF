@@ -8,7 +8,15 @@ export const QUOTED = /(["'])(?:(?!\1)[\s\S])*\1/g;
 
 // Stands for quoted text that is not a plain word; it keeps its place as an argument and never matches a command or a flag.
 const OPAQUE = '\u0001';
-const SAFE_QUOTED = /^(["'])[\w@./:=+,-]*\1$/u;
+// Escapes the literal characters of a quoted absolute path that lex would split or read as operators, and restores them in its word.
+const QUOTED_ESCAPE = '\u0002';
+const SAFE_QUOTED = /^(["'])[\w@./:=+,\\-]*\1$/u;
+const QUOTED_PATH_START = /^(?:\/|[A-Za-z]:[\\/])/u;
+const QUOTED_PATH_UNSAFE = /[\u0001\u0002`$\n\r\t]/u;
+const ESCAPED_CHAR = /[^\w@./:=+,\\-]/gu;
+const UNESCAPED_CHAR = /\u0002([0-9a-f]+)\u0002/gu;
+const escapeQuoted = text => text.replace(ESCAPED_CHAR, ch => `${QUOTED_ESCAPE}${ch.codePointAt(0).toString(16)}${QUOTED_ESCAPE}`);
+const unescapeQuoted = text => text.replace(UNESCAPED_CHAR, (_, hex) => String.fromCodePoint(parseInt(hex, 16)));
 const ASSIGNMENT = /^[A-Za-z_]\w*=/u;
 const LOOP_KEYWORDS = new Set(['while', 'until', 'for', 'foreach']);
 // A `for` or `foreach` header lists values, not a command.
@@ -18,7 +26,14 @@ const BRACE_LOOP_COMMANDS = new Set(['foreach-object', '%']);
 
 // A quoted script path with spaces stays one word that ends in the tool name, so the CI-wait rule still sees it.
 const CI_STATE_QUOTED = /^(["'])[^"']*[\\/]isswf-ci-state\.mjs\1$/u;
-const maskQuoted = quoted => (CI_STATE_QUOTED.test(quoted) ? 'isswf-ci-state.mjs' : SAFE_QUOTED.test(quoted) ? quoted.slice(1, -1) : OPAQUE);
+const maskQuoted = quoted => {
+  if (CI_STATE_QUOTED.test(quoted)) return 'isswf-ci-state.mjs';
+  if (SAFE_QUOTED.test(quoted)) return quoted.slice(1, -1);
+  const inner = quoted.slice(1, -1);
+  // A quoted absolute path without shell expansion stays one literal argument even when it contains spaces, parentheses or shell operators.
+  if (QUOTED_PATH_START.test(inner) && !QUOTED_PATH_UNSAFE.test(inner)) return escapeQuoted(inner);
+  return OPAQUE;
+};
 
 const wordsOnly = command => command
   .replace(/\\\r?\n/gu, ' ')
@@ -32,7 +47,7 @@ function lex(text) {
   let blocks = 0;
   let inline = 0;
   const flush = () => {
-    if (word) tokens.push({ word });
+    if (word) tokens.push({ word: unescapeQuoted(word) });
     word = '';
   };
   const operator = op => {
@@ -278,7 +293,7 @@ function sleepSeconds({ command, args }) {
 
 const SHARED_NOTE = 'This is a process rule, not a retry signal: do not rephrase the command to get past it. Use the alternative, or report the blocker.';
 const CI_REASON = `Continuous CI waiting is refused. Use a native completion event (\`gh pr checks --watch\` or \`gh run watch\`, in the background where the host supports it), one bounded deferred check (one sleep of at most ${MAX_SLEEP_SECONDS} seconds, then one \`gh pr checks\` or \`node tools/isswf-ci-state.mjs --pr <n>\`), or report CI as pending; see .agents/roles/references/feature-delivery.md. ${SHARED_NOTE}`;
-const PACKAGE_REASON = `Package acquisition is refused. Use the installed local tools: \`node tooling/quality/node_modules/oxlint/bin/oxlint --config tooling/quality/oxlint.config.json tools tests tooling/quality\` and \`node tooling/quality/node_modules/knip/bin/knip.js --config tooling/quality/knip.json --no-progress\` (docs/en/development.md, Quality checks). The only installs allowed are \`npm ci --prefix tooling/quality --ignore-scripts\` and \`npm ci --prefix tooling/host-tests --ignore-scripts\`, with no package arguments. ${SHARED_NOTE}`;
+const PACKAGE_REASON = `Package acquisition is refused. Use the installed local tools: \`node tooling/quality/node_modules/oxlint/bin/oxlint --config tooling/quality/oxlint.config.json tools tests tooling/quality\` and \`node tooling/quality/node_modules/knip/bin/knip.js --config tooling/quality/knip.json --no-progress\` (docs/en/development.md, Quality checks). The only installs allowed are \`npm ci --prefix tooling/quality --ignore-scripts\`, \`npm ci --prefix tooling/host-tests --ignore-scripts\`, and the pinned delegation install \`npm ci --prefix <pinned prefix> --ignore-scripts\` (the pinned prefix is an absolute path ending in /isswf/acpx, with optional --no-audit and --no-fund). ${SHARED_NOTE}`;
 
 // `node <path>/isswf-ci-state.mjs` reads a PR's CI state once, so it is a bounded check like `gh`.
 const CI_STATE_TOOL = /(?:^|[\\/])isswf-ci-state\.mjs$/u;
@@ -310,9 +325,15 @@ const LOCKED_PREFIXES = ['tooling/quality', 'tooling/host-tests'];
 const normalizedPath = path => (path ?? '').replaceAll('\\', '/').replace(/^(?:\.\/)+/u, '').replace(/\/+$/u, '');
 // A relative locked path, or an absolute one with no `.` or `..` segment that ends in a locked path. The core has no
 // project root, so an absolute path is not checked to be inside the project.
-const isLockedPrefix = path => {
+const isSafePrefix = (path, prefixes) => {
   const n = normalizedPath(path);
-  return LOCKED_PREFIXES.includes(n) || (/^(?:\/|[A-Za-z]:\/)/u.test(n) && !n.split('/').some(part => part === '.' || part === '..') && LOCKED_PREFIXES.some(l => n.endsWith(`/${l}`)));
+  return prefixes.includes(n) || (/^(?:\/|[A-Za-z]:\/)/u.test(n) && !n.split('/').some(part => part === '.' || part === '..') && prefixes.some(l => n.endsWith(`/${l}`)));
+};
+const isLockedPrefix = path => isSafePrefix(path, LOCKED_PREFIXES);
+// An absolute pinned delegation prefix ends in /isswf/acpx and has no `.` or `..` segment; the core does not resolve it.
+const isPinnedInstallPrefix = path => {
+  const n = normalizedPath(path);
+  return /^(?:\/|[A-Za-z]:\/)/u.test(n) && !n.split('/').some(part => part === '.' || part === '..') && n.endsWith('/isswf/acpx');
 };
 // Redirection words are not arguments of the command they follow; a lone operator also consumes its target.
 const REDIRECTION = /^(?:\d*|\*|&)?(?:>>?|<|>&|&>|>\|)/u;
@@ -335,9 +356,12 @@ function lockedInstall(args) {
     else if (args[i] === '--ignore-scripts') ignoreScripts = true;
     else if (args[i] === '--prefix') prefix = args[++i];
     else if (args[i].startsWith('--prefix=')) prefix = args[i].slice('--prefix='.length);
-    else if (args[i] !== '--no-audit' && args[i] !== '--no-fund') return false;
+    else if (args[i] !== '--no-audit' && args[i] !== '--no-fund') return undefined;
   }
-  return ci === 1 && ignoreScripts && isLockedPrefix(prefix);
+  if (ci !== 1 || !ignoreScripts) return undefined;
+  if (isLockedPrefix(prefix)) return { kind: 'locked', prefix: normalizedPath(prefix) };
+  if (isPinnedInstallPrefix(prefix)) return { kind: 'pinned', prefix: normalizedPath(prefix) };
+  return undefined;
 }
 
 const VALUE_FLAGS = new Set(['--prefix', '-c', '--workspace', '-w', '--registry', '--cache', '--userconfig', '--loglevel', '--cwd', '--dir', '-C', '--filter']);
@@ -362,7 +386,7 @@ const ALWAYS = new Set(['npx', 'bunx', 'uvx', 'corepack']);
 function acquires({ command, args }) {
   if (ALWAYS.has(command)) return true;
   const { name, next } = subcommand(args);
-  if (command === 'npm' && name === 'ci') return !lockedInstall(args);
+  if (command === 'npm' && name === 'ci') return lockedInstall(args) === undefined;
   if (command === 'yarn' && name === undefined) return !args.some(arg => /^(?:-v|--version|-h|--help)$/u.test(arg));
   if (command === 'pip' || command === 'pip3') return name === 'install';
   if (command === 'uv') return (name === 'pip' || name === 'tool') && subcommand(args, next).name === 'install';
@@ -375,7 +399,69 @@ function acquires({ command, args }) {
 
 const packageAcquisition = segments => (segments.some(acquires) ? { rule: 'package-acquisition', reason: PACKAGE_REASON } : undefined);
 
-const RULES = [ciWaiting, packageAcquisition];
+const PINNED_FILES = ['package.json', 'package-lock.json'];
+const LOCK_OVERRIDE = 'npm-shrinkwrap.json';
+const refusePinned = detail => ({ rule: 'package-acquisition', reason: `Package acquisition is refused. ${detail} ${SHARED_NOTE}` });
+
+/** The normalized prefixes of every syntactically allowed pinned delegation `npm ci` in `command`. */
+export function pinnedInstallPrefixes(command) {
+  if (typeof command !== 'string') return [];
+  const prefixes = [];
+  for (const segment of tokenize(command)) {
+    if (segment.command !== 'npm' || subcommand(segment.args).name !== 'ci') continue;
+    const install = lockedInstall(segment.args);
+    if (install?.kind === 'pinned') prefixes.push(install.prefix);
+  }
+  return prefixes;
+}
+
+/**
+ * Refuses a pinned delegation install unless the prefix holds the release's own `delegation` manifest and lockfile bytes
+ * and npm would use that lockfile as its effective input: no `npm-shrinkwrap.json` may override it in the release or prefix.
+ * `readRelease(file)` and `readPrefix(prefix, file)` return each file's text; missing or different content is a refusal.
+ */
+export async function checkPinnedInstallInputs(command, { readRelease, readPrefix }) {
+  const prefixes = pinnedInstallPrefixes(command);
+  if (!prefixes.length) return undefined;
+  const releaseOverride = await readRelease(LOCK_OVERRIDE).catch(() => undefined);
+  if (typeof releaseOverride === 'string') return refusePinned(`The release delegation directory must not ship ${LOCK_OVERRIDE}; npm would use it instead of delegation/package-lock.json.`);
+  for (const prefix of prefixes) {
+    const prefixOverride = await readPrefix(prefix, LOCK_OVERRIDE).catch(() => undefined);
+    if (typeof prefixOverride === 'string') return refusePinned(`The pinned delegation prefix ${prefix} must not contain ${LOCK_OVERRIDE}; npm uses it instead of the checked package-lock.json, so it is missing or differs from the release copy.`);
+    for (const file of PINNED_FILES) {
+      const shipped = await readRelease(file).catch(() => undefined);
+      const actual = await readPrefix(prefix, file).catch(() => undefined);
+      if (typeof shipped !== 'string' || actual !== shipped) return refusePinned(`The pinned delegation prefix ${prefix} must hold the release's delegation/package.json and delegation/package-lock.json unchanged; ${file} is missing or differs from the release copy.`);
+    }
+  }
+  return undefined;
+}
+
+// Direct host delegation routes bypass isswf dispatch, which owns the pinned adapters, role read-only and evidence guards.
+const SHARED_ROUTE_NOTE = 'This is a process rule, not a retry signal: do not rephrase the command to get past it. Delegate the role through `node <factory-root>/tools/isswf-dispatch.mjs --project <checkout> --agent <claude|pi> --role <role> --task-file <absolute task.md> --record-dir <absolute dir> [--acpx <absolute path to acpx cli.js>]` (`isswf dispatch`) instead.';
+const RAW_ACPX_REASON = `Direct acpx use is refused (raw-acpx). ${SHARED_ROUTE_NOTE}`;
+const RETIRED_LAUNCHER_REASON = `A retired launcher is refused (retired-launcher). ${SHARED_ROUTE_NOTE}`;
+const NODE_VALUE_FLAGS = new Set(['-e', '--eval', '-p', '--print', '-r', '--require', '--import', '--loader', '--experimental-loader', '--conditions', '-C', '--input-type', '--env-file', '--env-file-if-exists']);
+// Node runs the first operand that is not one of its own flags as the script.
+function nodeScript(args) {
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--') return args[i + 1];
+    if (!arg.startsWith('-') || arg === '-') return arg;
+    if (NODE_VALUE_FLAGS.has(arg)) i += 1;
+  }
+  return undefined;
+}
+const slashPath = value => typeof value === 'string' ? value.replaceAll('\\', '/') : '';
+const isAcpxCall = ({ command, args }) => command === 'acpx' || (command === 'node' && /(?:^|\/)node_modules\/acpx\/dist\/cli\.js$|(?:^|\/)acpx\/dist\/cli\.js$/u.test(slashPath(nodeScript(args))));
+const isRetiredLauncher = ({ command, args }) => command === 'isswf-pi-launch' || command === 'isswf-pi-launch.mjs' || command === 'isswf-review-launch' || command === 'isswf-review-launch.mjs' || (command === 'node' && /(?:^|\/)isswf-(?:pi|review)-launch\.mjs$/u.test(slashPath(nodeScript(args))));
+const delegationRoute = segments => {
+  if (segments.some(isAcpxCall)) return { rule: 'raw-acpx', reason: RAW_ACPX_REASON };
+  if (segments.some(isRetiredLauncher)) return { rule: 'retired-launcher', reason: RETIRED_LAUNCHER_REASON };
+  return undefined;
+};
+
+const RULES = [ciWaiting, delegationRoute, packageAcquisition];
 
 /** The first rule that refuses `command`, as `{ rule, reason }`, or undefined. `rules` is replaceable for tests. */
 export function checkCommand(command, rules = RULES) {

@@ -15,7 +15,7 @@ assert.equal(tracked.status, 0, tracked.stderr);
 const packaged = packaging.packagedFileSet(tracked.stdout.split('\0').filter(Boolean));
 
 // Both packaging routes are covered: Pi payload files, plugin/release directories and the tools glob.
-for (const path of ['.agents/skills/isswf-coordinator/SKILL.md', '.agents/skills/isswf-handoff/SKILL.md', '.agents/hosts/pi/agents/isswf-worker.md', '.agents/roles/references/tdd.md', 'docs/durable-work.md', 'tools/factory-package.mjs', 'hooks/register.tsx', 'agents/isswf-worker.md']) {
+for (const path of ['.agents/skills/isswf-coordinator/SKILL.md', '.agents/skills/isswf-handoff/SKILL.md', '.agents/hosts/pi/agents/isswf-worker.md', '.agents/hosts/claude/agents/isswf-worker.md', '.agents/roles/references/tdd.md', 'docs/durable-work.md', 'tools/factory-package.mjs', 'hooks/register.tsx']) {
   assert.ok(packaged.includes(path), `packaged: ${path}`);
 }
 for (const path of ['tests/stale-statements.mjs', 'docs/en/development.md', 'tooling/quality/check-docs.mjs', 'AGENTS.md']) {

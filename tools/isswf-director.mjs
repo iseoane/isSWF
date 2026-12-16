@@ -82,16 +82,17 @@ const positive = (value, pattern, code) => {
   return value;
 };
 
-/** The command that starts a host: its real `.exe` on Windows, or Node running `<host>-launcher.js` when only a `<host>.cmd` shim sits beside that script (Pi's installer layout); never the `.cmd` itself, which cannot start without a shell. */
-export async function resolveHost(host, { platform = process.platform, env = process.env } = {}) {
+/** The command that starts a host: its real `.exe` on Windows, or Node running `<host>-launcher.js` when only a `<host>.cmd` shim sits beside that script (Pi's installer layout); never the `.cmd` itself, which cannot start without a shell. Relative PATH entries resolve against `cwd`, the child's working directory, and the returned command and launcher paths are absolute. */
+export async function resolveHost(host, { platform = process.platform, env = process.env, cwd = process.cwd() } = {}) {
   if (platform !== 'win32') return { command: host, prefix: [] };
   const path = Object.entries(env).find(([key]) => key.toUpperCase() === 'PATH')?.[1] ?? '';
   const isFile = async file => (await stat(file).catch(() => undefined))?.isFile() === true;
   for (const directory of path.split(';').filter(Boolean)) {
-    if (await isFile(join(directory, `${host}.exe`))) return { command: join(directory, `${host}.exe`), prefix: [] };
+    const base = resolve(cwd, directory);
+    if (await isFile(join(base, `${host}.exe`))) return { command: join(base, `${host}.exe`), prefix: [] };
     // A `<host>.cmd` wrapper beside `<host>-launcher.js` (Pi's installer writes `pi.cmd` around `node pi-launcher.js`): run that script with Node instead.
-    const launcher = join(directory, `${host}-launcher.js`);
-    if (await isFile(join(directory, `${host}.cmd`)) && await isFile(launcher)) return { command: process.execPath, prefix: [launcher] };
+    const launcher = join(base, `${host}-launcher.js`);
+    if (await isFile(join(base, `${host}.cmd`)) && await isFile(launcher)) return { command: process.execPath, prefix: [launcher] };
   }
   throw fail('host-executable-not-found');
 }
@@ -242,7 +243,7 @@ export async function launch({ project, host, taskFile, grantFile, followUp, max
     task = pairedTask({ task: original, result: previous.result, answers: await readOperatorText(taskFile, 'task') });
   }
   const prompt = buildPrompt({ host, grant, task });
-  const { command, prefix } = await resolveHost(host, { platform, env });
+  const { command, prefix } = await resolveHost(host, { platform, env, cwd: entry.path });
   const plan = { host, cwd: entry.path, project: entry.path };
   if (dryRun) {
     const { args } = hostArgv(host, { maxTurns, maxBudgetUsd, promptFile: '<run-directory>/prompt.md' });
@@ -275,7 +276,7 @@ export async function continueRun({ run, taskFile, answersFile, grantFile, dryRu
     task = pairedTask({ result: previous.result, answers: await readOperatorText(answersFile, 'answers') });
   }
   const prompt = buildPrompt({ host: previous.host, grant, task });
-  const { command, prefix } = await resolveHost(previous.host, { platform, env });
+  const { command, prefix } = await resolveHost(previous.host, { platform, env, cwd: entry.path });
   const plan = { host: previous.host, cwd: entry.path, project: entry.path, resumedFrom: run, sessionId: previous.sessionId };
   if (dryRun) {
     const { args } = hostArgv(previous.host, { promptFile: '<run-directory>/prompt.md', sessionId: previous.sessionId });

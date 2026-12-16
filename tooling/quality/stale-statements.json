@@ -265,6 +265,418 @@
       "phrase": "This repository stays on `observe`",
       "reason": "the isSWF repository runs its integration gate in enforce",
       "since": "I0100/J001"
+    },
+    {
+      "phrase": "The only installs allowed are `npm ci --prefix tooling/quality --ignore-scripts` and `npm ci --prefix tooling/host-tests --ignore-scripts`, with no package arguments.",
+      "reason": "the command guard now also allows installing the exact pinned delegation packages and versions",
+      "since": "I0103/J005"
+    },
+    {
+      "phrase": "allows the two documented locked installs",
+      "reason": "the command guard now also allows installing the exact pinned delegation packages and versions",
+      "since": "I0103/J005"
+    },
+    {
+      "phrase": "permite las dos instalaciones bloqueadas documentadas",
+      "reason": "the command guard now also allows installing the exact pinned delegation packages and versions",
+      "since": "I0103/J005"
+    },
+    {
+      "phrase": "`--launch-result <file>` reads it instead from a `tools/isswf-pi-launch.mjs` result file, as `pi session=<sessionId>` (`launch-result-invalid` when the file has no valid `sessionId`",
+      "reason": "--launch-result also accepts an isswf-dispatch result file as dispatch id=<dispatchId> dir=<recordDir>",
+      "since": "I0103/J004"
+    },
+    {
+      "phrase": "`--launch-result <fichero>` lo lee en su lugar de un fichero de resultado de `tools/isswf-pi-launch.mjs`, como `pi session=<sessionId>` (`launch-result-invalid` si el fichero no tiene un `sessionId` válido",
+      "reason": "--launch-result also accepts an isswf-dispatch result file as dispatch id=<dispatchId> dir=<recordDir>",
+      "since": "I0103/J004"
+    },
+    {
+      "phrase": "(`claude`/`agent`, `claude`/`session`, `pi`/`child` or `pi`/`session`), or an empty array.",
+      "reason": "snapshot runs also include dispatch runs as { host: 'dispatch', kind: 'id', id, recordDir }",
+      "since": "I0103/J004"
+    },
+    {
+      "phrase": "(`claude`/`agent`, `claude`/`session`, `pi`/`child` o `pi`/`session`), o una lista vacía.",
+      "reason": "snapshot runs also include dispatch runs as { host: 'dispatch', kind: 'id', id, recordDir }",
+      "since": "I0103/J004"
+    },
+    {
+      "phrase": "Pi with the separately installed `pi-subagents` extension and Claude Code with native agents.",
+      "scope": "docs/*/architecture.md",
+      "reason": "every isSWF role delegates through isswf dispatch over pinned acpx on both hosts",
+      "since": "I0103/J006"
+    },
+    {
+      "phrase": "Pi con la extensión `pi-subagents`, instalada por separado, y Claude Code con agentes nativos.",
+      "scope": "docs/*/architecture.md",
+      "reason": "every isSWF role delegates through isswf dispatch over pinned acpx on both hosts",
+      "since": "I0103/J006"
+    },
+    {
+      "phrase": "An optional `routes` object records a host's route for one role",
+      "scope": "docs/*/operations.md",
+      "reason": "routes entries are obsolete and ignored with a note; isswf dispatch is the single route",
+      "since": "I0103/J006"
+    },
+    {
+      "phrase": "Un objeto `routes` opcional registra la vía de un host para un rol",
+      "scope": "docs/*/operations.md",
+      "reason": "routes entries are obsolete and ignored with a note; isswf dispatch is the single route",
+      "since": "I0103/J006"
+    },
+    {
+      "phrase": "Running the researcher or worker as a Pi child from Claude Code",
+      "scope": "docs/*/operations.md",
+      "reason": "tools/isswf-pi-launch.mjs is retired and refused; isswf dispatch is the single route",
+      "since": "I0103/J006"
+    },
+    {
+      "phrase": "Ejecutar al investigador o al trabajador como hijo de Pi desde Claude Code",
+      "scope": "docs/*/operations.md",
+      "reason": "tools/isswf-pi-launch.mjs is retired and refused; isswf dispatch is the single route",
+      "since": "I0103/J006"
+    },
+    {
+      "phrase": "isSWF delegates work in Pi through the `pi-subagents` extension, which isSWF does not install.",
+      "scope": "docs/*/installation.md",
+      "reason": "pi-subagents is no longer a delegation prerequisite; every role uses isswf dispatch",
+      "since": "I0103/J006"
+    },
+    {
+      "phrase": "isSWF delega el trabajo en Pi mediante la extensión `pi-subagents`, que isSWF no instala.",
+      "scope": "docs/*/installation.md",
+      "reason": "pi-subagents is no longer a delegation prerequisite; every role uses isswf dispatch",
+      "since": "I0103/J006"
+    },
+    {
+      "phrase": "`tools/isswf-pi-launch.mjs` runs the isSWF researcher (the default), the worker or the reviewer",
+      "scope": "docs/*/operations.md",
+      "reason": "tools/isswf-pi-launch.mjs is retired and refused; isswf dispatch is the single route",
+      "since": "I0103/J006"
+    },
+    {
+      "phrase": "`tools/isswf-pi-launch.mjs` ejecuta al investigador de isSWF (por defecto), al trabajador o al revisor",
+      "scope": "docs/*/operations.md",
+      "reason": "tools/isswf-pi-launch.mjs is retired and refused; isswf dispatch is the single route",
+      "since": "I0103/J006"
+    },
+    {
+      "phrase": "binds them to the assigned review pair",
+      "scope": "docs/*/installation.md",
+      "reason": "isswf dispatch binds only a reviewer; a researcher or planner runs unbound",
+      "since": "I0103/J006 correction 1"
+    },
+    {
+      "phrase": "las vincula al par de revisión asignado",
+      "scope": "docs/*/installation.md",
+      "reason": "isswf dispatch binds only a reviewer; a researcher or planner runs unbound",
+      "since": "I0103/J006 correction 1"
+    },
+    {
+      "phrase": "carry the three Git evidence tools, bound through",
+      "scope": ".agents/**",
+      "reason": "isswf dispatch binds only a reviewer; a researcher or planner runs unbound",
+      "since": "I0103/J006 correction 1"
+    },
+    {
+      "phrase": "A reviewer without the bound route is unbound",
+      "scope": ".agents/**",
+      "reason": "an over-limit review is dispatched unbound by isswf dispatch and reads the handoff diff file",
+      "since": "I0103/J006 correction 1"
+    },
+    {
+      "phrase": "For an unbound review dispatched through `isswf dispatch`",
+      "scope": ".agents/**",
+      "reason": "every dispatched review carries the handoff; the binding limit decides bound or unbound",
+      "since": "I0103/J006 correction 1"
+    },
+    {
+      "phrase": "A worker dispatch is counted against a limit",
+      "scope": "docs/*/operations.md",
+      "reason": "isswf dispatch runs are neither counted nor remembered; the ledger is scheduled for removal in J007",
+      "since": "I0103/J006 correction 1"
+    },
+    {
+      "phrase": "Un despacho de worker se cuenta contra un límite",
+      "scope": "docs/*/operations.md",
+      "reason": "isswf dispatch runs are neither counted nor remembered; the ledger is scheduled for removal in J007",
+      "since": "I0103/J006 correction 1"
+    },
+    {
+      "phrase": "the envelope for a reviewer that has no bound git-evidence tools",
+      "scope": "docs/*/operations.md",
+      "reason": "the handoff serves every reviewer; the binding limit decides bound or unbound",
+      "since": "I0103/J006 correction 1"
+    },
+    {
+      "phrase": "el sobre para un revisor que no tiene herramientas de evidencia de Git vinculadas",
+      "scope": "docs/*/operations.md",
+      "reason": "the handoff serves every reviewer; the binding limit decides bound or unbound",
+      "since": "I0103/J006 correction 1"
+    },
+    {
+      "phrase": "the reviewer reads the handoff diff file",
+      "scope": ".agents/hosts/claude-code.md",
+      "reason": "the unbound reviewer reads the handoff files the envelope names (envelope, diff, review-guide copy, review-checks, remerge diffs), with Read approved for exactly those files",
+      "since": "I0103/J006 correction 2"
+    },
+    {
+      "phrase": "its reviewer reads the handoff diff file instead of the bound evidence tools",
+      "scope": ".agents/skills/isswf-coordinator/references/review-dispatch.md",
+      "reason": "the unbound reviewer reads the handoff files the envelope names, with Read approved for exactly those files",
+      "since": "I0103/J006 correction 2"
+    },
+    {
+      "phrase": "el revisor lee el archivo de diff del handoff, que la guarda verificó",
+      "scope": "docs/*/operations.md",
+      "reason": "the unbound reviewer reads the handoff files the envelope names; the guard verifies the envelope and its diff by digest",
+      "since": "I0103/J006 correction 2"
+    },
+    {
+      "phrase": "the reviewer reads the handoff diff file, which the guard verified",
+      "scope": "docs/*/operations.md",
+      "reason": "the unbound reviewer reads the handoff files the envelope names; the guard verifies the envelope and its diff by digest",
+      "since": "I0103/J006 correction 2"
+    },
+    {
+      "phrase": "the handoff directory in the Read allowlist",
+      "reason": "the unbound Claude grant is one Read allowlist rule per verified handoff file; a directory rule would grant every file in the handoff directory, and the system temp directory when prepare runs without --out",
+      "since": "I0103/J006 correction 3"
+    },
+    {
+      "phrase": "Read(//<handoff directory>/**)",
+      "reason": "the unbound Claude grant is one exact Read allowlist rule per verified handoff file, not a directory glob",
+      "since": "I0103/J006 correction 3"
+    },
+    {
+      "phrase": "el directorio del handoff en la lista de permitidos de lectura",
+      "reason": "la concesión de Claude sin vincular es una regla de la lista de permitidos de lectura por cada archivo del handoff verificado, no una regla de directorio",
+      "since": "I0103/J006 correction 3"
+    },
+    {
+      "phrase": "Read(//<directorio del handoff>/**)",
+      "reason": "la concesión de Claude sin vincular es una regla exacta de la lista de permitidos de lectura por cada archivo del handoff verificado, no un glob de directorio",
+      "since": "I0103/J006 correction 3"
+    },
+    {
+      "phrase": "tools/isswf-review-launch.mjs",
+      "reason": "the Claude bound review launcher is removed; reviews launch through isswf dispatch",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "claude-code-review-launch.md",
+      "reason": "the bound review launch guide is removed; binding rules live in bound-review-evidence.md and the host guides",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "tools/isswf-parallel-workers",
+      "reason": "the parallel-worker ledger is removed; no dispatch is counted or opened in it",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "isswf\\.maxParallelWorkers",
+      "reason": "the parallel-worker limit is removed with the ledger; no worker limit remains",
+      "since": "I0103/J007",
+      "regex": true
+    },
+    {
+      "phrase": "isswf\\.parallelWorkersMode",
+      "reason": "the parallel-worker limit is removed with the ledger; no worker limit remains",
+      "since": "I0103/J007",
+      "regex": true
+    },
+    {
+      "phrase": "Parallel worker limit",
+      "reason": "the parallel-worker limit is removed with the ledger",
+      "since": "I0103/J007",
+      "scope": "docs/*.md"
+    },
+    {
+      "phrase": "Límite de workers en paralelo",
+      "reason": "the parallel-worker limit is removed with the ledger",
+      "since": "I0103/J007",
+      "scope": "docs/*.md"
+    },
+    {
+      "phrase": "token-native-claude",
+      "reason": "the Claude native capture and transcript tools are removed; Claude run usage comes from the acpx stream and the shared transcript core",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "token-native-summary.mjs --otel",
+      "reason": "the Claude OTel capture is removed with token-native-claude.mjs",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "observed-snapshot",
+      "reason": "the Claude OTel observed-series snapshot mode is removed with token-native-claude.mjs",
+      "since": "I0103/J007",
+      "scope": "docs/*.md"
+    },
+    {
+      "phrase": "pi.subagents",
+      "reason": "the package no longer declares Pi subagent agents; the profiles serve the dispatch route",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "separately installed `pi-subagents`",
+      "reason": "pi-subagents is not a delegation prerequisite",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "Pi necesita además la extensión `pi-subagents`",
+      "reason": "pi-subagents is not a delegation prerequisite",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "Assignment memory (both hosts)",
+      "reason": "no dispatch is remembered since the single delegation route",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "Memoria de asignaciones (ambos hosts)",
+      "reason": "no dispatch is remembered since the single delegation route",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "keeps the last 5 dispatches",
+      "reason": "no dispatch is remembered since the single delegation route",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "conserva los últimos 5 despachos",
+      "reason": "no dispatch is remembered since the single delegation route",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "`--launch-result <file>` reads it instead from a `tools/isswf-pi-launch.mjs` result file",
+      "reason": "--launch-result reads only an isswf-dispatch result file",
+      "since": "I0103/J007",
+      "scope": "docs/*.md"
+    },
+    {
+      "phrase": "agents/isswf-*.md",
+      "reason": "the Claude subagent definitions are removed; the Claude role profiles serve the dispatch route from .agents/hosts/claude/agents/",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "default `agents/` directory",
+      "reason": "the Claude role profiles moved out of the Agent-discovery directory to .agents/hosts/claude/agents/",
+      "since": "I0103/J007",
+      "scope": "docs/*.md"
+    },
+    {
+      "phrase": "directorio predeterminado `agents/`",
+      "reason": "the Claude role profiles moved out of the Agent-discovery directory to .agents/hosts/claude/agents/",
+      "since": "I0103/J007",
+      "scope": "docs/*.md"
+    },
+    {
+      "phrase": "native delegation still has the limitations",
+      "reason": "Claude has no native delegation route; both hosts delegate through isswf dispatch",
+      "since": "I0103/J007",
+      "scope": "docs/*.md"
+    },
+    {
+      "phrase": "entradas y delegación nativa",
+      "reason": "Claude has no native delegation route; both hosts delegate through isswf dispatch",
+      "since": "I0103/J007",
+      "scope": "docs/*.md"
+    },
+    {
+      "phrase": "tests/host-prerequisites.mjs",
+      "reason": "the host-native delegation test and its prerequisite check are removed with the retired routes",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "tests/host-native-delegation.mjs",
+      "reason": "the host-native delegation test is removed with the retired routes",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "reports each as `SKIPPED`",
+      "scope": "docs/*.md",
+      "reason": "check-quality fails on a missing locked tool, naming the exact install command; it no longer reports SKIPPED",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "In a new worktree, first install the quality tools",
+      "scope": "docs/*.md",
+      "reason": "the coordinator creates the worktree with tools/isswf-worktree.mjs, which also runs the locked installs",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "instala primero las herramientas de calidad",
+      "scope": "docs/*.md",
+      "reason": "el coordinador crea el worktree con tools/isswf-worktree.mjs, que también ejecuta las instalaciones bloqueadas",
+      "since": "I0103/J007"
+    },
+    {
+      "phrase": "the base64 appears once in the model-visible text",
+      "reason": "the model-visible result carries the verified metadata beside the UTF-8 view; only bytes that do not decode stay base64-only",
+      "since": "I0103/J009"
+    },
+    {
+      "phrase": "el base64 aparece una sola vez en el texto visible para el modelo",
+      "reason": "el resultado visible para el modelo lleva los metadatos verificados junto a la vista UTF-8; solo los bytes que no decodifican quedan en base64",
+      "since": "I0103/J009"
+    },
+    {
+      "phrase": "regular blob bytes are returned as base64",
+      "reason": "the model-visible result carries metadata beside the exact UTF-8 view; only non-UTF-8 bytes stay base64-only",
+      "since": "I0103/J009"
+    },
+    {
+      "phrase": "blobs regulares en base64",
+      "reason": "espejo retirado del enunciado inglés: la vista UTF-8 sustituye al base64 cuando los bytes decodifican",
+      "since": "I0103/J009"
+    },
+    {
+      "phrase": "as base64, with byte count and SHA-256",
+      "scope": ".agents/**",
+      "reason": "the diff result carries verified metadata beside the UTF-8 view; only non-UTF-8 bytes stay base64-only",
+      "since": "I0103/J009"
+    },
+    {
+      "phrase": "blob bytes as base64",
+      "reason": "the content result carries metadata beside the exact UTF-8 view; only non-UTF-8 bytes stay base64-only",
+      "since": "I0103/J009"
+    },
+    {
+      "phrase": "base64-encoded bytes with length and SHA-256",
+      "reason": "the Pi diff tool description states the view-plus-metadata result; base64 remains only for non-UTF-8 bytes",
+      "since": "I0103/J009"
+    },
+    {
+      "phrase": "numbered chunks, each with the whole patch's byte count",
+      "reason": "each chunk now also states its own offset, byte count and SHA-256, and the server refuses over the host inline character bound too",
+      "since": "I0103/J009"
+    },
+    {
+      "phrase": "fragmentos numerados, cada uno con el tamaño total del parche",
+      "reason": "cada fragmento indica también su propio desplazamiento, longitud y SHA-256, y el servidor rechaza también por encima del límite de caracteres inline del host",
+      "since": "I0103/J009"
+    },
+    {
+      "phrase": "numbered chunks with the whole patch's byte count and SHA-256",
+      "reason": "each chunk now also states its own offset, byte count and SHA-256, with the UTF-8 text beside the metadata",
+      "since": "I0103/J009"
+    },
+    {
+      "phrase": "`Read(//<file>)`",
+      "reason": "the Read allowlist rule is now written in the platform's rule form (lower-case drive on Windows) and one more rule opens the factory root's .agents directory",
+      "since": "I0103/J008"
+    },
+    {
+      "phrase": "a glob character or a backslash refuses the launch",
+      "reason": "a backslash refuses the launch on Linux and macOS only (Windows reads it as a separator), and a network (UNC) path refuses it on Windows",
+      "since": "I0103/J008"
+    },
+    {
+      "phrase": "keeps a 900 s Windows timeout",
+      "reason": "every script has the same 900 s Windows limit; release-package has no limit of its own",
+      "since": "I0103/J008"
     }
   ]
 }

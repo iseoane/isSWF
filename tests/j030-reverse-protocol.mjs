@@ -1,19 +1,17 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// No-model controls for the Claude coordinator -> Pi reviewer reverse route. They run natively on Linux
+// No-model controls for the Pi JSONL projection of the retired Claude coordinator -> Pi reviewer route. They run natively on Linux
 // (bash) and Windows (Git Bash) against tools/pi-jsonl-projection.mjs and synthetic children only.
 // The equivalence fixtures below record the decisions of the retired jq filter (dd61160:.agents/hosts/claude-code.md,
 // "Canonical Linux JSONL projection"). jq was not available when they were written, so each expected output is
 // derived by reading that exact filter text, not by executing it. Documented stricter rejections are marked "stricter".
 const projection = fileURLToPath(new URL('../tools/pi-jsonl-projection.mjs', import.meta.url));
-const hostGuide = fileURLToPath(new URL('../.agents/hosts/claude-code.md', import.meta.url));
 const MAX_INPUT_BYTES = 8 * 1024 * 1024;
 const OUTPUT_LIMIT = 16000;
 
@@ -262,14 +260,6 @@ try {
   const cancelled = await boundedChild([session, partialTerminal], 'cancel');
   observedStop(cancelled, 'synthetic cancellation');
   assert.equal(accepts(parseOutput(cancelled.stdout)), false, 'cancelled child output cannot be accepted');
-
-  // The shipped procedure names this module, not an external JSON processor, and states the same input bound.
-  const host = await readFile(hostGuide, 'utf8');
-  const section = host.match(/### Portable JSONL projection[\s\S]*?(?=\n##)/u)?.[0];
-  assert.ok(section, 'host guide owns the portable projection section');
-  assert.match(section, /set -o pipefail; pi … < \/dev\/null \| node <factory-root>\/tools\/pi-jsonl-projection\.mjs/u);
-  assert.match(section, /8 MiB \(8,388,608 bytes\)/u);
-  assert.equal(/\bjq\b/u.test(host), false, 'the reverse procedure no longer depends on jq');
 } finally {
   rmSync(workDirectory, { recursive: true, force: true });
 }
