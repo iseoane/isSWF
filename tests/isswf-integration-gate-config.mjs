@@ -211,7 +211,8 @@ try {
     assert.match((await checker(open, { platform: 'win32' })("gh pr create --title t -F 'bs\\body.md'")).deny ?? '', noteLine);
   }
   const reads = [];
-  const anyName = platform => checker(open, { platform, read: async path => { reads.push(path); return `${bodyLine}\n`; } });
+  // Any body file reads as a declaration, and the paths asked for are kept; the stamp is read from the disk.
+  const anyName = platform => checker(open, { platform, read: async (path, limit) => { if (limit === undefined) return readFileSync(path, 'utf8'); reads.push(path); return `${bodyLine}\n`; } });
   assert.match((await anyName('win32')('gh pr create --title t -F C:body.md')).deny ?? '', noteLine, 'a drive-relative path cannot be resolved');
   assert.deepEqual(reads, [], 'and is not read');
   assert.deepEqual(await anyName('win32')("gh pr create --title t -F 'C:\\abs\\body.md'"), {});
