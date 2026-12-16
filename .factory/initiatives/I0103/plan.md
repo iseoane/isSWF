@@ -199,7 +199,7 @@ Integration: initiative-branch
 - Depends on: J009
 - Brief: [brief-r2.md](jobs/J008/brief-r2.md)
 - Blocker: None.
-- Next step: Windows job-tier stamp on the final candidate, then independent review V001.
+- Next step: Windows job-tier stamp on 34cf715e, then integrate into initiative/I0103 (V002 passed).
 
 ### Acceptance
 
