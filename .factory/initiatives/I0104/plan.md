@@ -20,6 +20,7 @@ Integration: initiative-branch
 - 2026-12-16: Asked whether to accept the other three proposals and prepare their jobs with the timeout one, without starting them. Operator: "ok". J014 (tools of the Claude read-only launches), J015 (`.agents/` Read for the Claude researcher and planner), J016 (initiative-tier stamp with a retired test) and J017 (timeout during acpx startup) added, prepared and not started. J016 and J017 are low priority. J014 and J015 change the read-only boundary, so they need an independent review.
 - 2026-12-16: Asked whether to start I0104 in the proposed order, with J008 third. Operator: "ok". This starts every job of I0104. Order (value for effort, Windows jobs last): J010, J011, J008, J013, J002, J006, J005, J001, J009, J014, J015, J007, J004, J003, J016, J017, J012.
 - 2026-12-16: Asked which worker to use, because this Windows machine has no `nan` provider in Pi. Operator: Claude Sonnet medium. The reviewer is Pi `openai-codex/gpt-6.2-sol` high. This applies to every I0104 job dispatched from this machine and replaces the worker line of the r1 briefs.
+- 2026-12-16: Operator: "effort low por favor", right after asking whether the reviewer is OpenAI. Applied to the reviewer: Pi `openai-codex/gpt-6.2-sol` at `low` for every I0104 review, through an `Override:` line in each dispatch. This replaces the `high` of the briefs. The worker stays at `medium`.
 
 ## J001
 

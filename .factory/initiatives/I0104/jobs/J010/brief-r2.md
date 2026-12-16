@@ -56,7 +56,7 @@
 
 - Required: yes.
 - Criteria: Spec: acceptance above; Standards: project standards.
-- Constraints: `isswf-reviewer` through `isswf dispatch` (Pi `openai-codex/gpt-6.2-sol` high or Claude Opus medium), handoff from `isswf-review-prepare` with a dedicated `--out`; delta rounds with `--since`.
+- Constraints: `isswf-reviewer` through `isswf dispatch` (Pi `openai-codex/gpt-6.2-sol` low), handoff from `isswf-review-prepare` with a dedicated `--out`; delta rounds with `--since`.
 - Review round in this job, and prior review IDs: round 1; none.
 
 ## Inputs and bases
@@ -75,7 +75,7 @@
 
 ## Execution and checkpoints
 
-- Requested model and effort: `isswf-worker` Claude `sonnet`, `medium`; `isswf-reviewer` Pi `openai-codex/gpt-6.2-sol`, `high`.
+- Requested model and effort: `isswf-worker` Claude `sonnet`, `medium`; `isswf-reviewer` Pi `openai-codex/gpt-6.2-sol`, `low`.
 - Delivery destination: `initiative/I0104`.
 - Finite cumulative actor/correction-call and cost limits: one worker launch per round, one reviewer launch per round, three review rounds, two correction cycles.
 - Commit policy: commits on the branch; the coordinator merges.
