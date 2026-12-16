@@ -370,29 +370,46 @@ async function storedStamp(store, sha, read) {
   }
 }
 
-// The commit `isswf-verify --tier job` without `--base` selects checks against at `sha`: the merge base with the configured base branch's ref, which is also what a stamp records as its `base`. Undefined when it does not resolve.
+// The commit `isswf-verify --tier job` without `--base` selects checks against at `sha`: the merge base with the configured base branch's ref, which is also what a stamp records as its `base`. Undefined when it does not resolve or a fault answers; a stamp cannot be checked for admission without it.
 async function admitBaseOf(root, sha, git) {
-  const branch = configuredBaseBranchFromResult(await git(['config', '--get', BASE_BRANCH_CONFIG], root));
-  const merged = await git(['merge-base', sha, baseBranchRef(branch)], root);
-  const base = merged.stdout.trim();
-  return merged.exitCode === 0 && COMMIT_SHA.test(base) ? base : undefined;
+  try {
+    const branch = configuredBaseBranchFromResult(await git(['config', '--get', BASE_BRANCH_CONFIG], root));
+    const merged = await git(['merge-base', sha, baseBranchRef(branch)], root);
+    const base = merged.stdout.trim();
+    return merged.exitCode === 0 && COMMIT_SHA.test(base) ? base : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
-// The paths that differ between two commits outside the state's initiatives directory, or undefined when Git cannot compare them; an empty list is two code-identical trees.
+// The paths that differ between two commits outside the state's initiatives directory, or undefined when the trees cannot be compared. An empty list
+// is two code-identical trees. The runner's Git may carry settings that hide committed differences (a submodule ignore setting) or make pathspecs
+// literal (`isswf-integrate` runs with GIT_LITERAL_PATHSPECS=1), so the comparison asks for the full changed-path list with submodule changes forced
+// on and filters the initiatives directory in code. A fault, such as a truncated answer from the host adapter, is no comparison: undefined never matches.
 async function codeDifference(root, state, one, other, git) {
-  const diff = await git(['diff', '--name-only', '--no-renames', '-z', one, other, '--', '.', `:(exclude)${state}/initiatives`], root);
-  return diff.exitCode === 0 ? diff.stdout.split('\0').filter(Boolean) : undefined;
+  try {
+    const diff = await git(['diff-tree', '-r', '--name-only', '--no-renames', '--ignore-submodules=none', '-z', one, other], root);
+    if (diff.exitCode !== 0) return undefined;
+    return diff.stdout.split('\0').filter(path => path !== '' && !path.startsWith(`${state}/initiatives/`));
+  } catch {
+    return undefined;
+  }
 }
 
 // Whether the base a stamp recorded is known, resolves, and is identical in code (outside the initiatives directory) to the commit's own base.
+// A comparison fault is no match, so the missing-stamp decision and the rest of the gate keep applying.
 async function stampBaseMatches(root, state, stamp, admitBase, git) {
-  if (typeof stamp.base !== 'string' || !COMMIT_SHA.test(stamp.base)) return false;
-  const resolved = await git(['rev-parse', '--verify', '-q', `${stamp.base}^{commit}`], root);
-  if (resolved.exitCode !== 0) return false;
-  const recorded = resolved.stdout.trim();
-  if (recorded === admitBase) return true;
-  const difference = await codeDifference(root, state, recorded, admitBase, git);
-  return difference !== undefined && difference.length === 0;
+  try {
+    if (typeof stamp.base !== 'string' || !COMMIT_SHA.test(stamp.base)) return false;
+    const resolved = await git(['rev-parse', '--verify', '-q', `${stamp.base}^{commit}`], root);
+    if (resolved.exitCode !== 0) return false;
+    const recorded = resolved.stdout.trim();
+    if (recorded === admitBase) return true;
+    const difference = await codeDifference(root, state, recorded, admitBase, git);
+    return difference !== undefined && difference.length === 0;
+  } catch {
+    return false;
+  }
 }
 
 // Whether the commit's own stamp admits it: the stamp must record a base that is known and identical in code to the commit's own base.
@@ -447,7 +464,8 @@ export async function unstampedCommit(root, sha, baseRef, state, git, read, list
         return undefined;
       }
     } else {
-      const listed = await git(['diff-tree', '-r', '--root', '--name-only', '--no-commit-id', '-z', '-m', commit], root);
+      // The committed entries of the head, with submodule ignore settings not honored: a changed gitlink is a code difference too.
+      const listed = await git(['diff-tree', '-r', '--root', '--name-only', '--no-commit-id', '-z', '-m', '--ignore-submodules=none', commit], root);
       if (listed.exitCode !== 0) return undefined;
       changed = listed.stdout.split('\0').filter(Boolean);
     }
