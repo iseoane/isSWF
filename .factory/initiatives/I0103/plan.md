@@ -41,6 +41,8 @@ Integration: initiative-branch
 - 2026-12-15: J009 closed (V003 delta; coordinator replayed the F6 RED/GREEN). J008 brief r1 written (operator "Redacta") on base 2159ed1a; operator-run on Windows.
 - 2026-12-15: Operator started the Windows coordinator session ("completa la iniciativa I0103") and set the J008 models: reviewer Claude Opus medium, worker Claude Sonnet medium, both through `isswf dispatch --agent claude`.
 - 2026-12-15: J008 live suite, first Windows run on 0a019490: 4 of 10 probes passed (two of them vacuously: the reviewer never attempted the write). Asked: (1) Pi on this machine has no `nan` provider and no `openai-codex` models; which model for the Windows Pi probes? (2) A Claude reviewer whose project is outside the factory root is refused the Read of its own `.agents/` role files and blocks; authorize that Read? Operator: (1) `openai/gpt-6.2-sol`, for these probes only, through a temporary selection file; (2) allow the Read of the factory root's `.agents/` only, everything else stays denied; fixed in J008 with tests and review.
+- 2026-12-15: Operator granted one extra J008 live run ("Tienes una extra si te hace falta") and signed in to openai-codex, so the third run used `openai-codex/gpt-6.2-sol` for Pi. Across runs 2 (4c5e1fe7) and 3 (b602155e) all ten probes passed on Windows; run ids in J008 A003.
+- 2026-12-16: J008 could not get a Windows job-tier stamp: five checks exceeded their time limits while their assertions passed or were cut short. Asked: raise the limits on `main`, or stamp from Linux (WSL) with acceptance 5 as an accepted exception? Operator: raise the limits on `main`. PR #66 (merge a6fb2160) raised the manifest timeouts; the 300 s to 900 s per-script Windows limit in `tools/check-quality.mjs` and `tools/check-test-budgets.mjs` goes in J008 (494f63ee), where it is reviewed.
 - 2026-12-15: Operator: "entregame la iniciativa cerrada y con Windows ok"; Sophos slows this Windows machine, so a timed-out check is rerun alone before it counts as a failure.
 
 ## J001
@@ -197,7 +199,7 @@ Integration: initiative-branch
 - Depends on: J009
 - Brief: [brief-r2.md](jobs/J008/brief-r2.md)
 - Blocker: None.
-- Next step: Worker A002 fixes the reviewer `.agents/` Read and the vacuous refusal probes; then the live suite runs again.
+- Next step: Windows job-tier stamp on the final candidate, then independent review V001.
 
 ### Acceptance
 
