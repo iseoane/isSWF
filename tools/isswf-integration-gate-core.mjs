@@ -1,6 +1,6 @@
 // No Node imports, like isswf-records-push-guard-core.mjs: the caller passes a `git` runner and a `read` function.
 import { targetDir } from './isswf-branch-guard-core.mjs';
-import { BASE_BRANCH_CONFIG, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
+import { BASE_BRANCH_CONFIG, baseBranchRef, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
 import { basename, stripPrefixes, tokenize } from './isswf-command-core.mjs';
 import { commitOwnPaths } from './isswf-handoff-coverage-core.mjs';
 import { parsePlan, planIntegration, stateOf } from './isswf-plan-core.mjs';
@@ -9,6 +9,9 @@ import { parsePush } from './isswf-records-push-guard-core.mjs';
 const MODE_LINE = /^- Integration gate: (off|observe|enforce)\s*$/mu;
 const STATE_DIRECTORIES = ['.isswf', '.factory'];
 const STAMP_TIERS = new Set(['job', 'initiative']);
+// The store `isswf-verify` writes its stamps to, under the common git directory that every worktree of the repository shares.
+const STAMP_DIRECTORY = 'isswf/verification-stamps';
+const COMMIT_SHA = /^[0-9a-f]{40}$/u;
 // Without a base ref to stop at, a walk looks at this many commits of the head's history.
 const WALK_LIMIT = 200;
 const MERGE_VALUE_OPTIONS = new Set(['-m', '-F', '-s', '-X', '--message', '--file', '--strategy', '--strategy-option', '--into-name', '--cleanup']);
@@ -349,27 +352,104 @@ async function declaresReason({ body }, dir, read, platform) {
   return typeof text === 'string' && text.length <= BODY_LIMIT && DECLARATION.test(text);
 }
 
-async function hasStamp(root, sha, git, read) {
+// The verification stamp store under the common git directory, or undefined when Git cannot name it.
+async function stampStore(root, git) {
   const common = await git(['rev-parse', '--git-common-dir'], root);
-  if (common.exitCode !== 0) return false;
+  if (common.exitCode !== 0) return undefined;
   const dir = common.stdout.trim();
-  const base = /^(?:[A-Za-z]:|[\\/])/u.test(dir) ? dir : `${root}/${dir}`;
+  return /^(?:[A-Za-z]:|[\\/])/u.test(dir) ? dir : `${root}/${dir}`;
+}
+
+// The stored stamp for `sha`, or undefined when the store holds none, an unreadable one, or one that names another commit.
+async function storedStamp(store, sha, read) {
   try {
-    const stamp = JSON.parse(await read(`${base}/isswf/verification-stamps/${sha}.json`));
-    return stamp?.candidate === sha && STAMP_TIERS.has(stamp.tier) && Array.isArray(stamp.checks);
+    const stamp = JSON.parse(await read(`${store}/${STAMP_DIRECTORY}/${sha}.json`));
+    return stamp?.candidate === sha && STAMP_TIERS.has(stamp.tier) && Array.isArray(stamp.checks) ? stamp : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// The commit `isswf-verify --tier job` without `--base` selects checks against at `sha`: the merge base with the configured base branch's ref, which is also what a stamp records as its `base`. Undefined when it does not resolve or a fault answers; a stamp cannot be checked for admission without it.
+async function admitBaseOf(root, sha, git) {
+  try {
+    const branch = configuredBaseBranchFromResult(await git(['config', '--get', BASE_BRANCH_CONFIG], root));
+    const merged = await git(['merge-base', sha, baseBranchRef(branch)], root);
+    const base = merged.stdout.trim();
+    return merged.exitCode === 0 && COMMIT_SHA.test(base) ? base : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// The paths that differ between two commits outside the state's initiatives directory, or undefined when the trees cannot be compared. An empty list
+// is two code-identical trees. The runner's Git may carry settings that hide committed differences (a submodule ignore setting) or make pathspecs
+// literal (`isswf-integrate` runs with GIT_LITERAL_PATHSPECS=1), so the comparison asks for the full changed-path list with submodule changes forced
+// on and filters the initiatives directory in code. A fault, such as a truncated answer from the host adapter, is no comparison: undefined never matches.
+async function codeDifference(root, state, one, other, git) {
+  try {
+    const diff = await git(['diff-tree', '-r', '--name-only', '--no-renames', '--ignore-submodules=none', '-z', one, other], root);
+    if (diff.exitCode !== 0) return undefined;
+    return diff.stdout.split('\0').filter(path => path !== '' && !path.startsWith(`${state}/initiatives/`));
+  } catch {
+    return undefined;
+  }
+}
+
+// Whether the base a stamp recorded is known, resolves, and is identical in code (outside the initiatives directory) to the commit's own base.
+// A comparison fault is no match, so the missing-stamp decision and the rest of the gate keep applying.
+async function stampBaseMatches(root, state, stamp, admitBase, git) {
+  try {
+    if (typeof stamp.base !== 'string' || !COMMIT_SHA.test(stamp.base)) return false;
+    const resolved = await git(['rev-parse', '--verify', '-q', `${stamp.base}^{commit}`], root);
+    if (resolved.exitCode !== 0) return false;
+    const recorded = resolved.stdout.trim();
+    if (recorded === admitBase) return true;
+    const difference = await codeDifference(root, state, recorded, admitBase, git);
+    return difference !== undefined && difference.length === 0;
   } catch {
     return false;
   }
 }
 
-/** The first commit that needs a stamp and has none on the first-parent history of `sha` above `baseRef`, or undefined when the head is covered. */
-export async function unstampedCommit(root, sha, baseRef, state, git, read) {
+// Whether the commit's own stamp admits it: the stamp must record a base that is known and identical in code to the commit's own base.
+async function ownStampAdmits(root, state, commit, git, read) {
+  const store = await stampStore(root, git);
+  if (store === undefined) return false;
+  const stamp = await storedStamp(store, commit, read);
+  if (stamp === undefined) return false;
+  const admitBase = await admitBaseOf(root, commit, git);
+  return admitBase !== undefined && await stampBaseMatches(root, state, stamp, admitBase, git);
+}
+
+// Whether a stamp for another commit admits `commit`: its tree outside the initiatives directory is identical to the commit's, and its recorded base is known and identical in code to the commit's own base. A stamp whose base is unknown admits nothing.
+async function equivalentStampAdmits(root, state, commit, git, read, list) {
+  if (list === undefined) return false;
+  const store = await stampStore(root, git);
+  if (store === undefined) return false;
+  let names;
+  try { names = await list(`${store}/${STAMP_DIRECTORY}`); } catch { return false; }
+  const admitBase = await admitBaseOf(root, commit, git);
+  if (admitBase === undefined) return false;
+  for (const name of Array.isArray(names) ? names : []) {
+    const sha = /^([0-9a-f]{40})\.json$/u.exec(String(name))?.[1];
+    if (sha === undefined || sha === commit) continue;
+    const stamp = await storedStamp(store, sha, read);
+    if (stamp === undefined || !await stampBaseMatches(root, state, stamp, admitBase, git)) continue;
+    const difference = await codeDifference(root, state, sha, commit, git);
+    if (difference !== undefined && difference.length === 0) return true;
+  }
+  return false;
+}
+
+/** The first commit that needs a stamp and has none on the first-parent history of `sha` above `baseRef`, or undefined when the head is covered. A stamp also covers a commit whose tree outside the state's initiatives directory is identical to the stamped commit's, when the base the stamp's checks were selected against is identical in code to the commit's own base; a stamp without a resolvable base covers nothing. `list(dir)` names a directory's entries when the caller passes it, and without it only a commit's own stamp is consulted. */
+export async function unstampedCommit(root, sha, baseRef, state, git, read, list) {
   const onBase = await git(['merge-base', '--is-ancestor', sha, baseRef], root);
   if (onBase.exitCode === 0) return undefined;
   const walk = await git(['rev-list', '--first-parent', ...(onBase.exitCode === 1 ? [sha, '--not', baseRef] : ['-n', String(WALK_LIMIT), sha])], root);
   if (walk.exitCode !== 0) return undefined;
   for (const commit of walk.stdout.split('\n').filter(Boolean)) {
-    if (await hasStamp(root, commit, git, read)) return undefined;
+    if (await ownStampAdmits(root, state, commit, git, read)) return undefined;
     const line = await git(['rev-list', '--parents', '-n', '1', commit], root);
     if (line.exitCode !== 0) return undefined;
     const [, ...parents] = line.stdout.trim().split(' ');
@@ -384,12 +464,15 @@ export async function unstampedCommit(root, sha, baseRef, state, git, read) {
         return undefined;
       }
     } else {
-      const listed = await git(['diff-tree', '-r', '--root', '--name-only', '--no-commit-id', '-z', '-m', commit], root);
+      // The committed entries of the head, with submodule ignore settings not honored: a changed gitlink is a code difference too.
+      const listed = await git(['diff-tree', '-r', '--root', '--name-only', '--no-commit-id', '-z', '-m', '--ignore-submodules=none', commit], root);
       if (listed.exitCode !== 0) return undefined;
       changed = listed.stdout.split('\0').filter(Boolean);
     }
-    // A records-only commit needs no stamp of its own when the code commit below it has one.
-    if (changed.some(path => !path.startsWith(`${state}/initiatives/`))) return commit;
+    // A records-only commit needs no stamp of its own when the code commit below it has one; its code state is that commit's, so an equivalent stamp applies there too.
+    if (changed.every(path => path.startsWith(`${state}/initiatives/`))) continue;
+    if (await equivalentStampAdmits(root, state, commit, git, read, list)) return undefined;
+    return commit;
   }
   return undefined;
 }
@@ -402,10 +485,11 @@ export async function unstampedCommit(root, sha, baseRef, state, git, read) {
  * `note` for the caller to show after the run, `enforce` a `deny`. It fails open on a git fault: this guard enforces a process rule, not an authority.
  * `git(argv, cwd)` resolves to `{ exitCode, stdout }`; `read(path, limit)` resolves to a file's text or rejects, and a body file is read with a `limit` in bytes that the caller honours by rejecting a larger file or one that is not a regular file.
  * `platform` (`win32` or another `process.platform` name) selects the path rules for a body file; without it a drive-letter `cwd` means Windows.
+ * `list(dir)` names a directory's entries when the caller passes it, so the stamp lookup can enumerate the store; without it only a commit's own stamp is consulted.
  * A `git push` also reports commits no recorded review covers when the caller passes `coverage({ root, head, base, baseRef })`, which resolves to those commit SHAs (both hosts pass `gateCoverage` from
  * isswf-handoff-coverage-core.mjs); a caller without it checks stamps only.
  */
-export async function checkIntegrationGate({ command, cwd, git, read, coverage, platform }) {
+export async function checkIntegrationGate({ command, cwd, git, read, list, coverage, platform }) {
   try {
     // A Windows host names its platform; a drive-letter directory says so when it does not.
     const host = platform ?? (/^[A-Za-z]:[\\/]/u.test(cwd) ? 'win32' : undefined);
@@ -425,7 +509,7 @@ export async function checkIntegrationGate({ command, cwd, git, read, coverage, 
       for (const ref of refs) {
         const resolved = await git(['rev-parse', '--verify', '-q', `${ref}^{commit}`], root);
         if (resolved.exitCode !== 0) continue;
-        const missing = await unstampedCommit(root, resolved.stdout.trim(), baseRef, state, git, read);
+        const missing = await unstampedCommit(root, resolved.stdout.trim(), baseRef, state, git, read, list);
         if (missing !== undefined && !problems.some(problem => problem.sha === missing)) problems.push({ kind, sha: missing, mode });
         if (kind !== 'git push' || coverage === undefined) continue;
         for (const sha of await unreviewedCommits({ coverage, git, root, head: resolved.stdout.trim(), baseRef })) {

@@ -27,8 +27,8 @@ async function optedIn({ stamp = true, plan = EXPLICIT, recordsOnBase = true, re
   const f = await fixture({ recordsOnBase, recordsOnBranch, ...options });
   forgeCommit(f, { [PLAN_PATH]: plan }, 'docs: plan');
   git(f.project, 'push', '-q', 'origin', `${f.base}:refs/heads/${BRANCH}`);
-  // The stamp is keyed by the code commit; a records-only head above it is covered by that stamp.
-  if (stamp) await put(f.project, `.git/isswf/verification-stamps/${f.candidate}.json`, JSON.stringify({ candidate: f.candidate, tier: 'job', checks: [] }));
+  // The stamp is keyed by the code commit; a records-only head above it is covered by that stamp. Its base is the merge base with origin/main, as the job tier records it.
+  if (stamp) await put(f.project, `.git/isswf/verification-stamps/${f.candidate}.json`, JSON.stringify({ candidate: f.candidate, tier: 'job', base: git(f.project, 'merge-base', f.candidate, 'origin/main'), checks: [] }));
   return f;
 }
 const initiativeTip = f => git(f.origin, 'rev-parse', BRANCH);
@@ -165,6 +165,36 @@ try {
     git(f.project, 'fetch', '-q', '--prune', 'origin');
     assert.equal((await integrate({ ...asJob(f), gh: noGh().gh })).code, 'initiative-branch-not-found');
   }
+  // A base that differs in code from the one the stamp recorded needs a new stamp through this route as well. The head's code is identical
+  // to the stamped commit's and only the stamp's recorded base moved, so the refusal comes from the recorded base alone and would vanish
+  // if the lookup stopped checking it.
+  {
+    const f = await optedIn({ recordsOnBranch: false });
+    forgeCommit(f, { 'src/base-fix.mjs': 'export const fix = 1;\n' }, 'fix: main moves in code');
+    await put(f.project, `.git/isswf/verification-stamps/${f.candidate}.json`, JSON.stringify({ candidate: f.candidate, tier: 'job', base: originMain(f), checks: [] }));
+    const before = initiativeTip(f), main = originMain(f);
+    const result = await integrate({ ...asJob(f), gh: noGh().gh });
+    assert.equal(result.code, 'not-stamped', JSON.stringify(result));
+    assert.equal(initiativeTip(f), before);
+    assert.equal(originMain(f), main);
+    assert.equal(existsSync(f.worktree), true);
+  }
+  // The real integration runner runs Git with GIT_LITERAL_PATHSPECS=1, so the stamp lookup cannot rely on an exclusion pathspec:
+  // it filters the initiatives directory in code. An amended head whose code tree equals a stamped commit's, carrying a delta
+  // review on the base as a correction round leaves it, is admitted through this route on that stamp.
+  {
+    const f = await optedIn({ recordsOnBranch: false }), before = initiativeTip(f);
+    await put(f.worktree, `${JOBS}/J001/notes.md`, 'notes\n');
+    git(f.worktree, 'add', '-A');
+    git(f.worktree, 'commit', '-q', '--amend', '--no-edit');
+    f.head = git(f.worktree, 'rev-parse', 'HEAD');
+    git(f.worktree, 'push', '-q', '-f', 'origin', f.branch);
+    forgeCommit(f, { [`${JOBS}/J001/V001.md`]: `# review\n\n- Base commit SHA: ${f.base}\n- Candidate commit SHA, or reproducible snapshot identity: ${f.head}\n- Aggregate verdict, copied verbatim from the reviewer's report header: pass\n` }, 'docs: delta review of the amended head');
+    const result = await integrate({ ...asJob(f), gh: noGh().gh });
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.equal(result.state, 'closed');
+    assert.notEqual(initiativeTip(f), before);
+  }
   // A plan that selects the per-job PR flow still asks for its PR.
   {
     const f = await fixture();
@@ -208,7 +238,7 @@ try {
     // The integration gate on the branch's head: integrate's merge commit carries no stamp of its own, so `gh pr create` is covered by an initiative-tier stamp at the head.
     const gate = () => unstampedCommit(f.project, head, 'origin/main', '.factory', async (argv, cwd) => { const run = spawnSync('git', ['-C', cwd, ...argv], { encoding: 'utf8' }); return { exitCode: run.status, stdout: run.stdout }; }, path => readFile(path, 'utf8'));
     assert.equal(await gate(), head);
-    await put(f.project, `.git/isswf/verification-stamps/${head}.json`, JSON.stringify({ candidate: head, tier: 'initiative', checks: [] }));
+    await put(f.project, `.git/isswf/verification-stamps/${head}.json`, JSON.stringify({ candidate: head, tier: 'initiative', base: git(f.project, 'merge-base', head, 'origin/main'), checks: [] }));
     assert.equal(await gate(), undefined);
 
     for (const [name, options] of [['pending', { ci: 'PENDING' }], ['stale head', { ciHead: 'b'.repeat(40) }]]) {

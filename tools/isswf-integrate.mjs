@@ -4,7 +4,7 @@
 // A job of an initiative in the initiative-branch flow (`Integration: initiative-branch`, or no line) merges into `initiative/<ID>` on its
 // job-tier stamp instead, and `integrateInitiative` merges that branch's one PR.
 import { execFile, spawnSync } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -198,7 +198,7 @@ export async function jobState({ project, initiative, job, branch, head, pr, rep
   }
   if (facts.covered && target) {
     // The gate's own stamp lookup: a records-only head is covered by the stamp of the code commit below it.
-    const unstamped = await unstampedCommit(root, head, into, stateDir, async (argv, cwd) => { const run = git(cwd, argv, { check: false }); return { exitCode: run.status, stdout: run.stdout }; }, path => readFile(path, 'utf8'));
+    const unstamped = await unstampedCommit(root, head, into, stateDir, async (argv, cwd) => { const run = git(cwd, argv, { check: false }); return { exitCode: run.status, stdout: run.stdout }; }, path => readFile(path, 'utf8'), dir => readdir(dir));
     facts.ciGreen = unstamped === undefined;
     if (!facts.ciGreen) detail.unstamped = unstamped;
   } else if (facts.covered && pr !== undefined) {

@@ -1166,11 +1166,23 @@ test('a failing OS lookup does not switch the plan commit guard off', async ($, 
 // A checkout on branch `feat` whose head carries one code commit and a J001 review of the range `reviewBase`..`reviewCandidate`; `git` answers just enough for the integration gate.
 const PUSH_BASE = '1'.repeat(40)
 const PUSH_HEAD = '2'.repeat(40)
-function pushHost(on: any, { mode, reviewBase, reviewCandidate, coverageFails = false, truncated = false }: { mode: string; reviewBase: string; reviewCandidate: string; coverageFails?: boolean; truncated?: boolean }) {
+// A stamp of another commit whose code tree equals the head's, as a rebuilt or amended head leaves behind.
+const PUSH_EQUIV = '3'.repeat(40)
+// A checkout on branch `feat` whose head carries one code commit and a J001 review of the range `reviewBase`..`reviewCandidate`; `git` answers just enough for the integration gate.
+// `stampBase` is the base the head's stamp records, `stamped` says the store holds a stamp for the head itself, `storeStamps` names the store's
+// entries the host listing reports, `commonDir` is the common git directory as the host reports it, and `compareFault` truncates the tree-comparison
+// answer so a comparison fault reaches the gate. The stamp `fs.read` and `fs.list` calls are recorded and returned, so a test can see that the
+// lookup asked for the store at the spelling the host reports.
+function pushHost(on: any, { mode, reviewBase, reviewCandidate, coverageFails = false, truncated = false, stampBase = PUSH_BASE, stamped = true, storeStamps, commonDir = '.git', compareFault = false }: { mode: string; reviewBase: string; reviewCandidate: string; coverageFails?: boolean; truncated?: boolean; stampBase?: string; stamped?: boolean; storeStamps?: string[]; commonDir?: string; compareFault?: boolean }) {
   const jobDir = '.factory/initiatives/I0001/jobs/J001/'
   const review = `# review\n\n- Base commit SHA: ${reviewBase}\n- Candidate commit SHA, or reproducible snapshot identity: ${reviewCandidate}\n`
-  const stamp = JSON.stringify({ candidate: PUSH_HEAD, tier: 'job', checks: [{ id: 'x', status: 'passed' }] })
+  const stamp = JSON.stringify({ candidate: PUSH_HEAD, tier: 'job', base: stampBase, checks: [{ id: 'x', status: 'passed' }] })
+  const equivalent = JSON.stringify({ candidate: PUSH_EQUIV, tier: 'job', base: PUSH_BASE, checks: [{ id: 'x', status: 'passed' }] })
+  const names = storeStamps ?? (stamped ? [`${PUSH_HEAD}.json`] : [`${PUSH_EQUIV}.json`])
+  const stampReads: string[] = [], stampLists: string[] = []
   const reply = (stdout: string, exitCode = 0) => ({ exitCode, stdout })
+  // The tree comparison the gate asks Git for, whichever spelling the core uses (the coverage range diff is a different, plainer command): the answer is a fault or the changed-path list.
+  const comparesTrees = (cmd: string) => cmd.startsWith('diff --name-only --no-renames') || cmd.startsWith('diff-tree -r --name-only')
   const answer = (argv: string[]) => {
     const cmd = argv.slice(2).join(' ')
     if (cmd === 'rev-parse --show-toplevel') return reply('/p\n')
@@ -1181,10 +1193,13 @@ function pushHost(on: any, { mode, reviewBase, reviewCandidate, coverageFails = 
     if (cmd === 'rev-parse --verify -q feat^{commit}') return reply(`${PUSH_HEAD}\n`)
     if (cmd === `merge-base --is-ancestor ${PUSH_HEAD} origin/main`) return reply('', 1)
     if (cmd === `rev-list --first-parent ${PUSH_HEAD} --not origin/main`) return reply(`${PUSH_HEAD}\n`)
-    if (cmd === 'rev-parse --git-common-dir') return reply('.git\n')
+    if (cmd === 'rev-parse --git-common-dir') return reply(`${commonDir}\n`)
+    if (cmd === `merge-base ${PUSH_HEAD} refs/remotes/origin/main`) return reply(`${PUSH_BASE}\n`)
     if (cmd === `merge-base ${PUSH_HEAD} origin/main`) return reply(`${PUSH_BASE}\n`)
+    if (cmd === `rev-parse --verify -q ${stampBase}^{commit}`) return reply(`${stampBase}\n`)
     if (coverageFails && cmd.startsWith('ls-tree')) return reply('', 128)
     if (cmd === `diff --name-only -z ${PUSH_BASE} ${PUSH_HEAD}`) return reply(`${jobDir}V001.md\0`)
+    if (comparesTrees(cmd)) return reply('')
     if (cmd.startsWith('ls-tree -d --name-only -z')) return reply(`${jobDir.slice(0, -1)}\0`)
     if (cmd.startsWith('ls-tree --name-only -z')) return reply(`${jobDir}V001.md\0`)
     if (cmd === `show ${PUSH_HEAD}:${jobDir}V001.md`) return reply(review)
@@ -1198,16 +1213,30 @@ function pushHost(on: any, { mode, reviewBase, reviewCandidate, coverageFails = 
   on('state.set', () => ({ value: { isSet: true, version: 1 } }))
   on('env.get', () => ({ value: undefined }))
   on('fs.read', (_: unknown, { path }: { path: string }) => {
+    // The store is matched at the spelling the host reports, the drive form included; a Linux test host may resolve it against
+    // its own directory, so the spelling is asserted on the tail, never on a slash before the drive letter.
     const tail = path.split(String.fromCharCode(92)).join('/')
-    if (tail.endsWith(`/.git/isswf/verification-stamps/${PUSH_HEAD}.json`)) return { value: stamp }
+    if (!tail.includes(`${commonDir}/isswf/verification-stamps/`)) return { deny: 'ENOENT ' + path }
+    stampReads.push(tail)
+    if (!stamped && tail.endsWith(`/${PUSH_HEAD}.json`)) return { deny: 'ENOENT ' + path }
+    if (tail.endsWith(`/${PUSH_HEAD}.json`)) return { value: stamp }
+    if (tail.endsWith(`/${PUSH_EQUIV}.json`)) return { value: equivalent }
     return { deny: 'ENOENT ' + path }
+  })
+  on('fs.list', (_: unknown, { path }: { path: string }) => {
+    const tail = path.split(String.fromCharCode(92)).join('/')
+    if (!tail.endsWith(`${commonDir}/isswf/verification-stamps`)) return { value: [] }
+    stampLists.push(tail)
+    return { value: names.map(name => ({ name, kind: 'file' as const, size: 0, mtimeMs: 0, isLink: false })) }
   })
   on('process.run', (_: unknown, e: { argv: string[] }) => {
     const { exitCode, stdout } = answer(e.argv)
-    const cut = truncated && e.argv.slice(2).join(' ') === 'show ' + PUSH_HEAD + ':' + jobDir + 'V001.md'
+    const cmd = e.argv.slice(2).join(' ')
+    const cut = (truncated && cmd === 'show ' + PUSH_HEAD + ':' + jobDir + 'V001.md') || (compareFault && comparesTrees(cmd))
     return { value: { exitCode, stdout, stderr: '', isStdoutTruncated: cut, isStderrTruncated: false } }
   })
   on('tool.call', () => ({ result: {} }))
+  return { stampReads, stampLists }
 }
 
 test('a push of commits no review covers is refused in enforce mode and noted in observe mode', async ($, on) => {
@@ -1241,6 +1270,33 @@ test('a truncated git answer makes the gate fail open instead of judging partial
   pushHost(on, { mode: 'enforce', reviewBase: PUSH_BASE, reviewCandidate: PUSH_BASE, truncated: true })
   const ran = await $.tool.call({ tool: 'Bash', command: 'git push origin feat' })
   expect(ran.deny).toBeUndefined()
+})
+
+// A fault inside the tree comparison is no match: the stamp refusal and the coverage decision survive it instead of the gate returning nothing.
+test('a truncated tree comparison still leaves the stamp refusal and the coverage decision in place', async ($, on) => {
+  pushHost(on, { mode: 'enforce', reviewBase: PUSH_BASE, reviewCandidate: PUSH_BASE, stampBase: PUSH_EQUIV, compareFault: true })
+  const refused = await $.tool.call({ tool: 'Bash', command: 'git push origin feat' })
+  expect(refused.deny).toMatch(/No verification stamp/)
+  expect(refused.deny).toMatch(/Unreviewed commits: 2222222/)
+})
+
+// The lookup reads the store's entries through the host listing, spelled as the host reports the common directory, here with a Windows drive
+// letter. The head's own stamp is absent from the store, so the admission is discovered only through the listing, and the refusal when the
+// listing holds no equivalent stamp comes from that empty listing at the same spelling.
+test('an equivalent stamp found only through the store listing admits a push with the store spelled as a drive directory', async ($, on) => {
+  const host = pushHost(on, { mode: 'enforce', reviewBase: PUSH_BASE, reviewCandidate: PUSH_HEAD, stamped: false, commonDir: 'C:/w/.git' })
+  const ran = await $.tool.call({ tool: 'Bash', command: 'git push origin feat' })
+  expect(ran.deny).toBeUndefined()
+  expect(host.stampReads.some(read => read.endsWith(`${PUSH_HEAD}.json`)), 'the absent own stamp is looked up first').toBe(true)
+  expect(host.stampLists.some(list => list.endsWith(`C:/w/.git/isswf/verification-stamps`)), 'the listing is asked at the drive spelling').toBe(true)
+  expect(host.stampReads.some(read => read.endsWith(`${PUSH_EQUIV}.json`)), 'the equivalent stamp is read after the listing named it').toBe(true)
+  for (const path of [...host.stampReads, ...host.stampLists]) expect(path).toMatch(/C:\/w\/.git\/isswf\/verification-stamps/u)
+})
+
+test('a push whose listing holds no equivalent stamp is refused with the store spelled as a drive directory', async ($, on) => {
+  pushHost(on, { mode: 'enforce', reviewBase: PUSH_BASE, reviewCandidate: PUSH_HEAD, stamped: false, storeStamps: [], commonDir: 'C:/w/.git' })
+  const refused = await $.tool.call({ tool: 'Bash', command: 'git push origin feat' })
+  expect(refused.deny).toMatch(/No verification stamp/)
 })
 
 // A checkout on branch `feat` with the initiative I0002 open on origin/main in enforce mode, and body files at `/p/<name>` as `{ kind, size, text }`; `git` answers just enough for the gate to reach the body of a `gh pr create`.

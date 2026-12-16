@@ -753,6 +753,7 @@ export const register: Register = (on, options) => {
             }
             return $.fs.read(file)
           },
+          list: async (dir: string) => (await $.fs.list(dir)).map((entry: { name: string }) => entry.name),
           coverage: gateCoverage(gateGit),
           platform,
         })
