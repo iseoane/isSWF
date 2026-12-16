@@ -15,7 +15,8 @@ export const reviewIds = names => [...names].filter(name => /^V\d{3}\.md$/u.test
 
 /**
  * The paths `commit` changes by itself, given its `parents`. A merge counts by what it adds beyond the automatic merge of its parents, with the conflicted files counted as changed so that their resolution is
- * reviewed; a merge of more than two parents, or one the automatic merge cannot be computed for, has unknown changes and yields a path that is no record. A git command that exits nonzero rejects with `git-failed`.
+ * reviewed; a merge of more than two parents, or one the automatic merge cannot be computed for, has unknown changes and yields a path that is no record. Both diffs force committed gitlink differences on
+ * (`--ignore-submodules=none`), so a submodule ignore setting cannot hide a merge's own change or a commit's change behind an unlisted gitlink. A git command that exits nonzero rejects with `git-failed`.
  */
 export async function commitOwnPaths(git, commit, parents) {
   const out = async argv => {
@@ -23,13 +24,13 @@ export async function commitOwnPaths(git, commit, parents) {
     if (result.exitCode !== 0) throw new Error('git-failed');
     return result.stdout;
   };
-  if (parents.length < 2) return (await out(['diff-tree', '-r', '--root', '--name-only', '--no-commit-id', '-z', commit])).split('\0').filter(Boolean);
+  if (parents.length < 2) return (await out(['diff-tree', '-r', '--root', '--name-only', '--no-commit-id', '--ignore-submodules=none', '-z', commit])).split('\0').filter(Boolean);
   if (parents.length > 2) return [UNJUDGED_MERGE];
   try {
     const auto = await git(['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', ...parents]);
     if (auto.exitCode !== 0 && auto.exitCode !== 1) return [UNJUDGED_MERGE];
     const [tree, ...conflicted] = auto.stdout.split('\0').filter(Boolean);
-    return [...new Set([...conflicted, ...(await out(['diff', '--no-renames', '--name-only', '-z', tree, commit])).split('\0').filter(Boolean)])];
+    return [...new Set([...conflicted, ...(await out(['diff', '--no-renames', '--name-only', '--ignore-submodules=none', '-z', tree, commit])).split('\0').filter(Boolean)])];
   } catch { return [UNJUDGED_MERGE]; }
 }
 
