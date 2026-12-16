@@ -128,9 +128,36 @@ try {
     'gh pr create --title t --body-file=notes/body.md',
     `gh pr create --title t -F "${absolute}"`,
     'cd sub/dir && gh pr create --title t -F other.md',
-    "gh pr create --title t --body \"$(cat <<'EOF'\nSummary, don't panic\n\nOutside initiative: hotfix\nEOF\n)\"",
+    "gh pr create --title t --body 'Outside initiative: costs $5 and ${HOME}'",
+    'gh pr create --title t --body "Outside initiative: costs \\$5"',
   ]) assert.deepEqual(await checker(open)(command), {}, command);
-  assert.deepEqual(await checker(open, { platform: 'win32' })('gh pr create --title t --body-file notes\\body.md'), {}, 'a Windows relative path reads the same file');
+  assert.deepEqual(await checker(open, { platform: 'win32' })("gh pr create --title t --body-file 'notes\\body.md'"), {}, 'a quoted Windows relative path reads the same file');
+
+  // A body whose text the command does not spell out is undeclared, whatever the shell would print: a substitution, a variable, a backtick, another expansion, or a path with an unquoted backslash.
+  write(open, 'my body.md', 'Outside initiative: a file with a space\n');
+  for (const command of [
+    "gh pr create --title t --body \"$(cat <<'EOF'\nSummary, don't panic\n\nOutside initiative: hotfix\nEOF\n)\"",
+    'gh pr create --title t --body "Outside initiative: $(cat reason.txt)"',
+    'gh pr create --title t --body "Outside initiative: $REASON"',
+    'gh pr create --title t --body "Outside initiative: ${REASON:-hotfix}"',
+    'gh pr create --title t --body "Outside initiative: `cat reason.txt`"',
+    "gh pr create --title t --body $'Outside initiative: hotfix'",
+    'gh pr create --title t --body-file "$DIR/body.md"',
+    'gh pr create --title t --body-file notes/*.md',
+    'gh pr create --title t --body-file ~/body.md',
+    'gh pr create --title t -F my\\ body.md',
+    'gh pr create --title t -F notes\\body.md',
+  ]) assert.match((await checker(open)(command)).deny ?? '', noteLine, `${command}: its effective body cannot be established`);
+  assert.match((await checker(open, { platform: 'win32' })('gh pr create --title t --body-file notes\\body.md')).deny ?? '', noteLine, 'an unquoted backslash is no separator even on Windows');
+  assert.deepEqual(await checker(open)("gh pr create --title t -F 'my body.md'"), {}, 'a quoted path with a space is spelled out');
+  assert.deepEqual(await checker(open)("gh pr create --title t --body \"$(cat <<'EOF'\nSummary, don't panic\nEOF\n)\" --head initiative/I0002"), {}, 'a heredoc with an apostrophe inside a substitution does not hide the options after it');
+  // --body and --body-file together: gh loads the file into the body, so neither order is established.
+  for (const command of [
+    'gh pr create --title t --body "Outside initiative: a" --body-file notes/body.md',
+    'gh pr create --title t --body-file notes/body.md --body "Outside initiative: a"',
+    'gh pr create --title t -b "Outside initiative: a" -F notes/body.md',
+    'gh pr create --title t -F notes/body.md -b "Outside initiative: a"',
+  ]) assert.match((await checker(open)(command)).deny ?? '', noteLine, `${command}: two body options`);
 
   // The stamp is still needed: both reasons are in one message.
   const unstamped = edit(open, 'tools/x.mjs', 'x\n', 'code');
