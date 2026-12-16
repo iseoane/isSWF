@@ -42,6 +42,12 @@ for (const eol of ['\n', '\r\n']) {
   const open = withEol(plan(block('J001'), block('J002', { evidence: ['first'] }))).slice(0, -eol.length);
   assert.equal(appendEvidence(open, { job: 'J002', value: 'second' }), withEol(plan(block('J001'), block('J002', { evidence: ['first', 'second'] }))).slice(0, -eol.length), label);
 
+  // The last job ends at the next level-2 heading, so its evidence stays above a \`## Proposals\` section.
+  const proposals = '\n## Proposals\n\n- Unrequested idea\n';
+  expectEdit(appendEvidence(withEol(plan(block('J001')) + proposals), { job: 'J001', value: 'closed' }), plan(block('J001', { evidence: ['closed'] })) + proposals);
+  expectEdit(appendEvidence(withEol(plan(block('J001', { evidence: ['first'] })) + proposals), { job: 'J001', value: 'second' }), plan(block('J001', { evidence: ['first', 'second'] })) + proposals);
+  expectEdit(setField(withEol(plan(block('J001')) + proposals), { job: 'J001', field: 'Next step', value: 'Close.' }), plan(block('J001', { next: 'Close.' })) + proposals);
+
   expectEdit(addJob(withEol(plan(block('J001'))), jobSpec), `${plan(block('J001'))}\n${addedBlock}`);
   expectEdit(addJob(withEol(plan(block('J001'))).slice(0, -eol.length), jobSpec), `${plan(block('J001'))}\n${addedBlock}`);
   expectEdit(addJob(withEol(plan(block('J001'))), { ...jobSpec, dependsOn: [] }), `${plan(block('J001'))}\n${block('J002', { size: 'S (one flow)', objective: 'Add the thing', next: 'Prepare the brief.', acceptance: ['First outcome', 'Second outcome'], pending: ' (pending until prepared)' })}`);
