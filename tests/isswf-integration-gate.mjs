@@ -70,7 +70,6 @@ try {
   write(rebuilt, record, 'b\n');
   run(rebuilt, 'add', '-A');
   run(rebuilt, 'commit', '-q', '--amend', '--no-edit');
-  const rebuiltHead = run(rebuilt, 'rev-parse', 'HEAD');
   assert.deepEqual(await checker(rebuilt)('git push origin feat'), {}, 'code identical to a stamped commit, apart from records');
   // The same admission when the commit and the base moved, but only inside the initiatives directory: a records-only move of the base.
   const recordsBase = makeRepo('records-base', ENFORCE);
@@ -87,8 +86,10 @@ try {
   assert.match((await checker(rebuilt)('git push origin feat')).deny ?? '', new RegExp(contentChanged.slice(0, 7), 'u'), 'different content needs a stamp');
   const modes = makeRepo('modes', ENFORCE);
   stamp(modes, edit(modes, 'tools/a.mjs', 'a\n', 'code'));
+  // An index-only mode change: the working-tree bit is not set, so the commit must not re-add the file.
   run(modes, 'update-index', '--chmod=+x', 'tools/a.mjs');
-  const modeChanged = commit(modes, 'mode differs');
+  run(modes, 'commit', '-qm', 'mode differs');
+  const modeChanged = run(modes, 'rev-parse', 'HEAD');
   assert.match((await checker(modes)('git push origin feat')).deny ?? '', new RegExp(modeChanged.slice(0, 7), 'u'), 'a file mode difference needs a stamp');
   const dropped = makeRepo('dropped', ENFORCE);
   edit(dropped, 'tools/a.mjs', 'a\n', 'a');
