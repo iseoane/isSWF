@@ -7,6 +7,16 @@ import { checker, commit, DECLARED, edit, ENFORCE, git, makeRepo, openInitiative
 
 const { resolveDir } = await import(pathToFileURL(join(source, 'tools/isswf-branch-guard-core.mjs')));
 
+// Git answers for a repository that does not change while one block of checks runs: each distinct command runs once.
+const memoized = (inner = git) => {
+  const answers = new Map();
+  return async (argv, cwd) => {
+    const key = JSON.stringify([argv, cwd]);
+    if (!answers.has(key)) answers.set(key, await inner(argv, cwd));
+    return answers.get(key);
+  };
+};
+
 try {
   // off disables the gate. The mode is read from the setup record on <remote>/<base>, so a line in the working tree or in a commit of the branch under review is no setting.
   const off = makeRepo('off', '- Integration gate: off');
@@ -118,6 +128,7 @@ try {
   run(open, 'switch', '-q', 'feat');
   assert.deepEqual(await checker(open)('gh pr create --title t --head initiative/I0002'), {});
 
+  let still = { git: memoized() };
   // A line "Outside initiative: <reason>" in the body, however the body is given.
   write(open, 'notes/body.md', 'Summary\n\nOutside initiative: release hotfix\n');
   write(open, 'sub/dir/other.md', 'Outside initiative: from a subdirectory\n');
@@ -133,8 +144,8 @@ try {
     'cd sub/dir && gh pr create --title t -F other.md',
     "gh pr create --title t --body 'Outside initiative: costs $5 and ${HOME}'",
     'gh pr create --title t --body "Outside initiative: costs \\$5"',
-  ]) assert.deepEqual(await checker(open)(command), {}, command);
-  assert.deepEqual(await checker(open, { platform: 'win32' })("gh pr create --title t --body-file 'notes\\body.md'"), {}, 'a quoted Windows relative path reads the same file');
+  ]) assert.deepEqual(await checker(open, still)(command), {}, command);
+  assert.deepEqual(await checker(open, { platform: 'win32', ...still })("gh pr create --title t --body-file 'notes\\body.md'"), {}, 'a quoted Windows relative path reads the same file');
 
   // A body whose text the command does not spell out is undeclared, whatever the shell would print: a substitution, a variable, a backtick, another expansion, or a path with an unquoted backslash.
   write(open, 'my body.md', 'Outside initiative: a file with a space\n');
@@ -150,17 +161,17 @@ try {
     'gh pr create --title t --body-file ~/body.md',
     'gh pr create --title t -F my\\ body.md',
     'gh pr create --title t -F notes\\body.md',
-  ]) assert.match((await checker(open)(command)).deny ?? '', noteLine, `${command}: its effective body cannot be established`);
-  assert.match((await checker(open, { platform: 'win32' })('gh pr create --title t --body-file notes\\body.md')).deny ?? '', noteLine, 'an unquoted backslash is no separator even on Windows');
-  assert.deepEqual(await checker(open)("gh pr create --title t -F 'my body.md'"), {}, 'a quoted path with a space is spelled out');
-  assert.deepEqual(await checker(open)("gh pr create --title t --body \"$(cat <<'EOF'\nSummary, don't panic\nEOF\n)\" --head initiative/I0002"), {}, 'a heredoc with an apostrophe inside a substitution does not hide the options after it');
+  ]) assert.match((await checker(open, still)(command)).deny ?? '', noteLine, `${command}: its effective body cannot be established`);
+  assert.match((await checker(open, { platform: 'win32', ...still })('gh pr create --title t --body-file notes\\body.md')).deny ?? '', noteLine, 'an unquoted backslash is no separator even on Windows');
+  assert.deepEqual(await checker(open, still)("gh pr create --title t -F 'my body.md'"), {}, 'a quoted path with a space is spelled out');
+  assert.deepEqual(await checker(open, still)("gh pr create --title t --body \"$(cat <<'EOF'\nSummary, don't panic\nEOF\n)\" --head initiative/I0002"), {}, 'a heredoc with an apostrophe inside a substitution does not hide the options after it');
   // --body and --body-file together: gh loads the file into the body, so neither order is established.
   for (const command of [
     'gh pr create --title t --body "Outside initiative: a" --body-file notes/body.md',
     'gh pr create --title t --body-file notes/body.md --body "Outside initiative: a"',
     'gh pr create --title t -b "Outside initiative: a" -F notes/body.md',
     'gh pr create --title t -F notes/body.md -b "Outside initiative: a"',
-  ]) assert.match((await checker(open)(command)).deny ?? '', noteLine, `${command}: two body options`);
+  ]) assert.match((await checker(open, still)(command)).deny ?? '', noteLine, `${command}: two body options`);
 
   // The stamp is still needed: both reasons are in one message.
   const unstamped = edit(open, 'tools/x.mjs', 'x\n', 'code');
@@ -174,6 +185,7 @@ try {
   assert.deepEqual(await checker(open)(DECLARED), {});
   assert.match((await checker(open)('gh pr create --title t')).deny ?? '', noteLine, 'a stamp is no declaration');
 
+  still = { git: memoized() };
   // One command and its own options: the executable may be spelled `gh.exe` or by path, and text that is not a command, a comment or a heredoc body, is never a `gh pr create`.
   for (const command of [
     'gh.exe pr create --title t --body "Outside initiative: hotfix for the release"',
@@ -181,46 +193,41 @@ try {
     '/usr/local/bin/gh pr create --title t --body "Outside initiative: hotfix for the release"',
     'sudo -u ci gh pr create --title t --body "Outside initiative: hotfix for the release"',
     'url=$(gh pr create --title t --body "Outside initiative: hotfix for the release")',
-  ]) assert.deepEqual(await checker(open)(command), {}, command);
-  assert.match((await checker(open)('gh.exe pr create --title t')).deny ?? '', noteLine, 'gh.exe is a pull request command');
-  assert.match((await checker(open)('url=$(gh pr create --title t)')).deny ?? '', noteLine, 'a command substitution is a pull request command');
-  assert.match((await checker(open)('gh.exe pr create --title a --body "Outside initiative: x" && gh pr create --title b')).deny ?? '', noteLine, 'only the pull request that carries the line is declared');
-  assert.match((await checker(open)('gh pr create --title a && gh.exe pr create --title b --body "Outside initiative: x"')).deny ?? '', noteLine, 'the first of two pull requests is not declared by the second');
-  assert.deepEqual(await checker(open)('gh pr create --title a --body "Outside initiative: x" && gh.exe pr create --title b --body "Outside initiative: y"'), {}, 'both carry a line');
-  assert.match((await checker(open)('# gh pr create --title c --body "Outside initiative: x"\ngh pr create --title t')).deny ?? '', noteLine, 'a comment is no command');
-  assert.match((await checker(open)('cat <<EOF\ngh pr create --title fake --body "Outside initiative: x"\nEOF\ngh pr create --title t')).deny ?? '', noteLine, 'a heredoc line is no command');
-  assert.deepEqual(await checker(open)('cat <<EOF\ngh pr create --title fake\nEOF\ngh pr create --title t --body "Outside initiative: x"'), {}, 'a heredoc line does not shift the options of the real command');
+  ]) assert.deepEqual(await checker(open, still)(command), {}, command);
+  assert.match((await checker(open, still)('gh.exe pr create --title t')).deny ?? '', noteLine, 'gh.exe is a pull request command');
+  assert.match((await checker(open, still)('url=$(gh pr create --title t)')).deny ?? '', noteLine, 'a command substitution is a pull request command');
+  assert.match((await checker(open, still)('gh.exe pr create --title a --body "Outside initiative: x" && gh pr create --title b')).deny ?? '', noteLine, 'only the pull request that carries the line is declared');
+  assert.match((await checker(open, still)('gh pr create --title a && gh.exe pr create --title b --body "Outside initiative: x"')).deny ?? '', noteLine, 'the first of two pull requests is not declared by the second');
+  assert.deepEqual(await checker(open, still)('gh pr create --title a --body "Outside initiative: x" && gh.exe pr create --title b --body "Outside initiative: y"'), {}, 'both carry a line');
+  assert.match((await checker(open, still)('# gh pr create --title c --body "Outside initiative: x"\ngh pr create --title t')).deny ?? '', noteLine, 'a comment is no command');
+  assert.match((await checker(open, still)('cat <<EOF\ngh pr create --title fake --body "Outside initiative: x"\nEOF\ngh pr create --title t')).deny ?? '', noteLine, 'a heredoc line is no command');
+  assert.deepEqual(await checker(open, still)('cat <<EOF\ngh pr create --title fake\nEOF\ngh pr create --title t --body "Outside initiative: x"'), {}, 'a heredoc line does not shift the options of the real command');
 
   // The effective body: the value of another flag is no body, the last body option wins, and `-F -` is standard input.
   write(open, '-', 'Outside initiative: a file named dash\n');
   const bodyLine = 'Outside initiative: hotfix';
-  assert.match((await checker(open)(`gh pr create --title "--body=${bodyLine}"`)).deny ?? '', noteLine, 'a title that looks like a body option is a title');
-  assert.match((await checker(open)(`gh pr create --body "${bodyLine}" --body "no reason"`)).deny ?? '', noteLine, 'the last body wins');
-  assert.deepEqual(await checker(open)(`gh pr create --body "no reason" --body "${bodyLine}"`), {}, 'the last body wins');
-  assert.deepEqual(await checker(open)(`gh pr create --title t -b"${bodyLine}"`), {}, 'a short option with an attached value');
+  assert.match((await checker(open, still)(`gh pr create --title "--body=${bodyLine}"`)).deny ?? '', noteLine, 'a title that looks like a body option is a title');
+  assert.match((await checker(open, still)(`gh pr create --body "${bodyLine}" --body "no reason"`)).deny ?? '', noteLine, 'the last body wins');
+  assert.deepEqual(await checker(open, still)(`gh pr create --body "no reason" --body "${bodyLine}"`), {}, 'the last body wins');
+  assert.deepEqual(await checker(open, still)(`gh pr create --title t -b"${bodyLine}"`), {}, 'a short option with an attached value');
   for (const command of ['gh pr create --title t -F -', 'gh pr create --title t --body-file -', 'gh pr create --title t --body-file=-']) {
-    assert.match((await checker(open)(command)).deny ?? '', noteLine, `${command}: standard input is no file named -`);
+    assert.match((await checker(open, still)(command)).deny ?? '', noteLine, `${command}: standard input is no file named -`);
   }
   // Any body file is read with a size limit the host honours.
   const limits = [];
   const counting = { read: async (path, limit) => { limits.push(limit); return readFileSync(path, 'utf8'); } };
-  assert.deepEqual(await checker(open, counting)('gh pr create --title t -F notes/body.md'), {});
+  assert.deepEqual(await checker(open, { ...still, ...counting })('gh pr create --title t -F notes/body.md'), {});
   assert.ok(Number.isInteger(limits[0]) && limits[0] > 0 && limits[0] <= 1 << 20, `a read limit is passed: ${limits[0]}`);
   write(open, 'notes/big.md', `${bodyLine}\n${'x'.repeat(300000)}`);
   const bounded = { read: async (path, limit) => { if (statSync(path).size > limit) throw new Error('too large'); return readFileSync(path, 'utf8'); } };
-  assert.match((await checker(open, bounded)('gh pr create --title t -F notes/big.md')).deny ?? '', noteLine, 'a body file over the limit is not read');
+  assert.match((await checker(open, { ...still, ...bounded })('gh pr create --title t -F notes/big.md')).deny ?? '', noteLine, 'a body file over the limit is not read');
 
   // The destination: host, owner and repository. A remote that cannot be read leaves the rule off.
   const destination = makeRepo('destination', ENFORCE);
   openInitiative(destination, 'I0002');
-  // Real Git runs once per distinct outcome below; equivalent spellings of the remote URL and of the destination share one cached answer to every other command, and only the answer to `remote get-url` is controlled.
-  const answers = new Map();
-  const withRemote = url => async (argv, cwd) => {
-    if (argv[0] === 'remote') return { exitCode: 0, stdout: `${url}\n` };
-    const key = JSON.stringify([argv, cwd]);
-    if (!answers.has(key)) answers.set(key, await git(argv, cwd));
-    return answers.get(key);
-  };
+  // Equivalent spellings of the remote URL and of the destination share one cached answer to every command but `remote get-url`, which is controlled; a real remote of each outcome follows.
+  const cached = memoized();
+  const withRemote = url => async (argv, cwd) => (argv[0] === 'remote' ? { exitCode: 0, stdout: `${url}\n` } : cached(argv, cwd));
   for (const url of ['https://github.com/acme/widget.git', 'git@github.com:acme/widget.git', 'ssh://git@github.com:22/acme/widget.git']) {
     for (const repo of ['acme/widget', 'ACME/Widget', 'github.com/acme/widget', 'https://github.com/acme/widget']) {
       assert.match((await checker(destination, { git: withRemote(url) })(`gh pr create --title t -R ${repo}`)).deny ?? '', noteLine, `${url} and ${repo} are one destination`);
