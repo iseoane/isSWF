@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -36,10 +36,10 @@ export const storeFile = (repo, sha) => {
   const common = run(repo, 'rev-parse', '--git-common-dir');
   return join(isAbsolute(common) ? common : join(repo, common), 'isswf', 'verification-stamps', `${sha}.json`);
 };
-export function stamp(repo, sha, tier = 'job') {
+export function stamp(repo, sha, tier = 'job', base) {
   const file = storeFile(repo, sha);
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, `${JSON.stringify({ candidate: sha, tree: run(repo, 'rev-parse', `${sha}^{tree}`), platform: process.platform, tier, verificationSha256: 'a'.repeat(64), checks: [{ id: 'x', status: 'passed' }] })}\n`);
+  writeFileSync(file, `${JSON.stringify({ candidate: sha, tree: run(repo, 'rev-parse', `${sha}^{tree}`), platform: process.platform, tier, base: base ?? run(repo, 'merge-base', sha, 'origin/main'), verificationSha256: 'a'.repeat(64), checks: [{ id: 'x', status: 'passed' }] })}\n`);
 }
 
 // A repository on main whose setup record holds `line` (when given), with a pushed origin/main, then branch `feat`.
@@ -60,8 +60,8 @@ export function makeRepo(name, line) {
   run(repo, 'switch', '-q', '-c', 'feat');
   return repo;
 }
-// `extra` overrides or adds gate inputs, such as `platform`, `read` or `git`.
-export const checker = (repo, extra = {}) => command => checkIntegrationGate({ command, cwd: repo, git, read: async path => readFileSync(path, 'utf8'), ...extra });
+// `extra` overrides or adds gate inputs, such as `platform`, `read`, `git` or `list`.
+export const checker = (repo, extra = {}) => command => checkIntegrationGate({ command, cwd: repo, git, read: async path => readFileSync(path, 'utf8'), list: dir => readdirSync(dir), ...extra });
 // The review coverage a caller may inject: the commits no recorded review covers, from the same gate wiring both hosts use.
 const { gateCoverage } = await import(pathToFileURL(join(source, 'tools/isswf-handoff-coverage-core.mjs')));
 export const covering = repo => command => checkIntegrationGate({ command, cwd: repo, git, read: async path => readFileSync(path, 'utf8'), coverage: gateCoverage(git) });

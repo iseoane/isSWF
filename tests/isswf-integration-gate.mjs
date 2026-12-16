@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { rmSync } from 'node:fs';
-import { checker, commit, edit, ENFORCE, FROM_FEAT, makeRepo, record, run, stamp, temp, write } from './support/integration-gate-fixture.mjs';
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { checker, commit, edit, ENFORCE, FROM_FEAT, makeRepo, record, run, stamp, storeFile, temp, write } from './support/integration-gate-fixture.mjs';
 
 try {
   // A repository without any isSWF state directory is not an isSWF project: the gate is off and adds no note.
@@ -53,6 +54,85 @@ try {
   const tiers = makeRepo('tiers', ENFORCE);
   stamp(tiers, edit(tiers, 'tools/a.mjs', 'a\n', 'a'), 'initiative');
   assert.deepEqual(await checker(tiers)('git push origin feat'), {});
+
+  // A commit whose tree outside the initiatives directory is identical to a stamped commit's needs no new stamp, and the base the stamp's checks
+  // were selected against must be identical in code too; every other difference still needs a stamp, and a stamp whose base is unknown admits nothing.
+  // A stamp without a recorded base, as an old runner could leave one.
+  const stampWithoutBase = (repo, sha) => {
+    const file = storeFile(repo, sha);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, `${JSON.stringify({ candidate: sha, tree: run(repo, 'rev-parse', `${sha}^{tree}`), platform: process.platform, tier: 'job', verificationSha256: 'a'.repeat(64), checks: [{ id: 'x', status: 'passed' }] })}\n`);
+  };
+  // The rebuilt head is the stamped code commit amended with a records change: the store keeps the stamp of the replaced SHA.
+  const rebuilt = makeRepo('rebuilt', ENFORCE);
+  const rebuiltOriginal = edit(rebuilt, 'tools/a.mjs', 'a\n', 'code');
+  stamp(rebuilt, rebuiltOriginal);
+  write(rebuilt, record, 'b\n');
+  run(rebuilt, 'add', '-A');
+  run(rebuilt, 'commit', '-q', '--amend', '--no-edit');
+  const rebuiltHead = run(rebuilt, 'rev-parse', 'HEAD');
+  assert.deepEqual(await checker(rebuilt)('git push origin feat'), {}, 'code identical to a stamped commit, apart from records');
+  // The same admission when the commit and the base moved, but only inside the initiatives directory: a records-only move of the base.
+  const recordsBase = makeRepo('records-base', ENFORCE);
+  const recordsCode = edit(recordsBase, 'tools/a.mjs', 'a\n', 'code');
+  stamp(recordsBase, recordsCode);
+  run(recordsBase, 'switch', '-q', 'main');
+  edit(recordsBase, record, 'r2\n', 'records on the base');
+  run(recordsBase, 'push', '-q', 'origin', 'main');
+  run(recordsBase, 'switch', '-q', 'feat');
+  run(recordsBase, 'rebase', '-q', 'main');
+  assert.deepEqual(await checker(recordsBase)('git push origin feat'), {}, 'the commit and its base differ only in records');
+  // A difference outside the initiatives directory still needs a stamp: content, a file mode, a deletion, an addition.
+  const contentChanged = edit(rebuilt, 'tools/a.mjs', 'a2\n', 'content differs');
+  assert.match((await checker(rebuilt)('git push origin feat')).deny ?? '', new RegExp(contentChanged.slice(0, 7), 'u'), 'different content needs a stamp');
+  const modes = makeRepo('modes', ENFORCE);
+  stamp(modes, edit(modes, 'tools/a.mjs', 'a\n', 'code'));
+  run(modes, 'update-index', '--chmod=+x', 'tools/a.mjs');
+  const modeChanged = commit(modes, 'mode differs');
+  assert.match((await checker(modes)('git push origin feat')).deny ?? '', new RegExp(modeChanged.slice(0, 7), 'u'), 'a file mode difference needs a stamp');
+  const dropped = makeRepo('dropped', ENFORCE);
+  edit(dropped, 'tools/a.mjs', 'a\n', 'a');
+  stamp(dropped, edit(dropped, 'tools/b.mjs', 'b\n', 'b'));
+  run(dropped, 'rm', '-q', 'tools/b.mjs');
+  const deleted = commit(dropped, 'deletion');
+  assert.match((await checker(dropped)('git push origin feat')).deny ?? '', new RegExp(deleted.slice(0, 7), 'u'), 'a deletion needs a stamp');
+  const added = edit(dropped, 'tools/c.mjs', 'c\n', 'addition');
+  assert.match((await checker(dropped)('git push origin feat')).deny ?? '', new RegExp(added.slice(0, 7), 'u'), 'an added file needs a stamp');
+  // A base that differs in code from the one the stamp's checks were selected against needs a new stamp, even for the same tree.
+  const shifted = makeRepo('shifted', ENFORCE);
+  const shiftedCode = edit(shifted, 'tools/a.mjs', 'a\n', 'code');
+  const fork = run(shifted, 'merge-base', shiftedCode, 'origin/main');
+  stamp(shifted, shiftedCode);
+  run(shifted, 'switch', '-q', 'main');
+  edit(shifted, 'tools/m.mjs', 'm\n', 'main moves');
+  run(shifted, 'push', '-q', 'origin', 'main');
+  run(shifted, 'switch', '-q', 'feat');
+  run(shifted, 'rebase', '-q', 'main');
+  const rebased = run(shifted, 'rev-parse', 'HEAD');
+  assert.match((await checker(shifted)('git push origin feat')).deny ?? '', new RegExp(rebased.slice(0, 7), 'u'), 'the base moved in code and no stamp matches the tree');
+  stamp(shifted, rebased);
+  assert.deepEqual(await checker(shifted)('git push origin feat'), {}, 'a stamp whose base is the new base admits');
+  stamp(shifted, rebased, 'job', fork);
+  assert.match((await checker(shifted)('git push origin feat')).deny ?? '', new RegExp(rebased.slice(0, 7), 'u'), 'a stamp whose base differs in code admits nothing');
+  // A stamp whose recorded base the lookup cannot resolve admits nothing, on its own commit and through the equivalence of another.
+  const unknown = makeRepo('unknown', ENFORCE);
+  const unknownCode = edit(unknown, 'tools/a.mjs', 'a\n', 'code');
+  stampWithoutBase(unknown, unknownCode);
+  assert.match((await checker(unknown)('git push origin feat')).deny ?? '', new RegExp(unknownCode.slice(0, 7), 'u'), 'a stamp without a base admits nothing');
+  const stale = makeRepo('stale', ENFORCE);
+  const staleOriginal = edit(stale, 'tools/a.mjs', 'a\n', 'code');
+  stampWithoutBase(stale, staleOriginal);
+  write(stale, record, 'b\n');
+  run(stale, 'add', '-A');
+  run(stale, 'commit', '-q', '--amend', '--no-edit');
+  const staleHead = run(stale, 'rev-parse', 'HEAD');
+  assert.match((await checker(stale)('git push origin feat')).deny ?? '', new RegExp(staleHead.slice(0, 7), 'u'), 'the equivalence cannot cross a stamp without a base');
+  // The drive-letter spelling of the common directory, as Windows reports it, is used as given and not resolved against the checkout; the fixture maps it into the repository.
+  const drive = makeRepo('drive', ENFORCE);
+  stamp(drive, edit(drive, 'tools/a.mjs', 'a\n', 'code'));
+  const fromDrive = path => join(drive, path.startsWith('C:/w/') ? path.slice('C:/w/'.length) : path);
+  const driveGit = async (argv, cwd) => argv[0] === 'rev-parse' && argv[1] === '--git-common-dir' ? { exitCode: 0, stdout: 'C:/w/.git' } : git(argv, cwd);
+  assert.deepEqual(await checker(drive, { git: driveGit, read: async path => readFileSync(fromDrive(path), 'utf8'), list: dir => readdirSync(fromDrive(dir)) })('git push origin feat'), {}, 'a drive-letter common directory finds the store');
 
   // A records-only head is covered by a stamp reached through records-only commits only.
   edit(enforced, record, 'b\n', 'records');
