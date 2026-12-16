@@ -17,6 +17,7 @@ Integration: initiative-branch
 
 - 2026-12-16: Operator ("sí, añádelo a I0104"): J013 added, so retrospectives count as records. Prepared and not started. It relaxes a gate, so it needs an independent review.
 - 2026-12-16: Asked about the four I0103 plan proposals that were still open. Operator: "timeout OK": the dispatch timeout during acpx startup on Windows (I0103 J008 A001, unresolved item b) is accepted as work for I0104; its job and brief are still to be prepared. The operator asked for the justification of the other three before deciding: removing Bash from the Claude read-only launches, the `.agents/` Read rule for the Claude researcher and planner, and the initiative-tier stamp when a test is retired.
+- 2026-12-16: Asked whether to accept the other three proposals and prepare their jobs with the timeout one, without starting them. Operator: "ok". J014 (tools of the Claude read-only launches), J015 (`.agents/` Read for the Claude researcher and planner), J016 (initiative-tier stamp with a retired test) and J017 (timeout during acpx startup) added, prepared and not started. J016 and J017 are low priority. J014 and J015 change the read-only boundary, so they need an independent review.
 
 ## J001
 
@@ -199,3 +200,59 @@ Integration: initiative-branch
 ### Acceptance
 
 - A commit that changes only `<state>/initiatives/` and `<state>/retrospectives/*.md` is records-only for the records push guard, the integration gate and the CI path rules: it goes to the base under the existing records-only grant, needs no stamp, and starts no heavy CI job; any other path in the commit, another file type in `retrospectives/`, a `..` segment or a rename from or to another path keeps the current behavior; the retrospective procedure and the en/es guides say so; negative tests cover each refusal.
+
+## J014
+
+- Status: pending
+- Size: M
+- Objective: Claude read-only launches expose only the tools of their profile
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J014/brief-r1.md)
+- Blocker: None.
+- Next step: Dispatch after the operator starts I0104.
+
+### Acceptance
+
+- A Claude reviewer, researcher or planner launched by `isswf dispatch` has only the tools its profile declares (plus the bound evidence tools of a bound reviewer): Bash, PowerShell, Agent and the edit tools are not available, instead of only being denied when they ask for permission; a launch that cannot establish this is refused with a named code; worker launches and Pi launches are unchanged.
+
+## J015
+
+- Status: pending
+- Size: S
+- Objective: Claude researcher and planner can read the factory methodology
+- Depends on: J014
+- Brief: [brief-r1.md](jobs/J015/brief-r1.md)
+- Blocker: None.
+- Next step: Dispatch after J014 closes and the operator starts I0104.
+
+### Acceptance
+
+- A Claude researcher or planner whose checkout is outside the factory root can Read the factory root's `.agents/` directory, through the same single rule the reviewer has, and nothing else outside its checkout; worker and Pi launches are unchanged.
+
+## J016
+
+- Status: pending
+- Size: S
+- Objective: The initiative tier accepts a retired test
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J016/brief-r1.md)
+- Blocker: None.
+- Next step: Dispatch after the operator starts I0104.
+
+### Acceptance
+
+- `isswf-verify --tier initiative` treats a base-approved check whose test file the candidate removed as the job tier does: `not run`, naming the file, when the candidate's manifest no longer lists the row, so the run can write its stamp; a row the candidate still lists fails, naming the file and the row; a `--record` run never counts such a check as passed.
+
+## J017
+
+- Status: pending
+- Size: S
+- Objective: A timeout during acpx startup leaves no process on Windows
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J017/brief-r1.md)
+- Blocker: None.
+- Next step: Dispatch after the operator starts I0104.
+
+### Acceptance
+
+- On Windows, a dispatch timeout that fires while acpx is still starting stops every process of the run, or reports `cleanup: unknown` when it cannot confirm that; it never reports `confirmed` with a survivor, stops no process outside the run, and the wait stays bounded; the other platforms are unchanged.
