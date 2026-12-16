@@ -745,8 +745,16 @@ export const register: Register = (on, options) => {
           command,
           cwd: await $.session.cwd(),
           git: gateGit,
-          read: (file: string) => $.fs.read(file),
+          // A body file is read with a size limit: only a regular file within it, so a pipe or a huge file is never read whole.
+          read: async (file: string, limit?: number) => {
+            if (limit !== undefined) {
+              const info = await $.fs.stat(file)
+              if (info.kind !== 'file' || info.size > limit) throw new Error('body-file-limit')
+            }
+            return $.fs.read(file)
+          },
           coverage: gateCoverage(gateGit),
+          platform,
         })
         if (gate.deny !== undefined) return { deny: gate.deny }
         gateNote = gate.note

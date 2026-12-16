@@ -1243,6 +1243,52 @@ test('a truncated git answer makes the gate fail open instead of judging partial
   expect(ran.deny).toBeUndefined()
 })
 
+// A checkout on branch `feat` with the initiative I0002 open on origin/main in enforce mode, and body files at `/p/<name>` as `{ kind, size, text }`; `git` answers just enough for the gate to reach the body of a `gh pr create`.
+const OPEN_PLAN = '# I0002: t\n\nType: enhancement\n\nIntegration: initiative-branch\n\n## J001\n\n- Status: pending\n- Size: S\n- Objective: o\n- Depends on: None\n- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)\n- Blocker: None\n- Next step: n\n\n### Acceptance\n\n- a\n\n### Evidence\n\n- None.\n'
+function openInitiativeHost(on: any, bodies: Record<string, { kind: string; size: number; text: string }>) {
+  const reply = (stdout: string, exitCode = 0) => ({ exitCode, stdout })
+  const answer = (argv: string[]) => {
+    const cmd = argv.slice(2).join(' ')
+    if (cmd === 'rev-parse --show-toplevel') return reply('/p\n')
+    if (cmd === 'symbolic-ref --short -q HEAD') return reply('feat\n')
+    if (cmd === 'show origin/main:.factory/project-setup.md') return reply('- Integration gate: enforce\n')
+    if (cmd === 'for-each-ref --format=%(refname) refs/remotes/origin/initiative/') return reply('refs/remotes/origin/initiative/I0002\n')
+    if (cmd === 'show origin/main:.factory/initiatives/I0002/plan.md') return reply(OPEN_PLAN)
+    return reply('', 1)
+  }
+  on('session.cwd', () => ({ value: '/p' }))
+  on('state.get', () => ({ value: { value: undefined, version: 1 } }))
+  on('state.set', () => ({ value: { isSet: true, version: 1 } }))
+  on('env.get', () => ({ value: undefined }))
+  on('fs.stat', (_: unknown, { path }: { path: string }) => {
+    const body = bodies[path]
+    return body === undefined ? { deny: 'ENOENT ' + path } : { value: { kind: body.kind, size: body.size, mtimeMs: 0, isLink: false } }
+  })
+  on('fs.read', (_: unknown, { path }: { path: string }) => (bodies[path] === undefined ? { deny: 'ENOENT ' + path } : { value: bodies[path].text }))
+  on('process.run', (_: unknown, e: { argv: string[] }) => {
+    const { exitCode, stdout } = answer(e.argv)
+    return { value: { exitCode, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  on('tool.call', () => ({ result: {} }))
+}
+
+test('a pull request outside the open initiative is allowed with a reason in a regular body file and refused for any other body file', async ($, on) => {
+  const declared = 'Summary\n\nOutside initiative: hotfix\n'
+  openInitiativeHost(on, {
+    '/p/body.md': { kind: 'file', size: declared.length, text: declared },
+    '/p/plain.md': { kind: 'file', size: 4, text: 'none' },
+    '/p/huge.md': { kind: 'file', size: (1 << 18) + 1, text: declared },
+    '/p/pipe.md': { kind: 'fifo', size: 0, text: declared },
+  })
+  const create = (rest: string) => $.tool.call({ tool: 'Bash', command: `gh pr create --title t ${rest}` })
+  expect((await create('--body-file body.md')).deny).toBeUndefined()
+  for (const file of ['plain.md', 'huge.md', 'pipe.md', 'missing.md']) {
+    expect((await create(`--body-file ${file}`)).deny).toMatch(/Outside initiative: <reason>/)
+  }
+  expect((await create('--body-file -')).deny).toMatch(/Outside initiative: <reason>/)
+  expect((await create('--head initiative/I0002')).deny).toBeUndefined()
+})
+
 const DIRECTOR = { options: { directorPane: true } }
 const DIRECTOR_PANE_SPEC = { ...PANE, requestId: 'isswf-director' }
 // The director pane reads each inventoried project's plans: one started and one unopened initiative, the latter with its next job
