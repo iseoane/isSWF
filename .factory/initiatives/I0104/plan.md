@@ -155,17 +155,21 @@ Integration: initiative-branch
 
 ## J010
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: Closing the last job writes its evidence under that job
 - Depends on: None
 - Brief: [brief-r3.md](jobs/J010/brief-r3.md)
 - Blocker: None.
-- Next step: In WSL: run the job tier on 11e62115ba282774084533378403a22309f3e576 (no stamp exists), then integrate into initiative/I0104.
+- Next step: None.
 
 ### Acceptance
 
 - In the plan editor and the plan parser, a job section ends at the next level-2 heading, whatever it is; closing the last job of a plan followed by `## Proposals` puts the evidence under the job; text under another section never counts as job evidence; every existing plan in the repository still parses, or the ones that do not are listed and fixed.
+
+### Evidence
+
+- V002 fail F2 not-material (coordinator); job tier ok on Linux 11e62115
 
 ## J011
 
