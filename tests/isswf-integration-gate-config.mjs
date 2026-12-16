@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { initRepository } from './support/git-fixture.mjs';
-import { checker, commit, DECLARED, edit, ENFORCE, makeRepo, openInitiative, run, stamp, temp, write } from './support/integration-gate-fixture.mjs';
+import { checker, commit, DECLARED, edit, ENFORCE, git, makeRepo, openInitiative, run, source, stamp, temp, write } from './support/integration-gate-fixture.mjs';
+
+const { resolveDir } = await import(pathToFileURL(join(source, 'tools/isswf-branch-guard-core.mjs')));
 
 try {
   // off disables the gate. The mode is read from the setup record on <remote>/<base>, so a line in the working tree or in a commit of the branch under review is no setting.
@@ -210,15 +213,26 @@ try {
   // The destination: host, owner and repository. A remote that cannot be read leaves the rule off.
   const destination = makeRepo('destination', ENFORCE);
   openInitiative(destination, 'I0002');
+  // Real Git runs once per distinct outcome below; equivalent spellings of the remote URL and of the destination share one cached answer to every other command, and only the answer to `remote get-url` is controlled.
+  const answers = new Map();
+  const withRemote = url => async (argv, cwd) => {
+    if (argv[0] === 'remote') return { exitCode: 0, stdout: `${url}\n` };
+    const key = JSON.stringify([argv, cwd]);
+    if (!answers.has(key)) answers.set(key, await git(argv, cwd));
+    return answers.get(key);
+  };
   for (const url of ['https://github.com/acme/widget.git', 'git@github.com:acme/widget.git', 'ssh://git@github.com:22/acme/widget.git']) {
-    run(destination, 'remote', 'set-url', 'origin', url);
     for (const repo of ['acme/widget', 'ACME/Widget', 'github.com/acme/widget', 'https://github.com/acme/widget']) {
-      assert.match((await checker(destination)(`gh pr create --title t -R ${repo}`)).deny ?? '', noteLine, `${url} and ${repo} are one destination`);
+      assert.match((await checker(destination, { git: withRemote(url) })(`gh pr create --title t -R ${repo}`)).deny ?? '', noteLine, `${url} and ${repo} are one destination`);
     }
     for (const repo of ['ghe.example.com/acme/widget', 'https://ghe.example.com/acme/widget', 'acme/other', 'other/widget']) {
-      assert.deepEqual(await checker(destination)(`gh pr create --title t -R ${repo}`), {}, `${url} and ${repo} are not`);
+      assert.deepEqual(await checker(destination, { git: withRemote(url) })(`gh pr create --title t -R ${repo}`), {}, `${url} and ${repo} are not`);
     }
   }
+  // One real remote of each kind keeps the controlled answer honest: the one a repository really has.
+  run(destination, 'remote', 'set-url', 'origin', 'git@github.com:acme/widget.git');
+  assert.match((await checker(destination)('gh pr create --title t -R acme/widget')).deny ?? '', noteLine, 'a real scp-style remote');
+  assert.deepEqual(await checker(destination)('gh pr create --title t -R acme/other'), {}, 'a real remote and another repository');
   run(destination, 'remote', 'set-url', 'origin', 'https://ghe.example.com/acme/widget.git');
   assert.deepEqual(await checker(destination)('gh pr create --title t -R github.com/acme/widget'), {}, 'GitHub.com is not the Enterprise host');
   assert.match((await checker(destination)('gh pr create --title t --repo ghe.example.com/acme/widget')).deny ?? '', noteLine);
@@ -246,7 +260,7 @@ try {
   assert.deepEqual(await anyName('win32')("gh pr create --title t -F '\\\\server\\share\\body.md'"), {});
   assert.deepEqual(reads, ['C:/abs/body.md', '//server/share/body.md']);
   assert.deepEqual(await anyName('linux')('gh pr create --title t -F C:body.md'), {}, 'on Linux it is a relative file name');
-  assert.equal(reads.at(-1), `${open}/C:body.md`);
+  assert.equal(reads.at(-1), `${resolveDir(open, '.')}/C:body.md`, 'the checkout is spelled as the gate spells every directory');
 
   // Another repository than the remote is not this rule's business; the one the remote names is.
   const remoteName = run(open, 'remote', 'get-url', 'origin').replaceAll('\\', '/').replace(/\.git$/u, '').split('/').slice(-2).join('/');
