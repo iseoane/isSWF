@@ -33,3 +33,5 @@ Keep ordinary descriptions short without imposing a fixed line count or deleting
 Distinguish before-and-after observations from expected behavior and illustrative sketches. Use screenshots for an actual visual result only when available and relevant. Never invent a failure, capture, test run, metric, URL, or reviewer verdict to fill the format.
 
 State pending independent review or acceptance when relevant under project rules. Keep exact candidate and base available in the description or linked evidence as the project requires. A local snapshot is not a published PR head; disclose differences or block publication until reconciled.
+
+In a project whose integration gate is on, a pull request opened while an initiative is open and not from that initiative's branch states why in a line `Outside initiative: <reason>` of the body, written in the command or in the file it reads; the gate refuses it otherwise.
