@@ -19,6 +19,9 @@ const INITIATIVE_ID = /^[A-Z][A-Z0-9-]{0,63}$/u;
 const DECLARATION = /^[ \t]*Outside initiative:[ \t]*(?!<reason>[ \t]*$)\S/mu;
 // The most a body file may hold when it is read before the command runs; GitHub accepts at most 65,536 characters, which is under this in any encoding.
 const BODY_LIMIT = 1 << 18;
+// Marks, inside a word, text whose effective spelling the shell decides: an expansion, a backslash escape or a pattern. A word carrying it is no literal text or path.
+const DYNAMIC = '\0';
+const stripDynamic = word => word.replaceAll(DYNAMIC, '');
 
 /** The commit operands of a `git merge`, or none for a control flag. */
 function mergeOperands(args) {
@@ -49,7 +52,7 @@ function pushedRefs(refspecs, base, current) {
 // The options of `gh pr create` that take a value, by name: the value of one is never read as another option.
 const CREATE_VALUE_OPTIONS = new Map([['--assignee', 'a'], ['-a', 'a'], ['--base', 'B'], ['-B', 'B'], ['--body', 'b'], ['-b', 'b'], ['--body-file', 'F'], ['-F', 'F'], ['--head', 'H'], ['-H', 'H'], ['--label', 'l'], ['-l', 'l'], ['--milestone', 'm'], ['-m', 'm'], ['--project', 'p'], ['-p', 'p'], ['--reviewer', 'r'], ['-r', 'r'], ['--template', 'T'], ['-T', 'T'], ['--title', 't'], ['-t', 't'], ['--repo', 'R'], ['-R', 'R']]);
 
-/** The options of a `gh pr create` (after gh's own flags such as `--repo X`), or undefined for another command; `head` is undefined without the flag or for a `owner:branch` fork head, and `body` is the effective one, `{ kind: 'text' | 'file', value }`, or undefined. */
+/** The options of a `gh pr create` (after gh's own flags such as `--repo X`), or undefined for another command; `head` is undefined without the flag or for a `owner:branch` fork head, and `body` is the effective one, `{ kind: 'text' | 'file', value }`, or undefined when there is none or the command does not spell it out: two kinds of body option, an expansion, a backslash, a pattern or a standard-input marker in its value. */
 function ghPrCreate(args) {
   let index = 0;
   let repo;
@@ -61,12 +64,12 @@ function ghPrCreate(args) {
   if (args[index] !== 'pr' || args[index + 1] !== 'create') return undefined;
   const rest = args.slice(index + 2);
   let head;
-  let body;
+  const bodies = [];
   const take = (option, value) => {
-    if (option === 'H') head = value;
-    else if (option === 'R') repo = value;
-    else if (option === 'b') body = value === undefined ? undefined : { kind: 'text', value };
-    else if (option === 'F') body = value === undefined ? undefined : { kind: 'file', value };
+    if (option === 'H') head = value && stripDynamic(value);
+    else if (option === 'R') repo = value && stripDynamic(value);
+    else if (option === 'b') bodies.push({ kind: 'text', value });
+    else if (option === 'F') bodies.push({ kind: 'file', value });
   };
   for (let at = 0; at < rest.length; at += 1) {
     const arg = rest[at];
@@ -86,9 +89,14 @@ function ghPrCreate(args) {
       }
     }
   }
-  return { repo, head: head === undefined || head.includes(':') ? undefined : head, forked: head?.includes(':') === true, body };
+  // `gh` loads a body file into the body after it reads the flags, so a command with both kinds has an effective body that depends on gh's rules, not on the command text.
+  const last = bodies.at(-1);
+  const spelled = last?.value !== undefined && !last.value.includes(DYNAMIC) && bodies.every(({ kind }) => kind === last.kind);
+  return { repo, head: head === undefined || head.includes(':') ? undefined : head, forked: head?.includes(':') === true, body: spelled ? last : undefined };
 }
 
+// What after a `$` makes the shell expand it: a name, a number or a special parameter, `${`, and a `$'...'` or `$"..."` string.
+const EXPANDS = /^[\w{@*#?!$'"-]$/u;
 const CD_COMMANDS = new Set(['cd', 'chdir', 'pushd', 'set-location', 'sl']);
 // Words that start a command in the position of the next one.
 const COMMAND_LEADERS = new Set(['if', 'then', 'else', 'elif', 'while', 'until', 'do', '!', 'time', '{']);
@@ -158,6 +166,7 @@ function ghCommands(command) {
     let word;
     const push = () => { if (word !== undefined) words.push(word); word = undefined; };
     const add = piece => { word = (word ?? '') + piece; };
+    const addDynamic = piece => add(piece + DYNAMIC);
     const end = () => {
       push();
       const rest = words;
@@ -165,13 +174,13 @@ function ghCommands(command) {
       let lead = 0;
       while (COMMAND_LEADERS.has(rest[lead])) lead += 1;
       const [first, ...args] = stripPrefixes(rest.slice(lead));
-      const name = first === undefined ? undefined : basename(first);
+      const name = first === undefined ? undefined : basename(stripDynamic(first));
       if (name === 'gh') found.push({ args, cd: [...levels.at(-1)] });
-      else if (CD_COMMANDS.has(name)) levels.at(-1).push(cdTarget(args));
+      else if (CD_COMMANDS.has(name)) levels.at(-1).push(cdTarget(args.map(stripDynamic)));
     };
     const substitution = from => {
       const stop = substitutionEnd(text, from + 2);
-      add(text.slice(from, stop));
+      addDynamic(text.slice(from, stop));
       scan(text.slice(from + 2, stop - 1), levels.at(-1));
       return stop;
     };
@@ -187,10 +196,15 @@ function ghCommands(command) {
         word ??= '';
         for (i += 1; i < text.length && text[i] !== '"';) {
           if (text[i] === '$' && text[i + 1] === '(') i = substitution(i);
-          else if (text[i] === '\\' && '"\\$`'.includes(text[i + 1] ?? '')) { add(text[i + 1]); i += 2; } else { add(text[i]); i += 1; }
+          else if (text[i] === '\\' && '"\\$`'.includes(text[i + 1] ?? '')) { add(text[i + 1]); i += 2; } else {
+            // A variable or a backtick substitution: the shell decides the text.
+            (text[i] === '`' || (text[i] === '$' && EXPANDS.test(text[i + 1] ?? '')) ? addDynamic : add)(text[i]);
+            i += 1;
+          }
         }
         i += 1;
       } else if (ch === '$' && text[i + 1] === '(') i = substitution(i);
+      else if (ch === '\\' && text[i + 1] !== '\n') { addDynamic(ch + (text[i + 1] ?? '')); i += 2; }
       else if (ch === '#' && word === undefined) while (i < text.length && text[i] !== '\n') i += 1;
       else if (ch === '\\' && text[i + 1] === '\n') i += 2;
       else if (ch === '<' && text[i + 1] === '<' && text[i + 2] !== '<' && heredocOpening(text, i)) {
@@ -203,7 +217,7 @@ function ghCommands(command) {
       } else if (ch === '(') { end(); levels.push([...levels.at(-1)]); i += 1; }
       else if (ch === ')') { end(); if (levels.length > 1) levels.pop(); i += 1; }
       else {
-        if (/\s/u.test(ch)) push(); else if (/[;&|]/u.test(ch)) end(); else add(ch);
+        if (/\s/u.test(ch)) push(); else if (/[;&|]/u.test(ch)) end(); else if (/[`*?[]/u.test(ch) || (ch === '~' && word === undefined) || (ch === '$' && EXPANDS.test(text[i + 1] ?? ''))) addDynamic(ch); else add(ch);
         i += 1;
       }
     }
@@ -322,7 +336,7 @@ function bodyPath(file, dir, platform) {
   return /^(?:[A-Za-z]:)?\//u.test(path) ? path : `${dir}/${path}`;
 }
 
-// Whether the effective pull request text of `create` has a stated reason, in a `--body` or in a `--body-file` read relative to `dir` with a size limit; text the command does not spell out is no declaration.
+// Whether the effective pull request text of `create` has a stated reason, in a `--body` or in a `--body-file` read relative to `dir` with a size limit; `ghPrCreate` leaves out a body the command text does not establish, which is no declaration.
 async function declaresReason({ body }, dir, read, platform) {
   if (body === undefined) return false;
   let text = body.value;
@@ -420,7 +434,7 @@ export async function checkIntegrationGate({ command, cwd, git, read, coverage, 
     }
     if (!problems.length && !unreviewed.length && !outside.length) return {};
     const reasons = [];
-    for (const { open } of outside) reasons.push(`Pull request outside the open ${open.length > 1 ? 'initiatives' : 'initiative'} ${open.map(id => `${id} (branch initiative/${id})`).join(', ')}: open it from the initiative branch (\`--head initiative/<ID>\`), or add the line \`Outside initiative: <reason>\` with the reason to its body.`);
+    for (const { open } of outside) reasons.push(`Pull request outside the open ${open.length > 1 ? 'initiatives' : 'initiative'} ${open.map(id => `${id} (branch initiative/${id})`).join(', ')}: open it from the initiative branch (\`--head initiative/<ID>\`), or add the line \`Outside initiative: <reason>\` with the reason to its body, as literal quoted text or a literal quoted \`--body-file\` path, not through a substitution, variable, backslash or standard input.`);
     if (problems.length) reasons.push(`No verification stamp for ${problems.map(({ kind, sha }) => `${kind}: ${sha.slice(0, 7)}`).join('; ')}. Run \`node tools/isswf-verify.mjs --project <project> --tier job\` without \`--base\` on a clean tree at that commit, which writes the stamp when the checks selected by the diff pass, then repeat the command.`);
     if (unreviewed.length) reasons.push(`Unreviewed commits: ${unreviewed.map(({ sha }) => sha.slice(0, 7)).join(', ')}. Run \`node tools/isswf-handoff.mjs coverage --project <project>\`, obtain a delta review of them and record it, then repeat the command.`);
     const all = [...problems, ...unreviewed, ...outside];
