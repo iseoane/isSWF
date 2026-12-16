@@ -1,7 +1,7 @@
 import { claudeReadRule, handoffReadOptions } from '../tools/isswf-dispatch-core.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -33,6 +33,13 @@ const checkHelper = () => {
   refused(() => rule('/tmp/x', 'win32'), 'read-rule-path-refused');
   refused(() => rule('C:relative', 'win32'), 'read-rule-path-refused');
   refused(() => rule('/tmp/a\\b', 'linux'), 'read-rule-path-refused');
+  // The refusal text names what the platform refuses: a backslash only on POSIX (Windows reads it as a separator), a network path only on Windows.
+  const messageOf = (path, platform) => { try { rule(path, platform); } catch (error) { return error.message; } return ''; };
+  assert.match(messageOf('/tmp/a\\b', 'linux'), /backslash/u);
+  assert.doesNotMatch(messageOf('\\\\server\\share\\x', 'win32'), /backslash/u, 'Windows converts backslashes, so it does not tell the user to remove them');
+  assert.match(messageOf('\\\\server\\share\\x', 'win32'), /network path/u);
+  assert.doesNotMatch(messageOf('/tmp/a,b', 'linux'), /network path/u);
+  assert.equal(rule('C:\\work\\a b\\x.json', 'win32'), '//c/work/a b/x.json', 'a Windows path with backslashes is accepted');
 };
 
 // The launch: native paths, factory-root grant, negative coverage.
@@ -69,7 +76,9 @@ try {
   }
   assert.equal(rules.filter(entry => entry.includes('*')).length, 1, 'exactly one glob rule, the .agents directory');
   assert.ok(rules.at(-1).endsWith('/.agents/**)'), 'the one glob rule ends at the .agents directory');
-  const policy = JSON.parse(await readFile(join(granted.args[granted.args.indexOf('--permission-policy') + 1]), 'utf8'));
+  const policy = JSON.parse(granted.policy.text);
+  assert.equal(granted.args[granted.args.indexOf('--permission-policy') + 1], granted.policy.path, 'the arguments name the policy file');
+  assert.equal(await stat(granted.policy.path).then(() => true, () => false), false, 'deriving the options writes no file: the caller writes the policy once its directory exists');
   assert.deepEqual(policy.autoApprove, [handoffPath, diff].map(path => `Read ${path}`), 'the permission policy keeps the native path titles and adds no .agents entry');
 
   // The grant follows the real factory root.

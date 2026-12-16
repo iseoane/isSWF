@@ -84,7 +84,7 @@ async function requireEvidenceExtension(factoryRoot) {
 const EVIDENCE_TOOL_TITLES = ['identity', 'diff', 'content'].map(tool => `isswf_git_evidence: ${tool}`);
 // Reviewer evidence routes: the Claude ACP client receives an MCP server config file; Pi loads the evidence extension through a per-launch command wrapper and reads the bindings from its child environment.
 const EVIDENCE_ROUTES = {
-  'acp-mcp': async ({ task, bindings, factoryRoot, recordDir, platform }) => {
+  'acp-mcp': async ({ bindings, factoryRoot, recordDir, handoffReads }) => {
     const configPath = join(recordDir, 'mcp-config.json');
     const config = {
       mcpServers: [{
@@ -96,10 +96,9 @@ const EVIDENCE_ROUTES = {
     };
     await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`, { mode: PRIVATE_FILE });
     // The reviewer's deny-all mode refuses MCP calls too (live probe, J006); acpx matches an approve rule on the permission title, so only the three bound evidence tools are approved and every other request stays denied.
-    // A bound reviewer also reads the handoff files the guard verified, so their Read approvals join the evidence-tool
-    // approvals in one policy, and the Read allowlist covers the ranged reads no exact policy rule titles.
-    const handoff = await handoffReadOptions({ task, recordDir, policyName: 'permission-policy.json', factoryRoot, platform, extraApprovals: EVIDENCE_TOOL_TITLES });
-    return { args: ['--mcp-config', configPath, ...handoff.args], env: {} };
+    // A bound reviewer also reads the handoff files the guard verified, so their Read approvals are in the one policy with the evidence tools,
+    // and the Read allowlist covers the ranged reads no exact policy rule titles.
+    return { args: ['--mcp-config', configPath, ...handoffReads.args], env: {} };
   },
   'pi-extension': async ({ bindings, recordDir, platform, extensionPath, piCommand }) => {
     // pi-acp spawns PI_ACP_PI_COMMAND through PATH (and cmd.exe on Windows), so the wrapper is a bare command name and the resolved Pi path stays quoted inside it.
@@ -131,6 +130,7 @@ async function reviewerBindings(project, task) {
 }
 
 // Commas split `--allowed-tools`, parentheses end a rule and the glob characters, backslash and NUL widen or alter its pattern, so a path holding one is refused rather than escaped.
+// On Windows the backslashes of a drive path are separators and become `/` before the check, so only a POSIX path keeps the backslash refusal; a network (UNC) path has no drive and is refused.
 // A plain space stays inside its rule (live Claude Code on Windows reads the named file and refuses its space-truncated sibling); other whitespace is refused.
 const RULE_UNSAFE_CHARACTERS = /[^\S ]|[,()*?[\]{}\\\0]/u;
 
@@ -145,7 +145,7 @@ export function claudeReadRule(path, { platform = process.platform, subtree = fa
   const absolute = platform === 'win32' ? drive !== null : text.startsWith('/');
   const rest = platform === 'win32' ? text.slice(2).replaceAll('\\', '/') : text;
   if (!absolute || RULE_UNSAFE_CHARACTERS.test(rest)) {
-    throw fail('read-rule-path-refused', `the path ${JSON.stringify(path)} cannot be granted as a Read rule: it must be an absolute local path without commas, whitespace other than spaces, parentheses, glob characters or backslashes`);
+    throw fail('read-rule-path-refused', `the path ${JSON.stringify(path)} cannot be granted as a Read rule: it must be an absolute local path without commas, whitespace other than spaces, parentheses or glob characters${platform === 'win32' ? ', and not a network path' : ' or backslashes'}`);
   }
   const rule = platform === 'win32' ? `//${drive[1].toLowerCase()}${rest}` : `//${rest}`;
   return subtree ? `${rule}/**` : rule;
@@ -154,12 +154,15 @@ export function claudeReadRule(path, { platform = process.platform, subtree = fa
 /**
  * The Read approvals for a Claude reviewer's handoff files, shared by the bound and unbound launch shapes: the Read of exactly
  * the handoff files — the envelope, its diff and the review-guide copy, review-checks, delta diff and remerge diffs the
- * envelope names. acpx matches a permission-policy rule on the whole permission title, and the Claude adapter titles a ranged
- * Read `Read <path> (start - end)`, so the policy alone cannot cover a ranged read; the allowlist rules are matched on the
+ * envelope names — and, through one more allowlist rule, of the factory root's `.agents/` directory (role profile, host guides,
+ * skills and their references); no rule covers the rest of the factory root. acpx matches a permission-policy rule on the whole
+ * permission title, and the Claude adapter titles a ranged Read `Read <path> (start - end)`, so the policy alone cannot cover a ranged read; the allowlist rules are matched on the
  * Read tool's file path instead, so one exact rule per verified file covers its whole-file and ranged reads while nothing
  * else in its directory matches. Deny-all keeps refusing every other request. The derivation verifies the envelope bytes
  * itself against the prompt's handoff-sha256 — the digest the dispatch guard verified — so a guard pass followed by a
  * changed or unreadable envelope refuses here and issues no policy from unverified bytes.
+ * Nothing is written: the result carries the acpx arguments and the policy file's path and text (`policy`), so a refusal here
+ * leaves no record directory behind and the caller writes the policy once the directory exists.
  */
 export async function handoffReadOptions({ task, recordDir, policyName, factoryRoot, extraApprovals = [], platform = process.platform }) {
   const named = handoffReferences(task);
@@ -184,12 +187,12 @@ export async function handoffReadOptions({ task, recordDir, policyName, factoryR
   ];
   const uniquePaths = [...new Set(paths)];
   // One exact rule per verified file keeps the grant inside the handoff files; the one directory rule opens the factory's `.agents/` (role profiles, host guides, skills and their references) and nothing else under the root.
-  // The rules are built before the policy is written, so a path that cannot be expressed safely refuses the launch and issues no policy.
+  // The rules are built before any file is written, so a path that cannot be expressed safely refuses the launch and issues no policy.
   const agentsDirectory = join(await realpath(factoryRoot), '.agents');
   const allowTools = [...uniquePaths.map(path => claudeReadRule(path, { platform })), claudeReadRule(agentsDirectory, { platform, subtree: true })].map(text => `Read(${text})`).join(',');
   const policyPath = join(recordDir, policyName);
-  await writeFile(policyPath, `${JSON.stringify({ autoApprove: [...extraApprovals, ...uniquePaths.map(path => `Read ${path}`)] }, null, 2)}\n`, { mode: PRIVATE_FILE });
-  return { args: ['--allowed-tools', allowTools, '--permission-policy', policyPath], env: {} };
+  const policyText = `${JSON.stringify({ autoApprove: [...extraApprovals, ...uniquePaths.map(path => `Read ${path}`)] }, null, 2)}\n`;
+  return { args: ['--allowed-tools', allowTools, '--permission-policy', policyPath], env: {}, policy: { path: policyPath, text: policyText } };
 }
 
 const alive = pid => {
@@ -744,16 +747,25 @@ async function runDispatch({
   const streamPath = join(recordDir, 'stream.ndjson');
   const stderrPath = join(recordDir, 'stderr.log');
   const resultPath = join(recordDir, 'result.json');
+  // A Claude reviewer's Read rules and policy are derived before the record directory exists, so a handoff path that cannot be granted refuses the launch without leaving a directory behind.
+  const recordDirTaken = () => fail('record-dir-exists', `the record directory ${recordDir} already exists; use a new directory for each launch`);
+  let handoffReads;
+  if (role === 'isswf-reviewer' && evidenceRoute === 'acp-mcp') {
+    // An existing directory still refuses first, as it did when the directory was created before the rules were derived.
+    if (await stat(recordDir).then(() => true, () => false)) throw recordDirTaken();
+    handoffReads = await handoffReadOptions({ task, recordDir, policyName: bindings === undefined ? 'handoff-permission-policy.json' : 'permission-policy.json', factoryRoot, platform, extraApprovals: bindings === undefined ? [] : EVIDENCE_TOOL_TITLES });
+  }
   await mkdir(dirname(recordDir), { recursive: true });
   try {
     await mkdir(recordDir);
   } catch (error) {
-    if (error.code === 'EEXIST') throw fail('record-dir-exists', `the record directory ${recordDir} already exists; use a new directory for each launch`);
+    if (error.code === 'EEXIST') throw recordDirTaken();
     throw error;
   }
+  if (handoffReads !== undefined) await writeFile(handoffReads.policy.path, handoffReads.policy.text, { mode: PRIVATE_FILE });
   const evidenceOptions = bindings === undefined
-    ? (evidenceRoute === 'acp-mcp' ? await handoffReadOptions({ task, recordDir, policyName: 'handoff-permission-policy.json', factoryRoot, platform }) : { args: [], env: {} })
-    : await EVIDENCE_ROUTES[evidenceRoute]({ task, bindings, factoryRoot, recordDir, platform, extensionPath: evidenceExtension, piCommand });
+    ? (handoffReads ?? { args: [], env: {} })
+    : await EVIDENCE_ROUTES[evidenceRoute]({ bindings, factoryRoot, recordDir, handoffReads, extensionPath: evidenceExtension, piCommand, platform });
   const acpxAgentArgs = explicitAdapter === undefined
     ? [acpxAgent, 'exec', '--config-option', `${effortOption}=${entry.effort}`, ...readOnlyExecArgs]
     : ['--agent', explicitAdapter, 'exec', '--config-option', `${effortOption}=${entry.effort}`, ...readOnlyExecArgs];
@@ -815,7 +827,7 @@ async function runDispatch({
     reason = `stop-reason-${parsed.stopReason}`;
   }
   // Both launch shapes of a Claude reviewer approve the Reads of the same handoff files, so the note names the same list on either shape.
-  const handoffReadNote = 'the reviewer reads the handoff files the dispatch guard verified — the envelope and its diff by digest, plus the review-guide copy, review-checks, delta diff and remerge diffs the envelope names — and its Read of exactly those files is approved (the permission policy and one allowlist rule per verified handoff file) while every other request stays denied';
+  const handoffReadNote = 'the reviewer reads the handoff files the dispatch guard verified — the envelope and its diff by digest, plus the review-guide copy, review-checks, delta diff and remerge diffs the envelope names — and its Read of exactly those files is approved (the permission policy and one allowlist rule per verified handoff file), as is the Read of the factory root\'s `.agents/` directory (one `.agents/**` allowlist rule: role profile, host guides, skills and their references), while every other request stays denied';
   const boundHandoffReads = role === 'isswf-reviewer' && evidenceRoute === 'acp-mcp' && bindings !== undefined;
   const notes = [
     verdict.note,

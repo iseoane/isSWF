@@ -875,6 +875,7 @@ try {
     assert.deepEqual(claudeResult.argv[claudeAllowedAt + 1].split(','), claudeHandoffFiles.map(path => `Read(${nativeReadRule(path)})`).concat(factoryAgentsRule), 'the bound allowlist grants exactly the verified handoff files, one rule per file');
     assert.equal(claudeResult.argv[claudeAllowedAt + 1].split(',').filter(entry => entry.includes('*')).length, 1, 'the bound allowlist emits no glob rule except the factory .agents directory');
     assert.match(claudeResult.note ?? '', /within the bound-evidence limits/u, 'the bound launch notes the approved handoff reads');
+    assert.match(claudeResult.note ?? '', /`\.agents\/\*\*` allowlist rule/u, 'claudeResult: the note names the factory root .agents/ grant beside the handoff-file reads');
     const claudeBindings = JSON.parse(bindingEntry.value);
     assertBindings(claudeBindings);
     const claudeRecorded = JSON.parse(await readFile(envFor('reviewer-claude', 'ok').STANDIN_RECORD, 'utf8'));
@@ -962,6 +963,7 @@ try {
     assert.equal(unboundClaude.status, 'finished');
     assert.equal(unboundClaude.evidence, 'unbound-handoff', 'an over-paths review is recorded as unbound');
     assert.match(unboundClaude.note ?? '', /content-paths-out-of-range/u, 'the unbound launch names the path-limit refusal');
+    assert.match(unboundClaude.note ?? '', /`\.agents\/\*\*` allowlist rule/u, 'unboundClaude: the note names the factory root .agents/ grant beside the handoff-file reads');
     assert.equal(unboundClaude.argv.includes('--mcp-config'), false, 'an unbound Claude review attaches no evidence server');
     // The unbound reviewer reads its evidence from the handoff files under deny-all, so the launch carries a handoff
     // permission policy that approves the Read of exactly those files — here the envelope and its diff — and nothing else.
@@ -1057,6 +1059,7 @@ try {
     assert.deepEqual(boundDelta.argv[boundDeltaAllowedAt + 1].split(','), boundDeltaFiles.map(path => `Read(${nativeReadRule(path)})`).concat(factoryAgentsRule), 'the bound delta allowlist grants exactly the verified handoff files, one rule per file');
     assert.equal(boundDelta.argv[boundDeltaAllowedAt + 1].split(',').filter(entry => entry.includes('*')).length, 1, 'the bound delta allowlist emits no glob rule except the factory .agents directory');
     assert.match(boundDelta.note ?? '', /within the bound-evidence limits/u, 'the bound delta launch notes the approved handoff reads');
+    assert.match(boundDelta.note ?? '', /`\.agents\/\*\*` allowlist rule/u, 'boundDelta: the note names the factory root .agents/ grant beside the handoff-file reads');
 
     // A handoff prepared without `--out` lives in the system temp directory, so the grant there must still name files and never that directory.
     const tempHandoff = await reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: guideCandidate, candidate: mergeCandidate, host: 'claude' });
