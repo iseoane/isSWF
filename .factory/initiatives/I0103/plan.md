@@ -199,9 +199,17 @@ Integration: initiative-branch
 - Depends on: J009
 - Brief: [brief-r2.md](jobs/J008/brief-r2.md)
 - Blocker: None.
-- Next step: Windows job-tier stamp on 34cf715e, then integrate into initiative/I0103 (V002 passed).
+- Next step: Initiative pull request to main, green CI at its exact head, merge and close (merged into initiative/I0103 as 0f123a9a).
 
 ### Acceptance
 
 - J003 V004 F7 (known-limit carried here): `tests/isswf-dispatch.mjs` runs a POSIX-only `pi` shebang fixture with a relative PATH unconditionally; make it pass on native Windows.
 - On Windows, the operator runs the delegation probes (Claude and Pi delegates, Pi coordinating Claude, read-only refusal, bound tools, cancellation) and the tests; each failure is fixed in this job and the probes pass.
+
+## Proposals
+
+- J008: a Claude reviewer launched by `isswf dispatch` still has Bash. Claude Code runs read-only shell commands inside the checkout without asking, so `--deny-all` does not see them (observed in J008 V001: a `cat` of methodology files). Writes and paths outside the checkout were refused. Decide whether to remove Bash from the read-only launches.
+- J008: Claude researcher and planner launches get no Read rule for the factory root's `.agents/`, so they are probably blocked when the project is outside the factory root, as the reviewer was. Not tested.
+- J008: on Windows, a timeout that fires while acpx is still starting can leave `cleanup: unknown` and surviving processes when dispatch runs in-process (A001).
+- J008: `isswf-record-new review-from` answers `report-not-found` when the reviewer's preface ends on the same line as `# Review report`, as in the joined `finalText` of a dispatch (observed with V001).
+- J008: `isswf-verify --tier initiative` runs base-manifest checks whose test files the initiative removed, so an initiative that retires a test cannot get that stamp; only the job tier handles the case (by source reading).
