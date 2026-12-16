@@ -177,17 +177,21 @@ Integration: initiative-branch
 
 ## J011
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: The stamp gate accepts code that is already stamped
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J011/brief-r2.md)
 - Blocker: None.
-- Next step: Integrate into `initiative/I0104`.
+- Next step: None.
 
 ### Acceptance
 
 - A commit whose files outside the initiatives directory are identical to those of a stamped commit needs no new stamp; any other difference, including a file mode or a deletion, still needs one; `isswf-integrate` and the push gate use the same lookup; negative tests cover each difference.
+
+### Evidence
+
+- V003 inconclusive, risk MEDIUM, no blocking findings; operator A; F3 known-limit; job tier ok on Linux 666b3869; Claude hook suite 88 pass
 
 ## J012
 
