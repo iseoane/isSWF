@@ -154,9 +154,9 @@ Integration: initiative-branch
 - Size: S
 - Objective: Closing the last job writes its evidence under that job
 - Depends on: None
-- Brief: [brief-r2.md](jobs/J010/brief-r2.md)
+- Brief: [brief-r3.md](jobs/J010/brief-r3.md)
 - Blocker: None.
-- Next step: Worker attempt A001 on branch i0104-j010.
+- Next step: Review V001 of candidate 616d7f2a and its job-tier stamp.
 
 ### Acceptance
 
