@@ -16,9 +16,7 @@ const execFileAsync = promisify(execFile);
 const OUTPUT_LIMIT = 4 * 1024 * 1024;
 const TAIL_BYTES = 2048;
 // The same per-script timeouts tools/check-quality.mjs uses, so a timeout share means the same thing here.
-const WINDOWS_TIMEOUT = 900000;
-const LONG_TIMEOUTS = new Map([['tests/release-package.mjs', 900000]]);
-const timeoutFor = script => (process.platform === 'win32' ? LONG_TIMEOUTS.get(script) ?? WINDOWS_TIMEOUT : 60000);
+const timeoutMs = process.platform === 'win32' ? 900000 : 60000;
 
 const source = resolve(process.argv[2] ?? dirname(dirname(fileURLToPath(import.meta.url))));
 const budgets = JSON.parse(readFileSync(join(source, BUDGET_FILE), 'utf8'));
@@ -83,7 +81,6 @@ const measurements = {};
 // A script that does not pass is reported instead of judged, so a budget never hides a real failure nor is read from a partial run.
 async function measure(script) {
   const logFile = join(directory, `${script.replace(/[\\/]/gu, '-')}.log`);
-  const timeoutMs = timeoutFor(script);
   const started = performance.now();
   try {
     await execFileAsync(process.execPath, [join(source, script), source], {

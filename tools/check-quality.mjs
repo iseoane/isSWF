@@ -146,7 +146,7 @@ const notRunTool = (key, name) => ({ key, label: name, run: async () => NOT_RUN_
 // Slowest first, so the pool's wall clock approaches the longest single script. Each test path is a quoted literal here because
 // tooling/quality/unrun-tests.mjs and tests/isswf-branch-guard.mjs read this file for it.
 const testTable = [
-  ['releasePackageResult', 'tests/release-package.mjs', 900000],
+  ['releasePackageResult', 'tests/release-package.mjs'],
   ['bunReleaseResult', 'tests/bun-release.mjs'],
   ['integrateRefusalsCiResult', 'tests/isswf-integrate-refusals-ci.mjs'],
   ['integrateRefusalsStateResult', 'tests/isswf-integrate-refusals-state.mjs'],
@@ -246,7 +246,7 @@ const testTable = [
 const spawnLogs = await mkdtemp(join(tmpdir(), 'isswf-quality-spawns-'));
 const tasks = [
   { key: 'package', label: 'materialize and verify the committed package', run: verifyMaterializedPackage },
-  ...testTable.map(([key, script, timeout]) => scriptTask(key, script, [source], timeout, true)),
+  ...testTable.map(([key, script]) => nodeTask(key, script, source)),
   nodeTask('docsResult', 'tooling/quality/check-docs.mjs', source),
   nodeTask('workflowFlowTest', 'tests/workflow-flow.mjs', source),
   nodeTask('workflowFlowCheck', 'tooling/maintenance/workflow-flow.mjs', '--check', '--root', source),
