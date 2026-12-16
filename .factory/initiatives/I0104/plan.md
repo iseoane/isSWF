@@ -16,6 +16,7 @@ Integration: initiative-branch
 - 2026-12-16: the J001 to J007 briefs name the base 2159ed1a. I0103 J008 changed `tools/isswf-dispatch-core.mjs` and other included paths afterwards, so each brief is checked against main and revised (r2) before its dispatch. J001 r2 also covers shortened template labels and a preface on the heading line (`.factory/retrospectives/2026-12-16-i0103.md` F10).
 
 - 2026-12-16: Operator ("sí, añádelo a I0104"): J013 added, so retrospectives count as records. Prepared and not started. It relaxes a gate, so it needs an independent review.
+- 2026-12-16: Asked about the four I0103 plan proposals that were still open. Operator: "timeout OK": the dispatch timeout during acpx startup on Windows (I0103 J008 A001, unresolved item b) is accepted as work for I0104; its job and brief are still to be prepared. The operator asked for the justification of the other three before deciding: removing Bash from the Claude read-only launches, the `.agents/` Read rule for the Claude researcher and planner, and the initiative-tier stamp when a test is retired.
 
 ## J001
 
