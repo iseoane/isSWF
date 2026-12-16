@@ -165,6 +165,37 @@ try {
     git(f.project, 'fetch', '-q', '--prune', 'origin');
     assert.equal((await integrate({ ...asJob(f), gh: noGh().gh })).code, 'initiative-branch-not-found');
   }
+  // A base that moved in code needs a new stamp through this route as well, even with a delta review covering the rebased head:
+  // the stamp recorded against the old base is not equivalent, because its checks were selected against a different code base.
+  {
+    const f = await optedIn({ recordsOnBranch: false });
+    forgeCommit(f, { 'src/base-fix.mjs': 'export const fix = 1;\n' }, 'fix: main moves in code');
+    git(f.worktree, 'fetch', '-q', 'origin', 'main');
+    git(f.worktree, 'rebase', '-q', 'origin/main');
+    f.head = git(f.worktree, 'rev-parse', 'HEAD');
+    git(f.worktree, 'push', '-q', '-f', 'origin', f.branch);
+    forgeCommit(f, { [`${JOBS}/J001/V001.md`]: `# review\n\n- Base commit SHA: ${f.base}\n- Candidate commit SHA, or reproducible snapshot identity: ${f.head}\n- Aggregate verdict, copied verbatim from the reviewer's report header: pass\n` }, 'docs: delta review of the rebased head');
+    const result = await integrate({ ...asJob(f), gh: noGh().gh });
+    assert.equal(result.code, 'not-stamped', JSON.stringify(result));
+    assert.equal(initiativeTip(f), f.base, 'the initiative branch is unchanged');
+    assert.equal(existsSync(f.worktree), true);
+  }
+  // The real integration runner runs Git with GIT_LITERAL_PATHSPECS=1, so the stamp lookup cannot rely on an exclusion pathspec:
+  // it filters the initiatives directory in code. An amended head whose code tree equals a stamped commit's, carrying a delta
+  // review on the base as a correction round leaves it, is admitted through this route on that stamp.
+  {
+    const f = await optedIn({ recordsOnBranch: false }), before = initiativeTip(f);
+    await put(f.worktree, `${JOBS}/J001/notes.md`, 'notes\n');
+    git(f.worktree, 'add', '-A');
+    git(f.worktree, 'commit', '-q', '--amend', '--no-edit');
+    f.head = git(f.worktree, 'rev-parse', 'HEAD');
+    git(f.worktree, 'push', '-q', '-f', 'origin', f.branch);
+    forgeCommit(f, { [`${JOBS}/J001/V001.md`]: `# review\n\n- Base commit SHA: ${f.base}\n- Candidate commit SHA, or reproducible snapshot identity: ${f.head}\n- Aggregate verdict, copied verbatim from the reviewer's report header: pass\n` }, 'docs: delta review of the amended head');
+    const result = await integrate({ ...asJob(f), gh: noGh().gh });
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.equal(result.state, 'closed');
+    assert.notEqual(initiativeTip(f), before);
+  }
   // A plan that selects the per-job PR flow still asks for its PR.
   {
     const f = await fixture();

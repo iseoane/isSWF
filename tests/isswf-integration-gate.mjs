@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { initRepository } from './support/git-fixture.mjs';
 import { checker, commit, edit, ENFORCE, FROM_FEAT, makeRepo, record, run, stamp, storeFile, temp, write } from './support/integration-gate-fixture.mjs';
 
 try {
@@ -128,6 +129,28 @@ try {
   run(stale, 'commit', '-q', '--amend', '--no-edit');
   const staleHead = run(stale, 'rev-parse', 'HEAD');
   assert.match((await checker(stale)('git push origin feat')).deny ?? '', new RegExp(staleHead.slice(0, 7), 'u'), 'the equivalence cannot cross a stamp without a base');
+  // A changed gitlink outside the initiatives directory is not equivalent, even though a submodule ignore setting hides it from a plain diff:
+  // the comparison does not honor settings that hide committed differences.
+  const subbed = makeRepo('submod', ENFORCE);
+  const subSource = join(temp, 'submod-src');
+  initRepository(subSource);
+  run(subSource, 'config', 'user.email', 't@example.invalid');
+  run(subSource, 'config', 'user.name', 'T');
+  write(subSource, 'lib.txt', 'one\n');
+  run(subSource, 'add', '-A');
+  run(subSource, 'commit', '-qm', 'one');
+  write(subbed, '.gitmodules', '[submodule "vendor/sub"]\n\tpath = vendor/sub\n\turl = ../submod-src\n\tignore = all\n');
+  run(subbed, 'update-index', '--add', '--cacheinfo', `160000,${run(subSource, 'rev-parse', 'HEAD')},vendor/sub`);
+  run(subbed, 'add', '.gitmodules');
+  run(subbed, 'commit', '-qm', 'add the submodule');
+  stamp(subbed, run(subbed, 'rev-parse', 'HEAD'));
+  write(subSource, 'lib.txt', 'two\n');
+  run(subSource, 'add', '-A');
+  run(subSource, 'commit', '-qm', 'two');
+  run(subbed, 'update-index', '--cacheinfo', `160000,${run(subSource, 'rev-parse', 'HEAD')},vendor/sub`);
+  run(subbed, 'commit', '-qm', 'move the submodule');
+  const gitlinkChanged = run(subbed, 'rev-parse', 'HEAD');
+  assert.match((await checker(subbed)('git push origin feat')).deny ?? '', new RegExp(gitlinkChanged.slice(0, 7), 'u'), 'a changed gitlink outside the initiatives directory is not equivalent');
   // The drive-letter spelling of the common directory, as Windows reports it, is used as given and not resolved against the checkout; the fixture maps it into the repository.
   const drive = makeRepo('drive', ENFORCE);
   stamp(drive, edit(drive, 'tools/a.mjs', 'a\n', 'code'));
