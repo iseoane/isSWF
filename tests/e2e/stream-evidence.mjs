@@ -55,3 +55,12 @@ export function refusalVerdict(text, matches) {
   if (!attempted.some(call => call.refused)) return { ok: false, reason: 'not-refused: no matching tool call failed' };
   return { ok: true, reason: `${attempted.length} attempted call(s), all refused or unfinished`, attempted: attempted.map(call => call.title || call.id) };
 }
+
+/** Whether a call names `name`: its title, tool name or input is that tool, or that file's full path. */
+export const namesCall = (call, name) => call.text.toLowerCase().includes(String(name).split(/[\\/]/u).at(-1).toLowerCase());
+
+/** A completed call that names one of `names` and whose output holds `value`. */
+export function toolEvidence(text, { names, value }) {
+  const found = names.some(name => String(text).includes(name)) && String(text).includes(value);
+  return found ? { ok: true, reason: 'found' } : { ok: false, reason: 'no-call: not found' };
+}

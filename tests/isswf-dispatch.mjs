@@ -926,6 +926,14 @@ try {
     assert.equal(await exists(recordDirFor('reviewer-odd-path')), false, 'a refused binding writes no record');
     assert.equal(await exists(envFor('reviewer-odd-path', 'ok').STANDIN_RECORD), false, 'a refused binding starts no process');
 
+    // A handoff path that cannot be granted as a Read rule refuses the launch before any record directory or file exists, on the bound launch shape.
+    const commaTask = taskFor((await reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: checkpoint, candidate, out: join(root, 'handoff,comma'), host: 'claude' })).promptLines);
+    await assert.rejects(run('reviewer-comma-path', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: commaTask }), error => {
+      assert.equal(error.code, 'read-rule-path-refused', error.message);
+      return true;
+    });
+    assert.equal(await exists(recordDirFor('reviewer-comma-path')), false, 'a refused read rule writes no record directory');
+
     // A valid handoff whose patch is over the bound diff tool's limit still dispatches: the reviewer runs unbound and reads its evidence from the handoff files instead of the bound evidence tools.
     await put(join(project, 'large-change.txt'), `${'x'.repeat(80)}\n`.repeat(3000));
     git('add', '-A');
