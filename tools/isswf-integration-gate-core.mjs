@@ -3,6 +3,7 @@ import { targetDir } from './isswf-branch-guard-core.mjs';
 import { BASE_BRANCH_CONFIG, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
 import { tokenize } from './isswf-command-core.mjs';
 import { commitOwnPaths } from './isswf-handoff-coverage-core.mjs';
+import { parsePlan, planIntegration, stateOf } from './isswf-plan-core.mjs';
 import { parsePush } from './isswf-records-push-guard-core.mjs';
 
 const MODE_LINE = /^- Integration gate: (off|observe|enforce)\s*$/mu;
@@ -13,6 +14,10 @@ const WALK_LIMIT = 200;
 const MERGE_VALUE_OPTIONS = new Set(['-m', '-F', '-s', '-X', '--message', '--file', '--strategy', '--strategy-option', '--into-name', '--cleanup']);
 const MERGE_CONTROL = new Set(['--abort', '--continue', '--quit']);
 const GH_VALUE_FLAGS = new Set(['-R', '--repo']);
+const INITIATIVE_ID = /^[A-Z][A-Z0-9-]{0,63}$/u;
+// A line of the pull request text that states why it is outside the open initiative; the placeholder of the message is no reason.
+const DECLARATION = /^[ \t]*Outside initiative:[ \t]*(?!<reason>[ \t]*$)\S/mu;
+const GH_CREATE_OPTIONS = new Map([['--head', 'head'], ['-H', 'head'], ['--body', 'body'], ['-b', 'body'], ['--body-file', 'file'], ['-F', 'file'], ['--repo', 'repo'], ['-R', 'repo']]);
 
 /** The commit operands of a `git merge`, or none for a control flag. */
 function mergeOperands(args) {
@@ -40,24 +45,111 @@ function pushedRefs(refspecs, base, current) {
   return refs;
 }
 
-/** The `--head` branch of a `gh pr create` (after gh's own flags such as `--repo X`), or undefined for another command; `head` is undefined without the flag or for a `owner:branch` fork head. */
+/** The options of a `gh pr create` (after gh's own flags such as `--repo X`), or undefined for another command; `head` is undefined without the flag or for a `owner:branch` fork head; `bodies` and `files` are the `--body` texts and `--body-file` paths. */
 function ghPrCreate(args) {
   let index = 0;
-  while (args[index]?.startsWith('-')) index += GH_VALUE_FLAGS.has(args[index]) ? 2 : 1;
+  let repo;
+  while (args[index]?.startsWith('-')) {
+    if (GH_VALUE_FLAGS.has(args[index])) repo = args[index + 1];
+    else if (args[index].startsWith('--repo=')) repo = args[index].slice('--repo='.length);
+    index += GH_VALUE_FLAGS.has(args[index]) ? 2 : 1;
+  }
   if (args[index] !== 'pr' || args[index + 1] !== 'create') return undefined;
   const rest = args.slice(index + 2);
-  const at = rest.findIndex(arg => arg === '--head' || arg === '-H' || arg.startsWith('--head='));
-  const value = at < 0 ? undefined : rest[at].startsWith('--head=') ? rest[at].slice('--head='.length) : rest[at + 1];
-  return { head: value === undefined || value.includes(':') ? undefined : value, forked: value?.includes(':') === true };
+  const options = { bodies: [], files: [], repo };
+  let value;
+  for (let at = 0; at < rest.length; at += 1) {
+    const equals = rest[at].startsWith('--') ? rest[at].indexOf('=') : -1;
+    const option = GH_CREATE_OPTIONS.get(equals < 0 ? rest[at] : rest[at].slice(0, equals));
+    if (option === undefined) continue;
+    const given = equals < 0 ? rest[++at] : rest[at].slice(equals + 1);
+    if (given === undefined) continue;
+    if (option === 'head') value = given;
+    else if (option === 'body') options.bodies.push(given);
+    else if (option === 'file') options.files.push(given);
+    else options.repo = given;
+  }
+  return { ...options, head: value === undefined || value.includes(':') ? undefined : value, forked: value?.includes(':') === true };
 }
 
-/** The integration commands of `command` as `{ kind, dir, remote, refs }`; `refs` are the heads they publish or merge, resolved later against the checkout's HEAD. */
+// Quoting `tokenize` hides, which a stated reason needs: the words of `command` per command, with quoted text kept. A `$(...)` substitution stays whole in its word, heredoc body included.
+function shellWords(command) {
+  const segments = [];
+  let words = [];
+  let word;
+  const push = () => { if (word !== undefined) words.push(word); word = undefined; };
+  const end = () => { push(); if (words.length) segments.push(words); words = []; };
+  const add = text => { word = (word ?? '') + text; };
+  // Past the closing parenthesis of a substitution that opens at `from`; adds its text, nested quotes and heredoc bodies included.
+  const substitution = from => {
+    let depth = 1;
+    let i = from;
+    const heredocs = [];
+    while (i < command.length && depth > 0) {
+      const ch = command[i];
+      let stop = i + 1;
+      if (ch === '(') depth += 1;
+      else if (ch === ')') depth -= 1;
+      else if (ch === "'" || ch === '"') {
+        for (stop = i + 1; stop < command.length && command[stop] !== ch; stop += ch === '"' && command[stop] === '\\' ? 2 : 1);
+        stop += 1;
+      } else if (command.startsWith('<<', i) && command[i + 2] !== '<') {
+        const delimiter = /^(-?)[ \t]*(['"]?)([^\s'"()<>|&;]+)\2/u.exec(command.slice(i + 2));
+        if (delimiter) heredocs.push({ delimiter: delimiter[3], dashed: delimiter[1] === '-' });
+        stop = i + 2 + (delimiter?.[0].length ?? 0);
+      } else if (ch === '\n') {
+        for (const { delimiter, dashed } of heredocs.splice(0)) {
+          for (;;) {
+            const next = command.indexOf('\n', stop);
+            const line = command.slice(stop, next < 0 ? command.length : next);
+            stop = next < 0 ? command.length : next + 1;
+            if ((dashed ? line.trim() : line) === delimiter || next < 0) break;
+          }
+        }
+      }
+      add(command.slice(i, stop));
+      i = stop;
+    }
+    return i;
+  };
+  let i = 0;
+  while (i < command.length) {
+    const ch = command[i];
+    if (ch === "'") {
+      const close = command.indexOf("'", i + 1);
+      add(command.slice(i + 1, close < 0 ? command.length : close));
+      i = close < 0 ? command.length : close + 1;
+    } else if (ch === '"') {
+      word ??= '';
+      for (i += 1; i < command.length && command[i] !== '"';) {
+        if (command[i] === '$' && command[i + 1] === '(') i = substitution(i + 2);
+        else if (command[i] === '\\' && '"\\$`'.includes(command[i + 1] ?? '')) { add(command[i + 1]); i += 2; } else { add(command[i]); i += 1; }
+      }
+      i += 1;
+    } else if (ch === '$' && command[i + 1] === '(') i = substitution(i + 2);
+    else if (ch === '\\' && command[i + 1] === '\n') i += 2;
+    else {
+      if (/[\s;&|()]/u.test(ch)) { if (/\s/u.test(ch) && ch !== '\n') push(); else end(); } else add(ch);
+      i += 1;
+    }
+  }
+  end();
+  return segments;
+}
+
+/** The `gh pr create` commands of `command`, in order, with their options read from the quoted text. */
+const ghCreates = command => shellWords(command).filter(words => words[0] === 'gh').map(words => ghPrCreate(words.slice(1))).filter(Boolean);
+
+/** The integration commands of `command` as `{ kind, root, dir, remote, base, branch, refs, create }`; `refs` are the heads they publish or merge, resolved later against the checkout's HEAD; `create` holds the options of a `gh pr create`. */
 async function integrationsIn(command, cwd, git) {
   const found = [];
+  const creates = ghCreates(command);
+  let created = 0;
   for (const segment of tokenize(command)) {
     let kind;
     let operands = [];
     let remote = 'origin';
+    let create;
     if (segment.git?.subcommand === 'merge') {
       kind = 'git merge';
       operands = mergeOperands(segment.git.args);
@@ -68,10 +160,11 @@ async function integrationsIn(command, cwd, git) {
       remote = push.remote;
       operands = push.refspecs;
     } else if (segment.command === 'gh') {
-      const create = ghPrCreate(segment.args);
-      if (create === undefined) continue;
+      const parsed = ghPrCreate(segment.args);
+      if (parsed === undefined) continue;
       kind = 'gh pr create';
-      operands = create.forked ? [] : [create.head ?? 'HEAD'];
+      operands = parsed.forked ? [] : [parsed.head ?? 'HEAD'];
+      create = creates[created++] ?? parsed;
     } else continue;
     const dir = targetDir(cwd, segment.git ? segment : { cd: segment.cd, git: { dirs: [] } });
     if (dir === undefined) continue;
@@ -84,7 +177,7 @@ async function integrationsIn(command, cwd, git) {
     let refs = operands;
     if (kind === 'git push') refs = pushedRefs(operands, base, branch);
     else if (kind === 'gh pr create' && operands[0] === 'HEAD' && (branch === undefined || branch === base)) refs = [];
-    found.push({ kind, root, remote, base, refs: refs.filter(ref => !ref.startsWith('-')) });
+    found.push({ kind, root, dir, remote, base, branch, refs: refs.filter(ref => !ref.startsWith('-')), create });
   }
   return found;
 }
@@ -109,6 +202,43 @@ async function readSetup(root, baseRef, git) {
     }
   }
   return { state: '.factory', mode: 'off' };
+}
+
+// The initiatives open on `baseRef`: a remote-tracking branch `<remote>/initiative/<ID>` whose plan on the base ref uses the initiative-branch flow and has a job that is not completed.
+// A branch left behind by a closed initiative, and a plan that is missing or does not parse, count as not open.
+async function openInitiatives(root, remote, baseRef, state, git) {
+  const prefix = `refs/remotes/${remote}/initiative/`;
+  const listed = await git(['for-each-ref', '--format=%(refname)', prefix], root);
+  if (listed.exitCode !== 0) return [];
+  const open = [];
+  for (const ref of listed.stdout.split('\n')) {
+    const id = ref.slice(prefix.length);
+    if (!ref.startsWith(prefix) || !INITIATIVE_ID.test(id)) continue;
+    const plan = await git(['show', `${baseRef}:${state}/initiatives/${id}/plan.md`], root);
+    if (plan.exitCode !== 0) continue;
+    try {
+      if (planIntegration(plan.stdout) === 'initiative-branch' && parsePlan(plan.stdout).some(job => stateOf(job) !== 'completed')) open.push(id);
+    } catch { /* A plan that does not parse is not open. */ }
+  }
+  return open;
+}
+
+// Whether `gh pr create` targets the repository of `remote`: without `--repo` it does, and a named one must be the last two segments of the remote's URL.
+async function targetsRemote(root, remote, repo, git) {
+  if (repo === undefined) return true;
+  const url = await git(['remote', 'get-url', remote], root);
+  const slug = text => text.trim().replaceAll('\\', '/').replace(/\.git$/u, '').split(/[/:]/u).slice(-2).join('/').toLowerCase();
+  return url.exitCode !== 0 || slug(url.stdout) === slug(repo);
+}
+
+// Whether the pull request text of `create` has a stated reason, in a `--body` or in a `--body-file` read relative to `dir`; text the command does not spell out is no declaration.
+async function declaresReason(create, dir, read) {
+  const texts = [...create.bodies];
+  for (const file of create.files) {
+    const path = file.replaceAll('\\', '/');
+    try { texts.push(await read(/^(?:[A-Za-z]:|\/)/u.test(path) ? path : `${dir}/${path}`)); } catch { /* An unreadable file declares nothing. */ }
+  }
+  return texts.some(text => DECLARATION.test(text));
 }
 
 async function hasStamp(root, sha, git, read) {
@@ -170,11 +300,17 @@ export async function checkIntegrationGate({ command, cwd, git, read, coverage }
   try {
     const problems = [];
     const unreviewed = [];
-    for (const { kind, root, remote, base, refs } of await integrationsIn(command, cwd, git)) {
-      if (!refs.length) continue;
+    const outside = [];
+    for (const { kind, root, dir, remote, base, branch, refs, create } of await integrationsIn(command, cwd, git)) {
+      if (!refs.length && !create) continue;
       const baseRef = `${remote}/${base}`;
       const { state, mode } = await readSetup(root, baseRef, git);
       if (mode === 'off') continue;
+      if (create && await targetsRemote(root, remote, create.repo, git)) {
+        const open = await openInitiatives(root, remote, baseRef, state, git);
+        const fromOpen = !create.forked && open.includes(/^initiative\/(.+)$/u.exec(create.head ?? branch ?? '')?.[1]);
+        if (open.length && !fromOpen && !await declaresReason(create, dir, read)) outside.push({ open, mode });
+      }
       for (const ref of refs) {
         const resolved = await git(['rev-parse', '--verify', '-q', `${ref}^{commit}`], root);
         if (resolved.exitCode !== 0) continue;
@@ -186,11 +322,12 @@ export async function checkIntegrationGate({ command, cwd, git, read, coverage }
         }
       }
     }
-    if (!problems.length && !unreviewed.length) return {};
+    if (!problems.length && !unreviewed.length && !outside.length) return {};
     const reasons = [];
+    for (const { open } of outside) reasons.push(`Pull request outside the open ${open.length > 1 ? 'initiatives' : 'initiative'} ${open.map(id => `${id} (branch initiative/${id})`).join(', ')}: open it from the initiative branch (\`--head initiative/<ID>\`), or add the line \`Outside initiative: <reason>\` with the reason to its body.`);
     if (problems.length) reasons.push(`No verification stamp for ${problems.map(({ kind, sha }) => `${kind}: ${sha.slice(0, 7)}`).join('; ')}. Run \`node tools/isswf-verify.mjs --project <project> --tier job\` without \`--base\` on a clean tree at that commit, which writes the stamp when the checks selected by the diff pass, then repeat the command.`);
     if (unreviewed.length) reasons.push(`Unreviewed commits: ${unreviewed.map(({ sha }) => sha.slice(0, 7)).join(', ')}. Run \`node tools/isswf-handoff.mjs coverage --project <project>\`, obtain a delta review of them and record it, then repeat the command.`);
-    const all = [...problems, ...unreviewed];
+    const all = [...problems, ...unreviewed, ...outside];
     if (all.some(problem => problem.mode === 'enforce')) return { deny: `isSWF integration gate: refused. ${reasons.join(' ')} This is a process rule, not a retry signal: do not rephrase the command to get past it.` };
     return { note: `isSWF integration gate (observe): the command ran, and enforce mode would refuse it. ${reasons.join(' ')}` };
   } catch {
