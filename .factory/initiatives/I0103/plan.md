@@ -44,6 +44,7 @@ Integration: initiative-branch
 - 2026-12-15: Operator granted one extra J008 live run ("Tienes una extra si te hace falta") and signed in to openai-codex, so the third run used `openai-codex/gpt-6.2-sol` for Pi. Across runs 2 (4c5e1fe7) and 3 (b602155e) all ten probes passed on Windows; run ids in J008 A003.
 - 2026-12-16: J008 could not get a Windows job-tier stamp: five checks exceeded their time limits while their assertions passed or were cut short. Asked: raise the limits on `main`, or stamp from Linux (WSL) with acceptance 5 as an accepted exception? Operator: raise the limits on `main`. PR #66 (merge a6fb2160) raised the manifest timeouts; the 300 s to 900 s per-script Windows limit in `tools/check-quality.mjs` and `tools/check-test-budgets.mjs` goes in J008 (494f63ee), where it is reviewed.
 - 2026-12-15: Operator: "entregame la iniciativa cerrada y con Windows ok"; Sophos slows this Windows machine, so a timed-out check is rerun alone before it counts as a failure.
+- 2026-12-16: CI failed on PR #67 at 0f123a9a, on Linux and Windows: the CI-only `tests/j030-reverse-protocol.mjs` still required the "Portable JSONL projection" section that J006 (ac5af0cd) removed from the Claude host guide. The later CI steps pass locally on Windows. Fixed forward in J010, as the integration procedure requires; covered by the initiative start.
 
 ## J001
 
@@ -205,6 +206,24 @@ Integration: initiative-branch
 
 - J003 V004 F7 (known-limit carried here): `tests/isswf-dispatch.mjs` runs a POSIX-only `pi` shebang fixture with a relative PATH unconditionally; make it pass on native Windows.
 - On Windows, the operator runs the delegation probes (Claude and Pi delegates, Pi coordinating Claude, read-only refusal, bound tools, cancellation) and the tests; each failure is fixed in this job and the probes pass.
+
+## J010
+
+- Status: in-progress
+- Size: XS
+- Objective: The initiative's CI passes after the reverse route's guide section was retired
+- Depends on: J009
+- Brief: [brief-r1.md](jobs/J010/brief-r1.md)
+- Blocker: None.
+- Next step: Coordinator fixes the stale test and texts; independent review; Windows stamp.
+
+### Acceptance
+
+- `node tests/j030-reverse-protocol.mjs .` passes and still covers the projection tool; no shipped text points to the retired guide section; CI passes on PR #67.
+
+### Evidence
+
+- None.
 
 ## Proposals
 
