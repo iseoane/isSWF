@@ -16,7 +16,7 @@ const execFileAsync = promisify(execFile);
 const OUTPUT_LIMIT = 4 * 1024 * 1024;
 const TAIL_BYTES = 2048;
 // The same per-script timeouts tools/check-quality.mjs uses, so a timeout share means the same thing here.
-const WINDOWS_TIMEOUT = 300000;
+const WINDOWS_TIMEOUT = 900000;
 const LONG_TIMEOUTS = new Map([['tests/release-package.mjs', 900000]]);
 const timeoutFor = script => (process.platform === 'win32' ? LONG_TIMEOUTS.get(script) ?? WINDOWS_TIMEOUT : 60000);
 
