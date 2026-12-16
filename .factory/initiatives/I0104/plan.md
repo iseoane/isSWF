@@ -19,6 +19,7 @@ Integration: initiative-branch
 - 2026-12-16: Asked about the four I0103 plan proposals that were still open. Operator: "timeout OK": the dispatch timeout during acpx startup on Windows (I0103 J008 A001, unresolved item b) is accepted as work for I0104; its job and brief are still to be prepared. The operator asked for the justification of the other three before deciding: removing Bash from the Claude read-only launches, the `.agents/` Read rule for the Claude researcher and planner, and the initiative-tier stamp when a test is retired.
 - 2026-12-16: Asked whether to accept the other three proposals and prepare their jobs with the timeout one, without starting them. Operator: "ok". J014 (tools of the Claude read-only launches), J015 (`.agents/` Read for the Claude researcher and planner), J016 (initiative-tier stamp with a retired test) and J017 (timeout during acpx startup) added, prepared and not started. J016 and J017 are low priority. J014 and J015 change the read-only boundary, so they need an independent review.
 - 2026-12-16: Asked whether to start I0104 in the proposed order, with J008 third. Operator: "ok". This starts every job of I0104. Order (value for effort, Windows jobs last): J010, J011, J008, J013, J002, J006, J005, J001, J009, J014, J015, J007, J004, J003, J016, J017, J012.
+- 2026-12-16: Asked which worker to use, because this Windows machine has no `nan` provider in Pi. Operator: Claude Sonnet medium. The reviewer is Pi `openai-codex/gpt-6.2-sol` high. This applies to every I0104 job dispatched from this machine and replaces the worker line of the r1 briefs.
 
 ## J001
 
@@ -148,13 +149,13 @@ Integration: initiative-branch
 
 ## J010
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: Closing the last job writes its evidence under that job
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J010/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J010/brief-r2.md)
 - Blocker: None.
-- Next step: Dispatch after the operator starts I0104.
+- Next step: Worker attempt A001 on branch i0104-j010.
 
 ### Acceptance
 
