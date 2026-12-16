@@ -25,6 +25,7 @@ Integration: initiative-branch
 - 2026-12-16: Found while dispatching the J010 review, for J002 r2: `isswf dispatch` always sends the effort of `dispatch-selection.json`, so the documented `Override:` line is refused (`refused-selection`); it also reads the plan and the brief from the checkout, so a job worktree older than main is refused (`refused-plan`, `refused-brief`). Every brief needs a bare SHA on its target base line, because `isswf-review-prepare` refuses a note there; the r1 briefs are fixed at their r2.
 - 2026-12-16: Asked whether to add J018, a guard for the single pull request. The operator noted that some work is legitimately outside an initiative, so the guard asks for a stated reason instead of forbidding. Operator: "Si pero lo quiero ya! Para asegurarnos que no la liamos más (recuerda que las guards afectan si el repo usa isswf)". J018 starts now, in parallel with J010, before J011.
 - 2026-12-16: Operator: "Cuando acabes estos 2 jobs para que me voy a cambiar a wsl porwue si no va muy lento...". The Windows session stops after J010 and J018 are integrated into `initiative/I0104`; it does not start J011. Work continues from WSL in a new session, with J011 next. The worker and reviewer models there need a new check, because the Claude Sonnet worker was chosen for the Windows machine.
+- 2026-12-16: Handoff to WSL before J010 and J018 were integrated; this replaces the stop point of the previous entry. The Windows session ran out of memory and Claude Code stopped the J010 stamp run and the J018 worker. The operator accepted to finish both in WSL. The two branches have no stamp, so they were not pushed; they travel in the bundle `C:\0-BackupVF\WorkSpace\isSWF-handoff-i0104\i0104-j010-j018.bundle`. In the WSL clone, after `git fetch origin`: `git fetch /mnt/c/0-BackupVF/WorkSpace/isSWF-handoff-i0104/i0104-j010-j018.bundle i0104-j010:i0104-j010 i0104-j018:i0104-j018`. Order: stamp and integrate J010, then J018 A002, its review, stamp and integration, then J011. Commit 67d46437 on `initiative/I0104` (reviewer effort low) still needs review coverage before the single pull request.
 
 ## J001
 
@@ -160,7 +161,7 @@ Integration: initiative-branch
 - Depends on: None
 - Brief: [brief-r3.md](jobs/J010/brief-r3.md)
 - Blocker: None.
-- Next step: Job-tier stamp of candidate 11e62115, then integrate into initiative/I0104.
+- Next step: In WSL: run the job tier on 11e62115ba282774084533378403a22309f3e576 (no stamp exists), then integrate into initiative/I0104.
 
 ### Acceptance
 
@@ -272,7 +273,7 @@ Integration: initiative-branch
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J018/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 on branch i0104-j018.
+- Next step: In WSL: attempt A002 from e065dba1c81772992326bcc19858b7ac751b4473 (partial RED tests); the guard and the guides are not started.
 
 ### Acceptance
 
