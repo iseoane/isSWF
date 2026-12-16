@@ -228,13 +228,13 @@ Integration: initiative-branch
 
 ## J011
 
-- Status: in-progress
+- Status: completed
 - Size: XS
 - Objective: The dispatch test passes on Windows when the host spells the variable `Path`
 - Depends on: J010
 - Brief: [brief-r1.md](jobs/J011/brief-r1.md)
 - Blocker: None.
-- Next step: Coordinator fixes the test environment; independent review; Windows stamp.
+- Next step: None.
 
 ### Acceptance
 
@@ -243,6 +243,7 @@ Integration: initiative-branch
 ### Evidence
 
 - Failure reproduced: CI run 49722238986 at 2cc0fe9a, and locally on Windows with the variable spelled `Path`
+- Merged into initiative/I0103 as 470b22c6, review V001 passed, Windows job-tier stamp on 2e97f3b3
 
 ## Proposals
 
@@ -251,4 +252,4 @@ Integration: initiative-branch
 - J008: on Windows, a timeout that fires while acpx is still starting can leave `cleanup: unknown` and surviving processes when dispatch runs in-process (A001).
 - J008: `isswf-record-new review-from` answers `report-not-found` when the reviewer's preface ends on the same line as `# Review report`, as in the joined `finalText` of a dispatch (observed with V001).
 - J008: `isswf-verify --tier initiative` runs base-manifest checks whose test files the initiative removed, so an initiative that retires a test cannot get that stamp; only the job tier handles the case (by source reading).
-- Merged into initiative/I0103, review V001 passed, Windows job-tier stamp on 4df8376e
+- J010: `isswf-integrate integrate` wrote its evidence line at the end of the plan, under `## Proposals`, and left the job's own `### Evidence` at `None.`; the plan then failed to parse (J011 V001 F1). It happens when the closed job is the last one and another section follows.
