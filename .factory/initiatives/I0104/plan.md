@@ -274,14 +274,18 @@ Integration: initiative-branch
 
 ## J018
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: A pull request outside the open initiative must say why
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J018/brief-r1.md)
 - Blocker: None.
-- Next step: Integrate into `initiative/I0104`.
+- Next step: None.
 
 ### Acceptance
 
 - While an initiative is open, `gh pr create` from a branch that is not an `initiative/<ID>` branch is refused, unless the pull request text has a line `Outside initiative: <reason>`; the message names the open initiative and both ways forward. A repository that does not use isSWF is never affected, and the project's `Integration gate` mode decides between nothing (`off`), a note (`observe`) and a refusal (`enforce`).
+
+### Evidence
+
+- V004 fail: F4 known-limit, F9 not-material (operator A); 67d46437 excused by the operator; job tier ok on Linux a17e9187
