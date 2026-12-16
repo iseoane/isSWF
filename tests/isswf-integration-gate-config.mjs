@@ -161,6 +161,7 @@ try {
     'gh pr create --title t --body-file ~/body.md',
     'gh pr create --title t -F my\\ body.md',
     'gh pr create --title t -F notes\\body.md',
+    'gh pr create --title t --body "Outside initiative: \\\n"',
   ]) assert.match((await checker(open, still)(command)).deny ?? '', noteLine, `${command}: its effective body cannot be established`);
   assert.match((await checker(open, { platform: 'win32', ...still })('gh pr create --title t --body-file notes\\body.md')).deny ?? '', noteLine, 'an unquoted backslash is no separator even on Windows');
   assert.deepEqual(await checker(open, still)("gh pr create --title t -F 'my body.md'"), {}, 'a quoted path with a space is spelled out');
@@ -268,6 +269,10 @@ try {
   assert.deepEqual(reads, ['C:/abs/body.md', '//server/share/body.md']);
   assert.deepEqual(await anyName('linux')('gh pr create --title t -F C:body.md'), {}, 'on Linux it is a relative file name');
   assert.equal(reads.at(-1), `${resolveDir(open, '.')}/C:body.md`, 'the checkout is spelled as the gate spells every directory');
+  // A `cd` whose directory the scanner cannot spell literally (`sub\dir` is `subdir` to Bash) is not read as `sub/dir`: no relative body file is read from a guessed directory, though `sub/dir/other.md` declares a reason.
+  const before = reads.length;
+  assert.deepEqual(await anyName('linux')('cd sub\\dir && gh pr create --title t -F other.md'), {}, 'an unresolved directory is not one the gate reads from');
+  assert.equal(reads.length, before, 'and supplies no declaration from a relative file');
 
   // Another repository than the remote is not this rule's business; the one the remote names is.
   const remoteName = run(open, 'remote', 'get-url', 'origin').replaceAll('\\', '/').replace(/\.git$/u, '').split('/').slice(-2).join('/');
