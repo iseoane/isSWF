@@ -45,6 +45,7 @@ Integration: initiative-branch
 - 2026-12-16: J008 could not get a Windows job-tier stamp: five checks exceeded their time limits while their assertions passed or were cut short. Asked: raise the limits on `main`, or stamp from Linux (WSL) with acceptance 5 as an accepted exception? Operator: raise the limits on `main`. PR #66 (merge a6fb2160) raised the manifest timeouts; the 300 s to 900 s per-script Windows limit in `tools/check-quality.mjs` and `tools/check-test-budgets.mjs` goes in J008 (494f63ee), where it is reviewed.
 - 2026-12-15: Operator: "entregame la iniciativa cerrada y con Windows ok"; Sophos slows this Windows machine, so a timed-out check is rerun alone before it counts as a failure.
 - 2026-12-16: CI failed on PR #67 at 0f123a9a, on Linux and Windows: the CI-only `tests/j030-reverse-protocol.mjs` still required the "Portable JSONL projection" section that J006 (ac5af0cd) removed from the Claude host guide. The later CI steps pass locally on Windows. Fixed forward in J010, as the integration procedure requires; covered by the initiative start.
+- 2026-12-16: CI on PR #67 at 2cc0fe9a passed on Linux and failed on Windows in `tests/isswf-dispatch.mjs:700` (`host-executable-not-found`). The test sets `PATH` beside the inherited `Path` that PowerShell uses, so the stand-in Pi is not found. Reproduced locally with `Path`; the CI steps after it pass that way. Fixed forward in J011, covered by the initiative start.
 
 ## J001
 
@@ -209,13 +210,13 @@ Integration: initiative-branch
 
 ## J010
 
-- Status: in-progress
+- Status: completed
 - Size: XS
 - Objective: The initiative's CI passes after the reverse route's guide section was retired
 - Depends on: J009
 - Brief: [brief-r1.md](jobs/J010/brief-r1.md)
 - Blocker: None.
-- Next step: Coordinator fixes the stale test and texts; independent review; Windows stamp.
+- Next step: None.
 
 ### Acceptance
 
@@ -223,7 +224,25 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- Merged into initiative/I0103 as 2cc0fe9a, review V001 passed, Windows job-tier stamp on 4df8376e
+
+## J011
+
+- Status: in-progress
+- Size: XS
+- Objective: The dispatch test passes on Windows when the host spells the variable `Path`
+- Depends on: J010
+- Brief: [brief-r1.md](jobs/J011/brief-r1.md)
+- Blocker: None.
+- Next step: Coordinator fixes the test environment; independent review; Windows stamp.
+
+### Acceptance
+
+- `node tests/isswf-dispatch.mjs .` passes on Windows with the variable spelled `Path` and no real Pi installed, and with `PATH`; CI passes on PR #67.
+
+### Evidence
+
+- Failure reproduced: CI run 49722238986 at 2cc0fe9a, and locally on Windows with the variable spelled `Path`
 
 ## Proposals
 
@@ -232,3 +251,4 @@ Integration: initiative-branch
 - J008: on Windows, a timeout that fires while acpx is still starting can leave `cleanup: unknown` and surviving processes when dispatch runs in-process (A001).
 - J008: `isswf-record-new review-from` answers `report-not-found` when the reviewer's preface ends on the same line as `# Review report`, as in the joined `finalText` of a dispatch (observed with V001).
 - J008: `isswf-verify --tier initiative` runs base-manifest checks whose test files the initiative removed, so an initiative that retires a test cannot get that stamp; only the job tier handles the case (by source reading).
+- Merged into initiative/I0103, review V001 passed, Windows job-tier stamp on 4df8376e

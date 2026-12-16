@@ -185,8 +185,9 @@ if (extensionAt >= 0) {
 }
 if (marker) writeFileSync(marker, JSON.stringify({ argv: args, tools, errors, bindings: process.env.PI_SUBAGENT_EXTENSION_BINDINGS }));
 `;
+// PowerShell spells the variable `Path`; a copy of the environment that kept it beside `PATH` would hide the stand-in Pi directory.
 const envFor = (name, mode) => ({
-  ...process.env,
+  ...Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toUpperCase() !== 'PATH')),
   PATH: `${fakePiBin}${delimiter}${process.env.PATH ?? ''}`,
   PI_SUBAGENT_EXTENSION_BINDINGS: 'inherited-coordinator-binding',
   ISSWF_GIT_EVIDENCE_BINDINGS: 'inherited-claude-binding',
