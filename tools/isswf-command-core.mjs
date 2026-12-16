@@ -90,11 +90,11 @@ function lex(text) {
   return tokens;
 }
 
-const basename = word => word.split(/[\\/]/u).pop().toLowerCase().replace(/\.(?:cmd|exe|bat|ps1)$/u, '');
+export const basename = word => word.split(/[\\/]/u).pop().toLowerCase().replace(/\.(?:cmd|exe|bat|ps1)$/u, '');
 
 // Drops the leading assignments and the wrapper prefixes (`sudo`, `env`, `command`, `exec`, `timeout <n>`, `nohup`, `nice`,
 // `xargs`, `cmd /c`); `command -v` only looks a name up and `timeout /t` is a sleep, not a prefix.
-function stripPrefixes(words) {
+export function stripPrefixes(words) {
   let rest = words;
   const dropFlags = valueFlags => {
     while (rest[0]?.startsWith('-')) rest = rest.slice(valueFlags.includes(rest[0]) ? 2 : 1);

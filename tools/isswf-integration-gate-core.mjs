@@ -1,7 +1,7 @@
 // No Node imports, like isswf-records-push-guard-core.mjs: the caller passes a `git` runner and a `read` function.
 import { targetDir } from './isswf-branch-guard-core.mjs';
 import { BASE_BRANCH_CONFIG, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
-import { tokenize } from './isswf-command-core.mjs';
+import { basename, stripPrefixes, tokenize } from './isswf-command-core.mjs';
 import { commitOwnPaths } from './isswf-handoff-coverage-core.mjs';
 import { parsePlan, planIntegration, stateOf } from './isswf-plan-core.mjs';
 import { parsePush } from './isswf-records-push-guard-core.mjs';
@@ -17,7 +17,8 @@ const GH_VALUE_FLAGS = new Set(['-R', '--repo']);
 const INITIATIVE_ID = /^[A-Z][A-Z0-9-]{0,63}$/u;
 // A line of the pull request text that states why it is outside the open initiative; the placeholder of the message is no reason.
 const DECLARATION = /^[ \t]*Outside initiative:[ \t]*(?!<reason>[ \t]*$)\S/mu;
-const GH_CREATE_OPTIONS = new Map([['--head', 'head'], ['-H', 'head'], ['--body', 'body'], ['-b', 'body'], ['--body-file', 'file'], ['-F', 'file'], ['--repo', 'repo'], ['-R', 'repo']]);
+// The most a body file may hold when it is read before the command runs; GitHub accepts at most 65,536 characters, which is under this in any encoding.
+const BODY_LIMIT = 1 << 18;
 
 /** The commit operands of a `git merge`, or none for a control flag. */
 function mergeOperands(args) {
@@ -45,7 +46,10 @@ function pushedRefs(refspecs, base, current) {
   return refs;
 }
 
-/** The options of a `gh pr create` (after gh's own flags such as `--repo X`), or undefined for another command; `head` is undefined without the flag or for a `owner:branch` fork head; `bodies` and `files` are the `--body` texts and `--body-file` paths. */
+// The options of `gh pr create` that take a value, by name: the value of one is never read as another option.
+const CREATE_VALUE_OPTIONS = new Map([['--assignee', 'a'], ['-a', 'a'], ['--base', 'B'], ['-B', 'B'], ['--body', 'b'], ['-b', 'b'], ['--body-file', 'F'], ['-F', 'F'], ['--head', 'H'], ['-H', 'H'], ['--label', 'l'], ['-l', 'l'], ['--milestone', 'm'], ['-m', 'm'], ['--project', 'p'], ['-p', 'p'], ['--reviewer', 'r'], ['-r', 'r'], ['--template', 'T'], ['-T', 'T'], ['--title', 't'], ['-t', 't'], ['--repo', 'R'], ['-R', 'R']]);
+
+/** The options of a `gh pr create` (after gh's own flags such as `--repo X`), or undefined for another command; `head` is undefined without the flag or for a `owner:branch` fork head, and `body` is the effective one, `{ kind: 'text' | 'file', value }`, or undefined. */
 function ghPrCreate(args) {
   let index = 0;
   let repo;
@@ -56,117 +60,178 @@ function ghPrCreate(args) {
   }
   if (args[index] !== 'pr' || args[index + 1] !== 'create') return undefined;
   const rest = args.slice(index + 2);
-  const options = { bodies: [], files: [], repo };
-  let value;
-  for (let at = 0; at < rest.length; at += 1) {
-    const equals = rest[at].startsWith('--') ? rest[at].indexOf('=') : -1;
-    const option = GH_CREATE_OPTIONS.get(equals < 0 ? rest[at] : rest[at].slice(0, equals));
-    if (option === undefined) continue;
-    const given = equals < 0 ? rest[++at] : rest[at].slice(equals + 1);
-    if (given === undefined) continue;
-    if (option === 'head') value = given;
-    else if (option === 'body') options.bodies.push(given);
-    else if (option === 'file') options.files.push(given);
-    else options.repo = given;
-  }
-  return { ...options, head: value === undefined || value.includes(':') ? undefined : value, forked: value?.includes(':') === true };
-}
-
-// Quoting `tokenize` hides, which a stated reason needs: the words of `command` per command, with quoted text kept. A `$(...)` substitution stays whole in its word, heredoc body included.
-function shellWords(command) {
-  const segments = [];
-  let words = [];
-  let word;
-  const push = () => { if (word !== undefined) words.push(word); word = undefined; };
-  const end = () => { push(); if (words.length) segments.push(words); words = []; };
-  const add = text => { word = (word ?? '') + text; };
-  // Past the closing parenthesis of a substitution that opens at `from`; adds its text, nested quotes and heredoc bodies included.
-  const substitution = from => {
-    let depth = 1;
-    let i = from;
-    const heredocs = [];
-    while (i < command.length && depth > 0) {
-      const ch = command[i];
-      let stop = i + 1;
-      if (ch === '(') depth += 1;
-      else if (ch === ')') depth -= 1;
-      else if (ch === "'" || ch === '"') {
-        for (stop = i + 1; stop < command.length && command[stop] !== ch; stop += ch === '"' && command[stop] === '\\' ? 2 : 1);
-        stop += 1;
-      } else if (command.startsWith('<<', i) && command[i + 2] !== '<') {
-        const delimiter = /^(-?)[ \t]*(['"]?)([^\s'"()<>|&;]+)\2/u.exec(command.slice(i + 2));
-        if (delimiter) heredocs.push({ delimiter: delimiter[3], dashed: delimiter[1] === '-' });
-        stop = i + 2 + (delimiter?.[0].length ?? 0);
-      } else if (ch === '\n') {
-        for (const { delimiter, dashed } of heredocs.splice(0)) {
-          for (;;) {
-            const next = command.indexOf('\n', stop);
-            const line = command.slice(stop, next < 0 ? command.length : next);
-            stop = next < 0 ? command.length : next + 1;
-            if ((dashed ? line.trim() : line) === delimiter || next < 0) break;
-          }
-        }
-      }
-      add(command.slice(i, stop));
-      i = stop;
-    }
-    return i;
+  let head;
+  let body;
+  const take = (option, value) => {
+    if (option === 'H') head = value;
+    else if (option === 'R') repo = value;
+    else if (option === 'b') body = value === undefined ? undefined : { kind: 'text', value };
+    else if (option === 'F') body = value === undefined ? undefined : { kind: 'file', value };
   };
-  let i = 0;
-  while (i < command.length) {
-    const ch = command[i];
-    if (ch === "'") {
-      const close = command.indexOf("'", i + 1);
-      add(command.slice(i + 1, close < 0 ? command.length : close));
-      i = close < 0 ? command.length : close + 1;
-    } else if (ch === '"') {
-      word ??= '';
-      for (i += 1; i < command.length && command[i] !== '"';) {
-        if (command[i] === '$' && command[i + 1] === '(') i = substitution(i + 2);
-        else if (command[i] === '\\' && '"\\$`'.includes(command[i + 1] ?? '')) { add(command[i + 1]); i += 2; } else { add(command[i]); i += 1; }
+  for (let at = 0; at < rest.length; at += 1) {
+    const arg = rest[at];
+    if (arg === '--') break;
+    if (arg.startsWith('--')) {
+      const equals = arg.indexOf('=');
+      const option = CREATE_VALUE_OPTIONS.get(equals < 0 ? arg : arg.slice(0, equals));
+      if (option !== undefined) take(option, equals < 0 ? rest[++at] : arg.slice(equals + 1));
+    } else if (arg.startsWith('-')) {
+      // A cluster of short options such as `-dtTitle`: the first option that takes a value ends it, with the rest of the word, or the next word, as its value.
+      for (let char = 1; char < arg.length; char += 1) {
+        const option = CREATE_VALUE_OPTIONS.get(`-${arg[char]}`);
+        if (option === undefined) continue;
+        const attached = arg.slice(char + 1);
+        take(option, attached === '' ? rest[++at] : attached.replace(/^=/u, ''));
+        break;
       }
-      i += 1;
-    } else if (ch === '$' && command[i + 1] === '(') i = substitution(i + 2);
-    else if (ch === '\\' && command[i + 1] === '\n') i += 2;
-    else {
-      if (/[\s;&|()]/u.test(ch)) { if (/\s/u.test(ch) && ch !== '\n') push(); else end(); } else add(ch);
-      i += 1;
     }
   }
-  end();
-  return segments;
+  return { repo, head: head === undefined || head.includes(':') ? undefined : head, forked: head?.includes(':') === true, body };
 }
 
-/** The `gh pr create` commands of `command`, in order, with their options read from the quoted text. */
-const ghCreates = command => shellWords(command).filter(words => words[0] === 'gh').map(words => ghPrCreate(words.slice(1))).filter(Boolean);
+const CD_COMMANDS = new Set(['cd', 'chdir', 'pushd', 'set-location', 'sl']);
+// Words that start a command in the position of the next one.
+const COMMAND_LEADERS = new Set(['if', 'then', 'else', 'elif', 'while', 'until', 'do', '!', 'time', '{']);
+// A directory the command spells out, or null for `-`, a variable, a substitution or `~`.
+const literalDir = word => (word === undefined || word === '-' || /[$`~]/u.test(word) ? null : word);
+
+// The directory a `cd`, `pushd` or `Set-Location` call moves to, as typed; flags, `/d` and `-Path` are skipped.
+function cdTarget(args) {
+  for (let at = 0; at < args.length; at += 1) {
+    if (/^-(?:literal)?path$/iu.test(args[at])) return literalDir(args[at + 1]);
+    if (!/^(?:-.|\/d$)/iu.test(args[at])) return literalDir(args[at]);
+  }
+  return null;
+}
+
+// The delimiter of the heredoc whose `<<` is at `at`, with the length of the delimiter text after the operator, or undefined.
+function heredocOpening(text, at) {
+  const found = /^<<(-?)[ \t]*(['"]?)([^\s'"()<>|&;]+)\2/u.exec(text.slice(at, at + 200));
+  return found && { heredoc: { delimiter: found[3], dashed: found[1] === '-' }, length: found[0].length - 2 };
+}
+
+// The index after the bodies of the pending heredocs, which start at `from`; `heredocs` is emptied.
+function afterHeredocs(text, from, heredocs) {
+  let stop = from;
+  for (const { delimiter, dashed } of heredocs.splice(0)) {
+    for (;;) {
+      const next = text.indexOf('\n', stop);
+      const line = text.slice(stop, next < 0 ? text.length : next);
+      stop = next < 0 ? text.length : next + 1;
+      if ((dashed ? line.trim() : line) === delimiter || next < 0) break;
+    }
+  }
+  return stop;
+}
+
+// The end of the `$(...)` that opens just before `from`: the index after its closing parenthesis, or the end of `text`. Quotes and heredoc bodies inside it are skipped.
+function substitutionEnd(text, from) {
+  let depth = 1;
+  let i = from;
+  const heredocs = [];
+  while (i < text.length && depth > 0) {
+    const ch = text[i];
+    i += 1;
+    if (ch === '(') depth += 1;
+    else if (ch === ')') depth -= 1;
+    else if (ch === "'" || ch === '"') {
+      while (i < text.length && text[i] !== ch) i += ch === '"' && text[i] === '\\' ? 2 : 1;
+      i += 1;
+    } else if (ch === '<' && text[i] === '<' && text[i + 1] !== '<') {
+      const opening = heredocOpening(text, i - 1);
+      if (opening) heredocs.push(opening.heredoc);
+      i += 1 + (opening?.length ?? 0);
+    } else if (ch === '\n') i = afterHeredocs(text, i, heredocs);
+  }
+  return i;
+}
+
+// The `gh` commands of `command` as `{ args, cd }`: their words with quoted text kept (`tokenize` masks it, and a stated reason needs it), and the directories that earlier `cd` commands of the same shell moved to.
+// One reader decides what a command is, so a comment, a heredoc body, `gh.exe` or a path to `gh` cannot shift one command's options onto another. A `$(...)` stays whole in its word and its commands are read too.
+function ghCommands(command) {
+  const found = [];
+  const scan = (text, outer) => {
+    // The directories by parenthesis depth: a subshell starts in its parent's directory and a `cd` inside it does not outlive it.
+    const levels = [[...outer]];
+    const heredocs = [];
+    let words = [];
+    let word;
+    const push = () => { if (word !== undefined) words.push(word); word = undefined; };
+    const add = piece => { word = (word ?? '') + piece; };
+    const end = () => {
+      push();
+      const rest = words;
+      words = [];
+      let lead = 0;
+      while (COMMAND_LEADERS.has(rest[lead])) lead += 1;
+      const [first, ...args] = stripPrefixes(rest.slice(lead));
+      const name = first === undefined ? undefined : basename(first);
+      if (name === 'gh') found.push({ args, cd: [...levels.at(-1)] });
+      else if (CD_COMMANDS.has(name)) levels.at(-1).push(cdTarget(args));
+    };
+    const substitution = from => {
+      const stop = substitutionEnd(text, from + 2);
+      add(text.slice(from, stop));
+      scan(text.slice(from + 2, stop - 1), levels.at(-1));
+      return stop;
+    };
+    let i = 0;
+    while (i < text.length) {
+      const ch = text[i];
+      if (ch === "'") {
+        const close = text.indexOf("'", i + 1);
+        word ??= '';
+        add(text.slice(i + 1, close < 0 ? text.length : close));
+        i = close < 0 ? text.length : close + 1;
+      } else if (ch === '"') {
+        word ??= '';
+        for (i += 1; i < text.length && text[i] !== '"';) {
+          if (text[i] === '$' && text[i + 1] === '(') i = substitution(i);
+          else if (text[i] === '\\' && '"\\$`'.includes(text[i + 1] ?? '')) { add(text[i + 1]); i += 2; } else { add(text[i]); i += 1; }
+        }
+        i += 1;
+      } else if (ch === '$' && text[i + 1] === '(') i = substitution(i);
+      else if (ch === '#' && word === undefined) while (i < text.length && text[i] !== '\n') i += 1;
+      else if (ch === '\\' && text[i + 1] === '\n') i += 2;
+      else if (ch === '<' && text[i + 1] === '<' && text[i + 2] !== '<' && heredocOpening(text, i)) {
+        const opening = heredocOpening(text, i);
+        heredocs.push(opening.heredoc);
+        i += 2 + opening.length;
+      } else if (ch === '\n') {
+        end();
+        i = afterHeredocs(text, i + 1, heredocs);
+      } else if (ch === '(') { end(); levels.push([...levels.at(-1)]); i += 1; }
+      else if (ch === ')') { end(); if (levels.length > 1) levels.pop(); i += 1; }
+      else {
+        if (/\s/u.test(ch)) push(); else if (/[;&|]/u.test(ch)) end(); else add(ch);
+        i += 1;
+      }
+    }
+    end();
+  };
+  scan(command, []);
+  return found;
+}
+
+/** The `gh pr create` commands of `command`, in order, with their options and `cd`. */
+const ghCreates = command => ghCommands(command).flatMap(({ args, cd }) => { const options = ghPrCreate(args); return options ? [{ ...options, cd }] : []; });
 
 /** The integration commands of `command` as `{ kind, root, dir, remote, base, branch, refs, create }`; `refs` are the heads they publish or merge, resolved later against the checkout's HEAD; `create` holds the options of a `gh pr create`. */
 async function integrationsIn(command, cwd, git) {
-  const found = [];
-  const creates = ghCreates(command);
-  let created = 0;
+  const entries = [];
   for (const segment of tokenize(command)) {
-    let kind;
-    let operands = [];
-    let remote = 'origin';
-    let create;
     if (segment.git?.subcommand === 'merge') {
-      kind = 'git merge';
-      operands = mergeOperands(segment.git.args);
+      entries.push({ kind: 'git merge', operands: mergeOperands(segment.git.args), remote: 'origin', dir: targetDir(cwd, segment) });
     } else if (segment.git?.subcommand === 'push') {
       const push = parsePush(segment.git.args);
-      if (push === undefined) continue;
-      kind = 'git push';
-      remote = push.remote;
-      operands = push.refspecs;
-    } else if (segment.command === 'gh') {
-      const parsed = ghPrCreate(segment.args);
-      if (parsed === undefined) continue;
-      kind = 'gh pr create';
-      operands = parsed.forked ? [] : [parsed.head ?? 'HEAD'];
-      create = creates[created++] ?? parsed;
-    } else continue;
-    const dir = targetDir(cwd, segment.git ? segment : { cd: segment.cd, git: { dirs: [] } });
+      if (push !== undefined) entries.push({ kind: 'git push', operands: push.refspecs, remote: push.remote, dir: targetDir(cwd, segment) });
+    }
+  }
+  for (const create of ghCreates(command)) {
+    entries.push({ kind: 'gh pr create', operands: create.forked ? [] : [create.head ?? 'HEAD'], remote: 'origin', dir: targetDir(cwd, { cd: create.cd, git: { dirs: [] } }), create });
+  }
+  const found = [];
+  for (const { kind, operands, remote, dir, create } of entries) {
     if (dir === undefined) continue;
     const top = await git(['rev-parse', '--show-toplevel'], dir);
     if (top.exitCode !== 0) continue;
@@ -223,22 +288,50 @@ async function openInitiatives(root, remote, baseRef, state, git) {
   return open;
 }
 
-// Whether `gh pr create` targets the repository of `remote`: without `--repo` it does, and a named one must be the last two segments of the remote's URL.
+// The host, owner and repository (lower case) that a remote URL or a `--repo` value names; the host is undefined for `OWNER/REPO` and for a local path, and the result is undefined for text naming no repository.
+function destinationOf(text, isRemote) {
+  let rest = text.trim().replace(/\/+$/u, '').replace(/\.git$/u, '');
+  const url = /^[a-z][a-z0-9+.-]*:\/\/(?:[^/@]*@)?([^/:]*)(?::\d*)?\/(.*)$/iu.exec(rest);
+  // `git@host:owner/repo`; a single letter before the colon is a Windows drive.
+  const scp = url || !isRemote ? undefined : /^(?:[^@/\s]+@)?([^:/\s]{2,}):(?!\/\/)(.*)$/u.exec(rest);
+  const named = url ?? scp;
+  let host;
+  if (named) [, host, rest] = named;
+  const parts = rest.replaceAll('\\', '/').split('/').filter(Boolean);
+  if (!named && !isRemote && parts.length === 3) host = parts.shift();
+  if (parts.length < 2 || (!named && !isRemote && parts.length > 2)) return undefined;
+  return { host: host?.toLowerCase(), owner: parts.at(-2).toLowerCase(), repo: parts.at(-1).toLowerCase() };
+}
+
+// Whether `gh pr create` targets the repository of `remote`: without `--repo` it does; a named one must have the remote's owner and repository, and its host when it names one. A remote that cannot be read, or a name that is no repository, is not this rule's business.
 async function targetsRemote(root, remote, repo, git) {
   if (repo === undefined) return true;
   const url = await git(['remote', 'get-url', remote], root);
-  const slug = text => text.trim().replaceAll('\\', '/').replace(/\.git$/u, '').split(/[/:]/u).slice(-2).join('/').toLowerCase();
-  return url.exitCode !== 0 || slug(url.stdout) === slug(repo);
+  if (url.exitCode !== 0) return false;
+  const named = destinationOf(repo, false);
+  const actual = destinationOf(url.stdout, true);
+  return named !== undefined && actual !== undefined && named.owner === actual.owner && named.repo === actual.repo && (named.host === undefined || named.host === actual.host);
 }
 
-// Whether the pull request text of `create` has a stated reason, in a `--body` or in a `--body-file` read relative to `dir`; text the command does not spell out is no declaration.
-async function declaresReason(create, dir, read) {
-  const texts = [...create.bodies];
-  for (const file of create.files) {
-    const path = file.replaceAll('\\', '/');
-    try { texts.push(await read(/^(?:[A-Za-z]:|\/)/u.test(path) ? path : `${dir}/${path}`)); } catch { /* An unreadable file declares nothing. */ }
+// The file a body option names, resolved against `dir` with the host's path rules, or undefined when the command does not name a file it can resolve: standard input (`-`), or on Windows a path relative to a drive's own directory (`C:x`).
+function bodyPath(file, dir, platform) {
+  if (file === '-') return undefined;
+  if (platform !== 'win32') return file.startsWith('/') ? file : `${dir}/${file}`;
+  const path = file.replaceAll('\\', '/');
+  if (/^[A-Za-z]:(?!\/)/u.test(path)) return undefined;
+  return /^(?:[A-Za-z]:)?\//u.test(path) ? path : `${dir}/${path}`;
+}
+
+// Whether the effective pull request text of `create` has a stated reason, in a `--body` or in a `--body-file` read relative to `dir` with a size limit; text the command does not spell out is no declaration.
+async function declaresReason({ body }, dir, read, platform) {
+  if (body === undefined) return false;
+  let text = body.value;
+  if (body.kind === 'file') {
+    const path = bodyPath(body.value, dir, platform);
+    if (path === undefined) return false;
+    try { text = await read(path, BODY_LIMIT); } catch { return false; }
   }
-  return texts.some(text => DECLARATION.test(text));
+  return typeof text === 'string' && text.length <= BODY_LIMIT && DECLARATION.test(text);
 }
 
 async function hasStamp(root, sha, git, read) {
@@ -292,12 +385,15 @@ export async function unstampedCommit(root, sha, baseRef, state, git, read) {
  * `<remote>/<base>` is integrated; a records-only head is covered by the stamp of the first commit below it that changes anything but work records, and a merge of the base counts only by what it adds beyond its parents.
  * The mode is the `- Integration gate: off|observe|enforce` line of the selected state's `project-setup.md` on `<remote>/<base>`, or at HEAD when that ref is missing (a missing line is `observe`): `observe` returns a
  * `note` for the caller to show after the run, `enforce` a `deny`. It fails open on a git fault: this guard enforces a process rule, not an authority.
- * `git(argv, cwd)` resolves to `{ exitCode, stdout }`; `read(path)` resolves to a file's text or rejects.
+ * `git(argv, cwd)` resolves to `{ exitCode, stdout }`; `read(path, limit)` resolves to a file's text or rejects, and a body file is read with a `limit` in bytes that the caller honours by rejecting a larger file or one that is not a regular file.
+ * `platform` (`win32` or another `process.platform` name) selects the path rules for a body file; without it a drive-letter `cwd` means Windows.
  * A `git push` also reports commits no recorded review covers when the caller passes `coverage({ root, head, base, baseRef })`, which resolves to those commit SHAs (both hosts pass `gateCoverage` from
  * isswf-handoff-coverage-core.mjs); a caller without it checks stamps only.
  */
-export async function checkIntegrationGate({ command, cwd, git, read, coverage }) {
+export async function checkIntegrationGate({ command, cwd, git, read, coverage, platform }) {
   try {
+    // A Windows host names its platform; a drive-letter directory says so when it does not.
+    const host = platform ?? (/^[A-Za-z]:[\\/]/u.test(cwd) ? 'win32' : undefined);
     const problems = [];
     const unreviewed = [];
     const outside = [];
@@ -309,7 +405,7 @@ export async function checkIntegrationGate({ command, cwd, git, read, coverage }
       if (create && await targetsRemote(root, remote, create.repo, git)) {
         const open = await openInitiatives(root, remote, baseRef, state, git);
         const fromOpen = !create.forked && open.includes(/^initiative\/(.+)$/u.exec(create.head ?? branch ?? '')?.[1]);
-        if (open.length && !fromOpen && !await declaresReason(create, dir, read)) outside.push({ open, mode });
+        if (open.length && !fromOpen && !await declaresReason(create, dir, read, host)) outside.push({ open, mode });
       }
       for (const ref of refs) {
         const resolved = await git(['rev-parse', '--verify', '-q', `${ref}^{commit}`], root);

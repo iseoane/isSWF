@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { open, readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,6 +19,20 @@ const RELEASE_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const git = (argv, cwd) => new Promise(done => {
   execFile('git', argv, { cwd, encoding: 'utf8', maxBuffer: 8 << 20, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }, (error, stdout) => done({ exitCode: error ? (typeof error.code === 'number' ? error.code : 1) : 0, stdout: stdout ?? '' }));
 });
+
+// A file's text for the gate: without a `limit` the whole file; with one, a regular file of at most `limit` bytes, and a rejection for anything else, so a pipe, a device or a huge file is never read whole.
+async function readLimited(path, limit) {
+  if (limit === undefined) return readFile(path, 'utf8');
+  if (!(await stat(path)).isFile()) throw new Error('not-a-regular-file');
+  const handle = await open(path, 'r');
+  try {
+    const { bytesRead, buffer } = await handle.read(Buffer.alloc(limit + 1), 0, limit + 1, 0);
+    if (bytesRead > limit) throw new Error('over-the-limit');
+    return buffer.toString('utf8', 0, bytesRead);
+  } finally {
+    await handle.close();
+  }
+}
 
 // Refuses a CI-waiting or package-acquisition shell command, a `git commit` on a branch the session did not select, and one that records a plan
 // isswf-status cannot read back, a `git push` to the base branch that carries more than work records without the recorded grant, or (in enforce mode) an integration
@@ -81,7 +95,7 @@ export default function (pi) {
     if (verification.deny !== undefined) return { block: true, reason: verification.deny };
     const pushes = await checkRecordsPush({ command, cwd: ctx.cwd, git });
     if (pushes.deny !== undefined) return { block: true, reason: pushes.deny };
-    const gate = await checkIntegrationGate({ command, cwd: ctx.cwd, git, read: path => readFile(path, 'utf8'), coverage: gateCoverage(git) });
+    const gate = await checkIntegrationGate({ command, cwd: ctx.cwd, git, read: readLimited, coverage: gateCoverage(git), platform: process.platform });
     if (gate.deny !== undefined) return { block: true, reason: gate.deny };
     if (gate.note !== undefined && event.toolCallId !== undefined) notes.set(event.toolCallId, gate.note);
     if (branch.reobserve.length && event.toolCallId !== undefined) switching.set(event.toolCallId, branch.reobserve);
