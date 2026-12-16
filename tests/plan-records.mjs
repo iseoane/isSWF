@@ -32,6 +32,19 @@ const afterSection = base + '\n## Proposals\n\n- Unrequested idea\n\n### Evidenc
 assert.deepEqual(parsePlan(afterSection)[0].evidence, ['Synthetic record']);
 assert.deepEqual(parsePlan(afterSection + '\n' + base.replace(/^[\s\S]*?(?=## J001)/u, '').replaceAll('J001', 'J002')).map(item => item.id), ['J001', 'J002']);
 assert.equal(where(afterSection + '\n- Status: pending\n'), undefined);
+// Any level-2 heading ends the job: up to three leading spaces, then `##`, then a space, a tab or the end of the line, on LF and CRLF alike.
+// A `Type:` line after the first job stays ignored, so it neither reopens the preamble scan nor conflicts with the plan's own Type.
+const secondJob = base.replace(/^[\s\S]*?(?=## J001)/u, '').replaceAll('J001', 'J002');
+for (const heading of ['  ## Proposals', '   ## Proposals', '##\tProposals', '##']) {
+  for (const eol of ['\n', '\r\n']) {
+    const tag = JSON.stringify([heading, eol]);
+    const text = `${base}\n${heading}\n\n- Unrequested idea\n\nType: enhancement\n\n### Evidence\n\n- Under the section\n\n${secondJob}`.replaceAll('\n', eol);
+    const jobs = parsePlan(text);
+    assert.deepEqual(jobs.map(item => item.id), ['J001', 'J002'], tag);
+    assert.deepEqual(jobs[0].evidence, ['Synthetic record'], tag);
+    assert.deepEqual(jobs[1].evidence, ['Synthetic record'], tag);
+  }
+}
 const second = base.replace(/## J001[\s\S]*/u, m => `${m}\n${m.replaceAll('J001', 'J002')}`);
 assert.deepEqual(where(second.replace('## J002', '## J001').replace('jobs/J002/brief-r1.md', 'jobs/J001/brief-r1.md')), { code: 'duplicate-job', job: 'J001', field: undefined, line: second.split('\n').findIndex(line => line === '## J002') + 1 });
 const cyclic = second.replace('- Depends on: None', '- Depends on: J002').replace(/(## J002[\s\S]*?)- Depends on: None/u, '$1- Depends on: J001');
