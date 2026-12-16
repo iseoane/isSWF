@@ -30,7 +30,7 @@ try {
 }
 
 const timeoutFor = win32Timeout => (process.platform === 'win32' ? win32Timeout : 60000);
-async function run(binary, args, win32Timeout = 300000, env = {}) {
+async function run(binary, args, win32Timeout = 900000, env = {}) {
   try {
     const { stdout } = await execFileAsync(binary, args, {
       cwd: source, encoding: 'utf8', timeout: timeoutFor(win32Timeout), maxBuffer: 4 * 1024 * 1024,
@@ -51,7 +51,7 @@ function reportFailures(failures) {
 }
 // Time and process starts (over the script's whole process tree) of each script, keyed by script path.
 const measurements = {};
-function scriptTask(key, script, args = [], win32Timeout = 300000, budgeted = false) {
+function scriptTask(key, script, args = [], win32Timeout = 900000, budgeted = false) {
   return {
     key, label: script,
     run: async () => {
@@ -65,7 +65,7 @@ function scriptTask(key, script, args = [], win32Timeout = 300000, budgeted = fa
     },
   };
 }
-const nodeTask = (key, script, ...args) => scriptTask(key, script, args, 300000, script.startsWith('tests/'));
+const nodeTask = (key, script, ...args) => scriptTask(key, script, args, 900000, script.startsWith('tests/'));
 // A commit after a job's last reviewed candidate that no review covers fails the run only with ISSWF_COVERAGE=enforce (CI on ready pull requests and main);
 // otherwise it is a warning, since the push-time guard and isswf-integrate enforce it. It only reads Git state; CI fetches the full history this reads.
 function coverageTask() {
@@ -146,7 +146,7 @@ const notRunTool = (key, name) => ({ key, label: name, run: async () => NOT_RUN_
 // Slowest first, so the pool's wall clock approaches the longest single script. Each test path is a quoted literal here because
 // tooling/quality/unrun-tests.mjs and tests/isswf-branch-guard.mjs read this file for it.
 const testTable = [
-  ['releasePackageResult', 'tests/release-package.mjs', 900000],
+  ['releasePackageResult', 'tests/release-package.mjs'],
   ['bunReleaseResult', 'tests/bun-release.mjs'],
   ['integrateRefusalsCiResult', 'tests/isswf-integrate-refusals-ci.mjs'],
   ['integrateRefusalsStateResult', 'tests/isswf-integrate-refusals-state.mjs'],
@@ -246,7 +246,7 @@ const testTable = [
 const spawnLogs = await mkdtemp(join(tmpdir(), 'isswf-quality-spawns-'));
 const tasks = [
   { key: 'package', label: 'materialize and verify the committed package', run: verifyMaterializedPackage },
-  ...testTable.map(([key, script, timeout]) => scriptTask(key, script, [source], timeout, true)),
+  ...testTable.map(([key, script]) => nodeTask(key, script, source)),
   nodeTask('docsResult', 'tooling/quality/check-docs.mjs', source),
   nodeTask('workflowFlowTest', 'tests/workflow-flow.mjs', source),
   nodeTask('workflowFlowCheck', 'tooling/maintenance/workflow-flow.mjs', '--check', '--root', source),

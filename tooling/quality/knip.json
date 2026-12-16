@@ -57,6 +57,7 @@
     "tools/pi-jsonl-projection.mjs",
     "tools/factory-package.mjs",
     "tests/*.mjs",
+    "tests/e2e/*.mjs",
     "tooling/quality/host-checks.mjs",
     "tooling/quality/fsmonitor-daemons.mjs",
     "tooling/quality/fsmonitor-orphans.mjs",

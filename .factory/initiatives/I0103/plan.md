@@ -35,6 +35,13 @@ Integration: initiative-branch
 - 2026-12-15: J007 scope additions approved by the operator: (1) `isswf dispatch --acpx` optional, defaulting to the user-level pinned prefix (`~/.local/share/isswf/acpx`, operator installed it); (2) `check-quality` and `isswf-verify` fail, not skip, when the locked lint/Knip tools are missing, naming the install command; (3) a coordinator command creates a job worktree and runs the two locked `npm ci` installs. (1) is in correction cycle 1 (A003); (2) and (3) go to the next cycle. V001 F4 (unreachable `ASSIGNED` map) is proposed as a follow-up.
 - 2026-12-15: J007 V002 (Opus medium, cycles 1 and 2 reviewed together as round 3) failed on F6 (verify "not run" rule hides renamed tests or removed tests whose row is kept) and F7 (suggestion: explicit NOT RUN for separate lint/Knip). Budgets spent; operator approved one extra correction cycle (A005, Pi glm5.3-flash) plus a short delta review.
 - 2026-12-15: Operator approved adding J009 ("ok", "atácalo ya"): delta reviews get a handoff-generated, digest-bound delta diff so the Claude reviewer's per-file allowlist covers it (J007 V003 was inconclusive for this). J008 now depends on J009 so Windows also covers it.
+- 2026-12-15: Operator: include in J009 now ("Nada propuesta, incluye la corrección ya") the bound git-evidence `diff` defect seen in J009 V001: chunks 1-3 reached the Claude reviewer only as base64 (likely the model-visible JSON repeats the chunk in base64 next to the text view, so Claude Code persists the oversized result to a file the reviewer cannot read). Added as an extra correction attempt after A002, with its own review.
+- 2026-12-15: Operator: "Puedes volver a usar chatgpt como revisor": pi isswf-reviewer back to openai-codex/gpt-6.2-sol (high); J009 reviews go to the Pi reviewer through isswf dispatch.
+- 2026-12-15: J009 V002 (gpt-6.2-sol) failed on F6 (Read policy built from a second, unverified envelope read); operator approved one more correction cycle (A004: F6, F7, F8, V001 F2/F4 residuals) plus a delta review.
+- 2026-12-15: J009 closed (V003 delta; coordinator replayed the F6 RED/GREEN). J008 brief r1 written (operator "Redacta") on base 2159ed1a; operator-run on Windows.
+- 2026-12-15: Operator started the Windows coordinator session ("completa la iniciativa I0103") and set the J008 models: reviewer Claude Opus medium, worker Claude Sonnet medium, both through `isswf dispatch --agent claude`.
+- 2026-12-15: J008 live suite, first Windows run on 0a019490: 4 of 10 probes passed (two of them vacuously: the reviewer never attempted the write). Asked: (1) Pi on this machine has no `nan` provider and no `openai-codex` models; which model for the Windows Pi probes? (2) A Claude reviewer whose project is outside the factory root is refused the Read of its own `.agents/` role files and blocks; authorize that Read? Operator: (1) `openai/gpt-6.2-sol`, for these probes only, through a temporary selection file; (2) allow the Read of the factory root's `.agents/` only, everything else stays denied; fixed in J008 with tests and review.
+- 2026-12-15: Operator: "entregame la iniciativa cerrada y con Windows ok"; Sophos slows this Windows machine, so a timed-out check is rerun alone before it counts as a failure.
 
 ## J001
 
@@ -166,27 +173,31 @@ Integration: initiative-branch
 
 ## J009
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: Delta reviews read a handoff-generated delta diff
 - Depends on: J007
 - Brief: [brief-r1.md](jobs/J009/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 through isswf dispatch.
+- Next step: None.
 
 ### Acceptance
 
 - `isswf-review-prepare --since <previous candidate>` writes a digest-bound delta diff into the handoff; a live Claude reviewer reads it through `isswf dispatch` while files outside the handoff stay refused; guides en/es updated.
 
+### Evidence
+
+- V003 delta (gpt-6.2-sol): F6/F7/F8, V001 F2/F4 resolved; inconclusive only for TDD replay, coordinator replayed F6 RED/GREEN; live Claude probes bound+unbound; job stamp 10e4c61a
+
 ## J008
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: The single route works on Windows
 - Depends on: J009
-- Brief: [brief-r1.md](jobs/J008/brief-r1.md) (pending until prepared)
+- Brief: [brief-r2.md](jobs/J008/brief-r2.md)
 - Blocker: None.
-- Next step: After J009; operator-run on Windows.
+- Next step: Worker A002 fixes the reviewer `.agents/` Read and the vacuous refusal probes; then the live suite runs again.
 
 ### Acceptance
 

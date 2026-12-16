@@ -3,7 +3,7 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "5876f36f51ba46a601157ef914df968dce2d72e76a5da8aa7b579186685f53f3"
+      "sha256": "9c5ea1a656439c31e020a431e051fc84c4775c161c3c35a4ea35730fdcdb8291"
     },
     {
       "path": ".github/workflows/quality.yml",
@@ -161,7 +161,7 @@
         "tools/review-checks.mjs",
         "tools/state-migration.mjs"
       ],
-      "timeoutSeconds": 180
+      "timeoutSeconds": 600
     },
     {
       "id": "isswf-verify-stale",
@@ -371,12 +371,16 @@
         "tools/isswf-dispatch.mjs",
         "tools/isswf-dispatch-core.mjs",
         "tests/isswf-dispatch.mjs",
+        "tests/isswf-dispatch-live-refusal.mjs",
+        "tests/isswf-dispatch-read-rules.mjs",
+        "tests/e2e/isswf-dispatch-live.mjs",
+        "tests/e2e/stream-evidence.mjs",
         "tests/support/git-fixture.mjs",
         "tools/",
         "tooling/host-tests/package.json",
         "tooling/host-tests/package-lock.json"
       ],
-      "timeoutSeconds": 300
+      "timeoutSeconds": 600
     },
     {
       "id": "fsmonitor-orphans",
@@ -459,7 +463,7 @@
         "tools/check-test-budgets.mjs",
         "tests/check-test-budgets.mjs"
       ],
-      "timeoutSeconds": 900,
+      "timeoutSeconds": 1800,
       "exclusive": true
     },
     {
@@ -569,7 +573,7 @@
         "tools/isswf-snapshot-core.mjs",
         "tools/project-state.mjs"
       ],
-      "timeoutSeconds": 120
+      "timeoutSeconds": 600
     },
     {
       "id": "isswf-ledger",
@@ -676,7 +680,7 @@
         "tools/project-state.mjs",
         "tools/trusted-git.mjs"
       ],
-      "timeoutSeconds": 120
+      "timeoutSeconds": 600
     },
     {
       "id": "isswf-handoff-coverage-merges",
@@ -716,7 +720,7 @@
         "tools/project-state.mjs",
         "tools/trusted-git.mjs"
       ],
-      "timeoutSeconds": 120
+      "timeoutSeconds": 600
     },
     {
       "id": "isswf-handoff-coverage-ranges",
@@ -755,7 +759,7 @@
         "tools/project-state.mjs",
         "tools/trusted-git.mjs"
       ],
-      "timeoutSeconds": 120
+      "timeoutSeconds": 600
     },
     {
       "id": "isswf-handoff-coverage-resolutions",
@@ -841,7 +845,7 @@
         "tools/token-native-transcript-core.mjs",
         "tools/trusted-git.mjs"
       ],
-      "timeoutSeconds": 120
+      "timeoutSeconds": 600
     },
     {
       "id": "docs-only",
@@ -1334,7 +1338,7 @@
         "tests/isswf-integrate-initiative.mjs",
         "tests/support/"
       ],
-      "timeoutSeconds": 120
+      "timeoutSeconds": 600
     }
   ]
 }

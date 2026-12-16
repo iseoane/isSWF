@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { chmod, lstat, mkdir, mkdtemp, readFile, realpath, rm, rmdir, stat, symlink, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { delimiter, dirname, join, resolve } from 'node:path';
+import { delimiter, dirname, join, posix, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
@@ -28,6 +28,12 @@ const standin = join(root, 'standin-acp.mjs');
 const adapterPin = agent => ACPX_PINS.adapters[agent];
 const adapterBinPath = agent => join(pinnedPrefix, 'node_modules', ...adapterPin(agent).name.split('/'), 'dist/index.js');
 const fakePiBin = join(root, 'fake pi bin');
+const realSource = await realpath(source);
+const nativeReadRule = (path, subtree = false) => {
+  const text = process.platform === 'win32' ? `//${path[0].toLowerCase()}${path.slice(2).replaceAll('\\', '/')}` : `//${path}`;
+  return subtree ? `${text}/**` : text;
+};
+const factoryAgentsRule = `Read(${nativeReadRule(join(realSource, '.agents'), true)})`;
 const BRIEF = '.factory/initiatives/I0001/jobs/J001/brief-r1.md';
 const CLAUDE_MODEL = 'anthropic/test-model';
 const PI_MODEL = 'nan/test-model';
@@ -274,7 +280,17 @@ try {
     assert.equal(await exists(recordDir), false, 'a refusal writes no record');
   }
 
+  // The opt-in live suite refuses without its opt-in; this focused check calls no model and runs here so CI and the job tier execute it.
+  {
+    const refusal = spawnSync(process.execPath, [join(source, 'tests/isswf-dispatch-live-refusal.mjs'), source], { encoding: 'utf8', windowsHide: true, timeout: 60000 });
+    assert.equal(refusal.status, 0, `${refusal.stdout}${refusal.stderr}`);
+  }
 
+  // The Read allowlist rule forms and the factory-root grant are checked by a focused test that calls no model.
+  {
+    const rules = spawnSync(process.execPath, [join(source, 'tests/isswf-dispatch-read-rules.mjs'), source], { encoding: 'utf8', windowsHide: true, timeout: 60000 });
+    assert.equal(rules.status, 0, `${rules.stdout}${rules.stderr}`);
+  }
 
   const { dispatch } = await import(pathToFileURL(corePath).href);
   const recordDirFor = name => join(root, `${name}.records`);
@@ -290,9 +306,11 @@ try {
 
   // Without --acpx the dispatch resolves the standard pinned prefix under the user data directory, per platform.
   {
-    assert.equal(defaultAcpxPath({ env: { XDG_DATA_HOME: join(root, 'data') }, platform: 'linux' }), join(root, 'data', 'isswf', 'acpx', 'node_modules', 'acpx', 'dist', 'cli.js'));
-    assert.equal(defaultAcpxPath({ env: { HOME: join(root, 'home') }, platform: 'linux' }), join(root, 'home', '.local', 'share', 'isswf', 'acpx', 'node_modules', 'acpx', 'dist', 'cli.js'));
-    assert.equal(defaultAcpxPath({ env: { XDG_DATA_HOME: 'relative', HOME: join(root, 'home') }, platform: 'linux' }), join(root, 'home', '.local', 'share', 'isswf', 'acpx', 'node_modules', 'acpx', 'dist', 'cli.js'), 'a non-absolute XDG_DATA_HOME is ignored');
+    // Linux resolution follows POSIX rules, so its fixtures are POSIX paths even on a Windows host.
+    const posixRoot = '/var/isswf-fixture';
+    assert.equal(defaultAcpxPath({ env: { XDG_DATA_HOME: posix.join(posixRoot, 'data') }, platform: 'linux' }), posix.join(posixRoot, 'data', 'isswf', 'acpx', 'node_modules', 'acpx', 'dist', 'cli.js'));
+    assert.equal(defaultAcpxPath({ env: { HOME: posix.join(posixRoot, 'home') }, platform: 'linux' }), posix.join(posixRoot, 'home', '.local', 'share', 'isswf', 'acpx', 'node_modules', 'acpx', 'dist', 'cli.js'));
+    assert.equal(defaultAcpxPath({ env: { XDG_DATA_HOME: 'relative', HOME: posix.join(posixRoot, 'home') }, platform: 'linux' }), posix.join(posixRoot, 'home', '.local', 'share', 'isswf', 'acpx', 'node_modules', 'acpx', 'dist', 'cli.js'), 'a non-absolute XDG_DATA_HOME is ignored');
     assert.equal(defaultAcpxPath({ env: { LOCALAPPDATA: 'C:\\Users\\u\\AppData\\Local' }, platform: 'win32' }), 'C:\\Users\\u\\AppData\\Local\\isswf\\acpx\\node_modules\\acpx\\dist\\cli.js');
     assert.equal(defaultAcpxPath({ env: { XDG_DATA_HOME: 'C:/data' }, platform: 'win32' }), undefined, 'win32 resolves only %LOCALAPPDATA%');
     assert.equal(defaultAcpxPath({ env: { LOCALAPPDATA: 'C:/data' }, platform: 'linux' }), undefined, 'linux ignores %LOCALAPPDATA%');
@@ -304,7 +322,7 @@ try {
     const emptyHome = join(root, 'no-acpx-home');
     const recordDir = recordDirFor('default-acpx-missing');
     await assert.rejects(
-      dispatch({ project, agent: 'pi', role: 'isswf-researcher', task: baseTask(), recordDir, env: { ...envFor('default-acpx-missing', 'ok'), XDG_DATA_HOME: '', HOME: emptyHome }, timeoutMs: 20000 }),
+      dispatch({ project, agent: 'pi', role: 'isswf-researcher', task: baseTask(), recordDir, env: { ...envFor('default-acpx-missing', 'ok'), XDG_DATA_HOME: '', HOME: emptyHome, LOCALAPPDATA: emptyHome }, timeoutMs: 20000 }),
       error => {
         assert.equal(error.code, 'default-acpx-missing', error.message);
         assert.match(error.message, /no acpx CLI at .+isswf[/\\]acpx[/\\]node_modules[/\\]acpx[/\\]dist[/\\]cli\.js/u);
@@ -314,7 +332,7 @@ try {
       },
     );
     assert.equal(await exists(recordDir), false, 'the missing-prefix refusal writes no record');
-    const missingDataDir = await dispatch({ project, agent: 'pi', role: 'isswf-researcher', task: baseTask(), recordDir, env: { XDG_DATA_HOME: '', HOME: '' }, timeoutMs: 20000 }).then(() => undefined, error => error);
+    const missingDataDir = await dispatch({ project, agent: 'pi', role: 'isswf-researcher', task: baseTask(), recordDir, env: { XDG_DATA_HOME: '', HOME: '', LOCALAPPDATA: '' }, timeoutMs: 20000 }).then(() => undefined, error => error);
     assert.equal(missingDataDir.code, 'default-acpx-missing', missingDataDir.message);
     assert.match(missingDataDir.message, /cannot be resolved/u);
   }
@@ -323,7 +341,7 @@ try {
   {
     const taskFile = join(root, 'default-acpx-task.md');
     await put(taskFile, `${baseTask()}\n`);
-    const env = { ...envFor('cli-default-acpx-missing', 'ok'), XDG_DATA_HOME: '', HOME: join(root, 'no-acpx-home') };
+    const env = { ...envFor('cli-default-acpx-missing', 'ok'), XDG_DATA_HOME: '', HOME: join(root, 'no-acpx-home'), LOCALAPPDATA: join(root, 'no-acpx-home') };
     const recordDir = recordDirFor('cli-default-acpx-missing');
     const refused = cli('cli-default-acpx-missing', ['--project', project, '--agent', 'pi', '--role', 'isswf-researcher', '--task-file', taskFile, '--record-dir', recordDir], 'ok', env);
     assert.equal(refused.status, 2, refused.stderr.trim());
@@ -772,42 +790,60 @@ try {
     const relativeBin = join(project, 'relative-bin');
     const previousCwd = process.cwd();
     try {
-      await put(join(relativeBin, 'pi'), `#!${process.execPath}\n${fakePiSource}`);
-      await chmod(join(relativeBin, 'pi'), 0o755);
       process.chdir(dispatcherDir);
-      const relativeEnv = { ...envFor('reviewer-relative-path', 'ok'), PATH: 'relative-bin' };
-      const relativeResult = await run('reviewer-relative-path', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, env: relativeEnv }).catch(error => error);
-      assert.equal(relativeResult.status, 'finished', relativeResult.code ?? relativeResult.message);
-      const relativeRecorded = JSON.parse(await readFile(envFor('reviewer-relative-path', 'ok').STANDIN_RECORD, 'utf8'));
-      const relativeWrapper = join(relativeRecorded.path.split(delimiter)[0], relativeRecorded.env.PI_ACP_PI_COMMAND);
-      assert.ok((await readFile(relativeWrapper, 'utf8')).includes(`exec '${join(relativeBin, 'pi')}'`), 'the wrapper runs the Pi executable resolved in the target checkout as an absolute path');
-      const wrappedRelative = runWrapper(relativeRecorded.env.PI_ACP_PI_COMMAND, { ...envFor('reviewer-relative-path', 'ok'), ...relativeRecorded.env, PATH: relativeRecorded.path }, false);
-      assert.equal(wrappedRelative.status, 0, wrappedRelative.stderr);
-      const relativeFakePi = JSON.parse(await readFile(envFor('reviewer-relative-path', 'ok').FAKE_PI_RECORD, 'utf8'));
-      assert.deepEqual(relativeFakePi.tools, ['isswf_git_content', 'isswf_git_diff', 'isswf_git_identity'], 'the relative-PATH launch registers all three bound evidence tools');
-      assert.deepEqual(relativeFakePi.errors, []);
+      // The shebang executable is a POSIX fixture; native Windows resolves a pi.cmd and pi-launcher.js pair instead.
+      if (process.platform !== 'win32') {
+        await put(join(relativeBin, 'pi'), `#!${process.execPath}\n${fakePiSource}`);
+        await chmod(join(relativeBin, 'pi'), 0o755);
+        const relativeEnv = { ...envFor('reviewer-relative-path', 'ok'), PATH: 'relative-bin' };
+        const relativeResult = await run('reviewer-relative-path', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, env: relativeEnv }).catch(error => error);
+        assert.equal(relativeResult.status, 'finished', relativeResult.code ?? relativeResult.message);
+        const relativeRecorded = JSON.parse(await readFile(envFor('reviewer-relative-path', 'ok').STANDIN_RECORD, 'utf8'));
+        const relativeWrapper = join(relativeRecorded.path.split(delimiter)[0], relativeRecorded.env.PI_ACP_PI_COMMAND);
+        assert.ok((await readFile(relativeWrapper, 'utf8')).includes(`exec '${join(relativeBin, 'pi')}'`), 'the wrapper runs the Pi executable resolved in the target checkout as an absolute path');
+        const wrappedRelative = runWrapper(relativeRecorded.env.PI_ACP_PI_COMMAND, { ...envFor('reviewer-relative-path', 'ok'), ...relativeRecorded.env, PATH: relativeRecorded.path }, false);
+        assert.equal(wrappedRelative.status, 0, wrappedRelative.stderr);
+        const relativeFakePi = JSON.parse(await readFile(envFor('reviewer-relative-path', 'ok').FAKE_PI_RECORD, 'utf8'));
+        assert.deepEqual(relativeFakePi.tools, ['isswf_git_content', 'isswf_git_diff', 'isswf_git_identity'], 'the relative-PATH launch registers all three bound evidence tools');
+        assert.deepEqual(relativeFakePi.errors, []);
 
-      // A relative entry that exists only under the dispatcher's directory does not let preflight accept an executable the child cannot run.
-      await rm(relativeBin, { recursive: true, force: true });
-      await put(join(dispatcherDir, 'relative-bin', 'pi'), `#!${process.execPath}\n${fakePiSource}`);
-      await chmod(join(dispatcherDir, 'relative-bin', 'pi'), 0o755);
-      await assert.rejects(run('reviewer-relative-outside', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, env: { ...envFor('reviewer-relative-outside', 'ok'), PATH: 'relative-bin' } }), error => {
-        assert.equal(error.code, 'host-executable-not-found', error.message);
-        return true;
-      });
-      assert.equal(await exists(recordDirFor('reviewer-relative-outside')), false, 'a Pi executable only in the dispatcher directory writes no record');
-      assert.equal(await exists(envFor('reviewer-relative-outside', 'ok').STANDIN_RECORD), false, 'a Pi executable only in the dispatcher directory starts no process');
+        // A relative entry that exists only under the dispatcher's directory does not let preflight accept an executable the child cannot run.
+        await rm(relativeBin, { recursive: true, force: true });
+        await put(join(dispatcherDir, 'relative-bin', 'pi'), `#!${process.execPath}\n${fakePiSource}`);
+        await chmod(join(dispatcherDir, 'relative-bin', 'pi'), 0o755);
+        await assert.rejects(run('reviewer-relative-outside', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, env: { ...envFor('reviewer-relative-outside', 'ok'), PATH: 'relative-bin' } }), error => {
+          assert.equal(error.code, 'host-executable-not-found', error.message);
+          return true;
+        });
+        assert.equal(await exists(recordDirFor('reviewer-relative-outside')), false, 'a Pi executable only in the dispatcher directory writes no record');
+        assert.equal(await exists(envFor('reviewer-relative-outside', 'ok').STANDIN_RECORD), false, 'a Pi executable only in the dispatcher directory starts no process');
+      }
 
-      // On Windows a relative PATH entry resolves the shim to an absolute launcher path for the wrapper.
+      // A relative PATH entry resolves the Windows shim to an absolute launcher path for the wrapper. The simulated case runs on every host; native Windows also runs it without the platform override.
       const relativeWin = join(project, 'relative-win');
-      await put(join(relativeWin, 'pi.cmd'), '@echo off\r\n');
-      await put(join(relativeWin, 'pi-launcher.js'), fakePiSource);
-      const winRelative = await run('reviewer-relative-win', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, platform: 'win32', env: { ...envFor('reviewer-relative-win', 'ok'), PATH: 'relative-win' } }).catch(error => error);
-      assert.equal(winRelative.status, 'finished', winRelative.code ?? winRelative.message);
-      const winRelativeRecorded = JSON.parse(await readFile(envFor('reviewer-relative-win', 'ok').STANDIN_RECORD, 'utf8'));
-      const winRelativeWrapper = join(recordDirFor('reviewer-relative-win'), 'pi-evidence-bin', winRelativeRecorded.env.PI_ACP_PI_COMMAND);
-      assert.ok((await readFile(winRelativeWrapper, 'utf8')).includes(`"${join(relativeWin, 'pi-launcher.js').replaceAll('%', '%%')}"`), 'the Windows wrapper runs an absolute launcher path resolved in the target checkout');
-      await rm(relativeWin, { recursive: true, force: true });
+      const winCases = [{ name: 'reviewer-relative-win', options: { platform: 'win32' } }, ...(process.platform === 'win32' ? [{ name: 'reviewer-relative-win-native', options: {} }] : [])];
+      for (const { name, options } of winCases) {
+        await put(join(relativeWin, 'pi.cmd'), '@echo off\r\n');
+        await put(join(relativeWin, 'pi-launcher.js'), fakePiSource);
+        const winRelative = await run(name, 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, ...options, env: { ...envFor(name, 'ok'), PATH: 'relative-win' } }).catch(error => error);
+        assert.equal(winRelative.status, 'finished', winRelative.code ?? winRelative.message);
+        const winRelativeRecorded = JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
+        const winRelativeWrapper = join(recordDirFor(name), 'pi-evidence-bin', winRelativeRecorded.env.PI_ACP_PI_COMMAND);
+        assert.ok((await readFile(winRelativeWrapper, 'utf8')).includes(`"${join(relativeWin, 'pi-launcher.js').replaceAll('%', '%%')}"`), 'the Windows wrapper runs an absolute launcher path resolved in the target checkout');
+
+        // A pair that exists only under the dispatcher's directory does not let preflight accept a shim the child cannot run.
+        await rm(relativeWin, { recursive: true, force: true });
+        await put(join(dispatcherDir, 'relative-win', 'pi.cmd'), '@echo off\r\n');
+        await put(join(dispatcherDir, 'relative-win', 'pi-launcher.js'), fakePiSource);
+        const outsideName = `${name}-outside`;
+        await assert.rejects(run(outsideName, 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask, ...options, env: { ...envFor(outsideName, 'ok'), PATH: 'relative-win' } }), error => {
+          assert.equal(error.code, 'host-executable-not-found', error.message);
+          return true;
+        });
+        assert.equal(await exists(recordDirFor(outsideName)), false, 'a Windows shim only in the dispatcher directory writes no record');
+        assert.equal(await exists(envFor(outsideName, 'ok').STANDIN_RECORD), false, 'a Windows shim only in the dispatcher directory starts no process');
+        await rm(join(dispatcherDir, 'relative-win'), { recursive: true, force: true });
+      }
     } finally {
       process.chdir(previousCwd);
       await rm(relativeBin, { recursive: true, force: true });
@@ -836,9 +872,10 @@ try {
     assert.deepEqual(JSON.parse(await readFile(claudeResult.argv[policyAt + 1], 'utf8')), { autoApprove: ['isswf_git_evidence: identity', 'isswf_git_evidence: diff', 'isswf_git_evidence: content', ...claudeHandoffFiles.map(path => `Read ${path}`)] }, 'the policy approves the three bound evidence tools and the Read of exactly the handoff files');
     const claudeAllowedAt = claudeResult.argv.indexOf('--allowed-tools');
     assert.ok(claudeAllowedAt > 0, 'a bound Claude review grants the handoff files in the Read allowlist');
-    assert.deepEqual(claudeResult.argv[claudeAllowedAt + 1].split(','), claudeHandoffFiles.map(path => `Read(//${path})`), 'the bound allowlist grants exactly the verified handoff files, one rule per file');
-    assert.ok(!claudeResult.argv[claudeAllowedAt + 1].includes('/**'), 'the bound allowlist emits no directory or glob rule');
+    assert.deepEqual(claudeResult.argv[claudeAllowedAt + 1].split(','), claudeHandoffFiles.map(path => `Read(${nativeReadRule(path)})`).concat(factoryAgentsRule), 'the bound allowlist grants exactly the verified handoff files, one rule per file');
+    assert.equal(claudeResult.argv[claudeAllowedAt + 1].split(',').filter(entry => entry.includes('*')).length, 1, 'the bound allowlist emits no glob rule except the factory .agents directory');
     assert.match(claudeResult.note ?? '', /within the bound-evidence limits/u, 'the bound launch notes the approved handoff reads');
+    assert.match(claudeResult.note ?? '', /`\.agents\/\*\*` allowlist rule/u, 'claudeResult: the note names the factory root .agents/ grant beside the handoff-file reads');
     const claudeBindings = JSON.parse(bindingEntry.value);
     assertBindings(claudeBindings);
     const claudeRecorded = JSON.parse(await readFile(envFor('reviewer-claude', 'ok').STANDIN_RECORD, 'utf8'));
@@ -860,7 +897,7 @@ try {
       await put(changedHandoff.handoff.path, `${JSON.stringify(changedEnvelope, null, 2)}\n`);
       const changedRecordDir = recordDirFor('reviewer-changed-envelope');
       await mkdir(changedRecordDir, { recursive: true });
-      await assert.rejects(handoffReadOptions({ task: changedTask, recordDir: changedRecordDir, policyName: 'permission-policy.json' }), error => {
+      await assert.rejects(handoffReadOptions({ task: changedTask, recordDir: changedRecordDir, policyName: 'permission-policy.json', factoryRoot: realSource }), error => {
         assert.equal(error.code, 'handoff-policy-refused', error.message);
         assert.match(error.message, /does not match the handoff-sha256/u, error.message);
         return true;
@@ -890,6 +927,14 @@ try {
     assert.equal(await exists(recordDirFor('reviewer-odd-path')), false, 'a refused binding writes no record');
     assert.equal(await exists(envFor('reviewer-odd-path', 'ok').STANDIN_RECORD), false, 'a refused binding starts no process');
 
+    // A handoff path that cannot be granted as a Read rule refuses the launch before any record directory or file exists, on the bound launch shape.
+    const commaTask = taskFor((await reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: checkpoint, candidate, out: join(root, 'handoff,comma'), host: 'claude' })).promptLines);
+    await assert.rejects(run('reviewer-comma-path', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: commaTask }), error => {
+      assert.equal(error.code, 'read-rule-path-refused', error.message);
+      return true;
+    });
+    assert.equal(await exists(recordDirFor('reviewer-comma-path')), false, 'a refused read rule writes no record directory');
+
     // A valid handoff whose patch is over the bound diff tool's limit still dispatches: the reviewer runs unbound and reads its evidence from the handoff files instead of the bound evidence tools.
     await put(join(project, 'large-change.txt'), `${'x'.repeat(80)}\n`.repeat(3000));
     git('add', '-A');
@@ -918,6 +963,7 @@ try {
     assert.equal(unboundClaude.status, 'finished');
     assert.equal(unboundClaude.evidence, 'unbound-handoff', 'an over-paths review is recorded as unbound');
     assert.match(unboundClaude.note ?? '', /content-paths-out-of-range/u, 'the unbound launch names the path-limit refusal');
+    assert.match(unboundClaude.note ?? '', /`\.agents\/\*\*` allowlist rule/u, 'unboundClaude: the note names the factory root .agents/ grant beside the handoff-file reads');
     assert.equal(unboundClaude.argv.includes('--mcp-config'), false, 'an unbound Claude review attaches no evidence server');
     // The unbound reviewer reads its evidence from the handoff files under deny-all, so the launch carries a handoff
     // permission policy that approves the Read of exactly those files — here the envelope and its diff — and nothing else.
@@ -928,8 +974,8 @@ try {
     // A ranged Read is titled `Read <path> (start - end)`, which no exact policy rule covers, so the launch also allows ranged reads through the Read allowlist; one exact rule per verified file keeps the grant inside those files.
     const wideAllowedAt = unboundClaude.argv.indexOf('--allowed-tools');
     assert.ok(wideAllowedAt > 0, 'an unbound Claude review grants the handoff files in the Read allowlist');
-    assert.deepEqual(unboundClaude.argv[wideAllowedAt + 1].split(','), [wideHandoff.handoff.path, wideHandoff.envelope.diff.path].map(path => `Read(//${path})`), 'the allowlist grants exactly the verified handoff files, one rule per file');
-    assert.ok(!unboundClaude.argv[wideAllowedAt + 1].includes('/**'), 'the allowlist emits no directory or glob rule');
+    assert.deepEqual(unboundClaude.argv[wideAllowedAt + 1].split(','), [wideHandoff.handoff.path, wideHandoff.envelope.diff.path].map(path => `Read(${nativeReadRule(path)})`).concat(factoryAgentsRule), 'the allowlist grants exactly the verified handoff files, one rule per file');
+    assert.equal(unboundClaude.argv[wideAllowedAt + 1].split(',').filter(entry => entry.includes('*')).length, 1, 'the allowlist emits no glob rule except the factory .agents directory');
 
     // A handoff whose envelope also names a review-guide copy and a remerge diff names those files in the policy too.
     await put(join(project, 'REVIEW.md'), '# Review\n\nStandard review rules.\n');
@@ -956,8 +1002,8 @@ try {
     assert.deepEqual(JSON.parse(await readFile(unboundMerge.argv[mergePolicyAt + 1], 'utf8')), { autoApprove: [mergeHandoff.handoff.path, mergeHandoff.envelope.diff.path, mergeHandoff.envelope.reviewGuide.copy, mergeHandoff.envelope.remergeDiffs[0].path].map(path => `Read ${path}`) }, 'the policy names the envelope, its diff, the review-guide copy and the remerge diff and nothing else');
     const mergeAllowedAt = unboundMerge.argv.indexOf('--allowed-tools');
     assert.ok(mergeAllowedAt > 0, 'the merge review grants the handoff files in the Read allowlist');
-    assert.deepEqual(unboundMerge.argv[mergeAllowedAt + 1].split(','), [mergeHandoff.handoff.path, mergeHandoff.envelope.diff.path, mergeHandoff.envelope.reviewGuide.copy, mergeHandoff.envelope.remergeDiffs[0].path].map(path => `Read(//${path})`), 'the merge review grants exactly the verified handoff files, one rule per file');
-    assert.ok(!unboundMerge.argv[mergeAllowedAt + 1].includes('/**'), 'the merge review emits no directory or glob rule');
+    assert.deepEqual(unboundMerge.argv[mergeAllowedAt + 1].split(','), [mergeHandoff.handoff.path, mergeHandoff.envelope.diff.path, mergeHandoff.envelope.reviewGuide.copy, mergeHandoff.envelope.remergeDiffs[0].path].map(path => `Read(${nativeReadRule(path)})`).concat(factoryAgentsRule), 'the merge review grants exactly the verified handoff files, one rule per file');
+    assert.equal(unboundMerge.argv[mergeAllowedAt + 1].split(',').filter(entry => entry.includes('*')).length, 1, 'the merge review emits no glob rule except the factory .agents directory');
 
     // A handoff prepared with `--since` also names its delta diff in the policy and the Read allowlist — one more envelope
     // file, and nothing beyond the envelope files.
@@ -987,8 +1033,8 @@ try {
     assert.deepEqual(JSON.parse(await readFile(unboundDelta.argv[deltaPolicyAt + 1], 'utf8')), { autoApprove: deltaFiles.map(path => `Read ${path}`) }, 'the delta policy names the envelope, its diff and the delta diff and nothing else');
     const deltaAllowedAt = unboundDelta.argv.indexOf('--allowed-tools');
     assert.ok(deltaAllowedAt > 0, 'the delta review grants the handoff files in the Read allowlist');
-    assert.deepEqual(unboundDelta.argv[deltaAllowedAt + 1].split(','), deltaFiles.map(path => `Read(//${path})`), 'the delta review grants exactly the verified handoff files, one rule per file');
-    assert.ok(!unboundDelta.argv[deltaAllowedAt + 1].includes('/**'), 'the delta review emits no directory or glob rule');
+    assert.deepEqual(unboundDelta.argv[deltaAllowedAt + 1].split(','), deltaFiles.map(path => `Read(${nativeReadRule(path)})`).concat(factoryAgentsRule), 'the delta review grants exactly the verified handoff files, one rule per file');
+    assert.equal(unboundDelta.argv[deltaAllowedAt + 1].split(',').filter(entry => entry.includes('*')).length, 1, 'the delta review emits no glob rule except the factory .agents directory');
     assert.match(unboundDelta.note ?? '', /delta diff/u, 'the unbound note names the delta diff among the approved handoff files');
 
     // A pair within the bound limits is allowed the same handoff reads, so `--since` works on both launch shapes: the bound
@@ -1010,9 +1056,10 @@ try {
     assert.deepEqual(JSON.parse(await readFile(boundDelta.argv[boundDeltaPolicyAt + 1], 'utf8')), { autoApprove: ['isswf_git_evidence: identity', 'isswf_git_evidence: diff', 'isswf_git_evidence: content', ...boundDeltaFiles.map(path => `Read ${path}`)] }, 'the bound delta policy approves the evidence tools and the Read of exactly the handoff files the envelope names, including the delta diff');
     const boundDeltaAllowedAt = boundDelta.argv.indexOf('--allowed-tools');
     assert.ok(boundDeltaAllowedAt > 0, 'the bound delta review grants the handoff files in the Read allowlist');
-    assert.deepEqual(boundDelta.argv[boundDeltaAllowedAt + 1].split(','), boundDeltaFiles.map(path => `Read(//${path})`), 'the bound delta allowlist grants exactly the verified handoff files, one rule per file');
-    assert.ok(!boundDelta.argv[boundDeltaAllowedAt + 1].includes('/**'), 'the bound delta allowlist emits no directory or glob rule');
+    assert.deepEqual(boundDelta.argv[boundDeltaAllowedAt + 1].split(','), boundDeltaFiles.map(path => `Read(${nativeReadRule(path)})`).concat(factoryAgentsRule), 'the bound delta allowlist grants exactly the verified handoff files, one rule per file');
+    assert.equal(boundDelta.argv[boundDeltaAllowedAt + 1].split(',').filter(entry => entry.includes('*')).length, 1, 'the bound delta allowlist emits no glob rule except the factory .agents directory');
     assert.match(boundDelta.note ?? '', /within the bound-evidence limits/u, 'the bound delta launch notes the approved handoff reads');
+    assert.match(boundDelta.note ?? '', /`\.agents\/\*\*` allowlist rule/u, 'boundDelta: the note names the factory root .agents/ grant beside the handoff-file reads');
 
     // A handoff prepared without `--out` lives in the system temp directory, so the grant there must still name files and never that directory.
     const tempHandoff = await reviewHandoff({ project, initiative: 'I0001', job: 'J001', brief: BRIEF, checkpoint, base: guideCandidate, candidate: mergeCandidate, host: 'claude' });
@@ -1024,8 +1071,8 @@ try {
     const tempAllowedAt = unboundTemp.argv.indexOf('--allowed-tools');
     assert.ok(tempAllowedAt > 0, 'a default-out unbound Claude review grants its handoff files in the Read allowlist');
     const tempFiles = [tempHandoff.handoff.path, tempHandoff.envelope.diff.path, tempHandoff.envelope.reviewGuide.copy, tempHandoff.envelope.remergeDiffs[0].path];
-    assert.deepEqual(unboundTemp.argv[tempAllowedAt + 1].split(','), tempFiles.map(path => `Read(//${path})`), 'a default-out review grants exactly the verified handoff files and never a rule over the temp directory');
-    assert.ok(!unboundTemp.argv[tempAllowedAt + 1].includes('/**'), 'a default-out review emits no directory or glob rule');
+    assert.deepEqual(unboundTemp.argv[tempAllowedAt + 1].split(','), tempFiles.map(path => `Read(${nativeReadRule(path)})`).concat(factoryAgentsRule), 'a default-out review grants exactly the verified handoff files and never a rule over the temp directory');
+    assert.equal(unboundTemp.argv[tempAllowedAt + 1].split(',').filter(entry => entry.includes('*')).length, 1, 'a default-out review emits no glob rule except the factory .agents directory');
     await Promise.all(tempFiles.map(path => rm(path, { force: true })));
 
     // An agent row with no bound-evidence route refuses a reviewer before acpx starts or a record exists.
@@ -1261,7 +1308,8 @@ try {
   {
     const name = 'hang';
     const started = Date.now();
-    const result = await run(name, 'hang', { timeoutMs: 3000 });
+    // Windows acpx takes about 3.7 s to bring the stand-in to its prompt; a timeout during that startup races with process creation, so taskkill can exit nonzero and leave cleanup unknown.
+    const result = await run(name, 'hang', { timeoutMs: process.platform === 'win32' ? 9000 : 3000 });
     assert.equal(result.status, 'timeout');
     assert.equal(result.cleanup, timeoutCleanup);
     assert.ok(Date.now() - started < 15000, 'the timeout ends the run within its grace period');
@@ -1345,7 +1393,7 @@ try {
       ...(process.platform !== 'win32' && { agentCommand: standinCommand }),
     };
     await put(helper, `
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 const { dispatch } = await import(${JSON.stringify(pathToFileURL(corePath).href)});
 const started = Date.now();
@@ -1356,7 +1404,9 @@ const result = await dispatch({
     return false;
   },
 });
-console.log(JSON.stringify({ result, elapsedMs: Date.now() - started }));
+const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
+const descendantAlive = alive(Number(readFileSync(process.env.STANDIN_PID, 'utf8')));
+console.log(JSON.stringify({ result, descendantAlive, elapsedMs: Date.now() - started }));
 `);
     const started = Date.now();
     const helperRun = spawn(process.execPath, [helper], { stdio: ['ignore', 'pipe', 'pipe'], env: envFor(name, 'hang'), windowsHide: true });
@@ -1385,7 +1435,9 @@ console.log(JSON.stringify({ result, elapsedMs: Date.now() - started }));
       acpxPid = Number(await readFile(childPidFile, 'utf8'));
       standinPid = Number(await readFile(envFor(name, 'hang').STANDIN_SELF_PID, 'utf8'));
       pid = Number(await readFile(envFor(name, 'hang').STANDIN_PID, 'utf8'));
-      assert.ok(alive(pid), 'the descendant stayed alive because cleanup was unconfirmed');
+      assert.equal(output.descendantAlive, true, 'the descendant stayed alive because cleanup was unconfirmed');
+      // libuv's kill-on-close job ends a non-detached Windows descendant when the helper exits, so only POSIX observes it afterwards.
+      if (process.platform !== 'win32') assert.ok(alive(pid), 'the descendant outlives the helper process');
     } finally {
       if (acpxPid === 0) acpxPid = Number(await readFile(childPidFile, 'utf8').catch(() => '0'));
       if (standinPid === 0) standinPid = Number(await readFile(envFor(name, 'hang').STANDIN_SELF_PID, 'utf8').catch(() => '0'));
