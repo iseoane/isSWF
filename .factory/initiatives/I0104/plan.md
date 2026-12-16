@@ -26,6 +26,9 @@ Integration: initiative-branch
 - 2026-12-16: Asked whether to add J018, a guard for the single pull request. The operator noted that some work is legitimately outside an initiative, so the guard asks for a stated reason instead of forbidding. Operator: "Si pero lo quiero ya! Para asegurarnos que no la liamos más (recuerda que las guards afectan si el repo usa isswf)". J018 starts now, in parallel with J010, before J011.
 - 2026-12-16: Operator: "Cuando acabes estos 2 jobs para que me voy a cambiar a wsl porwue si no va muy lento...". The Windows session stops after J010 and J018 are integrated into `initiative/I0104`; it does not start J011. Work continues from WSL in a new session, with J011 next. The worker and reviewer models there need a new check, because the Claude Sonnet worker was chosen for the Windows machine.
 - 2026-12-16: Handoff to WSL before J010 and J018 were integrated; this replaces the stop point of the previous entry. The Windows session ran out of memory and Claude Code stopped the J010 stamp run and the J018 worker. The operator accepted to finish both in WSL. The two branches have no stamp, so they were not pushed; they travel in the bundle `C:\0-BackupVF\WorkSpace\isSWF-handoff-i0104\i0104-j010-j018.bundle`. In the WSL clone, after `git fetch origin`: `git fetch /mnt/c/0-BackupVF/WorkSpace/isSWF-handoff-i0104/i0104-j010-j018.bundle i0104-j010:i0104-j010 i0104-j018:i0104-j018`. Order: stamp and integrate J010, then J018 A002, its review, stamp and integration, then J011. Commit 67d46437 on `initiative/I0104` (reviewer effort low) still needs review coverage before the single pull request.
+- 2026-12-16: The work continued on a native Linux machine, not WSL; the branches were already on `origin`, so the bundle was not needed. J010 was stamped and integrated there.
+- 2026-12-16: J018 V003 failed on F2 and F4 after the correction budget was spent. Operator: "1 a, 2 worker nan/glm5.3-flash medium, revisor gpt sol 6.2 medium". One extra correction (A006) and a fourth review round were authorized; from J011 on the Pi worker is `nan/glm5.3-flash` at medium and the Pi reviewer `openai-codex/gpt-6.2-sol` at medium, set in `dispatch-selection.json`.
+- 2026-12-16: J018 V004 failed on a residual F4 case (a literal directory whose name holds a backslash is rewritten as a separator on Linux) and F9 (the effort settings committed on the job branch). Operator: "A". F4 is accepted as a known limit, F9 is not material because the operator authorized the settings, and J018 is integrated.
 
 ## J001
 
@@ -277,7 +280,7 @@ Integration: initiative-branch
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J018/brief-r1.md)
 - Blocker: None.
-- Next step: In WSL: attempt A002 from e065dba1c81772992326bcc19858b7ac751b4473 (partial RED tests); the guard and the guides are not started.
+- Next step: Integrate into `initiative/I0104`.
 
 ### Acceptance
 
