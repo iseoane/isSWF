@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Filter-only projection of Pi JSON-mode JSONL for the Claude coordinator's reverse route
-// (.agents/hosts/claude-code.md, "Portable JSONL projection"). It reads stdin, writes the projected records to
+// Filter-only projection of Pi JSON-mode JSONL, kept from the retired Claude coordinator -> Pi reviewer route
+// (new delegations use `isswf dispatch`). It reads stdin, writes the projected records to
 // stdout and decides nothing: it never launches Pi, retries or accepts a report.
 //
 // Any malformed input rejects the whole stream: nothing reaches stdout, the exit code is nonzero and stderr names
