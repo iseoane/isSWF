@@ -100,8 +100,8 @@ const EXPANDS = /^[\w{@*#?!$'"-]$/u;
 const CD_COMMANDS = new Set(['cd', 'chdir', 'pushd', 'set-location', 'sl']);
 // Words that start a command in the position of the next one.
 const COMMAND_LEADERS = new Set(['if', 'then', 'else', 'elif', 'while', 'until', 'do', '!', 'time', '{']);
-// A directory the command spells out, or null for `-`, a variable, a substitution or `~`.
-const literalDir = word => (word === undefined || word === '-' || /[$`~]/u.test(word) ? null : word);
+// A directory the command spells out, or null for `-`, a variable, a substitution, `~` or a word with text the scanner could not read literally (`DYNAMIC`): a guessed directory could name a different one than the shell enters.
+const literalDir = word => (word === undefined || word === '-' || word.includes(DYNAMIC) || /[$`~]/u.test(word) ? null : word);
 
 // The directory a `cd`, `pushd` or `Set-Location` call moves to, as typed; flags, `/d` and `-Path` are skipped.
 function cdTarget(args) {
@@ -176,7 +176,7 @@ function ghCommands(command) {
       const [first, ...args] = stripPrefixes(rest.slice(lead));
       const name = first === undefined ? undefined : basename(stripDynamic(first));
       if (name === 'gh') found.push({ args, cd: [...levels.at(-1)] });
-      else if (CD_COMMANDS.has(name)) levels.at(-1).push(cdTarget(args.map(stripDynamic)));
+      else if (CD_COMMANDS.has(name)) levels.at(-1).push(cdTarget(args));
     };
     const substitution = from => {
       const stop = substitutionEnd(text, from + 2);
@@ -195,8 +195,9 @@ function ghCommands(command) {
       } else if (ch === '"') {
         word ??= '';
         for (i += 1; i < text.length && text[i] !== '"';) {
+          // The shell drops a backslash before a newline inside double quotes; the scanner does not model that, so the word is unresolved.
           if (text[i] === '$' && text[i + 1] === '(') i = substitution(i);
-          else if (text[i] === '\\' && '"\\$`'.includes(text[i + 1] ?? '')) { add(text[i + 1]); i += 2; } else {
+          else if (text[i] === '\\' && text[i + 1] === '\n') { addDynamic(''); i += 2; } else if (text[i] === '\\' && '"\\$`'.includes(text[i + 1] ?? '')) { add(text[i + 1]); i += 2; } else {
             // A variable or a backtick substitution: the shell decides the text.
             (text[i] === '`' || (text[i] === '$' && EXPANDS.test(text[i + 1] ?? '')) ? addDynamic : add)(text[i]);
             i += 1;
