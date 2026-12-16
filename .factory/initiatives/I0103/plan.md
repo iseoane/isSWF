@@ -224,7 +224,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- Merged into initiative/I0103 as 2cc0fe9a, review V001 passed, Windows job-tier stamp on 4df8376e
 
 ## J011
 
@@ -242,7 +242,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- Failure reproduced: CI run 49722238986 at 2cc0fe9a, and locally on Windows with the variable spelled `Path`
 
 ## Proposals
 
