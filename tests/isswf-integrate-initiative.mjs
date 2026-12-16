@@ -165,19 +165,18 @@ try {
     git(f.project, 'fetch', '-q', '--prune', 'origin');
     assert.equal((await integrate({ ...asJob(f), gh: noGh().gh })).code, 'initiative-branch-not-found');
   }
-  // A base that moved in code needs a new stamp through this route as well, even with a delta review covering the rebased head:
-  // the stamp recorded against the old base is not equivalent, because its checks were selected against a different code base.
+  // A base that differs in code from the one the stamp recorded needs a new stamp through this route as well. The head's code is identical
+  // to the stamped commit's and only the stamp's recorded base moved, so the refusal comes from the recorded base alone and would vanish
+  // if the lookup stopped checking it.
   {
     const f = await optedIn({ recordsOnBranch: false });
     forgeCommit(f, { 'src/base-fix.mjs': 'export const fix = 1;\n' }, 'fix: main moves in code');
-    git(f.worktree, 'fetch', '-q', 'origin', 'main');
-    git(f.worktree, 'rebase', '-q', 'origin/main');
-    f.head = git(f.worktree, 'rev-parse', 'HEAD');
-    git(f.worktree, 'push', '-q', '-f', 'origin', f.branch);
-    forgeCommit(f, { [`${JOBS}/J001/V001.md`]: `# review\n\n- Base commit SHA: ${f.base}\n- Candidate commit SHA, or reproducible snapshot identity: ${f.head}\n- Aggregate verdict, copied verbatim from the reviewer's report header: pass\n` }, 'docs: delta review of the rebased head');
+    await put(f.project, `.git/isswf/verification-stamps/${f.candidate}.json`, JSON.stringify({ candidate: f.candidate, tier: 'job', base: originMain(f), checks: [] }));
+    const before = initiativeTip(f), main = originMain(f);
     const result = await integrate({ ...asJob(f), gh: noGh().gh });
     assert.equal(result.code, 'not-stamped', JSON.stringify(result));
-    assert.equal(initiativeTip(f), f.base, 'the initiative branch is unchanged');
+    assert.equal(initiativeTip(f), before);
+    assert.equal(originMain(f), main);
     assert.equal(existsSync(f.worktree), true);
   }
   // The real integration runner runs Git with GIT_LITERAL_PATHSPECS=1, so the stamp lookup cannot rely on an exclusion pathspec:

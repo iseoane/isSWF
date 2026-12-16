@@ -1213,14 +1213,21 @@ function pushHost(on: any, { mode, reviewBase, reviewCandidate, coverageFails = 
   on('state.set', () => ({ value: { isSet: true, version: 1 } }))
   on('env.get', () => ({ value: undefined }))
   on('fs.read', (_: unknown, { path }: { path: string }) => {
+    // The store is matched at the spelling the host reports, the drive form included; a Linux test host may resolve it against
+    // its own directory, so the spelling is asserted on the tail, never on a slash before the drive letter.
     const tail = path.split(String.fromCharCode(92)).join('/')
-    if (tail.endsWith(`/${commonDir}/isswf/verification-stamps/${PUSH_HEAD}.json`)) return stampReads.push(tail), { value: stamp }
-    if (tail.endsWith(`/${commonDir}/isswf/verification-stamps/${PUSH_EQUIV}.json`)) return stampReads.push(tail), { value: equivalent }
+    if (!tail.includes(`${commonDir}/isswf/verification-stamps/`)) return { deny: 'ENOENT ' + path }
+    stampReads.push(tail)
+    if (!stamped && tail.endsWith(`/${PUSH_HEAD}.json`)) return { deny: 'ENOENT ' + path }
+    if (tail.endsWith(`/${PUSH_HEAD}.json`)) return { value: stamp }
+    if (tail.endsWith(`/${PUSH_EQUIV}.json`)) return { value: equivalent }
     return { deny: 'ENOENT ' + path }
   })
   on('fs.list', (_: unknown, { path }: { path: string }) => {
     const tail = path.split(String.fromCharCode(92)).join('/')
-    return { value: tail.endsWith(`/${commonDir}/isswf/verification-stamps`) ? (stampLists.push(tail), names.map(name => ({ name, kind: 'file' as const, size: 0, mtimeMs: 0, isLink: false }))) : [] }
+    if (!tail.endsWith(`${commonDir}/isswf/verification-stamps`)) return { value: [] }
+    stampLists.push(tail)
+    return { value: names.map(name => ({ name, kind: 'file' as const, size: 0, mtimeMs: 0, isLink: false })) }
   })
   on('process.run', (_: unknown, e: { argv: string[] }) => {
     const { exitCode, stdout } = answer(e.argv)
