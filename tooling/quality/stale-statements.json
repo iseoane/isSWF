@@ -677,6 +677,11 @@
       "phrase": "keeps a 900 s Windows timeout",
       "reason": "every script has the same 900 s Windows limit; release-package has no limit of its own",
       "since": "I0103/J008"
+    },
+    {
+      "phrase": "the parser reads the section as part of the last job",
+      "reason": "a level-2 heading that is not a job ends the job in the plan parser and the plan editor",
+      "since": "I0104/J010"
     }
   ]
 }

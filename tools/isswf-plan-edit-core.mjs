@@ -6,7 +6,7 @@ const linesOf = text => text.split(/(?<=\n)/u);
 const content = line => line.replace(/\r?\n$/u, '');
 const ending = line => line.slice(content(line).length);
 const identifier = /^[A-Z][A-Z0-9-]{0,63}$/u;
-const header = /^## ([A-Z][A-Z0-9-]{0,63})$/u;
+const level2 = /^## /u;
 const eolOf = text => (text.includes('\r\n') ? '\r\n' : '\n');
 const editableFields = ['Status', 'Brief', 'Blocker', 'Next step'];
 
@@ -27,11 +27,11 @@ function guarded(text, change) {
   return next;
 }
 
-// A job runs from its heading to the next job heading.
+// A job runs from its heading to the next level-2 heading, a job heading or another section such as `## Proposals`.
 function locate(lines, job) {
   const start = lines.findIndex(line => content(line) === `## ${job}`);
   if (start < 0) throw editError('unknown-job', { job });
-  const next = lines.findIndex((line, index) => index > start && header.test(content(line)));
+  const next = lines.findIndex((line, index) => index > start && level2.test(content(line)));
   return { start, end: next < 0 ? lines.length : next };
 }
 
