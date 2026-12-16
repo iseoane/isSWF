@@ -90,6 +90,13 @@ try {
   assert.equal(await piCall(outside, 'p10', 'gh pr create --title t --head initiative/I0002'), undefined, 'the initiative branch passes');
   assert.equal(await piCall(clean, 'p11', 'gh pr create --title t'), undefined, 'no open initiative');
 
+  // The Pi host reads a body file with a size limit: a body over it is not read, so it declares nothing.
+  writeFileSync(join(outside, 'small.md'), 'Outside initiative: hotfix\n');
+  writeFileSync(join(outside, 'big.md'), `Outside initiative: hotfix\n${'x'.repeat(300000)}`);
+  assert.equal(await piCall(outside, 'p12', 'gh pr create --title t -F small.md'), undefined, 'a small body file is read');
+  assert.match((await piCall(outside, 'p13', 'gh pr create --title t -F big.md'))?.reason ?? '', /Outside initiative: <reason>/u, 'a body file over the limit is not read');
+  assert.match((await piCall(outside, 'p14', 'gh pr create --title t -F -'))?.reason ?? '', /Outside initiative: <reason>/u, 'standard input is no body file');
+
   // register.tsx has no runner here, so the Claude hook is a source check: the gate runs after the records push guard, refuses before the call and adds its note after it.
   const hooks = await readFile(join(source, 'hooks/register.tsx'), 'utf8');
   assert.ok(hooks.indexOf('await checkRecordsPush(') < hooks.indexOf('await checkIntegrationGate('), 'the gate runs after the records push guard');

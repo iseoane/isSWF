@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { initRepository } from './support/git-fixture.mjs';
 import { checker, commit, DECLARED, edit, ENFORCE, makeRepo, openInitiative, run, stamp, temp, write } from './support/integration-gate-fixture.mjs';
@@ -130,7 +130,7 @@ try {
     'cd sub/dir && gh pr create --title t -F other.md',
     "gh pr create --title t --body \"$(cat <<'EOF'\nSummary, don't panic\n\nOutside initiative: hotfix\nEOF\n)\"",
   ]) assert.deepEqual(await checker(open)(command), {}, command);
-  assert.deepEqual(await checker(open)('gh pr create --title t --body-file notes\\body.md'), {}, 'a Windows relative path reads the same file');
+  assert.deepEqual(await checker(open, { platform: 'win32' })('gh pr create --title t --body-file notes\\body.md'), {}, 'a Windows relative path reads the same file');
 
   // The stamp is still needed: both reasons are in one message.
   const unstamped = edit(open, 'tools/x.mjs', 'x\n', 'code');
@@ -143,6 +143,82 @@ try {
   stamp(open, unstamped);
   assert.deepEqual(await checker(open)(DECLARED), {});
   assert.match((await checker(open)('gh pr create --title t')).deny ?? '', noteLine, 'a stamp is no declaration');
+
+  // One command and its own options: the executable may be spelled `gh.exe` or by path, and text that is not a command, a comment or a heredoc body, is never a `gh pr create`.
+  for (const command of [
+    'gh.exe pr create --title t --body "Outside initiative: hotfix for the release"',
+    'C:\\Tools\\gh.exe pr create --title t --body "Outside initiative: hotfix for the release"',
+    '/usr/local/bin/gh pr create --title t --body "Outside initiative: hotfix for the release"',
+    'sudo -u ci gh pr create --title t --body "Outside initiative: hotfix for the release"',
+    'url=$(gh pr create --title t --body "Outside initiative: hotfix for the release")',
+  ]) assert.deepEqual(await checker(open)(command), {}, command);
+  assert.match((await checker(open)('gh.exe pr create --title t')).deny ?? '', noteLine, 'gh.exe is a pull request command');
+  assert.match((await checker(open)('url=$(gh pr create --title t)')).deny ?? '', noteLine, 'a command substitution is a pull request command');
+  assert.match((await checker(open)('gh.exe pr create --title a --body "Outside initiative: x" && gh pr create --title b')).deny ?? '', noteLine, 'only the pull request that carries the line is declared');
+  assert.match((await checker(open)('gh pr create --title a && gh.exe pr create --title b --body "Outside initiative: x"')).deny ?? '', noteLine, 'the first of two pull requests is not declared by the second');
+  assert.deepEqual(await checker(open)('gh pr create --title a --body "Outside initiative: x" && gh.exe pr create --title b --body "Outside initiative: y"'), {}, 'both carry a line');
+  assert.match((await checker(open)('# gh pr create --title c --body "Outside initiative: x"\ngh pr create --title t')).deny ?? '', noteLine, 'a comment is no command');
+  assert.match((await checker(open)('cat <<EOF\ngh pr create --title fake --body "Outside initiative: x"\nEOF\ngh pr create --title t')).deny ?? '', noteLine, 'a heredoc line is no command');
+  assert.deepEqual(await checker(open)('cat <<EOF\ngh pr create --title fake\nEOF\ngh pr create --title t --body "Outside initiative: x"'), {}, 'a heredoc line does not shift the options of the real command');
+
+  // The effective body: the value of another flag is no body, the last body option wins, and `-F -` is standard input.
+  write(open, '-', 'Outside initiative: a file named dash\n');
+  const bodyLine = 'Outside initiative: hotfix';
+  assert.match((await checker(open)(`gh pr create --title "--body=${bodyLine}"`)).deny ?? '', noteLine, 'a title that looks like a body option is a title');
+  assert.match((await checker(open)(`gh pr create --body "${bodyLine}" --body "no reason"`)).deny ?? '', noteLine, 'the last body wins');
+  assert.deepEqual(await checker(open)(`gh pr create --body "no reason" --body "${bodyLine}"`), {}, 'the last body wins');
+  assert.deepEqual(await checker(open)(`gh pr create --title t -b"${bodyLine}"`), {}, 'a short option with an attached value');
+  for (const command of ['gh pr create --title t -F -', 'gh pr create --title t --body-file -', 'gh pr create --title t --body-file=-']) {
+    assert.match((await checker(open)(command)).deny ?? '', noteLine, `${command}: standard input is no file named -`);
+  }
+  // Any body file is read with a size limit the host honours.
+  const limits = [];
+  const counting = { read: async (path, limit) => { limits.push(limit); return readFileSync(path, 'utf8'); } };
+  assert.deepEqual(await checker(open, counting)('gh pr create --title t -F notes/body.md'), {});
+  assert.ok(Number.isInteger(limits[0]) && limits[0] > 0 && limits[0] <= 1 << 20, `a read limit is passed: ${limits[0]}`);
+  write(open, 'notes/big.md', `${bodyLine}\n${'x'.repeat(300000)}`);
+  const bounded = { read: async (path, limit) => { if (statSync(path).size > limit) throw new Error('too large'); return readFileSync(path, 'utf8'); } };
+  assert.match((await checker(open, bounded)('gh pr create --title t -F notes/big.md')).deny ?? '', noteLine, 'a body file over the limit is not read');
+
+  // The destination: host, owner and repository. A remote that cannot be read leaves the rule off.
+  const destination = makeRepo('destination', ENFORCE);
+  openInitiative(destination, 'I0002');
+  for (const url of ['https://github.com/acme/widget.git', 'git@github.com:acme/widget.git', 'ssh://git@github.com:22/acme/widget.git']) {
+    run(destination, 'remote', 'set-url', 'origin', url);
+    for (const repo of ['acme/widget', 'ACME/Widget', 'github.com/acme/widget', 'https://github.com/acme/widget']) {
+      assert.match((await checker(destination)(`gh pr create --title t -R ${repo}`)).deny ?? '', noteLine, `${url} and ${repo} are one destination`);
+    }
+    for (const repo of ['ghe.example.com/acme/widget', 'https://ghe.example.com/acme/widget', 'acme/other', 'other/widget']) {
+      assert.deepEqual(await checker(destination)(`gh pr create --title t -R ${repo}`), {}, `${url} and ${repo} are not`);
+    }
+  }
+  run(destination, 'remote', 'set-url', 'origin', 'https://ghe.example.com/acme/widget.git');
+  assert.deepEqual(await checker(destination)('gh pr create --title t -R github.com/acme/widget'), {}, 'GitHub.com is not the Enterprise host');
+  assert.match((await checker(destination)('gh pr create --title t --repo ghe.example.com/acme/widget')).deny ?? '', noteLine);
+  const unreadable = async (argv, cwd) => (argv[0] === 'remote' ? { exitCode: 2, stdout: '' } : git(argv, cwd));
+  assert.deepEqual(await checker(destination, { git: unreadable })('gh pr create --title t -R acme/widget'), {}, 'a failed remote lookup leaves the rule off');
+  assert.deepEqual(await checker(destination, { git: async (argv, cwd) => (argv[0] === 'remote' ? { exitCode: 0, stdout: '\n' } : git(argv, cwd)) })('gh pr create --title t -R acme/widget'), {}, 'an empty remote URL leaves the rule off');
+
+  // Body file paths follow the host platform: a backslash is a character on Linux, a separator on Windows, and `C:x` is relative to the drive's directory, which the command does not name.
+  if (process.platform !== 'win32') {
+    write(open, 'bs\\body.md', `${bodyLine}\n`);
+    write(open, 'bs/body.md', 'no reason\n');
+    write(open, 'ws/body.md', `${bodyLine}\n`);
+    write(open, 'ws\\body.md', 'no reason\n');
+    assert.deepEqual(await checker(open, { platform: 'linux' })("gh pr create --title t -F 'bs\\body.md'"), {}, 'on Linux the file is the one with a backslash in its name');
+    assert.match((await checker(open, { platform: 'linux' })("gh pr create --title t -F 'ws\\body.md'")).deny ?? '', noteLine);
+    assert.deepEqual(await checker(open, { platform: 'win32' })("gh pr create --title t -F 'ws\\body.md'"), {}, 'on Windows the backslash separates');
+    assert.match((await checker(open, { platform: 'win32' })("gh pr create --title t -F 'bs\\body.md'")).deny ?? '', noteLine);
+  }
+  const reads = [];
+  const anyName = platform => checker(open, { platform, read: async path => { reads.push(path); return `${bodyLine}\n`; } });
+  assert.match((await anyName('win32')('gh pr create --title t -F C:body.md')).deny ?? '', noteLine, 'a drive-relative path cannot be resolved');
+  assert.deepEqual(reads, [], 'and is not read');
+  assert.deepEqual(await anyName('win32')("gh pr create --title t -F 'C:\\abs\\body.md'"), {});
+  assert.deepEqual(await anyName('win32')("gh pr create --title t -F '\\\\server\\share\\body.md'"), {});
+  assert.deepEqual(reads, ['C:/abs/body.md', '//server/share/body.md']);
+  assert.deepEqual(await anyName('linux')('gh pr create --title t -F C:body.md'), {}, 'on Linux it is a relative file name');
+  assert.equal(reads.at(-1), `${open}/C:body.md`);
 
   // Another repository than the remote is not this rule's business; the one the remote names is.
   const remoteName = run(open, 'remote', 'get-url', 'origin').replaceAll('\\', '/').replace(/\.git$/u, '').split('/').slice(-2).join('/');
@@ -157,6 +233,7 @@ try {
   assert.equal(noted.deny, undefined);
   assert.match(noted.note ?? '', /integration gate \(observe\).*I0002.*Outside initiative: <reason>/su);
   assert.deepEqual(await checker(watching)(DECLARED), {});
+  assert.match((await checker(watching)('gh pr create --title t -F -')).note ?? '', noteLine, 'observe notes an unresolvable body');
   const silent = makeRepo('silent', '- Integration gate: off');
   openInitiative(silent, 'I0002');
   assert.deepEqual(await checker(silent)('gh pr create --title t'), {});

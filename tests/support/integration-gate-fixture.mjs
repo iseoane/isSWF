@@ -60,7 +60,8 @@ export function makeRepo(name, line) {
   run(repo, 'switch', '-q', '-c', 'feat');
   return repo;
 }
-export const checker = repo => command => checkIntegrationGate({ command, cwd: repo, git, read: async path => readFileSync(path, 'utf8') });
+// `extra` overrides or adds gate inputs, such as `platform`, `read` or `git`.
+export const checker = (repo, extra = {}) => command => checkIntegrationGate({ command, cwd: repo, git, read: async path => readFileSync(path, 'utf8'), ...extra });
 // The review coverage a caller may inject: the commits no recorded review covers, from the same gate wiring both hosts use.
 const { gateCoverage } = await import(pathToFileURL(join(source, 'tools/isswf-handoff-coverage-core.mjs')));
 export const covering = repo => command => checkIntegrationGate({ command, cwd: repo, git, read: async path => readFileSync(path, 'utf8'), coverage: gateCoverage(git) });
