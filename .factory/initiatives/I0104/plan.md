@@ -176,13 +176,13 @@ Integration: initiative-branch
 
 ## J011
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: The stamp gate accepts code that is already stamped
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J011/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J011/brief-r2.md)
 - Blocker: None.
-- Next step: Dispatch after the operator starts I0104.
+- Next step: Attempt A001 on Pi `nan/glm5.3-flash` medium from 1a864a506dce44d9e8cb2d70a172f9e1b3df3228.
 
 ### Acceptance
 
