@@ -34,4 +34,4 @@ Distinguish before-and-after observations from expected behavior and illustrativ
 
 State pending independent review or acceptance when relevant under project rules. Keep exact candidate and base available in the description or linked evidence as the project requires. A local snapshot is not a published PR head; disclose differences or block publication until reconciled.
 
-A pull request opened while an initiative is open and not from that initiative's branch states why in a line `Outside initiative: <reason>` of the body, written in the command or in the file it reads. What the gate does without the line depends on the project's mode; see the [Integration gate](../../../../docs/en/operations.md#integration-gate) section of the operations guide.
+A pull request opened while an initiative is open and not from that initiative's branch states why in a line `Outside initiative: <reason>` of the body, written in the command or in the file it reads. What the gate does without the line depends on the project's mode; see `docs/en/operations.md`, "Integration gate".

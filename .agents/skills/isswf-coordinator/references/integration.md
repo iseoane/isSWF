@@ -16,7 +16,7 @@ New initiatives use this flow unless their plan states `Integration: per-job-pr`
 
 ### One pull request per initiative
 
-An initiative-branch initiative opens one pull request, from `initiative/<ID>`. While an initiative is open, a `gh pr create` from any other head needs a body line `Outside initiative: <reason>`; use it only for work that really is outside the initiative, and put the line in the text itself, not behind a command substitution or standard input. Whether the gate refuses, notes or ignores a pull request without it depends on the project's mode; the [Integration gate](../../../../docs/en/operations.md#integration-gate) section of the operations guide defines the modes and the rule.
+An initiative-branch initiative opens one pull request, from `initiative/<ID>`. While an initiative is open, a `gh pr create` from any other head needs a body line `Outside initiative: <reason>`; use it only for work that really is outside the initiative, and put the line in the text itself, not behind a command substitution or standard input. Whether the gate refuses, notes or ignores a pull request without it depends on the project's mode; `docs/en/operations.md`, "Integration gate", defines the modes and the rule.
 
 ## Job integration
 
