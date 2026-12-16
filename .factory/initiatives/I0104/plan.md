@@ -23,6 +23,7 @@ Integration: initiative-branch
 - 2026-12-16: Operator: "effort low por favor", right after asking whether the reviewer is OpenAI. Applied to the reviewer: Pi `openai-codex/gpt-6.2-sol` at `low` for every I0104 review, through an `Override:` line in each dispatch. This replaces the `high` of the briefs. The worker stays at `medium`.
 - 2026-12-16: Operator: one pull request per initiative. PR #69 (reviewer effort to low) was opened by mistake and closed; its commit 67d46437 is on `initiative/I0104` and still needs review coverage. The rule was already in `integration.md`, which the coordinator had read; the integration gate does not check it.
 - 2026-12-16: Found while dispatching the J010 review, for J002 r2: `isswf dispatch` always sends the effort of `dispatch-selection.json`, so the documented `Override:` line is refused (`refused-selection`); it also reads the plan and the brief from the checkout, so a job worktree older than main is refused (`refused-plan`, `refused-brief`). Every brief needs a bare SHA on its target base line, because `isswf-review-prepare` refuses a note there; the r1 briefs are fixed at their r2.
+- 2026-12-16: Asked whether to add J018, a guard for the single pull request. The operator noted that some work is legitimately outside an initiative, so the guard asks for a stated reason instead of forbidding. Operator: "Si pero lo quiero ya! Para asegurarnos que no la liamos más (recuerda que las guards afectan si el repo usa isswf)". J018 starts now, in parallel with J010, before J011.
 
 ## J001
 
@@ -158,7 +159,7 @@ Integration: initiative-branch
 - Depends on: None
 - Brief: [brief-r3.md](jobs/J010/brief-r3.md)
 - Blocker: None.
-- Next step: Attempt A002 corrects V001 F1 (correction cycle 1 of 2), then a delta review.
+- Next step: Job-tier stamp of candidate 11e62115, then integrate into initiative/I0104.
 
 ### Acceptance
 
@@ -261,3 +262,17 @@ Integration: initiative-branch
 ### Acceptance
 
 - On Windows, a dispatch timeout that fires while acpx is still starting stops every process of the run, or reports `cleanup: unknown` when it cannot confirm that; it never reports `confirmed` with a survivor, stops no process outside the run, and the wait stays bounded; the other platforms are unchanged.
+
+## J018
+
+- Status: in-progress
+- Size: M
+- Objective: A pull request outside the open initiative must say why
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J018/brief-r1.md)
+- Blocker: None.
+- Next step: Worker attempt A001 on branch i0104-j018.
+
+### Acceptance
+
+- While an initiative is open, `gh pr create` from a branch that is not an `initiative/<ID>` branch is refused, unless the pull request text has a line `Outside initiative: <reason>`; the message names the open initiative and both ways forward. A repository that does not use isSWF is never affected, and the project's `Integration gate` mode decides between nothing (`off`), a note (`observe`) and a refusal (`enforce`).
