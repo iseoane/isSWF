@@ -785,7 +785,9 @@ async function runDispatch({
   const readOnlyExecArgs = readOnly.acpxExecArgs ?? [];
   const readOnlyEnv = readOnly.env ?? {};
   const profileArgs = profileDelivery === 'append-system-prompt' ? ['--append-system-prompt', profile.instructions] : [];
-  const prompt = `${task.trimEnd()}\n\nTrusted factory root: ${factoryRoot}\n`;
+  // The session ID exists only once acpx starts, so the hand-off line carries the dispatch ID, which result.json links to that session.
+  const dispatchId = randomUUID();
+  const prompt = `${task.trimEnd()}\n\nTrusted factory root: ${factoryRoot}\nRun line for your attempt record (copy it as is): - Run: dispatch id=${dispatchId} dir=${recordDir}\n`;
   const taskText = profileDelivery === 'task' ? `${profile.instructions}\n\n${prompt}` : prompt;
   const streamPath = join(recordDir, 'stream.ndjson');
   const stderrPath = join(recordDir, 'stderr.log');
@@ -814,7 +816,6 @@ async function runDispatch({
     : ['--agent', explicitAdapter, 'exec', '--config-option', `${effortOption}=${entry.effort}`, ...readOnlyExecArgs];
   const acpxArgs = ['--format', 'json', ...readOnlyGlobalArgs, '--cwd', checkout, '--model', entry.model, ...profileArgs, ...evidenceOptions.args, ...acpxAgentArgs];
   const argv = [process.execPath, acpxCli, ...acpxArgs];
-  const dispatchId = randomUUID();
   const startedAt = new Date().toISOString();
   const fds = [openSync(streamPath, 'w', PRIVATE_FILE), openSync(stderrPath, 'w', PRIVATE_FILE)];
   const childEnv = withPathPrefix({ ...inheritedEnv, ...readOnlyEnv, [DISPATCH_MARKER]: dispatchId, ...evidenceOptions.env }, evidenceOptions.pathEntry, platform);

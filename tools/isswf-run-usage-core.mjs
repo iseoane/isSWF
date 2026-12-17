@@ -497,7 +497,7 @@ async function piFinished(fs, meta) {
 
 // Resolves a dispatch run from its record directory: Claude's usage comes from result.json and Pi's from
 // the session file pi-acp leaves under Pi's configured session directory.
-async function resolveDispatchUsage({ id, recordDir }, { fs, piDir, piAcpMap, project }) {
+async function resolveDispatchUsage({ id, recordDir }, { fs, claudeDir, piDir, piAcpMap, project }) {
   if (typeof recordDir !== 'string' || recordDir === '') return unknownUsage('invalid-record-dir');
   let read;
   try { read = await readFile(fs, joiner(recordDir)(recordDir, 'result.json')); } catch { return unknownUsage('result-not-found'); }
@@ -505,6 +505,14 @@ async function resolveDispatchUsage({ id, recordDir }, { fs, piDir, piAcpMap, pr
   try { result = JSON.parse(read.text); } catch { return unknownUsage('result-invalid'); }
   if (!result || typeof result !== 'object' || Array.isArray(result) || result.kind !== 'isswf.dispatch' || result.dispatchId !== id) return unknownUsage('result-invalid');
   if (result.agent === 'claude') {
+    // The session transcript Claude wrote carries the reads and commands; result.json keeps only the totals acpx reported.
+    const located = typeof result.sessionId === 'string' && ID['claude session'].test(result.sessionId) ? await locateClaude(fs, claudeDir, 'session', result.sessionId) : null;
+    if (located) {
+      try {
+        const read = await readFile(fs, located.path);
+        return { ...claudeUsage(read.text, 'session', read.invalid, read.full, project), host: 'claude' };
+      } catch { /* the totals below still resolve */ }
+    }
     const usage = result.usage;
     if (!usage || typeof usage !== 'object' || Array.isArray(usage)) return unknownUsage('usage-missing');
     const tokens = {};
