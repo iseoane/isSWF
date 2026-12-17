@@ -53,6 +53,7 @@ Integration: initiative-branch
 - 2026-12-17: Operator: "Deja todo subido para continuar otro dia". Pause point. J003: V001 failed with F1 to F9 at candidate 7e9bb4ee37be; the branch `i0104-j003` is clean at 647681fb. J019: the A003 worker was still running under brief r2 on `i0104-j019`. The integration gate refused to push both job branches, because they hold unreviewed and unstamped commits; they exist only on the operator's Windows machine, and the records are on `main`.
 - 2026-12-17: Coordinator proposal for J003, open for the resumption: keep the reviewer default, the defect-class field (V001 F6) and the low effort in J003, and move the RED/GREEN replay and the brief-named checks (F1 to F5, F8) to a job of their own. Most blocking findings come from that part, and on Windows it also makes each review preparation slower.
 - 2026-12-17: Operator on the J003 split: "Dejalo ya dividido". J003 keeps the reviewer default, the defect-class field and the low effort (brief r3, S). New job J022 takes the RED/GREEN replay and the brief-named checks (brief r1, M), after J003; J001 now follows J022, because both edit the review preparation. The code on the branch is not split yet. The pause stays: nothing starts until the operator resumes.
+- 2026-12-17: Operator: "cambia el worker a sonnet medium, y el revisor a opus low". Workers run on Claude Sonnet medium and reviewers on Claude Opus low (`--agent claude`); the Claude reviewer effort in `dispatch-selection.json` is now low.
 
 ## J001
 
