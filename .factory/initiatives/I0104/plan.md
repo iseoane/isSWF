@@ -461,17 +461,21 @@ Integration: initiative-branch
 
 ## J023
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: A Codegraph call on a linked worktree is refused with the primary checkout to use
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J023/brief-r1.md)
 - Blocker: None.
-- Next step: A001 under brief r1, then review V001.
+- Next step: None.
 
 ### Acceptance
 
 - On Claude and Pi, a `codegraph_explore` call whose `projectPath` lies inside a linked Git worktree (its `.git` is a file) is refused before it runs, naming the primary checkout; an omitted `projectPath` or the primary checkout passes unchanged. Linux and Windows path forms are covered by tests without model calls; en/es guides state it.
+
+### Evidence
+
+- V001 pass; job tier exit 0 in 165 s
 
 ## J024
 
