@@ -59,6 +59,7 @@ Integration: initiative-branch
 - 2026-12-17: Coordinator used Codegraph on a linked worktree, which has no index. Proposed a guard instead of a remembered rule: refuse a Codegraph call whose `projectPath` is inside a linked worktree and name the primary checkout. Operator: "Ok", as job J023 of I0104, last in the order.
 - 2026-12-17: Question to the operator on J019 V002 (fail, round 2 of 3, both correction cycles spent): N1, `isswf-flow` reads the brief and its checkpoint only from the job branch head, so a revision committed on the base is "missing" (code fix plus a base-only fixture); N2, the coordinator skill grew about 17 words over the base after the inline restore, against acceptance 8. Options: (A) authorize a third correction cycle A004 for N1 and N2, then V003 as the last round; (B) A004 for N1 only, and decision "A" supersedes acceptance 8 for N2. Operator: "A".
 - 2026-12-17: Operator: "Hagamos 2 pruebas usa un sonnet high en una y fable medium en otro". Workers: J021 on Claude Fable 5.2 medium, J020 on Claude Sonnet high; reviewer stays Claude Opus low. Compare review rounds, correction cycles and run time. The selection file is set before each worker launch and each brief pins its model.
+- 2026-12-17: Two coordinator wait loops on `pgrep -f` matched their own shell and ran for 1h41. Proposed J024: a factory wait command plus a Claude hook guard, last in the order after J023. Operator: "Ok".
 
 ## J001
 
@@ -428,3 +429,18 @@ Integration: initiative-branch
 ### Acceptance
 
 - On Claude and Pi, a `codegraph_explore` call whose `projectPath` lies inside a linked Git worktree (its `.git` is a file) is refused before it runs, naming the primary checkout; an omitted `projectPath` or the primary checkout passes unchanged. Linux and Windows path forms are covered by tests without model calls; en/es guides state it.
+
+## J024
+
+- Status: pending
+- Size: S
+- Objective: The coordinator waits for dispatches and tiers with a factory command instead of ad hoc process loops
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J024/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Write brief r1 on the current initiative tip after J023, then start; the I0104 start covers it.
+
+### Acceptance
+
+- A factory command waits until every named dispatch record directory holds its `result.json`, or a tier run writes its result, within a timeout. It exits non-zero on timeout and reports each run's status, without matching process names. Tests cover Linux and Windows without model calls.
+- On Claude, the plugin hook refuses a Bash command that loops on `pgrep -f`, naming the wait command. Pi's host guide names the same command. The en/es guides and the coordinator's host guides state it.
