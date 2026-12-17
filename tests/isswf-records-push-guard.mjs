@@ -1,6 +1,6 @@
 import { initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -8,6 +8,8 @@ import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
 const { checkRecordsPush, GRANT_LINE, isRecordPath } = await import(pathToFileURL(join(source, 'tools/isswf-records-push-guard-core.mjs')));
+
+const { codeTip } = await import(pathToFileURL(join(source, 'tools/isswf-integrate.mjs')));
 
 const temp = realpathSync(mkdtempSync(join(tmpdir(), 'isswf-records-push-')));
 const run = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' });
@@ -181,6 +183,7 @@ try {
   assert.match((await retroDeny(RETRO, 'README.md')) ?? '', /README\.md is not a work record under \.factory\/initiatives\/ or a Markdown file directly under \.factory\/retrospectives\//u, 'the refusal says what a record is');
   // A rename counts as its two paths: from or to another path is refused.
   run(retro, 'reset', '-q', '--hard', 'origin/main');
+  mkdirSync(join(retro, '.factory/retrospectives'), { recursive: true });
   run(retro, 'mv', 'README.md', '.factory/retrospectives/readme.md');
   commit(retro, 'rename into retrospectives');
   assert.match((await checker(retro)('git push origin main')).deny ?? '', /README\.md is not a work record/u, 'a rename from another path');
@@ -200,6 +203,23 @@ try {
   // The shared definition, on the spellings Git reports on Linux and Windows alike (forward slashes always; a backslash is part of no record name).
   for (const [state, path] of [['.factory', RETRO], ['.isswf', '.isswf/retrospectives/x.md'], ['.factory', '.factory/initiatives/I0001/plan.md']]) assert.equal(isRecordPath(state, path), true, path);
   for (const [state, path] of [['.factory', '.factory\\retrospectives\\x.md'], ['.factory', '.factory/retrospectives\\x.md'], ['.factory', '.factory/retrospectives/../plan.md'], ['.factory', '.factory/retrospectives/x.md/'], ['.factory', 'C:/p/.factory/retrospectives/x.md'], ['.factory', '.isswf/retrospectives/x.md'], ['.isswf', '.factory/retrospectives/x.md'], ['.factory', '.factory/retrospectives/x.md\n']]) assert.equal(isRecordPath(state, path), false, path);
+
+  // The code tip that a CI miss names skips retrospective commits as it skips initiative records, and stops at any other shape.
+  const tip = makeRepo('tip', GRANT);
+  run(tip, 'switch', '-q', '-c', 'feat');
+  write(tip, 'tools/x.mjs', 'x\n');
+  commit(tip, 'code');
+  const codeCommit = run(tip, 'rev-parse', 'HEAD').trim();
+  write(tip, RETRO, 'r\n');
+  commit(tip, 'retrospective');
+  write(tip, record, 'z\n');
+  commit(tip, 'records');
+  const tipGit = (cwd, argv) => { const result = spawnSync('git', ['-C', cwd, ...argv], { encoding: 'utf8' }); return { status: result.status, stdout: result.stdout.trim() }; };
+  const tipOf = () => codeTip({ git: tipGit, root: tip, head: run(tip, 'rev-parse', 'HEAD').trim(), upstream: 'origin/main', stateDir: '.factory' });
+  assert.equal(tipOf(), codeCommit, 'a retrospective and records above the code commit');
+  write(tip, '.factory/retrospectives/sub/y.md', 'r\n');
+  commit(tip, 'a subdirectory is code');
+  assert.equal(tipOf(), run(tip, 'rev-parse', 'HEAD').trim(), 'a retrospective subdirectory is the code tip');
 
   // A git fault allows the command.
   assert.equal((await checkRecordsPush({ command: 'git push origin main', cwd: granted, git: async () => { throw Error('no git'); }, read: async () => '' })).deny, undefined);
