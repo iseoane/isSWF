@@ -163,7 +163,9 @@ function resolutionViolations(text) {
 const SWEEP_LABEL = 'Defect classes swept:';
 const VERDICT_FIELD = /^[-*]\s+Verdict:(.*)$/u;
 const AGGREGATE_FIELD = /^[-*]\s+Aggregate verdict\b[^:]*:(.*)$/u;
-const failed = value => /^\W*(\w+)/u.exec(value)?.[1].toLowerCase() === 'fail';
+const TEMPLATE_VALUE = /^\s*pass, fail, or inconclusive:/u;
+// A reviewer fills the template by appending the value after its label text, so that text is skipped before the word is read.
+const failed = value => /^\W*(\w+)/u.exec(value.replace(TEMPLATE_VALUE, ''))?.[1].toLowerCase() === 'fail';
 // An entry names a class when it holds text that is neither `None.` nor the template's placeholder.
 const sweepEntry = value => { const text = value.trim().replace(/^`+/u, ''); return text !== '' && !text.startsWith('<') && !/^None\.`?$/u.test(text); };
 
