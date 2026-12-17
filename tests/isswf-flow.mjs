@@ -388,6 +388,7 @@ async function refCommit(s, ref, files) {
   const sha = run(dir, 'rev-parse', 'HEAD');
   run(s.project, 'worktree', 'remove', '--force', dir);
   run(s.project, 'update-ref', ref, sha);
+  return sha;
 }
 if (failures.length) process.exitCode = 1;
 else console.log('PASS flow: the facts come from one strict block, the step from the records, and each command parses');

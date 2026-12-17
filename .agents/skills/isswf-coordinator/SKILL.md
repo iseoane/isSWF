@@ -74,8 +74,8 @@ Before choosing a path for a new request, adding or re-planning jobs, reclassify
 
 Classify what this assignment needs and briefly explain why:
 
-- When you observe a miss (a CI failure on a reviewed candidate that local checks did not report, or a revert), record the [miss block](../../roles/references/retrospective.md#misses) at once in the job's records, never by editing a reviewer's verdict; the retrospective collects it. `isswf-misses detect` proposes such blocks from Git and CI data; the coordinator still records and attributes them.
-- Run `node <factory-root>/tools/isswf-flow.mjs --project <primary checkout> --initiative I0001 --job J001` for a job's flow, step and next command.
+- When you observe a miss (a CI failure on a reviewed candidate that local checks did not report, or a revert), record the [miss block](../../roles/references/retrospective.md#misses) at once in the job's records, never by editing a reviewer's verdict; the retrospective collects it. `isswf-misses detect` proposes such blocks from Git and CI data.
+- `<factory-root>/tools/isswf-flow.mjs` prints job steps.
 - Select optional methodology from the [trigger table](#optional-methodology-triggers) below.
 
 ### Optional methodology triggers

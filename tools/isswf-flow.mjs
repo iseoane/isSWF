@@ -64,14 +64,18 @@ export async function flowOf({ project, initiative, job, branch = `${initiative.
   const checkedOut = listing.find(block => block.split(/\r?\n/u).includes(`branch refs/heads/${branch}`))?.split(/\r?\n/u)[0].slice('worktree '.length);
   const worktree = slash(checkedOut ?? join(dirname(primary), `${basename(primary)}-worktrees`, branch));
 
-  // The brief is the committed one: the branch head holds it, or the primary checkout's HEAD before the branch exists. An uncommitted change is no fact.
+  // The brief is the committed one: the first of the branch head, the remote base and the primary checkout's HEAD that holds the plan-named revision (a revision committed on the base is not on the branch until it merges). An uncommitted change is no fact.
   const briefFile = `${root}/jobs/${job}/${entry.briefName}`;
   const reasons = [];
   const holder = checkedOut ?? project;
   const dirty = git(holder, ['status', '--porcelain', '-z', '--', briefFile]);
   if (dirty.status !== 0 || dirty.stdout) reasons.push(`the brief ${briefFile} has an uncommitted change or its state cannot be read`);
-  const shown = git(project, ['show', `${head ?? 'HEAD'}:${briefFile}`]);
-  const briefText = shown.status === 0 ? shown.stdout : undefined;
+  let briefText;
+  let briefRef = head ?? 'HEAD';
+  for (const ref of [head, baseRef, 'HEAD'].filter(Boolean)) {
+    const shown = git(project, ['show', `${ref}:${briefFile}`]);
+    if (shown.status === 0) { briefText = shown.stdout; briefRef = ref; break; }
+  }
   const briefBase = briefText && /^- Target codebase base \(full Git SHA\):[ \t]*([0-9a-f]{40})\b/mu.exec(briefText)?.[1];
   const treeRef = head ?? briefBase ?? 'HEAD';
 
@@ -166,7 +170,7 @@ export async function flowOf({ project, initiative, job, branch = `${initiative.
   const step = nextStep({
     initiative, job, project: primary, worktree, checkedOut: checkedOut !== undefined, factoryRoot: slash(dirname(dirname(fileURLToPath(import.meta.url)))), stateDir, branch, remote, baseBranch: base,
     outDir: slash(join(tmpdir(), 'isswf-reviews')), status: entry.reportedStatus, blocker: entry.blocker, integration: planIntegration(planText), briefFile, briefText, briefBase,
-    checkpoint: out(project, ['log', '-1', '--format=%H', head ?? 'HEAD', '--', briefFile]), flow: verdict.flow, coverage: verdict.facts.coverage, budget: briefText === undefined ? undefined : budgetOf(briefText),
+    checkpoint: out(project, ['log', '-1', '--format=%H', briefRef, '--', briefFile]), flow: verdict.flow, coverage: verdict.facts.coverage, budget: briefText === undefined ? undefined : budgetOf(briefText),
     branchExists: head !== undefined, branchHead: head, attempts, reviews, conflicts, uncovered, codeTip, reviewerHosts, recordsMissing, stamped, targetExists: targetRef !== undefined,
     merged: head !== undefined && targetRef !== undefined && git(project, ['merge-base', '--is-ancestor', head, targetRef]).status === 0,
   });
