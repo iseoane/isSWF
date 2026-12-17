@@ -44,8 +44,10 @@ try {
   const names = makeRepo('path-name', [check('names', node('-e', 'process.stdout.write(JSON.stringify([Object.keys(process.env).filter(name => /^path$/i.test(name)), require("node:crypto").createHash("sha256").update(process.env.PATH).digest("hex")]))'))]);
   const { PATH } = process.env;
   const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^path$/iu.test(name)));
-  const named = verifyProcessWith({ ...inherited, PATH }, names.repo, '--base', names.head, '--tier', 'job');
-  assert.deepEqual(JSON.parse(named.out.results[0].stdoutTail), [[process.platform === 'win32' ? 'Path' : 'PATH'], sha256(PATH)]);
+  for (const spelling of process.platform === 'win32' ? ['PATH', 'Path', 'path'] : ['PATH']) {
+    const named = verifyProcessWith({ ...inherited, [spelling]: PATH }, names.repo, '--base', names.head, '--tier', 'job');
+    assert.deepEqual(JSON.parse(named.out.results[0].stdoutTail), [[process.platform === 'win32' ? 'Path' : 'PATH'], sha256(PATH)], spelling);
+  }
 
   // A git status that cannot be read is unknown, not clean.
   const broken = makeRepo('broken-status', [check('ok', node('-e', ''))]);
