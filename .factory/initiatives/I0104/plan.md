@@ -318,13 +318,13 @@ Integration: initiative-branch
 
 ## J015
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: Claude researcher and planner can read the factory methodology
 - Depends on: J014
-- Brief: [brief-r1.md](jobs/J015/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J015/brief-r2.md)
 - Blocker: None.
-- Next step: Dispatch after J014 closes and the operator starts I0104.
+- Next step: A001 under brief r2, then review V001.
 
 ### Acceptance
 
