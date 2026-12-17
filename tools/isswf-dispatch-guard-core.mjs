@@ -1,7 +1,6 @@
 // No Node imports and no `process` access, like tools/isswf-record-guard-core.mjs: the Claude hooks module has
 // only an injected fs. The Pi extension and hooks/register.tsx pass their own `io`.
-import { decideFlow, diffPaths, scopePaths, sectionOf, sensitiveGlobs, sensitiveHits } from './isswf-flow-core.mjs';
-import { handoffReferences, verifyHandoff } from './isswf-handoff-core.mjs';
+import { verifyHandoff } from './isswf-handoff-core.mjs';
 import { parsePlan, planErrorDetail } from './isswf-plan-core.mjs';
 import { joiner } from './isswf-snapshot-core.mjs';
 
@@ -25,7 +24,7 @@ export const fullShaAfter = (body, word) => {
   return sha?.length === 40 ? sha : undefined;
 };
 const OVERRIDE_LINE = /^Override:[ \t]+model=(\S+)[ \t]+effort=(\S+)[ \t]*$/u;
-const CONDITION_NAMES = { 2: 'selection', 3: 'references', 4: 'plan', 5: 'brief', 6: 'handoff', 7: 'flow' };
+const CONDITION_NAMES = { 2: 'selection', 3: 'references', 4: 'plan', 5: 'brief', 6: 'handoff' };
 
 class Refusal extends Error {
   constructor(condition, detail) {
@@ -184,7 +183,6 @@ async function checkPlan(planPath, job, io) {
   const found = jobs.find(candidate => candidate.id === job);
   if (!found) refuse(4, `job ${job} is not in the plan`);
   if (found.reportedStatus !== 'in-progress') refuse(4, `job ${job} is ${found.reportedStatus}; a dispatch needs it in-progress`);
-  return found;
 }
 
 // Git answers by exit code; a runtime that cannot run it makes the check fail, not pass.
@@ -213,12 +211,29 @@ async function checkBrief(project, relative, checkpoint, join, io, label = 'brie
 }
 
 // Advisory notes, never refusals, from a brief the guard has already accepted; a read or parse fault gives no note, never a refusal.
+const PERSON_SECTION = /^##[ \t]+Always needs a person[ \t]*$/mu;
 const IDENTITY_SECTION = /^##[ \t]+Identity and authorization[ \t]*$/mu;
 const HIGH_RISK = /\b(?:Risk:?[ \t]+HIGH|HIGH[ -]risk)\b/iu;
 const NEGATED = /\b(?:unless|not|except|without|if)\b[^.;]*$/iu;
 const BUDGET = /\b(?:Correction budget|Budget):.*/u;
 const ONE_ROUND = /\b(?:Correction budget:?[ \t]+(?:1|one)\b|(?<!more than )(?:at most )?one correction round)/iu;
+const backtickSpans = markdown => [...markdown.matchAll(/`([^`\n]+)`/gu)].map(match => match[1].trim().replaceAll('\\', '/').replace(/^\.\//u, ''));
 const unquoted = text => text.replace(/`[^`]*`|"[^"]*"|“[^”]*”/gu, '');
+const sectionOf = (markdown, heading) => {
+  const start = heading.exec(markdown);
+  if (!start) return '';
+  const rest = markdown.slice(start.index + start[0].length);
+  const next = rest.search(/^##[ \t]/mu);
+  return next < 0 ? rest : rest.slice(0, next);
+};
+const globRegex = glob => new RegExp(`^${glob.replace(/[.+^${}()|[\]]/gu, '\\$&').replaceAll('**', '\0').replaceAll('*', '[^/]*').replaceAll('\0', '.*')}$`, 'iu');
+
+// The scope's included paths: backticked tokens that look like paths, up to the exclusions (`Out:` or the template's `Explicit exclusions:`) or the acceptance criteria. A vague scope has none.
+function scopePaths(brief) {
+  const scope = sectionOf(brief, /^##[ \t]+Scope(?: and acceptance)?[ \t]*$/miu);
+  const end = scope.search(/^(?:[-*][ \t]+)?(?:Out|Explicit exclusions|Acceptance criteria):/mu);
+  return backtickSpans(end < 0 ? scope : scope.slice(0, end)).filter(token => !/\s/u.test(token) && /[/]|\.\w+$/u.test(token));
+}
 
 // A HIGH risk and a one-round budget, each declared in a bullet of the brief's identity section (quoted or backticked text and negated mentions do not count). The budget label may sit anywhere in its bullet, as in "- Profile: worker, .... Budget: ...".
 function highRiskWithOneRound(brief) {
@@ -238,38 +253,18 @@ async function briefNotes(project, state, references, join, io) {
     const notes = [];
     const review = await io.read(join(project, 'REVIEW.md')).catch(() => undefined);
     if (typeof review === 'string' && review.length <= MAX_CHARS) {
-      const hits = sensitiveHits(scopePaths(brief), sensitiveGlobs({ review }) ?? []);
+      const globs = backtickSpans(sectionOf(review, PERSON_SECTION)).map(glob => ({ glob, pattern: globRegex(glob) }));
+      const hits = scopePaths(brief).flatMap(path => {
+        const probe = path.replaceAll('*', 'x') + (path.endsWith('/') ? 'x' : '');
+        const found = globs.find(({ pattern }) => pattern.test(probe));
+        return found ? [`${path} (${found.glob})`] : [];
+      });
       if (hits.length) notes.push(`Brief note: its scope names paths that REVIEW.md lists under "Always needs a person": ${hits.join(', ')}. Integration needs a person's approval; this is not a refusal.`);
     }
     if (highRiskWithOneRound(brief)) notes.push('Brief note: the brief is Risk HIGH with a one-round correction budget; check that the budget fits the risk. This is not a refusal.');
     return notes;
   } catch {
     return [];
-  }
-}
-
-/**
- * For a reviewer dispatch whose job is on the light flow, the refusal that names the facts and the light path; undefined for a full job.
- * The candidate's changed paths come from the handoff's diff file, which the handoff check has just verified. A fault while computing
- * the flow gives undefined: the flow only ever refuses a review, it never decides that one is needed.
- */
-async function lightFlow({ project, state, references, size, call, join, io }) {
-  try {
-    const { initiative, job, revision } = references;
-    const text = async path => { const bytes = await io.readBytes(path); return new TextDecoder().decode(bytes); };
-    const brief = await io.read(join(project, ...`${state}/initiatives/${initiative}/jobs/${job}/brief-r${revision}.md`.split('/')));
-    const review = await io.read(join(project, 'REVIEW.md')).catch(() => undefined);
-    const flowText = await io.read(join(project, state, 'flow.json')).catch(() => undefined);
-    let flow;
-    if (flowText !== undefined) try { flow = JSON.parse(flowText); } catch { flow = null; }
-    const envelope = JSON.parse(await text(handoffReferences(call.prompt).path));
-    const changed = diffPaths(await text(envelope.diff.path)).filter(path => !path.startsWith(`${state}/initiatives/`));
-    const verdict = decideFlow({ size, changed, globs: sensitiveGlobs({ review, flow }), brief });
-    if (verdict.flow !== 'light') return undefined;
-    const { paths, coverage } = verdict.facts;
-    return `the job is on the light flow: plan size ${size}, ${paths.length} known path(s) none of them sensitive (${paths.slice(0, 5).join(', ')}${paths.length > 5 ? ', ...' : ''}), and the brief maps its ${coverage.length} acceptance criteria to test commands. A light job closes on that evidence (run each command, record a negative control) and the job-tier stamp, with no independent review; run node <factory-root>/tools/isswf-flow.mjs --project <checkout> --initiative ${initiative} --job ${job} for its next step, or add \`Review: full\` to the brief in a new revision to require a review`;
-  } catch {
-    return undefined;
   }
 }
 
@@ -291,13 +286,11 @@ async function checkCall(host, call, io) {
   }
   const references = checkReferences(call.prompt);
   const { initiative, job, revision, checkpoint } = references;
-  const entry = await checkPlan(join(project, state, 'initiatives', initiative, 'plan.md'), job, io);
+  await checkPlan(join(project, state, 'initiatives', initiative, 'plan.md'), job, io);
   await checkBrief(project, `${state}/initiatives/${initiative}/jobs/${job}/brief-r${revision}.md`, checkpoint, join, io);
   if (REVIEWER_AGENT.test(call.agent)) {
     const reason = await verifyHandoff({ prompt: call.prompt, host, agent: call.agent, references, io });
     if (reason) refuse(6, reason);
-    const light = await lightFlow({ project, state, references, size: entry.size, call, join, io });
-    if (light) refuse(7, light);
   }
   if (WORKER_AGENT.test(call.agent)) notes.push(...await briefNotes(project, state, references, join, io));
   return notes;
@@ -321,7 +314,7 @@ export async function validateDispatch({ host, input, io } = {}) {
     try {
       notes.push(...((await checkCall(host, call, io)) ?? []));
     } catch (error) {
-      if (error instanceof Refusal) return { deny: `isSWF dispatch refused for ${call.agent}: condition ${error.condition} (${CONDITION_NAMES[error.condition]}): ${error.message}.${error.condition === 7 ? '' : ' Fix it and dispatch again.'}`, condition: CONDITION_NAMES[error.condition] };
+      if (error instanceof Refusal) return { deny: `isSWF dispatch refused for ${call.agent}: condition ${error.condition} (${CONDITION_NAMES[error.condition]}): ${error.message}. Fix it and dispatch again.`, condition: CONDITION_NAMES[error.condition] };
       return { deny: `isSWF dispatch refused for ${call.agent}: dispatch guard error: ${error?.message ?? error}`, condition: 'error' };
     }
   }

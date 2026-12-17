@@ -121,7 +121,11 @@ try {
     'a command that is no test run': block({ ...GOOD, coverage: [{ criterion: 1, command: 'node -e 1' }] }),
     'no coverage': block({ ...GOOD, coverage: [] }),
   };
-  for (const [label, flowBlock] of Object.entries(bad)) full(await (await scenario({ block: flowBlock })).flow(), '## Flow');
+  for (const [label, flowBlock] of Object.entries(bad)) {
+    const result = await (await scenario({ block: flowBlock })).flow();
+    assert.equal(result.flow, 'full', label);
+    assert.ok(result.reasons.some(reason => reason.includes('## Flow')), `${label}: ${result.reasons.join()}`);
+  }
   full(await (await scenario({ block: block(GOOD), briefOptions: { required: 'yes' } })).flow(), 'Required: yes');
   });
   full(await (await scenario({ block: block(GOOD), size: 'M' })).flow(), 'size');
@@ -329,11 +333,19 @@ try {
     notUsage(consume((await s.flow()).step.command, s.wt), 'verify');
     await mkdir(join(s.project, '.git/isswf/verification-stamps'), { recursive: true });
     await writeFile(join(s.project, '.git/isswf/verification-stamps', `${s.head()}.json`), JSON.stringify({ candidate: s.head(), tier: 'job', base: s.base, checks: [] }));
+    // The records are published on the base before integration reads the reviews there; the step lists them by content and prints no command.
+    const publish = stepOf(await s.flow(), 'publish-records');
+    assert.equal(publish.missing.length, 3, publish.missing.join());
+    assert.equal(publish.command, undefined);
+    const published = {};
+    for (const name of ['brief-r1', 'A001', 'V001']) published[`${RECORDS}/${name}.md`] = await readFile(join(s.wt, RECORDS, `${name}.md`), 'utf8');
+    await refCommit(s, 'refs/remotes/origin/main', published);
     // The consumer refuses without the initiative branch on the remote, so the step is a question until it exists.
-    assert.ok(stepOf(await s.flow(), 'operator').question.includes('initiative/I0001'));
+    const lacking = stepOf(await s.flow(), 'operator');
+    assert.ok(lacking.question.includes('initiative/I0001'), lacking.question);
     run(s.project, 'update-ref', 'refs/remotes/origin/initiative/I0001', s.base);
     const integrate = await s.flow();
-    assert.equal(integrate.step.name, 'integrate');
+    assert.equal(integrate.step.name, 'integrate', JSON.stringify(integrate.step));
     assert.deepEqual(integrate.step.unfilled, ['--evidence']);
     notUsage(consume(integrate.step.command, s.project, ['--evidence', 'x']), 'integrate');
     assert.equal(pair(integrate.step, '--remote'), 'origin');

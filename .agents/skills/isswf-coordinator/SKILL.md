@@ -75,7 +75,7 @@ Before choosing a path for a new request, adding or re-planning jobs, reclassify
 Classify what this assignment needs and briefly explain why:
 
 - When you observe a miss (a CI failure on a reviewed candidate that local checks did not report, or a revert), record the [miss block](../../roles/references/retrospective.md#misses) at once in the job's records, never by editing a reviewer's verdict; the retrospective collects it. `isswf-misses detect` proposes such blocks from Git and CI data; the coordinator still records and attributes them.
-- At each step of a job, run `node <factory-root>/tools/isswf-flow.mjs --project <primary checkout> --initiative I0001 --job J001`: it prints the flow, its facts, the step and the command. Only `Review: full` in the brief tightens it; nothing selects `light`, and a reviewer dispatch for a `light` job is refused.
+- Run `node <factory-root>/tools/isswf-flow.mjs --project <primary checkout> --initiative I0001 --job J001` for a job's flow, step and next command.
 - Select optional methodology from the [trigger table](#optional-methodology-triggers) below.
 
 ### Optional methodology triggers
@@ -85,14 +85,14 @@ This table is the single place that says when an optional resource applies. The 
 | Resource | Trigger |
 | --- | --- |
 | [isswf-writing](../isswf-writing/SKILL.md) | The work creates, revises or reviews documentation, including technical guides, skills or agent instructions. |
-| [isswf-interview](../isswf-interview/SKILL.md) | The specification has gaps: a new feature, user-visible behavior change, concept missing from the glossary or unwritten acceptance. An [interview](../isswf-interview/SKILL.md) is not needed when the specification has no gaps, meaning the agent does not have to presume, infer or decide anything itself. |
+| [isswf-interview](../isswf-interview/SKILL.md) | The specification has gaps: a new feature, user-visible behavior change, concept missing from the glossary or unwritten acceptance. No [interview](../isswf-interview/SKILL.md) is needed when the agent presumes, infers and decides nothing itself. |
 | [researcher](../../roles/researcher.md) | A technical fact that affects the solution needs research beyond reading the target code. |
 | [design principles](../../roles/references/design-principles.md) | The work changes data shapes, contracts, module boundaries or responsibilities. |
 | [execution principles](../../roles/references/execution-principles.md) | The work involves parallel ownership, retries, migrations or repeated operations. |
 | [verification principles](../../roles/references/verification-principles.md) | A defect, regression, intermittent or recovery failure; acceptance that needs evidence beyond existing tests; or a multi-phase change or sweep. |
 | [isswf-debug](../isswf-debug/SKILL.md) / [bug diagnosis](../../roles/references/bug-diagnosis.md) | A bug needs causal investigation, by the worker for a simple bug or the diagnostician when a separate diagnosis is justified. |
 | [isswf-tdd](../isswf-tdd/SKILL.md) | TDD is explicitly requested, or a cheap, useful behavioral regression seam exists. Never a universal stage. |
-| [isswf-e2e](../isswf-e2e/SKILL.md) | An explicit E2E assignment or a selected critical user journey: create, run or maintain the suite with a suitable driver. Record it in `Methodology considered` only when this trigger applies; it grants no tool installation or provider calls. |
+| [isswf-e2e](../isswf-e2e/SKILL.md) | An explicit E2E assignment or a selected critical user journey: create, run or maintain the suite with a suitable driver. It grants no tool installation or provider calls. |
 | [isswf-security](../isswf-security/SKILL.md) | Trust boundaries, access or sensitive data warrant a scoped threat model, assessment or authorized hardening. It authorizes no active scans and certifies nothing. |
 | [isswf-performance](../isswf-performance/SKILL.md) | Observed slowness, an explicit budget or a representative comparison. Require correctness and comparable measurements before accepting a speedup claim. |
 | [isswf-observability](../isswf-observability/SKILL.md) | Focused instrumentation questions, proposals or authorized changes. Bound privacy, cardinality, export and retention; telemetry does not establish worker liveness or lifecycle authority. |
@@ -102,9 +102,9 @@ This table is the single place that says when an optional resource applies. The 
 
 The brief's `Methodology considered` field records the trigger-table decisions for child work. For the coordinator's own action at a materially different stage (grounding/design, assignment, consuming a result, review, PR/delivery, or resuming at a changed unit boundary), apply the same table and note a selected resource, or a declined one with its reason, in the existing plan, brief or result only when a trigger applies; an unassessed optional trigger remains minor and is not automatically a blocker. Do not turn the table into a mandatory bundle or add a second catalog.
 
-For a selected resource governing the coordinator's own action, consume its canonical content before acting. Record concise, concrete application evidence in the existing record where useful; selection, reading, a checklist, or an unrelated passing test is not application. Reuse valid consumption and evidence for unchanged scope, but reassess when the action, candidate, or relevant delta changes. During assignment, provide each child the selected canonical path and pinned version or full content, plus the evidence expected; confirm the child's available tools can actually consume it. If a required input cannot be read or supplied, block only the dependent action and continue independent work.
+For a selected resource governing the coordinator's own action, consume its canonical content before acting. Record concrete application evidence where useful; selection, reading, a checklist, or an unrelated passing test is not application. Reuse valid consumption and evidence for unchanged scope, but reassess when the action, candidate, or relevant delta changes. During assignment, provide each child the selected canonical path and pinned version or full content, plus the evidence expected; confirm the child's available tools can actually consume it. If a required input cannot be read or supplied, block only the dependent action and continue independent work.
 
-On return, compare required method evidence with the current candidate before relying on it for review or delivery. Treat claimed reading as consumption, not application; identify missing or stale application evidence and report deviations honestly. Do not begin dependent review or delivery while required evidence is unresolved. For coordinator-owned PR/delivery, apply the existing feature-delivery and isswf-pr contracts to the inspected candidate, including risk and verification evidence, rather than merely directing a worker to read them. Do not add publication approval or remote authority beyond the trusted request. These are instruction-level responsibilities, not a dispatch gate or proof of universal adherence.
+On return, compare required method evidence with the current candidate before relying on it for review or delivery. Treat claimed reading as consumption, not application; identify missing or stale evidence and report deviations. Do not begin dependent review or delivery while required evidence is unresolved. For coordinator-owned PR/delivery, apply the existing feature-delivery and isswf-pr contracts to the inspected candidate, including risk and verification evidence, rather than merely directing a worker to read them. Do not add publication approval or remote authority beyond the trusted request. These are instruction-level responsibilities, not a dispatch gate or proof of universal adherence.
 
 Current code determines existing behavior. The approved brief and acceptance criteria determine desired behavior. Investigate differences before proposing changes; do not narrow the objective to match the code.
 
@@ -179,7 +179,7 @@ On a safety stop, denial/no-retry, timeout, cancellation, or exhausted budget, s
 
 A plan, partial commit, agent response, or `ready-for-agent` state does not prove verified implementation. If execution or review is unavailable, state that and leave it pending. Do not promise integration, acceptance, merge, or deployment. For a feature-to-PR assignment, do not treat successful implementation or a delivery draft as the endpoint: complete the covered publication/CI steps, then record the specific human integration decision with the observed PR and exact candidate.
 
-Judge integration risk and acceptance yourself against the current grants, then run the `integrate` command `isswf-flow` prints.
+To integrate a reviewed job, judge risk and acceptance yourself against the current grants; the command never does. When they allow the merge, run `node <factory-root>/tools/isswf-integrate.mjs integrate --project <primary checkout> --initiative I0001 --job J001 --branch <job branch> --head <40-hex> --pr <n> --evidence "<one line>"` instead of merging by hand.
 
 At the end, return the brief or result, blockers, observed evidence, and the next verifiable boundary. Keep unrelated legacy workflows and unauthorized work outside this unit.
 
