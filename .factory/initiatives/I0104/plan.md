@@ -36,6 +36,7 @@ Integration: initiative-branch
 - 2026-12-17: Operator: "1 ok, 2 ok". J008 is integrated with V003 inconclusive, and its job-tier stamp and integration run on the Linux machine. The branch has no stamp, so it is not pushed; it travels in `C:\0-BackupVF\WorkSpace\isSWF-handoff-i0104\i0104-j008.bundle`, head `33938462efb4ffc727c48d6610dd44beb3dc1f0a`. On Linux, from the primary checkout on an up-to-date `main`: `git fetch origin`; `git fetch <bundle> i0104-j008:i0104-j008`; `git worktree add <worktree root>/i0104-j008 i0104-j008`; in that worktree run `npm ci --prefix tooling/quality --ignore-scripts --no-audit --no-fund` and the same for `tooling/host-tests`; `node tools/isswf-verify.mjs --project <worktree> --tier job`; then, from the primary checkout, `node tools/isswf-integrate.mjs integrate --project <primary checkout> --initiative I0104 --job J008 --branch i0104-j008 --head 33938462efb4ffc727c48d6610dd44beb3dc1f0a --evidence "V003 inconclusive, risk MEDIUM, no blocking findings; operator ok; F4 not-material; job tier ok on Linux"`. The next job in the order is J013.
 - 2026-12-17: Operator: "¿no puedes hacerlo tu con wsl?". The J008 stamp and integration ran in WSL on the Windows machine (152 s for the job tier) instead of the Linux machine. Job tiers and integrations started from this machine run in WSL from now on; native Windows runs are for evidence that needs Windows.
 - 2026-12-17: Asked whether this session or the other agent takes J013, after explaining it. Operator: "ok dale!". J013 starts here with the Claude Sonnet medium worker and the Pi reviewer `openai-codex/gpt-6.2-sol` at low.
+- 2026-12-17: Operator: "no puedes mientras trabaja avanzar con alguna de las XS?". J012 starts in parallel with J013, coordinator inline; it shares no code file with J013. J006, the other XS job, waits for J002.
 
 ## J001
 
@@ -205,13 +206,13 @@ Integration: initiative-branch
 
 ## J012
 
-- Status: pending
+- Status: in-progress
 - Size: XS
 - Objective: Windows local checks see the variable as PowerShell spells it
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J012/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J012/brief-r2.md)
 - Blocker: None.
-- Next step: Dispatch after the operator starts I0104.
+- Next step: Implement A001 on i0104-j012, then review V001.
 
 ### Acceptance
 
