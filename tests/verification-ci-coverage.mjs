@@ -223,6 +223,8 @@ assert.deepEqual([...qualityTests(qualityWith("  // ['b', 'tests/commented.mjs']
 assert.deepEqual([...qualityTests(`${qualityWith("  ['a', 'tests/a.mjs'],")}\n// nodeTask('c', 'tests/commented.mjs')\nconst note = "['s', 'tests/stringy.mjs']";\nconst reported = ['tests/listed.mjs'];`)].sort(), ['a', 'direct'], 'a comment or another string is not a run');
 assert.throws(() => qualityTests(qualityWith("  ['a', 'tests/a.mjs'],", "  ['b',", "    'tests/split.mjs'],")), /line 3: .*testTable/u, 'a table entry in an unknown shape fails, naming the line');
 assert.throws(() => qualityTests('const tasks = [];'), /testTable/u, 'a source without the table fails');
+assert.throws(() => qualityTests(`${qualityWith()}\n  nodeTask('wrapped',\n    'tests/wrapped.mjs', source),`), /line 6: .*nodeTask/u, 'a nodeTask call split across lines fails, naming the line');
+assert.deepEqual([...qualityTests(`${qualityWith()}\n  ...(extra ? [nodeTask('inline', 'tests/inline.mjs', source)] : []),`)].sort(), ['direct', 'inline'], 'a nodeTask call inside an expression is a run');
 
 // The repository: the real workflow, check-quality and manifest, with the exemptions below.
 // Tests with no row, each named so that a new test is never exempt by accident.
