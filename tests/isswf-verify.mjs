@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { cloneRepository, initRepository } from './support/git-fixture.mjs';
-import { check, file, newRepository, git, makeRepo, node, sha256, statusOf, temp, verify, verifyProcess, write } from './support/verify-fixture.mjs';
+import { check, file, newRepository, git, makeRepo, node, sha256, statusOf, temp, verify, verifyProcess, verifyProcessWith, write } from './support/verify-fixture.mjs';
 
 try {
   // Every status a check can end in, from one file.
@@ -39,6 +39,13 @@ try {
   assert.equal(byId.ok.candidate, all.head);
   assert.equal(byId.ok.dirty, false);
   assert.equal(byId.ok.verificationSha256, sha256(git(all.repo, 'show', 'HEAD:.factory/verification.json') + '\n'));
+
+  // On Windows a check sees the search path under the one name PowerShell and CI give it, however the runner's own shell spells it.
+  const names = makeRepo('path-name', [check('names', node('-e', 'process.stdout.write(JSON.stringify([Object.keys(process.env).filter(name => /^path$/i.test(name)), require("node:crypto").createHash("sha256").update(process.env.PATH).digest("hex")]))'))]);
+  const { PATH } = process.env;
+  const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^path$/iu.test(name)));
+  const named = verifyProcessWith({ ...inherited, PATH }, names.repo, '--base', names.head, '--tier', 'job');
+  assert.deepEqual(JSON.parse(named.out.results[0].stdoutTail), [[process.platform === 'win32' ? 'Path' : 'PATH'], sha256(PATH)]);
 
   // A git status that cannot be read is unknown, not clean.
   const broken = makeRepo('broken-status', [check('ok', node('-e', ''))]);
