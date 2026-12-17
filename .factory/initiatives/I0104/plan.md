@@ -36,6 +36,10 @@ Integration: initiative-branch
 - 2026-12-17: Operator: "1 ok, 2 ok". J008 is integrated with V003 inconclusive, and its job-tier stamp and integration run on the Linux machine. The branch has no stamp, so it is not pushed; it travels in `C:\0-BackupVF\WorkSpace\isSWF-handoff-i0104\i0104-j008.bundle`, head `33938462efb4ffc727c48d6610dd44beb3dc1f0a`. On Linux, from the primary checkout on an up-to-date `main`: `git fetch origin`; `git fetch <bundle> i0104-j008:i0104-j008`; `git worktree add <worktree root>/i0104-j008 i0104-j008`; in that worktree run `npm ci --prefix tooling/quality --ignore-scripts --no-audit --no-fund` and the same for `tooling/host-tests`; `node tools/isswf-verify.mjs --project <worktree> --tier job`; then, from the primary checkout, `node tools/isswf-integrate.mjs integrate --project <primary checkout> --initiative I0104 --job J008 --branch i0104-j008 --head 33938462efb4ffc727c48d6610dd44beb3dc1f0a --evidence "V003 inconclusive, risk MEDIUM, no blocking findings; operator ok; F4 not-material; job tier ok on Linux"`. The next job in the order is J013.
 - 2026-12-17: Operator: "¿no puedes hacerlo tu con wsl?". The J008 stamp and integration ran in WSL on the Windows machine (152 s for the job tier) instead of the Linux machine. Job tiers and integrations started from this machine run in WSL from now on; native Windows runs are for evidence that needs Windows.
 - 2026-12-17: Asked whether this session or the other agent takes J013, after explaining it. Operator: "ok dale!". J013 starts here with the Claude Sonnet medium worker and the Pi reviewer `openai-codex/gpt-6.2-sol` at low.
+- 2026-12-17: Operator: "no puedes mientras trabaja avanzar con alguna de las XS?". J012 starts in parallel with J013, coordinator inline; it shares no code file with J013. J006, the other XS job, waits for J002.
+- 2026-12-17: J012 V002 reviewed the commit after the V001 candidate, which adds only the V001 record, so the record check refused it as a re-run. Asked: add A002, written afterwards, to explain the relaunch and link V002, or repeat the review on the V001 candidate? Operator: "1 ok" (add A002).
+- 2026-12-17: The host stopped the J013 worker for low memory after it had finished; its A001 was complete and uncommitted, and the coordinator committed it unchanged. Asked whether to start the J013 review. Operator: "2 si".
+- 2026-12-17: J013 V001 failed with HIGH risk: the record rule ignored the Git entry type, the CI filter was wider than the rule, and `codeTip` could lose a trailing space. Asked: (A) reduce J013 to direct retrospective pushes and their CI filter, or (B) correct the full scope? Operator: "A". Brief r3 holds the reduced scope. The operator is asked again before its integration.
 
 ## J001
 
@@ -205,13 +209,13 @@ Integration: initiative-branch
 
 ## J012
 
-- Status: pending
+- Status: in-progress
 - Size: XS
 - Objective: Windows local checks see the variable as PowerShell spells it
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J012/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J012/brief-r2.md)
 - Blocker: None.
-- Next step: Dispatch after the operator starts I0104.
+- Next step: Implement A001 on i0104-j012, then review V001.
 
 ### Acceptance
 
@@ -223,9 +227,9 @@ Integration: initiative-branch
 - Size: S
 - Objective: Retrospectives count as records
 - Depends on: J011
-- Brief: [brief-r2.md](jobs/J013/brief-r2.md)
+- Brief: [brief-r3.md](jobs/J013/brief-r3.md)
 - Blocker: None.
-- Next step: Dispatch the worker for A001 on i0104-j013.
+- Next step: Correct in round 2 (A002), then review V002.
 
 ### Acceptance
 
