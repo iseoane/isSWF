@@ -238,11 +238,11 @@ Integration: initiative-branch
 - Depends on: J011
 - Brief: [brief-r3.md](jobs/J013/brief-r3.md)
 - Blocker: None.
-- Next step: Correct in round 2 (A002), then review V002.
+- Next step: Review the second correction (A003) in V003, stamp it, then ask the operator before integrating.
 
 ### Acceptance
 
-- A commit that changes only `<state>/initiatives/` and `<state>/retrospectives/*.md` is records-only for the records push guard, the integration gate and the CI path rules: it goes to the base under the existing records-only grant, needs no stamp, and starts no heavy CI job; any other path in the commit, another file type in `retrospectives/`, a `..` segment or a rename from or to another path keeps the current behavior; the retrospective procedure and the en/es guides say so; negative tests cover each refusal.
+- A push to the base that changes only `<state>/initiatives/` and regular-file `<state>/retrospectives/*.md` is allowed by the records push guard under the existing records-only grant, and a push to the base with only dated retrospective names starts no CI run; any other path, file type, `..` segment or rename keeps the current behavior. The stamp gate and the pull request classifier stay unchanged (operator scope choice "A", 2026-12-17). The retrospective procedure and the en/es guides say so; negative tests cover each refusal.
 
 ## J014
 
