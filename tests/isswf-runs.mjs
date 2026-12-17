@@ -1,4 +1,5 @@
 import { briefIdentity, classifyRun, listRuns } from '../tools/isswf-runs-core.mjs';
+import * as view from '../tools/isswf-runs-view-core.mjs';
 import { classifyRecord, indexEntry, readIndexedRuns, readStreamTail, readTailWith, runIndexDir, runLine, tailActivity, tailCommand, userDataDir } from '../tools/isswf-runs-view-core.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -100,6 +101,25 @@ try {
     'C:\\main\\.git\\worktrees\\job\\commondir': '../..', 'C:\\w\\job\\.git': 'gitdir: C:/main/.git/worktrees/job\n', 'C:\\main\\.git\\HEAD': 'ref',
   };
   assert.deepEqual(await found(windows, 'C:\\main', 'C:\\x\\index'), [['d1', 'running']]);
+
+  // One index read serves every project the director pane lists: runs are grouped per project (a linked worktree counts), in the order given, and a project without a live run has no group.
+  const countingFs = files => {
+    const inner = memoryFs(files);
+    const seen = { list: 0, read: [] };
+    return { seen, fs: { ...inner, list: async path => { seen.list += 1; return inner.list(path); }, read: async path => { seen.read.push(path); return inner.read(path); } } };
+  };
+  const grouped = async (files, projects, indexDir) => {
+    const counted = countingFs(files);
+    const groups = await view.readRunsByProject(counted.fs, { indexDir, projects, pidAlive: probe });
+    return { groups: groups.map(group => [group.project, group.runs.map(item => [item.dispatchId, item.state])]), seen: counted.seen };
+  };
+  const both = await grouped({ ...linux, '/quiet/.git/HEAD': 'ref' }, ['/other/job', '/quiet', '/main'], '/x/index');
+  assert.deepEqual(both.groups, [['/other/job', [['d5', 'running']]], ['/main', [['d1', 'running'], ['d2', 'orphaned']]]]);
+  assert.equal(both.seen.list, 1, 'the index directory is listed once for all projects');
+  assert.equal(both.seen.read.filter(path => path.endsWith('/d1.json')).length, 1, 'each index entry is read once');
+  assert.deepEqual((await grouped(linux, ['/main'], '/x/missing')).groups, []);
+  const winBoth = await grouped(windows, ['c:/main/', 'D:\\none'], 'C:\\x\\index');
+  assert.deepEqual(winBoth.groups, [['c:/main/', [['d1', 'running']]]], 'a drive letter in either case and either slash form matches');
 
   // The tail: the last usage and action of a stream whose first line is cut and whose last line is still being written.
   const update = body => JSON.stringify({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 's', update: body } });

@@ -16,10 +16,11 @@ import { checkRecordLocation, guardRecord } from '../tools/isswf-record-guard-co
 import { inFlightStates } from '../tools/isswf-plan-core.mjs'
 import { initiativeIdsIn, initiativesDir, joiner, readSnapshot } from '../tools/isswf-snapshot-core.mjs'
 import { compareBrief, countToolUses, fallbackRole, resolveRunUsage, summarizeRuns } from '../tools/isswf-run-usage-core.mjs'
-import { readIndexedRuns, readStreamTail, readTailWith, runIndexDir, runLine, tailActivity } from '../tools/isswf-runs-view-core.mjs'
+import { limitGroups, readIndexedRuns, readRunsByProject, readStreamTail, readTailWith, runIndexDir, runLine, tailActivity } from '../tools/isswf-runs-view-core.mjs'
 
 const PANE = 'isswf-initiatives'
 const DIRECTOR_PANE = 'isswf-director'
+const DIRECTOR_RUN_LINES = 12
 const TOUCHED = { plugin: 'isswf', key: 'touched' } as const
 const PINNED = { plugin: 'isswf', key: 'pinned' } as const
 const EXPANDED = { plugin: 'isswf', key: 'expanded' } as const
@@ -346,7 +347,11 @@ async function directorView($: EngineInterface) {
     state = await directorStateDirectory($, file)
   } catch {}
   const runs = state === undefined ? { runs: [] } : await readDirectorRuns(fs, { state, cache: directorRunCache })
-  return { ...portfolio, ...runs }
+  let subagents = {}
+  try {
+    subagents = await directorSubagents($, (portfolio.projects ?? []).filter((project: any) => !project.stale && !project.reason).map((project: any) => project.path))
+  } catch {}
+  return { ...portfolio, ...runs, ...subagents }
 }
 
 // Each variable name is a literal, as the engine requires; USERPROFILE is the Windows home.
@@ -441,8 +446,10 @@ function touchedIds(e: { tool: string; file_path?: unknown; command?: unknown })
 // tail is parsed again only when its size or mtime changed. A pid is probed by number (`kill -0`, `tasklist /FI "PID eq n"`), never by name.
 const tailCache = new Map<string, { size: number; mtimeMs: number; activity: any }>()
 let runsTick: Timer | undefined
+let directorTick: Timer | undefined
 
-async function runLines($: EngineInterface, t: Labels, cwd: string) {
+// What both panes read the index and the streams with: the index directory, the host's fs with its spawned tail, and the pid probe.
+async function runsHost($: EngineInterface) {
   const windows = (await $.env.get('OS')) === 'Windows_NT'
   const { home } = await findHomes($)
   // Each variable name is a literal at its call site, as the engine requires; a failed lookup reads as unset.
@@ -454,7 +461,6 @@ async function runLines($: EngineInterface, t: Labels, cwd: string) {
     }
   }
   const indexDir = runIndexDir({ platform: windows ? 'win32' : 'linux', env: { HOME: windows ? undefined : home, XDG_DATA_HOME: await read(() => $.env.get('XDG_DATA_HOME')), LOCALAPPDATA: await read(() => $.env.get('LOCALAPPDATA')) } })
-  if (indexDir === undefined) return []
   // The engine refuses `$.fs` and `$.process` passed as values, so each call is spelled out.
   const fs = {
     exists: (path: string) => $.fs.exists(path),
@@ -474,22 +480,45 @@ async function runLines($: EngineInterface, t: Labels, cwd: string) {
       return false
     }
   }
-  const runs = await readIndexedRuns(fs, { indexDir, project: cwd, pidAlive })
+  return { indexDir, fs, pidAlive }
+}
+
+// One line per run, in order. A stream's tail is parsed again only when its size or mtime changed; `cache` belongs to one pane and drops the streams the draw no longer shows.
+async function lineOfRuns($: EngineInterface, fs: any, runs: any[], cache: Map<string, { size: number; mtimeMs: number; activity: any }>, labels: { tokens: string; orphaned: string; thousands: string } | undefined, shown: Set<string>) {
   const now = await $.clock.now()
-  const keep = new Set<string>()
-  const lines = await Promise.all(runs.map(async (item: any) => {
+  return Promise.all(runs.map(async (item: any) => {
     const path = `${item.recordDir.replace(/[\\/]+$/, '')}${item.recordDir.includes('\\') ? '\\' : '/'}stream.ndjson`
-    keep.add(path)
+    shown.add(path)
     const info = await $.fs.stat(path).catch(() => undefined)
-    let cached = tailCache.get(path)
+    let cached = cache.get(path)
     if (info && (cached?.size !== info.size || cached.mtimeMs !== info.mtimeMs)) {
       cached = { size: info.size, mtimeMs: info.mtimeMs, activity: tailActivity(await readStreamTail(fs, path)) }
-      tailCache.set(path, cached)
+      cache.set(path, cached)
     }
-    return runLine(item, { now, activity: cached?.activity, labels: { tokens: 'tok', orphaned: t.orphaned, thousands: t.thousands } })
+    return runLine(item, { now, activity: cached?.activity, labels })
   }))
-  for (const path of tailCache.keys()) if (!keep.has(path)) tailCache.delete(path)
+}
+
+async function runLines($: EngineInterface, t: Labels, cwd: string) {
+  const { indexDir, fs, pidAlive } = await runsHost($)
+  if (indexDir === undefined) return []
+  const runs = await readIndexedRuns(fs, { indexDir, project: cwd, pidAlive })
+  const shown = new Set<string>()
+  const lines = await lineOfRuns($, fs, runs, tailCache, { tokens: 'tok', orphaned: t.orphaned, thousands: t.thousands }, shown)
+  for (const path of tailCache.keys()) if (!shown.has(path)) tailCache.delete(path)
   return lines
+}
+
+// The director pane's subagents: the runs of every project it lists, from one index read, at most DIRECTOR_RUN_LINES of them.
+const directorTailCache = new Map<string, { size: number; mtimeMs: number; activity: any }>()
+async function directorSubagents($: EngineInterface, projects: string[]) {
+  const { indexDir, fs, pidAlive } = await runsHost($)
+  if (indexDir === undefined) return {}
+  const { groups, omitted } = limitGroups(await readRunsByProject(fs, { indexDir, projects, pidAlive }), DIRECTOR_RUN_LINES)
+  const shown = new Set<string>()
+  const subagents = await Promise.all(groups.map(async group => ({ project: group.project, lines: await lineOfRuns($, fs, group.runs, directorTailCache, undefined, shown) })))
+  for (const path of directorTailCache.keys()) if (!shown.has(path)) directorTailCache.delete(path)
+  return { subagents, subagentsOmitted: omitted }
 }
 
 function countLabel(jobs: any[], t: Labels) {
@@ -986,8 +1015,13 @@ export const register: Register = (on, options) => {
       const { Box, Text } = $.ui.resolve(e)
       const { title } = await directorPaneSpec($)
       let lines: string[]
+      directorTick?.cancel()
+      directorTick = undefined
       try {
-        lines = directorLines(await directorView($))
+        const view = await directorView($)
+        lines = directorLines(view)
+        // A live subagent keeps its elapsed time and last action moving, as the initiatives pane does.
+        if ('subagents' in view && view.subagents?.length) directorTick = $.clock.after(5000, () => $.ui.invalidate('ui.render'))
       } catch (error) {
         return <Text color="error">{String((error as Error).message)}</Text>
       }
