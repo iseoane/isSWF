@@ -1413,6 +1413,11 @@ for (const cwd of ['/p', 'C:\\p']) {
     engine(on, cwd, RECORDS, OWN_MESSAGES, { env: win ? { OS: 'Windows_NT', LOCALAPPDATA: data } : { XDG_DATA_HOME: data }, files })
     on('process.run', (_: unknown, e: { argv: string[] }) => {
       const joined = e.argv.join(' ')
+      // The stream's end comes from a spawned tail (Linux) or PowerShell (Windows), as the host's fs has no ranged read.
+      if (e.argv[0] === (win ? 'powershell.exe' : 'tail')) {
+        const live = files[at(data, 'rec', 'live', 'stream.ndjson')]
+        return { value: { exitCode: 0, stdout: win ? (joined.includes(`'${at(data, 'rec', 'live', 'stream.ndjson')}'`) ? live : '') : joined.endsWith(at(data, 'rec', 'live', 'stream.ndjson')) ? live : '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+      }
       const stdout = joined.startsWith('git') ? (joined.endsWith('rev-parse --show-toplevel') ? cwd : joined.endsWith('-q HEAD') ? 'main' : '') : win ? (joined.includes('PID eq 111') ? '"node.exe","111"' : 'INFO: No tasks are running') : ''
       const exitCode = !joined.startsWith('git') && !win && !joined.endsWith(' 111') ? 1 : 0
       return { value: { exitCode, stdout: `${stdout}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
