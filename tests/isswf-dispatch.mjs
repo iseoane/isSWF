@@ -296,6 +296,12 @@ try {
     assert.equal(rules.status, 0, `${rules.stdout}${rules.stderr}`);
   }
 
+  // The run-state reader is checked by a focused test that calls no model.
+  {
+    const runs = spawnSync(process.execPath, [join(source, 'tests/isswf-runs.mjs')], { encoding: 'utf8', windowsHide: true, timeout: 60000 });
+    assert.equal(runs.status, 0, `${runs.stdout}${runs.stderr}`);
+  }
+
   const { dispatch } = await import(pathToFileURL(corePath).href);
   const recordDirFor = name => join(root, `${name}.records`);
   const run = (name, mode, options = {}) => {
