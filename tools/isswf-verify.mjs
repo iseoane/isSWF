@@ -144,11 +144,11 @@ function primaryRoot(project) {
 }
 
 // Git Bash names the search path `PATH` and PowerShell, which CI uses, `Path`. A check that copies its environment into an object sees the difference,
-// so on Windows every check gets the `Path` name alone.
+// so on Windows every check gets the `Path` name alone; a kept variant that sorts before it, such as `PaTh`, would win when Node starts the process.
 function checkEnvironment() {
-  const { PATH, ...env } = process.env;
+  const { PATH } = process.env;
   if (process.platform !== 'win32' || PATH === undefined) return process.env;
-  return { ...env, Path: PATH };
+  return { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toUpperCase() !== 'PATH')), Path: PATH };
 }
 
 function execute(check, project) {
