@@ -400,7 +400,7 @@ try {
     const check = file => spawnSync(process.execPath, [join(source, 'tools/isswf-record-check.mjs'), '--project', join(tmp, 'project'), '--file', join(jobDir, file)], { encoding: 'utf8', timeout: 15000, env: { ...process.env, CLAUDE_CONFIG_DIR: join(tmp, 'claude'), PI_CODING_AGENT_DIR: join(tmp, 'pi') } });
     const noted = JSON.parse(check('A001.md').stdout).files[0];
     assert.deepEqual(noted.notes, ['brief names methodology the run never read: .agents/roles/references/comments.md']);
-    assert.equal('notes' in JSON.parse(check('A002.md').stdout).files[0], false, 'a run without a transcript gives no note');
+    assert.deepEqual(JSON.parse(check('A002.md').stdout).files[0].notes, ['A002.md cites brief-r1.md, but no run transcript resolves, so the methodology the brief names was not compared with what the run read']);
   } finally {
     await rm(tmp, { recursive: true, force: true });
   }
