@@ -39,6 +39,7 @@ Integration: initiative-branch
 - 2026-12-17: Operator: "no puedes mientras trabaja avanzar con alguna de las XS?". J012 starts in parallel with J013, coordinator inline; it shares no code file with J013. J006, the other XS job, waits for J002.
 - 2026-12-17: J012 V002 reviewed the commit after the V001 candidate, which adds only the V001 record, so the record check refused it as a re-run. Asked: add A002, written afterwards, to explain the relaunch and link V002, or repeat the review on the V001 candidate? Operator: "1 ok" (add A002).
 - 2026-12-17: The host stopped the J013 worker for low memory after it had finished; its A001 was complete and uncommitted, and the coordinator committed it unchanged. Asked whether to start the J013 review. Operator: "2 si".
+- 2026-12-17: J013 V001 failed with HIGH risk: the record rule ignored the Git entry type, the CI filter was wider than the rule, and `codeTip` could lose a trailing space. Asked: (A) reduce J013 to direct retrospective pushes and their CI filter, or (B) correct the full scope? Operator: "A". Brief r3 holds the reduced scope. The operator is asked again before its integration.
 
 ## J001
 
@@ -222,13 +223,13 @@ Integration: initiative-branch
 
 ## J013
 
-- Status: awaiting-human
+- Status: in-progress
 - Size: S
 - Objective: Retrospectives count as records
 - Depends on: J011
-- Brief: [brief-r2.md](jobs/J013/brief-r2.md)
-- Blocker: V001 failed with HIGH risk (F1-F4). Decision: reduce J013 to direct retrospective pushes and their CI filter, or correct the full scope?
-- Next step: After the decision, write r3 or correct in round 2.
+- Brief: [brief-r3.md](jobs/J013/brief-r3.md)
+- Blocker: None.
+- Next step: Correct in round 2 (A002), then review V002.
 
 ### Acceptance
 
