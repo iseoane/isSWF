@@ -74,20 +74,14 @@ try {
   };
   const out = join(temp, 'out');
   // Round 3 of the job is legal for a candidate that has a correction attempt stating that round, the way the record check accepts it;
-  // every prepare that is not about the round gets one, so the scenarios below stay about their own behavior.
-  const roundAttempts = new Map();
+  // every prepare that is not about the round gets one for its candidate, so the scenarios below stay about their own behavior.
+  const roundAttempt = join(root, JOB, 'A100.md');
+  // A full SHA names its own commit; an abbreviation or a ref name is resolved, and one that resolves to nothing needs no attempt because the refusal comes first.
   const allowRound = candidateName => {
-    const result = spawnSync('git', ['-C', root, 'rev-parse', '--verify', '--quiet', `${candidateName}^{commit}`], { encoding: 'utf8', timeout: 30000 });
-    const sha = result.status === 0 ? result.stdout.trim() : undefined;
-    if (sha === undefined || roundAttempts.has(sha)) return;
-    const id = `A${String(100 + roundAttempts.size).padStart(3, '0')}`;
-    roundAttempts.set(sha, id);
-    writeFileSync(join(root, JOB, `${id}.md`), attemptRecord(id, `- Review round: 3\n- Candidate commit SHA: ${sha}\n`));
+    const sha = /^[0-9a-f]{40}$/u.test(candidateName) ? candidateName : spawnSync('git', ['-C', root, 'rev-parse', '--verify', '--quiet', `${candidateName}^{commit}`], { encoding: 'utf8', timeout: 30000 }).stdout.trim();
+    if (sha) writeFileSync(roundAttempt, attemptRecord('A100', `- Review round: 3\n- Candidate commit SHA: ${sha}\n`));
   };
-  const dropCorrections = () => {
-    for (const id of roundAttempts.values()) rmSync(join(root, JOB, `${id}.md`), { force: true });
-    roundAttempts.clear();
-  };
+  const dropCorrections = () => rmSync(roundAttempt, { force: true });
   const prepare = (extra = {}, { allow = true } = {}) => {
     if (allow) allowRound(extra['--candidate'] ?? candidate);
     const flags = { '--project': root, '--initiative': 'I0001', '--job': 'J001', '--brief': BRIEF, '--checkpoint': checkpoint, '--base': base, '--candidate': candidate, '--out': out, ...extra };
@@ -499,7 +493,7 @@ try {
   assert.equal(launched.ok, true, JSON.stringify(launched));
   assert.equal(launched.taskFile, join(launchOut, `${stem}.V003.task.md`));
   assert.equal(launched.recordDir, join(launchOut, `${stem}.V003.dispatch`));
-  assert.equal(launched.dispatch, `node ${join(factory, 'tools/isswf-dispatch.mjs')} --project ${root} --agent claude --role isswf-reviewer --task-file ${quoted(launched.taskFile)} --record-dir ${quoted(launched.recordDir)}`);
+  assert.equal(launched.dispatch, `node ${join(factory, 'tools', 'isswf-dispatch.mjs')} --project ${root} --agent claude --role isswf-reviewer --task-file ${quoted(launched.taskFile)} --record-dir ${quoted(launched.recordDir)}`);
   const taskText = await readFile(launched.taskFile, 'utf8');
   const taskLines = taskText.split('\n');
   assert.deepEqual(taskLines.filter(line => /factory root/iu.test(line)), [`Trusted factory root: ${factory}`], 'the task names one factory root');
@@ -525,7 +519,7 @@ try {
   // A Pi reviewer gets the Pi host guide and agent.
   const claudeSelection = await readFile(join(root, '.factory/dispatch-selection.json'), 'utf8');
   await write('.factory/dispatch-selection.json', JSON.stringify({ ...selection, agents: { ...selection.agents, pi: { 'isswf-reviewer': { model: 'opus', effort: 'low' } } } }));
-  const piLaunch = prepare({ '--checkpoint': recordsOnly, '--candidate': recordsOnly, '--base': undefined, '--out': launchOut, '--host': 'pi' }, { allow: false });
+  const piLaunch = prepare({ '--checkpoint': recordsOnly, '--candidate': recordsOnly, '--base': undefined, '--out': join(temp, 'launch-pi'), '--host': 'pi' }, { allow: false });
   assert.equal(piLaunch.ok, true, JSON.stringify(piLaunch));
   assert.ok(piLaunch.dispatch.includes(' --agent pi --role isswf-reviewer '), 'the command names the Pi agent');
   assert.ok((await readFile(piLaunch.taskFile, 'utf8')).split('\n').includes(`Child context: ${join(factory, '.agents', 'hosts', 'pi.md')}`), 'the Pi task names the Pi host guide');

@@ -267,7 +267,7 @@ const isRecord = (record, kind) => new RegExp(`^${kind}\\d+\\.md$`, 'u').test(re
 // earlier candidate and its candidate differs (a delta after a pass or an inconclusive result), or an inconclusive review's candidate repeats (a re-run).
 // A candidate that names no 40-hex commit (a snapshot identity) has nothing to compare, so only a correction attempt of the round can justify it.
 // A correction's candidate also matches a later review candidate when `chainsFrom` lists it: the caller found only initiative-record commits and clean merges of the configured base branch between them.
-function roundViolations({ text, name, jobRecords, chainsFrom = [] }) {
+export function roundViolations({ text, name, jobRecords, chainsFrom = [] }) {
   const round = Number(/^\d+/u.exec(labelValue(text, ROUND_LABEL))?.[0]);
   if (!jobRecords || !(round > 1)) return [];
   const violation = (code, message) => [{ code, field: ROUND_LABEL, line: recordLines(text).findIndex(line => line.startsWith(ROUND_LABEL)) + 1, message }];

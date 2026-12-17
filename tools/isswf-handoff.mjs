@@ -14,7 +14,7 @@ import { recordError } from './isswf-record-new-core.mjs';
 import { assertCommit, blobAt, briefOf, checkSha, gitIn, jobTarget, recordNames, requireBrief, requireInProgress } from './isswf-record-new.mjs';
 import { locateGit } from './trusted-git.mjs';
 
-const FACTORY_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
+export const FACTORY_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const GIT_TIMEOUT_MS = 30000;
 const GIT_MAX_BUFFER = 16 * 1024 * 1024;
 const COVERAGE_GIT_TIMEOUT_MS = 20000;
@@ -52,7 +52,7 @@ async function reviewerSelection({ root, state }, host) {
 }
 
 // Both files are write-once: a second handoff for the same candidate and base finds the same bytes, and anything else under that name is refused.
-async function writeOnce(path, bytes) {
+export async function writeOnce(path, bytes) {
   try {
     await writeFile(path, bytes, { flag: 'wx' });
   } catch (error) {
