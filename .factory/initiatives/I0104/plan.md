@@ -66,17 +66,21 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: Review records are filled from the dispatch result
 - Depends on: J022
 - Brief: [brief-r2.md](jobs/J001/brief-r2.md)
 - Blocker: None.
-- Next step: A001 under brief r2, then review V001.
+- Next step: None.
 
 ### Acceptance
 
 - A command writes the V record from a dispatch `out.json`: `Run:` line from the session id, timestamp from startedAt, round and prior reviews from the latest attempt's `Review round`, report from finalText; finding resolutions stay a required stub. The record commits on the first try for a normal review; tests without model calls.
+
+### Evidence
+
+- V001 pass (F1-F3 open suggestions); job tier exit 0 in 158 s
 
 ## J002
 
