@@ -46,8 +46,9 @@ export function makeRepo(name, checks, derivedFrom = [], files = {}) {
   return { repo, head: git(repo, 'rev-parse', 'HEAD') };
 }
 // `verifyProcess` starts the real command; `verify` calls its function and yields the same status, parsed stdout and stderr text.
-export function verifyProcess(repo, ...args) {
-  const result = spawnSync(process.execPath, [runner, '--project', repo, ...args], { encoding: 'utf8', timeout: 60000 });
+export const verifyProcess = (repo, ...args) => verifyProcessWith(process.env, repo, ...args);
+export function verifyProcessWith(env, repo, ...args) {
+  const result = spawnSync(process.execPath, [runner, '--project', repo, ...args], { encoding: 'utf8', timeout: 60000, env });
   assert.equal(result.error, undefined);
   let out;
   try { out = JSON.parse(result.stdout); } catch { assert.fail(`no JSON output (exit ${result.status}): ${result.stderr}`); }
