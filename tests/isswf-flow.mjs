@@ -1,254 +1,368 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gitFixtureArgs, initRepository } from './support/git-fixture.mjs';
 
 const source = resolve(process.argv[2] || '.');
-const { decideFlow, diffPaths, nextStep, sensitiveGlobs, sensitiveHits } = await import(pathToFileURL(join(source, 'tools/isswf-flow-core.mjs')));
+const { flowOf } = await import(pathToFileURL(join(source, 'tools/isswf-flow.mjs')));
 
-const REVIEW = '# Review\n\n## Always needs a person\n\n- `.github/workflows/**`\n- Host boundaries: `.agents/hosts/**`, `tools/build-release.mjs`\n\n## Skip unless\n\n- `docs/**`\n';
+const REVIEW = '# Review\n\n## Always needs a person\n\n- `.github/workflows/**`\n- Host boundaries: `.agents/hosts/**`\n\n## Skip unless\n\n- `docs/**`\n';
 const FLOW_JSON = { schemaVersion: 1, fullReviewPaths: ['tools/*guard*', 'hooks/**'] };
-const GLOBS = sensitiveGlobs({ review: REVIEW, flow: FLOW_JSON });
-const COVERAGE = '- 1: `node tests/a.mjs .`\n- 2: `node tests/b.mjs .`\n';
-const brief = ({ coverage = COVERAGE, heading = '## Acceptance coverage', included = '`tools/a.mjs`, `tests/a.mjs`', extra = '' } = {}) =>
-  `# Job brief\n\n## Scope and acceptance\n\n- Included: ${included}.\n- Explicit exclusions: \`hooks/x.mjs\`.\n- Acceptance criteria:\n  1. First.\n  2. Second.\n${extra}\n${heading}\n\n${coverage}`;
-const light = (overrides = {}) => decideFlow({ size: 'S', changed: ['tools/a.mjs', 'tests/a.mjs'], globs: GLOBS, brief: brief(), ...overrides });
-const full = (verdict, ...parts) => {
-  assert.equal(verdict.flow, 'full', JSON.stringify(verdict));
-  for (const part of parts) assert.ok(verdict.reasons.some(reason => reason.includes(part)), `${part}\n${verdict.reasons.join('\n')}`);
+const GOOD = { review: 'light', paths: ['src/a.mjs', 'tests/a.mjs'], coverage: [{ criterion: 1, command: 'node tests/a.mjs .' }, { criterion: 2, command: 'node tests/b.mjs .' }] };
+const fenced = text => `\n## Flow\n\n\`\`\`json\n${text}\n\`\`\`\n`;
+const block = value => fenced(JSON.stringify(value, null, 2));
+const PLAN = (size, status = 'in-progress') => `# I0001: Synthetic\n\nType: bug\n\n## J001\n\n- Status: ${status}\n- Size: ${size}\n- Objective: Synthetic\n- Depends on: None\n- Brief: [brief-r1.md](jobs/J001/brief-r1.md)\n- Blocker: None.\n- Next step: None.\n\n### Acceptance\n\n- Observable outcome\n\n### Evidence\n\n- None.\n`;
+const RECORDS = '.factory/initiatives/I0001/jobs/J001';
+const briefText = ({ base, extra = '', required = 'no', budget = 'three review rounds, two correction cycles' }) =>
+  `# Job brief\n\n## Scope and acceptance\n\n- Included: \`src/a.mjs\`, \`tests/a.mjs\`.\n- Acceptance criteria:\n  1. First.\n  2. Second.\n\n## Independent review\n\n- Required: ${required}.\n\n## Inputs and bases\n\n- Target codebase base (full Git SHA): ${base}\n\n## Execution and checkpoints\n\n- Finite cumulative actor/correction-call and cost limits: one worker launch per round, ${budget}.\n${extra}`;
+const attemptText = ({ round, candidate, checks = '', negative } = {}) =>
+  `# Attempt report\n\n${round ? `- Review round: ${round}\n` : ''}- Candidate commit SHA: ${candidate ?? ''}\n- Checks run and observed results: ${checks}\n${negative === undefined ? '' : `- Negative control: ${negative}\n`}- Other: x\n`;
+const reviewText = ({ base, candidate, verdict, round = 1 }) =>
+  `# Review report\n\n- Base commit SHA: ${base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Review round in this job, and prior review IDs: Round ${round}\n\n## Aggregate\n\n- Aggregate verdict, copied verbatim from the reviewer's report header: ${verdict}\n`;
+
+const failures = [];
+const section = async (name, body) => {
+  try { await body(); } catch (error) { failures.push(name); console.error(`FAIL ${name}: ${String(error.message).split("\n")[0].slice(0, 300)}`); }
 };
-
-// Criterion 1: a job is light only when every condition holds, and the verdict says which facts decided it.
-{
-  const verdict = light();
-  assert.equal(verdict.flow, 'light', JSON.stringify(verdict));
-  assert.deepEqual(verdict.reasons, []);
-  assert.equal(verdict.facts.size, 'S');
-  assert.deepEqual(verdict.facts.paths, ['tools/a.mjs', 'tests/a.mjs']);
-  assert.deepEqual(verdict.facts.coverage, [{ criterion: 1, command: 'node tests/a.mjs .' }, { criterion: 2, command: 'node tests/b.mjs .' }]);
-  assert.equal(light({ size: 'XS' }).flow, 'light');
-  assert.equal(light({ brief: brief().replaceAll('\n', '\r\n') }).flow, 'light', 'a CRLF brief');
-}
-for (const size of ['M', 'L', null, undefined, 'huge']) full(light({ size }), 'size');
-full(light({ changed: undefined }), 'changed paths');
-full(light({ changed: [], brief: brief({ included: 'what the acceptance names' }) }), 'no path');
-full(light({ globs: undefined }), 'sensitive');
-full(light({ globs: [] }), 'sensitive');
-full(light({ brief: undefined }), 'brief');
-// A reader cannot place a path outside the project, so it is not known to be harmless.
-for (const path of ['../outside/a.mjs', 'tools/../hooks/a.mjs', '/etc/a.mjs', 'C:\\work\\a.mjs', 'c:/work/a.mjs', '"quoted"']) full(light({ changed: [path] }), path);
-
-// Criterion 2: sensitive paths come from REVIEW.md and flow.json, in any letter case and with Windows separators, from the diff or from the brief's scope.
-for (const path of ['hooks/register.tsx', 'HOOKS/register.tsx', 'Hooks\\register.tsx', '.\\hooks\\a\\b.tsx', 'tools/isswf-dispatch-guard-core.mjs', 'TOOLS/Isswf-Command-GUARD-pi.mjs', '.github/workflows/quality.yml', '.GitHub\\Workflows\\q.yml', '.agents/hosts/pi.md', 'tools/build-release.mjs']) {
-  full(light({ changed: ['tools/a.mjs', path] }), path.replaceAll('\\', '/').replace(/^\.\//u, ''));
-  full(light({ changed: ['tools/a.mjs'], brief: brief({ included: `\`${path}\`` }) }), path.replaceAll('\\', '/').replace(/^\.\//u, ''));
-}
-// A `*` stays inside one path segment, and a name that only resembles a glob is harmless.
-for (const path of ['tools/a.mjs', 'hooks.md', 'docs/en/a.md', 'tools/guard/a.mjs', 'tools/build-release.mjs.bak']) assert.equal(light({ changed: [path] }).flow, 'light', path);
-// The glob sources: REVIEW.md alone, flow.json alone, none.
-assert.deepEqual(sensitiveGlobs({ review: REVIEW, flow: undefined }), ['.github/workflows/**', '.agents/hosts/**', 'tools/build-release.mjs', 'REVIEW.md', '.isswf/flow.json', '.factory/flow.json']);
-assert.deepEqual(sensitiveGlobs({ review: undefined, flow: FLOW_JSON }), ['tools/*guard*', 'hooks/**', 'REVIEW.md', '.isswf/flow.json', '.factory/flow.json']);
-assert.equal(sensitiveGlobs({ review: undefined, flow: undefined }), undefined);
-assert.equal(sensitiveGlobs({ review: REVIEW, flow: { fullReviewPaths: 'hooks/**' } }), undefined, 'a malformed flow.json is an unreadable fact');
-// The files that hold the lists are sensitive themselves, so a change cannot drop an entry and go unreviewed.
-for (const path of ['REVIEW.md', '.factory/flow.json', '.isswf/flow.json']) assert.equal(sensitiveHits([path], sensitiveGlobs({ flow: { fullReviewPaths: ['hooks/**'] } })).length, 1, path);
-assert.equal(sensitiveGlobs({ review: '# Review\n\nno such section\n', flow: undefined }), undefined, 'a REVIEW.md without the section lists nothing');
-
-// The changed paths of a diff name both sides of a rename and a copy, and a mode or binary change.
-{
-  const diff = [
-    'diff --git a/hooks/old.tsx b/tools/new.tsx', 'similarity index 100%', 'rename from hooks/old.tsx', 'rename to tools/new.tsx',
-    'diff --git a/src/mode.sh b/src/mode.sh', 'old mode 100644', 'new mode 100755',
-    'diff --git a/docs/a.md b/docs/a.md', 'index 1..2 100644', '--- a/docs/a.md', '+++ b/docs/a.md', '@@ -1 +1 @@', '-x', '+y',
-    'diff --git a/img.png b/img.png', 'Binary files a/img.png and b/img.png differ',
-    'diff --git a/n.txt b/n.txt', 'new file mode 100644', '--- /dev/null', '+++ b/n.txt',
-    'diff --git a/tools/src.mjs b/copy.mjs', 'copy from tools/src.mjs', 'copy to copy.mjs',
-  ].join('\n');
-  assert.deepEqual([...diffPaths(diff)].sort(), ['copy.mjs', 'docs/a.md', 'hooks/old.tsx', 'img.png', 'n.txt', 'src/mode.sh', 'tools/new.tsx', 'tools/src.mjs']);
-  full(light({ changed: diffPaths(diff.split('\n').slice(0, 4).join('\n')) }), 'hooks/old.tsx');
-  assert.ok(diffPaths('diff --git "a/q r.txt" "b/q r.txt"\n').every(path => path.startsWith('"')), 'a quoted name stays quoted, so it is unknown');
-}
-
-// Criterion 1: the brief maps each acceptance criterion to an exact command.
-full(light({ brief: brief({ coverage: '' }) }), 'Acceptance coverage');
-full(light({ brief: brief({ heading: '## Coverage' }) }), 'Acceptance coverage');
-full(light({ brief: brief({ coverage: '- 1: covered by the tests\n- 2: `node tests/b.mjs .`\n' }) }), 'criterion 1');
-full(light({ brief: brief({ coverage: '- 1: `node tests/a.mjs .`\n' }) }), 'criterion 2');
-full(light({ brief: brief({ coverage: '- 1: `test`\n- 2: `node tests/b.mjs .`\n' }) }), 'criterion 1');
-full(light({ brief: brief({ coverage: '- 1: `node tests/a.mjs .`\n- 3: `node tests/b.mjs .`\n' }) }), 'criterion 2');
-full(light({ brief: brief().replace('  1. First.\n  2. Second.\n', '') }), 'acceptance criteria');
-assert.equal(light({ brief: brief({ coverage: '- Criterion 1: `node tests/a.mjs .` and the docs check.\n- 2) `node tests/b.mjs .`\n' }) }).flow, 'light');
-{
-  // Several failing conditions are all reported, so one run shows the whole gap.
-  const verdict = light({ size: 'M', changed: ['hooks/a.tsx'], brief: brief({ coverage: '' }) });
-  full(verdict, 'size', 'hooks/a.tsx', 'Acceptance coverage');
-}
-
-// Criterion 3: the brief can only tighten.
-for (const line of ['Review: full', '- Review: full', '  - review: FULL', 'Review: full (hooks change)']) {
-  full(light({ brief: brief({ extra: `${line}\n` }) }), 'Review: full');
-  assert.equal(light({ brief: brief({ extra: `${line}\n` }) }).facts.tightened, true, line);
-}
-for (const line of ['Review: light', 'Review: none', 'Review mode: empirical', 'Reviewed: full', 'See Review: full above', '`Review: full`']) {
-  const verdict = light({ brief: brief({ extra: `${line}\n` }) });
-  assert.equal(verdict.flow, 'light', line);
-  assert.equal(verdict.facts.tightened, false, line);
-}
-assert.equal(light({ size: 'M', brief: brief({ extra: 'Review: light\n' }) }).flow, 'full', 'no line makes a job light');
-
-// Criterion 4: the step, what it misses and the command with real values.
-const NO_BRANCH = { branchExists: false, branchHead: undefined, attempts: [], reviews: [], merged: false };
-const WORK = 'C:/0-BackupVF/WorkSpace/isSWF-worktrees/i0104-j019';
-const facts = (overrides = {}) => ({
-  initiative: 'I0104', job: 'J019', project: 'C:/0-BackupVF/WorkSpace/isSWF', worktree: WORK, factoryRoot: 'C:/0-BackupVF/WorkSpace/isSWF',
-  stateDir: '.factory', branch: 'i0104-j019', remote: 'origin', baseBranch: 'main',
-  status: 'in-progress', integration: 'initiative-branch', briefFile: '.factory/initiatives/I0104/jobs/J019/brief-r1.md', briefExists: true,
-  briefBase: 'f8'.repeat(20), checkpoint: 'd3'.repeat(20), flow: 'full', coverage: [], maxRounds: 3,
-  branchExists: true, branchHead: 'e3'.repeat(20), attempts: [{ name: 'A001.md', text: '' }], reviews: [], recordsMissing: [], stamped: true, merged: false,
-  ...overrides,
-});
-const stepOf = (overrides, name, { missing, command = [], question } = {}) => {
-  const step = nextStep(facts(overrides));
-  assert.equal(step.name, name, JSON.stringify(step));
-  if (missing !== undefined) assert.deepEqual(step.missing, missing, JSON.stringify(step));
-  for (const part of command) assert.ok(step.command?.includes(part), `${part}\n${step.command}`);
-  if (question) assert.ok(step.question?.includes(question), `${question}\n${step.question}`);
-  return step;
-};
-const verdictRecord = (verdict, round = 1) => ({ text: `- Aggregate verdict, copied verbatim from the reviewer's report header: ${verdict}\n- Review round: ${round}\n` });
-{
-  stepOf({ status: 'completed' }, 'done');
-  stepOf({ status: 'awaiting-human', blocker: 'Choose A or B.' }, 'operator', { question: 'Choose A or B.' });
-  stepOf({ status: 'blocked', blocker: 'No access.' }, 'operator', { question: 'No access.' });
-  stepOf({ integration: 'per-job-pr' }, 'operator', { question: 'per-job-pr' });
-  stepOf({ briefExists: false }, 'brief', { missing: ['the brief file .factory/initiatives/I0104/jobs/J019/brief-r1.md'] });
-  stepOf({ briefExists: false, briefBase: undefined }, 'brief', { missing: ['the brief file .factory/initiatives/I0104/jobs/J019/brief-r1.md', 'a full 40-hex SHA on the brief\'s `Target codebase base (full Git SHA):` line'] });
-  // `start` lists the plan change and the worktree together, with the real values in both commands.
-  stepOf({ status: 'pending', branchExists: false, ...NO_BRANCH, attempts: [] }, 'start', {
-    missing: ['the plan status in-progress', 'the job branch i0104-j019 and its worktree'],
-    command: ['isswf-plan-edit.mjs" set', '--project "C:/0-BackupVF/WorkSpace/isSWF"', '--initiative I0104', '--job J019', '--field Status', '--value in-progress', 'isswf-worktree.mjs" prepare', '--branch i0104-j019', `--base ${'f8'.repeat(20)}`, 'isSWF-worktrees/i0104-j019'],
-  });
-  stepOf({ branchExists: false, ...NO_BRANCH }, 'start', { missing: ['the job branch i0104-j019 and its worktree'] });
-  stepOf({ status: 'pending' }, 'start', { missing: ['the plan status in-progress'] });
-  const implement = stepOf({ attempts: [] }, 'implement', { missing: ['an attempt record A001'], command: ['isswf-dispatch.mjs', '--project "' + WORK + '"', '--role isswf-worker'] });
-  assert.deepEqual(implement.unfilled, ['--agent', '--task-file', '--record-dir']);
-  // Full: review, then correct, then stamp, publish and integrate.
-  const review = stepOf({}, 'review', { missing: ['a review record for A001'], command: ['isswf-review-prepare.mjs" prepare', `--project "${WORK}"`, '--initiative I0104', '--job J019', '--base ' + facts().briefBase, '--candidate ' + 'e3'.repeat(20), '--checkpoint ' + 'd3'.repeat(20), 'brief-r1.md'] });
-  assert.ok(!review.command.includes('--worktree'), 'the job worktree is on its branch, and --worktree takes a detached one');
-  assert.equal(review.round, 1);
-  stepOf({ reviews: [{ name: 'V001.md', text: '- Review round: 1\n' }] }, 'review', { missing: ['the aggregate verdict of V001'] });
-  stepOf({ reviews: [{ name: 'V001.md', ...verdictRecord('fail') }] }, 'correct', { command: ['isswf-dispatch.mjs', '--role isswf-worker'] });
-  stepOf({ attempts: [{ name: 'A001.md', text: '' }, { name: 'A002.md', text: '' }], reviews: [{ name: 'V001.md', ...verdictRecord('fail') }] }, 'review', { missing: ['a review record for A002'] });
-  assert.equal(nextStep(facts({ attempts: [{ name: 'A001.md', text: '' }, { name: 'A002.md', text: '' }], reviews: [{ name: 'V001.md', ...verdictRecord('fail') }] })).round, 2);
-  stepOf({ reviews: [{ name: 'V001.md', ...verdictRecord('inconclusive') }] }, 'operator', { question: 'inconclusive' });
-  // A spent round budget gives the operator, not another correction.
-  stepOf({ maxRounds: 1, reviews: [{ name: 'V001.md', ...verdictRecord('fail') }] }, 'operator', { question: 'round budget' });
-  stepOf({ attempts: [1, 2, 3].map(n => ({ name: `A00${n}.md`, text: '' })), reviews: [1, 2, 3].map(n => ({ name: `V00${n}.md`, ...verdictRecord('fail', n) })) }, 'operator', { question: '3 review rounds' });
-  const passed = { reviews: [{ name: 'V001.md', ...verdictRecord('pass') }] };
-  stepOf({ ...passed, stamped: false }, 'stamp', { missing: [`the job-tier stamp for ${'e3'.repeat(20)}`], command: ['isswf-verify.mjs', '--project "' + WORK + '"', '--tier job'] });
-  stepOf({ ...passed, stamped: undefined }, 'stamp', { missing: [`the job-tier stamp for ${'e3'.repeat(20)} (its state could not be read)`] });
-  const publish = stepOf({ ...passed, recordsMissing: ['.factory/initiatives/I0104/jobs/J019/A001.md', '.factory/initiatives/I0104/jobs/J019/V001.md'] }, 'publish-records', {
-    missing: ['.factory/initiatives/I0104/jobs/J019/A001.md on origin/main', '.factory/initiatives/I0104/jobs/J019/V001.md on origin/main'],
-    command: ['git -C "C:/0-BackupVF/WorkSpace/isSWF" checkout i0104-j019 --', '.factory/initiatives/I0104/jobs/J019/A001.md', 'commit', 'push origin HEAD:refs/heads/main'],
-  });
-  assert.equal(publish.name, 'publish-records');
-  const integrate = stepOf(passed, 'integrate', { command: ['isswf-integrate.mjs" integrate', '--project "C:/0-BackupVF/WorkSpace/isSWF"', '--initiative I0104', '--job J019', '--branch i0104-j019', `--head ${'e3'.repeat(20)}`, '--evidence'] });
-  assert.deepEqual(integrate.unfilled, ['--evidence']);
-  // A merged job whose plan is not closed is integrated again: the command resumes after the merge.
-  stepOf({ ...passed, merged: true, stamped: false, recordsMissing: ['x'] }, 'integrate');
-}
-// Light: evidence replaces the review.
-{
-  const LIGHT = { flow: 'light', coverage: [{ criterion: 1, command: 'node tests/a.mjs .' }, { criterion: 2, command: 'node tests/b.mjs .' }], reviews: [] };
-  const attempt = text => ({ attempts: [{ name: 'A001.md', text }] });
-  stepOf({ ...LIGHT, ...attempt('') }, 'evidence', { missing: ['`node tests/a.mjs .` in the attempt record', '`node tests/b.mjs .` in the attempt record', 'a `Negative control` line in the attempt record'] });
-  stepOf({ ...LIGHT, ...attempt('- Checks: node tests/a.mjs . ok; node tests/b.mjs . ok\n') }, 'evidence', { missing: ['a `Negative control` line in the attempt record'] });
-  stepOf({ ...LIGHT, ...attempt('- Checks: node tests/a.mjs . ok\n- Negative control: broke it, a.mjs failed\n') }, 'evidence', { missing: ['`node tests/b.mjs .` in the attempt record'] });
-  const done = '- Checks: node tests/a.mjs . ok; node tests/b.mjs . ok\n- Negative control: broke it, a.mjs failed\n';
-  stepOf({ ...LIGHT, ...attempt(done), stamped: false }, 'stamp');
-  stepOf({ ...LIGHT, ...attempt(done) }, 'integrate');
-  // A review record on a light job changes nothing: the light path does not wait for it.
-  stepOf({ ...LIGHT, ...attempt(done), reviews: [{ name: 'V001.md', ...verdictRecord('fail') }] }, 'integrate');
-}
-// Every step carries its name and, except `done`, a command or a question.
-for (const overrides of [{}, { attempts: [] }, { status: 'pending' }, { briefExists: false }, { status: 'blocked', blocker: 'x' }]) {
-  const step = nextStep(facts(overrides));
-  assert.ok(typeof step.command === 'string' || typeof step.question === 'string', JSON.stringify(step));
-}
-
-// The command reads Git and the records, prints one JSON object and writes nothing.
-const git = (cwd, ...args) => {
+const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-flow-')));
+let count = 0;
+const run = (cwd, ...args) => {
   const result = spawnSync('git', gitFixtureArgs(['-C', cwd, ...args]), { encoding: 'utf8', windowsHide: true });
   assert.equal(result.status, 0, `git ${args.join(' ')}\n${result.stderr}`);
   return result.stdout.trim();
 };
-const tree = async root => (await readdir(root, { recursive: true })).filter(path => !path.replaceAll('\\', '/').startsWith('.git/')).sort();
-const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-flow-')));
-try {
-  const project = join(root, 'project');
+
+// A project on main with the lists, the plan and some files, plus the job branch in its own worktree where the brief is committed.
+async function scenario({ size = 'S', status, block: flowBlock, briefOptions = {}, lists = true, selection = ['pi'], files = {}, branch = true } = {}) {
+  count += 1;
+  const project = join(root, `p${count}`);
+  const wt = join(root, `p${count}-worktrees`, 'i0001-j001');
   await mkdir(project, { recursive: true });
   initRepository(project, ['-b', 'main']);
-  git(project, 'config', 'user.email', 't@example.invalid');
-  git(project, 'config', 'user.name', 't');
-  const planText = size => `# I0001: Synthetic\n\nType: bug\n\n## J001\n\n- Status: in-progress\n- Size: ${size}\n- Objective: Synthetic\n- Depends on: None\n- Brief: [brief-r1.md](jobs/J001/brief-r1.md)\n- Blocker: None.\n- Next step: None.\n\n### Acceptance\n\n- Observable outcome\n\n### Evidence\n\n- None.\n`;
-  const write = async (path, text) => { await mkdir(dirname(join(project, path)), { recursive: true }); await writeFile(join(project, path), text); };
-  const commit = message => { git(project, 'add', '-A'); git(project, 'commit', '-q', '-m', message); return git(project, 'rev-parse', 'HEAD'); };
-  await write('REVIEW.md', REVIEW);
-  await write('.factory/flow.json', JSON.stringify(FLOW_JSON));
-  await write('.factory/initiatives/I0001/plan.md', planText('S'));
-  await write('hooks/old.tsx', 'a\n');
-  await write('src/keep.mjs', 'a\n');
-  const base = commit('base');
-  await write('.factory/initiatives/I0001/jobs/J001/brief-r1.md', brief({ included: '`src/keep.mjs`' }).replace('# Job brief', `# Job brief\n\n- Target codebase base (full Git SHA): ${base}`));
-  commit('brief');
-  const run = (...extra) => {
-    const result = spawnSync(process.execPath, [join(source, 'tools/isswf-flow.mjs'), '--project', project, '--initiative', 'I0001', '--job', 'J001', ...extra], { encoding: 'utf8', windowsHide: true });
-    return { status: result.status, json: JSON.parse(result.stdout), stderr: result.stderr };
+  run(project, 'config', 'user.email', 't@example.invalid');
+  run(project, 'config', 'user.name', 't');
+  const write = async (dir, path, text) => { await mkdir(dirname(join(dir, path)), { recursive: true }); await writeFile(join(dir, path), text); };
+  if (lists) { await write(project, 'REVIEW.md', REVIEW); await write(project, '.factory/flow.json', JSON.stringify(FLOW_JSON)); }
+  await write(project, '.factory/dispatch-selection.json', JSON.stringify({ schemaVersion: 1, agents: Object.fromEntries(selection.map(host => [host, { 'isswf-reviewer': { model: 'm', effort: 'low' }, 'isswf-worker': { model: 'm', effort: 'low' } }])) }));
+  await write(project, '.factory/initiatives/I0001/plan.md', PLAN(size, status));
+  for (const [path, text] of Object.entries({ 'src/a.mjs': 'a\n', 'src/b.mjs': 'b\n', 'tests/a.mjs': 'a\n', 'tests/b.mjs': 'b\n', 'hooks/x.tsx': 'x\n', 'hooks/sp b/y.tsx': 'y\n', ...files })) await write(project, path, text);
+  run(project, 'add', '-A');
+  run(project, 'commit', '-q', '-m', 'base');
+  const base = run(project, 'rev-parse', 'HEAD');
+  run(project, 'update-ref', 'refs/remotes/origin/main', base);
+  const self = {
+    project, wt, base,
+    write: (path, text) => write(wt, path, text),
+    head: () => run(wt, 'rev-parse', 'HEAD'),
+    commit: message => { run(wt, 'add', '-A'); run(wt, 'commit', '-q', '-m', message); return run(wt, 'rev-parse', 'HEAD'); },
+    commitIndex: message => { run(wt, 'commit', '-q', '-m', message); return run(wt, 'rev-parse', 'HEAD'); },
+    git: (...args) => run(wt, ...args),
+    flow: (options = {}) => flowOf({ project, initiative: 'I0001', job: 'J001', branch: 'i0001-j001', remote: 'origin', ...options }),
   };
-  const before = await tree(project);
-  const headBefore = git(project, 'rev-parse', 'HEAD');
-  // No job branch yet: the paths are the brief's, the flow is light and the job has to start.
-  let result = run();
-  assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.json.flow, 'light', JSON.stringify(result.json));
-  assert.deepEqual(result.json.facts.paths, ['src/keep.mjs']);
-  assert.equal(result.json.step.name, 'start');
-  assert.deepEqual(result.json.step.missing, ['the job branch i0001-j001 and its worktree']);
-  assert.ok(result.json.step.command.includes(`--base ${base}`) && result.json.step.command.includes('i0001-j001'), result.json.step.command);
-  // A branch that renames a file out of a sensitive path: both sides count, so the job is full although the new path is harmless.
-  git(project, 'checkout', '-q', '-b', 'i0001-j001');
-  git(project, 'mv', 'hooks/old.tsx', 'src/moved.mjs');
-  const head = commit('rename out of hooks/');
-  git(project, 'checkout', '-q', 'main');
-  result = run();
-  assert.equal(result.json.flow, 'full', JSON.stringify(result.json));
-  assert.ok(result.json.facts.paths.includes('hooks/old.tsx') && result.json.facts.paths.includes('src/moved.mjs'), result.json.facts.paths.join());
-  assert.ok(result.json.reasons.some(reason => reason.includes('hooks/old.tsx')), result.json.reasons.join());
-  assert.equal(result.json.step.name, 'implement');
-  assert.ok(result.json.step.command.includes('isswf-dispatch.mjs'));
-  // An explicit branch name is read the same way; the head is the branch's.
-  assert.equal(run('--branch', 'i0001-j001').json.facts.head, head);
-  // A list that only the job branch holds yet (the base gets it when the initiative closes) counts too, and dropping an entry there does not drop the base's.
-  git(project, 'checkout', '-q', 'i0001-j001');
-  await write('.factory/flow.json', JSON.stringify({ schemaVersion: 1, fullReviewPaths: ['lib/**'] }));
-  await write('lib/x.mjs', 'a\n');
-  commit('another list');
-  git(project, 'checkout', '-q', 'main');
-  result = run();
-  for (const path of ['lib/x.mjs', 'hooks/old.tsx']) assert.ok(result.json.facts.sensitive.some(hit => hit.startsWith(`${path} (`)), `${path}: ${result.json.facts.sensitive.join()}`);
-  // An unreadable plan is a refusal that names it, not a guess.
-  const missing = spawnSync(process.execPath, [join(source, 'tools/isswf-flow.mjs'), '--project', project, '--initiative', 'I0099', '--job', 'J001'], { encoding: 'utf8', windowsHide: true });
-  assert.equal(missing.status, 1);
-  assert.equal(JSON.parse(missing.stdout).ok, false);
-  assert.equal(spawnSync(process.execPath, [join(source, 'tools/isswf-flow.mjs'), '--project', project], { encoding: 'utf8', windowsHide: true }).status, 1);
-  assert.deepEqual((await tree(project)).filter(path => !path.startsWith('src')), before.filter(path => !path.startsWith('src')), 'no file was added or removed');
-  assert.equal(git(project, 'rev-parse', 'HEAD'), headBefore, 'the main checkout is untouched');
-  assert.equal(git(project, 'status', '--porcelain'), '', 'nothing was written');
-  assert.equal(await readFile(join(project, 'REVIEW.md'), 'utf8'), REVIEW);
+  if (!branch) {
+    // Before the job starts the brief is committed in the primary checkout.
+    await write(project, `${RECORDS}/brief-r1.md`, briefText({ base, ...briefOptions }) + (flowBlock ?? ''));
+    run(project, 'add', '-A');
+    run(project, 'commit', '-q', '-m', 'brief');
+  }
+  if (branch) {
+    run(project, 'worktree', 'add', '-q', '-b', 'i0001-j001', wt, base);
+    await self.write(`${RECORDS}/brief-r1.md`, briefText({ base, ...briefOptions }) + (flowBlock ?? ''));
+    self.checkpoint = self.commit('brief');
+  }
+  return self;
+}
+const full = (result, ...parts) => {
+  assert.equal(result.flow, 'full', JSON.stringify(result));
+  for (const part of parts) assert.ok(result.reasons.some(reason => reason.includes(part)), `${part}\n${result.reasons.join('\n')}`);
+};
+const bin = command => { assert.ok(Array.isArray(command), `the command is an argument array: ${JSON.stringify(command)}`); assert.equal(command[0], 'node'); return [process.execPath, ...command.slice(1)]; };
+const consume = (command, cwd, extra = []) => {
+  const [exe, ...args] = bin(command);
+  const result = spawnSync(exe, [...args, ...extra], { cwd, encoding: 'utf8', windowsHide: true, timeout: 60000 });
+  const json = (() => { try { return JSON.parse(result.stdout.trim().split('\n').at(-1)); } catch { return undefined; } })();
+  return { ...result, json };
+};
+const notUsage = (result, label) => assert.ok(!/usage/iu.test(`${result.json?.code ?? ''} ${result.json?.detail ?? ''} ${result.json?.message ?? ''}`) && !/usage:/iu.test(result.stderr), `${label}: the consumer's parser refused the arguments\n${result.stdout}\n${result.stderr}`);
+
+try {
+  // 1. The facts that allow `light` come from one strict block; no prose does.
+  await section("F1/F2 the Flow block is the only source of the facts", async () => {
+    const s = await scenario({ block: block(GOOD) });
+    const result = await s.flow();
+    assert.equal(result.flow, 'light', JSON.stringify(result));
+    assert.deepEqual(result.reasons, []);
+    assert.deepEqual(result.facts.paths, ['src/a.mjs', 'tests/a.mjs']);
+    assert.deepEqual(result.facts.coverage, GOOD.coverage);
+    assert.equal(result.step.name, 'implement');
+    assert.equal((await (await scenario({ size: 'XS', block: block(GOOD) })).flow()).flow, 'light');
+    assert.equal((await (await scenario({ block: block(GOOD).replaceAll('\n', '\r\n') })).flow()).flow, 'light', 'CRLF');
+    // Only the Flow block counts: the scope prose and an `## Acceptance coverage` section of the old form give full.
+    const prose = await scenario({ briefOptions: { extra: '\n## Acceptance coverage\n\n- 1: `node tests/a.mjs .`\n- 2: `node tests/b.mjs .`\n' } });
+    full(await prose.flow(), '## Flow');
+  });
+  await section("F1/F2 the block refusals", async () => {
+  const bad = {
+    'a second block': block(GOOD) + fenced(JSON.stringify(GOOD)),
+    'a parse error': fenced(JSON.stringify(GOOD).replace('}]}', '},]}')),
+    'an unknown key': block({ ...GOOD, note: 'x' }),
+    'a duplicate key': fenced(JSON.stringify(GOOD).replace('"review":"light"', '"review":"light","review":"light"')),
+    'a duplicate key in a coverage row': fenced(JSON.stringify(GOOD).replace('"criterion":1,', '"criterion":1,"criterion":1,')),
+    'review full': block({ ...GOOD, review: 'full' }),
+    'a glob': block({ ...GOOD, paths: ['src/*.mjs', 'tests/a.mjs'] }),
+    'a directory': block({ ...GOOD, paths: ['src', 'tests/a.mjs'] }),
+    'a directory with a slash': block({ ...GOOD, paths: ['src/', 'tests/a.mjs'] }),
+    'a duplicate criterion': block({ ...GOOD, coverage: [GOOD.coverage[0], { criterion: 1, command: 'node tests/b.mjs .' }] }),
+    'a missing criterion': block({ ...GOOD, coverage: [GOOD.coverage[0], { criterion: 3, command: 'node tests/b.mjs .' }] }),
+    'a test file that does not exist': block({ ...GOOD, coverage: [{ criterion: 1, command: 'node tests/none.mjs .' }] }),
+    'a command that is no test run': block({ ...GOOD, coverage: [{ criterion: 1, command: 'node -e 1' }] }),
+    'no coverage': block({ ...GOOD, coverage: [] }),
+  };
+  for (const [label, flowBlock] of Object.entries(bad)) full(await (await scenario({ block: flowBlock })).flow(), '## Flow');
+  full(await (await scenario({ block: block(GOOD), briefOptions: { required: 'yes' } })).flow(), 'Required: yes');
+  });
+  full(await (await scenario({ block: block(GOOD), size: 'M' })).flow(), 'size');
+
+
+  // 2. Changed paths: every one listed, none sensitive, read from Git without losing a path.
+  await section("F4 changed paths from Git", async () => {
+    const s = await scenario({ block: block(GOOD) });
+    await s.write('src/a.mjs', 'changed\n');
+    await s.write('src/b.mjs', 'changed\n');
+    s.commit('code');
+    full(await s.flow(), 'src/b.mjs');
+    const t = await scenario({ block: block(GOOD) });
+    await t.write('src/a.mjs', 'changed\n');
+    await t.write('.factory/initiatives/I0099/jobs/J001/A001.md', 'a sibling initiative record\n');
+    t.commit('code and a sibling record');
+    assert.equal((await t.flow()).flow, 'light', 'the records of any initiative are no code paths');
+    // A path with a space before `b/` that only changes mode: it is still the changed path.
+    const h = await scenario({ block: block({ ...GOOD, paths: [...GOOD.paths, 'hooks/sp b/y.tsx'] }) });
+    h.git('update-index', '--chmod=+x', 'hooks/sp b/y.tsx');
+    h.commitIndex('mode only');
+    const mode = await h.flow();
+    full(mode, 'hooks/sp b/y.tsx');
+    assert.ok(mode.facts.sensitive.some(hit => hit.startsWith('hooks/sp b/y.tsx (')), mode.facts.sensitive.join());
+    const g = await scenario({ block: block({ ...GOOD, paths: [...GOOD.paths, 'sub'] }) });
+    g.git('update-index', '--add', '--cacheinfo', `160000,${g.base},sub`);
+    g.commitIndex('gitlink');
+    full(await g.flow(), 'gitlink');
+    const l = await scenario({ block: block({ ...GOOD, paths: [...GOOD.paths, 'link'] }) });
+    const target = spawnSync('git', ['-C', l.wt, 'hash-object', '-w', '--stdin'], { input: 'src/a.mjs', encoding: 'utf8' }).stdout.trim();
+    l.git('update-index', '--add', '--cacheinfo', `120000,${target},link`);
+    l.commitIndex('symlink');
+    full(await l.flow(), 'symlink');
+  });
+
+  // 3. Sensitive lists: the union of the sources; a missing file is an empty list and an unreadable one gives full.
+  await section("F3 sensitive lists and the committed brief", async () => {
+    assert.equal((await (await scenario({ block: block(GOOD), lists: false })).flow()).flow, 'light', 'no list file anywhere is an empty list');
+    const touched = await scenario({ block: block({ ...GOOD, paths: [...GOOD.paths, 'REVIEW.md'] }), lists: false });
+    await touched.write('REVIEW.md', 'x\n');
+    touched.commit('add a list file');
+    full(await touched.flow(), 'REVIEW.md');
+    const broken = await scenario({ block: block(GOOD) });
+    await writeFile(join(broken.project, '.factory/flow.json'), '{ not json');
+    full(await broken.flow(), 'flow.json');
+    // A glob that only the integration target holds counts, and so does one the job branch holds.
+    const target = await scenario({ block: block({ ...GOOD, paths: ['lib/x.mjs'] }) });
+    await target.write('lib/x.mjs', 'x\n');
+    target.commit('lib');
+    assert.equal((await target.flow()).flow, 'light');
+    await refCommit(target, 'refs/remotes/origin/initiative/I0001', { '.factory/flow.json': JSON.stringify({ schemaVersion: 1, fullReviewPaths: ['lib/**'] }) });
+    const inTarget = await target.flow();
+    full(inTarget, 'lib/x.mjs');
+    assert.ok(inTarget.facts.sensitive.some(hit => hit.startsWith('lib/x.mjs (lib/**)')), inTarget.facts.sensitive.join());
+    // The brief is read from the commit that holds it: a working-tree edit is no fact.
+    const edited = await scenario({ block: block(GOOD) });
+    await writeFile(join(edited.wt, RECORDS, 'brief-r1.md'), `${await readFile(join(edited.wt, RECORDS, 'brief-r1.md'), 'utf8')}\nedited\n`);
+    full(await edited.flow(), 'uncommitted');
+  });
+
+  // 4. The step comes from the records, the candidate coverage and the budget of the brief.
+  const record = (s, name, text) => s.write(`${RECORDS}/${name}.md`, text);
+  const codeCommit = async (s, text) => { await s.write('src/a.mjs', text); return s.commit(`code ${text}`); };
+  const pair = (step, flag) => step.command[step.command.indexOf(flag) + 1];
+  const stepOf = (result, name) => { assert.equal(result.step.name, name, JSON.stringify(result.step)); return result.step; };
+  await section("F5 steps: review needed, covered by one review", async () => {
+    const s = await scenario({ size: 'M' });
+    const c1 = await codeCommit(s, '1\n');
+    assert.equal(stepOf(await s.flow(), 'implement').command[0], 'node');
+    await record(s, 'A001', attemptText({ candidate: c1 }));
+    s.commit('A001');
+    const review = stepOf(await s.flow(), 'review');
+    assert.equal(review.round, 1);
+    assert.deepEqual([pair(review, '--base'), pair(review, '--candidate'), pair(review, '--checkpoint'), pair(review, '--host')], [s.base, s.head(), s.checkpoint, 'pi']);
+    assert.ok(isAbsolute(pair(review, '--out')) && !resolve(pair(review, '--out')).startsWith(s.project) && !resolve(pair(review, '--out')).startsWith(s.wt), review.command.join(' '));
+    assert.equal(review.command.includes('--since'), false);
+    // Both hosts select a reviewer: the host stays an argument for the coordinator.
+    const both = await (await scenario({ size: 'M', selection: ['claude', 'pi'] })).flow();
+    assert.equal(both.step.name, 'implement');
+
+    // Two attempts of the same round and one review that covers both: the review is done.
+    const c2 = await codeCommit(s, '2\n');
+    await record(s, 'A002', attemptText({ candidate: c2 }));
+    await record(s, 'V001', reviewText({ base: s.base, candidate: c2, verdict: 'pass' }));
+    s.commit('A002 and V001');
+    const passed = stepOf(await s.flow(), 'stamp');
+    assert.deepEqual(passed.command.slice(2), ['--project', s.wt.replaceAll('\\', '/'), '--tier', 'job']);
+    // A later code commit that no review covers needs a review, a delta from the last candidate whose base follows the record.
+    const c3 = await codeCommit(s, '3\n');
+    const later = stepOf(await s.flow(), 'review');
+    assert.equal(later.round, 2);
+    assert.deepEqual([pair(later, '--since'), pair(later, '--candidate'), later.command.includes('--base')], [c2, c3, false]);
+  });
+  await section("F5 steps: correction, review rounds and the budget", async () => {
+    const s = await scenario({ size: 'M' });
+    const c1 = await codeCommit(s, '1\n');
+    await record(s, 'A001', attemptText({ candidate: c1 }));
+    await record(s, 'V001', reviewText({ base: s.base, candidate: c1, verdict: 'fail' }));
+    s.commit('A001 and V001 fail');
+    const correct = stepOf(await s.flow(), 'correct');
+    assert.deepEqual(correct.unfilled, ['--agent', '--task-file', '--record-dir']);
+    assert.equal(pair(correct, '--role'), 'isswf-worker');
+    const c2 = await codeCommit(s, '2\n');
+    await record(s, 'A002', attemptText({ round: 2, candidate: c2 }));
+    s.commit('A002');
+    const second = stepOf(await s.flow(), 'review');
+    assert.equal(second.round, 2);
+    assert.equal(pair(second, '--since'), c1);
+    // The brief's budget counts review rounds and corrections.
+    const spent = await scenario({ size: 'M', briefOptions: { budget: 'one review round, one correction cycle' } });
+    const d1 = await codeCommit(spent, '1\n');
+    await record(spent, 'A001', attemptText({ candidate: d1 }));
+    await record(spent, 'V001', reviewText({ base: spent.base, candidate: d1, verdict: 'fail' }));
+    spent.commit('A001 and V001');
+    assert.ok(stepOf(await spent.flow(), 'operator').question.includes('review round'), 'the budget is spent before a correction');
+    await codeCommit(spent, '2\n');
+    await record(spent, 'A002', attemptText({ round: 2, candidate: spent.head() }));
+    spent.commit('A002');
+    assert.equal(stepOf(await spent.flow(), 'operator').name, 'operator', 'another attempt does not bypass a spent budget');
+  });
+  await section("F5 steps: records on the base and conflicts", async () => {
+    const s = await scenario({ size: 'M' });
+    const c1 = await codeCommit(s, '1\n');
+    await record(s, 'A001', attemptText({ candidate: c1 }));
+    s.commit('A001');
+    // A review published on the base counts, and one that differs from the branch's copy is a conflict.
+    await refCommit(s, 'refs/remotes/origin/main', { [`${RECORDS}/V001.md`]: reviewText({ base: s.base, candidate: c1, verdict: 'pass' }) });
+    stepOf(await s.flow(), 'stamp');
+    await record(s, 'V001', reviewText({ base: s.base, candidate: c1, verdict: 'fail' }));
+    s.commit('a different V001');
+    assert.ok(stepOf(await s.flow(), 'operator').question.includes('V001'));
+  });
+  await section("F5 steps: inconclusive and unfilled verdicts", async () => {
+    const s = await scenario({ size: 'M' });
+    const c1 = await codeCommit(s, '1\n');
+    await record(s, 'A001', attemptText({ candidate: c1 }));
+    await record(s, 'V001', reviewText({ base: s.base, candidate: c1, verdict: 'inconclusive' }));
+    s.commit('inconclusive');
+    assert.ok(stepOf(await s.flow(), 'operator').question.includes('inconclusive'));
+    await record(s, 'V001', reviewText({ base: s.base, candidate: c1, verdict: '' }));
+    s.commit('no verdict');
+    const open = stepOf(await s.flow(), 'review');
+    assert.deepEqual(open.unfilled, ['--report']);
+    assert.ok(open.missing.some(item => item.includes('V001')));
+  });
+
+  // 5. A light job: the evidence is a passing run of each coverage command at the exact code candidate and a negative control; an adverse review makes it full.
+  await section("F6 light evidence and adverse reviews", async () => {
+    const s = await scenario({ block: block(GOOD) });
+    await s.write('src/a.mjs', 'changed\n');
+    await s.write('tests/a.mjs', 'changed\n');
+    const c1 = s.commit('code');
+    const passing = sha => `node tests/a.mjs . passed at ${sha}; node tests/b.mjs . passed at ${sha}`;
+    const evidence = async (text, name = 'evidence') => { await record(s, 'A001', text); s.commit(`attempt ${name}`); return stepOf(await s.flow(), name); };
+    const none = await evidence(attemptText({ candidate: c1 }));
+    assert.deepEqual(none.missing.length, 3, none.missing.join());
+    assert.deepEqual(none.command, ['node', 'tests/a.mjs', '.']);
+    assert.equal((await evidence(attemptText({ candidate: c1, checks: `node tests/a.mjs . failed at ${c1}; node tests/b.mjs . passed at ${c1}`, negative: 'broke it' }))).missing.length, 1);
+    assert.equal((await evidence(attemptText({ candidate: c1, checks: passing(s.base), negative: 'broke it' }))).missing.length, 2, 'a run at another commit is no evidence');
+    assert.equal((await evidence(attemptText({ candidate: c1, checks: passing(c1), negative: '' }))).missing.length, 1, 'an empty negative control is none');
+    assert.equal((await evidence(attemptText({ candidate: c1, checks: `node tests/a.mjs . not run at ${c1}`, negative: 'broke it' }))).missing.length, 2, 'a mention is no run');
+    await record(s, 'A001', attemptText({ candidate: c1, checks: passing(c1), negative: 'broke it' }));
+    s.commit('complete evidence');
+    stepOf(await s.flow(), 'stamp');
+    await mkdir(join(s.project, '.git/isswf/verification-stamps'), { recursive: true });
+    await writeFile(join(s.project, '.git/isswf/verification-stamps', `${c1}.json`), JSON.stringify({ candidate: c1, tier: 'job', base: s.base, checks: [] }));
+    const stamped = await s.flow();
+    assert.equal(stamped.flow, 'light');
+    assert.equal(stamped.step.name, 'operator');
+    assert.ok(stamped.step.question.includes('J021') && stamped.step.question.includes('full'), stamped.step.question);
+    assert.equal(stamped.step.command, undefined, 'no integrate command for a light job');
+    await record(s, 'V001', reviewText({ base: s.base, candidate: c1, verdict: 'fail' }));
+    s.commit('an adverse review');
+    full(await s.flow(), 'review');
+  });
+
+  // 6. Every command is an argument array that the consumer's own parser accepts; the unfilled arguments are named, not guessed.
+  await section("F7 commands: plan-edit and worktree", async () => {
+    const s = await scenario({ size: 'M', status: 'pending', branch: false });
+    const start = stepOf(await s.flow(), 'start');
+    assert.equal(consume(start.command, s.project).json.ok, true);
+    assert.ok((await readFile(join(s.project, '.factory/initiatives/I0001/plan.md'), 'utf8')).includes('- Status: in-progress'));
+    const tree = await s.flow();
+    assert.equal(tree.step.name, 'start');
+    await mkdir(pair(tree.step, '--path'), { recursive: true });
+    const refused = consume(tree.step.command, s.project);
+    notUsage(refused, 'worktree');
+    assert.equal(refused.json.ok, false, 'an existing path is refused before anything is created');
+  });
+  await section("F7 commands: review-prepare, dispatch, record-new, verify and integrate", async () => {
+    const s = await scenario({ size: 'M' });
+    const c1 = await codeCommit(s, '1\n');
+    await record(s, 'A001', attemptText({ candidate: c1 }));
+    s.commit('A001');
+    const result = await s.flow();
+    notUsage(consume(result.step.command, s.wt), 'review-prepare');
+    const worker = (await (await scenario({ size: 'M' })).flow()).step;
+    notUsage(consume(worker.command, s.wt, ['--agent', 'claude', '--task-file', join(root, 'missing-task.md'), '--record-dir', join(root, 'records')]), 'dispatch');
+    await record(s, 'V001', reviewText({ base: s.base, candidate: c1, verdict: '' }));
+    s.commit('no verdict');
+    const open = (await s.flow()).step;
+    notUsage(consume(open.command, s.wt, ['--report', join(root, 'missing-report.md')]), 'record-new review-from');
+    await record(s, 'V001', reviewText({ base: s.base, candidate: c1, verdict: 'pass' }));
+    s.commit('pass');
+    notUsage(consume((await s.flow()).step.command, s.wt), 'verify');
+    await mkdir(join(s.project, '.git/isswf/verification-stamps'), { recursive: true });
+    await writeFile(join(s.project, '.git/isswf/verification-stamps', `${s.head()}.json`), JSON.stringify({ candidate: s.head(), tier: 'job', base: s.base, checks: [] }));
+    // The consumer refuses without the initiative branch on the remote, so the step is a question until it exists.
+    assert.ok(stepOf(await s.flow(), 'operator').question.includes('initiative/I0001'));
+    run(s.project, 'update-ref', 'refs/remotes/origin/initiative/I0001', s.base);
+    const integrate = await s.flow();
+    assert.equal(integrate.step.name, 'integrate');
+    assert.deepEqual(integrate.step.unfilled, ['--evidence']);
+    notUsage(consume(integrate.step.command, s.project, ['--evidence', 'x']), 'integrate');
+    assert.equal(pair(integrate.step, '--remote'), 'origin');
+  });
+  await section("F7 commands: a branch without a checkout", async () => {
+    // A branch that exists without a checkout is recovered with `git worktree add`, which the generated path serves.
+    const s = await scenario({ size: 'M' });
+    run(s.project, 'worktree', 'remove', '--force', s.wt);
+    const lost = (await s.flow()).step;
+    assert.equal(lost.name, 'start');
+    const [exe, ...args] = lost.command;
+    assert.equal(exe, 'git');
+    assert.equal(spawnSync('git', args, { cwd: s.project, encoding: 'utf8', windowsHide: true }).status, 0, lost.command.join(' '));
+    assert.equal((await s.flow()).step.name, 'implement');
+  });
 } finally {
   await rm(root, { recursive: true, force: true, maxRetries: 5 });
 }
-console.log('PASS flow: the verdict is a pure function of facts, every step names its command, and the command reads without writing');
+
+async function refCommit(s, ref, files) {
+  count += 1;
+  const dir = join(root, `ref${count}`);
+  run(s.project, 'worktree', 'add', '-q', '--detach', dir, s.base);
+  for (const [path, text] of Object.entries(files)) { await mkdir(dirname(join(dir, path)), { recursive: true }); await writeFile(join(dir, path), text); }
+  run(dir, 'add', '-A');
+  run(dir, 'commit', '-q', '-m', ref);
+  const sha = run(dir, 'rev-parse', 'HEAD');
+  run(s.project, 'worktree', 'remove', '--force', dir);
+  run(s.project, 'update-ref', ref, sha);
+}
+if (failures.length) process.exitCode = 1;
+else console.log('PASS flow: the facts come from one strict block, the step from the records, and each command parses');
