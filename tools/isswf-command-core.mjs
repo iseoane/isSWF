@@ -133,25 +133,31 @@ function timeoutOperands(words) {
 }
 
 const CD_COMMANDS = new Set(['cd', 'chdir', 'pushd', 'set-location', 'sl']);
-// A directory the command spells out, or null when it is a variable, a substitution, `~`, quoted text with spaces or `-`.
-const literalDir = word => (word === undefined || word === '-' || /[$`~\u0001]/u.test(word) ? null : word);
+const VARIABLE = /^\$(?:(\w+)|\{(\w+)\})$/u;
+// A directory the command spells out, or null when it is a substitution, `~`, quoted text with spaces, `-`, or a variable that no
+// earlier literal assignment in the same command (`vars`) gave a value.
+function literalDir(word, vars) {
+  const name = VARIABLE.exec(word ?? '');
+  const value = name ? vars[name[1] ?? name[2]] : word;
+  return value === undefined || value === '' || value === '-' || /[$`~\u0001]/u.test(value) ? null : value;
+}
 
 // The directory a `cd`, `pushd` or `Set-Location` call moves to, as typed; `-P`-style flags, `/d` and `-Path` are skipped.
-function cdTarget(args) {
+function cdTarget(args, vars) {
   let rest = args;
   while (rest.length) {
-    if (rest[0] === '--') return literalDir(rest[1]);
-    if (/^-(?:path|literalpath)$/iu.test(rest[0])) return literalDir(rest[1]);
+    if (rest[0] === '--') return literalDir(rest[1], vars);
+    if (/^-(?:path|literalpath)$/iu.test(rest[0])) return literalDir(rest[1], vars);
     if (!/^(?:-.|\/d$)/iu.test(rest[0])) break;
     rest = rest.slice(1);
   }
-  return literalDir(rest[0]);
+  return literalDir(rest[0], vars);
 }
 
 const GIT_VALUE_OPTIONS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env', '--attr-source']);
 
 // The global options of a `git` call, which come before its subcommand, and the subcommand with its arguments.
-function parseGit(args) {
+function parseGit(args, vars) {
   const git = { dirs: [], config: [], gitDir: undefined, workTree: undefined, subcommand: undefined, args: [] };
   for (let i = 0; i < args.length; i++) {
     const word = args[i];
@@ -160,10 +166,10 @@ function parseGit(args) {
     const flag = equals < 0 ? word : word.slice(0, equals);
     if (!GIT_VALUE_OPTIONS.has(flag)) continue;
     const value = equals < 0 ? args[++i] : word.slice(equals + 1);
-    if (flag === '-C') git.dirs.push(literalDir(value));
+    if (flag === '-C') git.dirs.push(literalDir(value, vars));
     else if (flag === '-c') git.config.push(value);
-    else if (flag === '--git-dir') git.gitDir = literalDir(value);
-    else if (flag === '--work-tree') git.workTree = literalDir(value);
+    else if (flag === '--git-dir') git.gitDir = literalDir(value, vars);
+    else if (flag === '--work-tree') git.workTree = literalDir(value, vars);
   }
   return git;
 }
@@ -173,7 +179,8 @@ function parseGit(args) {
  * Each segment has its `words`, its normalized `command` (a lower-case basename without `.cmd` or `.exe`) with its `args`, the
  * parenthesis and brace `depth`, and the ids of the loops it is inside (`loops`).
  * Every segment also has `cd`, the directories that earlier `cd` and `pushd` segments at the same depth moved to, as typed
- * (`null` when not literal), and a `git` segment has `git`: `dirs` (`-C`), `config` (`-c`), `gitDir`, `workTree`, `subcommand` and `args`.
+ * (`null` when not literal; a `$NAME` or `${NAME}` word is literal when an earlier `NAME=value` or `export NAME=value` segment at the
+ * same depth, or in an enclosing one, gave `NAME` a literal value; the last assignment wins), and a `git` segment has `git`: `dirs` (`-C`), `config` (`-c`), `gitDir`, `workTree`, `subcommand` and `args`.
  */
 export function tokenize(command) {
   const segments = [];
@@ -187,6 +194,8 @@ export function tokenize(command) {
   let header;
   // A subshell starts in its parent's directory, and a `cd` inside it does not outlive it.
   const cds = [[]];
+  // The values that earlier assignment-only segments gave each variable, per depth like `cds`; `null` when the value is not literal.
+  const vars = [{}];
   const openLoop = () => {
     const loop = { id: nextId++, style: undefined, base: braces, paren: undefined, awaiting: false };
     loops.push(loop);
@@ -223,8 +232,15 @@ export function tokenize(command) {
     const name = words.length && words[0] !== OPAQUE ? basename(words[0]) : undefined;
     if (BRACE_LOOP_COMMANDS.has(name)) openLoop().awaiting = true;
     const segment = { words: rest, command: name, args: words.slice(1), depth, loops: loops.map(loop => loop.id), cd: [...cds[depth]] };
-    if (name === 'git') segment.git = parseGit(segment.args);
-    if (CD_COMMANDS.has(name)) cds[depth].push(cdTarget(segment.args));
+    if (name === 'git') segment.git = parseGit(segment.args, vars[depth]);
+    if (CD_COMMANDS.has(name)) cds[depth].push(cdTarget(segment.args, vars[depth]));
+    const assignments = rest[0] === 'export' ? rest.slice(1) : rest;
+    if (assignments.length && assignments.every(word => ASSIGNMENT.test(word))) {
+      for (const word of assignments) {
+        const equals = word.indexOf('=');
+        vars[depth][word.slice(0, equals)] = literalDir(word.slice(equals + 1), vars[depth]);
+      }
+    }
     segments.push(segment);
   };
 
@@ -240,10 +256,12 @@ export function tokenize(command) {
       if (header) header.paren = depth;
       else dropAwaiting();
       cds[depth + 1] = [...cds[depth]];
+      vars[depth + 1] = { ...vars[depth] };
       depth++;
     } else if (token.op === ')') {
       depth = Math.max(0, depth - 1);
       cds.length = depth + 1;
+      vars.length = depth + 1;
       for (const loop of loops) if (loop.paren === depth) loop.awaiting = true;
     } else if (token.op === '{') {
       const pending = loops.findLast(loop => loop.style === undefined);
@@ -253,12 +271,14 @@ export function tokenize(command) {
         pending.awaiting = false;
       }
       cds[depth + 1] = [...cds[depth]];
+      vars[depth + 1] = { ...vars[depth] };
       depth++;
       braces++;
     } else if (token.op !== '}' && token.op !== ';') dropAwaiting();
     if (token.op === '}') {
       depth = Math.max(0, depth - 1);
       cds.length = depth + 1;
+      vars.length = depth + 1;
       braces = Math.max(0, braces - 1);
       const open = loops.findLastIndex(loop => loop.style === 'brace' && loop.base === braces);
       if (open >= 0) loops.length = open;
