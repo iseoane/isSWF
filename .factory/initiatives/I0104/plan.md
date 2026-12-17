@@ -288,8 +288,8 @@ Integration: initiative-branch
 - Objective: Claude read-only launches expose only the tools of their profile
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J014/brief-r2.md)
-- Blocker: None.
-- Next step: A001 under brief r2, then review V001.
+- Blocker: operator decision: the pinned acpx 0.26.0 and claude-agent-acp 0.117.1 offer no supported route to pass `tools`/`disallowedTools` (A001).
+- Next step: operator picks a route (settings file in checkout, launch-scoped config dir, proxy/newer package) or narrows the objective.
 
 ### Acceptance
 
