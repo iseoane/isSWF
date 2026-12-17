@@ -17,7 +17,9 @@ const ESCAPED_CHAR = /[^\w@./:=+,\\-]/gu;
 const UNESCAPED_CHAR = /\u0002([0-9a-f]+)\u0002/gu;
 const escapeQuoted = text => text.replace(ESCAPED_CHAR, ch => `${QUOTED_ESCAPE}${ch.codePointAt(0).toString(16)}${QUOTED_ESCAPE}`);
 const unescapeQuoted = text => text.replace(UNESCAPED_CHAR, (_, hex) => String.fromCodePoint(parseInt(hex, 16)));
-const ASSIGNMENT = /^[A-Za-z_]\w*=/u;
+const ASSIGNMENT = /^[A-Za-z_]\w*\+?=/u;
+// Commands that change the variables they name without an assignment word.
+const VARIABLE_COMMANDS = new Set(['unset', 'read']);
 const LOOP_KEYWORDS = new Set(['while', 'until', 'for', 'foreach']);
 // A `for` or `foreach` header lists values, not a command.
 const VALUE_LOOPS = new Set(['for', 'foreach']);
@@ -139,7 +141,7 @@ const VARIABLE = /^\$(?:(\w+)|\{(\w+)\})$/u;
 function literalDir(word, vars) {
   const name = VARIABLE.exec(word ?? '');
   const value = name ? vars[name[1] ?? name[2]] : word;
-  return value === undefined || value === '' || value === '-' || /[$`~\u0001]/u.test(value) ? null : value;
+  return value === undefined || value === null || value === '' || value === '-' || /[$`~\u0001]/u.test(value) ? null : value;
 }
 
 // The directory a `cd`, `pushd` or `Set-Location` call moves to, as typed; `-P`-style flags, `/d` and `-Path` are skipped.
@@ -194,7 +196,7 @@ export function tokenize(command) {
   let header;
   // A subshell starts in its parent's directory, and a `cd` inside it does not outlive it.
   const cds = [[]];
-  // The values that earlier assignment-only segments gave each variable, per depth like `cds`; `null` when the value is not literal.
+  // The values that earlier segments gave each variable, per depth like `cds`; `null` when the value is not literal (computed, appended, read, unset or a loop variable).
   const vars = [{}];
   const openLoop = () => {
     const loop = { id: nextId++, style: undefined, base: braces, paren: undefined, awaiting: false };
@@ -210,6 +212,7 @@ export function tokenize(command) {
     current = [];
     if (!rest.length) return;
     let valueHeader = false;
+    const changed = [];
     for (;;) {
       const leading = (rest[0] ?? '').toLowerCase();
       if (leading === 'done') {
@@ -217,6 +220,7 @@ export function tokenize(command) {
         if (open >= 0) loops.length = open;
       } else if (LOOP_KEYWORDS.has(leading)) {
         header = openLoop();
+        if (leading === 'for' && /^\w+$/u.test(rest[1] ?? '')) changed.push(rest[1]);
         valueHeader = valueHeader || VALUE_LOOPS.has(leading);
       } else if (leading === 'do') {
         const pending = loops.at(-1)?.style === undefined ? loops.at(-1) : undefined;
@@ -234,11 +238,13 @@ export function tokenize(command) {
     const segment = { words: rest, command: name, args: words.slice(1), depth, loops: loops.map(loop => loop.id), cd: [...cds[depth]] };
     if (name === 'git') segment.git = parseGit(segment.args, vars[depth]);
     if (CD_COMMANDS.has(name)) cds[depth].push(cdTarget(segment.args, vars[depth]));
+    if (VARIABLE_COMMANDS.has(name)) changed.push(...segment.args.filter(arg => /^\w+$/u.test(arg)));
+    for (const variable of changed) vars[depth][variable] = null;
     const assignments = rest[0] === 'export' ? rest.slice(1) : rest;
     if (assignments.length && assignments.every(word => ASSIGNMENT.test(word))) {
       for (const word of assignments) {
-        const equals = word.indexOf('=');
-        vars[depth][word.slice(0, equals)] = literalDir(word.slice(equals + 1), vars[depth]);
+        const equals = word.indexOf('='), append = word[equals - 1] === '+';
+        vars[depth][word.slice(0, append ? equals - 1 : equals)] = append ? null : literalDir(word.slice(equals + 1), vars[depth]);
       }
     }
     segments.push(segment);
