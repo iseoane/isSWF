@@ -425,13 +425,13 @@ Integration: initiative-branch
 
 ## J022
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: Review preparation runs the checks the brief names and replays the recorded RED and GREEN
 - Depends on: J003
 - Brief: [brief-r2.md](jobs/J022/brief-r2.md)
 - Blocker: None.
-- Next step: A001 under brief r2, then review V001.
+- Next step: None.
 
 ### Acceptance
 
@@ -441,7 +441,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V001 pass (Opus low); job tier exit 0 in 209 s; F1 suggestion left open
 
 ## J023
 
