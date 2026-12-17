@@ -7,18 +7,18 @@ import { check, file, git, makeRepo, newRepository, node, recorded, runner, sha2
 try {
   // Staleness: a derivedFrom file whose working-tree hash differs from the recorded one, or is missing, is reported with both hashes.
   const fresh = makeRepo('stale', [check('ok', node('-e', ''))], [recorded('tools/a.txt'), recorded('tools/b.txt')], { 'tools/a.txt': 'one', 'tools/b.txt': 'one' });
-  const current = await verify(fresh.repo, '--base', fresh.head, '--tier', 'job');
+  const current = await verify(fresh.repo, '--base', fresh.head, '--tier', 'job', '--no-stamp');
   assert.deepEqual([current.status, current.out.ok, current.out.stale], [0, true, []]);
   write(fresh.repo, 'tools/a.txt', 'two');
   rmSync(join(fresh.repo, 'tools/b.txt'));
-  const stale = await verify(fresh.repo, '--base', fresh.head, '--tier', 'job');
+  const stale = await verify(fresh.repo, '--base', fresh.head, '--tier', 'job', '--no-stamp');
   assert.deepEqual(stale.out.stale, [
     { path: 'tools/a.txt', recorded: sha256('one'), current: sha256('two') },
     { path: 'tools/b.txt', recorded: sha256('one'), current: null },
   ]);
   assert.deepEqual([stale.status, stale.out.ok, stale.out.code], [2, false, 'stale']);
   assert.equal(stale.out.results[0].status, 'passed', 'results still print when stale');
-  const allowed = await verify(fresh.repo, '--base', fresh.head, '--tier', 'job', '--allow-stale');
+  const allowed = await verify(fresh.repo, '--base', fresh.head, '--tier', 'job', '--no-stamp', '--allow-stale');
   assert.deepEqual([allowed.status, allowed.out.ok, allowed.out.stale.length], [0, true, 2]);
   // --stale reports the verdict alone: no tier, no checks run.
   const verdict = await verify(fresh.repo, '--base', fresh.head, '--stale');
@@ -33,7 +33,7 @@ try {
   git(fresh.repo, 'commit', '-qm', 'manifest changed and file refreshed');
   const refreshed = await verify(fresh.repo, '--base', fresh.head, '--stale');
   assert.deepEqual([refreshed.status, refreshed.out.ok, refreshed.out.stale], [0, true, []]);
-  assert.deepEqual(statusOf((await verify(fresh.repo, '--base', fresh.head, '--tier', 'job')).out), { ok: 'passed' }, 'the checks still come from the base');
+  assert.deepEqual(statusOf((await verify(fresh.repo, '--base', fresh.head, '--tier', 'job', '--no-stamp')).out), { ok: 'passed' }, 'the checks still come from the base');
   write(fresh.repo, 'tools/a.txt', 'three');
   assert.equal((await verify(fresh.repo, '--base', fresh.head, '--stale')).out.stale[0].path, 'tools/a.txt');
   write(fresh.repo, 'tools/a.txt', 'two');
@@ -56,7 +56,7 @@ try {
 
   // Output is bounded to tails.
   const noisy = makeRepo('noisy', [check('noisy', node('-e', 'process.stdout.write("a".repeat(500000) + "END")'))]);
-  const tail = (await verify(noisy.repo, '--base', noisy.head, '--tier', 'job')).out.results[0].stdoutTail;
+  const tail = (await verify(noisy.repo, '--base', noisy.head, '--tier', 'job', '--no-stamp')).out.results[0].stdoutTail;
   assert.ok(tail.endsWith('END') && tail.length <= 4096, `tail length ${tail.length}`);
 
   // A missing or malformed file is refused with a code, never read as an empty check list.
@@ -66,7 +66,7 @@ try {
   git(bare, 'add', '-A');
   git(bare, 'commit', '-qm', 'no verification file');
   const bareHead = git(bare, 'rev-parse', 'HEAD');
-  const missing = await verify(bare, '--base', bareHead, '--tier', 'job');
+  const missing = await verify(bare, '--base', bareHead, '--tier', 'job', '--no-stamp');
   assert.deepEqual([missing.status, missing.out.ok, missing.out.code], [1, false, 'verification-not-found']);
   for (const [label, text] of [
     ['not json', '{'],
@@ -80,7 +80,7 @@ try {
     write(bare, '.factory/verification.json', text);
     git(bare, 'add', '-A');
     git(bare, 'commit', '-qm', label);
-    const refused = await verify(bare, '--base', git(bare, 'rev-parse', 'HEAD'), '--tier', 'job');
+    const refused = await verify(bare, '--base', git(bare, 'rev-parse', 'HEAD'), '--tier', 'job', '--no-stamp');
     assert.deepEqual([refused.status, refused.out.ok, refused.out.code], [1, false, 'verification-invalid'], label);
   }
   assert.equal((await verify(bare, '--tier', 'job')).out.code, 'base-not-found');

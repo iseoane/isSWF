@@ -57,6 +57,9 @@ Integration: initiative-branch
 - 2026-12-17: Operator: "continua con la iniciativa", the selection change goes with the first job pushed, and "paraleliza lo que puedas sin romper la maquina" (load stays low while agents wait on the API, so up to four runs at once). Order kept: J019 and J003, then J002, J021, J020. J003 A003 dispatched; its brief r3 was committed to the job branch, because the dispatch guard reads the brief in the job worktree.
 - 2026-12-17: Question to the operator on J019: the job tier at 54ffa68f fails test-budgets (tests/isswf-flow.mjs 3667 spawns, budget 53), host-portability and coordinator-split (three coordinator sentences removed by A003); `isswf-flow` reads the brief from the job branch head, where the initiative-branch flow never puts it, so it reports J003 r3 as missing. Both correction cycles are spent. Options: (A) the coordinator restores the three sentences and sets the budget to the measured count inline, then V002 reviews with the brief-location defect named; (B) authorize a third correction cycle (A004) for all of it, then V002. Operator: "A".
 - 2026-12-17: Coordinator used Codegraph on a linked worktree, which has no index. Proposed a guard instead of a remembered rule: refuse a Codegraph call whose `projectPath` is inside a linked worktree and name the primary checkout. Operator: "Ok", as job J023 of I0104, last in the order.
+- 2026-12-17: Question to the operator on J019 V002 (fail, round 2 of 3, both correction cycles spent): N1, `isswf-flow` reads the brief and its checkpoint only from the job branch head, so a revision committed on the base is "missing" (code fix plus a base-only fixture); N2, the coordinator skill grew about 17 words over the base after the inline restore, against acceptance 8. Options: (A) authorize a third correction cycle A004 for N1 and N2, then V003 as the last round; (B) A004 for N1 only, and decision "A" supersedes acceptance 8 for N2. Operator: "A".
+- 2026-12-17: Operator: "Hagamos 2 pruebas usa un sonnet high en una y fable medium en otro". Workers: J021 on Claude Fable 5.2 medium, J020 on Claude Sonnet high; reviewer stays Claude Opus low. Compare review rounds, correction cycles and run time. The selection file is set before each worker launch and each brief pins its model.
+- 2026-12-17: Two coordinator wait loops on `pgrep -f` matched their own shell and ran for 1h41. Proposed J024: a factory wait command plus a Claude hook guard, last in the order after J023. Operator: "Ok".
 
 ## J001
 
@@ -88,17 +91,21 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: The reviewer reports every real defect in one round by default
 - Depends on: None
 - Brief: [brief-r3.md](jobs/J003/brief-r3.md)
 - Blocker: None.
-- Next step: Paused by the operator. On resumption: under brief r3, remove the code that moves to J022, correct V001 F6 in A003, run the job tier in WSL, then review V002.
+- Next step: None.
 
 ### Acceptance
 
 - The reviewer reports every real defect in one round by default, and the record check refuses a failed review without the list of defect classes swept; the reviewer effort is `low`.
+
+### Evidence
+
+- Merged into initiative/I0104, V003 passed, job-tier stamp on the code commit
 
 ## J004
 
@@ -290,17 +297,21 @@ Integration: initiative-branch
 
 ## J016
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: The initiative tier accepts a retired test
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J016/brief-r2.md)
 - Blocker: None.
-- Next step: A001 under brief r2, then review V001.
+- Next step: None.
 
 ### Acceptance
 
 - `isswf-verify --tier initiative` treats a base-approved check whose test file the candidate removed as the job tier does: `not run`, naming the file, when the candidate's manifest no longer lists the row, so the run can write its stamp; a row the candidate still lists fails, naming the file and the row; a `--record` run never counts such a check as passed.
+
+### Evidence
+
+- Merged into initiative/I0104, V001 passed, job-tier stamp on the code commit
 
 ## J017
 
@@ -336,13 +347,13 @@ Integration: initiative-branch
 
 ## J019
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: One command says which flow applies to a job and what its next step is
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J019/brief-r2.md)
 - Blocker: None.
-- Next step: Paused by the operator. A003 is complete at 54ffa68f on the local branch. On resumption: check why isswf-flow reports J003 brief r3 as missing although it is committed on main (the J003 branch lacks it), run the job tier in WSL, fill the V001 resolutions, then review V002 under brief r2.
+- Next step: None.
 
 ### Acceptance
 
@@ -352,7 +363,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- Merged into initiative/I0104, V003 passed, job-tier stamp on the code commit
 
 ## J020
 
@@ -375,13 +386,13 @@ Integration: initiative-branch
 
 ## J021
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: One command closes a reviewed job and reports every missing step at once
 - Depends on: J019
-- Brief: [brief-r1.md](jobs/J021/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J021/brief-r1.md)
 - Blocker: None.
-- Next step: Write brief r1 on the current initiative tip, then start; the I0104 start covers it.
+- Next step: A001 under brief r1 (Fable 5.2 medium), then review V001.
 
 ### Acceptance
 
@@ -426,3 +437,18 @@ Integration: initiative-branch
 ### Acceptance
 
 - On Claude and Pi, a `codegraph_explore` call whose `projectPath` lies inside a linked Git worktree (its `.git` is a file) is refused before it runs, naming the primary checkout; an omitted `projectPath` or the primary checkout passes unchanged. Linux and Windows path forms are covered by tests without model calls; en/es guides state it.
+
+## J024
+
+- Status: pending
+- Size: S
+- Objective: The coordinator waits for dispatches and tiers with a factory command instead of ad hoc process loops
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J024/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Write brief r1 on the current initiative tip after J023, then start; the I0104 start covers it.
+
+### Acceptance
+
+- A factory command waits until every named dispatch record directory holds its `result.json`, or a tier run writes its result, within a timeout. It exits non-zero on timeout and reports each run's status, without matching process names. Tests cover Linux and Windows without model calls.
+- On Claude, the plugin hook refuses a Bash command that loops on `pgrep -f`, naming the wait command. Pi's host guide names the same command. The en/es guides and the coordinator's host guides state it.

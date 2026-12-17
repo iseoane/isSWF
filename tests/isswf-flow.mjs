@@ -307,9 +307,17 @@ try {
     await writeFile(join(s.project, '.git/isswf/verification-stamps', `${c1}.json`), JSON.stringify({ candidate: c1, tier: 'job', base: s.base, checks: [] }));
     const stamped = await s.flow();
     assert.equal(stamped.flow, 'light');
-    assert.equal(stamped.step.name, 'operator');
-    assert.ok(stamped.step.question.includes('J021') && stamped.step.question.includes('full'), stamped.step.question);
-    assert.equal(stamped.step.command, undefined, 'no integrate command for a light job');
+    // A light job with its evidence and stamp goes on without a review: the close command publishes its records and integrates it.
+    const closing = ['close', '--project', s.project.replaceAll('\\', '/'), '--initiative', 'I0001', '--job', 'J001', '--branch', 'i0001-j001', '--remote', 'origin'];
+    const publish = stepOf(stamped, 'publish-records');
+    assert.deepEqual(publish.missing, [`${RECORDS}/A001.md on origin/main`, `${RECORDS}/brief-r1.md on origin/main`]);
+    assert.deepEqual([publish.command.slice(2), publish.unfilled], [closing, ['--evidence']]);
+    const lightRecords = {};
+    for (const name of ['brief-r1', 'A001']) lightRecords[`${RECORDS}/${name}.md`] = await readFile(join(s.wt, RECORDS, `${name}.md`), 'utf8');
+    await refCommit(s, 'refs/remotes/origin/main', lightRecords);
+    run(s.project, 'update-ref', 'refs/remotes/origin/initiative/I0001', s.base);
+    const ready = stepOf(await s.flow(), 'integrate');
+    assert.deepEqual([ready.command.slice(2), ready.unfilled], [closing, ['--evidence']], 'the light job closes with the same command as a reviewed one');
     await record(s, 'V001', reviewText({ base: s.base, candidate: c1, verdict: 'fail' }));
     s.commit('an adverse review');
     full(await s.flow(), 'review');
@@ -349,7 +357,7 @@ try {
     // The records are published on the base before integration reads the reviews there; the step lists them by content and prints no command.
     const publish = stepOf(await s.flow(), 'publish-records');
     assert.equal(publish.missing.length, 3, publish.missing.join());
-    assert.equal(publish.command, undefined);
+    assert.equal(publish.command[2], 'close', 'the close command publishes them');
     const published = {};
     for (const name of ['brief-r1', 'A001', 'V001']) published[`${RECORDS}/${name}.md`] = await readFile(join(s.wt, RECORDS, `${name}.md`), 'utf8');
     await refCommit(s, 'refs/remotes/origin/main', published);
