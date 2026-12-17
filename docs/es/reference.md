@@ -34,7 +34,7 @@ El coordinador divide un encargo en trabajos: porciones pequeñas que entregan a
 | M | Dos o tres flujos relacionados, o un riesgo especial bien acotado. | Se despacha tal cual, salvo que se acerque a L; entonces se divide como un L. |
 | L | Cualquier otro caso. | Se divide en partes S o M útiles por sí mismas. Solo una decisión explícita del operador, registrada en el plan, mantiene uno entero. |
 
-Salvo el límite de XS, ningún número de líneas ni otra cifra decide el tamaño, y en caso de duda se elige el más pequeño. El tamaño forma parte del texto del plan y no añade ningún paso de aprobación. Consulta la [guía de planificación](../../.agents/roles/references/planning.md#size-units-by-verification-cost), en inglés.
+Un trabajo que cambia el despacho o las guardas junto con una frontera de host (el arranque, los permisos o el manejo de rutas de Claude, Pi o Windows) es al menos M, y su brief concede tres ciclos de corrección en lugar de dos. Salvo el límite de XS, ningún número de líneas ni otra cifra decide el tamaño, y en caso de duda se elige el más pequeño. El tamaño forma parte del texto del plan y no añade ningún paso de aprobación. Consulta la [guía de planificación](../../.agents/roles/references/planning.md#size-units-by-verification-cost), en inglés.
 
 ## Qué pruebas se ejecutan y cuándo
 
