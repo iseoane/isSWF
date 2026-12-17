@@ -46,6 +46,8 @@ Integration: initiative-branch
 - 2026-12-17: Operator: "deberiamos intentar tener procesos NO semanticos para que se vea que flujo es el que aplica y cual no". Proposed: J019 becomes a computed flow selector of size M, J020 and J021 use it, J003 moves forward, and instructions it replaces are cut. Operator: "adelante! y si puedes parelelizar hazlo! y el revisor bajalo a low y debemos pedir que nos de todas los fallos reales, no de uno en uno", and then that this must be the reviewer's default and not a request of the coordinator. J019 and J003 run in parallel; they share no code file. This replaces the order of the previous entries: J013, J019 and J003, J002, J021, J020, then the rest.
 - 2026-12-17: Operator on J013: "no necesitas mi visto bueno, si esta OK adelante!": integration is approved once its review passes. V003 then failed, so it was not integrated. Coordinator question, open: reduce J013 to the push guard (revert the CI filter; check only the retrospectives the base listing already shows, each with its own regular-file entry) and grant a fourth review round? Evidence: V003 F6 to F8 and F10 all come from the CI filter or from the forced submodule listing.
 - 2026-12-17: Coordinator on J019: V001 failed with F1 to F10. Most come from reading facts out of prose and from computing the flow twice (command and guard). Brief r2 moves the facts to one strict JSON block and keeps one computation, called by `isswf dispatch`; integration of a `light` job stays in J021. First material revision.
+- 2026-12-17: Operator on the J013 question ("ya habiamos dicho que si nop?"): yes. J013 is reduced to the push guard with brief r4, gets a fourth review round (V004), and is integrated without another question if it passes.
+- 2026-12-17: The host stopped the J019 (A003) and J003 (A001) workers because the machine ran out of memory. Their partial work is kept in their worktrees; they are not started again without the operator.
 
 ## J001
 
@@ -234,17 +236,17 @@ Integration: initiative-branch
 
 ## J013
 
-- Status: awaiting-human
+- Status: in-progress
 - Size: S
 - Objective: Retrospectives count as records
 - Depends on: J011
-- Brief: [brief-r3.md](jobs/J013/brief-r3.md)
-- Blocker: V003 failed (HIGH: F6, F7, F8, F10) and the three review rounds are spent. Question to the operator: reduce J013 to the push guard, without the CI filter, and grant one more review round?
-- Next step: On a yes: brief r4, attempt A004 and review V004; on a no: close the job without integrating.
+- Brief: [brief-r4.md](jobs/J013/brief-r4.md)
+- Blocker: None.
+- Next step: Reduce to the push guard (A004), then review V004, stamp and integrate.
 
 ### Acceptance
 
-- A push to the base that changes only `<state>/initiatives/` and regular-file `<state>/retrospectives/*.md` is allowed by the records push guard under the existing records-only grant, and a push to the base with only dated retrospective names starts no CI run; any other path, file type, `..` segment or rename keeps the current behavior. The stamp gate and the pull request classifier stay unchanged (operator scope choice "A", 2026-12-17). The retrospective procedure and the en/es guides say so; negative tests cover each refusal.
+- A push to the base that changes only `<state>/initiatives/` and regular-file `<state>/retrospectives/*.md` is allowed by the records push guard under the existing records-only grant; such a push starts the normal CI run; any other path, file type, `..` segment or rename keeps the current behavior. The stamp gate, the CI filters and the pull request classifier stay unchanged (operator scope choice "A", 2026-12-17). The retrospective procedure and the en/es guides say so; negative tests cover each refusal.
 
 ## J014
 
