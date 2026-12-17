@@ -17,8 +17,8 @@ const git = (cwd, ...args) => {
   assert.equal(result.status, 0, result.stderr);
   return result.stdout.trim();
 };
-const tool = args => {
-  const result = spawnSync(process.execPath, [join(source, 'tools/isswf-review-prepare.mjs'), ...args], { encoding: 'utf8', timeout: 60000, maxBuffer: 16 * 1024 * 1024 });
+const tool = (args, env) => {
+  const result = spawnSync(process.execPath, [join(source, 'tools/isswf-review-prepare.mjs'), ...args], { env: env && { ...process.env, ...env }, encoding: 'utf8', timeout: 60000, maxBuffer: 16 * 1024 * 1024 });
   assert.ifError(result.error);
   return { ...JSON.parse(result.stdout), exitCode: result.status };
 };
@@ -82,10 +82,10 @@ try {
     if (sha) writeFileSync(roundAttempt, attemptRecord('A100', `- Review round: 3\n- Candidate commit SHA: ${sha}\n`));
   };
   const dropCorrections = () => rmSync(roundAttempt, { force: true });
-  const prepare = (extra = {}, { allow = true } = {}) => {
+  const prepare = (extra = {}, { allow = true, env } = {}) => {
     if (allow) allowRound(extra['--candidate'] ?? candidate);
     const flags = { '--project': root, '--initiative': 'I0001', '--job': 'J001', '--brief': BRIEF, '--checkpoint': checkpoint, '--base': base, '--candidate': candidate, '--out': out, ...extra };
-    return tool(['prepare', ...Object.entries(flags).flatMap(([flag, value]) => (value === undefined ? [] : [flag, value]))]);
+    return tool(['prepare', ...Object.entries(flags).flatMap(([flag, value]) => (value === undefined ? [] : [flag, value]))], env);
   };
 
   const records = async () => (await readdir(join(root, JOB))).filter(name => /^V\d{3}\.md$/u.test(name));
@@ -290,12 +290,15 @@ try {
   const advice = (commands, extra = corrections) => reviewRecord({ id: 'V002', base: firstCandidate, candidate: secondCandidate, fields: `- Convergence advice: ${commands}.\n`, corrections: extra });
   await write(`${JOB}/V002.md`, advice('run `node --version` and `npm run check`; `git rev-parse --verify does-not-exist` settles F1'));
   const checksOut = join(temp, 'out-checks');
-  // Without --worktree the project checkout must be clean at the candidate, so an uncommitted change refuses before the record.
+  // Without --worktree a project checkout with changes still prepares: every runnable check records its reason instead of a refusal.
+  const blockOf = async result => JSON.parse(await readFile(JSON.parse(await readFile(result.handoff.path, 'utf8')).checks.path, 'utf8'));
   await write('src/a.txt', 'one\ntwo\nthree\nfour\nfive\nsix\n');
-  const dirty = prepare({ '--checkpoint': later, '--candidate': later, '--out': checksOut });
-  assert.equal(dirty.ok, false, JSON.stringify(dirty));
-  assert.equal(dirty.code, 'checks-checkout-not-clean');
-  assert.deepEqual(await records(), ['V001.md', 'V002.md'], 'the checks refusal creates no record');
+  const dirty = prepare({ '--checkpoint': later, '--candidate': later, '--out': join(temp, 'out-dirty') });
+  assert.equal(dirty.ok, true, JSON.stringify(dirty));
+  const dirtyBlock = await blockOf(dirty);
+  assert.deepEqual(dirtyBlock.checks.map(entry => entry.argv), [['git', 'diff', '--check', base, later]], 'no named check runs in a checkout with changes');
+  assert.deepEqual(dirtyBlock.skipped.filter(entry => entry.reason === 'checkout-not-clean').map(entry => entry.command), ['node --version', 'git rev-parse --verify does-not-exist'], 'each runnable check names the checkout reason');
+  await rm(dirty.record);
   git(root, 'checkout', '--', 'src/a.txt');
   const checked = prepare({ '--checkpoint': later, '--candidate': later, '--worktree': join(temp, 'named-tree'), '--out': checksOut });
   assert.equal(checked.ok, true, JSON.stringify(checked));
@@ -330,9 +333,10 @@ try {
   git(root, 'add', '-A');
   git(root, 'commit', '-qm', 'candidate-copy brief');
   const ahead = prepare({ '--checkpoint': later, '--candidate': later, '--out': join(temp, 'out-ahead') });
-  assert.equal(ahead.ok, false, JSON.stringify(ahead));
-  assert.equal(ahead.code, 'checks-checkout-not-at-candidate');
-  assert.equal((await records()).includes('V003.md'), false, 'the checkout refusal creates no record');
+  assert.equal(ahead.ok, true, JSON.stringify(ahead));
+  assert.deepEqual((await blockOf(ahead)).skipped.filter(entry => entry.reason === 'checkout-not-at-candidate').map(entry => entry.command), ['node --version', 'git rev-parse --verify does-not-exist'], 'a checkout at another commit names the reason for each check');
+  await rm(ahead.record);
+  assert.equal((await records()).includes('V003.md'), false, 'no review record is left');
 
   // A listed command with shell syntax, a listed non-node program and a listed node command are skipped when ineligible; the block
   // records the skips beside the range whitespace entry. Finding IDs, error codes and paths are not commands.
@@ -533,6 +537,111 @@ try {
   assert.ok((await readFile(piLaunch.taskFile, 'utf8')).split('\n').includes(`Child context: ${join(factory, '.agents', 'hosts', 'pi.md')}`), 'the Pi task names the Pi host guide');
   await rm(piLaunch.record);
   await write('.factory/dispatch-selection.json', claudeSelection);
+
+  // Replay of the recorded RED and GREEN pairs. Only a command the brief lists at the checkpoint runs; an attempt supplies the commits of
+  // a pair, read from the candidate. The scripts are real test files: a failed assertion, a thrown setup error, a missing file and a
+  // directory the cleanup cannot remove.
+  const core = await import(pathToFileURL(join(source, 'tools/isswf-review-checks-core.mjs')));
+  const redFiles = {
+    'tests/replay.mjs': "import assert from 'node:assert/strict';\nassert.equal(1, 2, 'replay');\n",
+    'tests/crash.mjs': "throw new Error('setup failed');\n",
+    'tests/locked.mjs': "import assert from 'node:assert/strict';\nimport { chmodSync } from 'node:fs';\nimport { basename, dirname } from 'node:path';\nconst parent = dirname(process.cwd());\nif (basename(process.cwd()) === 'worktree' && basename(parent).startsWith('isswf-review-checks-')) { chmodSync(parent, 0o500); console.log(`LOCKED ${parent}`); }\nassert.fail('locked');\n",
+  };
+  const greenFiles = {
+    'tests/replay.mjs': "console.log('replay ok');\n",
+    'tests/crash.mjs': "console.log('crash ok');\n",
+    'tests/locked.mjs': redFiles['tests/locked.mjs'].replace("assert.fail('locked');\n", ''),
+  };
+  for (const [path, content] of Object.entries(redFiles)) await write(path, content);
+  git(root, 'add', '-A');
+  git(root, 'commit', '-qm', 'replay RED');
+  const replayRed = git(root, 'rev-parse', 'HEAD');
+  for (const [path, content] of Object.entries(greenFiles)) await write(path, content);
+  git(root, 'add', '-A');
+  git(root, 'commit', '-qm', 'replay GREEN');
+  const replayGreen = git(root, 'rev-parse', 'HEAD');
+  const pair = (red, green, command) => `  - RED ${red} GREEN ${green} \`${command}\`\n`;
+  const pairField = lines => `- Required red/green commit pairs (if TDD selected):\n${lines}`;
+  await write(`${JOB}/A800.md`, attemptRecord('A800', pairField(pair(replayRed, replayGreen, 'node tests/replay.mjs') + pair(replayRed, replayGreen, 'node tests/extra.mjs'))));
+  await write(`${JOB}/A901.md`, attemptRecord('A901', pairField(
+    pair(replayRed, replayGreen, 'node tests/replay.mjs') + pair(replayRed, replayGreen, 'node tests/crash.mjs') + pair(replayRed, replayGreen, 'node tests/absent.mjs')
+    + pair(replayRed, replayGreen, 'node tests/locked.mjs') + pair(replayGreen, replayRed, 'node tests/replay.mjs') + pair(replayRed, replayGreen, 'node tests/other.mjs')
+    + `  - RED ${replayRed} and GREEN ${replayGreen} \`node tests/replay.mjs\`\n`)));
+  const replayBrief = '\n- Checks and expected evidence:\n  - `node tests/replay.mjs`, `node tests/crash.mjs`, `node tests/absent.mjs`, `node tests/locked.mjs`, `node tests/extra.mjs`\n  - `git diff --check`\n  - `node tests/tool.mjs --project <worktree> --tier job`\n';
+  await write(BRIEF, briefText(replayBrief));
+  git(root, 'add', '-A');
+  git(root, 'commit', '-qm', 'replay attempts and brief');
+  const replayCandidate = git(root, 'rev-parse', 'HEAD');
+  // An attempt edit that is not in the candidate adds nothing: the working copy names a command the brief lacks.
+  await write(`${JOB}/A901.md`, `${await readFile(join(root, JOB, 'A901.md'), 'utf8')}${pair(replayRed, replayGreen, 'node tests/evil.mjs')}`);
+  const replayTree = join(temp, 'replay tree');
+  const replayOut = join(temp, 'out-replay');
+  const replayed = prepare({ '--checkpoint': replayCandidate, '--candidate': replayCandidate, '--base': undefined, '--worktree': replayTree, '--out': replayOut }, { allow: false });
+  assert.equal(replayed.ok, true, JSON.stringify(replayed));
+  const replayBlock = await blockOf(replayed);
+  const pairs = replayBlock.replay.pairs;
+  const outcomes = side => ({ outcome: side.outcome, reason: side.reason, matched: side.matched });
+  assert.deepEqual(pairs.map(entry => [entry.command, entry.attempts]), [
+    ['node tests/replay.mjs', ['A901', 'A800']], ['node tests/crash.mjs', ['A901']], ['node tests/absent.mjs', ['A901']], ['node tests/locked.mjs', ['A901']],
+  ], 'the latest attempt runs first, and a pair an older attempt repeats keeps both attempts');
+  assert.deepEqual([pairs[0].red, pairs[0].green].map(side => [side.commit, outcomes(side)]), [[replayRed, { outcome: 'assertion-failure', reason: undefined, matched: true }], [replayGreen, { outcome: 'passed', reason: undefined, matched: true }]], 'a RED that ends in a failed assertion is reproduced');
+  assert.deepEqual([pairs[1].red, pairs[1].green].map(outcomes), [{ outcome: 'infrastructure', reason: 'not-assertion-failure', matched: false }, { outcome: 'passed', reason: undefined, matched: true }], 'a thrown setup error is not a reproduced RED');
+  assert.deepEqual([pairs[2].red, pairs[2].green].map(outcomes), [{ outcome: 'infrastructure', reason: 'missing-script', matched: false }, { outcome: 'infrastructure', reason: 'missing-script', matched: false }], 'a script the commit lacks is an infrastructure failure');
+  assert.equal(replayed.promptLines.includes(`review-record: ${replayed.record}`), true, 'the handoff is delivered with failed replays');
+  assert.deepEqual(replayBlock.skipped.filter(entry => entry.attempt).map(({ attempt, command, reason }) => ({ attempt, command, reason })), [
+    { attempt: 'A901', command: 'node tests/replay.mjs', reason: 'red-not-ancestor-of-green' },
+    { attempt: 'A901', command: 'node tests/other.mjs', reason: 'not-in-brief' },
+    { attempt: 'A901', command: undefined, reason: 'unreadable' },
+    { attempt: 'A800', command: 'node tests/extra.mjs', reason: 'replay-limit' },
+  ], 'a reversed pair, an unlisted command, an unreadable line and the older attempt past the limit are each named with a reason');
+  assert.ok(replayBlock.skipped.some(entry => entry.command === 'node tests/tool.mjs --project <worktree> --tier job' && entry.reason === 'not-eligible'), 'a brief command with a placeholder records its reason');
+  assert.equal(replayBlock.skipped.some(entry => /evil/u.test(JSON.stringify(entry))), false, 'an attempt edit outside the candidate is not read');
+  assert.deepEqual(replayBlock.checks[0].covers, ['git diff --check'], 'the bare range check in the brief takes the range result');
+  assert.equal(typeof replayBlock.replay.elapsedMs, 'number', 'the time the replay added is recorded');
+  assert.equal(typeof replayed.replay.elapsedMs, 'number', 'the time the replay added is printed');
+  assert.ok(replayBlock.checks.some(entry => entry.argv.join(' ') === 'node tests/crash.mjs'), 'a brief command runs at the candidate');
+  if (process.platform !== 'win32' && process.getuid?.() !== 0) {
+    const locked = pairs[3];
+    const lockedParent = /LOCKED (.+)/u.exec(locked.red.check.stdout.tail)?.[1];
+    assert.ok(lockedParent, 'the locked script ran at its RED commit');
+    assert.equal(locked.red.cleanup, 'failed', 'a worktree the cleanup cannot remove is reported');
+    assert.equal(locked.red.matched, true, 'a cleanup failure leaves the reproduction as observed');
+    spawnSync('chmod', ['-R', 'u+rwx', lockedParent]);
+    await rm(lockedParent, { recursive: true, force: true });
+    git(root, 'worktree', 'prune');
+  }
+  await rm(replayed.record);
+  // The worktree for a replay cannot be made: every side is an infrastructure failure and the handoff is still written.
+  const faulted = prepare({ '--checkpoint': replayCandidate, '--candidate': replayCandidate, '--base': undefined, '--worktree': replayTree, '--out': join(temp, 'out-replay-fault') }, { allow: false, env: { TMPDIR: join(temp, 'absent-tmp'), TEMP: join(temp, 'absent-tmp'), TMP: join(temp, 'absent-tmp') } });
+  assert.equal(faulted.ok, true, JSON.stringify(faulted));
+  assert.deepEqual((await blockOf(faulted)).replay.pairs.flatMap(entry => [entry.red.reason, entry.green.reason]).filter(reason => reason !== 'missing-script'), Array(6).fill('worktree-fault'), 'a worktree fault is reported per side');
+  await rm(faulted.record);
+  // The coordinator skips the replay: the block says so and each pair is named.
+  const skippedReplay = prepare({ '--checkpoint': replayCandidate, '--candidate': replayCandidate, '--base': undefined, '--worktree': replayTree, '--out': join(temp, 'out-replay-skip'), '--replay': 'skip' }, { allow: false });
+  assert.equal(skippedReplay.ok, true, JSON.stringify(skippedReplay));
+  const skipBlock = await blockOf(skippedReplay);
+  assert.equal(skipBlock.replay.skippedByCoordinator, true, 'the skip is visible in the block');
+  assert.equal(skipBlock.replay.pairs.length, 0, 'nothing replays');
+  assert.ok(skipBlock.skipped.some(entry => entry.reason === 'replay-skipped-by-coordinator' && entry.command === 'node tests/replay.mjs'), 'each pair is named with the skip reason');
+  await rm(skippedReplay.record);
+  git(root, 'worktree', 'remove', '--force', replayTree);
+  git(root, 'checkout', '--', `${JOB}/A901.md`);
+
+  // The parser reads one line per pair and never lends one pair's command to another; Windows and POSIX path forms and paths with spaces.
+  assert.equal(typeof core.replayRequests, 'function', 'the core parses the pair lines');
+  const lines = [`- Required red/green commit pairs:`, `  - RED aaaaaaa GREEN bbbbbbb \`node tests/a.mjs\``, `  - RED ccccccc GREEN ddddddd`, `  - RED eeeeeee GREEN fffffff \`node tests/b.mjs\` and \`node tests/c.mjs\``].join('\n');
+  const parsed = core.replayRequests([{ id: 'A001', text: lines }]);
+  assert.deepEqual(parsed.map(({ attempt, red, green, command, reason }) => ({ attempt, red, green, command, reason })), [
+    { attempt: 'A001', red: 'aaaaaaa', green: 'bbbbbbb', command: 'node tests/a.mjs', reason: undefined },
+    { attempt: 'A001', red: undefined, green: undefined, command: undefined, reason: 'unreadable' },
+    { attempt: 'A001', red: undefined, green: undefined, command: undefined, reason: 'unreadable' },
+  ], 'only a line in the template form is a pair; a line in another form is unreadable and takes no command of another line');
+  for (const command of ['node tests\\a.mjs', 'node C:\\repo\\tests\\a.mjs', 'node /abs/tests/a.mjs', 'node tests/../a.mjs', 'node tests/my test.mjs']) assert.equal(core.replayCommand(command), undefined, `${command} is not a replayable command`);
+  assert.deepEqual(core.replayCommand('node tests/a.mjs .'), ['node', 'tests/a.mjs', '.'], 'a POSIX-form test path replays');
+  assert.deepEqual(core.classifyReplay({ exitCode: null, signal: 'SIGKILL', timedOut: false, stderr: { tail: '' } }, 'red'), { outcome: 'infrastructure', reason: 'signal' });
+  assert.deepEqual(core.classifyReplay({ exitCode: null, signal: 'SIGTERM', timedOut: true, stderr: { tail: '' } }, 'red'), { outcome: 'infrastructure', reason: 'timeout' });
+  assert.deepEqual(core.classifyReplay({ exitCode: null, signal: null, timedOut: false, error: 'ENOENT', stderr: { tail: '' } }, 'red'), { outcome: 'infrastructure', reason: 'spawn-error' });
+  assert.deepEqual(core.classifyReplay({ exitCode: 1, signal: null, timedOut: false, stderr: { tail: "code: 'ERR_ASSERTION'" } }, 'red'), { outcome: 'assertion-failure' });
 
   // The command is quoted for the shell of the platform it is printed on: single quotes on POSIX, double quotes on Windows.
   const { dispatchCommand } = await import(pathToFileURL(join(source, 'tools/isswf-review-prepare.mjs')));
