@@ -48,6 +48,7 @@ Integration: initiative-branch
 - 2026-12-17: Coordinator on J019: V001 failed with F1 to F10. Most come from reading facts out of prose and from computing the flow twice (command and guard). Brief r2 moves the facts to one strict JSON block and keeps one computation, called by `isswf dispatch`; integration of a `light` job stays in J021. First material revision.
 - 2026-12-17: Operator on the J013 question ("ya habiamos dicho que si nop?"): yes. J013 is reduced to the push guard with brief r4, gets a fourth review round (V004), and is integrated without another question if it passes.
 - 2026-12-17: The host stopped the J019 (A003) and J003 (A001) workers because the machine ran out of memory. Their partial work is kept in their worktrees; they are not started again without the operator.
+- 2026-12-17: Operator, on the two questions after V004 ("1 si 2 ok"): (1) correct F12 to F14 of J013 and integrate it on the focused test, the negative controls and the job-tier stamp, without a fifth review; (2) start the stopped workers again one at a time, J003 first and J019 after it.
 
 ## J001
 
@@ -85,7 +86,7 @@ Integration: initiative-branch
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J003/brief-r2.md)
 - Blocker: None.
-- Next step: Continue the worker stopped by low memory, from its worktree, when the operator says so.
+- Next step: Finish A001 (worker running), then review V001.
 
 ### Acceptance
 
@@ -236,13 +237,13 @@ Integration: initiative-branch
 
 ## J013
 
-- Status: awaiting-human
+- Status: in-progress
 - Size: S
 - Objective: Retrospectives count as records
 - Depends on: J011
 - Brief: [brief-r4.md](jobs/J013/brief-r4.md)
-- Blocker: V004 failed (F12, F13; F14 is a suggestion) and the fourth round is spent. Question to the operator: correct the three findings and integrate on the focused test and the job-tier stamp, without a fifth review?
-- Next step: On a yes: attempt A005, checks, stamp and integration with the operator's decision recorded; on a no: close the job without integrating.
+- Blocker: None.
+- Next step: Stamp A005 in WSL, then integrate under the operator decision of 2026-12-17.
 
 ### Acceptance
 
@@ -330,7 +331,7 @@ Integration: initiative-branch
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J019/brief-r2.md)
 - Blocker: None.
-- Next step: Continue the worker stopped by low memory, from its worktree, when the operator says so.
+- Next step: Start the A003 worker again when J003's worker ends.
 
 ### Acceptance
 
