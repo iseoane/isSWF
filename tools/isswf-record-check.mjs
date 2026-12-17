@@ -59,7 +59,7 @@ async function notesFor(project, path, text) {
 }
 
 // The correction candidates that reach a new review's candidate through initiative-record commits and clean merges of the configured base branch; a lookup git cannot answer leaves none, so the review is judged by its candidate alone.
-async function chainsFor(project, text, jobRecords) {
+export async function chainsFor(project, text, jobRecords) {
   const git = async argv => {
     const result = spawnSync('git', ['-C', project, ...argv], { encoding: 'utf8', timeout: 15000, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
     return { exitCode: result.status ?? 1, stdout: result.stdout ?? '' };

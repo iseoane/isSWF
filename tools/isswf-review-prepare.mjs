@@ -1,11 +1,13 @@
 import { lstat, readFile, readdir, realpath } from 'node:fs/promises';
-import { isAbsolute, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, posix, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { reviewHandoff } from './isswf-handoff.mjs';
+import { FACTORY_ROOT, reviewHandoff, writeOnce } from './isswf-handoff.mjs';
 import { planErrorDetail } from './isswf-plan-core.mjs';
 import { recordBase, recordError } from './isswf-record-new-core.mjs';
 import { briefOf, createRecord, gitIn, jobTarget, knownRun, nextId, recordNames } from './isswf-record-new.mjs';
-import { checkRecords } from './isswf-record-check.mjs';
+import { chainsFor, checkRecords } from './isswf-record-check.mjs';
+import { reportedChecks, roundViolations } from './isswf-record-check-core.mjs';
+import { siblingRecordsOf } from './isswf-launch-notes.mjs';
 import { reviewIds } from './isswf-handoff-coverage-core.mjs';
 import { reviewCandidateOf } from './isswf-handoff-core.mjs';
 import { runRangeCheck, runReviewChecks } from './review-checks.mjs';
@@ -120,10 +122,112 @@ async function rejectedRecords({ target, base }) {
 }
 
 /**
+ * Refuses a round the record check would refuse once the review record is filled: the next review's round, base and candidate are judged
+ * against the job's earlier reviews and correction attempts by the check's own rule, so the refusal comes before the handoff, the checks
+ * and the record exist instead of after the reviewer has run.
+ */
+async function assertRound({ target, id, round, base, candidate }) {
+  const name = `${id}.md`;
+  const text = `- Review round in this job, and prior review IDs: ${round}\n- Base commit SHA: ${base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n`;
+  const jobRecords = await siblingRecordsOf(join(target.root, ...target.relative.split('/'), name));
+  const violations = roundViolations({ text, name, jobRecords, chainsFrom: await chainsFor(target.root, text, jobRecords) });
+  if (violations.length) throw recordError('invalid-record', { violations: violations.map(violation => ({ file: join(target.root, ...target.relative.split('/'), name), ...violation })) });
+}
+
+// A check an attempt reports names the commit it ran at after the word "at".
+const RAN_AT = /\bat\s+(?:commit\s+)?([0-9a-f]{40})(?![0-9a-f])/giu;
+
+/** The latest attempt record of the job, the one under review, or undefined when the job has none. */
+async function latestAttempt(target) {
+  const names = (await readdir(join(target.root, ...target.relative.split('/'))).catch(() => [])).filter(name => /^A\d{3}\.md$/u.test(name)).sort();
+  return names.at(-1)?.slice(0, -3);
+}
+
+/**
+ * Refuses a candidate whose code is not the code the latest attempt's reported checks ran on: each commit an entry names after "at" may
+ * differ from the candidate only in the isSWF state under `<state>/` (records and the dispatch selection), because a later commit of other code leaves the check
+ * evidence about code the reviewer will not see. A named commit the repository does not hold is `commit-not-found`.
+ */
+async function assertRecordedChecks({ target, git, attempt, candidate }) {
+  if (attempt === undefined) return;
+  const text = await readFile(join(target.root, ...target.relative.split('/'), `${attempt}.md`), 'utf8');
+  const commits = new Set(reportedChecks(text).flatMap(({ entry }) => [...entry.matchAll(RAN_AT)].map(match => match[1].toLowerCase())));
+  for (const commit of commits) {
+    let changed;
+    try {
+      changed = git(['diff', '--name-only', '-z', commit, candidate]).split('\0').filter(Boolean);
+    } catch {
+      throw recordError('commit-not-found', { field: attempt });
+    }
+    if (changed.some(path => !path.startsWith(`${target.state}/`))) throw recordError('recorded-checks-other-code', { field: attempt, expected: candidate });
+  }
+}
+
+const SAFE_WORD = { win32: /^[\w@%+=:,./\\-]+$/u, posix: /^[\w@%+=:,./-]+$/u };
+
+// A value outside the safe characters is quoted for the shell of the platform: single quotes on POSIX, double quotes on Windows (a Windows path holds no double quote).
+function shellWord(value, platform) {
+  const kind = platform === 'win32' ? 'win32' : 'posix';
+  if (SAFE_WORD[kind].test(value)) return value;
+  return kind === 'win32' ? `"${value}"` : `'${value.replaceAll("'", "'\\''")}'`;
+}
+
+/** The `isswf-dispatch` command that launches the prepared reviewer task, quoted for the shell of `platform`. */
+export function dispatchCommand({ factoryRoot, project, agent, taskFile, recordDir, platform = process.platform }) {
+  const path = platform === 'win32' ? win32 : posix;
+  const words = ['node', path.join(factoryRoot, 'tools', 'isswf-dispatch.mjs'), '--project', project, '--agent', agent, '--role', 'isswf-reviewer', '--task-file', taskFile, '--record-dir', recordDir];
+  return words.map(word => shellWord(word, platform)).join(' ');
+}
+
+// The first directory name `<stem>.<id>.dispatch[-n]` no launch has created: the dispatch refuses a record directory that exists.
+async function freshRecordDir(directory, stem, id) {
+  for (let n = 1; ; n += 1) {
+    const dir = join(directory, `${stem}.${id}.dispatch${n === 1 ? '' : `-${n}`}`);
+    if (!(await lstat(dir).catch(() => undefined))) return dir;
+  }
+}
+
+/**
+ * The whole reviewer assignment as one task file: the one trusted factory root, the role, child context and methodology paths from the
+ * envelope, the round, the prior reviews, the attempt under review, the prompt lines the dispatch guard reads and the rules of the
+ * report the record is written from.
+ */
+function reviewTask({ initiative, job, id, round, prior, attempt, target, envelope, promptLines, base, candidate }) {
+  const absolute = path => envelope.resources.find(resource => resource.path === path).absolutePath;
+  const role = absolute('.agents/roles/reviewer.md');
+  const child = envelope.resources.find(resource => resource.path.startsWith('.agents/hosts/')).absolutePath;
+  const methodology = envelope.resources.map(resource => resource.absolutePath).filter(path => path !== role && path !== child);
+  return [
+    `isSWF reviewer assignment: ${initiative} ${job}, review ${id}.`,
+    '',
+    `Trusted factory root: ${FACTORY_ROOT}`,
+    `Shared role: ${role}`,
+    `Child context: ${child}`,
+    'Selected methodology. Read each in full before judging and report each as read:',
+    ...methodology.map(path => `- ${path}`),
+    '',
+    `Review round: ${round}`,
+    `Prior reviews: ${prior.length ? prior.join(', ') : 'none'}`,
+    `Attempt under review: ${attempt === undefined ? 'none' : join(target.root, ...target.relative.split('/'), `${attempt}.md`)}`,
+    '',
+    ...promptLines,
+    '',
+    'Report rules. Your final message is the review report; the coordinator saves it with isswf-record-new review-from.',
+    `- The first line is \`# Review report\`, followed by every label of the review template ${join(FACTORY_ROOT, '.factory', 'templates', 'review.md')}, in its order.`,
+    `- \`Job ID and review ID:\` holds \`${initiative}/${job}, ${id}\` and nothing else.`,
+    `- \`Base commit SHA:\` holds the bare 40-hex SHA ${base}, and \`Candidate commit SHA, or reproducible snapshot identity:\` holds the bare 40-hex SHA ${candidate}; neither line has backticks or a note.`,
+    '- Each verdict line, the Standards and Spec verdicts and the aggregate verdict, holds only `pass`, `fail` or `inconclusive`.',
+    '- Report every real defect you find in this one report, not one at a time.',
+    '',
+  ].join('\n');
+}
+
+/**
  * Prepares one review dispatch: the handoff, the next review record and the prompt lines the dispatch guard reads.
  * The prior reviews come from the job's existing `V` records and feed both the handoff and the record, so the two agree on the round.
  * Everything that can refuse runs before the record is created, so a refusal leaves no record; the handoff files are write-once,
  * so a retry after a refusal re-runs the candidate-bound checks and may record different output tails.
+ * It also writes the reviewer's task file beside the handoff and returns the `isswf-dispatch` command that launches it with a fresh record directory.
  */
 export async function prepareReview({ project, initiative, job, brief, checkpoint, base, candidate, since, out, host, worktree, run }) {
   if (run !== undefined && !knownRun(run)) throw recordError('invalid-run');
@@ -145,22 +249,33 @@ export async function prepareReview({ project, initiative, job, brief, checkpoin
     if (baseSha === undefined) throw recordError('usage');
   }
   baseSha = resolveCommit(git, baseSha, 'base');
+  const id = await nextId({ project, initiative, job, kind: 'review' });
+  await assertRound({ target, id, round: prior.length + 1, base: baseSha, candidate: candidateSha });
+  const attempt = await latestAttempt(target);
+  await assertRecordedChecks({ target, git, attempt, candidate: candidateSha });
   const priorTexts = await Promise.all(prior.map(id => recordText(target, git, id).then(text => text ?? '')));
   const checkout = worktree === undefined ? undefined : await candidateWorktree({ root: target.root, git, path: worktree, candidate: candidateSha });
   // The checks run after the handoff's own refusals and before the handoff files are written, so a refusal leaves no record; a retry
   // re-runs them.
   const checks = async () => namedChecks({ target, git, priorTexts, brief, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha, checkout: checkout?.path });
   const { handoff, envelope, promptLines } = await reviewHandoff({ project, initiative, job, brief, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha, since: sinceSha, prior, out, host, checks });
-  const id = await nextId({ project, initiative, job, kind: 'review' });
+  const recordPath = join(target.root, ...target.relative.split('/'), `${id}.md`);
+  const lines = [`brief: ${briefOf(brief, target).path}`, `checkpoint ${checkpointSha}`, `base ${baseSha}`, ...(baseFrom ? [`base-from: ${baseFrom}`] : []), ...promptLines, ...(checkout ? [`candidate-worktree: ${checkout.path}`] : []), `review-record: ${recordPath}`];
+  const directory = dirname(handoff.path);
+  const stem = `${job}-${candidateSha.slice(0, 12)}`;
+  const taskFile = join(directory, `${stem}.${id}.task.md`);
+  const recordDir = await freshRecordDir(directory, stem, id);
   const { path: record } = await createRecord({
     project, initiative, job, kind: 'review', id, role: 'reviewer', brief, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha,
     model: envelope.reviewer.model, effort: envelope.reviewer.effort, run, round: String(prior.length + 1),
   });
+  await writeOnce(taskFile, Buffer.from(reviewTask({ initiative, job, id, round: prior.length + 1, prior, attempt, target, envelope, promptLines: lines, base: baseSha, candidate: candidateSha }), 'utf8'));
   return {
     ok: true, initiative, job, id, record, handoff, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha, round: prior.length + 1, priorReviews: prior,
     ...(baseFrom ? { baseFrom } : {}),
     ...(checkout ? { worktree: checkout.path, worktreeReused: checkout.reused } : {}),
-    promptLines: [`brief: ${briefOf(brief, target).path}`, `checkpoint ${checkpointSha}`, `base ${baseSha}`, ...(baseFrom ? [`base-from: ${baseFrom}`] : []), ...promptLines, ...(checkout ? [`candidate-worktree: ${checkout.path}`] : []), `review-record: ${record}`],
+    promptLines: lines, taskFile, recordDir,
+    dispatch: dispatchCommand({ factoryRoot: FACTORY_ROOT, project: target.root, agent: envelope.reviewer.host, taskFile, recordDir }),
   };
 }
 

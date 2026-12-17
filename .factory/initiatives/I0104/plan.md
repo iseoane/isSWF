@@ -77,17 +77,21 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: Dispatch reads the model selection from the primary checkout
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J002/brief-r2.md)
 - Blocker: None.
-- Next step: A001 under brief r2, then review V001.
+- Next step: None.
 
 ### Acceptance
 
 - `isswf dispatch` run from a job worktree uses the primary checkout's `dispatch-selection.json` (or an explicit `--selection`), so a model change on main applies without editing the worktree; tests for both paths and Windows path forms.
+
+### Evidence
+
+- Merged into initiative/I0104, V001 passed, job-tier stamp on the code commit
 
 ## J003
 
@@ -367,13 +371,13 @@ Integration: initiative-branch
 
 ## J020
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: Review preparation writes the whole launch, so no parameter is typed by hand
 - Depends on: J002
-- Brief: [brief-r1.md](jobs/J020/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J020/brief-r1.md)
 - Blocker: None.
-- Next step: Write brief r1 on the current initiative tip, then start; the I0104 start covers it.
+- Next step: A001 under brief r1 (Sonnet high), then review V001.
 
 ### Acceptance
 
