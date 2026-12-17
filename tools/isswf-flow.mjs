@@ -6,7 +6,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BASE_BRANCH_CONFIG, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
-import { decideFlow, diffPaths, nextStep, sensitiveGlobs } from './isswf-flow-core.mjs';
+import { decideFlow, nextStep, sensitiveGlobs } from './isswf-flow-core.mjs';
 import { unstampedCommit } from './isswf-integration-gate-core.mjs';
 import { parsePlan, planIntegration } from './isswf-plan-core.mjs';
 import { stateDirectory } from './project-state.mjs';
