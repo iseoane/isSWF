@@ -201,6 +201,7 @@ try {
   // Only a regular file is a retrospective: the same name as a symlink, a gitlink or an executable file is refused, also when an existing retrospective changes type.
   const blob = run(retro, 'rev-parse', 'origin/main:README.md').trim();
   const commitId = run(retro, 'rev-parse', 'origin/main').trim();
+  run(retro, 'config', 'diff.ignoreSubmodules', 'none');
   for (const target of [RETRO, '.factory/retrospectives/new.md']) {
     for (const [mode, object] of [['120000', blob], ['160000', commitId], ['100755', blob]]) {
       run(retro, 'reset', '-q', '--hard', 'origin/main');
@@ -231,6 +232,41 @@ try {
     assert.equal((await checker(retro)('git push origin main')).deny, undefined, `a hidden gitlink at ${path}`);
   }
   run(retro, 'config', '--unset', 'diff.ignoreSubmodules');
+
+  // A branch that moves while the guard reads does not mix two versions: the file types and the grant are those of the commits that were listed.
+  const entryCommit = (parent, mode) => {
+    run(retro, 'reset', '-q', '--hard', parent);
+    run(retro, 'update-index', '--add', '--cacheinfo', `${mode},${blob},.factory/retrospectives/moving.md`);
+    run(retro, 'commit', '-qm', mode);
+    return run(retro, 'rev-parse', 'HEAD').trim();
+  };
+  const start = run(retro, 'rev-parse', 'origin/main').trim();
+  const link = entryCommit(start, '120000');
+  const regularAfterLink = entryCommit(link, '100644');
+  const regularOnly = entryCommit(start, '100644');
+  const moving = async (baseAt, sourceAt, ref, movedTo) => {
+    run(retro, 'update-ref', 'refs/remotes/origin/main', baseAt);
+    run(retro, 'reset', '-q', '--hard', sourceAt);
+    let moved = false;
+    const result = await checkRecordsPush({ command: 'git push origin main', cwd: retro, git: async (argv, cwd) => {
+      const answer = await git(argv, cwd);
+      if (argv[0] === 'diff' && !moved) { moved = true; run(retro, 'update-ref', ref, movedTo); }
+      return answer;
+    } });
+    assert.ok(moved, 'the branch moved after the listing');
+    return result.deny;
+  };
+  assert.ok((await moving(start, link, 'refs/heads/main', regularOnly))?.includes('moving.md is not a work record'), 'a source that moves after the listing');
+  assert.ok((await moving(link, regularAfterLink, 'refs/remotes/origin/main', start))?.includes('moving.md is not a work record'), 'a base that moves after the listing');
+  // The grant is read from the listed base too.
+  run(retro, 'reset', '-q', '--hard', start);
+  write(retro, '.factory/project-setup.md', '# Setup\n');
+  commit(retro, 'no grant');
+  const ungrantedBase = run(retro, 'rev-parse', 'HEAD').trim();
+  write(retro, '.factory/retrospectives/granted.md', 'r\n');
+  commit(retro, 'retrospective');
+  assert.match((await moving(ungrantedBase, run(retro, 'rev-parse', 'HEAD').trim(), 'refs/remotes/origin/main', start)) ?? '', /Records-only direct push: granted/u, 'the grant of the listed base');
+  run(retro, 'update-ref', 'refs/remotes/origin/main', start);
 
   // Names a Windows checkout cannot hold, from the listing Git would give.
   const listed = async path => (await checkRecordsPush({
