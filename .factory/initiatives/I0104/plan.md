@@ -50,6 +50,8 @@ Integration: initiative-branch
 - 2026-12-17: The host stopped the J019 (A003) and J003 (A001) workers because the machine ran out of memory. Their partial work is kept in their worktrees; they are not started again without the operator.
 - 2026-12-17: Operator, on the two questions after V004 ("1 si 2 ok"): (1) correct F12 to F14 of J013 and integrate it on the focused test, the negative controls and the job-tier stamp, without a fifth review; (2) start the stopped workers again one at a time, J003 first and J019 after it.
 - 2026-12-17: Operator: "Cuando acabes estos 2 jobs para". After J003 and J019 close, the coordinator starts no other I0104 job until the operator says so.
+- 2026-12-17: Operator: "Deja todo subido para continuar otro dia". Pause point. J003: V001 failed with F1 to F9 at candidate 7e9bb4ee37be; the branch `i0104-j003` is clean at 647681fb. J019: the A003 worker was still running under brief r2 on `i0104-j019`. The integration gate refused to push both job branches, because they hold unreviewed and unstamped commits; they exist only on the operator's Windows machine, and the records are on `main`.
+- 2026-12-17: Coordinator proposal for J003, open for the resumption: keep the reviewer default, the defect-class field (V001 F6) and the low effort in J003, and move the RED/GREEN replay and the brief-named checks (F1 to F5, F8) to a job of their own. Most blocking findings come from that part, and on Windows it also makes each review preparation slower.
 
 ## J001
 
@@ -87,7 +89,7 @@ Integration: initiative-branch
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J003/brief-r2.md)
 - Blocker: None.
-- Next step: Consume review V001 (running), then stamp and integrate if it passes.
+- Next step: Paused by the operator. Decide the split proposed in Decisions, then correct V001 in A003 and review V002.
 
 ### Acceptance
 
@@ -336,7 +338,7 @@ Integration: initiative-branch
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J019/brief-r2.md)
 - Blocker: None.
-- Next step: Finish A003 (worker running), then review V002.
+- Next step: Paused by the operator. Inspect the A003 worker's result in the worktree, run the job tier in WSL, then review V002 under brief r2.
 
 ### Acceptance
 
