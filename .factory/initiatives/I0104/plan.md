@@ -116,17 +116,21 @@ Integration: initiative-branch
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: Coordinator sizing rule for dispatch and host-boundary jobs
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J004/brief-r2.md)
 - Blocker: None.
-- Next step: A001 under brief r2, then review V001.
+- Next step: None.
 
 ### Acceptance
 
 - The coordinator's sizing guidance says a job changing dispatch or guards together with a host boundary is at least M with three correction cycles; en/es guides; check-docs passes.
+
+### Evidence
+
+- V002 pass (Opus low, delta); job tier exit 0 in 271 s
 
 ## J005
 
