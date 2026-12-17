@@ -6,16 +6,27 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
-const { parseArgs, resultPath, classify, waitForRuns } = await import(pathToFileURL(join(source, 'tools/isswf-wait-core.mjs')).href);
+const { parseArgs, waitForRuns } = await import(pathToFileURL(join(source, 'tools/isswf-wait-core.mjs')).href);
+
+// One run's reading through the wait: the path it reads and what its file reports, or undefined while the file is not a result.
+const observe = async (target, text) => {
+  let readPath;
+  let at = 0;
+  const { runs } = await waitForRuns([target], { timeoutMs: 1, intervalMs: 1, read: path => { readPath = path; return text; }, now: () => at, sleep: async ms => { at += ms; } });
+  const { target: _target, path: _path, ...outcome } = runs[0];
+  return { readPath, outcome: outcome.status === 'timeout' && Object.keys(outcome).length === 1 ? undefined : outcome };
+};
+const resultPath = async target => (await observe(target, undefined)).readPath;
+const classify = async text => (await observe('/r', text)).outcome;
 
 // A record directory means its result.json, in the path's own separator style; a .json path is the result file itself.
-assert.equal(resultPath('/tmp/runs/d1'), '/tmp/runs/d1/result.json');
-assert.equal(resultPath('/tmp/runs/d1/'), '/tmp/runs/d1/result.json');
-assert.equal(resultPath('C:\\runs\\d1'), 'C:\\runs\\d1\\result.json');
-assert.equal(resultPath('C:\\runs\\d1\\'), 'C:\\runs\\d1\\result.json');
-assert.equal(resultPath('C:/runs/d1'), 'C:/runs/d1/result.json');
-assert.equal(resultPath('C:\\runs\\tier.JSON'), 'C:\\runs\\tier.JSON');
-assert.equal(resultPath('/tmp/tier.json'), '/tmp/tier.json');
+assert.equal(await resultPath('/tmp/runs/d1'), '/tmp/runs/d1/result.json');
+assert.equal(await resultPath('/tmp/runs/d1/'), '/tmp/runs/d1/result.json');
+assert.equal(await resultPath('C:\\runs\\d1'), 'C:\\runs\\d1\\result.json');
+assert.equal(await resultPath('C:\\runs\\d1\\'), 'C:\\runs\\d1\\result.json');
+assert.equal(await resultPath('C:/runs/d1'), 'C:/runs/d1/result.json');
+assert.equal(await resultPath('C:\\runs\\tier.JSON'), 'C:\\runs\\tier.JSON');
+assert.equal(await resultPath('/tmp/tier.json'), '/tmp/tier.json');
 
 assert.deepEqual(parseArgs(['--timeout', '90', '/a', 'C:\\b']), { timeoutMs: 90_000, intervalMs: 5_000, targets: ['/a', 'C:\\b'] });
 assert.deepEqual(parseArgs(['/a', '--interval', '2', '--timeout', '10']), { timeoutMs: 10_000, intervalMs: 2_000, targets: ['/a'] });
@@ -25,19 +36,19 @@ for (const bad of [[], ['/a'], ['--timeout', '10'], ['--timeout', '0', '/a'], ['
 
 // A dispatch result maps to finished or failed; the raw status stays visible.
 const dispatch = (status, ok = status === 'finished') => JSON.stringify({ kind: 'isswf.dispatch', ok, status });
-assert.deepEqual(classify(dispatch('finished')), { status: 'finished', result: 'finished' });
-assert.deepEqual(classify(dispatch('failed')), { status: 'failed', result: 'failed' });
-assert.deepEqual(classify(dispatch('finished-with-refusal')), { status: 'failed', result: 'finished-with-refusal' });
-assert.deepEqual(classify(dispatch('timeout')), { status: 'timeout', result: 'timeout' });
+assert.deepEqual(await classify(dispatch('finished')), { status: 'finished', result: 'finished' });
+assert.deepEqual(await classify(dispatch('failed')), { status: 'failed', result: 'failed' });
+assert.deepEqual(await classify(dispatch('finished-with-refusal')), { status: 'failed', result: 'finished-with-refusal' });
+assert.deepEqual(await classify(dispatch('timeout')), { status: 'timeout', result: 'timeout' });
 // A tier result is the JSON isswf-verify prints: any failed, timed-out, refused or unavailable check fails it.
-assert.deepEqual(classify(JSON.stringify({ ok: true, results: [{ status: 'passed' }, { status: 'not run' }] })), { status: 'finished' });
-assert.deepEqual(classify(JSON.stringify({ ok: true, results: [{ status: 'passed' }, { status: 'failed' }] })), { status: 'failed' });
-assert.deepEqual(classify(JSON.stringify({ exitCode: 0 })), { status: 'finished', exitCode: 0 });
-assert.deepEqual(classify(JSON.stringify({ exitCode: 2 })), { status: 'failed', exitCode: 2 });
+assert.deepEqual(await classify(JSON.stringify({ ok: true, results: [{ status: 'passed' }, { status: 'not run' }] })), { status: 'finished' });
+assert.deepEqual(await classify(JSON.stringify({ ok: true, results: [{ status: 'passed' }, { status: 'failed' }] })), { status: 'failed' });
+assert.deepEqual(await classify(JSON.stringify({ exitCode: 0 })), { status: 'finished', exitCode: 0 });
+assert.deepEqual(await classify(JSON.stringify({ exitCode: 2 })), { status: 'failed', exitCode: 2 });
 // A partial write or an unknown shape is not a result yet.
-assert.equal(classify('{"status":'), undefined);
-assert.equal(classify(''), undefined);
-assert.equal(classify('{}'), undefined);
+assert.equal(await classify('{"status":'), undefined);
+assert.equal(await classify(''), undefined);
+assert.equal(await classify('{}'), undefined);
 
 const clock = () => {
   let at = 0;

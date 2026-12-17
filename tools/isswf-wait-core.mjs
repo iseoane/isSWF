@@ -26,7 +26,7 @@ export function parseArgs(argv) {
 }
 
 /** The result file of a target: a `.json` path is the file itself, anything else is a record directory holding `result.json`. */
-export function resultPath(target) {
+function resultPath(target) {
   if (/\.json$/iu.test(target)) return target;
   const separator = target.includes('\\') && !target.includes('/') ? '\\' : '/';
   return `${target.replace(/[\\/]+$/u, '')}${separator}result.json`;
@@ -36,7 +36,7 @@ export function resultPath(target) {
  * The outcome one result file reports, or undefined while it is not a result yet (a partial write or an unknown shape).
  * A dispatch result reports its `status`, a tier result the JSON `isswf-verify` prints, and either may carry an `exitCode`.
  */
-export function classify(text) {
+function classify(text) {
   let value;
   try {
     value = JSON.parse(text);
