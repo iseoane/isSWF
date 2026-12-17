@@ -1263,7 +1263,7 @@ try {
       assert.ok(argv.some((arg, index) => arg === '--config-option' && argv[index + 1] === 'mode=default'), 'Claude read-only adds --config-option mode=default');
       const stream = await readFile(join(recordDirFor(name), 'stream.ndjson'), 'utf8');
       assert.ok(parsedOptions(stream).includes('mode=default'), 'acpx applies mode=default to the session');
-      assert.equal(await savedPrompt(name), `${baseTask()}\n\nTrusted factory root: ${source}\n\n${toolNotice(['Read', 'Grep', 'Glob', 'mcp__codegraph__codegraph_explore', 'mcp__engram__mem_current_project', 'mcp__engram__mem_context', 'mcp__engram__mem_search', 'mcp__engram__mem_get_observation', 'mcp__engram__mem_save'])}`, 'a Claude researcher is told its profile tools and that every other tool is denied');
+      assert.equal(await savedPrompt(name), `${baseTask()}\n\nTrusted factory root: ${source}\n\n${toolNotice(['Read', 'Grep', 'Glob'])}`, 'a Claude researcher is told its non-MCP profile tools only: the launch attaches no MCP server and approves no MCP call, so its profile MCP tools are not promised');
     });
     // Criterion 2: Pi read-only reaches the pinned Pi adapter with its launch-scoped settings, through --agent on POSIX and the private positional config on Windows.
     await check('pi read-only', async () => {
