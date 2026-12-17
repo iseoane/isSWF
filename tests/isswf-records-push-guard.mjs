@@ -178,7 +178,7 @@ try {
   for (const path of ['.factory/retrospectives/sub/x.md', '.factory/retrospectives/x.txt', '.factory/retrospectives/x.MD', '.factory/retrospectives/x.md.txt', '.factory/retrospectives/a b.md', '.factory/retrospectives/.md', '.factory/retrospectives-x/x.md', '.factory/retrospective/x.md', '.isswf/retrospectives/x.md', 'retrospectives/x.md']) {
     assert.ok((await retroDeny(RETRO, path))?.includes(`${path} is not a work record`), path);
   }
-  assert.match((await retroDeny(RETRO, 'README.md')) ?? '', /README\.md is not a work record under \.factory\/initiatives\/ or a Markdown file directly under \.factory\/retrospectives\//u, 'the refusal says what a record is');
+  assert.match((await retroDeny(RETRO, 'README.md')) ?? '', /README\.md is not a work record under \.factory\/initiatives\/ or a regular Markdown file directly under \.factory\/retrospectives\//u, 'the refusal says what a record is');
   // A rename counts as its two paths: from or to another path is refused.
   run(retro, 'reset', '-q', '--hard', 'origin/main');
   mkdirSync(join(retro, '.factory/retrospectives'), { recursive: true });
