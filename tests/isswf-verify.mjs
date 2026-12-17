@@ -44,7 +44,8 @@ try {
   const names = makeRepo('path-name', [check('names', node('-e', 'process.stdout.write(JSON.stringify([Object.keys(process.env).filter(name => /^path$/i.test(name)), require("node:crypto").createHash("sha256").update(process.env.PATH).digest("hex")]))'))]);
   const { PATH } = process.env;
   const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^path$/iu.test(name)));
-  for (const spelling of process.platform === 'win32' ? ['PATH', 'Path', 'path'] : ['PATH']) {
+  // Node keeps the first of two case variants in sort order: `PaTh` sorts before `Path`, and `path` after it.
+  for (const spelling of process.platform === 'win32' ? ['PATH', 'Path', 'path', 'PaTh'] : ['PATH']) {
     const named = verifyProcessWith({ ...inherited, [spelling]: PATH }, names.repo, '--base', names.head, '--tier', 'job');
     assert.deepEqual(JSON.parse(named.out.results[0].stdoutTail), [[process.platform === 'win32' ? 'Path' : 'PATH'], sha256(PATH)], spelling);
   }
