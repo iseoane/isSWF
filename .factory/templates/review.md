@@ -22,6 +22,7 @@
 - Verdict: pass, fail, or inconclusive:
 - Finding count by severity and origin (`introduced`, `pre-existing`, `unknown origin`):
 - Findings with ID, path, location, severity, origin, evidence and defect class instances, and the `rule:` or `check:` ID that produced the finding when one applies:
+- Defect classes swept: `<one entry per finding class, with the sibling cases checked and the search used; required when the verdict is fail; `None.` for a pass or an inconclusive result>`
 - Earlier findings carried forward (ID and current state: resolved, open or changed):
 - Selected-method evidence assessment: `<assess under Standards as the review guide's Selected-method evidence section defines; record exact command, assertion and provenance for each rerun, or “not re-run” with the actual CI/coordinator evidence relied upon>`
 - Retained substitute evidence assessment, when used for missing RED: `<verify what the attempt template's Retained substitute evidence field requires: the harness and run log retained in committed tests/ evidence or ignored tooling/.local/<job>/, their linked paths, the archived commit, the unmutated baseline run, the injected change and the result. Evidence left only in disposable scratch space does not satisfy it. Record personal verification or attribute supplied observations>`
