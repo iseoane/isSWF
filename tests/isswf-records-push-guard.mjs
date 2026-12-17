@@ -1,15 +1,13 @@
 import { initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
-const { checkRecordsPush, GRANT_LINE, isRecordPath } = await import(pathToFileURL(join(source, 'tools/isswf-records-push-guard-core.mjs')));
-
-const { codeTip } = await import(pathToFileURL(join(source, 'tools/isswf-integrate.mjs')));
+const { checkRecordsPush, GRANT_LINE } = await import(pathToFileURL(join(source, 'tools/isswf-records-push-guard-core.mjs')));
 
 const temp = realpathSync(mkdtempSync(join(tmpdir(), 'isswf-records-push-')));
 const run = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' });
@@ -200,26 +198,37 @@ try {
   write(retroUngranted, RETRO, 'r\n');
   commit(retroUngranted, 'retrospective');
   assert.match((await checker(retroUngranted)('git push origin main')).deny ?? '', /Records-only direct push: granted/u, 'the grant is still needed');
-  // The shared definition, on the spellings Git reports on Linux and Windows alike (forward slashes always; a backslash is part of no record name).
-  for (const [state, path] of [['.factory', RETRO], ['.isswf', '.isswf/retrospectives/x.md'], ['.factory', '.factory/initiatives/I0001/plan.md']]) assert.equal(isRecordPath(state, path), true, path);
-  for (const [state, path] of [['.factory', '.factory\\retrospectives\\x.md'], ['.factory', '.factory/retrospectives\\x.md'], ['.factory', '.factory/retrospectives/../plan.md'], ['.factory', '.factory/retrospectives/x.md/'], ['.factory', 'C:/p/.factory/retrospectives/x.md'], ['.factory', '.isswf/retrospectives/x.md'], ['.isswf', '.factory/retrospectives/x.md'], ['.factory', '.factory/retrospectives/x.md\n']]) assert.equal(isRecordPath(state, path), false, path);
+  // Only a regular file is a retrospective: the same name as a symlink, a gitlink or an executable file is refused, also when an existing retrospective changes type.
+  const blob = run(retro, 'rev-parse', 'origin/main:README.md').trim();
+  const commitId = run(retro, 'rev-parse', 'origin/main').trim();
+  for (const target of [RETRO, '.factory/retrospectives/new.md']) {
+    for (const [mode, object] of [['120000', blob], ['160000', commitId], ['100755', blob]]) {
+      run(retro, 'reset', '-q', '--hard', 'origin/main');
+      run(retro, 'config', 'diff.ignoreSubmodules', 'all');
+      run(retro, 'update-index', '--add', '--cacheinfo', `${mode},${object},${target}`);
+      run(retro, 'commit', '-qm', 'entry type');
+      assert.ok((await checker(retro)('git push origin main')).deny?.includes(`${target} is not a work record`), `${mode} ${target}`);
+    }
+  }
+  run(retro, 'reset', '-q', '--hard', 'origin/main');
+  run(retro, 'rm', '-q', RETRO);
+  commit(retro, 'remove');
+  assert.equal((await checker(retro)('git push origin main')).deny, undefined, 'a removed retrospective');
 
-  // The code tip that a CI miss names skips retrospective commits as it skips initiative records, and stops at any other shape.
-  const tip = makeRepo('tip', GRANT);
-  run(tip, 'switch', '-q', '-c', 'feat');
-  write(tip, 'tools/x.mjs', 'x\n');
-  commit(tip, 'code');
-  const codeCommit = run(tip, 'rev-parse', 'HEAD').trim();
-  write(tip, RETRO, 'r\n');
-  commit(tip, 'retrospective');
-  write(tip, record, 'z\n');
-  commit(tip, 'records');
-  const tipGit = (cwd, argv) => { const result = spawnSync('git', ['-C', cwd, ...argv], { encoding: 'utf8' }); return { status: result.status, stdout: result.stdout.trim() }; };
-  const tipOf = () => codeTip({ git: tipGit, root: tip, head: run(tip, 'rev-parse', 'HEAD').trim(), upstream: 'origin/main', stateDir: '.factory' });
-  assert.equal(tipOf(), codeCommit, 'a retrospective and records above the code commit');
-  write(tip, '.factory/retrospectives/sub/y.md', 'r\n');
-  commit(tip, 'a subdirectory is code');
-  assert.equal(tipOf(), run(tip, 'rev-parse', 'HEAD').trim(), 'a retrospective subdirectory is the code tip');
+  // Names a Windows checkout cannot hold, and an old side that is no regular file, from the listing Git would give.
+  const listed = async (path, modes = '000000 100644') => (await checkRecordsPush({
+    command: 'git push origin main', cwd: granted,
+    git: async (argv, cwd) => (argv[0] === 'diff' ? { exitCode: 0, stdout: `:${modes} 0000000 1111111 A\0${path}\0` } : git(argv, cwd)),
+  })).deny;
+  assert.equal(await listed(RETRO), undefined, 'the listing of a new retrospective');
+  for (const path of ['.factory\\retrospectives\\x.md', '.factory/retrospectives\\x.md', '.factory/retrospectives/../plan.md', '.factory/retrospectives/x.md/', 'C:/p/.factory/retrospectives/x.md', '.factory/retrospectives/x.md ', '.factory/retrospectives/x.md\n']) {
+    assert.ok((await listed(path))?.includes(`${path} is not a work record`), JSON.stringify(path));
+  }
+  assert.ok((await listed(RETRO, '120000 100644'))?.includes('is not a work record'), 'a symlink that becomes a regular file');
+
+  // The push trigger skips only names the guard accepts: a date and one or two words, in the pattern syntax GitHub documents.
+  const ignored = readFileSync(join(source, '.github/workflows/quality.yml'), 'utf8').split(/\r?\n/u).map(line => /^ {6}- '(.*retrospectives.*)'$/u.exec(line)?.[1]).filter(Boolean);
+  assert.deepEqual(ignored, ['.factory', '.isswf'].flatMap(state => ['[a-z0-9]+', '[a-z0-9]+-[a-z0-9]+'].map(words => `${state}/retrospectives/[0-9]+-[0-9]+-[0-9]+-${words}.md`)));
 
   // A git fault allows the command.
   assert.equal((await checkRecordsPush({ command: 'git push origin main', cwd: granted, git: async () => { throw Error('no git'); }, read: async () => '' })).deny, undefined);
