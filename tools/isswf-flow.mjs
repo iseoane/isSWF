@@ -34,8 +34,11 @@ function parseArgs(argv) {
 
 const maybe = async read => { try { return await read(); } catch { return undefined; } };
 
-/** Reads the job's facts from the project and Git, then decides the flow and the step. */
-export async function flowOf({ project, initiative, job, branch = `${initiative.toLowerCase()}-${job.toLowerCase()}`, remote = 'origin' }) {
+/**
+ * Reads the job's facts from the project and Git and decides the flow: `{ verdict, facts }`, where `verdict` is `decideFlow`'s answer and `facts` is what `nextStep` takes.
+ * `planText` replaces the plan of the working tree, for a caller that judges the plan committed on the remote base (`isswf-integrate`).
+ */
+export async function flowFacts({ project, initiative, job, branch = `${initiative.toLowerCase()}-${job.toLowerCase()}`, remote = 'origin', planText: givenPlan }) {
   const gitExecutable = await locateGit();
   const git = (cwd, args) => {
     const run = spawnSync(gitExecutable, ['-C', cwd, ...args], { encoding: 'utf8', timeout: 60_000, maxBuffer: 64 * 1024 * 1024, windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_LITERAL_PATHSPECS: '1', GIT_OPTIONAL_LOCKS: '0' } });
@@ -45,7 +48,7 @@ export async function flowOf({ project, initiative, job, branch = `${initiative.
   const out = (cwd, args) => { const run = git(cwd, args); return run.status === 0 ? run.stdout.trim() : undefined; };
   const stateDir = stateDirectory(project);
   const root = `${stateDir}/initiatives/${initiative}`;
-  const planText = await maybe(() => readFile(join(project, ...`${root}/plan.md`.split('/')), 'utf8'));
+  const planText = givenPlan ?? await maybe(() => readFile(join(project, ...`${root}/plan.md`.split('/')), 'utf8'));
   let jobs;
   try { jobs = parsePlan(planText ?? ''); } catch { throw refuse('plan-unreadable', `${root}/plan.md is missing or does not parse; run node tools/isswf-status.mjs --project ${slash(project)} --initiative ${initiative}`); }
   const entry = jobs.find(item => item.id === job);
@@ -167,14 +170,20 @@ export async function flowOf({ project, initiative, job, branch = `${initiative.
   const selection = await maybe(async () => JSON.parse(await readFile(join(project, ...`${stateDir}/dispatch-selection.json`.split('/')), 'utf8')));
   const reviewerHosts = Object.entries(selection?.agents ?? {}).filter(([, roles]) => roles?.['isswf-reviewer'] ?? roles?.['isswf:isswf-reviewer']).map(([host]) => host);
 
-  const step = nextStep({
+  const facts = {
     initiative, job, project: primary, worktree, checkedOut: checkedOut !== undefined, factoryRoot: slash(dirname(dirname(fileURLToPath(import.meta.url)))), stateDir, branch, remote, baseBranch: base,
     outDir: slash(join(tmpdir(), 'isswf-reviews')), status: entry.reportedStatus, blocker: entry.blocker, integration: planIntegration(planText), briefFile, briefText, briefBase,
     checkpoint: out(project, ['log', '-1', '--format=%H', briefRef, '--', briefFile]), flow: verdict.flow, coverage: verdict.facts.coverage, budget: briefText === undefined ? undefined : budgetOf(briefText),
     branchExists: head !== undefined, branchHead: head, attempts, reviews, conflicts, uncovered, codeTip, reviewerHosts, recordsMissing, stamped, targetExists: targetRef !== undefined,
     merged: head !== undefined && targetRef !== undefined && git(project, ['merge-base', '--is-ancestor', head, targetRef]).status === 0,
-  });
-  return { ok: true, initiative, job, flow: verdict.flow, reasons: verdict.reasons, facts: { ...verdict.facts, branch, head: head ?? null }, step };
+  };
+  return { verdict, facts };
+}
+
+/** Which flow applies to the job and its next step, as the command prints them. */
+export async function flowOf(request) {
+  const { verdict, facts } = await flowFacts(request);
+  return { ok: true, initiative: facts.initiative, job: facts.job, flow: verdict.flow, reasons: verdict.reasons, facts: { ...verdict.facts, branch: facts.branch, head: facts.branchHead ?? null }, step: nextStep(facts) };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
