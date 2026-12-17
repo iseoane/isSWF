@@ -7,69 +7,104 @@ import { fileURLToPath } from 'node:url';
 // or a written exemption, so a test added to CI cannot stay outside the local checks unnoticed.
 // A test the workflow runs directly in the `platforms` matrix needs a row for every platform of that matrix, because that is where a
 // Windows or Linux failure is caught before CI. A test that only a manual `workflow_dispatch` or only `check-quality` runs (Linux
-// only in CI) may be exempt instead. It reads the workflow as text and recognises a step condition only from the list below,
-// so an unknown condition fails instead of being treated as "always".
+// only in CI) may be exempt instead.
+// Only direct runs are read: a test that another test runs (`platform-package` runs `host-portability` and `worktree-location`) is
+// not, so an exemption reason names such a route by hand.
+// The readers are line readers, not YAML or JavaScript parsers. They accept the shapes the two files use today and fail, naming the line,
+// on any other shape that could change which tests run or where: a line naming a test path that is not a plain `run: node tests/<name>.mjs`
+// step, a matrix without an inline `os` list, a job or step condition other than the ones listed, a `testTable` entry in another form.
 const source = resolve(process.argv[2] ?? dirname(dirname(fileURLToPath(import.meta.url))));
 
 const OS_PLATFORM = { 'ubuntu-latest': 'linux', 'windows-latest': 'win32' };
-const TEST_RUN = /\bnode\s+tests[\\/]([\w-]+)\.mjs\b/gu;
-const QUALITY_TEST = /['"]tests[\\/]([\w-]+)\.mjs['"]/gu;
+const RUNNER_PLATFORM = { Linux: 'linux', Windows: 'win32' };
+const TEST_PATH = /(?<![\w-])tests[\\/][\w-]+\.mjs\b/u;
+const TEST_RUN = /^node\s+(["']?)(?:\.[\\/])?tests[\\/]([\w-]+)\.mjs\1(?:\s+[\w./-]+)*$/u;
+const JOB_CONDITION = "needs.classify.outputs.docs_only != 'true'";
+const MANUAL_CONDITION = "github.event_name == 'workflow_dispatch'";
 
 /** The tests each job of a workflow runs, with the platforms and the event they run on: `{ test, platforms, dispatchOnly }`. */
 function workflowTests(text) {
-  const lines = text.split(/\r?\n/u);
   const found = [];
-  let jobPlatforms = null;
+  const fail = (no, message) => assert.fail(`workflow line ${no}: ${message}`);
+  let inJobs = false;
+  let job = null;
   let step = null;
+  const jobPlatforms = no => {
+    if (job.condition !== undefined && job.condition.value !== JOB_CONDITION) fail(job.condition.no, `unrecognised job condition: ${job.condition.value}`);
+    const onMatrix = job.runsOn?.includes('matrix') === true;
+    if (onMatrix && job.runsOn !== '${{ matrix.os }}') fail(no, `unrecognised runner: ${job.runsOn}`);
+    if (onMatrix && job.os === null) fail(no, 'the job runs on the matrix but no inline `os: [...]` list was read');
+    return (onMatrix ? job.os : [job.runsOn]).map(name => OS_PLATFORM[name] ?? fail(no, `unrecognised runner: ${name}`));
+  };
   const closeStep = () => {
-    if (step !== null) {
-      const condition = /^\s*(?:- )?if:\s*(.+)$/mu.exec(step.lines.join('\n'))?.[1]?.trim();
-      const dispatchOnly = condition?.includes('workflow_dispatch') === true;
-      let platforms = jobPlatforms;
-      if (condition !== undefined && !dispatchOnly) {
-        const only = /^runner\.os == '(Windows|Linux)'$/u.exec(condition)?.[1];
-        assert.ok(only, `unrecognised step condition in the workflow: ${condition}`);
-        platforms = [only === 'Windows' ? 'win32' : 'linux'];
-      }
-      for (const [, test] of step.lines.join('\n').matchAll(TEST_RUN)) found.push({ test, platforms, dispatchOnly });
+    const mentions = step?.lines.filter(({ text: line }) => TEST_PATH.test(line)) ?? [];
+    if (mentions.length === 0) { step = null; return; }
+    let name;
+    for (const { no, text: line } of mentions) {
+      name = step.run?.no === no ? TEST_RUN.exec(step.run.value)?.[2] : undefined;
+      if (name === undefined || mentions.length > 1) fail(no, `a test path that is not a plain \`run: node tests/<name>.mjs\` step: ${line.trim()}`);
     }
+    const condition = step.condition?.value;
+    let platforms = jobPlatforms(mentions[0].no);
+    const dispatchOnly = condition === MANUAL_CONDITION;
+    if (condition !== undefined && !dispatchOnly) {
+      const runner = /^runner\.os == '(Windows|Linux)'$/u.exec(condition)?.[1];
+      if (runner === undefined) fail(step.condition.no, `unrecognised step condition: ${condition}`);
+      platforms = platforms.filter(platform => platform === RUNNER_PLATFORM[runner]);
+    }
+    found.push({ test: name, platforms, dispatchOnly });
     step = null;
   };
-  let matrix = [];
-  let runsOnMatrix = false;
-  let literalRunner = null;
-  let inJobs = false;
-  const resolvePlatforms = () => {
-    const names = runsOnMatrix ? matrix : [literalRunner];
-    jobPlatforms = names.map(name => {
-      assert.ok(OS_PLATFORM[name], `unrecognised runner in the workflow: ${name}`);
-      return OS_PLATFORM[name];
-    });
-  };
-  for (const line of lines) {
-    if (/^jobs:\s*$/u.test(line)) { inJobs = true; continue; }
-    if (!inJobs) continue;
-    if (/^ {2}[\w-]+:\s*$/u.test(line)) {
-      closeStep();
-      matrix = []; runsOnMatrix = false; literalRunner = null; jobPlatforms = null;
-      continue;
+  text.split(/\r?\n/u).forEach((line, index) => {
+    const no = index + 1;
+    if (/^\s*#/u.test(line)) return;
+    if (/^jobs:\s*$/u.test(line)) { inJobs = true; return; }
+    if (!inJobs) return;
+    if (/^ {2}[\w-]+:\s*$/u.test(line)) { closeStep(); job = { runsOn: undefined, os: null, condition: undefined }; return; }
+    if (job === null) return;
+    if (/^ {6}- /u.test(line)) { closeStep(); step = { lines: [], run: undefined, condition: undefined }; }
+    if (step !== null) {
+      step.lines.push({ no, text: line });
+      const key = /^ {6}- ([\w-]+):\s*(.*?)\s*$/u.exec(line) ?? /^ {8}([\w-]+):\s*(.*?)\s*$/u.exec(line);
+      if (key?.[1] === 'run') step.run = { no, value: key[2] };
+      if (key?.[1] === 'if') step.condition = { no, value: key[2] };
+      return;
     }
-    const runsOn = /^ {4}runs-on:\s*(.+?)\s*$/u.exec(line)?.[1];
-    if (runsOn !== undefined) { runsOnMatrix = runsOn.includes('matrix.os'); literalRunner = runsOnMatrix ? null : runsOn; }
-    const os = /^ {8}os:\s*\[(.*)\]\s*$/u.exec(line)?.[1];
-    if (os !== undefined) matrix = os.split(',').map(name => name.trim());
-    if (/^ {6}- /u.test(line)) {
-      closeStep();
-      if (jobPlatforms === null) resolvePlatforms();
-      step = { lines: [line] };
-    } else if (step !== null) step.lines.push(line);
-  }
+    const jobKey = /^ {4}([\w-]+):\s*(.*?)\s*$/u.exec(line);
+    if (jobKey?.[1] === 'runs-on') job.runsOn = jobKey[2];
+    if (jobKey?.[1] === 'if') job.condition = { no, value: jobKey[2] };
+    const os = /^ {8}os:\s*(.*?)\s*$/u.exec(line)?.[1];
+    if (os !== undefined) job.os = /^\[(.*)\]$/u.exec(os)?.[1].split(',').map(name => name.trim()) ?? fail(no, `the matrix \`os\` is not an inline list: ${os}`);
+    if (/^ {8}(?:include|exclude):/u.test(line)) fail(no, `a matrix include or exclude changes the platforms: ${line.trim()}`);
+  });
   closeStep();
   return found;
 }
 
-/** The `tests/*.mjs` that the `check-quality` source names, which it runs on the Linux CI job only. */
-const qualityTests = text => new Set([...text.matchAll(QUALITY_TEST)].map(([, name]) => name));
+/**
+ * The `tests/*.mjs` that the `check-quality` source runs, which CI runs on the Linux job only: the `testTable` entries and the
+ * `nodeTask` calls, not a path in a comment or in another string.
+ */
+function qualityTests(text) {
+  const names = new Set();
+  let inTable = false;
+  let sawTable = false;
+  text.split(/\r?\n/u).forEach((line, index) => {
+    if (/^\s*\/\//u.test(line)) return;
+    if (!inTable) {
+      if (/^const testTable = \[\s*$/u.test(line)) { inTable = true; sawTable = true; return; }
+      const call = /^\s*(?:\.\.\.)?nodeTask\('\w+', 'tests\/([\w-]+)\.mjs'/u.exec(line);
+      if (call) names.add(call[1]);
+      return;
+    }
+    const entry = /^\s*\['\w+', 'tests\/([\w-]+)\.mjs'\],?(\];)?\s*$/u.exec(line);
+    if (entry) { names.add(entry[1]); inTable = entry[2] === undefined; return; }
+    if (/^\s*\];\s*$/u.test(line)) { inTable = false; return; }
+    assert.fail(`check-quality line ${index + 1}: unrecognised testTable entry: ${line.trim()}`);
+  });
+  assert.ok(sawTable, 'check-quality names no testTable, so its tests cannot be read');
+  return names;
+}
 
 /**
  * Describes each test CI or `check-quality` runs that the manifest does not cover, and each exemption that is not valid.
@@ -128,7 +163,7 @@ const WORKFLOW = [
   '        run: node tests/manual.mjs .',
   '',
 ].join('\r\n');
-const QUALITY = "const t = [['a', 'tests/quality-only.mjs'], ['b', 'tests/both.mjs']];";
+const QUALITY = ['const testTable = [', "  ['a', 'tests/quality-only.mjs'],", "  ['b', 'tests/both.mjs'],];"].join('\n');
 const row = (name, platforms) => ({ id: name, argv: ['node', `tests/${name}.mjs`, '.'], platforms });
 const sound = {
   workflow: WORKFLOW,
@@ -155,7 +190,7 @@ assert.deepEqual(gapsWith({ checks: [row('both', ['linux']), row('win-only', ['w
 assert.throws(() => workflowTests(WORKFLOW.replace("runner.os == 'Windows'", 'github.ref == main')), /unrecognised step condition/u);
 
 // The reader accepts the shapes the workflow uses today and fails, naming the line, on any other that could change the inventory or the platforms.
-const workflowWith = ({ runsOn = 'ubuntu-latest', matrix = ['        os: [ubuntu-latest, windows-latest]'], jobIf = [], steps }) => [
+const workflowWith = ({ runsOn = '${{ matrix.os }}', matrix = ['        os: [ubuntu-latest, windows-latest]'], jobIf = [], steps }) => [
   'jobs:', '  platforms:', ...jobIf, `    runs-on: ${runsOn}`, ...(matrix ? ['    strategy:', '      matrix:', ...matrix] : []), '    steps:', ...steps, '',
 ].join('\n');
 const stepRun = command => ['      - name: step', `        run: ${command}`];
@@ -191,8 +226,11 @@ assert.throws(() => qualityTests('const tasks = [];'), /testTable/u, 'a source w
 
 // The repository: the real workflow, check-quality and manifest, with the exemptions below.
 // Tests with no row, each named so that a new test is never exempt by accident.
-const MANUAL_ONLY = 'runs only in a manually dispatched workflow, where it builds and installs real packages or hosts';
+// `host-discovery` and `source-host-isolation` do not build the package: they use the one `platform-package` built in the same run.
+const MANUAL_ONLY = 'runs only in the manually dispatched workflow, on Linux and Windows, where it builds the native package or uses the package built there, with real hosts';
 const QUALITY_ONLY = 'runs only in check-quality, which CI runs on Linux; Windows gets no CI run of it and no local row';
+// `platform-package` also runs `worktree-location`, and only the manually dispatched workflow runs `platform-package`.
+const RUN_BY_PLATFORM_PACKAGE = 'runs in check-quality, which CI runs on Linux, and inside platform-package, which only the manually dispatched workflow runs on Linux and Windows; no push or pull request run covers it on Windows and it has no local row';
 const EXEMPT = {
   'platform-package': MANUAL_ONLY,
   'host-discovery': MANUAL_ONLY,
@@ -236,7 +274,7 @@ const EXEMPT = {
   'unrun-tests': QUALITY_ONLY,
   'worker-methodology': QUALITY_ONLY,
   'workflow-flow': QUALITY_ONLY,
-  'worktree-location': QUALITY_ONLY,
+  'worktree-location': RUN_BY_PLATFORM_PACKAGE,
 };
 const read = path => readFileSync(join(source, path), 'utf8');
 const { checks } = JSON.parse(read('.factory/verification.json'));

@@ -1434,16 +1434,15 @@
       "cost": "job",
       "covers": [
         "tests/support/git-fixture.mjs",
-        "tools/build-release.mjs",
-        "tools/bun-release.mjs",
-        "tools/factory-package.mjs",
-        "tools/git-blobs.mjs",
-        "tools/isswf.mjs",
-        "tools/project-state.mjs",
-        "tools/release-source.mjs",
-        "tools/state-migration.mjs",
+        "tools/",
         "package.json",
         ".claude-plugin/",
+        "hooks/",
+        "types/",
+        ".agents/",
+        "skills/",
+        "delegation/",
+        "docs/",
         ".factory/templates/",
         "tests/state-interruption.mjs"
       ],
@@ -1561,6 +1560,7 @@
         "tools/isswf-snapshot.mjs",
         "tools/project-state.mjs",
         "tools/token-native-transcript-core.mjs",
+        ".factory/templates/",
         "tests/initiative-snapshot.mjs"
       ],
       "timeoutSeconds": 120
@@ -1619,6 +1619,7 @@
         "tools/isswf-plan-core.mjs",
         "tools/isswf-snapshot-core.mjs",
         "tools/isswf-undispatched-core.mjs",
+        "hooks/hooks.json",
         "tests/isswf-memory-use.mjs"
       ],
       "timeoutSeconds": 120
