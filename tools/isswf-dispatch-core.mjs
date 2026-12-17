@@ -538,7 +538,10 @@ async function registerRun({ env, platform, dispatchId, project, recordDir }) {
     for (const name of await readdir(indexDir)) {
       if (!name.endsWith('.json')) continue;
       const entry = await readFile(join(indexDir, name), 'utf8').then(JSON.parse, () => undefined);
-      if (typeof entry?.recordDir === 'string' && !(await stat(entry.recordDir).then(() => true, () => false))) await unlink(join(indexDir, name));
+      if (typeof entry?.recordDir !== 'string') continue;
+      // A finished run (result.json present) or a deleted record directory no longer belongs in the index.
+      const retained = await stat(join(entry.recordDir, 'result.json')).then(() => false, () => stat(entry.recordDir).then(() => true, () => false));
+      if (!retained) await unlink(join(indexDir, name));
     }
     await writeFile(join(indexDir, `${dispatchId}.json`), `${JSON.stringify(indexEntry({ dispatchId, project, recordDir }))}\n`, { mode: PRIVATE_FILE });
   } catch { /* the index is best effort */ }

@@ -341,9 +341,13 @@ try {
     const indexDir = join(root, 'data-home', 'isswf', 'runs', 'index');
     await mkdir(indexDir, { recursive: true });
     await writeFile(join(indexDir, 'stale.json'), JSON.stringify({ version: 1, kind: 'isswf.dispatch.index', dispatchId: 'stale', project, recordDir: join(root, 'no-such.records') }));
+    await mkdir(join(root, 'done.records'), { recursive: true });
+    await writeFile(join(root, 'done.records', 'result.json'), '{}');
+    await writeFile(join(indexDir, 'done.json'), JSON.stringify({ version: 1, kind: 'isswf.dispatch.index', dispatchId: 'done', project, recordDir: join(root, 'done.records') }));
     const result = await run('run-index', 'ok');
     assert.deepEqual(JSON.parse(await readFile(join(indexDir, `${result.dispatchId}.json`), 'utf8')), { version: 1, kind: 'isswf.dispatch.index', dispatchId: result.dispatchId, project, recordDir: recordDirFor('run-index') });
     assert.equal(await stat(join(indexDir, 'stale.json')).then(() => true, () => false), false, 'the stale entry is pruned');
+    assert.equal(await stat(join(indexDir, 'done.json')).then(() => true, () => false), false, 'the finished entry is pruned');
     const unregistered = (await run('run-index-none', 'ok', { env: { ...envFor('run-index-none', 'ok'), XDG_DATA_HOME: '', HOME: '', LOCALAPPDATA: '' } }));
     assert.equal(unregistered.status, 'finished', 'a missing data directory does not stop the dispatch');
   }
