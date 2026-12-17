@@ -69,12 +69,13 @@ async function sameProject(fs, project, candidate) {
 }
 
 /**
- * The running and orphaned runs registered in `indexDir` that belong to `project`, oldest first, each with its `dispatchId`.
+ * The running and orphaned runs registered in `indexDir` that belong to `project`, oldest first, each with its `dispatchId`; only the newest `MAX_INDEX_ENTRIES` are kept, so retained finished runs never crowd out a live one.
+ * `isswf dispatch` also prunes finished runs, which keeps the entries read here few.
  * An entry whose record directory is gone, a finished run and an unreadable entry are skipped; `isswf dispatch` prunes the stale files.
  */
 export async function readIndexedRuns(fs, { indexDir, project, pidAlive }) {
   let names;
-  try { names = (await fs.list(indexDir)).map(item => item.name).filter(name => typeof name === 'string' && name.endsWith('.json')).sort().slice(0, MAX_INDEX_ENTRIES); } catch { return []; }
+  try { names = (await fs.list(indexDir)).map(item => item.name).filter(name => typeof name === 'string' && name.endsWith('.json')); } catch { return []; }
   const read = async name => {
     const path = pathJoin(indexDir, name);
     let entry;
@@ -87,7 +88,7 @@ export async function readIndexedRuns(fs, { indexDir, project, pidAlive }) {
     if (classified === undefined || classified.state === 'finished') return undefined;
     return (await sameProject(fs, project, entry.project)) ? { ...classified, dispatchId: entry.dispatchId } : undefined;
   };
-  return (await Promise.all(names.map(read))).filter(Boolean).sort((a, b) => String(a.run.startedAt).localeCompare(String(b.run.startedAt)));
+  return (await Promise.all(names.map(read))).filter(Boolean).sort((a, b) => String(a.run.startedAt).localeCompare(String(b.run.startedAt))).slice(-MAX_INDEX_ENTRIES);
 }
 
 /** The stream's last usage and last action: `{ tokens, costUsd, action }`, each present only when the tail holds it. A cut or half-written line is skipped. */

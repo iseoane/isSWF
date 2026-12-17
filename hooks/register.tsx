@@ -464,8 +464,10 @@ async function runLines($: EngineInterface, t: Labels, cwd: string) {
   }
   const pidAlive = async (pid: number) => {
     try {
-      const { exitCode, stdout } = await $.process.run(windows ? ['tasklist', '/FI', `PID eq ${pid}`, '/NH', '/FO', 'CSV'] : ['kill', '-0', String(pid)])
-      return windows ? exitCode === 0 && stdout.includes(`,"${pid}"`) : exitCode === 0
+      const { exitCode, stdout, stderr } = await $.process.run(windows ? ['tasklist', '/FI', `PID eq ${pid}`, '/NH', '/FO', 'CSV'] : ['kill', '-0', String(pid)])
+      if (windows) return exitCode === 0 && stdout.includes(`,"${pid}"`)
+      // kill -0 on a process of another user fails with "Operation not permitted"; the process exists, as EPERM means in isswf-runs-core.
+      return exitCode === 0 || /not permitted/i.test(stderr ?? '')
     } catch {
       return false
     }
