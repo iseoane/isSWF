@@ -43,6 +43,9 @@ assert.deepEqual(await classify(dispatch('timeout')), { status: 'timeout', resul
 // A tier result is the JSON isswf-verify prints: any failed, timed-out, refused or unavailable check fails it.
 assert.deepEqual(await classify(JSON.stringify({ ok: true, results: [{ status: 'passed' }, { status: 'not run' }] })), { status: 'finished' });
 assert.deepEqual(await classify(JSON.stringify({ ok: true, results: [{ status: 'passed' }, { status: 'failed' }] })), { status: 'failed' });
+// `ok: false` is a tier that did not pass: a refused stale run (empty results) and a setup error (code only, no results).
+assert.deepEqual(await classify(JSON.stringify({ ok: false, code: 'stale', results: [] })), { status: 'failed' });
+assert.deepEqual(await classify(JSON.stringify({ ok: false, code: 'bad-argument', message: 'unknown option' })), { status: 'failed' });
 assert.deepEqual(await classify(JSON.stringify({ exitCode: 0 })), { status: 'finished', exitCode: 0 });
 assert.deepEqual(await classify(JSON.stringify({ exitCode: 2 })), { status: 'failed', exitCode: 2 });
 // A partial write or an unknown shape is not a result yet.
