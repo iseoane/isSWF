@@ -161,21 +161,43 @@ function resolutionViolations(text) {
 }
 
 const SWEEP_LABEL = 'Defect classes swept:';
+const VERDICT_FIELD = /^[-*]\s+Verdict:(.*)$/u;
+const AGGREGATE_FIELD = /^[-*]\s+Aggregate verdict\b[^:]*:(.*)$/u;
+const failed = value => /^\W*(\w+)/u.exec(value)?.[1].toLowerCase() === 'fail';
+// An entry names a class when it holds text that is neither `None.` nor the template's placeholder.
+const sweepEntry = value => { const text = value.trim().replace(/^`+/u, ''); return text !== '' && !text.startsWith('<') && !/^None\.`?$/u.test(text); };
 
-// A new review that fails the candidate lists the defect classes it swept, one entry per class with the sibling cases checked. An empty
-// field, a nested bullet without text and the template placeholder list none. Passing and inconclusive reviews, and records that
-// existed at the base, are not held to it.
+// The template places of a review: top-level bullets outside fenced blocks, each under its `## ` section. An indented bullet or a fenced line is an example.
+function reviewLines(text) {
+  const lines = [];
+  let section = '';
+  let fence;
+  text.split(/\r?\n/u).forEach((line, index) => {
+    const marker = /^(`{3,}|~{3,})/u.exec(line)?.[1];
+    if (fence) { if (marker?.[0] === fence[0] && marker.length >= fence.length) fence = undefined; return; }
+    if (marker) { fence = marker; return; }
+    if (/^## /u.test(line)) section = line.slice(3).trim();
+    lines.push({ line, index, section });
+  });
+  return lines;
+}
+
+// A new review that fails Standards, Spec or the aggregate lists, in its Standards section, the defect classes it swept: one entry per class
+// with the sibling cases checked, inline or as nested bullets. A missing or empty field, `None.`, the template text, or an empty or template
+// entry beside a real one lists none. Other reviews, and records that existed at the base, are not held to it.
 function defectClassViolations(text) {
-  if (aggregateVerdictOf(text) !== 'fail') return [];
-  const lines = text.split(/\r?\n/u);
-  const start = lines.findIndex(line => line.replace(/^\s*(?:[-*]\s+)?/u, '').startsWith(SWEEP_LABEL));
-  const values = [];
+  const lines = reviewLines(text);
+  const failing = lines.some(({ line, section }) => failed((section === 'Standards' || section === 'Spec') && VERDICT_FIELD.exec(line)?.[1] || AGGREGATE_FIELD.exec(line)?.[1] || ''));
+  if (!failing) return [];
+  const start = lines.findIndex(({ line, section }) => section === 'Standards' && line.startsWith(`- ${SWEEP_LABEL}`));
+  const entries = [];
   if (start >= 0) {
-    values.push(lines[start].replace(/^\s*(?:[-*]\s+)?/u, '').slice(SWEEP_LABEL.length));
-    for (let index = start + 1; index < lines.length && /^\s+[-*]\s/u.test(lines[index]); index++) values.push(lines[index].replace(/^\s+[-*]\s+/u, ''));
+    const inline = lines[start].line.slice(SWEEP_LABEL.length + 2);
+    if (inline.trim()) entries.push(inline);
+    for (let next = start + 1; next < lines.length && /^\s+[-*](?:\s|$)/u.test(lines[next].line); next++) entries.push(lines[next].line.replace(/^\s+[-*]\s*/u, ''));
   }
-  if (values.some(filledValue)) return [];
-  return [{ code: 'defect-classes-unfilled', field: SWEEP_LABEL, ...(start >= 0 && { line: start + 1 }), message: `a failing review needs a filled "${SWEEP_LABEL}" field: one entry per finding class with the sibling cases checked` }];
+  if (entries.length && entries.every(sweepEntry)) return [];
+  return [{ code: 'defect-classes-unfilled', field: SWEEP_LABEL, ...(start >= 0 && { line: lines[start].index + 1 }), message: `a review that fails needs a filled "${SWEEP_LABEL}" field in its Standards section: one entry per finding class with the sibling cases checked, and no empty, template or \`None.\` entry` }];
 }
 
 const CHECKS_LABEL = /^\s*(?:[-*]\s+)?Checks run and observed results\b[^:]*:/u;
