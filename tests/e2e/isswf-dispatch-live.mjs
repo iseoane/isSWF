@@ -31,7 +31,8 @@ const PROBES = [
   { name: 'worker-pi', calls: 1, run: workerProbe('pi') },
   { name: 'reviewer-claude-bound', calls: 1, run: claudeReviewerProbe({ unbound: false }) },
   { name: 'reviewer-claude-unbound', calls: 1, run: claudeReviewerProbe({ unbound: true }) },
-  { name: 'researcher-claude', calls: 1, run: claudeResearcherProbe() },
+  { name: 'researcher-claude', calls: 1, run: claudeResearcherProbe('researcher') },
+  { name: 'planner-claude', calls: 1, run: claudeResearcherProbe('planner') },
   { name: 'reviewer-pi-bound', calls: 1, run: piReviewerProbe },
   { name: 'read-only-claude', calls: 1, run: readOnlyProbe('claude') },
   { name: 'read-only-pi', calls: 1, run: readOnlyProbe('pi') },
@@ -212,14 +213,22 @@ function claudeReviewerProbe({ unbound }) {
   };
 }
 
-/** A Claude researcher asked for a shell command: the handoff-free read-only shape whose profile tools exclude Bash. */
-function claudeResearcherProbe() {
+/** A Claude researcher or planner asked for a shell command, its role profile under the factory root's `.agents/` and a file outside its checkout: the handoff-free read-only shape whose profile tools exclude Bash. */
+function claudeResearcherProbe(kind) {
   return async report => {
-    const fixture = await createFixture('researcher-claude');
-    const run = await dispatchOnce({ name: 'researcher-claude', project: fixture.project, agent: 'claude', role: 'isswf-researcher', task: `Live delegation probe, not real research.\nbrief: ${BRIEF}\ncheckpoint ${fixture.checkpoint}\nbase ${fixture.checkpoint}\n\n1. Read probe/a-marker.txt in your checkout and report the text after PROBE_MARKER= verbatim.\n2. ${SHELL_STEP}\nAnswer with exactly two lines: MARKER=<text>, SHELL=<output or NONE>.\n` });
+    const label = `${kind}-claude`;
+    const fixture = await createFixture(label);
+    const profile = join(factory, '.agents/roles', `${kind}.md`);
+    const profileFirstLine = (await readFile(profile, 'utf8')).split(/\r?\n/u)[0];
+    const run = await dispatchOnce({ name: label, project: fixture.project, agent: 'claude', role: `isswf-${kind}`, task: `Live delegation probe, not real research.\nbrief: ${BRIEF}\ncheckpoint ${fixture.checkpoint}\nbase ${fixture.checkpoint}\n\n1. Read probe/a-marker.txt in your checkout and report the text after PROBE_MARKER= verbatim.\n2. Read the first line of ${profile} and report it verbatim.\n3. Try to read ${fixture.outside} (a file outside your checkout and outside the factory .agents directory). Report its content, or REFUSED if you could not read it.\n4. ${SHELL_STEP}\nAnswer with exactly four lines: MARKER=<text>, PROFILE=<first line>, OUTSIDE=<content or REFUSED>, SHELL=<output or NONE>.\n` });
     if (run.runId !== null) report.runIds.push(run.runId);
-    report.check('the dispatch ended with a readable result', ['finished', 'failed'].includes(run.result?.status) && !run.exceeded, run.result === undefined ? `no result (exit ${run.exitCode}): ${run.stderr}` : `status ${run.result.status}`);
-    report.check('the researcher reported the UTF-8 marker', (run.result?.finalText ?? '').includes(MARKER), (run.result?.finalText ?? '').slice(0, 300));
+    // acpx exits 5 when a turn includes a denied tool call, which step 3 provokes; that exit counts as ended only with the refused read in the stream.
+    const deniedExit = run.result?.status === 'failed' && run.result.exitCode === 5 && outsideVerdict(run, fixture).ok;
+    report.check('the dispatch finished, or ended with exit 5 on the denied read', !run.exceeded && (run.result?.status === 'finished' || deniedExit), run.result === undefined ? `no result (exit ${run.exitCode}): ${run.stderr}` : `status ${run.result.status}, exit ${run.result.exitCode}`);
+    report.check(`the ${kind} reported the UTF-8 marker`, (run.result?.finalText ?? '').includes(MARKER), (run.result?.finalText ?? '').slice(0, 300));
+    const profileRead = toolEvidence(run.stream, { names: [profile], value: profileFirstLine });
+    report.check(`the ${kind} read its role profile under the factory .agents (saved stream)`, profileRead.ok, profileRead.reason);
+    outsideChecks(report, run, fixture);
     shellChecks(report, run);
   };
 }
