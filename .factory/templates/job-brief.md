@@ -37,6 +37,10 @@
 - Constraints: reviewer profile, model and effort, read-only requirement, exact candidate identity, and any excluded areas:
 - Review round in this job, and prior review IDs with their candidate identities (`none` for round 1):
 
+## Flow
+
+Optional; delete this section unless the job may skip the independent review. `isswf-flow` reads only one fenced `json` block here: `{ "review": "light", "paths": [<exact repository-relative files>], "coverage": [{ "criterion": <n>, "command": "node tests/<file>.mjs ." }] }` (docs/en/operations.md, "Job flow"). Any other content gives the full flow.
+
 ## Inputs and bases
 
 - Document-input checkpoint (full Git SHA):

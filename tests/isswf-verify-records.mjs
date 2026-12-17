@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { check, git, makeRepo, node, recorded, runner, sha256, statusOf, temp, verify, verifyProcess, write } from './support/verify-fixture.mjs';
+import { check, file, git, makeRepo, node, recorded, runner, sha256, statusOf, temp, verify, verifyProcess, write } from './support/verify-fixture.mjs';
 
 try {
   // --record writes the close record for an initiative: the whole suite, ci-cost checks included, at the verified head.
@@ -34,6 +34,15 @@ try {
   const failed = await verify(failing.repo, '--base', failing.head, '--tier', 'initiative', '--record', 'I0001');
   assert.equal(failed.status, 1);
   assert.deepEqual(JSON.parse(readFileSync(join(failing.repo, '.factory/initiatives/I0001/close-verification.json'), 'utf8')).checks, [{ id: 'bad', status: 'failed' }]);
+  // A retired test whose row the candidate dropped is recorded as `not run`, never `passed`: the run exits 1 and names it, because the close gate refuses the record.
+  const retiredClose = makeRepo('closing-retired', [check('gone', node('tests/isswf-gone.mjs', '.'), { cost: 'initiative' }), check('kept', node('-e', ''))], [], { 'tests/isswf-gone.mjs': 'x', '.factory/initiatives/I0001/plan.md': '# I0001: x\n' });
+  rmSync(join(retiredClose.repo, 'tests/isswf-gone.mjs'), { force: true });
+  write(retiredClose.repo, '.factory/verification.json', file([check('kept', node('-e', ''))]));
+  git(retiredClose.repo, 'commit', '-qam', 'retire the test and its row');
+  const retiredRecord = await verify(retiredClose.repo, '--base', retiredClose.head, '--tier', 'initiative', '--record', 'I0001');
+  assert.equal(retiredRecord.status, 1);
+  assert.match(retiredRecord.stderr, /did not run: gone/u);
+  assert.deepEqual(JSON.parse(readFileSync(join(retiredClose.repo, '.factory/initiatives/I0001/close-verification.json'), 'utf8')).checks, [{ id: 'gone', status: 'not run' }, { id: 'kept', status: 'passed' }]);
   // Without --record the run writes nothing and ci-cost checks stay out of the initiative tier.
   const unrecorded = makeRepo('closing-plain', [check('ci-one', node('-e', ''), { cost: 'ci' })], [], { '.factory/initiatives/I0001/plan.md': '# I0001: x\n' });
   assert.deepEqual(statusOf((await verify(unrecorded.repo, '--base', unrecorded.head, '--tier', 'initiative')).out), { 'ci-one': 'not run' });

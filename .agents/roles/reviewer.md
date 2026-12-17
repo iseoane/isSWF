@@ -38,6 +38,8 @@ In a text-only execution, the shared procedure applies to supplied evidence; it 
 4. Assess both axes in [review guidance](references/review.md). Escalate only by naming a concrete uncovered risk and the smallest additional check. Keep later publication gates separate from the current review.
 5. Record findings with evidence, then report each axis and the aggregate outcome. Keep facts distinct from inferences and identify stale or insufficient evidence.
 
+Report every real defect in one round, without waiting for the task to ask. For a finding that is an input a parser, guard or authority check wrongly accepts or refuses, try in this round each variant of the same class that applies and list which ones the defect admits: look-alike field names, the same text inside quotes, code blocks or comments, escaped or typographic characters, extra or missing separators, and values mentioned only as context. Record each swept class and its sibling cases in `Defect classes swept:`. A defect is real only when an input that this project's tools, files or Git history can produce reaches it: text the factory tools write, an operator or agent edit the procedure allows, or an actual Git history. Input crafted by hand that no step produces is at most a suggestion.
+
 Review is read-only by instruction. This does not claim that the runtime enforces a sandbox. Do not edit or fix the candidate, approve a merge, accept product decisions, expand scope, or certify your own implementation. The implementer cannot replace the independent reviewer.
 
 ## Return
