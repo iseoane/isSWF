@@ -292,17 +292,21 @@ Integration: initiative-branch
 
 ## J014
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: Claude read-only launches expose only the tools of their profile
 - Depends on: None
 - Brief: [brief-r3.md](jobs/J014/brief-r3.md)
 - Blocker: None.
-- Next step: A002 under brief r3, then review V001.
+- Next step: None.
 
 ### Acceptance
 
 - A Claude reviewer, researcher or planner launched by `isswf dispatch` is told in its launch prompt which tools it has and that every other tool, including Bash, PowerShell, Agent and the edit tools, is denied; deny-all and the permission policy stay; worker and Pi launches are unchanged.
+
+### Evidence
+
+- V002 inconclusive accepted by operator; live probes in AC2; job tier exit 0 in 219 s
 
 ## J015
 
