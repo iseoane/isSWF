@@ -390,13 +390,13 @@ Integration: initiative-branch
 
 ## J021
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: One command closes a reviewed job and reports every missing step at once
 - Depends on: J019
 - Brief: [brief-r1.md](jobs/J021/brief-r1.md)
 - Blocker: None.
-- Next step: A001 under brief r1 (Fable 5.2 medium), then review V001.
+- Next step: None.
 
 ### Acceptance
 
@@ -406,7 +406,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V002 pass at fc496932; job tier exit 0
 
 ## J022
 
