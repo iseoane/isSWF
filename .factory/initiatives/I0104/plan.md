@@ -66,13 +66,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: Review records are filled from the dispatch result
 - Depends on: J022
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J001/brief-r2.md)
 - Blocker: None.
-- Next step: Revise the brief on main if needed, then dispatch after the operator starts I0104.
+- Next step: A001 under brief r2, then review V001.
 
 ### Acceptance
 
@@ -170,13 +170,13 @@ Integration: initiative-branch
 
 ## J007
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: Every brief considers every methodology resource, checked at commit; the unread-methodology check fires again for dispatched runs
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J007/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J007/brief-r2.md)
 - Blocker: None.
-- Next step: Revise the brief on main if needed, then dispatch after the operator starts I0104.
+- Next step: A001 under brief r2, then review V001.
 
 ### Acceptance
 
@@ -338,13 +338,13 @@ Integration: initiative-branch
 
 ## J017
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: A timeout during acpx startup leaves no process on Windows
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J017/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J017/brief-r2.md)
 - Blocker: None.
-- Next step: Dispatch after the operator starts I0104.
+- Next step: A001 under brief r2, then review V001.
 
 ### Acceptance
 
