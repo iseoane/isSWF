@@ -42,13 +42,27 @@ const kindOf = info => (info.isDirectory() ? 'dir' : info.isFile() ? 'file' : 'o
 const git = (argv, cwd) => new Promise((done, reject) => {
   execFile('git', argv, { cwd, timeout: GIT_TIMEOUT_MS, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }, error => (!error ? done(0) : typeof error.code === 'number' ? done(error.code) : reject(error)));
 });
-const guardIo = project => ({
+const guardIo = (project, selectionRedirect) => ({
   project: () => project,
-  read: file => readFile(file, 'utf8'),
+  read: file => readFile(file === selectionRedirect?.from ? selectionRedirect.to : file, 'utf8'),
   readBytes: file => readFile(file),
   list: async dir => (await readdir(dir, { withFileTypes: true })).map(entry => ({ name: entry.name, kind: kindOf(entry) })),
   stat: async file => ({ kind: kindOf(await stat(file)) }),
   git,
+});
+const MODEL_SELECTION = 'dispatch-selection.json';
+/**
+ * The primary working tree for the `git rev-parse --path-format=absolute --git-common-dir` output of `checkout`: the parent of a common directory named `.git`.
+ * A common directory with another name (a `--separate-git-dir` repository) names no working tree, so the checkout itself is returned.
+ * `platform` selects the path syntax the git output uses, so Windows forms (`C:/r/repo/.git`, `C:\r\repo\.git`) are readable on any host.
+ */
+export function primaryRootOf(commonDir, checkout, platform = process.platform) {
+  const flavor = platform === 'win32' ? win32 : posix;
+  return flavor.basename(commonDir) === '.git' ? flavor.dirname(commonDir) : checkout;
+}
+const primaryCheckout = checkout => new Promise(done => {
+  execFile('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: checkout, timeout: GIT_TIMEOUT_MS, windowsHide: true }, (error, stdout) => (
+    done(error ? checkout : primaryRootOf(stdout.trim(), checkout))));
 });
 const EVIDENCE_EXTENSION = 'tools/git-evidence-pi-extension.mjs';
 const RESERVED_ENV_NAMES = ['PI_SUBAGENT_EXTENSION_BINDINGS', 'ISSWF_GIT_EVIDENCE_BINDINGS', 'PI_ACP_PI_COMMAND'];
@@ -658,12 +672,12 @@ export async function dispatch(options = {}) {
 }
 
 async function runDispatch({
-  project, agent, role, task, recordDir, acpx, timeoutMs,
+  project, agent, role, task, recordDir, acpx, timeoutMs, selection,
   env = process.env, platform = process.platform, agentCommand, factoryRoot = DEFAULT_FACTORY_ROOT,
   agentRows = AGENTS, killProcessTree = killTree,
 } = {}, cleanup) {
-  if (typeof project !== 'string' || !isAbsolute(project) || typeof recordDir !== 'string' || !isAbsolute(recordDir) || !(acpx === undefined || (typeof acpx === 'string' && isAbsolute(acpx)))) {
-    throw fail('absolute-paths-required', 'project, recordDir and acpx must be absolute paths');
+  if (typeof project !== 'string' || !isAbsolute(project) || typeof recordDir !== 'string' || !isAbsolute(recordDir) || !(acpx === undefined || (typeof acpx === 'string' && isAbsolute(acpx))) || !(selection === undefined || (typeof selection === 'string' && isAbsolute(selection)))) {
+    throw fail('absolute-paths-required', 'project, recordDir, acpx and selection must be absolute paths');
   }
   if (timeoutMs !== undefined && (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > MAX_TIMEOUT_MS)) throw fail('invalid-timeout', `the timeout must be a whole number from 1 to ${MAX_TIMEOUT_MS} ms`);
   if (typeof task !== 'string' || task.trim() === '' || task.includes('\0') || Buffer.byteLength(task) > MAX_TASK_BYTES) {
@@ -702,15 +716,17 @@ async function runDispatch({
   }
 
   const state = stateDirectory(checkout);
-  const selectionPath = join(checkout, state, 'dispatch-selection.json');
+  // A job worktree has no selection of its own to maintain: the primary checkout's file is the approved one unless `--selection` names another.
+  const primary = await primaryCheckout(checkout);
+  const selectionPath = selection ?? join(primary, stateDirectory(primary), MODEL_SELECTION);
   let entry;
   try {
-    entry = selectionEntry(JSON.parse(await readFile(selectionPath, 'utf8')), agent, [role, `isswf:${role}`], 'dispatch-selection.json');
+    entry = selectionEntry(JSON.parse(await readFile(selectionPath, 'utf8')), agent, [role, `isswf:${role}`], MODEL_SELECTION);
   } catch (error) {
     throw fail('selection-refused', error.message);
   }
   const input = guardInput(entry, task);
-  const verdict = await validateDispatch({ host: guardHost, input, io: guardIo(checkout) });
+  const verdict = await validateDispatch({ host: guardHost, input, io: guardIo(checkout, { from: join(checkout, state, MODEL_SELECTION), to: selectionPath }) });
   if (verdict.deny !== undefined) throw fail(`refused-${verdict.condition}`, verdict.deny);
 
   const profile = await readProfile(factoryRoot, row, role);

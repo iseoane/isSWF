@@ -1,4 +1,4 @@
-import { defaultAcpxPath, handoffReadOptions } from '../tools/isswf-dispatch-core.mjs';
+import { defaultAcpxPath, handoffReadOptions, primaryRootOf } from '../tools/isswf-dispatch-core.mjs';
 import { gitFixtureArgs, initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -629,6 +629,12 @@ try {
 
   // A job worktree reads the model selection from the primary checkout, so a change there applies without editing the worktree; an explicit selection file wins over both.
   {
+    // The primary working tree is the parent of the `.git` common directory in each path form git prints; a differently named common directory has no working tree.
+    assert.equal(primaryRootOf('/home/u/isSWF/.git', '/home/u/wt/j', 'linux'), '/home/u/isSWF');
+    assert.equal(primaryRootOf('C:/Users/u/isSWF/.git', 'C:/wt/j', 'win32'), 'C:/Users/u/isSWF');
+    assert.equal(primaryRootOf('C:\\Users\\u\\isSWF\\.git', 'C:\\wt\\j', 'win32'), 'C:\\Users\\u\\isSWF');
+    assert.equal(primaryRootOf('/srv/git/isSWF.git', '/home/u/wt/j', 'linux'), '/home/u/wt/j');
+    assert.equal(primaryRootOf('D:\\git\\isSWF.git', 'D:\\wt\\j', 'win32'), 'D:\\wt\\j');
     const worktree = join(root, 'job-worktree');
     git('worktree', 'add', '-q', '--detach', worktree, checkpoint);
     const worktreeTask = workerTask().replace(`checkout: ${project}`, `checkout: ${worktree}`);
