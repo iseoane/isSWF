@@ -105,6 +105,18 @@ const TRIGGERS = [
 ];
 for (const trigger of TRIGGERS) assert.ok(backbone.includes(trigger), `the backbone opens its reference: ${trigger}`);
 
+// The sizing rule for a dispatch or host-boundary job lives in the backbone, the planning reference and both reference guides; each copy states the M minimum and the third correction cycle.
+const SIZING_RULES = [
+  [join(skillDir, 'SKILL.md'), ['host boundary', 'at least M', 'three correction cycles instead of two']],
+  [join(skillDir, 'references/planning.md'), ['host boundary', 'at least M', 'three correction cycles instead of two']],
+  [join(source, 'docs/en/reference.md'), ['host boundary', 'at least M', 'three correction cycles instead of two']],
+  [join(source, 'docs/es/reference.md'), ['frontera de host', 'al menos M', 'tres ciclos de corrección en lugar de dos']],
+];
+for (const [file, phrases] of SIZING_RULES) {
+  const text = normalize(await readFile(file, 'utf8'));
+  for (const phrase of phrases) assert.ok(text.includes(phrase), `${relative(source, file)} states the sizing rule: ${phrase}`);
+}
+
 // The anchors that host guides, roles and docs link to stay in the backbone.
 for (const heading of ['## 3. Ground the work in verifiable references and durable records', '### Pre-dispatch refusal conditions', '### Optional methodology triggers']) {
   assert.ok(backbone.includes(`\n${heading}\n`), `the backbone keeps the heading: ${heading}`);
