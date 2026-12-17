@@ -347,13 +347,13 @@ Integration: initiative-branch
 
 ## J019
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: One command says which flow applies to a job and what its next step is
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J019/brief-r2.md)
 - Blocker: None.
-- Next step: Paused by the operator. A003 is complete at 54ffa68f on the local branch. On resumption: check why isswf-flow reports J003 brief r3 as missing although it is committed on main (the J003 branch lacks it), run the job tier in WSL, fill the V001 resolutions, then review V002 under brief r2.
+- Next step: None.
 
 ### Acceptance
 
@@ -363,7 +363,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- Merged into initiative/I0104, V003 passed, job-tier stamp on the code commit
 
 ## J020
 
