@@ -109,8 +109,10 @@ try {
   assert.deepEqual(await readdir(join(temp, 'out-invalid-attempt')).catch(() => []), [], 'the refusal writes no handoff file');
   // A valid attempt record passes, so the check runs over the records instead of refusing the job.
   await write(A001, attemptRecord);
-  const withAttempt = prepare();
+  const withAttempt = prepare({ '--out': join(temp, 'out-with-attempt') });
   assert.equal(withAttempt.ok, true, JSON.stringify(withAttempt));
+  const withAttemptBlock = JSON.parse(await readFile(JSON.parse(await readFile(withAttempt.handoff.path, 'utf8')).checks.path, 'utf8'));
+  assert.deepEqual(withAttemptBlock.skipped, [{ attempt: 'A001', reason: 'no-red-green-pair' }], 'an attempt without a recorded pair is reported, not hidden');
   await rm(withAttempt.record);
   await rm(join(root, A001));
   const heldV002 = await readFile(join(root, `${JOB}/V002.md`), 'utf8');
