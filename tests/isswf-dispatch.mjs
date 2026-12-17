@@ -193,6 +193,9 @@ const envFor = (name, mode) => ({
   PI_SUBAGENT_EXTENSION_BINDINGS: 'inherited-coordinator-binding',
   ISSWF_GIT_EVIDENCE_BINDINGS: 'inherited-claude-binding',
   PI_CODING_AGENT_DIR: join(root, 'pi-agent'),
+  // The run index lives under the user data directory; a test keeps it in the fixture root.
+  XDG_DATA_HOME: join(root, 'data-home'),
+  LOCALAPPDATA: join(root, 'data-home'),
   STANDIN_MODE: mode,
   STANDIN_RECORD: join(root, `${name}.record.json`),
   STANDIN_PROMPT: join(root, `${name}.prompt.txt`),
@@ -330,6 +333,19 @@ try {
     const bare = await run('run-json-bare', 'ok', { role: 'isswf-researcher', task: 'Read the base ref.\ncheckpoint ' + checkpoint + '\nbase ' + checkpoint + '\nsee ' + BRIEF });
     assert.equal(JSON.parse(await readFile(join(recordDirFor('run-json-bare'), 'run.json'), 'utf8')).role, 'isswf-researcher');
     assert.equal(bare.status, 'finished');
+  }
+
+
+  // The run is also registered in the per-user index the panes read, and a registration prunes entries whose record directory is gone.
+  {
+    const indexDir = join(root, 'data-home', 'isswf', 'runs', 'index');
+    await mkdir(indexDir, { recursive: true });
+    await writeFile(join(indexDir, 'stale.json'), JSON.stringify({ version: 1, kind: 'isswf.dispatch.index', dispatchId: 'stale', project, recordDir: join(root, 'no-such.records') }));
+    const result = await run('run-index', 'ok');
+    assert.deepEqual(JSON.parse(await readFile(join(indexDir, `${result.dispatchId}.json`), 'utf8')), { version: 1, kind: 'isswf.dispatch.index', dispatchId: result.dispatchId, project, recordDir: recordDirFor('run-index') });
+    assert.equal(await stat(join(indexDir, 'stale.json')).then(() => true, () => false), false, 'the stale entry is pruned');
+    const unregistered = (await run('run-index-none', 'ok', { env: { ...envFor('run-index-none', 'ok'), XDG_DATA_HOME: '', HOME: '', LOCALAPPDATA: '' } }));
+    assert.equal(unregistered.status, 'finished', 'a missing data directory does not stop the dispatch');
   }
 
   // Without --acpx the dispatch resolves the standard pinned prefix under the user data directory, per platform.
