@@ -66,17 +66,21 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: Review records are filled from the dispatch result
 - Depends on: J022
 - Brief: [brief-r2.md](jobs/J001/brief-r2.md)
 - Blocker: None.
-- Next step: A001 under brief r2, then review V001.
+- Next step: None.
 
 ### Acceptance
 
 - A command writes the V record from a dispatch `out.json`: `Run:` line from the session id, timestamp from startedAt, round and prior reviews from the latest attempt's `Review round`, report from finalText; finding resolutions stay a required stub. The record commits on the first try for a normal review; tests without model calls.
+
+### Evidence
+
+- V001 pass (F1-F3 open suggestions); job tier exit 0 in 158 s
 
 ## J002
 
@@ -170,17 +174,21 @@ Integration: initiative-branch
 
 ## J007
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: Every brief considers every methodology resource, checked at commit; the unread-methodology check fires again for dispatched runs
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J007/brief-r2.md)
 - Blocker: None.
-- Next step: A001 under brief r2, then review V001.
+- Next step: None.
 
 ### Acceptance
 
 - The job-brief template's `Methodology considered` lists every resource of the coordinator skill's optional methodology triggers table, each `selected` or `not selected: <reason>`; a commit that adds or changes a brief is refused when a resource is missing or has no reason, naming it; the resource list is read from the skill's table (single source); tests; en/es guides.
+
+### Evidence
+
+- V003 pass on the merge resolution; job tier exit 0 in 165 s
 
 ## J008
 
@@ -292,27 +300,31 @@ Integration: initiative-branch
 
 ## J014
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: Claude read-only launches expose only the tools of their profile
 - Depends on: None
 - Brief: [brief-r3.md](jobs/J014/brief-r3.md)
 - Blocker: None.
-- Next step: A002 under brief r3, then review V001.
+- Next step: None.
 
 ### Acceptance
 
 - A Claude reviewer, researcher or planner launched by `isswf dispatch` is told in its launch prompt which tools it has and that every other tool, including Bash, PowerShell, Agent and the edit tools, is denied; deny-all and the permission policy stay; worker and Pi launches are unchanged.
 
+### Evidence
+
+- V002 inconclusive accepted by operator; live probes in AC2; job tier exit 0 in 219 s
+
 ## J015
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: Claude researcher and planner can read the factory methodology
 - Depends on: J014
-- Brief: [brief-r1.md](jobs/J015/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J015/brief-r2.md)
 - Blocker: None.
-- Next step: Dispatch after J014 closes and the operator starts I0104.
+- Next step: A001 under brief r2, then review V001.
 
 ### Acceptance
 
