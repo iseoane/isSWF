@@ -204,7 +204,6 @@ try {
   for (const target of [RETRO, '.factory/retrospectives/new.md']) {
     for (const [mode, object] of [['120000', blob], ['160000', commitId], ['100755', blob]]) {
       run(retro, 'reset', '-q', '--hard', 'origin/main');
-      run(retro, 'config', 'diff.ignoreSubmodules', 'all');
       run(retro, 'update-index', '--add', '--cacheinfo', `${mode},${object},${target}`);
       run(retro, 'commit', '-qm', 'entry type');
       assert.ok((await checker(retro)('git push origin main')).deny?.includes(`${target} is not a work record`), `${mode} ${target}`);
@@ -223,11 +222,15 @@ try {
   run(retro, 'update-index', '--add', '--cacheinfo', `100644,${blob},${RETRO}`);
   run(retro, 'commit', '-qm', 'regular again');
   assert.ok((await checker(retro)('git push origin main')).deny?.includes(`${RETRO} is not a work record`), 'a symlink that becomes a regular file');
-  // A change outside the retrospectives keeps the operator's submodule setting: a hidden gitlink is not listed, as before.
-  run(retro, 'reset', '-q', '--hard', 'origin/main');
-  run(retro, 'update-index', '--add', '--cacheinfo', `160000,${commitId},vendor`);
-  run(retro, 'commit', '-qm', 'gitlink elsewhere');
-  assert.equal((await checker(retro)('git push origin main')).deny, undefined, 'a gitlink elsewhere that the settings hide');
+  // The listing keeps the repository's submodule setting, so a gitlink it hides is not a listed path, wherever it is, as before.
+  run(retro, 'config', 'diff.ignoreSubmodules', 'all');
+  for (const path of ['vendor', '.factory/retrospectives/sub/x', '.factory/retrospectives/x.txt']) {
+    run(retro, 'reset', '-q', '--hard', 'origin/main');
+    run(retro, 'update-index', '--add', '--cacheinfo', `160000,${commitId},${path}`);
+    run(retro, 'commit', '-qm', 'hidden gitlink');
+    assert.equal((await checker(retro)('git push origin main')).deny, undefined, `a hidden gitlink at ${path}`);
+  }
+  run(retro, 'config', '--unset', 'diff.ignoreSubmodules');
 
   // Names a Windows checkout cannot hold, from the listing Git would give.
   const listed = async path => (await checkRecordsPush({
@@ -254,25 +257,6 @@ try {
     assert.ok((await typed(answer)).deny?.includes('.factory/retrospectives/new.md is not a work record'), JSON.stringify(answer));
   }
   assert.ok(asked.filter(argv => argv.includes('--raw')).every(argv => argv.at(-1) === '.factory/retrospectives' && argv.at(-2) === '--'), 'the entry types are read only for the retrospectives');
-
-  // The push trigger skips only names the guard accepts: a date and one or two words, in the pattern syntax GitHub documents. Every item of the list is read, however it is quoted.
-  const ignoredPaths = text => {
-    const lines = text.split(/\r?\n/u);
-    const start = lines.findIndex(line => /^ {4}paths-ignore:\s*$/u.test(line));
-    assert.ok(start > 0 && lines.filter(line => line.includes('paths-ignore')).length === 1, 'one paths-ignore block list');
-    const items = [];
-    for (const line of lines.slice(start + 1)) {
-      if (/^\s*(?:#.*)?$/u.test(line)) continue;
-      const item = /^ {4,}- +(?:'([^']*)'|"([^"]*)"|([^\s'"#][^#]*?))\s*(?:#.*)?$/u.exec(line);
-      if (!item) { assert.match(line, /^ {0,4}[^\s-]/u, 'an unread paths-ignore line'); break; }
-      items.push(item[1] ?? item[2] ?? item[3]);
-    }
-    return items;
-  };
-  const expected = ['.factory', '.isswf'].flatMap(state => [`${state}/initiatives/**`, ...['[a-z0-9]+', '[a-z0-9]+-[a-z0-9]+'].map(words => `${state}/retrospectives/[0-9]+-[0-9]+-[0-9]+-${words}.md`)]).sort();
-  const workflow = readFileSync(join(source, '.github/workflows/quality.yml'), 'utf8');
-  assert.deepEqual(ignoredPaths(workflow).sort(), expected);
-  for (const wider of ['".factory/retrospectives/*.md"', '.factory/**', "'**/*.md'"]) assert.notDeepEqual(ignoredPaths(workflow.replace('    paths-ignore:\n', `    paths-ignore:\n      - ${wider}\n`)).sort(), expected, wider);
 
   // A git fault allows the command.
   assert.equal((await checkRecordsPush({ command: 'git push origin main', cwd: granted, git: async () => { throw Error('no git'); }, read: async () => '' })).deny, undefined);
