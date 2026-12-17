@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, symlinkSync } from 'node:fs';
 import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -8,7 +8,7 @@ import { fixture, forgeCommit, git, integrate, originMain, PER_JOB_PLAN, PLAN, P
 
 // The initiative-branch flow (docs/en/operations.md, "Initiative-branch integration (default)"): a reviewed, stamped job merges into `initiative/<ID>` without a PR; one PR then carries the branch to main.
 const tools = name => import(pathToFileURL(join(source, 'tools', name)).href);
-const { integrateInitiative } = await tools('isswf-integrate.mjs');
+const { integrateInitiative, close, wslCloseCommand } = await tools('isswf-integrate.mjs');
 const { coverage } = await tools('isswf-handoff.mjs');
 const { unstampedCommit } = await tools('isswf-integration-gate-core.mjs');
 const { planIntegration } = await tools('isswf-plan-core.mjs');
@@ -33,6 +33,34 @@ async function optedIn({ stamp = true, plan = EXPLICIT, recordsOnBase = true, re
 }
 const initiativeTip = f => git(f.origin, 'rev-parse', BRANCH);
 const asJob = (f, extra = {}) => { const { pr, ...rest } = request(f, noGh().gh, extra); return rest; };
+
+// The close command as its user runs it: one JSON object on the last line of stdout.
+const cli = (...args) => {
+  const run = spawnSync(process.execPath, [join(source, 'tools/isswf-integrate.mjs'), ...args], { encoding: 'utf8', timeout: 120000 });
+  return JSON.parse(run.stdout.trim().split('\n').at(-1));
+};
+const closeArgs = (f, ...extra) => ['close', '--project', f.project, '--initiative', 'I0001', '--job', 'J001', '--branch', f.branch, '--evidence', 'Closed by the close command.', ...extra];
+const stampFile = (f, sha) => join(f.project, '.git/isswf/verification-stamps', `${sha}.json`);
+const subjects = (f, count) => git(f.origin, 'log', `-${count}`, '--format=%s', 'main').split('\n');
+
+// A job the flow computes as `light`: plan size S, a brief revision on the base with the Flow block, and an attempt that holds the
+// criterion-to-test evidence at the code candidate. It has no review record anywhere.
+const LIGHT_PLAN = size => EXPLICIT.replace('- Status: in-progress\n', `- Status: in-progress\n- Size: ${size}\n`).replace('[brief-r1.md](jobs/J001/brief-r1.md)', '[brief-r2.md](jobs/J001/brief-r2.md)');
+async function lightJob({ size = 'S', negative = true, attemptOnBase = true, stamp = true } = {}) {
+  const f = await fixture({ attempt: false, review: false, recordsOnBranch: false });
+  await put(f.worktree, 'tests/a.mjs', '\n');
+  git(f.worktree, 'add', '-A'); git(f.worktree, 'commit', '-qm', 'test: a');
+  f.candidate = git(f.worktree, 'rev-parse', 'HEAD');
+  const brief = `# Job brief\n\n## Independent review\n\n- Required: no.\n\n## Inputs and bases\n\n- Target codebase base (full Git SHA): ${f.base}\n\n## Flow\n\n\`\`\`json\n${JSON.stringify({ review: 'light', paths: ['src/i0001-j001.mjs', 'tests/a.mjs'], coverage: [{ criterion: 1, command: 'node tests/a.mjs .' }] })}\n\`\`\`\n`;
+  const attempt = `# Attempt report\n\n- Candidate commit SHA: ${f.candidate}\n- Checks run and observed results: node tests/a.mjs . passed at ${f.candidate}\n${negative ? '- Negative control: the test failed with the fix reverted\n' : ''}`;
+  forgeCommit(f, { [PLAN_PATH]: LIGHT_PLAN(size), [`${JOBS}/J001/brief-r2.md`]: brief, ...(attemptOnBase ? { [`${JOBS}/J001/A001.md`]: attempt } : {}) }, 'docs: light job');
+  if (!attemptOnBase) { await put(f.worktree, `${JOBS}/J001/A001.md`, attempt); git(f.worktree, 'add', '-A'); git(f.worktree, 'commit', '-qm', 'docs: attempt'); }
+  f.head = git(f.worktree, 'rev-parse', 'HEAD');
+  git(f.worktree, 'push', '-q', 'origin', f.branch);
+  git(f.project, 'push', '-q', 'origin', `${f.base}:refs/heads/${BRANCH}`);
+  if (stamp) await put(f.project, `.git/isswf/verification-stamps/${f.candidate}.json`, JSON.stringify({ candidate: f.candidate, tier: 'job', base: f.base, checks: [] }));
+  return f;
+}
 
 try {
   // A plan without an Integration: line integrates through the initiative branch.
@@ -269,6 +297,155 @@ try {
     const green = prGh({ ciHead: recorded }), result = await finish(green, { head: recorded });
     assert.equal(result.ok, true, JSON.stringify(result));
     assert.deepEqual(green.calls.find(argv => argv[1] === 'merge'), ['pr', 'merge', '7', '--merge', '--match-head-commit', recorded]);
+  }
+
+  // A light job integrates without a review record: its attempt on the base holds the criterion-to-test map and a negative control, and the code commit has its job-tier stamp.
+  {
+    const f = await lightJob(), before = initiativeTip(f);
+    assert.equal(git(f.origin, 'ls-tree', '--name-only', 'main', `${JOBS}/J001/V001.md`), '', 'no review record exists');
+    const result = await integrate({ ...asJob(f), gh: noGh().gh });
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.equal(result.state, 'closed');
+    assert.equal(git(f.origin, 'rev-list', '--parents', '-n', '1', BRANCH), `${initiativeTip(f)} ${before} ${f.head}`);
+    assert.match(git(f.origin, 'show', `main:${PLAN_PATH}`), /^- Status: completed$/mu);
+  }
+  // Negative controls for the light path: evidence without a negative control, a missing stamp, and a job the flow computes as full each refuse and change nothing.
+  for (const [options, code] of [[{ negative: false }, 'light-evidence-missing'], [{ stamp: false }, 'not-stamped'], [{ size: 'M' }, 'no-review']]) {
+    const f = await lightJob(options), before = initiativeTip(f), main = originMain(f);
+    const result = await integrate({ ...asJob(f), gh: noGh().gh });
+    assert.equal(result.code, code, JSON.stringify(result));
+    if (code === 'light-evidence-missing') assert.deepEqual(result.missing, ['a `Negative control:` line with its observed result in the attempt record']);
+    assert.equal(initiativeTip(f), before, code);
+    assert.equal(originMain(f), main, code);
+    assert.equal(existsSync(f.worktree), true, code);
+  }
+
+  // The close preflight lists every missing step together, before it runs a check or changes anything: the records that are only on the
+  // branch, the commit no review covers, the missing stamp, the records-only grant and the push that the remote would refuse.
+  {
+    const f = await optedIn({ stamp: false, recordsOnBase: false, extra: true });
+    forgeCommit(f, { '.factory/project-setup.md': '# setup\n' }, 'docs: no grant');
+    git(f.project, 'remote', 'set-url', '--push', 'origin', join(f.dir, 'missing.git'));
+    const before = initiativeTip(f), main = originMain(f), local = git(f.project, 'rev-parse', 'HEAD');
+    const result = cli(...closeArgs(f));
+    assert.equal(result.code, 'close-preflight', JSON.stringify(result));
+    assert.deepEqual(result.missing.map(item => item.code).sort(), ['not-covered', 'not-stamped', 'push-access-failed', 'records-not-on-base', 'records-push-not-granted']);
+    const byCode = Object.fromEntries(result.missing.map(item => [item.code, item]));
+    assert.deepEqual(byCode['records-not-on-base'].records, [`${JOBS}/J001/A001.md`, `${JOBS}/J001/V001.md`]);
+    assert.deepEqual(byCode['not-covered'].uncovered, [f.head]);
+    assert.deepEqual(result.missing.filter(item => item.automatic).map(item => item.code).sort(), ['not-stamped', 'records-not-on-base'], 'the command itself would do these two');
+    assert.deepEqual([initiativeTip(f), originMain(f), git(f.project, 'rev-parse', 'HEAD')], [before, main, local], 'nothing is pushed, merged or committed');
+    assert.equal(existsSync(stampFile(f, f.candidate)) || existsSync(stampFile(f, f.head)), false, 'no job tier ran');
+    assert.equal(existsSync(f.worktree), true);
+  }
+  // With nothing but its own steps missing, close publishes the records to the base, runs the job tier in the job worktree against the
+  // default base (the one that gives a stamp), merges into the initiative branch and closes the job.
+  {
+    const f = await optedIn({ stamp: false, recordsOnBase: false }), before = initiativeTip(f);
+    const result = cli(...closeArgs(f));
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.equal(result.state, 'closed');
+    assert.deepEqual(result.published, [`${JOBS}/J001/A001.md`, `${JOBS}/J001/V001.md`]);
+    assert.deepEqual(subjects(f, 2), ['docs(i0001): close J001', 'docs(i0001): records of J001']);
+    assert.deepEqual(git(f.origin, 'diff', '--name-only', 'main~2', 'main~1').split('\n'), [`${JOBS}/J001/A001.md`, `${JOBS}/J001/V001.md`], 'the published commit holds the records alone');
+    assert.equal(JSON.parse(readFileSync(stampFile(f, f.head), 'utf8')).base, f.base, 'the tier ran against the default base');
+    assert.equal(git(f.origin, 'rev-list', '--parents', '-n', '1', BRANCH), `${initiativeTip(f)} ${before} ${f.head}`);
+    assert.match(git(f.origin, 'show', `main:${PLAN_PATH}`), /^- Closed by the close command\.$/mu);
+    assert.equal(existsSync(f.worktree), false);
+  }
+  // A light job closes the same way with no review: its attempt is published and its evidence is read from the base.
+  {
+    const f = await lightJob({ attemptOnBase: false, stamp: false });
+    const result = cli(...closeArgs(f));
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.deepEqual(result.published, [`${JOBS}/J001/A001.md`]);
+    assert.match(git(f.origin, 'show', `main:${PLAN_PATH}`), /^- Status: completed$/mu);
+    assert.equal(git(f.origin, 'ls-tree', '--name-only', 'main', `${JOBS}/J001/V001.md`), '');
+  }
+  // A record the branch and the base hold with different content is not published over: the operator says which copy is the record.
+  // A record that is not a regular file is not published either.
+  {
+    const f = await optedIn({ stamp: false, recordsOnBase: false });
+    forgeCommit(f, { [`${JOBS}/J001/A001.md`]: '# another attempt\n' }, 'docs: another copy');
+    const main = originMain(f);
+    const result = cli(...closeArgs(f));
+    assert.equal(result.code, 'close-preflight', JSON.stringify(result));
+    assert.deepEqual(result.missing.find(item => item.code === 'records-conflict')?.records, [`${JOBS}/J001/A001.md`]);
+    assert.equal(originMain(f), main);
+  }
+  if (process.platform !== 'win32') {
+    const f = await optedIn({ stamp: false, recordsOnBase: false });
+    symlinkSync('V001.md', join(f.worktree, `${JOBS}/J001/V002.md`));
+    git(f.worktree, 'add', '-A'); git(f.worktree, 'commit', '-qm', 'docs: a link'); git(f.worktree, 'push', '-q', 'origin', f.branch);
+    const main = originMain(f);
+    const result = cli(...closeArgs(f));
+    assert.equal(result.code, 'close-preflight', JSON.stringify(result));
+    assert.deepEqual(result.missing.find(item => item.code === 'record-not-regular')?.records, [`${JOBS}/J001/V002.md`]);
+    assert.equal(originMain(f), main);
+  }
+  // A failing job tier stops the close before anything reaches the remote.
+  {
+    const f = await optedIn({ stamp: false, recordsOnBase: false }), before = initiativeTip(f), main = originMain(f);
+    let ranIn;
+    const result = await close?.({ ...asJob(f), verify: async worktree => { ranIn = worktree; return { exitCode: 1, stdout: JSON.stringify({ ok: true, results: [{ checkId: 'unit', status: 'failed' }, { checkId: 'lint', status: 'passed' }] }) }; } });
+    assert.equal(result?.code, 'job-tier-failed', JSON.stringify(result));
+    assert.deepEqual(result.failed, [{ id: 'unit', status: 'failed' }]);
+    assert.equal(ranIn, f.worktree, 'the tier runs in the job worktree');
+    assert.deepEqual([initiativeTip(f), originMain(f)], [before, main]);
+  }
+  // close supports the initiative-branch flow only, and names the command of the per-job flow.
+  {
+    const f = await fixture();
+    assert.equal(cli(...closeArgs(f)).code, 'close-needs-initiative-branch');
+  }
+
+  // A second clone closes a job whose branch lives in another checkout, as a WSL clone does for a Windows checkout: `--source` brings the
+  // branch at the pinned head and gives it a worktree; the tier, the records and the merge then run from that clone.
+  {
+    const f = await optedIn({ stamp: false, recordsOnBase: false });
+    const clone = join(f.dir, 'clone');
+    git(f.dir, 'clone', '-q', f.origin, clone);
+    const moved = cli(...closeArgs({ ...f, project: clone }, '--head', '1'.repeat(40), '--source', f.project));
+    assert.equal(moved.code, 'head-mismatch', JSON.stringify(moved));
+    const result = cli(...closeArgs({ ...f, project: clone }, '--head', f.head, '--source', f.project));
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.equal(result.state, 'closed');
+    assert.match(git(f.origin, 'show', `main:${PLAN_PATH}`), /^- Status: completed$/mu);
+    assert.equal(existsSync(join(clone, '.git/isswf/verification-stamps', `${f.head}.json`)), true, 'the stamp is in the clone that ran the tier');
+    assert.equal(existsSync(f.worktree), true, 'the source checkout keeps its worktree');
+  }
+  // On Windows with `isswf.wslClone` set, close hands the whole command to that clone: `wsl.exe` gets an argument array, the Windows
+  // checkout as a /mnt path for `--source`, and the head pinned to the branch tip. Windows and Linux path forms are covered here.
+  {
+    const request = { initiative: 'I0001', job: 'J001', branch: 'feat/i0001-j001', head: 'a'.repeat(40), remote: 'origin', evidence: 'Closed "there".' };
+    const tail = ['close', '--project', '/home/u/isSWF', '--initiative', 'I0001', '--job', 'J001', '--branch', 'feat/i0001-j001', '--head', 'a'.repeat(40), '--remote', 'origin', '--evidence', 'Closed "there".'];
+    assert.deepEqual(wslCloseCommand?.({ root: 'C:\\Users\\Ana Li\\isSWF', clone: '/home/u/isSWF', request }),
+      { argv: ['wsl.exe', '--cd', '/home/u/isSWF', '--exec', 'node', '/home/u/isSWF/tools/isswf-integrate.mjs', ...tail, '--source', '/mnt/c/Users/Ana Li/isSWF'] });
+    assert.deepEqual(wslCloseCommand?.({ root: 'd:/work/repo', clone: '/srv/repo/', distro: 'Ubuntu-24.04', factoryRoot: '/opt/isswf', request }),
+      { argv: ['wsl.exe', '-d', 'Ubuntu-24.04', '--cd', '/srv/repo', '--exec', 'node', '/opt/isswf/tools/isswf-integrate.mjs', ...tail.map(part => (part === '/home/u/isSWF' ? '/srv/repo' : part)), '--source', '/mnt/d/work/repo'] });
+    for (const [bad, code] of [[{ root: '\\\\server\\share\\repo' }, 'wsl-source-unsupported'], [{ root: '/home/u/repo' }, 'wsl-source-unsupported'], [{ clone: 'C:\\clone' }, 'wsl-clone-invalid'], [{ clone: 'relative/clone' }, 'wsl-clone-invalid'], [{ clone: '/a/../b' }, 'wsl-clone-invalid'], [{ distro: '-x' }, 'wsl-clone-invalid'], [{ factoryRoot: 'opt' }, 'wsl-clone-invalid']]) {
+      assert.equal(wslCloseCommand?.({ root: 'C:\\repo', clone: '/home/u/isSWF', request, ...bad })?.code, code, JSON.stringify(bad));
+    }
+    // The delegation itself: the configured clone runs the command and its answer comes back, with what is left in this checkout.
+    const f = await optedIn({ stamp: false });
+    git(f.project, 'config', 'isswf.wslClone', '/home/u/isSWF');
+    const runs = [];
+    const run = async argv => { runs.push(argv); return { exitCode: 0, stdout: `note\n${JSON.stringify({ ok: true, state: 'closed', head: f.head })}\n` }; };
+    const result = await close?.({ ...asJob(f), platform: 'win32', run });
+    if (process.platform === 'win32') {
+      assert.equal(result?.ok, true, JSON.stringify(result));
+      assert.equal(result.delegated, 'wsl');
+      assert.equal(runs.length, 1);
+      assert.deepEqual(runs[0].slice(0, 6), ['wsl.exe', '--cd', '/home/u/isSWF', '--exec', 'node', '/home/u/isSWF/tools/isswf-integrate.mjs']);
+      assert.equal(runs[0][runs[0].indexOf('--head') + 1], f.head, 'the head is pinned to the branch tip');
+      assert.match(runs[0].at(-1), /^\/mnt\/[a-z]\//u);
+      assert.match(result.next, /worktree remove/u, 'the Windows checkout still holds the worktree and the branch');
+    } else {
+      // A POSIX checkout has no /mnt form, so the delegation is refused before anything runs.
+      assert.equal(result?.code, 'wsl-source-unsupported', JSON.stringify(result));
+      assert.deepEqual(runs, []);
+    }
+    assert.equal(existsSync(f.worktree), true);
   }
 
   assert.equal(planIntegration(EXPLICIT), 'initiative-branch');

@@ -71,6 +71,8 @@ async function buildTemplate() {
   initRepository(project, ['-b', 'main']);
   await put(project, PLAN_PATH, PER_JOB_PLAN());
   await put(project, '.factory/project-setup.md', SETUP);
+  // No check to run: the real job tier passes in a job worktree and writes its stamp.
+  await put(project, '.factory/verification.json', `${JSON.stringify({ schemaVersion: 1, derivedFrom: [], checks: [] })}\n`);
   await put(project, `${jobPath('J001')}/brief-r1.md`, '# brief\n');
   git(project, 'add', '-A'); git(project, 'commit', '-qm', 'start');
   git(project, 'remote', 'add', 'origin', origin);
