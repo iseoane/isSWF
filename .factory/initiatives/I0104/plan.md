@@ -34,6 +34,8 @@ Integration: initiative-branch
 - 2026-12-17: Operator: "usa gpt-6.2-sol low". The J008 reviews run on Pi `openai-codex/gpt-6.2-sol` at low instead of medium. `isswf dispatch` takes the effort only from `dispatch-selection.json` (J002), so it is set as an uncommitted local change in the review checkout.
 - 2026-12-17: Operator: "empieza a ser inasumible los tiempos de windows..". Asked whether to run the J008 job-tier stamp (about 36 minutes on this machine) and the integration on the Linux machine, as for J010, J011 and J018; Windows then gets its run from CI on the initiative pull request. Asked also whether to integrate with V003 inconclusive: risk MEDIUM, no blocking finding, F4 not-material, and its evidence gap closed by a run on the exact candidate. Both answers are pending.
 - 2026-12-17: Operator: "1 ok, 2 ok". J008 is integrated with V003 inconclusive, and its job-tier stamp and integration run on the Linux machine. The branch has no stamp, so it is not pushed; it travels in `C:\0-BackupVF\WorkSpace\isSWF-handoff-i0104\i0104-j008.bundle`, head `33938462efb4ffc727c48d6610dd44beb3dc1f0a`. On Linux, from the primary checkout on an up-to-date `main`: `git fetch origin`; `git fetch <bundle> i0104-j008:i0104-j008`; `git worktree add <worktree root>/i0104-j008 i0104-j008`; in that worktree run `npm ci --prefix tooling/quality --ignore-scripts --no-audit --no-fund` and the same for `tooling/host-tests`; `node tools/isswf-verify.mjs --project <worktree> --tier job`; then, from the primary checkout, `node tools/isswf-integrate.mjs integrate --project <primary checkout> --initiative I0104 --job J008 --branch i0104-j008 --head 33938462efb4ffc727c48d6610dd44beb3dc1f0a --evidence "V003 inconclusive, risk MEDIUM, no blocking findings; operator ok; F4 not-material; job tier ok on Linux"`. The next job in the order is J013.
+- 2026-12-17: Operator: "¿no puedes hacerlo tu con wsl?". The J008 stamp and integration ran in WSL on the Windows machine (152 s for the job tier) instead of the Linux machine. Job tiers and integrations started from this machine run in WSL from now on; native Windows runs are for evidence that needs Windows.
+- 2026-12-17: Asked whether this session or the other agent takes J013, after explaining it. Operator: "ok dale!". J013 starts here with the Claude Sonnet medium worker and the Pi reviewer `openai-codex/gpt-6.2-sol` at low.
 
 ## J001
 
@@ -217,13 +219,13 @@ Integration: initiative-branch
 
 ## J013
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: Retrospectives count as records
 - Depends on: J011
-- Brief: [brief-r1.md](jobs/J013/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J013/brief-r2.md)
 - Blocker: None.
-- Next step: Dispatch after J011 closes and the operator starts I0104.
+- Next step: Dispatch the worker for A001 on i0104-j013.
 
 ### Acceptance
 
