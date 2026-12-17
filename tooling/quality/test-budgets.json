@@ -113,6 +113,7 @@
   "tests/token-native-usage.mjs": 9,
   "tests/token-report.mjs": 6,
   "tests/unrun-tests.mjs": 0,
+  "tests/verification-ci-coverage.mjs": 0,
   "tests/verification-covers.mjs": 0,
   "tests/worker-methodology.mjs": 0,
   "tests/workflow-flow.mjs": 27,

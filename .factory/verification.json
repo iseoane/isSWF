@@ -3,7 +3,7 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "9c5ea1a656439c31e020a431e051fc84c4775c161c3c35a4ea35730fdcdb8291"
+      "sha256": "746757bd73947d7a62256c04c836ca2f61e974ffca727c67874ead9607860056"
     },
     {
       "path": ".github/workflows/quality.yml",
@@ -1339,6 +1339,494 @@
         "tests/support/"
       ],
       "timeoutSeconds": 600
+    },
+    {
+      "id": "plan-grant-boundary",
+      "argv": [
+        "node",
+        "tests/plan-grant-boundary.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tests/support/git-fixture.mjs",
+        "tools/isswf-plan-core.mjs",
+        "tools/isswf-plan.mjs",
+        "tools/project-state.mjs",
+        "tests/plan-grant-boundary.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "plan-publication",
+      "argv": [
+        "node",
+        "tests/plan-publication.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tests/support/git-fixture.mjs",
+        "tools/isswf-plan-core.mjs",
+        "tools/isswf-plan.mjs",
+        "tools/project-state.mjs",
+        "tests/plan-publication.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "state-migration-publication",
+      "argv": [
+        "node",
+        "tests/state-migration-publication.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tests/support/git-fixture.mjs",
+        "tools/state-migration.mjs",
+        "tests/state-migration-publication.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "state-migration-phase",
+      "argv": [
+        "node",
+        "tests/state-migration-phase.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tests/support/git-fixture.mjs",
+        "tools/state-migration.mjs",
+        "tests/state-migration-phase.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "state-interruption",
+      "argv": [
+        "node",
+        "tests/state-interruption.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tests/support/git-fixture.mjs",
+        "tools/",
+        "package.json",
+        ".claude-plugin/",
+        "hooks/",
+        "types/",
+        ".agents/",
+        "skills/",
+        "delegation/",
+        "docs/",
+        ".factory/templates/",
+        "tests/state-interruption.mjs"
+      ],
+      "timeoutSeconds": 600
+    },
+    {
+      "id": "windows-identity-failure",
+      "argv": [
+        "node",
+        "tests/windows-identity-failure.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/isswf.mjs",
+        "tools/project-state.mjs",
+        "tools/release-source.mjs",
+        "tools/state-migration.mjs",
+        "tests/windows-identity-failure.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "initiative-plan",
+      "argv": [
+        "node",
+        "tests/initiative-plan.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tests/support/git-fixture.mjs",
+        "tools/isswf-plan-core.mjs",
+        "tools/isswf-plan.mjs",
+        "tools/project-state.mjs",
+        "tests/initiative-plan.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "initiative-dependencies",
+      "argv": [
+        "node",
+        "tests/initiative-dependencies.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tests/support/git-fixture.mjs",
+        "tools/isswf-plan-core.mjs",
+        "tools/isswf-plan.mjs",
+        "tools/project-state.mjs",
+        "tests/initiative-dependencies.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "initiative-status",
+      "argv": [
+        "node",
+        "tests/initiative-status.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tests/support/file-symlink.mjs",
+        "tests/support/git-fixture.mjs",
+        "tests/support/next-job.mjs",
+        "tools/isswf-intake.mjs",
+        "tools/isswf-plan-core.mjs",
+        "tools/isswf-plan.mjs",
+        "tools/isswf-response.mjs",
+        "tools/isswf-snapshot-core.mjs",
+        "tools/isswf-status.mjs",
+        "tools/project-quality.mjs",
+        "tools/project-state.mjs",
+        "tests/initiative-status.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "initiative-snapshot",
+      "argv": [
+        "node",
+        "tests/initiative-snapshot.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tests/support/git-fixture.mjs",
+        "tools/isswf-plan-core.mjs",
+        "tools/isswf-prices.mjs",
+        "tools/isswf-run-usage-core.mjs",
+        "tools/isswf-snapshot-core.mjs",
+        "tools/isswf-snapshot.mjs",
+        "tools/project-state.mjs",
+        "tools/token-native-transcript-core.mjs",
+        ".factory/templates/",
+        "tests/initiative-snapshot.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "run-usage",
+      "argv": [
+        "node",
+        "tests/run-usage.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/isswf-base-branch.mjs",
+        "tools/isswf-compaction-core.mjs",
+        "tools/isswf-handoff-core.mjs",
+        "tools/isswf-handoff-coverage-core.mjs",
+        "tools/isswf-launch-notes.mjs",
+        "tools/isswf-plan-core.mjs",
+        "tools/isswf-prices.mjs",
+        "tools/isswf-record-check-core.mjs",
+        "tools/isswf-record-check.mjs",
+        "tools/isswf-run-usage-core.mjs",
+        "tools/isswf-snapshot-core.mjs",
+        "tools/isswf-snapshot.mjs",
+        "tools/project-state.mjs",
+        "tools/token-native-transcript-core.mjs",
+        "tools/token-report.mjs",
+        "tests/run-usage.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "isswf-memory-use",
+      "argv": [
+        "node",
+        "tests/isswf-memory-use.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tests/support/git-fixture.mjs",
+        "tools/isswf-compaction-core.mjs",
+        "tools/isswf-compaction-pi-extension.mjs",
+        "tools/isswf-memory-check-core.mjs",
+        "tools/isswf-memory-use-claude-hook.mjs",
+        "tools/isswf-memory-use-core.mjs",
+        "tools/isswf-plan-core.mjs",
+        "tools/isswf-snapshot-core.mjs",
+        "tools/isswf-undispatched-core.mjs",
+        "hooks/hooks.json",
+        "tests/isswf-memory-use.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "plan-records",
+      "argv": [
+        "node",
+        "tests/plan-records.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/isswf-plan-core.mjs",
+        "tools/isswf-plan.mjs",
+        "tools/project-state.mjs",
+        ".factory/initiatives/",
+        "tests/plan-records.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "j030-reverse-protocol",
+      "argv": [
+        "node",
+        "tests/j030-reverse-protocol.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/pi-jsonl-projection.mjs",
+        "tests/j030-reverse-protocol.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "skill-wrapper-descriptions",
+      "argv": [
+        "node",
+        "tests/skill-wrapper-descriptions.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "skills/",
+        ".agents/skills/",
+        "tests/skill-wrapper-descriptions.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "git-fixture-helper",
+      "argv": [
+        "node",
+        "tests/git-fixture-helper.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tests/support/git-fixture.mjs",
+        "tests/git-fixture-helper.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "git-evidence",
+      "argv": [
+        "node",
+        "tests/git-evidence.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tests/support/git-fixture.mjs",
+        "tools/git-evidence.mjs",
+        "tools/isswf-handoff-core.mjs",
+        "tests/git-evidence.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "git-content",
+      "argv": [
+        "node",
+        "tests/git-content.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tests/support/git-fixture.mjs",
+        "tools/git-evidence.mjs",
+        "tools/isswf-handoff-core.mjs",
+        "tests/git-content.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "review-checks",
+      "argv": [
+        "node",
+        "tests/review-checks.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tests/support/git-fixture.mjs",
+        "tools/git-evidence.mjs",
+        "tools/isswf-handoff-core.mjs",
+        "tools/review-checks.mjs",
+        "tests/review-checks.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "git-evidence-pi",
+      "argv": [
+        "node",
+        "tests/git-evidence-pi.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tests/support/git-fixture.mjs",
+        "tools/git-evidence.mjs",
+        "tools/isswf-handoff-core.mjs",
+        "tools/git-evidence-invoke.mjs",
+        "tools/git-evidence-pi-extension.mjs",
+        "tooling/host-tests/package.json",
+        "tooling/host-tests/package-lock.json",
+        "tests/git-evidence-pi.mjs"
+      ],
+      "timeoutSeconds": 180
+    },
+    {
+      "id": "git-evidence-mcp",
+      "argv": [
+        "node",
+        "tests/git-evidence-mcp.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tests/support/git-fixture.mjs",
+        "tools/git-evidence.mjs",
+        "tools/isswf-handoff-core.mjs",
+        "tools/git-evidence-invoke.mjs",
+        "tools/git-evidence-mcp.mjs",
+        "tests/git-evidence-mcp.mjs"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "verification-ci-coverage",
+      "argv": [
+        "node",
+        "tests/verification-ci-coverage.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        ".github/workflows/quality.yml",
+        ".factory/verification.json",
+        "tools/",
+        "tooling/quality/",
+        "tests/verification-ci-coverage.mjs"
+      ],
+      "timeoutSeconds": 60
     }
   ]
 }
