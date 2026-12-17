@@ -6,6 +6,7 @@ import { access, chmod, copyFile, mkdir, mkdtemp, readFile, readdir, realpath, r
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, win32 } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { briefIdentity } from './isswf-runs-core.mjs';
 import { assignmentOf, resolveDir, samePath } from './isswf-branch-guard-core.mjs';
 import { ACPX_PINS } from './isswf-acpx-pins.mjs';
 import { resolveHost } from './isswf-director.mjs';
@@ -643,7 +644,7 @@ async function prepareWindowsAcpxHome({ env, acpxAgent, adapterBin }) {
 /**
  * Runs a role on one target agent through the real acpx CLI in `project`, a checkout whose state holds the plan, brief and `dispatch-selection.json`.
  * Refuses validation, guard and read-only configuration failures with a named `code` before creating the record directory or starting acpx.
- * Writes `stream.ndjson`, `stderr.log` and `result.json` under `recordDir` and returns the result object.
+ * Writes `run.json` before the launch, then `stream.ndjson`, `stderr.log` and `result.json`, under `recordDir` and returns the result object.
  * `agentCommand` replaces the pinned adapter command passed through acpx's `--agent` escape hatch (tests use a stand-in ACP agent).
  * `agentRows` replaces the agent table (tests use a stand-in row).
  * `killProcessTree` replaces the tree-termination probe so tests can exercise unconfirmed cleanup.
@@ -658,7 +659,7 @@ export async function dispatch(options = {}) {
 }
 
 async function runDispatch({
-  project, agent, role, task, recordDir, acpx, timeoutMs,
+  project, agent, role, task, taskFile, recordDir, acpx, timeoutMs,
   env = process.env, platform = process.platform, agentCommand, factoryRoot = DEFAULT_FACTORY_ROOT,
   agentRows = AGENTS, killProcessTree = killTree,
 } = {}, cleanup) {
@@ -773,7 +774,10 @@ async function runDispatch({
   const argv = [process.execPath, acpxCli, ...acpxArgs];
   const dispatchId = randomUUID();
   const startedAt = new Date().toISOString();
+  // The run record exists before the agent launches; the pid is this process, which stays alive until `result.json` is written.
+  const runRecord = { version: 1, kind: 'isswf.dispatch.run', project: checkout, ...briefIdentity(task), role, agent, model: entry.model, effort: entry.effort, startedAt, pid: process.pid, ...(taskFile !== undefined && { taskFile }) };
   const fds = [openSync(streamPath, 'w', PRIVATE_FILE), openSync(stderrPath, 'w', PRIVATE_FILE)];
+  await writeFile(join(recordDir, 'run.json'), `${JSON.stringify(runRecord, null, 2)}\n`, { mode: PRIVATE_FILE });
   const childEnv = withPathPrefix({ ...inheritedEnv, ...readOnlyEnv, [DISPATCH_MARKER]: dispatchId, ...evidenceOptions.env }, evidenceOptions.pathEntry, platform);
   let child;
   try {
