@@ -183,7 +183,8 @@ export async function prepareReview({ project, initiative, job, brief, checkpoin
   }
   baseSha = resolveCommit(git, baseSha, 'base');
   const priorTexts = await Promise.all(prior.map(id => recordText(target, git, id).then(text => text ?? '')));
-  const attempts = await Promise.all([...await recordNames(target, git)].filter(name => /^A\d{3}\.md$/u.test(name)).map(name => name.slice(0, 4)).sort()
+  // The latest attempt first: the replay limit must not leave out the pair under review.
+  const attempts = await Promise.all([...await recordNames(target, git)].filter(name => /^A\d{3}\.md$/u.test(name)).map(name => name.slice(0, 4)).sort().reverse()
     .map(async id => ({ id, text: await recordText(target, git, id) ?? '' })));
   const checkout = worktree === undefined ? undefined : await candidateWorktree({ root: target.root, git, path: worktree, candidate: candidateSha });
   // The checks run after the handoff's own refusals and before the handoff files are written, so a refusal leaves no record; a retry
