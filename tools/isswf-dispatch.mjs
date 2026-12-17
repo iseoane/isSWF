@@ -25,6 +25,7 @@ async function main(argv) {
     agent: args['--agent'],
     role: args['--role'],
     task,
+    taskFile: args['--task-file'],
     recordDir: args['--record-dir'],
     acpx: args['--acpx'],
     ...(args['--timeout-ms'] !== undefined && { timeoutMs: Number(args['--timeout-ms']) }),
