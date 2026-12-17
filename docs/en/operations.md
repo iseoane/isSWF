@@ -163,6 +163,12 @@ Known limits:
 - A rename of the current branch (`git branch -m`) or an operation in progress that detaches HEAD, such as an interactive `rebase` stop or `bisect`, makes the next `git commit` look like a switch. Adopt the state with the `git switch` command the refusal names; the guard reads the checkout after that call even if Git refuses it.
 - A child that Claude Code starts in its own worktree is judged against the session directory unless its command names the directory, so it can be refused after the main loop switches. It should then adopt its own branch with `git switch <its own branch>`, not switch to the expected branch the refusal names. isSWF writers do not use automatic worktree isolation. `--git-dir` pointing at a linked worktree's private directory is read as the main checkout. Pi reads `HEAD` from files, so a repository that stores references in the reftable format is not checked there.
 
+## Codegraph guard
+
+Before a Codegraph explore call runs (the MCP tool `codegraph_explore`, whatever its `mcp__…` prefix on Claude Code, or `codegraph_explore` on Pi), the host checks its `projectPath`. A linked Git worktree has no Codegraph index, so a query there returns empty or misleading answers. When the nearest `.git` at or above `projectPath` is a file whose `gitdir:` points into another repository's `worktrees/` directory, the call is refused and the refusal names that repository's working tree, the primary checkout, to use as `projectPath`. A call with no `projectPath`, a path in a primary checkout or a submodule, or a path outside any Git checkout runs unchanged. A relative `projectPath` is resolved against the session directory.
+
+The logic is in `tools/isswf-codegraph-guard-core.mjs`; the Claude Code `tool.call` hook in `hooks/register.tsx` and `tools/isswf-command-guard-pi-extension.mjs` call it. It is a process rule, not an authority, and it fails open: a file it cannot read, a bare repository or any other fault allows the call. It reads files only and runs no `git`.
+
 ## Compaction
 
 When a session whose coordinator skill was loaded compacts its conversation, the host asks the summary to keep the assignment and, on the first turn afterwards, reminds the model to reload the skill. The reminder is a process aid, not an authority: it starts no work, grants nothing and replaces no record. A session that never loaded the coordinator skill is not affected, on either host.
