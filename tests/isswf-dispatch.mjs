@@ -281,6 +281,58 @@ try {
     assert.equal(await exists(recordDir), false, 'a refusal writes no record');
   }
 
+  // A reviewer for a job on the light flow is refused with the facts before acpx starts; a full job and a flow that cannot be computed go on to the other conditions.
+  {
+    const flowJson = value => `\n## Flow\n\n\`\`\`json\n${JSON.stringify(value)}\n\`\`\`\n`;
+    const lightRepo = async (name, size, flowText) => {
+      const dir = join(root, name);
+      const lg = (...args) => { const run = spawnSync('git', gitFixtureArgs(['-C', dir, ...args]), { encoding: 'utf8', windowsHide: true }); assert.equal(run.status, 0, run.stderr); return run.stdout.trim(); };
+      const jobBrief = '.factory/initiatives/I0001/jobs/J001/brief-r1.md';
+      await put(join(dir, 'REVIEW.md'), '# Review\n\n## Always needs a person\n\n- `.github/workflows/**`\n');
+      await put(join(dir, '.factory/dispatch-selection.json'), selectionText);
+      await put(join(dir, 'src/a.mjs'), 'a\n');
+      await put(join(dir, 'tests/a.mjs'), 'a\n');
+      await put(join(dir, '.factory/initiatives/I0001/plan.md'), plan('in-progress').replace('- Status: in-progress\n', `- Status: in-progress\n- Size: ${size}\n`));
+      initRepository(dir, ['-b', 'main'], { localConfig: false });
+      lg('add', '-A');
+      lg('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'base');
+      const base = lg('rev-parse', 'HEAD');
+      lg('checkout', '-q', '-b', 'i0001-j001');
+      await put(join(dir, jobBrief), `# Job brief\n\n## Inputs and bases\n\n- Target codebase base (full Git SHA): ${base}\n${flowText}`);
+      await put(join(dir, 'src/a.mjs'), 'changed\n');
+      lg('add', '-A');
+      lg('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'job');
+      const sha = lg('rev-parse', 'HEAD');
+      return { dir, task: `Review ${jobBrief}.\ncheckpoint ${sha}\nbase ${base}` };
+    };
+    const sentinel = join(root, 'flow-sentinel-acpx.mjs');
+    const marker = join(root, 'flow-sentinel-acpx.started');
+    await put(sentinel, `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(marker)}, 'started');\n`);
+    const review = async (name, size, flowText, { agent = 'pi' } = {}) => {
+      const { dir, task } = await lightRepo(name, size, flowText);
+      const taskFile = join(root, `${name}.task.md`);
+      await put(taskFile, task);
+      const recordDir = join(root, `${name}.records`);
+      const result = cli(name, ['--project', dir, '--agent', agent, '--role', 'isswf-reviewer', '--task-file', taskFile, '--record-dir', recordDir, '--acpx', sentinel]);
+      assert.equal(await exists(marker), false, `${name}: acpx did not start`);
+      assert.equal(await exists(recordDir), false, `${name}: no record`);
+      return JSON.parse(result.stdout);
+    };
+    const light = flowJson({ review: 'light', paths: ['src/a.mjs'], coverage: [{ criterion: 1, command: 'node tests/a.mjs .' }] });
+    const refusal = await review('flow-light', 'S', light);
+    assert.equal(refusal.code, 'refused-flow', JSON.stringify(refusal));
+    assert.ok(refusal.detail.includes('light') && refusal.detail.includes('src/a.mjs') && refusal.detail.includes('Review: full') === false, refusal.detail);
+    assert.notEqual((await review('flow-size-m', 'M', light)).code, 'refused-flow', 'a full job is not refused for its flow');
+    assert.notEqual((await review('flow-no-block', 'S', '')).code, 'refused-flow', 'no Flow block is a full job');
+    const broken = await lightRepo('flow-broken', 'S', light);
+    await put(join(broken.dir, '.factory/initiatives/I0001/plan.md'), 'not a plan\n');
+    const brokenTask = join(root, 'flow-broken.task.md');
+    await put(brokenTask, broken.task);
+    const unreadable = JSON.parse(cli('flow-broken', ['--project', broken.dir, '--agent', 'pi', '--role', 'isswf-reviewer', '--task-file', brokenTask, '--record-dir', join(root, 'flow-broken.records'), '--acpx', sentinel]).stdout);
+    assert.notEqual(unreadable.code, 'refused-flow', 'a flow that cannot be computed is full, so the review goes on');
+    assert.equal(await exists(marker), false, 'acpx never started');
+  }
+
   // The opt-in live suite refuses without its opt-in; this focused check calls no model and runs here so CI and the job tier execute it.
   {
     const refusal = spawnSync(process.execPath, [join(source, 'tests/isswf-dispatch-live-refusal.mjs'), source], { encoding: 'utf8', windowsHide: true, timeout: 60000 });
