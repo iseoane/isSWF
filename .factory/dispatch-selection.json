@@ -3,11 +3,11 @@
   "agents": {
     "claude": {
       "isswf:isswf-worker": {
-        "model": "claude-fable-5-2",
+        "model": "sonnet",
         "effort": "medium"
       },
       "isswf-worker": {
-        "model": "claude-fable-5-2",
+        "model": "sonnet",
         "effort": "medium"
       },
       "isswf:isswf-reviewer": {
