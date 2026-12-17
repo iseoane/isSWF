@@ -521,14 +521,14 @@ assert.equal(paneText('git commit -F - <<EOF > out.txt\n.factory/initiatives/I00
   const verdict = (projectPath, name = tool, cwd = '/w/other') => checkCodegraphCall({ tool: name, input: { query: 'q', projectPath }, cwd, read });
   const refusal = async (projectPath, primary, name) => {
     const { deny } = await verdict(projectPath, name);
-    assert.ok(deny?.includes(`use the primary checkout ${primary}`), `${projectPath}: ${deny}`);
+    assert.ok(deny?.includes(`in the primary checkout ${primary}.`), `${projectPath}: ${deny}`);
     assert.ok(deny.includes('not a retry signal'), 'the refusal is a process rule');
   };
   await refusal('/w/wt', '/w/main');
   await refusal('/w/wt/src/deep', '/w/main');
   await refusal('/w/wt/', '/w/main');
   await refusal('C:\\Work\\wt\\src', 'C:/Work/main');
-  await refusal('c:/work/wt', 'C:/Work/main');
+  await refusal('c:/Work/wt', 'C:/Work/main');
   await refusal('C:\\Work\\wt2', 'C:/Work/main');
   await refusal('/w/rel', '/w/main');
   await refusal('/w/wt', '/w/main', 'mcp__plugin_codegraph_codegraph__codegraph_explore');
@@ -558,7 +558,7 @@ assert.equal(paneText('git commit -F - <<EOF > out.txt\n.factory/initiatives/I00
   const handler = handlers.find(([name]) => name === 'tool_call')[1];
   const blocked = await handler({ toolName: 'codegraph_explore', input: { query: 'q', projectPath: join(root, 'wt', 'src') } }, { cwd: root });
   assert.equal(blocked?.block, true);
-  assert.ok(blocked.reason.includes('use the primary checkout'), blocked.reason);
+  assert.ok(blocked.reason.includes('in the primary checkout'), blocked.reason);
   assert.equal(await handler({ toolName: 'codegraph_explore', input: { query: 'q', projectPath: join(root, 'main') } }, { cwd: root }), undefined);
   assert.equal(await handler({ toolName: 'codegraph_explore', input: { query: 'q' } }, { cwd: join(root, 'wt') }), undefined);
   await rm(root, { recursive: true, force: true });
