@@ -54,7 +54,7 @@ Integration: initiative-branch
 - 2026-12-17: Coordinator proposal for J003, open for the resumption: keep the reviewer default, the defect-class field (V001 F6) and the low effort in J003, and move the RED/GREEN replay and the brief-named checks (F1 to F5, F8) to a job of their own. Most blocking findings come from that part, and on Windows it also makes each review preparation slower.
 - 2026-12-17: Operator on the J003 split: "Dejalo ya dividido". J003 keeps the reviewer default, the defect-class field and the low effort (brief r3, S). New job J022 takes the RED/GREEN replay and the brief-named checks (brief r1, M), after J003; J001 now follows J022, because both edit the review preparation. The code on the branch is not split yet. The pause stays: nothing starts until the operator resumes.
 - 2026-12-17: Operator: "cambia el worker a sonnet medium, y el revisor a opus low". Workers run on Claude Sonnet medium and reviewers on Claude Opus low (`--agent claude`); the Claude reviewer effort in `dispatch-selection.json` is now low.
-- 2026-12-17: Operator: "continua con la iniciativa", the selection change goes with the first job pushed, and "paraleliza lo que puedas sin romper la maquina" (at most two runs at once: 15 GB, 4 cores). Order kept: J019 and J003, then J002, J021, J020. J003 A003 dispatched; its brief r3 was committed to the job branch, because the dispatch guard reads the brief in the job worktree.
+- 2026-12-17: Operator: "continua con la iniciativa", the selection change goes with the first job pushed, and "paraleliza lo que puedas sin romper la maquina" (load stays low while agents wait on the API, so up to four runs at once). Order kept: J019 and J003, then J002, J021, J020. J003 A003 dispatched; its brief r3 was committed to the job branch, because the dispatch guard reads the brief in the job worktree.
 - 2026-12-17: Question to the operator on J019: the job tier at 54ffa68f fails test-budgets (tests/isswf-flow.mjs 3667 spawns, budget 53), host-portability and coordinator-split (three coordinator sentences removed by A003); `isswf-flow` reads the brief from the job branch head, where the initiative-branch flow never puts it, so it reports J003 r3 as missing. Both correction cycles are spent. Options: (A) the coordinator restores the three sentences and sets the budget to the measured count inline, then V002 reviews with the brief-location defect named; (B) authorize a third correction cycle (A004) for all of it, then V002. Operator: "A".
 - 2026-12-17: Coordinator used Codegraph on a linked worktree, which has no index. Proposed a guard instead of a remembered rule: refuse a Codegraph call whose `projectPath` is inside a linked worktree and name the primary checkout. Operator: "Ok", as job J023 of I0104, last in the order.
 
@@ -290,13 +290,13 @@ Integration: initiative-branch
 
 ## J016
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: The initiative tier accepts a retired test
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J016/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J016/brief-r2.md)
 - Blocker: None.
-- Next step: Dispatch after the operator starts I0104.
+- Next step: A001 under brief r2, then review V001.
 
 ### Acceptance
 
