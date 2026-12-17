@@ -143,6 +143,14 @@ function primaryRoot(project) {
   return { message: 'the primary working tree cannot be derived from this linked worktree (its repository keeps the git directory apart from the working tree); run from the primary checkout' };
 }
 
+// Git Bash names the search path `PATH` and PowerShell, which CI uses, `Path`. A check that copies its environment into an object sees the difference,
+// so on Windows every check gets the `Path` name alone.
+function checkEnvironment() {
+  const { PATH, ...env } = process.env;
+  if (process.platform !== 'win32' || PATH === undefined) return process.env;
+  return { ...env, Path: PATH };
+}
+
 function execute(check, project) {
   const usesRoot = check.argv.some(element => element.includes(PRIMARY_ROOT));
   const primary = usesRoot ? primaryRoot(project) : undefined;
@@ -159,7 +167,7 @@ function execute(check, project) {
   const started = Date.now();
   return new Promise(done => {
     const child = execFile(command === 'node' ? process.execPath : command, args, {
-      cwd: project, shell: false, windowsHide: true, encoding: 'buffer', maxBuffer: OUTPUT_LIMIT, timeout: check.timeoutSeconds * 1000,
+      cwd: project, env: checkEnvironment(), shell: false, windowsHide: true, encoding: 'buffer', maxBuffer: OUTPUT_LIMIT, timeout: check.timeoutSeconds * 1000,
     }, (error, stdout, stderr) => {
       const outcome = { exitCode: error === null ? 0 : typeof error.code === 'number' ? error.code : null, durationMs: Date.now() - started, stdoutTail: tail(stdout), stderrTail: tail(stderr) };
       if (error === null) return done({ ...outcome, status: 'passed' });
