@@ -35,6 +35,8 @@ const FACTORY_ROOT_LINE = /^[ \t]*(?:[-*][ \t]+)?(?:Trusted factory root|Factory
 const ABSOLUTE_PATH = /^(?:[\\/]|[A-Za-z]:[\\/])/u;
 const DISPATCH_MARKER = 'ISSWF_DISPATCH_ID';
 const MAX_TIMEOUT_MS = 2_147_483_647;
+// acpx exits 5 when every permission request of the run was denied or cancelled, even when the agent still ends its turn with a final text.
+const ACPX_PERMISSION_DENIED_EXIT = 5;
 const KILL_GRACE_MS = 5000;
 const GIT_TIMEOUT_MS = 20_000;
 const PRIVATE_FILE = 0o600;
@@ -847,6 +849,9 @@ async function runDispatch({
     reason = 'acpx-spawn-failed';
   } else if (end.code === 0 && parsed.stopReason === 'end_turn') {
     status = 'finished';
+  } else if (end.code === ACPX_PERMISSION_DENIED_EXIT && parsed.stopReason === 'end_turn' && parsed.finalText.trim() !== '') {
+    status = 'finished-with-refusal';
+    reason = 'permission-denied';
   } else if (end.code !== 0) {
     status = 'failed';
     reason = 'nonzero-exit';
