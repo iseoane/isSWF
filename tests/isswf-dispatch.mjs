@@ -762,6 +762,21 @@ try {
     await refused('worker-no-branch', 'assignment-required', { task: `${baseTask()}\ncheckout: ${project}\n` });
     await refused('worker-elsewhere', 'assignment-mismatch', { task: `${baseTask()}\ncheckout: ${root}\nbranch: feature\n` });
     await refused('refusal-line', 'invalid-task', { task: `${baseTask()}\n${TOOL_REFUSAL}\n` });
+    // A task that names a factory root other than the trusted one is refused before anything starts, under either label the
+    // coordinator's assignments use; the root the dispatch itself would append is accepted.
+    await refused('factory-root-other', 'factory-root-mismatch', { task: `${workerTask()}\nTrusted factory root: ${join(root, 'other-factory')}\n` });
+    await refused('factory-root-labelled', 'factory-root-mismatch', { task: `${workerTask()}\n- Factory root (trusted): ${join(root, 'other-factory')}\n` });
+    await refused('factory-root-relative', 'factory-root-mismatch', { task: `${workerTask()}\nTrusted factory root: ../isSWF\n` });
+    const sameRoot = await run('factory-root-same', 'ok', { task: `${workerTask()}\nTrusted factory root: ${realSource}\n` });
+    assert.equal(sameRoot.status, 'finished', 'a task naming the trusted factory root is dispatched');
+    // Windows path forms: the drive letter's case and the separators do not make the trusted root another one. The fixture root does
+    // not exist, so the accepted forms stop at a later refusal; only the root comparison is under test.
+    const windowsRoot = 'C:\\Users\\Me\\isSWF';
+    const windowsRefusal = async (name, line) => assert.rejects(run(name, 'ok', { factoryRoot: windowsRoot, platform: 'win32', task: `${workerTask()}\n${line}\n` }), error => error.code === 'factory-root-mismatch');
+    const windowsAccepted = async (name, line) => assert.rejects(run(name, 'ok', { factoryRoot: windowsRoot, platform: 'win32', task: `${workerTask()}\n${line}\n` }), error => error.code !== 'factory-root-mismatch');
+    await windowsRefusal('factory-root-windows-other', 'Trusted factory root: D:\\Other\\isSWF');
+    await windowsAccepted('factory-root-windows-slashes', 'Trusted factory root: c:/users/me/isswf/');
+    await windowsAccepted('factory-root-windows-same', `Factory root (trusted): ${windowsRoot}`);
     await refused('reviewer-no-handoff', 'refused-handoff', { role: 'isswf-reviewer', task: baseTask() });
     const sentinelAcpx = join(root, 'sentinel-acpx.mjs');
     const sentinelMarker = join(root, 'sentinel-acpx.started');
