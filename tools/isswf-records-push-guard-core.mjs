@@ -60,7 +60,8 @@ function sourcesFor(refspecs, base, current) {
  * a work record of the selected state (under `initiatives/`, or a regular-file retrospective), and the selected state's `project-setup.md` on `<remote>/<base>` must record the records-only grant.
  * The state is `.isswf/` when its `project-setup.md` exists on that ref, else the legacy `.factory/`; a missing setup record is no grant.
  * A repository whose `<remote>/<base>` has neither `.isswf/` nor `.factory/` does not use isSWF, so the guard does not apply to it.
- * It fails open on a git fault: this guard enforces a process rule, not an authority.
+ * Both ends are resolved to commits once, so a branch that moves meanwhile does not mix two versions.
+ * It fails open on a git fault, except that a retrospective whose file type cannot be read is refused: this guard enforces a process rule, not an authority.
  * `git(argv, cwd)` resolves to `{ exitCode, stdout }`.
  */
 export async function checkRecordsPush({ command, cwd, git }) {
@@ -77,10 +78,13 @@ export async function checkRecordsPush({ command, cwd, git }) {
       const head = await git(['symbolic-ref', '--short', '-q', 'HEAD'], root);
       const sources = sourcesFor(push.refspecs, base, head.exitCode === 0 ? head.stdout.trim() : undefined);
       for (const from of sources) {
-        const range = `${push.remote}/${base}..${from}`;
+        const ends = await Promise.all([`${push.remote}/${base}`, from].map(ref => git(['rev-parse', '--verify', '-q', `${ref}^{commit}`], root)));
+        if (ends.some(end => end.exitCode !== 0)) continue;
+        const [baseCommit, sourceCommit] = ends.map(end => end.stdout.trim());
+        const range = `${baseCommit}..${sourceCommit}`;
         const listed = await git(['diff', '--name-only', '-z', '--no-renames', range], root);
         if (listed.exitCode !== 0) continue;
-        const setup = await readSetup(root, `${push.remote}/${base}`, git);
+        const setup = await readSetup(root, baseCommit, git);
         if (setup === undefined) continue;
         const others = listed.stdout.split('\0').filter(path => path && !path.startsWith(`${setup.state}/initiatives/`));
         const regular = others.some(path => isRetrospectivePath(setup.state, path)) ? await regularRetrospectives(root, setup.state, range, git) : new Set();
