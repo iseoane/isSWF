@@ -37,6 +37,8 @@ Integration: initiative-branch
 - 2026-12-17: Operator: "¿no puedes hacerlo tu con wsl?". The J008 stamp and integration ran in WSL on the Windows machine (152 s for the job tier) instead of the Linux machine. Job tiers and integrations started from this machine run in WSL from now on; native Windows runs are for evidence that needs Windows.
 - 2026-12-17: Asked whether this session or the other agent takes J013, after explaining it. Operator: "ok dale!". J013 starts here with the Claude Sonnet medium worker and the Pi reviewer `openai-codex/gpt-6.2-sol` at low.
 - 2026-12-17: Operator: "no puedes mientras trabaja avanzar con alguna de las XS?". J012 starts in parallel with J013, coordinator inline; it shares no code file with J013. J006, the other XS job, waits for J002.
+- 2026-12-17: J012 V002 reviewed the commit after the V001 candidate, which adds only the V001 record, so the record check refused it as a re-run. Asked: add A002, written afterwards, to explain the relaunch and link V002, or repeat the review on the V001 candidate? Operator: "1 ok" (add A002).
+- 2026-12-17: The host stopped the J013 worker for low memory after it had finished; its A001 was complete and uncommitted, and the coordinator committed it unchanged. Asked whether to start the J013 review. Operator: "2 si".
 
 ## J001
 
