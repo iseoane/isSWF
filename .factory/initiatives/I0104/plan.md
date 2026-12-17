@@ -479,15 +479,19 @@ Integration: initiative-branch
 
 ## J024
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: The coordinator waits for dispatches and tiers with a factory command instead of ad hoc process loops
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J024/brief-r1.md)
 - Blocker: None.
-- Next step: A001 under brief r1, then review V001.
+- Next step: None.
 
 ### Acceptance
 
 - A factory command waits until every named dispatch record directory holds its `result.json`, or a tier run writes its result, within a timeout. It exits non-zero on timeout and reports each run's status, without matching process names. Tests cover Linux and Windows without model calls.
 - On Claude, the plugin hook refuses a Bash command that loops on `pgrep -f`, naming the wait command. Pi's host guide names the same command. The en/es guides and the coordinator's host guides state it.
+
+### Evidence
+
+- V002 pass; job tier exit 0 in 174 s
