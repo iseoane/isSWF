@@ -51,13 +51,13 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: The director panel shows the running subagents of every project
 - Depends on: J002
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: A001 under brief r1, then review V001.
+- Next step: None.
 
 ### Acceptance
 
@@ -65,4 +65,4 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V002 pass at e1dea119 and V003 pass at 2b46c45a (delta: coordinator fixes for the Pi resource list and the Windows prune test; packaging change approved by the operator); merged into initiative/I0105; PR #71 merged at 2b46c45a on green CI (run 50152655367); close verification at the base head in close-verification.json.
