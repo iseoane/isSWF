@@ -93,8 +93,12 @@ function qualityTests(text) {
     if (/^\s*\/\//u.test(line)) return;
     if (!inTable) {
       if (/^const testTable = \[\s*$/u.test(line)) { inTable = true; sawTable = true; return; }
-      const call = /^\s*(?:\.\.\.)?nodeTask\('\w+', 'tests\/([\w-]+)\.mjs'/u.exec(line);
-      if (call) names.add(call[1]);
+      // A call names its key and script as literals on one line; the only other call passes on the testTable entry's `key, script`.
+      for (const [call, script] of line.matchAll(/\bnodeTask\((?:'\w+', '([^']+)'|key, script\b)?/gu)) {
+        if (call === 'nodeTask(') assert.fail(`check-quality line ${index + 1}: unrecognised nodeTask call: ${line.trim()}`);
+        const test = /^tests\/([\w-]+)\.mjs$/u.exec(script ?? '')?.[1];
+        if (test !== undefined) names.add(test);
+      }
       return;
     }
     const entry = /^\s*\['\w+', 'tests\/([\w-]+)\.mjs'\],?(\];)?\s*$/u.exec(line);
