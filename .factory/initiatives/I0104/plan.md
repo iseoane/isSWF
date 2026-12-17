@@ -129,17 +129,21 @@ Integration: initiative-branch
 
 ## J005
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: A dispatch that ends on a refused tool reports its own status
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J005/brief-r2.md)
 - Blocker: None.
-- Next step: A/B attempts A001 (Sonnet medium) and A002 (Sonnet high) under brief r2, then reviews.
+- Next step: None.
 
 ### Acceptance
 
 - When acpx exits 5 with a non-empty final text, `isswf dispatch` reports a distinct status (for example `finished-with-refusal`) instead of `failed`, keeping the exit code visible; tests.
+
+### Evidence
+
+- A/B arm A; V001 pass; job tier exit 0
 
 ## J006
 
