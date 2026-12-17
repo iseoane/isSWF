@@ -347,10 +347,10 @@ async function verify(options, warn) {
   const failed = new Map();
   const willRun = check => !notRun.has(check.id) && !failed.has(check.id) && check.platforms.includes(process.platform) && (options.only !== undefined || costs.includes(check.cost));
   // A base-approved check whose test file the candidate removed cannot run: node's module-not-found failure says nothing about the candidate.
-  // The job tier records it as `not run`, naming the file, only when the candidate's own refreshed manifest no longer lists the row, because
+  // A tier run records it as `not run`, naming the file, only when the candidate's own refreshed manifest no longer lists the row, because
   // that manifest governs CI at the merged head; a missing candidate manifest names no row either. A row the candidate still lists (a renamed
   // or deleted file whose row it kept) fails instead, naming the missing file and the row, so no stamp vouches for a test that never ran.
-  if (options.tier === 'job') {
+  if (options.tier !== undefined) {
     const candidateIds = new Set(candidateManifest === undefined ? [] : candidateManifest.checks.map(check => check.id));
     for (const check of selected) {
       const subject = check.argv[0] === 'node' && typeof check.argv[1] === 'string' && /^tests\/.+\.mjs$/u.test(check.argv[1]) ? check.argv[1] : undefined;
