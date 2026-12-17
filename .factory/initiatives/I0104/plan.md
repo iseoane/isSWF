@@ -6,6 +6,7 @@ Integration: initiative-branch
 
 ## Decisions
 
+- 2026-12-17: Operator: "Ok haz la prueba". J005 runs as an A/B worker trial: Sonnet medium (A001, branch i0104-j005) against Sonnet high (A002, branch i0104-j005b), same brief r2 and base; both reviewed by Opus low; compare time, cost, findings and rounds; only the better arm integrates.
 - 2026-12-15: prepared from `.factory/retrospectives/2026-12-15-i0103-partial.md` P1-P6, all accepted by the operator ("Todas"); operator "Adelante con lo que puedas". Not started: starts after I0103 closes, because J001-J003 and J005-J006 touch `isswf dispatch` and `isswf-review-prepare`, which I0103 J008 may still change. Briefs r1 prepared 2026-12-15 (operator "Prepara ya") on base 2159ed1a; r2 if I0103 changes their paths.
 
 - 2026-12-15: Operator: methodology resources (design/verification principles, E2E) were missed in J009 briefs; "que no vuelva a ocurrir… que los consideres". Added J007: brief commit check requires every trigger-table resource to be marked selected or not selected with a reason. Applied by hand meanwhile (I0103 J008 r2, I0104 briefs).
@@ -127,13 +128,13 @@ Integration: initiative-branch
 
 ## J005
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: A dispatch that ends on a refused tool reports its own status
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J005/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J005/brief-r2.md)
 - Blocker: None.
-- Next step: Revise the brief on main if needed, then dispatch after the operator starts I0104.
+- Next step: A/B attempts A001 (Sonnet medium) and A002 (Sonnet high) under brief r2, then reviews.
 
 ### Acceptance
 
