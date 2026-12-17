@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { cloneRepository, initRepository } from './support/git-fixture.mjs';
 import { check, file, newRepository, git, makeRepo, node, sha256, statusOf, temp, verify, verifyProcess, verifyProcessWith, write } from './support/verify-fixture.mjs';
@@ -70,7 +70,7 @@ try {
 
   // A job check whose test file the candidate removed cannot run: node's module-not-found failure says nothing about the candidate.
   // The job tier records it as `not run`, naming the file, only when the candidate's own manifest no longer lists the row; a removed
-  // non-test subject still fails, and the initiative tier keeps running it.
+  // non-test subject still fails.
   const removed = makeRepo('removed-test', [
     check('gone', node('tests/isswf-gone.mjs', '.')),
     check('toolgone', node('tools/isswf-gone-tool.mjs', '.')),
@@ -106,6 +106,50 @@ try {
   assert.deepEqual(statusOf(deletedRun.out), { gone: 'failed' }, 'a deleted test whose row is still listed fails the run');
   assert.match(deletedRun.out.results[0].message, /its test file tests\/isswf-gone-row\.mjs does not exist at the candidate and verification\.json still lists the row/u);
   assert.equal(deletedRun.status, 1);
+
+  // The initiative tier judges a removed test as the job tier does: `not run` when the candidate's manifest dropped the row (a test
+  // in a subdirectory too), a failure naming the file and the row when it kept it, and a failure for a non-test subject.
+  const retired = makeRepo('initiative-removed-test', [
+    check('gone', node('tests/isswf-gone.mjs', '.')),
+    check('nested', node('tests/sub/isswf-nested.mjs', '.'), { cost: 'initiative' }),
+    check('toolgone', node('tools/isswf-gone-tool.mjs', '.')),
+    check('kept', node('-e', '')),
+  ], [], { 'tests/isswf-gone.mjs': 'x', 'tests/sub/isswf-nested.mjs': 'x', 'tools/isswf-gone-tool.mjs': 'x' });
+  for (const path of ['tests/isswf-gone.mjs', 'tests/sub/isswf-nested.mjs', 'tools/isswf-gone-tool.mjs']) rmSync(join(retired.repo, path), { force: true });
+  write(retired.repo, '.factory/verification.json', file([check('kept', node('-e', ''))]));
+  git(retired.repo, 'commit', '-qam', "remove the retired checks' subjects and their rows");
+  const retiredRun = await verify(retired.repo, '--base', retired.head, '--tier', 'initiative');
+  assert.deepEqual(statusOf(retiredRun.out), { gone: 'not run', nested: 'not run', toolgone: 'failed', kept: 'passed' });
+  const retiredGone = retiredRun.out.results.find(result => result.checkId === 'gone');
+  assert.equal(retiredGone.exitCode, null);
+  assert.match(retiredGone.message, /tests\/isswf-gone\.mjs does not exist at the candidate/u);
+  assert.match(retiredRun.out.results.find(result => result.checkId === 'nested').message, /tests\/sub\/isswf-nested\.mjs does not exist at the candidate/u);
+  assert.equal(retiredRun.status, 1, 'a removed non-test subject still fails the initiative run');
+
+  const retiredOnly = makeRepo('initiative-removed-only', [check('gone', node('tests/isswf-gone.mjs', '.'), { cost: 'initiative' }), check('kept', node('-e', ''))], [], { 'tests/isswf-gone.mjs': 'x' });
+  rmSync(join(retiredOnly.repo, 'tests/isswf-gone.mjs'), { force: true });
+  write(retiredOnly.repo, '.factory/verification.json', file([check('kept', node('-e', ''))]));
+  git(retiredOnly.repo, 'commit', '-qam', 'retire the test and its row');
+  const retiredOnlyRun = await verify(retiredOnly.repo, '--base', retiredOnly.head, '--tier', 'initiative');
+  assert.deepEqual([retiredOnlyRun.status, statusOf(retiredOnlyRun.out)], [0, { gone: 'not run', kept: 'passed' }], 'a retired test does not fail the initiative run');
+  const retiredCommit = git(retiredOnly.repo, 'rev-parse', 'HEAD');
+  const retiredStamp = join(resolve(retiredOnly.repo, git(retiredOnly.repo, 'rev-parse', '--git-common-dir')), 'isswf', 'verification-stamps', `${retiredCommit}.json`);
+  assert.deepEqual(JSON.parse(readFileSync(retiredStamp, 'utf8')).checks, [{ id: 'gone', status: 'not run' }, { id: 'kept', status: 'passed' }], 'the stamp lists the retired test as not run');
+
+  const retiredRow = makeRepo('initiative-renamed-row-kept', [check('moved', node('tests/isswf-moved.mjs', '.'), { cost: 'initiative' })], [], { 'tests/isswf-moved.mjs': 'x' });
+  git(retiredRow.repo, 'mv', 'tests/isswf-moved.mjs', 'tests/isswf-moved-here.mjs');
+  write(retiredRow.repo, '.factory/verification.json', file([check('moved', node('tests/isswf-moved-here.mjs', '.'), { cost: 'initiative' })]));
+  git(retiredRow.repo, 'commit', '-qam', 'rename the test file, keep its row');
+  const retiredRowRun = await verify(retiredRow.repo, '--base', retiredRow.head, '--tier', 'initiative');
+  assert.deepEqual([retiredRowRun.status, statusOf(retiredRowRun.out)], [1, { moved: 'failed' }], 'a renamed test whose row is still listed fails the initiative run');
+  assert.match(retiredRowRun.out.results[0].message, /its test file tests\/isswf-moved\.mjs does not exist at the candidate and verification\.json still lists the row/u);
+
+  const noManifest = makeRepo('initiative-no-manifest', [check('gone', node('tests/isswf-gone.mjs', '.'), { cost: 'initiative' })], [], { 'tests/isswf-gone.mjs': 'x' });
+  rmSync(join(noManifest.repo, 'tests/isswf-gone.mjs'), { force: true });
+  git(noManifest.repo, 'rm', '-q', '.factory/verification.json');
+  git(noManifest.repo, 'commit', '-qam', 'remove the test file and the manifest');
+  const noManifestRun = await verify(noManifest.repo, '--base', noManifest.head, '--tier', 'initiative');
+  assert.deepEqual([noManifestRun.status, statusOf(noManifestRun.out)], [1, { gone: 'failed' }], 'a candidate without a manifest names no row, so the removed test fails the initiative run');
 
   // A locked analysis tool (oxlint or Knip under tooling/quality) that was never installed fails the run, and the
   // failure names the exact install command instead of node's module-not-found loader error.
