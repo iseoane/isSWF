@@ -116,6 +116,8 @@ After writer start, count each material scope or acceptance revision. Stop furth
 
 Keep a job whole only on an explicit operator decision, recorded in the plan; do not dispatch an L job without it.
 
+A job that changes dispatch or guards together with a host boundary (the Claude, Pi or Windows launch, permission or path handling) is at least M, and its brief grants three correction cycles instead of two.
+
 ## 3. Ground the work in verifiable references and durable records
 
 Before the first dispatch of new work, and whenever creating or updating a plan, brief, attempt or review record, read [records](references/records.md). Missing root, guide, job path or required pinned input blocks the affected dispatch; do not guess a resource path.
