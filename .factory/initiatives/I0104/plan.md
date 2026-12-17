@@ -44,6 +44,8 @@ Integration: initiative-branch
 - 2026-12-17: J012 V003 was inconclusive at risk MEDIUM with no blocking finding. The coordinator closed its evidence gap with the Windows test at the candidate and integrated J012 under the I0104 start.
 - 2026-12-17: Rule inventory, asked by the operator ("si empieza por el inventario"), from 771 recorded process deviations (176 since I0095; counts by keyword, approximate). Since I0095: review mode missing in the brief 81 (3 of 52 briefs name one), RED evidence incomplete 50, named checks not run for the reviewer 49, required references unread or late 13, record format 10 of 86 in total. Passing reviews fell from 60% (I0076 to I0094) to 20% (since I0095); the reviewer change to `gpt-6.2-sol` falls in the same dates, so the cause is not separated.
 - 2026-12-17: Operator: "deberiamos intentar tener procesos NO semanticos para que se vea que flujo es el que aplica y cual no". Proposed: J019 becomes a computed flow selector of size M, J020 and J021 use it, J003 moves forward, and instructions it replaces are cut. Operator: "adelante! y si puedes parelelizar hazlo! y el revisor bajalo a low y debemos pedir que nos de todas los fallos reales, no de uno en uno", and then that this must be the reviewer's default and not a request of the coordinator. J019 and J003 run in parallel; they share no code file. This replaces the order of the previous entries: J013, J019 and J003, J002, J021, J020, then the rest.
+- 2026-12-17: Operator on J013: "no necesitas mi visto bueno, si esta OK adelante!": integration is approved once its review passes. V003 then failed, so it was not integrated. Coordinator question, open: reduce J013 to the push guard (revert the CI filter; check only the retrospectives the base listing already shows, each with its own regular-file entry) and grant a fourth review round? Evidence: V003 F6 to F8 and F10 all come from the CI filter or from the forced submodule listing.
+- 2026-12-17: Coordinator on J019: V001 failed with F1 to F10. Most come from reading facts out of prose and from computing the flow twice (command and guard). Brief r2 moves the facts to one strict JSON block and keeps one computation, called by `isswf dispatch`; integration of a `light` job stays in J021. First material revision.
 
 ## J001
 
@@ -232,17 +234,17 @@ Integration: initiative-branch
 
 ## J013
 
-- Status: in-progress
+- Status: awaiting-human
 - Size: S
 - Objective: Retrospectives count as records
 - Depends on: J011
 - Brief: [brief-r3.md](jobs/J013/brief-r3.md)
-- Blocker: None.
-- Next step: Correct in round 2 (A002), then review V002.
+- Blocker: V003 failed (HIGH: F6, F7, F8, F10) and the three review rounds are spent. Question to the operator: reduce J013 to the push guard, without the CI filter, and grant one more review round?
+- Next step: On a yes: brief r4, attempt A004 and review V004; on a no: close the job without integrating.
 
 ### Acceptance
 
-- A commit that changes only `<state>/initiatives/` and `<state>/retrospectives/*.md` is records-only for the records push guard, the integration gate and the CI path rules: it goes to the base under the existing records-only grant, needs no stamp, and starts no heavy CI job; any other path in the commit, another file type in `retrospectives/`, a `..` segment or a rename from or to another path keeps the current behavior; the retrospective procedure and the en/es guides say so; negative tests cover each refusal.
+- A push to the base that changes only `<state>/initiatives/` and regular-file `<state>/retrospectives/*.md` is allowed by the records push guard under the existing records-only grant, and a push to the base with only dated retrospective names starts no CI run; any other path, file type, `..` segment or rename keeps the current behavior. The stamp gate and the pull request classifier stay unchanged (operator scope choice "A", 2026-12-17). The retrospective procedure and the en/es guides say so; negative tests cover each refusal.
 
 ## J014
 
@@ -324,9 +326,9 @@ Integration: initiative-branch
 - Size: M
 - Objective: One command says which flow applies to a job and what its next step is
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J019/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J019/brief-r2.md)
 - Blocker: None.
-- Next step: Dispatch the worker for A001.
+- Next step: Correct V001 under brief r2 (A003), then review V002.
 
 ### Acceptance
 
