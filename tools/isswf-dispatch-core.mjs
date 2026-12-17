@@ -530,7 +530,7 @@ export function defaultAcpxPath({ env = process.env, platform = process.platform
  * Registers a run in the per-user index the panes read (`<user data directory>/isswf/runs/index/<dispatchId>.json`) and removes the
  * entries whose record directory no longer exists. The index is a convenience: a failure to write it never stops the dispatch.
  */
-async function registerRun({ env, platform, dispatchId, project, recordDir }) {
+export async function registerRun({ env, platform, dispatchId, project, recordDir }, { unlink: unlinkEntry = unlink } = {}) {
   const indexDir = runIndexDir({ env, platform });
   if (indexDir === undefined) return;
   try {
@@ -541,7 +541,7 @@ async function registerRun({ env, platform, dispatchId, project, recordDir }) {
       if (typeof entry?.recordDir !== 'string') continue;
       // A finished run (result.json present) or a deleted record directory no longer belongs in the index.
       const retained = await stat(join(entry.recordDir, 'result.json')).then(() => false, () => stat(entry.recordDir).then(() => true, () => false));
-      if (!retained) await unlink(join(indexDir, name));
+      if (!retained) await unlinkEntry(join(indexDir, name));
     }
     await writeFile(join(indexDir, `${dispatchId}.json`), `${JSON.stringify(indexEntry({ dispatchId, project, recordDir }))}\n`, { mode: PRIVATE_FILE });
   } catch { /* the index is best effort */ }

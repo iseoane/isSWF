@@ -1,5 +1,5 @@
 import { briefIdentity, classifyRun, listRuns } from '../tools/isswf-runs-core.mjs';
-import { classifyRecord, indexEntry, readIndexedRuns, readStreamTail, runIndexDir, runLine, tailActivity, userDataDir } from '../tools/isswf-runs-view-core.mjs';
+import { classifyRecord, indexEntry, readIndexedRuns, readStreamTail, readTailWith, runIndexDir, runLine, tailActivity, tailCommand, userDataDir } from '../tools/isswf-runs-view-core.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
@@ -128,6 +128,26 @@ try {
   const tail = await readStreamTail(smallFs, '/s');
   assert.ok(tail.length <= 64 * 1024 && tail.startsWith('{'), 'the cut drops the leading partial line');
   assert.equal(await readStreamTail({ stat: async () => { throw new Error('ENOENT'); } }, '/s'), undefined);
+
+  // The ranged read is a spawned process with the path as its own argument: `tail -c` on Linux and macOS, PowerShell on Windows.
+  assert.deepEqual(tailCommand('/d/rec/x y/stream.ndjson', { windows: false, bytes: 65536 }), ['tail', '-c', '65536', '--', '/d/rec/x y/stream.ndjson']);
+  const winCommand = tailCommand("C:\\d\\o'brien\\stream.ndjson", { windows: true, bytes: 65536 });
+  assert.deepEqual(winCommand.slice(0, 3), ['powershell.exe', '-NoProfile', '-NonInteractive']);
+  assert.equal(winCommand[3], '-Command');
+  assert.equal(winCommand.length, 5);
+  assert.ok(winCommand[4].includes("'C:\\d\\o''brien\\stream.ndjson'") && winCommand[4].includes('65536'), 'the path is one quoted literal with its quote doubled');
+  assert.equal(tailCommand('C:\\d\\a"b', { windows: true, bytes: 9 }), undefined, 'a path PowerShell would parse as code is refused');
+  assert.equal(tailCommand('/d/a\nb', { windows: false, bytes: 9 })?.[4], '/d/a\nb', 'a path stays one argument on Linux');
+  const calls = [];
+  const spawned = await readTailWith(async argv => { calls.push(argv); return { exitCode: 0, stdout: 'tail text', isStdoutTruncated: false }; }, '/s', { windows: false, bytes: 8 });
+  assert.equal(spawned, 'tail text');
+  assert.deepEqual(calls, [['tail', '-c', '8', '--', '/s']]);
+  await assert.rejects(readTailWith(async () => ({ exitCode: 1, stdout: '' }), '/s', { windows: false, bytes: 8 }), /tail/);
+  await assert.rejects(readTailWith(async () => ({ exitCode: 0, stdout: 'cut', isStdoutTruncated: true }), '/s', { windows: false, bytes: 8 }), /tail/);
+  // When the process fails the capped whole read stands in; a stream over the cap is not read.
+  const failing = { stat: async () => ({ size: small.length }), readTail: async () => { throw new Error('spawn failed'); }, read: async () => small };
+  assert.ok((await readStreamTail(failing, '/s')).length <= 64 * 1024, 'a failed process falls back to the capped read');
+  assert.equal(await readStreamTail({ ...failing, stat: async () => ({ size: big.length }) }, '/s'), undefined);
 
   // The line: initiative/job, role, model and effort, elapsed, tokens, cost and last action; unknown parts are left out, never invented.
   const base = { state: 'running', run: { ...record(111), initiative: 'I0105', job: 'J002' } };

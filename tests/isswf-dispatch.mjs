@@ -1,4 +1,4 @@
-import { defaultAcpxPath, handoffReadOptions } from '../tools/isswf-dispatch-core.mjs';
+import { defaultAcpxPath, handoffReadOptions, registerRun } from '../tools/isswf-dispatch-core.mjs';
 import { gitFixtureArgs, initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -348,6 +348,19 @@ try {
     assert.deepEqual(JSON.parse(await readFile(join(indexDir, `${result.dispatchId}.json`), 'utf8')), { version: 1, kind: 'isswf.dispatch.index', dispatchId: result.dispatchId, project, recordDir: recordDirFor('run-index') });
     assert.equal(await stat(join(indexDir, 'stale.json')).then(() => true, () => false), false, 'the stale entry is pruned');
     assert.equal(await stat(join(indexDir, 'done.json')).then(() => true, () => false), false, 'the finished entry is pruned');
+    // A prune unlink that fails (a reader holding the file on Windows, a parallel dispatch removing it first) never stops the own entry.
+    {
+      const exists = path => stat(path).then(() => true, () => false);
+      await mkdir(join(root, 'gone.records'), { recursive: true });
+      await writeFile(join(root, 'gone.records', 'result.json'), '{}');
+      for (const id of ['a-held', 'b-held']) await writeFile(join(indexDir, `${id}.json`), JSON.stringify({ version: 1, kind: 'isswf.dispatch.index', dispatchId: id, project, recordDir: join(root, 'gone.records') }));
+      const failing = async path => { if (path.endsWith('a-held.json')) throw Object.assign(new Error('EPERM'), { code: 'EPERM' }); await unlink(path); };
+      await registerRun({ env: { ...process.env, XDG_DATA_HOME: join(root, 'data-home') }, platform: process.platform, dispatchId: 'own-run', project, recordDir: join(root, 'own.records') }, { unlink: failing });
+      assert.equal(await exists(join(indexDir, 'own-run.json')), true, 'the own entry is written although one prune failed');
+      assert.equal(await exists(join(indexDir, 'b-held.json')), false, 'the other finished entry is still pruned');
+      await unlink(join(indexDir, 'a-held.json'));
+      await unlink(join(indexDir, 'own-run.json'));
+    }
     const unregistered = (await run('run-index-none', 'ok', { env: { ...envFor('run-index-none', 'ok'), XDG_DATA_HOME: '', HOME: '', LOCALAPPDATA: '' } }));
     assert.equal(unregistered.status, 'finished', 'a missing data directory does not stop the dispatch');
   }
