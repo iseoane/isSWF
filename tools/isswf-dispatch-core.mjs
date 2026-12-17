@@ -9,9 +9,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { assignmentOf, resolveDir, samePath } from './isswf-branch-guard-core.mjs';
 import { ACPX_PINS } from './isswf-acpx-pins.mjs';
 import { resolveHost } from './isswf-director.mjs';
-import { validateDispatch, selectionEntry } from './isswf-dispatch-guard-core.mjs';
+import { BRIEF_PATH, validateDispatch, selectionEntry } from './isswf-dispatch-guard-core.mjs';
 import { MAX_HANDOFF_BYTES, handoffReferences, sha256Hex } from './isswf-handoff-core.mjs';
 import { reviewBindings } from './git-evidence-bindings.mjs';
+import { jobSize, SIZE_LINE } from './isswf-plan-core.mjs';
 import { stateDirectory } from './project-state.mjs';
 
 // One row per target agent: the acpx name, effort option, role-profile location and delivery, guard host, input shape, route handling, reviewer evidence route and proven read-only mechanism.
@@ -28,6 +29,8 @@ const DEFAULT_FACTORY_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const ROLES = ['isswf-worker', 'isswf-reviewer', 'isswf-researcher', 'isswf-planner'];
 const READ_ONLY_ROLES = new Set(['isswf-reviewer', 'isswf-researcher', 'isswf-planner']);
 const ROLE_TIMEOUT_MS = { 'isswf-worker': 30 * 60 * 1000, 'isswf-reviewer': 9 * 60 * 1000, 'isswf-researcher': 9 * 60 * 1000, 'isswf-planner': 9 * 60 * 1000 };
+// A worker on an M or L brief gets twice the default, as the plan's size says the job is larger.
+const LARGE_WORKER_TIMEOUT_MS = 60 * 60 * 1000;
 const MAX_TASK_BYTES = 16 * 1024;
 const TOOL_REFUSAL = '{"ok":false,"code":';
 // The lines a task uses to name the factory root: dispatch appends its own `Trusted factory root:` line, so a task that names another root would give the child two.
@@ -686,6 +689,14 @@ export async function dispatch(options = {}) {
   }
 }
 
+/** The `Size` token (XS, S, M or L) of the brief a task names under the checkout's state directory, or undefined when the task names none, the file is unreadable or it states no size. */
+async function briefSize(checkout, task) {
+  const brief = BRIEF_PATH.exec(task);
+  if (brief === null) return undefined;
+  const text = await readFile(join(checkout, stateDirectory(checkout), ...brief[0].split(/[\\/]/u)), 'utf8').catch(() => undefined);
+  return jobSize(SIZE_LINE.exec(text ?? '')?.[1]) ?? undefined;
+}
+
 async function runDispatch({
   project, agent, role, task, recordDir, acpx, timeoutMs, selection,
   env = process.env, platform = process.platform, agentCommand, factoryRoot = DEFAULT_FACTORY_ROOT,
@@ -720,10 +731,9 @@ async function runDispatch({
   // `--acpx` is optional: without it the dispatch uses the standard pinned prefix under the user data directory.
   const acpxCli = acpx ?? await resolveDefaultAcpx({ env, platform });
   if ((await stat(acpxCli).catch(() => undefined))?.isFile() !== true) throw fail('invalid-acpx', `the acpx CLI ${acpxCli} is not a file`);
-  timeoutMs ??= ROLE_TIMEOUT_MS[role];
-
   let checkout;
   try { checkout = await realpath(project); } catch (error) { throw fail('project-not-found', `the project cannot be resolved: ${error.message}`); }
+  timeoutMs ??= role === 'isswf-worker' && ['M', 'L'].includes(await briefSize(checkout, task)) ? LARGE_WORKER_TIMEOUT_MS : ROLE_TIMEOUT_MS[role];
   if (role === 'isswf-worker') {
     const assigned = assignmentOf(task);
     if (assigned === undefined) throw fail('assignment-required', 'a worker task needs `checkout: <absolute path>` and `branch: <name>` lines');
