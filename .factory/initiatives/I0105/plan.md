@@ -32,13 +32,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: The initiatives panel shows the running subagents above the initiatives
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: A001 under brief r1, then review V001.
+- Next step: None.
 
 ### Acceptance
 
@@ -47,7 +47,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V003 pass (delta); job tier exit 0
 
 ## J003
 
