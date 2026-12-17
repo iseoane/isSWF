@@ -153,6 +153,34 @@ for (const command of [
   assert.deepEqual(guardCommand('gh pr checks 1'), {});
 }
 
+// Process-name waiting: a loop on pgrep -f or pkill -f matches its own shell, so the wait command replaces it.
+for (const command of [
+  'while pgrep -f isswf-dispatch; do sleep 30; done',
+  'until ! pgrep -f "isswf-verify"; do sleep 10; done',
+  'while pgrep -af isswf-dispatch >/dev/null; do sleep 5; done',
+  'while pgrep --full isswf-dispatch; do sleep 5; done',
+  'for i in 1 2 3; do pgrep -f isswf-verify || break; sleep 60; done',
+  'while pkill -f -0 isswf-dispatch; do sleep 5; done',
+  'while /usr/bin/pgrep -fl isswf; do sleep 5; done',
+  'while ($true) { pgrep -f isswf-dispatch; Start-Sleep -Seconds 5 }',
+  'watch -n 5 pgrep -f isswf-dispatch',
+]) refused(command, 'process-waiting');
+for (const command of [
+  'pgrep -f isswf-dispatch',
+  'pgrep -x node',
+  'pgrep -u iseoane node',
+  'if pgrep -f isswf-dispatch; then echo busy; fi',
+  'while pgrep -x node; do sleep 5; done',
+  'for p in a b; do echo $p; done',
+  'pgrep -f isswf-dispatch && echo running',
+  'echo "while pgrep -f x; do sleep 1; done"',
+  'node tools/isswf-wait.mjs --timeout 600 /r/a /r/b',
+]) allowed(command);
+{
+  const verdict = guardCommand('while pgrep -f isswf-dispatch; do sleep 30; done');
+  for (const part of ['process-waiting', 'matches its own shell', 'tools/isswf-wait.mjs', 'not a retry signal']) assert.ok(verdict.deny.includes(part), part);
+}
+
 // Package acquisition.
 for (const command of [
   'npx --version',
