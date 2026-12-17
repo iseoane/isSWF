@@ -26,6 +26,8 @@ Typos, formatting, receipts and evidence that do not alter scope or acceptance a
 
 Whenever a job is added to the canonical plan or re-planned, including when the coordinator plans without a planner, the job states an XS/S/M/L size with a one-line reason, judged by verification cost as described in the [planning guidance](../../../roles/references/planning.md#size-units-by-verification-cost). Dispatch S and plain M jobs as they are; split every L job, and every M job close to L, into independently useful S or M parts before dispatch. When re-planning, re-size affected jobs. Record each job's size and reason in the plan.
 
+A job that changes dispatch or guards together with a host boundary (the Claude, Pi or Windows launch, permission or path handling) is at least M, and its brief grants three correction cycles instead of two.
+
 ### XS jobs
 
 An XS job follows the [canonical size definition](../../../roles/references/planning.md#size-units-by-verification-cost): the coordinator implements it itself instead of dispatching a writer, runs its focused checks and keeps one independent review round ([dispatch](dispatch.md), [review-dispatch](review-dispatch.md)).
