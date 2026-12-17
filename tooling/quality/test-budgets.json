@@ -42,6 +42,7 @@
     "linux": 9
   },
   "tests/isswf-command-guard.mjs": 32,
+  "tests/isswf-wait.mjs": 3,
   "tests/isswf-compaction.mjs": 18,
   "tests/isswf-director.mjs": {
     "win32": 16,

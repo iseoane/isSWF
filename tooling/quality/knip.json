@@ -18,6 +18,7 @@
     "tools/isswf-handoff-coverage-core.mjs",
     "tools/isswf-review-prepare.mjs",
     "tools/isswf-ci-state.mjs",
+    "tools/isswf-wait.mjs",
     "tools/isswf-misses.mjs",
     "tools/isswf-misses-core.mjs",
     "tools/isswf-acceptance-core.mjs",
