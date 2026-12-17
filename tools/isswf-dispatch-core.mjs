@@ -2,11 +2,12 @@
 import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { closeSync, constants, openSync } from 'node:fs';
-import { access, chmod, copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { access, chmod, copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, unlink, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, win32 } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { briefIdentity } from './isswf-runs-core.mjs';
+import { indexEntry, runIndexDir, userDataDir } from './isswf-runs-view-core.mjs';
 import { assignmentOf, resolveDir, samePath } from './isswf-branch-guard-core.mjs';
 import { ACPX_PINS } from './isswf-acpx-pins.mjs';
 import { resolveHost } from './isswf-director.mjs';
@@ -521,13 +522,26 @@ const nodeModulesOf = file => {
  * Only an absolute value counts; without one the answer is undefined and the caller refuses with the install steps.
  */
 export function defaultAcpxPath({ env = process.env, platform = process.platform } = {}) {
-  const paths = platform === 'win32' ? win32 : posix;
-  const absolute = value => typeof value === 'string' && value !== '' && paths.isAbsolute(value) ? value : undefined;
-  const home = absolute(env.HOME);
-  const dataDir = platform === 'win32'
-    ? absolute(env.LOCALAPPDATA)
-    : absolute(env.XDG_DATA_HOME) ?? (home !== undefined ? paths.join(home, '.local', 'share') : undefined);
-  return dataDir === undefined ? undefined : paths.join(dataDir, 'isswf', 'acpx', 'node_modules', 'acpx', 'dist', 'cli.js');
+  const dataDir = userDataDir({ env, platform });
+  return dataDir === undefined ? undefined : (platform === 'win32' ? win32 : posix).join(dataDir, 'isswf', 'acpx', 'node_modules', 'acpx', 'dist', 'cli.js');
+}
+
+/**
+ * Registers a run in the per-user index the panes read (`<user data directory>/isswf/runs/index/<dispatchId>.json`) and removes the
+ * entries whose record directory no longer exists. The index is a convenience: a failure to write it never stops the dispatch.
+ */
+async function registerRun({ env, platform, dispatchId, project, recordDir }) {
+  const indexDir = runIndexDir({ env, platform });
+  if (indexDir === undefined) return;
+  try {
+    await mkdir(indexDir, { recursive: true });
+    for (const name of await readdir(indexDir)) {
+      if (!name.endsWith('.json')) continue;
+      const entry = await readFile(join(indexDir, name), 'utf8').then(JSON.parse, () => undefined);
+      if (typeof entry?.recordDir === 'string' && !(await stat(entry.recordDir).then(() => true, () => false))) await unlink(join(indexDir, name));
+    }
+    await writeFile(join(indexDir, `${dispatchId}.json`), `${JSON.stringify(indexEntry({ dispatchId, project, recordDir }))}\n`, { mode: PRIVATE_FILE });
+  } catch { /* the index is best effort */ }
 }
 
 const DEFAULT_ACPX_STEPS = 'create a pinned prefix whose absolute path ends in /isswf/acpx, copy the release\'s delegation/package.json and delegation/package-lock.json into it, install them with `npm ci --prefix <pinned prefix> --ignore-scripts`, and pass <prefix>/node_modules/acpx/dist/cli.js as --acpx (docs/en/installation.md)';
@@ -778,6 +792,7 @@ async function runDispatch({
   const runRecord = { version: 1, kind: 'isswf.dispatch.run', project: checkout, ...briefIdentity(task), role, agent, model: entry.model, effort: entry.effort, startedAt, pid: process.pid, ...(taskFile !== undefined && { taskFile }) };
   const fds = [openSync(streamPath, 'w', PRIVATE_FILE), openSync(stderrPath, 'w', PRIVATE_FILE)];
   await writeFile(join(recordDir, 'run.json'), `${JSON.stringify(runRecord, null, 2)}\n`, { mode: PRIVATE_FILE });
+  await registerRun({ env, platform, dispatchId, project: checkout, recordDir });
   const childEnv = withPathPrefix({ ...inheritedEnv, ...readOnlyEnv, [DISPATCH_MARKER]: dispatchId, ...evidenceOptions.env }, evidenceOptions.pathEntry, platform);
   let child;
   try {

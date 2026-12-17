@@ -43,12 +43,18 @@ try {
 
 
   // The pane's view reads through an injected fs and pid probe, in either path form; fixtures are in-memory so no Windows host is needed.
-  const memoryFs = files => ({
-    exists: async path => path in files || Object.keys(files).some(name => name.startsWith(`${path}/`) || name.startsWith(`${path}\\`)),
-    stat: async path => (path in files ? { size: files[path].length, kind: 'file', mtimeMs: 1 } : Promise.reject(new Error('ENOENT'))),
-    read: async path => (path in files ? files[path] : Promise.reject(new Error('ENOENT'))),
-    list: async path => Object.keys(files).filter(name => name.startsWith(`${path}/`) || name.startsWith(`${path}\\`)).map(name => ({ name: name.slice(path.length + 1), kind: 'file' })),
-  });
+  // Keys are compared in the form the readers resolve pointers to: forward slashes and a lower-case drive letter.
+  const norm = path => path.replaceAll('\\', '/').replace(/^[A-Za-z]:/u, drive => drive.toLowerCase());
+  const memoryFs = raw => {
+    const files = Object.fromEntries(Object.entries(raw).map(([name, value]) => [norm(name), value]));
+    const below = path => Object.keys(files).filter(name => name.startsWith(`${norm(path)}/`));
+    return {
+      exists: async path => norm(path) in files || below(path).length > 0,
+      stat: async path => (norm(path) in files ? { size: files[norm(path)].length, kind: 'file', mtimeMs: 1 } : Promise.reject(new Error('ENOENT'))),
+      read: async path => (norm(path) in files ? files[norm(path)] : Promise.reject(new Error('ENOENT'))),
+      list: async path => below(path).map(name => ({ name: name.slice(norm(path).length + 1), kind: 'file' })).filter(item => !item.name.includes('/')),
+    };
+  };
   const alive = new Set([111, 333]);
   const probe = async pid => alive.has(pid);
   const runJson = (pid, extra = {}) => JSON.stringify({ ...record(pid), project: '/w/job', initiative: 'I0105', job: 'J002', ...extra });
