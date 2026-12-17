@@ -8,6 +8,8 @@ export const PERSON_SECTION = /^##[ \t]+Always needs a person[ \t]*$/mu;
 const SCOPE_SECTION = /^##[ \t]+Scope(?: and acceptance)?[ \t]*$/miu;
 const COVERAGE_SECTION = /^##[ \t]+Acceptance coverage[ \t]*$/miu;
 const REVIEW_FULL = /^[ \t]*(?:[-*][ \t]+)?Review:[ \t]*full\b/imu;
+// The files that hold the lists: a change to them could drop an entry.
+const LIST_FILES = ['REVIEW.md', '.isswf/flow.json', '.factory/flow.json'];
 const LIGHT_SIZES = ['XS', 'S'];
 
 const normalize = path => path.trim().replaceAll('\\', '/').replace(/^\.\//u, '');
@@ -31,7 +33,7 @@ export function scopePaths(brief) {
 
 /**
  * The globs of paths whose job always gets a full review: the backticked globs under "Always needs a person" in REVIEW.md plus the
- * `fullReviewPaths` of the state's flow.json (`review` is the file's text and `flow` its parsed JSON, each undefined when absent).
+ * `fullReviewPaths` of the state's flow.json, and the files that hold those lists (`review` is the file's text and `flow` its parsed JSON, each undefined when absent).
  * Undefined when neither lists anything or when flow.json is not `{ fullReviewPaths: [string] }`: an unreadable fact is not an empty list.
  */
 export function sensitiveGlobs({ review, flow }) {
@@ -43,7 +45,7 @@ export function sensitiveGlobs({ review, flow }) {
     fromFlow = listed.map(normalize);
   }
   const globs = [...fromReview, ...fromFlow];
-  return globs.length ? globs : undefined;
+  return globs.length ? [...globs, ...LIST_FILES] : undefined;
 }
 
 /** `path (glob)` for each path a glob matches. A glob in a path stands for any name; a trailing `/` stands for a file below it. */
@@ -163,7 +165,7 @@ function reviewStep(facts) {
   const { attempts, reviews } = facts;
   if (reviews.length < attempts.length) {
     const prior = reviews.length ? reviewCandidateOf(reviews.at(-1).text) : undefined;
-    const command = `${tool(facts, 'isswf-review-prepare.mjs')} prepare --project ${quote(facts.project)} --initiative ${facts.initiative} --job ${facts.job} --brief ${facts.briefFile} --checkpoint ${facts.checkpoint} --candidate ${facts.branchHead} --worktree ${quote(facts.worktree)}${prior ? ` --since ${prior}` : ''}`;
+    const command = `${tool(facts, 'isswf-review-prepare.mjs')} prepare --project ${quote(facts.worktree)} --initiative ${facts.initiative} --job ${facts.job} --brief ${facts.briefFile} --checkpoint ${facts.checkpoint} --base ${facts.briefBase} --candidate ${facts.branchHead}${prior ? ` --since ${prior}` : ''}`;
     return { name: 'review', missing: [`a review record for ${nameOf(attempts, attempts.length - 1)}`], command, round: reviews.length + 1 };
   }
   const last = reviews.at(-1);
@@ -175,7 +177,7 @@ function reviewStep(facts) {
     return { name: 'correct', missing: [`a correction attempt for the findings of ${label}`], command: dispatchWorker(facts), unfilled: DISPATCH_FILL, round: reviews.length + 1 };
   }
   if (verdict === 'inconclusive') return operator(`${label} is inconclusive. Accept it, run the review again or change the scope?`);
-  return { name: 'review', missing: [`the aggregate verdict of ${label}`], command: `${tool(facts, 'isswf-record-new.mjs')} review-from --project ${quote(facts.project)} --initiative ${facts.initiative} --job ${facts.job} --record ${label} --report <report file>`, round: reviews.length };
+  return { name: 'review', missing: [`the aggregate verdict of ${label}`], command: `${tool(facts, 'isswf-record-new.mjs')} review-from --project ${quote(facts.worktree)} --initiative ${facts.initiative} --job ${facts.job} --record ${label} --report <report file>`, round: reviews.length };
 }
 
 /**
