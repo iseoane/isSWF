@@ -443,11 +443,11 @@ function assertPiReadOnlyConfigAllowed(effective, agentName) {
 
 // Per-agent read-only mechanisms, selected by the `readOnly` field of an AGENTS row. Pi's side of pi-acp spawns `pi --mode rpc --no-themes` with no tool flags and inherits the environment (pi-acp 0.0.33 `PiRpcProcess.spawn`), so PI_CODING_AGENT_DIR selects a generated settings file; Claude requests permission for writes in mode=default, which acpx's deny-all policy refuses.
 const READ_ONLY_MECHANISMS = {
-  // acpx 0.26.0 and claude-agent-acp 0.117.1 offer no supported way to drop a tool from the model's list, so the launch prompt names the tools the role has and says every other one is denied.
+  // acpx 0.26.0 and claude-agent-acp 0.117.1 offer no supported way to drop a tool from the model's list, so the launch prompt names the tools the role has and says every other one is denied. A profile's MCP tools are left out: the launch attaches no MCP server for them and --deny-all refuses an unapproved MCP call, so only the bound evidence tools, which the launch attaches and approves, are named.
   'acpx-mode-deny': ({ profile, evidenceTools }) => ({
     acpxGlobalArgs: ['--deny-all'],
     acpxExecArgs: ['--config-option', 'mode=default'],
-    promptNotice: `Tools available in this launch: ${[...profile.tools, ...evidenceTools].join(', ')}. Every other tool, including Bash, PowerShell, Agent, Edit and Write, is denied; do not call one.`,
+    promptNotice: `Tools available in this launch: ${[...profile.tools.filter(tool => !tool.startsWith('mcp__')), ...evidenceTools].join(', ')}. Every other tool, including Bash, PowerShell, Agent, Edit and Write, is denied; do not call one.`,
   }),
   'pi-profile-settings': async ({ profile, env, project, acpxAgent, agentCommand }) => {
     if (profile.tools.length === 0 || profile.extensions.length === 0) throw fail('profile-invalid', `${profile.file} needs tools and subagentOnlyExtensions for a read-only Pi launch`);
