@@ -75,6 +75,7 @@ Before choosing a path for a new request, adding or re-planning jobs, reclassify
 Classify what this assignment needs and briefly explain why:
 
 - When you observe a miss (a CI failure on a reviewed candidate that local checks did not report, or a revert), record the [miss block](../../roles/references/retrospective.md#misses) at once in the job's records, never by editing a reviewer's verdict; the retrospective collects it. `isswf-misses detect` proposes such blocks from Git and CI data; the coordinator still records and attributes them.
+- At each step of a job, run `node <factory-root>/tools/isswf-flow.mjs --project <primary checkout> --initiative I0001 --job J001`: it prints the flow, its facts, the step and the command. Only `Review: full` in the brief tightens it; nothing selects `light`, and a reviewer dispatch for a `light` job is refused.
 - Select optional methodology from the [trigger table](#optional-methodology-triggers) below.
 
 ### Optional methodology triggers
@@ -178,7 +179,7 @@ On a safety stop, denial/no-retry, timeout, cancellation, or exhausted budget, s
 
 A plan, partial commit, agent response, or `ready-for-agent` state does not prove verified implementation. If execution or review is unavailable, state that and leave it pending. Do not promise integration, acceptance, merge, or deployment. For a feature-to-PR assignment, do not treat successful implementation or a delivery draft as the endpoint: complete the covered publication/CI steps, then record the specific human integration decision with the observed PR and exact candidate.
 
-To integrate a reviewed job, judge risk and acceptance yourself against the current grants; the command never does. When they allow the merge, run `node <factory-root>/tools/isswf-integrate.mjs integrate --project <primary checkout> --initiative I0001 --job J001 --branch <job branch> --head <40-hex> --pr <n> --evidence "<one line>"` instead of merging by hand.
+Judge integration risk and acceptance yourself against the current grants, then run the `integrate` command `isswf-flow` prints.
 
 At the end, return the brief or result, blockers, observed evidence, and the next verifiable boundary. Keep unrelated legacy workflows and unauthorized work outside this unit.
 

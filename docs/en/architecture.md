@@ -31,6 +31,7 @@ These tools package the factory, manage a project's installation and read or pre
 | Refuse direct role dispatch and validate a dispatched role task | `tools/isswf-dispatch-guard-core.mjs`, `tools/isswf-dispatch-guard-pi-extension.mjs`, `hooks/register.tsx` |
 | Check that installed Engram and Codegraph are configured for the selected host, and write the Engram project identity | `tools/isswf-memory-check-core.mjs`, `tools/isswf-memory-check.mjs` |
 | Read a pull request's CI state once for its exact head | `tools/isswf-ci-state-core.mjs`, `tools/isswf-ci-state.mjs` |
+| Say which flow a job takes and what its next step is | `tools/isswf-flow.mjs`, `tools/isswf-flow-core.mjs` |
 | Integrate a reviewed job and derive its delivery lifecycle state | `tools/isswf-delivery-core.mjs`, `tools/isswf-integrate.mjs` |
 | Refuse a CI-waiting, package-acquiring or retired delegation-route shell command | `tools/isswf-command-core.mjs`, `tools/isswf-command-guard-pi-extension.mjs`, `hooks/register.tsx` |
 | Keep the coordinator's assignment through a compaction | `tools/isswf-compaction-core.mjs`, `tools/isswf-compaction-pi-extension.mjs`, `hooks/register.tsx` |

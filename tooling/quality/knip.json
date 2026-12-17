@@ -23,6 +23,8 @@
     "tools/isswf-acceptance-core.mjs",
     "tools/isswf-memory-check.mjs",
     "tools/isswf-integrate.mjs",
+    "tools/isswf-flow.mjs",
+    "tools/isswf-flow-core.mjs",
     "tools/isswf-verify.mjs",
     "tools/isswf-worktree.mjs",
     "hooks/register.tsx",
