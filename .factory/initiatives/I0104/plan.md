@@ -115,13 +115,13 @@ Integration: initiative-branch
 
 ## J004
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: Coordinator sizing rule for dispatch and host-boundary jobs
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J004/brief-r2.md)
 - Blocker: None.
-- Next step: Revise the brief on main if needed, then dispatch after the operator starts I0104.
+- Next step: A001 under brief r2, then review V001.
 
 ### Acceptance
 
@@ -147,17 +147,21 @@ Integration: initiative-branch
 
 ## J006
 
-- Status: in-progress
+- Status: completed
 - Size: XS
 - Objective: Worker timeout follows the brief size
 - Depends on: J002
 - Brief: [brief-r2.md](jobs/J006/brief-r2.md)
 - Blocker: None.
-- Next step: A001 under brief r2, then review V001.
+- Next step: None.
 
 ### Acceptance
 
 - The default worker timeout is 60 minutes for M and larger briefs (30 for S and XS), overridable with `--timeout-ms`; tests.
+
+### Evidence
+
+- V001 pass (Opus low); job tier exit 0 in 218 s; S1/S2 optional left open
 
 ## J007
 
@@ -193,13 +197,13 @@ Integration: initiative-branch
 
 ## J009
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: Shell guards check a commit whose directory is a variable
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J009/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J009/brief-r2.md)
 - Blocker: None.
-- Next step: Dispatch after the operator starts I0104.
+- Next step: A001 under brief r2, then review V001.
 
 ### Acceptance
 
@@ -279,13 +283,13 @@ Integration: initiative-branch
 
 ## J014
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: Claude read-only launches expose only the tools of their profile
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J014/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J014/brief-r2.md)
 - Blocker: None.
-- Next step: Dispatch after the operator starts I0104.
+- Next step: A001 under brief r2, then review V001.
 
 ### Acceptance
 
@@ -416,13 +420,13 @@ Integration: initiative-branch
 
 ## J022
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: Review preparation runs the checks the brief names and replays the recorded RED and GREEN
 - Depends on: J003
-- Brief: [brief-r1.md](jobs/J022/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J022/brief-r2.md)
 - Blocker: None.
-- Next step: Paused by the operator. Set the target base to the initiative tip in a new brief revision, then start after J003.
+- Next step: A001 under brief r2, then review V001.
 
 ### Acceptance
 
