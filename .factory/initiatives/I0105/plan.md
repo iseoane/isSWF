@@ -6,6 +6,7 @@ Integration: initiative-branch
 
 ## Decisions
 
+- 2026-12-17: Operator chose "Lectura acotada" for J002 V001/V002 P1: the Claude pane reads only the end of `stream.ndjson` through a spawned process (`tail -c` on Linux, PowerShell on Windows); AC2 stands unchanged. Correction A003 (last cycle) also fixes S3.
 - 2026-12-17: Operator proposal, during I0104: a small panel above the initiatives that lists the running subagents, with status-line-style information on each line. Proposed two jobs: a run record that dispatch writes when it starts, and the panel section that reads it. Liveness comes from the recorded pid and `result.json`, never from process-name matching. Operator: "ok". Prepared only; no job is started.
 - 2026-12-17: Operator started I0105 in parallel with I0104 ("podriamos arrancar en paralelo el I0105?", "asi avanzamos en ambas iniciativas"). J001 starts under brief r1 on Claude Sonnet medium.
 - 2026-12-17: Operator: "en el panel del director podiamos hacer lo mismo!". Added J003: the director panel shows the same lines for every project, so `run.json` also records the project.
