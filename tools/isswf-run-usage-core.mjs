@@ -505,22 +505,26 @@ async function resolveDispatchUsage({ id, recordDir }, { fs, claudeDir, piDir, p
   try { result = JSON.parse(read.text); } catch { return unknownUsage('result-invalid'); }
   if (!result || typeof result !== 'object' || Array.isArray(result) || result.kind !== 'isswf.dispatch' || result.dispatchId !== id) return unknownUsage('result-invalid');
   if (result.agent === 'claude') {
-    // The session transcript Claude wrote carries the reads and commands; result.json keeps only the totals acpx reported.
+    const usage = result.usage;
+    let tokens;
+    let costUsd = UNKNOWN;
+    if (usage && typeof usage === 'object' && !Array.isArray(usage) && COUNTERS.every(key => Number.isSafeInteger(usage[key]) && usage[key] >= 0)) {
+      tokens = Object.fromEntries(COUNTERS.map(key => [key, usage[key]]));
+      if (typeof usage.costUsd === 'number' && Number.isFinite(usage.costUsd) && usage.costUsd >= 0) costUsd = usage.costUsd;
+    }
+    // The session transcript Claude wrote carries the reads and commands; the totals acpx reported stay the tokens and cost.
     const located = typeof result.sessionId === 'string' && ID['claude session'].test(result.sessionId) ? await locateClaude(fs, claudeDir, 'session', result.sessionId) : null;
     if (located) {
       try {
         const read = await readFile(fs, located.path);
-        return { ...claudeUsage(read.text, 'session', read.invalid, read.full, project), host: 'claude' };
+        const observed = { ...claudeUsage(read.text, 'session', read.invalid, read.full, project), host: 'claude' };
+        if (!tokens) return observed;
+        delete observed.tokensPartial;
+        delete observed.costPartial;
+        return { ...observed, tokens, costUsd };
       } catch { /* the totals below still resolve */ }
     }
-    const usage = result.usage;
-    if (!usage || typeof usage !== 'object' || Array.isArray(usage)) return unknownUsage('usage-missing');
-    const tokens = {};
-    for (const key of COUNTERS) {
-      if (!Number.isSafeInteger(usage[key]) || usage[key] < 0) return unknownUsage('usage-missing');
-      tokens[key] = usage[key];
-    }
-    const costUsd = typeof usage.costUsd === 'number' && Number.isFinite(usage.costUsd) && usage.costUsd >= 0 ? usage.costUsd : UNKNOWN;
+    if (!tokens) return unknownUsage('usage-missing');
     return {
       found: true, finished: result.status === 'finished', model: UNKNOWN, tokens, durationMs: UNKNOWN,
       skills: UNKNOWN, agentsReads: UNKNOWN, usedSkills: UNKNOWN, usedReferences: UNKNOWN, usedHostGuides: UNKNOWN, costUsd,
