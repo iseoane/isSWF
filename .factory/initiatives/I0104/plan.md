@@ -85,7 +85,7 @@ Integration: initiative-branch
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J003/brief-r2.md)
 - Blocker: None.
-- Next step: Dispatch the worker for A001.
+- Next step: Continue the worker stopped by low memory, from its worktree, when the operator says so.
 
 ### Acceptance
 
@@ -236,13 +236,13 @@ Integration: initiative-branch
 
 ## J013
 
-- Status: in-progress
+- Status: awaiting-human
 - Size: S
 - Objective: Retrospectives count as records
 - Depends on: J011
 - Brief: [brief-r4.md](jobs/J013/brief-r4.md)
-- Blocker: None.
-- Next step: Reduce to the push guard (A004), then review V004, stamp and integrate.
+- Blocker: V004 failed (F12, F13; F14 is a suggestion) and the fourth round is spent. Question to the operator: correct the three findings and integrate on the focused test and the job-tier stamp, without a fifth review?
+- Next step: On a yes: attempt A005, checks, stamp and integration with the operator's decision recorded; on a no: close the job without integrating.
 
 ### Acceptance
 
@@ -330,7 +330,7 @@ Integration: initiative-branch
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J019/brief-r2.md)
 - Blocker: None.
-- Next step: Correct V001 under brief r2 (A003), then review V002.
+- Next step: Continue the worker stopped by low memory, from its worktree, when the operator says so.
 
 ### Acceptance
 
