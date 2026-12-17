@@ -30,6 +30,9 @@ const READ_ONLY_ROLES = new Set(['isswf-reviewer', 'isswf-researcher', 'isswf-pl
 const ROLE_TIMEOUT_MS = { 'isswf-worker': 30 * 60 * 1000, 'isswf-reviewer': 9 * 60 * 1000, 'isswf-researcher': 9 * 60 * 1000, 'isswf-planner': 9 * 60 * 1000 };
 const MAX_TASK_BYTES = 16 * 1024;
 const TOOL_REFUSAL = '{"ok":false,"code":';
+// The lines a task uses to name the factory root: dispatch appends its own `Trusted factory root:` line, so a task that names another root would give the child two.
+const FACTORY_ROOT_LINE = /^[ \t]*(?:[-*][ \t]+)?(?:Trusted factory root|Factory root \(trusted\))[ \t]*:[ \t]*(.*?)[ \t]*$/gimu;
+const ABSOLUTE_PATH = /^(?:[\\/]|[A-Za-z]:[\\/])/u;
 const DISPATCH_MARKER = 'ISSWF_DISPATCH_ID';
 const MAX_TIMEOUT_MS = 2_147_483_647;
 const KILL_GRACE_MS = 5000;
@@ -654,6 +657,16 @@ async function prepareWindowsAcpxHome({ env, acpxAgent, adapterBin }) {
   return { home, env: { ...env, HOME: home, USERPROFILE: home } };
 }
 
+/** The first factory root the task names that is not `factoryRoot` (a relative value is another root), or undefined. */
+function foreignFactoryRoot(task, factoryRoot) {
+  const trusted = resolveDir(factoryRoot, '.');
+  for (const [, value] of task.matchAll(FACTORY_ROOT_LINE)) {
+    const named = value.replace(/^`(.*)`$/u, '$1');
+    if (!ABSOLUTE_PATH.test(named) || !samePath(resolveDir(named, '.'), trusted)) return value;
+  }
+  return undefined;
+}
+
 /**
  * Runs a role on one target agent through the real acpx CLI in `project`, a checkout whose state holds the plan, brief and `dispatch-selection.json`.
  * Refuses validation, guard and read-only configuration failures with a named `code` before creating the record directory or starting acpx.
@@ -685,6 +698,8 @@ async function runDispatch({
   }
   const refusedAt = task.split('\n').findIndex(line => line.includes(TOOL_REFUSAL)) + 1;
   if (refusedAt > 0) throw fail('invalid-task', `the task's line ${refusedAt} carries an isSWF tool refusal (${TOOL_REFUSAL}); the task text was probably replaced by a command's output`);
+  const foreignRoot = foreignFactoryRoot(task, factoryRoot);
+  if (foreignRoot !== undefined) throw fail('factory-root-mismatch', `the task names the factory root ${foreignRoot}, but this dispatch trusts ${factoryRoot}; the child would receive two roots. Remove the line or use the trusted root`);
   if (!Object.hasOwn(agentRows, agent)) throw fail('invalid-agent', `the agent must be one of ${Object.keys(agentRows).join(', ')}`);
   const row = agentRows[agent];
   const guardHost = row.guard?.host;
