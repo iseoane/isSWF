@@ -58,16 +58,22 @@ export async function flowOf({ project, initiative, job, branch, remote }) {
     const listed = briefBase && git(project, ['diff', '--no-renames', '--name-only', '-z', briefBase, head]);
     changed = listed && listed.status === 0 ? listed.stdout.split('\0').filter(path => path && !path.startsWith(`${root}/`)) : undefined;
   }
-  const review = await maybe(() => readFile(join(project, 'REVIEW.md'), 'utf8'));
-  const flowText = await maybe(() => readFile(join(project, ...`${stateDir}/flow.json`.split('/')), 'utf8'));
-  const flowJson = flowText === undefined ? undefined : (await maybe(async () => JSON.parse(flowText))) ?? null;
-  const verdict = decideFlow({ size: entry.size, changed, globs: sensitiveGlobs({ review, flow: flowJson }), brief: briefText });
-
   const configured = git(project, ['config', '--get', BASE_BRANCH_CONFIG]);
   const base = configuredBaseBranchFromResult({ status: configured.status, stdout: configured.stdout.trim() });
   const refOf = name => (out(project, ['rev-parse', '--verify', '-q', `refs/remotes/${remote}/${name}^{commit}`]) ? `refs/remotes/${remote}/${name}` : undefined);
   const baseRef = refOf(base);
   const targetRef = refOf(`initiative/${initiative}`) ?? baseRef;
+  // The lists of the working tree, the integration target and the job branch together: during an initiative the base may lack a list, or an entry, that the others hold.
+  const readers = [path => maybe(() => readFile(join(project, ...path.split('/')), 'utf8')), ...[targetRef, head].filter(Boolean).map(ref => path => out(project, ['show', `${ref}:${path}`]))];
+  const lists = [];
+  for (const read of readers) {
+    const review = await read('REVIEW.md');
+    const flowText = await read(`${stateDir}/flow.json`);
+    const flow = flowText === undefined ? undefined : (await maybe(() => JSON.parse(flowText))) ?? null;
+    if (review !== undefined || flow !== undefined) lists.push(sensitiveGlobs({ review, flow }));
+  }
+  const globs = lists.includes(undefined) ? undefined : [...new Set(lists.flat())];
+  const verdict = decideFlow({ size: entry.size, changed, globs, brief: briefText });
   const primary = slash((out(project, ['worktree', 'list', '--porcelain']) ?? '').split(/\r?\n/u).find(line => line.startsWith('worktree '))?.slice('worktree '.length) ?? project);
   const blocks = (out(project, ['worktree', 'list', '--porcelain']) ?? '').split(/\r?\n\r?\n/u);
   const checkedOut = blocks.find(block => block.split(/\r?\n/u).includes(`branch refs/heads/${branch}`))?.split(/\r?\n/u).find(line => line.startsWith('worktree '))?.slice('worktree '.length);
