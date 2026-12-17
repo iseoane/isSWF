@@ -39,6 +39,7 @@ These tools package the factory, manage a project's installation and read or pre
 | Show every inventoried project in a director pane on both hosts | `tools/isswf-director-pane-core.mjs`, `hooks/register.tsx`, `tools/isswf-initiatives-pi-extension.mjs` |
 | Warn at turn end about an in-progress job with a committed brief and no launch | `tools/isswf-undispatched-core.mjs`, `tools/isswf-compaction-pi-extension.mjs`, `hooks/register.tsx` |
 | Refuse a `git commit` on a branch the session did not select | `tools/isswf-branch-guard-core.mjs`, `tools/isswf-command-core.mjs`, `tools/isswf-command-guard-pi-extension.mjs`, `hooks/register.tsx` |
+| Refuse a Codegraph explore call on a linked worktree | `tools/isswf-codegraph-guard-core.mjs`, `tools/isswf-command-guard-pi-extension.mjs`, `hooks/register.tsx` |
 
 The release compiler bundles tool entrypoints into one Bun executable and supplies each module's original identity and package-root paths. Original source files remain verified provenance. Source development still runs on Node.js.
 

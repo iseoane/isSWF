@@ -11,6 +11,7 @@ import { checkVerificationCommit } from './isswf-verification-guard-core.mjs';
 import { checkRecordsPush } from './isswf-records-push-guard-core.mjs';
 import { checkIntegrationGate } from './isswf-integration-gate-core.mjs';
 import { gateCoverage } from './isswf-handoff-coverage-core.mjs';
+import { checkCodegraphCall } from './isswf-codegraph-guard-core.mjs';
 
 const SHELL_TOOLS = new Set(['bash', 'powershell']);
 const RELEASE_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -34,7 +35,7 @@ async function readLimited(path, limit) {
   }
 }
 
-// Refuses a CI-waiting or package-acquisition shell command, a `git commit` on a branch the session did not select, and one that records a plan
+// Refuses a Codegraph explore call on a linked worktree, a CI-waiting or package-acquisition shell command, a `git commit` on a branch the session did not select, and one that records a plan
 // isswf-status cannot read back, a `git push` to the base branch that carries more than work records without the recorded grant, or (in enforce mode) an integration
 // command for a head without a verification stamp, before it runs. Observe mode adds the gate's note to the result of that command.
 // Both cores fail open, so a fault never blocks a call. It is registered through the package for the main session and declared by the
@@ -73,6 +74,9 @@ export default function (pi) {
   });
 
   pi.on('tool_call', async (event, ctx) => {
+    // A Codegraph explore call on a linked worktree is refused before it runs; the core fails open.
+    const codegraph = await checkCodegraphCall({ tool: event?.toolName, input: event?.input, cwd: ctx?.cwd, read: path => readFile(path, 'utf8') });
+    if (codegraph.deny !== undefined) return { block: true, reason: codegraph.deny };
     if (!SHELL_TOOLS.has(event?.toolName)) return undefined;
     const { command } = event.input ?? {};
     if (typeof ctx?.cwd !== 'string') return undefined;
