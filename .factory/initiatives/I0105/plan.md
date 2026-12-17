@@ -1,0 +1,47 @@
+# I0105: Running subagents panel
+
+Type: enhancement
+
+Integration: initiative-branch
+
+## Decisions
+
+- 2026-12-17: Operator proposal, during I0104: a small panel above the initiatives that lists the running subagents, with status-line-style information on each line. Proposed two jobs: a run record that dispatch writes when it starts, and the panel section that reads it. Liveness comes from the recorded pid and `result.json`, never from process-name matching. Operator: "ok". Prepared only; no job is started.
+
+## J001
+
+- Status: pending
+- Size: S
+- Objective: A dispatch run records who it is and how it runs when it starts
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Write brief r1 when the operator starts the initiative.
+
+### Acceptance
+
+- `isswf dispatch` writes `run.json` in its record directory before it launches the agent. The file holds the initiative, job, role, agent, model, effort, start time, pid and task file. Covered by tests that do not call a model on Linux and Windows path forms, and documented in the en/es guides.
+- A reader tells running, finished and orphaned runs apart from `run.json`, the pid and `result.json` alone: a finished run has `result.json`; an orphaned run's pid is gone without one. Process names are never matched.
+
+### Evidence
+
+- None.
+
+## J002
+
+- Status: pending
+- Size: M
+- Objective: The initiatives panel shows the running subagents above the initiatives
+- Depends on: J001
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Write brief r1 after J001 integrates.
+
+### Acceptance
+
+- In Claude Code, the panel section in `hooks/register.tsx` lists one line per running or orphaned run, above the initiatives. Each line shows initiative, job, role, model and effort, elapsed time, tokens and cost so far, and the last action, read from the end of `stream.ndjson` without reading the whole file. Finished runs leave the list.
+- Pi's support for the same view is decided in the brief: built, or a recorded limit. Tests cover the parsing and liveness without model calls on Linux and Windows; the en/es guides state it.
+
+### Evidence
+
+- None.
