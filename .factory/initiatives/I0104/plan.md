@@ -371,13 +371,13 @@ Integration: initiative-branch
 
 ## J020
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: Review preparation writes the whole launch, so no parameter is typed by hand
 - Depends on: J002
-- Brief: [brief-r1.md](jobs/J020/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J020/brief-r1.md)
 - Blocker: None.
-- Next step: Write brief r1 on the current initiative tip, then start; the I0104 start covers it.
+- Next step: A001 under brief r1 (Sonnet high), then review V001.
 
 ### Acceptance
 
