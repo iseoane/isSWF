@@ -656,6 +656,7 @@ try {
     if (line.startsWith('- Base commit SHA:')) return `- Base commit SHA: ${base}`;
     if (line.startsWith('- Candidate commit SHA')) return `- Candidate commit SHA, or reproducible snapshot identity: ${candidate}`;
     if (line.startsWith('- Review timestamp:')) return '- Review timestamp: exact time not observed';
+    if (line.startsWith('- Verdict:')) return '- Verdict: pass';
     if (line.startsWith('- Aggregate verdict')) return "- Aggregate verdict, copied verbatim from the reviewer's report header: pass";
     return line;
   }).join('\n');
