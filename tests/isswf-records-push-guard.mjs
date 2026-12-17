@@ -7,7 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
-const { checkRecordsPush, GRANT_LINE } = await import(pathToFileURL(join(source, 'tools/isswf-records-push-guard-core.mjs')));
+const { checkRecordsPush, GRANT_LINE, isRecordPath } = await import(pathToFileURL(join(source, 'tools/isswf-records-push-guard-core.mjs')));
 
 const temp = realpathSync(mkdtempSync(join(tmpdir(), 'isswf-records-push-')));
 const run = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' });
@@ -163,6 +163,43 @@ try {
   write(modern, '.isswf/initiatives/I0001/plan.md', 'zzz\n');
   commit(modern, 'records after the grant');
   assert.equal((await checker(modern)('git push origin main')).deny, undefined);
+
+  // A retrospective is a record: a direct Markdown child of the selected state's `retrospectives/` goes with the grant, alone or with initiative records.
+  const retro = makeRepo('retro', `# Setup\n\n${GRANT}`);
+  const RETRO = '.factory/retrospectives/2026-12-16-i0103.md';
+  const retroDeny = async (...paths) => {
+    run(retro, 'reset', '-q', '--hard', 'origin/main');
+    for (const path of paths) write(retro, path, 'r\n');
+    commit(retro, 'change');
+    return (await checker(retro)('git push origin main')).deny;
+  };
+  for (const paths of [[RETRO], ['.factory/retrospectives/a_b.c-D.9.md'], [RETRO, record]]) assert.equal(await retroDeny(...paths), undefined, paths.join(', '));
+  // Every other shape keeps the pull request path and names the offending path.
+  for (const path of ['.factory/retrospectives/sub/x.md', '.factory/retrospectives/x.txt', '.factory/retrospectives/x.MD', '.factory/retrospectives/x.md.txt', '.factory/retrospectives/a b.md', '.factory/retrospectives/.md', '.factory/retrospectives-x/x.md', '.factory/retrospective/x.md', '.isswf/retrospectives/x.md', 'retrospectives/x.md']) {
+    assert.ok((await retroDeny(RETRO, path))?.includes(`${path} is not a work record`), path);
+  }
+  assert.match((await retroDeny(RETRO, 'README.md')) ?? '', /README\.md is not a work record under \.factory\/initiatives\/ or a Markdown file directly under \.factory\/retrospectives\//u, 'the refusal says what a record is');
+  // A rename counts as its two paths: from or to another path is refused.
+  run(retro, 'reset', '-q', '--hard', 'origin/main');
+  run(retro, 'mv', 'README.md', '.factory/retrospectives/readme.md');
+  commit(retro, 'rename into retrospectives');
+  assert.match((await checker(retro)('git push origin main')).deny ?? '', /README\.md is not a work record/u, 'a rename from another path');
+  run(retro, 'reset', '-q', '--hard', 'origin/main');
+  write(retro, RETRO, 'r\n');
+  commit(retro, 'retrospective');
+  run(retro, 'push', '-q', 'origin', 'main');
+  mkdirSync(join(retro, 'docs'), { recursive: true });
+  run(retro, 'mv', RETRO, 'docs/r.md');
+  commit(retro, 'rename out of retrospectives');
+  assert.ok((await checker(retro)('git push origin main')).deny?.includes('docs/r.md is not a work record'), 'a rename to another path');
+  // Without the grant a retrospective push is refused as an initiative record push is.
+  const retroUngranted = makeRepo('retro-ungranted', '# Setup\n');
+  write(retroUngranted, RETRO, 'r\n');
+  commit(retroUngranted, 'retrospective');
+  assert.match((await checker(retroUngranted)('git push origin main')).deny ?? '', /Records-only direct push: granted/u, 'the grant is still needed');
+  // The shared definition, on the spellings Git reports on Linux and Windows alike (forward slashes always; a backslash is part of no record name).
+  for (const [state, path] of [['.factory', RETRO], ['.isswf', '.isswf/retrospectives/x.md'], ['.factory', '.factory/initiatives/I0001/plan.md']]) assert.equal(isRecordPath(state, path), true, path);
+  for (const [state, path] of [['.factory', '.factory\\retrospectives\\x.md'], ['.factory', '.factory/retrospectives\\x.md'], ['.factory', '.factory/retrospectives/../plan.md'], ['.factory', '.factory/retrospectives/x.md/'], ['.factory', 'C:/p/.factory/retrospectives/x.md'], ['.factory', '.isswf/retrospectives/x.md'], ['.isswf', '.factory/retrospectives/x.md'], ['.factory', '.factory/retrospectives/x.md\n']]) assert.equal(isRecordPath(state, path), false, path);
 
   // A git fault allows the command.
   assert.equal((await checkRecordsPush({ command: 'git push origin main', cwd: granted, git: async () => { throw Error('no git'); }, read: async () => '' })).deny, undefined);

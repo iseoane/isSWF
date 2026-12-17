@@ -183,6 +183,25 @@ try {
   edit(recordsOnly, record, 'b\n', 'records');
   assert.deepEqual(await checker(recordsOnly)('git push origin feat'), {}, 'a branch of records alone has nothing to stamp');
 
+  // A retrospective is a record too: a direct Markdown child of `retrospectives/` needs no stamp of its own and does not break the equivalence of a stamped tree.
+  const RETRO = '.factory/retrospectives/2026-12-16-i0103.md';
+  const retros = makeRepo('retros', ENFORCE);
+  const retrosCode = edit(retros, 'tools/a.mjs', 'a\n', 'code');
+  stamp(retros, retrosCode);
+  edit(retros, RETRO, 'r\n', 'retrospective');
+  assert.deepEqual(await checker(retros)('git push origin feat'), {}, 'a retrospective on a stamped head');
+  const retroAmended = makeRepo('retro-amended', ENFORCE);
+  stamp(retroAmended, edit(retroAmended, 'tools/a.mjs', 'a\n', 'code'));
+  write(retroAmended, RETRO, 'r\n');
+  run(retroAmended, 'add', '-A');
+  run(retroAmended, 'commit', '-q', '--amend', '--no-edit');
+  assert.deepEqual(await checker(retroAmended)('git push origin feat'), {}, 'code identical to a stamped commit, apart from a retrospective');
+  // Any other shape, such as a look-alike of a retrospective, needs a stamp; the newest unstamped commit is named.
+  for (const path of ['.factory/retrospectives/sub/x.md', '.factory/retrospectives/x.txt', '.factory/retrospectives/x.MD', '.factory/retrospectives-x/x.md', '.isswf/retrospectives/x.md', 'retrospectives/x.md']) {
+    const shape = edit(retros, path, 'r\n', `shape ${path}`);
+    assert.match((await checker(retros)('git push origin feat')).deny ?? '', new RegExp(shape.slice(0, 7), 'u'), `${path} needs a stamp`);
+  }
+
   // A merge of the base into a stamped branch brings in the base's code, which the branch's stamp need not cover; code the merge itself adds is unstamped.
   const merged = makeRepo('merged', ENFORCE);
   stamp(merged, edit(merged, 'tools/a.mjs', 'a\n', 'a'));
