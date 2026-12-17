@@ -91,17 +91,21 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: The reviewer reports every real defect in one round by default
 - Depends on: None
 - Brief: [brief-r3.md](jobs/J003/brief-r3.md)
 - Blocker: None.
-- Next step: Paused by the operator. On resumption: under brief r3, remove the code that moves to J022, correct V001 F6 in A003, run the job tier in WSL, then review V002.
+- Next step: None.
 
 ### Acceptance
 
 - The reviewer reports every real defect in one round by default, and the record check refuses a failed review without the list of defect classes swept; the reviewer effort is `low`.
+
+### Evidence
+
+- Merged into initiative/I0104, V003 passed, job-tier stamp on the code commit
 
 ## J004
 
