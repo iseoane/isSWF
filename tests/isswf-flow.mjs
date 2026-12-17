@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { gitFixtureArgs, initRepository } from './support/git-fixture.mjs';
 
 const source = resolve(process.argv[2] || '.');
-const { decideFlow, diffPaths, nextStep, sensitiveGlobs } = await import(pathToFileURL(join(source, 'tools/isswf-flow-core.mjs')));
+const { decideFlow, diffPaths, nextStep, sensitiveGlobs, sensitiveHits } = await import(pathToFileURL(join(source, 'tools/isswf-flow-core.mjs')));
 
 const REVIEW = '# Review\n\n## Always needs a person\n\n- `.github/workflows/**`\n- Host boundaries: `.agents/hosts/**`, `tools/build-release.mjs`\n\n## Skip unless\n\n- `docs/**`\n';
 const FLOW_JSON = { schemaVersion: 1, fullReviewPaths: ['tools/*guard*', 'hooks/**'] };
@@ -49,10 +49,12 @@ for (const path of ['hooks/register.tsx', 'HOOKS/register.tsx', 'Hooks\\register
 // A `*` stays inside one path segment, and a name that only resembles a glob is harmless.
 for (const path of ['tools/a.mjs', 'hooks.md', 'docs/en/a.md', 'tools/guard/a.mjs', 'tools/build-release.mjs.bak']) assert.equal(light({ changed: [path] }).flow, 'light', path);
 // The glob sources: REVIEW.md alone, flow.json alone, none.
-assert.deepEqual(sensitiveGlobs({ review: REVIEW, flow: undefined }), ['.github/workflows/**', '.agents/hosts/**', 'tools/build-release.mjs']);
-assert.deepEqual(sensitiveGlobs({ review: undefined, flow: FLOW_JSON }), ['tools/*guard*', 'hooks/**']);
+assert.deepEqual(sensitiveGlobs({ review: REVIEW, flow: undefined }), ['.github/workflows/**', '.agents/hosts/**', 'tools/build-release.mjs', 'REVIEW.md', '.isswf/flow.json', '.factory/flow.json']);
+assert.deepEqual(sensitiveGlobs({ review: undefined, flow: FLOW_JSON }), ['tools/*guard*', 'hooks/**', 'REVIEW.md', '.isswf/flow.json', '.factory/flow.json']);
 assert.equal(sensitiveGlobs({ review: undefined, flow: undefined }), undefined);
 assert.equal(sensitiveGlobs({ review: REVIEW, flow: { fullReviewPaths: 'hooks/**' } }), undefined, 'a malformed flow.json is an unreadable fact');
+// The files that hold the lists are sensitive themselves, so a change cannot drop an entry and go unreviewed.
+for (const path of ['REVIEW.md', '.factory/flow.json', '.isswf/flow.json']) assert.equal(sensitiveHits([path], sensitiveGlobs({ flow: { fullReviewPaths: ['hooks/**'] } })).length, 1, path);
 assert.equal(sensitiveGlobs({ review: '# Review\n\nno such section\n', flow: undefined }), undefined, 'a REVIEW.md without the section lists nothing');
 
 // The changed paths of a diff name both sides of a rename and a copy, and a mode or binary change.
@@ -134,7 +136,8 @@ const verdictRecord = (verdict, round = 1) => ({ text: `- Aggregate verdict, cop
   const implement = stepOf({ attempts: [] }, 'implement', { missing: ['an attempt record A001'], command: ['isswf-dispatch.mjs', '--project "' + WORK + '"', '--role isswf-worker'] });
   assert.deepEqual(implement.unfilled, ['--agent', '--task-file', '--record-dir']);
   // Full: review, then correct, then stamp, publish and integrate.
-  const review = stepOf({}, 'review', { missing: ['a review record for A001'], command: ['isswf-review-prepare.mjs" prepare', '--initiative I0104', '--job J019', '--candidate ' + 'e3'.repeat(20), '--checkpoint ' + 'd3'.repeat(20), 'brief-r1.md'] });
+  const review = stepOf({}, 'review', { missing: ['a review record for A001'], command: ['isswf-review-prepare.mjs" prepare', `--project "${WORK}"`, '--initiative I0104', '--job J019', '--base ' + facts().briefBase, '--candidate ' + 'e3'.repeat(20), '--checkpoint ' + 'd3'.repeat(20), 'brief-r1.md'] });
+  assert.ok(!review.command.includes('--worktree'), 'the job worktree is on its branch, and --worktree takes a detached one');
   assert.equal(review.round, 1);
   stepOf({ reviews: [{ name: 'V001.md', text: '- Review round: 1\n' }] }, 'review', { missing: ['the aggregate verdict of V001'] });
   stepOf({ reviews: [{ name: 'V001.md', ...verdictRecord('fail') }] }, 'correct', { command: ['isswf-dispatch.mjs', '--role isswf-worker'] });
@@ -228,6 +231,14 @@ try {
   assert.ok(result.json.step.command.includes('isswf-dispatch.mjs'));
   // An explicit branch name is read the same way; the head is the branch's.
   assert.equal(run('--branch', 'i0001-j001').json.facts.head, head);
+  // A list that only the job branch holds yet (the base gets it when the initiative closes) counts too, and dropping an entry there does not drop the base's.
+  git(project, 'checkout', '-q', 'i0001-j001');
+  await write('.factory/flow.json', JSON.stringify({ schemaVersion: 1, fullReviewPaths: ['lib/**'] }));
+  await write('lib/x.mjs', 'a\n');
+  commit('another list');
+  git(project, 'checkout', '-q', 'main');
+  result = run();
+  for (const path of ['lib/x.mjs', 'hooks/old.tsx']) assert.ok(result.json.facts.sensitive.some(hit => hit.startsWith(`${path} (`)), `${path}: ${result.json.facts.sensitive.join()}`);
   // An unreadable plan is a refusal that names it, not a guess.
   const missing = spawnSync(process.execPath, [join(source, 'tools/isswf-flow.mjs'), '--project', project, '--initiative', 'I0099', '--job', 'J001'], { encoding: 'utf8', windowsHide: true });
   assert.equal(missing.status, 1);
