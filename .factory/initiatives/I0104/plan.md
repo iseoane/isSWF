@@ -386,13 +386,13 @@ Integration: initiative-branch
 
 ## J021
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: One command closes a reviewed job and reports every missing step at once
 - Depends on: J019
-- Brief: [brief-r1.md](jobs/J021/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J021/brief-r1.md)
 - Blocker: None.
-- Next step: Write brief r1 on the current initiative tip, then start; the I0104 start covers it.
+- Next step: A001 under brief r1 (Fable 5.2 medium), then review V001.
 
 ### Acceptance
 
