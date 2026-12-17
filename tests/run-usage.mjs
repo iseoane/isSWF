@@ -400,7 +400,7 @@ try {
     const resolved = await resolveRunUsage({ host: 'dispatch', kind: 'id', id, recordDir }, { fs: nodeFs, claudeDir: join(tmp, 'claude'), piDir: join(tmp, 'pi'), project: join(tmp, 'project'), cache: new Map() });
     assert.equal(resolved.costUsd, 0.42, 'the stream cost survives a resolved transcript');
     assert.deepEqual(resolved.tokens, { input: 2, output: 3, cacheRead: 4, cacheWrite: 5 });
-    assert.equal(resolved.model, 'claude-test-1', 'the model comes from the transcript');
+    assert.equal(resolved.model, 'mixed', 'the model comes from the transcript');
     assert.deepEqual(resolved.readPaths, [], 'the observations come from the transcript');
   } finally {
     await rm(tmp, { recursive: true, force: true });

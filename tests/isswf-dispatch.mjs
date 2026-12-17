@@ -394,6 +394,9 @@ try {
     await put(join(jobDir, 'A001.md'), `# Attempt\n\n- Brief path: I0001/jobs/J001/brief-r1.md\n${runLine}\n`);
     const checked = spawnSync(process.execPath, [join(source, 'tools/isswf-record-check.mjs'), '--project', project, '--file', join(jobDir, 'A001.md')], { encoding: 'utf8', windowsHide: true, timeout: 30000, env: { ...process.env, CLAUDE_CONFIG_DIR: claudeDir, PI_CODING_AGENT_DIR: join(root, 'run-line-pi') } });
     assert.deepEqual(JSON.parse(checked.stdout).files[0].notes, ['brief names methodology the run never read: .agents/roles/references/comments.md']);
+    // Only a worker writes an attempt record, so another role's prompt carries no Run line.
+    await run('run-line-researcher', 'ok', { role: 'isswf-researcher', task: baseTask() });
+    assert.doesNotMatch(await readFile(envFor('run-line-researcher', 'ok').STANDIN_PROMPT, 'utf8'), /Run line/u);
   }
 
   // Without --acpx the dispatch resolves the standard pinned prefix under the user data directory, per platform.
