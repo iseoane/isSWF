@@ -61,21 +61,24 @@ export async function classifyRecord(fs, recordDir, pidAlive) {
 
 const slashed = path => path.replaceAll('\\', '/').replace(/\/+$/u, '').replace(/^[A-Za-z]:/u, drive => drive.toLowerCase());
 
-// A linked worktree belongs to the project whose Git common directory it shares.
-async function sameProject(fs, project, candidate) {
+// A linked worktree belongs to the project whose Git common directory it shares. `commonDirs` memoizes the lookups of one read.
+async function sameProject(fs, project, candidate, commonDirs) {
   if (slashed(project) === slashed(candidate)) return true;
-  const [mine, theirs] = await Promise.all([gitCommonDir(fs, project), gitCommonDir(fs, candidate)]);
+  const commonDir = path => commonDirs.get(path) ?? commonDirs.set(path, gitCommonDir(fs, path)).get(path);
+  const [mine, theirs] = await Promise.all([commonDir(project), commonDir(candidate)]);
   return mine !== null && mine === theirs;
 }
 
 /**
- * The running and orphaned runs registered in `indexDir` that belong to `project`, oldest first, each with its `dispatchId`; only the newest `MAX_INDEX_ENTRIES` are kept, so retained finished runs never crowd out a live one.
+ * The running and orphaned runs registered in `indexDir`, read once, grouped by the first of `projects` each belongs to (a linked worktree belongs to its project);
+ * a group is `{ project, runs }`, in the order of `projects`, absent when the project has no live run. Runs are oldest first, each with its `dispatchId`, and only the newest `MAX_INDEX_ENTRIES` per project are kept, so retained finished runs never crowd out a live one.
  * `isswf dispatch` also prunes finished runs, which keeps the entries read here few.
  * An entry whose record directory is gone, a finished run and an unreadable entry are skipped; `isswf dispatch` prunes the stale files.
  */
-export async function readIndexedRuns(fs, { indexDir, project, pidAlive }) {
+export async function readRunsByProject(fs, { indexDir, projects, pidAlive }) {
   let names;
   try { names = (await fs.list(indexDir)).map(item => item.name).filter(name => typeof name === 'string' && name.endsWith('.json')); } catch { return []; }
+  const commonDirs = new Map();
   const read = async name => {
     const path = pathJoin(indexDir, name);
     let entry;
@@ -86,9 +89,34 @@ export async function readIndexedRuns(fs, { indexDir, project, pidAlive }) {
     if (typeof entry?.recordDir !== 'string' || typeof entry.project !== 'string' || typeof entry.dispatchId !== 'string') return undefined;
     const classified = await classifyRecord(fs, entry.recordDir, pidAlive);
     if (classified === undefined || classified.state === 'finished') return undefined;
-    return (await sameProject(fs, project, entry.project)) ? { ...classified, dispatchId: entry.dispatchId } : undefined;
+    for (const project of projects) {
+      if (await sameProject(fs, project, entry.project, commonDirs)) return { project, run: { ...classified, dispatchId: entry.dispatchId } };
+    }
+    return undefined;
   };
-  return (await Promise.all(names.map(read))).filter(Boolean).sort((a, b) => String(a.run.startedAt).localeCompare(String(b.run.startedAt))).slice(-MAX_INDEX_ENTRIES);
+  const found = (await Promise.all(names.map(read))).filter(Boolean);
+  return projects.flatMap((project, position) => {
+    if (projects.indexOf(project) !== position) return [];
+    const runs = found.filter(item => item.project === project).map(item => item.run)
+      .sort((x, y) => String(x.run.startedAt).localeCompare(String(y.run.startedAt))).slice(-MAX_INDEX_ENTRIES);
+    return runs.length ? [{ project, runs }] : [];
+  });
+}
+
+/** The first `max` runs over all groups, so a pane reads only the tails it shows; `omitted` counts the rest. */
+export function limitGroups(groups, max) {
+  let room = max;
+  const kept = [];
+  for (const { project, runs } of groups) {
+    if (room > 0) kept.push({ project, runs: runs.slice(0, room) });
+    room -= runs.length;
+  }
+  return { groups: kept, omitted: Math.max(0, -room) };
+}
+
+/** The live runs of one project; the single-project case of `readRunsByProject`. */
+export async function readIndexedRuns(fs, { indexDir, project, pidAlive }) {
+  return (await readRunsByProject(fs, { indexDir, projects: [project], pidAlive }))[0]?.runs ?? [];
 }
 
 /** The stream's last usage and last action: `{ tokens, costUsd, action }`, each present only when the tail holds it. A cut or half-written line is skipped. */
