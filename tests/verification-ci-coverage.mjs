@@ -16,7 +16,7 @@ const TEST_RUN = /\bnode\s+tests[\\/]([\w-]+)\.mjs\b/gu;
 const QUALITY_TEST = /['"]tests[\\/]([\w-]+)\.mjs['"]/gu;
 
 /** The tests each job of a workflow runs, with the platforms and the event they run on: `{ test, platforms, dispatchOnly }`. */
-export function workflowTests(text) {
+function workflowTests(text) {
   const lines = text.split(/\r?\n/u);
   const found = [];
   let jobPlatforms = null;
@@ -69,13 +69,13 @@ export function workflowTests(text) {
 }
 
 /** The `tests/*.mjs` that the `check-quality` source names, which it runs on the Linux CI job only. */
-export const qualityTests = text => new Set([...text.matchAll(QUALITY_TEST)].map(([, name]) => name));
+const qualityTests = text => new Set([...text.matchAll(QUALITY_TEST)].map(([, name]) => name));
 
 /**
  * Describes each test CI or `check-quality` runs that the manifest does not cover, and each exemption that is not valid.
  * `exemptions` maps a test name to its reason.
  */
-export function ciCoverageGaps({ workflow, quality, checks, exemptions }) {
+function ciCoverageGaps({ workflow, quality, checks, exemptions }) {
   const rows = new Map();
   for (const check of checks) {
     const [command, script] = check.argv;
@@ -155,7 +155,54 @@ assert.deepEqual(gapsWith({ checks: [row('both', ['linux']), row('win-only', ['w
 assert.throws(() => workflowTests(WORKFLOW.replace("runner.os == 'Windows'", 'github.ref == main')), /unrecognised step condition/u);
 
 // The repository: the real workflow, check-quality and manifest, with the exemptions below.
-const EXEMPT = {};
+// Tests with no row, each named so that a new test is never exempt by accident.
+const MANUAL_ONLY = 'runs only in a manually dispatched workflow, where it builds and installs real packages or hosts';
+const QUALITY_ONLY = 'runs only in check-quality, which CI runs on Linux; Windows gets no CI run of it and no local row';
+const EXEMPT = {
+  'platform-package': MANUAL_ONLY,
+  'host-discovery': MANUAL_ONLY,
+  'source-host-isolation': MANUAL_ONLY,
+  'audit-archive': QUALITY_ONLY,
+  'bun-release': QUALITY_ONLY,
+  'check-budgets': QUALITY_ONLY,
+  'check-coverage-mode': QUALITY_ONLY,
+  'check-quality-tools': QUALITY_ONLY,
+  'check-test-budgets': QUALITY_ONLY,
+  'ci-minutes': QUALITY_ONLY,
+  'directory-sync-portability': QUALITY_ONLY,
+  'documentation': QUALITY_ONLY,
+  'git-blobs': QUALITY_ONLY,
+  'git-literal-pathspecs': QUALITY_ONLY,
+  'initiative-next-action': QUALITY_ONLY,
+  'issue-intake': QUALITY_ONLY,
+  'isswf-branch-guard': QUALITY_ONLY,
+  'isswf-integrate': QUALITY_ONLY,
+  'isswf-integrate-recovery': QUALITY_ONLY,
+  'isswf-integrate-refusals': QUALITY_ONLY,
+  'isswf-integrate-refusals-ci': QUALITY_ONLY,
+  'isswf-integrate-refusals-state': QUALITY_ONLY,
+  'isswf-plan-commit-guard': QUALITY_ONLY,
+  'isswf-plan-commit-guard-close': QUALITY_ONLY,
+  'isswf-plan-commit-guard-records': QUALITY_ONLY,
+  'isswf-plan-edit': QUALITY_ONLY,
+  'isswf-record-guard': QUALITY_ONLY,
+  'isswf-record-new': QUALITY_ONLY,
+  'isswf-record-new-create': QUALITY_ONLY,
+  'isswf-records-push-guard': QUALITY_ONLY,
+  'isswf-worktree': QUALITY_ONLY,
+  'package-metadata': QUALITY_ONLY,
+  'path-containment-portability': QUALITY_ONLY,
+  'project-quality': QUALITY_ONLY,
+  'release-source-batch': QUALITY_ONLY,
+  'review-guidance': QUALITY_ONLY,
+  'token-native-auto-pi': QUALITY_ONLY,
+  'token-native-usage': QUALITY_ONLY,
+  'token-report': QUALITY_ONLY,
+  'unrun-tests': QUALITY_ONLY,
+  'worker-methodology': QUALITY_ONLY,
+  'workflow-flow': QUALITY_ONLY,
+  'worktree-location': QUALITY_ONLY,
+};
 const read = path => readFileSync(join(source, path), 'utf8');
 const { checks } = JSON.parse(read('.factory/verification.json'));
 const gaps = ciCoverageGaps({ workflow: read('.github/workflows/quality.yml'), quality: read('tools/check-quality.mjs'), checks, exemptions: EXEMPT });
