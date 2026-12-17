@@ -313,19 +313,21 @@ const runTaskkill = pid => new Promise(done => {
   execFile('taskkill', ['/pid', String(pid), '/T', '/F'], { timeout: KILL_GRACE_MS, windowsHide: true }, error => done(error ? (typeof error.code === 'number' ? error.code : undefined) : 0));
 });
 
-/** The Windows process table as pid → `{ ppid, created }`, or `undefined` when it cannot be read; `created` orders a process after its parent when a recorded parent number was reused. */
+/** The Windows process table as pid → `{ ppid, created }` from one listing's outcome, or `undefined` when it cannot be trusted; `created` orders a process after its parent when a recorded parent number was reused. */
+export function parseWindowsProcessTable(error, stdout) {
+  if (error) return undefined;
+  const table = new Map();
+  for (const line of stdout.split(/\r?\n/u)) {
+    const match = /^(\d+) (\d+) (\d+)$/u.exec(line.trim());
+    if (match) table.set(Number(match[1]), { ppid: Number(match[2]), created: BigInt(match[3]) });
+  }
+  return table.size > 0 ? table : undefined;
+}
+
 function listWindowsProcesses() {
   const script = "Get-CimInstance Win32_Process | ForEach-Object { '{0} {1} {2}' -f $_.ProcessId, $_.ParentProcessId, $_.CreationDate.ToFileTimeUtc() }";
   return new Promise(done => {
-    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { timeout: KILL_GRACE_MS, windowsHide: true }, (error, stdout) => {
-      if (error) { done(undefined); return; }
-      const table = new Map();
-      for (const line of stdout.split(/\r?\n/u)) {
-        const match = /^(\d+) (\d+) (\d+)$/u.exec(line.trim());
-        if (match) table.set(Number(match[1]), { ppid: Number(match[2]), created: BigInt(match[3]) });
-      }
-      done(table.size > 0 ? table : undefined);
-    });
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { timeout: KILL_GRACE_MS, windowsHide: true }, (error, stdout) => done(parseWindowsProcessTable(error, stdout)));
   });
 }
 
