@@ -6,6 +6,7 @@ Integration: initiative-branch
 
 ## Decisions
 
+- 2026-12-17: Operator: "Acotar el objetivo (Recomendado)". J014 narrows to stating the available tools in the read-only launch prompt and keeping deny-all; the pinned acpx and Claude adapter cannot remove tools from the model's list (A001). Brief r3.
 - 2026-12-17: J005 A/B result. Arm A (Sonnet medium): 6.4 min, $0.71, 13.7k output tokens, V001 pass with one record-wording suggestion. Arm B (Sonnet high): 7.5 min, $0.72, 18.7k output tokens, V002 pass with one docs/code wording suggestion and edits outside the brief's Included list. Arm A integrates; branch i0104-j005b is not integrated. Workers stay on Sonnet medium.
 - 2026-12-17: Operator: "Ok haz la prueba". J005 runs as an A/B worker trial: Sonnet medium (A001, branch i0104-j005) against Sonnet high (A002, branch i0104-j005b), same brief r2 and base; both reviewed by Opus low; compare time, cost, findings and rounds; only the better arm integrates.
 - 2026-12-15: prepared from `.factory/retrospectives/2026-12-15-i0103-partial.md` P1-P6, all accepted by the operator ("Todas"); operator "Adelante con lo que puedas". Not started: starts after I0103 closes, because J001-J003 and J005-J006 touch `isswf dispatch` and `isswf-review-prepare`, which I0103 J008 may still change. Briefs r1 prepared 2026-12-15 (operator "Prepara ya") on base 2159ed1a; r2 if I0103 changes their paths.
@@ -65,13 +66,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: Review records are filled from the dispatch result
 - Depends on: J022
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J001/brief-r2.md)
 - Blocker: None.
-- Next step: Revise the brief on main if needed, then dispatch after the operator starts I0104.
+- Next step: A001 under brief r2, then review V001.
 
 ### Acceptance
 
@@ -115,17 +116,21 @@ Integration: initiative-branch
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: Coordinator sizing rule for dispatch and host-boundary jobs
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J004/brief-r2.md)
 - Blocker: None.
-- Next step: A001 under brief r2, then review V001.
+- Next step: None.
 
 ### Acceptance
 
 - The coordinator's sizing guidance says a job changing dispatch or guards together with a host boundary is at least M with three correction cycles; en/es guides; check-docs passes.
+
+### Evidence
+
+- V002 pass (Opus low, delta); job tier exit 0 in 271 s
 
 ## J005
 
@@ -165,13 +170,13 @@ Integration: initiative-branch
 
 ## J007
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: Every brief considers every methodology resource, checked at commit; the unread-methodology check fires again for dispatched runs
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J007/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J007/brief-r2.md)
 - Blocker: None.
-- Next step: Revise the brief on main if needed, then dispatch after the operator starts I0104.
+- Next step: A001 under brief r2, then review V001.
 
 ### Acceptance
 
@@ -197,17 +202,21 @@ Integration: initiative-branch
 
 ## J009
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: Shell guards check a commit whose directory is a variable
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J009/brief-r2.md)
 - Blocker: None.
-- Next step: A001 under brief r2, then review V001.
+- Next step: None.
 
 ### Acceptance
 
 - The guards resolve a literal assignment made earlier in the same command (`R=C:/x; cd $R && git commit`), so the plan, record and branch guards check that commit; a `git commit` whose directory stays unresolved is refused when the session checkout has staged initiative records, naming the literal-path form; other commands keep their current behavior; negative tests cover quoted, reassigned and computed values.
+
+### Evidence
+
+- V003 pass (Opus low, delta); worker Claude trailers stripped from A003 commits (identical trees, V003 override); job tier exit 0 in 162 s; F5 suggestion left open
 
 ## J010
 
@@ -287,13 +296,13 @@ Integration: initiative-branch
 - Size: M
 - Objective: Claude read-only launches expose only the tools of their profile
 - Depends on: None
-- Brief: [brief-r2.md](jobs/J014/brief-r2.md)
-- Blocker: operator decision: the pinned acpx 0.26.0 and claude-agent-acp 0.117.1 offer no supported route to pass `tools`/`disallowedTools` (A001).
-- Next step: operator picks a route (settings file in checkout, launch-scoped config dir, proxy/newer package) or narrows the objective.
+- Brief: [brief-r3.md](jobs/J014/brief-r3.md)
+- Blocker: None.
+- Next step: A002 under brief r3, then review V001.
 
 ### Acceptance
 
-- A Claude reviewer, researcher or planner launched by `isswf dispatch` has only the tools its profile declares (plus the bound evidence tools of a bound reviewer): Bash, PowerShell, Agent and the edit tools are not available, instead of only being denied when they ask for permission; a launch that cannot establish this is refused with a named code; worker launches and Pi launches are unchanged.
+- A Claude reviewer, researcher or planner launched by `isswf dispatch` is told in its launch prompt which tools it has and that every other tool, including Bash, PowerShell, Agent and the edit tools, is denied; deny-all and the permission policy stay; worker and Pi launches are unchanged.
 
 ## J015
 
@@ -329,13 +338,13 @@ Integration: initiative-branch
 
 ## J017
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: A timeout during acpx startup leaves no process on Windows
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J017/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J017/brief-r2.md)
 - Blocker: None.
-- Next step: Dispatch after the operator starts I0104.
+- Next step: A001 under brief r2, then review V001.
 
 ### Acceptance
 
@@ -420,13 +429,13 @@ Integration: initiative-branch
 
 ## J022
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: Review preparation runs the checks the brief names and replays the recorded RED and GREEN
 - Depends on: J003
 - Brief: [brief-r2.md](jobs/J022/brief-r2.md)
 - Blocker: None.
-- Next step: A001 under brief r2, then review V001.
+- Next step: None.
 
 ### Acceptance
 
@@ -436,7 +445,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V001 pass (Opus low); job tier exit 0 in 209 s; F1 suggestion left open
 
 ## J023
 
