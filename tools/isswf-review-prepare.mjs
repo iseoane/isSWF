@@ -145,7 +145,7 @@ async function latestAttempt(target) {
 
 /**
  * Refuses a candidate whose code is not the code the latest attempt's reported checks ran on: each commit an entry names after "at" may
- * differ from the candidate only in the records under `<state>/initiatives/`, because a later commit of other code leaves the check
+ * differ from the candidate only in the isSWF state under `<state>/` (records and the dispatch selection), because a later commit of other code leaves the check
  * evidence about code the reviewer will not see. A named commit the repository does not hold is `commit-not-found`.
  */
 async function assertRecordedChecks({ target, git, attempt, candidate }) {
@@ -159,7 +159,7 @@ async function assertRecordedChecks({ target, git, attempt, candidate }) {
     } catch {
       throw recordError('commit-not-found', { field: attempt });
     }
-    if (changed.some(path => !path.startsWith(`${target.state}/initiatives/`))) throw recordError('recorded-checks-other-code', { field: attempt, expected: candidate });
+    if (changed.some(path => !path.startsWith(`${target.state}/`))) throw recordError('recorded-checks-other-code', { field: attempt, expected: candidate });
   }
 }
 
@@ -264,12 +264,12 @@ export async function prepareReview({ project, initiative, job, brief, checkpoin
   const directory = dirname(handoff.path);
   const stem = `${job}-${candidateSha.slice(0, 12)}`;
   const taskFile = join(directory, `${stem}.${id}.task.md`);
-  await writeOnce(taskFile, Buffer.from(reviewTask({ initiative, job, id, round: prior.length + 1, prior, attempt, target, envelope, promptLines: lines, base: baseSha, candidate: candidateSha }), 'utf8'));
   const recordDir = await freshRecordDir(directory, stem, id);
   const { path: record } = await createRecord({
     project, initiative, job, kind: 'review', id, role: 'reviewer', brief, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha,
     model: envelope.reviewer.model, effort: envelope.reviewer.effort, run, round: String(prior.length + 1),
   });
+  await writeOnce(taskFile, Buffer.from(reviewTask({ initiative, job, id, round: prior.length + 1, prior, attempt, target, envelope, promptLines: lines, base: baseSha, candidate: candidateSha }), 'utf8'));
   return {
     ok: true, initiative, job, id, record, handoff, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha, round: prior.length + 1, priorReviews: prior,
     ...(baseFrom ? { baseFrom } : {}),
