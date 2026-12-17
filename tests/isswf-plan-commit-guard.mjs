@@ -53,6 +53,35 @@ try {
   writeFileSync(planPath, good);
   run(repo, 'add', '-A');
 
+  // A literal assignment in the same command resolves the directory, so the commit is checked; one the guard cannot resolve is refused while initiative records are staged.
+  writeFileSync(planPath, broken);
+  run(repo, 'add', '-A');
+  const elsewhere = join(temp, 'elsewhere');
+  mkdirSync(elsewhere);
+  const from = (command, cwd) => checkPlanCommit({ command, cwd, git, read: async path => readFileSync(path, 'utf8') });
+  assert.match((await from(`R=${repo}; cd $R && git commit -m x`, elsewhere)).deny ?? '', /unsafe-brief-reference/u, 'a variable assigned in the command is resolved');
+  assert.match((await from(`export R=${repo} && git -C \${R} commit -m x`, elsewhere)).deny ?? '', /unsafe-brief-reference/u);
+  assert.equal((await from(`R=${repo}; R=${elsewhere}; cd $R && git commit -m x`, repo)).deny, undefined, 'the last assignment decides the directory');
+  const unresolved = await check('cd $(pwd) && git commit -m x');
+  assert.match(unresolved.deny ?? '', /plan commit guard[^]*staged initiative records[^]*literal path/u, 'an unresolved directory is refused while records are staged');
+  assert.match((await check('R=$(pwd); cd "$R" && git commit -m x')).deny ?? '', /literal path/u, 'computed and quoted values stay unresolved');
+  assert.equal((await from('cd $(pwd) && git commit -m x', elsewhere)).deny, undefined, 'a session checkout with no staged records is not blocked');
+  writeFileSync(planPath, good);
+  run(repo, 'add', '-A');
+  assert.equal((await check('cd $(pwd) && git commit -m x')).deny, undefined, 'nothing staged, nothing refused');
+  writeFileSync(join(repo, 'README.md'), 'changed\n');
+  run(repo, 'add', '-A');
+  assert.equal((await check('cd $(pwd) && git commit -m x')).deny, undefined, 'staged files that are not initiative records are not refused');
+  // Unstaged record changes are not staged records: the unresolved directory is refused only for what the commit would record.
+  writeFileSync(planPath, good.replace('Prepare.', 'Dispatch.'));
+  assert.equal((await check('cd $(pwd) && git commit -m x')).deny, undefined, 'a modified, unstaged record is not refused as staged');
+  // A commit that reads the working tree (an earlier `git add`, `-a`) records the unstaged record too, so it is refused.
+  assert.match((await check('cd $(pwd) && git add -A && git commit -m x')).deny ?? '', /staged initiative records/u, 'an earlier add records the unstaged record');
+  assert.match((await check('cd $(pwd) && git commit -a -m x')).deny ?? '', /staged initiative records/u, '-a records the unstaged record');
+  run(repo, 'add', '-A');
+  assert.match((await check('cd $(pwd) && git commit -m x')).deny ?? '', /staged initiative records/u, 'the same record staged is refused');
+  run(repo, 'reset', '-q', '--hard');
+
   // A newly added plan is checked like a changed one, staged or added by an earlier command of the same call.
   const newDir = join(repo, '.factory/initiatives/I0002'), newPath = join(newDir, 'plan.md');
   mkdirSync(newDir, { recursive: true });
