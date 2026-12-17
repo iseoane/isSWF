@@ -1,6 +1,6 @@
 // No Node imports: the wait loop takes its clock and file reads, so a test drives it without sleeping.
 
-// What isswf-verify reports for a check that did not pass; its `ok` alone does not say, because a failed check leaves `ok` true.
+// What isswf-verify reports for a check that did not pass. `ok: true` does not say the checks passed, because a failed check leaves it true; `ok: false` always means the tier did not pass.
 const TIER_FAILURES = new Set(['failed', 'timeout', 'refused', 'unavailable']);
 const DEFAULT_INTERVAL_SECONDS = 5;
 
@@ -47,6 +47,7 @@ function classify(text) {
   const exitCode = Number.isInteger(value.exitCode) ? { exitCode: value.exitCode } : {};
   if (typeof value.status === 'string') return { status: value.status === 'finished' || value.status === 'timeout' ? value.status : 'failed', result: value.status, ...exitCode };
   if (exitCode.exitCode !== undefined) return { status: exitCode.exitCode === 0 ? 'finished' : 'failed', ...exitCode };
+  if (value.ok === false) return { status: 'failed' };
   if (Array.isArray(value.results)) return { status: value.results.some(check => TIER_FAILURES.has(check?.status)) ? 'failed' : 'finished' };
   return undefined;
 }
