@@ -147,13 +147,13 @@ Integration: initiative-branch
 
 ## J006
 
-- Status: pending
+- Status: in-progress
 - Size: XS
 - Objective: Worker timeout follows the brief size
 - Depends on: J002
-- Brief: [brief-r1.md](jobs/J006/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J006/brief-r2.md)
 - Blocker: None.
-- Next step: Revise the brief on main if needed, then dispatch after the operator starts I0104.
+- Next step: A001 under brief r2, then review V001.
 
 ### Acceptance
 

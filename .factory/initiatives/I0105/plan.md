@@ -51,13 +51,13 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: The director panel shows the running subagents of every project
 - Depends on: J002
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Write brief r1 after J002 integrates.
+- Next step: A001 under brief r1, then review V001.
 
 ### Acceptance
 
