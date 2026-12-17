@@ -7,7 +7,7 @@
     },
     {
       "path": ".github/workflows/quality.yml",
-      "sha256": "bca85c9d79e60c2ae67572aef9abd39556bf5ba2d9b018ce9cef7df1728b10fa"
+      "sha256": "3023e8a4a60517cb1be88bf49d5c0e338b17028d6bfee60dc7ab0a8d4e08a229"
     }
   ],
   "checks": [
@@ -246,7 +246,8 @@
         "tests/isswf-integration-gate.mjs",
         "tests/support/git-fixture.mjs",
         "tests/support/integration-gate-fixture.mjs",
-        "tools/"
+        "tools/",
+        "tools/isswf-records-push-guard-core.mjs"
       ],
       "timeoutSeconds": 300
     },
@@ -865,6 +866,10 @@
         ".github/workflows/quality.yml",
         "tools/factory-package.mjs",
         "tools/git-blobs.mjs",
+        "tools/isswf-base-branch.mjs",
+        "tools/isswf-branch-guard-core.mjs",
+        "tools/isswf-command-core.mjs",
+        "tools/isswf-records-push-guard-core.mjs",
         "tools/project-state.mjs",
         "tools/review-checks.mjs",
         "tools/release-source.mjs"
@@ -1335,6 +1340,7 @@
         "tools/isswf-plan-core.mjs",
         "tools/isswf-integration-gate-core.mjs",
         "tools/isswf-handoff.mjs",
+        "tools/isswf-records-push-guard-core.mjs",
         "tests/isswf-integrate-initiative.mjs",
         "tests/support/"
       ],

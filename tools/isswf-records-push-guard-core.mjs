@@ -8,7 +8,19 @@ export const GRANT_LINE = /^- Records-only direct push: granted(?:[ \t]+\(\d{4}-
 const VALUE_OPTIONS = new Set(['--repo', '-o', '--push-option', '--receive-pack', '--exec']);
 // These push no branch to the base: a delete, tags, or every branch (which the guard leaves alone).
 const SKIPPED_OPTIONS = new Set(['-d', '--delete', '--tags', '--mirror', '--all', '--branches']);
+// The name of a retrospective (`.agents/roles/references/retrospective.md`, "Return"): ASCII letters, digits, `.`, `_` and `-`, so no separator, space or other letter case of the extension.
+const RETROSPECTIVE_NAME = /^[A-Za-z0-9._-]+\.md$/u;
 const PR_PATH = 'open a pull request for this change, or ask the operator to grant records-only direct pushes in the selected state\'s project-setup.md';
+
+/**
+ * Whether a path Git lists for a commit is a work record of the selected `state` (`.isswf` or `.factory`): anything under its `initiatives/` directory, or a Markdown file that is a
+ * direct child of its `retrospectives/` directory. The push guard, the integration gate and `isswf-integrate` share this one definition; every other path is code.
+ */
+export function isRecordPath(state, path) {
+  if (path.startsWith(`${state}/initiatives/`)) return true;
+  const directory = `${state}/retrospectives/`;
+  return path.startsWith(directory) && RETROSPECTIVE_NAME.test(path.slice(directory.length));
+}
 
 /** The remote and the refspecs of a `git push`, or undefined when it is a delete, tags or a mass push. */
 export function parsePush(args) {
@@ -38,7 +50,7 @@ function sourcesFor(refspecs, base, current) {
 
 /**
  * Refuses a `git push` to the base branch that carries anything but work records, before it runs: every path of `<remote>/<base>..<source>` must be
- * under the selected state's `initiatives/` directory, and the selected state's `project-setup.md` on `<remote>/<base>` must record the records-only grant.
+ * a work record of the selected state (`isRecordPath`), and the selected state's `project-setup.md` on `<remote>/<base>` must record the records-only grant.
  * The state is `.isswf/` when its `project-setup.md` exists on that ref, else the legacy `.factory/`; a missing setup record is no grant.
  * A repository whose `<remote>/<base>` has neither `.isswf/` nor `.factory/` does not use isSWF, so the guard does not apply to it.
  * It fails open on a git fault: this guard enforces a process rule, not an authority.
@@ -62,8 +74,8 @@ export async function checkRecordsPush({ command, cwd, git }) {
         if (listed.exitCode !== 0) continue;
         const setup = await readSetup(root, `${push.remote}/${base}`, git);
         if (setup === undefined) continue;
-        const offending = listed.stdout.split('\0').find(path => path && !path.startsWith(`${setup.state}/initiatives/`));
-        if (offending !== undefined) return { deny: `isSWF records push guard: git push to ${base} refused. ${offending} is not a work record under ${setup.state}/initiatives/, so the change keeps the pull request path: ${PR_PATH}. This is a process rule, not a retry signal: do not rephrase the command to get past it.` };
+        const offending = listed.stdout.split('\0').find(path => path && !isRecordPath(setup.state, path));
+        if (offending !== undefined) return { deny: `isSWF records push guard: git push to ${base} refused. ${offending} is not a work record under ${setup.state}/initiatives/ or a Markdown file directly under ${setup.state}/retrospectives/, so the change keeps the pull request path: ${PR_PATH}. This is a process rule, not a retry signal: do not rephrase the command to get past it.` };
         if (!setup.granted) return { deny: `isSWF records push guard: git push to ${base} refused. ${setup.state}/project-setup.md does not record the grant "- Records-only direct push: granted", so even a records-only change keeps the pull request path: ${PR_PATH}. This is a process rule, not a retry signal: do not rephrase the command to get past it.` };
       }
     }
