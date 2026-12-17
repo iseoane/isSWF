@@ -2,6 +2,7 @@
 // A run's state comes from `run.json`, its pid and `result.json` alone; process names are never matched.
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { classifyRecord } from './isswf-runs-view-core.mjs';
 
 const BRIEF_PATH = /initiatives[\\/](I\d+)[\\/]jobs[\\/](J\d+)[\\/]/u;
 
@@ -16,17 +17,10 @@ const pidAlive = pid => {
   try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; }
 };
 
-/**
- * Classifies one record directory as `running` (pid alive, no `result.json`), `finished` (`result.json` present) or `orphaned` (pid gone, no `result.json`).
- * Returns `{ recordDir, run, state }`, or undefined when the directory holds no readable `run.json` with a whole-number pid.
- */
-export async function classifyRun(recordDir) {
-  let run;
-  try { run = JSON.parse(await readFile(join(recordDir, 'run.json'), 'utf8')); } catch { return undefined; }
-  if (run === null || typeof run !== 'object' || !Number.isSafeInteger(run.pid) || run.pid < 1) return undefined;
-  if (await stat(join(recordDir, 'result.json')).then(() => true, () => false)) return { recordDir, run, state: 'finished' };
-  return { recordDir, run, state: pidAlive(run.pid) ? 'running' : 'orphaned' };
-}
+const nodeFs = { stat, read: path => readFile(path, 'utf8'), exists: path => stat(path).then(() => true, () => false) };
+
+/** Classifies one record directory with the rule the panes share (`classifyRecord`), probing the pid with signal 0. */
+export const classifyRun = recordDir => classifyRecord(nodeFs, recordDir, pidAlive);
 
 /** Classifies every direct subdirectory of `parent` that holds a run; a missing `parent` lists nothing. */
 export async function listRuns(parent) {
