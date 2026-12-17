@@ -42,13 +42,15 @@ Integration: initiative-branch
 - 2026-12-17: J013 V001 failed with HIGH risk: the record rule ignored the Git entry type, the CI filter was wider than the rule, and `codeTip` could lose a trailing space. Asked: (A) reduce J013 to direct retrospective pushes and their CI filter, or (B) correct the full scope? Operator: "A". Brief r3 holds the reduced scope. The operator is asked again before its integration.
 - 2026-12-17: Operator: the factory is much slower than before, with many repetitions "porque te equivocas con parametros o pasos que faltan", and the defined light review was skipped. Observed on J012 (25 lines of product change): three review rounds where `review.md` allowed an empirical close without a reviewer; one launch lost to two factory roots; a re-run on another candidate; checks run one commit before the candidate; a job tier repeated because `--base` gives no stamp; an integration refused because the records were not on `main`. Asked whether to prepare the close and review commands as the next job. Operator: "ok", as factory improvements, not as private memory. Added J019 (review mode), J020 (review launch) and J021 (job close). They go before the remaining jobs. Order: J013, J019, J021, J002, J020, then the order of 2026-12-16.
 - 2026-12-17: J012 V003 was inconclusive at risk MEDIUM with no blocking finding. The coordinator closed its evidence gap with the Windows test at the candidate and integrated J012 under the I0104 start.
+- 2026-12-17: Rule inventory, asked by the operator ("si empieza por el inventario"), from 771 recorded process deviations (176 since I0095; counts by keyword, approximate). Since I0095: review mode missing in the brief 81 (3 of 52 briefs name one), RED evidence incomplete 50, named checks not run for the reviewer 49, required references unread or late 13, record format 10 of 86 in total. Passing reviews fell from 60% (I0076 to I0094) to 20% (since I0095); the reviewer change to `gpt-6.2-sol` falls in the same dates, so the cause is not separated.
+- 2026-12-17: Operator: "deberiamos intentar tener procesos NO semanticos para que se vea que flujo es el que aplica y cual no". Proposed: J019 becomes a computed flow selector of size M, J020 and J021 use it, J003 moves forward, and instructions it replaces are cut. Operator: "adelante! y si puedes parelelizar hazlo! y el revisor bajalo a low y debemos pedir que nos de todas los fallos reales, no de uno en uno", and then that this must be the reviewer's default and not a request of the coordinator. J019 and J003 run in parallel; they share no code file. This replaces the order of the previous entries: J013, J019 and J003, J002, J021, J020, then the rest.
 
 ## J001
 
 - Status: pending
 - Size: M
 - Objective: Review records are filled from the dispatch result
-- Depends on: None
+- Depends on: J003
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
 - Next step: Revise the brief on main if needed, then dispatch after the operator starts I0104.
@@ -73,16 +75,17 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: Review preparation replays the recorded RED and GREEN
-- Depends on: J001
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
+- Depends on: None
+- Brief: [brief-r2.md](jobs/J003/brief-r2.md)
 - Blocker: None.
-- Next step: Revise the brief on main if needed, then dispatch after the operator starts I0104.
+- Next step: Dispatch the worker for A001.
 
 ### Acceptance
 
+- The reviewer reports every real defect in one round by default, and the record check refuses a failed review without the list of defect classes swept; the reviewer effort is `low`.
 - `isswf-review-prepare` runs the attempt's recorded RED and GREEN commands at their commits in detached, bounded worktrees and adds the results to review-checks; a missing or unreproducible pair is reported, not hidden; tests.
 
 ## J004
@@ -317,19 +320,19 @@ Integration: initiative-branch
 
 ## J019
 
-- Status: pending
-- Size: S
-- Objective: The brief's review mode decides whether a reviewer is launched
+- Status: in-progress
+- Size: M
+- Objective: One command says which flow applies to a job and what its next step is
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J019/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J019/brief-r1.md)
 - Blocker: None.
-- Next step: Write brief r1 on the current initiative tip, then start; the I0104 start covers it.
+- Next step: Dispatch the worker for A001.
 
 ### Acceptance
 
-- A brief states its review mode (mechanical, empirical, semantic or combined) with the reason, and the brief commit check refuses a missing mode; briefs committed before the rule are not affected.
-- A reviewer dispatch for a mechanical or empirical brief is refused before any model call and names the light path: focused tests with a negative control and the criterion-to-assertion map in the attempt record. Guard, grant and permission paths cannot use a light mode.
-- Integration accepts a light-mode job without a V record when its attempt holds that evidence and its job-tier stamp exists; a second review round of an XS job is refused without a recorded operator decision.
+- `isswf-flow` derives from the plan, the brief, the changed paths and the records whether a job is `light` or `full`, the current step, everything that step misses and the exact next command; it calls no model and writes nothing.
+- Sensitive paths, unknown facts and missing acceptance coverage always give `full`; the coordinator can tighten the flow, never lighten it.
+- A reviewer dispatch for a `light` job is refused before any model call, and the coordinator instructions end shorter than before.
 
 ### Evidence
 
@@ -359,13 +362,14 @@ Integration: initiative-branch
 - Status: pending
 - Size: M
 - Objective: One command closes a reviewed job and reports every missing step at once
-- Depends on: None
+- Depends on: J019
 - Brief: [brief-r1.md](jobs/J021/brief-r1.md) (pending until prepared)
 - Blocker: None.
 - Next step: Write brief r1 on the current initiative tip, then start; the I0104 start covers it.
 
 ### Acceptance
 
+- A `light` job integrates without a review record when its attempt holds the criterion-to-test map, a negative control and the job-tier stamp; a `full` job still needs its review.
 - The close preflight lists together all missing steps (records on the base, stamp, review coverage, push access) before it runs any check or changes anything; records missing on the base are published by the command under the records-only grant.
 - It runs the job tier with the base that can be stamped, then integrates and closes; isswf-verify refuses at the start, not after the checks, a --base that cannot give a stamp when one is wanted. On Windows it can run in a configured WSL clone.
 
