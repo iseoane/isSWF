@@ -461,13 +461,13 @@ Integration: initiative-branch
 
 ## J023
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: A Codegraph call on a linked worktree is refused with the primary checkout to use
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J023/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J023/brief-r1.md)
 - Blocker: None.
-- Next step: Write brief r1 on the current initiative tip after J020, then start; the I0104 start covers it.
+- Next step: A001 under brief r1, then review V001.
 
 ### Acceptance
 
