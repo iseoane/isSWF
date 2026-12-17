@@ -3,7 +3,7 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "746757bd73947d7a62256c04c836ca2f61e974ffca727c67874ead9607860056"
+      "sha256": "5e70b7b46dd7003aa14224c5f3f4d58fe053aa2abe4ca739056f94293a1a4d97"
     },
     {
       "path": ".github/workflows/quality.yml",
@@ -1022,6 +1022,48 @@
         "tests/isswf-dispatch-guard.mjs",
         "tests/support/git-fixture.mjs",
         "tools/"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "isswf-flow",
+      "argv": [
+        "node",
+        "tests/isswf-flow.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/git-evidence.mjs",
+        "tools/isswf-base-branch.mjs",
+        "tools/isswf-branch-guard-core.mjs",
+        "tools/isswf-command-core.mjs",
+        "tools/isswf-compaction-core.mjs",
+        "tools/isswf-dispatch-guard-core.mjs",
+        "tools/isswf-flow-core.mjs",
+        "tools/isswf-flow.mjs",
+        "tools/isswf-handoff-core.mjs",
+        "tools/isswf-handoff-coverage-core.mjs",
+        "tools/isswf-handoff.mjs",
+        "tools/isswf-integration-gate-core.mjs",
+        "tools/isswf-launch-notes.mjs",
+        "tools/isswf-plan-core.mjs",
+        "tools/isswf-plan-edit-core.mjs",
+        "tools/isswf-plan-edit.mjs",
+        "tools/isswf-record-check-core.mjs",
+        "tools/isswf-record-new-core.mjs",
+        "tools/isswf-record-new.mjs",
+        "tools/isswf-records-push-guard-core.mjs",
+        "tools/isswf-snapshot-core.mjs",
+        "tools/project-state.mjs",
+        "tools/trusted-git.mjs",
+        ".factory/flow.json",
+        "tests/isswf-flow.mjs",
+        "tests/support/git-fixture.mjs"
       ],
       "timeoutSeconds": 300
     },
