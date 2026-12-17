@@ -257,7 +257,8 @@ try {
   assert.notEqual(spawnSync('git', ['-C', tree, 'symbolic-ref', '-q', 'HEAD'], { encoding: 'utf8', timeout: 30000 }).status, 0, 'the worktree is detached');
   assert.ok(madeTree.promptLines.includes(`candidate-worktree: ${tree}`), 'the prompt names the reviewer checkout');
 
-  const reusedTree = await prepareFresh({ '--worktree': tree, '--out': join(temp, 'out-tree') });
+  // A fresh out directory: the check block records the replay's elapsed time, so a second write to the same handoff path differs and is refused.
+  const reusedTree = await prepareFresh({ '--worktree': tree, '--out': join(temp, 'out-tree-reused') });
   assert.equal(reusedTree.ok, true, JSON.stringify(reusedTree));
   assert.equal(reusedTree.worktreeReused, true, 'a worktree already at the candidate is reused');
 
