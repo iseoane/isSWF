@@ -4,6 +4,7 @@ import { existsSync, readFileSync, symlinkSync } from 'node:fs';
 import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { cloneRepository } from './support/git-fixture.mjs';
 import { fixture, forgeCommit, git, integrate, originMain, PER_JOB_PLAN, PLAN, PLAN_PATH, put, request, source, temp } from './support/integrate-fixture.mjs';
 
 // The initiative-branch flow (docs/en/operations.md, "Initiative-branch integration (default)"): a reviewed, stamped job merges into `initiative/<ID>` without a PR; one PR then carries the branch to main.
@@ -36,7 +37,7 @@ const asJob = (f, extra = {}) => { const { pr, ...rest } = request(f, noGh().gh,
 
 // The close command as its user runs it: one JSON object on the last line of stdout.
 const cli = (...args) => {
-  const run = spawnSync(process.execPath, [join(source, 'tools/isswf-integrate.mjs'), ...args], { encoding: 'utf8', timeout: 120000 });
+  const run = spawnSync(process.execPath, [join(source, 'tools', 'isswf-integrate.mjs'), ...args], { encoding: 'utf8', timeout: 120000 });
   return JSON.parse(run.stdout.trim().split('\n').at(-1));
 };
 const closeArgs = (f, ...extra) => ['close', '--project', f.project, '--initiative', 'I0001', '--job', 'J001', '--branch', f.branch, '--evidence', 'Closed by the close command.', ...extra];
@@ -404,7 +405,7 @@ try {
   {
     const f = await optedIn({ stamp: false, recordsOnBase: false });
     const clone = join(f.dir, 'clone');
-    git(f.dir, 'clone', '-q', f.origin, clone);
+    cloneRepository(f.origin, clone);
     const moved = cli(...closeArgs({ ...f, project: clone }, '--head', '1'.repeat(40), '--source', f.project));
     assert.equal(moved.code, 'head-mismatch', JSON.stringify(moved));
     const result = cli(...closeArgs({ ...f, project: clone }, '--head', f.head, '--source', f.project));
