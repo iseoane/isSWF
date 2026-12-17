@@ -293,17 +293,21 @@ Integration: initiative-branch
 
 ## J016
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: The initiative tier accepts a retired test
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J016/brief-r2.md)
 - Blocker: None.
-- Next step: A001 under brief r2, then review V001.
+- Next step: None.
 
 ### Acceptance
 
 - `isswf-verify --tier initiative` treats a base-approved check whose test file the candidate removed as the job tier does: `not run`, naming the file, when the candidate's manifest no longer lists the row, so the run can write its stamp; a row the candidate still lists fails, naming the file and the row; a `--record` run never counts such a check as passed.
+
+### Evidence
+
+- Merged into initiative/I0104, V001 passed, job-tier stamp on the code commit
 
 ## J017
 
