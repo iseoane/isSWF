@@ -229,6 +229,13 @@ sweepRefused('a fenced field is not the field', reviewDoc({ aggregate: 'fail', s
 sweepRefused('a field outside the Standards section', reviewDoc({ aggregate: 'fail', preamble: [`- ${sweepLabel} path comparison: grep, 3 instances`] }));
 sweepRefused('a failing Standards verdict beside a passing aggregate', reviewDoc({ standards: 'fail' }));
 sweepRefused('a failing Spec verdict beside a passing aggregate', reviewDoc({ spec: 'fail' }));
+const templateFilled = value => `pass, fail, or inconclusive: ${value}`;
+sweepRefused('a template-filled failing Standards verdict beside a passing aggregate', reviewDoc({ standards: templateFilled('fail') }));
+sweepRefused('a template-filled failing Spec verdict beside a passing aggregate', reviewDoc({ spec: templateFilled('fail') }));
+sweepRefused('a template-filled failing Standards verdict beside a missing aggregate', reviewDoc({ standards: templateFilled('fail'), aggregate: '' }));
+sweepRefused('a template-filled failing Spec verdict beside a missing aggregate', reviewDoc({ spec: templateFilled('fail'), aggregate: '' }));
+sweepAccepted('a template-filled passing verdict is not failing', reviewDoc({ standards: templateFilled('pass'), spec: templateFilled('inconclusive') }));
+sweepAccepted('an unfilled template verdict is not failing', reviewDoc({ standards: 'pass, fail, or inconclusive:' }));
 sweepRefused('the verdict word is read like the round check reads it', reviewDoc({ aggregate: 'FAIL.' }));
 sweepRefused('CRLF empty field', reviewDoc({ aggregate: 'fail', standardsLines: [`- ${sweepLabel}`], eol: '\r\n' }));
 sweepAccepted('a filled inline value', reviewDoc({ aggregate: 'fail', standardsLines: [`- ${sweepLabel} path comparison: grep over tools/, 3 instances`] }));
