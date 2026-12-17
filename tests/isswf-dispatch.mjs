@@ -117,9 +117,16 @@ let configOptions = [
 ];
 const send = message => process.stdout.write(JSON.stringify(message) + '\\n');
 const rl = createInterface({ input: process.stdin });
+let deniedPrompt;
 rl.on('line', line => {
   if (!line.trim()) return;
   const message = JSON.parse(line);
+  if (deniedPrompt && message.method === undefined && message.id === 'standin-permission') {
+    // acpx answered the permission request: it denied it without a prompt and now ends with its permission-denied exit code.
+    if (mode === 'permission-denied') send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'standin-session', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'The tool was refused.' } } } });
+    send({ jsonrpc: '2.0', id: deniedPrompt, result: { stopReason: 'end_turn' } });
+    return;
+  }
   if (message.method === 'initialize') {
     send({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: 1, agentCapabilities: { promptCapabilities: {} }, agentInfo: { name: '${adapterName}', version: '${adapterVersion}' } } });
   } else if (message.method === 'session/new') {
@@ -147,7 +154,10 @@ rl.on('line', line => {
       return;
     }
     const chunk = text => send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'standin-session', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } } });
-    if (mode === 'refusal') {
+    if (mode === 'permission-denied' || mode === 'permission-denied-silent') {
+      deniedPrompt = message.id;
+      send({ jsonrpc: '2.0', id: 'standin-permission', method: 'session/request_permission', params: { sessionId: 'standin-session', toolCall: { toolCallId: 'tool-1', title: 'Bash', kind: 'execute', status: 'pending' }, options: [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }, { optionId: 'reject', name: 'Reject', kind: 'reject_once' }] } });
+    } else if (mode === 'refusal') {
       chunk('Refused.');
       send({ jsonrpc: '2.0', id: message.id, result: { stopReason: 'refusal' } });
     } else if (mode === 'usage') {
@@ -728,6 +738,17 @@ try {
     assert.equal(result.stopReason, 'refusal');
     assert.equal(result.finalText, 'Refused.');
     assert.equal(JSON.parse(await readFile(join(recordDirFor('refusal'), 'result.json'), 'utf8')).status, 'failed');
+  }
+
+  // A run that ends its turn but exits 5 after a refused tool, with a final text, is its own status with the exit code visible; without a final text it stays failed.
+  {
+    for (const agent of ['claude', 'pi']) {
+      const result = await run(`permission-denied-${agent}`, 'permission-denied', { agent });
+      assert.deepEqual([result.status, result.ok, result.exitCode, result.reason, result.stopReason, result.finalText], ['finished-with-refusal', false, 5, 'permission-denied', 'end_turn', 'The tool was refused.'], `${agent}: exit 5 with a final text`);
+      assert.equal(JSON.parse(await readFile(join(recordDirFor(`permission-denied-${agent}`), 'result.json'), 'utf8')).status, 'finished-with-refusal');
+    }
+    const silent = await run('permission-denied-silent', 'permission-denied-silent');
+    assert.deepEqual([silent.status, silent.exitCode, silent.reason, silent.finalText], ['failed', 5, 'nonzero-exit', ''], 'exit 5 without a final text stays failed');
   }
 
   // Each refusal throws its named code, starts no process and writes no record.
