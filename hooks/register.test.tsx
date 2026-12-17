@@ -1427,6 +1427,29 @@ for (const cwd of ['/p', 'C:\\p']) {
   })
 }
 
+test('the initiatives pane reads only the end of a large stream through a spawned tail', ON, async ($, on) => {
+  const update = (body: object) => JSON.stringify({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 's', update: body } })
+  const tail = [update({ sessionUpdate: 'usage_update', used: 777, size: 1000000, cost: { amount: 1.5, currency: 'USD' } }), update({ sessionUpdate: 'tool_call', toolCallId: 't', title: 'Edit big.ts' })].join('\n')
+  const files: Record<string, string> = {
+    '/d/isswf/runs/index/live.json': JSON.stringify({ version: 1, kind: 'isswf.dispatch.index', dispatchId: 'live', project: '/p', recordDir: '/d/rec/live' }),
+    '/d/rec/live/run.json': JSON.stringify({ version: 1, kind: 'isswf.dispatch.run', project: '/p', initiative: 'I0105', job: 'J002', role: 'isswf-worker', agent: 'claude', model: 'm', effort: 'low', startedAt: '2026-12-17T10:00:00.000Z', pid: 111 }),
+    '/d/rec/live/stream.ndjson': 'x'.repeat(5 * 1024 * 1024),
+  }
+  engine(on, '/p', RECORDS, OWN_MESSAGES, { env: { XDG_DATA_HOME: '/d' }, files })
+  const spawned: string[][] = []
+  on('process.run', (_: unknown, e: { argv: string[] }) => {
+    spawned.push(e.argv)
+    const joined = e.argv.join(' ')
+    const stdout = joined.startsWith('git') ? (joined.endsWith('rev-parse --show-toplevel') ? '/p' : '') : e.argv[0] === 'tail' ? `cut\n${tail}\n` : ''
+    return { value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  await activate($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await text(ui, /I0105\/J002/)).toMatch(/ · 777 tok · \$1\.50 · Edit big\.ts$/)
+  expect(spawned).toContainEqual(['tail', '-c', '65536', '--', '/d/rec/live/stream.ndjson'])
+  await ui.unmount()
+})
+
 test('the initiatives pane shows no subagents section when no run is live', ON, async ($, on) => {
   const { clock } = engine(on, '/p', RECORDS, OWN_MESSAGES, { env: { XDG_DATA_HOME: '/d' } })
   await activate($)

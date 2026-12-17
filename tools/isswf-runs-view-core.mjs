@@ -113,6 +113,9 @@ export function tailActivity(text) {
  * The last `TAIL_BYTES` of the stream without a leading partial line, through the host's ranged read when it has one.
  * Without one it reads the file whole up to `UNRANGED_MAX_BYTES` and cuts it; a larger or unreadable stream yields undefined.
  */
+export const tailCommand = () => undefined;
+export const readTailWith = async () => undefined;
+
 export async function readStreamTail(fs, path) {
   try {
     const { size } = await fs.stat(path);
