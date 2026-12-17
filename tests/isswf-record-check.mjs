@@ -45,8 +45,8 @@ const attempt = (runs, fields = [...attemptFields, ...reviewFields]) => `# Attem
 const attemptWithPaths = runs => `${attempt(runs)}- Report timestamp and timezone: 2020-01-01T00:00:00Z (UTC)\n- Changed paths:\n`;
 
 const roundLabel = 'Review round in this job, and prior review IDs:';
-// A failing review states the defect classes it swept, so fixtures that only vary the round or candidate stay valid.
-const review = (round, candidate, aggregate, base = '1'.repeat(40), sweep = '- Defect classes swept: path comparison, siblings checked\n') => `${attempt([], reviewFields).replace('# Attempt report', '# Review report')}- ${roundLabel} ${round}; prior reviews: none\n- Base commit SHA: ${base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Aggregate verdict, copied verbatim from the reviewer's report header: ${aggregate}\n${sweep}`;
+// A failing review states the defect classes it swept in its Standards section, so fixtures that only vary the round or candidate stay valid.
+const review = (round, candidate, aggregate, base = '1'.repeat(40), sweep = '## Standards\n\n- Defect classes swept: path comparison, siblings checked\n') => `${attempt([], reviewFields).replace('# Attempt report', '# Review report')}- ${roundLabel} ${round}; prior reviews: none\n- Base commit SHA: ${base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Aggregate verdict, copied verbatim from the reviewer's report header: ${aggregate}\n${sweep}`;
 const correction = (round, candidate) => `${attempt([])}${round ? `- Review round: ${round}\n` : ''}- Candidate commit SHA: ${candidate}\n`;
 const recordPaths = name => paths(`jobs/J001/${name}`).map((path, index) => (index ? path.replaceAll('/', '\\') : path));
 const codes = (path, text) => checkRecord({ path, text }).violations.map(({ code }) => code);
@@ -205,23 +205,40 @@ assert.deepEqual(checkRecord({ path: recordPaths('V001.md')[0], text: reviewWith
 assert.deepEqual(verdictViolations(reviewWithVerdicts('pass', 'fail', '\r\n')), [], 'CRLF filled verdicts');
 assert.deepEqual(verdictViolations(reviewWithVerdicts('pass, fail, or inconclusive:', 'pass', '\r\n')).map(({ line }) => line), [verdictLines(unfilledVerdicts)[0]], 'CRLF template verdict line');
 
-// A new review with a `fail` aggregate verdict lists the defect classes it swept; an empty value or the template placeholder lists none.
-// A pass, an inconclusive result and a record that existed at the base are not held to it.
+// A new review with a `fail` Standards, Spec or aggregate verdict lists the defect classes it swept in the Standards section, one entry per class.
+// A missing or empty field, `None.`, the template text, or an empty or template entry beside a real one lists none; an indented example and a fenced block are not the field.
+// A review that fails no verdict and a record that existed at the base are not held to it.
 const sweepLabel = 'Defect classes swept:';
-const reviewWithSweep = (aggregate, sweepLines, eol = '\n') => `${review(1, 'c'.repeat(40), aggregate, undefined, '')}${sweepLines.map(line => `${line}${eol}`).join('')}`;
+const reviewDoc = ({ standards = 'pass', spec = 'pass', aggregate = 'pass', standardsLines = [], preamble = [], eol = '\n' }) => [
+  `${review(1, 'c'.repeat(40), aggregate, undefined, '').trimEnd()}`, ...preamble, '## Standards', `- Verdict: ${standards}`, ...standardsLines, '## Spec', `- Verdict: ${spec}`, '',
+].join(eol);
 const sweepCodes = (text, newRecord = true) => checkRecord({ path: recordPaths('V001.md')[0], text, newRecord }).violations.filter(({ code }) => code === 'defect-classes-unfilled').map(({ field }) => field);
-assert.deepEqual(sweepCodes(reviewWithSweep('fail', [])), [sweepLabel], 'a failing review without the field');
-assert.deepEqual(sweepCodes(reviewWithSweep('fail', [`- ${sweepLabel}`])), [sweepLabel], 'an empty field');
-assert.deepEqual(sweepCodes(reviewWithSweep('fail', [`- ${sweepLabel} \`<one entry per finding class with the sibling cases checked>\``])), [sweepLabel], 'the template placeholder');
-assert.deepEqual(sweepCodes(reviewWithSweep('fail', [`- ${sweepLabel}`, '  - '])), [sweepLabel], 'an empty nested bullet');
-assert.deepEqual(sweepCodes(reviewWithSweep('fail', [`- ${sweepLabel} path comparison: grep over tools/, 3 instances`])), [], 'a filled inline value');
-assert.deepEqual(sweepCodes(reviewWithSweep('fail', [`- ${sweepLabel}`, '  - path comparison: grep over tools/, 3 instances'])), [], 'a filled nested entry');
-assert.deepEqual(sweepCodes(reviewWithSweep('FAIL.', [`- ${sweepLabel}`])), [sweepLabel], 'the verdict word is read like the round check reads it');
-assert.deepEqual(sweepCodes(reviewWithSweep('pass', [`- ${sweepLabel}`])), [], 'a pass needs no sweep');
-assert.deepEqual(sweepCodes(reviewWithSweep('inconclusive', [])), [], 'an inconclusive result needs no sweep');
-assert.deepEqual(sweepCodes(reviewWithSweep('fail', []), false), [], 'a record that existed at the base is not affected');
-assert.deepEqual(sweepCodes(reviewWithSweep('fail', [`- ${sweepLabel}`], '\r\n')), [sweepLabel], 'CRLF empty field');
-assert.deepEqual(sweepCodes(reviewWithSweep('fail', [`- ${sweepLabel} path comparison: 3 instances`], '\r\n')), [], 'CRLF filled field');
+const sweepRefused = (name, doc) => assert.deepEqual(sweepCodes(doc), [sweepLabel], name);
+const sweepAccepted = (name, doc) => assert.deepEqual(sweepCodes(doc), [], name);
+sweepRefused('a failing review without the field', reviewDoc({ aggregate: 'fail' }));
+sweepRefused('an empty field', reviewDoc({ aggregate: 'fail', standardsLines: [`- ${sweepLabel}`] }));
+sweepRefused('None. under a fail', reviewDoc({ aggregate: 'fail', standardsLines: [`- ${sweepLabel} None.`] }));
+sweepRefused('None. nested under a fail', reviewDoc({ aggregate: 'fail', standardsLines: [`- ${sweepLabel}`, '  - None.'] }));
+sweepRefused('the template placeholder', reviewDoc({ aggregate: 'fail', standardsLines: [`- ${sweepLabel} \`<one entry per finding class, with \`None.\` for a pass>\``] }));
+sweepRefused('an empty nested bullet', reviewDoc({ aggregate: 'fail', standardsLines: [`- ${sweepLabel}`, '  - '] }));
+sweepRefused('an empty entry beside a real one', reviewDoc({ aggregate: 'fail', standardsLines: [`- ${sweepLabel}`, '  - path comparison: grep, 3 instances', '  - '] }));
+sweepRefused('a template entry beside a real one', reviewDoc({ aggregate: 'fail', standardsLines: [`- ${sweepLabel}`, '  - path comparison: grep, 3 instances', '  - <one entry per finding class>'] }));
+sweepRefused('a template inline value beside a real nested entry', reviewDoc({ aggregate: 'fail', standardsLines: [`- ${sweepLabel} <entry>`, '  - path comparison: grep, 3 instances'] }));
+sweepRefused('an indented example is not the field', reviewDoc({ aggregate: 'fail', standardsLines: [`  - ${sweepLabel} path comparison: grep, 3 instances`] }));
+sweepRefused('a fenced field is not the field', reviewDoc({ aggregate: 'fail', standardsLines: ['```', `- ${sweepLabel} path comparison: grep, 3 instances`, '```'] }));
+sweepRefused('a field outside the Standards section', reviewDoc({ aggregate: 'fail', preamble: [`- ${sweepLabel} path comparison: grep, 3 instances`] }));
+sweepRefused('a failing Standards verdict beside a passing aggregate', reviewDoc({ standards: 'fail' }));
+sweepRefused('a failing Spec verdict beside a passing aggregate', reviewDoc({ spec: 'fail' }));
+sweepRefused('the verdict word is read like the round check reads it', reviewDoc({ aggregate: 'FAIL.' }));
+sweepRefused('CRLF empty field', reviewDoc({ aggregate: 'fail', standardsLines: [`- ${sweepLabel}`], eol: '\r\n' }));
+sweepAccepted('a filled inline value', reviewDoc({ aggregate: 'fail', standardsLines: [`- ${sweepLabel} path comparison: grep over tools/, 3 instances`] }));
+sweepAccepted('filled nested entries', reviewDoc({ standards: 'fail', standardsLines: [`- ${sweepLabel}`, '  - path comparison: grep over tools/, 3 instances', '  - quoting: checked the siblings'] }));
+sweepAccepted('a real field after an indented example', reviewDoc({ aggregate: 'fail', standardsLines: [`  - ${sweepLabel}`, `- ${sweepLabel} path comparison: grep, 3 instances`] }));
+sweepAccepted('CRLF filled field', reviewDoc({ aggregate: 'fail', standardsLines: [`- ${sweepLabel} path comparison: 3 instances`], eol: '\r\n' }));
+sweepAccepted('a pass needs no sweep', reviewDoc({ standardsLines: [`- ${sweepLabel}`] }));
+sweepAccepted('an inconclusive result needs no sweep', reviewDoc({ standards: 'inconclusive', aggregate: 'inconclusive' }));
+sweepAccepted('an indented or fenced fail is not a verdict', reviewDoc({ standardsLines: ['  - Verdict: fail', '```', '- Verdict: fail', '```'] }));
+assert.deepEqual(sweepCodes(reviewDoc({ aggregate: 'fail' }), false), [], 'a record that existed at the base is not affected');
 assert.ok((await readFile(join(source, '.factory/templates/review.md'), 'utf8')).includes(`- ${sweepLabel}`), 'the template carries the label the check reads');
 
 // A check an attempt record reports as run names the full commit it ran at; a new record only, and a check reported as not run or skipped needs none.
