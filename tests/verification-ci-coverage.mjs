@@ -1,0 +1,163 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// Every `tests/*.mjs` that the Quality workflow or `tools/check-quality.mjs` runs has a row in `.factory/verification.json`
+// or a written exemption, so a test added to CI cannot stay outside the local checks unnoticed.
+// A test the workflow runs directly in the `platforms` matrix needs a row for every platform of that matrix, because that is where a
+// Windows or Linux failure is caught before CI. A test that only a manual `workflow_dispatch` or only `check-quality` runs (Linux
+// only in CI) may be exempt instead. It reads the workflow as text and recognises a step condition only from the list below,
+// so an unknown condition fails instead of being treated as "always".
+const source = resolve(process.argv[2] ?? dirname(dirname(fileURLToPath(import.meta.url))));
+
+const OS_PLATFORM = { 'ubuntu-latest': 'linux', 'windows-latest': 'win32' };
+const TEST_RUN = /\bnode\s+tests[\\/]([\w-]+)\.mjs\b/gu;
+const QUALITY_TEST = /['"]tests[\\/]([\w-]+)\.mjs['"]/gu;
+
+/** The tests each job of a workflow runs, with the platforms and the event they run on: `{ test, platforms, dispatchOnly }`. */
+export function workflowTests(text) {
+  const lines = text.split(/\r?\n/u);
+  const found = [];
+  let jobPlatforms = null;
+  let step = null;
+  const closeStep = () => {
+    if (step !== null) {
+      const condition = /^\s*(?:- )?if:\s*(.+)$/mu.exec(step.lines.join('\n'))?.[1]?.trim();
+      const dispatchOnly = condition?.includes('workflow_dispatch') === true;
+      let platforms = jobPlatforms;
+      if (condition !== undefined && !dispatchOnly) {
+        const only = /^runner\.os == '(Windows|Linux)'$/u.exec(condition)?.[1];
+        assert.ok(only, `unrecognised step condition in the workflow: ${condition}`);
+        platforms = [only === 'Windows' ? 'win32' : 'linux'];
+      }
+      for (const [, test] of step.lines.join('\n').matchAll(TEST_RUN)) found.push({ test, platforms, dispatchOnly });
+    }
+    step = null;
+  };
+  let matrix = [];
+  let runsOnMatrix = false;
+  let literalRunner = null;
+  let inJobs = false;
+  const resolvePlatforms = () => {
+    const names = runsOnMatrix ? matrix : [literalRunner];
+    jobPlatforms = names.map(name => {
+      assert.ok(OS_PLATFORM[name], `unrecognised runner in the workflow: ${name}`);
+      return OS_PLATFORM[name];
+    });
+  };
+  for (const line of lines) {
+    if (/^jobs:\s*$/u.test(line)) { inJobs = true; continue; }
+    if (!inJobs) continue;
+    if (/^ {2}[\w-]+:\s*$/u.test(line)) {
+      closeStep();
+      matrix = []; runsOnMatrix = false; literalRunner = null; jobPlatforms = null;
+      continue;
+    }
+    const runsOn = /^ {4}runs-on:\s*(.+?)\s*$/u.exec(line)?.[1];
+    if (runsOn !== undefined) { runsOnMatrix = runsOn.includes('matrix.os'); literalRunner = runsOnMatrix ? null : runsOn; }
+    const os = /^ {8}os:\s*\[(.*)\]\s*$/u.exec(line)?.[1];
+    if (os !== undefined) matrix = os.split(',').map(name => name.trim());
+    if (/^ {6}- /u.test(line)) {
+      closeStep();
+      if (jobPlatforms === null) resolvePlatforms();
+      step = { lines: [line] };
+    } else if (step !== null) step.lines.push(line);
+  }
+  closeStep();
+  return found;
+}
+
+/** The `tests/*.mjs` that the `check-quality` source names, which it runs on the Linux CI job only. */
+export const qualityTests = text => new Set([...text.matchAll(QUALITY_TEST)].map(([, name]) => name));
+
+/**
+ * Describes each test CI or `check-quality` runs that the manifest does not cover, and each exemption that is not valid.
+ * `exemptions` maps a test name to its reason.
+ */
+export function ciCoverageGaps({ workflow, quality, checks, exemptions }) {
+  const rows = new Map();
+  for (const check of checks) {
+    const [command, script] = check.argv;
+    const name = command === 'node' ? /^tests\/([\w-]+)\.mjs$/u.exec(script ?? '')?.[1] : undefined;
+    if (name !== undefined) rows.set(name, check.platforms);
+  }
+  const matrix = new Map();
+  const dispatchOnly = new Set();
+  for (const { test, platforms, dispatchOnly: manual } of workflowTests(workflow)) {
+    if (manual) { dispatchOnly.add(test); continue; }
+    matrix.set(test, [...new Set([...(matrix.get(test) ?? []), ...platforms])]);
+  }
+  const everyRun = new Set([...matrix.keys(), ...dispatchOnly, ...qualityTests(quality)]);
+  const gaps = [];
+  for (const [test, reason] of Object.entries(exemptions)) {
+    if (!String(reason ?? '').trim()) gaps.push(`${test}: the exemption needs a reason`);
+    if (!everyRun.has(test)) gaps.push(`${test}: the exemption names a test that neither the workflow nor check-quality runs`);
+    if (rows.has(test)) gaps.push(`${test}: the exemption names a test that has a row`);
+    if (matrix.has(test)) gaps.push(`${test}: the workflow runs it on every push, so it needs a row, not an exemption`);
+  }
+  for (const test of [...everyRun].sort()) {
+    if (rows.has(test)) {
+      const missing = (matrix.get(test) ?? []).filter(platform => !rows.get(test).includes(platform));
+      if (missing.length) gaps.push(`${test}: the row omits ${missing.join(', ')}, where the workflow runs it`);
+    } else if (!Object.hasOwn(exemptions, test)) gaps.push(`${test}: neither a row nor an exemption`);
+  }
+  return gaps;
+}
+
+// Controls on fixture data: each broken case is reported by name, and a sound case is not.
+const WORKFLOW = [
+  'jobs:',
+  '  portable:',
+  '    runs-on: ubuntu-latest',
+  '    steps:',
+  '      - run: node tools/check-quality.mjs',
+  '  platforms:',
+  '    runs-on: ${{ matrix.os }}',
+  '    strategy:',
+  '      matrix:',
+  '        os: [ubuntu-latest, windows-latest]',
+  '    steps:',
+  '      - name: both',
+  '        run: node tests/both.mjs .',
+  '      - name: windows lint only',
+  "        if: runner.os == 'Windows'",
+  '        run: node tests\\win-only.mjs .',
+  '      - name: manual',
+  "        if: github.event_name == 'workflow_dispatch'",
+  '        run: node tests/manual.mjs .',
+  '',
+].join('\r\n');
+const QUALITY = "const t = [['a', 'tests/quality-only.mjs'], ['b', 'tests/both.mjs']];";
+const row = (name, platforms) => ({ id: name, argv: ['node', `tests/${name}.mjs`, '.'], platforms });
+const sound = {
+  workflow: WORKFLOW,
+  quality: QUALITY,
+  checks: [row('both', ['linux', 'win32']), row('win-only', ['win32'])],
+  exemptions: { manual: 'builds a package', 'quality-only': 'check-quality runs it on Linux only' },
+};
+const gapsWith = change => ciCoverageGaps({ ...sound, ...change });
+
+assert.deepEqual(workflowTests(WORKFLOW), [
+  { test: 'both', platforms: ['linux', 'win32'], dispatchOnly: false },
+  { test: 'win-only', platforms: ['win32'], dispatchOnly: false },
+  { test: 'manual', platforms: ['linux', 'win32'], dispatchOnly: true },
+], 'the workflow reader gives each test its platforms and event, across CRLF lines and a backslash path');
+assert.deepEqual([...qualityTests(QUALITY)].sort(), ['both', 'quality-only']);
+assert.deepEqual(ciCoverageGaps(sound), [], 'a covered, exempt and justified set has no gap');
+assert.deepEqual(gapsWith({ checks: [row('win-only', ['win32'])] }), ['both: neither a row nor an exemption'], 'a matrix test without a row');
+assert.deepEqual(gapsWith({ exemptions: { manual: 'builds a package' } }), ['quality-only: neither a row nor an exemption'], 'a check-quality test without a row or exemption');
+assert.deepEqual(gapsWith({ exemptions: { ...sound.exemptions, manual: '  ' } }), ['manual: the exemption needs a reason']);
+assert.deepEqual(gapsWith({ exemptions: { ...sound.exemptions, ghost: 'nothing runs it' } }), ['ghost: the exemption names a test that neither the workflow nor check-quality runs']);
+assert.deepEqual(gapsWith({ checks: [...sound.checks, row('manual', ['linux'])] }), ['manual: the exemption names a test that has a row']);
+assert.deepEqual(gapsWith({ exemptions: { ...sound.exemptions, both: 'skipped' }, checks: [row('win-only', ['win32'])] }), ['both: the workflow runs it on every push, so it needs a row, not an exemption']);
+assert.deepEqual(gapsWith({ checks: [row('both', ['linux']), row('win-only', ['win32'])] }), ['both: the row omits win32, where the workflow runs it'], 'a row that omits a platform of the matrix');
+assert.throws(() => workflowTests(WORKFLOW.replace("runner.os == 'Windows'", 'github.ref == main')), /unrecognised step condition/u);
+
+// The repository: the real workflow, check-quality and manifest, with the exemptions below.
+const EXEMPT = {};
+const read = path => readFileSync(join(source, path), 'utf8');
+const { checks } = JSON.parse(read('.factory/verification.json'));
+const gaps = ciCoverageGaps({ workflow: read('.github/workflows/quality.yml'), quality: read('tools/check-quality.mjs'), checks, exemptions: EXEMPT });
+assert.deepEqual(gaps, [], `tests that CI or check-quality runs without a verification row or exemption:\n${gaps.join('\n')}`);
+console.log('verification-ci-coverage: PASS');
