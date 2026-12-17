@@ -440,7 +440,10 @@ try {
     assert.deepEqual(directorLines({ projects, subagents, subagentsOmitted: 4 }).slice(-2), ['    -  · worker', '  +4 more subagents']);
     assert.equal(directorLines({ projects, subagents: [], subagentsOmitted: 0 }).some(line => line.startsWith('subagents')), false);
     assert.equal(directorLines({ projects }).some(line => line.startsWith('subagents')), false);
-    assert.ok(directorWidgetLines({ projects, subagents }, 4).includes('subagents · 3'), 'a narrow widget keeps the subagent section whole and cuts project lines');
+    assert.deepEqual(directorWidgetLines({ projects, subagents }, 7), ['+2 more lines', 'subagents · 3', '  /work/a', '    I0105/J002 · worker · m low · 12m03s', '    I0105/J003 · reviewer · m low · 1m00s · orphaned', '  C:\\work\\b', '    -  · worker'], 'a widget keeps the subagent section whole and cuts project lines');
+    const narrow = directorWidgetLines({ projects, subagents }, 4);
+    assert.deepEqual(narrow, ['subagents · 3', '  /work/a', '    I0105/J002 · worker · m low · 12m03s', '+3 more lines'], 'a widget narrower than the section cuts the runs, never exceeding its bound');
+    assert.equal(directorWidgetLines({ projects, subagents }, 6).length, 6, 'a widget as tall as the section shows the section alone');
   }
 
   // A final line without a newline is still being written, so the pane waits for a terminal event instead of calling it malformed.
