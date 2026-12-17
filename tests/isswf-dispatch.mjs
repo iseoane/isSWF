@@ -106,7 +106,6 @@ const record = {
   piAgentDir: piAgentDir ?? null,
   piSettings: piSettingsPath && existsSync(piSettingsPath) ? JSON.parse(readFileSync(piSettingsPath, 'utf8')) : null,
 };
-writeFileSync(process.env.STANDIN_RECORD, JSON.stringify(record));
 record.runJsonAtLaunch = process.env.STANDIN_RUN_JSON && existsSync(process.env.STANDIN_RUN_JSON) ? JSON.parse(readFileSync(process.env.STANDIN_RUN_JSON, 'utf8')) : null;
 writeFileSync(process.env.STANDIN_RECORD, JSON.stringify(record));
 if (process.env.STANDIN_SELF_PID) writeFileSync(process.env.STANDIN_SELF_PID, String(process.pid));
