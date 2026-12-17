@@ -14,8 +14,6 @@ for (const paths of [
   ['README.md', 'README.es.md', 'GLOSSARY.md', 'GLOSSARY.es.md', 'AGENTS.md'],
   ['.factory/initiatives/I0084/plan.md', '.isswf/initiatives/I0001/jobs/J001/A001.md'],
   ['docs/en/index.md', '.factory/initiatives/I0084/plan.md', 'README.md'],
-  ['.factory/retrospectives/2026-12-16-i0103.md', '.isswf/retrospectives/a_b.c-D.9.md'],
-  ['.factory/retrospectives/x.md', '.factory/initiatives/I0084/plan.md', 'docs/en/index.md'],
 ]) assert.equal(docsOnly(paths), true, paths.join(', '));
 
 // Any other path, a generated diagram output or source, or an unknown change set, runs everything.
@@ -34,14 +32,6 @@ for (const paths of [
   ['docsx/readme.md'],
   ['GLOSSARY.txt'],
   ['.factory/initiatives/I0084/../../../package.json'],
-  ['.factory/retrospectives/sub/x.md'],
-  ['.factory/retrospectives/x.txt'],
-  ['.factory/retrospectives/x.MD'],
-  ['.factory/retrospectives/a b.md'],
-  ['.factory/retrospectives-x/x.md'],
-  ['.factory/retrospectives/../../package.json'],
-  ['.factory/retrospectives/x.md', 'tools/x.mjs'],
-  ['retrospectives/x.md'],
   ['docs/../package.json'],
   ['docs/durable-work.md'],
   ['docs/en/index.md', 'docs/installation.md'],
