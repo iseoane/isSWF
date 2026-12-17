@@ -174,10 +174,6 @@ try {
     return (await checker(retro)('git push origin main')).deny;
   };
   for (const paths of [[RETRO], ['.factory/retrospectives/a_b.c-D.9.md'], [RETRO, record]]) assert.equal(await retroDeny(...paths), undefined, paths.join(', '));
-  // Every other shape keeps the pull request path and names the offending path.
-  for (const path of ['.factory/retrospectives/sub/x.md', '.factory/retrospectives/x.txt', '.factory/retrospectives/x.MD', '.factory/retrospectives/x.md.txt', '.factory/retrospectives/a b.md', '.factory/retrospectives/.md', '.factory/retrospectives-x/x.md', '.factory/retrospective/x.md', '.isswf/retrospectives/x.md', 'retrospectives/x.md']) {
-    assert.ok((await retroDeny(RETRO, path))?.includes(`${path} is not a work record`), path);
-  }
   assert.match((await retroDeny(RETRO, 'README.md')) ?? '', /README\.md is not a work record under \.factory\/initiatives\/ or a regular Markdown file directly under \.factory\/retrospectives\//u, 'the refusal says what a record is');
   // A rename counts as its two paths: from or to another path is refused.
   run(retro, 'reset', '-q', '--hard', 'origin/main');
@@ -268,16 +264,18 @@ try {
   assert.match((await moving(ungrantedBase, run(retro, 'rev-parse', 'HEAD').trim(), 'refs/remotes/origin/main', start)) ?? '', /Records-only direct push: granted/u, 'the grant of the listed base');
   run(retro, 'update-ref', 'refs/remotes/origin/main', start);
 
-  // Names a Windows checkout cannot hold, from the listing Git would give.
+  // Every other shape keeps the pull request path and names the offending path. The listing is the one Git would give, so a name that a Windows checkout cannot hold is covered too.
+  const answers = new Map();
   const listed = async path => (await checkRecordsPush({
     command: 'git push origin main', cwd: granted,
     git: async (argv, cwd) => {
-      if (argv[0] !== 'diff') return git(argv, cwd);
+      const key = argv.join('\0');
+      if (argv[0] !== 'diff') return answers.get(key) ?? answers.set(key, await git(argv, cwd)).get(key);
       return { exitCode: 0, stdout: argv.includes('--raw') ? `:000000 100644 0000000 1111111 A\0${path}\0` : `${path}\0` };
     },
   })).deny;
   assert.equal(await listed(RETRO), undefined, 'the listing of a new retrospective');
-  for (const path of ['.factory\\retrospectives\\x.md', '.factory/retrospectives\\x.md', '.factory/retrospectives/../plan.md', '.factory/retrospectives/x.md/', 'C:/p/.factory/retrospectives/x.md', '.factory/retrospectives/x.md ', '.factory/retrospectives/x.md\n']) {
+  for (const path of ['.factory/retrospectives/sub/x.md', '.factory/retrospectives/x.txt', '.factory/retrospectives/x.MD', '.factory/retrospectives/x.md.txt', '.factory/retrospectives/a b.md', '.factory/retrospectives/.md', '.factory/retrospectives-x/x.md', '.factory/retrospective/x.md', '.isswf/retrospectives/x.md', 'retrospectives/x.md', '.factory\\retrospectives\\x.md', '.factory/retrospectives\\x.md', '.factory/retrospectives/../plan.md', '.factory/retrospectives/x.md/', 'C:/p/.factory/retrospectives/x.md', '.factory/retrospectives/x.md ', '.factory/retrospectives/x.md\n']) {
     assert.ok((await listed(path))?.includes(`${path} is not a work record`), JSON.stringify(path));
   }
   // The entry types of the retrospectives are asked for apart, so a large change elsewhere costs no more output than its path list; when they cannot be read in full, the push is refused.
