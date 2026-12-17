@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
 const director = await import(pathToFileURL(join(source, 'tools/isswf-director.mjs')));
-const { directorLines, readPortfolio } = await import(pathToFileURL(join(source, 'tools/isswf-director-pane-core.mjs')));
+const { directorLines, directorWidgetLines, readPortfolio } = await import(pathToFileURL(join(source, 'tools/isswf-director-pane-core.mjs')));
 const { nodeFs } = await import(pathToFileURL(join(source, 'tools/isswf-snapshot.mjs')));
 const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-director-')));
 const inventory = join(root, 'inventory', 'projects.json');
@@ -427,6 +427,20 @@ try {
     assert.equal(lines.find(line => line.includes(waiting)), `  ${waiting} · ${project} · claude · started 2026-11-29T10:00:00.000Z · finished ${by[waiting].endedAt} · waiting for operator (2 questions)`);
     assert.equal(lines.find(line => line.includes(running)), `  ${running} · ${project} · claude · started 2026-11-29T10:00:00.000Z · no terminal event yet · last activity ${by[running].lastActivity}`);
     assert.match(lines.find(line => line.includes(failed)), / · failed \d{4}-\d{2}-\d{2}T\S+ \(result-error_max_turns\)$/u);
+  }
+
+  // The running subagents of each listed project show as one section, grouped under the project; with none live there is no section.
+  {
+    const projects = [{ path: '/work/a', initiatives: [] }, { path: 'C:\\work\\b', initiatives: [] }];
+    const subagents = [{ project: '/work/a', lines: ['I0105/J002 · worker · m low · 12m03s', 'I0105/J003 · reviewer · m low · 1m00s · orphaned'] }, { project: 'C:\\work\\b', lines: ['-  · worker'] }];
+    const lines = directorLines({ projects, subagents });
+    assert.deepEqual(lines.slice(lines.indexOf('subagents · 3')), [
+      'subagents · 3', '  /work/a', '    I0105/J002 · worker · m low · 12m03s', '    I0105/J003 · reviewer · m low · 1m00s · orphaned', '  C:\\work\\b', '    -  · worker',
+    ]);
+    assert.deepEqual(directorLines({ projects, subagents, subagentsOmitted: 4 }).slice(-2), ['    -  · worker', '  +4 more subagents']);
+    assert.equal(directorLines({ projects, subagents: [], subagentsOmitted: 0 }).some(line => line.startsWith('subagents')), false);
+    assert.equal(directorLines({ projects }).some(line => line.startsWith('subagents')), false);
+    assert.ok(directorWidgetLines({ projects, subagents }, 4).includes('subagents · 3'), 'a narrow widget keeps the subagent section whole and cuts project lines');
   }
 
   // A final line without a newline is still being written, so the pane waits for a terminal event instead of calling it malformed.
