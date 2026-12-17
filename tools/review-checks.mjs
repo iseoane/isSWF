@@ -2,7 +2,7 @@
 // Runs coordinator-supplied check commands on the exact candidate checkout and
 // prints a checks block bound to that commit, for a bound reviewer's handoff.
 import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
+import { lstat, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -104,23 +104,39 @@ function runCommand(spec, entry, cwd) {
 
 const failed = check => check.exitCode !== 0 || check.timedOut || Boolean(check.error);
 
-// Runs the check in a detached worktree at `commit`; the worktree and its admin entry go away on every exit path.
+// Runs the check in a detached worktree at `commit`. A worktree that cannot be made is a `worktree-fault` outcome, not a throw, and the
+// worktree and its admin entry go away on every exit path; a directory that survives the cleanup is reported as `cleanup: 'failed'`.
 async function runAtCommit(spec, entry) {
-  const parent = await mkdtemp(join(tmpdir(), 'isswf-review-checks-'));
+  let parent;
+  try {
+    parent = await mkdtemp(join(tmpdir(), 'isswf-review-checks-'));
+  } catch {
+    return faulted(entry);
+  }
   const directory = join(parent, 'worktree');
+  let outcome;
   try {
     git(spec, ['worktree', 'add', '--detach', '--quiet', directory, entry.commit], WORKTREE_TIMEOUT_MS);
-    return await runCommand(spec, entry, directory);
-  } finally {
-    try {
-      git(spec, ['worktree', 'remove', '--force', directory], WORKTREE_TIMEOUT_MS);
-    } catch {
-      // A killed check's descendants can hold the directory on Windows for a moment; retry the removal, then prune the admin entry.
-      await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
-      try { git(spec, ['worktree', 'prune'], WORKTREE_TIMEOUT_MS); } catch { /* a later prune drops the entry once the directory is gone */ }
-    }
-    await rm(parent, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
+    outcome = await runCommand(spec, entry, directory);
+  } catch {
+    outcome = faulted(entry);
   }
+  try {
+    git(spec, ['worktree', 'remove', '--force', directory], WORKTREE_TIMEOUT_MS);
+  } catch {
+    // A killed check's descendants can hold the directory on Windows for a moment; retry the removal, then prune the admin entry.
+    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
+    try { git(spec, ['worktree', 'prune'], WORKTREE_TIMEOUT_MS); } catch { /* a later prune drops the entry once the directory is gone */ }
+  }
+  await rm(parent, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
+  return await lstat(parent).then(() => ({ ...outcome, cleanup: 'failed' }), () => outcome);
+}
+
+const faulted = entry => ({ argv: entry.argv, commit: entry.commit, exitCode: null, signal: null, timedOut: false, error: 'worktree-fault', stdout: tail(0).result(), stderr: tail(0).result() });
+
+/** Runs one command in a detached worktree at `commit` of `repository`, for a replay: it needs no clean checkout and never throws for a worktree fault. */
+export function runCommitCheck({ repository, gitExecutable, argv, commit, timeoutMs, tailBytes = DEFAULT_TAIL_BYTES }) {
+  return runAtCommit({ repository, gitExecutable, timeoutMs, tailBytes }, { argv, commit });
 }
 
 const runCheck = (spec, entry) => entry.commit === null ? runCommand(spec, entry, spec.repository) : runAtCommit(spec, entry);
