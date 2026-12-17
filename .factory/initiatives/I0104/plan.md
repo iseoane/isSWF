@@ -135,17 +135,21 @@ Integration: initiative-branch
 
 ## J008
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: Every CI test has a local check row or a written exemption
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J008/brief-r2.md)
 - Blocker: None.
-- Next step: On Linux: import the i0104-j008 bundle, run the job-tier stamp at 33938462efb4ffc727c48d6610dd44beb3dc1f0a and integrate (Decisions, 2026-12-17).
+- Next step: None.
 
 ### Acceptance
 
 - Each test that `.github/workflows/quality.yml` runs is run by a row of `.factory/verification.json` with its platforms, or is listed as exempt with a reason (including the tests only `check-quality` runs, which Windows does not get); a test fails when a workflow test has neither; the ten tests of finding F1 are resolved; `windows-identity-failure` names the platforms it applies to.
+
+### Evidence
+
+- V003 inconclusive, risk MEDIUM, no blocking findings; operator ok; F4 not-material; job tier ok on Linux (WSL) 33938462, 152 s
 
 ## J009
 
