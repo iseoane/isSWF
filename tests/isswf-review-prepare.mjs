@@ -482,6 +482,14 @@ try {
   const accepted = prepare({ '--checkpoint': recordsOnly, '--candidate': recordsOnly, '--base': undefined, '--out': recordedOut }, { allow: false });
   assert.equal(accepted.ok, true, JSON.stringify(accepted));
   await rm(accepted.record);
+  // The state's own configuration is not code: a selection-only commit after the checked commit is accepted like a records-only one.
+  await write('.factory/dispatch-selection.json', `${await readFile(join(root, '.factory/dispatch-selection.json'), 'utf8')}\n`);
+  git(root, 'add', '-A');
+  git(root, 'commit', '-qm', 'selection only after the checked commit');
+  const selectionOnly = git(root, 'rev-parse', 'HEAD');
+  const acceptedSelection = prepare({ '--checkpoint': selectionOnly, '--candidate': selectionOnly, '--base': undefined, '--out': recordedOut }, { allow: false });
+  assert.equal(acceptedSelection.ok, true, JSON.stringify(acceptedSelection));
+  await rm(acceptedSelection.record);
 
   // The launch: the task file holds the whole reviewer assignment and the printed command launches it with a fresh record
   // directory, so no parameter is typed by hand. The output directory has a space and an apostrophe to exercise the quoting.
