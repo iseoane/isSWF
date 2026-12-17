@@ -308,25 +308,19 @@ async function killPosixTree(child) {
   return false;
 }
 
+/** Runs `taskkill` on one Windows process tree and resolves its exit code, or `undefined` when it cannot start or outlives the grace period. */
+const runTaskkill = pid => new Promise(done => {
+  execFile('taskkill', ['/pid', String(pid), '/T', '/F'], { timeout: KILL_GRACE_MS, windowsHide: true }, error => done(error ? (typeof error.code === 'number' ? error.code : undefined) : 0));
+});
+
+/** Stops the Windows process tree of `rootPid` with one `taskkill` and confirms on its exit 0. */
+export async function killWindowsTree(rootPid, { taskkill = runTaskkill } = {}) {
+  return (await taskkill(rootPid)) === 0;
+}
+
 /** Kills the acpx process tree on timeout; Windows confirms through `taskkill /T` exit 0, Linux through the pre-kill ancestry snapshot and dispatch marker in `/proc`, and other POSIX systems stay unconfirmed. */
 async function killTree(child, platform, marker) {
-  if (platform === 'win32') {
-    return new Promise(done => {
-      let settled = false;
-      let timer;
-      const finish = confirmed => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        done(confirmed);
-      };
-      const killer = spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true, shell: false });
-      killer.once('error', () => finish(false));
-      killer.once('close', code => finish(code === 0));
-      timer = setTimeout(() => finish(false), KILL_GRACE_MS);
-      timer.unref();
-    });
-  }
+  if (platform === 'win32') return killWindowsTree(child.pid);
   if (platform === 'linux') return killMarkedTree(child, marker);
   return killPosixTree(child);
 }
