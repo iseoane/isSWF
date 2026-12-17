@@ -222,13 +222,13 @@ Integration: initiative-branch
 
 ## J013
 
-- Status: in-progress
+- Status: awaiting-human
 - Size: S
 - Objective: Retrospectives count as records
 - Depends on: J011
 - Brief: [brief-r2.md](jobs/J013/brief-r2.md)
-- Blocker: None.
-- Next step: Dispatch the worker for A001 on i0104-j013.
+- Blocker: V001 failed with HIGH risk (F1-F4). Decision: reduce J013 to direct retrospective pushes and their CI filter, or correct the full scope?
+- Next step: After the decision, write r3 or correct in round 2.
 
 ### Acceptance
 
