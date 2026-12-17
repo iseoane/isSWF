@@ -37,6 +37,7 @@ export const nativePiResources = [
   "tools/isswf-handoff-core.mjs",
   "tools/isswf-handoff-coverage-core.mjs",
   "tools/isswf-command-guard-pi-extension.mjs",
+  "tools/isswf-codegraph-guard-core.mjs",
   "tools/isswf-command-core.mjs",
   "tools/isswf-acpx-pins.mjs",
   "tools/isswf-branch-guard-core.mjs",

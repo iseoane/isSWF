@@ -13,6 +13,7 @@ import { checkIntegrationGate } from '../tools/isswf-integration-gate-core.mjs'
 import { gateCoverage } from '../tools/isswf-handoff-coverage-core.mjs'
 import { findUndispatched, freshUndispatched, undispatchedWarning } from '../tools/isswf-undispatched-core.mjs'
 import { checkRecordLocation, guardRecord } from '../tools/isswf-record-guard-core.mjs'
+import { checkCodegraphCall, isCodegraphExplore } from '../tools/isswf-codegraph-guard-core.mjs'
 import { inFlightStates } from '../tools/isswf-plan-core.mjs'
 import { initiativeIdsIn, initiativesDir, joiner, readSnapshot } from '../tools/isswf-snapshot-core.mjs'
 import { compareBrief, countToolUses, fallbackRole, resolveRunUsage, summarizeRuns } from '../tools/isswf-run-usage-core.mjs'
@@ -674,6 +675,11 @@ export const register: Register = (on, options) => {
     // The integration gate's observe-mode note, shown as context once the command has run.
     let gateNote: string | undefined
     const branches = branchHost($, e)
+    // A Codegraph explore call on a linked worktree (which has no index) is refused before it runs; the core fails open.
+    if (isCodegraphExplore(e.tool)) {
+      const codegraph = await checkCodegraphCall({ tool: e.tool, input: e, cwd: await $.session.cwd().catch(() => undefined), read: (file: string) => $.fs.read(file) })
+      if (codegraph.deny !== undefined) return { deny: codegraph.deny }
+    }
     // A delegated child's shell calls reach this hook too. Both cores fail open, so a fault in them never blocks a call.
     if (e.tool === 'Bash' || e.tool === 'PowerShell') {
       const command = (e as { command?: unknown }).command
