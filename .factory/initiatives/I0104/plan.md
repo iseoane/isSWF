@@ -283,13 +283,13 @@ Integration: initiative-branch
 
 ## J014
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: Claude read-only launches expose only the tools of their profile
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J014/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J014/brief-r2.md)
 - Blocker: None.
-- Next step: Dispatch after the operator starts I0104.
+- Next step: A001 under brief r2, then review V001.
 
 ### Acceptance
 
@@ -420,13 +420,13 @@ Integration: initiative-branch
 
 ## J022
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: Review preparation runs the checks the brief names and replays the recorded RED and GREEN
 - Depends on: J003
-- Brief: [brief-r1.md](jobs/J022/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J022/brief-r2.md)
 - Blocker: None.
-- Next step: Paused by the operator. Set the target base to the initiative tip in a new brief revision, then start after J003.
+- Next step: A001 under brief r2, then review V001.
 
 ### Acceptance
 
