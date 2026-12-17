@@ -59,6 +59,28 @@ assert.deepEqual(cdOf('cd ~/repo && git commit'), [[null]]);
 assert.deepEqual(cdOf('cd "my repo" && git commit'), [[null]]);
 assert.deepEqual(cdOf('cd -- sub && git commit'), [['sub']]);
 
+// A literal assignment earlier in the same command resolves `$NAME` and `${NAME}`, on Linux and Windows path forms.
+assert.deepEqual(cdOf('R=/work/repo; cd $R && git commit'), [['/work/repo']]);
+assert.deepEqual(cdOf('R=C:/work/repo; cd $R && git commit'), [['C:/work/repo']]);
+assert.deepEqual(cdOf(String.raw`R=C:\work\repo; cd ${'${R}'} && git commit`), [[String.raw`C:\work\repo`]]);
+assert.deepEqual(cdOf('export R=/work/repo && cd $R && git commit'), [['/work/repo']]);
+assert.deepEqual(cdOf('R=/work/repo; git -C $R commit'), [[]]);
+assert.deepEqual(tokenize('R=/work/repo; git -C $R commit').map(segment => segment.git?.dirs), [undefined, ['/work/repo']]);
+assert.deepEqual(cdOf('A=/a; B=$A; cd $B && git commit'), [['/a']]);
+assert.deepEqual(cdOf('R=/a; R=/b; cd $R && git commit'), [['/b']], 'the last assignment wins');
+assert.deepEqual(cdOf('R=/a; (R=/b; cd $R; git commit); cd $R; git status'), [['/b'], ['/a']], 'a subshell assignment does not outlive it');
+// Values the guard cannot read stay unresolved: computed, quoted with spaces, home, unset, a quoted reference or a suffix.
+assert.deepEqual(cdOf('R=$(pwd); cd $R && git commit'), [[null]]);
+assert.deepEqual(cdOf('R=`pwd`; cd $R && git commit'), [[null]]);
+assert.deepEqual(cdOf('R="my repo"; cd $R && git commit'), [[null]]);
+assert.deepEqual(cdOf('R=~/repo; cd $R && git commit'), [[null]]);
+assert.deepEqual(cdOf('R=$HOME/repo; cd $R && git commit'), [[null]]);
+assert.deepEqual(cdOf('R=/a; R=$(pwd); cd $R && git commit'), [[null]], 'a computed reassignment replaces a literal one');
+assert.deepEqual(cdOf('cd $R && git commit'), [[null]]);
+assert.deepEqual(cdOf('R=/a; cd "$R" && git commit'), [[null]]);
+assert.deepEqual(cdOf('R=/a; cd $R/sub && git commit'), [[null]]);
+assert.deepEqual(cdOf('R=/a cd $R && git commit'), [[null]], 'a prefix assignment is not set when its own command expands $R');
+
 // Paths: the guard resolves directories as text, with forward slashes and a lower-case drive letter, on every platform.
 assert.equal(resolveDir('/a/b', '../c'), '/a/c');
 assert.equal(resolveDir('/a/b/', './c/'), '/a/b/c');
