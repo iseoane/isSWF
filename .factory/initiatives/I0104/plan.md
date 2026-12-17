@@ -209,17 +209,21 @@ Integration: initiative-branch
 
 ## J012
 
-- Status: in-progress
+- Status: completed
 - Size: XS
 - Objective: Windows local checks see the variable as PowerShell spells it
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J012/brief-r2.md)
 - Blocker: None.
-- Next step: Implement A001 on i0104-j012, then review V001.
+- Next step: None.
 
 ### Acceptance
 
 - On Windows, `isswf-verify` starts its checks with the variable spelled `Path` and no second spelling; other platforms are unchanged; a test covers it.
+
+### Evidence
+
+- V003 inconclusive with no blocking finding, gap closed by the Windows test at the candidate; job tier in WSL exit 0 in 153 s
 
 ## J013
 
