@@ -352,13 +352,20 @@ export function directorLines(input = {}) {
   return [...projectLines(input), ...runLines(input), ...subagentLines(input)];
 }
 
-/** The pane's lines within `maxLines`, keeping the run and subagent sections whole and cutting project lines instead. */
+/**
+ * The pane's lines within `maxLines`: the run and subagent sections come first and project lines take what room is left;
+ * a section taller than `maxLines` is cut to its first lines plus a count of those left out.
+ */
 export function directorWidgetLines(input = {}, maxLines) {
-  const projects = projectLines(input);
   const runs = [...runLines(input), ...subagentLines(input)];
-  const room = Math.max(0, maxLines - runs.length);
+  if (runs.length > maxLines) {
+    const kept = Math.max(0, maxLines - 1);
+    return [...runs.slice(0, kept), `+${runs.length - kept} more lines`].slice(0, maxLines);
+  }
+  const projects = projectLines(input);
+  const room = maxLines - runs.length;
   if (projects.length <= room) return [...projects, ...runs];
-  const shown = room > 1 ? projects.slice(0, room - 1) : [];
-  const omitted = projects.length - shown.length;
-  return [...shown, ...(omitted ? [`+${omitted} more lines`] : []), ...runs];
+  if (room < 1) return runs;
+  const shown = projects.slice(0, room - 1);
+  return [...shown, `+${projects.length - shown.length} more lines`, ...runs];
 }

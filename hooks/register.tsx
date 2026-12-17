@@ -347,7 +347,10 @@ async function directorView($: EngineInterface) {
     state = await directorStateDirectory($, file)
   } catch {}
   const runs = state === undefined ? { runs: [] } : await readDirectorRuns(fs, { state, cache: directorRunCache })
-  const subagents = await directorSubagents($, (portfolio.projects ?? []).filter((project: any) => !project.stale && !project.reason).map((project: any) => project.path))
+  let subagents = {}
+  try {
+    subagents = await directorSubagents($, (portfolio.projects ?? []).filter((project: any) => !project.stale && !project.reason).map((project: any) => project.path))
+  } catch {}
   return { ...portfolio, ...runs, ...subagents }
 }
 
