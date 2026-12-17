@@ -154,6 +154,41 @@ assert.deepEqual(gapsWith({ exemptions: { ...sound.exemptions, both: 'skipped' }
 assert.deepEqual(gapsWith({ checks: [row('both', ['linux']), row('win-only', ['win32'])] }), ['both: the row omits win32, where the workflow runs it'], 'a row that omits a platform of the matrix');
 assert.throws(() => workflowTests(WORKFLOW.replace("runner.os == 'Windows'", 'github.ref == main')), /unrecognised step condition/u);
 
+// The reader accepts the shapes the workflow uses today and fails, naming the line, on any other that could change the inventory or the platforms.
+const workflowWith = ({ runsOn = 'ubuntu-latest', matrix = ['        os: [ubuntu-latest, windows-latest]'], jobIf = [], steps }) => [
+  'jobs:', '  platforms:', ...jobIf, `    runs-on: ${runsOn}`, ...(matrix ? ['    strategy:', '      matrix:', ...matrix] : []), '    steps:', ...steps, '',
+].join('\n');
+const stepRun = command => ['      - name: step', `        run: ${command}`];
+const testsOf = workflow => workflowTests(workflow).map(({ test, platforms, dispatchOnly }) => `${test}:${platforms.join('+')}${dispatchOnly ? ':manual' : ''}`);
+for (const command of ['node "./tests/quoted.mjs" .', "node './tests\\quoted.mjs' .", 'node ./tests/quoted.mjs .']) {
+  assert.deepEqual(testsOf(workflowWith({ steps: stepRun(command) })), ['quoted:linux+win32'], `a quoted or ./ path is a run of the test: ${command}`);
+}
+assert.deepEqual(testsOf(workflowWith({ steps: ['      # - run: node tests/commented.mjs .', '      - name: step', '        # run: node tests/commented.mjs .', '        run: node tests/real.mjs .'] })), ['real:linux+win32'], 'a comment line runs nothing');
+for (const command of ['echo "node tests/echoed.mjs ."', 'node tests/a.mjs . && node tests/b.mjs .', 'node tests/a.mjs . # note']) {
+  assert.throws(() => workflowTests(workflowWith({ steps: stepRun(command) })), /line 9: .*tests/u, `a form that is not a plain node run fails, naming the line: ${command}`);
+}
+assert.throws(() => workflowTests(workflowWith({ steps: ['      - name: step', '        run: |', '          node tests/block.mjs .'] })), /line 10: .*node tests\/block\.mjs/u, 'a test inside a run block fails, naming the line');
+assert.throws(() => workflowTests(workflowWith({ steps: ['      - name: node tests/named.mjs', '        run: echo hi'] })), /line 8: .*tests\/named\.mjs/u, 'a test named outside a run line fails');
+assert.throws(() => workflowTests(workflowWith({ runsOn: '${{ matrix.os }}', matrix: ['        os:', '          - ubuntu-latest', '          - windows-latest'], steps: stepRun('node tests/a.mjs .') })), /line 6: .*os/u, 'a matrix os written as a block list fails');
+assert.throws(() => workflowTests(workflowWith({ runsOn: '${{ matrix.os }}', matrix: ['        node: [24]'], steps: stepRun('node tests/a.mjs .') })), /matrix/u, 'a matrix without an os entry fails');
+assert.throws(() => workflowTests(workflowWith({ runsOn: '${{ matrix.os }}', matrix: ['        os: [ubuntu-latest]', '        include:'], steps: stepRun('node tests/a.mjs .') })), /line 7: .*include/u, 'a matrix include fails');
+for (const condition of ["github.event_name != 'workflow_dispatch'", "github.event_name == 'workflow_dispatch' || github.event_name == 'push'", "runner.os == 'Windows' && github.ref == 'x'", "runner.os != 'Windows'"]) {
+  assert.throws(() => workflowTests(workflowWith({ steps: ['      - name: step', `        if: ${condition}`, '        run: node tests/a.mjs .'] })), /line 9: unrecognised step condition/u, `an inexact condition fails: ${condition}`);
+}
+assert.deepEqual(testsOf(workflowWith({ steps: ['      - name: lint', "        if: github.ref == 'x'", '        run: npm ci'] })), [], 'a condition of a step that runs no test is not read');
+assert.deepEqual(testsOf(workflowWith({ steps: ['      - name: step', "        if: github.event_name == 'workflow_dispatch'", '        run: node tests/a.mjs .'] })), ['a:linux+win32:manual']);
+assert.deepEqual(testsOf(workflowWith({ runsOn: 'ubuntu-latest', matrix: null, steps: ['      - name: step', "        if: runner.os == 'Windows'", '        run: node tests/a.mjs .'] })), ['a:'], 'a runner condition intersects the job platforms: a Windows-only step in a Linux job runs nowhere');
+assert.deepEqual(testsOf(workflowWith({ steps: ['      - name: step', "        if: runner.os == 'Linux'", '        run: node tests/a.mjs .'] })), ['a:linux']);
+assert.throws(() => workflowTests(workflowWith({ jobIf: ["    if: github.event_name == 'workflow_dispatch'"], steps: stepRun('node tests/a.mjs .') })), /line 3: .*job condition/u, 'a job condition that can change where a test runs fails');
+assert.deepEqual(testsOf(workflowWith({ jobIf: ["    if: needs.classify.outputs.docs_only != 'true'"], steps: stepRun('node tests/a.mjs .') })), ['a:linux+win32']);
+
+const qualityWith = (...lines) => ['const testTable = [', ...lines, '];', 'const tasks = [', "  nodeTask('direct', 'tests/direct.mjs', source),", '];'].join('\n');
+assert.deepEqual([...qualityTests(qualityWith("  ['a', 'tests/a.mjs'],"))].sort(), ['a', 'direct'], 'a test counts from a table entry and from a nodeTask call');
+assert.deepEqual([...qualityTests(qualityWith("  // ['b', 'tests/commented.mjs'],", "  ['a', 'tests/a.mjs'],"))].sort(), ['a', 'direct'], 'a commented entry is not a run');
+assert.deepEqual([...qualityTests(`${qualityWith("  ['a', 'tests/a.mjs'],")}\n// nodeTask('c', 'tests/commented.mjs')\nconst note = "['s', 'tests/stringy.mjs']";\nconst reported = ['tests/listed.mjs'];`)].sort(), ['a', 'direct'], 'a comment or another string is not a run');
+assert.throws(() => qualityTests(qualityWith("  ['a', 'tests/a.mjs'],", "  ['b',", "    'tests/split.mjs'],")), /line 3: .*testTable/u, 'a table entry in an unknown shape fails, naming the line');
+assert.throws(() => qualityTests('const tasks = [];'), /testTable/u, 'a source without the table fails');
+
 // The repository: the real workflow, check-quality and manifest, with the exemptions below.
 // Tests with no row, each named so that a new test is never exempt by accident.
 const MANUAL_ONLY = 'runs only in a manually dispatched workflow, where it builds and installs real packages or hosts';
