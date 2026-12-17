@@ -54,7 +54,7 @@
 ## Inputs and bases
 
 - Document-input checkpoint (full Git SHA): the commit that adds this brief.
-- Target codebase base (full Git SHA): 00664bc892f8f5bfd784d9684c2ee3eab6b304d2 (head of `initiative/I0104`). J019 also edits tools/isswf-dispatch.mjs; the later merge resolves the overlap.
+- Target codebase base (full Git SHA): 00664bc892f8f5bfd784d9684c2ee3eab6b304d2
 - Referenced input paths: `.factory/initiatives/I0104/plan.md`, `.factory/retrospectives/2026-12-15-i0103-partial.md`.
 - Pending decisions: None.
 
