@@ -80,6 +80,12 @@ assert.deepEqual(cdOf('cd $R && git commit'), [[null]]);
 assert.deepEqual(cdOf('R=/a; cd "$R" && git commit'), [[null]]);
 assert.deepEqual(cdOf('R=/a; cd $R/sub && git commit'), [[null]]);
 assert.deepEqual(cdOf('R=/a cd $R && git commit'), [[null]], 'a prefix assignment is not set when its own command expands $R');
+// A command that changes a variable without a plain assignment leaves its value unresolved.
+assert.deepEqual(cdOf('R=/a; for R in /b /c; do cd $R; git commit; done'), [[null]], 'a loop variable is not the earlier literal');
+assert.deepEqual(cdOf('R=/a; unset R; cd $R && git commit'), [[null]], 'unset clears the value');
+assert.deepEqual(cdOf('R=/a; read R; cd $R && git commit'), [[null]], 'read replaces the value');
+assert.deepEqual(cdOf('R=/a; R+=/sub; cd $R && git commit'), [[null]], 'an appended value is not the earlier literal');
+assert.deepEqual(cdOf('R=/a; unset OTHER; cd $R && git commit'), [['/a']], 'unsetting another variable keeps the value');
 
 // Paths: the guard resolves directories as text, with forward slashes and a lower-case drive letter, on every platform.
 assert.equal(resolveDir('/a/b', '../c'), '/a/c');
