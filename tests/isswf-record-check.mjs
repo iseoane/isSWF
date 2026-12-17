@@ -204,6 +204,25 @@ assert.deepEqual(checkRecord({ path: recordPaths('V001.md')[0], text: reviewWith
 assert.deepEqual(verdictViolations(reviewWithVerdicts('pass', 'fail', '\r\n')), [], 'CRLF filled verdicts');
 assert.deepEqual(verdictViolations(reviewWithVerdicts('pass, fail, or inconclusive:', 'pass', '\r\n')).map(({ line }) => line), [verdictLines(unfilledVerdicts)[0]], 'CRLF template verdict line');
 
+// A new review with a `fail` aggregate verdict lists the defect classes it swept; an empty value or the template placeholder lists none.
+// A pass, an inconclusive result and a record that existed at the base are not held to it.
+const sweepLabel = 'Defect classes swept:';
+const reviewWithSweep = (aggregate, sweepLines, eol = '\n') => `${review(1, 'c'.repeat(40), aggregate)}${sweepLines.map(line => `${line}${eol}`).join('')}`;
+const sweepCodes = (text, newRecord = true) => checkRecord({ path: recordPaths('V001.md')[0], text, newRecord }).violations.filter(({ code }) => code === 'defect-classes-unfilled').map(({ field }) => field);
+assert.deepEqual(sweepCodes(reviewWithSweep('fail', [])), [sweepLabel], 'a failing review without the field');
+assert.deepEqual(sweepCodes(reviewWithSweep('fail', [`- ${sweepLabel}`])), [sweepLabel], 'an empty field');
+assert.deepEqual(sweepCodes(reviewWithSweep('fail', [`- ${sweepLabel} \`<one entry per finding class with the sibling cases checked>\``])), [sweepLabel], 'the template placeholder');
+assert.deepEqual(sweepCodes(reviewWithSweep('fail', [`- ${sweepLabel}`, '  - '])), [sweepLabel], 'an empty nested bullet');
+assert.deepEqual(sweepCodes(reviewWithSweep('fail', [`- ${sweepLabel} path comparison: grep over tools/, 3 instances`])), [], 'a filled inline value');
+assert.deepEqual(sweepCodes(reviewWithSweep('fail', [`- ${sweepLabel}`, '  - path comparison: grep over tools/, 3 instances'])), [], 'a filled nested entry');
+assert.deepEqual(sweepCodes(reviewWithSweep('FAIL.', [`- ${sweepLabel}`])), [sweepLabel], 'the verdict word is read like the round check reads it');
+assert.deepEqual(sweepCodes(reviewWithSweep('pass', [`- ${sweepLabel}`])), [], 'a pass needs no sweep');
+assert.deepEqual(sweepCodes(reviewWithSweep('inconclusive', [])), [], 'an inconclusive result needs no sweep');
+assert.deepEqual(sweepCodes(reviewWithSweep('fail', []), false), [], 'a record that existed at the base is not affected');
+assert.deepEqual(sweepCodes(reviewWithSweep('fail', [`- ${sweepLabel}`], '\r\n')), [sweepLabel], 'CRLF empty field');
+assert.deepEqual(sweepCodes(reviewWithSweep('fail', [`- ${sweepLabel} path comparison: 3 instances`], '\r\n')), [], 'CRLF filled field');
+assert.ok((await readFile(join(source, '.factory/templates/review.md'), 'utf8')).includes(`- ${sweepLabel}`), 'the template carries the label the check reads');
+
 // A check an attempt record reports as run names the full commit it ran at; a new record only, and a check reported as not run or skipped needs none.
 const sha = 'a'.repeat(40);
 const checksLabel = 'Checks run and observed results';
