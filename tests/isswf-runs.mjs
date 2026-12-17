@@ -91,6 +91,10 @@ try {
   assert.deepEqual(await found(linux, '/main', '/x/index'), [['d1', 'running'], ['d2', 'orphaned']]);
   assert.deepEqual(await found(linux, '/w/job', '/x/index'), [['d1', 'running'], ['d2', 'orphaned']]);
   assert.deepEqual(await found(linux, '/main', '/x/missing'), []);
+  // Retained finished runs never push a live run out of the view: 60 finished entries sort before the running one.
+  const crowded = { '/x/index/zz-live.json': entry('zz-live', '/w/job', '/r/live'), '/r/live/run.json': runJson(111), '/w/job/.git': 'gitdir: /main/.git/worktrees/job\n' };
+  for (let n = 0; n < 60; n += 1) Object.assign(crowded, { [`/x/index/a${String(n).padStart(2, '0')}.json`]: entry(`a${n}`, '/w/job', `/r/f${n}`), [`/r/f${n}/run.json`]: runJson(111), [`/r/f${n}/result.json`]: '{}' });
+  assert.deepEqual(await found(crowded, '/w/job', '/x/index'), [['zz-live', 'running']]);
   const windows = {
     'C:\\x\\index\\d1.json': entry('d1', 'C:\\w\\job', 'C:\\r\\d1'), 'C:\\r\\d1\\run.json': runJson(333, { project: 'C:\\w\\job' }),
     'C:\\main\\.git\\worktrees\\job\\commondir': '../..', 'C:\\w\\job\\.git': 'gitdir: C:/main/.git/worktrees/job\n', 'C:\\main\\.git\\HEAD': 'ref',
