@@ -16,7 +16,7 @@ import { checkRecordLocation, guardRecord } from '../tools/isswf-record-guard-co
 import { inFlightStates } from '../tools/isswf-plan-core.mjs'
 import { initiativeIdsIn, initiativesDir, joiner, readSnapshot } from '../tools/isswf-snapshot-core.mjs'
 import { compareBrief, countToolUses, fallbackRole, resolveRunUsage, summarizeRuns } from '../tools/isswf-run-usage-core.mjs'
-import { readIndexedRuns, readStreamTail, runIndexDir, runLine, tailActivity } from '../tools/isswf-runs-view-core.mjs'
+import { readIndexedRuns, readStreamTail, readTailWith, runIndexDir, runLine, tailActivity } from '../tools/isswf-runs-view-core.mjs'
 
 const PANE = 'isswf-initiatives'
 const DIRECTOR_PANE = 'isswf-director'
@@ -461,6 +461,8 @@ async function runLines($: EngineInterface, t: Labels, cwd: string) {
     list: (path: string) => $.fs.list(path),
     stat: (path: string) => $.fs.stat(path),
     read: (path: string) => $.fs.read(path),
+    // The host's fs has no ranged read, so the end of a stream comes from a spawned `tail`/PowerShell, never from the whole file.
+    readTail: (path: string, bytes: number) => readTailWith(argv => $.process.run(argv), path, { windows, bytes }),
   }
   const pidAlive = async (pid: number) => {
     try {

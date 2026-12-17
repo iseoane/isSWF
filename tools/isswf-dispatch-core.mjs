@@ -535,15 +535,18 @@ export async function registerRun({ env, platform, dispatchId, project, recordDi
   if (indexDir === undefined) return;
   try {
     await mkdir(indexDir, { recursive: true });
-    for (const name of await readdir(indexDir)) {
-      if (!name.endsWith('.json')) continue;
-      const entry = await readFile(join(indexDir, name), 'utf8').then(JSON.parse, () => undefined);
-      if (typeof entry?.recordDir !== 'string') continue;
-      // A finished run (result.json present) or a deleted record directory no longer belongs in the index.
-      const retained = await stat(join(entry.recordDir, 'result.json')).then(() => false, () => stat(entry.recordDir).then(() => true, () => false));
-      if (!retained) await unlinkEntry(join(indexDir, name));
-    }
     await writeFile(join(indexDir, `${dispatchId}.json`), `${JSON.stringify(indexEntry({ dispatchId, project, recordDir }))}\n`, { mode: PRIVATE_FILE });
+    for (const name of await readdir(indexDir)) {
+      if (!name.endsWith('.json') || name === `${dispatchId}.json`) continue;
+      // Each entry is pruned on its own: one that another dispatch removed first, or a reader holds open, leaves the rest of the sweep intact.
+      try {
+        const entry = await readFile(join(indexDir, name), 'utf8').then(JSON.parse, () => undefined);
+        if (typeof entry?.recordDir !== 'string') continue;
+        // A finished run (result.json present) or a deleted record directory no longer belongs in the index.
+        const retained = await stat(join(entry.recordDir, 'result.json')).then(() => false, () => stat(entry.recordDir).then(() => true, () => false));
+        if (!retained) await unlinkEntry(join(indexDir, name));
+      } catch { /* a later registration prunes it */ }
+    }
   } catch { /* the index is best effort */ }
 }
 

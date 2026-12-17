@@ -110,21 +110,41 @@ export function tailActivity(text) {
 }
 
 /**
- * The last `TAIL_BYTES` of the stream without a leading partial line, through the host's ranged read when it has one.
- * Without one it reads the file whole up to `UNRANGED_MAX_BYTES` and cuts it; a larger or unreadable stream yields undefined.
+ * The argv that prints the last `bytes` of a file, the path as one argument of its own: `tail -c` on Linux and macOS, PowerShell on Windows.
+ * PowerShell takes its script as text, so the path is a single-quoted literal; a path with a double quote or a control character is refused.
  */
-export const tailCommand = () => undefined;
-export const readTailWith = async () => undefined;
+export function tailCommand(path, { windows, bytes = TAIL_BYTES }) {
+  if (!windows) return ['tail', '-c', String(bytes), '--', path];
+  // eslint-disable-next-line no-control-regex
+  if (/["\u0000-\u001f]/u.test(path)) return undefined;
+  const script = `[Console]::OutputEncoding=[Text.Encoding]::UTF8;$f=[IO.File]::Open('${path.replaceAll("'", "''")}','Open','Read','ReadWrite,Delete');try{$n=[Math]::Min($f.Length,${bytes});$null=$f.Seek(-$n,'End');$b=New-Object byte[] $n;$r=$f.Read($b,0,$n);[Console]::Out.Write([Text.Encoding]::UTF8.GetString($b,0,$r))}finally{$f.Close()}`;
+  return ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', script];
+}
 
+/** Runs the tail command through `run(argv)` (the host's process API); a refused path, a failed or truncated run throws. */
+export async function readTailWith(run, path, { windows, bytes = TAIL_BYTES }) {
+  const argv = tailCommand(path, { windows, bytes });
+  if (argv === undefined) throw new Error(`tail: cannot read ${path}`);
+  const { exitCode, stdout, isStdoutTruncated } = await run(argv);
+  if (exitCode !== 0 || isStdoutTruncated === true) throw new Error(`tail failed for ${path}`);
+  return stdout;
+}
+
+/**
+ * The last `TAIL_BYTES` of the stream without a leading partial line, through the host's ranged read when it has one.
+ * Without one, or when it fails, it reads the file whole up to `UNRANGED_MAX_BYTES` and cuts it; a larger or unreadable stream yields undefined.
+ */
 export async function readStreamTail(fs, path) {
   try {
     const { size } = await fs.stat(path);
-    if (typeof fs.readTail === 'function') return await fs.readTail(path, TAIL_BYTES);
+    const dropPartial = text => (size > TAIL_BYTES ? text.slice(text.indexOf('\n') + 1) : text);
+    if (typeof fs.readTail === 'function') {
+      try { return dropPartial(await fs.readTail(path, TAIL_BYTES)); } catch { /* the capped whole read below stands in */ }
+    }
     if (size > UNRANGED_MAX_BYTES) return undefined;
     const text = await fs.read(path);
     if (text.length <= TAIL_BYTES) return text;
-    const tail = text.slice(-TAIL_BYTES);
-    return tail.slice(tail.indexOf('\n') + 1);
+    return text.slice(-TAIL_BYTES).replace(/^[^\n]*\n/u, '');
   } catch { return undefined; }
 }
 
