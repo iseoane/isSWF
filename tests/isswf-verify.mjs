@@ -70,7 +70,7 @@ try {
 
   // A job check whose test file the candidate removed cannot run: node's module-not-found failure says nothing about the candidate.
   // The job tier records it as `not run`, naming the file, only when the candidate's own manifest no longer lists the row; a removed
-  // non-test subject still fails, and the initiative tier keeps running it.
+  // non-test subject still fails.
   const removed = makeRepo('removed-test', [
     check('gone', node('tests/isswf-gone.mjs', '.')),
     check('toolgone', node('tools/isswf-gone-tool.mjs', '.')),
