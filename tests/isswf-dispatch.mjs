@@ -35,6 +35,7 @@ const nativeReadRule = (path, subtree = false) => {
 };
 const factoryAgentsRule = `Read(${nativeReadRule(join(realSource, '.agents'), true)})`;
 const BRIEF = '.factory/initiatives/I0001/jobs/J001/brief-r1.md';
+const MEDIUM_BRIEF = '.factory/initiatives/I0001/jobs/J001/brief-r3.md';
 const CLAUDE_MODEL = 'anthropic/test-model';
 const PI_MODEL = 'nan/test-model';
 const TOOL_REFUSAL = '{"ok":false,"code":"unreadable","detail":"the task file is unreadable"}';
@@ -254,7 +255,8 @@ try {
   assert.notEqual(project, await realpath(source), 'the fixture checkout is separate from the factory');
   await put(join(project, '.factory/dispatch-selection.json'), selectionText);
   await put(join(project, '.factory/initiatives/I0001/plan.md'), plan('in-progress'));
-  await put(join(project, BRIEF), '# brief\n\n## Identity and authorization\n\n- Risk: MEDIUM.\n');
+  await put(join(project, BRIEF), '# brief\n\n## Identity and authorization\n\n- Risk: MEDIUM.\n- Size: S, a fixture.\n');
+  await put(join(project, MEDIUM_BRIEF), '# brief\n\n- Size (XS/S/M/L) and one-line reason: M, a fixture.\n');
   await put(join(project, '.acpxrc.json'), JSON.stringify(acpxConfig));
   initRepository(project, [], { localConfig: false });
   git('add', '-A');
@@ -1416,6 +1418,16 @@ try {
       assert.equal(await exists(envFor(name, 'ok').STANDIN_RECORD), false, 'a read-only mechanism refusal starts no stand-in');
     });
     assert.deepEqual(failures, [], 'read-only acceptance checks');
+  }
+
+  // The default worker timeout follows the brief's size: 60 minutes for M and L, 30 for XS, S and a brief that states none; `timeoutMs` overrides it and other roles keep 9 minutes.
+  {
+    const minutes = async (name, task, options = {}) => (await run(name, 'ok', { task, timeoutMs: undefined, ...options })).timeoutMs / 60000;
+    const forBrief = brief => `${workerTask()}`.replace(BRIEF, brief);
+    assert.equal(await minutes('timeout-small', workerTask()), 30, 'an S brief keeps 30 minutes');
+    assert.equal(await minutes('timeout-medium', forBrief(MEDIUM_BRIEF)), 60, 'an M brief gets 60 minutes');
+    assert.equal(await minutes('timeout-medium-windows', forBrief(MEDIUM_BRIEF.replaceAll('/', '\\'))), 60, 'a Windows-form brief path gets the same size');
+    assert.equal(await minutes('timeout-medium-override', forBrief(MEDIUM_BRIEF), { timeoutMs: 20000 }), 20 / 60, 'an explicit timeout wins over the size');
   }
 
   // A timeout above Node's 2,147,483,647 ms timer ceiling is refused before acpx or a record exists.
