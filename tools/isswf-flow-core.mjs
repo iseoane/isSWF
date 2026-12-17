@@ -211,13 +211,23 @@ const nameOf = record => record.name.replace(/\.md$/u, '');
 const roundOf = text => Number(/^- Review round:[ \t]*(\d+)/mu.exec(text)?.[1] ?? 1);
 const dispatchWorker = facts => ({ command: [...tool(facts, 'isswf-dispatch.mjs'), '--project', facts.worktree, '--role', 'isswf-worker'], unfilled: ['--agent', '--task-file', '--record-dir'] });
 
-// What the light path asks of the attempt: each criterion's command passing at the code candidate, and an observed negative control.
-function evidenceStep(facts) {
-  const text = facts.attempts.at(-1).text;
-  const failing = facts.coverage.filter(({ command }) => !text.includes(`${command} passed at ${facts.codeTip}`));
-  const missing = failing.map(({ command }) => `\`${command}\` passing at ${facts.codeTip} in the attempt record`);
-  if (/^- Candidate commit SHA:[ \t]*([0-9a-f]{40})\b/mu.exec(text)?.[1] !== facts.codeTip) missing.push(`the attempt's Candidate commit SHA ${facts.codeTip}`);
+/**
+ * What the last attempt record of a light job still lacks: each criterion's command passing at the code candidate (the criterion-to-test map), that candidate's SHA and an observed negative control.
+ * `{ failing, missing }`: the coverage rows without a passing run and one line per missing item; both empty when the evidence is complete. `isswf-integrate` accepts a light job on the same answer.
+ * @param {{ attempts: {text: string}[], coverage: {command: string}[], codeTip?: string }} facts
+ */
+export function lightEvidence({ attempts, coverage, codeTip }) {
+  const text = attempts.at(-1)?.text ?? '';
+  const failing = coverage.filter(({ command }) => !text.includes(`${command} passed at ${codeTip}`));
+  const missing = failing.map(({ command }) => `\`${command}\` passing at ${codeTip} in the attempt record`);
+  if (/^- Candidate commit SHA:[ \t]*([0-9a-f]{40})\b/mu.exec(text)?.[1] !== codeTip) missing.push(`the attempt's Candidate commit SHA ${codeTip}`);
   if (!/^[-*]?[ \t]*Negative control:[ \t]*\S/mu.test(text)) missing.push('a `Negative control:` line with its observed result in the attempt record');
+  return { failing, missing };
+}
+
+// The light path's step while its evidence is incomplete.
+function evidenceStep(facts) {
+  const { failing, missing } = lightEvidence(facts);
   if (!missing.length) return undefined;
   return { name: 'evidence', missing, ...(failing.length && { command: failing[0].command.split(' '), cwd: facts.worktree }), ...(!failing.length && { instruction: 'Record the missing evidence in the attempt record and commit it.' }) };
 }
@@ -280,9 +290,11 @@ export function nextStep(facts) {
     const step = facts.flow === 'light' ? evidenceStep(facts) : fullPathStep(facts);
     if (step) return step;
     if (facts.stamped !== true) return { name: 'stamp', missing: [`the job-tier stamp for ${facts.branchHead}${facts.stamped === undefined ? ' (its state could not be read)' : ''}`], command: [...tool(facts, 'isswf-verify.mjs'), '--project', facts.worktree, '--tier', 'job'] };
-    if (facts.flow === 'light') return operator('The light evidence and the job-tier stamp are complete. Closing a job without an independent review needs J021, which this tool does not provide; run the full path (a review of the candidate) or wait for J021.');
-    if (facts.recordsMissing.length) return { name: 'publish-records', missing: facts.recordsMissing.map(path => `${path} on ${facts.remote}/${facts.baseBranch}`), instruction: `Commit these records alone to ${facts.baseBranch} (the brief grants record pushes) and push them; integration reads the reviews from there.` };
+    // `close` publishes the missing records itself, then integrates; a light job takes the same steps on its evidence instead of a review.
+    const close = { command: [...tool(facts, 'isswf-integrate.mjs'), 'close', '--project', facts.project, '--initiative', facts.initiative, '--job', facts.job, '--branch', facts.branch, '--remote', facts.remote], unfilled: ['--evidence'] };
+    if (facts.recordsMissing.length) return { name: 'publish-records', missing: facts.recordsMissing.map(path => `${path} on ${facts.remote}/${facts.baseBranch}`), ...close };
     if (!facts.targetExists) return operator(`${facts.remote}/initiative/${facts.initiative} does not exist; the integration command refuses without it. Create the initiative branch or change the plan's integration.`);
+    return { name: 'integrate', missing: [], ...close };
   }
   return { name: 'integrate', missing: [], command: [...tool(facts, 'isswf-integrate.mjs'), 'integrate', '--project', facts.project, '--initiative', facts.initiative, '--job', facts.job, '--branch', facts.branch, '--head', facts.branchHead, '--remote', facts.remote], unfilled: ['--evidence'] };
 }
