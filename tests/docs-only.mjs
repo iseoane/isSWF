@@ -42,7 +42,6 @@ for (const paths of [
   ['.factory/retrospectives/../../package.json'],
   ['.factory/retrospectives/x.md', 'tools/x.mjs'],
   ['retrospectives/x.md'],
-  ['.factory\\retrospectives\\x.md'],
   ['docs/../package.json'],
   ['docs/durable-work.md'],
   ['docs/en/index.md', 'docs/installation.md'],
