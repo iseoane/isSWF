@@ -216,6 +216,10 @@ const cli = (name, args, mode = 'ok', env = envFor(name, mode)) => spawnSync(pro
 const parsedOptions = stream => stream.split(/\r?\n/u).filter(Boolean).map(line => JSON.parse(line))
   .filter(message => message.method === 'session/set_config_option')
   .map(message => `${message.params.configId}=${message.params.value}`);
+// The prompt a read-only Claude launch ends with: its tools by name, and every other tool denied, so the model spends no turn on a denied tool.
+const toolNotice = tools => `Tools available in this launch: ${tools.join(', ')}. Every other tool, including Bash, PowerShell, Agent, Edit and Write, is denied; do not call one.`;
+const claudeEvidenceTools = ['identity', 'diff', 'content'].map(tool => `mcp__isswf_git_evidence__${tool}`);
+const savedPrompt = name => readFile(envFor(name, 'ok').STANDIN_PROMPT, 'utf8');
 const removeLink = async path => {
   const info = await lstat(path).catch(() => undefined);
   if (!info?.isSymbolicLink()) return;
@@ -1016,6 +1020,7 @@ try {
     const claudeTask = taskFor(claudeHandoff.promptLines);
     const claudeResult = await run('reviewer-claude', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: claudeTask });
     assert.equal(claudeResult.status, 'finished');
+    assert.ok((await savedPrompt('reviewer-claude')).endsWith(`\n\n${toolNotice(['Read', 'Grep', 'Glob', ...claudeEvidenceTools])}`), 'a bound Claude reviewer is told its profile tools and the three bound evidence tools');
     const configAt = claudeResult.argv.indexOf('--mcp-config');
     assert.ok(configAt > 0, 'the Claude acpx argv carries --mcp-config');
     const config = JSON.parse(await readFile(claudeResult.argv[configAt + 1], 'utf8'));
@@ -1125,6 +1130,7 @@ try {
     const unboundClaude = await run('reviewer-over-paths-unbound-claude', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: wideTask });
     assert.equal(unboundClaude.status, 'finished');
     assert.equal(unboundClaude.evidence, 'unbound-handoff', 'an over-paths review is recorded as unbound');
+    assert.ok((await savedPrompt('reviewer-over-paths-unbound-claude')).endsWith(`\n\n${toolNotice(['Read', 'Grep', 'Glob'])}`), 'an unbound Claude reviewer is told its profile tools only, with no evidence tool');
     assert.match(unboundClaude.note ?? '', /content-paths-out-of-range/u, 'the unbound launch names the path-limit refusal');
     assert.match(unboundClaude.note ?? '', /`\.agents\/\*\*` allowlist rule/u, 'unboundClaude: the note names the factory root .agents/ grant beside the handoff-file reads');
     assert.equal(unboundClaude.argv.includes('--mcp-config'), false, 'an unbound Claude review attaches no evidence server');
@@ -1287,6 +1293,7 @@ try {
       assert.ok(argv.some((arg, index) => arg === '--config-option' && argv[index + 1] === 'mode=default'), 'Claude read-only adds --config-option mode=default');
       const stream = await readFile(join(recordDirFor(name), 'stream.ndjson'), 'utf8');
       assert.ok(parsedOptions(stream).includes('mode=default'), 'acpx applies mode=default to the session');
+      assert.equal(await savedPrompt(name), `${baseTask()}\n\nTrusted factory root: ${source}\n\n${toolNotice(['Read', 'Grep', 'Glob'])}`, 'a Claude researcher is told its non-MCP profile tools only: the launch attaches no MCP server and approves no MCP call, so its profile MCP tools are not promised');
     });
     // Criterion 2: Pi read-only reaches the pinned Pi adapter with its launch-scoped settings, through --agent on POSIX and the private positional config on Windows.
     await check('pi read-only', async () => {

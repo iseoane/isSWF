@@ -644,6 +644,42 @@ try {
   assert.deepEqual(core.classifyReplay({ exitCode: null, signal: null, timedOut: false, error: 'ENOENT', stderr: { tail: '' } }, 'red'), { outcome: 'infrastructure', reason: 'spawn-error' });
   assert.deepEqual(core.classifyReplay({ exitCode: 1, signal: null, timedOut: false, stderr: { tail: "code: 'ERR_ASSERTION'" } }, 'red'), { outcome: 'assertion-failure' });
 
+  // `record` writes the prepared review record from the dispatch result: the Run line from the session id, the timestamp from startedAt,
+  // the prepared round line and the report from finalText; a result without a report or a start time is refused and changes nothing.
+  const recordTemplate = (await readFile(join(source, '.factory/templates/review.md'), 'utf8')).replaceAll('\r\n', '\n');
+  const prepared = prepare({ '--out': join(temp, 'out-record') });
+  assert.equal(prepared.ok, true, JSON.stringify(prepared));
+  const preparedLines = (await readFile(prepared.record, 'utf8')).split('\n');
+  const roundLine = preparedLines.find(line => line.startsWith('- Review round in this job'));
+  const reviewerReport = recordTemplate.split('\n').filter(line => !line.startsWith('- Run:')).map(line => {
+    if (line.startsWith('- Job ID and review ID:')) return `- Job ID and review ID: I0001/J001, ${prepared.id}`;
+    if (line.startsWith('- Review round in this job')) return '- Review round in this job, and prior review IDs: 9';
+    if (line.startsWith('- Base commit SHA:')) return `- Base commit SHA: ${base}`;
+    if (line.startsWith('- Candidate commit SHA')) return `- Candidate commit SHA, or reproducible snapshot identity: ${candidate}`;
+    if (line.startsWith('- Review timestamp:')) return '- Review timestamp: exact time not observed';
+    if (line.startsWith('- Verdict:')) return '- Verdict: pass';
+    if (line.startsWith('- Aggregate verdict')) return "- Aggregate verdict, copied verbatim from the reviewer's report header: pass";
+    return line;
+  }).join('\n');
+  const dispatchResult = (extra = {}) => ({ kind: 'isswf.dispatch', dispatchId: '0b6a3e1c-1111-4222-8333-444455556666', status: 'finished', agent: 'claude', sessionId: 'sess-7f3a', startedAt: '2026-12-17T10:20:30.456Z', recordDir: 'C:\\Users\\Jane Doe\\run', finalText: `Preface.\n\n${reviewerReport}`, ...extra });
+  const resultFile = async (name, result) => { const file = join(temp, name); await writeFile(file, typeof result === 'string' ? result : JSON.stringify(result)); return file; };
+  const writeRecord = result => tool(['record', '--project', root, '--initiative', 'I0001', '--job', 'J001', '--record', prepared.id, '--result', result]);
+  const unfilled = await readFile(prepared.record, 'utf8');
+  for (const [name, result, code] of [['not-json', 'not json', 'result-invalid'], ['no-text', dispatchResult({ finalText: '  ' }), 'result-no-report'], ['no-start', dispatchResult({ startedAt: 'yesterday' }), 'result-invalid']]) {
+    const refused = writeRecord(await resultFile(`${name}.json`, result));
+    assert.equal(refused.code, code, `${name}: ${JSON.stringify(refused)}`);
+    assert.equal(await readFile(prepared.record, 'utf8'), unfilled, `${name}: a refusal leaves the prepared record`);
+  }
+  const written = writeRecord(await resultFile('result.json', dispatchResult()));
+  assert.equal(written.ok, true, JSON.stringify(written));
+  const filled = (await readFile(prepared.record, 'utf8')).split('\n');
+  assert.ok(filled.includes('- Run: claude session=sess-7f3a'), 'the Run line names the session');
+  assert.ok(filled.includes('- Review timestamp: 2026-12-17T10:20:30Z (UTC)'), 'the timestamp is the dispatch start');
+  assert.equal(filled.find(line => line.startsWith('- Review round in this job')), roundLine, 'the prepared round and prior reviews stay');
+  assert.equal(filled[0], '# Review report', 'the preface before the heading is dropped');
+  assert.equal(writeRecord(await resultFile('again.json', dispatchResult())).code, 'record-exists', 'a filled record is not replaced');
+  await rm(prepared.record);
+
   // The command is quoted for the shell of the platform it is printed on: single quotes on POSIX, double quotes on Windows.
   const { dispatchCommand } = await import(pathToFileURL(join(source, 'tools/isswf-review-prepare.mjs')));
   assert.equal(dispatchCommand({ factoryRoot: '/opt/isSWF', project: '/work/it\'s here', agent: 'pi', taskFile: '/tmp/a b/task.md', recordDir: '/tmp/a b/run', platform: 'linux' }),
