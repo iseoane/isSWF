@@ -6,7 +6,7 @@ import { isCoordinatorSkill, isDirectorSkill } from './isswf-compaction-core.mjs
 import { clean, directorStateLocation, directorWidgetLines, inventoryLocation, readPortfolio } from './isswf-director-pane-core.mjs';
 import { stateDirectory } from './project-state.mjs';
 import { readSnapshot } from './isswf-snapshot-core.mjs';
-import { readIndexedRuns, readStreamTail, runIndexDir, runLine, tailActivity } from './isswf-runs-view-core.mjs';
+import { limitGroups, readIndexedRuns, readRunsByProject, readStreamTail, runIndexDir, runLine, tailActivity } from './isswf-runs-view-core.mjs';
 
 const KEY = 'isswf-initiatives';
 const DIRECTOR_KEY = 'isswf-director';
@@ -15,6 +15,7 @@ const REFRESH_MS = 60_000;
 export const MAX_LINES = 9;
 const UNOPENED_IDS = 3;
 const MAX_RUN_LINES = 3;
+const MAX_DIRECTOR_RUN_LINES = 6;
 const COORDINATOR_FILE = /(?:^|[\\/])isswf-coordinator[\\/]SKILL\.md$/u;
 const DIRECTOR_FILE = /(?:^|[\\/])isswf-director[\\/]SKILL\.md$/u;
 // Pi stores a `/skill:name` input as the expanded block `<skill name="..." location="...">`, never as the typed text.
@@ -80,6 +81,18 @@ export async function runLines(cwd, { fs: host = fs, env = process.env, platform
   const runs = await readIndexedRuns(host, { indexDir, project: cwd, pidAlive });
   const shown = await Promise.all(runs.slice(0, MAX_RUN_LINES).map(async item => runLine(item, { now, activity: tailActivity(await readStreamTail(host, join(item.recordDir, 'stream.ndjson'))) })));
   return runs.length > MAX_RUN_LINES ? [...shown, `+${runs.length - MAX_RUN_LINES} more subagents`] : shown;
+}
+
+/** The director widget's subagents: the live runs of every given project from one index read, grouped by project, at most `MAX_DIRECTOR_RUN_LINES` lines and a count of the rest. */
+export async function directorSubagents(projects, { fs: host = fs, env = process.env, platform = process.platform, now = Date.now() } = {}) {
+  const indexDir = runIndexDir({ env, platform });
+  if (indexDir === undefined) return {};
+  const { groups, omitted } = limitGroups(await readRunsByProject(host, { indexDir, projects, pidAlive }), MAX_DIRECTOR_RUN_LINES);
+  const subagents = await Promise.all(groups.map(async group => ({
+    project: group.project,
+    lines: await Promise.all(group.runs.map(async item => runLine(item, { now, activity: tailActivity(await readStreamTail(host, join(item.recordDir, 'stream.ndjson'))) }))),
+  })));
+  return { subagents, subagentsOmitted: omitted };
 }
 
 const textOf = content => (typeof content === 'string' ? content : Array.isArray(content) ? content.map(block => (block?.type === 'text' ? block.text : '')).join('') : '');
@@ -149,7 +162,10 @@ export default function (pi, io = {}) {
   async function drawDirector(ctx) {
     let lines;
     try {
-      lines = directorWidgetLines(await readPortfolioView(), MAX_LINES);
+      const portfolio = await readPortfolioView();
+      let subagents = {};
+      try { subagents = await directorSubagents((portfolio.projects ?? []).filter(project => !project.stale && !project.reason).map(project => project.path), { fs: io.fs ?? fs, env }); } catch {}
+      lines = directorWidgetLines({ ...portfolio, ...subagents }, MAX_LINES);
     } catch {
       lines = [];
     }

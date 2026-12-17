@@ -285,6 +285,19 @@ export async function readPortfolio(fs, { file, state } = {}) {
   return { inventory: file, projects, ...(await runs()) };
 }
 
+/** The running subagents of the listed projects: `subagents` holds `{ project, lines }` groups, each line already formatted by the host from the shared runs view. */
+function subagentLines({ subagents, subagentsOmitted = 0 }) {
+  const shown = subagents?.reduce((total, group) => total + group.lines.length, 0) ?? 0;
+  if (!shown) return [];
+  const lines = [`subagents · ${shown + subagentsOmitted}`];
+  for (const group of subagents) {
+    lines.push(`  ${clean(group.project, PATH_MAX)}`);
+    for (const line of group.lines) lines.push(`    ${line}`);
+  }
+  if (subagentsOmitted) lines.push(`  +${subagentsOmitted} more subagents`);
+  return lines;
+}
+
 function runLines({ runs, runsOmitted, runsError }) {
   if (runsError) return ['runs unreadable'];
   if (!runs?.length) return [];
@@ -336,13 +349,13 @@ function projectLines({ projects = [], error } = {}) {
 }
 
 export function directorLines(input = {}) {
-  return [...projectLines(input), ...runLines(input)];
+  return [...projectLines(input), ...runLines(input), ...subagentLines(input)];
 }
 
-/** The pane's lines within `maxLines`, keeping the run section whole and cutting project lines instead. */
+/** The pane's lines within `maxLines`, keeping the run and subagent sections whole and cutting project lines instead. */
 export function directorWidgetLines(input = {}, maxLines) {
   const projects = projectLines(input);
-  const runs = runLines(input);
+  const runs = [...runLines(input), ...subagentLines(input)];
   const room = Math.max(0, maxLines - runs.length);
   if (projects.length <= room) return [...projects, ...runs];
   const shown = room > 1 ? projects.slice(0, room - 1) : [];
