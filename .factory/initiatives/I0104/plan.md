@@ -371,13 +371,13 @@ Integration: initiative-branch
 
 ## J020
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: Review preparation writes the whole launch, so no parameter is typed by hand
 - Depends on: J002
 - Brief: [brief-r1.md](jobs/J020/brief-r1.md)
 - Blocker: None.
-- Next step: A001 under brief r1 (Sonnet high), then review V001.
+- Next step: None.
 
 ### Acceptance
 
@@ -386,7 +386,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V002 pass (delta); job tier exit 0
 
 ## J021
 
