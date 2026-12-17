@@ -8,8 +8,8 @@ import { BRIEF_PATH } from './isswf-dispatch-guard-core.mjs';
 import { flowOf } from './isswf-flow.mjs';
 import { planErrorDetail } from './isswf-plan-core.mjs';
 
-const USAGE = 'Usage: node tools/isswf-dispatch.mjs --project <absolute checkout> --agent <claude|pi> --role <isswf-worker|isswf-reviewer|isswf-researcher|isswf-planner> --task-file <absolute task.md> --record-dir <absolute dir> [--acpx <absolute path to acpx cli.js>] [--timeout-ms N]';
-const FLAGS = new Set(['--project', '--agent', '--role', '--task-file', '--record-dir', '--acpx', '--timeout-ms']);
+const USAGE = 'Usage: node tools/isswf-dispatch.mjs --project <absolute checkout> --agent <claude|pi> --role <isswf-worker|isswf-reviewer|isswf-researcher|isswf-planner> --task-file <absolute task.md> --record-dir <absolute dir> [--acpx <absolute path to acpx cli.js>] [--selection <absolute dispatch-selection.json>] [--timeout-ms N]';
+const FLAGS = new Set(['--project', '--agent', '--role', '--task-file', '--record-dir', '--acpx', '--selection', '--timeout-ms']);
 const fail = (code, detail) => Object.assign(Error(detail ?? code), { code });
 
 // A reviewer for a job on the light flow is refused before anything else starts. A fault while computing the flow is `full`: the flow only ever refuses a review.
@@ -41,6 +41,7 @@ async function main(argv) {
     task,
     recordDir: args['--record-dir'],
     acpx: args['--acpx'],
+    selection: args['--selection'],
     ...(args['--timeout-ms'] !== undefined && { timeoutMs: Number(args['--timeout-ms']) }),
   });
 }

@@ -1,4 +1,4 @@
-import { defaultAcpxPath, handoffReadOptions } from '../tools/isswf-dispatch-core.mjs';
+import { defaultAcpxPath, handoffReadOptions, primaryRootOf } from '../tools/isswf-dispatch-core.mjs';
 import { gitFixtureArgs, initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -677,6 +677,48 @@ try {
     assert.equal(await realpath(recorded.script), await realpath(adapterBinPath('pi')), 'global override: the pinned adapter entry point ran');
     assert.equal(recorded.home, userHome, 'global override: the adapter observes the fixture HOME');
     assert.equal(recorded.userProfile, userHome, 'global override: the adapter observes the fixture USERPROFILE');
+  }
+
+  // A job worktree reads the model selection from the primary checkout, so a change there applies without editing the worktree; an explicit selection file wins over both.
+  {
+    // The primary working tree is the parent of the `.git` common directory in each path form git prints; a differently named common directory has no working tree.
+    assert.equal(primaryRootOf('/home/u/isSWF/.git', '/home/u/wt/j', 'linux'), '/home/u/isSWF');
+    assert.equal(primaryRootOf('C:/Users/u/isSWF/.git', 'C:/wt/j', 'win32'), 'C:/Users/u/isSWF');
+    assert.equal(primaryRootOf('C:\\Users\\u\\isSWF\\.git', 'C:\\wt\\j', 'win32'), 'C:\\Users\\u\\isSWF');
+    assert.equal(primaryRootOf('/srv/git/isSWF.git', '/home/u/wt/j', 'linux'), '/home/u/wt/j');
+    assert.equal(primaryRootOf('D:\\git\\isSWF.git', 'D:\\wt\\j', 'win32'), 'D:\\wt\\j');
+    const worktree = join(root, 'job-worktree');
+    git('worktree', 'add', '-q', '--detach', worktree, checkpoint);
+    const worktreeTask = workerTask().replace(`checkout: ${project}`, `checkout: ${worktree}`);
+    const withWorker = (agent, model) => `${JSON.stringify({ ...selection, agents: { ...selection.agents, [agent]: { ...selection.agents[agent], 'isswf-worker': { model, effort: 'low' } } } })}`;
+    const explicitFile = join(root, 'explicit-selection.json');
+    const refusedWith = async (name, expected, options) => {
+      await assert.rejects(run(name, 'ok', options), error => {
+        assert.equal(error.code, expected, `${name}: ${error.message}`);
+        return true;
+      });
+      assert.equal(await exists(recordDirFor(name)), false, `${name}: record dir`);
+    };
+    try {
+      for (const agent of ['claude', 'pi']) {
+        const primaryModel = `primary/${agent}-model`;
+        await put(join(project, '.factory/dispatch-selection.json'), withWorker(agent, primaryModel));
+        const fromPrimary = await run(`worktree-${agent}`, 'ok', { agent, task: worktreeTask, project: worktree });
+        assert.equal(fromPrimary.model, primaryModel, `${agent}: the worktree uses the primary selection`);
+        assert.equal(fromPrimary.effort, 'low', `${agent}: the primary effort applies`);
+        await put(explicitFile, withWorker(agent, `explicit/${agent}-model`));
+        const explicit = await run(`worktree-explicit-${agent}`, 'ok', { agent, task: worktreeTask, project: worktree, selection: explicitFile });
+        assert.equal(explicit.model, `explicit/${agent}-model`, `${agent}: --selection overrides the primary selection`);
+      }
+      await put(join(project, '.factory/dispatch-selection.json'), JSON.stringify({ ...selection, agents: { ...selection.agents, pi: { 'isswf-researcher': selection.agents.pi['isswf-researcher'] } } }));
+      await refusedWith('worktree-primary-missing-entry', 'selection-refused', { task: worktreeTask, project: worktree });
+      await refusedWith('selection-relative', 'absolute-paths-required', { selection: 'dispatch-selection.json' });
+      const relative = cli('cli-selection-relative', ['--project', project, '--agent', 'pi', '--role', 'isswf-worker', '--task-file', join(root, 'refused-task.md'), '--record-dir', join(root, 'cli-selection-relative.records'), '--selection', 'dispatch-selection.json']);
+      assert.equal(JSON.parse(relative.stdout).code, 'absolute-paths-required', 'the CLI forwards --selection and refuses a relative path');
+    } finally {
+      await put(join(project, '.factory/dispatch-selection.json'), selectionText);
+      git('worktree', 'remove', '--force', worktree);
+    }
   }
 
   // A stop reason other than end_turn is a failed run with the observed stop reason and final text preserved.
