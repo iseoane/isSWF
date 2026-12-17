@@ -347,6 +347,14 @@ function ciWaiting(segments) {
   return [...ghLoops].some(id => sleepLoops.has(id)) ? refusal : undefined;
 }
 
+// `pgrep -f` and `pkill -f` match the full command line, which includes the waiting shell's own command, so a loop on them never ends.
+const PROCESS_WAIT_REASON = `A wait that matches process names with \`pgrep -f\` or \`pkill -f\` in a loop is refused: the pattern matches its own shell's command line, so the loop never ends. Wait for the runs' result files with \`node <factory-root>/tools/isswf-wait.mjs --timeout <seconds> <record dir or result file>...\` (it prints each run's status as JSON and exits non-zero on timeout). ${SHARED_NOTE}`;
+const FULL_MATCH_FLAG = /^(?:-[a-z]*f[a-z]*|--full)$/u;
+const isFullMatch = ({ command, args }) => (command === 'pgrep' || command === 'pkill') && args.some(arg => FULL_MATCH_FLAG.test(arg));
+const isWatchedFullMatch = ({ command, args }) => command === 'watch' && args.some(arg => /^(?:pgrep|pkill)$/u.test(basename(arg))) && args.some(arg => FULL_MATCH_FLAG.test(arg));
+
+const processWaiting = segments => (segments.some(segment => (isFullMatch(segment) && segment.loops.length > 0) || isWatchedFullMatch(segment)) ? { rule: 'process-waiting', reason: PROCESS_WAIT_REASON } : undefined);
+
 const LOCKED_PREFIXES = ['tooling/quality', 'tooling/host-tests'];
 const normalizedPath = path => (path ?? '').replaceAll('\\', '/').replace(/^(?:\.\/)+/u, '').replace(/\/+$/u, '');
 // A relative locked path, or an absolute one with no `.` or `..` segment that ends in a locked path. The core has no
@@ -487,7 +495,7 @@ const delegationRoute = segments => {
   return undefined;
 };
 
-const RULES = [ciWaiting, delegationRoute, packageAcquisition];
+const RULES = [ciWaiting, processWaiting, delegationRoute, packageAcquisition];
 
 /** The first rule that refuses `command`, as `{ rule, reason }`, or undefined. `rules` is replaceable for tests. */
 export function checkCommand(command, rules = RULES) {
