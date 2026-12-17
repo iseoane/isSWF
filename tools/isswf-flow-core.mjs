@@ -9,7 +9,6 @@ const SCOPE_SECTION = /^##[ \t]+Scope(?: and acceptance)?[ \t]*$/miu;
 const COVERAGE_SECTION = /^##[ \t]+Acceptance coverage[ \t]*$/miu;
 const REVIEW_FULL = /^[ \t]*(?:[-*][ \t]+)?Review:[ \t]*full\b/imu;
 const LIGHT_SIZES = ['XS', 'S'];
-const DEFAULT_ROUNDS = 3;
 
 const normalize = path => path.trim().replaceAll('\\', '/').replace(/^\.\//u, '');
 export const backtickSpans = markdown => [...markdown.matchAll(/`([^`\n]+)`/gu)].map(match => normalize(match[1]));
