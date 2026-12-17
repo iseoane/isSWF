@@ -32,6 +32,7 @@ Integration: initiative-branch
 - 2026-12-16: J011 V003 was inconclusive at risk MEDIUM with no blocking findings (V001 and V002 rated HIGH). Asked whether to accept the shared coverage core (`tools/isswf-handoff-coverage-core.mjs`) in J011 scope and integrate. Operator: "A". J011 is integrated; F3 is a known limit.
 - 2026-12-17: Operator: "ahora necesito que ataque el J008", on the Windows machine because the job needs Windows ("que es necesario sistema windows"). J008 starts here with the Windows worker choice of 2026-12-16 (Claude Sonnet medium) and the Pi reviewer `openai-codex/gpt-6.2-sol` at medium.
 - 2026-12-17: Operator: "usa gpt-6.2-sol low". The J008 reviews run on Pi `openai-codex/gpt-6.2-sol` at low instead of medium. `isswf dispatch` takes the effort only from `dispatch-selection.json` (J002), so it is set as an uncommitted local change in the review checkout.
+- 2026-12-17: Operator: "empieza a ser inasumible los tiempos de windows..". Asked whether to run the J008 job-tier stamp (about 36 minutes on this machine) and the integration on the Linux machine, as for J010, J011 and J018; Windows then gets its run from CI on the initiative pull request. Asked also whether to integrate with V003 inconclusive: risk MEDIUM, no blocking finding, F4 not-material, and its evidence gap closed by a run on the exact candidate. Both answers are pending.
 
 ## J001
 
@@ -133,13 +134,13 @@ Integration: initiative-branch
 
 ## J008
 
-- Status: in-progress
+- Status: awaiting-human
 - Size: M
 - Objective: Every CI test has a local check row or a written exemption
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J008/brief-r2.md)
-- Blocker: None.
-- Next step: Review V001 of the A001 candidate, then the job-tier stamp and integration.
+- Blocker: Operator decision on V003 and on the machine for the job-tier stamp.
+- Next step: Operator: accept V003 (inconclusive, no blocking finding) and choose where the job-tier stamp runs, Linux or this Windows machine; then stamp and integrate.
 
 ### Acceptance
 
