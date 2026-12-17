@@ -237,17 +237,21 @@ Integration: initiative-branch
 
 ## J013
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: Retrospectives count as records
 - Depends on: J011
 - Brief: [brief-r4.md](jobs/J013/brief-r4.md)
 - Blocker: None.
-- Next step: Stamp A005 in WSL, then integrate under the operator decision of 2026-12-17.
+- Next step: None.
 
 ### Acceptance
 
 - A push to the base that changes only `<state>/initiatives/` and regular-file `<state>/retrospectives/*.md` is allowed by the records push guard under the existing records-only grant; such a push starts the normal CI run; any other path, file type, `..` segment or rename keeps the current behavior. The stamp gate, the CI filters and the pull request classifier stay unchanged (operator scope choice "A", 2026-12-17). The retrospective procedure and the en/es guides say so; negative tests cover each refusal.
+
+### Evidence
+
+- V004 failed with F12 to F14, corrected in A005 and A006 and integrated without a fifth review by the operator decision of 2026-12-17; sixteen negative controls; job tier in WSL exit 0 in 155 s
 
 ## J014
 
