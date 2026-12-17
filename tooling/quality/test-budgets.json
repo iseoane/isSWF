@@ -48,7 +48,7 @@
     "linux": 11
   },
   "tests/isswf-dispatch-guard.mjs": 146,
-  "tests/isswf-flow.mjs": 53,
+  "tests/isswf-flow.mjs": 3667,
   "tests/isswf-dogfood.mjs": 48,
   "tests/isswf-handoff-coverage-merges.mjs": 443,
   "tests/isswf-handoff-coverage-ranges.mjs": 504,
