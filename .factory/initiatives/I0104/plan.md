@@ -40,6 +40,8 @@ Integration: initiative-branch
 - 2026-12-17: J012 V002 reviewed the commit after the V001 candidate, which adds only the V001 record, so the record check refused it as a re-run. Asked: add A002, written afterwards, to explain the relaunch and link V002, or repeat the review on the V001 candidate? Operator: "1 ok" (add A002).
 - 2026-12-17: The host stopped the J013 worker for low memory after it had finished; its A001 was complete and uncommitted, and the coordinator committed it unchanged. Asked whether to start the J013 review. Operator: "2 si".
 - 2026-12-17: J013 V001 failed with HIGH risk: the record rule ignored the Git entry type, the CI filter was wider than the rule, and `codeTip` could lose a trailing space. Asked: (A) reduce J013 to direct retrospective pushes and their CI filter, or (B) correct the full scope? Operator: "A". Brief r3 holds the reduced scope. The operator is asked again before its integration.
+- 2026-12-17: Operator: the factory is much slower than before, with many repetitions "porque te equivocas con parametros o pasos que faltan", and the defined light review was skipped. Observed on J012 (25 lines of product change): three review rounds where `review.md` allowed an empirical close without a reviewer; one launch lost to two factory roots; a re-run on another candidate; checks run one commit before the candidate; a job tier repeated because `--base` gives no stamp; an integration refused because the records were not on `main`. Asked whether to prepare the close and review commands as the next job. Operator: "ok", as factory improvements, not as private memory. Added J019 (review mode), J020 (review launch) and J021 (job close). They go before the remaining jobs. Order: J013, J019, J021, J002, J020, then the order of 2026-12-16.
+- 2026-12-17: J012 V003 was inconclusive at risk MEDIUM with no blocking finding. The coordinator closed its evidence gap with the Windows test at the candidate and integrated J012 under the I0104 start.
 
 ## J001
 
@@ -312,3 +314,61 @@ Integration: initiative-branch
 ### Evidence
 
 - V004 fail: F4 known-limit, F9 not-material (operator A); 67d46437 excused by the operator; job tier ok on Linux a17e9187
+
+## J019
+
+- Status: pending
+- Size: S
+- Objective: The brief's review mode decides whether a reviewer is launched
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J019/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Write brief r1 on the current initiative tip, then start; the I0104 start covers it.
+
+### Acceptance
+
+- A brief states its review mode (mechanical, empirical, semantic or combined) with the reason, and the brief commit check refuses a missing mode; briefs committed before the rule are not affected.
+- A reviewer dispatch for a mechanical or empirical brief is refused before any model call and names the light path: focused tests with a negative control and the criterion-to-assertion map in the attempt record. Guard, grant and permission paths cannot use a light mode.
+- Integration accepts a light-mode job without a V record when its attempt holds that evidence and its job-tier stamp exists; a second review round of an XS job is refused without a recorded operator decision.
+
+### Evidence
+
+- None.
+
+## J020
+
+- Status: pending
+- Size: M
+- Objective: Review preparation writes the whole launch, so no parameter is typed by hand
+- Depends on: J002
+- Brief: [brief-r1.md](jobs/J020/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Write brief r1 on the current initiative tip, then start; the I0104 start covers it.
+
+### Acceptance
+
+- isswf-review-prepare writes the complete task file (one trusted factory root, envelope, round, prior reviews, report rules) and prints the exact dispatch command; dispatch refuses a task that names another factory root, before any model call.
+- Preparation refuses, before any model call, a round the record check would refuse afterwards (for example a re-run on another candidate), and focused checks whose recorded commit has other code than the candidate.
+
+### Evidence
+
+- None.
+
+## J021
+
+- Status: pending
+- Size: M
+- Objective: One command closes a reviewed job and reports every missing step at once
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J021/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Write brief r1 on the current initiative tip, then start; the I0104 start covers it.
+
+### Acceptance
+
+- The close preflight lists together all missing steps (records on the base, stamp, review coverage, push access) before it runs any check or changes anything; records missing on the base are published by the command under the records-only grant.
+- It runs the job tier with the base that can be stamped, then integrates and closes; isswf-verify refuses at the start, not after the checks, a --base that cannot give a stamp when one is wanted. On Windows it can run in a configured WSL clone.
+
+### Evidence
+
+- None.
