@@ -60,7 +60,7 @@
 ## Inputs and bases
 
 - Document-input checkpoint (full Git SHA): the commit that adds this brief.
-- Target codebase base (full Git SHA): 00664bc892f8f5bfd784d9684c2ee3eab6b304d2 (head of `initiative/I0104`, after J012 changed tools/isswf-verify.mjs).
+- Target codebase base (full Git SHA): 00664bc892f8f5bfd784d9684c2ee3eab6b304d2
 - Referenced input paths: `.factory/initiatives/I0104/plan.md`, `.factory/initiatives/I0103/plan.md`.
 - Pending decisions: None.
 - Note: Found by reading the source, not observed as a failure. Low priority: the integration gate also accepts a job-tier stamp (`tools/isswf-integration-gate-core.mjs:10`). J012 changes the same tool, so do not run both in parallel.
