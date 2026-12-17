@@ -107,6 +107,8 @@ const record = {
   piSettings: piSettingsPath && existsSync(piSettingsPath) ? JSON.parse(readFileSync(piSettingsPath, 'utf8')) : null,
 };
 writeFileSync(process.env.STANDIN_RECORD, JSON.stringify(record));
+record.runJsonAtLaunch = process.env.STANDIN_RUN_JSON && existsSync(process.env.STANDIN_RUN_JSON) ? JSON.parse(readFileSync(process.env.STANDIN_RUN_JSON, 'utf8')) : null;
+writeFileSync(process.env.STANDIN_RECORD, JSON.stringify(record));
 if (process.env.STANDIN_SELF_PID) writeFileSync(process.env.STANDIN_SELF_PID, String(process.pid));
 const option = (id, category, values) => ({ id, name: id, type: 'select', ...(category ? { category } : {}), currentValue: values[0], options: values.map(value => ({ value, name: value })) });
 let configOptions = [
@@ -196,6 +198,7 @@ const envFor = (name, mode) => ({
   STANDIN_RECORD: join(root, `${name}.record.json`),
   STANDIN_PROMPT: join(root, `${name}.prompt.txt`),
   STANDIN_PID: join(root, `${name}.pid`),
+  STANDIN_RUN_JSON: join(root, `${name}.records`, 'run.json'),
   STANDIN_SELF_PID: join(root, `${name}.standin.pid`),
   FAKE_PI_RECORD: join(root, `${name}.fake-pi.json`),
 });
@@ -304,6 +307,25 @@ try {
     if (process.platform !== 'win32' && options.agentCommand === undefined) args.agentCommand = standinCommand;
     return dispatch(args);
   };
+
+  // run.json exists before the agent launches and names the run; the initiative and job come from the task's brief line.
+  {
+    const result = await run('run-json', 'ok');
+    const atLaunch = JSON.parse(await readFile(envFor('run-json', 'ok').STANDIN_RECORD, 'utf8')).runJsonAtLaunch;
+    assert.equal(atLaunch.project, project);
+    assert.equal(atLaunch.initiative, 'I0001');
+    assert.equal(atLaunch.job, 'J001');
+    assert.equal(atLaunch.role, 'isswf-worker');
+    assert.equal(atLaunch.agent, 'pi');
+    assert.equal(atLaunch.model, PI_MODEL);
+    assert.equal(atLaunch.effort, 'medium');
+    assert.equal(atLaunch.pid, process.pid);
+    assert.equal(atLaunch.startedAt, result.startedAt);
+    assert.deepEqual(JSON.parse(await readFile(join(recordDirFor('run-json'), 'run.json'), 'utf8')), atLaunch, 'the file is not rewritten after launch');
+    const bare = await run('run-json-bare', 'ok', { role: 'isswf-researcher', task: 'Read the base ref.\ncheckpoint ' + checkpoint + '\nbase ' + checkpoint + '\nsee ' + BRIEF });
+    assert.equal(JSON.parse(await readFile(join(recordDirFor('run-json-bare'), 'run.json'), 'utf8')).role, 'isswf-researcher');
+    assert.equal(bare.status, 'finished');
+  }
 
   // Without --acpx the dispatch resolves the standard pinned prefix under the user data directory, per platform.
   {
