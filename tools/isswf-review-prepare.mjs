@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { FACTORY_ROOT, reviewHandoff, writeOnce } from './isswf-handoff.mjs';
 import { planErrorDetail } from './isswf-plan-core.mjs';
 import { recordBase, recordError } from './isswf-record-new-core.mjs';
-import { briefOf, createRecord, gitIn, jobTarget, knownRun, nextId, recordNames } from './isswf-record-new.mjs';
+import { briefOf, createRecord, gitIn, jobTarget, knownRun, nextId, recordNames, writeReviewFromReport } from './isswf-record-new.mjs';
 import { chainsFor, checkRecords } from './isswf-record-check.mjs';
 import { reportedChecks, roundViolations } from './isswf-record-check-core.mjs';
 import { siblingRecordsOf } from './isswf-launch-notes.mjs';
@@ -292,7 +292,7 @@ function reviewTask({ initiative, job, id, round, prior, attempt, target, envelo
     '',
     ...promptLines,
     '',
-    'Report rules. Your final message is the review report; the coordinator saves it with isswf-record-new review-from.',
+    'Report rules. Your final message is the review report; the coordinator saves it with isswf-review-prepare record.',
     `- The first line is \`# Review report\`, followed by every label of the review template ${join(FACTORY_ROOT, '.factory', 'templates', 'review.md')}, in its order.`,
     `- \`Job ID and review ID:\` holds \`${initiative}/${job}, ${id}\` and nothing else.`,
     `- \`Base commit SHA:\` holds the bare 40-hex SHA ${base}, and \`Candidate commit SHA, or reproducible snapshot identity:\` holds the bare 40-hex SHA ${candidate}; neither line has backticks or a note.`,
@@ -364,24 +364,43 @@ export async function prepareReview({ project, initiative, job, brief, checkpoin
   };
 }
 
+/**
+ * Writes the prepared review record `record` from the `result.json` of the reviewer's dispatch: the report is its `finalText`, the Run line
+ * names its `sessionId` on the host its `agent` names (the dispatch id and directory when the host returned no session), the review timestamp
+ * is its `startedAt`, and the prepared round, identity and finding-resolution lines stay. A result that is not a dispatch result with a report
+ * and a start time is refused before anything is written. It does not commit the file.
+ */
+export async function recordReview({ project, initiative, job, record, result }) {
+  let dispatch;
+  try { dispatch = JSON.parse(await readFile(result, 'utf8')); } catch { throw recordError('result-invalid', { field: 'result' }); }
+  if (dispatch?.kind !== 'isswf.dispatch' || Number.isNaN(Date.parse(dispatch.startedAt))) throw recordError('result-invalid', { field: 'result' });
+  if (typeof dispatch.finalText !== 'string' || dispatch.finalText.trim() === '') throw recordError('result-no-report', { field: 'finalText' });
+  const run = typeof dispatch.sessionId === 'string' && dispatch.sessionId !== '' ? `${dispatch.agent === 'pi' ? 'pi' : 'claude'} session=${dispatch.sessionId}`
+    : `dispatch id=${dispatch.dispatchId} dir=${dispatch.recordDir}`;
+  return writeReviewFromReport({ project, initiative, job, record, reportText: dispatch.finalText, timestamp: new Date(dispatch.startedAt).toISOString(), run });
+}
+
 const REQUIRED = ['--project', '--initiative', '--job', '--brief', '--checkpoint', '--candidate'];
+const RECORD_REQUIRED = ['--project', '--initiative', '--job', '--record', '--result'];
 const OPTIONAL = ['--base', '--out', '--host', '--worktree', '--run', '--since', '--replay'];
 
-/** Parses `prepare --flag VALUE ...`: every required flag once, each optional flag at most once. */
+/** Parses `prepare|record --flag VALUE ...`: every required flag once, each optional flag at most once. */
 function parseArgs([command, ...parts]) {
-  if (command !== 'prepare') throw recordError('usage');
+  const [required, optional] = command === 'prepare' ? [REQUIRED, OPTIONAL] : command === 'record' ? [RECORD_REQUIRED, []] : [];
+  if (!required) throw recordError('usage');
   const args = {};
   for (let i = 0; i < parts.length; i += 2) {
     const [flag, value] = [parts[i], parts[i + 1]];
-    if (![...REQUIRED, ...OPTIONAL].includes(flag) || value === undefined || Object.hasOwn(args, flag)) throw recordError('usage');
+    if (![...required, ...optional].includes(flag) || value === undefined || Object.hasOwn(args, flag)) throw recordError('usage');
     args[flag] = value;
   }
-  if (REQUIRED.some(flag => args[flag] === undefined)) throw recordError('usage');
-  return args;
+  if (required.some(flag => args[flag] === undefined)) throw recordError('usage');
+  return { command, args };
 }
 
 async function run(argv) {
-  const args = parseArgs(argv);
+  const { command, args } = parseArgs(argv);
+  if (command === 'record') return recordReview({ project: args['--project'], initiative: args['--initiative'], job: args['--job'], record: args['--record'], result: args['--result'] });
   const [project, initiative, job, brief, checkpoint, candidate, base, out, host, worktree, launch, since, replay] = [...REQUIRED, ...OPTIONAL].map(flag => args[flag]);
   if (replay !== undefined && replay !== 'skip') throw recordError('usage');
   return prepareReview({ project, initiative, job, brief, checkpoint, base, candidate, since, out, host, worktree, run: launch, replay });
