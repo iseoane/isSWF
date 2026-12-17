@@ -2,6 +2,7 @@ import { initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { rmSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -28,9 +29,9 @@ const BRIEF = `${JOB}/brief-r1.md`;
 const RESOURCES = ['.agents/roles/reviewer.md', '.agents/skills/isswf-review/SKILL.md', '.agents/roles/references/review.md', '.agents/roles/references/review-convergence.md', '.agents/hosts/claude-code-child.md'];
 // A review record the record check passes at the target base: the template fields, a timestamp and no unfilled verdict line.
 // `fields` replaces the template's convergence-advice line and `corrections` adds the corrections field.
-const reviewRecord = ({ id, base, candidate, fields = '- Convergence advice: None.\n', corrections = '' }) => `# Review report\n\n- Job ID and review ID: I0001/J001, ${id}\n- Base commit SHA: ${base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Review timestamp: 2020-01-01T00:00:00Z (UTC)\n- Unreviewed areas and evidence limits: None.\n${fields}${corrections}- Process deviations observed: None.\n`;
+const reviewRecord = ({ id, base, candidate, verdict = 'pass', fields = '- Convergence advice: None.\n', corrections = '' }) => `# Review report\n\n- Job ID and review ID: I0001/J001, ${id}\n- Base commit SHA: ${base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Review timestamp: 2020-01-01T00:00:00Z (UTC)\n- Aggregate verdict, copied verbatim from the reviewer's report header: ${verdict}\n- Unreviewed areas and evidence limits: None.\n${fields}${corrections}- Process deviations observed: None.\n`;
 // An attempt record the same check passes: only the fields a new attempt needs are filled.
-const attemptRecord = `# Attempt report\n\n- Job ID and attempt ID: I0001/J001, A001\n- Reported status: complete\n- Report timestamp and timezone: 2020-01-01T00:00:00Z (UTC)\n- Changed paths:\n- Deviations from required procedure and consequence: None.\n- Process deviations observed: None.\n`;
+const attemptRecord = (id = 'A001', extra = '') => `# Attempt report\n\n- Job ID and attempt ID: I0001/J001, ${id}\n- Reported status: complete\n- Report timestamp and timezone: 2020-01-01T00:00:00Z (UTC)\n- Changed paths:\n${extra}- Deviations from required procedure and consequence: None.\n- Process deviations observed: None.\n`;
 const selection = { schemaVersion: 1, agents: { claude: { 'isswf:isswf-reviewer': { model: 'opus', effort: 'medium' }, 'isswf-reviewer': { model: 'opus', effort: 'medium' } }, pi: {} } };
 
 try {
@@ -72,10 +73,27 @@ try {
     return result.stdout.trim();
   };
   const out = join(temp, 'out');
-  const prepare = (extra = {}) => {
+  // Round 3 of the job is legal for a candidate that has a correction attempt stating that round, the way the record check accepts it;
+  // every prepare that is not about the round gets one, so the scenarios below stay about their own behavior.
+  const roundAttempts = new Map();
+  const allowRound = candidateName => {
+    const result = spawnSync('git', ['-C', root, 'rev-parse', '--verify', '--quiet', `${candidateName}^{commit}`], { encoding: 'utf8', timeout: 30000 });
+    const sha = result.status === 0 ? result.stdout.trim() : undefined;
+    if (sha === undefined || roundAttempts.has(sha)) return;
+    const id = `A${String(100 + roundAttempts.size).padStart(3, '0')}`;
+    roundAttempts.set(sha, id);
+    writeFileSync(join(root, JOB, `${id}.md`), attemptRecord(id, `- Review round: 3\n- Candidate commit SHA: ${sha}\n`));
+  };
+  const dropCorrections = () => {
+    for (const id of roundAttempts.values()) rmSync(join(root, JOB, `${id}.md`), { force: true });
+    roundAttempts.clear();
+  };
+  const prepare = (extra = {}, { allow = true } = {}) => {
+    if (allow) allowRound(extra['--candidate'] ?? candidate);
     const flags = { '--project': root, '--initiative': 'I0001', '--job': 'J001', '--brief': BRIEF, '--checkpoint': checkpoint, '--base': base, '--candidate': candidate, '--out': out, ...extra };
     return tool(['prepare', ...Object.entries(flags).flatMap(([flag, value]) => (value === undefined ? [] : [flag, value]))]);
   };
+
   const records = async () => (await readdir(join(root, JOB))).filter(name => /^V\d{3}\.md$/u.test(name));
   const refuses = async (result, code, label) => {
     assert.equal(result.ok, false, `${label}: ${JSON.stringify(result)}`);
@@ -108,7 +126,7 @@ try {
   assert.ok(invalidAttempt.violations.some(({ code }) => code === 'missing-field'), 'the refusal names the violation');
   assert.deepEqual(await readdir(join(temp, 'out-invalid-attempt')).catch(() => []), [], 'the refusal writes no handoff file');
   // A valid attempt record passes, so the check runs over the records instead of refusing the job.
-  await write(A001, attemptRecord);
+  await write(A001, attemptRecord());
   const withAttempt = prepare();
   assert.equal(withAttempt.ok, true, JSON.stringify(withAttempt));
   await rm(withAttempt.record);
@@ -372,7 +390,7 @@ try {
   // not the review range base. The invalid attempt is present at deltaBase and absent at base, so a check against deltaBase would
   // skip the new-attempt rules that catch its check line without a commit.
   await rm(join(root, JOB, 'V003.md'), { force: true });
-  await write(`${JOB}/A001.md`, `${attemptRecord}- Checks run and observed results: the suite passed.\n`);
+  await write(`${JOB}/A001.md`, attemptRecord('A001', '- Checks run and observed results: the suite passed.\n'));
   await write('src/a.txt', 'one\ntwo\nthree\nfour\nfive\nsix\nseven\n');
   git(root, 'add', '-A');
   git(root, 'commit', '-qm', 'attempt record present at the delta base');
@@ -390,7 +408,7 @@ try {
   assert.deepEqual(await readdir(join(temp, 'out-delta-record')).catch(() => []), [], 'the target-base refusal writes no handoff file');
 
   // A valid attempt record again, so the following --since refusals fail on the range, not on the records.
-  await write(`${JOB}/A001.md`, attemptRecord);
+  await write(`${JOB}/A001.md`, attemptRecord());
   git(root, 'add', '-A');
   git(root, 'commit', '-qm', 'restore the attempt record');
   // A side commit off the delta base: a descendant of the base, but not an ancestor of the candidate.
@@ -433,6 +451,93 @@ try {
     assert.match(windowsForm, /initiatives\/I0001\/jobs/u, 'a Windows-form pathspec keeps the record path on POSIX, so the delta pathspec must stay in the forward-slash form');
   }
   await rm(recordDelta.record);
+
+  // A round the record check would refuse afterwards is refused here, before the handoff, the checks and the record exist: a re-run
+  // of an inconclusive review on another candidate is neither a delta from that review nor a re-run of it.
+  dropCorrections();
+  const roundOut = join(temp, 'out-round');
+  await write(`${JOB}/V002.md`, reviewRecord({ id: 'V002', base: firstCandidate, candidate: secondCandidate, verdict: 'inconclusive' }));
+  const elsewhere = prepare({ '--checkpoint': deltaCandidate, '--candidate': deltaCandidate, '--base': base, '--out': roundOut }, { allow: false });
+  await refuses(elsewhere, 'invalid-record', 'a re-run of an inconclusive review on another candidate');
+  assert.deepEqual(elsewhere.violations.map(({ file, code }) => ({ file, code })), [{ file: join(root, `${JOB}/V003.md`), code: 'review-round-unchained' }], 'the refusal names the round violation of the review it would create');
+  assert.deepEqual(await readdir(roundOut).catch(() => []), [], 'the round refusal writes no handoff file');
+  // The same candidate as a delta from the inconclusive review's candidate is the chained round the record check accepts.
+  const chained = prepare({ '--checkpoint': deltaCandidate, '--candidate': deltaCandidate, '--base': undefined, '--out': roundOut }, { allow: false });
+  assert.equal(chained.ok, true, JSON.stringify(chained));
+  await rm(chained.record);
+  await write(`${JOB}/V002.md`, reviewRecord({ id: 'V002', base: firstCandidate, candidate: secondCandidate }));
+
+  // The checks the latest attempt reports must have run on the candidate's code: a recorded commit that differs from the candidate
+  // in more than records is refused before the handoff, a commit that differs only in records is accepted.
+  const recordedOut = join(temp, 'out-recorded-checks');
+  const attemptWithCheck = commit => attemptRecord('A900', `- Checks run and observed results:\n  - \`node --version\` exit 0 at ${commit}\n`);
+  await write(`${JOB}/A900.md`, attemptWithCheck(base));
+  const staleChecks = prepare({ '--checkpoint': deltaCandidate, '--candidate': deltaCandidate, '--base': undefined, '--out': recordedOut }, { allow: false });
+  await refuses(staleChecks, 'recorded-checks-other-code', 'checks recorded at a commit with other code');
+  assert.equal(staleChecks.field, 'A900', 'the refusal names the attempt record');
+  assert.equal(staleChecks.expected, deltaCandidate, 'the refusal names the candidate the checks should have run on');
+  assert.deepEqual(await readdir(recordedOut).catch(() => []), [], 'the recorded-checks refusal writes no handoff file');
+  await write(`${JOB}/A900.md`, attemptWithCheck('0'.repeat(40)));
+  const unknownChecks = prepare({ '--checkpoint': deltaCandidate, '--candidate': deltaCandidate, '--base': undefined, '--out': recordedOut }, { allow: false });
+  await refuses(unknownChecks, 'commit-not-found', 'checks recorded at a commit the repository lacks');
+  assert.equal(unknownChecks.field, 'A900');
+  await write(`${JOB}/A900.md`, attemptWithCheck(deltaCandidate));
+  git(root, 'add', '-A');
+  git(root, 'commit', '-qm', 'records only after the checked commit');
+  const recordsOnly = git(root, 'rev-parse', 'HEAD');
+  const accepted = prepare({ '--checkpoint': recordsOnly, '--candidate': recordsOnly, '--base': undefined, '--out': recordedOut }, { allow: false });
+  assert.equal(accepted.ok, true, JSON.stringify(accepted));
+  await rm(accepted.record);
+
+  // The launch: the task file holds the whole reviewer assignment and the printed command launches it with a fresh record
+  // directory, so no parameter is typed by hand. The output directory has a space and an apostrophe to exercise the quoting.
+  const factory = await realpath(source);
+  const launchOut = join(temp, "launch's dir");
+  const stem = `J001-${recordsOnly.slice(0, 12)}`;
+  const quoted = value => (process.platform === 'win32' ? `"${value}"` : `'${value.replaceAll("'", "'\\''")}'`);
+  const launched = prepare({ '--checkpoint': recordsOnly, '--candidate': recordsOnly, '--base': undefined, '--out': launchOut }, { allow: false });
+  assert.equal(launched.ok, true, JSON.stringify(launched));
+  assert.equal(launched.taskFile, join(launchOut, `${stem}.V003.task.md`));
+  assert.equal(launched.recordDir, join(launchOut, `${stem}.V003.dispatch`));
+  assert.equal(launched.dispatch, `node ${join(factory, 'tools/isswf-dispatch.mjs')} --project ${root} --agent claude --role isswf-reviewer --task-file ${quoted(launched.taskFile)} --record-dir ${quoted(launched.recordDir)}`);
+  const taskText = await readFile(launched.taskFile, 'utf8');
+  const taskLines = taskText.split('\n');
+  assert.deepEqual(taskLines.filter(line => /factory root/iu.test(line)), [`Trusted factory root: ${factory}`], 'the task names one factory root');
+  for (const line of [
+    `Shared role: ${join(factory, '.agents', 'roles', 'reviewer.md')}`,
+    `Child context: ${join(factory, '.agents', 'hosts', 'claude-code-child.md')}`,
+    ...['skills/isswf-review/SKILL.md', 'roles/references/review.md', 'roles/references/review-convergence.md'].map(path => `- ${join(factory, '.agents', ...path.split('/'))}`),
+    'Review round: 3',
+    'Prior reviews: V001, V002',
+    `Attempt under review: ${join(root, JOB, 'A900.md')}`,
+    ...launched.promptLines,
+  ]) assert.ok(taskLines.includes(line), `the task file holds the line: ${line}`);
+  for (const rule of ['`# Review report`', 'I0001/J001, V003', join(factory, '.factory', 'templates', 'review.md'), '`pass`, `fail` or `inconclusive`', 'bare 40-hex SHA']) assert.ok(taskText.includes(rule), `the task file states the report rule: ${rule}`);
+  assert.deepEqual(checkReferences(taskText), { initiative: 'I0001', job: 'J001', revision: '1', path: BRIEF, checkpoint: recordsOnly, base: secondCandidate }, 'the dispatch guard reads the task file the command launches');
+  assert.equal((await readdir(launchOut)).includes(`${stem}.V003.dispatch`), false, 'the record directory is left for the dispatch to create');
+  // A directory a launch already created is not reused: the next preparation names a fresh one.
+  await mkdir(launched.recordDir);
+  await rm(launched.record);
+  const relaunched = prepare({ '--checkpoint': recordsOnly, '--candidate': recordsOnly, '--base': undefined, '--out': launchOut }, { allow: false });
+  assert.equal(relaunched.ok, true, JSON.stringify(relaunched));
+  assert.equal(relaunched.recordDir, `${launched.recordDir}-2`);
+  await rm(relaunched.record);
+  // A Pi reviewer gets the Pi host guide and agent.
+  const claudeSelection = await readFile(join(root, '.factory/dispatch-selection.json'), 'utf8');
+  await write('.factory/dispatch-selection.json', JSON.stringify({ ...selection, agents: { ...selection.agents, pi: { 'isswf-reviewer': { model: 'opus', effort: 'low' } } } }));
+  const piLaunch = prepare({ '--checkpoint': recordsOnly, '--candidate': recordsOnly, '--base': undefined, '--out': launchOut, '--host': 'pi' }, { allow: false });
+  assert.equal(piLaunch.ok, true, JSON.stringify(piLaunch));
+  assert.ok(piLaunch.dispatch.includes(' --agent pi --role isswf-reviewer '), 'the command names the Pi agent');
+  assert.ok((await readFile(piLaunch.taskFile, 'utf8')).split('\n').includes(`Child context: ${join(factory, '.agents', 'hosts', 'pi.md')}`), 'the Pi task names the Pi host guide');
+  await rm(piLaunch.record);
+  await write('.factory/dispatch-selection.json', claudeSelection);
+
+  // The command is quoted for the shell of the platform it is printed on: single quotes on POSIX, double quotes on Windows.
+  const { dispatchCommand } = await import(pathToFileURL(join(source, 'tools/isswf-review-prepare.mjs')));
+  assert.equal(dispatchCommand({ factoryRoot: '/opt/isSWF', project: '/work/it\'s here', agent: 'pi', taskFile: '/tmp/a b/task.md', recordDir: '/tmp/a b/run', platform: 'linux' }),
+    "node /opt/isSWF/tools/isswf-dispatch.mjs --project '/work/it'\\''s here' --agent pi --role isswf-reviewer --task-file '/tmp/a b/task.md' --record-dir '/tmp/a b/run'");
+  assert.equal(dispatchCommand({ factoryRoot: 'C:\\Users\\Jane Doe\\isSWF', project: 'C:\\Work\\proj', agent: 'claude', taskFile: 'C:\\Temp\\a b\\task.md', recordDir: 'C:\\Temp\\a b\\run', platform: 'win32' }),
+    'node "C:\\Users\\Jane Doe\\isSWF\\tools\\isswf-dispatch.mjs" --project C:\\Work\\proj --agent claude --role isswf-reviewer --task-file "C:\\Temp\\a b\\task.md" --record-dir "C:\\Temp\\a b\\run"');
 } finally {
   await rm(temp, { recursive: true, force: true });
 }
