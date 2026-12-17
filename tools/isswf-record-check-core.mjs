@@ -160,6 +160,24 @@ function resolutionViolations(text) {
     .map(({ index, entry }) => ({ code: 'finding-resolution-invalid', field: 'Finding resolutions', line: index + 1, message: `finding resolution "${entry}" is not "<ID> <${RESOLUTIONS.join('|')}>: <reason>", for example "F1 fixed: reason"` }));
 }
 
+const SWEEP_LABEL = 'Defect classes swept:';
+
+// A new review that fails the candidate lists the defect classes it swept, one entry per class with the sibling cases checked. An empty
+// field, a nested bullet without text and the template placeholder list none. Passing and inconclusive reviews, and records that
+// existed at the base, are not held to it.
+function defectClassViolations(text) {
+  if (aggregateVerdictOf(text) !== 'fail') return [];
+  const lines = text.split(/\r?\n/u);
+  const start = lines.findIndex(line => line.replace(/^\s*(?:[-*]\s+)?/u, '').startsWith(SWEEP_LABEL));
+  const values = [];
+  if (start >= 0) {
+    values.push(lines[start].replace(/^\s*(?:[-*]\s+)?/u, '').slice(SWEEP_LABEL.length));
+    for (let index = start + 1; index < lines.length && /^\s+[-*]\s/u.test(lines[index]); index++) values.push(lines[index].replace(/^\s+[-*]\s+/u, ''));
+  }
+  if (values.some(filledValue)) return [];
+  return [{ code: 'defect-classes-unfilled', field: SWEEP_LABEL, ...(start >= 0 && { line: start + 1 }), message: `a failing review needs a filled "${SWEEP_LABEL}" field: one entry per finding class with the sibling cases checked` }];
+}
+
 const CHECKS_LABEL = /^\s*(?:[-*]\s+)?Checks run and observed results\b[^:]*:/u;
 const COMMIT = /(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])/u;
 // An entry reports a check as run when it states an outcome; "not run" or "skipped" beside an outcome does not exempt it.
@@ -364,6 +382,6 @@ export function checkRecord({ path, text, jobFiles, basePlan, newRecord, launche
   const name = baseName(path);
   let violations = [];
   if (name === 'plan.md') violations = planViolations(text, jobFiles, basePlan, newRecord);
-  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...verdictViolations(text), ...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...changedPathsLabelViolations(text), ...changedPathViolations(text, diffPaths)] : []), ...(newRecord === true && name[0] in TIMESTAMP_LABELS ? timestampViolations(name[0], text, now) : []), ...(newRecord === true ? [...identityViolations(path, name, text), ...memoryViolations(text, brief), ...briefSizeViolations(brief)] : [])];
+  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...verdictViolations(text), ...defectClassViolations(text), ...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...changedPathsLabelViolations(text), ...changedPathViolations(text, diffPaths)] : []), ...(newRecord === true && name[0] in TIMESTAMP_LABELS ? timestampViolations(name[0], text, now) : []), ...(newRecord === true ? [...identityViolations(path, name, text), ...memoryViolations(text, brief), ...briefSizeViolations(brief)] : [])];
   return { ok: violations.length === 0, violations };
 }

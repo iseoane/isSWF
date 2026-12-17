@@ -45,7 +45,8 @@ const attempt = (runs, fields = [...attemptFields, ...reviewFields]) => `# Attem
 const attemptWithPaths = runs => `${attempt(runs)}- Report timestamp and timezone: 2020-01-01T00:00:00Z (UTC)\n- Changed paths:\n`;
 
 const roundLabel = 'Review round in this job, and prior review IDs:';
-const review = (round, candidate, aggregate, base = '1'.repeat(40)) => `${attempt([], reviewFields).replace('# Attempt report', '# Review report')}- ${roundLabel} ${round}; prior reviews: none\n- Base commit SHA: ${base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Aggregate verdict, copied verbatim from the reviewer's report header: ${aggregate}\n`;
+// A failing review states the defect classes it swept, so fixtures that only vary the round or candidate stay valid.
+const review = (round, candidate, aggregate, base = '1'.repeat(40), sweep = '- Defect classes swept: path comparison, siblings checked\n') => `${attempt([], reviewFields).replace('# Attempt report', '# Review report')}- ${roundLabel} ${round}; prior reviews: none\n- Base commit SHA: ${base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Aggregate verdict, copied verbatim from the reviewer's report header: ${aggregate}\n${sweep}`;
 const correction = (round, candidate) => `${attempt([])}${round ? `- Review round: ${round}\n` : ''}- Candidate commit SHA: ${candidate}\n`;
 const recordPaths = name => paths(`jobs/J001/${name}`).map((path, index) => (index ? path.replaceAll('/', '\\') : path));
 const codes = (path, text) => checkRecord({ path, text }).violations.map(({ code }) => code);
@@ -207,7 +208,7 @@ assert.deepEqual(verdictViolations(reviewWithVerdicts('pass, fail, or inconclusi
 // A new review with a `fail` aggregate verdict lists the defect classes it swept; an empty value or the template placeholder lists none.
 // A pass, an inconclusive result and a record that existed at the base are not held to it.
 const sweepLabel = 'Defect classes swept:';
-const reviewWithSweep = (aggregate, sweepLines, eol = '\n') => `${review(1, 'c'.repeat(40), aggregate)}${sweepLines.map(line => `${line}${eol}`).join('')}`;
+const reviewWithSweep = (aggregate, sweepLines, eol = '\n') => `${review(1, 'c'.repeat(40), aggregate, undefined, '')}${sweepLines.map(line => `${line}${eol}`).join('')}`;
 const sweepCodes = (text, newRecord = true) => checkRecord({ path: recordPaths('V001.md')[0], text, newRecord }).violations.filter(({ code }) => code === 'defect-classes-unfilled').map(({ field }) => field);
 assert.deepEqual(sweepCodes(reviewWithSweep('fail', [])), [sweepLabel], 'a failing review without the field');
 assert.deepEqual(sweepCodes(reviewWithSweep('fail', [`- ${sweepLabel}`])), [sweepLabel], 'an empty field');
