@@ -147,17 +147,21 @@ Integration: initiative-branch
 
 ## J006
 
-- Status: in-progress
+- Status: completed
 - Size: XS
 - Objective: Worker timeout follows the brief size
 - Depends on: J002
 - Brief: [brief-r2.md](jobs/J006/brief-r2.md)
 - Blocker: None.
-- Next step: A001 under brief r2, then review V001.
+- Next step: None.
 
 ### Acceptance
 
 - The default worker timeout is 60 minutes for M and larger briefs (30 for S and XS), overridable with `--timeout-ms`; tests.
+
+### Evidence
+
+- V001 pass (Opus low); job tier exit 0 in 218 s; S1/S2 optional left open
 
 ## J007
 
