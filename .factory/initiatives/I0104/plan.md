@@ -6,6 +6,9 @@ Integration: initiative-branch
 
 ## Decisions
 
+- 2026-12-17: Operator: "Acotar el objetivo (Recomendado)". J014 narrows to stating the available tools in the read-only launch prompt and keeping deny-all; the pinned acpx and Claude adapter cannot remove tools from the model's list (A001). Brief r3.
+- 2026-12-17: J005 A/B result. Arm A (Sonnet medium): 6.4 min, $0.71, 13.7k output tokens, V001 pass with one record-wording suggestion. Arm B (Sonnet high): 7.5 min, $0.72, 18.7k output tokens, V002 pass with one docs/code wording suggestion and edits outside the brief's Included list. Arm A integrates; branch i0104-j005b is not integrated. Workers stay on Sonnet medium.
+- 2026-12-17: Operator: "Ok haz la prueba". J005 runs as an A/B worker trial: Sonnet medium (A001, branch i0104-j005) against Sonnet high (A002, branch i0104-j005b), same brief r2 and base; both reviewed by Opus low; compare time, cost, findings and rounds; only the better arm integrates.
 - 2026-12-15: prepared from `.factory/retrospectives/2026-12-15-i0103-partial.md` P1-P6, all accepted by the operator ("Todas"); operator "Adelante con lo que puedas". Not started: starts after I0103 closes, because J001-J003 and J005-J006 touch `isswf dispatch` and `isswf-review-prepare`, which I0103 J008 may still change. Briefs r1 prepared 2026-12-15 (operator "Prepara ya") on base 2159ed1a; r2 if I0103 changes their paths.
 
 - 2026-12-15: Operator: methodology resources (design/verification principles, E2E) were missed in J009 briefs; "que no vuelva a ocurrir… que los consideres". Added J007: brief commit check requires every trigger-table resource to be marked selected or not selected with a reason. Applied by hand meanwhile (I0103 J008 r2, I0104 briefs).
@@ -77,17 +80,21 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: Dispatch reads the model selection from the primary checkout
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J002/brief-r2.md)
 - Blocker: None.
-- Next step: A001 under brief r2, then review V001.
+- Next step: None.
 
 ### Acceptance
 
 - `isswf dispatch` run from a job worktree uses the primary checkout's `dispatch-selection.json` (or an explicit `--selection`), so a model change on main applies without editing the worktree; tests for both paths and Windows path forms.
+
+### Evidence
+
+- Merged into initiative/I0104, V001 passed, job-tier stamp on the code commit
 
 ## J003
 
@@ -109,13 +116,13 @@ Integration: initiative-branch
 
 ## J004
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: Coordinator sizing rule for dispatch and host-boundary jobs
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J004/brief-r2.md)
 - Blocker: None.
-- Next step: Revise the brief on main if needed, then dispatch after the operator starts I0104.
+- Next step: A001 under brief r2, then review V001.
 
 ### Acceptance
 
@@ -123,31 +130,39 @@ Integration: initiative-branch
 
 ## J005
 
-- Status: pending
+- Status: completed
 - Size: S
 - Objective: A dispatch that ends on a refused tool reports its own status
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J005/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J005/brief-r2.md)
 - Blocker: None.
-- Next step: Revise the brief on main if needed, then dispatch after the operator starts I0104.
+- Next step: None.
 
 ### Acceptance
 
 - When acpx exits 5 with a non-empty final text, `isswf dispatch` reports a distinct status (for example `finished-with-refusal`) instead of `failed`, keeping the exit code visible; tests.
 
+### Evidence
+
+- A/B arm A; V001 pass; job tier exit 0
+
 ## J006
 
-- Status: pending
+- Status: completed
 - Size: XS
 - Objective: Worker timeout follows the brief size
 - Depends on: J002
-- Brief: [brief-r1.md](jobs/J006/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J006/brief-r2.md)
 - Blocker: None.
-- Next step: Revise the brief on main if needed, then dispatch after the operator starts I0104.
+- Next step: None.
 
 ### Acceptance
 
 - The default worker timeout is 60 minutes for M and larger briefs (30 for S and XS), overridable with `--timeout-ms`; tests.
+
+### Evidence
+
+- V001 pass (Opus low); job tier exit 0 in 218 s; S1/S2 optional left open
 
 ## J007
 
@@ -183,13 +198,13 @@ Integration: initiative-branch
 
 ## J009
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: Shell guards check a commit whose directory is a variable
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J009/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J009/brief-r2.md)
 - Blocker: None.
-- Next step: Dispatch after the operator starts I0104.
+- Next step: A001 under brief r2, then review V001.
 
 ### Acceptance
 
@@ -269,17 +284,17 @@ Integration: initiative-branch
 
 ## J014
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: Claude read-only launches expose only the tools of their profile
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J014/brief-r1.md)
+- Brief: [brief-r3.md](jobs/J014/brief-r3.md)
 - Blocker: None.
-- Next step: Dispatch after the operator starts I0104.
+- Next step: A002 under brief r3, then review V001.
 
 ### Acceptance
 
-- A Claude reviewer, researcher or planner launched by `isswf dispatch` has only the tools its profile declares (plus the bound evidence tools of a bound reviewer): Bash, PowerShell, Agent and the edit tools are not available, instead of only being denied when they ask for permission; a launch that cannot establish this is refused with a named code; worker launches and Pi launches are unchanged.
+- A Claude reviewer, researcher or planner launched by `isswf dispatch` is told in its launch prompt which tools it has and that every other tool, including Bash, PowerShell, Agent and the edit tools, is denied; deny-all and the permission policy stay; worker and Pi launches are unchanged.
 
 ## J015
 
@@ -367,13 +382,13 @@ Integration: initiative-branch
 
 ## J020
 
-- Status: pending
+- Status: completed
 - Size: M
 - Objective: Review preparation writes the whole launch, so no parameter is typed by hand
 - Depends on: J002
-- Brief: [brief-r1.md](jobs/J020/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J020/brief-r1.md)
 - Blocker: None.
-- Next step: Write brief r1 on the current initiative tip, then start; the I0104 start covers it.
+- Next step: None.
 
 ### Acceptance
 
@@ -382,17 +397,17 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V002 pass (delta); job tier exit 0
 
 ## J021
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: One command closes a reviewed job and reports every missing step at once
 - Depends on: J019
 - Brief: [brief-r1.md](jobs/J021/brief-r1.md)
 - Blocker: None.
-- Next step: A001 under brief r1 (Fable 5.2 medium), then review V001.
+- Next step: None.
 
 ### Acceptance
 
@@ -402,17 +417,17 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V002 pass at fc496932; job tier exit 0
 
 ## J022
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: Review preparation runs the checks the brief names and replays the recorded RED and GREEN
 - Depends on: J003
-- Brief: [brief-r1.md](jobs/J022/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J022/brief-r2.md)
 - Blocker: None.
-- Next step: Paused by the operator. Set the target base to the initiative tip in a new brief revision, then start after J003.
+- Next step: A001 under brief r2, then review V001.
 
 ### Acceptance
 
