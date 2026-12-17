@@ -1,4 +1,4 @@
-import { defaultAcpxPath, handoffReadOptions, killWindowsTree, primaryRootOf } from '../tools/isswf-dispatch-core.mjs';
+import { defaultAcpxPath, handoffReadOptions, killWindowsTree, parseWindowsProcessTable, primaryRootOf } from '../tools/isswf-dispatch-core.mjs';
 import { gitFixtureArgs, initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -1541,6 +1541,27 @@ try {
       assert.equal(await killWindowsTree(100, deps), true);
       assert.deepEqual([...table.keys()].sort(), [103, 200]);
       assert.deepEqual(killed.filter(pid => pid === 200 || pid === 103), []);
+    }
+    // PowerShell exits non-zero when one process has no creation date; the lines it did print still make the table, and a listing that timed out or printed nothing does not.
+    {
+      const table = parseWindowsProcessTable(Object.assign(new Error('exit 1'), { code: 1 }), '0 0 \r\n100 1 133\r\n101 100 134\r\n');
+      assert.deepEqual([...(table ?? [])], [[100, { ppid: 1, created: 133n }], [101, { ppid: 100, created: 134n }]]);
+      assert.equal(parseWindowsProcessTable(Object.assign(new Error('timed out'), { killed: true, signal: 'SIGTERM' }), '100 1 133\r\n'), undefined);
+      assert.equal(parseWindowsProcessTable(Object.assign(new Error('exit 1'), { code: 1 }), ''), undefined);
+    }
+    // Every listing and stop gets only the time left before the deadline, so the whole stop stays within it.
+    {
+      const { table, deps } = windowsTable([[100, 1, 10], [101, 100, 20]], { killsFrom: 2 });
+      const budgets = [];
+      const listProcesses = deps.listProcesses;
+      const taskkill = deps.taskkill;
+      deps.deadlineMs = 400;
+      deps.listProcesses = async budget => { budgets.push(budget); return listProcesses(); };
+      deps.taskkill = async (pid, budget) => { budgets.push(budget); return taskkill(pid); };
+      assert.equal(await killWindowsTree(100, deps), true);
+      assert.equal(table.size, 0);
+      assert.ok(budgets.length >= 4 && budgets.every(budget => Number.isInteger(budget) && budget > 0 && budget <= 400), `budgets ${budgets}`);
+      assert.ok(budgets[budgets.length - 1] < budgets[0], 'the time left shrinks');
     }
     // A process listing that fails leaves cleanup unconfirmed.
     {
