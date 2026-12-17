@@ -16,6 +16,7 @@ import { checkRecordLocation, guardRecord } from '../tools/isswf-record-guard-co
 import { inFlightStates } from '../tools/isswf-plan-core.mjs'
 import { initiativeIdsIn, initiativesDir, joiner, readSnapshot } from '../tools/isswf-snapshot-core.mjs'
 import { compareBrief, countToolUses, fallbackRole, resolveRunUsage, summarizeRuns } from '../tools/isswf-run-usage-core.mjs'
+import { readIndexedRuns, readStreamTail, readTailWith, runIndexDir, runLine, tailActivity } from '../tools/isswf-runs-view-core.mjs'
 
 const PANE = 'isswf-initiatives'
 const DIRECTOR_PANE = 'isswf-director'
@@ -71,6 +72,8 @@ const LABELS = {
     verdict: 'veredicto',
     pinned: 'fijada',
     unpinned: 'desfijada',
+    subagents: 'Subagentes en curso',
+    orphaned: 'huérfana',
     usageHelp: 'Uso: /isswf-initiatives [pin <ID> | unpin <ID>]',
     opened: 'Panel de iniciativas abierto.',
     noWork: 'sin trabajo iniciado',
@@ -118,6 +121,8 @@ const LABELS = {
     verdict: 'verdict',
     pinned: 'pinned',
     unpinned: 'unpinned',
+    subagents: 'Running subagents',
+    orphaned: 'orphaned',
     usageHelp: 'Usage: /isswf-initiatives [pin <ID> | unpin <ID>]',
     opened: 'Initiatives pane opened.',
     noWork: 'no work started',
@@ -430,6 +435,61 @@ function touchedIds(e: { tool: string; file_path?: unknown; command?: unknown })
   const ids = initiativeIdsIn(text.replace(/\\/g, '/'))
   if (e.tool === 'Bash') ids.push(...[...text.matchAll(INITIATIVE_FLAG)].map(m => m[1]))
   return ids
+}
+
+// The running subagents of this project, one line each. The index and every record are read through the host's fs on each draw; a stream's
+// tail is parsed again only when its size or mtime changed. A pid is probed by number (`kill -0`, `tasklist /FI "PID eq n"`), never by name.
+const tailCache = new Map<string, { size: number; mtimeMs: number; activity: any }>()
+let runsTick: Timer | undefined
+
+async function runLines($: EngineInterface, t: Labels, cwd: string) {
+  const windows = (await $.env.get('OS')) === 'Windows_NT'
+  const { home } = await findHomes($)
+  // Each variable name is a literal at its call site, as the engine requires; a failed lookup reads as unset.
+  const read = async (get: () => Promise<string | undefined>) => {
+    try {
+      return await get()
+    } catch {
+      return undefined
+    }
+  }
+  const indexDir = runIndexDir({ platform: windows ? 'win32' : 'linux', env: { HOME: windows ? undefined : home, XDG_DATA_HOME: await read(() => $.env.get('XDG_DATA_HOME')), LOCALAPPDATA: await read(() => $.env.get('LOCALAPPDATA')) } })
+  if (indexDir === undefined) return []
+  // The engine refuses `$.fs` and `$.process` passed as values, so each call is spelled out.
+  const fs = {
+    exists: (path: string) => $.fs.exists(path),
+    list: (path: string) => $.fs.list(path),
+    stat: (path: string) => $.fs.stat(path),
+    read: (path: string) => $.fs.read(path),
+    // The host's fs has no ranged read, so the end of a stream comes from a spawned `tail`/PowerShell, never from the whole file.
+    readTail: (path: string, bytes: number) => readTailWith(argv => $.process.run(argv), path, { windows, bytes }),
+  }
+  const pidAlive = async (pid: number) => {
+    try {
+      const { exitCode, stdout, stderr } = await $.process.run(windows ? ['tasklist', '/FI', `PID eq ${pid}`, '/NH', '/FO', 'CSV'] : ['kill', '-0', String(pid)])
+      if (windows) return exitCode === 0 && stdout.includes(`,"${pid}"`)
+      // kill -0 on a process of another user fails with "Operation not permitted"; the process exists, as EPERM means in isswf-runs-core.
+      return exitCode === 0 || /not permitted/i.test(stderr ?? '')
+    } catch {
+      return false
+    }
+  }
+  const runs = await readIndexedRuns(fs, { indexDir, project: cwd, pidAlive })
+  const now = await $.clock.now()
+  const keep = new Set<string>()
+  const lines = await Promise.all(runs.map(async (item: any) => {
+    const path = `${item.recordDir.replace(/[\\/]+$/, '')}${item.recordDir.includes('\\') ? '\\' : '/'}stream.ndjson`
+    keep.add(path)
+    const info = await $.fs.stat(path).catch(() => undefined)
+    let cached = tailCache.get(path)
+    if (info && (cached?.size !== info.size || cached.mtimeMs !== info.mtimeMs)) {
+      cached = { size: info.size, mtimeMs: info.mtimeMs, activity: tailActivity(await readStreamTail(fs, path)) }
+      tailCache.set(path, cached)
+    }
+    return runLine(item, { now, activity: cached?.activity, labels: { tokens: 'tok', orphaned: t.orphaned, thousands: t.thousands } })
+  }))
+  for (const path of tailCache.keys()) if (!keep.has(path)) tailCache.delete(path)
+  return lines
 }
 
 function countLabel(jobs: any[], t: Labels) {
@@ -1166,9 +1226,19 @@ export const register: Register = (on, options) => {
         </Box>
       )
     }
+    // Running subagents are a moving figure: while any lives, the pane draws again every few seconds for its elapsed time and last action.
+    const subagents = await runLines($, t, cwd)
+    runsTick?.cancel()
+    runsTick = subagents.length ? $.clock.after(5000, () => $.ui.invalidate('ui.render')) : undefined
     return (
       <Box flexDirection="column">
         {header}
+        {subagents.length > 0 && (
+          <Box flexDirection="column">
+            <Text bold>{t.subagents} {subagents.length}</Text>
+            {subagents.map(line => <Text key={line}>{line}</Text>)}
+          </Box>
+        )}
         {unopenedCards.map((u: any) => (
           <Box borderStyle="round" borderColor="subtle" flexDirection="column">
             <Text bold color="claude">● {u.id} · {u.title}</Text>

@@ -1,0 +1,178 @@
+// No Node imports: the Claude hooks runtime loads this module with only its injected fs and process probe.
+// It holds what the panes and the Node reader share: where the per-user run index lives, how a record directory is classified,
+// and how a running dispatch's stream tail becomes one line. Process names are never matched.
+import { gitCommonDir } from './isswf-run-usage-core.mjs';
+
+const RUN_RECORD_BYTES = 64 * 1024;
+const INDEX_ENTRY_BYTES = 4096;
+const MAX_INDEX_ENTRIES = 50;
+// The last usage and action sit at the end of the stream, so the pane never needs more than this tail of it.
+const TAIL_BYTES = 64 * 1024;
+// A host without a ranged read can only read the whole file; the pane refuses a stream over this size instead (Claude hooks refuse over 4 MiB).
+const UNRANGED_MAX_BYTES = 4 * 1024 * 1024;
+const TEXT_MAX = 80;
+const WINDOWS_ABSOLUTE = /^(?:[\\/]|[A-Za-z]:[\\/])/u;
+const CONTROL = /[\u0000-\u001f\u007f-\u009f]/gu;
+
+const separator = base => (String(base).includes('\\') ? '\\' : '/');
+const pathJoin = (base, ...parts) => [String(base).replace(/[\\/]+$/u, ''), ...parts].join(separator(base));
+// Untrusted text reaches the terminal: control characters, including escape bytes, are dropped.
+const plain = (text, max = TEXT_MAX) => {
+  const clean = String(text ?? '').replace(CONTROL, '').trim();
+  return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
+};
+
+/**
+ * The user data directory: Linux `$XDG_DATA_HOME` or `~/.local/share`, Windows `%LOCALAPPDATA%`; only an absolute value counts.
+ * `defaultAcpxPath` in `tools/isswf-dispatch-core.mjs` resolves the pinned prefix from the same directory.
+ */
+export function userDataDir({ env = {}, platform = 'linux' } = {}) {
+  const absolute = value => typeof value === 'string' && value !== '' && (platform === 'win32' ? WINDOWS_ABSOLUTE.test(value) : value.startsWith('/')) ? value : undefined;
+  if (platform === 'win32') return absolute(env.LOCALAPPDATA);
+  const home = absolute(env.HOME);
+  return absolute(env.XDG_DATA_HOME) ?? (home === undefined ? undefined : pathJoin(home, '.local', 'share'));
+}
+
+/** The directory of the per-user run index, `isswf/runs/index` under the user data directory; undefined without one. */
+export function runIndexDir({ env, platform = 'linux' } = {}) {
+  const dataDir = userDataDir({ env, platform });
+  const join = platform === 'win32' ? (...parts) => parts.join('\\') : (...parts) => parts.join('/');
+  return dataDir === undefined ? undefined : join(dataDir.replace(/[\\/]+$/u, ''), 'isswf', 'runs', 'index');
+}
+
+/** What `isswf dispatch` writes to `<index>/<dispatchId>.json`: paths and the id only, no task text. */
+export const indexEntry = ({ dispatchId, project, recordDir }) => ({ version: 1, kind: 'isswf.dispatch.index', dispatchId, project, recordDir });
+
+/**
+ * Classifies one record directory as `running` (pid alive, no `result.json`), `finished` (`result.json` present) or `orphaned` (pid gone, no `result.json`).
+ * `fs` offers `stat`, `read` and `exists`; `pidAlive(pid)` answers by pid alone. Undefined when there is no readable `run.json` with a whole-number pid.
+ */
+export async function classifyRecord(fs, recordDir, pidAlive) {
+  const runPath = pathJoin(recordDir, 'run.json');
+  let run;
+  try {
+    if ((await fs.stat(runPath)).size > RUN_RECORD_BYTES) return undefined;
+    run = JSON.parse(await fs.read(runPath));
+  } catch { return undefined; }
+  if (run === null || typeof run !== 'object' || !Number.isSafeInteger(run.pid) || run.pid < 1) return undefined;
+  if (await fs.exists(pathJoin(recordDir, 'result.json'))) return { recordDir, run, state: 'finished' };
+  return { recordDir, run, state: (await pidAlive(run.pid)) ? 'running' : 'orphaned' };
+}
+
+const slashed = path => path.replaceAll('\\', '/').replace(/\/+$/u, '').replace(/^[A-Za-z]:/u, drive => drive.toLowerCase());
+
+// A linked worktree belongs to the project whose Git common directory it shares.
+async function sameProject(fs, project, candidate) {
+  if (slashed(project) === slashed(candidate)) return true;
+  const [mine, theirs] = await Promise.all([gitCommonDir(fs, project), gitCommonDir(fs, candidate)]);
+  return mine !== null && mine === theirs;
+}
+
+/**
+ * The running and orphaned runs registered in `indexDir` that belong to `project`, oldest first, each with its `dispatchId`; only the newest `MAX_INDEX_ENTRIES` are kept, so retained finished runs never crowd out a live one.
+ * `isswf dispatch` also prunes finished runs, which keeps the entries read here few.
+ * An entry whose record directory is gone, a finished run and an unreadable entry are skipped; `isswf dispatch` prunes the stale files.
+ */
+export async function readIndexedRuns(fs, { indexDir, project, pidAlive }) {
+  let names;
+  try { names = (await fs.list(indexDir)).map(item => item.name).filter(name => typeof name === 'string' && name.endsWith('.json')); } catch { return []; }
+  const read = async name => {
+    const path = pathJoin(indexDir, name);
+    let entry;
+    try {
+      if ((await fs.stat(path)).size > INDEX_ENTRY_BYTES) return undefined;
+      entry = JSON.parse(await fs.read(path));
+    } catch { return undefined; }
+    if (typeof entry?.recordDir !== 'string' || typeof entry.project !== 'string' || typeof entry.dispatchId !== 'string') return undefined;
+    const classified = await classifyRecord(fs, entry.recordDir, pidAlive);
+    if (classified === undefined || classified.state === 'finished') return undefined;
+    return (await sameProject(fs, project, entry.project)) ? { ...classified, dispatchId: entry.dispatchId } : undefined;
+  };
+  return (await Promise.all(names.map(read))).filter(Boolean).sort((a, b) => String(a.run.startedAt).localeCompare(String(b.run.startedAt))).slice(-MAX_INDEX_ENTRIES);
+}
+
+/** The stream's last usage and last action: `{ tokens, costUsd, action }`, each present only when the tail holds it. A cut or half-written line is skipped. */
+export function tailActivity(text) {
+  const found = {};
+  for (const line of String(text ?? '').split(/\r?\n/u)) {
+    let update;
+    try { update = JSON.parse(line)?.params?.update; } catch { continue; }
+    if (update?.sessionUpdate === 'usage_update') {
+      if (Number.isSafeInteger(update.used) && update.used >= 0) found.tokens = update.used;
+      const amount = typeof update.cost === 'number' ? update.cost : update.cost?.currency === 'USD' ? update.cost.amount : undefined;
+      if (typeof amount === 'number' && Number.isFinite(amount) && amount >= 0) found.costUsd = amount;
+    } else if (update?.sessionUpdate === 'tool_call' || update?.sessionUpdate === 'tool_call_update') {
+      const action = plain(update.title ?? update.kind);
+      if (action !== '') found.action = action;
+    }
+  }
+  return found;
+}
+
+/**
+ * The argv that prints the last `bytes` of a file, the path as one argument of its own: `tail -c` on Linux and macOS, PowerShell on Windows.
+ * PowerShell takes its script as text, so the path is a single-quoted literal; a path with a double quote or a control character is refused.
+ */
+export function tailCommand(path, { windows, bytes = TAIL_BYTES }) {
+  if (!windows) return ['tail', '-c', String(bytes), '--', path];
+  // eslint-disable-next-line no-control-regex
+  if (/["\u0000-\u001f]/u.test(path)) return undefined;
+  const script = `[Console]::OutputEncoding=[Text.Encoding]::UTF8;$f=[IO.File]::Open('${path.replaceAll("'", "''")}','Open','Read','ReadWrite,Delete');try{$n=[Math]::Min($f.Length,${bytes});$null=$f.Seek(-$n,'End');$b=New-Object byte[] $n;$r=$f.Read($b,0,$n);[Console]::Out.Write([Text.Encoding]::UTF8.GetString($b,0,$r))}finally{$f.Close()}`;
+  return ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', script];
+}
+
+/** Runs the tail command through `run(argv)` (the host's process API); a refused path, a failed or truncated run throws. */
+export async function readTailWith(run, path, { windows, bytes = TAIL_BYTES }) {
+  const argv = tailCommand(path, { windows, bytes });
+  if (argv === undefined) throw new Error(`tail: cannot read ${path}`);
+  const { exitCode, stdout, isStdoutTruncated } = await run(argv);
+  if (exitCode !== 0 || isStdoutTruncated === true) throw new Error(`tail failed for ${path}`);
+  return stdout;
+}
+
+/**
+ * The last `TAIL_BYTES` of the stream without a leading partial line, through the host's ranged read when it has one.
+ * Without one, or when it fails, it reads the file whole up to `UNRANGED_MAX_BYTES` and cuts it; a larger or unreadable stream yields undefined.
+ */
+export async function readStreamTail(fs, path) {
+  try {
+    const { size } = await fs.stat(path);
+    const dropPartial = text => (size > TAIL_BYTES ? text.slice(text.indexOf('\n') + 1) : text);
+    if (typeof fs.readTail === 'function') {
+      try { return dropPartial(await fs.readTail(path, TAIL_BYTES)); } catch { /* the capped whole read below stands in */ }
+    }
+    if (size > UNRANGED_MAX_BYTES) return undefined;
+    const text = await fs.read(path);
+    if (text.length <= TAIL_BYTES) return text;
+    return text.slice(-TAIL_BYTES).replace(/^[^\n]*\n/u, '');
+  } catch { return undefined; }
+}
+
+const ENGLISH = { tokens: 'tok', orphaned: 'orphaned', thousands: ',' };
+const grouped = (n, thousands) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/gu, thousands);
+
+function elapsed(ms) {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  const pad = n => String(n).padStart(2, '0');
+  const [h, m, s] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60];
+  return h > 0 ? `${h}h${pad(m)}m${pad(s)}s` : m > 0 ? `${m}m${pad(s)}s` : `${s}s`;
+}
+
+/**
+ * One line for a running or orphaned run: initiative/job, role, model and effort, elapsed time, tokens, cost and last action, then `orphaned`.
+ * A part the record or the tail does not hold is left out, never invented.
+ */
+export function runLine({ run, state }, { now, activity = {}, labels = ENGLISH } = {}) {
+  const started = Date.parse(run.startedAt);
+  const parts = [
+    [run.initiative, run.job].filter(Boolean).map(value => plain(value, 16)).join('/') || '-',
+    plain(String(run.role ?? '').replace(/^isswf-/u, ''), 24),
+    [run.model, run.effort].filter(Boolean).map(value => plain(value, 40)).join(' '),
+    Number.isFinite(started) && Number.isFinite(now) ? elapsed(now - started) : '',
+    typeof activity.tokens === 'number' ? `${grouped(activity.tokens, labels.thousands)} ${labels.tokens}` : '',
+    typeof activity.costUsd === 'number' ? `$${activity.costUsd.toFixed(2)}` : '',
+    activity.action ?? '',
+    state === 'orphaned' ? labels.orphaned : '',
+  ];
+  return parts.filter(part => part !== '').join(' · ');
+}
