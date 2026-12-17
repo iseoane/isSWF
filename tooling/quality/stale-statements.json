@@ -684,53 +684,23 @@
       "since": "I0104/J010"
     },
     {
-      "phrase": "Only the selected state's `initiatives/` counts as records.",
-      "reason": "a retrospective Markdown file directly under the state's retrospectives/ directory is a work record too (isRecordPath in tools/isswf-records-push-guard-core.mjs)",
-      "since": "I0104/J013"
-    },
-    {
       "phrase": "allows the push only when every path is under the selected state's `initiatives/` directory",
-      "reason": "a retrospective Markdown file directly under the state's retrospectives/ directory is a work record too (isRecordPath in tools/isswf-records-push-guard-core.mjs)",
-      "since": "I0104/J013"
-    },
-    {
-      "phrase": "(every path of the commit under the selected state's `initiatives/`)",
-      "reason": "a retrospective Markdown file directly under the state's retrospectives/ directory is a work record too (isRecordPath in tools/isswf-records-push-guard-core.mjs)",
-      "since": "I0104/J013"
-    },
-    {
-      "phrase": "or under `.factory/initiatives/` or `.isswf/initiatives/`, and none is a file",
-      "reason": "a retrospective Markdown file directly under the state's retrospectives/ directory is a work record too (isRecordPath in tools/isswf-records-push-guard-core.mjs)",
+      "reason": "the push guard and the push trigger also accept a retrospective directly under the state's retrospectives/ directory (isWorkRecord in tools/isswf-records-push-guard-core.mjs)",
       "since": "I0104/J013"
     },
     {
       "phrase": "all under `.factory/initiatives/` or `.isswf/initiatives/`, so a records-only push",
-      "reason": "a retrospective Markdown file directly under the state's retrospectives/ directory is a work record too (isRecordPath in tools/isswf-records-push-guard-core.mjs)",
-      "since": "I0104/J013"
-    },
-    {
-      "phrase": "Solo el `initiatives/` del estado seleccionado cuenta como registros.",
-      "reason": "a retrospective Markdown file directly under the state's retrospectives/ directory is a work record too (isRecordPath in tools/isswf-records-push-guard-core.mjs)",
+      "reason": "the push guard and the push trigger also accept a retrospective directly under the state's retrospectives/ directory (isWorkRecord in tools/isswf-records-push-guard-core.mjs)",
       "since": "I0104/J013"
     },
     {
       "phrase": "solo permite el push cuando todas las rutas están bajo el directorio `initiatives/` del estado seleccionado",
-      "reason": "a retrospective Markdown file directly under the state's retrospectives/ directory is a work record too (isRecordPath in tools/isswf-records-push-guard-core.mjs)",
-      "since": "I0104/J013"
-    },
-    {
-      "phrase": "(cada ruta del commit bajo `initiatives/` del estado seleccionado)",
-      "reason": "a retrospective Markdown file directly under the state's retrospectives/ directory is a work record too (isRecordPath in tools/isswf-records-push-guard-core.mjs)",
-      "since": "I0104/J013"
-    },
-    {
-      "phrase": "o está bajo `.factory/initiatives/` o `.isswf/initiatives/`, y ninguna es un archivo",
-      "reason": "a retrospective Markdown file directly under the state's retrospectives/ directory is a work record too (isRecordPath in tools/isswf-records-push-guard-core.mjs)",
+      "reason": "the push guard and the push trigger also accept a retrospective directly under the state's retrospectives/ directory (isWorkRecord in tools/isswf-records-push-guard-core.mjs)",
       "since": "I0104/J013"
     },
     {
       "phrase": "todas bajo `.factory/initiatives/` o `.isswf/initiatives/`, así que un push solo de registros",
-      "reason": "a retrospective Markdown file directly under the state's retrospectives/ directory is a work record too (isRecordPath in tools/isswf-records-push-guard-core.mjs)",
+      "reason": "the push guard and the push trigger also accept a retrospective directly under the state's retrospectives/ directory (isWorkRecord in tools/isswf-records-push-guard-core.mjs)",
       "since": "I0104/J013"
     }
   ]
