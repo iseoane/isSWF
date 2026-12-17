@@ -1,4 +1,5 @@
 import { briefIdentity, classifyRun, listRuns } from '../tools/isswf-runs-core.mjs';
+import { classifyRecord, indexEntry, readIndexedRuns, readStreamTail, runIndexDir, runLine, tailActivity, userDataDir } from '../tools/isswf-runs-view-core.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
@@ -39,6 +40,91 @@ try {
   } finally {
     holder.kill();
   }
+
+
+  // The pane's view reads through an injected fs and pid probe, in either path form; fixtures are in-memory so no Windows host is needed.
+  const memoryFs = files => ({
+    exists: async path => path in files || Object.keys(files).some(name => name.startsWith(`${path}/`) || name.startsWith(`${path}\\`)),
+    stat: async path => (path in files ? { size: files[path].length, kind: 'file', mtimeMs: 1 } : Promise.reject(new Error('ENOENT'))),
+    read: async path => (path in files ? files[path] : Promise.reject(new Error('ENOENT'))),
+    list: async path => Object.keys(files).filter(name => name.startsWith(`${path}/`) || name.startsWith(`${path}\\`)).map(name => ({ name: name.slice(path.length + 1), kind: 'file' })),
+  });
+  const alive = new Set([111, 333]);
+  const probe = async pid => alive.has(pid);
+  const runJson = (pid, extra = {}) => JSON.stringify({ ...record(pid), project: '/w/job', initiative: 'I0105', job: 'J002', ...extra });
+  const entry = (dispatchId, project, recordDir) => JSON.stringify(indexEntry({ dispatchId, project, recordDir }));
+
+  // The user data directory follows the platform; a relative value is ignored.
+  assert.equal(userDataDir({ env: { XDG_DATA_HOME: '/d', HOME: '/h' }, platform: 'linux' }), '/d');
+  assert.equal(userDataDir({ env: { HOME: '/h' }, platform: 'linux' }), '/h/.local/share');
+  assert.equal(userDataDir({ env: { LOCALAPPDATA: 'C:\\Users\\u\\AppData\\Local' }, platform: 'win32' }), 'C:\\Users\\u\\AppData\\Local');
+  assert.equal(userDataDir({ env: { XDG_DATA_HOME: 'rel' }, platform: 'linux' }), undefined);
+  assert.equal(runIndexDir({ env: { XDG_DATA_HOME: '/d' }, platform: 'linux' }), '/d/isswf/runs/index');
+  assert.equal(runIndexDir({ env: { LOCALAPPDATA: 'C:\\L' }, platform: 'win32' }), 'C:\\L\\isswf\\runs\\index');
+  assert.deepEqual(indexEntry({ dispatchId: 'd1', project: '/w/job', recordDir: '/r/d1' }), { version: 1, kind: 'isswf.dispatch.index', dispatchId: 'd1', project: '/w/job', recordDir: '/r/d1' });
+
+  // classifyRecord is the one classification both the Node reader and the pane use.
+  const lone = memoryFs({ '/r/a/run.json': runJson(111), '/r/b/run.json': runJson(222), '/r/c/run.json': runJson(111), '/r/c/result.json': '{}' });
+  assert.equal((await classifyRecord(lone, '/r/a', probe)).state, 'running');
+  assert.equal((await classifyRecord(lone, '/r/b', probe)).state, 'orphaned');
+  assert.equal((await classifyRecord(lone, '/r/c', probe)).state, 'finished');
+  assert.equal(await classifyRecord(lone, '/r/none', probe), undefined);
+
+  // Discovery: indexed runs of the current project (a linked worktree counts), running and orphaned only; a missing record directory is skipped.
+  const found = async (files, project, indexDir) => (await readIndexedRuns(memoryFs(files), { indexDir, project, pidAlive: probe })).map(item => [item.dispatchId, item.state]);
+  const linux = {
+    '/x/index/d1.json': entry('d1', '/w/job', '/r/d1'), '/r/d1/run.json': runJson(111),
+    '/x/index/d2.json': entry('d2', '/w/job', '/r/d2'), '/r/d2/run.json': runJson(222),
+    '/x/index/d3.json': entry('d3', '/w/job', '/r/d3'), '/r/d3/run.json': runJson(111), '/r/d3/result.json': '{}',
+    '/x/index/d4.json': entry('d4', '/w/job', '/r/gone'),
+    '/x/index/d5.json': entry('d5', '/other/job', '/r/d5'), '/r/d5/run.json': runJson(111, { project: '/other/job' }),
+    '/x/index/bad.json': '{nope', '/x/index/note.txt': 'ignored',
+    '/main/.git/worktrees/job/commondir': '../..', '/w/job/.git': 'gitdir: /main/.git/worktrees/job\n', '/main/.git/HEAD': 'ref',
+    '/other/job/.git': 'gitdir: /elsewhere/.git/worktrees/job\n', '/elsewhere/.git/worktrees/job/commondir': '../..',
+  };
+  assert.deepEqual(await found(linux, '/main', '/x/index'), [['d1', 'running'], ['d2', 'orphaned']]);
+  assert.deepEqual(await found(linux, '/w/job', '/x/index'), [['d1', 'running'], ['d2', 'orphaned']]);
+  assert.deepEqual(await found(linux, '/main', '/x/missing'), []);
+  const windows = {
+    'C:\\x\\index\\d1.json': entry('d1', 'C:\\w\\job', 'C:\\r\\d1'), 'C:\\r\\d1\\run.json': runJson(333, { project: 'C:\\w\\job' }),
+    'C:\\main\\.git\\worktrees\\job\\commondir': '../..', 'C:\\w\\job\\.git': 'gitdir: C:/main/.git/worktrees/job\n', 'C:\\main\\.git\\HEAD': 'ref',
+  };
+  assert.deepEqual(await found(windows, 'C:\\main', 'C:\\x\\index'), [['d1', 'running']]);
+
+  // The tail: the last usage and action of a stream whose first line is cut and whose last line is still being written.
+  const update = body => JSON.stringify({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 's', update: body } });
+  const stream = [
+    '{"method":"session/upd', update({ sessionUpdate: 'usage_update', used: 1000, size: 200000, cost: { amount: 0.1, currency: 'USD' } }),
+    update({ sessionUpdate: 'tool_call', toolCallId: 't1', title: 'Read hooks/register.tsx', kind: 'read' }),
+    update({ sessionUpdate: 'usage_update', used: 48210, size: 200000, cost: { amount: 0.31, currency: 'USD' } }),
+    update({ sessionUpdate: 'tool_call', toolCallId: 't2', title: 'Edit tools/x.mjs\u001b[31m', kind: 'edit' }),
+    '{"method":"session/update","params":{"upd',
+  ].join('\n');
+  assert.deepEqual(tailActivity(stream), { tokens: 48210, costUsd: 0.31, action: 'Edit tools/x.mjs[31m' });
+  assert.deepEqual(tailActivity(''), {});
+  assert.deepEqual(tailActivity('not json\n{}\n'), {});
+
+  // The bounded tail: a ranged read when the host has one, otherwise a whole read capped by size; never more than the cap.
+  const big = 'x'.repeat(5 * 1024 * 1024);
+  const reads = [];
+  const ranged = { stat: async () => ({ size: big.length }), readTail: async (path, bytes) => { reads.push(['tail', bytes]); return `cut\n${update({ sessionUpdate: 'usage_update', used: 7, size: 9 })}\n`; }, read: async () => { reads.push(['whole']); return big; } };
+  assert.equal(tailActivity(await readStreamTail(ranged, '/s')).tokens, 7);
+  assert.deepEqual(reads, [['tail', 64 * 1024]]);
+  const unranged = { stat: async () => ({ size: big.length }), read: async () => { reads.push(['whole']); return big; } };
+  assert.equal(await readStreamTail(unranged, '/s'), undefined, 'a stream over the unranged cap is not read');
+  assert.equal(reads.length, 1);
+  const small = `${'y'.repeat(70 * 1024)}\n${update({ sessionUpdate: 'usage_update', used: 5, size: 9 })}\n`;
+  const smallFs = { stat: async () => ({ size: small.length }), read: async () => small };
+  const tail = await readStreamTail(smallFs, '/s');
+  assert.ok(tail.length <= 64 * 1024 && tail.startsWith('{'), 'the cut drops the leading partial line');
+  assert.equal(await readStreamTail({ stat: async () => { throw new Error('ENOENT'); } }, '/s'), undefined);
+
+  // The line: initiative/job, role, model and effort, elapsed, tokens, cost and last action; unknown parts are left out, never invented.
+  const base = { state: 'running', run: { ...record(111), initiative: 'I0105', job: 'J002' } };
+  const now = Date.parse('2026-12-17T10:12:03.000Z');
+  assert.equal(runLine(base, { now, activity: { tokens: 48210, costUsd: 0.31, action: 'Read hooks/register.tsx' } }), 'I0105/J002 · worker · m low · 12m03s · 48,210 tok · $0.31 · Read hooks/register.tsx');
+  assert.equal(runLine({ ...base, state: 'orphaned' }, { now, activity: {} }), 'I0105/J002 · worker · m low · 12m03s · orphaned');
+  assert.equal(runLine({ state: 'running', run: { ...record(111), role: 'isswf-reviewer' } }, { now: Date.parse('2026-12-17T11:01:05.000Z'), activity: {} }), '- · reviewer · m low · 1h01m05s');
 
   // Initiative and job come from the brief line in either path form, and are absent otherwise.
   assert.deepEqual(briefIdentity('Work on .factory/initiatives/I0105/jobs/J001/brief-r1.md.\ncheckpoint x'), { initiative: 'I0105', job: 'J001' });
