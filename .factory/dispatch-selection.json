@@ -12,11 +12,11 @@
       },
       "isswf:isswf-reviewer": {
         "model": "opus",
-        "effort": "medium"
+        "effort": "low"
       },
       "isswf-reviewer": {
         "model": "opus",
-        "effort": "medium"
+        "effort": "low"
       },
       "isswf:isswf-researcher": {
         "model": "nan/deepseek-v4-flash",

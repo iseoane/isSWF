@@ -48,13 +48,22 @@ Integration: initiative-branch
 - 2026-12-17: Coordinator on J019: V001 failed with F1 to F10. Most come from reading facts out of prose and from computing the flow twice (command and guard). Brief r2 moves the facts to one strict JSON block and keeps one computation, called by `isswf dispatch`; integration of a `light` job stays in J021. First material revision.
 - 2026-12-17: Operator on the J013 question ("ya habiamos dicho que si nop?"): yes. J013 is reduced to the push guard with brief r4, gets a fourth review round (V004), and is integrated without another question if it passes.
 - 2026-12-17: The host stopped the J019 (A003) and J003 (A001) workers because the machine ran out of memory. Their partial work is kept in their worktrees; they are not started again without the operator.
+- 2026-12-17: Operator, on the two questions after V004 ("1 si 2 ok"): (1) correct F12 to F14 of J013 and integrate it on the focused test, the negative controls and the job-tier stamp, without a fifth review; (2) start the stopped workers again one at a time, J003 first and J019 after it.
+- 2026-12-17: Operator: "Cuando acabes estos 2 jobs para". After J003 and J019 close, the coordinator starts no other I0104 job until the operator says so.
+- 2026-12-17: Operator: "Deja todo subido para continuar otro dia". Pause point. J003: V001 failed with F1 to F9 at candidate 7e9bb4ee37be; the branch `i0104-j003` is clean at 647681fb. J019: the A003 worker was still running under brief r2 on `i0104-j019`. The integration gate refused to push both job branches, because they hold unreviewed and unstamped commits; they exist only on the operator's Windows machine, and the records are on `main`.
+- 2026-12-17: Coordinator proposal for J003, open for the resumption: keep the reviewer default, the defect-class field (V001 F6) and the low effort in J003, and move the RED/GREEN replay and the brief-named checks (F1 to F5, F8) to a job of their own. Most blocking findings come from that part, and on Windows it also makes each review preparation slower.
+- 2026-12-17: Operator on the J003 split: "Dejalo ya dividido". J003 keeps the reviewer default, the defect-class field and the low effort (brief r3, S). New job J022 takes the RED/GREEN replay and the brief-named checks (brief r1, M), after J003; J001 now follows J022, because both edit the review preparation. The code on the branch is not split yet. The pause stays: nothing starts until the operator resumes.
+- 2026-12-17: Operator: "cambia el worker a sonnet medium, y el revisor a opus low". Workers run on Claude Sonnet medium and reviewers on Claude Opus low (`--agent claude`); the Claude reviewer effort in `dispatch-selection.json` is now low.
+- 2026-12-17: Operator: "continua con la iniciativa", the selection change goes with the first job pushed, and "paraleliza lo que puedas sin romper la maquina" (at most two runs at once: 15 GB, 4 cores). Order kept: J019 and J003, then J002, J021, J020. J003 A003 dispatched; its brief r3 was committed to the job branch, because the dispatch guard reads the brief in the job worktree.
+- 2026-12-17: Question to the operator on J019: the job tier at 54ffa68f fails test-budgets (tests/isswf-flow.mjs 3667 spawns, budget 53), host-portability and coordinator-split (three coordinator sentences removed by A003); `isswf-flow` reads the brief from the job branch head, where the initiative-branch flow never puts it, so it reports J003 r3 as missing. Both correction cycles are spent. Options: (A) the coordinator restores the three sentences and sets the budget to the measured count inline, then V002 reviews with the brief-location defect named; (B) authorize a third correction cycle (A004) for all of it, then V002. Operator: "A".
+- 2026-12-17: Coordinator used Codegraph on a linked worktree, which has no index. Proposed a guard instead of a remembered rule: refuse a Codegraph call whose `projectPath` is inside a linked worktree and name the primary checkout. Operator: "Ok", as job J023 of I0104, last in the order.
 
 ## J001
 
 - Status: pending
 - Size: M
 - Objective: Review records are filled from the dispatch result
-- Depends on: J003
+- Depends on: J022
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
 - Next step: Revise the brief on main if needed, then dispatch after the operator starts I0104.
@@ -65,13 +74,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: Dispatch reads the model selection from the primary checkout
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J002/brief-r2.md)
 - Blocker: None.
-- Next step: Revise the brief on main if needed, then dispatch after the operator starts I0104.
+- Next step: A001 under brief r2, then review V001.
 
 ### Acceptance
 
@@ -80,17 +89,16 @@ Integration: initiative-branch
 ## J003
 
 - Status: in-progress
-- Size: M
-- Objective: Review preparation replays the recorded RED and GREEN
+- Size: S
+- Objective: The reviewer reports every real defect in one round by default
 - Depends on: None
-- Brief: [brief-r2.md](jobs/J003/brief-r2.md)
+- Brief: [brief-r3.md](jobs/J003/brief-r3.md)
 - Blocker: None.
-- Next step: Dispatch the worker for A001.
+- Next step: Paused by the operator. On resumption: under brief r3, remove the code that moves to J022, correct V001 F6 in A003, run the job tier in WSL, then review V002.
 
 ### Acceptance
 
 - The reviewer reports every real defect in one round by default, and the record check refuses a failed review without the list of defect classes swept; the reviewer effort is `low`.
-- `isswf-review-prepare` runs the attempt's recorded RED and GREEN commands at their commits in detached, bounded worktrees and adds the results to review-checks; a missing or unreproducible pair is reported, not hidden; tests.
 
 ## J004
 
@@ -236,17 +244,21 @@ Integration: initiative-branch
 
 ## J013
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: Retrospectives count as records
 - Depends on: J011
 - Brief: [brief-r4.md](jobs/J013/brief-r4.md)
 - Blocker: None.
-- Next step: Reduce to the push guard (A004), then review V004, stamp and integrate.
+- Next step: None.
 
 ### Acceptance
 
 - A push to the base that changes only `<state>/initiatives/` and regular-file `<state>/retrospectives/*.md` is allowed by the records push guard under the existing records-only grant; such a push starts the normal CI run; any other path, file type, `..` segment or rename keeps the current behavior. The stamp gate, the CI filters and the pull request classifier stay unchanged (operator scope choice "A", 2026-12-17). The retrospective procedure and the en/es guides say so; negative tests cover each refusal.
+
+### Evidence
+
+- V004 failed with F12 to F14, corrected in A005 and A006 and integrated without a fifth review by the operator decision of 2026-12-17; sixteen negative controls; job tier in WSL exit 0 in 155 s
 
 ## J014
 
@@ -330,7 +342,7 @@ Integration: initiative-branch
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J019/brief-r2.md)
 - Blocker: None.
-- Next step: Correct V001 under brief r2 (A003), then review V002.
+- Next step: Paused by the operator. A003 is complete at 54ffa68f on the local branch. On resumption: check why isswf-flow reports J003 brief r3 as missing although it is committed on main (the J003 branch lacks it), run the job tier in WSL, fill the V001 resolutions, then review V002 under brief r2.
 
 ### Acceptance
 
@@ -380,3 +392,37 @@ Integration: initiative-branch
 ### Evidence
 
 - None.
+
+## J022
+
+- Status: pending
+- Size: M
+- Objective: Review preparation runs the checks the brief names and replays the recorded RED and GREEN
+- Depends on: J003
+- Brief: [brief-r1.md](jobs/J022/brief-r1.md)
+- Blocker: None.
+- Next step: Paused by the operator. Set the target base to the initiative tip in a new brief revision, then start after J003.
+
+### Acceptance
+
+- Review preparation gives the reviewer a result or a reason for every check the brief names, and replays the recorded RED and GREEN at their commits; only commands the brief lists run.
+- A RED counts as reproduced only by its assertion failure; infrastructure failures, unreadable pairs and skipped runs are reported, never hidden.
+- The added time is bounded and visible, and can be skipped on Windows with the skip shown to the reviewer.
+
+### Evidence
+
+- None.
+
+## J023
+
+- Status: pending
+- Size: S
+- Objective: A Codegraph call on a linked worktree is refused with the primary checkout to use
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J023/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Write brief r1 on the current initiative tip after J020, then start; the I0104 start covers it.
+
+### Acceptance
+
+- On Claude and Pi, a `codegraph_explore` call whose `projectPath` lies inside a linked Git worktree (its `.git` is a file) is refused before it runs, naming the primary checkout; an omitted `projectPath` or the primary checkout passes unchanged. Linux and Windows path forms are covered by tests without model calls; en/es guides state it.
