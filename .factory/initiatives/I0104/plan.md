@@ -202,17 +202,21 @@ Integration: initiative-branch
 
 ## J009
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: Shell guards check a commit whose directory is a variable
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J009/brief-r2.md)
 - Blocker: None.
-- Next step: A001 under brief r2, then review V001.
+- Next step: None.
 
 ### Acceptance
 
 - The guards resolve a literal assignment made earlier in the same command (`R=C:/x; cd $R && git commit`), so the plan, record and branch guards check that commit; a `git commit` whose directory stays unresolved is refused when the session checkout has staged initiative records, naming the literal-path form; other commands keep their current behavior; negative tests cover quoted, reassigned and computed values.
+
+### Evidence
+
+- V003 pass (Opus low, delta); worker Claude trailers stripped from A003 commits (identical trees, V003 override); job tier exit 0 in 162 s; F5 suggestion left open
 
 ## J010
 
