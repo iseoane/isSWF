@@ -191,6 +191,19 @@ try {
   const codeCommit = async (s, text) => { await s.write('src/a.mjs', text); return s.commit(`code ${text}`); };
   const pair = (step, flag) => step.command[step.command.indexOf(flag) + 1];
   const stepOf = (result, name) => { assert.equal(result.step.name, name, JSON.stringify(result.step)); return result.step; };
+  await section("N1 the brief revision exists only on the base", async () => {
+    // A revision committed only on the base is the brief, and its commit is the checkpoint.
+    const onBase = await scenario({ block: block(GOOD) });
+    const baseCommit = await refCommit(onBase, 'refs/remotes/origin/main', { [`${RECORDS}/brief-r2.md`]: briefText({ base: onBase.base }) + block(GOOD) });
+    await writeFile(join(onBase.project, '.factory/initiatives/I0001/plan.md'), PLAN('S').replaceAll('brief-r1.md', 'brief-r2.md'));
+    assert.equal((await onBase.flow()).flow, 'light');
+    await writeFile(join(onBase.project, '.factory/initiatives/I0001/plan.md'), PLAN('M').replaceAll('brief-r1.md', 'brief-r2.md'));
+    const pending = await onBase.flow();
+    assert.equal(pending.step.name, 'implement', JSON.stringify(pending));
+    await record(onBase, 'A001', attemptText({ candidate: await codeCommit(onBase, '1\n') }));
+    onBase.commit('A001');
+    assert.equal(pair(stepOf(await onBase.flow(), 'review'), '--checkpoint'), baseCommit);
+  });
   await section("F5 steps: review needed, covered by one review", async () => {
     const s = await scenario({ size: 'M' });
     const c1 = await codeCommit(s, '1\n');
