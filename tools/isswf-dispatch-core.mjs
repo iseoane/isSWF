@@ -103,7 +103,10 @@ async function requireEvidenceExtension(factoryRoot) {
   if (typeof loaded.default !== 'function') throw fail('extension-load-failed', `the extension ${path} exports no extension function`);
   return path;
 }
-const EVIDENCE_TOOL_TITLES = ['identity', 'diff', 'content'].map(tool => `isswf_git_evidence: ${tool}`);
+const EVIDENCE_TOOLS = ['identity', 'diff', 'content'];
+const EVIDENCE_TOOL_TITLES = EVIDENCE_TOOLS.map(tool => `isswf_git_evidence: ${tool}`);
+// Claude Code names an MCP tool `mcp__<server>__<tool>`.
+const CLAUDE_EVIDENCE_TOOLS = EVIDENCE_TOOLS.map(tool => `mcp__isswf_git_evidence__${tool}`);
 // Reviewer evidence routes: the Claude ACP client receives an MCP server config file; Pi loads the evidence extension through a per-launch command wrapper and reads the bindings from its child environment.
 const EVIDENCE_ROUTES = {
   'acp-mcp': async ({ bindings, factoryRoot, recordDir, handoffReads }) => {
@@ -440,9 +443,11 @@ function assertPiReadOnlyConfigAllowed(effective, agentName) {
 
 // Per-agent read-only mechanisms, selected by the `readOnly` field of an AGENTS row. Pi's side of pi-acp spawns `pi --mode rpc --no-themes` with no tool flags and inherits the environment (pi-acp 0.0.33 `PiRpcProcess.spawn`), so PI_CODING_AGENT_DIR selects a generated settings file; Claude requests permission for writes in mode=default, which acpx's deny-all policy refuses.
 const READ_ONLY_MECHANISMS = {
-  'acpx-mode-deny': () => ({
+  // acpx 0.26.0 and claude-agent-acp 0.117.1 offer no supported way to drop a tool from the model's list, so the launch prompt names the tools the role has and says every other one is denied.
+  'acpx-mode-deny': ({ profile, evidenceTools }) => ({
     acpxGlobalArgs: ['--deny-all'],
     acpxExecArgs: ['--config-option', 'mode=default'],
+    promptNotice: `Tools available in this launch: ${[...profile.tools, ...evidenceTools].join(', ')}. Every other tool, including Bash, PowerShell, Agent, Edit and Write, is denied; do not call one.`,
   }),
   'pi-profile-settings': async ({ profile, env, project, acpxAgent, agentCommand }) => {
     if (profile.tools.length === 0 || profile.extensions.length === 0) throw fail('profile-invalid', `${profile.file} needs tools and subagentOnlyExtensions for a read-only Pi launch`);
@@ -763,7 +768,7 @@ async function runDispatch({
   const unboundReason = review.unboundReason;
   const evidenceExtension = role === 'isswf-reviewer' && evidenceRoute === 'pi-extension' && bindings !== undefined ? await requireEvidenceExtension(factoryRoot) : undefined;
   const { acpxAgent, effortOption, profileDelivery } = row;
-  const readOnly = READ_ONLY_ROLES.has(role) ? await READ_ONLY_MECHANISMS[row.readOnly]({ profile, env, project: checkout, acpxAgent, agentCommand }) : {};
+  const readOnly = READ_ONLY_ROLES.has(role) ? await READ_ONLY_MECHANISMS[row.readOnly]({ profile, env, project: checkout, acpxAgent, agentCommand, evidenceTools: bindings === undefined ? [] : CLAUDE_EVIDENCE_TOOLS }) : {};
   if (typeof readOnly.cleanup === 'function') cleanup.push(readOnly.cleanup);
   // acpx 0.26.0 rejects raw --agent command strings on Windows; there dispatch supplies a private acpx config whose selected agent argv is the pinned adapter.
   let explicitAdapter = agentCommand;
@@ -785,7 +790,7 @@ async function runDispatch({
   const readOnlyExecArgs = readOnly.acpxExecArgs ?? [];
   const readOnlyEnv = readOnly.env ?? {};
   const profileArgs = profileDelivery === 'append-system-prompt' ? ['--append-system-prompt', profile.instructions] : [];
-  const prompt = `${task.trimEnd()}\n\nTrusted factory root: ${factoryRoot}\n`;
+  const prompt = `${task.trimEnd()}\n\nTrusted factory root: ${factoryRoot}\n${readOnly.promptNotice === undefined ? '' : `\n${readOnly.promptNotice}`}`;
   const taskText = profileDelivery === 'task' ? `${profile.instructions}\n\n${prompt}` : prompt;
   const streamPath = join(recordDir, 'stream.ndjson');
   const stderrPath = join(recordDir, 'stderr.log');
