@@ -30,6 +30,7 @@ Integration: initiative-branch
 - 2026-12-16: J018 V003 failed on F2 and F4 after the correction budget was spent. Operator: "1 a, 2 worker nan/glm5.3-flash medium, revisor gpt sol 6.2 medium". One extra correction (A006) and a fourth review round were authorized; from J011 on the Pi worker is `nan/glm5.3-flash` at medium and the Pi reviewer `openai-codex/gpt-6.2-sol` at medium, set in `dispatch-selection.json`.
 - 2026-12-16: J018 V004 failed on a residual F4 case (a literal directory whose name holds a backslash is rewritten as a separator on Linux) and F9 (the effort settings committed on the job branch). Operator: "A". F4 is accepted as a known limit, F9 is not material because the operator authorized the settings, and J018 is integrated.
 - 2026-12-16: J011 V003 was inconclusive at risk MEDIUM with no blocking findings (V001 and V002 rated HIGH). Asked whether to accept the shared coverage core (`tools/isswf-handoff-coverage-core.mjs`) in J011 scope and integrate. Operator: "A". J011 is integrated; F3 is a known limit.
+- 2026-12-17: Operator: "ahora necesito que ataque el J008", on the Windows machine because the job needs Windows ("que es necesario sistema windows"). J008 starts here with the Windows worker choice of 2026-12-16 (Claude Sonnet medium) and the Pi reviewer `openai-codex/gpt-6.2-sol` at medium.
 
 ## J001
 
@@ -131,13 +132,13 @@ Integration: initiative-branch
 
 ## J008
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: Every CI test has a local check row or a written exemption
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J008/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J008/brief-r2.md)
 - Blocker: None.
-- Next step: Dispatch after the operator starts I0104.
+- Next step: Dispatch the worker for A001 on i0104-j008.
 
 ### Acceptance
 
