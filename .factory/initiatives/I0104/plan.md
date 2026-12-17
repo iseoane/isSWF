@@ -174,17 +174,21 @@ Integration: initiative-branch
 
 ## J007
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: Every brief considers every methodology resource, checked at commit; the unread-methodology check fires again for dispatched runs
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J007/brief-r2.md)
 - Blocker: None.
-- Next step: A001 under brief r2, then review V001.
+- Next step: None.
 
 ### Acceptance
 
 - The job-brief template's `Methodology considered` lists every resource of the coordinator skill's optional methodology triggers table, each `selected` or `not selected: <reason>`; a commit that adds or changes a brief is refused when a resource is missing or has no reason, naming it; the resource list is read from the skill's table (single source); tests; en/es guides.
+
+### Evidence
+
+- V003 pass on the merge resolution; job tier exit 0 in 165 s
 
 ## J008
 
