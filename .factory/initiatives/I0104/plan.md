@@ -52,13 +52,14 @@ Integration: initiative-branch
 - 2026-12-17: Operator: "Cuando acabes estos 2 jobs para". After J003 and J019 close, the coordinator starts no other I0104 job until the operator says so.
 - 2026-12-17: Operator: "Deja todo subido para continuar otro dia". Pause point. J003: V001 failed with F1 to F9 at candidate 7e9bb4ee37be; the branch `i0104-j003` is clean at 647681fb. J019: the A003 worker was still running under brief r2 on `i0104-j019`. The integration gate refused to push both job branches, because they hold unreviewed and unstamped commits; they exist only on the operator's Windows machine, and the records are on `main`.
 - 2026-12-17: Coordinator proposal for J003, open for the resumption: keep the reviewer default, the defect-class field (V001 F6) and the low effort in J003, and move the RED/GREEN replay and the brief-named checks (F1 to F5, F8) to a job of their own. Most blocking findings come from that part, and on Windows it also makes each review preparation slower.
+- 2026-12-17: Operator on the J003 split: "Dejalo ya dividido". J003 keeps the reviewer default, the defect-class field and the low effort (brief r3, S). New job J022 takes the RED/GREEN replay and the brief-named checks (brief r1, M), after J003; J001 now follows J022, because both edit the review preparation. The code on the branch is not split yet. The pause stays: nothing starts until the operator resumes.
 
 ## J001
 
 - Status: pending
 - Size: M
 - Objective: Review records are filled from the dispatch result
-- Depends on: J003
+- Depends on: J022
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
 - Next step: Revise the brief on main if needed, then dispatch after the operator starts I0104.
@@ -84,17 +85,16 @@ Integration: initiative-branch
 ## J003
 
 - Status: in-progress
-- Size: M
-- Objective: Review preparation replays the recorded RED and GREEN
+- Size: S
+- Objective: The reviewer reports every real defect in one round by default
 - Depends on: None
-- Brief: [brief-r2.md](jobs/J003/brief-r2.md)
+- Brief: [brief-r3.md](jobs/J003/brief-r3.md)
 - Blocker: None.
-- Next step: Paused by the operator. Decide the split proposed in Decisions, then correct V001 in A003 and review V002.
+- Next step: Paused by the operator. On resumption: under brief r3, remove the code that moves to J022, correct V001 F6 in A003, run the job tier in WSL, then review V002.
 
 ### Acceptance
 
 - The reviewer reports every real defect in one round by default, and the record check refuses a failed review without the list of defect classes swept; the reviewer effort is `low`.
-- `isswf-review-prepare` runs the attempt's recorded RED and GREEN commands at their commits in detached, bounded worktrees and adds the results to review-checks; a missing or unreproducible pair is reported, not hidden; tests.
 
 ## J004
 
@@ -384,6 +384,26 @@ Integration: initiative-branch
 - A `light` job integrates without a review record when its attempt holds the criterion-to-test map, a negative control and the job-tier stamp; a `full` job still needs its review.
 - The close preflight lists together all missing steps (records on the base, stamp, review coverage, push access) before it runs any check or changes anything; records missing on the base are published by the command under the records-only grant.
 - It runs the job tier with the base that can be stamped, then integrates and closes; isswf-verify refuses at the start, not after the checks, a --base that cannot give a stamp when one is wanted. On Windows it can run in a configured WSL clone.
+
+### Evidence
+
+- None.
+
+## J022
+
+- Status: pending
+- Size: M
+- Objective: Review preparation runs the checks the brief names and replays the recorded RED and GREEN
+- Depends on: J003
+- Brief: [brief-r1.md](jobs/J022/brief-r1.md)
+- Blocker: None.
+- Next step: Paused by the operator. Set the target base to the initiative tip in a new brief revision, then start after J003.
+
+### Acceptance
+
+- Review preparation gives the reviewer a result or a reason for every check the brief names, and replays the recorded RED and GREEN at their commits; only commands the brief lists run.
+- A RED counts as reproduced only by its assertion failure; infrastructure failures, unreadable pairs and skipped runs are reported, never hidden.
+- The added time is bounded and visible, and can be skipped on Windows with the skip shown to the reviewer.
 
 ### Evidence
 
