@@ -12,13 +12,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: A dispatch run records who it is and how it runs when it starts
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: A001 under brief r1, then review V001.
+- Next step: None.
 
 ### Acceptance
 
@@ -27,7 +27,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V002 pass at 7ecad8af; job tier exit 0
 
 ## J002
 
