@@ -399,34 +399,41 @@ Un `git push` de una rama de trabajo también se comprueba por cobertura de revi
 node tools/isswf-flow.mjs --project /absolute/primary-checkout --initiative I0001 --job J001 [--branch <name>] [--remote <name>]
 ```
 
-El comando lee el plan, el brief y los registros del trabajo, `REVIEW.md` y Git, e imprime un objeto JSON: `flow` (`light` o `full`), las `reasons` por las que un trabajo es `full`, los `facts` que lo decidieron (`size`, `paths`, `sensitive`, `coverage`, `tightened`, `branch`, `head`) y el `step` actual. No escribe nada, no hace fetch y no llama a ningún modelo. `--branch` es por defecto el ID de iniciativa y el de trabajo en minúsculas unidos por un guion (`i0001-j001`). Imprime `{ ok: false, code, detail }` y sale con 1 cuando no puede leer el plan o el trabajo. `tools/isswf-flow-core.mjs` contiene las reglas como funciones puras de hechos y no tiene imports de Node, así que los hosts Pi y Claude también lo cargan.
+El comando lee el plan, el brief confirmado y los registros del trabajo, las listas de rutas sensibles y Git, e imprime un objeto JSON: `flow` (`light` o `full`), las `reasons` por las que un trabajo es `full`, los `facts` que lo decidieron (`size`, `paths`, `changed`, `sensitive`, `coverage`, `branch`, `head`) y el `step` actual. No escribe nada, no hace fetch y no llama a ningún modelo. `--branch` es por defecto el ID de iniciativa y el de trabajo en minúsculas unidos por un guion, y `--remote` es `origin`. Imprime `{ ok: false, code, detail }` y sale con 1 cuando no puede leer el plan o el trabajo. `tools/isswf-flow-core.mjs` contiene las reglas como funciones puras de hechos. `isswf dispatch` llama a la misma función (`flowOf`) antes de iniciar acpx y rechaza con `refused-flow` a un revisor para un trabajo `light`, nombrando los hechos; un fallo al calcular el flujo es `full`, así que la revisión sigue. Las guardas de despacho de Pi y Claude no leen el flujo.
 
-Un trabajo es `light`, sin revisión independiente, solo cuando se cumplen todas las condiciones. Cualquier otro caso, y cualquier hecho que no pueda leerse, es `full`, y `reasons` enumera todas las condiciones que fallan:
+Un trabajo es `light`, sin revisión independiente, solo cuando se cumplen todas las condiciones. Cualquier otro caso, y cualquier hecho que no pueda leerse, es `full`, y `reasons` enumera cada condición que falla:
 
+- Los hechos salen de un único bloque `json` con valla bajo un encabezado `## Flow` del brief, leído del commit que contiene el brief (un cambio sin confirmar del archivo da `full`). Ninguna otra prosa permite `light`:
+
+  ```json
+  { "review": "light", "paths": ["src/a.mjs", "tests/a.mjs"], "coverage": [{ "criterion": 1, "command": "node tests/a.mjs ." }] }
+  ```
+
+  `paths` son archivos exactos relativos al repositorio, sin glob, directorio, `..` ni barra invertida. Cada fila de `coverage` asocia un número de criterio con `node tests/<archivo>.mjs .`, y el archivo debe existir; los números van de 1 sin huecos ni repeticiones. Un bloque ausente o un segundo bloque, un error de análisis, una clave desconocida o duplicada, o `"review": "full"` dan `full`, y también `Required: yes` en la sección `## Independent review` del brief.
 - El tamaño del plan es `XS` o `S`.
-- Toda ruta es conocida y ninguna es sensible. Las rutas son las que cambia la rama del trabajo fuera de `<state>/initiatives/` (un renombrado o una copia cuenta los dos nombres), cuando la rama existe, junto con las rutas que incluye el alcance del brief. Se comparan sin distinguir mayúsculas y leyendo `\` como `/`; una ruta fuera del proyecto, con un segmento `..` o entrecomillada por Git no es conocida. Las rutas sensibles son los globs bajo "Always needs a person" de `REVIEW.md` más `fullReviewPaths` de `<state>/flow.json`, y esos dos archivos; el comando une las listas del árbol de trabajo, del destino de integración y de la rama del trabajo. Sin ambas listas, todo trabajo es `full`.
-- El brief tiene una sección `## Acceptance coverage` con una línea por criterio de aceptación, `- <n>: `<comando de prueba exacto>``, cuyo comando tiene al menos dos palabras. Los criterios se numeran en el orden de la lista `Acceptance criteria` del brief.
-- El brief no tiene una línea `Review: full`. El coordinador puede endurecer el flujo con esa línea, en una nueva revisión del brief; nada selecciona `light`.
+- Toda ruta que cambia la rama del trabajo figura en `paths`. Se obtienen de `git diff --raw -z --no-renames --ignore-submodules=none` entre la base objetivo del brief y la cabeza de la rama, sin `<state>/initiatives/`; un gitlink o un enlace simbólico da `full`.
+- Ninguna ruta es sensible. Los globs son la unión de "Always needs a person" de `REVIEW.md` y `fullReviewPaths` de `<state>/flow.json`, leídos del árbol de trabajo, la base del brief, el destino de integración y la cabeza de la rama, más esos dos archivos. Un archivo ausente es una lista vacía; un archivo que no puede leerse o analizarse da `full`.
+- Ninguna revisión del trabajo es adversa.
 
-`step` es uno de los siguientes, con todos los elementos de `missing` del paso juntos y el `command` que ejecutar con sus valores reales (`unfilled` nombra los argumentos que solo conoce el coordinador), o la `question` para el operador:
+`step` es uno de los siguientes, con todos los elementos de `missing` juntos. `command` es una matriz de argumentos (`node`, la herramienta, sus opciones) que acepta el analizador del propio consumidor; `unfilled` nombra los argumentos que solo conoce el coordinador, que este añade. Un paso puede llevar una `instruction` o una `question` en lugar de un comando.
 
 | Paso | Se aplica cuando | Siguiente |
 | --- | --- | --- |
-| `brief` | falta el brief o el SHA de su base | escribir el brief |
-| `start` | el estado del plan es `pending` o la rama del trabajo no existe | poner `in-progress` y preparar el worktree |
+| `brief` | falta el brief confirmado o el SHA de su base objetivo | escribir el brief y confirmarlo |
+| `start` | el estado del plan es `pending`, la rama no existe o no tiene worktree | poner `in-progress`, preparar el worktree, o `git worktree add` |
 | `implement` | no hay registro de intento | despachar al worker |
-| `review` | `full` y un intento no tiene registro de revisión, o falta su veredicto | `isswf-review-prepare` |
-| `evidence` | `light` y el intento no registra un comando de cobertura o una línea `Negative control` | ejecutar cada comando de cobertura y registrarlo |
-| `correct` | la última revisión falló y quedan rondas | despachar de nuevo al worker |
-| `stamp` | la cabeza no tiene sello de nivel de trabajo | `isswf-verify --tier job` |
-| `publish-records` | los registros del trabajo no están en `<remote>/<base>` | confirmarlos allí con la concesión de solo registros |
-| `integrate` | todo lo demás se cumple, o la rama ya está fusionada | `isswf-integrate integrate` |
+| `review` | `full` y código que ninguna revisión cubre, o una revisión sin veredicto | `isswf-review-prepare` con el host seleccionado y un `--out` propio, o `isswf-record-new review-from` |
+| `evidence` | `light` y el último intento no tiene un comando de cobertura que pase en el candidato de código, o una `Negative control:` observada | ejecutar cada comando y registrarlo |
+| `correct` | la última revisión falló y quedan rondas y ciclos de corrección | despachar de nuevo al worker |
+| `stamp` | la cabeza no tiene sello de nivel de trabajo, o no se puede leer su estado | `isswf-verify --tier job` |
+| `publish-records` | los registros difieren de `<remote>/<base>` | confirmarlos allí con la concesión de solo registros |
+| `integrate` | todo lo demás se cumple, o la rama ya está fusionada | `isswf-integrate integrate` con `--remote` |
 | `done` | el estado del plan es `completed` | ninguno |
-| `operator` | el estado del plan es `blocked` o `awaiting-human`, la revisión es no concluyente, el presupuesto de rondas (`<n> review rounds` del brief, 3 por defecto) se agotó con una revisión fallida, o el plan usa `Integration: per-job-pr` | la pregunta que responder |
+| `operator` | el plan está `blocked`, `awaiting-human` o no es `initiative-branch`, una revisión es no concluyente, un presupuesto o un conflicto de registros requiere decisión, falta la rama de iniciativa, o un trabajo `light` terminó su evidencia | la pregunta que responder |
 
-La guarda de despacho (condición `flow`) rechaza el despacho de un revisor para un trabajo `light` antes de cualquier llamada a un modelo. Su mensaje nombra los hechos y el camino ligero. Lee las rutas cambiadas del archivo de diff del handoff; un fallo al calcular el flujo no rechaza.
+El paso sale de hechos registrados. Los registros de revisión de la rama y de `<remote>/<base>` cuentan ambos, comparados por contenido; un registro que difiere entre ellos es un conflicto para el operador. El código está revisado cuando la cobertura de candidato que calcula `isswf-integrate` no deja ningún commit sin cubrir; una revisión fallida necesita un intento con un `Review round` posterior. La línea de presupuesto del brief (`<n> review rounds`, `<n> correction cycles`) acota los pasos de revisión y corrección, y un presupuesto ilegible es una pregunta. Un trabajo `light` con evidencia y sello completos se detiene en una pregunta `operator`: cerrar un trabajo sin revisión necesita J021, así que no se imprime ningún comando de integración y el camino completo sigue disponible.
 
-`<state>/flow.json` es `{ "schemaVersion": 1, "fullReviewPaths": ["<glob>", ...] }`. Un `*` se queda dentro de un segmento de ruta y `**` cruza segmentos. Este repositorio lista allí su código de guardas, puertas, concesiones, despacho, integración y flujo, y `hooks/**`; un archivo mal formado es un hecho ilegible y da `full`.
+`<state>/flow.json` es `{ "schemaVersion": 1, "fullReviewPaths": ["<glob>", ...] }`. Un `*` se queda dentro de un segmento de ruta, `**` cruza segmentos y una `/` final equivale a todo lo que hay debajo. Este repositorio lista allí su código de guardas, puertas, concesiones, despacho, integración y flujo, y `hooks/**`.
 
 ## Integración de un trabajo
 

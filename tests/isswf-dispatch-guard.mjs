@@ -672,53 +672,6 @@ try {
   assert.deepEqual(await guardDispatch({ host: 'claude', input: undefined, io: undefined }), { allow: true }, 'no call');
 }
 
-// The flow: a reviewer dispatch for a light job is refused before any model call; every other flow, and any fault while computing it, goes on.
-{
-  const REVIEW_FILE = '# Review\n\n## Always needs a person\n\n- `.github/workflows/**`\n';
-  const lightBrief = (extra = '', coverage = '- 1: `node tests/a.mjs .`\n') => `# Job brief\n\n## Scope and acceptance\n\n- Included: \`src/a.mjs\`.\n- Acceptance criteria:\n  1. It works.\n${extra}\n## Acceptance coverage\n\n${coverage}`;
-  const diffOf = (...paths) => bytesOf(paths.map(path => `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-a\n+b\n`).join(''));
-  const flowCase = async ({ size = 'S', brief = lightBrief(), diff = diffOf('src/a.mjs'), review = REVIEW_FILE, flowJson, mutate } = {}) => {
-    const envelope = envelopeOf(diff);
-    mutate?.(envelope);
-    const genuine = bytesOf(JSON.stringify(envelope, null, 2));
-    const sized = plan(job('J001', 'in-progress').replace('- Status: in-progress\n', `- Status: in-progress\n${size ? `- Size: ${size}\n` : ''}`));
-    const files = { ...project().files, [`/work/project/${BRIEF}`]: brief, [`/work/project/.factory/initiatives/I0001/plan.md`]: sized, [HANDOFF_PATH]: genuine, [DIFF_PATH]: diff };
-    if (review !== null) files['/work/project/REVIEW.md'] = review;
-    if (flowJson !== undefined) files['/work/project/.factory/flow.json'] = flowJson;
-    return claude(reviewerCall(dispatchPrompt(`handoff: ${HANDOFF_PATH}\nhandoff-sha256: ${sha256Hex(genuine)}\ncandidate ${CANDIDATE}`)), memoryIo({ ...project(), files }));
-  };
-  refused(await flowCase(), 'flow', 'light', 'size S', 'src/a.mjs', 'evidence', 'Review: full');
-  refused(await flowCase({ size: 'XS' }), 'flow', 'light');
-  // A reviewer is allowed whenever the flow is full, whatever the reason.
-  for (const [name, options] of [
-    ['a size M', { size: 'M' }],
-    ['no size', { size: '' }],
-    ['a sensitive path in the diff', { diff: diffOf('src/a.mjs', '.GitHub/Workflows/ci.yml') }],
-    ['a sensitive path the project lists', { flowJson: JSON.stringify({ schemaVersion: 1, fullReviewPaths: ['src/**'] }) }],
-    ['a rename out of a sensitive path', { diff: bytesOf('diff --git a/.github/workflows/ci.yml b/src/ci.yml\nsimilarity index 100%\nrename from .github/workflows/ci.yml\nrename to src/ci.yml\n') }],
-    ['a coverage section without a command', { brief: lightBrief('', '- 1: covered by tests\n') }],
-    ['no coverage section', { brief: lightBrief().split('## Acceptance coverage')[0] }],
-    ['Review: full in the brief', { brief: lightBrief('Review: full\n') }],
-    ['no REVIEW.md and no flow.json', { review: null }],
-    ['a flow.json that is not JSON', { flowJson: '{' }],
-  ]) assert.deepEqual(await flowCase(options), { allow: true }, name);
-  // A fault while computing the flow is not a refusal: the handoff reads once for its check and once for the flow, and the second read fails.
-  {
-    const diff = diffOf('src/a.mjs');
-    const genuine = bytesOf(JSON.stringify(envelopeOf(diff), null, 2));
-    const base = project();
-    const io = memoryIo({ ...base, files: { ...base.files, [`/work/project/${BRIEF}`]: lightBrief(), '/work/project/REVIEW.md': REVIEW_FILE, [HANDOFF_PATH]: genuine, [DIFF_PATH]: diff } });
-    const plain = io.readBytes;
-    let reads = 0;
-    io.readBytes = async path => { if (path === HANDOFF_PATH && ++reads > 1) throw Error('EIO'); return plain(path); };
-    io.read = (read => async path => (path.endsWith('plan.md') ? plan(job('J001', 'in-progress').replace('- Status: in-progress\n', '- Status: in-progress\n- Size: S\n')) : read(path)))(io.read);
-    assert.deepEqual(await claude(reviewerCall(dispatchPrompt(`handoff: ${HANDOFF_PATH}\nhandoff-sha256: ${sha256Hex(genuine)}\ncandidate ${CANDIDATE}`)), io), { allow: true });
-    assert.equal(reads, 2, 'the flow did try to read the handoff');
-  }
-  // Only a reviewer is refused for the flow: the worker of the same light job still starts.
-  assert.deepEqual(await claude(claudeCall(), memoryIo({ ...project(), files: { ...project().files, [`/work/project/${BRIEF}`]: lightBrief(), '/work/project/REVIEW.md': REVIEW_FILE } })), { allow: true });
-}
-
 // Packaging: the package declares the extension for the Pi main session, next to the record guard's.
 const manifest = JSON.parse(await readFile(join(source, 'package.json'), 'utf8'));
 assert.deepEqual(manifest.pi.extensions, ['./tools/isswf-record-guard-pi-extension.mjs', './tools/isswf-dispatch-guard-pi-extension.mjs', './tools/isswf-command-guard-pi-extension.mjs', './tools/isswf-compaction-pi-extension.mjs', './tools/isswf-initiatives-pi-extension.mjs', './tools/git-evidence-pi-extension.mjs']);

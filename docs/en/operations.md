@@ -399,34 +399,41 @@ A `git push` of a job branch is also checked for review coverage: when the host 
 node tools/isswf-flow.mjs --project /absolute/primary-checkout --initiative I0001 --job J001 [--branch <name>] [--remote <name>]
 ```
 
-The command reads the plan, the job's brief and records, `REVIEW.md` and Git, and prints one JSON object: `flow` (`light` or `full`), the `reasons` a job is `full`, the `facts` that decided it (`size`, `paths`, `sensitive`, `coverage`, `tightened`, `branch`, `head`) and the current `step`. It writes nothing, fetches nothing and calls no model. `--branch` defaults to the lowercase initiative and job IDs joined by a dash (`i0001-j001`). It prints `{ ok: false, code, detail }` and exits 1 when the plan or the job cannot be read. `tools/isswf-flow-core.mjs` holds the rules as pure functions of facts and has no Node imports, so the Pi and Claude hosts load it too.
+The command reads the plan, the job's committed brief and records, the sensitive-path lists and Git, and prints one JSON object: `flow` (`light` or `full`), the `reasons` a job is `full`, the `facts` that decided it (`size`, `paths`, `changed`, `sensitive`, `coverage`, `branch`, `head`) and the current `step`. It writes nothing, fetches nothing and calls no model. `--branch` defaults to the lowercase initiative and job IDs joined by a dash, `--remote` to `origin`. It prints `{ ok: false, code, detail }` and exits 1 when the plan or the job cannot be read. `tools/isswf-flow-core.mjs` holds the rules as pure functions of facts. `isswf dispatch` calls the same function (`flowOf`) before it starts acpx and refuses a reviewer for a `light` job with `refused-flow`, naming the facts; a fault while computing the flow is `full`, so the review goes on. The Pi and Claude dispatch guards do not read the flow.
 
-A job is `light`, with no independent review, only when every condition holds. Any other case, and any fact that cannot be read, is `full`, and `reasons` lists every failed condition:
+A job is `light`, with no independent review, only when every condition holds. Any other case, and any fact that cannot be read, is `full`, and `reasons` lists each failed condition:
 
+- The facts come from one fenced `json` block under a `## Flow` heading of the brief, read from the commit that holds the brief (an uncommitted change to the file gives `full`). No other prose allows `light`:
+
+  ```json
+  { "review": "light", "paths": ["src/a.mjs", "tests/a.mjs"], "coverage": [{ "criterion": 1, "command": "node tests/a.mjs ." }] }
+  ```
+
+  `paths` are exact repository-relative files, with no glob, directory, `..` or backslash. Each `coverage` row maps a criterion number to `node tests/<file>.mjs .`, and the file must exist; the numbers run from 1 without a gap or a repeat. A missing or second block, a parse error, an unknown or duplicate key, or `"review": "full"` gives `full`, and so does `Required: yes` in the brief's `## Independent review`.
 - The plan size is `XS` or `S`.
-- Every path is known and none is sensitive. The paths are the job branch's changed paths outside `<state>/initiatives/` (a rename or copy counts both names), when the branch exists, together with the paths the brief's scope includes. Paths are compared without regard to letter case and with `\` read as `/`; a path outside the project, with a `..` segment or quoted by Git is not known. Sensitive paths are the globs under "Always needs a person" in `REVIEW.md` plus `fullReviewPaths` in `<state>/flow.json`, and those two files themselves; the command joins the lists of the working tree, the integration target and the job branch. Without both lists every job is `full`.
-- The brief has a `## Acceptance coverage` section with one line per acceptance criterion, `- <n>: `<exact test command>``, whose command has at least two words. Criteria are numbered in the order of the brief's `Acceptance criteria` list.
-- The brief has no `Review: full` line. The coordinator can tighten the flow with that line, in a new brief revision; nothing selects `light`.
+- Every path the job branch changed is listed in `paths`. They come from `git diff --raw -z --no-renames --ignore-submodules=none` between the brief's target base and the branch head, without `<state>/initiatives/`; a gitlink or a symlink gives `full`.
+- No path is sensitive. The globs are the union of "Always needs a person" in `REVIEW.md` and `fullReviewPaths` in `<state>/flow.json`, read from the working tree, the brief's base, the integration target and the branch head, plus those two files. A missing file is an empty list; a file that cannot be read or parsed gives `full`.
+- No review of the job is adverse.
 
-`step` is one of the following, with the `missing` items of the step all listed together and the `command` to run with its real values (`unfilled` names the arguments only the coordinator knows), or the `question` for the operator:
+`step` is one of the following, with every `missing` item listed together. `command` is an argument array (`node`, the tool, its flags) that the consumer's own parser accepts; `unfilled` names the arguments only the coordinator knows, which it appends. A step may carry an `instruction` or a `question` instead of a command.
 
 | Step | Applies when | Next |
 | --- | --- | --- |
-| `brief` | the brief or its target base SHA is missing | write the brief |
-| `start` | the plan status is `pending` or the job branch does not exist | set `in-progress` and prepare the worktree |
+| `brief` | the committed brief or its target base SHA is missing | write the brief and commit it |
+| `start` | the plan status is `pending`, the branch does not exist or has no worktree | set `in-progress`, prepare the worktree, or `git worktree add` |
 | `implement` | there is no attempt record | dispatch the worker |
-| `review` | `full` and an attempt has no review record, or the verdict is unfilled | `isswf-review-prepare` |
-| `evidence` | `light` and the attempt lacks a coverage command or a `Negative control` line | run each coverage command and record it |
-| `correct` | the last review failed and rounds remain | dispatch the worker again |
-| `stamp` | the head has no job-tier stamp | `isswf-verify --tier job` |
-| `publish-records` | job records are not on `<remote>/<base>` | commit them there under the records-only grant |
-| `integrate` | everything else holds, or the branch is already merged | `isswf-integrate integrate` |
+| `review` | `full` and code no review covers, or a review without a verdict | `isswf-review-prepare` with the selected host and a dedicated `--out`, or `isswf-record-new review-from` |
+| `evidence` | `light` and the last attempt lacks a coverage command passing at the code candidate, or an observed `Negative control:` | run each command and record it |
+| `correct` | the last review failed, rounds and correction cycles remain | dispatch the worker again |
+| `stamp` | the head has no job-tier stamp, or its state cannot be read | `isswf-verify --tier job` |
+| `publish-records` | records differ from `<remote>/<base>` | commit them there under the records-only grant |
+| `integrate` | everything else holds, or the branch is already merged | `isswf-integrate integrate` with `--remote` |
 | `done` | the plan status is `completed` | none |
-| `operator` | the plan status is `blocked` or `awaiting-human`, the review is inconclusive, the round budget (the brief's `<n> review rounds`, default 3) is spent on a failed review, or the plan uses `Integration: per-job-pr` | the question to answer |
+| `operator` | the plan is `blocked`, `awaiting-human` or not `initiative-branch`, a review is inconclusive, a budget or record conflict needs a decision, the initiative branch is missing, or a `light` job finished its evidence | the question to answer |
 
-The dispatch guard (condition `flow`) refuses a reviewer dispatch for a `light` job before any model call. Its message names the facts and the light path. It reads the changed paths from the handoff's diff file; a fault while computing the flow does not refuse.
+The step comes from recorded facts. Review records on the branch and on `<remote>/<base>` both count, compared by content; a record that differs between them is a conflict for the operator. Code is reviewed when the candidate coverage that `isswf-integrate` computes leaves no commit uncovered; a failed review needs an attempt with a later `Review round`. The brief's budget line (`<n> review rounds`, `<n> correction cycles`) bounds the review and correction steps, and an unreadable budget is a question. A `light` job whose evidence and stamp are complete stops at an `operator` question: closing a job without a review needs J021, so no integrate command is printed and the full path stays available.
 
-`<state>/flow.json` is `{ "schemaVersion": 1, "fullReviewPaths": ["<glob>", ...] }`. A `*` stays inside one path segment and `**` crosses segments. This repository lists its guard, gate, grant, dispatch, integration and flow code and `hooks/**` there; a malformed file is an unreadable fact and gives `full`.
+`<state>/flow.json` is `{ "schemaVersion": 1, "fullReviewPaths": ["<glob>", ...] }`. A `*` stays inside one path segment, `**` crosses segments and a trailing `/` stands for everything below it. This repository lists its guard, gate, grant, dispatch, integration and flow code and `hooks/**` there.
 
 ## Job integration
 
