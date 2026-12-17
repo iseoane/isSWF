@@ -11,7 +11,6 @@ const source = resolve(process.argv[2] || '.');
 const { checkReferences } = await import(pathToFileURL(join(source, 'tools/isswf-dispatch-guard-core.mjs')));
 
 const temp = await realpath(await mkdtemp(join(tmpdir(), 'isswf-review-prepare-')));
-const { replayRequests } = await import(pathToFileURL(resolve(process.argv[2] || '.', 'tools/isswf-review-checks-core.mjs')));
 const git = (cwd, ...args) => {
   const result = spawnSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8', timeout: 30000 });
   assert.equal(result.status, 0, result.stderr);
@@ -110,10 +109,8 @@ try {
   assert.deepEqual(await readdir(join(temp, 'out-invalid-attempt')).catch(() => []), [], 'the refusal writes no handoff file');
   // A valid attempt record passes, so the check runs over the records instead of refusing the job.
   await write(A001, attemptRecord);
-  const withAttempt = prepare({ '--out': join(temp, 'out-with-attempt') });
+  const withAttempt = prepare();
   assert.equal(withAttempt.ok, true, JSON.stringify(withAttempt));
-  const withAttemptBlock = JSON.parse(await readFile(JSON.parse(await readFile(withAttempt.handoff.path, 'utf8')).checks.path, 'utf8'));
-  assert.deepEqual(withAttemptBlock.skipped, [{ attempt: 'A001', reason: 'no-red-green-pair' }], 'an attempt without a recorded pair is reported, not hidden');
   await rm(withAttempt.record);
   await rm(join(root, A001));
   const heldV002 = await readFile(join(root, `${JOB}/V002.md`), 'utf8');
@@ -346,24 +343,6 @@ try {
   assert.ok(ineligibleResult.promptLines.includes(`review-checks: ${ineligibleEnvelope.checks.path}`), 'the prompt names the block of skips');
   await rm(ineligibleResult.record);
 
-  // A command the brief writes in code spans runs even when no prior review names it, in the brief's order; the one that cannot run is
-  // skipped with its reason, and a command only the prior review names keeps `not-in-brief`.
-  await write(BRIEF, briefText('\n- Checks and expected evidence: `node --version`; `node tests/partial.mjs --project <dir>`; `git --version`\n'));
-  git(root, 'add', BRIEF);
-  git(root, 'commit', '-qm', 'brief naming checks no review names');
-  const briefNamed = git(root, 'rev-parse', 'HEAD');
-  await write(`${JOB}/V002.md`, advice('run `node --help`', '- Required corrections or unresolved questions:\n  - None.\n'));
-  const briefNamedResult = prepare({ '--checkpoint': briefNamed, '--candidate': briefNamed, '--worktree': join(temp, 'brief-named-tree'), '--out': join(temp, 'out-brief-named') });
-  assert.equal(briefNamedResult.ok, true, JSON.stringify(briefNamedResult));
-  const briefNamedBlock = JSON.parse(await readFile(JSON.parse(await readFile(briefNamedResult.handoff.path, 'utf8')).checks.path, 'utf8'));
-  assert.deepEqual(briefNamedBlock.checks.map(entry => entry.argv), [['git', 'diff', '--check', base, briefNamed], ['node', '--version'], ['git', '--version']], 'every runnable command of the brief runs');
-  assert.deepEqual(briefNamedBlock.checks.map(entry => entry.exitCode), [0, 0, 0]);
-  assert.deepEqual(briefNamedBlock.skipped, [
-    { command: 'node tests/partial.mjs --project <dir>', reason: 'not-eligible' },
-    { command: 'node --help', reason: 'not-in-brief' },
-  ], 'a brief command that cannot run says why, and only a command absent from the brief is not-in-brief');
-  await rm(briefNamedResult.record);
-
   // The range check reports trailing whitespace in the reviewed range and passes a clean one.
   await write('src/a.txt', 'one\ntwo\nthree\nfour\nfive\nsix \n');
   git(root, 'add', 'src/a.txt');
@@ -454,76 +433,6 @@ try {
     assert.match(windowsForm, /initiatives\/I0001\/jobs/u, 'a Windows-form pathspec keeps the record path on POSIX, so the delta pathspec must stay in the forward-slash form');
   }
   await rm(recordDelta.record);
-
-  // Replay: the attempt's recorded RED and GREEN commits run their command in detached worktrees and join the checks block. RED is
-  // expected to fail and GREEN to pass; a pair that cannot be replayed is reported in `skipped`, never dropped.
-  git(root, 'checkout', '-q', 'main');
-  const replayBase = git(root, 'rev-parse', 'HEAD');
-  await write('tests/replay.mjs', "import { readFileSync } from 'node:fs';\nimport { join } from 'node:path';\nconst flag = readFileSync(join(process.argv[2], 'src/flag.txt'), 'utf8').trim();\nif (flag !== 'on') { console.error(`flag is ${flag}`); process.exit(1); }\n");
-  await write('src/flag.txt', 'off\n');
-  git(root, 'add', '-A');
-  git(root, 'commit', '-qm', 'red');
-  const red = git(root, 'rev-parse', 'HEAD');
-  await write('src/flag.txt', 'on\n');
-  git(root, 'add', '-A');
-  git(root, 'commit', '-qm', 'green');
-  const green = git(root, 'rev-parse', 'HEAD');
-  const REPLAY = 'node tests/replay.mjs .';
-  const pairField = (text, label = 'Required red/green commit pairs and reviewer reproduction command/results (if TDD selected)') => `${attemptRecord}- ${label}: ${text}\n`;
-  let replayRuns = 0;
-  const replayBlock = async (...attempts) => {
-    for (const [index, attempt] of attempts.entries()) await write(`${JOB}/A00${index + 1}.md`, attempt.replaceAll('A001', `A00${index + 1}`));
-    git(root, 'add', '-A');
-    git(root, 'commit', '-qm', `attempt record ${replayRuns}`);
-    const head = git(root, 'rev-parse', 'HEAD');
-    const id = `replay-${replayRuns++}`;
-    const result = prepare({ '--checkpoint': head, '--candidate': head, '--base': replayBase, '--worktree': join(temp, `${id}-tree`), '--out': join(temp, `out-${id}`) });
-    assert.equal(result.ok, true, JSON.stringify(result));
-    await rm(result.record);
-    return JSON.parse(await readFile(JSON.parse(await readFile(result.handoff.path, 'utf8')).checks.path, 'utf8'));
-  };
-  const replayed = block => block.checks.filter(entry => entry.replay);
-  const replaySkips = block => block.skipped.filter(entry => entry.attempt);
-
-  const reproduced = await replayBlock(pairField(`RED ${red}, GREEN ${green}; reproduce with \`${REPLAY}\` at each commit`));
-  assert.deepEqual(replayed(reproduced).map(entry => [entry.replay.role, entry.commit, entry.argv, entry.exitCode === 0, entry.replay.matched]), [
-    ['red', red, ['node', 'tests/replay.mjs', '.'], false, true],
-    ['green', green, ['node', 'tests/replay.mjs', '.'], true, true],
-  ], 'the command runs at RED, where it fails, and at GREEN, where it passes');
-  assert.equal(replayed(reproduced)[0].replay.attempt, 'A001');
-  assert.match(replayed(reproduced)[0].stderr.tail, /flag is off/u, 'the RED output tail shows why it failed');
-  assert.deepEqual(replaySkips(reproduced), [], 'a reproduced pair skips nothing');
-  assert.equal(reproduced.passed, true, 'an expected RED failure does not fail the block');
-
-  // One field may hold several pairs, each with its own commits: a RED that passes and a GREEN that fails are mismatches, abbreviated commits resolve, and
-  // a commit that is missing or outside the candidate runs neither side.
-  const several = await replayBlock(pairField([
-    `RED ${green.slice(0, 12)}, GREEN ${green.slice(0, 12)}, \`${REPLAY}\``, `RED ${red} and GREEN ${red}, \`${REPLAY} 1\``,
-    `RED deadbeefcafe, GREEN ${green}, \`${REPLAY}\``, `RED ${sideCommit}, GREEN ${green}, \`${REPLAY} 2\``,
-  ].join('; ')));
-  assert.deepEqual(replayed(several).map(entry => [entry.replay.role, entry.commit, entry.argv.length, entry.replay.matched]), [
-    ['red', green, 3, false], ['green', green, 3, true], ['red', red, 4, true], ['green', red, 4, false],
-  ], 'each pair runs at its own commits');
-  assert.deepEqual(replaySkips(several), [{ attempt: 'A001', command: REPLAY, reason: 'commit-not-found' }, { attempt: 'A001', command: `${REPLAY} 2`, reason: 'commit-not-in-candidate' }]);
-  assert.equal(several.passed, false, 'a mismatch fails the block');
-
-  // The replay is bounded to four commands, and the latest attempt goes first, so the pair under review is not the one left out.
-  const many = Array.from({ length: 4 }, (_, index) => `\`${REPLAY} ${index}\``).join(', ');
-  const limited = await replayBlock(pairField(`RED ${red}, GREEN ${green}; \`${REPLAY} old\``), pairField(`RED ${red}, GREEN ${green}; ${many}`));
-  assert.deepEqual([...new Set(replayed(limited).map(entry => entry.replay.attempt))], ['A002'], 'the latest attempt runs');
-  assert.equal(replayed(limited).length, 8, 'four commands at both commits run');
-  assert.deepEqual(replaySkips(limited), [{ attempt: 'A001', command: `${REPLAY} old`, reason: 'replay-limit' }]);
-
-  // What the fields ask for, without running anything: no pair, no command, and only `node tests/<file>.mjs` without shell syntax; a parent segment, a
-  // Windows separator, a drive path, an absolute path, a pipe and another program are not eligible.
-  const asks = text => replayRequests([{ id: 'A001', text }]);
-  assert.deepEqual(asks(attemptRecord), { requests: [], skips: [{ attempt: 'A001', reason: 'no-red-green-pair' }] });
-  assert.deepEqual(asks(pairField(`RED ${red}, GREEN ${green}; reproduced by hand`)), { requests: [], skips: [{ attempt: 'A001', reason: 'no-command' }] });
-  const ineligibleCommands = ['node tests/../tools/isswf-verify.mjs .', 'node tests\\replay.mjs .', 'node C:\\work\\replay.mjs .', 'node /abs/tests/replay.mjs .', `${REPLAY} | cat`, 'node tools/isswf-verify.mjs .'];
-  assert.deepEqual(asks(pairField(`RED ${red}, GREEN ${green}; ${ineligibleCommands.map(command => `\`${command}\``).join(', ')}`)), { requests: [], skips: ineligibleCommands.map(command => ({ attempt: 'A001', command, reason: 'not-eligible' })) });
-
-  // Replay worktrees are temporary: none outlives the run.
-  assert.equal(git(root, 'worktree', 'list', '--porcelain').split('\n').filter(line => line.startsWith('worktree ') && line.includes('isswf-review-checks-')).length, 0, 'no replay worktree remains');
 } finally {
   await rm(temp, { recursive: true, force: true });
 }

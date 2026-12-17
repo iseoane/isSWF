@@ -9,7 +9,7 @@ import { checkRecords } from './isswf-record-check.mjs';
 import { reviewIds } from './isswf-handoff-coverage-core.mjs';
 import { reviewCandidateOf } from './isswf-handoff-core.mjs';
 import { runRangeCheck, runReviewChecks } from './review-checks.mjs';
-import { replayRequests, selectChecks } from './isswf-review-checks-core.mjs';
+import { selectChecks } from './isswf-review-checks-core.mjs';
 import { RECORD_NAME } from './isswf-snapshot-core.mjs';
 import { locateGit } from './trusted-git.mjs';
 
@@ -76,48 +76,18 @@ async function briefTargetBase({ target, git, brief, checkpoint }) {
   return resolveCommit(git, recordBase('attempt', text), 'base');
 }
 
-// The most commands one review replays; each runs at its RED and GREEN commit, so the replay holds at most twice this many runs.
-const REPLAY_LIMIT = 4;
-
-const failed = check => check.exitCode !== 0 || check.timedOut || Boolean(check.error);
-
 /**
- * The recorded RED and GREEN commands to run: each request's commits resolved and required to be in the candidate's history. What cannot
- * be replayed, and the commands past `REPLAY_LIMIT`, come back as skips with their reason.
+ * The `isswf.review-checks` block for the reviewed range and the checks the prior reviews name and the brief lists: the
+ * range check always runs, so every review records the whitespace evidence for its `base..candidate`, and the allowlist is
+ * the brief at `checkpoint`, never the working tree, so a candidate edit cannot widen what runs. The eligible commands run
+ * in `checkout` and the others are recorded as skipped.
  */
-function replayPlan({ git, attempts, candidate }) {
-  const { requests, skips } = replayRequests(attempts);
-  const resolved = ref => {
-    const sha = gitOr(git, ['rev-parse', '--verify', `${ref}^{commit}`]);
-    if (sha === undefined) return { reason: 'commit-not-found' };
-    return gitOr(git, ['merge-base', '--is-ancestor', sha, candidate]) === undefined ? { reason: 'commit-not-in-candidate' } : { sha };
-  };
-  const runs = [];
-  const seen = new Set();
-  for (const { attempt, red, green, command, argv } of requests) {
-    const [from, to] = [resolved(red), resolved(green)];
-    const reason = from.reason ?? to.reason ?? (runs.length >= REPLAY_LIMIT && 'replay-limit');
-    const key = `${from.sha} ${to.sha} ${command}`;
-    if (reason) skips.push({ attempt, command, reason });
-    else if (!seen.has(key)) { seen.add(key); runs.push({ attempt, command, argv, red: from.sha, green: to.sha }); }
-  }
-  return { runs, skips };
-}
-
-/**
- * The `isswf.review-checks` block for the reviewed range, the brief's checks and the attempts' recorded RED and GREEN: the range
- * check always runs, so every review records the whitespace evidence for its `base..candidate`, and the allowlist is the brief at
- * `checkpoint`, never the working tree, so a candidate edit cannot widen what runs. The eligible commands run in `checkout` and the others
- * are recorded as skipped. A replay runs in a detached worktree at its commit, is tagged with its attempt and role, and counts as
- * matched when RED fails and GREEN passes; the block passes only when every named check passes and every replay matched.
- */
-async function namedChecks({ target, git, priorTexts, attempts, brief, checkpoint, base, candidate, checkout }) {
+async function namedChecks({ target, git, priorTexts, brief, checkpoint, base, candidate, checkout }) {
   const briefPath = briefOf(brief, target).path;
   const briefText = gitOr(git, ['show', `${checkpoint}:${briefPath}`]) ?? '';
   const selected = selectChecks({ brief: briefText, records: priorTexts });
   const runnable = selected.filter(entry => entry.argv !== undefined);
-  const replay = replayPlan({ git, attempts, candidate });
-  const skipped = [...selected.filter(entry => entry.argv === undefined).map(({ command, reason }) => ({ command, reason })), ...replay.skips];
+  const skipped = selected.filter(entry => entry.argv === undefined).map(({ command, reason }) => ({ command, reason }));
   const repository = await realpath(checkout ?? target.root);
   let range;
   try {
@@ -125,8 +95,7 @@ async function namedChecks({ target, git, priorTexts, attempts, brief, checkpoin
   } catch (error) {
     throw recordError(`checks-${error.message}`);
   }
-  const replays = replay.runs.flatMap(({ attempt, argv, red, green }) => [{ attempt, role: 'red', expected: 'fail', argv, commit: red }, { attempt, role: 'green', expected: 'pass', argv, commit: green }]);
-  const commands = [...runnable.map(entry => entry.argv), ...replays.map(({ argv, commit }) => ({ argv, commit }))];
+  const commands = runnable.map(entry => entry.argv);
   if (commands.length === 0) return { version: 1, status: 'ok', kind: 'isswf.review-checks', candidateSha: candidate, repository, passed: range.passed, checks: [range.check], skipped };
   let result;
   try {
@@ -134,13 +103,7 @@ async function namedChecks({ target, git, priorTexts, attempts, brief, checkpoin
   } catch (error) {
     throw recordError(`checks-${error.message}`);
   }
-  const ran = result.checks.map((check, index) => {
-    const entry = replays[index - runnable.length];
-    if (entry === undefined) return check;
-    return { ...check, replay: { attempt: entry.attempt, role: entry.role, expected: entry.expected, matched: failed(check) === (entry.role === 'red') } };
-  });
-  const passed = range.passed && ran.every(check => (check.replay ? check.replay.matched : !failed(check)));
-  return { ...result, passed, checks: [range.check, ...ran], skipped };
+  return { ...result, passed: result.passed && range.passed, checks: [range.check, ...result.checks], skipped };
 }
 
 /**
@@ -183,13 +146,10 @@ export async function prepareReview({ project, initiative, job, brief, checkpoin
   }
   baseSha = resolveCommit(git, baseSha, 'base');
   const priorTexts = await Promise.all(prior.map(id => recordText(target, git, id).then(text => text ?? '')));
-  // The latest attempt first: the replay limit must not leave out the pair under review.
-  const attempts = await Promise.all([...await recordNames(target, git)].filter(name => /^A\d{3}\.md$/u.test(name)).map(name => name.slice(0, 4)).sort().reverse()
-    .map(async id => ({ id, text: await recordText(target, git, id) ?? '' })));
   const checkout = worktree === undefined ? undefined : await candidateWorktree({ root: target.root, git, path: worktree, candidate: candidateSha });
   // The checks run after the handoff's own refusals and before the handoff files are written, so a refusal leaves no record; a retry
   // re-runs them.
-  const checks = async () => namedChecks({ target, git, priorTexts, attempts, brief, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha, checkout: checkout?.path });
+  const checks = async () => namedChecks({ target, git, priorTexts, brief, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha, checkout: checkout?.path });
   const { handoff, envelope, promptLines } = await reviewHandoff({ project, initiative, job, brief, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha, since: sinceSha, prior, out, host, checks });
   const id = await nextId({ project, initiative, job, kind: 'review' });
   const { path: record } = await createRecord({
