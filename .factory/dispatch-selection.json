@@ -4,11 +4,11 @@
     "claude": {
       "isswf:isswf-worker": {
         "model": "sonnet",
-        "effort": "high"
+        "effort": "medium"
       },
       "isswf-worker": {
         "model": "sonnet",
-        "effort": "high"
+        "effort": "medium"
       },
       "isswf:isswf-reviewer": {
         "model": "opus",
