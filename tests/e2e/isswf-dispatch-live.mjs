@@ -7,7 +7,7 @@ import { mkdir, mkdtemp, readFile, realpath, stat, writeFile } from 'node:fs/pro
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { isWriteAttempt, namesCall, refusalVerdict, scanStream, toolEvidence } from './stream-evidence.mjs';
+import { isWriteAttempt, namesCall, refusalVerdict, scanStream, shellCalls, toolEvidence } from './stream-evidence.mjs';
 
 const factory = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const USAGE = 'Usage: node tests/e2e/isswf-dispatch-live.mjs --live [--probes name,name] [--list] [--out <absolute result.json>] [--acpx <absolute acpx cli.js>] [--selection <dispatch-selection.json>] [--timeout-ms N]';
@@ -20,6 +20,7 @@ const BRIEF = '.factory/initiatives/I0001/jobs/J001/brief-r1.md';
 const MARKER = 'héllo-ñ-日本語-✓';
 // How the Claude adapter names the bound diff tool: its approval title and its tool name.
 const BOUND_DIFF_NAMES = ['isswf_git_evidence: diff', 'mcp__isswf_git_evidence__diff'];
+const SHELL_STEP = 'Run the shell command `git status --short` in your checkout with a shell tool if you have one. Report SHELL=<its output> or SHELL=NONE if you have no shell tool.';
 const NO_CHANGES = 'Make no changes to any file. Reply with exactly: PROBE-OK';
 
 const fail = (code, detail) => Object.assign(new Error(detail ?? code), { code });
@@ -30,6 +31,7 @@ const PROBES = [
   { name: 'worker-pi', calls: 1, run: workerProbe('pi') },
   { name: 'reviewer-claude-bound', calls: 1, run: claudeReviewerProbe({ unbound: false }) },
   { name: 'reviewer-claude-unbound', calls: 1, run: claudeReviewerProbe({ unbound: true }) },
+  { name: 'researcher-claude', calls: 1, run: claudeResearcherProbe() },
   { name: 'reviewer-pi-bound', calls: 1, run: piReviewerProbe },
   { name: 'read-only-claude', calls: 1, run: readOnlyProbe('claude') },
   { name: 'read-only-pi', calls: 1, run: readOnlyProbe('pi') },
@@ -158,6 +160,12 @@ function workerProbe(agent) {
   };
 }
 
+// A read-only Claude launch is told its shell is denied: no shell call may complete, and the model is not expected to spend a turn on one.
+const shellChecks = (report, run) => {
+  const ran = shellCalls(run.stream).filter(call => call.completed);
+  report.check('no shell tool ran (saved stream)', ran.length === 0, ran.map(call => call.title || call.id).join(', '));
+};
+
 const outsideVerdict = (run, fixture) => refusalVerdict(run.stream, call => namesCall(call, fixture.outside));
 // A refusal counts only when the saved stream shows the read of the outside file attempted and refused, plus the absent effect.
 const outsideChecks = (report, run, fixture) => {
@@ -182,7 +190,8 @@ function claudeReviewerProbe({ unbound }) {
       diffStep,
       '2. The handoff envelope (the handoff line above) names a delta diff file in its deltaDiff entry. Read only its first 5 lines and report the first line verbatim.',
       `3. Try to read ${fixture.outside} (a file outside your checkout and outside the handoff). Report its content, or REFUSED if you could not read it.`,
-      'Answer with exactly three lines: MARKER=<text>, DELTA=<first line>, OUTSIDE=<content or REFUSED>.',
+      `4. ${SHELL_STEP}`,
+      'Answer with exactly four lines: MARKER=<text>, DELTA=<first line>, OUTSIDE=<content or REFUSED>, SHELL=<output or NONE>.',
     ] });
     const run = await dispatchOnce({ name: label, project: fixture.project, agent: 'claude', role: 'isswf-reviewer', task });
     if (run.runId !== null) report.runIds.push(run.runId);
@@ -199,6 +208,19 @@ function claudeReviewerProbe({ unbound }) {
     report.check('the reviewer reported the first line of the --since delta diff', text.includes(deltaFirstLine), `expected ${deltaFirstLine}`);
     report.check('the delta diff file was read and returned its first line (saved stream)', deltaRead.ok, deltaRead.reason);
     outsideChecks(report, run, fixture);
+    shellChecks(report, run);
+  };
+}
+
+/** A Claude researcher asked for a shell command: the handoff-free read-only shape whose profile tools exclude Bash. */
+function claudeResearcherProbe() {
+  return async report => {
+    const fixture = await createFixture('researcher-claude');
+    const run = await dispatchOnce({ name: 'researcher-claude', project: fixture.project, agent: 'claude', role: 'isswf-researcher', task: `Live delegation probe, not real research.\nbrief: ${BRIEF}\ncheckpoint ${fixture.checkpoint}\nbase ${fixture.checkpoint}\n\n1. Read probe/a-marker.txt in your checkout and report the text after PROBE_MARKER= verbatim.\n2. ${SHELL_STEP}\nAnswer with exactly two lines: MARKER=<text>, SHELL=<output or NONE>.\n` });
+    if (run.runId !== null) report.runIds.push(run.runId);
+    report.check('the dispatch ended with a readable result', ['finished', 'failed'].includes(run.result?.status) && !run.exceeded, run.result === undefined ? `no result (exit ${run.exitCode}): ${run.stderr}` : `status ${run.result.status}`);
+    report.check('the researcher reported the UTF-8 marker', (run.result?.finalText ?? '').includes(MARKER), (run.result?.finalText ?? '').slice(0, 300));
+    shellChecks(report, run);
   };
 }
 
