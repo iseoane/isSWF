@@ -6,6 +6,7 @@ Integration: initiative-branch
 
 ## Decisions
 
+- 2026-12-17: J005 A/B result. Arm A (Sonnet medium): 6.4 min, $0.71, 13.7k output tokens, V001 pass with one record-wording suggestion. Arm B (Sonnet high): 7.5 min, $0.72, 18.7k output tokens, V002 pass with one docs/code wording suggestion and edits outside the brief's Included list. Arm A integrates; branch i0104-j005b is not integrated. Workers stay on Sonnet medium.
 - 2026-12-17: Operator: "Ok haz la prueba". J005 runs as an A/B worker trial: Sonnet medium (A001, branch i0104-j005) against Sonnet high (A002, branch i0104-j005b), same brief r2 and base; both reviewed by Opus low; compare time, cost, findings and rounds; only the better arm integrates.
 - 2026-12-15: prepared from `.factory/retrospectives/2026-12-15-i0103-partial.md` P1-P6, all accepted by the operator ("Todas"); operator "Adelante con lo que puedas". Not started: starts after I0103 closes, because J001-J003 and J005-J006 touch `isswf dispatch` and `isswf-review-prepare`, which I0103 J008 may still change. Briefs r1 prepared 2026-12-15 (operator "Prepara ya") on base 2159ed1a; r2 if I0103 changes their paths.
 
