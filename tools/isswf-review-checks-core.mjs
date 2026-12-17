@@ -86,7 +86,7 @@ const nodeCommands = text => [...text.matchAll(BACKTICK)].map(match => normalize
  * What the attempts' red/green fields ask to replay: a `{ attempt, red, green, command, argv }` per recorded command of each pair (the
  * commits as written, abbreviated or full, for the caller to resolve), and a skip `{ attempt, command?, reason }` for an attempt with
  * no pair (`no-red-green-pair`), a pair with no `node` command (`no-command`) or a command that is not `node tests/<file>.mjs` (`not-eligible`).
- * A pair is a segment naming both a RED and a GREEN commit; its commands are the segment's, or the field's when the segment has none.
+ * A pair runs from a RED commit to the next one and names a GREEN commit, so one line may hold several; its commands are its own, or the field's when it has none.
  * @param {{ id: string, text: string }[]} attempts
  */
 export function replayRequests(attempts) {
@@ -94,7 +94,7 @@ export function replayRequests(attempts) {
   const skips = [];
   for (const { id, text } of attempts) {
     const segments = pairSegments(text);
-    const pairs = segments.filter(segment => RED.test(segment) && GREEN.test(segment));
+    const pairs = segments.flatMap(segment => segment.split(/(?=\bRED[ \t]+[0-9a-f]{7,40}\b)/iu)).filter(segment => RED.test(segment) && GREEN.test(segment));
     if (pairs.length === 0) { skips.push({ attempt: id, reason: 'no-red-green-pair' }); continue; }
     for (const segment of pairs) {
       const own = nodeCommands(segment);
