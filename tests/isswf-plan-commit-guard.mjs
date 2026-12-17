@@ -75,6 +75,9 @@ try {
   // Unstaged record changes are not staged records: the unresolved directory is refused only for what the commit would record.
   writeFileSync(planPath, good.replace('Prepare.', 'Dispatch.'));
   assert.equal((await check('cd $(pwd) && git commit -m x')).deny, undefined, 'a modified, unstaged record is not refused as staged');
+  // A commit that reads the working tree (an earlier `git add`, `-a`) records the unstaged record too, so it is refused.
+  assert.match((await check('cd $(pwd) && git add -A && git commit -m x')).deny ?? '', /staged initiative records/u, 'an earlier add records the unstaged record');
+  assert.match((await check('cd $(pwd) && git commit -a -m x')).deny ?? '', /staged initiative records/u, '-a records the unstaged record');
   run(repo, 'add', '-A');
   assert.match((await check('cd $(pwd) && git commit -m x')).deny ?? '', /staged initiative records/u, 'the same record staged is refused');
   run(repo, 'reset', '-q', '--hard');
