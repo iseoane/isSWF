@@ -218,7 +218,10 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
       const listed = await git(['diff', '--name-only', '-z', '--no-renames', '--diff-filter=d', ...(all ? ['HEAD'] : ['--cached'])], root);
       if (listed.exitCode !== 0) continue;
       if (target === undefined) {
-        const records = listed.stdout.split('\0').filter(path => INITIATIVE_RECORD.test(path));
+        // Only staged records count: `listed` covers the working tree when this commit is not the first segment.
+        const staged = all ? await git(['diff', '--name-only', '-z', '--no-renames', '--diff-filter=d', '--cached'], root) : listed;
+        if (staged.exitCode !== 0) continue;
+        const records = staged.stdout.split('\0').filter(path => INITIATIVE_RECORD.test(path));
         if (records.length) unresolved.push({ root, records });
         continue;
       }
