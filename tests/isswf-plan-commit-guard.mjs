@@ -72,6 +72,11 @@ try {
   writeFileSync(join(repo, 'README.md'), 'changed\n');
   run(repo, 'add', '-A');
   assert.equal((await check('cd $(pwd) && git commit -m x')).deny, undefined, 'staged files that are not initiative records are not refused');
+  // Unstaged record changes are not staged records: the unresolved directory is refused only for what the commit would record.
+  writeFileSync(planPath, good.replace('Prepare.', 'Dispatch.'));
+  assert.equal((await check('cd $(pwd) && git commit -m x')).deny, undefined, 'a modified, unstaged record is not refused as staged');
+  run(repo, 'add', '-A');
+  assert.match((await check('cd $(pwd) && git commit -m x')).deny ?? '', /staged initiative records/u, 'the same record staged is refused');
   run(repo, 'reset', '-q', '--hard');
 
   // A newly added plan is checked like a changed one, staged or added by an earlier command of the same call.
