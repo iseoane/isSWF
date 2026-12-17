@@ -3,7 +3,7 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "746757bd73947d7a62256c04c836ca2f61e974ffca727c67874ead9607860056"
+      "sha256": "5e70b7b46dd7003aa14224c5f3f4d58fe053aa2abe4ca739056f94293a1a4d97"
     },
     {
       "path": ".github/workflows/quality.yml",
@@ -626,6 +626,7 @@
         "tools/isswf-acpx-pins.mjs",
         "tools/isswf-compaction-core.mjs",
         "tools/isswf-dispatch-guard-core.mjs",
+        "tools/isswf-flow-core.mjs",
         "tools/isswf-handoff-core.mjs",
         "tools/isswf-handoff-coverage-core.mjs",
         "tools/isswf-handoff.mjs",
@@ -666,6 +667,7 @@
         "tools/isswf-acpx-pins.mjs",
         "tools/isswf-compaction-core.mjs",
         "tools/isswf-dispatch-guard-core.mjs",
+        "tools/isswf-flow-core.mjs",
         "tools/isswf-handoff-core.mjs",
         "tools/isswf-handoff-coverage-core.mjs",
         "tools/isswf-handoff.mjs",
@@ -706,6 +708,7 @@
         "tools/isswf-acpx-pins.mjs",
         "tools/isswf-compaction-core.mjs",
         "tools/isswf-dispatch-guard-core.mjs",
+        "tools/isswf-flow-core.mjs",
         "tools/isswf-handoff-core.mjs",
         "tools/isswf-handoff-coverage-core.mjs",
         "tools/isswf-handoff.mjs",
@@ -745,6 +748,7 @@
         "tools/isswf-acpx-pins.mjs",
         "tools/isswf-compaction-core.mjs",
         "tools/isswf-dispatch-guard-core.mjs",
+        "tools/isswf-flow-core.mjs",
         "tools/isswf-handoff-core.mjs",
         "tools/isswf-handoff-coverage-core.mjs",
         "tools/isswf-handoff.mjs",
@@ -785,6 +789,7 @@
         "tools/isswf-acpx-pins.mjs",
         "tools/isswf-compaction-core.mjs",
         "tools/isswf-dispatch-guard-core.mjs",
+        "tools/isswf-flow-core.mjs",
         "tools/isswf-handoff-core.mjs",
         "tools/isswf-handoff-coverage-core.mjs",
         "tools/isswf-handoff.mjs",
@@ -823,6 +828,7 @@
         "tools/isswf-acpx-pins.mjs",
         "tools/isswf-compaction-core.mjs",
         "tools/isswf-dispatch-guard-core.mjs",
+        "tools/isswf-flow-core.mjs",
         "tools/isswf-handoff-core.mjs",
         "tools/isswf-handoff-coverage-core.mjs",
         "tools/isswf-handoff.mjs",
@@ -1017,10 +1023,33 @@
       "cost": "job",
       "covers": [
         "tools/isswf-dispatch-guard-core.mjs",
+        "tools/isswf-flow-core.mjs",
         "tools/isswf-dispatch-guard-pi-extension.mjs",
         "hooks/register.tsx",
         "tests/isswf-dispatch-guard.mjs",
         "tests/support/git-fixture.mjs",
+        "tools/"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "isswf-flow",
+      "argv": [
+        "node",
+        "tests/isswf-flow.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/isswf-flow.mjs",
+        "tools/isswf-flow-core.mjs",
+        "tests/isswf-flow.mjs",
+        "tests/support/git-fixture.mjs",
+        "hooks/register.tsx",
         "tools/"
       ],
       "timeoutSeconds": 300

@@ -67,7 +67,7 @@ assert.equal(sensitiveGlobs({ review: '# Review\n\nno such section\n', flow: und
   ].join('\n');
   assert.deepEqual([...diffPaths(diff)].sort(), ['copy.mjs', 'docs/a.md', 'hooks/old.tsx', 'img.png', 'n.txt', 'src/mode.sh', 'tools/new.tsx', 'tools/src.mjs']);
   full(light({ changed: diffPaths(diff.split('\n').slice(0, 4).join('\n')) }), 'hooks/old.tsx');
-  assert.equal(diffPaths('diff --git "a/q r.txt" "b/q r.txt"\n').includes('"q r.txt"') || diffPaths('diff --git "a/q r.txt" "b/q r.txt"\n').some(path => path.startsWith('"')), true, 'a quoted name stays quoted, so it is unknown');
+  assert.ok(diffPaths('diff --git "a/q r.txt" "b/q r.txt"\n').every(path => path.startsWith('"')), 'a quoted name stays quoted, so it is unknown');
 }
 
 // Criterion 1: the brief maps each acceptance criterion to an exact command.
@@ -116,7 +116,7 @@ const stepOf = (overrides, name, { missing, command = [], question } = {}) => {
   if (question) assert.ok(step.question?.includes(question), `${question}\n${step.question}`);
   return step;
 };
-const verdictRecord = (verdict, round = 1) => ({ text: `- Aggregate verdict: ${verdict}\n- Review round: ${round}\n` });
+const verdictRecord = (verdict, round = 1) => ({ text: `- Aggregate verdict, copied verbatim from the reviewer's report header: ${verdict}\n- Review round: ${round}\n` });
 {
   stepOf({ status: 'completed' }, 'done');
   stepOf({ status: 'awaiting-human', blocker: 'Choose A or B.' }, 'operator', { question: 'Choose A or B.' });
@@ -127,14 +127,14 @@ const verdictRecord = (verdict, round = 1) => ({ text: `- Aggregate verdict: ${v
   // `start` lists the plan change and the worktree together, with the real values in both commands.
   stepOf({ status: 'pending', branchExists: false, ...NO_BRANCH, attempts: [] }, 'start', {
     missing: ['the plan status in-progress', 'the job branch i0104-j019 and its worktree'],
-    command: ['isswf-plan-edit.mjs set', '--project "C:/0-BackupVF/WorkSpace/isSWF"', '--initiative I0104', '--job J019', '--field Status', '--value in-progress', 'isswf-worktree.mjs prepare', '--branch i0104-j019', `--base ${'f8'.repeat(20)}`, 'isSWF-worktrees/i0104-j019'],
+    command: ['isswf-plan-edit.mjs" set', '--project "C:/0-BackupVF/WorkSpace/isSWF"', '--initiative I0104', '--job J019', '--field Status', '--value in-progress', 'isswf-worktree.mjs" prepare', '--branch i0104-j019', `--base ${'f8'.repeat(20)}`, 'isSWF-worktrees/i0104-j019'],
   });
   stepOf({ branchExists: false, ...NO_BRANCH }, 'start', { missing: ['the job branch i0104-j019 and its worktree'] });
   stepOf({ status: 'pending' }, 'start', { missing: ['the plan status in-progress'] });
   const implement = stepOf({ attempts: [] }, 'implement', { missing: ['an attempt record A001'], command: ['isswf-dispatch.mjs', '--project "' + WORK + '"', '--role isswf-worker'] });
   assert.deepEqual(implement.unfilled, ['--agent', '--task-file', '--record-dir']);
   // Full: review, then correct, then stamp, publish and integrate.
-  const review = stepOf({}, 'review', { missing: ['a review record for A001'], command: ['isswf-review-prepare.mjs prepare', '--initiative I0104', '--job J019', '--candidate ' + 'e3'.repeat(20), '--checkpoint ' + 'd3'.repeat(20), 'brief-r1.md'] });
+  const review = stepOf({}, 'review', { missing: ['a review record for A001'], command: ['isswf-review-prepare.mjs" prepare', '--initiative I0104', '--job J019', '--candidate ' + 'e3'.repeat(20), '--checkpoint ' + 'd3'.repeat(20), 'brief-r1.md'] });
   assert.equal(review.round, 1);
   stepOf({ reviews: [{ name: 'V001.md', text: '- Review round: 1\n' }] }, 'review', { missing: ['the aggregate verdict of V001'] });
   stepOf({ reviews: [{ name: 'V001.md', ...verdictRecord('fail') }] }, 'correct', { command: ['isswf-dispatch.mjs', '--role isswf-worker'] });
@@ -152,7 +152,7 @@ const verdictRecord = (verdict, round = 1) => ({ text: `- Aggregate verdict: ${v
     command: ['git -C "C:/0-BackupVF/WorkSpace/isSWF" checkout i0104-j019 --', '.factory/initiatives/I0104/jobs/J019/A001.md', 'commit', 'push origin HEAD:refs/heads/main'],
   });
   assert.equal(publish.name, 'publish-records');
-  const integrate = stepOf(passed, 'integrate', { command: ['isswf-integrate.mjs integrate', '--project "C:/0-BackupVF/WorkSpace/isSWF"', '--initiative I0104', '--job J019', '--branch i0104-j019', `--head ${'e3'.repeat(20)}`, '--evidence'] });
+  const integrate = stepOf(passed, 'integrate', { command: ['isswf-integrate.mjs" integrate', '--project "C:/0-BackupVF/WorkSpace/isSWF"', '--initiative I0104', '--job J019', '--branch i0104-j019', `--head ${'e3'.repeat(20)}`, '--evidence'] });
   assert.deepEqual(integrate.unfilled, ['--evidence']);
   // A merged job whose plan is not closed is integrated again: the command resumes after the merge.
   stepOf({ ...passed, merged: true, stamped: false, recordsMissing: ['x'] }, 'integrate');
