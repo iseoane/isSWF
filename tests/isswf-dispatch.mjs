@@ -355,7 +355,7 @@ try {
       await writeFile(join(root, 'gone.records', 'result.json'), '{}');
       for (const id of ['a-held', 'b-held']) await writeFile(join(indexDir, `${id}.json`), JSON.stringify({ version: 1, kind: 'isswf.dispatch.index', dispatchId: id, project, recordDir: join(root, 'gone.records') }));
       const failing = async path => { if (path.endsWith('a-held.json')) throw Object.assign(new Error('EPERM'), { code: 'EPERM' }); await unlink(path); };
-      await registerRun({ env: { ...process.env, XDG_DATA_HOME: join(root, 'data-home') }, platform: process.platform, dispatchId: 'own-run', project, recordDir: join(root, 'own.records') }, { unlink: failing });
+      await registerRun({ env: { ...process.env, XDG_DATA_HOME: join(root, 'data-home'), LOCALAPPDATA: join(root, 'data-home') }, platform: process.platform, dispatchId: 'own-run', project, recordDir: join(root, 'own.records') }, { unlink: failing });
       assert.equal(await exists(join(indexDir, 'own-run.json')), true, 'the own entry is written although one prune failed');
       assert.equal(await exists(join(indexDir, 'b-held.json')), false, 'the other finished entry is still pruned');
       await unlink(join(indexDir, 'a-held.json'));
