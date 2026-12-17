@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { initRepository } from './support/git-fixture.mjs';
-import { checkPlanCommit, git, good, run, temp } from './support/plan-commit-guard-fixture.mjs';
+import { checkPlanCommit, git, good, run, source, temp } from './support/plan-commit-guard-fixture.mjs';
 
 const broken = good.replace('(jobs/J001/brief-r1.md)', '(jobs/J001/brief-r1.md) ');
 const untitled = good.replace('# I0001: Synthetic', '# I0001:');
@@ -129,6 +130,41 @@ try {
   rmSync(recordDir, { recursive: true, force: true });
   run(repo, 'checkout', '-q', 'main');
   run(repo, 'branch', '-q', '-D', 'side');
+
+  // A brief commit lists every resource of the coordinator skill's trigger table under `Methodology considered`, each selected or not selected with a reason.
+  {
+    const { briefMethodologyProblems, skillPathOf, triggerResources } = await import(pathToFileURL(join(source, 'tools/isswf-brief-methodology-core.mjs')));
+    const skillText = readFileSync(join(source, '.agents/skills/isswf-coordinator/SKILL.md'), 'utf8');
+    const names = ['isswf-writing', 'isswf-interview', 'researcher', 'design principles', 'execution principles', 'verification principles', 'isswf-debug', 'isswf-tdd', 'isswf-e2e', 'isswf-security', 'isswf-performance', 'isswf-observability', 'isswf-handoff'];
+    assert.deepEqual(triggerResources(skillText), names);
+    assert.deepEqual(triggerResources(skillText.replace(/\n/gu, '\r\n')), names, 'a CRLF checkout reads the same table');
+    assert.equal(skillPathOf('file:///C:/Users/me/isSWF/tools/x.mjs'), 'C:/Users/me/isSWF/.agents/skills/isswf-coordinator/SKILL.md');
+    assert.equal(skillPathOf('file:///home/me/isSWF/tools/x.mjs'), '/home/me/isSWF/.agents/skills/isswf-coordinator/SKILL.md');
+
+    const considered = lines => `# Job brief\n\n## Scope and acceptance\n\n- Acceptance criteria: x\n- Methodology considered:\n${lines.join('\n')}\n- Required engineering references: x\n`;
+    const full = names.map(name => `  - ${name}: ${name === 'isswf-tdd' ? 'selected: a cheap seam exists.' : 'not selected: no trigger applies.'}`);
+    assert.deepEqual(briefMethodologyProblems(considered(full), names), []);
+    assert.deepEqual(briefMethodologyProblems(considered(full).replace(/\n/gu, '\r\n'), names), [], 'a CRLF brief is read the same');
+    assert.deepEqual(briefMethodologyProblems(considered(full.filter(line => !line.includes('isswf-e2e'))), names), ['Methodology considered lacks isswf-e2e']);
+    assert.deepEqual(briefMethodologyProblems(considered(full.map(line => line.replace('isswf-e2e: not selected: no trigger applies.', 'isswf-e2e: not selected'))), names), ['Methodology considered gives no reason for isswf-e2e']);
+    assert.deepEqual(briefMethodologyProblems('# Job brief\n\n- Acceptance criteria: x\n', names), ['the brief has no Methodology considered field']);
+
+    const briefDir = join(repo, '.factory/initiatives/I0001/jobs/J001');
+    const briefPath = join(briefDir, 'brief-r1.md');
+    mkdirSync(briefDir, { recursive: true });
+    const commitBrief = async lines => {
+      writeFileSync(briefPath, considered(lines));
+      run(repo, 'add', '-A');
+      return check('git commit -m brief');
+    };
+    assert.equal((await commitBrief(full)).deny, undefined, 'a complete brief is committed');
+    const missing = await commitBrief(full.filter(line => !line.includes('isswf-security')));
+    assert.match(missing.deny ?? '', /brief-r1\.md[^]*Methodology considered lacks isswf-security/u);
+    const bare = await commitBrief(full.map(line => line.replace('isswf-security: not selected: no trigger applies.', 'isswf-security: not selected:')));
+    assert.match(bare.deny ?? '', /brief-r1\.md[^]*gives no reason for isswf-security/u);
+    run(repo, 'reset', '-q', '--hard');
+    rmSync(briefDir, { recursive: true, force: true });
+  }
 
   // Not a commit, another directory spelled out, a deleted plan, or a git fault: allowed.
   assert.equal((await check('git status')).deny, undefined);
