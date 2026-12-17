@@ -1451,8 +1451,7 @@ try {
   {
     const name = 'hang';
     const started = Date.now();
-    // Windows acpx takes about 3.7 s to bring the stand-in to its prompt; a timeout during that startup races with process creation, so taskkill can exit nonzero and leave cleanup unknown.
-    const result = await run(name, 'hang', { timeoutMs: process.platform === 'win32' ? 9000 : 3000 });
+    const result = await run(name, 'hang', { timeoutMs: 3000 });
     assert.equal(result.status, 'timeout');
     assert.equal(result.cleanup, timeoutCleanup);
     assert.ok(Date.now() - started < 15000, 'the timeout ends the run within its grace period');
@@ -1481,8 +1480,9 @@ try {
       const killed = [];
       let lists = 0;
       const remove = pid => {
+        const { created } = table.get(pid);
         table.delete(pid);
-        for (const [other, entry] of [...table]) if (entry.ppid === pid) remove(other);
+        for (const [other, entry] of [...table]) if (entry.ppid === pid && entry.created >= created) remove(other);
       };
       return {
         table,
