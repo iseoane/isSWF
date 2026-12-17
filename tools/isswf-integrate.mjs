@@ -14,7 +14,7 @@ import { coverage } from './isswf-handoff.mjs';
 import { readCiState } from './isswf-ci-state-core.mjs';
 import { detectMisses } from './isswf-misses-core.mjs';
 import { runsFrom, writeMisses } from './isswf-misses.mjs';
-import { GRANT_LINE, isRecordPath } from './isswf-records-push-guard-core.mjs';
+import { GRANT_LINE } from './isswf-records-push-guard-core.mjs';
 import { editPlanFile } from './isswf-plan-edit.mjs';
 import { appendEvidence, isIdentifier, setField } from './isswf-plan-edit-core.mjs';
 import { parsePlan, planIntegration } from './isswf-plan-core.mjs';
@@ -112,9 +112,9 @@ const mergedAt = (view, head) => view?.state === 'MERGED' && view.headRefOid ===
 
 // The newest commit of the head's first-parent history above `upstream` that changes more than work records. A records-only commit leaves the code CI ran on unchanged,
 // so the miss for a failure at the head names this commit, not a record commit that would itself move the head.
-export function codeTip({ git, root, head, upstream, stateDir }) {
+function codeTip({ git, root, head, upstream, stateDir }) {
   const commits = git(root, ['rev-list', '--first-parent', head, '--not', upstream], { check: false }).stdout.split(/\r?\n/u).filter(Boolean);
-  const changesCode = commit => git(root, ['diff-tree', '-r', '--root', '--name-only', '--no-commit-id', '-m', commit]).stdout.split(/\r?\n/u).some(path => path && !isRecordPath(stateDir, path));
+  const changesCode = commit => git(root, ['diff-tree', '-r', '--root', '--name-only', '--no-commit-id', '-m', commit]).stdout.split(/\r?\n/u).some(path => path && !path.startsWith(`${stateDir}/initiatives/`));
   return commits.find(changesCode) ?? head;
 }
 

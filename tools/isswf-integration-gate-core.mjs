@@ -4,7 +4,7 @@ import { BASE_BRANCH_CONFIG, baseBranchRef, configuredBaseBranchFromResult } fro
 import { basename, stripPrefixes, tokenize } from './isswf-command-core.mjs';
 import { commitOwnPaths } from './isswf-handoff-coverage-core.mjs';
 import { parsePlan, planIntegration, stateOf } from './isswf-plan-core.mjs';
-import { isRecordPath, parsePush } from './isswf-records-push-guard-core.mjs';
+import { parsePush } from './isswf-records-push-guard-core.mjs';
 
 const MODE_LINE = /^- Integration gate: (off|observe|enforce)\s*$/mu;
 const STATE_DIRECTORIES = ['.isswf', '.factory'];
@@ -382,21 +382,21 @@ async function admitBaseOf(root, sha, git) {
   }
 }
 
-// The paths that differ between two commits and are not work records of the state (`isRecordPath`), or undefined when the trees cannot be compared. An empty list
+// The paths that differ between two commits outside the state's initiatives directory, or undefined when the trees cannot be compared. An empty list
 // is two code-identical trees. The runner's Git may carry settings that hide committed differences (a submodule ignore setting) or make pathspecs
 // literal (`isswf-integrate` runs with GIT_LITERAL_PATHSPECS=1), so the comparison asks for the full changed-path list with submodule changes forced
-// on and filters the records in code. A fault, such as a truncated answer from the host adapter, is no comparison: undefined never matches.
+// on and filters the initiatives directory in code. A fault, such as a truncated answer from the host adapter, is no comparison: undefined never matches.
 async function codeDifference(root, state, one, other, git) {
   try {
     const diff = await git(['diff-tree', '-r', '--name-only', '--no-renames', '--ignore-submodules=none', '-z', one, other], root);
     if (diff.exitCode !== 0) return undefined;
-    return diff.stdout.split('\0').filter(path => path !== '' && !isRecordPath(state, path));
+    return diff.stdout.split('\0').filter(path => path !== '' && !path.startsWith(`${state}/initiatives/`));
   } catch {
     return undefined;
   }
 }
 
-// Whether the base a stamp recorded is known, resolves, and is identical in code (outside the work records) to the commit's own base.
+// Whether the base a stamp recorded is known, resolves, and is identical in code (outside the initiatives directory) to the commit's own base.
 // A comparison fault is no match, so the missing-stamp decision and the rest of the gate keep applying.
 async function stampBaseMatches(root, state, stamp, admitBase, git) {
   try {
@@ -422,7 +422,7 @@ async function ownStampAdmits(root, state, commit, git, read) {
   return admitBase !== undefined && await stampBaseMatches(root, state, stamp, admitBase, git);
 }
 
-// Whether a stamp for another commit admits `commit`: its tree outside the work records is identical to the commit's, and its recorded base is known and identical in code to the commit's own base. A stamp whose base is unknown admits nothing.
+// Whether a stamp for another commit admits `commit`: its tree outside the initiatives directory is identical to the commit's, and its recorded base is known and identical in code to the commit's own base. A stamp whose base is unknown admits nothing.
 async function equivalentStampAdmits(root, state, commit, git, read, list) {
   if (list === undefined) return false;
   const store = await stampStore(root, git);
@@ -442,7 +442,7 @@ async function equivalentStampAdmits(root, state, commit, git, read, list) {
   return false;
 }
 
-/** The first commit that needs a stamp and has none on the first-parent history of `sha` above `baseRef`, or undefined when the head is covered. A stamp also covers a commit whose tree outside the state's work records (`isRecordPath`) is identical to the stamped commit's, when the base the stamp's checks were selected against is identical in code to the commit's own base; a stamp without a resolvable base covers nothing. `list(dir)` names a directory's entries when the caller passes it, and without it only a commit's own stamp is consulted. */
+/** The first commit that needs a stamp and has none on the first-parent history of `sha` above `baseRef`, or undefined when the head is covered. A stamp also covers a commit whose tree outside the state's initiatives directory is identical to the stamped commit's, when the base the stamp's checks were selected against is identical in code to the commit's own base; a stamp without a resolvable base covers nothing. `list(dir)` names a directory's entries when the caller passes it, and without it only a commit's own stamp is consulted. */
 export async function unstampedCommit(root, sha, baseRef, state, git, read, list) {
   const onBase = await git(['merge-base', '--is-ancestor', sha, baseRef], root);
   if (onBase.exitCode === 0) return undefined;
@@ -470,7 +470,7 @@ export async function unstampedCommit(root, sha, baseRef, state, git, read, list
       changed = listed.stdout.split('\0').filter(Boolean);
     }
     // A records-only commit needs no stamp of its own when the code commit below it has one; its code state is that commit's, so an equivalent stamp applies there too.
-    if (changed.every(path => isRecordPath(state, path))) continue;
+    if (changed.every(path => path.startsWith(`${state}/initiatives/`))) continue;
     if (await equivalentStampAdmits(root, state, commit, git, read, list)) return undefined;
     return commit;
   }
