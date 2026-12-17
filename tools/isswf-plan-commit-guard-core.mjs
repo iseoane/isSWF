@@ -218,8 +218,9 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
       const listed = await git(['diff', '--name-only', '-z', '--no-renames', '--diff-filter=d', ...(all ? ['HEAD'] : ['--cached'])], root);
       if (listed.exitCode !== 0) continue;
       if (target === undefined) {
-        // Only staged records count: `listed` covers the working tree when this commit is not the first segment.
-        const staged = all ? await git(['diff', '--name-only', '-z', '--no-renames', '--diff-filter=d', '--cached'], root) : listed;
+        // The records this commit would record: the working tree when it reads it (`-a`, a pathspec, an earlier `git add`), else the staged ones, even after a `cd`.
+        const reads = readsWorkingTree(segment.git.args) || segments.slice(0, position).some(earlier => earlier.git?.subcommand === 'add');
+        const staged = reads || !all ? listed : await git(['diff', '--name-only', '-z', '--no-renames', '--diff-filter=d', '--cached'], root);
         if (staged.exitCode !== 0) continue;
         const records = staged.stdout.split('\0').filter(path => INITIATIVE_RECORD.test(path));
         if (records.length) unresolved.push({ root, records });
