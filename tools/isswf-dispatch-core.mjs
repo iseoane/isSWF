@@ -313,9 +313,58 @@ const runTaskkill = pid => new Promise(done => {
   execFile('taskkill', ['/pid', String(pid), '/T', '/F'], { timeout: KILL_GRACE_MS, windowsHide: true }, error => done(error ? (typeof error.code === 'number' ? error.code : undefined) : 0));
 });
 
-/** Stops the Windows process tree of `rootPid` with one `taskkill` and confirms on its exit 0. */
-export async function killWindowsTree(rootPid, { taskkill = runTaskkill } = {}) {
-  return (await taskkill(rootPid)) === 0;
+/** The Windows process table as pid → `{ ppid, created }`, or `undefined` when it cannot be read; `created` orders a process after its parent when a recorded parent number was reused. */
+function listWindowsProcesses() {
+  const script = "Get-CimInstance Win32_Process | ForEach-Object { '{0} {1} {2}' -f $_.ProcessId, $_.ParentProcessId, $_.CreationDate.ToFileTimeUtc() }";
+  return new Promise(done => {
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { timeout: KILL_GRACE_MS, windowsHide: true }, (error, stdout) => {
+      if (error) { done(undefined); return; }
+      const table = new Map();
+      for (const line of stdout.split(/\r?\n/u)) {
+        const match = /^(\d+) (\d+) (\d+)$/u.exec(line.trim());
+        if (match) table.set(Number(match[1]), { ppid: Number(match[2]), created: BigInt(match[3]) });
+      }
+      done(table.size > 0 ? table : undefined);
+    });
+  });
+}
+
+/**
+ * Stops the Windows process tree of `rootPid` and confirms only when a fresh process table holds none of it.
+ * A single `taskkill /T` misses a process created while acpx is starting, so each pass lists the table, adds every process whose recorded parent belongs to the run and was created no earlier than it, stops the survivors and lists again until none remain or `deadlineMs` passes.
+ */
+export async function killWindowsTree(rootPid, {
+  taskkill = runTaskkill, listProcesses = listWindowsProcesses, deadlineMs = KILL_GRACE_MS, pause = () => sleep(100),
+} = {}) {
+  const deadline = Date.now() + deadlineMs;
+  // pid → creation time seen for it; the root's is learned from the first table that lists it.
+  const run = new Map([[rootPid, undefined]]);
+  while (Date.now() < deadline) {
+    let table;
+    try { table = await listProcesses(); } catch { table = undefined; }
+    if (table === undefined) return false;
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const [pid, { ppid, created }] of table) {
+        if (run.has(pid) || !run.has(ppid)) continue;
+        const parentCreated = run.get(ppid) ?? table.get(ppid)?.created;
+        if (parentCreated !== undefined && created < parentCreated) continue;
+        run.set(pid, created);
+        grew = true;
+      }
+    }
+    const survivors = [];
+    for (const [pid, created] of run) {
+      const entry = table.get(pid);
+      if (entry === undefined || (created !== undefined && entry.created !== created)) continue;
+      run.set(pid, entry.created);
+      survivors.push(pid);
+    }
+    if (survivors.length === 0) return true;
+    await Promise.all(survivors.map(pid => taskkill(pid)));
+    await pause();
+  }
+  return false;
 }
 
 /** Kills the acpx process tree on timeout; Windows confirms through `taskkill /T` exit 0, Linux through the pre-kill ancestry snapshot and dispatch marker in `/proc`, and other POSIX systems stay unconfirmed. */
