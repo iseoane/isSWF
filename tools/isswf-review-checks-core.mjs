@@ -12,6 +12,7 @@ const SHELL_SYNTAX = /["'|&;<>`$*?()[\]{}\\!~^]/u;
 const ELIGIBLE = new Set(['node', 'git']);
 // A span's first word is a bare program name (`node`, `git`, `npm`). Finding IDs (`F1`), error codes (`not-in-brief`) and paths (`tools/x.mjs`) fall outside it.
 const PROGRAM = /^[a-z][a-z0-9]*$/u;
+const RANGE_CHECK = 'git diff --check';
 
 const normalize = value => value.trim().replace(/\s+/gu, ' ');
 
@@ -31,10 +32,22 @@ function recordCommands(text) {
   return commands;
 }
 
-/** The backticked commands on the brief's `Checks and expected evidence:` line, normalized; the allowlist of what may run. */
-function briefCommands(text) {
-  const line = String(text).split(/\r?\n/u).find(candidate => CHECK_FIELD.test(candidate));
-  return line === undefined ? [] : [...line.matchAll(BACKTICK)].map(match => normalize(match[1]));
+/**
+ * Every backticked span of the brief's `Checks and expected evidence:` field, normalized: the label's own line and the indented lines
+ * under it, so nested bullets count. A span names a check when it holds a space or is a bare program name; a lone path or code is not one.
+ */
+export function briefChecks(text) {
+  const lines = String(text).split(/\r?\n/u);
+  const start = lines.findIndex(line => CHECK_FIELD.test(line));
+  if (start < 0) return [];
+  const commands = [];
+  for (let i = start; i < lines.length && (i === start || lines[i].trim() === '' || /^[ \t]/u.test(lines[i])); i++) {
+    for (const match of lines[i].matchAll(BACKTICK)) {
+      const command = normalize(match[1]);
+      if (command.includes(' ') || PROGRAM.test(command)) commands.push(command);
+    }
+  }
+  return commands;
 }
 
 /** The argument list a command splits into without a shell, or undefined when it holds shell syntax or is not `node` or `git`. */
@@ -45,19 +58,74 @@ function commandArgv(command) {
 }
 
 /**
- * The commands the prior records name, each with its argument list when it is in the brief and eligible, else a skip reason
- * (`not-in-brief` or `not-eligible`). A command repeated across records appears once, in the order first named.
+ * The checks to run: every command the brief lists, then the prior records' commands the brief does not list. Each has its argument
+ * list when it is listed and eligible, `covers: 'range'` for the bare `git diff --check` (the range check's result stands for it), or a
+ * skip reason (`not-in-brief` or `not-eligible`, which includes a placeholder such as `<worktree>`). A command repeated appears once, in the order first named.
  */
 export function selectChecks({ brief, records }) {
-  const allowed = new Set(briefCommands(brief));
+  const listed = briefChecks(brief);
+  const allowed = new Set(listed);
   const seen = new Set();
   const selected = [];
-  for (const command of records.flatMap(recordCommands)) {
+  for (const command of [...listed, ...records.flatMap(recordCommands)]) {
     if (seen.has(command)) continue;
     seen.add(command);
     if (!allowed.has(command)) { selected.push({ command, reason: 'not-in-brief' }); continue; }
+    if (command === RANGE_CHECK) { selected.push({ command, covers: 'range' }); continue; }
     const argv = commandArgv(command);
     selected.push(argv === undefined ? { command, reason: 'not-eligible' } : { command, argv });
   }
   return selected;
+}
+
+const PAIR_LABEL = /^[ \t]*(?:[-*][ \t]+)?Required red\/green commit pairs\b[^:\n]*:/u;
+// One pair per line: `RED <sha> GREEN <sha> \`<command>\``, the form the attempt template states.
+const PAIR_LINE = /^(?:[-*][ \t]+)?RED[ \t]+([0-9a-f]{7,40})[ \t]+GREEN[ \t]+([0-9a-f]{7,40})[ \t]+`([^`\n]+)`[ \t]*\.?$/u;
+const MENTIONS_PAIR = /\b(?:RED|GREEN)\b/u;
+// Only a test file under `tests/` replays: forward-slash segments of plain names (no `.` or `..`, no drive or absolute path) and plain arguments.
+const REPLAY_COMMAND = /^node tests(?:\/[A-Za-z0-9_-][A-Za-z0-9_.-]*)+\.mjs(?: (?:\.|[A-Za-z0-9_=-][A-Za-z0-9_.=-]*))*$/u;
+
+/** The label's own value and each indented line under it, trimmed. */
+function pairLines(text) {
+  const lines = String(text).split(/\r?\n/u);
+  const start = lines.findIndex(line => PAIR_LABEL.test(line));
+  if (start < 0) return [];
+  const segments = [lines[start].replace(PAIR_LABEL, '')];
+  for (let i = start + 1; i < lines.length && /^[ \t]+\S/u.test(lines[i]); i++) segments.push(lines[i]);
+  return segments.map(segment => segment.trim()).filter(Boolean);
+}
+
+/**
+ * What the attempts' red/green fields ask to replay, in reading order: `{ attempt, red, green, command }` per line in the template form
+ * (the commits as written, abbreviated or full, for the caller to resolve) and `{ attempt, reason: 'unreadable', line }` per line that
+ * names RED or GREEN in another form. Each pair keeps the command of its own line; no line borrows another's.
+ * @param {{ id: string, text: string }[]} attempts
+ */
+export function replayRequests(attempts) {
+  const entries = [];
+  for (const { id, text } of attempts) {
+    for (const line of pairLines(text)) {
+      const match = PAIR_LINE.exec(line);
+      if (match) entries.push({ attempt: id, red: match[1], green: match[2], command: normalize(match[3]) });
+      else if (MENTIONS_PAIR.test(line)) entries.push({ attempt: id, reason: 'unreadable', line });
+    }
+  }
+  return entries;
+}
+
+/** The argument list of a replayable command (`node tests/<file>.mjs` with plain arguments), or undefined. */
+export const replayCommand = command => (REPLAY_COMMAND.test(command) ? command.split(' ') : undefined);
+
+/**
+ * The outcome of one replay run. Only a process that ends with a failed assertion is an `assertion-failure`; a timeout, a signal, a spawn
+ * or worktree error, and any other failure of a RED run is `infrastructure` with its reason, because none of them shows the test's assertion.
+ */
+export function classifyReplay(check, role) {
+  if (check.error === 'worktree-fault') return { outcome: 'infrastructure', reason: 'worktree-fault' };
+  if (check.error) return { outcome: 'infrastructure', reason: 'spawn-error' };
+  if (check.timedOut) return { outcome: 'infrastructure', reason: 'timeout' };
+  if (check.signal) return { outcome: 'infrastructure', reason: 'signal' };
+  if (check.exitCode === 0) return { outcome: 'passed' };
+  if (check.exitCode === 1 && check.stderr.tail.includes('ERR_ASSERTION')) return { outcome: 'assertion-failure' };
+  return role === 'red' ? { outcome: 'infrastructure', reason: 'not-assertion-failure' } : { outcome: 'failed' };
 }
