@@ -174,7 +174,8 @@ export async function findConsumers({ root, git, candidate, changed, diffText, r
   const viaGrep = () => symbols.map(symbol => {
     let output = '';
     try {
-      output = git(['grep', '-n', '-w', '-F', '-I', '--no-color', `--max-count=${MATCHES_PER_FILE}`, '-e', symbol, candidate, '--']);
+      // quotePath off: a path with non-ASCII characters comes back as itself, not as a quoted escape that names no file.
+      output = git(['-c', 'core.quotePath=false', 'grep', '-n', '-w', '-F', '-I', '--no-color', `--max-count=${MATCHES_PER_FILE}`, '-e', symbol, candidate, '--']);
     } catch { /* no match, or a search the repository cannot run, lists nothing */ }
     const references = [];
     for (const row of output.split('\n')) {
