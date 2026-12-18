@@ -330,6 +330,22 @@ try {
     assert.deepEqual([viaCodegraph.source, viaCodegraph.files, asked], ['codegraph', ['src/use.mjs'], ['compute']], 'a caller the candidate lacks and a changed file are dropped');
     const failing = await findConsumers({ ...common, runCodegraph: () => { throw new Error('codegraph-unavailable'); } });
     assert.deepEqual([failing.source, failing.files], ['git-grep', ['src/use.mjs', 'tests/lib.test.mjs']], 'an unavailable Codegraph falls back to the Git search');
+    // The Codegraph command is the one the platform can start without a shell: its `.exe` on Windows, never a `.cmd` shim, which falls back to the Git search.
+    {
+      const starts = [];
+      const answer = (symbol, directory, start) => { starts.push(start); return '**Called by ←** total (src/use.mjs:2)\n'; };
+      const withExe = await mkdtemp(join(temp, 'path-exe-'));
+      const withShim = await mkdtemp(join(temp, 'path-cmd-'));
+      await writeFile(join(withExe, 'codegraph.exe'), '');
+      await writeFile(join(withShim, 'codegraph.cmd'), '');
+      const onWindows = await findConsumers({ ...common, runCodegraph: answer, platform: 'win32', env: { PATH: withExe } });
+      assert.deepEqual([onWindows.source, starts.at(-1)], ['codegraph', { command: join(withExe, 'codegraph.exe'), prefix: [] }], 'Windows starts the real executable');
+      starts.length = 0;
+      const shimOnly = await findConsumers({ ...common, runCodegraph: answer, platform: 'win32', env: { PATH: withShim } });
+      assert.deepEqual([shimOnly.source, starts], ['git-grep', []], 'a Windows `.cmd` shim is not started; the Git search answers');
+      const onLinux = await findConsumers({ ...common, runCodegraph: answer, platform: 'linux', env: {} });
+      assert.deepEqual([onLinux.source, starts.at(-1)], ['codegraph', { command: 'codegraph', prefix: [] }], 'other platforms start `codegraph` from the PATH');
+    }
     await rm(join(root, '.codegraph'), { recursive: true });
     assert.equal((await findConsumers({ ...common, runCodegraph: () => { throw new Error('not asked without an index'); } })).source, 'git-grep');
     assert.equal(await findConsumers({ ...common, diffText: 'diff --git a/docs/x.md b/docs/x.md\n+function nothing() {\n' }), undefined, 'a diff that changes no code symbol lists no consumers');
