@@ -1,7 +1,7 @@
 // No Node imports, like isswf-branch-guard-core.mjs: the Claude hooks module passes `$.process` and `$.fs`, and Pi passes `execFile` and `readFile`.
 import { targetDir } from './isswf-branch-guard-core.mjs';
 import { tokenize } from './isswf-command-core.mjs';
-import { parsePlan, planErrorDetail, retrospectiveMissing } from './isswf-plan-core.mjs';
+import { parsePlan, planErrorDetail, retrospectiveFrom, retrospectiveMissing } from './isswf-plan-core.mjs';
 import { BASE_BRANCH_CONFIG, baseBranchRef, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
 import { correctionChains } from './isswf-handoff-coverage-core.mjs';
 import { briefMethodologyProblems, skillPathOf, triggerResources } from './isswf-brief-methodology-core.mjs';
@@ -123,12 +123,15 @@ async function retrospectiveProblems({ state, initiative, path, plan, all, root,
   if (before.exitCode === 0 && started(before.stdout)) return [];
   const listing = await git(['ls-files', '-z', '--', `${state}/initiatives/*/plan.md`], root);
   if (listing.exitCode !== 0) throw Error('git ls-files failed');
+  const settings = `${state}/retrospective.json`;
+  const setting = all ? await read(`${root}/${settings}`).catch(() => '') : (await git(['show', `:${settings}`], root)).stdout;
+  const from = retrospectiveFrom(setting);
   const missing = [];
   for (const other of listing.stdout.split('\0')) {
     const id = PLAN_PATH.exec(other)?.[2];
     if (!id || id === initiative) continue;
     const text = all ? await read(`${root}/${other}`).catch(() => '') : (await git(['show', `:${other}`], root)).stdout;
-    if (retrospectiveMissing(id, text)) missing.push(id);
+    if (retrospectiveMissing(id, text, from)) missing.push(id);
   }
   return missing;
 }

@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { lstat, open, readdir } from 'node:fs/promises';
+import { lstat, open, readdir, readFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { plan, parsePlan } from './isswf-plan.mjs';
-import { deriveJobState, nextJob, planErrorDetail, retrospectiveMissing, stateOf } from './isswf-plan-core.mjs';
+import { deriveJobState, nextJob, planErrorDetail, retrospectiveFrom, retrospectiveMissing, stateOf } from './isswf-plan-core.mjs';
 import { RECORD_NAME } from './isswf-snapshot-core.mjs';
 import { intake as readIntake } from './isswf-intake.mjs';
 import { readResponses } from './isswf-response.mjs';
@@ -117,8 +117,9 @@ async function artifacts(root, job) {
 /** The initiatives beside the plan at `planPath` that closed without their retrospective decision line; an unreadable plan is left out. */
 async function pendingRetrospectives(planPath) {
   const initiatives = dirname(dirname(planPath)), pending = [];
+  const from = retrospectiveFrom(await readFile(join(dirname(initiatives), 'retrospective.json'), 'utf8').catch(() => ''));
   for (const id of (await readdir(initiatives)).filter(name => /^I\d+$/u.test(name)).sort()) {
-    try { if (retrospectiveMissing(id, (await snapshot(join(initiatives, id, 'plan.md'))).text)) pending.push(id); } catch { /* not a readable plan */ }
+    try { if (retrospectiveMissing(id, (await snapshot(join(initiatives, id, 'plan.md'))).text, from)) pending.push(id); } catch { /* not a readable plan */ }
   }
   return pending;
 }
