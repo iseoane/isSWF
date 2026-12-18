@@ -32,7 +32,7 @@ let counter = 0;
 
 // A job branch in its own worktree off `f.base`; `options` name another job, leave records out, put them on the base
 // instead of (or as well as) the branch, add commits after the review, add `files` to the feature commit, or append a `reviewNote` to the review.
-export async function addBranch(f, name, { brief = true, attempt = true, review = true, extra = false, revert = false, miss = false, missUrl, trailer = false, job = 'J001', recordsOnBranch = true, recordsOnBase = false, files = {}, reviewNote = '' } = {}) {
+export async function addBranch(f, name, { brief = true, attempt = true, review = true, extra = false, revert = false, miss = false, missUrl, trailer = false, job = 'J001', recordsOnBranch = true, recordsOnBase = false, files = {}, reviewNote = '', verdict = 'pass' } = {}) {
   const worktree = join(f.dir, `wt-${name}`), branch = `feat/${name}`, records = jobPath(job);
   git(f.project, 'worktree', 'add', '-q', '-b', branch, worktree, f.base);
   if (!brief) { git(worktree, 'rm', '-q', `${records}/brief-r1.md`); git(worktree, 'commit', '-qm', 'drop brief'); }
@@ -43,7 +43,7 @@ export async function addBranch(f, name, { brief = true, attempt = true, review 
   const candidate = git(worktree, 'rev-parse', 'HEAD');
   const missBlock = miss ? `\n## Misses\n\n- Kind: ci-only\n- Observer and evidence: ${missUrl ? `CI run ${missUrl}` : 'coordinator, Quality run failed'}\n- Candidate SHA that passed and passing review (verdict quoted): ${typeof miss === 'string' ? miss : candidate}\n` : '';
   const note = trailer ? `\n## Notes\n\nThe reviewed candidate was ${candidate}.\n` : '';
-  const reviewText = `# review\n\n- Base commit SHA: ${f.base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Aggregate verdict, copied verbatim from the reviewer's report header: pass\n${missBlock}${note}${reviewNote}`;
+  const reviewText = `# review\n\n- Base commit SHA: ${f.base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Aggregate verdict, copied verbatim from the reviewer's report header: ${verdict}\n${missBlock}${note}${reviewNote}`;
   if (recordsOnBranch) {
     if (attempt) await put(worktree, `${records}/A001.md`, '# attempt\n');
     if (review) await put(worktree, `${records}/V001.md`, reviewText);
