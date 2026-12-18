@@ -542,17 +542,21 @@ Integration: initiative-branch
 
 ## J035
 
-- Status: in-progress
+- Status: completed
 - Size: S, dispatch selection fix
 - Objective: A per-call model and effort choice (the `Override:` line or a `--selection` file) reaches both the launch and the review record, so the override the guard demands is the one the call carries and the record states the model that ran
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J035/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - `isswf dispatch` with a task holding one valid `Override:` line launches acpx with that model and effort on Claude and Pi, and records them in `run.json`; without the line it keeps the selection entry; a malformed or repeated line keeps its refusal; `isswf-review-prepare prepare` accepts `--selection <absolute file>` (or reads the task's Override line) so the review record states the model and effort the reviewer actually runs with, and the printed `dispatch` command carries the same choice; tests cover both hosts' argv; en/es docs match. Found 2026-12-18: an Override task was refused `refused-selection` because the call still carried the selection's `sonnet`; the trial used `--selection` instead.
+
+### Evidence
+
+- Merged into initiative/I0108, review passed, job-tier stamp on the code commit
 
 ## J036
 
