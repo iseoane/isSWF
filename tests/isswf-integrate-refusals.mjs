@@ -21,6 +21,8 @@ try {
     assert.deepEqual([refused.flags, refused.paths], [['workflow', 'test-skip'], ['.github/workflows/quality.yml (workflow)', 'tests/a.mjs (test-skip)']]);
     const partial = await addBranch(f, 'tamper-partial', { ...flagged, reviewNote: '\ngate-tamper:workflow\n' });
     assert.deepEqual((await integrate(request(partial, fakeGh(partial).gh))).flags, ['test-skip']);
+    const failing = await addBranch(f, 'tamper-failing', { ...flagged, verdict: 'fail', reviewNote: '\ngate-tamper:workflow gate-tamper:test-skip is unjustified\n' });
+    assert.deepEqual((await integrate(request(failing, fakeGh(failing).gh))).flags, ['workflow', 'test-skip'], 'a failing review naming the flags does not clear them');
     const named = await addBranch(f, 'tamper-named', { ...flagged, reviewNote: '\ngate-tamper:workflow gate-tamper:test-skip\n' });
     assert.equal((await integrate(request(named, fakeGh(named).gh))).ok, true, 'a review naming each flag integrates');
   }
