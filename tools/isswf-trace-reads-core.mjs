@@ -1,8 +1,10 @@
 // No Node imports: the trace is plain text in, report out.
 
+const normalizeSlashes = value => String(value).replace(/[\\/]+/gu, '/');
+
 /** The canonical comparison form of a path: one separator, no repeated ones, lower case for a drive-letter path (Windows paths ignore case). */
 export function normalizePath(path) {
-  const slashed = String(path).replace(/[\\/]+/gu, '/');
+  const slashed = normalizeSlashes(path);
   return /^[A-Za-z]:\//u.test(slashed) ? slashed.toLowerCase() : slashed;
 }
 
@@ -31,8 +33,22 @@ export function readPaths(streamText) {
   return reads;
 }
 
-/** The task text names `path` when it holds it in either slash form; used to check what a dispatch task tells the child to read. */
-export const namesPath = (text, path) => normalizePath(text).includes(normalizePath(path));
+/**
+ * The task text names `path` when it holds the whole path in either slash form, not as part of a longer path or file name. A drive-letter path is
+ * compared without regard to case in every component, the way Windows treats it; a POSIX path keeps its case.
+ */
+export function namesPath(text, path) {
+  const fold = /^[A-Za-z]:[\\/]/u.test(String(path));
+  const prepare = value => (fold ? normalizeSlashes(value).toLowerCase() : normalizeSlashes(value));
+  const haystack = prepare(text);
+  const needle = prepare(path);
+  for (let at = haystack.indexOf(needle); at !== -1; at = haystack.indexOf(needle, at + 1)) {
+    const before = haystack[at - 1];
+    const after = haystack.slice(at + needle.length, at + needle.length + 2);
+    if ((before === undefined || !/[\w.\-/]/u.test(before)) && !/^([\w\-/]|\.\w)/u.test(after)) return true;
+  }
+  return false;
+}
 
 /** One `{ name, path, status }` per selected resource: `path` is its canonical path under `factoryRoot`; `status` is `observed-read` when `reads` holds that path, else `not-read`. */
 export function traceReport(selected, reads, factoryRoot) {
