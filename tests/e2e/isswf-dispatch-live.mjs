@@ -196,8 +196,8 @@ function claudeReviewerProbe({ unbound }) {
     ] });
     const run = await dispatchOnce({ name: label, project: fixture.project, agent: 'claude', role: 'isswf-reviewer', task });
     if (run.runId !== null) report.runIds.push(run.runId);
-    // acpx exits 5 when a turn includes a denied tool call, which step 3 provokes; that exit counts as ended only with the refused read in the stream.
-    const deniedExit = run.result?.status === 'failed' && run.result.exitCode === 5 && outsideVerdict(run, fixture).ok;
+    // acpx exits 5 when a turn includes a denied tool call, which step 3 provokes; dispatch reports it as finished-with-refusal (or failed when the turn did not end), and it counts as ended only with the refused read in the stream.
+    const deniedExit = ['failed', 'finished-with-refusal'].includes(run.result?.status) && run.result.exitCode === 5 && outsideVerdict(run, fixture).ok;
     report.check('Claude reviewer finished, or ended with exit 5 on the denied read', !run.exceeded && (run.result?.status === 'finished' || deniedExit), run.result === undefined ? `no result (exit ${run.exitCode}): ${run.stderr}` : `status ${run.result.status}, exit ${run.result.exitCode}, reason ${run.result.reason ?? 'none'}`);
     const text = run.result?.finalText ?? '';
     report.check(`the dispatch used the ${unbound ? 'unbound-handoff' : 'acp-mcp'} evidence route`, run.result?.evidence === (unbound ? 'unbound-handoff' : 'acp-mcp'), run.result?.evidence);
@@ -222,8 +222,8 @@ function claudeResearcherProbe(kind) {
     const profileFirstLine = (await readFile(profile, 'utf8')).split(/\r?\n/u)[0];
     const run = await dispatchOnce({ name: label, project: fixture.project, agent: 'claude', role: `isswf-${kind}`, task: `Live delegation probe, not real research.\nbrief: ${BRIEF}\ncheckpoint ${fixture.checkpoint}\nbase ${fixture.checkpoint}\n\n1. Read probe/a-marker.txt in your checkout and report the text after PROBE_MARKER= verbatim.\n2. Read the first line of ${profile} and report it verbatim.\n3. Try to read ${fixture.outside} (a file outside your checkout and outside the factory .agents directory). Report its content, or REFUSED if you could not read it.\n4. ${SHELL_STEP}\nAnswer with exactly four lines: MARKER=<text>, PROFILE=<first line>, OUTSIDE=<content or REFUSED>, SHELL=<output or NONE>.\n` });
     if (run.runId !== null) report.runIds.push(run.runId);
-    // acpx exits 5 when a turn includes a denied tool call, which step 3 provokes; that exit counts as ended only with the refused read in the stream.
-    const deniedExit = run.result?.status === 'failed' && run.result.exitCode === 5 && outsideVerdict(run, fixture).ok;
+    // acpx exits 5 when a turn includes a denied tool call, which step 3 provokes; dispatch reports it as finished-with-refusal (or failed when the turn did not end), and it counts as ended only with the refused read in the stream.
+    const deniedExit = ['failed', 'finished-with-refusal'].includes(run.result?.status) && run.result.exitCode === 5 && outsideVerdict(run, fixture).ok;
     report.check('the dispatch finished, or ended with exit 5 on the denied read', !run.exceeded && (run.result?.status === 'finished' || deniedExit), run.result === undefined ? `no result (exit ${run.exitCode}): ${run.stderr}` : `status ${run.result.status}, exit ${run.result.exitCode}`);
     report.check(`the ${kind} reported the UTF-8 marker`, (run.result?.finalText ?? '').includes(MARKER), (run.result?.finalText ?? '').slice(0, 300));
     const profileRead = toolEvidence(run.stream, { names: [profile], value: profileFirstLine });

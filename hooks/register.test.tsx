@@ -1490,3 +1490,13 @@ test('both pane options register both commands and open each pane', { options: {
   expect(await $.command.run({ command: 'isswf-initiatives', args: '' })).toEqual({ text: 'Initiatives pane opened.' })
   expect(opened).toEqual(['isswf-initiatives', 'isswf-director', 'isswf-initiatives'])
 })
+
+test('a Codegraph explore call on a linked worktree is refused with the primary checkout, and one on the primary checkout is not', async ($, on) => {
+  const { put } = engine(on, '/p')
+  put('/w/main/.git/HEAD', 'ref: refs/heads/main\n')
+  put('/w/wt/.git', 'gitdir: /w/main/.git/worktrees/wt\n')
+  const explore = 'mcp__plugin_isswf_codegraph__codegraph_explore'
+  const refused = await $.tool.call({ tool: explore, query: 'q', projectPath: '/w/wt/src' })
+  expect(refused.deny).toContain('in the primary checkout /w/main.')
+  expect((await $.tool.call({ tool: explore, query: 'q', projectPath: '/w/main' })).deny).toBeUndefined()
+})

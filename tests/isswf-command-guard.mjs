@@ -153,6 +153,34 @@ for (const command of [
   assert.deepEqual(guardCommand('gh pr checks 1'), {});
 }
 
+// Process-name waiting: a loop on pgrep -f or pkill -f matches its own shell, so the wait command replaces it.
+for (const command of [
+  'while pgrep -f isswf-dispatch; do sleep 30; done',
+  'until ! pgrep -f "isswf-verify"; do sleep 10; done',
+  'while pgrep -af isswf-dispatch >/dev/null; do sleep 5; done',
+  'while pgrep --full isswf-dispatch; do sleep 5; done',
+  'for i in 1 2 3; do pgrep -f isswf-verify || break; sleep 60; done',
+  'while pkill -f -0 isswf-dispatch; do sleep 5; done',
+  'while /usr/bin/pgrep -fl isswf; do sleep 5; done',
+  'while ($true) { pgrep -f isswf-dispatch; Start-Sleep -Seconds 5 }',
+  'watch -n 5 pgrep -f isswf-dispatch',
+]) refused(command, 'process-waiting');
+for (const command of [
+  'pgrep -f isswf-dispatch',
+  'pgrep -x node',
+  'pgrep -u iseoane node',
+  'if pgrep -f isswf-dispatch; then echo busy; fi',
+  'while pgrep -x node; do sleep 5; done',
+  'for p in a b; do echo $p; done',
+  'pgrep -f isswf-dispatch && echo running',
+  'echo "while pgrep -f x; do sleep 1; done"',
+  'node tools/isswf-wait.mjs --timeout 600 /r/a /r/b',
+]) allowed(command);
+{
+  const verdict = guardCommand('while pgrep -f isswf-dispatch; do sleep 30; done');
+  for (const part of ['process-waiting', 'matches its own shell', 'tools/isswf-wait.mjs', 'not a retry signal']) assert.ok(verdict.deny.includes(part), part);
+}
+
 // Package acquisition.
 for (const command of [
   'npx --version',
@@ -500,6 +528,69 @@ assert.equal(QUOTED.source, String.raw`(["'])(?:(?!\1)[\s\S])*\1`);
 assert.equal(HEREDOC.flags + QUOTED.flags, 'gg');
 const paneText = raw => raw.replace(HEREDOC, '$3\n').replace(QUOTED, quoted => (/\s/.test(quoted) ? '""' : quoted));
 assert.equal(paneText('git commit -F - <<EOF > out.txt\n.factory/initiatives/I0001/plan.md\nEOF\ncat "a b" ".factory/x"'), 'git commit -F -  > out.txt\ncat "" ".factory/x"');
+
+// Codegraph guard: an explore call whose `projectPath` is inside a linked worktree is refused with the primary checkout to use.
+{
+  const { checkCodegraphCall } = await load('tools/isswf-codegraph-guard-core.mjs');
+  const files = {
+    '/w/main/.git/HEAD': 'ref: refs/heads/main\n',
+    '/w/wt/.git': 'gitdir: /w/main/.git/worktrees/wt\n',
+    '/w/sub/.git': 'gitdir: /w/main/.git/modules/sub\n',
+    'c:/Work/main/.git/HEAD': 'ref: refs/heads/main\n',
+    'c:/Work/wt/.git': 'gitdir: C:/Work/main/.git/worktrees/wt\n',
+    'c:/Work/wt2/.git': 'gitdir: C:\\Work\\main\\.git\\worktrees\\wt2\n',
+    '/w/rel/.git': 'gitdir: ../main/.git/worktrees/rel\n',
+  };
+  const read = async path => {
+    if (path in files) return files[path];
+    throw new Error(`ENOENT ${path}`);
+  };
+  const tool = 'mcp__codegraph__codegraph_explore';
+  const verdict = (projectPath, name = tool, cwd = '/w/other') => checkCodegraphCall({ tool: name, input: { query: 'q', projectPath }, cwd, read });
+  const refusal = async (projectPath, primary, name) => {
+    const { deny } = await verdict(projectPath, name);
+    assert.ok(deny?.includes(`in the primary checkout ${primary}.`), `${projectPath}: ${deny}`);
+    assert.ok(deny.includes('not a retry signal'), 'the refusal is a process rule');
+  };
+  await refusal('/w/wt', '/w/main');
+  await refusal('/w/wt/src/deep', '/w/main');
+  await refusal('/w/wt/', '/w/main');
+  await refusal('C:\\Work\\wt\\src', 'C:/Work/main');
+  await refusal('c:/Work/wt', 'C:/Work/main');
+  await refusal('C:\\Work\\wt2', 'C:/Work/main');
+  await refusal('/w/rel', '/w/main');
+  await refusal('/w/wt', '/w/main', 'mcp__plugin_codegraph_codegraph__codegraph_explore');
+  await refusal('/w/wt', '/w/main', 'codegraph_explore');
+  assert.deepEqual(Object.keys(await checkCodegraphCall({ tool, input: { projectPath: 'wt' }, cwd: '/w', read })), ['deny'], 'a relative path resolves against the session directory');
+  for (const [label, outcome] of [
+    ['the primary checkout', await verdict('/w/main')],
+    ['a subdirectory of the primary checkout', await verdict('/w/main/src')],
+    ['the primary checkout on Windows', await verdict('C:\\Work\\main\\src')],
+    ['a submodule', await verdict('/w/sub')],
+    ['a path outside any checkout', await verdict('/tmp/none')],
+    ['another tool', await verdict('/w/wt', 'mcp__codegraph__codegraph_search')],
+    ['a Bash call', await verdict('/w/wt', 'Bash')],
+    ['no projectPath', await checkCodegraphCall({ tool, input: { query: 'q' }, cwd: '/w/wt', read })],
+    ['no input', await checkCodegraphCall({ tool, input: undefined, cwd: '/w/wt', read })],
+    ['a read that faults', await checkCodegraphCall({ tool, input: { projectPath: '/w/wt' }, cwd: '/w', read: () => { throw new Error('boom'); } })],
+  ]) assert.deepEqual(outcome, {}, `${label} passes`);
+
+  // Pi: the `tool_call` handler blocks the explore call on real files, with no process and no model.
+  const root = await mkdtemp(join(tmpdir(), 'codegraph-guard-'));
+  await mkdir(join(root, 'main', '.git', 'worktrees', 'wt'), { recursive: true });
+  await mkdir(join(root, 'wt', 'src'), { recursive: true });
+  await writeFile(join(root, 'main', '.git', 'HEAD'), 'ref: refs/heads/main\n');
+  await writeFile(join(root, 'wt', '.git'), `gitdir: ${join(root, 'main', '.git', 'worktrees', 'wt').replaceAll('\\', '/')}\n`);
+  const handlers = [];
+  registerGuard({ on: (name, handler) => handlers.push([name, handler]) });
+  const handler = handlers.find(([name]) => name === 'tool_call')[1];
+  const blocked = await handler({ toolName: 'codegraph_explore', input: { query: 'q', projectPath: join(root, 'wt', 'src') } }, { cwd: root });
+  assert.equal(blocked?.block, true);
+  assert.ok(blocked.reason.includes('in the primary checkout'), blocked.reason);
+  assert.equal(await handler({ toolName: 'codegraph_explore', input: { query: 'q', projectPath: join(root, 'main') } }, { cwd: root }), undefined);
+  assert.equal(await handler({ toolName: 'codegraph_explore', input: { query: 'q' } }, { cwd: join(root, 'wt') }), undefined);
+  await rm(root, { recursive: true, force: true });
+}
 
 // Packaging: the package extension covers the main session; the worker is the only profile with `bash`, so only it declares the guard
 // for its child. `subagentOnlyExtensions` takes a comma-separated list, so the worker keeps its record guard next to it.
