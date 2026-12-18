@@ -3,7 +3,7 @@ import { readFile, realpath, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { BRIEF_PATH, checkReferences, fullShaAfter } from './isswf-dispatch-guard-core.mjs';
 import { handoffReferences } from './isswf-handoff-core.mjs';
-import { assertSupportedDiffRepository, diffArguments, diffEnvironment, runGit, validateBinding, validateContentBinding, validateDiffBinding } from './git-evidence.mjs';
+import { assertSupportedDiffRepository, contentPath, diffArguments, diffEnvironment, runGit, validateBinding, validateContentBinding, validateDiffBinding } from './git-evidence.mjs';
 import { locateGit } from './trusted-git.mjs';
 
 // The binding limits of the reviewer's three evidence tools: the identity envelope, the raw patch and the raw content bytes, each
@@ -57,7 +57,7 @@ export async function reviewBindings({ project, task }) {
   const paths = [...new Set([...changed, 'REVIEW.md', ...(brief ? [brief] : [])])];
   // The consumers the handoff lists are readable at the candidate too, in the room the changed paths leave: a long list never turns a bound review unbound.
   const envelope = await readFile(handoffReferences(task).path, 'utf8').then(JSON.parse, () => undefined);
-  const consumers = Array.isArray(envelope?.consumers?.files) ? envelope.consumers.files.filter(path => typeof path === 'string') : [];
+  const consumers = Array.isArray(envelope?.consumers?.files) ? envelope.consumers.files.filter(contentPath) : [];
   for (const path of consumers) if (paths.length < MAX_CONTENT_PATHS && !paths.includes(path)) paths.push(path);
   if (paths.length > MAX_CONTENT_PATHS) throw fail('content-paths-out-of-range', `the review names ${paths.length} content paths; the binding allows at most ${MAX_CONTENT_PATHS}`);
   const common = { version: 1, repository, baseSha: base, candidateSha: candidate, gitExecutable, timeoutMs: REVIEW_TIMEOUT_MS };

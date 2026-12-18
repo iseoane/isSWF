@@ -122,7 +122,8 @@ export function validateDiffBinding(value) {
   }
 }
 
-const contentPath = value => {
+/** Whether a value is a path the content allowlist accepts: a repository-relative forward-slash path without pathspec magic. */
+export const contentPath = value => {
   if (typeof value !== 'string' || !value || Buffer.byteLength(value, 'utf8') > 1024 || value.includes('\0') || value.includes('\\') || value.startsWith('/') || /^[A-Za-z]:/u.test(value) || value.startsWith('\\') || value.startsWith(':(') || value.startsWith(':/') || value.startsWith('!') || value.startsWith('^') || /[*?\[\]]/u.test(value)) return false;
   const parts = value.split('/');
   return parts.every(part => part && part !== '.' && part !== '..');
