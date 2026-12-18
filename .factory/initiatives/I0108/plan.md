@@ -35,6 +35,7 @@ Integration: initiative-branch
 - 2026-12-18: J023 V001 and J032 V001 failed only on `git diff --check` (trailing space after the "Required red/green commit pairs" label in A001; the same in J009, J018, J020); workers report the check clean without the base range. Coordinator removed the spaces inline (i0108-j023 72198fc2, i0108-j032 540e4664). Operator "Ok" to J037: a mechanical check instead of prose.
 - 2026-12-18: Worker model comparison (J018 Opus low $2.51, 3 blocking incl. a false record line; J023 Opus medium $4.11, 0 content blocking; Sonnet medium 9 jobs $0.18-1.57, 2 first-round passes). Operator "ok": Sonnet medium stays the default worker; Opus medium for size M or design-heavy jobs. J018 V001 F2 option (a): the retrospective cutoff becomes a per-project setting. Coordinator correction records J023/J032 A002 and J009/J027 A003 (mechanical fixes; J027 gate-tamper pairs replayed by the coordinator) and delta reviews J009/J020/J027 V003, J023/J032 V002; J018 A002 with Sonnet medium.
 - 2026-12-18: J018 V001 F7: operator "no lo recuerdo" whether a retrospective was proposed at the I0106/I0107 close; the `Coordinator 2026-12-18: retrospective skipped at close (no answer).` lines stay. J030: operator "si lanzalo": a worker finishes A001 (job-tier verify and commit), no code change.
+- 2026-12-18: Operator "Ok a los jobs pendientes" (J033-J037). J035 and J037 start now (Sonnet medium). J034 waits for J037 (same templates and record check); J036 waits for J018 to integrate (same plan-core, status and pane code); J033 needs the operator interview on the allowlist location first.
 
 - 2026-12-18: During the I0108 workflow review (stage 5, integration) the coordinator observed that the LOW/MEDIUM/HIGH risk that decides whether a job merges under the standing permission is the coordinator's own unrecorded judgment, and proposed a check (I0108 J013). Operator: "lo del juicio lo tratare a futuro". The operator then asked to evaluate Warp's merge-risk page (https://www.warp.dev/merge-risk and its skill warpdotdev/common-skills `.agents/skills/merge-risk/SKILL.md`: Alignment, Impact x2, Verification x2, Rollback cost x1.5, Error detection; weighted mean, low < 1.5, medium < 2.25, high >= 2.25), the Claude Ship post (https://claude.dev/blog/the-work-after-you-open-a-pr/: Claude Approvals path rules, strictest rule wins, no-override human paths, observe before enforce) and Claude Code's eval-builder. Coordinator recommendation: the independent reviewer scores merge risk with an adapted rubric, mechanical floors from machine-readable person-only paths cannot be lowered, `isswf-integrate` reads the risk from the review record, observe mode first; Claude Approvals, /ship and /steward stay outside the factory (Claude-only, cloud, billed, no Windows watch). Operator: "añadelo como inicitiva no?", then "perdon queria decir como jobs de la 108": the merge-risk work is jobs J013-J017 of I0108 (the briefly created I0109 was removed before publication). Each job is pending until the operator starts it.
 - 2026-12-18: Reserved: `REVIEW.md` and grant or authority code are operator-reserved changes; J013 and J016 touch them and need the operator's approval at integration even under an initiative start.
@@ -525,13 +526,13 @@ Integration: initiative-branch
 
 ## J035
 
-- Status: pending
+- Status: in-progress
 - Size: S, dispatch selection fix
 - Objective: A per-call model and effort choice (the `Override:` line or a `--selection` file) reaches both the launch and the review record, so the override the guard demands is the one the call carries and the record states the model that ran
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J035/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J035/brief-r1.md)
 - Blocker: None.
-- Next step: Brief when the order reaches it.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
@@ -553,13 +554,13 @@ Integration: initiative-branch
 
 ## J037
 
-- Status: pending
+- Status: in-progress
 - Size: S, record check
 - Objective: Trailing whitespace in an initiative record and a `git diff --check` reported clean without the candidate range are caught when the record is written, not by the reviewer
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J037/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J037/brief-r1.md)
 - Blocker: None.
-- Next step: Brief when the order reaches it.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
