@@ -44,6 +44,7 @@ Integration: initiative-branch
 - 2026-12-18: Operator "1 a, 2 aprobado, 3 B, 4 ¿?, 5 ok, 6 todo lo de Windows al final si no sirve el ci": (1) the I0108 records reach `main` now as one records-only commit under the records-only direct push grant, replacing the single-pull-request route of the decision above, so pull request #77 coverage finds the J028 reviews and J030 can integrate; (2) J011 approved although it touches `.agents/roles/reviewer.md`; (3) J033 keeps its allowlist in a file under the state directory; (4) the reserved-path question for J013 and J016 is explained again; (5) J017 may use the billed eval-builder; (6) Windows verification (J026 and any other) runs at the end, and only where CI on Windows does not cover it.
 - 2026-12-18: Asked whether J013-J016 start in their turn with the operator approving each before integration, operator: "Si la memoria no da ve más despacio": they start in their turn and integrate only after the operator approves; parallel work is limited by free memory (a worktree preparation was killed at exit 137 with three workers running), so no new worker starts while three are running.
 - 2026-12-18: Six reviewed jobs (J018, J032, J029, J003, J020, J027) could not integrate (`not-stamped`): their workers reported a passing job tier, but the run withheld the stamp (a dirty or untracked working tree, reported only on stderr) and the run still exited 0. Operator: "lo de que las verificaciones queden sin sello no lo podemos solventar para que deje de pasar? E intenta integrar lo que llevemos completado": J040 added; a verification-only worker run per job stamps the six, one at a time. Operator "Ok" to the rebase plan for J009, J011, J025 and J039 (conflicts with the integrated jobs), with one more review round for J009.
+- 2026-12-18: J033 V001 passed and J033 is integrated. Its F1 (a legacy `.github/allowed-identities.json` that does not parse now disables the identity check instead of refusing): asked whether to add a correction job or document the behavior, operator: "Ok": J041 added and started on the initiative branch tip.
 
 ## J001
 
@@ -640,3 +641,17 @@ Integration: initiative-branch
 ### Acceptance
 
 - `isswf-verify --tier job` states in its JSON whether the stamp was written or withheld and why, and a whole job-tier run whose checks pass but whose stamp is withheld exits non-zero with a named code; the attempt record check refuses an `isswf-verify` job-tier entry that reports a pass at a commit with no stamp in the store (code that differs only in work records counts, as for the integration gate), naming the entry; the worker profile or attempt template says the tier runs on a clean, committed tree; focused tests; en/es docs. Found 2026-12-18: J018, J032, J029, J003, J020 and J027 passed review unstamped.
+
+## J041
+
+- Status: in-progress
+- Size: S, identity check correction (security-focused review)
+- Objective: A legacy identity allowlist that does not parse refuses integration instead of disabling the identity check
+- Depends on: J033
+- Brief: [brief-r1.md](jobs/J041/brief-r1.md)
+- Blocker: None.
+- Next step: Worker attempt A001 in its worktree.
+
+### Acceptance
+
+- When the state directory has no allowlist and `.github/allowed-identities.json` exists but is not valid JSON, `isswf-integrate` refuses with `identity-allowlist-unreadable` as before J033; only valid JSON of a foreign schema counts as the project's own file; a test covers the broken legacy file, the foreign-schema file and the migrated file; en/es docs state the rule. Source: J033 V001 F1.
