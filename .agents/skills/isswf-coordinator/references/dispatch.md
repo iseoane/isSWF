@@ -26,7 +26,7 @@ When a writer's accepted outcome depends on host/cross-host integration, before 
 
 ### Select a read-only role
 
-When a planner or other read-only role would help, it may be selected within the current assignment, approved host/model/cost boundary and remaining actor/correction budget without routine operator confirmation; role selection grants no additional costs, actors, installation, model substitution, retries or nested delegation. If a needed fact is technically investigable within the grant, investigate it; ask the operator only for the specific product or permission decision they alone can provide, and record the resume condition in the existing plan or brief.
+When a planner or other read-only role would help, it may be selected within the current assignment, approved host/model/cost boundary and remaining actor/correction budget without routine operator confirmation; role selection grants no additional costs, actors, installation, model substitution, retries or nested delegation. The [trigger table](../SKILL.md#optional-methodology-triggers) decides when the planner applies, and the coordinator plans itself when it does not. If a needed fact is technically investigable within the grant, investigate it; ask the operator only for the specific product or permission decision they alone can provide, and record the resume condition in the existing plan or brief.
 
 ## Child dispatch
 
