@@ -105,4 +105,4 @@ Apply the proposals of `.factory/retrospectives/2026-12-07-i0076.md` (P1-P4) and
 
 ## Proposals
 
-- Read the Claude Code release notes from 2.1.299 to 2.1.311 for the `tooling/host-tests` lock bump of J003 (V001 F3 known-limit); the dev-only host checks pass at 2.1.311.
+- Read the Claude Code release notes from 2.1.299 to 2.1.311 for the `tooling/host-tests` lock bump of J003 (V001 F3 known-limit); the dev-only host checks pass at 2.1.311. Discarded 2026-12-18 by the operator in I0108 (host checks cover it; the lock moved on).
