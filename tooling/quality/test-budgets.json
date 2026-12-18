@@ -74,7 +74,7 @@
   "tests/isswf-plan-commit-guard-close.mjs": 309,
   "tests/isswf-plan-commit-guard-parity.mjs": 255,
   "tests/isswf-plan-commit-guard-records.mjs": 200,
-  "tests/isswf-plan-commit-guard.mjs": 175,
+  "tests/isswf-plan-commit-guard.mjs": 205,
   "tests/isswf-plan-edit.mjs": 5,
   "tests/isswf-projects.mjs": 50,
   "tests/isswf-record-check.mjs": 194,
