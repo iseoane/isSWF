@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { diffArguments, diffEnvironment, gitEnvironment, runGit } from './git-evidence.mjs';
 import { baseBranchRef, configuredBaseBranch } from './isswf-base-branch.mjs';
+import { resolveHost } from './isswf-director.mjs';
 import { buildEnvelope, changedSymbols, codegraphCallers, consumersBlock, isCodePath, MAX_DIFF_BYTES, remergeDiffArguments, supportsRemergeDiff } from './isswf-handoff-core.mjs';
 import { reviewCoverage, reviewIds } from './isswf-handoff-coverage-core.mjs';
 import { REVIEWER_AGENTS, selectionEntry } from './isswf-dispatch-guard-core.mjs';
@@ -142,7 +143,7 @@ const SEARCH_MAX_BUFFER = 1024 * 1024;
 const MATCHES_PER_FILE = 3;
 const MATCHES_PER_SYMBOL = 40;
 
-const codegraphAnswer = (symbol, root) => execFileSync('codegraph', ['node', symbol, '--path', root], { encoding: 'utf8', timeout: SEARCH_TIMEOUT_MS, maxBuffer: SEARCH_MAX_BUFFER, windowsHide: true });
+const codegraphAnswer = (symbol, root, { command, prefix }) => execFileSync(command, [...prefix, 'node', symbol, '--path', root], { encoding: 'utf8', timeout: SEARCH_TIMEOUT_MS, maxBuffer: SEARCH_MAX_BUFFER, windowsHide: true });
 
 // The line of `path` at the candidate, or '' when the candidate has no such file.
 function candidateLines(git, candidate, path, cache) {
@@ -157,18 +158,18 @@ function candidateLines(git, candidate, path, cache) {
 /**
  * The callers and tests of the symbols the diff changes, read at the candidate and outside the files the diff changes, or `undefined` when the diff
  * changes no code symbol or nothing consumes them. Codegraph answers when the project has a `.codegraph/` index and every question succeeds; the
- * index describes the working tree, so each place it names is checked at the candidate. Otherwise a bounded `git grep -w` of the candidate answers.
+ * index describes the working tree, so each place it names is checked at the candidate. Codegraph starts the way the director starts a host (`resolveHost`): on Windows its `.exe`, and a `.cmd` shim without a launcher script cannot start without a shell, so the Git search answers. Otherwise a bounded `git grep -w` of the candidate answers.
  * The block names its `source`; the limits and their named cuts are the core's.
  */
-export async function findConsumers({ root, git, candidate, changed, diffText, runCodegraph = codegraphAnswer }) {
+export async function findConsumers({ root, git, candidate, changed, diffText, runCodegraph = codegraphAnswer, platform = process.platform, env = process.env }) {
   const { symbols, truncated } = changedSymbols(diffText);
   if (!symbols.length) return undefined;
   const skip = new Set(changed);
   const lines = new Map();
   const indexed = Boolean(await lstat(join(root, '.codegraph')).catch(() => undefined));
-  const viaCodegraph = () => symbols.map(symbol => ({
+  const viaCodegraph = start => symbols.map(symbol => ({
     symbol,
-    references: codegraphCallers(runCodegraph(symbol, root)).filter(({ path }) => !skip.has(path) && isCodePath(path) && candidateLines(git, candidate, path, lines) !== undefined)
+    references: codegraphCallers(runCodegraph(symbol, root, start)).filter(({ path }) => !skip.has(path) && isCodePath(path) && candidateLines(git, candidate, path, lines) !== undefined)
       .map(({ path, line }) => ({ path, line, text: candidateLines(git, candidate, path, lines)[line - 1] ?? '' })),
   }));
   const viaGrep = () => symbols.map(symbol => {
@@ -187,8 +188,9 @@ export async function findConsumers({ root, git, candidate, changed, diffText, r
   });
   let found;
   let source = 'git-grep';
-  if (indexed) {
-    try { found = viaCodegraph(); source = 'codegraph'; } catch { /* the Git search below answers */ }
+  const start = indexed ? await resolveHost('codegraph', { platform, env, cwd: root }).catch(() => undefined) : undefined;
+  if (start) {
+    try { found = viaCodegraph(start); source = 'codegraph'; } catch { /* the Git search below answers */ }
   }
   found ??= viaGrep();
   const block = consumersBlock({ source, candidate, found, symbolsTruncated: truncated });
