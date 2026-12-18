@@ -333,7 +333,7 @@ try {
   const widened = prepare({ '--checkpoint': later, '--candidate': later, '--worktree': join(temp, 'named-tree'), '--out': join(temp, 'out-widened') });
   assert.equal(widened.ok, true, JSON.stringify(widened));
   const widenedBlock = JSON.parse(await readFile(JSON.parse(await readFile(widened.handoff.path, 'utf8')).checks.path, 'utf8'));
-  assert.deepEqual(widenedBlock.checks.map(entry => entry.argv), [['git', 'diff', '--check', base, later], ['node', '--version'], ['git', 'rev-parse', '--verify', 'does-not-exist'], ['node', '--import', 'absent-module-xyz', 'src/a.txt']], 'an uncommitted brief edit adds no command to the run');
+  assert.deepEqual(widenedBlock.checks.map(entry => entry.argv), [['git', 'diff', '--check', base, later], ['node', '--version'], ['git', 'rev-parse', '--verify', 'does-not-exist'], ['node', '--import', 'absent-module-xyz', 'src/a.txt'], ['node', '--import', './gone-relative.mjs', 'src/a.txt']], 'an uncommitted brief edit adds no command to the run');
   assert.deepEqual(widenedBlock.skipped, [{ command: 'npm run check', reason: 'not-eligible' }, { command: 'node --help', reason: 'not-in-brief' }, { command: 'node tests/missing.mjs .', reason: 'not-in-brief' }], 'the command only the candidate copy names is recorded as not-in-brief');
 
   // Without --worktree the project checkout must be at the candidate: a later HEAD refuses before the record.
@@ -342,7 +342,7 @@ try {
   git(root, 'commit', '-qm', 'candidate-copy brief');
   const ahead = prepare({ '--checkpoint': later, '--candidate': later, '--out': join(temp, 'out-ahead') });
   assert.equal(ahead.ok, true, JSON.stringify(ahead));
-  assert.deepEqual((await blockOf(ahead)).skipped.filter(entry => entry.reason === 'checkout-not-at-candidate').map(entry => entry.command), ['node --version', 'git rev-parse --verify does-not-exist', 'node --import absent-module-xyz src/a.txt'], 'a checkout at another commit names the reason for each check');
+  assert.deepEqual((await blockOf(ahead)).skipped.filter(entry => entry.reason === 'checkout-not-at-candidate').map(entry => entry.command), ['node --version', 'git rev-parse --verify does-not-exist', 'node --import absent-module-xyz src/a.txt', 'node --import ./gone-relative.mjs src/a.txt'], 'a checkout at another commit names the reason for each check');
   await rm(ahead.record);
   assert.equal((await records()).includes('V003.md'), false, 'no review record is left');
 
