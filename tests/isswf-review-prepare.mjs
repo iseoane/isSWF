@@ -285,7 +285,7 @@ try {
   await refusesWorktree(await prepareFresh({ '--worktree': join(temp, 'plain-dir') }), 'worktree-exists', 'path is not a worktree');
 
   // Named checks: the prior review's backticked commands run when the brief at the checkpoint lists them and are skipped otherwise.
-  await write(BRIEF, briefText('\n- Checks and expected evidence: `node --version`; `git rev-parse --verify does-not-exist`; `npm run check`\n'));
+  await write(BRIEF, briefText('\n- Checks and expected evidence: `node --version`; `git rev-parse --verify does-not-exist`; `npm run check`; `node --import absent-module-xyz src/a.txt`\n'));
   git(root, 'add', BRIEF);
   git(root, 'commit', '-qm', 'brief with checks');
   const later = git(root, 'rev-parse', 'HEAD');
@@ -300,7 +300,7 @@ try {
   assert.equal(dirty.ok, true, JSON.stringify(dirty));
   const dirtyBlock = await blockOf(dirty);
   assert.deepEqual(dirtyBlock.checks.map(entry => entry.argv), [['git', 'diff', '--check', base, later]], 'no named check runs in a checkout with changes');
-  assert.deepEqual(dirtyBlock.skipped.filter(entry => entry.reason === 'checkout-not-clean').map(entry => entry.command), ['node --version', 'git rev-parse --verify does-not-exist'], 'each runnable check names the checkout reason');
+  assert.deepEqual(dirtyBlock.skipped.filter(entry => entry.reason === 'checkout-not-clean').map(entry => entry.command), ['node --version', 'git rev-parse --verify does-not-exist', 'node --import absent-module-xyz src/a.txt'], 'each runnable check names the checkout reason');
   await rm(dirty.record);
   git(root, 'checkout', '--', 'src/a.txt');
   const checked = prepare({ '--checkpoint': later, '--candidate': later, '--worktree': join(temp, 'named-tree'), '--out': checksOut });
@@ -310,10 +310,13 @@ try {
   assert.equal(block.kind, 'isswf.review-checks');
   assert.equal(block.candidateSha, later);
   assert.equal(block.passed, false, 'a failing check is recorded, not a refusal');
-  assert.deepEqual(block.checks.map(entry => entry.argv), [['git', 'diff', '--check', base, later], ['node', '--version'], ['git', 'rev-parse', '--verify', 'does-not-exist']]);
+  assert.deepEqual(block.checks.map(entry => entry.argv), [['git', 'diff', '--check', base, later], ['node', '--version'], ['git', 'rev-parse', '--verify', 'does-not-exist'], ['node', '--import', 'absent-module-xyz', 'src/a.txt']]);
   assert.equal(block.checks[0].exitCode, 0, 'the clean reviewed range passes');
   assert.equal(block.checks[1].exitCode, 0, 'the first named check runs and its exit code is recorded');
   assert.notEqual(block.checks[2].exitCode, 0, 'a failing named check is recorded, not refused');
+  assert.equal(block.checks[2].notObserved, undefined, 'a check that fails on its own result is a candidate failure');
+  assert.notEqual(block.checks[3].exitCode, 0, 'a check that cannot load a module fails');
+  assert.equal(block.checks[3].notObserved, 'missing-module', 'a missing module is named as not observed, not as a candidate failure');
   assert.deepEqual(block.skipped, [{ command: 'npm run check', reason: 'not-eligible' }, { command: 'node tests/missing.mjs .', reason: 'not-in-brief' }], 'a listed non-node/git command and a command the brief at the checkpoint does not list are skipped');
   const blockBytes = await readFile(checkedEnvelope.checks.path);
   assert.equal(checkedEnvelope.checks.bytes, blockBytes.length);
@@ -337,7 +340,7 @@ try {
   git(root, 'commit', '-qm', 'candidate-copy brief');
   const ahead = prepare({ '--checkpoint': later, '--candidate': later, '--out': join(temp, 'out-ahead') });
   assert.equal(ahead.ok, true, JSON.stringify(ahead));
-  assert.deepEqual((await blockOf(ahead)).skipped.filter(entry => entry.reason === 'checkout-not-at-candidate').map(entry => entry.command), ['node --version', 'git rev-parse --verify does-not-exist'], 'a checkout at another commit names the reason for each check');
+  assert.deepEqual((await blockOf(ahead)).skipped.filter(entry => entry.reason === 'checkout-not-at-candidate').map(entry => entry.command), ['node --version', 'git rev-parse --verify does-not-exist', 'node --import absent-module-xyz src/a.txt'], 'a checkout at another commit names the reason for each check');
   await rm(ahead.record);
   assert.equal((await records()).includes('V003.md'), false, 'no review record is left');
 
@@ -656,6 +659,43 @@ try {
   await rm(skippedReplay.record);
   git(root, 'worktree', 'remove', '--force', replayTree);
   git(root, 'checkout', '--', `${JOB}/A901.md`);
+
+  // Dependencies of the review worktree: the candidate's locked installs (tooling/quality, tooling/host-tests) come from the project checkout's
+  // installed copy when its lockfile equals the candidate's, without leaving the worktree dirty; anything else is a named refusal.
+  const lockedPaths = ['tooling/quality', 'tooling/host-tests'];
+  for (const name of lockedPaths) {
+    await write(`${name}/package.json`, '{"name":"fixture","private":true}\n');
+    await write(`${name}/package-lock.json`, '{"lockfileVersion":3}\n');
+  }
+  git(root, 'add', '-A');
+  git(root, 'commit', '-qm', 'locked installs');
+  const depsCandidate = git(root, 'rev-parse', 'HEAD');
+  const depsTree = join(temp, 'deps tree');
+  const prepareDeps = extra => prepare({ '--checkpoint': depsCandidate, '--candidate': depsCandidate, '--base': undefined, '--worktree': depsTree, '--out': join(temp, `out-deps-${Math.random().toString(36).slice(2)}`), ...extra }, { allow: false });
+  const refusesDeps = (result, code, name, label) => {
+    assert.equal(result.ok, false, `${label}: ${JSON.stringify(result)}`);
+    assert.equal(result.code, code, `${label}: ${JSON.stringify(result)}`);
+    assert.equal(result.field, name, `${label}: the refusal names the install`);
+    assert.ok(result.detail.includes(`npm ci --prefix ${name} --ignore-scripts --no-audit --no-fund`), `${label}: the refusal says what to install: ${result.detail}`);
+  };
+  refusesDeps(prepareDeps(), 'review-deps-missing', 'tooling/quality', 'no installed copy in the project checkout');
+  assert.equal((await records()).includes('V003.md'), false, 'a dependency refusal creates no record');
+  for (const name of lockedPaths) await write(`${name}/node_modules/marker.txt`, `${name}\n`);
+  await write('tooling/host-tests/package-lock.json', '{"lockfileVersion":3,"changed":true}\n');
+  refusesDeps(prepareDeps(), 'review-deps-lock-differs', 'tooling/host-tests', 'a lockfile that differs from the candidate');
+  await write('tooling/host-tests/package-lock.json', '{"lockfileVersion":3}\n');
+  const shared = prepareDeps();
+  assert.equal(shared.ok, true, JSON.stringify(shared));
+  for (const name of lockedPaths) assert.equal(await readFile(join(depsTree, ...name.split('/'), 'node_modules', 'marker.txt'), 'utf8'), `${name}\n`, `${name} is available in the review worktree`);
+  assert.equal(git(depsTree, 'status', '--porcelain', '--untracked-files=all'), '', 'the linked dependencies leave the review worktree clean');
+  assert.equal(git(depsTree, 'ls-files', '--', 'tooling/host-tests/node_modules'), '', 'no tracked file is added');
+  await rm(shared.record);
+  const reusedDeps = prepareDeps();
+  assert.equal(reusedDeps.ok, true, `a worktree that already has its dependencies is reused: ${JSON.stringify(reusedDeps)}`);
+  await rm(reusedDeps.record);
+  git(root, 'worktree', 'remove', '--force', depsTree);
+  await rm(join(root, 'tooling'), { recursive: true, force: true });
+  git(root, 'checkout', '--', 'tooling');
 
   // The parser reads one line per pair and never lends one pair's command to another; Windows and POSIX path forms and paths with spaces.
   assert.equal(typeof core.replayRequests, 'function', 'the core parses the pair lines');
