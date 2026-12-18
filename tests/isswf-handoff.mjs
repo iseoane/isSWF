@@ -333,6 +333,13 @@ try {
     await rm(join(root, '.codegraph'), { recursive: true });
     assert.equal((await findConsumers({ ...common, runCodegraph: () => { throw new Error('not asked without an index'); } })).source, 'git-grep');
     assert.equal(await findConsumers({ ...common, diffText: 'diff --git a/docs/x.md b/docs/x.md\n+function nothing() {\n' }), undefined, 'a diff that changes no code symbol lists no consumers');
+
+    // A caller whose path has non-ASCII characters is listed under its real name, not dropped because Git quotes it.
+    await write('src/ñandú.mjs', "import { compute } from './lib.mjs';\ncompute(4);\n");
+    git(root, 'add', '-A');
+    git(root, 'commit', '-qm', 'non-ascii caller');
+    const accented = await findConsumers({ ...common, candidate: git(root, 'rev-parse', 'HEAD') });
+    assert.deepEqual([...accented.files].sort(), ['src/use.mjs', 'src/ñandú.mjs', 'tests/lib.test.mjs'], 'a non-ASCII path is a consumer like any other');
   }
 } finally {
   await rm(temp, { recursive: true, force: true });
