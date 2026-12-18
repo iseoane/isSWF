@@ -10,6 +10,7 @@ Integration: initiative-branch
 - 2026-12-18: Operator: "estas metiendo todo a proposals cuando deberian ir a la iniciativa... deberian ser jobs de la iniciativa". The review findings are jobs J002-J009 of this initiative, not proposals; P2 (impact map) and P5 (reading map and quality inventory) are one job, J003. Each job is pending until the operator starts it.
 - 2026-12-18: Operator asked whether workers really apply the principles and references when they should. Evidence: in the I0104-I0107 attempt records, every Required-resource consumption entry is self-reported (93 mentions, none observed from a trace); reviews often record the selected-method assessment as "not re-run" and two leave it empty. J009 is the trace check of reads; J010 makes the per-resource application statement mandatory.
 - 2026-12-18: Stage 4 (review): the Claude reviewer has no shell and reads only the handoff files, so it cannot see consumers outside the diff, and it reruns nothing beyond what review-prepare replays. Operator: "ok a añadir j011 y j012". The reviewer effort (opus/low) was raised as an operator configuration question, not a job.
+- 2026-12-18: Asked whether to raise the Claude reviewer effort from low to medium. Operator: "en su momento ponerlo a medium o low no parecia haber gran diferencia". Kept at opus/low.
 
 
 ## J001
