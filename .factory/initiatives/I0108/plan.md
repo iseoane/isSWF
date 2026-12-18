@@ -697,27 +697,31 @@ Integration: initiative-branch
 
 ## J041
 
-- Status: in-progress
+- Status: completed
 - Size: S, identity check correction (security-focused review)
 - Objective: A legacy identity allowlist that does not parse refuses integration instead of disabling the identity check
 - Depends on: J033
 - Brief: [brief-r2.md](jobs/J041/brief-r2.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - When the state directory has no allowlist and `.github/allowed-identities.json` exists but is not valid JSON, `isswf-integrate` refuses with `identity-allowlist-unreadable` as before J033; only valid JSON of a foreign schema counts as the project's own file; a test covers the broken legacy file, the foreign-schema file and the migrated file; en/es docs state the rule. Source: J033 V001 F1.
 
+### Evidence
+
+- V001 pass (security-focused; F1 F2 not-material); job-tier stamp 80600f72, later commits records only; integration approved by the operator (c803f8be)
+
 ## J042
 
-- Status: pending
+- Status: in-progress
 - Size: S, review preparation
 - Objective: A review handoff replays the checks that need the host-test dependencies, instead of reporting them as infrastructure failures
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J042/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J042/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when the operator starts this job or the initiative.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
