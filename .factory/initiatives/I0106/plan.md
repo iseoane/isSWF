@@ -34,7 +34,7 @@ Integration: initiative-branch
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: A001 under brief r1, then review V001.
+- Next step: None.
 
 ### Acceptance
 
@@ -42,7 +42,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V003 pass at f3b6e860 (V001 F1-F3 fixed in A002; V002 inconclusive only on an unobserved test, coordinator ran it and replayed RED/GREEN); job tier exit 0 in 177 s; initiative tier exit 0 in 319 s at b0a249f1; PR #75 CI green, merged 4082b9df; close verification exit 0 in 213 s
 
 ## J003
 
