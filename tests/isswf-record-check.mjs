@@ -367,7 +367,7 @@ try {
   // `--base REV` marks the records absent at REV as new: only they must use the resolution vocabulary.
   const git = (...args) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-C', root, ...args], { encoding: 'utf8', timeout: 15000 });
   const oldReview = join(state, 'jobs/J001/V001.md');
-  const newReview = join(state, 'jobs/J001/V002.md');
+  const newReview = join(state, 'jobs/J002/V001.md');
   await writeFile(oldReview, reviewWith('F1 intentional: kept'));
   initRepository(root);
   assert.equal(git('add', '-A').status, 0);
@@ -415,10 +415,11 @@ try {
   const nestedState = join(nested, '.factory/initiatives/I0001/jobs/J001');
   await mkdir(nestedState, { recursive: true });
   const nestedOld = join(nestedState, 'V001.md');
-  const nestedNew = join(nestedState, 'V002.md');
+  const nestedNew = join(nested, '.factory/initiatives/I0001/jobs/J002/V001.md');
   await writeFile(nestedOld, reviewWith('F1 intentional: kept'));
   assert.equal(git('add', '-A').status, 0);
   assert.equal(git('commit', '-q', '-m', 'nested base').status, 0);
+  await mkdir(join(nested, '.factory/initiatives/I0001/jobs/J002'), { recursive: true });
   await writeFile(nestedNew, reviewWith('F1 intentional: kept'));
   const nestedRun = await cli('--project', nested, '--base', 'HEAD', '--file', nestedOld, '--file', nestedNew);
   assert.equal(nestedRun.status, 1, nestedRun.stderr);

@@ -262,16 +262,20 @@ export const aggregateVerdictOf = text => /^\W*(\w+)/u.exec(labelValue(text, AGG
 const recordNumber = name => Number(/^[AV](\d+)/u.exec(name)[1]);
 const isRecord = (record, kind) => new RegExp(`^${kind}\\d+\\.md$`, 'u').test(record.name);
 
-// A review that states a round after the first is legal when the earlier review with the highest number either failed, or passed and the round has a
+// A review that states a round after the first, or follows an earlier review of its job, is legal when the earlier review with the highest number either failed, or passed and the round has a
 // matching correction (a correction attempt stating that round, whose candidate is the review's), or when it chains from that review: its base is the
 // earlier candidate and its candidate differs (a delta after a pass or an inconclusive result), or an inconclusive review's candidate repeats (a re-run).
 // A candidate that names no 40-hex commit (a snapshot identity) has nothing to compare, so only a correction attempt of the round can justify it.
 // A correction's candidate also matches a later review candidate when `chainsFrom` lists it: the caller found only initiative-record commits and clean merges of the configured base branch between them.
 export function roundViolations({ text, name, jobRecords, chainsFrom = [] }) {
-  const round = Number(/^\d+/u.exec(labelValue(text, ROUND_LABEL))?.[0]);
-  if (!jobRecords || !(round > 1)) return [];
+  if (!jobRecords) return [];
+  const stated = Number(/^(?:round\s+)?(\d+)/iu.exec(labelValue(text, ROUND_LABEL))?.[1] ?? 0);
+  const earlier = jobRecords.filter(record => isRecord(record, 'V') && recordNumber(record.name) < recordNumber(name)).sort((a, b) => recordNumber(a.name) - recordNumber(b.name));
+  // The line is free text, so earlier reviews decide whether this is a later round: a worded, unnumbered or stale "round 1" line cannot skip the chain.
+  const round = Math.max(stated, earlier.length + 1);
+  if (!(round > 1)) return [];
   const violation = (code, message) => [{ code, field: ROUND_LABEL, line: recordLines(text).findIndex(line => line.startsWith(ROUND_LABEL)) + 1, message }];
-  const prior = jobRecords.filter(record => isRecord(record, 'V') && recordNumber(record.name) < recordNumber(name)).sort((a, b) => recordNumber(a.name) - recordNumber(b.name)).at(-1);
+  const prior = earlier.at(-1);
   const verdict = prior && aggregateVerdictOf(prior.text);
   if (!['fail', 'pass', 'inconclusive'].includes(verdict)) return violation('review-round-without-prior', `round ${round} follows ${prior ? `${prior.name}, which has no aggregate verdict` : 'no earlier review of this job'}`);
   const commit = (record, label) => COMMIT.exec(labelValue(record, label))?.[0];
