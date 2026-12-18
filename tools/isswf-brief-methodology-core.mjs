@@ -15,8 +15,11 @@ export function triggerResources(skillText) {
   return triggerRows(skillText).map(row => row[1]);
 }
 
-/** The problems with a brief's `Methodology considered` field: one nested bullet per resource, `selected` or `not selected: <reason>`. */
-export function briefMethodologyProblems(briefText, resources) {
+/**
+ * The problems with a brief's `Methodology considered` field: one nested bullet per resource, `selected` or `not selected: <reason>`.
+ * With the text of the initiative's plan, an `isswf-interview` decline of "acceptance is written" must cite an operator decision: the word `Decisions` and the date of each entry of the plan's `## Decisions`. Without it that rule is not judged.
+ */
+export function briefMethodologyProblems(briefText, resources, planText) {
   const entries = methodologyEntries(briefText);
   if (entries === undefined) return ['the brief has no Methodology considered field'];
   const problems = [];
@@ -25,7 +28,22 @@ export function briefMethodologyProblems(briefText, resources) {
     if (decision === undefined) problems.push(`Methodology considered lacks ${resource}`);
     else if (!/^selected\b/u.test(decision) && !/^not selected:\s*\S/u.test(decision)) problems.push(`Methodology considered gives no reason for ${resource}`);
   }
+  const interview = decisionFor(entries, 'isswf-interview') ?? '';
+  if (planText !== undefined && /^not selected:/u.test(interview) && /acceptance is written/iu.test(interview) && !citesDecision(interview, planText)) {
+    problems.push('the isswf-interview decline "acceptance is written" cites no operator decision: cite one from the plan\'s ## Decisions (Decisions YYYY-MM-DD) or offer the interview to the operator');
+  }
   return problems;
+}
+
+const DATE = /\b\d{4}-\d{2}-\d{2}\b/gu;
+
+/** Whether `reason` names `Decisions` and cites only dates that start an entry (`- YYYY-MM-DD:`) of the plan's `## Decisions` section. */
+function citesDecision(reason, planText) {
+  const dates = reason.match(DATE) ?? [];
+  if (!/decisions/iu.test(reason) || dates.length === 0) return false;
+  const section = /^## Decisions\s*$([^]*?)(?=^## |(?![^]))/mu.exec(planText)?.[1] ?? '';
+  const entries = new Set(section.split(/\r?\n/u).map(line => /^- (\d{4}-\d{2}-\d{2}):/u.exec(line)?.[1]).filter(Boolean));
+  return dates.every(date => entries.has(date));
 }
 
 const SECTIONS = ['Impact map', 'Quality inventory'];

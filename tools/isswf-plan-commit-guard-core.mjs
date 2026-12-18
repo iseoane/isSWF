@@ -156,15 +156,19 @@ const BRIEF = /^(?:\.isswf|\.factory)\/initiatives\/[^/]+\/jobs\/[^/]+\/brief-r\
 
 /**
  * The problems with a brief this commit adds or changes: a resource of the coordinator skill's trigger table that its `Methodology considered` field omits or leaves without a reason, and, for a new S-or-larger brief, a missing or empty `Impact map` or `Quality inventory` field.
+ * It also refuses an `isswf-interview` decline of "acceptance is written" that cites no entry of the initiative's `## Decisions`; the plan is read as the commit would record it, and a plan that cannot be read leaves that rule unjudged.
  * A brief the merge in progress carries unchanged from its other parent is not checked; a fault in any lookup returns [] (the commit is allowed).
  */
-async function briefViolations({ path, text, root, git, read }) {
+async function briefViolations({ path, text, root, git, read, all }) {
   try {
     if (text.length > MAX_RECORD_CHARS || await carriedByMerge({ path, text, root, git })) return [];
     const resources = triggerResources(await read(skillPathOf(import.meta.url)));
     // The impact map and quality inventory are required of a new brief only; one already committed keeps its older form.
     const tracked = await git(['ls-tree', 'HEAD', '--', path], root);
-    const problems = [...briefMethodologyProblems(text, resources), ...(tracked.exitCode === 0 && !tracked.stdout.trim() ? briefSectionProblems(text) : [])];
+    const planPath = `${path.slice(0, path.indexOf('/jobs/'))}/plan.md`;
+    const staged = all ? undefined : await git(['show', `:${planPath}`], root);
+    const plan = all ? await read(`${root}/${planPath}`).catch(() => undefined) : staged.exitCode === 0 ? staged.stdout : undefined;
+    const problems = [...briefMethodologyProblems(text, resources, plan), ...(tracked.exitCode === 0 && !tracked.stdout.trim() ? briefSectionProblems(text) : [])];
     return problems.map(problem => `${path}: ${problem}`);
   } catch {
     return [];
@@ -336,7 +340,7 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
         }
         if (!match && BRIEF.test(path)) {
           const brief = all ? { exitCode: 0, stdout: await read(`${root}/${path}`) } : await git(['show', `:${path}`], root);
-          if (brief.exitCode === 0) violations.push(...await briefViolations({ path, text: brief.stdout, root, git, read }));
+          if (brief.exitCode === 0) violations.push(...await briefViolations({ path, text: brief.stdout, root, git, read, all }));
           continue;
         }
         if (!match) continue;
