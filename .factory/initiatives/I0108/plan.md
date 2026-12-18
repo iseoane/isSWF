@@ -24,17 +24,21 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: S, coordinator conversation with the operator, records only
-- Objective: Review the coordinator workflow stage by stage with the operator and record each finding as a proposal
+- Objective: Review the coordinator workflow stage by stage with the operator and record each finding as a pending job (operator correction 2026-12-18)
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
 - Blocker: None.
-- Next step: Review stage 2 (plan and brief) with the operator.
+- Next step: None.
 
 ### Acceptance
 
 - Every workflow stage (intake, plan and brief, dispatch, review, integration, closing, retrospective) is walked with the operator; each finding is a `## Proposals` entry with its evidence; the operator chooses which proposals become jobs of this initiative.
+
+### Evidence
+
+- 2026-12-18: all seven stages walked with the operator; findings recorded as J002-J027 with the operator's words in `## Decisions`; open proposals of closed initiatives and `docs/en/future-actions.md` reviewed (J023-J027, I0110). Records only; no dispatch; no brief was prepared because the job was the conversation itself.
 
 ## J002
 
