@@ -130,14 +130,15 @@ export function classifyReplay(check, role) {
   return role === 'red' ? { outcome: 'infrastructure', reason: 'not-assertion-failure' } : { outcome: 'failed' };
 }
 
-// A module the check imports is absent from the checkout: Node's own wording for a package or a file that does not resolve.
-const MISSING_MODULE = /ERR_MODULE_NOT_FOUND|Cannot find (?:module|package) /u;
+// A package the check imports is absent from the checkout. Node words a missing package as `Cannot find package 'name'` (ESM) or
+// `Cannot find module 'name'` (CommonJS); a missing file is `Cannot find module` with a path or URL, which is a defect of the candidate.
+const MISSING_PACKAGE = /Cannot find package '|Cannot find module '(?![./\\]|[A-Za-z]:)/u;
 
 /**
  * Why a failed named check shows nothing about the candidate, or undefined when it ran to its own result: a check that exits nonzero
- * with a module-not-found error in its output stopped before it tested anything.
+ * with a missing-package error in its output stopped before it tested anything.
  */
 export function notObservedReason(check) {
   if (check.exitCode === 0 || check.timedOut || check.error) return undefined;
-  return MISSING_MODULE.test(`${check.stderr?.tail ?? ''}\n${check.stdout?.tail ?? ''}`) ? 'missing-module' : undefined;
+  return MISSING_PACKAGE.test(`${check.stderr?.tail ?? ''}\n${check.stdout?.tail ?? ''}`) ? 'missing-module' : undefined;
 }
