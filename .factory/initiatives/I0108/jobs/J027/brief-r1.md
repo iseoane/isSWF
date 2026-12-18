@@ -53,7 +53,7 @@
 ## Inputs and bases
 
 - Document-input checkpoint (full Git SHA): the commit that adds this brief.
-- Target codebase base (full Git SHA): d7c9af777102c279a5861ad455608d66e8c69b40 (head of PR #77, which carries this brief; `initiative/I0108` starts from it)
+- Target codebase base (full Git SHA): d7c9af777102c279a5861ad455608d66e8c69b40
 - Referenced input paths: `.factory/initiatives/I0108/plan.md`.
 - Pending decisions: None.
 
