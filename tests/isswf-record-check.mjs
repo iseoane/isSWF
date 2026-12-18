@@ -294,6 +294,11 @@ assert.deepEqual(checkRecord({ path: recordPaths('V001.md')[0], text: `${attempt
   // (2) chained delta after pass or inconclusive.
   for (const aggregate of ['pass', 'inconclusive']) assert.deepEqual(judge(review(2, c2, 'pass', c1), after(aggregate)), [], `delta after ${aggregate}`);
   for (const aggregate of ['pass', 'inconclusive']) assert.deepEqual(judge(review(2, c3, 'pass', c2), after(aggregate)), ['review-round-unchained'], `unchained base after ${aggregate}`);
+  // The round line is free text; a worded round ("round 2 (delta)"), no number at all, or a stale "round 1" must not switch the chain check off (I0104 J017 V004 used the wrong base and was recorded).
+  for (const round of ['round 2 (delta, merge resolution only)', 'delta round chained on V001', 'round 1; none']) {
+    assert.deepEqual(judge(review(round, c3, 'pass', c2), after('pass')), ['review-round-unchained'], `unchained base after pass, round line "${round}"`);
+    assert.deepEqual(judge(review(round, c2, 'pass', c1), after('pass')), [], `chained base after pass, round line "${round}"`);
+  }
   // (3) inconclusive re-run of the same candidate; after pass it is refused.
   assert.deepEqual(judge(review(2, c1, 'pass', c4), after('inconclusive')), [], 're-run after inconclusive');
   assert.deepEqual(judge(review(2, c1, 'pass', c4), after('pass')), ['review-round-unchained'], 're-roll after pass');
