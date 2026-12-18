@@ -1,15 +1,17 @@
 import { lstat, readFile, readdir, realpath } from 'node:fs/promises';
-import { isAbsolute, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, posix, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { reviewHandoff } from './isswf-handoff.mjs';
+import { FACTORY_ROOT, reviewHandoff, writeOnce } from './isswf-handoff.mjs';
 import { planErrorDetail } from './isswf-plan-core.mjs';
 import { recordBase, recordError } from './isswf-record-new-core.mjs';
-import { briefOf, createRecord, gitIn, jobTarget, knownRun, nextId, recordNames } from './isswf-record-new.mjs';
-import { checkRecords } from './isswf-record-check.mjs';
+import { briefOf, createRecord, gitIn, jobTarget, knownRun, nextId, recordNames, writeReviewFromReport } from './isswf-record-new.mjs';
+import { chainsFor, checkRecords } from './isswf-record-check.mjs';
+import { reportedChecks, roundViolations } from './isswf-record-check-core.mjs';
+import { siblingRecordsOf } from './isswf-launch-notes.mjs';
 import { reviewIds } from './isswf-handoff-coverage-core.mjs';
 import { reviewCandidateOf } from './isswf-handoff-core.mjs';
-import { runRangeCheck, runReviewChecks } from './review-checks.mjs';
-import { selectChecks } from './isswf-review-checks-core.mjs';
+import { runCommitCheck, runRangeCheck, runReviewChecks } from './review-checks.mjs';
+import { briefChecks, classifyReplay, replayCommand, replayRequests, selectChecks } from './isswf-review-checks-core.mjs';
 import { RECORD_NAME } from './isswf-snapshot-core.mjs';
 import { locateGit } from './trusted-git.mjs';
 
@@ -76,18 +78,86 @@ async function briefTargetBase({ target, git, brief, checkpoint }) {
   return resolveCommit(git, recordBase('attempt', text), 'base');
 }
 
+// The most pairs one review replays, each at its RED and GREEN commit; the time one run may take and the time the whole replay may take.
+const REPLAY_LIMIT = 4;
+const REPLAY_RUN_TIMEOUT_MS = 300000;
+const REPLAY_BUDGET_MS = 900000;
+const REPLAY_TAIL_BYTES = 16384;
+// The shared runner takes at most 32 commands in one call.
+const RUN_LIMIT = 32;
+
+/** The job's attempt records as the candidate holds them, newest first: the working directory is not read, so an edit outside the candidate selects nothing. */
+async function candidateAttempts({ target, git, candidate }) {
+  const directory = `${target.relative}/`;
+  const names = gitOr(git, ['ls-tree', '-z', '--name-only', candidate, '--', directory]) ?? '';
+  return names.split('\0').map(path => path.slice(directory.length)).filter(name => /^A\d{3}\.md$/u.test(name)).sort().reverse()
+    .map(name => ({ id: name.slice(0, 4), text: gitOr(git, ['show', `${candidate}:${directory}${name}`]) ?? '' }));
+}
+
 /**
- * The `isswf.review-checks` block for the reviewed range and the checks the prior reviews name and the brief lists: the
- * range check always runs, so every review records the whitespace evidence for its `base..candidate`, and the allowlist is
- * the brief at `checkpoint`, never the working tree, so a candidate edit cannot widen what runs. The eligible commands run
- * in `checkout` and the others are recorded as skipped.
+ * The pairs to replay and what is left out, each with its reason. A pair runs only when the brief at the checkpoint lists its command; the
+ * attempt supplies the commits. RED must be a strict ancestor of GREEN and GREEN an ancestor of the candidate. A pair several attempts record
+ * runs once and names each attempt; the latest attempt's pairs come first, so the limit leaves out older attempts, named in the skips.
  */
-async function namedChecks({ target, git, priorTexts, brief, checkpoint, base, candidate, checkout }) {
+function replayPlan({ git, attempts, allowed, candidate }) {
+  const sha = ref => gitOr(git, ['rev-parse', '--verify', `${ref}^{commit}`]);
+  const ancestor = (older, newer) => gitOr(git, ['merge-base', '--is-ancestor', older, newer]) !== undefined;
+  const skips = [];
+  const groups = new Map();
+  for (const entry of replayRequests(attempts)) {
+    const { attempt, red, green, command } = entry;
+    if (entry.reason) { skips.push({ attempt, reason: entry.reason, line: entry.line }); continue; }
+    const argv = replayCommand(command);
+    const [from, to] = [sha(red), sha(green)];
+    const reason = !allowed.has(command) ? 'not-in-brief' : argv === undefined ? 'not-eligible' : (from === undefined || to === undefined) ? 'commit-not-found'
+      : !ancestor(to, candidate) ? 'commit-not-in-candidate' : (from === to || !ancestor(from, to)) ? 'red-not-ancestor-of-green' : undefined;
+    if (reason) { skips.push({ attempt, command, reason }); continue; }
+    const key = `${from} ${to} ${command}`;
+    if (groups.has(key)) groups.get(key).attempts.push(attempt);
+    else groups.set(key, { attempts: [attempt], command, argv, red: from, green: to });
+  }
+  const all = [...groups.values()];
+  for (const group of all.slice(REPLAY_LIMIT)) for (const attempt of group.attempts) skips.push({ attempt, command: group.command, reason: 'replay-limit' });
+  return { pairs: all.slice(0, REPLAY_LIMIT), skips };
+}
+
+/** Replays each pair's RED and GREEN in turn within the time budget, the way `classifyReplay` reads the run; nothing here throws for a faulty run. */
+async function runReplays({ git, repository, gitExecutable, pairs }) {
+  const started = Date.now();
+  const results = [];
+  for (const pair of pairs) {
+    const sides = {};
+    for (const role of ['red', 'green']) {
+      const commit = pair[role];
+      const remaining = REPLAY_BUDGET_MS - (Date.now() - started);
+      let result;
+      if (gitOr(git, ['cat-file', '-e', `${commit}:${pair.argv[1]}`]) === undefined) result = { outcome: 'infrastructure', reason: 'missing-script' };
+      else if (remaining < 1000) result = { outcome: 'infrastructure', reason: 'time-budget' };
+      else {
+        const check = await runCommitCheck({ repository, gitExecutable, argv: pair.argv, commit, timeoutMs: Math.min(REPLAY_RUN_TIMEOUT_MS, remaining), tailBytes: REPLAY_TAIL_BYTES });
+        result = { ...classifyReplay(check, role), ...(check.cleanup ? { cleanup: check.cleanup } : {}), check };
+      }
+      sides[role] = { commit, ...result, matched: result.outcome === (role === 'red' ? 'assertion-failure' : 'passed') };
+    }
+    results.push({ attempts: pair.attempts, command: pair.command, ...sides });
+  }
+  return { pairs: results, elapsedMs: Date.now() - started };
+}
+
+/**
+ * The `isswf.review-checks` block for the reviewed range, the checks the brief lists and the prior reviews name, and the replay of the
+ * attempts' recorded RED and GREEN. The range check always runs, so every review records the whitespace evidence for its `base..candidate`;
+ * the bare `git diff --check` the brief lists takes that result. The allowlist is the brief at `checkpoint`, never the working tree. Eligible
+ * commands run in `checkout` when it is at the candidate and clean; otherwise each is recorded as skipped with that reason. Every command
+ * that does not run, and every replay left out, is recorded as skipped with its reason. `passed` covers the range and the named checks; the
+ * replay reports each side's outcome in `replay.pairs` and does not stop the handoff.
+ */
+async function namedChecks({ target, git, priorTexts, brief, checkpoint, base, candidate, checkout, skipReplay }) {
   const briefPath = briefOf(brief, target).path;
   const briefText = gitOr(git, ['show', `${checkpoint}:${briefPath}`]) ?? '';
   const selected = selectChecks({ brief: briefText, records: priorTexts });
-  const runnable = selected.filter(entry => entry.argv !== undefined);
-  const skipped = selected.filter(entry => entry.argv === undefined).map(({ command, reason }) => ({ command, reason }));
+  const covers = selected.filter(entry => entry.covers).map(entry => entry.command);
+  const skipped = selected.filter(entry => entry.reason).map(({ command, reason }) => ({ command, reason }));
   const repository = await realpath(checkout ?? target.root);
   let range;
   try {
@@ -95,15 +165,27 @@ async function namedChecks({ target, git, priorTexts, brief, checkpoint, base, c
   } catch (error) {
     throw recordError(`checks-${error.message}`);
   }
-  const commands = runnable.map(entry => entry.argv);
-  if (commands.length === 0) return { version: 1, status: 'ok', kind: 'isswf.review-checks', candidateSha: candidate, repository, passed: range.passed, checks: [range.check], skipped };
-  let result;
-  try {
-    result = await runReviewChecks({ version: 1, repository, gitExecutable: await locateGit(), candidateSha: candidate, commands });
-  } catch (error) {
-    throw recordError(`checks-${error.message}`);
+  const rangeCheck = covers.length ? { ...range.check, covers } : range.check;
+  const gitExecutable = await locateGit();
+  const wanted = selected.filter(entry => entry.argv !== undefined);
+  const where = gitOr(git, ['-C', repository, 'rev-parse', '--verify', 'HEAD^{commit}']) !== candidate ? 'checkout-not-at-candidate'
+    : gitOr(git, ['-C', repository, 'status', '--porcelain', '--untracked-files=all']) !== '' ? 'checkout-not-clean' : undefined;
+  const runnable = where === undefined ? wanted.slice(0, RUN_LIMIT) : [];
+  for (const entry of wanted) if (!runnable.includes(entry)) skipped.push({ command: entry.command, reason: where ?? 'run-limit' });
+  let result = { version: 1, status: 'ok', kind: 'isswf.review-checks', candidateSha: candidate, repository, passed: true, checks: [] };
+  if (runnable.length > 0) {
+    try {
+      result = await runReviewChecks({ version: 1, repository, gitExecutable, candidateSha: candidate, commands: runnable.map(entry => entry.argv) });
+    } catch (error) {
+      throw recordError(`checks-${error.message}`);
+    }
   }
-  return { ...result, passed: result.passed && range.passed, checks: [range.check, ...result.checks], skipped };
+  const plan = replayPlan({ git, attempts: await candidateAttempts({ target, git, candidate }), allowed: new Set(briefChecks(briefText)), candidate });
+  const replay = { limit: REPLAY_LIMIT, budgetMs: REPLAY_BUDGET_MS, skippedByCoordinator: skipReplay === true, elapsedMs: 0, pairs: [] };
+  if (skipReplay) skipped.push(...plan.pairs.flatMap(pair => pair.attempts.map(attempt => ({ attempt, command: pair.command, reason: 'replay-skipped-by-coordinator' }))));
+  else Object.assign(replay, await runReplays({ git, repository, gitExecutable, pairs: plan.pairs }));
+  skipped.push(...plan.skips);
+  return { ...result, passed: result.passed && range.passed, checks: [rangeCheck, ...result.checks], skipped, replay };
 }
 
 /**
@@ -120,12 +202,114 @@ async function rejectedRecords({ target, base }) {
 }
 
 /**
+ * Refuses a round the record check would refuse once the review record is filled: the next review's round, base and candidate are judged
+ * against the job's earlier reviews and correction attempts by the check's own rule, so the refusal comes before the handoff, the checks
+ * and the record exist instead of after the reviewer has run.
+ */
+async function assertRound({ target, id, round, base, candidate }) {
+  const name = `${id}.md`;
+  const text = `- Review round in this job, and prior review IDs: ${round}\n- Base commit SHA: ${base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n`;
+  const jobRecords = await siblingRecordsOf(join(target.root, ...target.relative.split('/'), name));
+  const violations = roundViolations({ text, name, jobRecords, chainsFrom: await chainsFor(target.root, text, jobRecords) });
+  if (violations.length) throw recordError('invalid-record', { violations: violations.map(violation => ({ file: join(target.root, ...target.relative.split('/'), name), ...violation })) });
+}
+
+// A check an attempt reports names the commit it ran at after the word "at".
+const RAN_AT = /\bat\s+(?:commit\s+)?([0-9a-f]{40})(?![0-9a-f])/giu;
+
+/** The latest attempt record of the job, the one under review, or undefined when the job has none. */
+async function latestAttempt(target) {
+  const names = (await readdir(join(target.root, ...target.relative.split('/'))).catch(() => [])).filter(name => /^A\d{3}\.md$/u.test(name)).sort();
+  return names.at(-1)?.slice(0, -3);
+}
+
+/**
+ * Refuses a candidate whose code is not the code the latest attempt's reported checks ran on: each commit an entry names after "at" may
+ * differ from the candidate only in the isSWF state under `<state>/` (records and the dispatch selection), because a later commit of other code leaves the check
+ * evidence about code the reviewer will not see. A named commit the repository does not hold is `commit-not-found`.
+ */
+async function assertRecordedChecks({ target, git, attempt, candidate }) {
+  if (attempt === undefined) return;
+  const text = await readFile(join(target.root, ...target.relative.split('/'), `${attempt}.md`), 'utf8');
+  const commits = new Set(reportedChecks(text).flatMap(({ entry }) => [...entry.matchAll(RAN_AT)].map(match => match[1].toLowerCase())));
+  for (const commit of commits) {
+    let changed;
+    try {
+      changed = git(['diff', '--name-only', '-z', commit, candidate]).split('\0').filter(Boolean);
+    } catch {
+      throw recordError('commit-not-found', { field: attempt });
+    }
+    if (changed.some(path => !path.startsWith(`${target.state}/`))) throw recordError('recorded-checks-other-code', { field: attempt, expected: candidate });
+  }
+}
+
+const SAFE_WORD = { win32: /^[\w@%+=:,./\\-]+$/u, posix: /^[\w@%+=:,./-]+$/u };
+
+// A value outside the safe characters is quoted for the shell of the platform: single quotes on POSIX, double quotes on Windows (a Windows path holds no double quote).
+function shellWord(value, platform) {
+  const kind = platform === 'win32' ? 'win32' : 'posix';
+  if (SAFE_WORD[kind].test(value)) return value;
+  return kind === 'win32' ? `"${value}"` : `'${value.replaceAll("'", "'\\''")}'`;
+}
+
+/** The `isswf-dispatch` command that launches the prepared reviewer task, quoted for the shell of `platform`. */
+export function dispatchCommand({ factoryRoot, project, agent, taskFile, recordDir, platform = process.platform }) {
+  const path = platform === 'win32' ? win32 : posix;
+  const words = ['node', path.join(factoryRoot, 'tools', 'isswf-dispatch.mjs'), '--project', project, '--agent', agent, '--role', 'isswf-reviewer', '--task-file', taskFile, '--record-dir', recordDir];
+  return words.map(word => shellWord(word, platform)).join(' ');
+}
+
+// The first directory name `<stem>.<id>.dispatch[-n]` no launch has created: the dispatch refuses a record directory that exists.
+async function freshRecordDir(directory, stem, id) {
+  for (let n = 1; ; n += 1) {
+    const dir = join(directory, `${stem}.${id}.dispatch${n === 1 ? '' : `-${n}`}`);
+    if (!(await lstat(dir).catch(() => undefined))) return dir;
+  }
+}
+
+/**
+ * The whole reviewer assignment as one task file: the one trusted factory root, the role, child context and methodology paths from the
+ * envelope, the round, the prior reviews, the attempt under review, the prompt lines the dispatch guard reads and the rules of the
+ * report the record is written from.
+ */
+function reviewTask({ initiative, job, id, round, prior, attempt, target, envelope, promptLines, base, candidate }) {
+  const absolute = path => envelope.resources.find(resource => resource.path === path).absolutePath;
+  const role = absolute('.agents/roles/reviewer.md');
+  const child = envelope.resources.find(resource => resource.path.startsWith('.agents/hosts/')).absolutePath;
+  const methodology = envelope.resources.map(resource => resource.absolutePath).filter(path => path !== role && path !== child);
+  return [
+    `isSWF reviewer assignment: ${initiative} ${job}, review ${id}.`,
+    '',
+    `Trusted factory root: ${FACTORY_ROOT}`,
+    `Shared role: ${role}`,
+    `Child context: ${child}`,
+    'Selected methodology. Read each in full before judging and report each as read:',
+    ...methodology.map(path => `- ${path}`),
+    '',
+    `Review round: ${round}`,
+    `Prior reviews: ${prior.length ? prior.join(', ') : 'none'}`,
+    `Attempt under review: ${attempt === undefined ? 'none' : join(target.root, ...target.relative.split('/'), `${attempt}.md`)}`,
+    '',
+    ...promptLines,
+    '',
+    'Report rules. Your final message is the review report; the coordinator saves it with isswf-review-prepare record.',
+    `- The first line is \`# Review report\`, followed by every label of the review template ${join(FACTORY_ROOT, '.factory', 'templates', 'review.md')}, in its order.`,
+    `- \`Job ID and review ID:\` holds \`${initiative}/${job}, ${id}\` and nothing else.`,
+    `- \`Base commit SHA:\` holds the bare 40-hex SHA ${base}, and \`Candidate commit SHA, or reproducible snapshot identity:\` holds the bare 40-hex SHA ${candidate}; neither line has backticks or a note.`,
+    '- Each verdict line, the Standards and Spec verdicts and the aggregate verdict, holds only `pass`, `fail` or `inconclusive`.',
+    '- Report every real defect you find in this one report, not one at a time.',
+    '',
+  ].join('\n');
+}
+
+/**
  * Prepares one review dispatch: the handoff, the next review record and the prompt lines the dispatch guard reads.
  * The prior reviews come from the job's existing `V` records and feed both the handoff and the record, so the two agree on the round.
  * Everything that can refuse runs before the record is created, so a refusal leaves no record; the handoff files are write-once,
  * so a retry after a refusal re-runs the candidate-bound checks and may record different output tails.
+ * It also writes the reviewer's task file beside the handoff and returns the `isswf-dispatch` command that launches it with a fresh record directory.
  */
-export async function prepareReview({ project, initiative, job, brief, checkpoint, base, candidate, since, out, host, worktree, run }) {
+export async function prepareReview({ project, initiative, job, brief, checkpoint, base, candidate, since, out, host, worktree, run, replay }) {
   if (run !== undefined && !knownRun(run)) throw recordError('invalid-run');
   const target = await jobTarget({ project, initiative, job });
   const git = await gitIn(target.root);
@@ -145,45 +329,81 @@ export async function prepareReview({ project, initiative, job, brief, checkpoin
     if (baseSha === undefined) throw recordError('usage');
   }
   baseSha = resolveCommit(git, baseSha, 'base');
+  const id = await nextId({ project, initiative, job, kind: 'review' });
+  await assertRound({ target, id, round: prior.length + 1, base: baseSha, candidate: candidateSha });
+  const attempt = await latestAttempt(target);
+  await assertRecordedChecks({ target, git, attempt, candidate: candidateSha });
   const priorTexts = await Promise.all(prior.map(id => recordText(target, git, id).then(text => text ?? '')));
   const checkout = worktree === undefined ? undefined : await candidateWorktree({ root: target.root, git, path: worktree, candidate: candidateSha });
   // The checks run after the handoff's own refusals and before the handoff files are written, so a refusal leaves no record; a retry
   // re-runs them.
-  const checks = async () => namedChecks({ target, git, priorTexts, brief, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha, checkout: checkout?.path });
+  let replaySummary;
+  const checks = async () => {
+    const block = await namedChecks({ target, git, priorTexts, brief, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha, checkout: checkout?.path, skipReplay: replay === 'skip' });
+    replaySummary = { skippedByCoordinator: block.replay.skippedByCoordinator, pairs: block.replay.pairs.length, elapsedMs: block.replay.elapsedMs, budgetMs: block.replay.budgetMs };
+    return block;
+  };
   const { handoff, envelope, promptLines } = await reviewHandoff({ project, initiative, job, brief, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha, since: sinceSha, prior, out, host, checks });
-  const id = await nextId({ project, initiative, job, kind: 'review' });
+  const recordPath = join(target.root, ...target.relative.split('/'), `${id}.md`);
+  const lines = [`brief: ${briefOf(brief, target).path}`, `checkpoint ${checkpointSha}`, `base ${baseSha}`, ...(baseFrom ? [`base-from: ${baseFrom}`] : []), ...promptLines, ...(checkout ? [`candidate-worktree: ${checkout.path}`] : []), `review-record: ${recordPath}`];
+  const directory = dirname(handoff.path);
+  const stem = `${job}-${candidateSha.slice(0, 12)}`;
+  const taskFile = join(directory, `${stem}.${id}.task.md`);
+  const recordDir = await freshRecordDir(directory, stem, id);
   const { path: record } = await createRecord({
     project, initiative, job, kind: 'review', id, role: 'reviewer', brief, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha,
     model: envelope.reviewer.model, effort: envelope.reviewer.effort, run, round: String(prior.length + 1),
   });
+  await writeOnce(taskFile, Buffer.from(reviewTask({ initiative, job, id, round: prior.length + 1, prior, attempt, target, envelope, promptLines: lines, base: baseSha, candidate: candidateSha }), 'utf8'));
   return {
     ok: true, initiative, job, id, record, handoff, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha, round: prior.length + 1, priorReviews: prior,
     ...(baseFrom ? { baseFrom } : {}),
     ...(checkout ? { worktree: checkout.path, worktreeReused: checkout.reused } : {}),
-    promptLines: [`brief: ${briefOf(brief, target).path}`, `checkpoint ${checkpointSha}`, `base ${baseSha}`, ...(baseFrom ? [`base-from: ${baseFrom}`] : []), ...promptLines, ...(checkout ? [`candidate-worktree: ${checkout.path}`] : []), `review-record: ${record}`],
+    promptLines: lines, taskFile, recordDir, replay: replaySummary,
+    dispatch: dispatchCommand({ factoryRoot: FACTORY_ROOT, project: target.root, agent: envelope.reviewer.host, taskFile, recordDir }),
   };
 }
 
-const REQUIRED = ['--project', '--initiative', '--job', '--brief', '--checkpoint', '--candidate'];
-const OPTIONAL = ['--base', '--out', '--host', '--worktree', '--run', '--since'];
+/**
+ * Writes the prepared review record `record` from the `result.json` of the reviewer's dispatch: the report is its `finalText`, the Run line
+ * names its `sessionId` on the host its `agent` names (the dispatch id and directory when the host returned no session), the review timestamp
+ * is its `startedAt`, and the prepared round, identity and finding-resolution lines stay. A result that is not a dispatch result with a report
+ * and a start time is refused before anything is written. It does not commit the file.
+ */
+export async function recordReview({ project, initiative, job, record, result }) {
+  let dispatch;
+  try { dispatch = JSON.parse(await readFile(result, 'utf8')); } catch { throw recordError('result-invalid', { field: 'result' }); }
+  if (dispatch?.kind !== 'isswf.dispatch' || Number.isNaN(Date.parse(dispatch.startedAt))) throw recordError('result-invalid', { field: 'result' });
+  if (typeof dispatch.finalText !== 'string' || dispatch.finalText.trim() === '') throw recordError('result-no-report', { field: 'finalText' });
+  const run = typeof dispatch.sessionId === 'string' && dispatch.sessionId !== '' ? `${dispatch.agent === 'pi' ? 'pi' : 'claude'} session=${dispatch.sessionId}`
+    : `dispatch id=${dispatch.dispatchId} dir=${dispatch.recordDir}`;
+  return writeReviewFromReport({ project, initiative, job, record, reportText: dispatch.finalText, timestamp: new Date(dispatch.startedAt).toISOString(), run });
+}
 
-/** Parses `prepare --flag VALUE ...`: every required flag once, each optional flag at most once. */
+const REQUIRED = ['--project', '--initiative', '--job', '--brief', '--checkpoint', '--candidate'];
+const RECORD_REQUIRED = ['--project', '--initiative', '--job', '--record', '--result'];
+const OPTIONAL = ['--base', '--out', '--host', '--worktree', '--run', '--since', '--replay'];
+
+/** Parses `prepare|record --flag VALUE ...`: every required flag once, each optional flag at most once. */
 function parseArgs([command, ...parts]) {
-  if (command !== 'prepare') throw recordError('usage');
+  const [required, optional] = command === 'prepare' ? [REQUIRED, OPTIONAL] : command === 'record' ? [RECORD_REQUIRED, []] : [];
+  if (!required) throw recordError('usage');
   const args = {};
   for (let i = 0; i < parts.length; i += 2) {
     const [flag, value] = [parts[i], parts[i + 1]];
-    if (![...REQUIRED, ...OPTIONAL].includes(flag) || value === undefined || Object.hasOwn(args, flag)) throw recordError('usage');
+    if (![...required, ...optional].includes(flag) || value === undefined || Object.hasOwn(args, flag)) throw recordError('usage');
     args[flag] = value;
   }
-  if (REQUIRED.some(flag => args[flag] === undefined)) throw recordError('usage');
-  return args;
+  if (required.some(flag => args[flag] === undefined)) throw recordError('usage');
+  return { command, args };
 }
 
 async function run(argv) {
-  const args = parseArgs(argv);
-  const [project, initiative, job, brief, checkpoint, candidate, base, out, host, worktree, launch, since] = [...REQUIRED, ...OPTIONAL].map(flag => args[flag]);
-  return prepareReview({ project, initiative, job, brief, checkpoint, base, candidate, since, out, host, worktree, run: launch });
+  const { command, args } = parseArgs(argv);
+  if (command === 'record') return recordReview({ project: args['--project'], initiative: args['--initiative'], job: args['--job'], record: args['--record'], result: args['--result'] });
+  const [project, initiative, job, brief, checkpoint, candidate, base, out, host, worktree, launch, since, replay] = [...REQUIRED, ...OPTIONAL].map(flag => args[flag]);
+  if (replay !== undefined && replay !== 'skip') throw recordError('usage');
+  return prepareReview({ project, initiative, job, brief, checkpoint, base, candidate, since, out, host, worktree, run: launch, replay });
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

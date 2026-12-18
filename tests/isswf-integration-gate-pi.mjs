@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { checker, checkIntegrationGate, covering, edit, ENFORCE, git, makeRepo, review, run, source, stamp, storeFile, temp } from './support/integration-gate-fixture.mjs';
+import { checker, checkIntegrationGate, covering, DECLARED, edit, ENFORCE, git, makeRepo, openInitiative, review, run, source, stamp, storeFile, temp } from './support/integration-gate-fixture.mjs';
 
 try {
   // Review coverage on a push of a job branch: a reviewed push is allowed, a commit after the review is refused in enforce mode and noted in observe mode.
@@ -80,6 +80,22 @@ try {
   run(initiative, 'branch', '-m', 'feat', 'initiative/I0001');
   const initiativeGate = await covering(initiative)('git push origin initiative/I0001');
   assert.match(initiativeGate.deny ?? '', new RegExp(`Unreviewed commits: ${initiativeCode.slice(0, 7)}`, 'u'));
+
+  // Both hosts share the core: Pi refuses a pull request outside the open initiative on `tool_call`, and allows a declared one and one from the initiative branch.
+  const outside = makeRepo('outside', ENFORCE);
+  openInitiative(outside, 'I0002');
+  const outsideRefusal = (await piCall(outside, 'p8', 'gh pr create --title t'))?.reason ?? '';
+  assert.match(outsideRefusal, /I0002.*initiative\/I0002.*Outside initiative: <reason>/su);
+  assert.equal(await piCall(outside, 'p9', DECLARED), undefined, 'a declared pull request passes');
+  assert.equal(await piCall(outside, 'p10', 'gh pr create --title t --head initiative/I0002'), undefined, 'the initiative branch passes');
+  assert.equal(await piCall(clean, 'p11', 'gh pr create --title t'), undefined, 'no open initiative');
+
+  // The Pi host reads a body file with a size limit: a body over it is not read, so it declares nothing.
+  writeFileSync(join(outside, 'small.md'), 'Outside initiative: hotfix\n');
+  writeFileSync(join(outside, 'big.md'), `Outside initiative: hotfix\n${'x'.repeat(300000)}`);
+  assert.equal(await piCall(outside, 'p12', 'gh pr create --title t -F small.md'), undefined, 'a small body file is read');
+  assert.match((await piCall(outside, 'p13', 'gh pr create --title t -F big.md'))?.reason ?? '', /Outside initiative: <reason>/u, 'a body file over the limit is not read');
+  assert.match((await piCall(outside, 'p14', 'gh pr create --title t -F -'))?.reason ?? '', /Outside initiative: <reason>/u, 'standard input is no body file');
 
   // register.tsx has no runner here, so the Claude hook is a source check: the gate runs after the records push guard, refuses before the call and adds its note after it.
   const hooks = await readFile(join(source, 'hooks/register.tsx'), 'utf8');

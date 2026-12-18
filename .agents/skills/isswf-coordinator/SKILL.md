@@ -74,12 +74,13 @@ Before choosing a path for a new request, adding or re-planning jobs, reclassify
 
 Classify what this assignment needs and briefly explain why:
 
-- When you observe a miss (a CI failure on a reviewed candidate that local checks did not report, or a revert), record the [miss block](../../roles/references/retrospective.md#misses) at once in the job's records, never by editing a reviewer's verdict; the retrospective collects it. `isswf-misses detect` proposes such blocks from Git and CI data; the coordinator still records and attributes them.
+- When you observe a miss (a CI failure on a reviewed candidate that local checks did not report, or a revert), record the [miss block](../../roles/references/retrospective.md#misses) at once in the job's records, never by editing a reviewer's verdict; the retrospective collects it. `isswf-misses detect` proposes such blocks from Git and CI data.
+- `<factory-root>/tools/isswf-flow.mjs` prints job steps.
 - Select optional methodology from the [trigger table](#optional-methodology-triggers) below.
 
 ### Optional methodology triggers
 
-This table is the single place that says when an optional resource applies. The coordinator applies it to every brief it prepares, for any role (worker, planner, researcher, diagnostician, reviewer); each role uses the resources supplied in its brief. Each stays optional: when its trigger applies, select it or decline it with a reason in the brief's `Methodology considered` field. Omit resources whose trigger does not apply.
+This table is the single place that says when an optional resource applies. The coordinator applies it to every brief it prepares, for any role (worker, planner, researcher, diagnostician, reviewer); each role uses the resources supplied in its brief. Each stays optional: the brief's `Methodology considered` field lists every resource of this table, `selected` or `not selected: <reason>` (a trigger that does not apply is declined as such). The plan commit guard reads the resource list from this table and refuses a commit that adds or changes a brief that omits one or gives no reason.
 
 | Resource | Trigger |
 | --- | --- |
@@ -114,6 +115,8 @@ After writer start, count each material scope or acceptance revision. Stop furth
 ### Size and split jobs
 
 Keep a job whole only on an explicit operator decision, recorded in the plan; do not dispatch an L job without it.
+
+A job that changes dispatch or guards together with a host boundary (the Claude, Pi or Windows launch, permission or path handling) is at least M, and its brief grants three correction cycles instead of two.
 
 ## 3. Ground the work in verifiable references and durable records
 

@@ -42,6 +42,14 @@ for (const eol of ['\n', '\r\n']) {
   const open = withEol(plan(block('J001'), block('J002', { evidence: ['first'] }))).slice(0, -eol.length);
   assert.equal(appendEvidence(open, { job: 'J002', value: 'second' }), withEol(plan(block('J001'), block('J002', { evidence: ['first', 'second'] }))).slice(0, -eol.length), label);
 
+  // The last job ends at the next level-2 heading, so its evidence stays above a `## Proposals` section. A heading may be indented by up to three spaces, followed by a tab, or bare.
+  for (const heading of ['## Proposals', '  ## Proposals', '##\tProposals', '##']) {
+    const proposals = `\n${heading}\n\n- Unrequested idea\n`, tag = `${label} ${JSON.stringify(heading)}`;
+    assert.equal(appendEvidence(withEol(plan(block('J001')) + proposals), { job: 'J001', value: 'closed' }), withEol(plan(block('J001', { evidence: ['closed'] })) + proposals), tag);
+    assert.equal(appendEvidence(withEol(plan(block('J001', { evidence: ['first'] })) + proposals), { job: 'J001', value: 'second' }), withEol(plan(block('J001', { evidence: ['first', 'second'] })) + proposals), tag);
+    assert.equal(setField(withEol(plan(block('J001')) + proposals), { job: 'J001', field: 'Next step', value: 'Close.' }), withEol(plan(block('J001', { next: 'Close.' })) + proposals), tag);
+  }
+
   expectEdit(addJob(withEol(plan(block('J001'))), jobSpec), `${plan(block('J001'))}\n${addedBlock}`);
   expectEdit(addJob(withEol(plan(block('J001'))).slice(0, -eol.length), jobSpec), `${plan(block('J001'))}\n${addedBlock}`);
   expectEdit(addJob(withEol(plan(block('J001'))), { ...jobSpec, dependsOn: [] }), `${plan(block('J001'))}\n${block('J002', { size: 'S (one flow)', objective: 'Add the thing', next: 'Prepare the brief.', acceptance: ['First outcome', 'Second outcome'], pending: ' (pending until prepared)' })}`);

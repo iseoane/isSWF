@@ -41,8 +41,8 @@ function baseAt(project, base) {
   };
 }
 
-// Non-blocking notes for an attempt record: the methodology its brief names that its runs never read (only when it cites a brief; a failure
-// to compare leaves no such note), and the checks it reports as run that its runs never ran (also when no transcript resolves).
+// Non-blocking notes for an attempt record: the methodology its brief names that its runs never read (only when it cites a brief; with no resolvable run transcript, or a failure
+// to compare, the note says so), and the checks it reports as run that its runs never ran (also when no transcript resolves).
 async function notesFor(project, path, text) {
   if (!/^A\d{3}\.md$/u.test(basename(path))) return [];
   const checks = reportedChecks(text);
@@ -54,12 +54,14 @@ async function notesFor(project, path, text) {
     const piAcpMap = join(homedir(), '.pi', 'pi-acp', 'session-map.json');
     const usages = await attemptUsages(text, { fs: nodeFs, claudeDir, piDir, piAcpMap, project });
     const briefText = round ? await readFile(join(dirname(path), `brief-r${round}.md`), 'utf8').catch(() => undefined) : undefined;
-    return [briefText === undefined ? undefined : briefNote(compareBrief(briefText, usages)), ...commandNotes(checks, usages)].filter(Boolean);
-  } catch { return []; }
+    const comparison = briefText === undefined ? undefined : compareBrief(briefText, usages);
+    const uncompared = briefText !== undefined && comparison === undefined ? `${basename(path)} cites brief-r${round}.md, but no run transcript resolves, so the methodology the brief names was not compared with what the run read` : undefined;
+    return [uncompared, briefNote(comparison), ...commandNotes(checks, usages)].filter(Boolean);
+  } catch (error) { return [`${basename(path)}: the run could not be compared with its brief or checks: ${error.message}`]; }
 }
 
 // The correction candidates that reach a new review's candidate through initiative-record commits and clean merges of the configured base branch; a lookup git cannot answer leaves none, so the review is judged by its candidate alone.
-async function chainsFor(project, text, jobRecords) {
+export async function chainsFor(project, text, jobRecords) {
   const git = async argv => {
     const result = spawnSync('git', ['-C', project, ...argv], { encoding: 'utf8', timeout: 15000, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
     return { exitCode: result.status ?? 1, stdout: result.stdout ?? '' };

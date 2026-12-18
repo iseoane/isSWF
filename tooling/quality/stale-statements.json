@@ -677,6 +677,21 @@
       "phrase": "keeps a 900 s Windows timeout",
       "reason": "every script has the same 900 s Windows limit; release-package has no limit of its own",
       "since": "I0103/J008"
+    },
+    {
+      "phrase": "the parser reads the section as part of the last job",
+      "reason": "a level-2 heading that is not a job ends the job in the plan parser and the plan editor",
+      "since": "I0104/J010"
+    },
+    {
+      "phrase": "allows the push only when every path is under the selected state's `initiatives/` directory",
+      "reason": "the push guard also accepts a regular-file retrospective directly under the state's retrospectives/ directory (isRetrospectivePath in tools/isswf-records-push-guard-core.mjs)",
+      "since": "I0104/J013"
+    },
+    {
+      "phrase": "solo permite el push cuando todas las rutas están bajo el directorio `initiatives/` del estado seleccionado",
+      "reason": "the push guard also accepts a regular-file retrospective directly under the state's retrospectives/ directory (isRetrospectivePath in tools/isswf-records-push-guard-core.mjs)",
+      "since": "I0104/J013"
     }
   ]
 }

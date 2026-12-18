@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { initRepository } from './support/git-fixture.mjs';
-import { checkPlanCommit, git, good, run, temp } from './support/plan-commit-guard-fixture.mjs';
+import { checkPlanCommit, git, good, run, source, temp } from './support/plan-commit-guard-fixture.mjs';
 
 const broken = good.replace('(jobs/J001/brief-r1.md)', '(jobs/J001/brief-r1.md) ');
 const untitled = good.replace('# I0001: Synthetic', '# I0001:');
@@ -53,6 +54,35 @@ try {
   writeFileSync(planPath, good);
   run(repo, 'add', '-A');
 
+  // A literal assignment in the same command resolves the directory, so the commit is checked; one the guard cannot resolve is refused while initiative records are staged.
+  writeFileSync(planPath, broken);
+  run(repo, 'add', '-A');
+  const elsewhere = join(temp, 'elsewhere');
+  mkdirSync(elsewhere);
+  const from = (command, cwd) => checkPlanCommit({ command, cwd, git, read: async path => readFileSync(path, 'utf8') });
+  assert.match((await from(`R=${repo}; cd $R && git commit -m x`, elsewhere)).deny ?? '', /unsafe-brief-reference/u, 'a variable assigned in the command is resolved');
+  assert.match((await from(`export R=${repo} && git -C \${R} commit -m x`, elsewhere)).deny ?? '', /unsafe-brief-reference/u);
+  assert.equal((await from(`R=${repo}; R=${elsewhere}; cd $R && git commit -m x`, repo)).deny, undefined, 'the last assignment decides the directory');
+  const unresolved = await check('cd $(pwd) && git commit -m x');
+  assert.match(unresolved.deny ?? '', /plan commit guard[^]*staged initiative records[^]*literal path/u, 'an unresolved directory is refused while records are staged');
+  assert.match((await check('R=$(pwd); cd "$R" && git commit -m x')).deny ?? '', /literal path/u, 'computed and quoted values stay unresolved');
+  assert.equal((await from('cd $(pwd) && git commit -m x', elsewhere)).deny, undefined, 'a session checkout with no staged records is not blocked');
+  writeFileSync(planPath, good);
+  run(repo, 'add', '-A');
+  assert.equal((await check('cd $(pwd) && git commit -m x')).deny, undefined, 'nothing staged, nothing refused');
+  writeFileSync(join(repo, 'README.md'), 'changed\n');
+  run(repo, 'add', '-A');
+  assert.equal((await check('cd $(pwd) && git commit -m x')).deny, undefined, 'staged files that are not initiative records are not refused');
+  // Unstaged record changes are not staged records: the unresolved directory is refused only for what the commit would record.
+  writeFileSync(planPath, good.replace('Prepare.', 'Dispatch.'));
+  assert.equal((await check('cd $(pwd) && git commit -m x')).deny, undefined, 'a modified, unstaged record is not refused as staged');
+  // A commit that reads the working tree (an earlier `git add`, `-a`) records the unstaged record too, so it is refused.
+  assert.match((await check('cd $(pwd) && git add -A && git commit -m x')).deny ?? '', /staged initiative records/u, 'an earlier add records the unstaged record');
+  assert.match((await check('cd $(pwd) && git commit -a -m x')).deny ?? '', /staged initiative records/u, '-a records the unstaged record');
+  run(repo, 'add', '-A');
+  assert.match((await check('cd $(pwd) && git commit -m x')).deny ?? '', /staged initiative records/u, 'the same record staged is refused');
+  run(repo, 'reset', '-q', '--hard');
+
   // A newly added plan is checked like a changed one, staged or added by an earlier command of the same call.
   const newDir = join(repo, '.factory/initiatives/I0002'), newPath = join(newDir, 'plan.md');
   mkdirSync(newDir, { recursive: true });
@@ -100,6 +130,41 @@ try {
   rmSync(recordDir, { recursive: true, force: true });
   run(repo, 'checkout', '-q', 'main');
   run(repo, 'branch', '-q', '-D', 'side');
+
+  // A brief commit lists every resource of the coordinator skill's trigger table under `Methodology considered`, each selected or not selected with a reason.
+  {
+    const { briefMethodologyProblems, skillPathOf, triggerResources } = await import(pathToFileURL(join(source, 'tools/isswf-brief-methodology-core.mjs')));
+    const skillText = readFileSync(join(source, '.agents/skills/isswf-coordinator/SKILL.md'), 'utf8');
+    const names = ['isswf-writing', 'isswf-interview', 'researcher', 'design principles', 'execution principles', 'verification principles', 'isswf-debug', 'isswf-tdd', 'isswf-e2e', 'isswf-security', 'isswf-performance', 'isswf-observability', 'isswf-handoff'];
+    assert.deepEqual(triggerResources(skillText), names);
+    assert.deepEqual(triggerResources(skillText.replace(/\n/gu, '\r\n')), names, 'a CRLF checkout reads the same table');
+    assert.equal(skillPathOf('file:///C:/Users/me/isSWF/tools/x.mjs'), 'C:/Users/me/isSWF/.agents/skills/isswf-coordinator/SKILL.md');
+    assert.equal(skillPathOf('file:///home/me/isSWF/tools/x.mjs'), '/home/me/isSWF/.agents/skills/isswf-coordinator/SKILL.md');
+
+    const considered = lines => `# Job brief\n\n## Scope and acceptance\n\n- Acceptance criteria: x\n- Methodology considered:\n${lines.join('\n')}\n- Required engineering references: x\n`;
+    const full = names.map(name => `  - ${name}: ${name === 'isswf-tdd' ? 'selected: a cheap seam exists.' : 'not selected: no trigger applies.'}`);
+    assert.deepEqual(briefMethodologyProblems(considered(full), names), []);
+    assert.deepEqual(briefMethodologyProblems(considered(full).replace(/\n/gu, '\r\n'), names), [], 'a CRLF brief is read the same');
+    assert.deepEqual(briefMethodologyProblems(considered(full.filter(line => !line.includes('isswf-e2e'))), names), ['Methodology considered lacks isswf-e2e']);
+    assert.deepEqual(briefMethodologyProblems(considered(full.map(line => line.replace('isswf-e2e: not selected: no trigger applies.', 'isswf-e2e: not selected'))), names), ['Methodology considered gives no reason for isswf-e2e']);
+    assert.deepEqual(briefMethodologyProblems('# Job brief\n\n- Acceptance criteria: x\n', names), ['the brief has no Methodology considered field']);
+
+    const briefDir = join(repo, '.factory/initiatives/I0001/jobs/J001');
+    const briefPath = join(briefDir, 'brief-r1.md');
+    mkdirSync(briefDir, { recursive: true });
+    const commitBrief = async lines => {
+      writeFileSync(briefPath, considered(lines));
+      run(repo, 'add', '-A');
+      return check('git commit -m brief');
+    };
+    assert.equal((await commitBrief(full)).deny, undefined, 'a complete brief is committed');
+    const missing = await commitBrief(full.filter(line => !line.includes('isswf-security')));
+    assert.match(missing.deny ?? '', /brief-r1\.md[^]*Methodology considered lacks isswf-security/u);
+    const bare = await commitBrief(full.map(line => line.replace('isswf-security: not selected: no trigger applies.', 'isswf-security: not selected:')));
+    assert.match(bare.deny ?? '', /brief-r1\.md[^]*gives no reason for isswf-security/u);
+    run(repo, 'reset', '-q', '--hard');
+    rmSync(briefDir, { recursive: true, force: true });
+  }
 
   // Not a commit, another directory spelled out, a deleted plan, or a git fault: allowed.
   assert.equal((await check('git status')).deny, undefined);

@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { check, git, makeRepo, node, recorded, runner, sha256, statusOf, temp, verify, verifyProcess, write } from './support/verify-fixture.mjs';
+import { check, file, git, makeRepo, node, recorded, runner, sha256, statusOf, temp, verify, verifyProcess, write } from './support/verify-fixture.mjs';
 
 try {
   // --record writes the close record for an initiative: the whole suite, ci-cost checks included, at the verified head.
@@ -34,6 +34,15 @@ try {
   const failed = await verify(failing.repo, '--base', failing.head, '--tier', 'initiative', '--record', 'I0001');
   assert.equal(failed.status, 1);
   assert.deepEqual(JSON.parse(readFileSync(join(failing.repo, '.factory/initiatives/I0001/close-verification.json'), 'utf8')).checks, [{ id: 'bad', status: 'failed' }]);
+  // A retired test whose row the candidate dropped is recorded as `not run`, never `passed`: the run exits 1 and names it, because the close gate refuses the record.
+  const retiredClose = makeRepo('closing-retired', [check('gone', node('tests/isswf-gone.mjs', '.'), { cost: 'initiative' }), check('kept', node('-e', ''))], [], { 'tests/isswf-gone.mjs': 'x', '.factory/initiatives/I0001/plan.md': '# I0001: x\n' });
+  rmSync(join(retiredClose.repo, 'tests/isswf-gone.mjs'), { force: true });
+  write(retiredClose.repo, '.factory/verification.json', file([check('kept', node('-e', ''))]));
+  git(retiredClose.repo, 'commit', '-qam', 'retire the test and its row');
+  const retiredRecord = await verify(retiredClose.repo, '--base', retiredClose.head, '--tier', 'initiative', '--record', 'I0001');
+  assert.equal(retiredRecord.status, 1);
+  assert.match(retiredRecord.stderr, /did not run: gone/u);
+  assert.deepEqual(JSON.parse(readFileSync(join(retiredClose.repo, '.factory/initiatives/I0001/close-verification.json'), 'utf8')).checks, [{ id: 'gone', status: 'not run' }, { id: 'kept', status: 'passed' }]);
   // Without --record the run writes nothing and ci-cost checks stay out of the initiative tier.
   const unrecorded = makeRepo('closing-plain', [check('ci-one', node('-e', ''), { cost: 'ci' })], [], { '.factory/initiatives/I0001/plan.md': '# I0001: x\n' });
   assert.deepEqual(statusOf((await verify(unrecorded.repo, '--base', unrecorded.head, '--tier', 'initiative')).out), { 'ci-one': 'not run' });
@@ -101,21 +110,34 @@ try {
   assert.deepEqual(JSON.parse(readFileSync(stampPath(narrowedRepo.repo, narrowedHead), 'utf8')).checks, [{ id: 'docs', status: 'passed' }, { id: 'tool', status: 'not run' }]);
 
   // A job-tier stamp vouches only for a run against the default base (the merge base with origin/main) or an ancestor of it: a narrower base such as HEAD selects no check at all.
-  const narrow = makeRepo('stamp-narrow', [check('ok', node('-e', ''), { covers: ['tools/'] })], [], { 'tools/a.txt': 'one' });
+  // A stamp is wanted from every job-tier run, so such a base is refused before any check starts; `--no-stamp` says none is wanted.
+  const marker = join(temp, 'stamp-narrow-ran.txt');
+  const narrow = makeRepo('stamp-narrow', [check('ok', node('-e', `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "")`))], [], { 'tools/a.txt': 'one' });
   git(narrow.repo, 'update-ref', 'refs/remotes/origin/main', narrow.head);
   write(narrow.repo, 'docs/a.md', 'x');
   git(narrow.repo, 'add', '-A');
   git(narrow.repo, 'commit', '-qm', 'docs');
   const narrowHead = git(narrow.repo, 'rev-parse', 'HEAD');
   const headBase = await verify(narrow.repo, '--base', 'HEAD', '--tier', 'job');
-  assert.equal(headBase.status, 0);
-  assert.equal(existsSync(stampPath(narrow.repo, narrowHead)), false, '--base HEAD writes no job stamp');
-  assert.match(headBase.stderr, /no verification stamp.*default base/su);
+  assert.deepEqual([headBase.status, headBase.out.code, headBase.out.results], [1, 'base-gives-no-stamp', undefined]);
+  assert.match(headBase.out.message, /run without --base.*--no-stamp/su);
+  assert.equal(existsSync(marker), false, 'the refusal comes before any check runs');
+  const unwanted = await verify(narrow.repo, '--base', 'HEAD', '--tier', 'job', '--no-stamp');
+  assert.deepEqual([unwanted.status, statusOf(unwanted.out)], [0, { ok: 'passed' }]);
+  assert.equal(existsSync(marker), true);
+  assert.equal(existsSync(stampPath(narrow.repo, narrowHead)), false, '--no-stamp writes no stamp');
+  assert.doesNotMatch(unwanted.stderr, /no verification stamp/u, 'a stamp nobody wanted is not reported as withheld');
+  assert.equal((await verify(narrow.repo, '--tier', 'job', '--no-stamp')).status, 0);
+  assert.equal(existsSync(stampPath(narrow.repo, narrowHead)), false, '--no-stamp writes no stamp against the default base either');
   assert.equal((await verify(narrow.repo, '--tier', 'job')).status, 0);
   assert.equal(JSON.parse(readFileSync(stampPath(narrow.repo, narrowHead), 'utf8')).base, narrow.head, 'the default base is recorded');
+  // An ancestor of the default base still gives a stamp, and the initiative tier and `--only` take any base.
+  assert.equal((await verify(narrow.repo, '--base', narrow.head, '--tier', 'job')).status, 0);
+  assert.equal((await verify(narrow.repo, '--base', 'HEAD', '--tier', 'initiative')).status, 0);
+  assert.equal((await verify(narrow.repo, '--base', 'HEAD', '--only', 'ok')).status, 0);
   const noOrigin = makeRepo('stamp-no-origin', [check('ok', node('-e', ''))]);
-  assert.equal((await verify(noOrigin.repo, '--base', noOrigin.head, '--tier', 'job')).status, 0);
-  assert.equal(existsSync(stampPath(noOrigin.repo, noOrigin.head)), false, 'no default base, no job stamp');
+  assert.equal((await verify(noOrigin.repo, '--base', noOrigin.head, '--tier', 'job')).out.code, 'base-gives-no-stamp', 'no default base, no job stamp');
+  assert.equal(existsSync(stampPath(noOrigin.repo, noOrigin.head)), false);
 
   // The default base and a job stamp follow `isswf.baseBranch`.
   const configuredStamp = makeRepo('stamp-configured', [check('ok', node('-e', ''))]);

@@ -2,14 +2,18 @@
 // Integrates a reviewed job: checks review coverage and exact-head CI, merges with the head pinned, records the close in the plan, pushes that
 // records-only commit and removes the job worktree and branch (docs/en/operations.md, "Job integration"). It never judges risk or acceptance.
 // A job of an initiative in the initiative-branch flow (`Integration: initiative-branch`, or no line) merges into `initiative/<ID>` on its
-// job-tier stamp instead, and `integrateInitiative` merges that branch's one PR.
+// job-tier stamp instead, and `integrateInitiative` merges that branch's one PR. A job the flow tool computes as `light` needs its evidence in
+// place of a review. `close` is the one command for such a job: a preflight that lists every missing step, then the job tier, the records
+// the base lacks, the merge and the close; on Windows it can hand the whole run to a configured WSL clone.
 import { execFile, spawnSync } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
-import { isAbsolute, join, resolve } from 'node:path';
+import { readFile, readdir } from 'node:fs/promises';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { BASE_BRANCH_CONFIG, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
 import { deriveState, refusalFor } from './isswf-delivery-core.mjs';
+import { flowFacts } from './isswf-flow.mjs';
+import { lightEvidence } from './isswf-flow-core.mjs';
 import { coverage } from './isswf-handoff.mjs';
 import { readCiState } from './isswf-ci-state-core.mjs';
 import { detectMisses } from './isswf-misses-core.mjs';
@@ -27,6 +31,8 @@ const SHA = /^[0-9a-f]{40}$/u;
 const REMOTE = /^[\w][\w.-]*$/u;
 const CI_ONLY_BLOCK = /^- Kind: ci-only\s*$/mu;
 const refuse = (code, detail = {}) => ({ ok: false, code, ...detail });
+// The close evidence is one plan line: text with no control character or line separator.
+const isEvidence = evidence => typeof evidence === 'string' && evidence.trim() !== '' && !/[\p{Cc}\u2028\u2029]/u.test(evidence);
 
 /** The real `gh`: resolves `{ exitCode, stdout }`, as the CI state tool reads it. */
 export async function realGh(argv, { cwd } = {}) {
@@ -137,6 +143,19 @@ export function hasCiOnlyBlock(text, sha) {
   return ciOnlyBlocks(text).some(block => namedCommits(block).some(token => sha.startsWith(token)));
 }
 
+// The gate's own stamp lookup: a records-only head is covered by the stamp of the code commit below it. The commit without a stamp, or undefined.
+const unstampedAt = ({ git, root, head, into, stateDir }) => unstampedCommit(root, head, into, stateDir, async (argv, cwd) => { const run = git(cwd, argv, { check: false }); return { exitCode: run.status, stdout: run.stdout }; }, path => readFile(path, 'utf8'), dir => readdir(dir));
+
+// What a job without a review still lacks to integrate as `light`, or undefined when the flow tool computes it as `full` or cannot read it.
+// The evidence is judged on the base: a record that is only on the branch, or differs from the base's copy, is itself missing.
+async function lightMissing({ root, initiative, job, branch, remote, planText, upstream }) {
+  let found;
+  try { found = await flowFacts({ project: root, initiative, job, branch, remote, planText }); } catch { return undefined; }
+  if (found.verdict.flow !== 'light') return undefined;
+  const { facts } = found;
+  return [...facts.recordsMissing.map(path => `${path} on ${upstream}, with the content it has on ${branch}`), ...lightEvidence(facts).missing];
+}
+
 /**
  * Reads the job's lifecycle facts from the records and Git and derives its state. Nothing is written; the remote's refs are fetched.
  * Steps after a missing one are not read, so a refusal names the first thing missing.
@@ -179,6 +198,11 @@ export async function jobState({ project, initiative, job, branch, head, pr, rep
   facts.attempt = names.some(name => /^A\d{3}\.md$/u.test(name));
   facts.review = names.some(name => /^V\d{3}\.md$/u.test(name));
   const detail = {};
+  if (target && facts.brief && facts.attempt && !facts.review) {
+    const missing = await lightMissing({ root, initiative, job, branch, remote, planText: planText.stdout, upstream });
+    if (missing?.length) Object.assign(detail, { flow: 'light', missing });
+    else if (missing) facts.lightEvidence = true;
+  }
   if (facts.brief && facts.attempt && facts.review) {
     try {
       const from = git(root, ['merge-base', head, into], { check: false });
@@ -196,9 +220,8 @@ export async function jobState({ project, initiative, job, branch, head, pr, rep
       }
     } catch (error) { facts.covered = false; detail.coverage = error.code ?? error.message; }
   }
-  if (facts.covered && target) {
-    // The gate's own stamp lookup: a records-only head is covered by the stamp of the code commit below it.
-    const unstamped = await unstampedCommit(root, head, into, stateDir, async (argv, cwd) => { const run = git(cwd, argv, { check: false }); return { exitCode: run.status, stdout: run.stdout }; }, path => readFile(path, 'utf8'));
+  if ((facts.covered || facts.lightEvidence) && target) {
+    const unstamped = await unstampedAt({ git, root, head, into, stateDir });
     facts.ciGreen = unstamped === undefined;
     if (!facts.ciGreen) detail.unstamped = unstamped;
   } else if (facts.covered && pr !== undefined) {
@@ -222,7 +245,7 @@ export async function integrate(request) {
   const bad = checkRequest(request);
   if (bad) return bad;
   const { project, initiative, job, branch, head, pr, repo, remote = 'origin', evidence, detect = detectMisses } = request;
-  if (typeof evidence !== 'string' || !evidence.trim() || /[\p{Cc}\u2028\u2029]/u.test(evidence)) return refuse('evidence-required');
+  if (!isEvidence(evidence)) return refuse('evidence-required');
   let found;
   try {
     const root = resolve(project), git = gitRunner(await locateGit());
@@ -236,7 +259,8 @@ export async function integrate(request) {
     // A pull request already merged at this head resumes after the merge; any other state needs the merge first.
     const resuming = found.state === 'merged';
     const reason = resuming ? refusalFor('merged', 'closed') : refusalFor(found.state, 'merged');
-    const named = reason === 'ci-not-green' ? (found.target ? 'not-stamped' : found.detail.missUnrecorded ? 'ci-miss-unrecorded' : reason) : reason;
+    const named = reason === 'ci-not-green' ? (found.target ? 'not-stamped' : found.detail.missUnrecorded ? 'ci-miss-unrecorded' : reason)
+      : reason === 'no-review' && found.detail.missing ? 'light-evidence-missing' : reason;
     if (reason) return refuse(named, { state: found.state, ...found.detail, ...(reason === 'already-closed' ? cleanupSteps({ git, root, branch, head }) : {}) });
     // An initiative-branch job still merges into its branch; only its close is left to the operator.
     if (found.closesInitiative && (!found.target || resuming)) return refuse('initiative-close-required', { state: found.state });
@@ -310,6 +334,191 @@ export async function integrate(request) {
   }
 }
 
+const POSIX_PATH = /^\/[^\\\p{Cc}]*$/u;
+const absolutePosix = path => typeof path === 'string' && POSIX_PATH.test(path) && !path.split('/').includes('..');
+const FAILED_CHECK = new Set(['failed', 'timeout', 'refused', 'unavailable']);
+
+/**
+ * The `wsl.exe` argument array that runs `close` in a WSL clone of the repository for a Windows checkout at `root`: `{ argv }`, or a refusal.
+ * No shell reads it. The checkout reaches the clone as `--source`, in the `/mnt/<drive>/` form of WSL's default automount, so a UNC or POSIX
+ * `root` is refused (`wsl-source-unsupported`); `clone` and `factoryRoot` are absolute POSIX paths without `..` (`wsl-clone-invalid`).
+ * `factoryRoot` is where the clone finds this tool, the clone itself when absent.
+ */
+export function wslCloseCommand({ root, clone, distro, factoryRoot, request }) {
+  const drive = /^([A-Za-z]):[\\/]+(.*)$/u.exec(root ?? '');
+  if (!drive) return refuse('wsl-source-unsupported');
+  if (!absolutePosix(clone) || (factoryRoot !== undefined && !absolutePosix(factoryRoot)) || (distro !== undefined && !REMOTE.test(distro))) return refuse('wsl-clone-invalid');
+  const trim = path => path.replace(/\/+$/u, '') || '/';
+  const project = trim(clone);
+  const source = trim(`/mnt/${drive[1].toLowerCase()}/${drive[2].replaceAll('\\', '/')}`);
+  const { initiative, job, branch, head, remote, evidence } = request;
+  return { argv: ['wsl.exe', ...(distro === undefined ? [] : ['-d', distro]), '--cd', project, '--exec', 'node', `${trim(factoryRoot ?? project)}/tools/isswf-integrate.mjs`,
+    'close', '--project', project, '--initiative', initiative, '--job', job, '--branch', branch, '--head', head, '--remote', remote, '--evidence', evidence, '--source', source] };
+}
+
+// Runs an argument array without a shell: `{ exitCode, stdout }`. No timeout: the job tier bounds each of its checks itself.
+async function runProcess([command, ...args]) {
+  try {
+    return { exitCode: 0, stdout: (await execFileAsync(command, args, { windowsHide: true, maxBuffer: 64 * 1024 * 1024 })).stdout };
+  } catch (error) {
+    if (typeof error.code !== 'number') throw error;
+    return { exitCode: error.code, stdout: error.stdout ?? '' };
+  }
+}
+const runJobTier = worktree => runProcess([process.execPath, fileURLToPath(new URL('./isswf-verify.mjs', import.meta.url)), '--project', worktree, '--tier', 'job']);
+const lastJson = stdout => { try { return JSON.parse(stdout.trim().split(/\r?\n/u).at(-1)); } catch { return undefined; } };
+
+// Hands the whole close to the WSL clone and returns its answer, with what this checkout still holds after a close: the job worktree and branch.
+async function closeInWsl({ git, root, clone, setting, request, run = runProcess }) {
+  const { branch } = request;
+  const tip = git(root, ['rev-parse', '--verify', '-q', `refs/heads/${branch}^{commit}`], { check: false });
+  if (tip.status !== 0) return refuse('branch-not-found');
+  const head = request.head ?? tip.stdout;
+  if (tip.stdout !== head) return refuse('head-mismatch', { branch: tip.stdout });
+  const command = wslCloseCommand({ root, clone, distro: setting('isswf.wslDistro'), factoryRoot: setting('isswf.wslFactoryRoot'), request: { ...request, head } });
+  if (!command.argv) return command;
+  const ran = await run(command.argv);
+  const answer = lastJson(ran.stdout);
+  if (typeof answer?.ok !== 'boolean') return refuse('wsl-close-failed', { exitCode: ran.exitCode });
+  return { ...answer, delegated: 'wsl', ...(answer.ok ? cleanupSteps({ git, root, branch, head }) : {}) };
+}
+
+// Brings `branch` from the checkout at `source` into this clone at exactly `head`, in a job worktree. Returns a refusal, or undefined.
+// A branch this clone already has only moves forward.
+function bringBranch({ git, root, source, branch, head }) {
+  if (git(root, ['fetch', '-q', source, `refs/heads/${branch}`], { check: false }).status !== 0) return refuse('source-branch-not-found');
+  const tip = git(root, ['rev-parse', 'FETCH_HEAD^{commit}']).stdout;
+  if (head !== undefined && tip !== head) return refuse('head-mismatch', { branch: tip });
+  const local = git(root, ['rev-parse', '--verify', '-q', `refs/heads/${branch}^{commit}`], { check: false });
+  const path = join(dirname(root), `${basename(root)}-worktrees`, branch);
+  if (local.status !== 0) { git(root, ['worktree', 'add', '-q', '-b', branch, path, tip]); return undefined; }
+  const worktree = worktreeOf(git, root, branch);
+  if (local.stdout !== tip) {
+    if (git(root, ['merge-base', '--is-ancestor', local.stdout, tip], { check: false }).status !== 0) return refuse('source-branch-diverged', { branch: local.stdout });
+    if (worktree && git(worktree, ['merge', '--ff-only', '-q', tip], { check: false }).status !== 0) return refuse('worktree-dirty');
+    if (!worktree) git(root, ['update-ref', `refs/heads/${branch}`, tip, local.stdout]);
+  }
+  if (!worktree) git(root, ['worktree', 'add', '-q', path, branch]);
+  return undefined;
+}
+
+/**
+ * Closes a job of an initiative-branch initiative with one command. A preflight first reads everything the close needs and answers
+ * `close-preflight` with all of it in `missing` (`{ code, automatic?, ... }`) while any item is one this command cannot do; nothing is run or
+ * changed before that. The `automatic` items are then done here: the job tier runs in the job worktree against the default base, the one that
+ * gives a stamp, and the job's records the base lacks are committed alone and pushed under the records-only grant. `integrate` then merges and
+ * closes. `--branch` defaults to `<initiative>-<job>` in lower case and `--head` to the branch tip.
+ * With `source`, the branch is first brought from that checkout at the pinned head, so a second clone can close it. On Windows with
+ * `isswf.wslClone` set in the Git configuration, the whole command runs in that WSL clone (`wslCloseCommand`).
+ * `verify`, `run` and `platform` replace the job-tier runner, the WSL runner and `process.platform` in tests.
+ */
+export async function close(request) {
+  const { project, initiative, job, remote = 'origin', evidence, source, platform = process.platform } = request;
+  const branch = request.branch ?? `${initiative}-${job}`.toLowerCase();
+  const bad = checkRequest({ ...request, branch, remote, head: request.head ?? '0'.repeat(40) });
+  if (bad || request.pr !== undefined || (source !== undefined && !(typeof source === 'string' && isAbsolute(source)))) return refuse('usage');
+  if (!isEvidence(evidence)) return refuse('evidence-required');
+  try {
+    const root = resolve(project), stateDir = stateDirectory(root), git = gitRunner(await locateGit());
+    const setting = key => git(root, ['config', '--get', key], { check: false }).stdout || undefined;
+    const clone = platform === 'win32' ? setting('isswf.wslClone') : undefined;
+    if (clone !== undefined) return await closeInWsl({ git, root, clone, setting, request: { initiative, job, branch, head: request.head, remote, evidence }, run: request.run });
+    if (source !== undefined) {
+      const refusal = bringBranch({ git, root, source, branch, head: request.head });
+      if (refusal) return refusal;
+    }
+    const base = configuredBaseBranchFromResult(git(root, ['config', '--get', BASE_BRANCH_CONFIG], { check: false }));
+    const upstream = `${remote}/${base}`, target = initiativeTarget(initiative, remote);
+    git(root, ['fetch', '-q', remote]);
+    const plan = git(root, ['show', `${upstream}:${stateDir}/initiatives/${initiative}/plan.md`], { check: false });
+    const entry = plan.status === 0 ? parsePlan(plan.stdout).find(item => item.id === job) : undefined;
+    if (!entry) return refuse('job-not-found');
+    if (planIntegration(plan.stdout) !== 'initiative-branch') return refuse('close-needs-initiative-branch');
+    const tip = git(root, ['rev-parse', '--verify', '-q', `refs/heads/${branch}^{commit}`], { check: false });
+    if (tip.status !== 0) return refuse(entry.reportedStatus === 'completed' ? 'already-closed' : 'branch-not-found');
+    const head = request.head ?? tip.stdout;
+    if (tip.stdout !== head) return refuse('head-mismatch', { branch: tip.stdout });
+    if (git(root, ['rev-parse', '--verify', '-q', `refs/remotes/${target.upstream}^{commit}`], { check: false }).status !== 0) return refuse('initiative-branch-not-found', { branch: target.branch });
+    const forward = { project, initiative, job, branch, head, remote, evidence, gh: request.gh, detect: request.detect };
+    // A job already merged or closed has nothing left for the preflight: `integrate` resumes it or names what remains.
+    if (entry.reportedStatus === 'completed' || git(root, ['merge-base', '--is-ancestor', head, target.upstream], { check: false }).status === 0) return await integrate(forward);
+
+    const { verdict, facts } = await flowFacts({ project: root, initiative, job, branch, remote, planText: plan.stdout });
+    const missing = [];
+    const need = (code, detail = {}) => missing.push({ code, ...detail });
+    if (git(root, ['symbolic-ref', '--short', '-q', 'HEAD'], { check: false }).stdout !== base) need('primary-not-on-base', { base });
+    else {
+      const diverged = localDivergence({ git, root, ref: 'HEAD', upstream, remote, base });
+      if (diverged) need('primary-diverged', diverged);
+    }
+    if (git(root, ['status', '--porcelain', '--untracked-files=no']).stdout) need('primary-dirty');
+
+    // The records the branch holds and the base lacks are published by this command; a copy that differs from the base's, or is not a regular file, is not.
+    const dir = `${stateDir}/initiatives/${initiative}/jobs/${job}/`;
+    const conflicts = facts.conflicts.map(name => `${dir}${name}`);
+    if (conflicts.length) need('records-conflict', { records: conflicts });
+    const modes = new Map(git(root, ['ls-tree', head, dir]).stdout.split(/\r?\n/u).filter(Boolean).map(line => { const [meta, path] = line.split('\t'); return [path, meta.split(' ')[0]]; }));
+    const lacking = facts.recordsMissing.filter(path => !conflicts.includes(path));
+    const irregular = lacking.filter(path => modes.get(path) !== '100644');
+    if (irregular.length) need('record-not-regular', { records: irregular });
+    const publish = lacking.filter(path => !irregular.includes(path));
+    if (publish.length) {
+      // Publishing checks these paths out in the primary checkout, so a file already there, tracked or not, is the operator's to move first.
+      const inTheWay = git(root, ['status', '--porcelain', '--', ...publish]).stdout;
+      if (inTheWay) need('primary-dirty', { records: publish });
+      else need('records-not-on-base', { records: publish, automatic: true });
+    }
+
+    if (!facts.briefText) need('no-brief');
+    else if (!facts.attempts.length) need('no-attempt');
+    else if (verdict.flow === 'light') {
+      const evidenceMissing = lightEvidence(facts).missing;
+      if (evidenceMissing.length) need('light-evidence-missing', { missing: evidenceMissing });
+    } else if (!facts.reviews.length) need('no-review');
+    else if (!facts.uncovered || facts.uncovered.length) need('not-covered', { uncovered: facts.uncovered ?? null });
+
+    const worktree = worktreeOf(git, root, branch);
+    const jobTree = worktree && resolve(worktree) !== root ? resolve(worktree) : undefined;
+    const dirty = jobTree !== undefined && git(jobTree, ['status', '--porcelain']).stdout !== '';
+    if (dirty) need('worktree-dirty');
+    if (facts.stamped !== true) {
+      // The job tier needs the branch checked out clean; with that, this command runs it.
+      if (jobTree === undefined) need('worktree-not-found');
+      need('not-stamped', jobTree !== undefined && !dirty ? { automatic: true } : {});
+    }
+    // The pushes below bypass the shell guard, so the records-only grant it reads is checked here, on the remote's base.
+    const setup = git(root, ['show', `${upstream}:${stateDir}/project-setup.md`], { check: false });
+    if (setup.status !== 0 || !GRANT_LINE.test(setup.stdout)) need('records-push-not-granted');
+    // A dry run that would push each branch's own remote tip: it changes nothing even if run for real, and fails when the remote cannot be written.
+    const tips = [base, target.branch].map(name => `${git(root, ['rev-parse', `refs/remotes/${remote}/${name}^{commit}`]).stdout}:refs/heads/${name}`);
+    if (git(root, ['push', '--dry-run', '-q', remote, ...tips], { check: false }).status !== 0) need('push-access-failed', { remote });
+    if (missing.some(item => !item.automatic)) return refuse('close-preflight', { missing });
+
+    if (facts.stamped !== true) {
+      const ran = await (request.verify ?? runJobTier)(jobTree);
+      if (ran.exitCode !== 0) {
+        let report;
+        try { report = JSON.parse(ran.stdout); } catch { /* reported by its exit code alone */ }
+        const failed = (report?.results ?? []).filter(result => FAILED_CHECK.has(result.status)).map(result => ({ id: result.checkId, status: result.status }));
+        return refuse('job-tier-failed', { failed, ...(report?.code ? { tier: report.code } : {}) });
+      }
+      const unstamped = await unstampedAt({ git, root, head, into: target.upstream, stateDir });
+      if (unstamped !== undefined) return refuse('not-stamped', { unstamped });
+    }
+    if (publish.length) {
+      git(root, ['merge', '--ff-only', '-q', upstream]);
+      git(root, ['checkout', '-q', head, '--', ...publish]);
+      git(root, ['commit', '-q', '-m', `docs(${initiative.toLowerCase()}): records of ${job}`, '--', ...publish]);
+      // A refused push leaves the commit here; the next run names it as `primary-diverged` with the command that pushes it.
+      if (git(root, ['push', '-q', remote, `HEAD:refs/heads/${base}`], { check: false }).status !== 0) return refuse('records-push-failed', { records: publish });
+    }
+    const result = await integrate(forward);
+    return publish.length ? { ...result, published: publish } : result;
+  } catch (error) {
+    return refuse(error.code ?? 'close-failed', { message: error.message });
+  }
+}
+
 /**
  * Merges the one pull request of an initiative-branch initiative's branch into the base branch with a merge commit pinned to `head`, so the reviewed commits stay in the base branch's history.
  * It needs the exact-head CI state `success`; a failure at the head is a miss whose `ci-only` block must name the branch's code tip in the initiative's `ci-misses.md` or job records at `head` first.
@@ -356,8 +565,8 @@ export async function integrateInitiative(request) {
   }
 }
 
-const FLAGS = { '--project': 'project', '--initiative': 'initiative', '--job': 'job', '--branch': 'branch', '--head': 'head', '--pr': 'pr', '--repo': 'repo', '--remote': 'remote', '--evidence': 'evidence' };
-const REQUIRED = { integrate: ['project', 'initiative', 'job', 'branch', 'head', 'evidence'], initiative: ['project', 'initiative', 'head', 'pr'], state: ['project', 'initiative', 'job', 'branch', 'head'] };
+const FLAGS = { '--project': 'project', '--initiative': 'initiative', '--job': 'job', '--branch': 'branch', '--head': 'head', '--pr': 'pr', '--repo': 'repo', '--remote': 'remote', '--evidence': 'evidence', '--source': 'source' };
+const REQUIRED = { close: ['project', 'initiative', 'job', 'evidence'], integrate: ['project', 'initiative', 'job', 'branch', 'head', 'evidence'], initiative: ['project', 'initiative', 'head', 'pr'], state: ['project', 'initiative', 'job', 'branch', 'head'] };
 
 function parseArgs([command, ...parts]) {
   if (!Object.hasOwn(REQUIRED, command)) return undefined;
@@ -367,6 +576,8 @@ function parseArgs([command, ...parts]) {
     if (!key || parts[i + 1] === undefined || Object.hasOwn(request, key)) return undefined;
     request[key] = parts[i + 1];
   }
+  // Only `close` brings a branch from another checkout.
+  if (request.source !== undefined && command !== 'close') return undefined;
   return REQUIRED[command].every(key => request[key] !== undefined) ? { command, request } : undefined;
 }
 
@@ -374,6 +585,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const parsed = parseArgs(process.argv.slice(2));
   let result;
   if (!parsed) result = refuse('usage');
+  else if (parsed.command === 'close') result = await close(parsed.request);
   else if (parsed.command === 'integrate') result = await integrate(parsed.request);
   else if (parsed.command === 'initiative') result = await integrateInitiative(parsed.request);
   else {

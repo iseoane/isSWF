@@ -235,8 +235,9 @@ const REVIEW_TIMESTAMP = '- Review timestamp:';
  * a Candidate line that names a full SHA holds nothing else, and the aggregate verdict is a bare pass, fail or inconclusive. A Base or Candidate
  * SHA written as Markdown code is recorded bare.
  * `run` becomes the Run line; the Review timestamp is `now` (an ISO instant) when the report leaves it empty, as a placeholder, or as a value that is not a date-time with a zone.
+ * A `timestamp` (an ISO instant the caller observed) replaces whatever the report states.
  */
-export function reviewRecordText({ report, template, run, now }) {
+export function reviewRecordText({ report, template, run, now, timestamp }) {
   const lines = report.split('\n');
   normalizeLimitsLabel(lines, template);
   unwrapShaCode(lines);
@@ -253,7 +254,7 @@ export function reviewRecordText({ report, template, run, now }) {
   if (at === -1) throw recordError('template-field-missing', { field: 'Review timestamp:' });
   const value = lines[at].slice(REVIEW_TIMESTAMP.length).trim().replace(/^`([^`]*)`\.?$/u, '$1');
   // A date or a time the check's parser rejects is replaced, so the record states an instant instead of a refusal.
-  if (Number.isNaN(parseTimestamp(value))) lines[at] = `${REVIEW_TIMESTAMP} ${now.replace(/\.\d+Z$/u, 'Z')} (UTC)`;
+  if (timestamp !== undefined || Number.isNaN(parseTimestamp(value))) lines[at] = `${REVIEW_TIMESTAMP} ${(timestamp ?? now).replace(/\.\d+Z$/u, 'Z')} (UTC)`;
   if (run !== undefined) addRun(lines, run);
   return lines.join('\n');
 }
@@ -265,6 +266,7 @@ const REVIEW_IDENTITY_COMPARED = [
   'Candidate commit SHA, or reproducible snapshot identity:',
 ];
 
+const ROUND_LABEL = 'Review round in this job, and prior review IDs:';
 const identityValue = (line, label) => line.slice(label.length + 2).trim();
 const identityLine = (lines, label) => {
   const at = lines.findIndex(line => line.startsWith(`- ${label}`));
@@ -277,9 +279,10 @@ const filledIdentity = value => value !== '' && !value.startsWith('<');
 
 /**
  * Keeps the identity lines that select the reviewed range from an existing prepared review record, so the report cannot replace them with unverified text.
- * The report's round, REVIEW.md, brief and profile lines stay as written; a differing range line is refused.
+ * The report's round, REVIEW.md, brief and profile lines stay as written; a differing range line is refused. With `keepRound`
+ * the prepared round and prior-reviews line replaces the report's, since the prepared one counts the job's reviews.
  */
-export function keepReviewIdentity({ text, existing }) {
+export function keepReviewIdentity({ text, existing, keepRound = false }) {
   const lines = text.split('\n');
   const existingLines = existing.split(/\r?\n/u);
   for (const label of REVIEW_IDENTITY_COMPARED) {
@@ -288,6 +291,10 @@ export function keepReviewIdentity({ text, existing }) {
     const at = identityLine(lines, label);
     if (identityValue(lines[at], label) !== value) throw recordError('identity-mismatch', { field: label });
     lines[at] = `- ${label} ${value}`;
+  }
+  if (keepRound) {
+    const round = identityValue(existingLines[identityLine(existingLines, ROUND_LABEL)], ROUND_LABEL);
+    if (filledIdentity(round)) lines[identityLine(lines, ROUND_LABEL)] = `- ${ROUND_LABEL} ${round}`;
   }
   return lines.join('\n');
 }

@@ -32,7 +32,7 @@ const gitText = (cwd, args) => {
 function parseArguments(argv) {
   const options = {};
   const flags = new Set(['--project', '--base', '--tier', '--only', '--record', '--jobs']);
-  const switches = new Set(['--stale', '--allow-stale', '--table']);
+  const switches = new Set(['--stale', '--allow-stale', '--table', '--no-stamp']);
   for (let index = 0; index < argv.length; index += 1) {
     if (switches.has(argv[index])) { options[argv[index].slice(2)] = true; continue; }
     if (!flags.has(argv[index]) || argv[index + 1] === undefined) throw fail('invalid-arguments', `unknown or incomplete argument: ${argv[index]}`);
@@ -143,6 +143,14 @@ function primaryRoot(project) {
   return { message: 'the primary working tree cannot be derived from this linked worktree (its repository keeps the git directory apart from the working tree); run from the primary checkout' };
 }
 
+// Git Bash names the search path `PATH` and PowerShell, which CI uses, `Path`. A check that copies its environment into an object sees the difference,
+// so on Windows every check gets the `Path` name alone; a kept variant that sorts before it, such as `PaTh`, would win when Node starts the process.
+function checkEnvironment() {
+  const { PATH } = process.env;
+  if (process.platform !== 'win32' || PATH === undefined) return process.env;
+  return { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toUpperCase() !== 'PATH')), Path: PATH };
+}
+
 function execute(check, project) {
   const usesRoot = check.argv.some(element => element.includes(PRIMARY_ROOT));
   const primary = usesRoot ? primaryRoot(project) : undefined;
@@ -159,7 +167,7 @@ function execute(check, project) {
   const started = Date.now();
   return new Promise(done => {
     const child = execFile(command === 'node' ? process.execPath : command, args, {
-      cwd: project, shell: false, windowsHide: true, encoding: 'buffer', maxBuffer: OUTPUT_LIMIT, timeout: check.timeoutSeconds * 1000,
+      cwd: project, env: checkEnvironment(), shell: false, windowsHide: true, encoding: 'buffer', maxBuffer: OUTPUT_LIMIT, timeout: check.timeoutSeconds * 1000,
     }, (error, stdout, stderr) => {
       const outcome = { exitCode: error === null ? 0 : typeof error.code === 'number' ? error.code : null, durationMs: Date.now() - started, stdoutTail: tail(stdout), stderrTail: tail(stderr) };
       if (error === null) return done({ ...outcome, status: 'passed' });
@@ -199,7 +207,16 @@ async function mapLimit(items, limit, task, exclusive = () => false) {
   return results;
 }
 
-/** Resolves the candidate and base commits and reads the approved verification file at the base. */
+// A whole job-tier run writes a stamp when it passes; `--only`, `--stale`, `--table` and `--no-stamp` runs never do.
+const wantsJobStamp = options => options.tier === 'job' && options.only === undefined && !options.stale && !options.table && !options['no-stamp'];
+
+/** Whether `base` is the merge base of HEAD and the base branch ref or an ancestor of it; false when that merge base does not resolve. */
+function coversDefaultBase(project, base, baseRef) {
+  const defaultBase = gitText(project, ['merge-base', 'HEAD', baseRef]);
+  return defaultBase !== undefined && defaultBase !== '' && (base === defaultBase || git(project, ['merge-base', '--is-ancestor', base, defaultBase]).status === 0);
+}
+
+/** Resolves the candidate and base commits and reads the approved verification file at the base; refuses an explicit base that cannot give the job stamp the run is asked for. */
 function readApproved(options) {
   const { project } = options;
   const candidate = gitText(project, ['rev-parse', '--verify', 'HEAD^{commit}']);
@@ -215,6 +232,10 @@ function readApproved(options) {
   const path = `${state}/verification.json`;
   const blob = git(project, ['show', `${base}:${path}`]);
   if (blob.status !== 0) throw fail('verification-not-found', `${path} is not committed at the base`);
+  // A job-tier run is asked for its stamp unless `--no-stamp` says otherwise, and only a base that covers the default one gives it: refused here, before any check runs.
+  if (options.base !== undefined && wantsJobStamp(options) && !coversDefaultBase(project, base, baseRef)) {
+    throw fail('base-gives-no-stamp', `--base ${options.base} gives no verification stamp: a job stamp needs the default base (the merge base with ${baseRef}, which must resolve) or an ancestor of it. To get the stamp, run without --base, and fetch ${baseRef.replace('refs/remotes/', '')} when it is missing; to run these checks without one, pass --no-stamp`);
+  }
   return { project, candidate, base, path, blob, state };
 }
 
@@ -238,12 +259,6 @@ function renderTable(checks) {
 
 const RECORD_SCHEMA = 'isswf.close-verification';
 
-/** Whether `base` is the merge base of HEAD and the base branch ref or an ancestor of it; false when that merge base does not resolve. */
-function coversDefaultBase(project, base, baseRef) {
-  const defaultBase = gitText(project, ['merge-base', 'HEAD', baseRef]);
-  return defaultBase !== undefined && defaultBase !== '' && (base === defaultBase || git(project, ['merge-base', '--is-ancestor', base, defaultBase]).status === 0);
-}
-
 /**
  * Why a tier run cannot write a stamp, as a clause naming the condition and how to clear it, or undefined when the run's tree is the one the stamp vouches for.
  * A stamp names the tree of one commit, so a run that passes with any of these conditions leaves no stamp and the caller has to say so.
@@ -259,21 +274,14 @@ function withheldStamp(dirty, stale) {
  * Records that this head passed the checks of its tier, in the store under the common git directory that every worktree of the repository shares; the integration gate reads it.
  * Nothing is written for a dirty or unknown tree, a stale manifest or a check that failed or did not run where it should have (a platform skip is fine), so a stamp
  * means every check the tier selected ran clean at exactly this commit; a check left out because no changed path is under its `covers` is recorded as `not run`.
- * A job-tier stamp also records its `base` and is written only for the default base (the merge base with the configured base branch's ref) or an ancestor of it, because a narrower base such as `HEAD`
- * selects no check and would vouch for nothing. A write fault is reported on stderr and never changes the run's result.
+ * A job-tier stamp also records its `base`, which `readApproved` has already held to the default base (the merge base with the configured base branch's ref) or an ancestor of it, because a narrower
+ * base such as `HEAD` selects no check and would vouch for nothing. A write fault is reported on stderr and never changes the run's result.
  */
 function writeStamp({ project, candidate, base, tier, costs, selected, unselected, results, verificationSha256, warn }) {
   const ran = selected.every((check, index) => !costs.includes(check.cost) || !check.platforms.includes(process.platform) || unselected.has(check.id) || results[index].status === 'passed');
   const common = gitText(project, ['rev-parse', '--git-common-dir']);
   const tree = gitText(project, ['rev-parse', 'HEAD^{tree}']);
   if (!ran || common === undefined || tree === undefined) return;
-  if (tier === 'job') {
-    const baseRef = baseBranchRef(configuredBaseBranch(argv => gitText(project, argv)));
-    if (!coversDefaultBase(project, base, baseRef)) {
-      warn(`no verification stamp written: a job stamp needs the default base (the merge base with ${baseRef}, which must resolve) or an ancestor of it; run without --base, and fetch ${baseRef.replace('refs/remotes/', '')} when it is missing`);
-      return;
-    }
-  }
   const directory = join(resolve(project, common), 'isswf', 'verification-stamps');
   try {
     mkdirSync(directory, { recursive: true });
@@ -339,10 +347,10 @@ async function verify(options, warn) {
   const failed = new Map();
   const willRun = check => !notRun.has(check.id) && !failed.has(check.id) && check.platforms.includes(process.platform) && (options.only !== undefined || costs.includes(check.cost));
   // A base-approved check whose test file the candidate removed cannot run: node's module-not-found failure says nothing about the candidate.
-  // The job tier records it as `not run`, naming the file, only when the candidate's own refreshed manifest no longer lists the row, because
+  // A tier run records it as `not run`, naming the file, only when the candidate's own refreshed manifest no longer lists the row, because
   // that manifest governs CI at the merged head; a missing candidate manifest names no row either. A row the candidate still lists (a renamed
   // or deleted file whose row it kept) fails instead, naming the missing file and the row, so no stamp vouches for a test that never ran.
-  if (options.tier === 'job') {
+  if (options.tier !== undefined) {
     const candidateIds = new Set(candidateManifest === undefined ? [] : candidateManifest.checks.map(check => check.id));
     for (const check of selected) {
       const subject = check.argv[0] === 'node' && typeof check.argv[1] === 'string' && /^tests\/.+\.mjs$/u.test(check.argv[1]) ? check.argv[1] : undefined;
@@ -369,7 +377,7 @@ async function verify(options, warn) {
   }
   // The withhold is reported, never silent: the integration gate refuses a push over a head without a stamp, and the run that failed to write one has to say why.
   const withheld = withheldStamp(dirty, stale);
-  if (!refused && options.tier !== undefined && options.only === undefined) {
+  if (!refused && options.tier !== undefined && options.only === undefined && !options['no-stamp']) {
     if (withheld === undefined) writeStamp({ project, candidate, base, tier: options.tier, costs, selected, unselected, results, verificationSha256, warn });
     else warn(`no verification stamp written: ${withheld}`);
   }
