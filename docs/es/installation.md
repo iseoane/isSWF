@@ -147,7 +147,7 @@ El revisor nativo de Pi dispone de `isswf_git_identity`, `isswf_git_diff` e `iss
 
 El investigador y el planificador nativos de Pi cargan las mismas tres herramientas, solo de lectura. Cuando un escritor pueda cambiar el checkout durante su ejecución, el coordinador les entrega un worktree desacoplado (`--detach`) en la base como su checkout (sin protección contra escritura; los hijos no tienen herramienta para escribir archivos); una fuente leída del checkout vivo se indica como tal.
 
-Usa estas herramientas solo en un repositorio aprobado por el coordinador, con el autor detenido y sin escritores no fiables que lo modifiquen. Deshabilitan el diff externo y la conversión de texto, y obtienen los atributos Git del commit candidato vinculado en vez de los atributos modificados del árbol de trabajo. Es un límite operativo de solo lectura, no un aislamiento impuesto por el sistema operativo: no garantiza protección frente a cambios concurrentes del sistema de archivos ni límites estrictos para llamadas bloqueantes al sistema. Un repositorio hostil o modificable de forma concurrente necesita una entrada protegida y verificada por separado; superar estas pruebas no demuestra aislamiento. La referencia compartida de [evidencia de revisión vinculada](../../.agents/hosts/bound-review-evidence.md#operational-boundary) recoge este límite.
+Usa estas herramientas solo en un repositorio aprobado por el coordinador, con el autor detenido y sin escritores no fiables que lo modifiquen. Deshabilitan el diff externo y la conversión de texto, y obtienen los atributos Git del commit candidato vinculado en vez de los atributos modificados del árbol de trabajo. La vinculación rechaza un repositorio cuya configuración local de Git define una clave ejecutable o externa (por ejemplo `core.fsmonitor`, `core.sshCommand`, `filter.*` o un include), pero acepta `core.hooksPath`: sus llamadas a Git son de solo lectura y no ejecutan hooks. Es un límite operativo de solo lectura, no un aislamiento impuesto por el sistema operativo: no garantiza protección frente a cambios concurrentes del sistema de archivos ni límites estrictos para llamadas bloqueantes al sistema. Un repositorio hostil o modificable de forma concurrente necesita una entrada protegida y verificada por separado; superar estas pruebas no demuestra aislamiento. La referencia compartida de [evidencia de revisión vinculada](../../.agents/hosts/bound-review-evidence.md#operational-boundary) recoge este límite.
 
 ## Evidencia Git vinculada para revisiones de Claude Code
 
@@ -185,6 +185,16 @@ Actualizar el paquete instalado no actualiza los registros de todos los proyecto
 Antes de migrar, guarda los archivos afectados en Git y termina o reconcilia el trabajo en ejecución. Los intentos heredados que siguen abiertos, como una pull request enviada sin resultado confirmado o una revisión de recuperación pendiente, bloquean la migración. Ciérralos primero con la versión que los inició; el resultado de la inspección indica esa versión. Ejecuta directamente las herramientas conservadas de esa versión, como describe el [contrato de instalación](../installation.md), porque el lanzador actual ya no las ejecuta. La migración comprueba el cambio propuesto, conserva la versión anterior y registra cómo recuperarse. No borres versiones conservadas ni registros de operaciones interrumpidas para forzar una actualización.
 
 La [guía técnica de instalación](../installation.md), en inglés, incluye los comandos exactos, la vuelta a una versión anterior y la recuperación.
+
+### Mover la lista de identidades
+
+isSWF lee la lista de identidades que `isswf-integrate` comprueba antes de fusionar un trabajo solo de `allowed-identities.json` en el directorio de estado del proyecto. Las versiones anteriores leían `.github/allowed-identities.json`, una ruta que un proyecto puede usar para su propia guarda de identidades. Si el proyecto guarda ahí su lista de isSWF, la fusión del trabajo rechaza con `identity-allowlist-moved` hasta que la muevas:
+
+1. Mueve el archivo al directorio de estado sin cambiar su contenido: `git mv .github/allowed-identities.json .isswf/allowed-identities.json`, o `.factory/allowed-identities.json` en un proyecto que todavía usa `.factory/`.
+2. Actualiza cualquier workflow o hook propio que lea la ruta antigua.
+3. Confirma el cambio con un commit.
+
+Un `.github/allowed-identities.json` con otro esquema es del propio proyecto; isSWF lo ignora y no hace falta moverlo. Un proyecto sin lista de isSWF no tiene regla de identidad.
 
 ## Retirar la integración
 

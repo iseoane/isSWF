@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { makeRecordsRepo, run, temp } from './support/plan-commit-guard-fixture.mjs';
+import { good, makeRecordsRepo, run, temp } from './support/plan-commit-guard-fixture.mjs';
 
 try {
   // Attempt and review records are read as the commit would record them and checked by the record check; a valid one commits.
@@ -9,12 +9,15 @@ try {
   writeFileSync(recordPath, validRecord);
   run(recRepo, 'add', '-A');
   assert.equal((await recCheck('git commit -m ok')).deny, undefined, 'a valid staged record commits');
-  writeFileSync(recordPath, badRecord);
+  // The bad record also ends a line in a space, which `git diff --check` would refuse in review.
+  writeFileSync(recordPath, `${badRecord}- Required red/green commit pairs (if TDD selected): \n`);
   run(recRepo, 'add', '-A');
   const refusedRecord = await recCheck('git commit -m bad');
   assert.match(refusedRecord.deny ?? '', /record check rejects/u);
   assert.match(refusedRecord.deny, /\.factory\/initiatives\/I0001\/jobs\/J001\/A001\.md/u, 'names the path');
   assert.match(refusedRecord.deny, /run-line-unparsed/u, 'names the violation');
+  assert.match(refusedRecord.deny, /trailing-whitespace/u, 'a trailing space is refused at commit');
+  assert.match(refusedRecord.deny, new RegExp(`line ${badRecord.split('\n').length} ends with whitespace`, 'u'), 'names the line');
   // The index is what the commit records: a fixed working tree with the bad record still staged is refused.
   writeFileSync(recordPath, validRecord);
   assert.ok((await recCheck('git commit -m bad')).deny);
@@ -75,6 +78,39 @@ try {
   writeFileSync(secondReview, review(2, run(recRepo, 'rev-parse', 'HEAD').trim(), 'pass'));
   run(recRepo, 'add', '-A');
   assert.match((await recCheck('git commit -m review')).deny ?? '', /review-candidate-mismatch/u, 'a code commit after the correction candidate is refused');
+
+  // An unfilled review (every `Verdict:` still the template text) blocks only the commits that touch its job: its records, or its status line in the plan.
+  {
+    const { recRepo: repo, recDir: dir, recCheck: check, validRecord: valid, recordPath: attemptPath, pastStamp } = makeRecordsRepo('unfilled-review');
+    const planPath = join(repo, '.factory/initiatives/I0001/plan.md');
+    const plan = (first, second) => `${good.split('\n## J001')[0]}\n## J001\n${good.split('## J001\n')[1].replace('Status: pending', `Status: ${first}`)}\n## J002\n${good.split('## J001\n')[1].replaceAll('J001', 'J002').replace('Status: pending', `Status: ${second}`)}`;
+    writeFileSync(planPath, plan('pending', 'pending'));
+    run(repo, 'add', '-A');
+    run(repo, 'commit', '-qm', 'plan');
+    const unfilled = join(dir, 'V001.md');
+    writeFileSync(unfilled, `# Review report\n\n- Run: claude agent=a1\n\n- Review timestamp: ${pastStamp}\n- Unreviewed areas and evidence limits: None.\n- Convergence advice: None.\n- Process deviations observed: None.\n- Verdict: pass, fail, or inconclusive:\n`);
+    writeFileSync(planPath, plan('pending', 'in-progress'));
+    assert.equal((await check('git commit -a -m other-job')).deny, undefined, 'a plan status change of another job commits beside an untracked unfilled review');
+    assert.match((await check('git add -A && git commit -m everything')).deny ?? '', /V001\.md.*verdict-unfilled/u, 'git add -A records the unfilled review and is refused');
+    assert.match((await check('git add . && git commit -m dot')).deny ?? '', /V001\.md.*verdict-unfilled/u, 'git add . records the unfilled review and is refused');
+    assert.match((await check(`git add ${unfilled.slice(repo.length + 1)} && git commit -m review`)).deny ?? '', /V001\.md.*verdict-unfilled/u, 'git add of the review itself is refused');
+    assert.equal((await check('git add .factory/initiatives/I0001/plan.md && git commit -m plan-only')).deny, undefined, 'git add of another path leaves the untracked review out');
+    const unfilledText = readFileSync(unfilled, 'utf8');
+    writeFileSync(unfilled, unfilledText.replace('agent=a1', 'agent=unknown'));
+    const other = (await check('git add .factory/initiatives/I0001/plan.md && git commit -m plan-only')).deny ?? '';
+    assert.match(other, /V001\.md.*run-id-unknown/u, 'a violation other than verdict-unfilled is kept when the unfilled review is not touching');
+    assert.doesNotMatch(other, /verdict-unfilled/u, 'the unfilled verdict of a review the commit does not touch is not reported');
+    writeFileSync(unfilled, unfilledText);
+    writeFileSync(planPath, plan('in-progress', 'pending'));
+    const sameJob = (await check('git add -A && git commit -m same-job')).deny ?? '';
+    assert.match(sameJob, /V001\.md.*verdict-unfilled/u, 'the status change of the review\'s job is refused, naming the unfilled review');
+    writeFileSync(planPath, plan('pending', 'pending'));
+    writeFileSync(attemptPath, valid);
+    assert.match((await check('git add -A && git commit -m records')).deny ?? '', /V001\.md.*verdict-unfilled/u, 'another record of the review\'s job is refused');
+    rmSync(attemptPath);
+    run(repo, 'add', unfilled);
+    assert.match((await check('git commit -m staged')).deny ?? '', /V001\.md.*verdict-unfilled/u, 'a review staged on its own is refused');
+  }
 
   console.log('PASS plan commit guard records');
 } finally {
