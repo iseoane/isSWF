@@ -10,13 +10,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: Every CI host-test step has a local check row
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: A001 under brief r1, then review V001.
+- Next step: None.
 
 ### Acceptance
 
@@ -24,7 +24,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V001 pass at 1e403438; job tier exit 0 in 26 s
 
 ## J002
 
