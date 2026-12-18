@@ -63,7 +63,7 @@
       ],
       "cost": "job",
       "covers": [
-        ".github/allowed-identities.json",
+        ".factory/allowed-identities.json",
         ".githooks/",
         "package.json",
         "tests/check-identities.mjs",
