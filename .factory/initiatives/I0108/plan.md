@@ -439,17 +439,21 @@ Integration: initiative-branch
 
 ## J027
 
-- Status: in-progress
+- Status: completed
 - Size: S, diff check before integration
 - Objective: A writer's diff that touches the checks that judge it, or weakens tests, is flagged and needs independent review or operator approval before integration
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J027/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - From the diff's paths and content only, a check flags changes to `.github/workflows/`, `tooling/quality/`, check and guard tools under `tools/` and the hooks that run them, and weakened tests (added skips, removed assertions, deleted test files); `isswf-integrate` refuses a flagged job without an independent review that names the flag or the operator's approval; J015 can reuse it as a risk floor; en/es docs; focused tests.
+
+### Evidence
+
+- Merged into initiative/I0108, review V004 passed, job-tier stamp on the merge commit
 
 ## J028
 
