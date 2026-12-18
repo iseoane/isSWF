@@ -11,6 +11,8 @@
 > - `memory-line-missing`: fill `Memory and index:` whenever the brief says Engram or Codegraph was available.
 > - `run-id-unknown`: omit the `Run:` line when the launch ID is unknown, and never write `unknown` in it.
 > - `role-field-unfilled`: a diagnostician fills `Diagnostician reproduction:` and `Diagnostician causal evidence:`, a researcher fills `Researcher reading map:`; a value that is empty or still the placeholder counts as unfilled. Other roles delete these lines.
+> - `method-application-missing`: when the brief selects a method, `Method application report:` has an entry per selected method that names it and states an outcome (applied, with the observed evidence, or not applicable or not applied, with a reason); nested bullets count.
+> - `reference-application-missing`: when the brief lists required engineering references, `Required-reference application map:` has an entry per listed reference that names it and states an outcome (applied, with a path, line or commit, or not applicable or not applied, with a reason).
 > - `template-field-missing`: keep every label of this template exactly as written.
 
 ## Identity and pinned inputs
