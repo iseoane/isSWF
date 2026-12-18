@@ -129,3 +129,15 @@ export function classifyReplay(check, role) {
   if (check.exitCode === 1 && check.stderr.tail.includes('ERR_ASSERTION')) return { outcome: 'assertion-failure' };
   return role === 'red' ? { outcome: 'infrastructure', reason: 'not-assertion-failure' } : { outcome: 'failed' };
 }
+
+// A module the check imports is absent from the checkout: Node's own wording for a package or a file that does not resolve.
+const MISSING_MODULE = /ERR_MODULE_NOT_FOUND|Cannot find (?:module|package) /u;
+
+/**
+ * Why a failed named check shows nothing about the candidate, or undefined when it ran to its own result: a check that exits nonzero
+ * with a module-not-found error in its output stopped before it tested anything.
+ */
+export function notObservedReason(check) {
+  if (check.exitCode === 0 || check.timedOut || check.error) return undefined;
+  return MISSING_MODULE.test(`${check.stderr?.tail ?? ''}\n${check.stdout?.tail ?? ''}`) ? 'missing-module' : undefined;
+}
