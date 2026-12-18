@@ -358,17 +358,21 @@ Integration: initiative-branch
 
 ## J023
 
-- Status: in-progress
+- Status: completed
 - Size: S, close check and status listing
 - Objective: Closing an initiative with open `## Proposals` requires the operator's recorded decision on each one, and `isswf-status` lists open proposals across initiatives
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J023/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - The plan commit guard refuses an initiative close while a `## Proposals` item has no recorded decision (job, future action or discarded, with the operator's words); `isswf-status` without `--initiative` lists open proposals per initiative; en/es docs; focused tests.
+
+### Evidence
+
+- Merged into initiative/I0108, review passed, job-tier stamp on the code commit
 
 ## J024
 
