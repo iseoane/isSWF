@@ -386,6 +386,26 @@ try {
   assert.deepEqual(edits.unread, ['.agents/skills/isswf-tdd/SKILL.md', '.agents/roles/references/comments.md']);
 }
 
+// A Claude dispatch whose transcript resolves takes its observations from the transcript and keeps the tokens and USD cost its stream reported.
+{
+  const tmp = await realpath(await mkdtemp(join(tmpdir(), 'isswf-dispatch-stream-')));
+  try {
+    const id = '12121212-3434-4565-8787-989898989898';
+    const recordDir = join(tmp, 'run');
+    await mkdir(recordDir, { recursive: true });
+    await mkdir(join(tmp, 'claude/projects/-p'), { recursive: true });
+    await writeFile(join(tmp, 'claude/projects/-p', `${SESSION}.jsonl`), sessionTranscript);
+    const usage = { input: 2, output: 3, cacheRead: 4, cacheWrite: 5, total: 14, costUsd: 0.42 };
+    await writeFile(join(recordDir, 'result.json'), JSON.stringify({ version: 1, kind: 'isswf.dispatch', dispatchId: id, recordDir, agent: 'claude', status: 'finished', sessionId: SESSION, usage }));
+    const resolved = await resolveRunUsage({ host: 'dispatch', kind: 'id', id, recordDir }, { fs: nodeFs, claudeDir: join(tmp, 'claude'), piDir: join(tmp, 'pi'), project: join(tmp, 'project'), cache: new Map() });
+    assert.equal(resolved.costUsd, 0.42, 'the stream cost survives a resolved transcript');
+    assert.deepEqual(resolved.tokens, { input: 2, output: 3, cacheRead: 4, cacheWrite: 5 });
+    assert.equal(resolved.model, 'mixed', 'the model comes from the transcript');
+    assert.deepEqual(resolved.readPaths, [], 'the observations come from the transcript');
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+}
 // A non-blocking note on an attempt record that cites a brief: the record check names the unread methodology and still exits on its own verdict.
 {
   const tmp = await realpath(await mkdtemp(join(tmpdir(), 'isswf-brief-note-')));
@@ -400,7 +420,7 @@ try {
     const check = file => spawnSync(process.execPath, [join(source, 'tools/isswf-record-check.mjs'), '--project', join(tmp, 'project'), '--file', join(jobDir, file)], { encoding: 'utf8', timeout: 15000, env: { ...process.env, CLAUDE_CONFIG_DIR: join(tmp, 'claude'), PI_CODING_AGENT_DIR: join(tmp, 'pi') } });
     const noted = JSON.parse(check('A001.md').stdout).files[0];
     assert.deepEqual(noted.notes, ['brief names methodology the run never read: .agents/roles/references/comments.md']);
-    assert.equal('notes' in JSON.parse(check('A002.md').stdout).files[0], false, 'a run without a transcript gives no note');
+    assert.deepEqual(JSON.parse(check('A002.md').stdout).files[0].notes, ['A002.md cites brief-r1.md, but no run transcript resolves, so the methodology the brief names was not compared with what the run read']);
   } finally {
     await rm(tmp, { recursive: true, force: true });
   }

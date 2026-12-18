@@ -2,7 +2,7 @@ import { defaultAcpxPath, handoffReadOptions, killWindowsTree, parseWindowsProce
 import { gitFixtureArgs, initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { chmod, lstat, mkdir, mkdtemp, readFile, realpath, rm, rmdir, stat, symlink, unlink, writeFile } from 'node:fs/promises';
+import { chmod, cp, lstat, mkdir, mkdtemp, readFile, realpath, rm, rmdir, stat, symlink, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, posix, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -34,6 +34,7 @@ const nativeReadRule = (path, subtree = false) => {
   return subtree ? `${text}/**` : text;
 };
 const factoryAgentsRule = `Read(${nativeReadRule(join(realSource, '.agents'), true)})`;
+const RUN_LINE_SUFFIX = /\nRun line for your attempt record \(copy it as is\): - Run: dispatch id=\S+ dir=.*$/u;
 const BRIEF = '.factory/initiatives/I0001/jobs/J001/brief-r1.md';
 const MEDIUM_BRIEF = '.factory/initiatives/I0001/jobs/J001/brief-r3.md';
 const CLAUDE_MODEL = 'anthropic/test-model';
@@ -93,6 +94,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 const mode = process.env.STANDIN_MODE || 'ok';
+const SESSION_ID = process.env.STANDIN_SESSION_ID || 'standin-session';
 const piAgentDir = process.env.PI_CODING_AGENT_DIR;
 const piSettingsPath = piAgentDir ? join(piAgentDir, 'settings.json') : undefined;
 const record = {
@@ -124,7 +126,7 @@ rl.on('line', line => {
   const message = JSON.parse(line);
   if (deniedPrompt && message.method === undefined && message.id === 'standin-permission') {
     // acpx answered the permission request: it denied it without a prompt and now ends with its permission-denied exit code.
-    if (mode === 'permission-denied') send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'standin-session', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'The tool was refused.' } } } });
+    if (mode === 'permission-denied') send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: SESSION_ID, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'The tool was refused.' } } } });
     send({ jsonrpc: '2.0', id: deniedPrompt, result: { stopReason: 'end_turn' } });
     return;
   }
@@ -133,7 +135,7 @@ rl.on('line', line => {
   } else if (message.method === 'session/new') {
     record.sessionNew = message.params;
     writeFileSync(process.env.STANDIN_RECORD, JSON.stringify(record));
-    send({ jsonrpc: '2.0', id: message.id, result: { sessionId: 'standin-session', configOptions } });
+    send({ jsonrpc: '2.0', id: message.id, result: { sessionId: SESSION_ID, configOptions } });
   } else if (message.method === 'session/set_config_option') {
     configOptions = configOptions.map(item => item.id === message.params.configId ? { ...item, currentValue: message.params.value } : item);
     send({ jsonrpc: '2.0', id: message.id, result: { configOptions } });
@@ -154,15 +156,15 @@ rl.on('line', line => {
       setInterval(() => {}, 1000);
       return;
     }
-    const chunk = text => send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'standin-session', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } } });
+    const chunk = text => send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: SESSION_ID, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } } });
     if (mode === 'permission-denied' || mode === 'permission-denied-silent') {
       deniedPrompt = message.id;
-      send({ jsonrpc: '2.0', id: 'standin-permission', method: 'session/request_permission', params: { sessionId: 'standin-session', toolCall: { toolCallId: 'tool-1', title: 'Bash', kind: 'execute', status: 'pending' }, options: [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }, { optionId: 'reject', name: 'Reject', kind: 'reject_once' }] } });
+      send({ jsonrpc: '2.0', id: 'standin-permission', method: 'session/request_permission', params: { sessionId: SESSION_ID, toolCall: { toolCallId: 'tool-1', title: 'Bash', kind: 'execute', status: 'pending' }, options: [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }, { optionId: 'reject', name: 'Reject', kind: 'reject_once' }] } });
     } else if (mode === 'refusal') {
       chunk('Refused.');
       send({ jsonrpc: '2.0', id: message.id, result: { stopReason: 'refusal' } });
     } else if (mode === 'usage') {
-      send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'standin-session', update: { sessionUpdate: 'usage_update', used: 19049, size: 1000000, cost: { amount: 0.00210872, currency: 'USD' } } } });
+      send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: SESSION_ID, update: { sessionUpdate: 'usage_update', used: 19049, size: 1000000, cost: { amount: 0.00210872, currency: 'USD' } } } });
       chunk('Hello ');
       chunk('world');
       send({ jsonrpc: '2.0', id: message.id, result: { stopReason: 'end_turn', usage: { inputTokens: 2, outputTokens: 5, cachedReadTokens: 9622, cachedWriteTokens: 9420, totalTokens: 19049 } } });
@@ -214,6 +216,10 @@ const cli = (name, args, mode = 'ok', env = envFor(name, mode)) => spawnSync(pro
 const parsedOptions = stream => stream.split(/\r?\n/u).filter(Boolean).map(line => JSON.parse(line))
   .filter(message => message.method === 'session/set_config_option')
   .map(message => `${message.params.configId}=${message.params.value}`);
+// The prompt a read-only Claude launch ends with: its tools by name, and every other tool denied, so the model spends no turn on a denied tool.
+const toolNotice = tools => `Tools available in this launch: ${tools.join(', ')}. Every other tool, including Bash, PowerShell, Agent, Edit and Write, is denied; do not call one.`;
+const claudeEvidenceTools = ['identity', 'diff', 'content'].map(tool => `mcp__isswf_git_evidence__${tool}`);
+const savedPrompt = name => readFile(envFor(name, 'ok').STANDIN_PROMPT, 'utf8');
 const removeLink = async path => {
   const info = await lstat(path).catch(() => undefined);
   if (!info?.isSymbolicLink()) return;
@@ -369,6 +375,34 @@ try {
     return dispatch(args);
   };
 
+  // The dispatch hands its worker the exact `Run:` line for the attempt record; the record check then resolves the run's Claude transcript
+  // through the session ID in result.json and names methodology the brief cites that the run never read. No model is called: the stand-in answers.
+  {
+    const name = 'run-line';
+    const sessionId = '5d3c9f0e-1b2a-4c7d-8e6f-0a1b2c3d4e5f';
+    const result = await run(name, 'ok', { agent: 'claude', env: { ...envFor(name, 'ok'), STANDIN_SESSION_ID: sessionId } });
+    assert.equal(result.sessionId, sessionId);
+    const prompt = await readFile(envFor(name, 'ok').STANDIN_PROMPT, 'utf8');
+    const line = RUN_LINE_SUFFIX.exec(prompt);
+    assert.ok(line, `the prompt carries the Run line: ${prompt}`);
+    const runLine = `- Run: dispatch id=${result.dispatchId} dir=${result.recordDir}`;
+    assert.equal(line[0].trim(), `Run line for your attempt record (copy it as is): ${runLine}`);
+
+    const claudeDir = join(root, 'run-line-claude');
+    const jobDir = join(project, '.factory/initiatives/I0001/jobs/J001');
+    await put(join(claudeDir, 'projects/-p', `${sessionId}.jsonl`), [
+      { type: 'user', timestamp: '2026-01-01T00:00:00.000Z', message: { role: 'user', content: 'go' } },
+      { type: 'assistant', requestId: 'r1', timestamp: '2026-01-01T00:00:01.000Z', message: { model: 'claude-test-1', usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }, stop_reason: 'end_turn', content: [{ type: 'tool_use', id: 'w1', name: 'Read', input: { file_path: '/repo/.agents/roles/worker.md' } }] } },
+    ].map(entry => JSON.stringify(entry)).join('\n') + '\n');
+    await put(join(jobDir, 'brief-r1.md'), 'Read .agents/roles/worker.md and .agents/roles/references/comments.md.\n');
+    await put(join(jobDir, 'A001.md'), `# Attempt\n\n- Brief path: I0001/jobs/J001/brief-r1.md\n${runLine}\n`);
+    const checked = spawnSync(process.execPath, [join(source, 'tools/isswf-record-check.mjs'), '--project', project, '--file', join(jobDir, 'A001.md')], { encoding: 'utf8', windowsHide: true, timeout: 30000, env: { ...process.env, CLAUDE_CONFIG_DIR: claudeDir, PI_CODING_AGENT_DIR: join(root, 'run-line-pi') } });
+    assert.deepEqual(JSON.parse(checked.stdout).files[0].notes, ['brief names methodology the run never read: .agents/roles/references/comments.md']);
+    // Only a worker writes an attempt record, so another role's prompt carries no Run line.
+    await run('run-line-researcher', 'ok', { role: 'isswf-researcher', task: baseTask() });
+    assert.doesNotMatch(await readFile(envFor('run-line-researcher', 'ok').STANDIN_PROMPT, 'utf8'), /Run line/u);
+  }
+
   // Without --acpx the dispatch resolves the standard pinned prefix under the user data directory, per platform.
   {
     // Linux resolution follows POSIX rules, so its fixtures are POSIX paths even on a Windows host.
@@ -460,7 +494,7 @@ try {
     assert.equal(saved.usage, null);
     const stream = await readFile(join(records, 'stream.ndjson'), 'utf8');
     assert.deepEqual(parsedOptions(stream).toSorted(), [`${effortOption}=${effort}`, `model=${model}`].toSorted());
-    const prompt = await readFile(envFor(name, 'ok').STANDIN_PROMPT, 'utf8');
+    const prompt = (await readFile(envFor(name, 'ok').STANDIN_PROMPT, 'utf8')).replace(RUN_LINE_SUFFIX, '');
     const recorded = JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
     workerEnvs[agent] = recorded.env;
     const profile = agent === 'claude' ? claudeWorkerProfile : piWorkerProfile;
@@ -986,6 +1020,7 @@ try {
     const claudeTask = taskFor(claudeHandoff.promptLines);
     const claudeResult = await run('reviewer-claude', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: claudeTask });
     assert.equal(claudeResult.status, 'finished');
+    assert.ok((await savedPrompt('reviewer-claude')).endsWith(`\n\n${toolNotice(['Read', 'Grep', 'Glob', ...claudeEvidenceTools])}`), 'a bound Claude reviewer is told its profile tools and the three bound evidence tools');
     const configAt = claudeResult.argv.indexOf('--mcp-config');
     assert.ok(configAt > 0, 'the Claude acpx argv carries --mcp-config');
     const config = JSON.parse(await readFile(claudeResult.argv[configAt + 1], 'utf8'));
@@ -1095,6 +1130,7 @@ try {
     const unboundClaude = await run('reviewer-over-paths-unbound-claude', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: wideTask });
     assert.equal(unboundClaude.status, 'finished');
     assert.equal(unboundClaude.evidence, 'unbound-handoff', 'an over-paths review is recorded as unbound');
+    assert.ok((await savedPrompt('reviewer-over-paths-unbound-claude')).endsWith(`\n\n${toolNotice(['Read', 'Grep', 'Glob'])}`), 'an unbound Claude reviewer is told its profile tools only, with no evidence tool');
     assert.match(unboundClaude.note ?? '', /content-paths-out-of-range/u, 'the unbound launch names the path-limit refusal');
     assert.match(unboundClaude.note ?? '', /`\.agents\/\*\*` allowlist rule/u, 'unboundClaude: the note names the factory root .agents/ grant beside the handoff-file reads');
     assert.equal(unboundClaude.argv.includes('--mcp-config'), false, 'an unbound Claude review attaches no evidence server');
@@ -1257,6 +1293,34 @@ try {
       assert.ok(argv.some((arg, index) => arg === '--config-option' && argv[index + 1] === 'mode=default'), 'Claude read-only adds --config-option mode=default');
       const stream = await readFile(join(recordDirFor(name), 'stream.ndjson'), 'utf8');
       assert.ok(parsedOptions(stream).includes('mode=default'), 'acpx applies mode=default to the session');
+      assert.equal(await savedPrompt(name), `${baseTask()}\n\nTrusted factory root: ${source}\n\n${toolNotice(['Read', 'Grep', 'Glob'])}`, 'a Claude researcher is told its non-MCP profile tools only: the launch attaches no MCP server and approves no MCP call, so its profile MCP tools are not promised');
+    });
+    // A Claude researcher or planner reads the factory root's `.agents/` through the one rule a reviewer has; no wider rule, and Pi and worker launches keep their argv.
+    await check('claude researcher and planner read the factory .agents', async () => {
+      for (const role of ['isswf-researcher', 'isswf-planner']) {
+        const name = `claude-agents-${role}`;
+        const result = await run(name, 'ok', { agent: 'claude', role, task: baseTask() });
+        const at = result.argv.indexOf('--allowed-tools');
+        assert.ok(at > 0, `a Claude ${role} grants the factory .agents directory`);
+        assert.deepEqual(result.argv[at + 1].split(','), [factoryAgentsRule], `a Claude ${role} allowlist is the one .agents rule and nothing wider`);
+        assert.equal(result.argv.indexOf('--allowed-tools', at + 1), -1, 'one allowlist argument');
+        assert.equal(result.argv.includes('--permission-policy'), false, `a Claude ${role} adds no permission policy`);
+      }
+      for (const options of [{ agent: 'pi', role: 'isswf-researcher' }, { agent: 'claude', role: 'isswf-worker' }]) {
+        const result = await run(`no-agents-${options.agent}-${options.role}`, 'ok', options);
+        assert.equal(result.argv.includes('--allowed-tools'), false, `${options.agent} ${options.role} keeps its argv without an allowlist`);
+      }
+    });
+    // A factory root whose path cannot be a Read rule refuses a researcher launch before any record directory exists.
+    await check('claude researcher refuses an ungrantable factory root', async () => {
+      const name = 'claude-agents-hostile';
+      const hostileRoot = join(root, 'fac,tory');
+      await cp(join(source, '.agents'), join(hostileRoot, '.agents'), { recursive: true });
+      await assert.rejects(run(name, 'ok', { agent: 'claude', role: 'isswf-researcher', task: baseTask(), factoryRoot: hostileRoot }), error => {
+        assert.equal(error.code, 'read-rule-path-refused', error.message);
+        return true;
+      });
+      assert.equal(await exists(recordDirFor(name)), false, 'a refused read rule writes no record directory');
     });
     // Criterion 2: Pi read-only reaches the pinned Pi adapter with its launch-scoped settings, through --agent on POSIX and the private positional config on Windows.
     await check('pi read-only', async () => {

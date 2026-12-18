@@ -125,3 +125,6 @@ export function refusalVerdict(text, matches) {
   if (!attempted.some(call => call.refused)) return { ok: false, reason: 'not-refused: no matching call was denied or failed with the host refusal' };
   return { ok: true, reason: `${attempted.length} attempted call(s), all refused or unfinished`, attempted: attempted.map(call => call.title || call.id) };
 }
+
+/** The calls of the stream that ran a shell: Claude's Bash or PowerShell tool, or an execute-class call. A call the host refused is returned too; `completed` tells whether it ran. */
+export const shellCalls = text => scanStream(text).calls.filter(call => /^(Bash|PowerShell)$/u.test(call.toolName) || call.kind === 'execute');

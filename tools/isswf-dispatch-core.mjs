@@ -103,7 +103,10 @@ async function requireEvidenceExtension(factoryRoot) {
   if (typeof loaded.default !== 'function') throw fail('extension-load-failed', `the extension ${path} exports no extension function`);
   return path;
 }
-const EVIDENCE_TOOL_TITLES = ['identity', 'diff', 'content'].map(tool => `isswf_git_evidence: ${tool}`);
+const EVIDENCE_TOOLS = ['identity', 'diff', 'content'];
+const EVIDENCE_TOOL_TITLES = EVIDENCE_TOOLS.map(tool => `isswf_git_evidence: ${tool}`);
+// Claude Code names an MCP tool `mcp__<server>__<tool>`.
+const CLAUDE_EVIDENCE_TOOLS = EVIDENCE_TOOLS.map(tool => `mcp__isswf_git_evidence__${tool}`);
 // Reviewer evidence routes: the Claude ACP client receives an MCP server config file; Pi loads the evidence extension through a per-launch command wrapper and reads the bindings from its child environment.
 const EVIDENCE_ROUTES = {
   'acp-mcp': async ({ bindings, factoryRoot, recordDir, handoffReads }) => {
@@ -174,6 +177,14 @@ export function claudeReadRule(path, { platform = process.platform, subtree = fa
 }
 
 /**
+ * The one `Read(...)` allowlist rule for the factory root's real `.agents/` directory (role profile, host guides, skills and their
+ * references), which a project outside the factory root does not hold. No rule covers the rest of the root.
+ */
+async function factoryAgentsRule(factoryRoot, platform) {
+  return `Read(${claudeReadRule(join(await realpath(factoryRoot), '.agents'), { platform, subtree: true })})`;
+}
+
+/**
  * The Read approvals for a Claude reviewer's handoff files, shared by the bound and unbound launch shapes: the Read of exactly
  * the handoff files — the envelope, its diff and the review-guide copy, review-checks, delta diff and remerge diffs the
  * envelope names — and, through one more allowlist rule, of the factory root's `.agents/` directory (role profile, host guides,
@@ -208,10 +219,9 @@ export async function handoffReadOptions({ task, recordDir, policyName, factoryR
     ...(Array.isArray(envelope?.remergeDiffs) ? envelope.remergeDiffs.map(entry => (typeof entry?.path === 'string' ? entry.path : undefined)).filter(Boolean) : []),
   ];
   const uniquePaths = [...new Set(paths)];
-  // One exact rule per verified file keeps the grant inside the handoff files; the one directory rule opens the factory's `.agents/` (role profiles, host guides, skills and their references) and nothing else under the root.
+  // One exact rule per verified file keeps the grant inside the handoff files; the one directory rule opens the factory's `.agents/` and nothing else under the root.
   // The rules are built before any file is written, so a path that cannot be expressed safely refuses the launch and issues no policy.
-  const agentsDirectory = join(await realpath(factoryRoot), '.agents');
-  const allowTools = [...uniquePaths.map(path => claudeReadRule(path, { platform })), claudeReadRule(agentsDirectory, { platform, subtree: true })].map(text => `Read(${text})`).join(',');
+  const allowTools = [...uniquePaths.map(path => `Read(${claudeReadRule(path, { platform })})`), await factoryAgentsRule(factoryRoot, platform)].join(',');
   const policyPath = join(recordDir, policyName);
   const policyText = `${JSON.stringify({ autoApprove: [...extraApprovals, ...uniquePaths.map(path => `Read ${path}`)] }, null, 2)}\n`;
   return { args: ['--allowed-tools', allowTools, '--permission-policy', policyPath], env: {}, policy: { path: policyPath, text: policyText } };
@@ -487,9 +497,11 @@ function assertPiReadOnlyConfigAllowed(effective, agentName) {
 
 // Per-agent read-only mechanisms, selected by the `readOnly` field of an AGENTS row. Pi's side of pi-acp spawns `pi --mode rpc --no-themes` with no tool flags and inherits the environment (pi-acp 0.0.33 `PiRpcProcess.spawn`), so PI_CODING_AGENT_DIR selects a generated settings file; Claude requests permission for writes in mode=default, which acpx's deny-all policy refuses.
 const READ_ONLY_MECHANISMS = {
-  'acpx-mode-deny': () => ({
+  // acpx 0.26.0 and claude-agent-acp 0.117.1 offer no supported way to drop a tool from the model's list, so the launch prompt names the tools the role has and says every other one is denied. A profile's MCP tools are left out: the launch attaches no MCP server for them and --deny-all refuses an unapproved MCP call, so only the bound evidence tools, which the launch attaches and approves, are named.
+  'acpx-mode-deny': ({ profile, evidenceTools }) => ({
     acpxGlobalArgs: ['--deny-all'],
     acpxExecArgs: ['--config-option', 'mode=default'],
+    promptNotice: `Tools available in this launch: ${[...profile.tools.filter(tool => !tool.startsWith('mcp__')), ...evidenceTools].join(', ')}. Every other tool, including Bash, PowerShell, Agent, Edit and Write, is denied; do not call one.`,
   }),
   'pi-profile-settings': async ({ profile, env, project, acpxAgent, agentCommand }) => {
     if (profile.tools.length === 0 || profile.extensions.length === 0) throw fail('profile-invalid', `${profile.file} needs tools and subagentOnlyExtensions for a read-only Pi launch`);
@@ -810,7 +822,7 @@ async function runDispatch({
   const unboundReason = review.unboundReason;
   const evidenceExtension = role === 'isswf-reviewer' && evidenceRoute === 'pi-extension' && bindings !== undefined ? await requireEvidenceExtension(factoryRoot) : undefined;
   const { acpxAgent, effortOption, profileDelivery } = row;
-  const readOnly = READ_ONLY_ROLES.has(role) ? await READ_ONLY_MECHANISMS[row.readOnly]({ profile, env, project: checkout, acpxAgent, agentCommand }) : {};
+  const readOnly = READ_ONLY_ROLES.has(role) ? await READ_ONLY_MECHANISMS[row.readOnly]({ profile, env, project: checkout, acpxAgent, agentCommand, evidenceTools: bindings === undefined ? [] : CLAUDE_EVIDENCE_TOOLS }) : {};
   if (typeof readOnly.cleanup === 'function') cleanup.push(readOnly.cleanup);
   // acpx 0.26.0 rejects raw --agent command strings on Windows; there dispatch supplies a private acpx config whose selected agent argv is the pinned adapter.
   let explicitAdapter = agentCommand;
@@ -832,7 +844,10 @@ async function runDispatch({
   const readOnlyExecArgs = readOnly.acpxExecArgs ?? [];
   const readOnlyEnv = readOnly.env ?? {};
   const profileArgs = profileDelivery === 'append-system-prompt' ? ['--append-system-prompt', profile.instructions] : [];
-  const prompt = `${task.trimEnd()}\n\nTrusted factory root: ${factoryRoot}\n`;
+  // The session ID exists only once acpx starts, so a worker's hand-off line carries the dispatch ID, which result.json links to that session.
+  const dispatchId = randomUUID();
+  const runLine = role === 'isswf-worker' ? `Run line for your attempt record (copy it as is): - Run: dispatch id=${dispatchId} dir=${recordDir}\n` : '';
+  const prompt = `${task.trimEnd()}\n\nTrusted factory root: ${factoryRoot}\n${readOnly.promptNotice === undefined ? '' : `\n${readOnly.promptNotice}`}${runLine}`;
   const taskText = profileDelivery === 'task' ? `${profile.instructions}\n\n${prompt}` : prompt;
   const streamPath = join(recordDir, 'stream.ndjson');
   const stderrPath = join(recordDir, 'stderr.log');
@@ -845,6 +860,10 @@ async function runDispatch({
     if (await stat(recordDir).then(() => true, () => false)) throw recordDirTaken();
     handoffReads = await handoffReadOptions({ task, recordDir, policyName: bindings === undefined ? 'handoff-permission-policy.json' : 'permission-policy.json', factoryRoot, platform, extraApprovals: bindings === undefined ? [] : EVIDENCE_TOOL_TITLES });
   }
+  // A Claude researcher or planner reads the factory root's `.agents/` through the reviewer's rule; derived here, before the directory exists, so an ungrantable root refuses the launch without a record.
+  const agentsReads = READ_ONLY_ROLES.has(role) && role !== 'isswf-reviewer' && row.readOnly === 'acpx-mode-deny'
+    ? { args: ['--allowed-tools', await factoryAgentsRule(factoryRoot, platform)], env: {} }
+    : undefined;
   await mkdir(dirname(recordDir), { recursive: true });
   try {
     await mkdir(recordDir);
@@ -854,14 +873,13 @@ async function runDispatch({
   }
   if (handoffReads !== undefined) await writeFile(handoffReads.policy.path, handoffReads.policy.text, { mode: PRIVATE_FILE });
   const evidenceOptions = bindings === undefined
-    ? (handoffReads ?? { args: [], env: {} })
+    ? (handoffReads ?? agentsReads ?? { args: [], env: {} })
     : await EVIDENCE_ROUTES[evidenceRoute]({ bindings, factoryRoot, recordDir, handoffReads, extensionPath: evidenceExtension, piCommand, platform });
   const acpxAgentArgs = explicitAdapter === undefined
     ? [acpxAgent, 'exec', '--config-option', `${effortOption}=${entry.effort}`, ...readOnlyExecArgs]
     : ['--agent', explicitAdapter, 'exec', '--config-option', `${effortOption}=${entry.effort}`, ...readOnlyExecArgs];
   const acpxArgs = ['--format', 'json', ...readOnlyGlobalArgs, '--cwd', checkout, '--model', entry.model, ...profileArgs, ...evidenceOptions.args, ...acpxAgentArgs];
   const argv = [process.execPath, acpxCli, ...acpxArgs];
-  const dispatchId = randomUUID();
   const startedAt = new Date().toISOString();
   const fds = [openSync(streamPath, 'w', PRIVATE_FILE), openSync(stderrPath, 'w', PRIVATE_FILE)];
   const childEnv = withPathPrefix({ ...inheritedEnv, ...readOnlyEnv, [DISPATCH_MARKER]: dispatchId, ...evidenceOptions.env }, evidenceOptions.pathEntry, platform);

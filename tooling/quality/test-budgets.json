@@ -42,6 +42,7 @@
     "linux": 9
   },
   "tests/isswf-command-guard.mjs": 32,
+  "tests/isswf-wait.mjs": 3,
   "tests/isswf-compaction.mjs": 18,
   "tests/isswf-director.mjs": {
     "win32": 16,
@@ -72,7 +73,7 @@
   "tests/isswf-plan-commit-guard-close.mjs": 279,
   "tests/isswf-plan-commit-guard-parity.mjs": 255,
   "tests/isswf-plan-commit-guard-records.mjs": 117,
-  "tests/isswf-plan-commit-guard.mjs": 134,
+  "tests/isswf-plan-commit-guard.mjs": 150,
   "tests/isswf-plan-edit.mjs": 5,
   "tests/isswf-projects.mjs": 50,
   "tests/isswf-record-check.mjs": 134,
@@ -82,7 +83,7 @@
   "tests/isswf-record-new-review.mjs": 78,
   "tests/isswf-record-new.mjs": 120,
   "tests/isswf-records-push-guard.mjs": 786,
-  "tests/isswf-review-prepare.mjs": 2727,
+  "tests/isswf-review-prepare.mjs": 2810,
   "tests/isswf-undispatched.mjs": 0,
   "tests/isswf-verification-guard.mjs": 174,
   "tests/isswf-verify-records.mjs": {

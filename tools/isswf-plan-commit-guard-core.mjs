@@ -4,6 +4,7 @@ import { tokenize } from './isswf-command-core.mjs';
 import { parsePlan, planErrorDetail } from './isswf-plan-core.mjs';
 import { BASE_BRANCH_CONFIG, baseBranchRef, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
 import { correctionChains } from './isswf-handoff-coverage-core.mjs';
+import { briefMethodologyProblems, skillPathOf, triggerResources } from './isswf-brief-methodology-core.mjs';
 import { changedPathsArgs, checkRecord, splitChangedPaths } from './isswf-record-check-core.mjs';
 import { NOTE_DIR, parseNote } from './isswf-compaction-core.mjs';
 import { isRecordPath, joiner, RECORD_NAME } from './isswf-snapshot-core.mjs';
@@ -107,6 +108,22 @@ async function closeProblems({ state, initiative, path, plan, all, root, listed,
 }
 
 const describe = (path, { code, job, field, line }) => `${path}: ${code}${[job, field].filter(Boolean).length ? ` at ${[job, field].filter(Boolean).join(' ')}` : ''}${line === undefined ? '' : ` (line ${line})`}`;
+
+const BRIEF = /^(?:\.isswf|\.factory)\/initiatives\/[^/]+\/jobs\/[^/]+\/brief-r\d+\.md$/u;
+
+/**
+ * The problems with a brief this commit adds or changes: a resource of the coordinator skill's trigger table that its `Methodology considered` field omits or leaves without a reason.
+ * A brief the merge in progress carries unchanged from its other parent is not checked; a fault in any lookup returns [] (the commit is allowed).
+ */
+async function briefViolations({ path, text, root, git, read }) {
+  try {
+    if (text.length > MAX_RECORD_CHARS || await carriedByMerge({ path, text, root, git })) return [];
+    const resources = triggerResources(await read(skillPathOf(import.meta.url)));
+    return briefMethodologyProblems(text, resources).map(problem => `${path}: ${problem}`);
+  } catch {
+    return [];
+  }
+}
 
 const isAttemptOrReview = path => isRecordPath(path) && RECORD_NAME.test(path.slice(path.lastIndexOf('/') + 1));
 
@@ -235,6 +252,11 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
         if (!match && isAttemptOrReview(path)) {
           const record = all ? { exitCode: 0, stdout: await read(`${root}/${path}`) } : await git(['show', `:${path}`], root);
           if (record.exitCode === 0) violations.push(...await recordViolations({ path, text: record.stdout, all, root, git, read, untracked: added.stdout.split('\0'), launches }));
+          continue;
+        }
+        if (!match && BRIEF.test(path)) {
+          const brief = all ? { exitCode: 0, stdout: await read(`${root}/${path}`) } : await git(['show', `:${path}`], root);
+          if (brief.exitCode === 0) violations.push(...await briefViolations({ path, text: brief.stdout, root, git, read }));
           continue;
         }
         if (!match) continue;
