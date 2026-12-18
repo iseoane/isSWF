@@ -65,6 +65,7 @@
     "tooling/quality/fsmonitor-daemons.mjs",
     "tooling/quality/fsmonitor-orphans.mjs",
     "tooling/quality/spawn-counter.mjs",
+    "tests/support/tick-clock.mjs",
     "tooling/maintenance/*.mjs"
   ],
   "project": [
