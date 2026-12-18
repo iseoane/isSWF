@@ -67,7 +67,8 @@ try {
     run(recRepo, 'add', rel('V009.md'));
     run(recRepo, 'commit', '-qm', 'failed review', '--', rel('V009.md'));
     await parity('V010.md', round(2), true, 'a round 2 review after a failed review with no correction');
-    await parity('V010.md', round(1), false, 'a round 1 review');
+    // A job that already has a review derives the round from its records, so a review stated as round 1 after it is refused too.
+    await parity('V010.md', round(1), true, 'a round 1 review after an earlier review of the job');
   }
 
   // A git fault, or an unreadable working-tree record, fails open.
