@@ -58,13 +58,13 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: M, brief contract plus a guard check across both hosts
 - Objective: Every S-or-larger brief carries an impact map (consumers, existing guards, reusable helpers, tests) and the quality inventory, and the plan commit guard checks both sections are present
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when the operator starts this job or the initiative.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
@@ -170,13 +170,13 @@ Integration: initiative-branch
 
 ## J011
 
-- Status: pending
+- Status: in-progress
 - Size: M, review handoff contents and the reviewer read policy on both hosts
 - Objective: The review handoff lists the consumers and tests of the symbols the candidate changes, and the reviewer may read them, so a break outside the diff is visible to review
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J011/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J011/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when the operator starts this job or the initiative.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
@@ -296,13 +296,13 @@ Integration: initiative-branch
 
 ## J020
 
-- Status: pending
+- Status: in-progress
 - Size: M, new miss kinds detected from Git and plan records
 - Objective: `isswf-misses detect` proposes misses beyond CI failures: reverts, later fixes of an integrated job's paths, and operator-found defects
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J020/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J020/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when the operator starts this job or the initiative.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
@@ -366,13 +366,13 @@ Integration: initiative-branch
 
 ## J025
 
-- Status: pending
+- Status: in-progress
 - Size: S, report extraction
 - Objective: `isswf-record-new review-from` finds the `# Review report` heading when the reviewer's preface ends on the same line
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J025/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J025/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when the operator starts this job or the initiative.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
@@ -394,13 +394,13 @@ Integration: initiative-branch
 
 ## J027
 
-- Status: pending
+- Status: in-progress
 - Size: S, diff check before integration
 - Objective: A writer's diff that touches the checks that judge it, or weakens tests, is flagged and needs independent review or operator approval before integration
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J027/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J027/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when the operator starts this job or the initiative.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
@@ -408,14 +408,18 @@ Integration: initiative-branch
 
 ## J028
 
-- Status: in-progress
+- Status: completed
 - Size: S, one guard predicate, its test and two guide pages per language
 - Objective: The records push guard treats the proposals page and its Spanish mirror as work records
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J028/brief-r1.md)
 - Blocker: None.
-- Next step: Independent review of the candidate, then push the branch and open the pull request.
+- Next step: None.
 
 ### Acceptance
 
 - See the brief: the two proposals pages pass as regular files with the grant; other docs pages, look-alikes and symlinks keep the pull request path; refusal text and en/es guides updated.
+
+### Evidence
+
+- 2026-12-18: reviews V001 (pass, S1-S3 and P1 fixed), V002 (pass) and V003 (pass) cover 9b83ca1e..f249e274; job-tier stamp passed; delivered through the pull request from `chore/workflow-review-records`.
