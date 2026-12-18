@@ -48,6 +48,8 @@ Integration: initiative-branch
 - 2026-12-18: J009 V004 and J011 V003 were inconclusive only because the review worktree lacked acpx, so `tests/isswf-dispatch.mjs` never ran there; the coordinator then observed it passing at both candidates (3c5d7a7d, f3f42d26). Asked whether to accept on that or run one more review round, operator: "Ronda de revision": one more round each (J009 round 5, J011 round 4) with the host-test dependencies linked into the review worktree so the handoff replays the check. The operator also authorized and the coordinator merged PR #77 (2b3fbd20).
 - 2026-12-18: J011 widens the reviewer read policy and content allowlist (`tools/git-evidence-bindings.mjs`, REVIEW.md "Grant and authority code"). Asked to approve its integration after V004 passed, operator: "Ok": approved.
 - 2026-12-18: Asked whether J040 goes first once the finished jobs are integrated, and whether to add a job so review preparation has the host-test dependencies, operator: "Ok y ok, y luego haría 1 a 1 cada Job para que no se pisen y podamos pushearlos sin conflictos": no new job starts until the finished ones are integrated; then J040 first, J042 added; from then on one job at a time, each based on the initiative tip and integrated before the next starts.
+- 2026-12-18: J040 changes `.agents/roles/worker.md` (REVIEW.md: role profiles need a person). Asked to approve its integration once review passes, operator: "Ok": approved.
+- 2026-12-18: Asked which remaining jobs need the operator's separate approval (J013 changes REVIEW.md, J016 adds an integration refusal gate, J041 refuses integration on a broken legacy identity allowlist), operator: "Tienes todos aprobados": J013, J016 and J041 are approved for integration once their review passes and their job-tier stamp is on the head.
 
 ## J001
 
@@ -677,17 +679,21 @@ Integration: initiative-branch
 
 ## J040
 
-- Status: in-progress
+- Status: completed
 - Size: S, verification and record check
 - Objective: A job-tier run that passes without writing its stamp can no longer be reported as a pass
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J040/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - `isswf-verify --tier job` states in its JSON whether the stamp was written or withheld and why, and a whole job-tier run whose checks pass but whose stamp is withheld exits non-zero with a named code; the attempt record check refuses an `isswf-verify` job-tier entry that reports a pass at a commit with no stamp in the store (code that differs only in work records counts, as for the integration gate), naming the entry; the worker profile or attempt template says the tier runs on a clean, committed tree; focused tests; en/es docs. Found 2026-12-18: J018, J032, J029, J003, J020 and J027 passed review unstamped.
+
+### Evidence
+
+- V002 pass (delta round 2 after V001 fail; F1-F3 fixed, F4-F5 not-material); job-tier stamp bf15949f, later commits records only; worker.md change approved by the operator (a619039b)
 
 ## J041
 
@@ -695,9 +701,9 @@ Integration: initiative-branch
 - Size: S, identity check correction (security-focused review)
 - Objective: A legacy identity allowlist that does not parse refuses integration instead of disabling the identity check
 - Depends on: J033
-- Brief: [brief-r1.md](jobs/J041/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J041/brief-r2.md)
 - Blocker: None.
-- Next step: Worker attempt A001 once J040 is integrated (one job at a time, operator 2026-12-18).
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
