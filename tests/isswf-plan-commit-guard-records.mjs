@@ -9,12 +9,15 @@ try {
   writeFileSync(recordPath, validRecord);
   run(recRepo, 'add', '-A');
   assert.equal((await recCheck('git commit -m ok')).deny, undefined, 'a valid staged record commits');
-  writeFileSync(recordPath, badRecord);
+  // The bad record also ends a line in a space, which `git diff --check` would refuse in review.
+  writeFileSync(recordPath, `${badRecord}- Required red/green commit pairs (if TDD selected): \n`);
   run(recRepo, 'add', '-A');
   const refusedRecord = await recCheck('git commit -m bad');
   assert.match(refusedRecord.deny ?? '', /record check rejects/u);
   assert.match(refusedRecord.deny, /\.factory\/initiatives\/I0001\/jobs\/J001\/A001\.md/u, 'names the path');
   assert.match(refusedRecord.deny, /run-line-unparsed/u, 'names the violation');
+  assert.match(refusedRecord.deny, /trailing-whitespace/u, 'a trailing space is refused at commit');
+  assert.match(refusedRecord.deny, new RegExp(`line ${badRecord.split('\n').length} ends with whitespace`, 'u'), 'names the line');
   // The index is what the commit records: a fixed working tree with the bad record still staged is refused.
   writeFileSync(recordPath, validRecord);
   assert.ok((await recCheck('git commit -m bad')).deny);

@@ -147,7 +147,7 @@ The native Pi reviewer has `isswf_git_identity`, `isswf_git_diff` and `isswf_git
 
 The native Pi researcher and planner load the same three tools, read-only. When a writer may change the checkout during their run, the coordinator gives them a detached worktree at the base as their checkout (not write-protected; the children have no file-writing tool); a source read from the live checkout is reported as such.
 
-Use these tools only on a coordinator-approved repository with the author stopped and no untrusted writer changing it. They disable external diff/text conversion and source Git attributes from the bound candidate commit rather than dirty working-tree attributes. This is an operational read-only boundary, not an operating-system sandbox: filesystem races and blocking OS calls remain outside the guarantee. A hostile or concurrently mutable repository needs separately verified protected input; passing these tests is not proof of isolation. The shared [bound review evidence](../../.agents/hosts/bound-review-evidence.md#operational-boundary) reference records the boundary.
+Use these tools only on a coordinator-approved repository with the author stopped and no untrusted writer changing it. They disable external diff/text conversion and source Git attributes from the bound candidate commit rather than dirty working-tree attributes. The binding refuses a repository whose local Git configuration sets an executable or external key (for example `core.fsmonitor`, `core.sshCommand`, `filter.*` or an include), but accepts `core.hooksPath`: its Git calls are read-only and run no hooks. This is an operational read-only boundary, not an operating-system sandbox: filesystem races and blocking OS calls remain outside the guarantee. A hostile or concurrently mutable repository needs separately verified protected input; passing these tests is not proof of isolation. The shared [bound review evidence](../../.agents/hosts/bound-review-evidence.md#operational-boundary) reference records the boundary.
 
 ## Bound Git evidence for Claude Code reviews
 
@@ -185,6 +185,16 @@ Updating the installed package does not update every project's records. Each pro
 Before migrating, save the affected files in Git and finish or reconcile running work. Legacy attempts that are still open, such as a submitted pull request without a confirmed result or a pending recovery review, block the migration. Close them with the version that started them first; the inspection result names that version. Run that version's retained tools directly, as the [installation contract](../installation.md) describes, because the current launcher no longer runs them. The migration checks the proposed change, keeps the previous version, and records how to recover. Do not delete retained versions or interrupted-operation records to force an update.
 
 For exact commands, rollback, and recovery, use the [technical installation guide](../installation.md).
+
+### Move the identity allowlist
+
+isSWF reads the identity allowlist that `isswf-integrate` checks before it merges a job only from `allowed-identities.json` in the project's state directory. Earlier versions read `.github/allowed-identities.json`, a path a project may use for its own identity guard. If the project keeps its isSWF allowlist there, the job merge refuses with `identity-allowlist-moved` until you move it:
+
+1. Move the file into the state directory, keeping its contents: `git mv .github/allowed-identities.json .isswf/allowed-identities.json`, or `.factory/allowed-identities.json` in a project that still uses `.factory/`.
+2. Update any workflow or hook of your own that reads the old path.
+3. Commit the move.
+
+A `.github/allowed-identities.json` with another schema is the project's own; isSWF ignores it and you do not need to move it. A project without an isSWF allowlist has no identity rule.
 
 ## Remove the integration
 
