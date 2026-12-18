@@ -290,17 +290,21 @@ Integration: initiative-branch
 
 ## J018
 
-- Status: in-progress
+- Status: completed
 - Size: S, status reading plus one commit guard condition
 - Objective: A closed initiative without its retrospective decision line is reported as pending, and blocks starting another initiative's job until recorded
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J018/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - `isswf-status --next`, the initiatives pane and the director report a completed initiative whose `## Decisions` lacks one of the three closing.md retrospective lines; the plan commit guard refuses the commit that sets another initiative's first job `in-progress` while one is missing, naming it; I0104-I0107 get their lines as records-only commits; en/es docs; focused tests.
+
+### Evidence
+
+- Merged into initiative/I0108, review V003 passed, job-tier stamp on the merge commit
 
 ## J019
 
