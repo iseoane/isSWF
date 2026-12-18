@@ -471,17 +471,21 @@ Integration: initiative-branch
 
 ## J029
 
-- Status: in-progress
+- Status: completed
 - Size: S, guard change
 - Objective: A review record with an unfilled verdict blocks only commits that touch that job, not every plan commit
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J029/brief-r1.md)
 - Blocker: None.
-- Next step: Brief when the order reaches it.
+- Next step: None.
 
 ### Acceptance
 
 - The plan commit guard refuses a commit with an unfilled V record only when the commit stages that job's records or the plan's status line for that job; other plan and record commits go through; the refusal names the unfilled record; en/es docs; focused tests.
+
+### Evidence
+
+- Merged into initiative/I0108, review passed, job-tier stamp on the head
 
 ## J030
 
