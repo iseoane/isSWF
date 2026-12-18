@@ -28,7 +28,7 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: Merging a job into the initiative branch refuses a disallowed identity
 - Depends on: None
