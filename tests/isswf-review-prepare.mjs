@@ -285,7 +285,7 @@ try {
   await refusesWorktree(await prepareFresh({ '--worktree': join(temp, 'plain-dir') }), 'worktree-exists', 'path is not a worktree');
 
   // Named checks: the prior review's backticked commands run when the brief at the checkpoint lists them and are skipped otherwise.
-  await write(BRIEF, briefText('\n- Checks and expected evidence: `node --version`; `git rev-parse --verify does-not-exist`; `npm run check`; `node --import absent-module-xyz src/a.txt`\n'));
+  await write(BRIEF, briefText('\n- Checks and expected evidence: `node --version`; `git rev-parse --verify does-not-exist`; `npm run check`; `node --import absent-module-xyz src/a.txt`; `node --import ./gone-relative.mjs src/a.txt`\n'));
   git(root, 'add', BRIEF);
   git(root, 'commit', '-qm', 'brief with checks');
   const later = git(root, 'rev-parse', 'HEAD');
@@ -300,7 +300,7 @@ try {
   assert.equal(dirty.ok, true, JSON.stringify(dirty));
   const dirtyBlock = await blockOf(dirty);
   assert.deepEqual(dirtyBlock.checks.map(entry => entry.argv), [['git', 'diff', '--check', base, later]], 'no named check runs in a checkout with changes');
-  assert.deepEqual(dirtyBlock.skipped.filter(entry => entry.reason === 'checkout-not-clean').map(entry => entry.command), ['node --version', 'git rev-parse --verify does-not-exist', 'node --import absent-module-xyz src/a.txt'], 'each runnable check names the checkout reason');
+  assert.deepEqual(dirtyBlock.skipped.filter(entry => entry.reason === 'checkout-not-clean').map(entry => entry.command), ['node --version', 'git rev-parse --verify does-not-exist', 'node --import absent-module-xyz src/a.txt', 'node --import ./gone-relative.mjs src/a.txt'], 'each runnable check names the checkout reason');
   await rm(dirty.record);
   git(root, 'checkout', '--', 'src/a.txt');
   const checked = prepare({ '--checkpoint': later, '--candidate': later, '--worktree': join(temp, 'named-tree'), '--out': checksOut });
@@ -310,13 +310,15 @@ try {
   assert.equal(block.kind, 'isswf.review-checks');
   assert.equal(block.candidateSha, later);
   assert.equal(block.passed, false, 'a failing check is recorded, not a refusal');
-  assert.deepEqual(block.checks.map(entry => entry.argv), [['git', 'diff', '--check', base, later], ['node', '--version'], ['git', 'rev-parse', '--verify', 'does-not-exist'], ['node', '--import', 'absent-module-xyz', 'src/a.txt']]);
+  assert.deepEqual(block.checks.map(entry => entry.argv), [['git', 'diff', '--check', base, later], ['node', '--version'], ['git', 'rev-parse', '--verify', 'does-not-exist'], ['node', '--import', 'absent-module-xyz', 'src/a.txt'], ['node', '--import', './gone-relative.mjs', 'src/a.txt']]);
   assert.equal(block.checks[0].exitCode, 0, 'the clean reviewed range passes');
   assert.equal(block.checks[1].exitCode, 0, 'the first named check runs and its exit code is recorded');
   assert.notEqual(block.checks[2].exitCode, 0, 'a failing named check is recorded, not refused');
   assert.equal(block.checks[2].notObserved, undefined, 'a check that fails on its own result is a candidate failure');
   assert.notEqual(block.checks[3].exitCode, 0, 'a check that cannot load a module fails');
-  assert.equal(block.checks[3].notObserved, 'missing-module', 'a missing module is named as not observed, not as a candidate failure');
+  assert.equal(block.checks[3].notObserved, 'missing-module', 'a missing package is named as not observed, not as a candidate failure');
+  assert.notEqual(block.checks[4].exitCode, 0, 'a check that imports a missing file fails');
+  assert.equal(block.checks[4].notObserved, undefined, 'a relative file the candidate lost is a candidate failure, not a missing package');
   assert.deepEqual(block.skipped, [{ command: 'npm run check', reason: 'not-eligible' }, { command: 'node tests/missing.mjs .', reason: 'not-in-brief' }], 'a listed non-node/git command and a command the brief at the checkpoint does not list are skipped');
   const blockBytes = await readFile(checkedEnvelope.checks.path);
   assert.equal(checkedEnvelope.checks.bytes, blockBytes.length);
