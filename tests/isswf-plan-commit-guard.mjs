@@ -135,7 +135,7 @@ try {
   {
     const { briefMethodologyProblems, briefSectionProblems, skillPathOf, triggerResources } = await import(pathToFileURL(join(source, 'tools/isswf-brief-methodology-core.mjs')));
     const skillText = readFileSync(join(source, '.agents/skills/isswf-coordinator/SKILL.md'), 'utf8');
-    const names = ['isswf-writing', 'isswf-interview', 'researcher', 'design principles', 'execution principles', 'verification principles', 'isswf-debug', 'isswf-tdd', 'isswf-e2e', 'isswf-security', 'isswf-performance', 'isswf-observability', 'isswf-handoff'];
+    const names = ['isswf-writing', 'isswf-interview', 'researcher', 'planner', 'design principles', 'execution principles', 'verification principles', 'isswf-debug', 'isswf-tdd', 'isswf-e2e', 'isswf-security', 'isswf-performance', 'isswf-observability', 'isswf-handoff'];
     assert.deepEqual(triggerResources(skillText), names);
     assert.deepEqual(triggerResources(skillText.replace(/\n/gu, '\r\n')), names, 'a CRLF checkout reads the same table');
     assert.equal(skillPathOf('file:///C:/Users/me/isSWF/tools/x.mjs'), 'C:/Users/me/isSWF/.agents/skills/isswf-coordinator/SKILL.md');
