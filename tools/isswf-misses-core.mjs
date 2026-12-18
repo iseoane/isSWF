@@ -5,6 +5,10 @@ import { reviewCoverage } from './isswf-handoff-coverage-core.mjs';
 
 const REVERT = /This reverts commit ([0-9a-f]{7,40})/gu;
 const REVIEW_PATH = /^(.*\/initiatives\/(I\d+)\/jobs\/([^/]+)\/)(V\d{3})\.md$/u;
+const FIX_SUBJECT = /\b(?:fix(?:es|ed)?|hotfix|bugfix)\b/iu;
+const CORRECTION = /operator\s+(?:correction|correcci[oó]n)/iu;
+const DAY_SECONDS = 86400;
+const DEFAULT_WINDOW_DAYS = 14;
 const RECORD_PATH = /^\.(?:factory|isswf)\/initiatives\//u;
 
 const out = async (git, argv) => {
@@ -141,8 +145,10 @@ async function runList({ git, reviews, runs, hasBase, baseRef, reviewsFor }) {
  * array, or a function that lists the runs for one commit; without either the CI-only kind is reported as unchecked instead of empty. The caller writes the blocks.
  * `job` limits detection to that job's passing reviews and `kinds` to the listed miss kinds, so a caller that needs one job's CI-only misses does not pay for the whole initiative.
  * `base` sets the start of the `uncovered-commit` range; `null` reports that kind unchecked because the initiative cannot be scanned.
+ * `later-fix` proposes a commit whose subject marks a fix, made within `windowDays` after a passing review's candidate and changing a path that review's range changed;
+ * `operator-correction` proposes a `## Decisions` entry of the initiative plan that records an operator correction and names a job with a passing review.
  */
-export async function detectMisses({ git, initiative, runs, job, kinds = ['ci-only', 'revert', 'uncovered-commit'], base }) {
+export async function detectMisses({ git, initiative, runs, job, kinds = ['ci-only', 'revert', 'uncovered-commit', 'later-fix', 'operator-correction'], base, windowDays = DEFAULT_WINDOW_DAYS }) {
   const reviews = await passingReviews({ git, initiative, job });
   const misses = [], unchecked = [];
   const baseRef = baseBranchRef(configuredBaseBranchFromResult(await git(['config', '--get', BASE_BRANCH_CONFIG])));
@@ -173,6 +179,8 @@ export async function detectMisses({ git, initiative, runs, job, kinds = ['ci-on
   }
 
   if (kinds.includes('revert')) await detectReverts({ git, reviews, misses, unchecked });
+  if (kinds.includes('later-fix')) await detectLaterFixes({ git, reviews, misses, unchecked, windowDays });
+  if (kinds.includes('operator-correction')) await detectOperatorCorrections({ git, initiative, reviews, misses });
   if (kinds.includes('uncovered-commit')) await detectUncovered({ git, initiative, misses, unchecked, base, baseRef });
   return { ok: unchecked.length === 0, initiative, misses, unchecked };
 }
@@ -193,6 +201,63 @@ async function detectReverts({ git, reviews, misses, unchecked }) {
       if (target === undefined) continue;
       misses.push(withBlock({ kind: 'revert', job: target.review.job, review: target.review.review, candidate: target.review.candidate,
         evidence: revertCommit, observer: `revert commit ${revertCommit} reverts reviewed commit ${target.commit}` }));
+    }
+  }
+}
+
+const codePaths = text => text.split('\n').filter(path => path && !RECORD_PATH.test(path));
+
+// Fix-subject commits after a passing review's candidate, within the window, that change a path the review's range changed.
+async function detectLaterFixes({ git, reviews, misses, unchecked, windowDays }) {
+  const reviewed = [];
+  for (const review of reviews) {
+    try {
+      const paths = new Set(codePaths(await out(git, ['diff', '--name-only', review.base, review.candidate])));
+      const candidateTime = Number((await out(git, ['show', '-s', '--format=%ct', review.candidate])).trim());
+      if (!Number.isFinite(candidateTime)) throw new Error('git-failed');
+      const commits = new Set((await out(git, ['rev-list', review.candidate, '--not', review.base])).split('\n').filter(Boolean));
+      reviewed.push({ review, paths, candidateTime, commits });
+    } catch { unchecked.push({ kind: 'later-fix', review: review.review, reason: 'range-unreadable' }); }
+  }
+  if (!reviewed.length) return;
+  let log = '';
+  try { log = await out(git, ['log', '--format=%x1e%H%x00%ct%x00%s', '--name-only', 'HEAD']); } catch { unchecked.push({ kind: 'later-fix', reason: 'log-unavailable' }); }
+  for (const entry of log.split('\x1e').filter(Boolean)) {
+    const [header, ...rest] = entry.split('\n');
+    const [commit, time, subject = ''] = header.split('\0');
+    if (!FIX_SUBJECT.test(subject)) continue;
+    const changed = codePaths(rest.join('\n'));
+    // The review with the most paths in common owns the fix, so one commit is one proposal.
+    let best;
+    for (const candidate of reviewed) {
+      if (candidate.commits.has(commit)) continue;
+      const elapsed = Number(time) - candidate.candidateTime;
+      if (elapsed < 0 || elapsed > windowDays * DAY_SECONDS) continue;
+      const shared = changed.filter(path => candidate.paths.has(path));
+      if (shared.length && (best === undefined || shared.length > best.shared.length)) best = { ...candidate, shared };
+    }
+    if (best === undefined) continue;
+    misses.push(withBlock({ kind: 'later-fix', job: best.review.job, review: best.review.review, candidate: best.review.candidate,
+      evidence: commit, observer: `commit ${commit} ("${subject}") changes ${best.shared.join(', ')} within ${windowDays} days after reviewed candidate ${best.review.candidate}` }));
+  }
+}
+
+// `## Decisions` entries of the initiative plan that record an operator correction and name a job with a passing review.
+async function detectOperatorCorrections({ git, initiative, reviews, misses }) {
+  if (!reviews.length) return;
+  for (const state of ['.factory', '.isswf']) {
+    const path = `${state}/initiatives/${initiative}/plan.md`;
+    let text;
+    try { text = await out(git, ['show', `HEAD:${path}`]); } catch { continue; }
+    const section = /^## Decisions\s*$([\s\S]*?)(?=^## |(?![\s\S]))/mu.exec(text)?.[1] ?? '';
+    for (const entry of section.split(/^(?=- )/mu).map(part => part.trim()).filter(part => part.startsWith('- '))) {
+      if (!CORRECTION.test(entry)) continue;
+      const named = new Set(entry.match(/\bJ\d+\b/gu));
+      const excerpt = entry.replace(/\s+/gu, ' ').slice(0, 80);
+      for (const review of reviews.filter(item => named.has(item.job))) {
+        misses.push(withBlock({ kind: 'operator-correction', job: review.job, review: review.review, candidate: review.candidate,
+          evidence: `${path} Decisions: ${excerpt}`, observer: `${path} \`## Decisions\` records an operator correction naming ${review.job}: "${excerpt}"` }));
+      }
     }
   }
 }
