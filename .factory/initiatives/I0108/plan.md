@@ -143,13 +143,13 @@ Integration: initiative-branch
 
 ## J009
 
-- Status: pending
+- Status: in-progress
 - Size: M, dispatch inputs and trace reading for Claude and Pi
 - Objective: Dispatch verifies that the task file names every methodology resource the brief selects, and the coordinator's result check verifies from the run trace that the child read each one
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J009/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J009/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when the operator starts this job or the initiative.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
