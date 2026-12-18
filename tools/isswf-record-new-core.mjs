@@ -1,6 +1,6 @@
 // No Node imports and no `process` access, like tools/isswf-plan-edit-core.mjs: a runtime without Node built-ins
 // can call these on text. tools/isswf-record-new.mjs is the Node wrapper that reads the files and runs Git.
-import { parseTimestamp, RESOLUTION_LABEL } from './isswf-record-check-core.mjs';
+import { parseTimestamp, RESOLUTION_LABEL, ruleHint } from './isswf-record-check-core.mjs';
 import { isInitiativePath, RECORD_NAME } from './isswf-snapshot-core.mjs';
 
 export { isUnfilledReview } from './isswf-record-check-core.mjs';
@@ -214,7 +214,7 @@ export function extractReport(source) {
   const candidates = transcript ? lines.flatMap(assistantTexts).filter(text => headingAt(text) !== -1).slice(-1) : [source];
   const found = candidates[0];
   const at = found === undefined ? -1 : headingAt(found);
-  if (at === -1) throw recordError('report-not-found');
+  if (at === -1) throw recordError('report-not-found', { detail: ruleHint('report-not-found', 'V') });
   return decodeEntities(found.slice(at)).replaceAll('\r\n', '\n').replace(/\n*$/u, '\n');
 }
 

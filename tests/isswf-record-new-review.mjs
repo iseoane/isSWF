@@ -169,6 +169,7 @@ try {
   assert.deepEqual([lacking.status, lacking.out.code, lacking.out.field], [1, 'template-field-missing', 'Candidate paths reviewed:']);
   const noReport = await inProcess(args('V004', await put('none.md', 'no heading here\n')));
   assert.deepEqual([noReport.status, noReport.out.code], [1, 'report-not-found']);
+  assert.ok(String(noReport.out.detail).includes('See rule `report-not-found` in the review template.'), `the report refusal names its template rule: ${JSON.stringify(noReport.out)}`);
   const badRun = await inProcess(args('V004', await put('ok.md', report()), { '--run': 'claude agent=unknown' }));
   assert.deepEqual([badRun.status, badRun.out.code], [1, 'invalid-run']);
   const badRecord = await inProcess(args('A004', await put('ok2.md', report())));

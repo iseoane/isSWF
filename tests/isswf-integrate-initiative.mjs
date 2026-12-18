@@ -76,7 +76,7 @@ try {
 
   // The merge into the initiative branch applies the identity allowlist of the project, as the CI guard does: a disallowed author, committer or merge identity refuses before anything is merged.
   {
-    const ALLOWLIST = '.github/allowed-identities.json';
+    const ALLOWLIST = '.factory/allowed-identities.json', LEGACY = '.github/allowed-identities.json';
     const allow = (emails, committerOnlyEmails = []) => JSON.stringify({ emails, committerOnlyEmails, logins: [] });
     const withEnv = async (env, run) => {
       const saved = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
@@ -85,12 +85,14 @@ try {
       try { return await run(); } finally { apply(saved); }
     };
     const FIXTURE = 'fixture@example.invalid', OTHER = 'other@example.invalid';
-    const attempt = async ({ list, build = {}, call = {}, config = {} }) => {
+    const attempt = async ({ list, legacy, build = {}, call = {}, config = {}, safely = false }) => {
       const f = await withEnv(build, () => optedIn());
-      await put(f.project, ALLOWLIST, list);
+      if (list !== undefined) await put(f.project, ALLOWLIST, list);
+      if (legacy !== undefined) await put(f.project, LEGACY, legacy);
       for (const [key, value] of Object.entries(config)) git(f.project, 'config', key, value);
       const before = { initiative: initiativeTip(f), main: originMain(f) };
-      const result = await withEnv(call, () => integrate({ ...asJob(f), gh: noGh().gh }));
+      const merging = () => withEnv(call, () => integrate({ ...asJob(f), gh: noGh().gh }));
+      const result = safely ? await merging().catch(error => ({ threw: error.message })) : await merging();
       return { f, before, result, commits: git(f.origin, 'rev-list', f.branch, `^${BRANCH}`).split('\n') };
     };
     const assertRefused = ({ f, before, result }, problems) => {
@@ -101,9 +103,27 @@ try {
       assert.equal(existsSync(f.worktree), true, 'the job worktree stays');
     };
 
-    const allowed = await attempt({ list: allow([FIXTURE]) });
+    // The allowlist lives in the state directory: an isSWF-schema .github/allowed-identities.json that would refuse is not read.
+    const allowed = await attempt({ list: allow([FIXTURE]), legacy: allow([OTHER]) });
     assert.equal(allowed.result.ok, true, JSON.stringify(allowed.result));
     assert.equal(git(allowed.f.origin, 'rev-list', '--parents', '-n', '1', BRANCH), `${initiativeTip(allowed.f)} ${allowed.before.initiative} ${allowed.f.head}`, 'an allowed range merges as before');
+
+    // An allowlist of another schema is unreadable, never absent: the refusal names the key, and nothing is merged.
+    const foreign = await attempt({ list: JSON.stringify({ allowed: [FIXTURE] }), safely: true });
+    assert.equal(foreign.result.code, 'identity-allowlist-unreadable', JSON.stringify(foreign.result));
+    assert.equal(foreign.result.key, 'emails');
+    assert.equal(initiativeTip(foreign.f), foreign.before.initiative, 'nothing is pushed to the initiative branch');
+    assert.equal(existsSync(foreign.f.worktree), true, 'the job worktree stays');
+    const notStrings = await attempt({ list: JSON.stringify({ emails: [FIXTURE], committerOnlyEmails: [1], logins: [] }), safely: true });
+    assert.equal(notStrings.result.code, 'identity-allowlist-unreadable', JSON.stringify(notStrings.result));
+    assert.equal(notStrings.result.key, 'committerOnlyEmails');
+
+    // A project's own .github/allowed-identities.json of another schema (issue #79) is ignored; an isSWF allowlist left there refuses until it moves.
+    const projectOwn = await attempt({ legacy: JSON.stringify({ authorEmails: [OTHER], committerEmails: [], accounts: [] }) });
+    assert.equal(projectOwn.result.ok, true, JSON.stringify(projectOwn.result));
+    const unmoved = await attempt({ legacy: allow([FIXTURE]) });
+    assert.deepEqual([unmoved.result.code, unmoved.result.from, unmoved.result.to], ['identity-allowlist-moved', LEGACY, ALLOWLIST], JSON.stringify(unmoved.result));
+    assert.equal(initiativeTip(unmoved.f), unmoved.before.initiative, 'nothing is pushed to the initiative branch');
 
     const author = await attempt({ list: allow([OTHER], [FIXTURE]), call: { GIT_AUTHOR_EMAIL: OTHER } });
     assertRefused(author, author.commits.map(sha => `author email ${FIXTURE} in ${sha} is not allowed`));
