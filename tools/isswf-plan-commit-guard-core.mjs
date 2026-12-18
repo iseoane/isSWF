@@ -170,7 +170,7 @@ async function carriedByMerge({ path, text, root, git }) {
  * except one the merge in progress carries unchanged, apart from line endings, from its first `MERGE_HEAD` parent, which is not checked because that parent's history already holds it;
  * a review reads its job's other records (as the commit would record them), and the accepted launches of the host sessions are checked against the record.
  * A violation the HEAD version of an existing record already has is not reported, so editing a historical record that predates a newer rule is not refused;
- * each earlier violation excuses one equal violation, whatever its line. A review whose verdict is unfilled is reported only when `touchesJob()` resolves true. A fault in any lookup returns [] (the commit is allowed).
+ * each earlier violation excuses one equal violation, whatever its line. A review whose verdict is unfilled is reported only when `touchesJob()` resolves true; its other violations are always reported. A fault in any lookup returns [] (the commit is allowed).
  */
 async function recordViolations({ path, text, all, root, git, read, untracked, launches, touchesJob }) {
   try {
@@ -217,11 +217,20 @@ async function recordViolations({ path, text, all, root, git, read, untracked, l
       return left === 0;
     });
     // A review still awaiting its verdict is work in progress: it holds back only the commits that touch its job.
-    if (found.some(({ code }) => code === 'verdict-unfilled') && !await touchesJob()) return [];
-    return found.map(violation => `${describe(path, violation)}: ${violation.message}`);
+    const held = found.some(({ code }) => code === 'verdict-unfilled') && !await touchesJob();
+    return found.filter(({ code }) => !held || code !== 'verdict-unfilled').map(violation => `${describe(path, violation)}: ${violation.message}`);
   } catch {
     return [];
   }
+}
+
+/** Whether an earlier `git add` of the call takes the untracked `path` in: `-A`, `--all`, `.` or a pathspec that names it or a directory above it. */
+function addCovers(earlier, path) {
+  return earlier.some(({ git }) => git?.subcommand === 'add' && git.args.some(arg => {
+    if (arg === '-A' || arg === '--all' || arg === '.' || arg === ':/') return true;
+    const spec = arg.replace(/^\.\//u, '').replace(/\/+$/u, '');
+    return !arg.startsWith('-') && spec !== '' && (path === spec || path.startsWith(`${spec}/`));
+  }));
 }
 
 /**
@@ -267,8 +276,8 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
           const record = all ? { exitCode: 0, stdout: await read(`${root}/${path}`) } : await git(['show', `:${path}`], root);
           const touchesJob = async () => {
             const jobDir = path.slice(0, path.lastIndexOf('/'));
-            // A commit that does not read the working tree records exactly what is staged, so the staged review itself touches its job; otherwise a listed review may only be untracked or unstaged.
-            if (!all || paths.some(other => other && other !== path && other.startsWith(`${jobDir}/`))) return true;
+            // A commit that does not read the working tree records exactly what is staged, and a tracked or staged review is recorded either way; an untracked review is recorded only when an earlier `git add` covers it.
+            if (!all || listed.stdout.split('\0').includes(path) || addCovers(segments.slice(0, position), path) || paths.some(other => other && other !== path && other.startsWith(`${jobDir}/`))) return true;
             const [, initiativeDir, job] = /^(.*\/initiatives\/I\d+)\/jobs\/([^/]+)$/u.exec(jobDir) ?? [];
             const plan = paths.find(other => other === `${initiativeDir}/plan.md`);
             if (!plan) return false;
