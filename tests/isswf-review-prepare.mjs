@@ -51,7 +51,8 @@ try {
   git(root, 'commit', '-qm', 'base');
   const base = git(root, 'rev-parse', 'HEAD');
   const briefText = extra => `# brief\n\n- Target codebase base (full Git SHA): ${base}\n${extra}`;
-  await write(BRIEF, briefText(''));
+  const LISTED = '\n- Checks and expected evidence: `node --version`\n';
+  await write(BRIEF, briefText(LISTED));
   await write('src/a.txt', 'one\ntwo\n');
   git(root, 'add', 'src/a.txt', BRIEF);
   git(root, 'commit', '-qm', 'first candidate');
@@ -109,6 +110,32 @@ try {
   await write('.factory/initiatives/I0001/plan.md', planText('pending'));
   await refuses(prepare({ '--checkpoint': base }), 'job-not-in-progress', 'pending job');
   await write('.factory/initiatives/I0001/plan.md', planText('in-progress'));
+  await refuses(prepare({ '--checkpoint': base }), 'brief-not-found', 'brief absent at the checkpoint');
+
+  // A brief that names no check gives the handoff nothing to replay, so the review is refused before any worktree or handoff exists;
+  // a brief that names one prepares (every other scenario here).
+  git(root, 'switch', '-q', '-c', 'no-checks');
+  for (const [label, extra] of [['no field', ''], ['empty field', '\n- Checks and expected evidence: None.\n'], ['CRLF brief', '\r\n- Checks and expected evidence: see the plan\r\n']]) {
+    await write(BRIEF, briefText(extra));
+    git(root, 'add', BRIEF);
+    git(root, 'commit', '-qm', `brief with ${label}`);
+    const bare = git(root, 'rev-parse', 'HEAD');
+    const noChecksOut = join(temp, 'out-no-checks');
+    const noChecksTree = join(temp, 'tree-no-checks');
+    const refused = prepare({ '--checkpoint': bare, '--candidate': bare, '--out': noChecksOut, '--worktree': noChecksTree });
+    await refuses(refused, 'brief-no-checks', label);
+    assert.deepEqual(await readdir(noChecksOut).catch(() => []), [], `${label}: no handoff file`);
+    assert.equal(existsSync(noChecksTree), false, `${label}: no review worktree`);
+  }
+  await write(BRIEF, briefText('\r\n- Checks and expected evidence: `node --version`\r\n'));
+  git(root, 'add', BRIEF);
+  git(root, 'commit', '-qm', 'CRLF brief with a check');
+  const crlf = git(root, 'rev-parse', 'HEAD');
+  const crlfPrepared = prepare({ '--checkpoint': crlf, '--candidate': crlf, '--base': candidate, '--out': join(temp, 'out-crlf') });
+  assert.equal(crlfPrepared.ok, true, JSON.stringify(crlfPrepared));
+  await rm(crlfPrepared.record);
+  git(root, 'switch', '-q', 'main');
+  git(root, 'branch', '-q', '-D', 'no-checks');
 
   // The job's existing records must pass the record check at the target base: a violating attempt or prior review record is
   // refused by file and violation, and the refusal creates no review record and no handoff file.

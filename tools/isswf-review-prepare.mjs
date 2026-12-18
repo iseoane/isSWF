@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { FACTORY_ROOT, reviewHandoff, writeOnce } from './isswf-handoff.mjs';
 import { planErrorDetail } from './isswf-plan-core.mjs';
 import { recordBase, recordError } from './isswf-record-new-core.mjs';
-import { briefOf, createRecord, gitIn, jobTarget, knownRun, nextId, recordNames, writeReviewFromReport } from './isswf-record-new.mjs';
+import { briefOf, createRecord, gitIn, jobTarget, knownRun, nextId, recordNames, requireBrief, requireInProgress, writeReviewFromReport } from './isswf-record-new.mjs';
 import { chainsFor, checkRecords } from './isswf-record-check.mjs';
 import { reportedChecks, roundViolations, ruleHint, withRuleHints } from './isswf-record-check-core.mjs';
 import { siblingRecordsOf } from './isswf-launch-notes.mjs';
@@ -81,6 +81,20 @@ async function briefTargetBase({ target, git, brief, checkpoint }) {
   const text = gitOr(git, ['show', `${checkpoint}:${path}`]) ?? await readFile(join(target.root, ...path.split('/')), 'utf8').catch(() => undefined);
   if (text === undefined) throw recordError('brief-not-found');
   return resolveCommit(git, recordBase('attempt', text), 'base');
+}
+
+/**
+ * Refuses a brief that lists no check: the handoff replays the commands the brief at `checkpoint` names (the same text `namedChecks`
+ * reads), so without one a reviewer receives only the range check. Whether the listed checks cover the affected behavior is the
+ * reviewer's judgment; the tool requires at least one.
+ */
+async function assertBriefChecks({ target, git, initiative, job, brief, checkpoint }) {
+  // The handoff's own, more specific refusals (job not in progress, brief absent) come first, as in the handoff.
+  await requireInProgress(target, initiative, job, git, checkpoint);
+  await requireBrief(target, briefOf(brief, target), git, checkpoint);
+  const text = gitOr(git, ['show', `${checkpoint}:${briefOf(brief, target).path}`]);
+  if (text === undefined) throw recordError('brief-not-found');
+  if (briefChecks(text).length === 0) throw recordError('brief-no-checks', { field: 'brief' });
 }
 
 // The most pairs one review replays, each at its RED and GREEN commit; the time one run may take and the time the whole replay may take.
@@ -342,6 +356,7 @@ export async function prepareReview({ project, initiative, job, brief, checkpoin
   const attempt = await latestAttempt(target);
   await assertRecordedChecks({ target, git, attempt, candidate: candidateSha });
   const priorTexts = await Promise.all(prior.map(id => recordText(target, git, id).then(text => text ?? '')));
+  await assertBriefChecks({ target, git, initiative, job, brief, checkpoint: checkpointSha });
   const checkout = worktree === undefined ? undefined : await candidateWorktree({ root: target.root, git, path: worktree, candidate: candidateSha });
   // The checks run after the handoff's own refusals and before the handoff files are written, so a refusal leaves no record; a retry
   // re-runs them.
