@@ -10,6 +10,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { checkRevisions, environmentProblems, loadAllowlist } from './check-identities.mjs';
 import { BASE_BRANCH_CONFIG, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
 import { deriveState, refusalFor } from './isswf-delivery-core.mjs';
 import { flowFacts } from './isswf-flow.mjs';
@@ -89,10 +90,24 @@ function cleanupSteps({ git, root, branch, head }) {
 // The branch an initiative-branch initiative's jobs merge into, as `<remote>/<branch>`. It is not under `ci/**`, whose pushes trigger CI.
 const initiativeTarget = (initiative, remote) => ({ branch: `initiative/${initiative}`, upstream: `${remote}/initiative/${initiative}` });
 
+// The identity problems of what a merge of `head` into `tip` would add: its commits, and the merge commit under the configured identity.
+// The allowlist is the project's own, as the CI guard reads it; a project without one has no identity rule. An unreadable one is a refusal.
+function identityRefusal({ git, root, tip, head }) {
+  let allowlist;
+  try { allowlist = loadAllowlist(root); } catch (error) {
+    return error.code === 'ENOENT' ? undefined : refuse('identity-allowlist-unreadable');
+  }
+  const configuredEmail = git(root, ['config', '--get', 'user.email'], { check: false }).stdout;
+  const problems = [...checkRevisions([head, `^${tip}`], { cwd: root, allowlist }), ...environmentProblems({ configuredEmail, allowlist })];
+  return problems.length ? refuse('identity-not-allowed', { problems }) : undefined;
+}
+
 // Merges `head` into the initiative branch without checking it out: the merged tree, a merge commit of the remote tip and the head, and a plain push that a concurrent update rejects.
 // Returns a refusal, or undefined once the push succeeded.
 function mergeIntoInitiative({ git, root, remote, target, head, job, branch }) {
   const tip = git(root, ['rev-parse', `refs/remotes/${target.upstream}^{commit}`]).stdout;
+  const identity = identityRefusal({ git, root, tip, head });
+  if (identity) return { ...identity, branch: target.branch };
   const merged = git(root, ['merge-tree', '--write-tree', tip, head], { check: false });
   if (merged.status === 1) return refuse('merge-conflict', { branch: target.branch });
   if (merged.status !== 0) return refuse('merge-refused', { branch: target.branch });
