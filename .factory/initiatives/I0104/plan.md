@@ -63,6 +63,7 @@ Integration: initiative-branch
 - 2026-12-17: Question to the operator on J019 V002 (fail, round 2 of 3, both correction cycles spent): N1, `isswf-flow` reads the brief and its checkpoint only from the job branch head, so a revision committed on the base is "missing" (code fix plus a base-only fixture); N2, the coordinator skill grew about 17 words over the base after the inline restore, against acceptance 8. Options: (A) authorize a third correction cycle A004 for N1 and N2, then V003 as the last round; (B) A004 for N1 only, and decision "A" supersedes acceptance 8 for N2. Operator: "A".
 - 2026-12-17: Operator: "Hagamos 2 pruebas usa un sonnet high en una y fable medium en otro". Workers: J021 on Claude Fable 5.2 medium, J020 on Claude Sonnet high; reviewer stays Claude Opus low. Compare review rounds, correction cycles and run time. The selection file is set before each worker launch and each brief pins its model.
 - 2026-12-17: Two coordinator wait loops on `pgrep -f` matched their own shell and ran for 1h41. Proposed J024: a factory wait command plus a Claude hook guard, last in the order after J023. Operator: "Ok".
+- Operator 2026-12-18: retrospective accepted, record `.factory/retrospectives/2026-12-18-i0103-i0105.md` (the operator asked for it on 2026-12-18; recorded by I0108 J018).
 
 ## J001
 
