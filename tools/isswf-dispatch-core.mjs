@@ -177,6 +177,14 @@ export function claudeReadRule(path, { platform = process.platform, subtree = fa
 }
 
 /**
+ * The one `Read(...)` allowlist rule for the factory root's real `.agents/` directory (role profile, host guides, skills and their
+ * references), which a project outside the factory root does not hold. No rule covers the rest of the root.
+ */
+async function factoryAgentsRule(factoryRoot, platform) {
+  return `Read(${claudeReadRule(join(await realpath(factoryRoot), '.agents'), { platform, subtree: true })})`;
+}
+
+/**
  * The Read approvals for a Claude reviewer's handoff files, shared by the bound and unbound launch shapes: the Read of exactly
  * the handoff files — the envelope, its diff and the review-guide copy, review-checks, delta diff and remerge diffs the
  * envelope names — and, through one more allowlist rule, of the factory root's `.agents/` directory (role profile, host guides,
@@ -211,10 +219,9 @@ export async function handoffReadOptions({ task, recordDir, policyName, factoryR
     ...(Array.isArray(envelope?.remergeDiffs) ? envelope.remergeDiffs.map(entry => (typeof entry?.path === 'string' ? entry.path : undefined)).filter(Boolean) : []),
   ];
   const uniquePaths = [...new Set(paths)];
-  // One exact rule per verified file keeps the grant inside the handoff files; the one directory rule opens the factory's `.agents/` (role profiles, host guides, skills and their references) and nothing else under the root.
+  // One exact rule per verified file keeps the grant inside the handoff files; the one directory rule opens the factory's `.agents/` and nothing else under the root.
   // The rules are built before any file is written, so a path that cannot be expressed safely refuses the launch and issues no policy.
-  const agentsDirectory = join(await realpath(factoryRoot), '.agents');
-  const allowTools = [...uniquePaths.map(path => claudeReadRule(path, { platform })), claudeReadRule(agentsDirectory, { platform, subtree: true })].map(text => `Read(${text})`).join(',');
+  const allowTools = [...uniquePaths.map(path => `Read(${claudeReadRule(path, { platform })})`), await factoryAgentsRule(factoryRoot, platform)].join(',');
   const policyPath = join(recordDir, policyName);
   const policyText = `${JSON.stringify({ autoApprove: [...extraApprovals, ...uniquePaths.map(path => `Read ${path}`)] }, null, 2)}\n`;
   return { args: ['--allowed-tools', allowTools, '--permission-policy', policyPath], env: {}, policy: { path: policyPath, text: policyText } };
@@ -806,6 +813,10 @@ async function runDispatch({
     if (await stat(recordDir).then(() => true, () => false)) throw recordDirTaken();
     handoffReads = await handoffReadOptions({ task, recordDir, policyName: bindings === undefined ? 'handoff-permission-policy.json' : 'permission-policy.json', factoryRoot, platform, extraApprovals: bindings === undefined ? [] : EVIDENCE_TOOL_TITLES });
   }
+  // A Claude researcher or planner reads the factory root's `.agents/` through the reviewer's rule; derived here, before the directory exists, so an ungrantable root refuses the launch without a record.
+  const agentsReads = READ_ONLY_ROLES.has(role) && role !== 'isswf-reviewer' && row.readOnly === 'acpx-mode-deny'
+    ? { args: ['--allowed-tools', await factoryAgentsRule(factoryRoot, platform)], env: {} }
+    : undefined;
   await mkdir(dirname(recordDir), { recursive: true });
   try {
     await mkdir(recordDir);
@@ -815,7 +826,7 @@ async function runDispatch({
   }
   if (handoffReads !== undefined) await writeFile(handoffReads.policy.path, handoffReads.policy.text, { mode: PRIVATE_FILE });
   const evidenceOptions = bindings === undefined
-    ? (handoffReads ?? { args: [], env: {} })
+    ? (handoffReads ?? agentsReads ?? { args: [], env: {} })
     : await EVIDENCE_ROUTES[evidenceRoute]({ bindings, factoryRoot, recordDir, handoffReads, extensionPath: evidenceExtension, piCommand, platform });
   const acpxAgentArgs = explicitAdapter === undefined
     ? [acpxAgent, 'exec', '--config-option', `${effortOption}=${entry.effort}`, ...readOnlyExecArgs]

@@ -2,7 +2,7 @@ import { defaultAcpxPath, handoffReadOptions, primaryRootOf } from '../tools/iss
 import { gitFixtureArgs, initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { chmod, lstat, mkdir, mkdtemp, readFile, realpath, rm, rmdir, stat, symlink, unlink, writeFile } from 'node:fs/promises';
+import { chmod, cp, lstat, mkdir, mkdtemp, readFile, realpath, rm, rmdir, stat, symlink, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, posix, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -1294,6 +1294,33 @@ try {
       const stream = await readFile(join(recordDirFor(name), 'stream.ndjson'), 'utf8');
       assert.ok(parsedOptions(stream).includes('mode=default'), 'acpx applies mode=default to the session');
       assert.equal(await savedPrompt(name), `${baseTask()}\n\nTrusted factory root: ${source}\n\n${toolNotice(['Read', 'Grep', 'Glob'])}`, 'a Claude researcher is told its non-MCP profile tools only: the launch attaches no MCP server and approves no MCP call, so its profile MCP tools are not promised');
+    });
+    // A Claude researcher or planner reads the factory root's `.agents/` through the one rule a reviewer has; no wider rule, and Pi and worker launches keep their argv.
+    await check('claude researcher and planner read the factory .agents', async () => {
+      for (const role of ['isswf-researcher', 'isswf-planner']) {
+        const name = `claude-agents-${role}`;
+        const result = await run(name, 'ok', { agent: 'claude', role, task: baseTask() });
+        const at = result.argv.indexOf('--allowed-tools');
+        assert.ok(at > 0, `a Claude ${role} grants the factory .agents directory`);
+        assert.deepEqual(result.argv[at + 1].split(','), [factoryAgentsRule], `a Claude ${role} allowlist is the one .agents rule and nothing wider`);
+        assert.equal(result.argv.indexOf('--allowed-tools', at + 1), -1, 'one allowlist argument');
+        assert.equal(result.argv.includes('--permission-policy'), false, `a Claude ${role} adds no permission policy`);
+      }
+      for (const options of [{ agent: 'pi', role: 'isswf-researcher' }, { agent: 'claude', role: 'isswf-worker' }]) {
+        const result = await run(`no-agents-${options.agent}-${options.role}`, 'ok', options);
+        assert.equal(result.argv.includes('--allowed-tools'), false, `${options.agent} ${options.role} keeps its argv without an allowlist`);
+      }
+    });
+    // A factory root whose path cannot be a Read rule refuses a researcher launch before any record directory exists.
+    await check('claude researcher refuses an ungrantable factory root', async () => {
+      const name = 'claude-agents-hostile';
+      const hostileRoot = join(root, 'fac,tory');
+      await cp(join(source, '.agents'), join(hostileRoot, '.agents'), { recursive: true });
+      await assert.rejects(run(name, 'ok', { agent: 'claude', role: 'isswf-researcher', task: baseTask(), factoryRoot: hostileRoot }), error => {
+        assert.equal(error.code, 'read-rule-path-refused', error.message);
+        return true;
+      });
+      assert.equal(await exists(recordDirFor(name)), false, 'a refused read rule writes no record directory');
     });
     // Criterion 2: Pi read-only reaches the pinned Pi adapter with its launch-scoped settings, through --agent on POSIX and the private positional config on Windows.
     await check('pi read-only', async () => {
