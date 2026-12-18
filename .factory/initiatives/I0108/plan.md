@@ -460,17 +460,21 @@ Integration: initiative-branch
 
 ## J030
 
-- Status: in-progress
+- Status: completed
 - Size: S, gate change
 - Objective: The integration gate counts reviews recorded on the pushed branch itself, so a records branch that carries its own reviews can be pushed before merge
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J030/brief-r1.md)
 - Blocker: None.
-- Next step: Integrate after its records reach main (V001 pass).
+- Next step: None.
 
 ### Acceptance
 
 - On a push, coverage accepts V records present in the pushed commits as well as on origin/main, with the same checks on their content; a V record only on the branch still cannot cover a commit outside its job's range; en/es docs; focused tests.
+
+### Evidence
+
+- Merged into initiative/I0108, review V001 passed, job-tier stamp on the code commit
 
 ## J031
 
