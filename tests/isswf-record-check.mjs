@@ -163,7 +163,7 @@ assert.deepEqual(missing('A001.md', attempt([], reviewFields)).map(({ field }) =
 
 // A review record that is new relative to the base carries finding resolutions from the closed vocabulary, each with a reason; older records keep their wording.
 const resolutionLabel = 'Finding resolutions, recorded afterwards by the coordinator:';
-const reviewWith = resolutions => `${attempt([], reviewFields).replace('# Attempt report', '# Review report')}- Review timestamp: 2020-01-01T00:00:00Z (UTC)\n- ${resolutionLabel} ${resolutions}\n`;
+const reviewWith = resolutions => `${attempt([], reviewFields).replace('# Attempt report', '# Review report')}- Review timestamp: 2020-01-01T00:00:00Z (UTC)\n- ${resolutionLabel}${resolutions ? ` ${resolutions}` : ''}\n`;
 const resolutionViolations = (text, newRecord = true) => checkRecord({ path: recordPaths('V001.md')[0], text, newRecord }).violations;
 const resolutionCodes = (resolutions, newRecord = true) => resolutionViolations(reviewWith(resolutions), newRecord).map(({ code }) => code);
 for (const resolution of ['fixed', 'wrong', 'known-limit', 'not-material', 'dismissed']) assert.deepEqual(resolutionCodes(`F1 ${resolution}: the reason`), [], resolution);
@@ -265,10 +265,36 @@ for (const skipped of ['Not run: node tests/x.mjs . (needs a live host)', 'node 
 for (const reported of ['node tests/x.mjs . exits 0', 'node tests/x.mjs . passes', 'node tests/x.mjs . fails', 'node tests/x.mjs . exit 0, 2 skipped']) assert.deepEqual(checkCodes(`: ${reported}`), ['check-without-commit'], reported);
 const lineChecks = withChecks(`: node tests/a.mjs . exit 0 at ${sha}; node tests/b.mjs . exit 0; not run: tests/c.mjs`);
 assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: lineChecks, newRecord: true }).violations, [{ code: 'check-without-commit', field: checksLabel, line: lineOf(lineChecks, checksLabel), message: 'check reported as run names no full commit SHA: "node tests/b.mjs . exit 0"' }], 'entries split at semicolons');
-const listed = withChecks(` (code head ${sha}):\n  - node tests/a.mjs . exit 0\n  - git diff --check clean`);
+const listed = withChecks(` (code head ${sha}):\n  - node tests/a.mjs . exit 0\n  - git diff --check ${'b'.repeat(8)} HEAD clean`);
 assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: listed, newRecord: true }).violations, [], 'a head named on the label line covers its bullets');
 const bare = withChecks(`:\n  - node tests/a.mjs . exit 0\n  - node tests/b.mjs . exit 0 at ${sha}`);
 assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: bare, newRecord: true }).violations.map(({ line }) => line), [lineOf(bare, 'tests/a.mjs')], 'each bullet needs its own commit without a head');
+// A new record line with trailing whitespace is refused where the record is written, as `git diff --check` would refuse it in review.
+const whitespaceViolations = (text, path = recordPaths('A001.md')[0], newRecord = true) => checkRecord({ path, text, newRecord }).violations.filter(({ code }) => code === 'trailing-whitespace');
+const pairsLabel = 'Required red/green commit pairs (if TDD selected):';
+for (const [name, text, line] of [
+  ['a space', `${attemptWithPaths([])}- ${pairsLabel} \n  - RED ${sha} GREEN ${sha} \`node tests/x.mjs .\`\n`, lineOf(`${attemptWithPaths([])}- ${pairsLabel}`, pairsLabel)],
+  ['a tab', `${attemptWithPaths([])}- ${pairsLabel}\t\n`, lineOf(`${attemptWithPaths([])}- ${pairsLabel}`, pairsLabel)],
+  ['spaces on a blank line', `${attemptWithPaths([])}- ${pairsLabel}\n  \n`, lineOf(`${attemptWithPaths([])}- ${pairsLabel}`, pairsLabel) + 1],
+]) assert.deepEqual(whitespaceViolations(text), [{ code: 'trailing-whitespace', line, message: `line ${line} ends with whitespace, which \`git diff --check\` refuses` }], name);
+const spaced = `${attemptWithPaths([])}- ${pairsLabel} \n`;
+assert.deepEqual(whitespaceViolations(spaced.replaceAll('\n', '\r\n')).map(({ line }) => line), [lineOf(spaced, pairsLabel)], 'CRLF record: the space before the carriage return counts');
+assert.deepEqual(whitespaceViolations(`${attemptWithPaths([])}- ${pairsLabel}\n`.replaceAll('\n', '\r\n')), [], 'a clean CRLF record');
+assert.deepEqual(whitespaceViolations(`${attemptWithPaths([])}- ${pairsLabel}\n`), [], 'a clean record');
+assert.deepEqual(whitespaceViolations(spaced, recordPaths('A001.md')[0], false), [], 'a record that existed at the base keeps its whitespace');
+assert.deepEqual(whitespaceViolations(spaced, recordPaths('V001.md')[1]).map(({ line }) => line), [lineOf(spaced, pairsLabel)], 'a review on a Windows path');
+assert.deepEqual(whitespaceViolations(spaced, recordPaths('A001.md')[1]).map(({ line }) => line), [lineOf(spaced, pairsLabel)], 'an attempt on a Windows path');
+
+// An attempt's `git diff --check` entry names the range it ran over; the bare command says nothing about the candidate.
+const rangeCodes = checks => checkCodes(` (code head ${sha}):\n  - ${checks}`);
+for (const unbound of ['git diff --check clean', '`git diff --check` exit 0', 'git diff --check: clean', 'git diff --check --cached clean']) assert.deepEqual(rangeCodes(unbound), ['diff-check-unbound'], unbound);
+for (const bound of [`git diff --check ${'b'.repeat(40)} HEAD clean`, `\`git diff --check ${'b'.repeat(8)} ${sha}\` exit 0`, `git diff --check ${'b'.repeat(8)}..${sha} clean`, `git diff --check ${'b'.repeat(8)}...HEAD clean`]) assert.deepEqual(rangeCodes(bound), [], bound);
+assert.deepEqual(rangeCodes('git diff --check not run: no range yet'), [], 'a check not run needs no range');
+const unbound = withChecks(` (code head ${sha}):\n  - node tests/a.mjs . exit 0\n  - git diff --check clean`);
+assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: unbound, newRecord: true }).violations, [{ code: 'diff-check-unbound', field: checksLabel, line: lineOf(unbound, 'git diff --check'), message: 'the `git diff --check` entry names no base range: "git diff --check clean"; write `git diff --check <base> <candidate>`' }], 'the violation names the entry');
+assert.deepEqual(checkCodes(' (code head ' + sha + '):\n  - git diff --check clean', false), [], 'a record that existed at the base keeps its wording');
+// The template's checks label holds no inline placeholder, so a filled field leaves no space after the colon.
+assert.ok((await readFile(join(source, '.factory/templates/attempt.md'), 'utf8')).split('\n').some(line => line === `- ${checksLabel}:`), 'the checks label ends at its colon');
 const attemptTemplate = await readFile(join(source, '.factory/templates/attempt.md'), 'utf8');
 assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: `${attemptWithPaths([])}${attemptTemplate.split('\n').find(line => line.includes(checksLabel))}\n`, newRecord: true }).violations, [], 'the unfilled field of the real template');
 assert.deepEqual(checkRecord({ path: recordPaths('V001.md')[0], text: `${attempt([], reviewFields).replace('# Attempt report', '# Review report')}- ${checksLabel}: node tests/x.mjs . exit 0\n`, newRecord: true }).violations, [], 'reviews are not held to it');
@@ -670,7 +696,7 @@ try {
       const result = await cliResult(['--project', repo, '--base', baseRev, '--file', file]);
       return { status: result.exitCode, entry: JSON.parse(result.stdout).files[0] };
     };
-    const record = (paths, { base = start, candidate = head } = {}) => `${attempt([])}- Report timestamp and timezone: 2020-01-01T00:00:00Z (UTC)\n- Target codebase base (full Git SHA): ${base}\n- Candidate commit SHA: ${candidate}\n- Changed paths:\n${paths.map(path => `  - ${code(path)}`).join('\n')}\n`;
+    const record = (paths, { base = start, candidate = head } = {}) => `${attempt([])}- Report timestamp and timezone: 2020-01-01T00:00:00Z (UTC)\n- Target codebase base (full Git SHA): ${base}\n- Candidate commit SHA:${candidate ? ` ${candidate}` : ''}\n- Changed paths:\n${paths.map(path => `  - ${code(path)}`).join('\n')}\n`;
     const good = await cli(record(['a.txt', 'docs/é.md']));
     assert.deepEqual([good.status, good.entry.violations, good.entry.notes], [0, [], undefined], 'a matching list, with a non-ASCII path');
     const wrong = await cli(record(['a.txt', 'docs/old.md']));
