@@ -139,7 +139,7 @@ function unnamedTamper({ git, root, head, into, records, stateDir, initiative, j
   if (!flagged.length) return { flags: [], paths: [] };
   const dir = `${stateDir}/initiatives/${initiative}/jobs/${job}/`;
   const reviews = git(root, ['ls-tree', '--name-only', records, dir]).stdout.split(/\r?\n/u).filter(path => /\/V\d{3}\.md$/u.test(path)).map(path => git(root, ['show', `${records}:${path}`]).stdout);
-  const flags = unnamedFlags(flagged, reviews.join('\n'));
+  const flags = unnamedFlags(flagged, reviews);
   return { flags, paths: flagged.filter(({ flag }) => flags.includes(flag)).map(({ flag, path }) => `${path} (${flag})`) };
 }
 

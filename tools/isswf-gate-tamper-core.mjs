@@ -7,6 +7,7 @@ const CHECK_TOOLS = [
   /^tools\/[^/]*guard[^/]*\.mjs$/u,
   /^tools\/isswf-(?:verify|verification|integration-gate|record-check|review-checks|flow|integrate|delivery|acceptance|handoff|gate-tamper)[^/]*\.mjs$/u,
 ];
+const QUALITY_FILES = [/^\.factory\/verification\.json$/u];
 const HOOKS = [/^\.githooks\//u, /^hooks\/hooks\.json$/u, /^\.claude\/(?:settings(?:\.local)?\.json|hooks\/)/u];
 const TEST_PATH = /(?:^|\/)(?:tests?|__tests__)\/|\.(?:test|spec)\.[cm]?[jt]sx?$/u;
 const SKIPS = [/\b(?:it|test|describe|suite)\.(?:skip|todo)\b/u, /\b(?:xit|xtest|xdescribe)\s*\(/u, /\.skip\s*\(/u, /\b(?:skip|todo)\s*:\s*(?!false\b)\S/u];
@@ -42,7 +43,7 @@ export function gateTamperFlags(changes) {
     const path = normal(change.path), lower = path.toLowerCase();
     const flag = name => flags.push({ flag: name, path });
     if (lower.startsWith('.github/workflows/')) flag('workflow');
-    if (lower.startsWith('tooling/quality/')) flag('quality');
+    if (lower.startsWith('tooling/quality/') || QUALITY_FILES.some(pattern => pattern.test(lower))) flag('quality');
     if (CHECK_TOOLS.some(pattern => pattern.test(lower))) flag('check-tool');
     if (HOOKS.some(pattern => pattern.test(lower))) flag('hook');
     if (!TEST_PATH.test(lower)) continue;
@@ -53,7 +54,13 @@ export function gateTamperFlags(changes) {
   return flags;
 }
 
-/** The distinct flags of `flags` that `reviewText` does not name; a review names a flag with the token `gate-tamper:<flag>`, in any case. */
-export function unnamedFlags(flags, reviewText) {
-  return [...new Set(flags.map(({ flag }) => flag))].filter(flag => !new RegExp(`gate-tamper:${flag}(?![\\w-])`, 'iu').test(reviewText));
+const AGGREGATE_PASS = /^[-*]\s+Aggregate verdict\b[^:]*:\s*pass\s*$/imu;
+
+/**
+ * The distinct flags of `flags` that no review of `reviews` (record texts) names. A review names a flag with the token `gate-tamper:<flag>`, in any case
+ * and with no word character or `-` glued to its left, and only a review whose aggregate verdict line says `pass` names one.
+ */
+export function unnamedFlags(flags, reviews) {
+  const passing = reviews.filter(text => AGGREGATE_PASS.test(text));
+  return [...new Set(flags.map(({ flag }) => flag))].filter(flag => !passing.some(text => new RegExp(`(?<![\\w-])gate-tamper:${flag}(?![\\w-])`, 'iu').test(text)));
 }
