@@ -36,6 +36,10 @@ const REWORDED = new Map([
   ["If a step lacks a product decision or authorization that only the operator can supply, record the affected job as `awaiting-human`, with the exact question, evidence/options and resume condition in the existing brief and plan's blocker/next step.", 'record the exact question, the evidence and options and, once given, the answer'],
   ['Mark the brief **Brief ready** (see [§6]) only when objective, scope, authorization, acceptance, and next step are clear.', 'is grounded or listed under Pending decisions'],
   ["Only then close the last job by hand, bringing its job folder to the base, with the initiative close verification at the base's head.", "Only then close the last job by hand, with its records already on the base and the initiative close verification at the base's head"],
+  // I0104 J007: a brief lists every resource of the trigger table, so the "optional, omit when it does not apply" wording is replaced by the list-every-resource rule.
+  ["Each stays optional: when its trigger applies, select it or decline it with a reason in the brief's `Methodology considered` field.", "Each stays optional: the brief's `Methodology considered` field lists every resource of this table"],
+  ['Omit resources whose trigger does not apply.', 'a trigger that does not apply is declined as such'],
+  ['Methodology considered: for each resource whose [trigger] applies, `selected` or `not selected: <reason>`.', 'Methodology considered: one nested bullet for every resource of the [trigger table]'],
   // I0103 J006: every delegation to an isSWF role goes through `isswf dispatch`, so the host-native default sentences name that route.
   ['For new ordinary assignments, isSWF owns methodology and the host owns execution.', 'For new ordinary assignments, isSWF owns methodology and every delegation to an isSWF role'],
   ['Neither path requires a factory runtime pin, compiled executable, external grant file or capacity store.', 'This path requires no compiled factory executable, external grant file or capacity store'],
