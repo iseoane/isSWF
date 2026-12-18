@@ -2,6 +2,7 @@ import { initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { rmSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -16,8 +17,8 @@ const git = (cwd, ...args) => {
   assert.equal(result.status, 0, result.stderr);
   return result.stdout.trim();
 };
-const tool = args => {
-  const result = spawnSync(process.execPath, [join(source, 'tools/isswf-review-prepare.mjs'), ...args], { encoding: 'utf8', timeout: 60000, maxBuffer: 16 * 1024 * 1024 });
+const tool = (args, env) => {
+  const result = spawnSync(process.execPath, [join(source, 'tools/isswf-review-prepare.mjs'), ...args], { env: env && { ...process.env, ...env }, encoding: 'utf8', timeout: 60000, maxBuffer: 16 * 1024 * 1024 });
   assert.ifError(result.error);
   return { ...JSON.parse(result.stdout), exitCode: result.status };
 };
@@ -28,9 +29,9 @@ const BRIEF = `${JOB}/brief-r1.md`;
 const RESOURCES = ['.agents/roles/reviewer.md', '.agents/skills/isswf-review/SKILL.md', '.agents/roles/references/review.md', '.agents/roles/references/review-convergence.md', '.agents/hosts/claude-code-child.md'];
 // A review record the record check passes at the target base: the template fields, a timestamp and no unfilled verdict line.
 // `fields` replaces the template's convergence-advice line and `corrections` adds the corrections field.
-const reviewRecord = ({ id, base, candidate, fields = '- Convergence advice: None.\n', corrections = '' }) => `# Review report\n\n- Job ID and review ID: I0001/J001, ${id}\n- Base commit SHA: ${base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Review timestamp: 2020-01-01T00:00:00Z (UTC)\n- Unreviewed areas and evidence limits: None.\n${fields}${corrections}- Process deviations observed: None.\n`;
+const reviewRecord = ({ id, base, candidate, verdict = 'pass', fields = '- Convergence advice: None.\n', corrections = '' }) => `# Review report\n\n- Job ID and review ID: I0001/J001, ${id}\n- Base commit SHA: ${base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Review timestamp: 2020-01-01T00:00:00Z (UTC)\n- Aggregate verdict, copied verbatim from the reviewer's report header: ${verdict}\n- Unreviewed areas and evidence limits: None.\n${fields}${corrections}- Process deviations observed: None.\n`;
 // An attempt record the same check passes: only the fields a new attempt needs are filled.
-const attemptRecord = `# Attempt report\n\n- Job ID and attempt ID: I0001/J001, A001\n- Reported status: complete\n- Report timestamp and timezone: 2020-01-01T00:00:00Z (UTC)\n- Changed paths:\n- Deviations from required procedure and consequence: None.\n- Process deviations observed: None.\n`;
+const attemptRecord = (id = 'A001', extra = '') => `# Attempt report\n\n- Job ID and attempt ID: I0001/J001, ${id}\n- Reported status: complete\n- Report timestamp and timezone: 2020-01-01T00:00:00Z (UTC)\n- Changed paths:\n${extra}- Deviations from required procedure and consequence: None.\n- Process deviations observed: None.\n`;
 const selection = { schemaVersion: 1, agents: { claude: { 'isswf:isswf-reviewer': { model: 'opus', effort: 'medium' }, 'isswf-reviewer': { model: 'opus', effort: 'medium' } }, pi: {} } };
 
 try {
@@ -72,10 +73,21 @@ try {
     return result.stdout.trim();
   };
   const out = join(temp, 'out');
-  const prepare = (extra = {}) => {
-    const flags = { '--project': root, '--initiative': 'I0001', '--job': 'J001', '--brief': BRIEF, '--checkpoint': checkpoint, '--base': base, '--candidate': candidate, '--out': out, ...extra };
-    return tool(['prepare', ...Object.entries(flags).flatMap(([flag, value]) => (value === undefined ? [] : [flag, value]))]);
+  // Round 3 of the job is legal for a candidate that has a correction attempt stating that round, the way the record check accepts it;
+  // every prepare that is not about the round gets one for its candidate, so the scenarios below stay about their own behavior.
+  const roundAttempt = join(root, JOB, 'A100.md');
+  // A full SHA names its own commit; an abbreviation or a ref name is resolved, and one that resolves to nothing needs no attempt because the refusal comes first.
+  const allowRound = candidateName => {
+    const sha = /^[0-9a-f]{40}$/u.test(candidateName) ? candidateName : spawnSync('git', ['-C', root, 'rev-parse', '--verify', '--quiet', `${candidateName}^{commit}`], { encoding: 'utf8', timeout: 30000 }).stdout.trim();
+    if (sha) writeFileSync(roundAttempt, attemptRecord('A100', `- Review round: 3\n- Candidate commit SHA: ${sha}\n`));
   };
+  const dropCorrections = () => rmSync(roundAttempt, { force: true });
+  const prepare = (extra = {}, { allow = true, env } = {}) => {
+    if (allow) allowRound(extra['--candidate'] ?? candidate);
+    const flags = { '--project': root, '--initiative': 'I0001', '--job': 'J001', '--brief': BRIEF, '--checkpoint': checkpoint, '--base': base, '--candidate': candidate, '--out': out, ...extra };
+    return tool(['prepare', ...Object.entries(flags).flatMap(([flag, value]) => (value === undefined ? [] : [flag, value]))], env);
+  };
+
   const records = async () => (await readdir(join(root, JOB))).filter(name => /^V\d{3}\.md$/u.test(name));
   const refuses = async (result, code, label) => {
     assert.equal(result.ok, false, `${label}: ${JSON.stringify(result)}`);
@@ -108,7 +120,7 @@ try {
   assert.ok(invalidAttempt.violations.some(({ code }) => code === 'missing-field'), 'the refusal names the violation');
   assert.deepEqual(await readdir(join(temp, 'out-invalid-attempt')).catch(() => []), [], 'the refusal writes no handoff file');
   // A valid attempt record passes, so the check runs over the records instead of refusing the job.
-  await write(A001, attemptRecord);
+  await write(A001, attemptRecord());
   const withAttempt = prepare();
   assert.equal(withAttempt.ok, true, JSON.stringify(withAttempt));
   await rm(withAttempt.record);
@@ -188,7 +200,8 @@ try {
   await rm(sinceReview.record);
 
   // Success: the handoff, the next review record with the right round, and the prompt lines the dispatch guard reads.
-  const made = prepare({ '--run': 'claude agent=a9' });
+  // A fresh out directory: an earlier call may leave a review-checks file in the shared one whose replay time differs, which the next write refuses.
+  const made = prepare({ '--run': 'claude agent=a9', '--out': join(temp, 'out-made') });
   assert.equal(made.ok, true, JSON.stringify(made));
   assert.equal(made.exitCode, 0);
   assert.equal(made.id, 'V003');
@@ -245,7 +258,8 @@ try {
   assert.notEqual(spawnSync('git', ['-C', tree, 'symbolic-ref', '-q', 'HEAD'], { encoding: 'utf8', timeout: 30000 }).status, 0, 'the worktree is detached');
   assert.ok(madeTree.promptLines.includes(`candidate-worktree: ${tree}`), 'the prompt names the reviewer checkout');
 
-  const reusedTree = await prepareFresh({ '--worktree': tree, '--out': join(temp, 'out-tree') });
+  // A fresh out directory: the check block records the replay's elapsed time, so a second write to the same handoff path differs and is refused.
+  const reusedTree = await prepareFresh({ '--worktree': tree, '--out': join(temp, 'out-tree-reused') });
   assert.equal(reusedTree.ok, true, JSON.stringify(reusedTree));
   assert.equal(reusedTree.worktreeReused, true, 'a worktree already at the candidate is reused');
 
@@ -278,12 +292,15 @@ try {
   const advice = (commands, extra = corrections) => reviewRecord({ id: 'V002', base: firstCandidate, candidate: secondCandidate, fields: `- Convergence advice: ${commands}.\n`, corrections: extra });
   await write(`${JOB}/V002.md`, advice('run `node --version` and `npm run check`; `git rev-parse --verify does-not-exist` settles F1'));
   const checksOut = join(temp, 'out-checks');
-  // Without --worktree the project checkout must be clean at the candidate, so an uncommitted change refuses before the record.
+  // Without --worktree a project checkout with changes still prepares: every runnable check records its reason instead of a refusal.
+  const blockOf = async result => JSON.parse(await readFile(JSON.parse(await readFile(result.handoff.path, 'utf8')).checks.path, 'utf8'));
   await write('src/a.txt', 'one\ntwo\nthree\nfour\nfive\nsix\n');
-  const dirty = prepare({ '--checkpoint': later, '--candidate': later, '--out': checksOut });
-  assert.equal(dirty.ok, false, JSON.stringify(dirty));
-  assert.equal(dirty.code, 'checks-checkout-not-clean');
-  assert.deepEqual(await records(), ['V001.md', 'V002.md'], 'the checks refusal creates no record');
+  const dirty = prepare({ '--checkpoint': later, '--candidate': later, '--out': join(temp, 'out-dirty') });
+  assert.equal(dirty.ok, true, JSON.stringify(dirty));
+  const dirtyBlock = await blockOf(dirty);
+  assert.deepEqual(dirtyBlock.checks.map(entry => entry.argv), [['git', 'diff', '--check', base, later]], 'no named check runs in a checkout with changes');
+  assert.deepEqual(dirtyBlock.skipped.filter(entry => entry.reason === 'checkout-not-clean').map(entry => entry.command), ['node --version', 'git rev-parse --verify does-not-exist'], 'each runnable check names the checkout reason');
+  await rm(dirty.record);
   git(root, 'checkout', '--', 'src/a.txt');
   const checked = prepare({ '--checkpoint': later, '--candidate': later, '--worktree': join(temp, 'named-tree'), '--out': checksOut });
   assert.equal(checked.ok, true, JSON.stringify(checked));
@@ -318,9 +335,10 @@ try {
   git(root, 'add', '-A');
   git(root, 'commit', '-qm', 'candidate-copy brief');
   const ahead = prepare({ '--checkpoint': later, '--candidate': later, '--out': join(temp, 'out-ahead') });
-  assert.equal(ahead.ok, false, JSON.stringify(ahead));
-  assert.equal(ahead.code, 'checks-checkout-not-at-candidate');
-  assert.equal((await records()).includes('V003.md'), false, 'the checkout refusal creates no record');
+  assert.equal(ahead.ok, true, JSON.stringify(ahead));
+  assert.deepEqual((await blockOf(ahead)).skipped.filter(entry => entry.reason === 'checkout-not-at-candidate').map(entry => entry.command), ['node --version', 'git rev-parse --verify does-not-exist'], 'a checkout at another commit names the reason for each check');
+  await rm(ahead.record);
+  assert.equal((await records()).includes('V003.md'), false, 'no review record is left');
 
   // A listed command with shell syntax, a listed non-node program and a listed node command are skipped when ineligible; the block
   // records the skips beside the range whitespace entry. Finding IDs, error codes and paths are not commands.
@@ -372,7 +390,7 @@ try {
   // not the review range base. The invalid attempt is present at deltaBase and absent at base, so a check against deltaBase would
   // skip the new-attempt rules that catch its check line without a commit.
   await rm(join(root, JOB, 'V003.md'), { force: true });
-  await write(`${JOB}/A001.md`, `${attemptRecord}- Checks run and observed results: the suite passed.\n`);
+  await write(`${JOB}/A001.md`, attemptRecord('A001', '- Checks run and observed results: the suite passed.\n'));
   await write('src/a.txt', 'one\ntwo\nthree\nfour\nfive\nsix\nseven\n');
   git(root, 'add', '-A');
   git(root, 'commit', '-qm', 'attempt record present at the delta base');
@@ -390,7 +408,7 @@ try {
   assert.deepEqual(await readdir(join(temp, 'out-delta-record')).catch(() => []), [], 'the target-base refusal writes no handoff file');
 
   // A valid attempt record again, so the following --since refusals fail on the range, not on the records.
-  await write(`${JOB}/A001.md`, attemptRecord);
+  await write(`${JOB}/A001.md`, attemptRecord());
   git(root, 'add', '-A');
   git(root, 'commit', '-qm', 'restore the attempt record');
   // A side commit off the delta base: a descendant of the base, but not an ancestor of the candidate.
@@ -433,6 +451,242 @@ try {
     assert.match(windowsForm, /initiatives\/I0001\/jobs/u, 'a Windows-form pathspec keeps the record path on POSIX, so the delta pathspec must stay in the forward-slash form');
   }
   await rm(recordDelta.record);
+
+  // A round the record check would refuse afterwards is refused here, before the handoff, the checks and the record exist: a re-run
+  // of an inconclusive review on another candidate is neither a delta from that review nor a re-run of it.
+  dropCorrections();
+  const roundOut = join(temp, 'out-round');
+  await write(`${JOB}/V002.md`, reviewRecord({ id: 'V002', base: firstCandidate, candidate: secondCandidate, verdict: 'inconclusive' }));
+  const elsewhere = prepare({ '--checkpoint': deltaCandidate, '--candidate': deltaCandidate, '--base': base, '--out': roundOut }, { allow: false });
+  await refuses(elsewhere, 'invalid-record', 'a re-run of an inconclusive review on another candidate');
+  assert.deepEqual(elsewhere.violations.map(({ file, code }) => ({ file, code })), [{ file: join(root, `${JOB}/V003.md`), code: 'review-round-unchained' }], 'the refusal names the round violation of the review it would create');
+  assert.deepEqual(await readdir(roundOut).catch(() => []), [], 'the round refusal writes no handoff file');
+  // The same candidate as a delta from the inconclusive review's candidate is the chained round the record check accepts.
+  const chained = prepare({ '--checkpoint': deltaCandidate, '--candidate': deltaCandidate, '--base': undefined, '--out': roundOut }, { allow: false });
+  assert.equal(chained.ok, true, JSON.stringify(chained));
+  await rm(chained.record);
+  await write(`${JOB}/V002.md`, reviewRecord({ id: 'V002', base: firstCandidate, candidate: secondCandidate }));
+
+  // The checks the latest attempt reports must have run on the candidate's code: a recorded commit that differs from the candidate
+  // in more than records is refused before the handoff, a commit that differs only in records is accepted.
+  const recordedOut = join(temp, 'out-recorded-checks');
+  const attemptWithCheck = commit => attemptRecord('A900', `- Checks run and observed results:\n  - \`node --version\` exit 0 at ${commit}\n`);
+  await write(`${JOB}/A900.md`, attemptWithCheck(base));
+  const staleChecks = prepare({ '--checkpoint': deltaCandidate, '--candidate': deltaCandidate, '--base': undefined, '--out': recordedOut }, { allow: false });
+  await refuses(staleChecks, 'recorded-checks-other-code', 'checks recorded at a commit with other code');
+  assert.equal(staleChecks.field, 'A900', 'the refusal names the attempt record');
+  assert.equal(staleChecks.expected, deltaCandidate, 'the refusal names the candidate the checks should have run on');
+  assert.deepEqual(await readdir(recordedOut).catch(() => []), [], 'the recorded-checks refusal writes no handoff file');
+  await write(`${JOB}/A900.md`, attemptWithCheck('0'.repeat(40)));
+  const unknownChecks = prepare({ '--checkpoint': deltaCandidate, '--candidate': deltaCandidate, '--base': undefined, '--out': recordedOut }, { allow: false });
+  await refuses(unknownChecks, 'commit-not-found', 'checks recorded at a commit the repository lacks');
+  assert.equal(unknownChecks.field, 'A900');
+  await write(`${JOB}/A900.md`, attemptWithCheck(deltaCandidate));
+  git(root, 'add', '-A');
+  git(root, 'commit', '-qm', 'records only after the checked commit');
+  const recordsOnly = git(root, 'rev-parse', 'HEAD');
+  const accepted = prepare({ '--checkpoint': recordsOnly, '--candidate': recordsOnly, '--base': undefined, '--out': recordedOut }, { allow: false });
+  assert.equal(accepted.ok, true, JSON.stringify(accepted));
+  await rm(accepted.record);
+  // The state's own configuration is not code: a selection-only commit after the checked commit is accepted like a records-only one.
+  await write('.factory/dispatch-selection.json', `${await readFile(join(root, '.factory/dispatch-selection.json'), 'utf8')}\n`);
+  git(root, 'add', '-A');
+  git(root, 'commit', '-qm', 'selection only after the checked commit');
+  const selectionOnly = git(root, 'rev-parse', 'HEAD');
+  const acceptedSelection = prepare({ '--checkpoint': selectionOnly, '--candidate': selectionOnly, '--base': undefined, '--out': recordedOut }, { allow: false });
+  assert.equal(acceptedSelection.ok, true, JSON.stringify(acceptedSelection));
+  await rm(acceptedSelection.record);
+
+  // The launch: the task file holds the whole reviewer assignment and the printed command launches it with a fresh record
+  // directory, so no parameter is typed by hand. The output directory has a space and an apostrophe to exercise the quoting.
+  const factory = await realpath(source);
+  const launchOut = join(temp, "launch's dir");
+  const stem = `J001-${recordsOnly.slice(0, 12)}`;
+  const quoted = value => (process.platform === 'win32' ? `"${value}"` : `'${value.replaceAll("'", "'\\''")}'`);
+  const launched = prepare({ '--checkpoint': recordsOnly, '--candidate': recordsOnly, '--base': undefined, '--out': launchOut }, { allow: false });
+  assert.equal(launched.ok, true, JSON.stringify(launched));
+  assert.equal(launched.taskFile, join(launchOut, `${stem}.V003.task.md`));
+  assert.equal(launched.recordDir, join(launchOut, `${stem}.V003.dispatch`));
+  assert.equal(launched.dispatch, `node ${join(factory, 'tools', 'isswf-dispatch.mjs')} --project ${root} --agent claude --role isswf-reviewer --task-file ${quoted(launched.taskFile)} --record-dir ${quoted(launched.recordDir)}`);
+  const taskText = await readFile(launched.taskFile, 'utf8');
+  const taskLines = taskText.split('\n');
+  assert.deepEqual(taskLines.filter(line => /factory root/iu.test(line)), [`Trusted factory root: ${factory}`], 'the task names one factory root');
+  for (const line of [
+    `Shared role: ${join(factory, '.agents', 'roles', 'reviewer.md')}`,
+    `Child context: ${join(factory, '.agents', 'hosts', 'claude-code-child.md')}`,
+    ...['skills/isswf-review/SKILL.md', 'roles/references/review.md', 'roles/references/review-convergence.md'].map(path => `- ${join(factory, '.agents', ...path.split('/'))}`),
+    'Review round: 3',
+    'Prior reviews: V001, V002',
+    `Attempt under review: ${join(root, JOB, 'A900.md')}`,
+    ...launched.promptLines,
+  ]) assert.ok(taskLines.includes(line), `the task file holds the line: ${line}`);
+  for (const rule of ['`# Review report`', 'I0001/J001, V003', join(factory, '.factory', 'templates', 'review.md'), '`pass`, `fail` or `inconclusive`', 'bare 40-hex SHA']) assert.ok(taskText.includes(rule), `the task file states the report rule: ${rule}`);
+  assert.deepEqual(checkReferences(taskText), { initiative: 'I0001', job: 'J001', revision: '1', path: BRIEF, checkpoint: recordsOnly, base: secondCandidate }, 'the dispatch guard reads the task file the command launches');
+  assert.equal((await readdir(launchOut)).includes(`${stem}.V003.dispatch`), false, 'the record directory is left for the dispatch to create');
+  // A directory a launch already created is not reused: the next preparation names a fresh one.
+  await mkdir(launched.recordDir);
+  await rm(launched.record);
+  const relaunched = prepare({ '--checkpoint': recordsOnly, '--candidate': recordsOnly, '--base': undefined, '--out': launchOut }, { allow: false });
+  assert.equal(relaunched.ok, true, JSON.stringify(relaunched));
+  assert.equal(relaunched.recordDir, `${launched.recordDir}-2`);
+  await rm(relaunched.record);
+  // A Pi reviewer gets the Pi host guide and agent.
+  const claudeSelection = await readFile(join(root, '.factory/dispatch-selection.json'), 'utf8');
+  await write('.factory/dispatch-selection.json', JSON.stringify({ ...selection, agents: { ...selection.agents, pi: { 'isswf-reviewer': { model: 'opus', effort: 'low' } } } }));
+  const piLaunch = prepare({ '--checkpoint': recordsOnly, '--candidate': recordsOnly, '--base': undefined, '--out': join(temp, 'launch-pi'), '--host': 'pi' }, { allow: false });
+  assert.equal(piLaunch.ok, true, JSON.stringify(piLaunch));
+  assert.ok(piLaunch.dispatch.includes(' --agent pi --role isswf-reviewer '), 'the command names the Pi agent');
+  assert.ok((await readFile(piLaunch.taskFile, 'utf8')).split('\n').includes(`Child context: ${join(factory, '.agents', 'hosts', 'pi.md')}`), 'the Pi task names the Pi host guide');
+  await rm(piLaunch.record);
+  await write('.factory/dispatch-selection.json', claudeSelection);
+
+  // Replay of the recorded RED and GREEN pairs. Only a command the brief lists at the checkpoint runs; an attempt supplies the commits of
+  // a pair, read from the candidate. The scripts are real test files: a failed assertion, a thrown setup error, a missing file and a
+  // directory the cleanup cannot remove.
+  const core = await import(pathToFileURL(join(source, 'tools/isswf-review-checks-core.mjs')));
+  const redFiles = {
+    'tests/replay.mjs': "import assert from 'node:assert/strict';\nassert.equal(1, 2, 'replay');\n",
+    'tests/crash.mjs': "throw new Error('setup failed');\n",
+    'tests/locked.mjs': "import assert from 'node:assert/strict';\nimport { chmodSync } from 'node:fs';\nimport { basename, dirname } from 'node:path';\nconst parent = dirname(process.cwd());\nif (basename(process.cwd()) === 'worktree' && basename(parent).startsWith('isswf-review-checks-')) { chmodSync(parent, 0o500); console.log(`LOCKED ${parent}`); }\nassert.fail('locked');\n",
+  };
+  const greenFiles = {
+    'tests/replay.mjs': "console.log('replay ok');\n",
+    'tests/crash.mjs': "console.log('crash ok');\n",
+    'tests/locked.mjs': redFiles['tests/locked.mjs'].replace("assert.fail('locked');\n", ''),
+  };
+  for (const [path, content] of Object.entries(redFiles)) await write(path, content);
+  git(root, 'add', '-A');
+  git(root, 'commit', '-qm', 'replay RED');
+  const replayRed = git(root, 'rev-parse', 'HEAD');
+  for (const [path, content] of Object.entries(greenFiles)) await write(path, content);
+  git(root, 'add', '-A');
+  git(root, 'commit', '-qm', 'replay GREEN');
+  const replayGreen = git(root, 'rev-parse', 'HEAD');
+  const pair = (red, green, command) => `  - RED ${red} GREEN ${green} \`${command}\`\n`;
+  const pairField = lines => `- Required red/green commit pairs (if TDD selected):\n${lines}`;
+  await write(`${JOB}/A800.md`, attemptRecord('A800', pairField(pair(replayRed, replayGreen, 'node tests/replay.mjs') + pair(replayRed, replayGreen, 'node tests/extra.mjs'))));
+  await write(`${JOB}/A901.md`, attemptRecord('A901', pairField(
+    pair(replayRed, replayGreen, 'node tests/replay.mjs') + pair(replayRed, replayGreen, 'node tests/crash.mjs') + pair(replayRed, replayGreen, 'node tests/absent.mjs')
+    + pair(replayRed, replayGreen, 'node tests/locked.mjs') + pair(replayGreen, replayRed, 'node tests/replay.mjs') + pair(replayRed, replayGreen, 'node tests/other.mjs')
+    + `  - RED ${replayRed} and GREEN ${replayGreen} \`node tests/replay.mjs\`\n`)));
+  const replayBrief = '\n- Checks and expected evidence:\n  - `node tests/replay.mjs`, `node tests/crash.mjs`, `node tests/absent.mjs`, `node tests/locked.mjs`, `node tests/extra.mjs`\n  - `git diff --check`\n  - `node tests/tool.mjs --project <worktree> --tier job`\n';
+  await write(BRIEF, briefText(replayBrief));
+  git(root, 'add', '-A');
+  git(root, 'commit', '-qm', 'replay attempts and brief');
+  const replayCandidate = git(root, 'rev-parse', 'HEAD');
+  // An attempt edit that is not in the candidate adds nothing: the working copy names a command the brief lacks.
+  await write(`${JOB}/A901.md`, `${await readFile(join(root, JOB, 'A901.md'), 'utf8')}${pair(replayRed, replayGreen, 'node tests/evil.mjs')}`);
+  const replayTree = join(temp, 'replay tree');
+  const replayOut = join(temp, 'out-replay');
+  const replayed = prepare({ '--checkpoint': replayCandidate, '--candidate': replayCandidate, '--base': undefined, '--worktree': replayTree, '--out': replayOut }, { allow: false });
+  assert.equal(replayed.ok, true, JSON.stringify(replayed));
+  const replayBlock = await blockOf(replayed);
+  const pairs = replayBlock.replay.pairs;
+  const outcomes = side => ({ outcome: side.outcome, reason: side.reason, matched: side.matched });
+  assert.deepEqual(pairs.map(entry => [entry.command, entry.attempts]), [
+    ['node tests/replay.mjs', ['A901', 'A800']], ['node tests/crash.mjs', ['A901']], ['node tests/absent.mjs', ['A901']], ['node tests/locked.mjs', ['A901']],
+  ], 'the latest attempt runs first, and a pair an older attempt repeats keeps both attempts');
+  assert.deepEqual([pairs[0].red, pairs[0].green].map(side => [side.commit, outcomes(side)]), [[replayRed, { outcome: 'assertion-failure', reason: undefined, matched: true }], [replayGreen, { outcome: 'passed', reason: undefined, matched: true }]], 'a RED that ends in a failed assertion is reproduced');
+  assert.deepEqual([pairs[1].red, pairs[1].green].map(outcomes), [{ outcome: 'infrastructure', reason: 'not-assertion-failure', matched: false }, { outcome: 'passed', reason: undefined, matched: true }], 'a thrown setup error is not a reproduced RED');
+  assert.deepEqual([pairs[2].red, pairs[2].green].map(outcomes), [{ outcome: 'infrastructure', reason: 'missing-script', matched: false }, { outcome: 'infrastructure', reason: 'missing-script', matched: false }], 'a script the commit lacks is an infrastructure failure');
+  assert.equal(replayed.promptLines.includes(`review-record: ${replayed.record}`), true, 'the handoff is delivered with failed replays');
+  assert.deepEqual(replayBlock.skipped.filter(entry => entry.attempt).map(({ attempt, command, reason }) => ({ attempt, command, reason })), [
+    { attempt: 'A901', command: 'node tests/replay.mjs', reason: 'red-not-ancestor-of-green' },
+    { attempt: 'A901', command: 'node tests/other.mjs', reason: 'not-in-brief' },
+    { attempt: 'A901', command: undefined, reason: 'unreadable' },
+    { attempt: 'A800', command: 'node tests/extra.mjs', reason: 'replay-limit' },
+  ], 'a reversed pair, an unlisted command, an unreadable line and the older attempt past the limit are each named with a reason');
+  assert.ok(replayBlock.skipped.some(entry => entry.command === 'node tests/tool.mjs --project <worktree> --tier job' && entry.reason === 'not-eligible'), 'a brief command with a placeholder records its reason');
+  assert.equal(replayBlock.skipped.some(entry => /evil/u.test(JSON.stringify(entry))), false, 'an attempt edit outside the candidate is not read');
+  assert.deepEqual(replayBlock.checks[0].covers, ['git diff --check'], 'the bare range check in the brief takes the range result');
+  assert.equal(typeof replayBlock.replay.elapsedMs, 'number', 'the time the replay added is recorded');
+  assert.equal(typeof replayed.replay.elapsedMs, 'number', 'the time the replay added is printed');
+  assert.ok(replayBlock.checks.some(entry => entry.argv.join(' ') === 'node tests/crash.mjs'), 'a brief command runs at the candidate');
+  if (process.platform !== 'win32' && process.getuid?.() !== 0) {
+    const locked = pairs[3];
+    const lockedParent = /LOCKED (.+)/u.exec(locked.red.check.stdout.tail)?.[1];
+    assert.ok(lockedParent, 'the locked script ran at its RED commit');
+    assert.equal(locked.red.cleanup, 'failed', 'a worktree the cleanup cannot remove is reported');
+    assert.equal(locked.red.matched, true, 'a cleanup failure leaves the reproduction as observed');
+    spawnSync('chmod', ['-R', 'u+rwx', lockedParent]);
+    await rm(lockedParent, { recursive: true, force: true });
+    git(root, 'worktree', 'prune');
+  }
+  await rm(replayed.record);
+  // The worktree for a replay cannot be made: every side is an infrastructure failure and the handoff is still written.
+  const faulted = prepare({ '--checkpoint': replayCandidate, '--candidate': replayCandidate, '--base': undefined, '--worktree': replayTree, '--out': join(temp, 'out-replay-fault') }, { allow: false, env: { TMPDIR: join(temp, 'absent-tmp'), TEMP: join(temp, 'absent-tmp'), TMP: join(temp, 'absent-tmp') } });
+  assert.equal(faulted.ok, true, JSON.stringify(faulted));
+  assert.deepEqual((await blockOf(faulted)).replay.pairs.flatMap(entry => [entry.red.reason, entry.green.reason]).filter(reason => reason !== 'missing-script'), Array(6).fill('worktree-fault'), 'a worktree fault is reported per side');
+  await rm(faulted.record);
+  // The coordinator skips the replay: the block says so and each pair is named.
+  const skippedReplay = prepare({ '--checkpoint': replayCandidate, '--candidate': replayCandidate, '--base': undefined, '--worktree': replayTree, '--out': join(temp, 'out-replay-skip'), '--replay': 'skip' }, { allow: false });
+  assert.equal(skippedReplay.ok, true, JSON.stringify(skippedReplay));
+  const skipBlock = await blockOf(skippedReplay);
+  assert.equal(skipBlock.replay.skippedByCoordinator, true, 'the skip is visible in the block');
+  assert.equal(skipBlock.replay.pairs.length, 0, 'nothing replays');
+  assert.ok(skipBlock.skipped.some(entry => entry.reason === 'replay-skipped-by-coordinator' && entry.command === 'node tests/replay.mjs'), 'each pair is named with the skip reason');
+  await rm(skippedReplay.record);
+  git(root, 'worktree', 'remove', '--force', replayTree);
+  git(root, 'checkout', '--', `${JOB}/A901.md`);
+
+  // The parser reads one line per pair and never lends one pair's command to another; Windows and POSIX path forms and paths with spaces.
+  assert.equal(typeof core.replayRequests, 'function', 'the core parses the pair lines');
+  const lines = [`- Required red/green commit pairs:`, `  - RED aaaaaaa GREEN bbbbbbb \`node tests/a.mjs\``, `  - RED ccccccc GREEN ddddddd`, `  - RED eeeeeee GREEN fffffff \`node tests/b.mjs\` and \`node tests/c.mjs\``].join('\n');
+  const parsed = core.replayRequests([{ id: 'A001', text: lines }]);
+  assert.deepEqual(parsed.map(({ attempt, red, green, command, reason }) => ({ attempt, red, green, command, reason })), [
+    { attempt: 'A001', red: 'aaaaaaa', green: 'bbbbbbb', command: 'node tests/a.mjs', reason: undefined },
+    { attempt: 'A001', red: undefined, green: undefined, command: undefined, reason: 'unreadable' },
+    { attempt: 'A001', red: undefined, green: undefined, command: undefined, reason: 'unreadable' },
+  ], 'only a line in the template form is a pair; a line in another form is unreadable and takes no command of another line');
+  for (const command of ['node tests\\a.mjs', 'node C:\\repo\\tests\\a.mjs', 'node /abs/tests/a.mjs', 'node tests/../a.mjs', 'node tests/my test.mjs']) assert.equal(core.replayCommand(command), undefined, `${command} is not a replayable command`);
+  assert.deepEqual(core.replayCommand('node tests/a.mjs .'), ['node', 'tests/a.mjs', '.'], 'a POSIX-form test path replays');
+  assert.deepEqual(core.classifyReplay({ exitCode: null, signal: 'SIGKILL', timedOut: false, stderr: { tail: '' } }, 'red'), { outcome: 'infrastructure', reason: 'signal' });
+  assert.deepEqual(core.classifyReplay({ exitCode: null, signal: 'SIGTERM', timedOut: true, stderr: { tail: '' } }, 'red'), { outcome: 'infrastructure', reason: 'timeout' });
+  assert.deepEqual(core.classifyReplay({ exitCode: null, signal: null, timedOut: false, error: 'ENOENT', stderr: { tail: '' } }, 'red'), { outcome: 'infrastructure', reason: 'spawn-error' });
+  assert.deepEqual(core.classifyReplay({ exitCode: 1, signal: null, timedOut: false, stderr: { tail: "code: 'ERR_ASSERTION'" } }, 'red'), { outcome: 'assertion-failure' });
+
+  // `record` writes the prepared review record from the dispatch result: the Run line from the session id, the timestamp from startedAt,
+  // the prepared round line and the report from finalText; a result without a report or a start time is refused and changes nothing.
+  const recordTemplate = (await readFile(join(source, '.factory/templates/review.md'), 'utf8')).replaceAll('\r\n', '\n');
+  const prepared = prepare({ '--out': join(temp, 'out-record') });
+  assert.equal(prepared.ok, true, JSON.stringify(prepared));
+  const preparedLines = (await readFile(prepared.record, 'utf8')).split('\n');
+  const roundLine = preparedLines.find(line => line.startsWith('- Review round in this job'));
+  const reviewerReport = recordTemplate.split('\n').filter(line => !line.startsWith('- Run:')).map(line => {
+    if (line.startsWith('- Job ID and review ID:')) return `- Job ID and review ID: I0001/J001, ${prepared.id}`;
+    if (line.startsWith('- Review round in this job')) return '- Review round in this job, and prior review IDs: 9';
+    if (line.startsWith('- Base commit SHA:')) return `- Base commit SHA: ${base}`;
+    if (line.startsWith('- Candidate commit SHA')) return `- Candidate commit SHA, or reproducible snapshot identity: ${candidate}`;
+    if (line.startsWith('- Review timestamp:')) return '- Review timestamp: exact time not observed';
+    if (line.startsWith('- Verdict:')) return '- Verdict: pass';
+    if (line.startsWith('- Aggregate verdict')) return "- Aggregate verdict, copied verbatim from the reviewer's report header: pass";
+    return line;
+  }).join('\n');
+  const dispatchResult = (extra = {}) => ({ kind: 'isswf.dispatch', dispatchId: '0b6a3e1c-1111-4222-8333-444455556666', status: 'finished', agent: 'claude', sessionId: 'sess-7f3a', startedAt: '2026-12-17T10:20:30.456Z', recordDir: 'C:\\Users\\Jane Doe\\run', finalText: `Preface.\n\n${reviewerReport}`, ...extra });
+  const resultFile = async (name, result) => { const file = join(temp, name); await writeFile(file, typeof result === 'string' ? result : JSON.stringify(result)); return file; };
+  const writeRecord = result => tool(['record', '--project', root, '--initiative', 'I0001', '--job', 'J001', '--record', prepared.id, '--result', result]);
+  const unfilled = await readFile(prepared.record, 'utf8');
+  for (const [name, result, code] of [['not-json', 'not json', 'result-invalid'], ['no-text', dispatchResult({ finalText: '  ' }), 'result-no-report'], ['no-start', dispatchResult({ startedAt: 'yesterday' }), 'result-invalid']]) {
+    const refused = writeRecord(await resultFile(`${name}.json`, result));
+    assert.equal(refused.code, code, `${name}: ${JSON.stringify(refused)}`);
+    assert.equal(await readFile(prepared.record, 'utf8'), unfilled, `${name}: a refusal leaves the prepared record`);
+  }
+  const written = writeRecord(await resultFile('result.json', dispatchResult()));
+  assert.equal(written.ok, true, JSON.stringify(written));
+  const filled = (await readFile(prepared.record, 'utf8')).split('\n');
+  assert.ok(filled.includes('- Run: claude session=sess-7f3a'), 'the Run line names the session');
+  assert.ok(filled.includes('- Review timestamp: 2026-12-17T10:20:30Z (UTC)'), 'the timestamp is the dispatch start');
+  assert.equal(filled.find(line => line.startsWith('- Review round in this job')), roundLine, 'the prepared round and prior reviews stay');
+  assert.equal(filled[0], '# Review report', 'the preface before the heading is dropped');
+  assert.equal(writeRecord(await resultFile('again.json', dispatchResult())).code, 'record-exists', 'a filled record is not replaced');
+  await rm(prepared.record);
+
+  // The command is quoted for the shell of the platform it is printed on: single quotes on POSIX, double quotes on Windows.
+  const { dispatchCommand } = await import(pathToFileURL(join(source, 'tools/isswf-review-prepare.mjs')));
+  assert.equal(dispatchCommand({ factoryRoot: '/opt/isSWF', project: '/work/it\'s here', agent: 'pi', taskFile: '/tmp/a b/task.md', recordDir: '/tmp/a b/run', platform: 'linux' }),
+    "node /opt/isSWF/tools/isswf-dispatch.mjs --project '/work/it'\\''s here' --agent pi --role isswf-reviewer --task-file '/tmp/a b/task.md' --record-dir '/tmp/a b/run'");
+  assert.equal(dispatchCommand({ factoryRoot: 'C:\\Users\\Jane Doe\\isSWF', project: 'C:\\Work\\proj', agent: 'claude', taskFile: 'C:\\Temp\\a b\\task.md', recordDir: 'C:\\Temp\\a b\\run', platform: 'win32' }),
+    'node "C:\\Users\\Jane Doe\\isSWF\\tools\\isswf-dispatch.mjs" --project C:\\Work\\proj --agent claude --role isswf-reviewer --task-file "C:\\Temp\\a b\\task.md" --record-dir "C:\\Temp\\a b\\run"');
 } finally {
   await rm(temp, { recursive: true, force: true });
 }

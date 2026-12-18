@@ -160,6 +160,48 @@ function resolutionViolations(text) {
     .map(({ index, entry }) => ({ code: 'finding-resolution-invalid', field: 'Finding resolutions', line: index + 1, message: `finding resolution "${entry}" is not "<ID> <${RESOLUTIONS.join('|')}>: <reason>", for example "F1 fixed: reason"` }));
 }
 
+const SWEEP_LABEL = 'Defect classes swept:';
+const VERDICT_FIELD = /^[-*]\s+Verdict:(.*)$/u;
+const AGGREGATE_FIELD = /^[-*]\s+Aggregate verdict\b[^:]*:(.*)$/u;
+const TEMPLATE_VALUE = /^\s*pass, fail, or inconclusive:/u;
+// A reviewer fills the template by appending the value after its label text, so that text is skipped before the word is read.
+const failed = value => /^\W*(\w+)/u.exec(value.replace(TEMPLATE_VALUE, ''))?.[1].toLowerCase() === 'fail';
+// An entry names a class when it holds text that is neither `None.` nor the template's placeholder.
+const sweepEntry = value => { const text = value.trim().replace(/^`+/u, ''); return text !== '' && !text.startsWith('<') && !/^None\.`?$/u.test(text); };
+
+// The template places of a review: top-level bullets outside fenced blocks, each under its `## ` section. An indented bullet or a fenced line is an example.
+function reviewLines(text) {
+  const lines = [];
+  let section = '';
+  let fence;
+  text.split(/\r?\n/u).forEach((line, index) => {
+    const marker = /^(`{3,}|~{3,})/u.exec(line)?.[1];
+    if (fence) { if (marker?.[0] === fence[0] && marker.length >= fence.length) fence = undefined; return; }
+    if (marker) { fence = marker; return; }
+    if (/^## /u.test(line)) section = line.slice(3).trim();
+    lines.push({ line, index, section });
+  });
+  return lines;
+}
+
+// A new review that fails Standards, Spec or the aggregate lists, in its Standards section, the defect classes it swept: one entry per class
+// with the sibling cases checked, inline or as nested bullets. A missing or empty field, `None.`, the template text, or an empty or template
+// entry beside a real one lists none. Other reviews, and records that existed at the base, are not held to it.
+function defectClassViolations(text) {
+  const lines = reviewLines(text);
+  const failing = lines.some(({ line, section }) => failed((section === 'Standards' || section === 'Spec') && VERDICT_FIELD.exec(line)?.[1] || AGGREGATE_FIELD.exec(line)?.[1] || ''));
+  if (!failing) return [];
+  const start = lines.findIndex(({ line, section }) => section === 'Standards' && line.startsWith(`- ${SWEEP_LABEL}`));
+  const entries = [];
+  if (start >= 0) {
+    const inline = lines[start].line.slice(SWEEP_LABEL.length + 2);
+    if (inline.trim()) entries.push(inline);
+    for (let next = start + 1; next < lines.length && /^\s+[-*](?:\s|$)/u.test(lines[next].line); next++) entries.push(lines[next].line.replace(/^\s+[-*]\s*/u, ''));
+  }
+  if (entries.length && entries.every(sweepEntry)) return [];
+  return [{ code: 'defect-classes-unfilled', field: SWEEP_LABEL, ...(start >= 0 && { line: lines[start].index + 1 }), message: `a review that fails needs a filled "${SWEEP_LABEL}" field in its Standards section: one entry per finding class with the sibling cases checked, and no empty, template or \`None.\` entry` }];
+}
+
 const CHECKS_LABEL = /^\s*(?:[-*]\s+)?Checks run and observed results\b[^:]*:/u;
 const COMMIT = /(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])/u;
 // An entry reports a check as run when it states an outcome; "not run" or "skipped" beside an outcome does not exempt it.
@@ -225,7 +267,7 @@ const isRecord = (record, kind) => new RegExp(`^${kind}\\d+\\.md$`, 'u').test(re
 // earlier candidate and its candidate differs (a delta after a pass or an inconclusive result), or an inconclusive review's candidate repeats (a re-run).
 // A candidate that names no 40-hex commit (a snapshot identity) has nothing to compare, so only a correction attempt of the round can justify it.
 // A correction's candidate also matches a later review candidate when `chainsFrom` lists it: the caller found only initiative-record commits and clean merges of the configured base branch between them.
-function roundViolations({ text, name, jobRecords, chainsFrom = [] }) {
+export function roundViolations({ text, name, jobRecords, chainsFrom = [] }) {
   const round = Number(/^\d+/u.exec(labelValue(text, ROUND_LABEL))?.[0]);
   if (!jobRecords || !(round > 1)) return [];
   const violation = (code, message) => [{ code, field: ROUND_LABEL, line: recordLines(text).findIndex(line => line.startsWith(ROUND_LABEL)) + 1, message }];
@@ -364,6 +406,6 @@ export function checkRecord({ path, text, jobFiles, basePlan, newRecord, launche
   const name = baseName(path);
   let violations = [];
   if (name === 'plan.md') violations = planViolations(text, jobFiles, basePlan, newRecord);
-  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...verdictViolations(text), ...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...changedPathsLabelViolations(text), ...changedPathViolations(text, diffPaths)] : []), ...(newRecord === true && name[0] in TIMESTAMP_LABELS ? timestampViolations(name[0], text, now) : []), ...(newRecord === true ? [...identityViolations(path, name, text), ...memoryViolations(text, brief), ...briefSizeViolations(brief)] : [])];
+  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...verdictViolations(text), ...defectClassViolations(text), ...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...changedPathsLabelViolations(text), ...changedPathViolations(text, diffPaths)] : []), ...(newRecord === true && name[0] in TIMESTAMP_LABELS ? timestampViolations(name[0], text, now) : []), ...(newRecord === true ? [...identityViolations(path, name, text), ...memoryViolations(text, brief), ...briefSizeViolations(brief)] : [])];
   return { ok: violations.length === 0, violations };
 }

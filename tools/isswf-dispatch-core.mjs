@@ -11,9 +11,10 @@ import { indexEntry, runIndexDir, userDataDir } from './isswf-runs-view-core.mjs
 import { assignmentOf, resolveDir, samePath } from './isswf-branch-guard-core.mjs';
 import { ACPX_PINS } from './isswf-acpx-pins.mjs';
 import { resolveHost } from './isswf-director.mjs';
-import { validateDispatch, selectionEntry } from './isswf-dispatch-guard-core.mjs';
+import { BRIEF_PATH, validateDispatch, selectionEntry } from './isswf-dispatch-guard-core.mjs';
 import { MAX_HANDOFF_BYTES, handoffReferences, sha256Hex } from './isswf-handoff-core.mjs';
 import { reviewBindings } from './git-evidence-bindings.mjs';
+import { jobSize, SIZE_LINE } from './isswf-plan-core.mjs';
 import { stateDirectory } from './project-state.mjs';
 
 // One row per target agent: the acpx name, effort option, role-profile location and delivery, guard host, input shape, route handling, reviewer evidence route and proven read-only mechanism.
@@ -30,10 +31,17 @@ const DEFAULT_FACTORY_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const ROLES = ['isswf-worker', 'isswf-reviewer', 'isswf-researcher', 'isswf-planner'];
 const READ_ONLY_ROLES = new Set(['isswf-reviewer', 'isswf-researcher', 'isswf-planner']);
 const ROLE_TIMEOUT_MS = { 'isswf-worker': 30 * 60 * 1000, 'isswf-reviewer': 9 * 60 * 1000, 'isswf-researcher': 9 * 60 * 1000, 'isswf-planner': 9 * 60 * 1000 };
+// A worker on an M or L brief gets twice the default, as the plan's size says the job is larger.
+const LARGE_WORKER_TIMEOUT_MS = 60 * 60 * 1000;
 const MAX_TASK_BYTES = 16 * 1024;
 const TOOL_REFUSAL = '{"ok":false,"code":';
+// The lines a task uses to name the factory root: dispatch appends its own `Trusted factory root:` line, so a task that names another root would give the child two.
+const FACTORY_ROOT_LINE = /^[ \t]*(?:[-*][ \t]+)?(?:Trusted factory root|Factory root \(trusted\))[ \t]*:[ \t]*(.*?)[ \t]*$/gimu;
+const ABSOLUTE_PATH = /^(?:[\\/]|[A-Za-z]:[\\/])/u;
 const DISPATCH_MARKER = 'ISSWF_DISPATCH_ID';
 const MAX_TIMEOUT_MS = 2_147_483_647;
+// acpx exits 5 when every permission request of the run was denied or cancelled, even when the agent still ends its turn with a final text.
+const ACPX_PERMISSION_DENIED_EXIT = 5;
 const KILL_GRACE_MS = 5000;
 const GIT_TIMEOUT_MS = 20_000;
 const PRIVATE_FILE = 0o600;
@@ -44,13 +52,27 @@ const kindOf = info => (info.isDirectory() ? 'dir' : info.isFile() ? 'file' : 'o
 const git = (argv, cwd) => new Promise((done, reject) => {
   execFile('git', argv, { cwd, timeout: GIT_TIMEOUT_MS, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }, error => (!error ? done(0) : typeof error.code === 'number' ? done(error.code) : reject(error)));
 });
-const guardIo = project => ({
+const guardIo = (project, selectionRedirect) => ({
   project: () => project,
-  read: file => readFile(file, 'utf8'),
+  read: file => readFile(file === selectionRedirect?.from ? selectionRedirect.to : file, 'utf8'),
   readBytes: file => readFile(file),
   list: async dir => (await readdir(dir, { withFileTypes: true })).map(entry => ({ name: entry.name, kind: kindOf(entry) })),
   stat: async file => ({ kind: kindOf(await stat(file)) }),
   git,
+});
+const MODEL_SELECTION = 'dispatch-selection.json';
+/**
+ * The primary working tree for the `git rev-parse --path-format=absolute --git-common-dir` output of `checkout`: the parent of a common directory named `.git`.
+ * A common directory with another name (a `--separate-git-dir` repository) names no working tree, so the checkout itself is returned.
+ * `platform` selects the path syntax the git output uses, so Windows forms (`C:/r/repo/.git`, `C:\r\repo\.git`) are readable on any host.
+ */
+export function primaryRootOf(commonDir, checkout, platform = process.platform) {
+  const flavor = platform === 'win32' ? win32 : posix;
+  return flavor.basename(commonDir) === '.git' ? flavor.dirname(commonDir) : checkout;
+}
+const primaryCheckout = checkout => new Promise(done => {
+  execFile('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: checkout, timeout: GIT_TIMEOUT_MS, windowsHide: true }, (error, stdout) => (
+    done(error ? checkout : primaryRootOf(stdout.trim(), checkout))));
 });
 const EVIDENCE_EXTENSION = 'tools/git-evidence-pi-extension.mjs';
 const RESERVED_ENV_NAMES = ['PI_SUBAGENT_EXTENSION_BINDINGS', 'ISSWF_GIT_EVIDENCE_BINDINGS', 'PI_ACP_PI_COMMAND'];
@@ -83,7 +105,10 @@ async function requireEvidenceExtension(factoryRoot) {
   if (typeof loaded.default !== 'function') throw fail('extension-load-failed', `the extension ${path} exports no extension function`);
   return path;
 }
-const EVIDENCE_TOOL_TITLES = ['identity', 'diff', 'content'].map(tool => `isswf_git_evidence: ${tool}`);
+const EVIDENCE_TOOLS = ['identity', 'diff', 'content'];
+const EVIDENCE_TOOL_TITLES = EVIDENCE_TOOLS.map(tool => `isswf_git_evidence: ${tool}`);
+// Claude Code names an MCP tool `mcp__<server>__<tool>`.
+const CLAUDE_EVIDENCE_TOOLS = EVIDENCE_TOOLS.map(tool => `mcp__isswf_git_evidence__${tool}`);
 // Reviewer evidence routes: the Claude ACP client receives an MCP server config file; Pi loads the evidence extension through a per-launch command wrapper and reads the bindings from its child environment.
 const EVIDENCE_ROUTES = {
   'acp-mcp': async ({ bindings, factoryRoot, recordDir, handoffReads }) => {
@@ -154,6 +179,14 @@ export function claudeReadRule(path, { platform = process.platform, subtree = fa
 }
 
 /**
+ * The one `Read(...)` allowlist rule for the factory root's real `.agents/` directory (role profile, host guides, skills and their
+ * references), which a project outside the factory root does not hold. No rule covers the rest of the root.
+ */
+async function factoryAgentsRule(factoryRoot, platform) {
+  return `Read(${claudeReadRule(join(await realpath(factoryRoot), '.agents'), { platform, subtree: true })})`;
+}
+
+/**
  * The Read approvals for a Claude reviewer's handoff files, shared by the bound and unbound launch shapes: the Read of exactly
  * the handoff files — the envelope, its diff and the review-guide copy, review-checks, delta diff and remerge diffs the
  * envelope names — and, through one more allowlist rule, of the factory root's `.agents/` directory (role profile, host guides,
@@ -188,10 +221,9 @@ export async function handoffReadOptions({ task, recordDir, policyName, factoryR
     ...(Array.isArray(envelope?.remergeDiffs) ? envelope.remergeDiffs.map(entry => (typeof entry?.path === 'string' ? entry.path : undefined)).filter(Boolean) : []),
   ];
   const uniquePaths = [...new Set(paths)];
-  // One exact rule per verified file keeps the grant inside the handoff files; the one directory rule opens the factory's `.agents/` (role profiles, host guides, skills and their references) and nothing else under the root.
+  // One exact rule per verified file keeps the grant inside the handoff files; the one directory rule opens the factory's `.agents/` and nothing else under the root.
   // The rules are built before any file is written, so a path that cannot be expressed safely refuses the launch and issues no policy.
-  const agentsDirectory = join(await realpath(factoryRoot), '.agents');
-  const allowTools = [...uniquePaths.map(path => claudeReadRule(path, { platform })), claudeReadRule(agentsDirectory, { platform, subtree: true })].map(text => `Read(${text})`).join(',');
+  const allowTools = [...uniquePaths.map(path => `Read(${claudeReadRule(path, { platform })})`), await factoryAgentsRule(factoryRoot, platform)].join(',');
   const policyPath = join(recordDir, policyName);
   const policyText = `${JSON.stringify({ autoApprove: [...extraApprovals, ...uniquePaths.map(path => `Read ${path}`)] }, null, 2)}\n`;
   return { args: ['--allowed-tools', allowTools, '--permission-policy', policyPath], env: {}, policy: { path: policyPath, text: policyText } };
@@ -288,25 +320,72 @@ async function killPosixTree(child) {
   return false;
 }
 
-/** Kills the acpx process tree on timeout; Windows confirms through `taskkill /T` exit 0, Linux through the pre-kill ancestry snapshot and dispatch marker in `/proc`, and other POSIX systems stay unconfirmed. */
-async function killTree(child, platform, marker) {
-  if (platform === 'win32') {
-    return new Promise(done => {
-      let settled = false;
-      let timer;
-      const finish = confirmed => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        done(confirmed);
-      };
-      const killer = spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true, shell: false });
-      killer.once('error', () => finish(false));
-      killer.once('close', code => finish(code === 0));
-      timer = setTimeout(() => finish(false), KILL_GRACE_MS);
-      timer.unref();
-    });
+/** Runs `taskkill` on one Windows process tree and resolves its exit code, or `undefined` when it cannot start or outlives `budgetMs`. */
+const runTaskkill = (pid, budgetMs = KILL_GRACE_MS) => new Promise(done => {
+  execFile('taskkill', ['/pid', String(pid), '/T', '/F'], { timeout: budgetMs, windowsHide: true }, error => done(error ? (typeof error.code === 'number' ? error.code : undefined) : 0));
+});
+
+/** The Windows process table as pid → `{ ppid, created }` from one listing's outcome, or `undefined` when it cannot be trusted; `created` orders a process after its parent when a recorded parent number was reused. PowerShell exits non-zero when it skips a process, so the lines it printed count; a listing that was killed or printed nothing does not. */
+export function parseWindowsProcessTable(error, stdout) {
+  if (error?.killed) return undefined;
+  const table = new Map();
+  for (const line of stdout.split(/\r?\n/u)) {
+    const match = /^(\d+) (\d+) (\d+)$/u.exec(line.trim());
+    if (match) table.set(Number(match[1]), { ppid: Number(match[2]), created: BigInt(match[3]) });
   }
+  return table.size > 0 ? table : undefined;
+}
+
+function listWindowsProcesses(budgetMs = KILL_GRACE_MS) {
+  // Some processes, such as System Idle, have no creation date; they cannot belong to the run.
+  const script = "Get-CimInstance Win32_Process | Where-Object { $_.CreationDate } | ForEach-Object { '{0} {1} {2}' -f $_.ProcessId, $_.ParentProcessId, $_.CreationDate.ToFileTimeUtc() }";
+  return new Promise(done => {
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { timeout: budgetMs, windowsHide: true }, (error, stdout) => done(parseWindowsProcessTable(error, stdout)));
+  });
+}
+
+/**
+ * Stops the Windows process tree of `rootPid` and confirms only when a fresh process table holds none of it.
+ * A single `taskkill /T` misses a process created while acpx is starting, so each pass lists the table, adds every process whose recorded parent belongs to the run and was created no earlier than it, stops the survivors and lists again until none remain or `deadlineMs` passes. Each listing and stop gets only the time left, so the whole stop stays within `deadlineMs`.
+ */
+export async function killWindowsTree(rootPid, {
+  taskkill = runTaskkill, listProcesses = listWindowsProcesses, deadlineMs = KILL_GRACE_MS, pause = () => sleep(100),
+} = {}) {
+  const deadline = Date.now() + deadlineMs;
+  const timeLeft = () => Math.max(1, deadline - Date.now());
+  // pid → creation time seen for it; the root's is learned from the first table that lists it.
+  const run = new Map([[rootPid, undefined]]);
+  while (Date.now() < deadline) {
+    let table;
+    try { table = await listProcesses(timeLeft()); } catch { table = undefined; }
+    if (table === undefined) return false;
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const [pid, { ppid, created }] of table) {
+        if (run.has(pid) || !run.has(ppid)) continue;
+        const parentCreated = run.get(ppid) ?? table.get(ppid)?.created;
+        if (parentCreated !== undefined && created < parentCreated) continue;
+        run.set(pid, created);
+        grew = true;
+      }
+    }
+    const survivors = [];
+    for (const [pid, created] of run) {
+      const entry = table.get(pid);
+      if (entry === undefined || (created !== undefined && entry.created !== created)) continue;
+      run.set(pid, entry.created);
+      survivors.push(pid);
+    }
+    if (survivors.length === 0) return true;
+    await Promise.all(survivors.map(pid => taskkill(pid, timeLeft())));
+    await pause();
+  }
+  return false;
+}
+
+/** Kills the acpx process tree on timeout; Windows confirms when a fresh process listing holds none of the run, Linux through the pre-kill ancestry snapshot and dispatch marker in `/proc`, and other POSIX systems stay unconfirmed. */
+async function killTree(child, platform, marker) {
+  if (platform === 'win32') return killWindowsTree(child.pid);
   if (platform === 'linux') return killMarkedTree(child, marker);
   return killPosixTree(child);
 }
@@ -420,9 +499,11 @@ function assertPiReadOnlyConfigAllowed(effective, agentName) {
 
 // Per-agent read-only mechanisms, selected by the `readOnly` field of an AGENTS row. Pi's side of pi-acp spawns `pi --mode rpc --no-themes` with no tool flags and inherits the environment (pi-acp 0.0.33 `PiRpcProcess.spawn`), so PI_CODING_AGENT_DIR selects a generated settings file; Claude requests permission for writes in mode=default, which acpx's deny-all policy refuses.
 const READ_ONLY_MECHANISMS = {
-  'acpx-mode-deny': () => ({
+  // acpx 0.26.0 and claude-agent-acp 0.117.1 offer no supported way to drop a tool from the model's list, so the launch prompt names the tools the role has and says every other one is denied. A profile's MCP tools are left out: the launch attaches no MCP server for them and --deny-all refuses an unapproved MCP call, so only the bound evidence tools, which the launch attaches and approves, are named.
+  'acpx-mode-deny': ({ profile, evidenceTools }) => ({
     acpxGlobalArgs: ['--deny-all'],
     acpxExecArgs: ['--config-option', 'mode=default'],
+    promptNotice: `Tools available in this launch: ${[...profile.tools.filter(tool => !tool.startsWith('mcp__')), ...evidenceTools].join(', ')}. Every other tool, including Bash, PowerShell, Agent, Edit and Write, is denied; do not call one.`,
   }),
   'pi-profile-settings': async ({ profile, env, project, acpxAgent, agentCommand }) => {
     if (profile.tools.length === 0 || profile.extensions.length === 0) throw fail('profile-invalid', `${profile.file} needs tools and subagentOnlyExtensions for a read-only Pi launch`);
@@ -661,6 +742,16 @@ async function prepareWindowsAcpxHome({ env, acpxAgent, adapterBin }) {
   return { home, env: { ...env, HOME: home, USERPROFILE: home } };
 }
 
+/** The first factory root the task names that is not `factoryRoot` (a relative value is another root), or undefined. */
+function foreignFactoryRoot(task, factoryRoot) {
+  const trusted = resolveDir(factoryRoot, '.');
+  for (const [, value] of task.matchAll(FACTORY_ROOT_LINE)) {
+    const named = value.replace(/^`(.*)`$/u, '$1');
+    if (!ABSOLUTE_PATH.test(named) || !samePath(resolveDir(named, '.'), trusted)) return value;
+  }
+  return undefined;
+}
+
 /**
  * Runs a role on one target agent through the real acpx CLI in `project`, a checkout whose state holds the plan, brief and `dispatch-selection.json`.
  * Refuses validation, guard and read-only configuration failures with a named `code` before creating the record directory or starting acpx.
@@ -678,13 +769,21 @@ export async function dispatch(options = {}) {
   }
 }
 
+/** The `Size` token (XS, S, M or L) of the brief a task names under the checkout's state directory, or undefined when the task names none, the file is unreadable or it states no size. */
+async function briefSize(checkout, task) {
+  const brief = BRIEF_PATH.exec(task);
+  if (brief === null) return undefined;
+  const text = await readFile(join(checkout, stateDirectory(checkout), ...brief[0].split(/[\\/]/u)), 'utf8').catch(() => undefined);
+  return jobSize(SIZE_LINE.exec(text ?? '')?.[1]) ?? undefined;
+}
+
 async function runDispatch({
-  project, agent, role, task, taskFile, recordDir, acpx, timeoutMs,
+  project, agent, role, task, taskFile, recordDir, acpx, timeoutMs, selection,
   env = process.env, platform = process.platform, agentCommand, factoryRoot = DEFAULT_FACTORY_ROOT,
   agentRows = AGENTS, killProcessTree = killTree,
 } = {}, cleanup) {
-  if (typeof project !== 'string' || !isAbsolute(project) || typeof recordDir !== 'string' || !isAbsolute(recordDir) || !(acpx === undefined || (typeof acpx === 'string' && isAbsolute(acpx)))) {
-    throw fail('absolute-paths-required', 'project, recordDir and acpx must be absolute paths');
+  if (typeof project !== 'string' || !isAbsolute(project) || typeof recordDir !== 'string' || !isAbsolute(recordDir) || !(acpx === undefined || (typeof acpx === 'string' && isAbsolute(acpx))) || !(selection === undefined || (typeof selection === 'string' && isAbsolute(selection)))) {
+    throw fail('absolute-paths-required', 'project, recordDir, acpx and selection must be absolute paths');
   }
   if (timeoutMs !== undefined && (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > MAX_TIMEOUT_MS)) throw fail('invalid-timeout', `the timeout must be a whole number from 1 to ${MAX_TIMEOUT_MS} ms`);
   if (typeof task !== 'string' || task.trim() === '' || task.includes('\0') || Buffer.byteLength(task) > MAX_TASK_BYTES) {
@@ -692,6 +791,8 @@ async function runDispatch({
   }
   const refusedAt = task.split('\n').findIndex(line => line.includes(TOOL_REFUSAL)) + 1;
   if (refusedAt > 0) throw fail('invalid-task', `the task's line ${refusedAt} carries an isSWF tool refusal (${TOOL_REFUSAL}); the task text was probably replaced by a command's output`);
+  const foreignRoot = foreignFactoryRoot(task, factoryRoot);
+  if (foreignRoot !== undefined) throw fail('factory-root-mismatch', `the task names the factory root ${foreignRoot}, but this dispatch trusts ${factoryRoot}; the child would receive two roots. Remove the line or use the trusted root`);
   if (!Object.hasOwn(agentRows, agent)) throw fail('invalid-agent', `the agent must be one of ${Object.keys(agentRows).join(', ')}`);
   const row = agentRows[agent];
   const guardHost = row.guard?.host;
@@ -710,10 +811,9 @@ async function runDispatch({
   // `--acpx` is optional: without it the dispatch uses the standard pinned prefix under the user data directory.
   const acpxCli = acpx ?? await resolveDefaultAcpx({ env, platform });
   if ((await stat(acpxCli).catch(() => undefined))?.isFile() !== true) throw fail('invalid-acpx', `the acpx CLI ${acpxCli} is not a file`);
-  timeoutMs ??= ROLE_TIMEOUT_MS[role];
-
   let checkout;
   try { checkout = await realpath(project); } catch (error) { throw fail('project-not-found', `the project cannot be resolved: ${error.message}`); }
+  timeoutMs ??= role === 'isswf-worker' && ['M', 'L'].includes(await briefSize(checkout, task)) ? LARGE_WORKER_TIMEOUT_MS : ROLE_TIMEOUT_MS[role];
   if (role === 'isswf-worker') {
     const assigned = assignmentOf(task);
     if (assigned === undefined) throw fail('assignment-required', 'a worker task needs `checkout: <absolute path>` and `branch: <name>` lines');
@@ -723,15 +823,17 @@ async function runDispatch({
   }
 
   const state = stateDirectory(checkout);
-  const selectionPath = join(checkout, state, 'dispatch-selection.json');
+  // A job worktree has no selection of its own to maintain: the primary checkout's file is the approved one unless `--selection` names another.
+  const primary = await primaryCheckout(checkout);
+  const selectionPath = selection ?? join(primary, stateDirectory(primary), MODEL_SELECTION);
   let entry;
   try {
-    entry = selectionEntry(JSON.parse(await readFile(selectionPath, 'utf8')), agent, [role, `isswf:${role}`], 'dispatch-selection.json');
+    entry = selectionEntry(JSON.parse(await readFile(selectionPath, 'utf8')), agent, [role, `isswf:${role}`], MODEL_SELECTION);
   } catch (error) {
     throw fail('selection-refused', error.message);
   }
   const input = guardInput(entry, task);
-  const verdict = await validateDispatch({ host: guardHost, input, io: guardIo(checkout) });
+  const verdict = await validateDispatch({ host: guardHost, input, io: guardIo(checkout, { from: join(checkout, state, MODEL_SELECTION), to: selectionPath }) });
   if (verdict.deny !== undefined) throw fail(`refused-${verdict.condition}`, verdict.deny);
 
   const profile = await readProfile(factoryRoot, row, role);
@@ -741,7 +843,7 @@ async function runDispatch({
   const unboundReason = review.unboundReason;
   const evidenceExtension = role === 'isswf-reviewer' && evidenceRoute === 'pi-extension' && bindings !== undefined ? await requireEvidenceExtension(factoryRoot) : undefined;
   const { acpxAgent, effortOption, profileDelivery } = row;
-  const readOnly = READ_ONLY_ROLES.has(role) ? await READ_ONLY_MECHANISMS[row.readOnly]({ profile, env, project: checkout, acpxAgent, agentCommand }) : {};
+  const readOnly = READ_ONLY_ROLES.has(role) ? await READ_ONLY_MECHANISMS[row.readOnly]({ profile, env, project: checkout, acpxAgent, agentCommand, evidenceTools: bindings === undefined ? [] : CLAUDE_EVIDENCE_TOOLS }) : {};
   if (typeof readOnly.cleanup === 'function') cleanup.push(readOnly.cleanup);
   // acpx 0.26.0 rejects raw --agent command strings on Windows; there dispatch supplies a private acpx config whose selected agent argv is the pinned adapter.
   let explicitAdapter = agentCommand;
@@ -763,7 +865,10 @@ async function runDispatch({
   const readOnlyExecArgs = readOnly.acpxExecArgs ?? [];
   const readOnlyEnv = readOnly.env ?? {};
   const profileArgs = profileDelivery === 'append-system-prompt' ? ['--append-system-prompt', profile.instructions] : [];
-  const prompt = `${task.trimEnd()}\n\nTrusted factory root: ${factoryRoot}\n`;
+  // The session ID exists only once acpx starts, so a worker's hand-off line carries the dispatch ID, which result.json links to that session.
+  const dispatchId = randomUUID();
+  const runLine = role === 'isswf-worker' ? `Run line for your attempt record (copy it as is): - Run: dispatch id=${dispatchId} dir=${recordDir}\n` : '';
+  const prompt = `${task.trimEnd()}\n\nTrusted factory root: ${factoryRoot}\n${readOnly.promptNotice === undefined ? '' : `\n${readOnly.promptNotice}`}${runLine}`;
   const taskText = profileDelivery === 'task' ? `${profile.instructions}\n\n${prompt}` : prompt;
   const streamPath = join(recordDir, 'stream.ndjson');
   const stderrPath = join(recordDir, 'stderr.log');
@@ -776,6 +881,10 @@ async function runDispatch({
     if (await stat(recordDir).then(() => true, () => false)) throw recordDirTaken();
     handoffReads = await handoffReadOptions({ task, recordDir, policyName: bindings === undefined ? 'handoff-permission-policy.json' : 'permission-policy.json', factoryRoot, platform, extraApprovals: bindings === undefined ? [] : EVIDENCE_TOOL_TITLES });
   }
+  // A Claude researcher or planner reads the factory root's `.agents/` through the reviewer's rule; derived here, before the directory exists, so an ungrantable root refuses the launch without a record.
+  const agentsReads = READ_ONLY_ROLES.has(role) && role !== 'isswf-reviewer' && row.readOnly === 'acpx-mode-deny'
+    ? { args: ['--allowed-tools', await factoryAgentsRule(factoryRoot, platform)], env: {} }
+    : undefined;
   await mkdir(dirname(recordDir), { recursive: true });
   try {
     await mkdir(recordDir);
@@ -785,14 +894,13 @@ async function runDispatch({
   }
   if (handoffReads !== undefined) await writeFile(handoffReads.policy.path, handoffReads.policy.text, { mode: PRIVATE_FILE });
   const evidenceOptions = bindings === undefined
-    ? (handoffReads ?? { args: [], env: {} })
+    ? (handoffReads ?? agentsReads ?? { args: [], env: {} })
     : await EVIDENCE_ROUTES[evidenceRoute]({ bindings, factoryRoot, recordDir, handoffReads, extensionPath: evidenceExtension, piCommand, platform });
   const acpxAgentArgs = explicitAdapter === undefined
     ? [acpxAgent, 'exec', '--config-option', `${effortOption}=${entry.effort}`, ...readOnlyExecArgs]
     : ['--agent', explicitAdapter, 'exec', '--config-option', `${effortOption}=${entry.effort}`, ...readOnlyExecArgs];
   const acpxArgs = ['--format', 'json', ...readOnlyGlobalArgs, '--cwd', checkout, '--model', entry.model, ...profileArgs, ...evidenceOptions.args, ...acpxAgentArgs];
   const argv = [process.execPath, acpxCli, ...acpxArgs];
-  const dispatchId = randomUUID();
   const startedAt = new Date().toISOString();
   // The run record exists before the agent launches; the pid is this process, which stays alive until `result.json` is written.
   const runRecord = { version: 1, kind: 'isswf.dispatch.run', project: checkout, ...briefIdentity(task), role, agent, model: entry.model, effort: entry.effort, startedAt, pid: process.pid, ...(taskFile !== undefined && { taskFile }) };
@@ -841,6 +949,9 @@ async function runDispatch({
     reason = 'acpx-spawn-failed';
   } else if (end.code === 0 && parsed.stopReason === 'end_turn') {
     status = 'finished';
+  } else if (end.code === ACPX_PERMISSION_DENIED_EXIT && parsed.stopReason === 'end_turn' && parsed.finalText.trim() !== '') {
+    status = 'finished-with-refusal';
+    reason = 'permission-denied';
   } else if (end.code !== 0) {
     status = 'failed';
     reason = 'nonzero-exit';

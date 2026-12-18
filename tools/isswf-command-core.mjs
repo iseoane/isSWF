@@ -17,7 +17,9 @@ const ESCAPED_CHAR = /[^\w@./:=+,\\-]/gu;
 const UNESCAPED_CHAR = /\u0002([0-9a-f]+)\u0002/gu;
 const escapeQuoted = text => text.replace(ESCAPED_CHAR, ch => `${QUOTED_ESCAPE}${ch.codePointAt(0).toString(16)}${QUOTED_ESCAPE}`);
 const unescapeQuoted = text => text.replace(UNESCAPED_CHAR, (_, hex) => String.fromCodePoint(parseInt(hex, 16)));
-const ASSIGNMENT = /^[A-Za-z_]\w*=/u;
+const ASSIGNMENT = /^[A-Za-z_]\w*\+?=/u;
+// Commands that change the variables they name without an assignment word.
+const VARIABLE_COMMANDS = new Set(['unset', 'read']);
 const LOOP_KEYWORDS = new Set(['while', 'until', 'for', 'foreach']);
 // A `for` or `foreach` header lists values, not a command.
 const VALUE_LOOPS = new Set(['for', 'foreach']);
@@ -90,11 +92,11 @@ function lex(text) {
   return tokens;
 }
 
-const basename = word => word.split(/[\\/]/u).pop().toLowerCase().replace(/\.(?:cmd|exe|bat|ps1)$/u, '');
+export const basename = word => word.split(/[\\/]/u).pop().toLowerCase().replace(/\.(?:cmd|exe|bat|ps1)$/u, '');
 
 // Drops the leading assignments and the wrapper prefixes (`sudo`, `env`, `command`, `exec`, `timeout <n>`, `nohup`, `nice`,
 // `xargs`, `cmd /c`); `command -v` only looks a name up and `timeout /t` is a sleep, not a prefix.
-function stripPrefixes(words) {
+export function stripPrefixes(words) {
   let rest = words;
   const dropFlags = valueFlags => {
     while (rest[0]?.startsWith('-')) rest = rest.slice(valueFlags.includes(rest[0]) ? 2 : 1);
@@ -133,25 +135,31 @@ function timeoutOperands(words) {
 }
 
 const CD_COMMANDS = new Set(['cd', 'chdir', 'pushd', 'set-location', 'sl']);
-// A directory the command spells out, or null when it is a variable, a substitution, `~`, quoted text with spaces or `-`.
-const literalDir = word => (word === undefined || word === '-' || /[$`~\u0001]/u.test(word) ? null : word);
+const VARIABLE = /^\$(?:(\w+)|\{(\w+)\})$/u;
+// A directory the command spells out, or null when it is a substitution, `~`, quoted text with spaces, `-`, or a variable that no
+// earlier literal assignment in the same command (`vars`) gave a value.
+function literalDir(word, vars) {
+  const name = VARIABLE.exec(word ?? '');
+  const value = name ? vars[name[1] ?? name[2]] : word;
+  return value === undefined || value === null || value === '' || value === '-' || /[$`~\u0001]/u.test(value) ? null : value;
+}
 
 // The directory a `cd`, `pushd` or `Set-Location` call moves to, as typed; `-P`-style flags, `/d` and `-Path` are skipped.
-function cdTarget(args) {
+function cdTarget(args, vars) {
   let rest = args;
   while (rest.length) {
-    if (rest[0] === '--') return literalDir(rest[1]);
-    if (/^-(?:path|literalpath)$/iu.test(rest[0])) return literalDir(rest[1]);
+    if (rest[0] === '--') return literalDir(rest[1], vars);
+    if (/^-(?:path|literalpath)$/iu.test(rest[0])) return literalDir(rest[1], vars);
     if (!/^(?:-.|\/d$)/iu.test(rest[0])) break;
     rest = rest.slice(1);
   }
-  return literalDir(rest[0]);
+  return literalDir(rest[0], vars);
 }
 
 const GIT_VALUE_OPTIONS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env', '--attr-source']);
 
 // The global options of a `git` call, which come before its subcommand, and the subcommand with its arguments.
-function parseGit(args) {
+function parseGit(args, vars) {
   const git = { dirs: [], config: [], gitDir: undefined, workTree: undefined, subcommand: undefined, args: [] };
   for (let i = 0; i < args.length; i++) {
     const word = args[i];
@@ -160,10 +168,10 @@ function parseGit(args) {
     const flag = equals < 0 ? word : word.slice(0, equals);
     if (!GIT_VALUE_OPTIONS.has(flag)) continue;
     const value = equals < 0 ? args[++i] : word.slice(equals + 1);
-    if (flag === '-C') git.dirs.push(literalDir(value));
+    if (flag === '-C') git.dirs.push(literalDir(value, vars));
     else if (flag === '-c') git.config.push(value);
-    else if (flag === '--git-dir') git.gitDir = literalDir(value);
-    else if (flag === '--work-tree') git.workTree = literalDir(value);
+    else if (flag === '--git-dir') git.gitDir = literalDir(value, vars);
+    else if (flag === '--work-tree') git.workTree = literalDir(value, vars);
   }
   return git;
 }
@@ -173,7 +181,8 @@ function parseGit(args) {
  * Each segment has its `words`, its normalized `command` (a lower-case basename without `.cmd` or `.exe`) with its `args`, the
  * parenthesis and brace `depth`, and the ids of the loops it is inside (`loops`).
  * Every segment also has `cd`, the directories that earlier `cd` and `pushd` segments at the same depth moved to, as typed
- * (`null` when not literal), and a `git` segment has `git`: `dirs` (`-C`), `config` (`-c`), `gitDir`, `workTree`, `subcommand` and `args`.
+ * (`null` when not literal; a `$NAME` or `${NAME}` word is literal when an earlier `NAME=value` or `export NAME=value` segment at the
+ * same depth, or in an enclosing one, gave `NAME` a literal value; the last assignment wins), and a `git` segment has `git`: `dirs` (`-C`), `config` (`-c`), `gitDir`, `workTree`, `subcommand` and `args`.
  */
 export function tokenize(command) {
   const segments = [];
@@ -187,6 +196,8 @@ export function tokenize(command) {
   let header;
   // A subshell starts in its parent's directory, and a `cd` inside it does not outlive it.
   const cds = [[]];
+  // The values that earlier segments gave each variable, per depth like `cds`; `null` when the value is not literal (computed, appended, read, unset or a loop variable).
+  const vars = [{}];
   const openLoop = () => {
     const loop = { id: nextId++, style: undefined, base: braces, paren: undefined, awaiting: false };
     loops.push(loop);
@@ -201,6 +212,7 @@ export function tokenize(command) {
     current = [];
     if (!rest.length) return;
     let valueHeader = false;
+    const changed = [];
     for (;;) {
       const leading = (rest[0] ?? '').toLowerCase();
       if (leading === 'done') {
@@ -208,6 +220,7 @@ export function tokenize(command) {
         if (open >= 0) loops.length = open;
       } else if (LOOP_KEYWORDS.has(leading)) {
         header = openLoop();
+        if (leading === 'for' && /^\w+$/u.test(rest[1] ?? '')) changed.push(rest[1]);
         valueHeader = valueHeader || VALUE_LOOPS.has(leading);
       } else if (leading === 'do') {
         const pending = loops.at(-1)?.style === undefined ? loops.at(-1) : undefined;
@@ -223,8 +236,17 @@ export function tokenize(command) {
     const name = words.length && words[0] !== OPAQUE ? basename(words[0]) : undefined;
     if (BRACE_LOOP_COMMANDS.has(name)) openLoop().awaiting = true;
     const segment = { words: rest, command: name, args: words.slice(1), depth, loops: loops.map(loop => loop.id), cd: [...cds[depth]] };
-    if (name === 'git') segment.git = parseGit(segment.args);
-    if (CD_COMMANDS.has(name)) cds[depth].push(cdTarget(segment.args));
+    if (name === 'git') segment.git = parseGit(segment.args, vars[depth]);
+    if (CD_COMMANDS.has(name)) cds[depth].push(cdTarget(segment.args, vars[depth]));
+    if (VARIABLE_COMMANDS.has(name)) changed.push(...segment.args.filter(arg => /^\w+$/u.test(arg)));
+    for (const variable of changed) vars[depth][variable] = null;
+    const assignments = rest[0] === 'export' ? rest.slice(1) : rest;
+    if (assignments.length && assignments.every(word => ASSIGNMENT.test(word))) {
+      for (const word of assignments) {
+        const equals = word.indexOf('='), append = word[equals - 1] === '+';
+        vars[depth][word.slice(0, append ? equals - 1 : equals)] = append ? null : literalDir(word.slice(equals + 1), vars[depth]);
+      }
+    }
     segments.push(segment);
   };
 
@@ -240,10 +262,12 @@ export function tokenize(command) {
       if (header) header.paren = depth;
       else dropAwaiting();
       cds[depth + 1] = [...cds[depth]];
+      vars[depth + 1] = { ...vars[depth] };
       depth++;
     } else if (token.op === ')') {
       depth = Math.max(0, depth - 1);
       cds.length = depth + 1;
+      vars.length = depth + 1;
       for (const loop of loops) if (loop.paren === depth) loop.awaiting = true;
     } else if (token.op === '{') {
       const pending = loops.findLast(loop => loop.style === undefined);
@@ -253,12 +277,14 @@ export function tokenize(command) {
         pending.awaiting = false;
       }
       cds[depth + 1] = [...cds[depth]];
+      vars[depth + 1] = { ...vars[depth] };
       depth++;
       braces++;
     } else if (token.op !== '}' && token.op !== ';') dropAwaiting();
     if (token.op === '}') {
       depth = Math.max(0, depth - 1);
       cds.length = depth + 1;
+      vars.length = depth + 1;
       braces = Math.max(0, braces - 1);
       const open = loops.findLastIndex(loop => loop.style === 'brace' && loop.base === braces);
       if (open >= 0) loops.length = open;
@@ -320,6 +346,14 @@ function ciWaiting(segments) {
   }
   return [...ghLoops].some(id => sleepLoops.has(id)) ? refusal : undefined;
 }
+
+// `pgrep -f` and `pkill -f` match the full command line, which includes the waiting shell's own command, so a loop on them never ends.
+const PROCESS_WAIT_REASON = `A wait that matches process names with \`pgrep -f\` or \`pkill -f\` in a loop is refused: the pattern matches its own shell's command line, so the loop never ends. Wait for the runs' result files with \`node <factory-root>/tools/isswf-wait.mjs --timeout <seconds> <record dir or result file>...\` (it prints each run's status as JSON and exits non-zero on timeout). ${SHARED_NOTE}`;
+const FULL_MATCH_FLAG = /^(?:-[a-z]*f[a-z]*|--full)$/u;
+const isFullMatch = ({ command, args }) => (command === 'pgrep' || command === 'pkill') && args.some(arg => FULL_MATCH_FLAG.test(arg));
+const isWatchedFullMatch = ({ command, args }) => command === 'watch' && args.some(arg => /^(?:pgrep|pkill)$/u.test(basename(arg))) && args.some(arg => FULL_MATCH_FLAG.test(arg));
+
+const processWaiting = segments => (segments.some(segment => (isFullMatch(segment) && segment.loops.length > 0) || isWatchedFullMatch(segment)) ? { rule: 'process-waiting', reason: PROCESS_WAIT_REASON } : undefined);
 
 const LOCKED_PREFIXES = ['tooling/quality', 'tooling/host-tests'];
 const normalizedPath = path => (path ?? '').replaceAll('\\', '/').replace(/^(?:\.\/)+/u, '').replace(/\/+$/u, '');
@@ -461,7 +495,7 @@ const delegationRoute = segments => {
   return undefined;
 };
 
-const RULES = [ciWaiting, delegationRoute, packageAcquisition];
+const RULES = [ciWaiting, processWaiting, delegationRoute, packageAcquisition];
 
 /** The first rule that refuses `command`, as `{ rule, reason }`, or undefined. `rules` is replaceable for tests. */
 export function checkCommand(command, rules = RULES) {

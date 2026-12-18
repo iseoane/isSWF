@@ -4,12 +4,14 @@ import { tokenize } from './isswf-command-core.mjs';
 import { parsePlan, planErrorDetail } from './isswf-plan-core.mjs';
 import { BASE_BRANCH_CONFIG, baseBranchRef, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
 import { correctionChains } from './isswf-handoff-coverage-core.mjs';
+import { briefMethodologyProblems, skillPathOf, triggerResources } from './isswf-brief-methodology-core.mjs';
 import { changedPathsArgs, checkRecord, splitChangedPaths } from './isswf-record-check-core.mjs';
 import { NOTE_DIR, parseNote } from './isswf-compaction-core.mjs';
 import { isRecordPath, joiner, RECORD_NAME } from './isswf-snapshot-core.mjs';
 
 // The same ceiling as tools/isswf-record-check.mjs: a larger record is not checked.
 const MAX_RECORD_CHARS = 1024 * 1024;
+const INITIATIVE_RECORD = /^(?:\.isswf|\.factory)\/initiatives\//u;
 const PLAN_PATH = /^(\.isswf|\.factory)\/initiatives\/(I\d+)\/plan\.md$/u;
 const SHA = /^[0-9a-f]{40}$/u;
 const ALL_FLAG = arg => arg === '--all' || /^-[a-zA-Z]*a[a-zA-Z]*$/u.test(arg);
@@ -107,6 +109,22 @@ async function closeProblems({ state, initiative, path, plan, all, root, listed,
 
 const describe = (path, { code, job, field, line }) => `${path}: ${code}${[job, field].filter(Boolean).length ? ` at ${[job, field].filter(Boolean).join(' ')}` : ''}${line === undefined ? '' : ` (line ${line})`}`;
 
+const BRIEF = /^(?:\.isswf|\.factory)\/initiatives\/[^/]+\/jobs\/[^/]+\/brief-r\d+\.md$/u;
+
+/**
+ * The problems with a brief this commit adds or changes: a resource of the coordinator skill's trigger table that its `Methodology considered` field omits or leaves without a reason.
+ * A brief the merge in progress carries unchanged from its other parent is not checked; a fault in any lookup returns [] (the commit is allowed).
+ */
+async function briefViolations({ path, text, root, git, read }) {
+  try {
+    if (text.length > MAX_RECORD_CHARS || await carriedByMerge({ path, text, root, git })) return [];
+    const resources = triggerResources(await read(skillPathOf(import.meta.url)));
+    return briefMethodologyProblems(text, resources).map(problem => `${path}: ${problem}`);
+  } catch {
+    return [];
+  }
+}
+
 const isAttemptOrReview = path => isRecordPath(path) && RECORD_NAME.test(path.slice(path.lastIndexOf('/') + 1));
 
 /**
@@ -201,12 +219,13 @@ async function recordViolations({ path, text, all, root, git, read, untracked, l
  */
 export async function checkPlanCommit({ command, cwd, git, read, launches, platform = globalThis.process?.platform }) {
   try {
-    const problems = [], closes = [], violations = [];
+    const problems = [], closes = [], violations = [], unresolved = [];
     const segments = tokenize(command);
     for (const [position, segment] of segments.entries()) {
       if (segment.git?.subcommand !== 'commit') continue;
-      const dir = targetDir(cwd, segment);
-      if (dir === undefined) continue;
+      const target = targetDir(cwd, segment);
+      // A directory the command does not spell out leaves the session's checkout as the one to look at, for staged initiative records only.
+      const dir = target ?? cwd;
       // Before the command runs, an earlier segment (a `git add`, an edit) has not changed the index yet, so read the working tree then too.
       const all = position > 0 || readsWorkingTree(segment.git.args);
       const top = await git(['rev-parse', '--show-toplevel'], dir);
@@ -215,6 +234,15 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
       // Paths the commit would record with content: staged, plus tracked working-tree changes with -a. Deletions are left out.
       const listed = await git(['diff', '--name-only', '-z', '--no-renames', '--diff-filter=d', ...(all ? ['HEAD'] : ['--cached'])], root);
       if (listed.exitCode !== 0) continue;
+      if (target === undefined) {
+        // The records this commit would record: the working tree when it reads it (`-a`, a pathspec, an earlier `git add`), else the staged ones, even after a `cd`.
+        const reads = readsWorkingTree(segment.git.args) || segments.slice(0, position).some(earlier => earlier.git?.subcommand === 'add');
+        const staged = reads || !all ? listed : await git(['diff', '--name-only', '-z', '--no-renames', '--diff-filter=d', '--cached'], root);
+        if (staged.exitCode !== 0) continue;
+        const records = staged.stdout.split('\0').filter(path => INITIATIVE_RECORD.test(path));
+        if (records.length) unresolved.push({ root, records });
+        continue;
+      }
       // An earlier command in the same call (`git add -A`) can add a new, still untracked plan that the commit then records.
       const added = segments.slice(0, position).some(earlier => earlier.git?.subcommand === 'add') ? await git(['ls-files', '--others', '--exclude-standard', '-z'], root) : { exitCode: 0, stdout: '' };
       if (added.exitCode !== 0) continue;
@@ -224,6 +252,11 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
         if (!match && isAttemptOrReview(path)) {
           const record = all ? { exitCode: 0, stdout: await read(`${root}/${path}`) } : await git(['show', `:${path}`], root);
           if (record.exitCode === 0) violations.push(...await recordViolations({ path, text: record.stdout, all, root, git, read, untracked: added.stdout.split('\0'), launches }));
+          continue;
+        }
+        if (!match && BRIEF.test(path)) {
+          const brief = all ? { exitCode: 0, stdout: await read(`${root}/${path}`) } : await git(['show', `:${path}`], root);
+          if (brief.exitCode === 0) violations.push(...await briefViolations({ path, text: brief.stdout, root, git, read }));
           continue;
         }
         if (!match) continue;
@@ -239,7 +272,7 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
         } catch { /* fail open */ }
       }
     }
-    if (!problems.length && !closes.length && !violations.length) return {};
+    if (!problems.length && !closes.length && !violations.length && !unresolved.length) return {};
     const unreadable = problems.length ? `isSWF plan commit guard: git commit refused. isswf-status cannot read back ${problems.length === 1 ? 'this plan' : 'these plans'}:\n${problems.map(item => `- ${item}`).join('\n')}\nFix the plan with tools/isswf-plan-edit.mjs or by hand, stage it, and commit again.` : '';
     // A local record often cannot pass on Windows, where checks limited to other platforms do not run, so the CI record leads there.
     const route = initiative => (platform === 'win32'
@@ -247,7 +280,8 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
       : `Run the initiative tier with \`isswf-verify --tier initiative --record ${initiative}\` (or record a passing CI run with \`source: "ci"\` and its run URL)`);
     const malformed = violations.length ? `isSWF plan commit guard: git commit refused. The isSWF record check rejects ${violations.length === 1 ? 'this record' : 'these records'} as the commit would record ${violations.length === 1 ? 'it' : 'them'}:\n${violations.map(item => `- ${item}`).join('\n')}\nFix the record, stage it and commit again; \`node tools/isswf-record-check.mjs\` reports the same violations.` : '';
     const open = closes.map(({ initiative, found }) => `isSWF plan commit guard: git commit refused. This commit completes every job of ${initiative}, and its close verification is not recorded at the closing head:\n${found.map(item => `- ${item}`).join('\n')}\n${route(initiative)}, commit the record, and commit the plan again.`);
-    return { deny: `${[unreadable, malformed, ...open].filter(Boolean).join('\n\n').trim()}\nThis is a process rule, not a retry signal: do not rephrase the command to get past it.` };
+    const unknownDir = unresolved.map(({ root, records }) => `isSWF plan commit guard: git commit refused. The commit's directory cannot be resolved from the command, and ${root} has staged initiative records (${records.join(', ')}) that the guard cannot check. Spell the directory as a literal path (\`cd C:/work/repo && git commit\`, \`git -C /work/repo commit\`) or assign it as a literal earlier in the same command (\`R=/work/repo; cd $R && git commit\`); a value from a substitution, a quoted \`"$R"\`, \`~\` or a suffix such as \`$R/sub\` is not resolved.`);
+    return { deny: `${[unreadable, malformed, ...open, ...unknownDir].filter(Boolean).join('\n\n').trim()}\nThis is a process rule, not a retry signal: do not rephrase the command to get past it.` };
   } catch {
     return {};
   }

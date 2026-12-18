@@ -215,18 +215,8 @@ export async function completeRecord(input) {
 
 const MAX_REPORT_BYTES = 32 * 1024 * 1024;
 
-/**
- * Writes the review record `record` from a reviewer report file or Claude agent transcript, adding the run line and the UTC review time.
- * An existing prepared record keeps the identity lines that select the reviewed range and a filled Finding resolutions block, and is replaced only
- * while it is still the unfilled template; the report's own round, REVIEW.md, brief and profile lines stay. A new record verifies the base and any
- * full-SHA candidate commit. A refusal changes nothing. It does not commit the file.
- */
-export async function writeReviewFromReport(input) {
-  const { initiative, job, record, report, run, beforeLink, beforeRename } = input;
-  const target = await jobTarget(input);
-  if (!/^V\d{3}$/u.test(record ?? '')) throw recordError('invalid-record');
-  if (run !== undefined && !knownRun(run)) throw recordError('invalid-run');
-  if (typeof report !== 'string' || report === '') throw recordError('invalid-report');
+/** The text of a reviewer report file: an absolute path as written, a relative one against the working directory. */
+async function readReportFile(report) {
   // A relative path belongs to the caller's working directory, not to the project; an absolute one is used as written, without lexical normalization.
   // A Windows drive-relative path (`C:report.md`) is neither, so the platform resolves it against that drive's working directory.
   const driveRelative = process.platform === 'win32' && /^[A-Za-z]:(?![\\/])/u.test(report);
@@ -234,8 +224,25 @@ export async function writeReviewFromReport(input) {
   // `stat` follows a symlink, so a linked report is read when its target is a regular file under the cap.
   const info = await stat(reportPath).catch(() => undefined);
   if (!info?.isFile() || info.size > MAX_REPORT_BYTES) throw recordError('report-not-found');
+  return readFile(reportPath, 'utf8');
+}
+
+/**
+ * Writes the review record `record` from a reviewer report file or Claude agent transcript, adding the run line and the UTC review time.
+ * An existing prepared record keeps the identity lines that select the reviewed range and a filled Finding resolutions block, and is replaced only
+ * while it is still the unfilled template; the report's own round, REVIEW.md, brief and profile lines stay. A new record verifies the base and any
+ * full-SHA candidate commit. A refusal changes nothing. It does not commit the file. `reportText` (the report itself, as a dispatch result holds it)
+ * replaces the report file, keeps the prepared round line, and with `timestamp` states the review instant.
+ */
+export async function writeReviewFromReport(input) {
+  const { initiative, job, record, report, reportText, timestamp, run, beforeLink, beforeRename } = input;
+  const target = await jobTarget(input);
+  if (!/^V\d{3}$/u.test(record ?? '')) throw recordError('invalid-record');
+  if (run !== undefined && !knownRun(run)) throw recordError('invalid-run');
+  if (reportText === undefined && (typeof report !== 'string' || report === '')) throw recordError('invalid-report');
+  const reportSource = reportText ?? await readReportFile(report);
   const template = (await readFile(join(FACTORY_ROOT, '.factory/templates/review.md'), 'utf8')).replaceAll('\r\n', '\n');
-  const text = reviewRecordText({ report: extractReport(await readFile(reportPath, 'utf8')), template, run, now: new Date().toISOString() });
+  const text = reviewRecordText({ report: extractReport(reportSource), template, run, now: new Date().toISOString(), timestamp });
   const path = join(target.root, target.relative, `${record}.md`);
   const { violations } = checkRecord({ path, text });
   if (violations.length) throw recordError('invalid-record', { violations });
@@ -249,7 +256,7 @@ export async function writeReviewFromReport(input) {
   } else {
     await editFile({ path, what: 'record', beforeRename, edit: existing => {
       if (!isUnfilledReview(existing)) throw recordError('record-exists');
-      return keepPreparedResolutions({ text: keepReviewIdentity({ text, existing }), existing });
+      return keepPreparedResolutions({ text: keepReviewIdentity({ text, existing, keepRound: reportText !== undefined }), existing });
     } });
   }
   return { ok: true, initiative, job, record, path, violations };

@@ -24,7 +24,7 @@ Mark each finding with its origin:
 
 When a finding is an instance of a defect class, such as a repeated path comparison, an unchecked return value or a platform assumption, search the candidate and its affected consumers for other instances. Report the class once, listing every instance with its origin and the search used, so one correction covers all of them.
 
-When the finding is an input that a parser, guard or authority check wrongly accepts or refuses, its instances are also the input variants of the same class: look-alike field names, the same text inside quotes, code blocks or comments, escaped or typographic characters, extra or missing separators, and values mentioned only as context. Try each variant that applies against the source in this round and list which ones the defect admits, so the correction does not reveal them one round at a time. A variant applies only when the real flow can produce it: text the factory tools write, an operator or agent edit the procedure allows, or an actual Git history. Do not block on input crafted by hand that no step produces; mention it as a suggestion at most. A finding the coordinator resolved as `not-material` in an earlier round is settled: do not reopen it unless the candidate changes what it rests on.
+When the finding is an input that a parser, guard or authority check wrongly accepts or refuses, also sweep its input variants as the [reviewer profile](../reviewer.md#review) requires. A finding the coordinator resolved as `not-material` in an earlier round is settled: do not reopen it unless the candidate changes what it rests on.
 
 Start the summary with the count of findings by severity and origin.
 

@@ -1,8 +1,8 @@
-import { defaultAcpxPath, handoffReadOptions, registerRun } from '../tools/isswf-dispatch-core.mjs';
+import { defaultAcpxPath, handoffReadOptions, killWindowsTree, parseWindowsProcessTable, primaryRootOf, registerRun } from '../tools/isswf-dispatch-core.mjs';
 import { gitFixtureArgs, initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { chmod, lstat, mkdir, mkdtemp, readFile, realpath, rm, rmdir, stat, symlink, unlink, writeFile } from 'node:fs/promises';
+import { chmod, cp, lstat, mkdir, mkdtemp, readFile, realpath, rm, rmdir, stat, symlink, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, posix, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -34,7 +34,9 @@ const nativeReadRule = (path, subtree = false) => {
   return subtree ? `${text}/**` : text;
 };
 const factoryAgentsRule = `Read(${nativeReadRule(join(realSource, '.agents'), true)})`;
+const RUN_LINE_SUFFIX = /\nRun line for your attempt record \(copy it as is\): - Run: dispatch id=\S+ dir=.*$/u;
 const BRIEF = '.factory/initiatives/I0001/jobs/J001/brief-r1.md';
+const MEDIUM_BRIEF = '.factory/initiatives/I0001/jobs/J001/brief-r3.md';
 const CLAUDE_MODEL = 'anthropic/test-model';
 const PI_MODEL = 'nan/test-model';
 const TOOL_REFUSAL = '{"ok":false,"code":"unreadable","detail":"the task file is unreadable"}';
@@ -92,6 +94,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 const mode = process.env.STANDIN_MODE || 'ok';
+const SESSION_ID = process.env.STANDIN_SESSION_ID || 'standin-session';
 const piAgentDir = process.env.PI_CODING_AGENT_DIR;
 const piSettingsPath = piAgentDir ? join(piAgentDir, 'settings.json') : undefined;
 const record = {
@@ -118,15 +121,22 @@ let configOptions = [
 ];
 const send = message => process.stdout.write(JSON.stringify(message) + '\\n');
 const rl = createInterface({ input: process.stdin });
+let deniedPrompt;
 rl.on('line', line => {
   if (!line.trim()) return;
   const message = JSON.parse(line);
+  if (deniedPrompt && message.method === undefined && message.id === 'standin-permission') {
+    // acpx answered the permission request: it denied it without a prompt and now ends with its permission-denied exit code.
+    if (mode === 'permission-denied') send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: SESSION_ID, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'The tool was refused.' } } } });
+    send({ jsonrpc: '2.0', id: deniedPrompt, result: { stopReason: 'end_turn' } });
+    return;
+  }
   if (message.method === 'initialize') {
     send({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: 1, agentCapabilities: { promptCapabilities: {} }, agentInfo: { name: '${adapterName}', version: '${adapterVersion}' } } });
   } else if (message.method === 'session/new') {
     record.sessionNew = message.params;
     writeFileSync(process.env.STANDIN_RECORD, JSON.stringify(record));
-    send({ jsonrpc: '2.0', id: message.id, result: { sessionId: 'standin-session', configOptions } });
+    send({ jsonrpc: '2.0', id: message.id, result: { sessionId: SESSION_ID, configOptions } });
   } else if (message.method === 'session/set_config_option') {
     configOptions = configOptions.map(item => item.id === message.params.configId ? { ...item, currentValue: message.params.value } : item);
     send({ jsonrpc: '2.0', id: message.id, result: { configOptions } });
@@ -147,12 +157,15 @@ rl.on('line', line => {
       setInterval(() => {}, 1000);
       return;
     }
-    const chunk = text => send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'standin-session', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } } });
-    if (mode === 'refusal') {
+    const chunk = text => send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: SESSION_ID, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } } });
+    if (mode === 'permission-denied' || mode === 'permission-denied-silent') {
+      deniedPrompt = message.id;
+      send({ jsonrpc: '2.0', id: 'standin-permission', method: 'session/request_permission', params: { sessionId: SESSION_ID, toolCall: { toolCallId: 'tool-1', title: 'Bash', kind: 'execute', status: 'pending' }, options: [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }, { optionId: 'reject', name: 'Reject', kind: 'reject_once' }] } });
+    } else if (mode === 'refusal') {
       chunk('Refused.');
       send({ jsonrpc: '2.0', id: message.id, result: { stopReason: 'refusal' } });
     } else if (mode === 'usage') {
-      send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'standin-session', update: { sessionUpdate: 'usage_update', used: 19049, size: 1000000, cost: { amount: 0.00210872, currency: 'USD' } } } });
+      send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: SESSION_ID, update: { sessionUpdate: 'usage_update', used: 19049, size: 1000000, cost: { amount: 0.00210872, currency: 'USD' } } } });
       chunk('Hello ');
       chunk('world');
       send({ jsonrpc: '2.0', id: message.id, result: { stopReason: 'end_turn', usage: { inputTokens: 2, outputTokens: 5, cachedReadTokens: 9622, cachedWriteTokens: 9420, totalTokens: 19049 } } });
@@ -208,6 +221,10 @@ const cli = (name, args, mode = 'ok', env = envFor(name, mode)) => spawnSync(pro
 const parsedOptions = stream => stream.split(/\r?\n/u).filter(Boolean).map(line => JSON.parse(line))
   .filter(message => message.method === 'session/set_config_option')
   .map(message => `${message.params.configId}=${message.params.value}`);
+// The prompt a read-only Claude launch ends with: its tools by name, and every other tool denied, so the model spends no turn on a denied tool.
+const toolNotice = tools => `Tools available in this launch: ${tools.join(', ')}. Every other tool, including Bash, PowerShell, Agent, Edit and Write, is denied; do not call one.`;
+const claudeEvidenceTools = ['identity', 'diff', 'content'].map(tool => `mcp__isswf_git_evidence__${tool}`);
+const savedPrompt = name => readFile(envFor(name, 'ok').STANDIN_PROMPT, 'utf8');
 const removeLink = async path => {
   const info = await lstat(path).catch(() => undefined);
   if (!info?.isSymbolicLink()) return;
@@ -249,7 +266,8 @@ try {
   assert.notEqual(project, await realpath(source), 'the fixture checkout is separate from the factory');
   await put(join(project, '.factory/dispatch-selection.json'), selectionText);
   await put(join(project, '.factory/initiatives/I0001/plan.md'), plan('in-progress'));
-  await put(join(project, BRIEF), '# brief\n\n## Identity and authorization\n\n- Risk: MEDIUM.\n');
+  await put(join(project, BRIEF), '# brief\n\n## Identity and authorization\n\n- Risk: MEDIUM.\n- Size: S, a fixture.\n');
+  await put(join(project, MEDIUM_BRIEF), '# brief\n\n- Size (XS/S/M/L) and one-line reason: M, a fixture.\n');
   await put(join(project, '.acpxrc.json'), JSON.stringify(acpxConfig));
   initRepository(project, [], { localConfig: false });
   git('add', '-A');
@@ -286,6 +304,58 @@ try {
     assert.equal(await exists(recordDir), false, 'a refusal writes no record');
   }
 
+  // A reviewer for a job on the light flow is refused with the facts before acpx starts; a full job and a flow that cannot be computed go on to the other conditions.
+  {
+    const flowJson = value => `\n## Flow\n\n\`\`\`json\n${JSON.stringify(value)}\n\`\`\`\n`;
+    const lightRepo = async (name, size, flowText) => {
+      const dir = join(root, name);
+      const lg = (...args) => { const run = spawnSync('git', gitFixtureArgs(['-C', dir, ...args]), { encoding: 'utf8', windowsHide: true }); assert.equal(run.status, 0, run.stderr); return run.stdout.trim(); };
+      const jobBrief = '.factory/initiatives/I0001/jobs/J001/brief-r1.md';
+      await put(join(dir, 'REVIEW.md'), '# Review\n\n## Always needs a person\n\n- `.github/workflows/**`\n');
+      await put(join(dir, '.factory/dispatch-selection.json'), selectionText);
+      await put(join(dir, 'src/a.mjs'), 'a\n');
+      await put(join(dir, 'tests/a.mjs'), 'a\n');
+      await put(join(dir, '.factory/initiatives/I0001/plan.md'), plan('in-progress').replace('- Status: in-progress\n', `- Status: in-progress\n- Size: ${size}\n`));
+      initRepository(dir, ['-b', 'main'], { localConfig: false });
+      lg('add', '-A');
+      lg('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'base');
+      const base = lg('rev-parse', 'HEAD');
+      lg('checkout', '-q', '-b', 'i0001-j001');
+      await put(join(dir, jobBrief), `# Job brief\n\n## Inputs and bases\n\n- Target codebase base (full Git SHA): ${base}\n${flowText}`);
+      await put(join(dir, 'src/a.mjs'), 'changed\n');
+      lg('add', '-A');
+      lg('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'job');
+      const sha = lg('rev-parse', 'HEAD');
+      return { dir, task: `Review ${jobBrief}.\ncheckpoint ${sha}\nbase ${base}` };
+    };
+    const sentinel = join(root, 'flow-sentinel-acpx.mjs');
+    const marker = join(root, 'flow-sentinel-acpx.started');
+    await put(sentinel, `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(marker)}, 'started');\n`);
+    const review = async (name, size, flowText, { agent = 'pi' } = {}) => {
+      const { dir, task } = await lightRepo(name, size, flowText);
+      const taskFile = join(root, `${name}.task.md`);
+      await put(taskFile, task);
+      const recordDir = join(root, `${name}.records`);
+      const result = cli(name, ['--project', dir, '--agent', agent, '--role', 'isswf-reviewer', '--task-file', taskFile, '--record-dir', recordDir, '--acpx', sentinel]);
+      assert.equal(await exists(marker), false, `${name}: acpx did not start`);
+      assert.equal(await exists(recordDir), false, `${name}: no record`);
+      return JSON.parse(result.stdout);
+    };
+    const light = flowJson({ review: 'light', paths: ['src/a.mjs'], coverage: [{ criterion: 1, command: 'node tests/a.mjs .' }] });
+    const refusal = await review('flow-light', 'S', light);
+    assert.equal(refusal.code, 'refused-flow', JSON.stringify(refusal));
+    assert.ok(refusal.detail.includes('light') && refusal.detail.includes('src/a.mjs') && refusal.detail.includes('Review: full') === false, refusal.detail);
+    assert.notEqual((await review('flow-size-m', 'M', light)).code, 'refused-flow', 'a full job is not refused for its flow');
+    assert.notEqual((await review('flow-no-block', 'S', '')).code, 'refused-flow', 'no Flow block is a full job');
+    const broken = await lightRepo('flow-broken', 'S', light);
+    await put(join(broken.dir, '.factory/initiatives/I0001/plan.md'), 'not a plan\n');
+    const brokenTask = join(root, 'flow-broken.task.md');
+    await put(brokenTask, broken.task);
+    const unreadable = JSON.parse(cli('flow-broken', ['--project', broken.dir, '--agent', 'pi', '--role', 'isswf-reviewer', '--task-file', brokenTask, '--record-dir', join(root, 'flow-broken.records'), '--acpx', sentinel]).stdout);
+    assert.notEqual(unreadable.code, 'refused-flow', 'a flow that cannot be computed is full, so the review goes on');
+    assert.equal(await exists(marker), false, 'acpx never started');
+  }
+
   // The opt-in live suite refuses without its opt-in; this focused check calls no model and runs here so CI and the job tier execute it.
   {
     const refusal = spawnSync(process.execPath, [join(source, 'tests/isswf-dispatch-live-refusal.mjs'), source], { encoding: 'utf8', windowsHide: true, timeout: 60000 });
@@ -315,6 +385,34 @@ try {
     if (process.platform !== 'win32' && options.agentCommand === undefined) args.agentCommand = standinCommand;
     return dispatch(args);
   };
+
+  // The dispatch hands its worker the exact `Run:` line for the attempt record; the record check then resolves the run's Claude transcript
+  // through the session ID in result.json and names methodology the brief cites that the run never read. No model is called: the stand-in answers.
+  {
+    const name = 'run-line';
+    const sessionId = '5d3c9f0e-1b2a-4c7d-8e6f-0a1b2c3d4e5f';
+    const result = await run(name, 'ok', { agent: 'claude', env: { ...envFor(name, 'ok'), STANDIN_SESSION_ID: sessionId } });
+    assert.equal(result.sessionId, sessionId);
+    const prompt = await readFile(envFor(name, 'ok').STANDIN_PROMPT, 'utf8');
+    const line = RUN_LINE_SUFFIX.exec(prompt);
+    assert.ok(line, `the prompt carries the Run line: ${prompt}`);
+    const runLine = `- Run: dispatch id=${result.dispatchId} dir=${result.recordDir}`;
+    assert.equal(line[0].trim(), `Run line for your attempt record (copy it as is): ${runLine}`);
+
+    const claudeDir = join(root, 'run-line-claude');
+    const jobDir = join(project, '.factory/initiatives/I0001/jobs/J001');
+    await put(join(claudeDir, 'projects/-p', `${sessionId}.jsonl`), [
+      { type: 'user', timestamp: '2026-01-01T00:00:00.000Z', message: { role: 'user', content: 'go' } },
+      { type: 'assistant', requestId: 'r1', timestamp: '2026-01-01T00:00:01.000Z', message: { model: 'claude-test-1', usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }, stop_reason: 'end_turn', content: [{ type: 'tool_use', id: 'w1', name: 'Read', input: { file_path: '/repo/.agents/roles/worker.md' } }] } },
+    ].map(entry => JSON.stringify(entry)).join('\n') + '\n');
+    await put(join(jobDir, 'brief-r1.md'), 'Read .agents/roles/worker.md and .agents/roles/references/comments.md.\n');
+    await put(join(jobDir, 'A001.md'), `# Attempt\n\n- Brief path: I0001/jobs/J001/brief-r1.md\n${runLine}\n`);
+    const checked = spawnSync(process.execPath, [join(source, 'tools/isswf-record-check.mjs'), '--project', project, '--file', join(jobDir, 'A001.md')], { encoding: 'utf8', windowsHide: true, timeout: 30000, env: { ...process.env, CLAUDE_CONFIG_DIR: claudeDir, PI_CODING_AGENT_DIR: join(root, 'run-line-pi') } });
+    assert.deepEqual(JSON.parse(checked.stdout).files[0].notes, ['brief names methodology the run never read: .agents/roles/references/comments.md']);
+    // Only a worker writes an attempt record, so another role's prompt carries no Run line.
+    await run('run-line-researcher', 'ok', { role: 'isswf-researcher', task: baseTask() });
+    assert.doesNotMatch(await readFile(envFor('run-line-researcher', 'ok').STANDIN_PROMPT, 'utf8'), /Run line/u);
+  }
 
   // run.json exists before the agent launches and names the run; the initiative and job come from the task's brief line.
   {
@@ -456,7 +554,7 @@ try {
     assert.equal(saved.usage, null);
     const stream = await readFile(join(records, 'stream.ndjson'), 'utf8');
     assert.deepEqual(parsedOptions(stream).toSorted(), [`${effortOption}=${effort}`, `model=${model}`].toSorted());
-    const prompt = await readFile(envFor(name, 'ok').STANDIN_PROMPT, 'utf8');
+    const prompt = (await readFile(envFor(name, 'ok').STANDIN_PROMPT, 'utf8')).replace(RUN_LINE_SUFFIX, '');
     const recorded = JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
     workerEnvs[agent] = recorded.env;
     const profile = agent === 'claude' ? claudeWorkerProfile : piWorkerProfile;
@@ -687,6 +785,48 @@ try {
     assert.equal(recorded.userProfile, userHome, 'global override: the adapter observes the fixture USERPROFILE');
   }
 
+  // A job worktree reads the model selection from the primary checkout, so a change there applies without editing the worktree; an explicit selection file wins over both.
+  {
+    // The primary working tree is the parent of the `.git` common directory in each path form git prints; a differently named common directory has no working tree.
+    assert.equal(primaryRootOf('/home/u/isSWF/.git', '/home/u/wt/j', 'linux'), '/home/u/isSWF');
+    assert.equal(primaryRootOf('C:/Users/u/isSWF/.git', 'C:/wt/j', 'win32'), 'C:/Users/u/isSWF');
+    assert.equal(primaryRootOf('C:\\Users\\u\\isSWF\\.git', 'C:\\wt\\j', 'win32'), 'C:\\Users\\u\\isSWF');
+    assert.equal(primaryRootOf('/srv/git/isSWF.git', '/home/u/wt/j', 'linux'), '/home/u/wt/j');
+    assert.equal(primaryRootOf('D:\\git\\isSWF.git', 'D:\\wt\\j', 'win32'), 'D:\\wt\\j');
+    const worktree = join(root, 'job-worktree');
+    git('worktree', 'add', '-q', '--detach', worktree, checkpoint);
+    const worktreeTask = workerTask().replace(`checkout: ${project}`, `checkout: ${worktree}`);
+    const withWorker = (agent, model) => `${JSON.stringify({ ...selection, agents: { ...selection.agents, [agent]: { ...selection.agents[agent], 'isswf-worker': { model, effort: 'low' } } } })}`;
+    const explicitFile = join(root, 'explicit-selection.json');
+    const refusedWith = async (name, expected, options) => {
+      await assert.rejects(run(name, 'ok', options), error => {
+        assert.equal(error.code, expected, `${name}: ${error.message}`);
+        return true;
+      });
+      assert.equal(await exists(recordDirFor(name)), false, `${name}: record dir`);
+    };
+    try {
+      for (const agent of ['claude', 'pi']) {
+        const primaryModel = `primary/${agent}-model`;
+        await put(join(project, '.factory/dispatch-selection.json'), withWorker(agent, primaryModel));
+        const fromPrimary = await run(`worktree-${agent}`, 'ok', { agent, task: worktreeTask, project: worktree });
+        assert.equal(fromPrimary.model, primaryModel, `${agent}: the worktree uses the primary selection`);
+        assert.equal(fromPrimary.effort, 'low', `${agent}: the primary effort applies`);
+        await put(explicitFile, withWorker(agent, `explicit/${agent}-model`));
+        const explicit = await run(`worktree-explicit-${agent}`, 'ok', { agent, task: worktreeTask, project: worktree, selection: explicitFile });
+        assert.equal(explicit.model, `explicit/${agent}-model`, `${agent}: --selection overrides the primary selection`);
+      }
+      await put(join(project, '.factory/dispatch-selection.json'), JSON.stringify({ ...selection, agents: { ...selection.agents, pi: { 'isswf-researcher': selection.agents.pi['isswf-researcher'] } } }));
+      await refusedWith('worktree-primary-missing-entry', 'selection-refused', { task: worktreeTask, project: worktree });
+      await refusedWith('selection-relative', 'absolute-paths-required', { selection: 'dispatch-selection.json' });
+      const relative = cli('cli-selection-relative', ['--project', project, '--agent', 'pi', '--role', 'isswf-worker', '--task-file', join(root, 'refused-task.md'), '--record-dir', join(root, 'cli-selection-relative.records'), '--selection', 'dispatch-selection.json']);
+      assert.equal(JSON.parse(relative.stdout).code, 'absolute-paths-required', 'the CLI forwards --selection and refuses a relative path');
+    } finally {
+      await put(join(project, '.factory/dispatch-selection.json'), selectionText);
+      git('worktree', 'remove', '--force', worktree);
+    }
+  }
+
   // A stop reason other than end_turn is a failed run with the observed stop reason and final text preserved.
   {
     const result = await run('refusal', 'refusal');
@@ -694,6 +834,17 @@ try {
     assert.equal(result.stopReason, 'refusal');
     assert.equal(result.finalText, 'Refused.');
     assert.equal(JSON.parse(await readFile(join(recordDirFor('refusal'), 'result.json'), 'utf8')).status, 'failed');
+  }
+
+  // A run that ends its turn but exits 5 after a refused tool, with a final text, is its own status with the exit code visible; without a final text it stays failed.
+  {
+    for (const agent of ['claude', 'pi']) {
+      const result = await run(`permission-denied-${agent}`, 'permission-denied', { agent });
+      assert.deepEqual([result.status, result.ok, result.exitCode, result.reason, result.stopReason, result.finalText], ['finished-with-refusal', false, 5, 'permission-denied', 'end_turn', 'The tool was refused.'], `${agent}: exit 5 with a final text`);
+      assert.equal(JSON.parse(await readFile(join(recordDirFor(`permission-denied-${agent}`), 'result.json'), 'utf8')).status, 'finished-with-refusal');
+    }
+    const silent = await run('permission-denied-silent', 'permission-denied-silent');
+    assert.deepEqual([silent.status, silent.exitCode, silent.reason, silent.finalText], ['failed', 5, 'nonzero-exit', ''], 'exit 5 without a final text stays failed');
   }
 
   // Each refusal throws its named code, starts no process and writes no record.
@@ -728,6 +879,21 @@ try {
     await refused('worker-no-branch', 'assignment-required', { task: `${baseTask()}\ncheckout: ${project}\n` });
     await refused('worker-elsewhere', 'assignment-mismatch', { task: `${baseTask()}\ncheckout: ${root}\nbranch: feature\n` });
     await refused('refusal-line', 'invalid-task', { task: `${baseTask()}\n${TOOL_REFUSAL}\n` });
+    // A task that names a factory root other than the trusted one is refused before anything starts, under either label the
+    // coordinator's assignments use; the root the dispatch itself would append is accepted.
+    await refused('factory-root-other', 'factory-root-mismatch', { task: `${workerTask()}\nTrusted factory root: ${join(root, 'other-factory')}\n` });
+    await refused('factory-root-labelled', 'factory-root-mismatch', { task: `${workerTask()}\n- Factory root (trusted): ${join(root, 'other-factory')}\n` });
+    await refused('factory-root-relative', 'factory-root-mismatch', { task: `${workerTask()}\nTrusted factory root: ../isSWF\n` });
+    const sameRoot = await run('factory-root-same', 'ok', { task: `${workerTask()}\nTrusted factory root: ${realSource}\n` });
+    assert.equal(sameRoot.status, 'finished', 'a task naming the trusted factory root is dispatched');
+    // Windows path forms: the drive letter's case and the separators do not make the trusted root another one. The fixture root does
+    // not exist, so the accepted forms stop at a later refusal; only the root comparison is under test.
+    const windowsRoot = 'C:\\Users\\Me\\isSWF';
+    const windowsRefusal = async (name, line) => assert.rejects(run(name, 'ok', { factoryRoot: windowsRoot, platform: 'win32', task: `${workerTask()}\n${line}\n` }), error => error.code === 'factory-root-mismatch');
+    const windowsAccepted = async (name, line) => assert.rejects(run(name, 'ok', { factoryRoot: windowsRoot, platform: 'win32', task: `${workerTask()}\n${line}\n` }), error => error.code !== 'factory-root-mismatch');
+    await windowsRefusal('factory-root-windows-other', 'Trusted factory root: D:\\Other\\isSWF');
+    await windowsAccepted('factory-root-windows-slashes', 'Trusted factory root: c:/users/me/isswf/');
+    await windowsAccepted('factory-root-windows-same', `Factory root (trusted): ${windowsRoot}`);
     await refused('reviewer-no-handoff', 'refused-handoff', { role: 'isswf-reviewer', task: baseTask() });
     const sentinelAcpx = join(root, 'sentinel-acpx.mjs');
     const sentinelMarker = join(root, 'sentinel-acpx.started');
@@ -914,6 +1080,7 @@ try {
     const claudeTask = taskFor(claudeHandoff.promptLines);
     const claudeResult = await run('reviewer-claude', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: claudeTask });
     assert.equal(claudeResult.status, 'finished');
+    assert.ok((await savedPrompt('reviewer-claude')).endsWith(`\n\n${toolNotice(['Read', 'Grep', 'Glob', ...claudeEvidenceTools])}`), 'a bound Claude reviewer is told its profile tools and the three bound evidence tools');
     const configAt = claudeResult.argv.indexOf('--mcp-config');
     assert.ok(configAt > 0, 'the Claude acpx argv carries --mcp-config');
     const config = JSON.parse(await readFile(claudeResult.argv[configAt + 1], 'utf8'));
@@ -1023,6 +1190,7 @@ try {
     const unboundClaude = await run('reviewer-over-paths-unbound-claude', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: wideTask });
     assert.equal(unboundClaude.status, 'finished');
     assert.equal(unboundClaude.evidence, 'unbound-handoff', 'an over-paths review is recorded as unbound');
+    assert.ok((await savedPrompt('reviewer-over-paths-unbound-claude')).endsWith(`\n\n${toolNotice(['Read', 'Grep', 'Glob'])}`), 'an unbound Claude reviewer is told its profile tools only, with no evidence tool');
     assert.match(unboundClaude.note ?? '', /content-paths-out-of-range/u, 'the unbound launch names the path-limit refusal');
     assert.match(unboundClaude.note ?? '', /`\.agents\/\*\*` allowlist rule/u, 'unboundClaude: the note names the factory root .agents/ grant beside the handoff-file reads');
     assert.equal(unboundClaude.argv.includes('--mcp-config'), false, 'an unbound Claude review attaches no evidence server');
@@ -1185,6 +1353,34 @@ try {
       assert.ok(argv.some((arg, index) => arg === '--config-option' && argv[index + 1] === 'mode=default'), 'Claude read-only adds --config-option mode=default');
       const stream = await readFile(join(recordDirFor(name), 'stream.ndjson'), 'utf8');
       assert.ok(parsedOptions(stream).includes('mode=default'), 'acpx applies mode=default to the session');
+      assert.equal(await savedPrompt(name), `${baseTask()}\n\nTrusted factory root: ${source}\n\n${toolNotice(['Read', 'Grep', 'Glob'])}`, 'a Claude researcher is told its non-MCP profile tools only: the launch attaches no MCP server and approves no MCP call, so its profile MCP tools are not promised');
+    });
+    // A Claude researcher or planner reads the factory root's `.agents/` through the one rule a reviewer has; no wider rule, and Pi and worker launches keep their argv.
+    await check('claude researcher and planner read the factory .agents', async () => {
+      for (const role of ['isswf-researcher', 'isswf-planner']) {
+        const name = `claude-agents-${role}`;
+        const result = await run(name, 'ok', { agent: 'claude', role, task: baseTask() });
+        const at = result.argv.indexOf('--allowed-tools');
+        assert.ok(at > 0, `a Claude ${role} grants the factory .agents directory`);
+        assert.deepEqual(result.argv[at + 1].split(','), [factoryAgentsRule], `a Claude ${role} allowlist is the one .agents rule and nothing wider`);
+        assert.equal(result.argv.indexOf('--allowed-tools', at + 1), -1, 'one allowlist argument');
+        assert.equal(result.argv.includes('--permission-policy'), false, `a Claude ${role} adds no permission policy`);
+      }
+      for (const options of [{ agent: 'pi', role: 'isswf-researcher' }, { agent: 'claude', role: 'isswf-worker' }]) {
+        const result = await run(`no-agents-${options.agent}-${options.role}`, 'ok', options);
+        assert.equal(result.argv.includes('--allowed-tools'), false, `${options.agent} ${options.role} keeps its argv without an allowlist`);
+      }
+    });
+    // A factory root whose path cannot be a Read rule refuses a researcher launch before any record directory exists.
+    await check('claude researcher refuses an ungrantable factory root', async () => {
+      const name = 'claude-agents-hostile';
+      const hostileRoot = join(root, 'fac,tory');
+      await cp(join(source, '.agents'), join(hostileRoot, '.agents'), { recursive: true });
+      await assert.rejects(run(name, 'ok', { agent: 'claude', role: 'isswf-researcher', task: baseTask(), factoryRoot: hostileRoot }), error => {
+        assert.equal(error.code, 'read-rule-path-refused', error.message);
+        return true;
+      });
+      assert.equal(await exists(recordDirFor(name)), false, 'a refused read rule writes no record directory');
     });
     // Criterion 2: Pi read-only reaches the pinned Pi adapter with its launch-scoped settings, through --agent on POSIX and the private positional config on Windows.
     await check('pi read-only', async () => {
@@ -1348,6 +1544,16 @@ try {
     assert.deepEqual(failures, [], 'read-only acceptance checks');
   }
 
+  // The default worker timeout follows the brief's size: 60 minutes for M and L, 30 for XS, S and a brief that states none; `timeoutMs` overrides it and other roles keep 9 minutes.
+  {
+    const minutes = async (name, task, options = {}) => (await run(name, 'ok', { task, timeoutMs: undefined, ...options })).timeoutMs / 60000;
+    const forBrief = brief => `${workerTask()}`.replace(BRIEF, brief);
+    assert.equal(await minutes('timeout-small', workerTask()), 30, 'an S brief keeps 30 minutes');
+    assert.equal(await minutes('timeout-medium', forBrief(MEDIUM_BRIEF)), 60, 'an M brief gets 60 minutes');
+    assert.equal(await minutes('timeout-medium-windows', forBrief(MEDIUM_BRIEF.replaceAll('/', '\\'))), 60, 'a Windows-form brief path gets the same size');
+    assert.equal(await minutes('timeout-medium-override', forBrief(MEDIUM_BRIEF), { timeoutMs: 20000 }), 20 / 60, 'an explicit timeout wins over the size');
+  }
+
   // A timeout above Node's 2,147,483,647 ms timer ceiling is refused before acpx or a record exists.
   {
     const recordDir = recordDirFor('timeout-overflow');
@@ -1369,8 +1575,7 @@ try {
   {
     const name = 'hang';
     const started = Date.now();
-    // Windows acpx takes about 3.7 s to bring the stand-in to its prompt; a timeout during that startup races with process creation, so taskkill can exit nonzero and leave cleanup unknown.
-    const result = await run(name, 'hang', { timeoutMs: process.platform === 'win32' ? 9000 : 3000 });
+    const result = await run(name, 'hang', { timeoutMs: 3000 });
     assert.equal(result.status, 'timeout');
     assert.equal(result.cleanup, timeoutCleanup);
     assert.ok(Date.now() - started < 15000, 'the timeout ends the run within its grace period');
@@ -1378,6 +1583,116 @@ try {
     assert.ok(await gone(pid), 'the stand-in grandchild is stopped with the acpx tree');
     const saved = JSON.parse(await readFile(join(recordDirFor(name), 'result.json'), 'utf8'));
     assert.deepEqual([saved.status, saved.cleanup], ['timeout', timeoutCleanup]);
+  }
+
+  // On Windows a timeout that fires while acpx is still starting leaves no process: the timeouts span the startup, which takes about 3.7 s, and each run is checked through its real stand-in process.
+  if (process.platform === 'win32') {
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const name = `hang-startup-${attempt}`;
+      const result = await run(name, 'hang', { timeoutMs: 600 + attempt * 400 });
+      assert.equal(result.status, 'timeout');
+      assert.equal(result.cleanup, 'confirmed', `startup stop ${attempt} confirms cleanup`);
+      const pidFile = envFor(name, 'hang').STANDIN_PID;
+      if (await exists(pidFile)) assert.ok(await gone(Number(await readFile(pidFile, 'utf8'))), `startup stop ${attempt} leaves no stand-in`);
+    }
+  }
+
+  // The Windows stop is checked without a model or a Windows host: a table of processes stands in for the system, and `taskkill` removes a process and the processes still listed under it, as `/T` does.
+  {
+    const windowsTable = (processes, { killsFrom = 1, onList = () => {} } = {}) => {
+      const table = new Map(processes.map(([pid, ppid, created]) => [pid, { ppid, created }]));
+      const killed = [];
+      let lists = 0;
+      const remove = pid => {
+        const { created } = table.get(pid);
+        table.delete(pid);
+        for (const [other, entry] of [...table]) if (entry.ppid === pid && entry.created >= created) remove(other);
+      };
+      return {
+        table,
+        killed,
+        deps: {
+          deadlineMs: 600,
+          pause: () => new Promise(done => setTimeout(done, 10)),
+          taskkill: async pid => {
+            killed.push(pid);
+            if (killed.length < killsFrom) return 1;
+            if (table.has(pid)) remove(pid);
+            return table.has(pid) ? 1 : 0;
+          },
+          listProcesses: async () => {
+            lists += 1;
+            onList(lists, table);
+            return new Map(table);
+          },
+        },
+      };
+    };
+    // A stop that fails once while the tree is starting is repeated until the tree is gone.
+    {
+      const { table, killed, deps } = windowsTable([[100, 1, 10], [101, 100, 20]], { killsFrom: 2 });
+      assert.equal(await killWindowsTree(100, deps), true);
+      assert.equal(table.size, 0, 'every process of the tree is stopped');
+      assert.ok(killed.length >= 2, 'the failed stop is repeated');
+    }
+    // A stop that never succeeds ends within its bound and is never confirmed.
+    {
+      const { deps } = windowsTable([[100, 1, 10], [101, 100, 20]], { killsFrom: Infinity });
+      const started = Date.now();
+      assert.equal(await killWindowsTree(100, deps), false);
+      assert.ok(Date.now() - started < 3000, 'an unsuccessful stop stays within its bound');
+    }
+    // An exit 0 with a survivor is not a confirmation.
+    {
+      const { table, deps } = windowsTable([[100, 1, 10], [101, 100, 20]]);
+      const taskkill = deps.taskkill;
+      deps.taskkill = async pid => { await taskkill(pid); table.set(101, { ppid: 1, created: 20 }); return 0; };
+      deps.deadlineMs = 200;
+      assert.equal(await killWindowsTree(100, deps), false);
+    }
+    // A process the tree starts after the first look, whose parent is already gone, is still stopped.
+    {
+      const { table, killed, deps } = windowsTable([[100, 1, 10]], {
+        onList: (count, processes) => { if (count === 2) processes.set(102, { ppid: 100, created: 30 }); },
+      });
+      assert.equal(await killWindowsTree(100, deps), true);
+      assert.equal(table.size, 0, 'the late process is stopped');
+      assert.ok(killed.includes(102));
+    }
+    // A process outside the run stays untouched: an unrelated one, and one whose recorded parent number belongs to an older process.
+    {
+      const { table, killed, deps } = windowsTable([[100, 1, 10], [101, 100, 20], [200, 1, 5], [103, 100, 3]]);
+      assert.equal(await killWindowsTree(100, deps), true);
+      assert.deepEqual([...table.keys()].sort(), [103, 200]);
+      assert.deepEqual(killed.filter(pid => pid === 200 || pid === 103), []);
+    }
+    // PowerShell exits non-zero when one process has no creation date; the lines it did print still make the table, and a listing that timed out or printed nothing does not.
+    {
+      const table = parseWindowsProcessTable(Object.assign(new Error('exit 1'), { code: 1 }), '0 0 \r\n100 1 133\r\n101 100 134\r\n');
+      assert.deepEqual([...(table ?? [])], [[100, { ppid: 1, created: 133n }], [101, { ppid: 100, created: 134n }]]);
+      assert.equal(parseWindowsProcessTable(Object.assign(new Error('timed out'), { killed: true, signal: 'SIGTERM' }), '100 1 133\r\n'), undefined);
+      assert.equal(parseWindowsProcessTable(Object.assign(new Error('exit 1'), { code: 1 }), ''), undefined);
+    }
+    // Every listing and stop gets only the time left before the deadline, so the whole stop stays within it.
+    {
+      const { table, deps } = windowsTable([[100, 1, 10], [101, 100, 20]], { killsFrom: 2 });
+      const budgets = [];
+      const listProcesses = deps.listProcesses;
+      const taskkill = deps.taskkill;
+      deps.deadlineMs = 400;
+      deps.listProcesses = async budget => { budgets.push(budget); return listProcesses(); };
+      deps.taskkill = async (pid, budget) => { budgets.push(budget); return taskkill(pid); };
+      assert.equal(await killWindowsTree(100, deps), true);
+      assert.equal(table.size, 0);
+      assert.ok(budgets.length >= 4 && budgets.every(budget => Number.isInteger(budget) && budget > 0 && budget <= 400), `budgets ${budgets}`);
+      assert.ok(budgets[budgets.length - 1] < budgets[0], 'the time left shrinks');
+    }
+    // A process listing that fails leaves cleanup unconfirmed.
+    {
+      const { deps } = windowsTable([[100, 1, 10]]);
+      deps.listProcesses = async () => { throw new Error('listing failed'); };
+      assert.equal(await killWindowsTree(100, deps), false);
+    }
   }
 
   // A descendant that starts its own process group is killed and verified too; Linux confirms cleanup, while other POSIX systems report unknown.

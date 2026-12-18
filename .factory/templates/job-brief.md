@@ -26,7 +26,7 @@
 - Acceptance criteria:
 - Checks and expected evidence:
 - Selected methods and required evidence: `<list only methods selected for this job; resolve each canonical skill and required reference at the pinned checkpoint. For each method, state the observable evidence needed to assess application and its provenance, or state that no method is selected. For selected TDD, require a test-only RED commit before the production change and the following GREEN commit for each behavioral contract; this is the TDD red result before implementation. Require the attempt template's Method application report entry for them. When honest RED is impossible, require the reason and consequence as a declared deviation; disclosure does not waive acceptance. Examples for other methods: debug reproduction and discriminating causal check; E2E journey/surface and sensitivity or boundary evidence required by that skill. Do not create universal TDD/E2E requirements or require blanket evidence for unselected methods>`.
-- Methodology considered: `<for each resource whose trigger in the coordinator skill's optional methodology triggers table applies, "selected" or "not selected: <reason>"; omit resources whose trigger does not apply. This is a decision record, not a requirement to load anything>`.
+- Methodology considered: `<one nested bullet per resource of the coordinator skill's optional methodology triggers table, in table order: "  - <resource>: selected: <how it applies>" or "  - <resource>: not selected: <reason>" (a trigger that does not apply is "not selected: trigger does not apply"). The commit guard refuses a brief that omits a resource or gives no reason. This is a decision record, not a requirement to load anything>`.
 - Required engineering references and application evidence: `<list only references required for this task. For each, require reference → concrete application in the candidate (path/line or commit), or “not applicable / deliberately not applied” with a reason. The reviewer records the outcomes the review template's Reference-application outcomes field defines>`.
 - Required-resource consumption evidence: `<for each required resource, require the attempt template's Required-resource consumption entry>`.
 
@@ -36,6 +36,10 @@
 - Criteria: Standards and Spec criteria the reviewer must assess:
 - Constraints: reviewer profile, model and effort, read-only requirement, exact candidate identity, and any excluded areas:
 - Review round in this job, and prior review IDs with their candidate identities (`none` for round 1):
+
+## Flow
+
+Optional; delete this section unless the job may skip the independent review. `isswf-flow` reads only one fenced `json` block here: `{ "review": "light", "paths": [<exact repository-relative files>], "coverage": [{ "criterion": <n>, "command": "node tests/<file>.mjs ." }] }` (docs/en/operations.md, "Job flow"). Any other content gives the full flow.
 
 ## Inputs and bases
 
