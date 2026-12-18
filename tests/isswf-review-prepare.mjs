@@ -462,6 +462,7 @@ try {
   await refuses(elsewhere, 'invalid-record', 'a re-run of an inconclusive review on another candidate');
   assert.deepEqual(elsewhere.violations.map(({ file, code }) => ({ file, code })), [{ file: join(root, `${JOB}/V003.md`), code: 'review-round-unchained' }], 'the refusal names the round violation of the review it would create');
   assert.deepEqual(await readdir(roundOut).catch(() => []), [], 'the round refusal writes no handoff file');
+  assert.ok(elsewhere.violations[0].message.includes('See rule `review-round-without-correction` in the review template.'), `the round refusal names its template rule: ${elsewhere.violations[0].message}`);
   // The same candidate as a delta from the inconclusive review's candidate is the chained round the record check accepts.
   const chained = prepare({ '--checkpoint': deltaCandidate, '--candidate': deltaCandidate, '--base': undefined, '--out': roundOut }, { allow: false });
   assert.equal(chained.ok, true, JSON.stringify(chained));
@@ -476,8 +477,15 @@ try {
   const staleChecks = prepare({ '--checkpoint': deltaCandidate, '--candidate': deltaCandidate, '--base': undefined, '--out': recordedOut }, { allow: false });
   await refuses(staleChecks, 'recorded-checks-other-code', 'checks recorded at a commit with other code');
   assert.equal(staleChecks.field, 'A900', 'the refusal names the attempt record');
+  assert.ok(staleChecks.detail.includes('See rule `recorded-checks-other-code` in the attempt template.'), 'the refusal names the template line to follow');
+  assert.ok(staleChecks.detail.includes('`node --version` exit 0'), `the refusal names the entry it read: ${staleChecks.detail}`);
   assert.equal(staleChecks.expected, deltaCandidate, 'the refusal names the candidate the checks should have run on');
   assert.deepEqual(await readdir(recordedOut).catch(() => []), [], 'the recorded-checks refusal writes no handoff file');
+  // An "at <sha>" outside the checks field (a changed-path note, an authorization line) is not a reported check.
+  await write(`${JOB}/A900.md`, attemptRecord('A900', `  - note, decided at ${base}\n- Checks run and observed results:\n  - \`node --version\` exit 0 at ${deltaCandidate} (2 passed; 1 failed on retry)\n`));
+  const outsideField = prepare({ '--checkpoint': deltaCandidate, '--candidate': deltaCandidate, '--base': undefined, '--out': recordedOut }, { allow: false });
+  assert.equal(outsideField.ok, true, `an at-commit outside the checks field and a semicolon inside an entry are accepted: ${JSON.stringify(outsideField)}`);
+  await rm(outsideField.record);
   await write(`${JOB}/A900.md`, attemptWithCheck('0'.repeat(40)));
   const unknownChecks = prepare({ '--checkpoint': deltaCandidate, '--candidate': deltaCandidate, '--base': undefined, '--out': recordedOut }, { allow: false });
   await refuses(unknownChecks, 'commit-not-found', 'checks recorded at a commit the repository lacks');
@@ -540,6 +548,16 @@ try {
   assert.ok((await readFile(piLaunch.taskFile, 'utf8')).split('\n').includes(`Child context: ${join(factory, '.agents', 'hosts', 'pi.md')}`), 'the Pi task names the Pi host guide');
   await rm(piLaunch.record);
   await write('.factory/dispatch-selection.json', claudeSelection);
+
+  // `--selection` names the reviewer's model and effort for this review: the record states them and the printed command carries the same file.
+  const chosenFile = join(temp, "chosen selection's.json");
+  await writeFile(chosenFile, JSON.stringify({ ...selection, agents: { ...selection.agents, claude: { 'isswf-reviewer': { model: 'sonnet', effort: 'low' } } } }));
+  const chosen = prepare({ '--checkpoint': recordsOnly, '--candidate': recordsOnly, '--base': undefined, '--out': join(temp, 'launch-chosen'), '--selection': chosenFile }, { allow: false });
+  assert.equal(chosen.ok, true, JSON.stringify(chosen));
+  assert.ok((await readFile(chosen.record, 'utf8')).includes('requested `sonnet`/`low`'), 'the record states the chosen model and effort');
+  assert.ok(chosen.dispatch.endsWith(` --record-dir ${chosen.recordDir} --selection ${quoted(chosenFile)}`), 'the command carries the same selection file');
+  await rm(chosen.record);
+  await refuses(prepare({ '--checkpoint': recordsOnly, '--candidate': recordsOnly, '--base': undefined, '--out': join(temp, 'launch-relative'), '--selection': 'relative.json' }, { allow: false }), 'invalid-selection', 'relative selection');
 
   // Replay of the recorded RED and GREEN pairs. Only a command the brief lists at the checkpoint runs; an attempt supplies the commits of
   // a pair, read from the candidate. The scripts are real test files: a failed assertion, a thrown setup error, a missing file and a

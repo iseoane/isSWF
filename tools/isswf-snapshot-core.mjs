@@ -1,6 +1,6 @@
 // No Node imports and no `process` access: hook runtimes that only offer an injected fs (the Claude
 // Code pane's `$.fs`) load this module. tools/isswf-snapshot.mjs is the Node wrapper.
-import { deriveJobState, nextJob, parsePlan, planErrorDetail, planType } from './isswf-plan-core.mjs';
+import { deriveJobState, nextJob, parsePlan, planErrorDetail, planType, retrospectiveFrom, retrospectiveMissing } from './isswf-plan-core.mjs';
 
 export const SCHEMA_VERSION = 1;
 
@@ -230,7 +230,7 @@ async function readJob(fs, job, dirs, initiativeId, skipped) {
   };
 }
 
-async function readInitiative(fs, id, dir, worktreeStateDirs, skipped, { includeCompleted = false, job: selectedJob } = {}) {
+async function readInitiative(fs, id, dir, worktreeStateDirs, skipped, { includeCompleted = false, job: selectedJob, from } = {}) {
   const join = joiner(dir);
   const planPath = join(dir, 'plan.md');
   const plan = await readBounded(fs, planPath, skipped, { regular: true });
@@ -248,7 +248,7 @@ async function readInitiative(fs, id, dir, worktreeStateDirs, skipped, { include
   }
   // A closed initiative is not drawn by default, so its job folders are never opened; reporting opts in.
   if (!includeCompleted && jobs.every(job => job.reportedStatus === 'completed')) {
-    return { id, title: title ?? UNKNOWN, status: 'closed', jobs: jobs.map(job => ({ id: job.id, status: job.reportedStatus, dependsOn: job.dependencies, blocker: job.blocker })) };
+    return { id, title: title ?? UNKNOWN, status: 'closed', ...(retrospectiveMissing(id, plan, from) && { retrospectiveMissing: true }), jobs: jobs.map(job => ({ id: job.id, status: job.reportedStatus, dependsOn: job.dependencies, blocker: job.blocker })) };
   }
   // Only worktrees that hold this initiative's job folders are listed per job.
   const worktreeBases = [];
@@ -269,14 +269,14 @@ async function readInitiative(fs, id, dir, worktreeStateDirs, skipped, { include
  * next eligible job and the non-completed jobs whose blocker is not `None.`. An initiative whose plan cannot be parsed keeps its id,
  * status and reason. The snapshot's jobs name dependencies `dependsOn`; `nextJob` reads the portfolio's `dependencies`.
  */
-export function portfolioInitiative({ id, title, status, jobs = [], reason }) {
+export function portfolioInitiative({ id, title, status, jobs = [], reason, retrospectiveMissing: retrospectivePending }) {
   if (!['parsed', 'observed', 'closed'].includes(status)) return { id, status: 'unknown', ...(reason && { reason }) };
   const counts = {};
   for (const job of jobs) counts[job.status] = (counts[job.status] ?? 0) + 1;
   const open = jobs.some(job => job.status !== 'completed');
   const awaitingOperator = jobs.filter(job => job.status !== 'completed' && job.blocker !== NO_BLOCKER).map(({ id: jobId, status: jobStatus, blocker }) => ({ id: jobId, status: jobStatus, blocker }));
   const withDependencies = jobs.map(job => ({ ...job, dependencies: job.dependencies ?? job.dependsOn ?? [] }));
-  return { id, title, status: 'observed', open, counts, ...(open && { next: nextJob(withDependencies), awaitingOperator }) };
+  return { id, title, status: 'observed', open, counts, ...(open && { next: nextJob(withDependencies), awaitingOperator }), ...(!open && retrospectivePending && { retrospectivePending }) };
 }
 
 const isAbsolute = path => /^(?:[\\/]|[A-Za-z]:[\\/])/.test(path);
@@ -352,7 +352,8 @@ export async function initiativesDir(project, fs) {
   if (!isAbsolute(project)) throw Error('absolute --project required');
   project = project.replace(/(?<=.)[\\/]+$/, '');
   const join = joiner(project);
-  return { project, join, stateDir: join(project, await selectState(fs, project, join), 'initiatives') };
+  const state = join(project, await selectState(fs, project, join));
+  return { project, join, state, stateDir: join(state, 'initiatives') };
 }
 
 /** Every initiative under the active state directory, including unopened and closed ones, with its jobs. */
@@ -361,8 +362,8 @@ export async function readInitiatives(project, fs, options = {}) {
   if (selectedJob !== undefined && selectedInitiative === undefined) throw Error('job selection requires initiative');
   if (selectedInitiative !== undefined && !/^I\d+$/u.test(selectedInitiative)) throw Error(`invalid initiative selector: ${selectedInitiative}`);
   if (selectedJob !== undefined && !/^J\d+$/u.test(selectedJob)) throw Error(`invalid job selector: ${selectedJob}`);
-  let join, stateDir;
-  ({ project, join, stateDir } = await initiativesDir(project, fs));
+  let join, state, stateDir;
+  ({ project, join, state, stateDir } = await initiativesDir(project, fs));
   if (!(await fs.exists(stateDir))) throw Error(`no initiatives directory at ${stateDir}`);
   const worktreeStateDirs = await linkedStateDirs(fs, project, join, stateDir);
   const skipped = [];
@@ -373,7 +374,8 @@ export async function readInitiatives(project, fs, options = {}) {
     ids = [selectedInitiative];
   }
   // Explicit selection opens the chosen initiative even when every job is completed.
-  const selectedOptions = selectedInitiative === undefined ? options : { ...options, includeCompleted: true };
+  const from = retrospectiveFrom(await readBounded(fs, join(state, 'retrospective.json'), skipped, { regular: true }) ?? '');
+  const selectedOptions = { ...options, from, ...(selectedInitiative !== undefined && { includeCompleted: true }) };
   for (const id of ids) initiatives.push(await readInitiative(fs, id, join(stateDir, id), worktreeStateDirs, skipped, selectedOptions));
   return { schemaVersion: SCHEMA_VERSION, project, stateDir, initiatives, skipped };
 }
@@ -383,8 +385,12 @@ export async function readSnapshot(project, fs, options = {}) {
   const snapshot = await readInitiatives(project, fs, options);
   const initiatives = [];
   const unopened = [];
+  const retrospectivePending = [];
   for (const initiative of snapshot.initiatives) {
-    if (initiative.status === 'closed') continue;
+    if (initiative.status === 'closed') {
+      if (initiative.retrospectiveMissing) retrospectivePending.push({ id: initiative.id, title: initiative.title });
+      continue;
+    }
     const { jobs } = initiative;
     if (initiative.status === 'parsed' && jobs.every(j => j.status === 'pending' && j.recordCount === 0)) {
       unopened.push({ id: initiative.id, title: initiative.title });
@@ -392,5 +398,5 @@ export async function readSnapshot(project, fs, options = {}) {
     }
     initiatives.push(initiative);
   }
-  return { ...snapshot, initiatives, unopened };
+  return { ...snapshot, initiatives, unopened, retrospectivePending };
 }
