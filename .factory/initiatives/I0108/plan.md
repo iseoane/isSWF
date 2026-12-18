@@ -395,13 +395,13 @@ Integration: initiative-branch
 
 ## J022
 
-- Status: pending
+- Status: in-progress
 - Size: S, retrospective procedure and dispatch input
 - Objective: An initiative retrospective is analyzed by a researcher from the ledger and the usage report, and the coordinator only adopts or rejects its proposals
 - Depends on: J020, J021
-- Brief: [brief-r1.md](jobs/J022/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J022/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when the operator starts this job or the initiative.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
