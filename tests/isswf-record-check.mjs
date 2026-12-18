@@ -891,4 +891,51 @@ try {
   assert.deepEqual(idCodes('A001.md', attemptLabel, 'I0002/J001, A001', { newRecord: undefined }), [[], []]);
 }
 
+// A new record states, for each resource its brief selects or lists, an outcome: the method report and reference map of an attempt, the method assessment of a review.
+const applicationBrief = [
+  '- Methodology considered (every resource of the coordinator trigger table):',
+  '  - isswf-writing: not selected: trigger does not apply.',
+  '  - isswf-tdd: selected: each criterion has a failing test first.',
+  '  - isswf-security: selected: a new input.',
+  '- Required engineering references: `.agents/roles/references/code-quality.md`, `.agents/roles/references/comments.md`.',
+].join('\n');
+const methodLabel = 'Method application report:';
+const referenceLabel = 'Required-reference application map:';
+const assessmentLabel = 'Selected-method evidence assessment:';
+const applicationCodes = ({ name = 'A001.md', body = '', brief = applicationBrief, newRecord = true, eol = '\n' }) => checkRecord({
+  path: recordPaths(name)[0],
+  text: `${name[0] === 'A' ? attempt([], attemptFields) : attempt([], reviewFields).replace('# Attempt report', '# Review report')}${body}`.replaceAll('\n', eol),
+  brief,
+  newRecord,
+}).violations.filter(({ code }) => /application-missing$|assessment-missing$/u.test(code)).map(({ code, message }) => [code, ...['isswf-tdd', 'isswf-security', 'isswf-writing', 'code-quality', 'comments'].filter(word => message.includes(word))]);
+const fullMethods = `- ${methodLabel} isswf-tdd: applied, RED ${'a'.repeat(40)} GREEN ${'b'.repeat(40)}; isswf-security: not applicable, no new input after all\n`;
+const fullReferences = `- ${referenceLabel} code-quality.md: applied at tools/isswf-record-check-core.mjs:140; comments.md: not applicable, no comment added\n`;
+assert.deepEqual(applicationCodes({ body: fullMethods + fullReferences }), [], 'a complete record passes');
+assert.deepEqual(applicationCodes({ body: fullReferences }), [['method-application-missing', 'isswf-tdd'], ['method-application-missing', 'isswf-security']], 'a missing method report names each selected method');
+assert.deepEqual(applicationCodes({ body: `- ${methodLabel} \`<for each selected method, state applied>\`\n${fullReferences}` }), [['method-application-missing', 'isswf-tdd'], ['method-application-missing', 'isswf-security']], 'the template placeholder states nothing');
+assert.deepEqual(applicationCodes({ body: `- ${methodLabel} isswf-tdd: applied at ${'a'.repeat(40)}\n${fullReferences}` }), [['method-application-missing', 'isswf-security']], 'one selected method without an entry');
+assert.deepEqual(applicationCodes({ body: `- ${methodLabel} isswf-tdd was read; isswf-security: not applicable, no new input\n${fullReferences}` }), [['method-application-missing', 'isswf-tdd']], 'a name without an outcome');
+assert.deepEqual(applicationCodes({ body: `- ${methodLabel} isswf-writing: not applied, not selected\n${fullReferences}` }), [['method-application-missing', 'isswf-tdd'], ['method-application-missing', 'isswf-security']], 'a method the brief does not select does not count');
+assert.deepEqual(applicationCodes({ body: `${fullMethods}` }), [['reference-application-missing', 'code-quality'], ['reference-application-missing', 'comments']], 'a missing reference map names each listed reference');
+assert.deepEqual(applicationCodes({ body: `${fullMethods}- ${referenceLabel} code-quality.md: applied at tools/x.mjs:1\n` }), [['reference-application-missing', 'comments']], 'one listed reference omitted');
+assert.deepEqual(applicationCodes({ body: `${fullMethods}- ${referenceLabel} \`<for each required engineering reference>\`\n` }).map(([code]) => code), ['reference-application-missing', 'reference-application-missing'], 'the reference placeholder states nothing');
+assert.deepEqual(applicationCodes({ body: `- ${methodLabel}\n  - isswf-tdd: applied\n    - RED ${'a'.repeat(40)}\n  - isswf-security: not applicable\n    - no new input\n- ${referenceLabel}\n  - \`code-quality.md\` observed in the candidate, commit ${'c'.repeat(40)}\n  - comments.md: deliberately not applied, no comment needed\n` }), [], 'nested bullets count, an outcome may sit under its resource');
+assert.deepEqual(applicationCodes({ body: `- ${methodLabel}\n  - isswf-tdd: applied\n  - isswf-security: reviewed\n${fullReferences}` }), [['method-application-missing', 'isswf-security']], 'an outcome under another resource does not serve this one');
+assert.deepEqual(applicationCodes({ body: (fullMethods + fullReferences).toUpperCase() }), [], 'names and outcomes match case-insensitively');
+assert.deepEqual(applicationCodes({ body: fullMethods + fullReferences, eol: '\r\n' }), [], 'CRLF records');
+assert.deepEqual(applicationCodes({ body: '', eol: '\r\n' }).length, 4, 'CRLF records, empty');
+assert.deepEqual(applicationCodes({ body: '', newRecord: false }), [], 'a record present at the base is not checked');
+assert.deepEqual(applicationCodes({ body: '', brief: undefined }), [], 'without a readable brief nothing is checked');
+assert.deepEqual(applicationCodes({ body: '', brief: '- Methodology considered:\n  - isswf-tdd: not selected: trigger does not apply.\n- Required engineering references and application evidence: none.\n' }), [], 'a brief that selects nothing and lists no references is not judged');
+assert.deepEqual(applicationCodes({ body: '', brief: '- Selected methods and required evidence: none.\n- Required engineering references and application evidence: none.\n' }), [], 'the older brief form with none');
+assert.deepEqual(applicationCodes({ body: '', brief: '- Selected methods and required evidence: isswf-tdd red/green pairs.\n- Required engineering references and application evidence: `.agents/skills/isswf-writing/SKILL.md`.\n' }), [['method-application-missing', 'isswf-tdd'], ['reference-application-missing', 'isswf-writing']], 'the older brief form names methods and references');
+// A review states an assessment of the selected methods, whose entries it does not judge one by one.
+assert.deepEqual(applicationCodes({ name: 'V001.md', body: '' }), [['method-assessment-missing']], 'a review without the assessment');
+assert.deepEqual(applicationCodes({ name: 'V001.md', body: `- ${assessmentLabel} \`<assess under Standards>\`\n` }), [['method-assessment-missing']], 'the review placeholder states nothing');
+assert.deepEqual(applicationCodes({ name: 'V001.md', body: `- ${assessmentLabel} not re-run: relied on the worker's RED/GREEN\n` }), [], 'a filled assessment');
+assert.deepEqual(applicationCodes({ name: 'V001.md', body: `- ${assessmentLabel}\n  - reran the pair\n` }), [], 'a nested assessment');
+assert.deepEqual(applicationCodes({ name: 'V001.md', body: '', brief: '- Selected methods and required evidence: none.\n' }), [], 'a review of a brief that selects no method');
+assert.deepEqual(applicationCodes({ name: 'V001.md', body: '', newRecord: false }), [], 'a review present at the base');
+assert.deepEqual(applicationCodes({ name: 'V001.md', body: fullMethods + fullReferences }), [['method-assessment-missing']], 'an attempt field does not fill a review');
+
 console.log('record check tests passed');
