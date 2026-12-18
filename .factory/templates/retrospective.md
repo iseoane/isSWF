@@ -35,7 +35,7 @@ Record failures, decisions, friction, and outcomes. Separate observed facts from
 
 One block per miss: a defect that passed review and local checks and was found later. Copy the blocks the coordinator recorded when it observed each miss; an empty list is valid. Never edit a reviewer's verdict.
 
-- Kind: revert, ci-only, later-contradicted, uncovered-commit, bug-issue, or false-pass
+- Kind: revert, ci-only, later-contradicted, uncovered-commit, later-fix, operator-correction, bug-issue, or false-pass
 - Observer and evidence:
 - Candidate SHA that passed and passing review (verdict quoted):
 - Local checks on that candidate:
