@@ -239,17 +239,21 @@ Integration: initiative-branch
 
 ## J012
 
-- Status: in-progress
+- Status: completed
 - Size: S, review-prepare refusal and brief guidance
 - Objective: A semantic review handoff names the checks of the affected behavior, not only of the changed lines, and is refused without any
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J012/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - brief.md asks for the checks of the affected behavior (including J011's consumers when available); `isswf-review-prepare` refuses a semantic or combined review whose brief names no check, with a named code; mechanical-only flows are unaffected; en/es docs; focused tests.
+
+### Evidence
+
+- V002 pass on a0d9373e (delta from 59119a23); V001 F1 fixed; job-tier stamp at b1dc0e11, records-only commit after it
 
 ## J013
 
