@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { diffArguments, diffEnvironment, gitEnvironment, runGit } from './git-evidence.mjs';
 import { baseBranchRef, configuredBaseBranch } from './isswf-base-branch.mjs';
-import { buildEnvelope, MAX_DIFF_BYTES, remergeDiffArguments, supportsRemergeDiff } from './isswf-handoff-core.mjs';
+import { buildEnvelope, changedSymbols, codegraphCallers, consumersBlock, isCodePath, MAX_DIFF_BYTES, remergeDiffArguments, supportsRemergeDiff } from './isswf-handoff-core.mjs';
 import { reviewCoverage, reviewIds } from './isswf-handoff-coverage-core.mjs';
 import { REVIEWER_AGENTS, selectionEntry } from './isswf-dispatch-guard-core.mjs';
 import { planErrorDetail } from './isswf-plan-core.mjs';
@@ -135,6 +135,65 @@ function mergeRemergeDiffs({ git, binding, directory, stem, base, candidate }) {
   });
 }
 
+
+const SEARCH_TIMEOUT_MS = 5000;
+const SEARCH_MAX_BUFFER = 1024 * 1024;
+// The matches one symbol may list per file and in all, so a common name cannot fill the list before the limits of the block apply.
+const MATCHES_PER_FILE = 3;
+const MATCHES_PER_SYMBOL = 40;
+
+const codegraphAnswer = (symbol, root) => execFileSync('codegraph', ['node', symbol, '--path', root], { encoding: 'utf8', timeout: SEARCH_TIMEOUT_MS, maxBuffer: SEARCH_MAX_BUFFER, windowsHide: true });
+
+// The line of `path` at the candidate, or '' when the candidate has no such file.
+function candidateLines(git, candidate, path, cache) {
+  if (!cache.has(path)) {
+    let lines;
+    try { lines = git(['show', `${candidate}:${path}`]).split('\n'); } catch { lines = undefined; }
+    cache.set(path, lines);
+  }
+  return cache.get(path);
+}
+
+/**
+ * The callers and tests of the symbols the diff changes, read at the candidate and outside the files the diff changes, or `undefined` when the diff
+ * changes no code symbol or nothing consumes them. Codegraph answers when the project has a `.codegraph/` index and every question succeeds; the
+ * index describes the working tree, so each place it names is checked at the candidate. Otherwise a bounded `git grep -w` of the candidate answers.
+ * The block names its `source`; the limits and their named cuts are the core's.
+ */
+export async function findConsumers({ root, git, candidate, changed, diffText, runCodegraph = codegraphAnswer }) {
+  const { symbols, truncated } = changedSymbols(diffText);
+  if (!symbols.length) return undefined;
+  const skip = new Set(changed);
+  const lines = new Map();
+  const indexed = Boolean(await lstat(join(root, '.codegraph')).catch(() => undefined));
+  const viaCodegraph = () => symbols.map(symbol => ({
+    symbol,
+    references: codegraphCallers(runCodegraph(symbol, root)).filter(({ path }) => !skip.has(path) && isCodePath(path) && candidateLines(git, candidate, path, lines) !== undefined)
+      .map(({ path, line }) => ({ path, line, text: candidateLines(git, candidate, path, lines)[line - 1] ?? '' })),
+  }));
+  const viaGrep = () => symbols.map(symbol => {
+    let output = '';
+    try {
+      output = git(['grep', '-n', '-w', '-F', '-I', '--no-color', `--max-count=${MATCHES_PER_FILE}`, '-e', symbol, candidate, '--']);
+    } catch { /* no match, or a search the repository cannot run, lists nothing */ }
+    const references = [];
+    for (const row of output.split('\n')) {
+      const match = new RegExp(`^${candidate}:(.+?):(\\d+):(.*)$`, 'u').exec(row);
+      if (match && !skip.has(match[1]) && isCodePath(match[1])) references.push({ path: match[1], line: Number(match[2]), text: match[3] });
+      if (references.length >= MATCHES_PER_SYMBOL) break;
+    }
+    return { symbol, references };
+  });
+  let found;
+  let source = 'git-grep';
+  if (indexed) {
+    try { found = viaCodegraph(); source = 'codegraph'; } catch { /* the Git search below answers */ }
+  }
+  found ??= viaGrep();
+  const block = consumersBlock({ source, candidate, found, symbolsTruncated: truncated });
+  return block.files.length ? block : undefined;
+}
+
 async function writeHandoff({ target, git, base, candidate, since, out, host, stem, resourceRevision, fields, checks }) {
   const directory = resolve(out ?? tmpdir());
   if (isInside(await realpath(target.root), await realLocation(directory))) throw recordError('out-inside-project');
@@ -160,6 +219,12 @@ async function writeHandoff({ target, git, base, candidate, since, out, host, st
   const block = checks === undefined ? undefined : await checks();
   const checksPath = block === undefined ? undefined : join(directory, `${stem}.review-checks.json`);
   const checksBytes = checksPath === undefined ? undefined : Buffer.from(`${JSON.stringify(block, null, 2)}\n`, 'utf8');
+
+  // The consumers of the changed symbols are read at the candidate and written beside the handoff, so the reviewer can see a break outside the diff.
+  const changedFiles = git(['-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', '-z', base, candidate]).split('\0').filter(Boolean);
+  const consumers = await findConsumers({ root: target.root, git, candidate, changed: changedFiles, diffText: patch.toString('utf8') });
+  const consumersPath = consumers === undefined ? undefined : join(directory, `${stem}.consumers.json`);
+  const consumersBytes = consumers === undefined ? undefined : Buffer.from(`${JSON.stringify(consumers, null, 2)}\n`, 'utf8');
 
   const merges = mergeRemergeDiffs({ git, binding, directory, stem, base, candidate });
 
@@ -192,11 +257,13 @@ async function writeHandoff({ target, git, base, candidate, since, out, host, st
     reviewer,
     resources: resources.map(path => ({ path, absolutePath: join(FACTORY_ROOT, ...path.split('/')), blob: blobAt(git, resourceRevision, path) })),
     ...(checksPath ? { checks: { path: checksPath, bytes: checksBytes.length, sha256: createHash('sha256').update(checksBytes).digest('hex') } } : {}),
+    ...(consumers && { consumers: { path: consumersPath, bytes: consumersBytes.length, sha256: createHash('sha256').update(consumersBytes).digest('hex'), source: consumers.source, files: consumers.files, truncated: consumers.truncated } }),
   });
   const text = Buffer.from(`${JSON.stringify(envelope, null, 2)}\n`, 'utf8');
   await mkdir(directory, { recursive: true });
   await writeOnce(diffPath, patch);
   if (checksPath) await writeOnce(checksPath, checksBytes);
+  if (consumersPath) await writeOnce(consumersPath, consumersBytes);
   if (guideCopy) await writeOnce(guideCopy, Buffer.from(git(['cat-file', 'blob', guideBlob]), 'utf8'));
   for (const merge of merges) await writeOnce(merge.path, merge.patch);
   if (delta) await writeOnce(delta.path, delta.patch);
@@ -208,6 +275,7 @@ async function writeHandoff({ target, git, base, candidate, since, out, host, st
     guideCopy ? `review-guide: ${guideCopy} (REVIEW.md at base ${base})` : `review-guide: absent at base ${base}`,
     ...(guideChanged ? ["review-guide-changed: the candidate changes REVIEW.md; it needs a person's approval"] : []),
     ...(checksPath ? [`review-checks: ${checksPath}`] : []),
+    ...(consumersPath ? [`consumers: ${consumersPath}`] : []),
     ...merges.map(merge => `remerge-diff: ${merge.path} (merge ${merge.merge})`),
     ...(delta ? [`delta-diff: ${delta.path} (since ${delta.since})`] : [])] };
 }

@@ -312,7 +312,7 @@ try {
     assert.deepEqual(entry.files, ['src/use.mjs', 'tests/lib.test.mjs'], 'the exact files the reviewer may read: the caller and the test, not the changed file or the documentation');
     const block = JSON.parse(consumersBytes.toString('utf8'));
     assert.deepEqual([block.schema, block.candidate, block.symbols.map(item => item.symbol)], ['isswf.consumers/1', libCandidate, ['compute']]);
-    assert.deepEqual(block.symbols[0].references.map(ref => [ref.path, ref.kind, ref.line]), [['src/use.mjs', 'caller', 2], ['tests/lib.test.mjs', 'test', 2]]);
+    assert.deepEqual(block.symbols[0].references.map(ref => [ref.path, ref.kind, ref.line]), [['src/use.mjs', 'caller', 1], ['src/use.mjs', 'caller', 2], ['tests/lib.test.mjs', 'test', 1], ['tests/lib.test.mjs', 'test', 2]]);
     assert.ok(listed.promptLines.includes(`consumers: ${resolve(entry.path)}`) || listed.promptLines.includes(`consumers: ${entry.path}`), 'the prompt names the consumers file');
     // The list is read at the candidate: a working-tree edit after the commit changes nothing.
     await write('src/use.mjs', 'export const total = 0;\n');
@@ -322,7 +322,6 @@ try {
 
     // Codegraph answers when the project is indexed and its answer names files the candidate holds; otherwise the Git search answers and names itself.
     const { findConsumers } = await import(pathToFileURL(join(source, 'tools/isswf-handoff.mjs')));
-    const gitIn = (...args) => git(root, ...args);
     const diffText = git(root, 'diff', libBase, libCandidate);
     const common = { root, git: args => git(root, ...args), candidate: libCandidate, changed: ['src/lib.mjs'], diffText };
     await mkdir(join(root, '.codegraph'), { recursive: true });
@@ -334,7 +333,6 @@ try {
     await rm(join(root, '.codegraph'), { recursive: true });
     assert.equal((await findConsumers({ ...common, runCodegraph: () => { throw new Error('not asked without an index'); } })).source, 'git-grep');
     assert.equal(await findConsumers({ ...common, diffText: 'diff --git a/docs/x.md b/docs/x.md\n+function nothing() {\n' }), undefined, 'a diff that changes no code symbol lists no consumers');
-    void gitIn;
   }
 } finally {
   await rm(temp, { recursive: true, force: true });

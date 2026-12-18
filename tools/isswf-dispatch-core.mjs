@@ -188,7 +188,7 @@ async function factoryAgentsRule(factoryRoot, platform) {
 
 /**
  * The Read approvals for a Claude reviewer's handoff files, shared by the bound and unbound launch shapes: the Read of exactly
- * the handoff files — the envelope, its diff and the review-guide copy, review-checks, delta diff and remerge diffs the
+ * the handoff files — the envelope, its diff and the review-guide copy, review-checks, consumers list, delta diff and remerge diffs the
  * envelope names — and, through one more allowlist rule, of the factory root's `.agents/` directory (role profile, host guides,
  * skills and their references); no rule covers the rest of the factory root. acpx matches a permission-policy rule on the whole
  * permission title, and the Claude adapter titles a ranged Read `Read <path> (start - end)`, so the policy alone cannot cover a ranged read; the allowlist rules are matched on the
@@ -217,6 +217,7 @@ export async function handoffReadOptions({ task, recordDir, policyName, factoryR
     ...(typeof envelope?.diff?.path === 'string' ? [envelope.diff.path] : []),
     ...(typeof envelope?.reviewGuide?.copy === 'string' ? [envelope.reviewGuide.copy] : []),
     ...(typeof envelope?.checks?.path === 'string' ? [envelope.checks.path] : []),
+    ...(typeof envelope?.consumers?.path === 'string' ? [envelope.consumers.path] : []),
     ...(typeof envelope?.deltaDiff?.path === 'string' ? [envelope.deltaDiff.path] : []),
     ...(Array.isArray(envelope?.remergeDiffs) ? envelope.remergeDiffs.map(entry => (typeof entry?.path === 'string' ? entry.path : undefined)).filter(Boolean) : []),
   ];
