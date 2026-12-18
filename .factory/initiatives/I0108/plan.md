@@ -701,9 +701,9 @@ Integration: initiative-branch
 - Size: S, identity check correction (security-focused review)
 - Objective: A legacy identity allowlist that does not parse refuses integration instead of disabling the identity check
 - Depends on: J033
-- Brief: [brief-r1.md](jobs/J041/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J041/brief-r2.md)
 - Blocker: None.
-- Next step: Worker attempt A001 once J040 is integrated (one job at a time, operator 2026-12-18).
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
