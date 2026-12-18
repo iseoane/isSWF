@@ -108,8 +108,9 @@ try {
   await refuses(prepare({ '--base': candidate, '--candidate': base }), 'candidate-not-descendant', 'reversed range');
   await refuses(prepare({ '--host': 'pi' }), 'reviewer-selection-missing', 'no Pi reviewer selection');
   await write('.factory/initiatives/I0001/plan.md', planText('pending'));
-  await refuses(prepare(), 'job-not-in-progress', 'pending job');
+  await refuses(prepare({ '--checkpoint': base }), 'job-not-in-progress', 'pending job');
   await write('.factory/initiatives/I0001/plan.md', planText('in-progress'));
+  await refuses(prepare({ '--checkpoint': base }), 'brief-not-found', 'brief absent at the checkpoint');
 
   // A brief that names no check gives the handoff nothing to replay, so the review is refused before any worktree or handoff exists;
   // a brief that names one prepares (every other scenario here).
