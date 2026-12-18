@@ -21,6 +21,8 @@
 
 ## Scope and acceptance
 
+- Impact map: `<required from size S up; XS is exempt. The consumers of what changes, the existing guards and checks that already cover it, the reusable helpers and contracts, and the tests that exercise it, each with path:line read at the target base. The commit guard refuses a new S-or-larger brief without a non-empty field>`.
+- Quality inventory: `<required from size S up; XS is exempt. The project's five quality areas (lint, tests, build, dead code, duplicated logic) with observed evidence, missing checks and proportional recommendations, as the coordinator skill's brief reference describes. The commit guard checks the field is present and non-empty; its content is a judgment for the reviewer>`.
 - Included paths or behavior:
 - Explicit exclusions:
 - Acceptance criteria:

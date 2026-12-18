@@ -4,7 +4,7 @@ import { tokenize } from './isswf-command-core.mjs';
 import { parsePlan, planErrorDetail } from './isswf-plan-core.mjs';
 import { BASE_BRANCH_CONFIG, baseBranchRef, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
 import { correctionChains } from './isswf-handoff-coverage-core.mjs';
-import { briefMethodologyProblems, skillPathOf, triggerResources } from './isswf-brief-methodology-core.mjs';
+import { briefMethodologyProblems, briefSectionProblems, skillPathOf, triggerResources } from './isswf-brief-methodology-core.mjs';
 import { changedPathsArgs, checkRecord, splitChangedPaths } from './isswf-record-check-core.mjs';
 import { NOTE_DIR, parseNote } from './isswf-compaction-core.mjs';
 import { isRecordPath, joiner, RECORD_NAME } from './isswf-snapshot-core.mjs';
@@ -112,14 +112,17 @@ const describe = (path, { code, job, field, line }) => `${path}: ${code}${[job, 
 const BRIEF = /^(?:\.isswf|\.factory)\/initiatives\/[^/]+\/jobs\/[^/]+\/brief-r\d+\.md$/u;
 
 /**
- * The problems with a brief this commit adds or changes: a resource of the coordinator skill's trigger table that its `Methodology considered` field omits or leaves without a reason.
+ * The problems with a brief this commit adds or changes: a resource of the coordinator skill's trigger table that its `Methodology considered` field omits or leaves without a reason, and, for a new S-or-larger brief, a missing or empty `Impact map` or `Quality inventory` field.
  * A brief the merge in progress carries unchanged from its other parent is not checked; a fault in any lookup returns [] (the commit is allowed).
  */
 async function briefViolations({ path, text, root, git, read }) {
   try {
     if (text.length > MAX_RECORD_CHARS || await carriedByMerge({ path, text, root, git })) return [];
     const resources = triggerResources(await read(skillPathOf(import.meta.url)));
-    return briefMethodologyProblems(text, resources).map(problem => `${path}: ${problem}`);
+    // The impact map and quality inventory are required of a new brief only; one already committed keeps its older form.
+    const tracked = await git(['ls-tree', 'HEAD', '--', path], root);
+    const problems = [...briefMethodologyProblems(text, resources), ...(tracked.exitCode === 0 && !tracked.stdout.trim() ? briefSectionProblems(text) : [])];
+    return problems.map(problem => `${path}: ${problem}`);
   } catch {
     return [];
   }
