@@ -71,8 +71,11 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$EVENT_NAME" = pull_request ]; then
-            # The base's checker and allowlist judge the pull request, so a change to the allowlist or checker alone cannot allow its own pull request; the first one that adds them uses its own.
-            git checkout "$BASE_SHA" -- tools/check-identities.mjs .github/allowed-identities.json 2>/dev/null || true
+            # The base's checker, its state directory lookup and its allowlist judge the pull request, so a change to them alone cannot allow its own pull request; the first one that adds them uses its own.
+            # Each path is restored on its own, because a base before the allowlist moved to .factory/ has only .github/allowed-identities.json, which its checker reads.
+            for path in tools/check-identities.mjs tools/project-state.mjs .factory/allowed-identities.json .github/allowed-identities.json; do
+              git checkout "$BASE_SHA" -- "$path" 2>/dev/null || true
+            done
             node tools/check-identities.mjs "$BASE_SHA..$HEAD_SHA"
             # The opener's login too: GitHub restricts by default, on public repositories, the base-token event that could close such a pull request, and this repository does not enable it, so this required check keeps it from merging.
             node tools/check-identities.mjs --login "$OPENER_LOGIN"
