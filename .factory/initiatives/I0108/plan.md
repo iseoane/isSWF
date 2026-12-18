@@ -12,6 +12,7 @@ Integration: initiative-branch
 - 2026-12-18: Stage 4 (review): the Claude reviewer has no shell and reads only the handoff files, so it cannot see consumers outside the diff, and it reruns nothing beyond what review-prepare replays. Operator: "ok a añadir j011 y j012". The reviewer effort (opus/low) was raised as an operator configuration question, not a job.
 - 2026-12-18: Asked whether to raise the Claude reviewer effort from low to medium. Operator: "en su momento ponerlo a medium o low no parecia haber gran diferencia". Kept at opus/low.
 - 2026-12-18: Stage 6 (closing): I0104, I0105, I0106 and I0107 closed without the closing.md retrospective decision line; only I0103 has one. Operator: "si" to J018.
+- 2026-12-18: Asked about a pasted proposal (every agent PR with overview, before/after screenshots, risk level, security and performance audits; auto-merge the low-risk ones). Coordinator view: the PR structure and author risk already exist in isswf-pr; blanket audits become boilerplate; author-declared risk must not drive auto-merge (J013-J017). Operator: "recuerda que esto es una factoria, panel o web y si es posible app de escritorio si estamos en una app de esos estilos, si han tenido cambios esteticos". Added J019 for before/after captures in target projects with a visual surface.
 
 - 2026-12-18: During the I0108 workflow review (stage 5, integration) the coordinator observed that the LOW/MEDIUM/HIGH risk that decides whether a job merges under the standing permission is the coordinator's own unrecorded judgment, and proposed a check (I0108 J013). Operator: "lo del juicio lo tratare a futuro". The operator then asked to evaluate Warp's merge-risk page (https://www.warp.dev/merge-risk and its skill warpdotdev/common-skills `.agents/skills/merge-risk/SKILL.md`: Alignment, Impact x2, Verification x2, Rollback cost x1.5, Error detection; weighted mean, low < 1.5, medium < 2.25, high >= 2.25), the Claude Ship post (https://claude.dev/blog/the-work-after-you-open-a-pr/: Claude Approvals path rules, strictest rule wins, no-override human paths, observe before enforce) and Claude Code's eval-builder. Coordinator recommendation: the independent reviewer scores merge risk with an adapted rubric, mechanical floors from machine-readable person-only paths cannot be lowered, `isswf-integrate` reads the risk from the review record, observe mode first; Claude Approvals, /ship and /steward stay outside the factory (Claude-only, cloud, billed, no Windows watch). Operator: "añadelo como inicitiva no?", then "perdon queria decir como jobs de la 108": the merge-risk work is jobs J013-J017 of I0108 (the briefly created I0109 was removed before publication). Each job is pending until the operator starts it.
 - 2026-12-18: Reserved: `REVIEW.md` and grant or authority code are operator-reserved changes; J013 and J016 touch them and need the operator's approval at integration even under an initiative start.
@@ -267,3 +268,17 @@ Integration: initiative-branch
 ### Acceptance
 
 - `isswf-status --next`, the initiatives pane and the director report a completed initiative whose `## Decisions` lacks one of the three closing.md retrospective lines; the plan commit guard refuses the commit that sets another initiative's first job `in-progress` while one is missing, naming it; I0104-I0107 get their lines as records-only commits; en/es docs; focused tests.
+
+## J019
+
+- Status: pending
+- Size: M, setup choice, brief and PR contract, review check, capture route per surface on both hosts
+- Objective: In a target project with a visual surface (web, desktop app, terminal panel), a change with visible or aesthetic effects carries before and after captures as review and PR evidence
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J019/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief when the operator starts this job or the initiative.
+
+### Acceptance
+
+- Setup records the project's visual surfaces (globs of the paths that render them) and the capture route for each (for example a browser driver for web, a desktop driver for a desktop app, a terminal capture for a panel), or records that the project has none; a brief whose changed paths match those globs requires before and after captures at the base and the candidate; `isswf-review-prepare` and the isswf-pr description flag a match without captures, and the reviewer assesses them under Spec; a project without visual surfaces is unaffected; no tool is installed implicitly; en/es docs; focused tests without model calls on Linux and Windows paths.
