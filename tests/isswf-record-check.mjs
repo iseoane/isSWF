@@ -163,7 +163,7 @@ assert.deepEqual(missing('A001.md', attempt([], reviewFields)).map(({ field }) =
 
 // A review record that is new relative to the base carries finding resolutions from the closed vocabulary, each with a reason; older records keep their wording.
 const resolutionLabel = 'Finding resolutions, recorded afterwards by the coordinator:';
-const reviewWith = resolutions => `${attempt([], reviewFields).replace('# Attempt report', '# Review report')}- Review timestamp: 2020-01-01T00:00:00Z (UTC)\n- ${resolutionLabel} ${resolutions}\n`;
+const reviewWith = resolutions => `${attempt([], reviewFields).replace('# Attempt report', '# Review report')}- Review timestamp: 2020-01-01T00:00:00Z (UTC)\n- ${resolutionLabel}${resolutions ? ` ${resolutions}` : ''}\n`;
 const resolutionViolations = (text, newRecord = true) => checkRecord({ path: recordPaths('V001.md')[0], text, newRecord }).violations;
 const resolutionCodes = (resolutions, newRecord = true) => resolutionViolations(reviewWith(resolutions), newRecord).map(({ code }) => code);
 for (const resolution of ['fixed', 'wrong', 'known-limit', 'not-material', 'dismissed']) assert.deepEqual(resolutionCodes(`F1 ${resolution}: the reason`), [], resolution);
@@ -265,7 +265,7 @@ for (const skipped of ['Not run: node tests/x.mjs . (needs a live host)', 'node 
 for (const reported of ['node tests/x.mjs . exits 0', 'node tests/x.mjs . passes', 'node tests/x.mjs . fails', 'node tests/x.mjs . exit 0, 2 skipped']) assert.deepEqual(checkCodes(`: ${reported}`), ['check-without-commit'], reported);
 const lineChecks = withChecks(`: node tests/a.mjs . exit 0 at ${sha}; node tests/b.mjs . exit 0; not run: tests/c.mjs`);
 assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: lineChecks, newRecord: true }).violations, [{ code: 'check-without-commit', field: checksLabel, line: lineOf(lineChecks, checksLabel), message: 'check reported as run names no full commit SHA: "node tests/b.mjs . exit 0"' }], 'entries split at semicolons');
-const listed = withChecks(` (code head ${sha}):\n  - node tests/a.mjs . exit 0\n  - git diff --check clean`);
+const listed = withChecks(` (code head ${sha}):\n  - node tests/a.mjs . exit 0\n  - git diff --check ${'b'.repeat(8)} HEAD clean`);
 assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: listed, newRecord: true }).violations, [], 'a head named on the label line covers its bullets');
 const bare = withChecks(`:\n  - node tests/a.mjs . exit 0\n  - node tests/b.mjs . exit 0 at ${sha}`);
 assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: bare, newRecord: true }).violations.map(({ line }) => line), [lineOf(bare, 'tests/a.mjs')], 'each bullet needs its own commit without a head');
@@ -287,7 +287,7 @@ assert.deepEqual(whitespaceViolations(spaced, recordPaths('A001.md')[1]).map(({ 
 
 // An attempt's `git diff --check` entry names the range it ran over; the bare command says nothing about the candidate.
 const rangeCodes = checks => checkCodes(` (code head ${sha}):\n  - ${checks}`);
-for (const unbound of ['git diff --check clean', '`git diff --check` exit 0', 'git diff --check: no output', 'git diff --check --cached clean']) assert.deepEqual(rangeCodes(unbound), ['diff-check-unbound'], unbound);
+for (const unbound of ['git diff --check clean', '`git diff --check` exit 0', 'git diff --check: clean', 'git diff --check --cached clean']) assert.deepEqual(rangeCodes(unbound), ['diff-check-unbound'], unbound);
 for (const bound of [`git diff --check ${'b'.repeat(40)} HEAD clean`, `\`git diff --check ${'b'.repeat(8)} ${sha}\` exit 0`, `git diff --check ${'b'.repeat(8)}..${sha} clean`, `git diff --check ${'b'.repeat(8)}...HEAD clean`]) assert.deepEqual(rangeCodes(bound), [], bound);
 assert.deepEqual(rangeCodes('git diff --check not run: no range yet'), [], 'a check not run needs no range');
 const unbound = withChecks(` (code head ${sha}):\n  - node tests/a.mjs . exit 0\n  - git diff --check clean`);
@@ -696,7 +696,7 @@ try {
       const result = await cliResult(['--project', repo, '--base', baseRev, '--file', file]);
       return { status: result.exitCode, entry: JSON.parse(result.stdout).files[0] };
     };
-    const record = (paths, { base = start, candidate = head } = {}) => `${attempt([])}- Report timestamp and timezone: 2020-01-01T00:00:00Z (UTC)\n- Target codebase base (full Git SHA): ${base}\n- Candidate commit SHA: ${candidate}\n- Changed paths:\n${paths.map(path => `  - ${code(path)}`).join('\n')}\n`;
+    const record = (paths, { base = start, candidate = head } = {}) => `${attempt([])}- Report timestamp and timezone: 2020-01-01T00:00:00Z (UTC)\n- Target codebase base (full Git SHA): ${base}\n- Candidate commit SHA:${candidate ? ` ${candidate}` : ''}\n- Changed paths:\n${paths.map(path => `  - ${code(path)}`).join('\n')}\n`;
     const good = await cli(record(['a.txt', 'docs/é.md']));
     assert.deepEqual([good.status, good.entry.violations, good.entry.notes], [0, [], undefined], 'a matching list, with a non-ASCII path');
     const wrong = await cli(record(['a.txt', 'docs/old.md']));
