@@ -275,13 +275,15 @@ function withheldStamp(dirty, stale) {
  * Nothing is written for a dirty or unknown tree, a stale manifest or a check that failed or did not run where it should have (a platform skip is fine), so a stamp
  * means every check the tier selected ran clean at exactly this commit; a check left out because no changed path is under its `covers` is recorded as `not run`.
  * A job-tier stamp also records its `base`, which `readApproved` has already held to the default base (the merge base with the configured base branch's ref) or an ancestor of it, because a narrower
- * base such as `HEAD` selects no check and would vouch for nothing. A write fault is reported on stderr and never changes the run's result.
+ * base such as `HEAD` selects no check and would vouch for nothing.
+ * Returns `{ written: true }`, or `{ written: false, reason }` naming why no stamp was left; the caller reports it in the run's JSON and exit code.
  */
-function writeStamp({ project, candidate, base, tier, costs, selected, unselected, results, verificationSha256, warn }) {
+function writeStamp({ project, candidate, base, tier, costs, selected, unselected, results, verificationSha256 }) {
   const ran = selected.every((check, index) => !costs.includes(check.cost) || !check.platforms.includes(process.platform) || unselected.has(check.id) || results[index].status === 'passed');
   const common = gitText(project, ['rev-parse', '--git-common-dir']);
   const tree = gitText(project, ['rev-parse', 'HEAD^{tree}']);
-  if (!ran || common === undefined || tree === undefined) return;
+  if (!ran) return { written: false, reason: 'a selected check that failed or did not run where it should have; fix it and run the tier again' };
+  if (common === undefined || tree === undefined) return { written: false, reason: 'git could not name the stamp store or the head tree' };
   const directory = join(resolve(project, common), 'isswf', 'verification-stamps');
   try {
     mkdirSync(directory, { recursive: true });
@@ -289,8 +291,9 @@ function writeStamp({ project, candidate, base, tier, costs, selected, unselecte
     writeFileSync(join(directory, `${candidate}.json`), `${JSON.stringify(stamp, null, 2)}
 `);
   } catch (error) {
-    warn(`could not write the verification stamp: ${error.message}`);
+    return { written: false, reason: `could not write the verification stamp: ${error.message}` };
   }
+  return { written: true };
 }
 
 /** The initiative's record directory, or a refusal when it is missing or the tree outside the initiatives is not clean at the verified head. */
@@ -377,11 +380,14 @@ async function verify(options, warn) {
   }
   // The withhold is reported, never silent: the integration gate refuses a push over a head without a stamp, and the run that failed to write one has to say why.
   const withheld = withheldStamp(dirty, stale);
+  let stamp;
   if (!refused && options.tier !== undefined && options.only === undefined && !options['no-stamp']) {
-    if (withheld === undefined) writeStamp({ project, candidate, base, tier: options.tier, costs, selected, unselected, results, verificationSha256, warn });
-    else warn(`no verification stamp written: ${withheld}`);
+    stamp = withheld === undefined ? writeStamp({ project, candidate, base, tier: options.tier, costs, selected, unselected, results, verificationSha256 }) : { written: false, reason: withheld };
+    if (!stamp.written) warn(`no verification stamp written: ${stamp.reason}`);
   }
-  return { ok: !refused, ...(refused ? { code: 'stale', message: 'verification.json is stale; refresh it from its derivedFrom files or pass --allow-stale' } : {}), base, tier: options.tier ?? null, ...(narrowed ? { selection: paths === undefined ? 'all: changed paths could not be listed' : 'covers' } : {}), ...(recordPath !== undefined && !refused ? { record: recordPath } : {}), stale, results };
+  // Checks that passed without a stamp are not a pass: the integration gate refuses the head, so the run says so in its code and exit status. A failed check keeps its own exit 1.
+  const lost = stamp?.written === false && !results.some(result => FAILURES.has(result.status));
+  return { ok: !refused && !lost, ...(refused ? { code: 'stale', message: 'verification.json is stale; refresh it from its derivedFrom files or pass --allow-stale' } : lost ? { code: 'stamp-withheld', message: `the checks passed but no verification stamp was written: ${stamp.reason}` } : {}), base, tier: options.tier ?? null, ...(stamp === undefined ? {} : { stamp }), ...(narrowed ? { selection: paths === undefined ? 'all: changed paths could not be listed' : 'covers' } : {}), ...(recordPath !== undefined && !refused ? { record: recordPath } : {}), stale, results };
 }
 
 const FAILURES = new Set(['failed', 'timeout', 'refused', 'unavailable']);
@@ -401,10 +407,10 @@ export async function cliResult(argv, { warn: emit } = {}) {
     const options = parseArguments(argv);
     if (options.table) return outcome(0, renderTable(parseVerification(readApproved(options).blob.stdout).checks));
     const report = await verify(options, warn);
-    // 1 for a failed check, or for a recorded check that did not run (the close gate refuses that record), 2 for staleness alone.
+    // 1 for a failed check, or for a recorded check that did not run (the close gate refuses that record), 2 for staleness alone, 3 for passing checks whose stamp was withheld.
     const unrun = report.record === undefined ? [] : report.results.filter(result => result.status === 'not run');
     if (unrun.length) warn(`the close record lists checks that did not run: ${unrun.map(result => result.checkId).join(', ')}; the close gate refuses it until a passing CI run or a run on a platform where they run is recorded`);
-    return outcome(report.results.some(result => FAILURES.has(result.status)) || unrun.length ? 1 : report.ok ? 0 : 2, JSON.stringify(report, null, 2));
+    return outcome(report.results.some(result => FAILURES.has(result.status)) || unrun.length ? 1 : report.ok ? 0 : report.code === 'stamp-withheld' ? 3 : 2, JSON.stringify(report, null, 2));
   } catch (error) {
     if (!error.code) {
       process.stderr.write(held());

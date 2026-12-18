@@ -230,8 +230,8 @@ function splitEntries(raw) {
 /**
  * The checks an attempt record reports as run: the entries of its checks field (the label's own text and the bullets nested
  * under it, each split at "; " outside parentheses and backticks) that state an outcome. `named` is set when the entry or the
- * label's own text carries a full commit SHA.
- * @returns {{ line: number, entry: string, named: boolean }[]}
+ * label's own text carries a full commit SHA; `labelSha` is the one the label's own text names.
+ * @returns {{ line: number, entry: string, named: boolean, labelSha?: string }[]}
  */
 export function reportedChecks(text) {
   const lines = text.split('\n');
@@ -242,7 +242,7 @@ export function reportedChecks(text) {
   const add = (index, raw) => {
     for (const piece of splitEntries(raw)) {
       const entry = piece.trim();
-      if (entry !== '' && !/^`?</u.test(entry) && OUTCOME.test(entry)) checks.push({ line: index + 1, entry, named: COMMIT.test(label) || COMMIT.test(entry) });
+      if (entry !== '' && !/^`?</u.test(entry) && OUTCOME.test(entry)) checks.push({ line: index + 1, entry, named: COMMIT.test(label) || COMMIT.test(entry), labelSha: COMMIT.exec(label)?.[0] });
     }
   };
   add(start, lines[start].slice(label.length));
@@ -254,6 +254,31 @@ export function reportedChecks(text) {
 const DIFF_CHECK = /git diff --check((?:\s+(?:-{1,2}[\w-]+|[0-9a-f]{7,40}(?:\.{2,3}[\w~^-]+)?|HEAD(?:[~^]\d*)*(?:\.{2,3}[\w~^-]+)?|[\w~^-]+\.{2,3}[\w~^-]+))*)/u;
 // A bare `git diff --check` reads only the working tree, so it says nothing about the candidate; the entry needs two revisions or a range.
 const rangeBound = tokens => { const revisions = tokens.filter(token => !token.startsWith('-')); return revisions.length > 1 || revisions.some(token => token.includes('..')); };
+
+const PASSED = /\bexits? 0\b|\bpass(?:es|ed)?\b/iu;
+const NOT_PASSED = /\bexits? [1-9]\d*\b|\bfail(?:s|ed|ure)?\b/iu;
+const JOB_TIER_VERIFY = /\bisswf-verify\b.*--tier[ =]job\b/u;
+// The commit an entry's job-tier pass claims: the full SHA after its own "at", else the label's SHA when the entry names none; an entry naming a SHA without "at" is about earlier code and claims none.
+const RAN_AT = /\bat\s+(?:commit\s+)?([0-9a-f]{40})(?![0-9a-f])/iu;
+const jobTierPass = ({ entry, labelSha }) => {
+  if (!JOB_TIER_VERIFY.test(entry) || !PASSED.test(entry) || NOT_PASSED.test(entry)) return undefined;
+  return (RAN_AT.exec(entry)?.[1] ?? (COMMIT.test(entry) ? undefined : labelSha))?.toLowerCase();
+};
+
+/** The distinct commits at which the record's checks report a passing job-tier `isswf-verify` run; the caller looks each one up in the stamp store. */
+export const passedJobTierShas = text => [...new Set(reportedChecks(text).flatMap(check => jobTierPass(check) ?? []))];
+
+/** The isSWF state directory (`.isswf` or `.factory`) a record path sits in, in the `/` and Windows forms; `.factory` when the path names none. */
+export const stateDirOf = path => /(?:^|[\\/])(\.isswf|\.factory)[\\/]initiatives[\\/]/u.exec(path)?.[1] ?? '.factory';
+
+// `stamps` maps a commit to `stamped`, `unstamped` or `unreadable`; only `unstamped` refuses, because an unreadable store is no evidence either way and the command reports it.
+function stampViolations(text, stamps) {
+  if (stamps === undefined) return [];
+  return reportedChecks(text).flatMap(({ line, entry, labelSha }) => {
+    const at = jobTierPass({ entry, labelSha });
+    return at !== undefined && stamps[at] === 'unstamped' ? [{ code: 'check-unstamped', field: 'Checks run and observed results', line, message: `the job-tier isswf-verify entry reports a pass at ${at}, which has no verification stamp: "${entry.slice(0, 160)}"; the run withheld its stamp (dirty tree, stale verification.json or a failed check), so run the tier again on a clean committed tree` }] : [];
+  });
+}
 
 function checkViolations(text) {
   return reportedChecks(text).flatMap(({ line, entry, named }) => {
@@ -448,16 +473,17 @@ export const withRuleHints = (violations, kind) => violations.map(violation => (
  * review is held to a filled verdict line and the finding resolution vocabulary, and only a new attempt to naming the commit of each check it reports as run.
  * `brief` is the text of the brief the record cites; a new record must carry a "Memory and index:" line when it says a tool was available.
  * `jobRecords` are the job's other records as `{ name, text }`; only a new review's round sequence reads them. `chainsFrom` are the correction candidates that reach the review's candidate through initiative-record commits and clean merges of the configured base branch.
+ * `stamps` maps a commit SHA to `stamped`, `unstamped` or `unreadable` for each SHA `passedJobTierShas` names; a new attempt's job-tier `isswf-verify` pass at an `unstamped` commit is refused.
  * `now` is the check time in ms since the epoch; given it, a new record's report or review timestamp must parse and be no later than `now` plus TIMESTAMP_TOLERANCE_MS. Without it the timestamp is not checked.
  * `diffPaths` are the files of the base..candidate diff the attempt names (see `changedPathsArgs`); only a new attempt's Changed paths are compared with them.
  * `launches` are the accepted dispatches with their run identity (see compaction notes) and `siblings` the texts of the job's other records.
  * @returns {{ ok: boolean, violations: { code: string, job?: string, field?: string, line?: number, message: string }[] }}
  */
-export function checkRecord({ path, text, jobFiles, basePlan, newRecord, launches, siblings, jobRecords, chainsFrom, brief, diffPaths, now }) {
+export function checkRecord({ path, text, jobFiles, basePlan, newRecord, launches, siblings, jobRecords, chainsFrom, brief, diffPaths, now, stamps }) {
   const name = baseName(path);
   let violations = [];
   if (name === 'plan.md') violations = planViolations(text, jobFiles, basePlan, newRecord);
-  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...verdictViolations(text), ...defectClassViolations(text), ...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true ? trailingWhitespaceViolations(text) : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...changedPathsLabelViolations(text), ...changedPathViolations(text, diffPaths)] : []), ...(newRecord === true && name[0] in TIMESTAMP_LABELS ? timestampViolations(name[0], text, now) : []), ...(newRecord === true ? [...identityViolations(path, name, text), ...memoryViolations(text, brief), ...briefSizeViolations(brief)] : [])];
+  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...verdictViolations(text), ...defectClassViolations(text), ...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true ? trailingWhitespaceViolations(text) : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...stampViolations(text, stamps), ...changedPathsLabelViolations(text), ...changedPathViolations(text, diffPaths)] : []), ...(newRecord === true && name[0] in TIMESTAMP_LABELS ? timestampViolations(name[0], text, now) : []), ...(newRecord === true ? [...identityViolations(path, name, text), ...memoryViolations(text, brief), ...briefSizeViolations(brief)] : [])];
   if (RECORD_NAME.test(name)) violations = withRuleHints(violations, name[0]);
   return { ok: violations.length === 0, violations };
 }
