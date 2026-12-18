@@ -6,7 +6,7 @@ These are proposals, not implemented features, a delivery schedule, or permissio
 
 ## Review quality
 
-Measuring the reviewer against confirmed escaped defects is now I0108 J017 and J020.
+Detecting escaped defects and measuring risk levels against them is now I0108 J017 and J020. Still open: rerun the reviewer profile on the confirmed cases whenever its methodology, model or effort changes, and run it on known-clean candidates to count false alarms.
 
 Pilot formal verification for one high-risk invariant, after the empirical review mode (I0033). A candidate is "never change a project pin while a registered execution is active" in the launcher (`tools/isswf.mjs`), where crashes, retries and recovery can interleave in orders tests rarely reach. Model it with a model checker such as TLA+, show the check fails on a variant with the guard removed, and record which files and commit the model covers so drift is visible. Weigh the Java/TLC development dependency and the risk of the model drifting from the code before starting.
 
@@ -16,4 +16,4 @@ Offer an optional refactor assignment after the tests pass, selected by the coor
 
 ## Moved to initiatives
 
-The gate tamper guard is I0108 J027, the policy-driven merge gate is I0108 J013-J016, and the repository formatter is I0110.
+The gate tamper guard is I0108 J027, the reviewer's merge risk and its gate are I0108 J013-J016 (a merge policy written by the project in its setup record stays a future action), and the repository formatter is I0110.
