@@ -269,6 +269,32 @@ const listed = withChecks(` (code head ${sha}):\n  - node tests/a.mjs . exit 0\n
 assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: listed, newRecord: true }).violations, [], 'a head named on the label line covers its bullets');
 const bare = withChecks(`:\n  - node tests/a.mjs . exit 0\n  - node tests/b.mjs . exit 0 at ${sha}`);
 assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: bare, newRecord: true }).violations.map(({ line }) => line), [lineOf(bare, 'tests/a.mjs')], 'each bullet needs its own commit without a head');
+// A new record line with trailing whitespace is refused where the record is written, as `git diff --check` would refuse it in review.
+const whitespaceViolations = (text, path = recordPaths('A001.md')[0], newRecord = true) => checkRecord({ path, text, newRecord }).violations.filter(({ code }) => code === 'trailing-whitespace');
+const pairsLabel = 'Required red/green commit pairs (if TDD selected):';
+for (const [name, text, line] of [
+  ['a space', `${attemptWithPaths([])}- ${pairsLabel} \n  - RED ${sha} GREEN ${sha} \`node tests/x.mjs .\`\n`, lineOf(`${attemptWithPaths([])}- ${pairsLabel}`, pairsLabel)],
+  ['a tab', `${attemptWithPaths([])}- ${pairsLabel}\t\n`, lineOf(`${attemptWithPaths([])}- ${pairsLabel}`, pairsLabel)],
+  ['spaces on a blank line', `${attemptWithPaths([])}- ${pairsLabel}\n  \n`, lineOf(`${attemptWithPaths([])}- ${pairsLabel}`, pairsLabel) + 1],
+]) assert.deepEqual(whitespaceViolations(text), [{ code: 'trailing-whitespace', line, message: `line ${line} ends with whitespace, which \`git diff --check\` refuses` }], name);
+const spaced = `${attemptWithPaths([])}- ${pairsLabel} \n`;
+assert.deepEqual(whitespaceViolations(spaced.replaceAll('\n', '\r\n')).map(({ line }) => line), [lineOf(spaced, pairsLabel)], 'CRLF record: the space before the carriage return counts');
+assert.deepEqual(whitespaceViolations(`${attemptWithPaths([])}- ${pairsLabel}\n`.replaceAll('\n', '\r\n')), [], 'a clean CRLF record');
+assert.deepEqual(whitespaceViolations(`${attemptWithPaths([])}- ${pairsLabel}\n`), [], 'a clean record');
+assert.deepEqual(whitespaceViolations(spaced, recordPaths('A001.md')[0], false), [], 'a record that existed at the base keeps its whitespace');
+assert.deepEqual(whitespaceViolations(spaced, recordPaths('V001.md')[1]).map(({ line }) => line), [lineOf(spaced, pairsLabel)], 'a review on a Windows path');
+assert.deepEqual(whitespaceViolations(spaced, recordPaths('A001.md')[1]).map(({ line }) => line), [lineOf(spaced, pairsLabel)], 'an attempt on a Windows path');
+
+// An attempt's `git diff --check` entry names the range it ran over; the bare command says nothing about the candidate.
+const rangeCodes = checks => checkCodes(` (code head ${sha}):\n  - ${checks}`);
+for (const unbound of ['git diff --check clean', '`git diff --check` exit 0', 'git diff --check: no output', 'git diff --check --cached clean']) assert.deepEqual(rangeCodes(unbound), ['diff-check-unbound'], unbound);
+for (const bound of [`git diff --check ${'b'.repeat(40)} HEAD clean`, `\`git diff --check ${'b'.repeat(8)} ${sha}\` exit 0`, `git diff --check ${'b'.repeat(8)}..${sha} clean`, `git diff --check ${'b'.repeat(8)}...HEAD clean`]) assert.deepEqual(rangeCodes(bound), [], bound);
+assert.deepEqual(rangeCodes('git diff --check not run: no range yet'), [], 'a check not run needs no range');
+const unbound = withChecks(` (code head ${sha}):\n  - node tests/a.mjs . exit 0\n  - git diff --check clean`);
+assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: unbound, newRecord: true }).violations, [{ code: 'diff-check-unbound', field: checksLabel, line: lineOf(unbound, 'git diff --check'), message: 'the `git diff --check` entry names no base range: "git diff --check clean"; write `git diff --check <base> <candidate>`' }], 'the violation names the entry');
+assert.deepEqual(checkCodes(' (code head ' + sha + '):\n  - git diff --check clean', false), [], 'a record that existed at the base keeps its wording');
+// The template's checks label holds no inline placeholder, so a filled field leaves no space after the colon.
+assert.ok((await readFile(join(source, '.factory/templates/attempt.md'), 'utf8')).split('\n').some(line => line === `- ${checksLabel}:`), 'the checks label ends at its colon');
 const attemptTemplate = await readFile(join(source, '.factory/templates/attempt.md'), 'utf8');
 assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: `${attemptWithPaths([])}${attemptTemplate.split('\n').find(line => line.includes(checksLabel))}\n`, newRecord: true }).violations, [], 'the unfilled field of the real template');
 assert.deepEqual(checkRecord({ path: recordPaths('V001.md')[0], text: `${attempt([], reviewFields).replace('# Attempt report', '# Review report')}- ${checksLabel}: node tests/x.mjs . exit 0\n`, newRecord: true }).violations, [], 'reviews are not held to it');
