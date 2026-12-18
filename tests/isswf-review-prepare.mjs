@@ -478,8 +478,14 @@ try {
   await refuses(staleChecks, 'recorded-checks-other-code', 'checks recorded at a commit with other code');
   assert.equal(staleChecks.field, 'A900', 'the refusal names the attempt record');
   assert.ok(staleChecks.detail.includes('See rule `recorded-checks-other-code` in the attempt template.'), 'the refusal names the template line to follow');
+  assert.ok(staleChecks.detail.includes('`node --version` exit 0'), `the refusal names the entry it read: ${staleChecks.detail}`);
   assert.equal(staleChecks.expected, deltaCandidate, 'the refusal names the candidate the checks should have run on');
   assert.deepEqual(await readdir(recordedOut).catch(() => []), [], 'the recorded-checks refusal writes no handoff file');
+  // An "at <sha>" outside the checks field (a changed-path note, an authorization line) is not a reported check.
+  await write(`${JOB}/A900.md`, attemptRecord('A900', `  - note, decided at ${base}\n- Checks run and observed results:\n  - \`node --version\` exit 0 at ${deltaCandidate} (2 passed; 1 failed on retry)\n`));
+  const outsideField = prepare({ '--checkpoint': deltaCandidate, '--candidate': deltaCandidate, '--base': undefined, '--out': recordedOut }, { allow: false });
+  assert.equal(outsideField.ok, true, `an at-commit outside the checks field and a semicolon inside an entry are accepted: ${JSON.stringify(outsideField)}`);
+  await rm(outsideField.record);
   await write(`${JOB}/A900.md`, attemptWithCheck('0'.repeat(40)));
   const unknownChecks = prepare({ '--checkpoint': deltaCandidate, '--candidate': deltaCandidate, '--base': undefined, '--out': recordedOut }, { allow: false });
   await refuses(unknownChecks, 'commit-not-found', 'checks recorded at a commit the repository lacks');
