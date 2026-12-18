@@ -1541,8 +1541,8 @@ for (const cwd of ['/p', 'C:\\p']) {
     expect(await text(ui, /Subagentes en curso/)).toBe('Subagentes en curso 2')
     expect(await text(ui, /I0105\/J002/)).toMatch(/^I0105\/J002 · worker · claude-sonnet-5-5 medium · .+ · 48\.2k tok · \$0\.31$/)
     // The last action is its own dimmed line, and both lines are cut to the pane width instead of wrapping.
-    const action = (await ui.find({ type: 'Text', text: /^Read hooks\/register\.tsx$/ })) as any
-    expect([action?.text, action?.props?.dimColor, action?.props?.wrap]).toEqual(['Read hooks/register.tsx', true, 'truncate-end'])
+    const action = (await ui.find({ type: 'Text', text: /^ {2}Read hooks\/register\.tsx$/ })) as any
+    expect([action?.text, action?.props?.dimColor, action?.props?.wrap]).toEqual(['  Read hooks/register.tsx', true, 'truncate-end'])
     expect(((await ui.find({ type: 'Text', text: /^I0105\/J002/ })) as any)?.props?.wrap).toBe('truncate-end')
     expect(await text(ui, /I0105\/J003/)).toMatch(/^I0105\/J003 · reviewer · claude-sonnet-5-5 medium · .+ · huérfana$/)
     expect(await text(ui, /J004|J005/)).toBe(undefined)
@@ -1569,7 +1569,7 @@ test('the initiatives pane reads only the end of a large stream through a spawne
   await activate($)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await text(ui, /I0105\/J002/)).toMatch(/ · 777 tok · \$1\.50$/)
-  expect(await text(ui, /^Edit big\.ts$/)).toBe('Edit big.ts')
+  expect(await text(ui, /^ {2}Edit big\.ts$/)).toBe('  Edit big.ts')
   expect(spawned).toContainEqual(['tail', '-c', '65536', '--', '/d/rec/live/stream.ndjson'])
   await ui.unmount()
 })
