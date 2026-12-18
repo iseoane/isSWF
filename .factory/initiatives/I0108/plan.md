@@ -239,13 +239,13 @@ Integration: initiative-branch
 
 ## J012
 
-- Status: pending
+- Status: in-progress
 - Size: S, review-prepare refusal and brief guidance
 - Objective: A semantic review handoff names the checks of the affected behavior, not only of the changed lines, and is refused without any
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J012/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J012/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when the operator starts this job or the initiative.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
