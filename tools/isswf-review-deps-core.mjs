@@ -6,7 +6,7 @@ import { recordError } from './isswf-record-new-core.mjs';
 import { LOCKED_INSTALLS } from './isswf-worktree-core.mjs';
 
 // A directory junction needs no privilege on Windows, where a directory symlink does.
-export const linkType = platform => (platform === 'win32' ? 'junction' : 'dir');
+const linkType = platform => (platform === 'win32' ? 'junction' : 'dir');
 
 const present = path => lstat(path).then(() => true, () => false);
 const bytesOf = path => readFile(path).catch(() => undefined);
