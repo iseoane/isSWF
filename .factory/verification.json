@@ -863,6 +863,7 @@
       "covers": [
         "tests/isswf-review-prepare.mjs",
         "tests/support/git-fixture.mjs",
+        "tests/support/tick-clock.mjs",
         "tools/git-evidence.mjs",
         "tools/isswf-base-branch.mjs",
         "tools/isswf-branch-guard-core.mjs",

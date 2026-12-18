@@ -539,6 +539,15 @@ try {
   assert.equal(relaunched.ok, true, JSON.stringify(relaunched));
   assert.equal(relaunched.recordDir, `${launched.recordDir}-2`);
   await rm(relaunched.record);
+  // A repeated preparation measures a different elapsed time, which an empty replay does not record, so it writes the same handoff bytes.
+  const clock = ms => ({ env: { NODE_OPTIONS: `--import ${pathToFileURL(join(source, 'tests/support/tick-clock.mjs')).href}`, ISSWF_TICK_MS: String(ms) } });
+  const timedOut = join(temp, 'timed-out');
+  for (const ms of [0, 3]) {
+    const timed = prepare({ '--checkpoint': recordsOnly, '--candidate': recordsOnly, '--base': undefined, '--out': timedOut }, { allow: false, ...clock(ms) });
+    assert.equal(timed.ok, true, `a repeated preparation under a ${ms} ms clock tick: ${JSON.stringify(timed)}`);
+    assert.equal(JSON.parse(await readFile(JSON.parse(await readFile(timed.handoff.path, 'utf8')).checks.path, 'utf8')).replay.elapsedMs, 0, 'an empty replay records no elapsed time');
+    await rm(timed.record);
+  }
   // A Pi reviewer gets the Pi host guide and agent.
   const claudeSelection = await readFile(join(root, '.factory/dispatch-selection.json'), 'utf8');
   await write('.factory/dispatch-selection.json', JSON.stringify({ ...selection, agents: { ...selection.agents, pi: { 'isswf-reviewer': { model: 'opus', effort: 'low' } } } }));
