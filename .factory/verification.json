@@ -892,7 +892,9 @@
         "tools/project-state.mjs",
         "tools/review-checks.mjs",
         "tools/token-native-transcript-core.mjs",
-        "tools/trusted-git.mjs"
+        "tools/trusted-git.mjs",
+        "tools/isswf-integration-gate-core.mjs",
+        "tools/isswf-records-push-guard-core.mjs"
       ],
       "timeoutSeconds": 600
     },
@@ -1705,7 +1707,11 @@
         "tools/project-state.mjs",
         "tools/token-native-transcript-core.mjs",
         "tools/token-report.mjs",
-        "tests/run-usage.mjs"
+        "tests/run-usage.mjs",
+        "tools/isswf-branch-guard-core.mjs",
+        "tools/isswf-command-core.mjs",
+        "tools/isswf-integration-gate-core.mjs",
+        "tools/isswf-records-push-guard-core.mjs"
       ],
       "timeoutSeconds": 120
     },
