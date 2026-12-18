@@ -677,13 +677,13 @@ Integration: initiative-branch
 
 ## J040
 
-- Status: pending
+- Status: in-progress
 - Size: S, verification and record check
 - Objective: A job-tier run that passes without writing its stamp can no longer be reported as a pass
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J040/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J040/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when the operator starts this job or the initiative.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
@@ -697,7 +697,7 @@ Integration: initiative-branch
 - Depends on: J033
 - Brief: [brief-r1.md](jobs/J041/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: Worker attempt A001 once J040 is integrated (one job at a time, operator 2026-12-18).
 
 ### Acceptance
 
