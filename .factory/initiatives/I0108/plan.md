@@ -381,9 +381,9 @@ Integration: initiative-branch
 - Size: S, read-only report over briefs and records
 - Objective: A methodology usage report shows, per trigger-table resource, how often it was selected or declined, the repeated decline reasons, and observed versus self-reported consumption
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J021/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J021/brief-r2.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: Worker attempt A002 carries A001 onto the real initiative tip (brief r2: r1 named a stale base).
 
 ### Acceptance
 
