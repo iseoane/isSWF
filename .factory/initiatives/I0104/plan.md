@@ -354,17 +354,21 @@ Integration: initiative-branch
 
 ## J017
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: A timeout during acpx startup leaves no process on Windows
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J017/brief-r2.md)
 - Blocker: None.
-- Next step: A001 under brief r2, then review V001.
+- Next step: None.
 
 ### Acceptance
 
 - On Windows, a dispatch timeout that fires while acpx is still starting stops every process of the run, or reports `cleanup: unknown` when it cannot confirm that; it never reports `confirmed` with a survivor, stops no process outside the run, and the wait stays bounded; the other platforms are unchanged.
+
+### Evidence
+
+- V003 pass at 371a12d4; V005 pass (main merge) and V006 pass (Windows host-test stub fix); merged into initiative/I0104; identity-only rewrite of the branch under an operator override in V006; PR #73 merged at e1d92465 on green CI (run 50235388544, Windows "Package and host discovery" passed); close verification at the base head in close-verification.json.
 
 ## J018
 
