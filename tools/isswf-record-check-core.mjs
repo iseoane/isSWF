@@ -143,7 +143,8 @@ function memoryViolations(text, brief) {
 const METHOD_SELECTED = /^\s*(?:[-*]\s+)?`?([^:`\n]+?)`?:\s*selected:/iu;
 const BRIEF_METHODS_LABEL = /^\s*(?:[-*]\s+)?Selected methods and required evidence\b[^:]*:/iu;
 const BRIEF_REFERENCES_LABEL = /^\s*(?:[-*]\s+)?Required engineering references\b[^:]*:/iu;
-const APPLICATION_OUTCOME = /\b(?:applied|observed|not applicable|visible)\b|\b[0-9a-f]{7,40}\b|[\w-]+\.(?:mjs|cjs|js|ts|tsx|json|md|ya?ml|sh|ps1)\b|[\w-]+\/[\w.-]+/iu;
+const POSITIVE_OUTCOME = /(?<!\bnot\s+)\b(?:applied|observed|visible)\b|\b(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b|[\w-]+\.(?:mjs|cjs|js|ts|tsx|json|md|ya?ml|sh|ps1)\b|[\w-]+\/[\w.-]+/iu;
+const NEGATIVE_OUTCOME = /\bnot (?:applicable|applied)\b[\s,:.\u2013\u2014-]*\w/iu;
 
 // The text of a brief field: its label's value and the lines nested under it.
 function briefField(brief, label) {
@@ -180,7 +181,11 @@ function applicationEntries(text, label) {
   return entries.flatMap(entry => entry.split(/;\s+/u));
 }
 
-const namesResource = (entry, name) => new RegExp(`(?<![\\w-])${name.split(/[ -]/u).map(word => word.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')).join('[ -]')}(?![\\w-])`, 'iu').test(entry);
+const resourcePattern = name => name.split(/[ -]/u).map(word => word.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')).join('[ -]');
+const namesResource = (entry, name) => new RegExp(`(?<![\\w-])${resourcePattern(name)}(?![\\w-])`, 'iu').test(entry);
+// The entry without the name, file name or path (and backticks) of any resource of its field, so a token naming a resource never counts as an outcome.
+const withoutResources = (entry, names) => names.reduce((rest, name) => rest.replace(new RegExp(`\`?[\\w./-]*${resourcePattern(name)}[\\w./-]*\`?`, 'giu'), ' '), entry);
+const statesOutcome = entry => POSITIVE_OUTCOME.test(entry) || NEGATIVE_OUTCOME.test(entry);
 
 // Each selected method or listed reference of the brief needs an entry in an attempt's field; a review needs a filled assessment when the brief selects a method.
 function applicationViolations(text, brief, kind) {
@@ -192,7 +197,7 @@ function applicationViolations(text, brief, kind) {
   }
   return [['method-application-missing', methods, 'Method application report:', 'selected method'], ['reference-application-missing', listedReferences(brief), 'Required-reference application map:', 'listed reference']].flatMap(([code, resources, field, noun]) => {
     const entries = applicationEntries(text, field);
-    return resources.filter(name => !entries.some(entry => namesResource(entry, name) && APPLICATION_OUTCOME.test(entry)))
+    return resources.filter(name => !entries.some(entry => namesResource(entry, name) && statesOutcome(withoutResources(entry, resources))))
       .map(name => ({ code, field, message: `the brief names the ${noun} ${name} and "${field}" has no entry for it that states an outcome (applied or observed with a path, line or commit, or not applicable or not applied with a reason)` }));
   });
 }
