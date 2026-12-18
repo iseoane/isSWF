@@ -1,7 +1,7 @@
 // No Node imports, like isswf-branch-guard-core.mjs: the Claude hooks module passes `$.process` and `$.fs`, and Pi passes `execFile` and `readFile`.
 import { targetDir } from './isswf-branch-guard-core.mjs';
 import { tokenize } from './isswf-command-core.mjs';
-import { parsePlan, planErrorDetail } from './isswf-plan-core.mjs';
+import { parsePlan, planErrorDetail, retrospectiveFrom, retrospectiveMissing } from './isswf-plan-core.mjs';
 import { BASE_BRANCH_CONFIG, baseBranchRef, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
 import { correctionChains } from './isswf-handoff-coverage-core.mjs';
 import { briefMethodologyProblems, skillPathOf, triggerResources } from './isswf-brief-methodology-core.mjs';
@@ -106,6 +106,35 @@ async function closeProblems({ state, initiative, path, plan, all, root, listed,
     else if (covers.exitCode !== 0) throw Error('git history lookup failed');
   }
   return problems;
+}
+
+const started = text => {
+  try { return parsePlan(text).some(job => job.reportedStatus !== 'pending'); } catch { return false; }
+};
+
+/**
+ * The other initiatives that closed without their retrospective decision line, when this commit sets the first job of `initiative` `in-progress`; [] otherwise.
+ * The plans are read as the commit would record them.
+ */
+async function retrospectiveProblems({ state, initiative, path, plan, all, root, git, read }) {
+  let jobs;
+  try { jobs = parsePlan(plan); } catch { return []; }
+  if (!jobs.some(job => job.reportedStatus === 'in-progress')) return [];
+  const before = await git(['show', `HEAD:${path}`], root);
+  if (before.exitCode === 0 && started(before.stdout)) return [];
+  const listing = await git(['ls-files', '-z', '--', `${state}/initiatives/*/plan.md`], root);
+  if (listing.exitCode !== 0) throw Error('git ls-files failed');
+  const settings = `${state}/retrospective.json`;
+  const setting = all ? await read(`${root}/${settings}`).catch(() => '') : (await git(['show', `:${settings}`], root)).stdout;
+  const from = retrospectiveFrom(setting);
+  const missing = [];
+  for (const other of listing.stdout.split('\0')) {
+    const id = PLAN_PATH.exec(other)?.[2];
+    if (!id || id === initiative) continue;
+    const text = all ? await read(`${root}/${other}`).catch(() => '') : (await git(['show', `:${other}`], root)).stdout;
+    if (retrospectiveMissing(id, text, from)) missing.push(id);
+  }
+  return missing;
 }
 
 /**
@@ -228,13 +257,14 @@ async function recordViolations({ path, text, all, root, git, read, untracked, l
  * Refuses a `git commit` that would record a plan `isswf-status` cannot read back, before it runs: the staged plan, or the working-tree plan with `-a`, a pathspec, or an earlier command in the same call.
  * It refuses a commit that would record an attempt or review record (`A###.md`, `V###.md`) that the record check rejects, read the same way.
  * It also refuses the commit that makes every job of an initiative completed unless that initiative's close verification record is passing and current (`closeProblems`).
+ * It refuses the commit that starts an initiative while another closed without its retrospective decision line (`retrospectiveProblems`).
  * It refuses that closing commit while an item of the plan's `## Proposals` has no recorded operator decision (`undecidedProposals`).
  * It fails open: this guard enforces a process rule, not an authority, so a fault allows the command.
  * `git(argv, cwd)` resolves to `{ exitCode, stdout }`; `read(path)` resolves to a working-tree file's text; `launches()`, when given, resolves to the accepted dispatches the host sessions recorded.
  */
 export async function checkPlanCommit({ command, cwd, git, read, launches, platform = globalThis.process?.platform }) {
   try {
-    const problems = [], closes = [], proposals = [], violations = [], unresolved = [];
+    const problems = [], closes = [], proposals = [], violations = [], unresolved = [], retrospectives = [];
     const segments = tokenize(command);
     for (const [position, segment] of segments.entries()) {
       if (segment.git?.subcommand !== 'commit') continue;
@@ -286,12 +316,16 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
           if (found.length) closes.push({ initiative, found });
         } catch { /* fail open */ }
         try {
+          const missing = await retrospectiveProblems({ state, initiative, path, plan: content.stdout, all, root, git, read });
+          if (missing.length) retrospectives.push({ initiative, missing });
+        } catch { /* fail open */ }
+        try {
           const items = await undecidedProposals({ path, plan: content.stdout, root, git });
           if (items.length) proposals.push({ initiative, items });
         } catch { /* fail open */ }
       }
     }
-    if (!problems.length && !closes.length && !proposals.length && !violations.length && !unresolved.length) return {};
+    if (!problems.length && !closes.length && !proposals.length && !violations.length && !unresolved.length && !retrospectives.length) return {};
     const unreadable = problems.length ? `isSWF plan commit guard: git commit refused. isswf-status cannot read back ${problems.length === 1 ? 'this plan' : 'these plans'}:\n${problems.map(item => `- ${item}`).join('\n')}\nFix the plan with tools/isswf-plan-edit.mjs or by hand, stage it, and commit again.` : '';
     // A local record often cannot pass on Windows, where checks limited to other platforms do not run, so the CI record leads there.
     const route = initiative => (platform === 'win32'
@@ -301,7 +335,8 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
     const open = closes.map(({ initiative, found }) => `isSWF plan commit guard: git commit refused. This commit completes every job of ${initiative}, and its close verification is not recorded at the closing head:\n${found.map(item => `- ${item}`).join('\n')}\n${route(initiative)}, commit the record, and commit the plan again.`);
     const undecided = proposals.map(({ initiative, items }) => `isSWF plan commit guard: git commit refused. This commit completes every job of ${initiative}, and these items of its plan's \`## Proposals\` have no recorded operator decision:\n${items.map(item => `- ${item}`).join('\n')}\nBring each item to the operator and mark it with the decision and the operator's words: \`Accepted <date> by the operator; <initiative> <job>\`, \`Accepted <date> by the operator as a future action: "<words>"\` or \`Discarded <date> by the operator: "<words>"\` (\`Resolved: <commit>\` when other work already did it), then commit the plan again.`);
     const unknownDir = unresolved.map(({ root, records }) => `isSWF plan commit guard: git commit refused. The commit's directory cannot be resolved from the command, and ${root} has staged initiative records (${records.join(', ')}) that the guard cannot check. Spell the directory as a literal path (\`cd C:/work/repo && git commit\`, \`git -C /work/repo commit\`) or assign it as a literal earlier in the same command (\`R=/work/repo; cd $R && git commit\`); a value from a substitution, a quoted \`"$R"\`, \`~\` or a suffix such as \`$R/sub\` is not resolved.`);
-    return { deny: `${[unreadable, malformed, ...open, ...undecided, ...unknownDir].filter(Boolean).join('\n\n').trim()}\nThis is a process rule, not a retry signal: do not rephrase the command to get past it.` };
+    const unrecorded = retrospectives.map(({ initiative, missing }) => `isSWF plan commit guard: git commit refused. This commit starts ${initiative}, and ${missing.join(', ')} closed without the retrospective decision line in its plan's \`## Decisions\` (references/closing.md, step 6): \`Operator <date>: retrospective skipped at close.\`, \`Operator <date>: retrospective accepted.\` or \`Coordinator <date>: retrospective skipped at close (no answer).\`. Record that line as a records-only commit, then commit this plan again.`);
+    return { deny: `${[unreadable, malformed, ...open, ...undecided, ...unrecorded, ...unknownDir].filter(Boolean).join('\n\n').trim()}\nThis is a process rule, not a retry signal: do not rephrase the command to get past it.` };
   } catch {
     return {};
   }

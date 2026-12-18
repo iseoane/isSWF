@@ -1606,3 +1606,15 @@ test('the director pane shows each subagent as a summary line with its last acti
   expect([action?.text, action?.props?.dimColor, summary?.props?.wrap, action?.props?.wrap]).toEqual(['      Edit big.ts', true, 'truncate-end', 'truncate-end'])
   await ui.unmount()
 })
+
+test('the initiatives pane warns about a closed initiative without its retrospective line, in the session language', ON, async ($, on) => {
+  const { clock, settings } = engine(on, '/p', { ...RECORDS, 'I0045/plan.md': plan('I0045', 'Old work', [['J001', 'completed', 'done']]) })
+  await activate($)
+  await clock.advance(1000)
+  for (const [language, warning] of [['es', '⚠ I0045 · Old work · falta la línea de retrospectiva'], [undefined, '⚠ I0045 · Old work · retrospective line missing']] as const) {
+    settings.language = language
+    const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    expect(await text(ui, /^⚠/)).toBe(warning)
+    await ui.unmount()
+  }
+})
