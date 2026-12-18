@@ -31,6 +31,7 @@ Estas herramientas empaquetan la fábrica, gestionan la instalación de un proye
 | Rechazar un despacho directo de rol y validar una tarea de rol despachada | `tools/isswf-dispatch-guard-core.mjs`, `tools/isswf-dispatch-guard-pi-extension.mjs`, `hooks/register.tsx` |
 | Comprobar que Engram y Codegraph instalados están configurados para el host elegido y escribir la identidad de proyecto de Engram | `tools/isswf-memory-check-core.mjs`, `tools/isswf-memory-check.mjs` |
 | Leer una vez el estado del CI de un pull request para su cabeza exacta | `tools/isswf-ci-state-core.mjs`, `tools/isswf-ci-state.mjs` |
+| Esperar a registros de dispatch y archivos de resultado de nivel dentro de un tiempo límite | `tools/isswf-wait-core.mjs`, `tools/isswf-wait.mjs` |
 | Decir qué flujo sigue un trabajo y cuál es su siguiente paso | `tools/isswf-flow.mjs`, `tools/isswf-flow-core.mjs` |
 | Integrar un trabajo revisado y derivar el estado de su ciclo de entrega | `tools/isswf-delivery-core.mjs`, `tools/isswf-integrate.mjs` |
 | Rechazar un comando de shell que espera al CI, adquiere paquetes o usa una vía de delegación retirada | `tools/isswf-command-core.mjs`, `tools/isswf-command-guard-pi-extension.mjs`, `hooks/register.tsx` |
@@ -39,6 +40,7 @@ Estas herramientas empaquetan la fábrica, gestionan la instalación de un proye
 | Mostrar cada proyecto inventariado en un panel del director en ambos hosts | `tools/isswf-director-pane-core.mjs`, `hooks/register.tsx`, `tools/isswf-initiatives-pi-extension.mjs` |
 | Avisar al terminar un turno de un trabajo en curso con brief confirmado y sin lanzamiento | `tools/isswf-undispatched-core.mjs`, `tools/isswf-compaction-pi-extension.mjs`, `hooks/register.tsx` |
 | Rechazar un `git commit` en una rama que la sesión no seleccionó | `tools/isswf-branch-guard-core.mjs`, `tools/isswf-command-core.mjs`, `tools/isswf-command-guard-pi-extension.mjs`, `hooks/register.tsx` |
+| Rechazar una exploración de Codegraph en un worktree enlazado | `tools/isswf-codegraph-guard-core.mjs`, `tools/isswf-command-guard-pi-extension.mjs`, `hooks/register.tsx` |
 
 Estas herramientas tienen contratos distintos. No des por hecho que los comandos, modelos compatibles, recuperación o permisos de un rol se aplican a otro.
 
