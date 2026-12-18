@@ -186,6 +186,16 @@ Before migrating, save the affected files in Git and finish or reconcile running
 
 For exact commands, rollback, and recovery, use the [technical installation guide](../installation.md).
 
+### Move the identity allowlist
+
+isSWF reads the identity allowlist that `isswf-integrate` checks before it merges a job only from `allowed-identities.json` in the project's state directory. Earlier versions read `.github/allowed-identities.json`, a path a project may use for its own identity guard. If the project keeps its isSWF allowlist there, the job merge refuses with `identity-allowlist-moved` until you move it:
+
+1. Move the file into the state directory, keeping its contents: `git mv .github/allowed-identities.json .isswf/allowed-identities.json`, or `.factory/allowed-identities.json` in a project that still uses `.factory/`.
+2. Update any workflow or hook of your own that reads the old path.
+3. Commit the move.
+
+A `.github/allowed-identities.json` with another schema is the project's own; isSWF ignores it and you do not need to move it. A project without an isSWF allowlist has no identity rule.
+
 ## Remove the integration
 
 Use `pi remove` or Claude Code's plugin manager. Removing the integration does not remove your project's `.isswf/`, migration records, or retained factory versions.

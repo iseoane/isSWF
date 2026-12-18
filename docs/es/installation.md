@@ -186,6 +186,16 @@ Antes de migrar, guarda los archivos afectados en Git y termina o reconcilia el 
 
 La [guía técnica de instalación](../installation.md), en inglés, incluye los comandos exactos, la vuelta a una versión anterior y la recuperación.
 
+### Mover la lista de identidades
+
+isSWF lee la lista de identidades que `isswf-integrate` comprueba antes de fusionar un trabajo solo de `allowed-identities.json` en el directorio de estado del proyecto. Las versiones anteriores leían `.github/allowed-identities.json`, una ruta que un proyecto puede usar para su propia guarda de identidades. Si el proyecto guarda ahí su lista de isSWF, la fusión del trabajo rechaza con `identity-allowlist-moved` hasta que la muevas:
+
+1. Mueve el archivo al directorio de estado sin cambiar su contenido: `git mv .github/allowed-identities.json .isswf/allowed-identities.json`, o `.factory/allowed-identities.json` en un proyecto que todavía usa `.factory/`.
+2. Actualiza cualquier workflow o hook propio que lea la ruta antigua.
+3. Confirma el cambio con un commit.
+
+Un `.github/allowed-identities.json` con otro esquema es del propio proyecto; isSWF lo ignora y no hace falta moverlo. Un proyecto sin lista de isSWF no tiene regla de identidad.
+
 ## Retirar la integración
 
 Utiliza `pi remove` o el gestor de plugins de Claude Code. Retirar la integración no elimina la carpeta `.isswf/` del proyecto, los registros de migración ni las versiones conservadas de la factoría.
