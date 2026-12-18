@@ -10,6 +10,7 @@ Integration: initiative-branch
 - 2026-12-17: Operator proposal, during I0104: a small panel above the initiatives that lists the running subagents, with status-line-style information on each line. Proposed two jobs: a run record that dispatch writes when it starts, and the panel section that reads it. Liveness comes from the recorded pid and `result.json`, never from process-name matching. Operator: "ok". Prepared only; no job is started.
 - 2026-12-17: Operator started I0105 in parallel with I0104 ("podriamos arrancar en paralelo el I0105?", "asi avanzamos en ambas iniciativas"). J001 starts under brief r1 on Claude Sonnet medium.
 - 2026-12-17: Operator: "en el panel del director podiamos hacer lo mismo!". Added J003: the director panel shows the same lines for every project, so `run.json` also records the project.
+- Operator 2026-12-18: retrospective accepted, record `.factory/retrospectives/2026-12-18-i0103-i0105.md` (the operator asked for it on 2026-12-18; recorded by I0108 J018).
 
 ## J001
 
