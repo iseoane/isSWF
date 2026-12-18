@@ -138,19 +138,20 @@ try {
       await writeFile(path, text);
     }
     const lines = await extension.runLines(project, { env: { XDG_DATA_HOME: dataHome, LOCALAPPDATA: dataHome }, platform: process.platform, now: Date.parse('2026-12-17T10:12:03.000Z') });
-    assert.deepEqual(lines, ['I0105/J002 · worker · m high · 12m03s · 1,234 tok · $0.50 · Bash npm test', 'I0105/J003 · worker · m high · 12m03s · orphaned']);
+    assert.deepEqual(lines, ['I0105/J002 · worker · m high · 12m03s · 1.2k tok · $0.50', '  Bash npm test', 'I0105/J003 · worker · m high · 12m03s · orphaned']);
     assert.deepEqual(await extension.runLines(project, { env: {}, platform: 'linux' }), [], 'without a data directory there is no index');
     const grouped = await extension.directorSubagents([project, join(root, 'quiet'), join(root, 'other')], { env: { XDG_DATA_HOME: dataHome, LOCALAPPDATA: dataHome }, platform: process.platform, now: Date.parse('2026-12-17T10:12:03.000Z') });
     assert.deepEqual(grouped, { subagents: [
-      { project, lines: ['I0105/J002 · worker · m high · 12m03s · 1,234 tok · $0.50 · Bash npm test', 'I0105/J003 · worker · m high · 12m03s · orphaned'] },
-      { project: join(root, 'other'), lines: ['I0105/J005 · worker · m high · 12m03s'] },
+      { project, lines: [{ summary: 'I0105/J002 · worker · m high · 12m03s · 1.2k tok · $0.50', action: 'Bash npm test' }, { summary: 'I0105/J003 · worker · m high · 12m03s · orphaned', action: '' }] },
+      { project: join(root, 'other'), lines: [{ summary: 'I0105/J005 · worker · m high · 12m03s', action: '' }] },
     ], subagentsOmitted: 0 });
     assert.deepEqual(await extension.directorSubagents([project], { env: {}, platform: 'linux' }), {}, 'without a data directory there is no index');
     const withRuns = session({ io: { env: { XDG_DATA_HOME: dataHome, LOCALAPPDATA: dataHome } } });
     await withRuns.emit('session_start', { reason: 'startup' });
     await withRuns.emit('input', { text: '/skill:isswf-coordinator plan this' });
-    assert.match(last(withRuns).lines[0], /^I0105\/J002 · worker · m high · .* · 1,234 tok · \$0\.50 · Bash npm test$/);
-    assert.deepEqual(last(withRuns).lines.slice(2), expected, 'the initiatives follow the runs');
+    assert.match(last(withRuns).lines[0], /^I0105\/J002 · worker · m high · .* · 1\.2k tok · \$0\.50$/);
+    assert.equal(last(withRuns).lines[1], '  Bash npm test', 'the action follows its run, indented');
+    assert.deepEqual(last(withRuns).lines.slice(3), expected, 'the initiatives follow the runs');
   }
 
   // A coordinator session shows the widget below the editor and refreshes it when a run settles.
