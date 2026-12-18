@@ -53,6 +53,10 @@ One block per accepted proposal from an earlier retrospective while its effect c
 - Result now (with evidence):
 - Status: open, helped, or reopened
 
+## Methodology usage
+
+- `isswf-misses methodology` output for the reviewed initiatives, or the reason it was not run:
+
 ## Improvement proposals
 
 For each proposal, inspect the actual source it targets and check authorized local records for duplicates. Do not query a tracker unless the grant authorizes it. Keep factory issue proposals local and mark them `DRAFT`. `Effect check` names the exact command, record query or observation that shows whether the change helped, and the result that would count as helped. `Operator decision` records `accepted <date>`, `declined <date>` or `pending`.
