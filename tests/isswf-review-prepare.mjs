@@ -462,6 +462,7 @@ try {
   await refuses(elsewhere, 'invalid-record', 'a re-run of an inconclusive review on another candidate');
   assert.deepEqual(elsewhere.violations.map(({ file, code }) => ({ file, code })), [{ file: join(root, `${JOB}/V003.md`), code: 'review-round-unchained' }], 'the refusal names the round violation of the review it would create');
   assert.deepEqual(await readdir(roundOut).catch(() => []), [], 'the round refusal writes no handoff file');
+  assert.ok(elsewhere.violations[0].message.includes('See rule `review-round-without-correction` in the review template.'), `the round refusal names its template rule: ${elsewhere.violations[0].message}`);
   // The same candidate as a delta from the inconclusive review's candidate is the chained round the record check accepts.
   const chained = prepare({ '--checkpoint': deltaCandidate, '--candidate': deltaCandidate, '--base': undefined, '--out': roundOut }, { allow: false });
   assert.equal(chained.ok, true, JSON.stringify(chained));
