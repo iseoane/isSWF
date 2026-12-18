@@ -207,9 +207,29 @@ const COMMIT = /(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])/u;
 // An entry reports a check as run when it states an outcome; "not run" or "skipped" beside an outcome does not exempt it.
 const OUTCOME = /\bexits? \d+\b|\b(?:pass(?:es|ed)?|fail(?:s|ed)?|clean|ok)\b/iu;
 
+// A "; " separates entries unless it sits inside parentheses or a backtick span, where it belongs to its entry.
+function splitEntries(raw) {
+  const pieces = [];
+  let start = 0;
+  let depth = 0;
+  let ticks = false;
+  for (let index = 0; index < raw.length; index++) {
+    const char = raw[index];
+    if (char === '`') ticks = !ticks;
+    else if (!ticks && char === '(') depth++;
+    else if (!ticks && char === ')') depth = Math.max(0, depth - 1);
+    else if (!ticks && depth === 0 && char === ';' && /\s/u.test(raw[index + 1] ?? '')) {
+      pieces.push(raw.slice(start, index));
+      start = index + 1;
+    }
+  }
+  pieces.push(raw.slice(start));
+  return pieces;
+}
+
 /**
  * The checks an attempt record reports as run: the entries of its checks field (the label's own text and the bullets nested
- * under it, each split at "; ") that state an outcome. `named` is set when the entry or the
+ * under it, each split at "; " outside parentheses and backticks) that state an outcome. `named` is set when the entry or the
  * label's own text carries a full commit SHA.
  * @returns {{ line: number, entry: string, named: boolean }[]}
  */
@@ -220,7 +240,7 @@ export function reportedChecks(text) {
   const [label] = CHECKS_LABEL.exec(lines[start]);
   const checks = [];
   const add = (index, raw) => {
-    for (const piece of raw.split(/;\s+/u)) {
+    for (const piece of splitEntries(raw)) {
       const entry = piece.trim();
       if (entry !== '' && !/^`?</u.test(entry) && OUTCOME.test(entry)) checks.push({ line: index + 1, entry, named: COMMIT.test(label) || COMMIT.test(entry) });
     }
