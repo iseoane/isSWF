@@ -86,7 +86,8 @@ try {
   git(stamped.repo, 'update-ref', 'refs/remotes/origin/main', stamped.head);
   const stampRun = await verify(stamped.repo, '--base', stamped.head, '--tier', 'job');
   assert.equal(stampRun.status, 0);
-  assert.equal(stampRun.out.stamp, undefined, 'stdout is unchanged');
+  assert.deepEqual(stampRun.out.stamp, { written: true }, 'the JSON says the stamp was written');
+  assert.equal(stampRun.out.code, undefined);
   assert.deepEqual(JSON.parse(readFileSync(stampPath(stamped.repo, stamped.head), 'utf8')), {
     candidate: stamped.head,
     tree: git(stamped.repo, 'rev-parse', 'HEAD^{tree}'),
@@ -127,6 +128,7 @@ try {
   assert.equal(existsSync(marker), true);
   assert.equal(existsSync(stampPath(narrow.repo, narrowHead)), false, '--no-stamp writes no stamp');
   assert.doesNotMatch(unwanted.stderr, /no verification stamp/u, 'a stamp nobody wanted is not reported as withheld');
+  assert.deepEqual([unwanted.out.stamp, unwanted.out.code], [undefined, undefined], '--no-stamp keeps its meaning');
   assert.equal((await verify(narrow.repo, '--tier', 'job', '--no-stamp')).status, 0);
   assert.equal(existsSync(stampPath(narrow.repo, narrowHead)), false, '--no-stamp writes no stamp against the default base either');
   assert.equal((await verify(narrow.repo, '--tier', 'job')).status, 0);
@@ -158,23 +160,30 @@ try {
     return run;
   };
   const failing2 = makeRepo('stamp-failed', [check('ok', node('-e', '')), check('bad', node('-e', 'process.exit(1)'))]);
-  await unstamped('failed check', failing2.repo, failing2.head, '--tier', 'job');
+  const failedStampRun = await unstamped('failed check', failing2.repo, failing2.head, '--tier', 'job');
+  assert.deepEqual([failedStampRun.status, failedStampRun.out.stamp.written, failedStampRun.out.code], [1, false, undefined], 'a failed check keeps exit 1; the stamp section still says none was written');
+  assert.match(failedStampRun.out.stamp.reason, /check that failed or did not run/u);
   const dirty2 = makeRepo('stamp-dirty', [check('ok', node('-e', ''))]);
   write(dirty2.repo, 'untracked.txt', 'x');
   const dirtyStampRun = await unstamped('dirty tree', dirty2.repo, dirty2.head, '--tier', 'job');
-  assert.equal(dirtyStampRun.status, 0, 'the run still passes');
+  assert.deepEqual([dirtyStampRun.status, dirtyStampRun.out.ok, dirtyStampRun.out.code, dirtyStampRun.out.stamp.written], [3, false, 'stamp-withheld', false], 'a run whose checks pass but whose stamp is withheld is not a pass');
+  assert.match(dirtyStampRun.out.stamp.reason, /^the working tree has changes \(tracked or untracked\)/u);
+  assert.match(dirtyStampRun.out.message, /stamp.*withheld/iu);
+  assert.equal(dirtyStampRun.out.results[0].status, 'passed', 'the check results still print');
   assert.match(dirtyStampRun.stderr, /no verification stamp written: the working tree has changes \(tracked or untracked\)/u);
   const unknown2 = makeRepo('stamp-unknown', [check('ok', node('-e', ''))]);
   write(unknown2.repo, '.git/index', 'not an index');
   const unknownStampRun = await unstamped('unknown tree', unknown2.repo, unknown2.head, '--tier', 'job');
   assert.match(unknownStampRun.stderr, /no verification stamp written: the working tree state could not be read/u);
+  assert.deepEqual([unknownStampRun.status, unknownStampRun.out.code], [3, 'stamp-withheld']);
   const only = makeRepo('stamp-only', [check('ok', node('-e', '')), check('other', node('-e', ''))]);
   const onlyRun = await unstamped('--only', only.repo, only.head, '--only', 'ok');
   assert.doesNotMatch(onlyRun.stderr, /no verification stamp/u, '--only asks for one check, not a stamp');
+  assert.deepEqual([onlyRun.status, onlyRun.out.stamp, onlyRun.out.code], [0, undefined, undefined], '--only keeps its meaning');
   const stale2 = makeRepo('stamp-stale', [check('ok', node('-e', ''))], [recorded('tools/a.txt')], { 'tools/a.txt': 'two' });
   await unstamped('stale manifest', stale2.repo, stale2.head, '--tier', 'job');
   const staleAllowed = await unstamped('stale manifest with --allow-stale', stale2.repo, stale2.head, '--tier', 'job', '--allow-stale');
-  assert.equal(staleAllowed.status, 0, '--allow-stale keeps the run going');
+  assert.deepEqual([staleAllowed.status, staleAllowed.out.code, staleAllowed.out.ok], [3, 'stamp-withheld', false], '--allow-stale keeps the checks running but the withheld stamp is not a pass');
   assert.match(staleAllowed.stderr, /no verification stamp written: verification\.json is stale/u);
 
   // A linked worktree writes to the store of the main repository, so either checkout finds it.
