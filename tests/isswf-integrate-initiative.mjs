@@ -384,6 +384,16 @@ try {
     assert.equal(existsSync(stampFile(f, f.candidate)) || existsSync(stampFile(f, f.head)), false, 'no job tier ran');
     assert.equal(existsSync(f.worktree), true);
   }
+  // A job that touches a workflow is flagged in the preflight, with nothing run; the operator's approval lets the same close go on.
+  {
+    const f = await optedIn({ files: { '.github/workflows/quality.yml': 'name: q\n' } });
+    const result = cli(...closeArgs(f));
+    assert.equal(result.code, 'close-preflight', JSON.stringify(result));
+    assert.deepEqual(result.missing, [{ code: 'gate-tamper-flagged', flags: ['workflow'], paths: ['.github/workflows/quality.yml (workflow)'] }]);
+    assert.equal(existsSync(f.worktree), true);
+    const approved = cli(...closeArgs(f, '--gate-tamper-approved', 'operator 2026-12-18'));
+    assert.equal(approved.ok, true, JSON.stringify(approved));
+  }
   // With nothing but its own steps missing, close publishes the records to the base, runs the job tier in the job worktree against the
   // default base (the one that gives a stamp), merges into the initiative branch and closes the job.
   {
@@ -469,6 +479,7 @@ try {
       { argv: ['wsl.exe', '--cd', '/home/u/isSWF', '--exec', 'node', '/home/u/isSWF/tools/isswf-integrate.mjs', ...tail, '--source', '/mnt/c/Users/Ana Li/isSWF'] });
     assert.deepEqual(wslCloseCommand?.({ root: 'd:/work/repo', clone: '/srv/repo/', distro: 'Ubuntu-24.04', factoryRoot: '/opt/isswf', request }),
       { argv: ['wsl.exe', '-d', 'Ubuntu-24.04', '--cd', '/srv/repo', '--exec', 'node', '/opt/isswf/tools/isswf-integrate.mjs', ...tail.map(part => (part === '/home/u/isSWF' ? '/srv/repo' : part)), '--source', '/mnt/d/work/repo'] });
+    assert.deepEqual(wslCloseCommand?.({ root: 'C:\\repo', clone: '/srv/repo', request: { ...request, gateTamperApproval: 'operator ok' } }).argv.slice(-6, -1), ['--evidence', 'Closed "there".', '--gate-tamper-approved', 'operator ok', '--source']);
     for (const [bad, code] of [[{ root: '\\\\server\\share\\repo' }, 'wsl-source-unsupported'], [{ root: '/home/u/repo' }, 'wsl-source-unsupported'], [{ clone: 'C:\\clone' }, 'wsl-clone-invalid'], [{ clone: 'relative/clone' }, 'wsl-clone-invalid'], [{ clone: '/a/../b' }, 'wsl-clone-invalid'], [{ distro: '-x' }, 'wsl-clone-invalid'], [{ factoryRoot: 'opt' }, 'wsl-clone-invalid']]) {
       assert.equal(wslCloseCommand?.({ root: 'C:\\repo', clone: '/home/u/isSWF', request, ...bad })?.code, code, JSON.stringify(bad));
     }
