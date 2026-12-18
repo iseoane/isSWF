@@ -442,6 +442,16 @@ async function equivalentStampAdmits(root, state, commit, git, read, list) {
   return false;
 }
 
+/**
+ * Whether the verification stamp store covers `commit`, by the rule the gate applies to a head: its own stamp, or the stamp of a commit identical in code outside the state's initiatives directory.
+ * Resolves to `stamped`, `unstamped`, or `unreadable` when the store or the commit's default base cannot be resolved, so the caller does not mistake an unanswered lookup for a missing stamp.
+ */
+export async function stampCoverage(root, state, commit, git, read, list) {
+  if (await stampStore(root, git) === undefined || await admitBaseOf(root, commit, git) === undefined) return 'unreadable';
+  if (await ownStampAdmits(root, state, commit, git, read)) return 'stamped';
+  return await equivalentStampAdmits(root, state, commit, git, read, list) ? 'stamped' : 'unstamped';
+}
+
 /** The first commit that needs a stamp and has none on the first-parent history of `sha` above `baseRef`, or undefined when the head is covered. A stamp also covers a commit whose tree outside the state's initiatives directory is identical to the stamped commit's, when the base the stamp's checks were selected against is identical in code to the commit's own base; a stamp without a resolvable base covers nothing. `list(dir)` names a directory's entries when the caller passes it, and without it only a commit's own stamp is consulted. */
 export async function unstampedCommit(root, sha, baseRef, state, git, read, list) {
   const onBase = await git(['merge-base', '--is-ancestor', sha, baseRef], root);
