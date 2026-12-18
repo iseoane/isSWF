@@ -1,5 +1,5 @@
 import { selectedResourcePaths } from '../tools/isswf-brief-methodology-core.mjs';
-import { normalizePath, readPaths, traceReport } from '../tools/isswf-trace-reads-core.mjs';
+import { namesPath, normalizePath, readPaths, traceReport } from '../tools/isswf-trace-reads-core.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -35,6 +35,18 @@ assert.deepEqual(selectedResourcePaths('# Job brief\n', skillText), [], 'a brief
 // Both slash forms and a drive letter's case name the same path.
 assert.equal(normalizePath('C:\\Factory\\.agents\\x.md'), normalizePath('c:/Factory//.agents/x.md'));
 assert.notEqual(normalizePath('/home/a/X.md'), normalizePath('/home/a/x.md'), 'a POSIX path keeps its case');
+
+// A task names a path only as a whole path: slash form and, for a drive-letter root, the case of any component do not matter; a longer path or root does not count.
+{
+  const winPath = 'C:\\Users\\Dev\\isSWF/.agents/skills/isswf-tdd/SKILL.md';
+  assert.equal(namesPath('Read C:\\Users\\Dev\\isSWF\\.agents\\skills\\isswf-tdd\\SKILL.md now', winPath), true, 'drive-letter root inside prose');
+  assert.equal(namesPath('Read c:/users/dev/isswf/.agents/skills/isswf-tdd/skill.md.', winPath), true, 'a component in another case, then a sentence dot');
+  assert.equal(namesPath('Read /home/a/X.md', '/home/a/x.md'), false, 'a POSIX path keeps its case');
+  assert.equal(namesPath('Read `/home/a/x.md`, then stop', '/home/a/x.md'), true, 'quoted');
+  assert.equal(namesPath('Read /home/a/x.md.bak', '/home/a/x.md'), false, 'a longer file name');
+  assert.equal(namesPath('Read /opt/home/a/x.md', '/home/a/x.md'), false, 'a longer root');
+  assert.equal(namesPath('Read /home/a-old/x.md', '/home/a/x.md'), false, 'a sibling root');
+}
 
 // Only a completed read tool call counts: not text the agent wrote, not the prompt, not a pending, failed or other-kind call.
 const streams = { claude: await fixture('claude.ndjson'), pi: await fixture('pi.ndjson') };
