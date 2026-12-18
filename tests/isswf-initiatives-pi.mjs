@@ -149,8 +149,9 @@ try {
     const withRuns = session({ io: { env: { XDG_DATA_HOME: dataHome, LOCALAPPDATA: dataHome } } });
     await withRuns.emit('session_start', { reason: 'startup' });
     await withRuns.emit('input', { text: '/skill:isswf-coordinator plan this' });
-    assert.match(last(withRuns).lines[0], /^I0105\/J002 · worker · m high · .* · 1,234 tok · \$0\.50 · Bash npm test$/);
-    assert.deepEqual(last(withRuns).lines.slice(2), expected, 'the initiatives follow the runs');
+    assert.match(last(withRuns).lines[0], /^I0105\/J002 · worker · m high · .* · 1\.2k tok · \$0\.50$/);
+    assert.equal(last(withRuns).lines[1], '  Bash npm test', 'the action follows its run, indented');
+    assert.deepEqual(last(withRuns).lines.slice(3), expected, 'the initiatives follow the runs');
   }
 
   // A coordinator session shows the widget below the editor and refreshes it when a run settles.
