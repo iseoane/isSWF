@@ -548,6 +548,16 @@ try {
     reset();
   });
 
+  // A fix-subject commit inside another passing review's range is that job's reviewed work, not a miss of the first job.
+  test('later-fix ignores a commit reviewed under another job', async () => {
+    reset();
+    const candidateDate = exec(repo, 'show', '-s', '--format=%cI', feature);
+    const second = await commit({ 'src/x.mjs': 'export const x = 5;\n' }, 'fix(x): second job own change', days(candidateDate, 2));
+    await commit({ '.factory/initiatives/I0001/jobs/J002/V001.md': review(feature, second) }, 'records: J002 V001', REVIEW_TIME);
+    assert.deepEqual(kindMisses(await detect({ kinds: ['later-fix'] }), 'later-fix'), []);
+    reset();
+  });
+
   // A decision that says an operator correction and names an integrated job is a miss for that job; a plain decision or a job with no passing review is not.
   test('operator-correction proposes a Decisions entry against an integrated job', async () => {
     reset();
