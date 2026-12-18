@@ -43,6 +43,7 @@ Integration: initiative-branch
 - 2026-12-18: Operator: "Lo de isswf-review-prepare si nuevo job" and "Y la regla del sha también": J038 (intermittent `handoff-exists` in `tests/isswf-review-prepare.mjs`) and J039 (the "at <sha>" rule of `recorded-checks-other-code` reads only check entries and says so) start now on the J034 head. Operator: "El 030 hazle el merge": blocked, because `isswf-integrate` reads the plan and records from `origin/main` and they reach main only with pull request #77, whose coverage check needs J030.
 - 2026-12-18: Operator "1 a, 2 aprobado, 3 B, 4 ¿?, 5 ok, 6 todo lo de Windows al final si no sirve el ci": (1) the I0108 records reach `main` now as one records-only commit under the records-only direct push grant, replacing the single-pull-request route of the decision above, so pull request #77 coverage finds the J028 reviews and J030 can integrate; (2) J011 approved although it touches `.agents/roles/reviewer.md`; (3) J033 keeps its allowlist in a file under the state directory; (4) the reserved-path question for J013 and J016 is explained again; (5) J017 may use the billed eval-builder; (6) Windows verification (J026 and any other) runs at the end, and only where CI on Windows does not cover it.
 - 2026-12-18: Asked whether J013-J016 start in their turn with the operator approving each before integration, operator: "Si la memoria no da ve más despacio": they start in their turn and integrate only after the operator approves; parallel work is limited by free memory (a worktree preparation was killed at exit 137 with three workers running), so no new worker starts while three are running.
+- 2026-12-18: Six reviewed jobs (J018, J032, J029, J003, J020, J027) could not integrate (`not-stamped`): their workers reported a passing job tier, but the run withheld the stamp (a dirty or untracked working tree, reported only on stderr) and the run still exited 0. Operator: "lo de que las verificaciones queden sin sello no lo podemos solventar para que deje de pasar? E intenta integrar lo que llevemos completado": J040 added; a verification-only worker run per job stamps the six, one at a time. Operator "Ok" to the rebase plan for J009, J011, J025 and J039 (conflicts with the integrated jobs), with one more review round for J009.
 
 ## J001
 
@@ -621,3 +622,17 @@ Integration: initiative-branch
 ### Acceptance
 
 - An "at <40-hex>" outside the reported check entries (authorization, decisions, changed-path notes) no longer triggers `recorded-checks-other-code` or `check-without-commit`; a check entry that names other code still does; the entry separator rule (entries split on "; ") is stated in the template, or entries may contain a semicolon without being split; the refusal names the entry it read; focused tests show each case; en/es docs match. Found 2026-12-18: J018, J027, J034 and J037 attempt records needed coordinator rewording for this alone.
+
+## J040
+
+- Status: pending
+- Size: S, verification and record check
+- Objective: A job-tier run that passes without writing its stamp can no longer be reported as a pass
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J040/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief when the operator starts this job or the initiative.
+
+### Acceptance
+
+- `isswf-verify --tier job` states in its JSON whether the stamp was written or withheld and why, and a whole job-tier run whose checks pass but whose stamp is withheld exits non-zero with a named code; the attempt record check refuses an `isswf-verify` job-tier entry that reports a pass at a commit with no stamp in the store (code that differs only in work records counts, as for the integration gate), naming the entry; the worker profile or attempt template says the tier runs on a clean, committed tree; focused tests; en/es docs. Found 2026-12-18: J018, J032, J029, J003, J020 and J027 passed review unstamped.
