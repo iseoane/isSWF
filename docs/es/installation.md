@@ -194,7 +194,7 @@ isSWF lee la lista de identidades que `isswf-integrate` comprueba antes de fusio
 2. Actualiza cualquier workflow o hook propio que lea la ruta antigua.
 3. Confirma el cambio con un commit.
 
-Un `.github/allowed-identities.json` con otro esquema es del propio proyecto; isSWF lo ignora y no hace falta moverlo. Un proyecto sin lista de isSWF no tiene regla de identidad.
+Un `.github/allowed-identities.json` que es JSON válido de otro esquema es del propio proyecto; isSWF lo ignora y no hace falta moverlo. Uno que no se puede interpretar podría ser una lista de isSWF dañada, así que la integración del trabajo se rechaza con `identity-allowlist-unreadable` hasta que lo repares (o lo elimines, si no es un archivo de isSWF). Un proyecto sin lista de isSWF no tiene regla de identidad.
 
 ## Retirar la integración
 

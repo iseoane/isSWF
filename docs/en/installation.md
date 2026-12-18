@@ -194,7 +194,7 @@ isSWF reads the identity allowlist that `isswf-integrate` checks before it merge
 2. Update any workflow or hook of your own that reads the old path.
 3. Commit the move.
 
-A `.github/allowed-identities.json` with another schema is the project's own; isSWF ignores it and you do not need to move it. A project without an isSWF allowlist has no identity rule.
+A `.github/allowed-identities.json` that is valid JSON of another schema is the project's own; isSWF ignores it and you do not need to move it. One that does not parse could be a damaged isSWF allowlist, so the job merge refuses with `identity-allowlist-unreadable` until you repair it (or remove it, if it is not an isSWF file). A project without an isSWF allowlist has no identity rule.
 
 ## Remove the integration
 
