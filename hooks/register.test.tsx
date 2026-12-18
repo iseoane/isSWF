@@ -1500,3 +1500,80 @@ test('a Codegraph explore call on a linked worktree is refused with the primary 
   expect(refused.deny).toContain('in the primary checkout /w/main.')
   expect((await $.tool.call({ tool: explore, query: 'q', projectPath: '/w/main' })).deny).toBeUndefined()
 })
+
+for (const cwd of ['/p', 'C:\\p']) {
+  test(`the initiatives pane lists running and orphaned dispatch runs above the initiatives (${cwd})`, ON, async ($, on) => {
+    const win = cwd.includes('\\')
+    const sep = win ? '\\' : '/'
+    const data = win ? 'C:\\d' : '/d'
+    const at = (...parts: string[]) => parts.join(sep)
+    const update = (body: object) => JSON.stringify({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 's', update: body } })
+    const run = (pid: number, extra: object = {}) => JSON.stringify({ version: 1, kind: 'isswf.dispatch.run', project: cwd, initiative: 'I0105', job: 'J002', role: 'isswf-worker', agent: 'claude', model: 'claude-sonnet-5-5', effort: 'medium', startedAt: '2026-12-17T10:00:00.000Z', pid, ...extra })
+    const index = (id: string, project = cwd) => JSON.stringify({ version: 1, kind: 'isswf.dispatch.index', dispatchId: id, project, recordDir: at(data, 'rec', id) })
+    const files: Record<string, string> = {
+      [at(data, 'isswf', 'runs', 'index', 'live.json')]: index('live'),
+      [at(data, 'rec', 'live', 'run.json')]: run(111),
+      [at(data, 'rec', 'live', 'stream.ndjson')]: [update({ sessionUpdate: 'usage_update', used: 48210, size: 1000000, cost: { amount: 0.31, currency: 'USD' } }), update({ sessionUpdate: 'tool_call', toolCallId: 't', title: 'Read hooks/register.tsx' }), '{"method":"sess'].join('\n'),
+      [at(data, 'isswf', 'runs', 'index', 'lost.json')]: index('lost'),
+      [at(data, 'rec', 'lost', 'run.json')]: run(222, { job: 'J003', role: 'isswf-reviewer' }),
+      [at(data, 'isswf', 'runs', 'index', 'done.json')]: index('done'),
+      [at(data, 'rec', 'done', 'run.json')]: run(111, { job: 'J004' }),
+      [at(data, 'rec', 'done', 'result.json')]: '{}',
+      [at(data, 'isswf', 'runs', 'index', 'elsewhere.json')]: index('elsewhere', win ? 'C:\\other' : '/other'),
+      [at(data, 'rec', 'elsewhere', 'run.json')]: run(111, { job: 'J005', project: win ? 'C:\\other' : '/other' }),
+    }
+    engine(on, cwd, RECORDS, OWN_MESSAGES, { env: win ? { OS: 'Windows_NT', LOCALAPPDATA: data } : { XDG_DATA_HOME: data }, files })
+    on('process.run', (_: unknown, e: { argv: string[] }) => {
+      const joined = e.argv.join(' ')
+      // The stream's end comes from a spawned tail (Linux) or PowerShell (Windows), as the host's fs has no ranged read.
+      if (e.argv[0] === (win ? 'powershell.exe' : 'tail')) {
+        const live = files[at(data, 'rec', 'live', 'stream.ndjson')]
+        return { value: { exitCode: 0, stdout: win ? (joined.includes(`'${at(data, 'rec', 'live', 'stream.ndjson')}'`) ? live : '') : joined.endsWith(at(data, 'rec', 'live', 'stream.ndjson')) ? live : '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+      }
+      const stdout = joined.startsWith('git') ? (joined.endsWith('rev-parse --show-toplevel') ? cwd : joined.endsWith('-q HEAD') ? 'main' : '') : win ? (joined.includes('PID eq 111') ? '"node.exe","111"' : 'INFO: No tasks are running') : ''
+      const exitCode = !joined.startsWith('git') && !win && !joined.endsWith(' 111') ? 1 : 0
+      return { value: { exitCode, stdout: `${stdout}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    })
+    await activate($)
+    const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+    expect(await text(ui, /Subagentes en curso/)).toBe('Subagentes en curso 2')
+    expect(await text(ui, /I0105\/J002/)).toMatch(/^I0105\/J002 · worker · claude-sonnet-5-5 medium · .+ · 48\.210 tok · \$0\.31 · Read hooks\/register\.tsx$/)
+    expect(await text(ui, /I0105\/J003/)).toMatch(/^I0105\/J003 · reviewer · claude-sonnet-5-5 medium · .+ · huérfana$/)
+    expect(await text(ui, /J004|J005/)).toBe(undefined)
+    await ui.unmount()
+  })
+}
+
+test('the initiatives pane reads only the end of a large stream through a spawned tail', ON, async ($, on) => {
+  const update = (body: object) => JSON.stringify({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 's', update: body } })
+  const tail = [update({ sessionUpdate: 'usage_update', used: 777, size: 1000000, cost: { amount: 1.5, currency: 'USD' } }), update({ sessionUpdate: 'tool_call', toolCallId: 't', title: 'Edit big.ts' })].join('\n')
+  const files: Record<string, string> = {
+    '/d/isswf/runs/index/live.json': JSON.stringify({ version: 1, kind: 'isswf.dispatch.index', dispatchId: 'live', project: '/p', recordDir: '/d/rec/live' }),
+    '/d/rec/live/run.json': JSON.stringify({ version: 1, kind: 'isswf.dispatch.run', project: '/p', initiative: 'I0105', job: 'J002', role: 'isswf-worker', agent: 'claude', model: 'm', effort: 'low', startedAt: '2026-12-17T10:00:00.000Z', pid: 111 }),
+    '/d/rec/live/stream.ndjson': 'x'.repeat(5 * 1024 * 1024),
+  }
+  engine(on, '/p', RECORDS, OWN_MESSAGES, { env: { XDG_DATA_HOME: '/d' }, files })
+  const spawned: string[][] = []
+  on('process.run', (_: unknown, e: { argv: string[] }) => {
+    spawned.push(e.argv)
+    const joined = e.argv.join(' ')
+    const stdout = joined.startsWith('git') ? (joined.endsWith('rev-parse --show-toplevel') ? '/p' : '') : e.argv[0] === 'tail' ? `cut\n${tail}\n` : ''
+    return { value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  await activate($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await text(ui, /I0105\/J002/)).toMatch(/ · 777 tok · \$1\.50 · Edit big\.ts$/)
+  expect(spawned).toContainEqual(['tail', '-c', '65536', '--', '/d/rec/live/stream.ndjson'])
+  await ui.unmount()
+})
+
+test('the initiatives pane shows no subagents section when no run is live', ON, async ($, on) => {
+  const { clock } = engine(on, '/p', RECORDS, OWN_MESSAGES, { env: { XDG_DATA_HOME: '/d' } })
+  await activate($)
+  await $.tool.call({ tool: 'Bash', command: 'cat .factory/initiatives/I0046/plan.md' })
+  await clock.advance(1000)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await text(ui, /I0046 · Pane mod/)).toBe('● I0046 · Pane mod')
+  expect(await text(ui, /Subagentes/)).toBe(undefined)
+  await ui.unmount()
+})

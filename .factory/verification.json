@@ -373,6 +373,7 @@
         "tests/isswf-dispatch.mjs",
         "tests/isswf-dispatch-live-refusal.mjs",
         "tests/isswf-dispatch-read-rules.mjs",
+        "tests/isswf-runs.mjs",
         "tests/e2e/isswf-dispatch-live.mjs",
         "tests/e2e/stream-evidence.mjs",
         "tests/support/git-fixture.mjs",

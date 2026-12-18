@@ -318,17 +318,21 @@ Integration: initiative-branch
 
 ## J015
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: Claude researcher and planner can read the factory methodology
 - Depends on: J014
 - Brief: [brief-r2.md](jobs/J015/brief-r2.md)
 - Blocker: None.
-- Next step: A001 under brief r2, then review V001.
+- Next step: None.
 
 ### Acceptance
 
 - A Claude researcher or planner whose checkout is outside the factory root can Read the factory root's `.agents/` directory, through the same single rule the reviewer has, and nothing else outside its checkout; worker and Pi launches are unchanged.
+
+### Evidence
+
+- V002 pass on merge 0308fc9d; job tier exit 0; live probes researcher-claude 6/6, planner-claude 5/6 (no outside-read attempt); operator approved the .agents Read boundary 2026-12-18
 
 ## J016
 
@@ -479,15 +483,19 @@ Integration: initiative-branch
 
 ## J024
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: The coordinator waits for dispatches and tiers with a factory command instead of ad hoc process loops
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J024/brief-r1.md)
 - Blocker: None.
-- Next step: A001 under brief r1, then review V001.
+- Next step: None.
 
 ### Acceptance
 
 - A factory command waits until every named dispatch record directory holds its `result.json`, or a tier run writes its result, within a timeout. It exits non-zero on timeout and reports each run's status, without matching process names. Tests cover Linux and Windows without model calls.
 - On Claude, the plugin hook refuses a Bash command that loops on `pgrep -f`, naming the wait command. Pi's host guide names the same command. The en/es guides and the coordinator's host guides state it.
+
+### Evidence
+
+- V002 pass; job tier exit 0 in 174 s
