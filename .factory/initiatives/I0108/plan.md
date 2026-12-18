@@ -15,6 +15,7 @@ Integration: initiative-branch
 - 2026-12-18: Asked about a pasted proposal (every agent PR with overview, before/after screenshots, risk level, security and performance audits; auto-merge the low-risk ones). Coordinator view: the PR structure and author risk already exist in isswf-pr; blanket audits become boilerplate; author-declared risk must not drive auto-merge (J013-J017). Operator: "recuerda que esto es una factoria, panel o web y si es posible app de escritorio si estamos en una app de esos estilos, si han tenido cambios esteticos". Added J019 for before/after captures in target projects with a visual surface.
 - 2026-12-18: Stage 7 (retrospective): `isswf-misses ledger` holds one kind, ci-only (10); operator-found defects, later fixes and reverts are not recorded; the gaps found in this review (interview never selected, planner never used, self-reported consumption, missing close lines) were not found by any retrospective; the coordinator reviews its own decisions. Operator: "ok añadelos" to J020-J022.
 - 2026-12-18: 15 open proposals in I0076, I0091, I0092, I0094, I0095 and I0103 were never brought to the operator at close, although `references/closing.md:17` requires it; nothing checks it. Operator: "ok" to J023 and to reviewing the open proposals one by one.
+- 2026-12-18: Proposal review: I0076, I0092 (two), I0094 and I0095 (per-stage evaluation) were already resolved and are marked; I0091 release notes and I0095 user-level skills discarded by the operator; I0095 paragraph split becomes J024 (operator: "ok a lo que me dices").
 
 - 2026-12-18: During the I0108 workflow review (stage 5, integration) the coordinator observed that the LOW/MEDIUM/HIGH risk that decides whether a job merges under the standing permission is the coordinator's own unrecorded judgment, and proposed a check (I0108 J013). Operator: "lo del juicio lo tratare a futuro". The operator then asked to evaluate Warp's merge-risk page (https://www.warp.dev/merge-risk and its skill warpdotdev/common-skills `.agents/skills/merge-risk/SKILL.md`: Alignment, Impact x2, Verification x2, Rollback cost x1.5, Error detection; weighted mean, low < 1.5, medium < 2.25, high >= 2.25), the Claude Ship post (https://claude.dev/blog/the-work-after-you-open-a-pr/: Claude Approvals path rules, strictest rule wins, no-override human paths, observe before enforce) and Claude Code's eval-builder. Coordinator recommendation: the independent reviewer scores merge risk with an adapted rubric, mechanical floors from machine-readable person-only paths cannot be lowered, `isswf-integrate` reads the risk from the review record, observe mode first; Claude Approvals, /ship and /steward stay outside the factory (Claude-only, cloud, billed, no Windows watch). Operator: "añadelo como inicitiva no?", then "perdon queria decir como jobs de la 108": the merge-risk work is jobs J013-J017 of I0108 (the briefly created I0109 was removed before publication). Each job is pending until the operator starts it.
 - 2026-12-18: Reserved: `REVIEW.md` and grant or authority code are operator-reserved changes; J013 and J016 touch them and need the operator's approval at integration even under an initiative start.
@@ -340,3 +341,17 @@ Integration: initiative-branch
 ### Acceptance
 
 - The plan commit guard refuses an initiative close while a `## Proposals` item has no recorded decision (job, future action or discarded, with the operator's words); `isswf-status` without `--initiative` lists open proposals per initiative; en/es docs; focused tests.
+
+## J024
+
+- Status: pending
+- Size: S, phrasing only in coordinator resources
+- Objective: Coordinator governance paragraphs over 1,400 characters become short separate rules without changing meaning, and the retrospective answer-recording protocol moves to `references/closing.md`
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J024/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief when the operator starts this job or the initiative.
+
+### Acceptance
+
+- No paragraph of the coordinator `SKILL.md` or its references exceeds 1,400 characters (today seven do, `review-dispatch.md:18` with 4,942); every rule stays with the same meaning, checked by a reviewer against the old text; en/es mirrors where they exist; `check-docs` passes.
