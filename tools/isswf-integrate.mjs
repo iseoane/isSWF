@@ -91,11 +91,14 @@ function cleanupSteps({ git, root, branch, head }) {
 const initiativeTarget = (initiative, remote) => ({ branch: `initiative/${initiative}`, upstream: `${remote}/initiative/${initiative}` });
 
 // The identity problems of what a merge of `head` into `tip` would add: its commits, and the merge commit under the configured identity.
-// The allowlist is the project's own, as the CI guard reads it; a project without one has no identity rule. An unreadable one is a refusal.
+// The allowlist is the project's `<state>/allowed-identities.json`, as the CI guard reads it; a project without one has no identity rule. An unreadable one,
+// or one of another schema (it names the key), is a refusal, and so is an isSWF allowlist still at the legacy `.github/` path (it names both paths).
 function identityRefusal({ git, root, tip, head }) {
   let allowlist;
   try { allowlist = loadAllowlist(root); } catch (error) {
-    return error.code === 'ENOENT' ? undefined : refuse('identity-allowlist-unreadable');
+    if (error.code === 'ENOENT') return undefined;
+    if (error.code === 'ALLOWLIST_MOVED') return refuse('identity-allowlist-moved', { from: error.from, to: error.to });
+    return refuse('identity-allowlist-unreadable', error.code === 'ALLOWLIST_SCHEMA' ? { key: error.key } : {});
   }
   // `git var` resolves each role as `commit-tree` does: environment, `author.email` / `committer.email`, `user.email`, then Git's defaults.
   const identityEmail = role => /<([^<>]*)>/u.exec(git(root, ['var', `GIT_${role}_IDENT`], { check: false }).stdout)?.[1] ?? '';

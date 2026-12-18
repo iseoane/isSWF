@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { lstat, open, readdir } from 'node:fs/promises';
+import { lstat, open, readdir, realpath } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { plan, parsePlan } from './isswf-plan.mjs';
@@ -9,6 +9,8 @@ import { deriveJobState, nextJob, planErrorDetail, stateOf } from './isswf-plan-
 import { RECORD_NAME } from './isswf-snapshot-core.mjs';
 import { intake as readIntake } from './isswf-intake.mjs';
 import { readResponses } from './isswf-response.mjs';
+import { openProposals } from './isswf-proposals-core.mjs';
+import { stateDirectory } from './project-state.mjs';
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 export { nextJob };
@@ -142,6 +144,32 @@ export async function status({ project, initiative }) {
     return { status: 'unknown', observedAt, reason: 'invalid-or-changing-plan', ...(error?.planError && { planError: error.planError }), executionAuthorized: false, processState: 'not-inspected', freshness: 'not-verified', limits };
   }
 }
+/**
+ * The open `## Proposals` items of every initiative in numeric order, read through the same plan reader as `status`; initiatives without one are left out.
+ * A plan that cannot be read safely is named in `unreadable`, not skipped silently.
+ */
+export async function proposals({ project }) {
+  const observedAt = new Date().toISOString();
+  const limits = 'Recorded plan text only: an item counts as decided when it records a decision in the expected form, which does not prove the operator made it.';
+  let names;
+  try {
+    const root = await realpath(project), dir = join(root, stateDirectory(root), 'initiatives');
+    await directory(dir);
+    names = (await readdir(dir)).filter(name => /^I\d+$/u.test(name)).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
+  } catch (error) {
+    if (error.code === 'ENOENT') return { status: 'absent', observedAt, executionAuthorized: false, limits };
+    return { status: 'unknown', observedAt, reason: 'unreadable-or-unsafe-state', executionAuthorized: false, limits };
+  }
+  const initiatives = [], unreadable = [];
+  for (const initiative of names) {
+    let record;
+    try { record = await plan({ action: 'read', project, initiative }); } catch { unreadable.push(initiative); continue; }
+    if (record.status !== 'recorded') continue;
+    const open = openProposals(record.markdown).map(({ line, text }) => ({ line, text: text.replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/gu, '\ufffd') }));
+    if (open.length) initiatives.push({ initiative, path: record.path, proposals: open });
+  }
+  return { status: 'observed', observedAt, initiatives, unreadable, executionAuthorized: false, limits };
+}
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const args = {}, parts = process.argv.slice(2);
@@ -151,10 +179,14 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       if (!['--project', '--initiative'].includes(parts[i]) || !parts[i + 1] || Object.hasOwn(args, parts[i])) throw Error('invalid status option');
       args[parts[i]] = parts[i + 1];
     }
-    if (!args['--project'] || !args['--initiative']) throw Error('project and initiative required');
-    const result = await status({ project: args['--project'], initiative: args['--initiative'] });
-    console.log(JSON.stringify(next && result.status === 'observed' ? { status: result.status, initiative: result.initiative, next: nextJob(result.jobs) } : result, null, 2));
-    // An unreadable or unsafe plan stays exit 0: it can be an environment limit, not a defect in the plan.
-    if (result.reason === 'invalid-or-changing-plan') process.exitCode = 1;
+    if (!args['--project'] || (next && !args['--initiative'])) throw Error('project required, and initiative with --next');
+    if (!args['--initiative']) {
+      console.log(JSON.stringify(await proposals({ project: args['--project'] }), null, 2));
+    } else {
+      const result = await status({ project: args['--project'], initiative: args['--initiative'] });
+      console.log(JSON.stringify(next && result.status === 'observed' ? { status: result.status, initiative: result.initiative, next: nextJob(result.jobs) } : result, null, 2));
+      // An unreadable or unsafe plan stays exit 0: it can be an environment limit, not a defect in the plan.
+      if (result.reason === 'invalid-or-changing-plan') process.exitCode = 1;
+    }
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }

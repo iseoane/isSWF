@@ -5,7 +5,7 @@ import { runGit } from './git-evidence.mjs';
 import { parsePlan, planErrorDetail } from './isswf-plan-core.mjs';
 import { createExclusive, editFile } from './isswf-plan-edit.mjs';
 import { isIdentifier } from './isswf-plan-edit-core.mjs';
-import { checkRecord, launchViolations } from './isswf-record-check-core.mjs';
+import { checkRecord, launchViolations, ruleHint } from './isswf-record-check-core.mjs';
 import { reviewIds } from './isswf-handoff-coverage-core.mjs';
 import { launchesFor, siblingsOf } from './isswf-launch-notes.mjs';
 import { completeText, extractReport, isUnfilledReview, keepPreparedResolutions, keepReviewIdentity, nextRecordId, recordBase, recordError, recordPrefix, renderRecord, reviewCandidate, reviewRecordText } from './isswf-record-new-core.mjs';
@@ -223,7 +223,7 @@ async function readReportFile(report) {
   const reportPath = isAbsolute(report) ? report : driveRelative ? resolve(report) : `${process.cwd()}${sep}${report}`;
   // `stat` follows a symlink, so a linked report is read when its target is a regular file under the cap.
   const info = await stat(reportPath).catch(() => undefined);
-  if (!info?.isFile() || info.size > MAX_REPORT_BYTES) throw recordError('report-not-found');
+  if (!info?.isFile() || info.size > MAX_REPORT_BYTES) throw recordError('report-not-found', { detail: ruleHint('report-not-found', 'V') });
   return readFile(reportPath, 'utf8');
 }
 

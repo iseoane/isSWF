@@ -2,6 +2,14 @@
 
 > Link the brief, plan and earlier reports for scope, authorization, budgets, identities and limits that are unchanged; record here only what this step changed, observed or decided. Restate a fact only when this record must stand alone for an independent reader or a recovery, and then say which source it comes from. Always fill the identity, base/candidate and pinned-input fields below with exact values, never a link in their place. Write each `Run:` line as plain text without backticks, one per host launch, as docs/durable-work.md defines under Record the launch identity, and delete the line when the ID is unknown.
 
+> Rules the record check enforces, one line each; a refusal names the line to follow:
+> - `report-not-found`: the report starts with `# Review report` alone on its own line, with nothing else on that line.
+> - `trailing-whitespace`: no line of the record ends in a space or tab, which `git diff --check` refuses.
+> - `review-round-without-correction`: a round after a failed review follows a correction attempt that states `Review round: <n>`; a round after a pass or an inconclusive result is a delta from the earlier candidate or a re-run.
+> - `memory-line-missing`: fill `Memory and index:` whenever the brief says Engram or Codegraph was available.
+> - `run-id-unknown`: omit the `Run:` line when the launch ID is unknown, and never write `unknown` in it.
+> - `template-field-missing`: keep every label of this template exactly as written, in its order.
+
 ## Candidate identity
 
 - Job ID and review ID:

@@ -66,7 +66,11 @@ async function stateDirectory(project, io) {
   return found[0];
 }
 
-function overrideOf(prompt) {
+/**
+ * The `{ model, effort }` a prompt's one `Override:` line names, `undefined` without one, or a refusal for a malformed or repeated line.
+ * The guard checks the call against it and the dispatch launches with it, so both read the per-call choice from this one parser.
+ */
+export function overrideOf(prompt) {
   const lines = String(prompt ?? '').split(/\r?\n/u).filter(line => line.startsWith('Override:'));
   if (!lines.length) return undefined;
   const parsed = lines.length === 1 ? OVERRIDE_LINE.exec(lines[0]) : null;
