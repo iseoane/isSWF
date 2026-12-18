@@ -1,7 +1,7 @@
 import { initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -174,7 +174,7 @@ try {
     return (await checker(retro)('git push origin main')).deny;
   };
   for (const paths of [[RETRO], ['.factory/retrospectives/a_b.c-D.9.md'], [RETRO, record]]) assert.equal(await retroDeny(...paths), undefined, paths.join(', '));
-  assert.match((await retroDeny(RETRO, 'README.md')) ?? '', /README\.md is not a work record under \.factory\/initiatives\/ or a regular Markdown file directly under \.factory\/retrospectives\//u, 'the refusal says what a record is');
+  assert.match((await retroDeny(RETRO, 'README.md')) ?? '', /README\.md is not a work record under \.factory\/initiatives\/, a regular Markdown file directly under \.factory\/retrospectives\/ or docs\/en\|es\/future-actions\.md/u, 'the refusal says what a record is');
   // A rename counts as its two paths: from or to another path is refused.
   run(retro, 'reset', '-q', '--hard', 'origin/main');
   mkdirSync(join(retro, '.factory/retrospectives'), { recursive: true });
@@ -290,7 +290,24 @@ try {
   for (const answer of [{ exitCode: 1, stdout: '' }, { exitCode: 0, stdout: '' }, { exitCode: 0, stdout: ':000000 100644 0000000 1111111 A\0.factory/retrospectives/ne' }]) {
     assert.ok((await typed(answer)).deny?.includes('.factory/retrospectives/new.md is not a work record'), JSON.stringify(answer));
   }
-  assert.ok(asked.filter(argv => argv.includes('--raw')).every(argv => argv.at(-1) === '.factory/retrospectives' && argv.at(-2) === '--'), 'the entry types are read only for the retrospectives');
+  assert.ok(asked.filter(argv => argv.includes('--raw')).every(argv => argv.slice(argv.indexOf('--') + 1).join(' ') === '.factory/retrospectives docs/en/future-actions.md docs/es/future-actions.md'), 'the entry types are read only for the retrospectives and the proposals page');
+
+  // The proposals page and its mirror travel with the records; another docs page, a look-alike or a symlink keeps the PR path.
+  run(retro, 'reset', '-q', '--hard', 'origin/main');
+  write(retro, 'docs/en/future-actions.md', 'p\n');
+  write(retro, 'docs/es/future-actions.md', 'p\n');
+  write(retro, '.factory/initiatives/I0001/plan.md', 'p\n');
+  commit(retro, 'proposals decided');
+  assert.equal((await checkRecordsPush({ command: 'git push origin main', cwd: retro, git })).deny, undefined, 'the proposals page and its mirror');
+  for (const path of ['docs/en/operations.md', 'docs/fr/future-actions.md', 'docs/en/future-actions.md.bak', 'future-actions.md']) {
+    assert.ok((await listed(path))?.includes(`${path} is not a work record`), path);
+  }
+  run(retro, 'reset', '-q', '--hard', 'origin/main');
+  mkdirSync(join(retro, 'docs/en'), { recursive: true });
+  rmSync(join(retro, 'docs/en/future-actions.md'), { force: true });
+  symlinkSync('../../README.md', join(retro, 'docs/en/future-actions.md'));
+  commit(retro, 'linked proposals');
+  assert.ok((await checkRecordsPush({ command: 'git push origin main', cwd: retro, git })).deny?.includes('docs/en/future-actions.md is not a work record'), 'a symlinked proposals page');
 
   // A git fault allows the command.
   assert.equal((await checkRecordsPush({ command: 'git push origin main', cwd: granted, git: async () => { throw Error('no git'); }, read: async () => '' })).deny, undefined);
