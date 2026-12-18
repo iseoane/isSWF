@@ -1,9 +1,9 @@
 // Builds the three git-evidence bindings for a reviewed base..candidate pair from the dispatch guard's own parsers.
-import { realpath, stat } from 'node:fs/promises';
+import { readFile, realpath, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { BRIEF_PATH, checkReferences, fullShaAfter } from './isswf-dispatch-guard-core.mjs';
 import { handoffReferences } from './isswf-handoff-core.mjs';
-import { assertSupportedDiffRepository, diffArguments, diffEnvironment, runGit, validateBinding, validateContentBinding, validateDiffBinding } from './git-evidence.mjs';
+import { assertSupportedDiffRepository, contentPath, diffArguments, diffEnvironment, runGit, validateBinding, validateContentBinding, validateDiffBinding } from './git-evidence.mjs';
 import { locateGit } from './trusted-git.mjs';
 
 // The binding limits of the reviewer's three evidence tools: the identity envelope, the raw patch and the raw content bytes, each
@@ -55,6 +55,10 @@ export async function reviewBindings({ project, task }) {
   // The brief path is the guard's: its own parser decides whether the task names one, and its reader resolves the path the same prompt wrote.
   const brief = BRIEF_PATH.test(task) ? checkReferences(task).path : undefined;
   const paths = [...new Set([...changed, 'REVIEW.md', ...(brief ? [brief] : [])])];
+  // The consumers the handoff lists are readable at the candidate too, in the room the changed paths leave: a long list never turns a bound review unbound.
+  const envelope = await readFile(handoffReferences(task).path, 'utf8').then(JSON.parse, () => undefined);
+  const consumers = Array.isArray(envelope?.consumers?.files) ? envelope.consumers.files.filter(contentPath) : [];
+  for (const path of consumers) if (paths.length < MAX_CONTENT_PATHS && !paths.includes(path)) paths.push(path);
   if (paths.length > MAX_CONTENT_PATHS) throw fail('content-paths-out-of-range', `the review names ${paths.length} content paths; the binding allows at most ${MAX_CONTENT_PATHS}`);
   const common = { version: 1, repository, baseSha: base, candidateSha: candidate, gitExecutable, timeoutMs: REVIEW_TIMEOUT_MS };
   const bindings = {
