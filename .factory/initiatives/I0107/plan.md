@@ -11,13 +11,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: M
 - Objective: Each running subagent reads as one compact line with its activity below
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: A001 under brief r1, then review V001.
+- Next step: None.
 
 ### Acceptance
 
@@ -25,4 +25,4 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V002 pass at 14aabede; job tier exit 0 in 124 s; initiative tier exit 0 in 276 s; PR #74 CI green at 41e3c3d7, merged 48aee515; close verification exit 0 in 231 s (first run hit the review-prepare handoff-exists flake)
