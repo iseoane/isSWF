@@ -208,6 +208,13 @@ try {
     const dispatched = await cli('create', { ...next, '--id': 'A005', '--launch-result': dispatchOut });
     assert.equal(dispatched.status, 0, JSON.stringify(dispatched));
     assert.match(await readFile(join(jobDir, 'A005.md'), 'utf8'), new RegExp(`^- Run: dispatch id=${dispatchId} dir=${dispatchRunDir.replace(/[\\^$.*+?()[\]{}|]/gu, '\\$&')}$`, 'mu'));
+
+    // A diagnostician runs as the worker agent and has its own role file; its record names that file and still passes the record check.
+    const diagnosed = await cli('create', { ...next, '--id': 'A006', '--role': 'diagnostician' });
+    assert.equal(diagnosed.status, 0, JSON.stringify(diagnosed));
+    const diagnosedText = await readFile(join(jobDir, 'A006.md'), 'utf8');
+    assert.ok(diagnosedText.includes('- Profile path and revision, if available: .agents/roles/diagnostician.md, not tracked at the checkpoint\n'), diagnosedText);
+    assert.deepEqual(checkRecord({ path: join(jobDir, 'A006.md'), text: diagnosedText }), { ok: true, violations: [] });
   }
   // A worker's checkout need not carry the brief or the in-progress plan: `create` reads them at the checkpoint, and refuses when neither the tree nor the checkpoint has them.
   {
