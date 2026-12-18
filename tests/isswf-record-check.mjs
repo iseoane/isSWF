@@ -283,6 +283,12 @@ for (const [name, checks] of [
 ]) assert.deepEqual(stampCodes(checks, unstamped).map(({ code }) => code), ['check-unstamped'], name);
 assert.deepEqual(stampCodes(` (code head ${unstampedSha}): on earlier code ${'c'.repeat(40)} (not the candidate) ${jobTier} exit 0`, unstamped), [], 'an entry about earlier code stays ignored beside a label SHA');
 assert.deepEqual(stampCodes(`: ${jobTier} exit 0 on earlier code ${unstampedSha}`, unstamped), [], 'a trailing SHA without "at" is earlier code');
+// The state directory of a record path is read from its own path, in the Windows and `/` forms, and falls back to `.factory`.
+const { stateDirOf } = await import(pathToFileURL(join(source, 'tools/isswf-record-check-core.mjs')));
+assert.equal(stateDirOf('C:\\p\\.isswf\\initiatives\\I1\\jobs\\J1\\A001.md'), '.isswf', 'Windows path');
+assert.equal(stateDirOf('/p/.isswf/initiatives/I1/jobs/J1/A001.md'), '.isswf', '/ path');
+assert.equal(stateDirOf('/p/.factory/initiatives/I1/jobs/J1/A001.md'), '.factory', '.factory path');
+assert.equal(stateDirOf('/p/other/A001.md'), '.factory', 'fallback');
 const { passedJobTierShas } = await import(pathToFileURL(join(source, 'tools/isswf-record-check-core.mjs')));
 assert.deepEqual(passedJobTierShas(withChecks(`${verifyEntry(unstampedSha)}; node tests/x.mjs . exit 0 at ${sha}`)), [unstampedSha]);
 for (const skipped of ['Not run: node tests/x.mjs . (needs a live host)', 'node tests/x.mjs . skipped: outside the tier', 'tests/x.mjs not run, check-quality is a close check', 'None.']) assert.deepEqual(checkCodes(`: ${skipped}`), [], skipped);
