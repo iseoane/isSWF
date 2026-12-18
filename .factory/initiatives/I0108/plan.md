@@ -71,17 +71,21 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: S, one guard rule and its tests
 - Objective: The plan commit guard refuses the interview decline reason "acceptance is written" unless the brief cites an operator decision in the plan's `## Decisions`
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - A brief whose `Methodology considered` declines isswf-interview with "acceptance is written" and cites no `## Decisions` entry is refused at commit with a named reason; one that cites an operator decision passes; the coordinator skill says to offer the interview in one line otherwise; en/es docs; focused tests on Linux and Windows paths.
+
+### Evidence
+
+- J002 V001 pass at cf5fc9c0; job tier stamp at e84475e8 (records-only commits after it)
 
 ## J003
 
