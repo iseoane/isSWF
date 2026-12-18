@@ -404,3 +404,17 @@ Integration: initiative-branch
 ### Acceptance
 
 - From the diff's paths and content only, a check flags changes to `.github/workflows/`, `tooling/quality/`, check and guard tools under `tools/` and the hooks that run them, and weakened tests (added skips, removed assertions, deleted test files); `isswf-integrate` refuses a flagged job without an independent review that names the flag or the operator's approval; J015 can reuse it as a risk floor; en/es docs; focused tests.
+
+## J028
+
+- Status: in-progress
+- Size: S, one guard predicate, its test and two guide pages per language
+- Objective: The records push guard treats the proposals page and its Spanish mirror as work records
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J028/brief-r1.md)
+- Blocker: None.
+- Next step: Independent review of the candidate, then push the branch and open the pull request.
+
+### Acceptance
+
+- See the brief: the two proposals pages pass as regular files with the grant; other docs pages, look-alikes and symlinks keep the pull request path; refusal text and en/es guides updated.
