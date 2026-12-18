@@ -81,6 +81,17 @@ try {
   assert.equal(await stat(granted.policy.path).then(() => true, () => false), false, 'deriving the options writes no file: the caller writes the policy once its directory exists');
   assert.deepEqual(policy.autoApprove, [handoffPath, diff].map(path => `Read ${path}`), 'the permission policy keeps the native path titles and adds no .agents entry');
 
+  // The consumers file the envelope names is one more exact Read rule; its repository files are read through the bound content tool, so no rule covers them.
+  const consumers = join(project, 'out', 'J001-cccccccccccc.consumers.json');
+  const withConsumers = await (await optionsFor({ diff: { path: diff }, consumers: { path: consumers, files: ['src/use.mjs'] } })).call();
+  assert.deepEqual(allowedOf(withConsumers), [handoffPath, diff, consumers].map(path => `Read(${nativeRule(path)})`).concat(`Read(${nativeRule(join(factoryRoot, '.agents'), true)})`), 'the consumers file joins the exact handoff files');
+  assert.deepEqual(JSON.parse(withConsumers.policy.text).autoApprove, [handoffPath, diff, consumers].map(path => `Read ${path}`));
+  assert.ok(!allowedOf(withConsumers).some(entry => entry.includes('use.mjs')), 'a consumer source file is never a Read rule');
+  const hostileConsumers = await optionsFor({ diff: { path: diff }, consumers: { path: join(project, 'out', 'a,b.consumers.json') } });
+  await assert.rejects(hostileConsumers.call(), error => { assert.equal(error.code, 'read-rule-path-refused', error.message); return true; });
+  // The Windows form of the same path is a lower-case drive rule.
+  assert.equal(claudeReadRule('C:\\Temp\\out\\J001-cccccccccccc.consumers.json', { platform: 'win32' }), '//c/Temp/out/J001-cccccccccccc.consumers.json');
+
   // The grant follows the real factory root.
   const linked = join(scratch, 'factory-link');
   let linkMade = false;
