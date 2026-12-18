@@ -48,6 +48,7 @@ Integration: initiative-branch
 - 2026-12-18: J009 V004 and J011 V003 were inconclusive only because the review worktree lacked acpx, so `tests/isswf-dispatch.mjs` never ran there; the coordinator then observed it passing at both candidates (3c5d7a7d, f3f42d26). Asked whether to accept on that or run one more review round, operator: "Ronda de revision": one more round each (J009 round 5, J011 round 4) with the host-test dependencies linked into the review worktree so the handoff replays the check. The operator also authorized and the coordinator merged PR #77 (2b3fbd20).
 - 2026-12-18: J011 widens the reviewer read policy and content allowlist (`tools/git-evidence-bindings.mjs`, REVIEW.md "Grant and authority code"). Asked to approve its integration after V004 passed, operator: "Ok": approved.
 - 2026-12-18: Asked whether J040 goes first once the finished jobs are integrated, and whether to add a job so review preparation has the host-test dependencies, operator: "Ok y ok, y luego haría 1 a 1 cada Job para que no se pisen y podamos pushearlos sin conflictos": no new job starts until the finished ones are integrated; then J040 first, J042 added; from then on one job at a time, each based on the initiative tip and integrated before the next starts.
+- 2026-12-18: J040 changes `.agents/roles/worker.md` (REVIEW.md: role profiles need a person). Asked to approve its integration once review passes, operator: "Ok": approved.
 
 ## J001
 
