@@ -1870,6 +1870,28 @@
       "timeoutSeconds": 300
     },
     {
+      "id": "claude-plugin-test",
+      "argv": [
+        "node",
+        "tooling/host-tests/node_modules/@anthropic-ai/claude-code/cli-wrapper.cjs",
+        "plugin",
+        "test",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "hooks/",
+        ".claude-plugin/",
+        "tooling/host-tests/package.json",
+        "tooling/host-tests/package-lock.json"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
       "id": "verification-ci-coverage",
       "argv": [
         "node",

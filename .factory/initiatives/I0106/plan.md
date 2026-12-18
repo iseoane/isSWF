@@ -10,13 +10,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: Every CI host-test step has a local check row
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Write brief r1 and dispatch A001.
+- Next step: A001 under brief r1, then review V001.
 
 ### Acceptance
 
@@ -28,13 +28,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: Merging a job into the initiative branch refuses a disallowed identity
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Write brief r1 and dispatch A001.
+- Next step: A001 under brief r1, then review V001.
 
 ### Acceptance
 
@@ -46,13 +46,13 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: A review record whose base breaks the job's review chain is refused
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Write brief r1 and dispatch A001.
+- Next step: A001 under brief r1, then review V001.
 
 ### Acceptance
 
