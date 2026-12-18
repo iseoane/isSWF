@@ -6,7 +6,7 @@ Son propuestas, no funcionalidades implementadas, un calendario de entrega ni pe
 
 ## Calidad de la revisión
 
-Medir al revisor frente a defectos escapados y confirmados es ahora I0108 J017 y J020.
+Detectar defectos escapados y medir frente a ellos los niveles de riesgo es ahora I0108 J017 y J020. Sigue abierto: volver a ejecutar el perfil del revisor sobre los casos confirmados cada vez que cambien su metodología, su modelo o su esfuerzo, y ejecutarlo sobre candidatos limpios conocidos para contar las falsas alarmas.
 
 Probar la verificación formal con un invariante de alto riesgo, tras el modo de revisión empírico (I0033). Un candidato es «nunca cambiar el pin de un proyecto mientras haya una ejecución registrada activa» en el lanzador (`tools/isswf.mjs`), donde caídas, reintentos y recuperaciones pueden intercalarse en órdenes que los tests rara vez alcanzan. Modelarlo con un comprobador de modelos como TLA+, demostrar que la comprobación falla con una variante sin la protección y registrar qué archivos y commit cubre el modelo para que se vea cuándo queda desfasado. Antes de empezar, valorar la dependencia de desarrollo de Java/TLC y el riesgo de que el modelo se separe del código.
 
@@ -16,4 +16,4 @@ Ofrecer una asignación opcional de refactorización cuando los tests pasen, que
 
 ## Trasladado a iniciativas
 
-El guard contra la manipulación de los gates es I0108 J027, el gate de merge según una política es I0108 J013-J016 y el formateador del repositorio es I0110.
+El guard contra la manipulación de los gates es I0108 J027, el riesgo de merge del revisor y su gate son I0108 J013-J016 (una política de merge escrita por el proyecto en su registro de setup sigue siendo una acción futura) y el formateador del repositorio es I0110.
