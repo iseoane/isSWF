@@ -294,6 +294,11 @@ assert.deepEqual(checkRecord({ path: recordPaths('V001.md')[0], text: `${attempt
   // (2) chained delta after pass or inconclusive.
   for (const aggregate of ['pass', 'inconclusive']) assert.deepEqual(judge(review(2, c2, 'pass', c1), after(aggregate)), [], `delta after ${aggregate}`);
   for (const aggregate of ['pass', 'inconclusive']) assert.deepEqual(judge(review(2, c3, 'pass', c2), after(aggregate)), ['review-round-unchained'], `unchained base after ${aggregate}`);
+  // The round line is free text; a worded round ("round 2 (delta)"), no number at all, or a stale "round 1" must not switch the chain check off (I0104 J017 V004 used the wrong base and was recorded).
+  for (const round of ['round 2 (delta, merge resolution only)', 'delta round chained on V001', 'round 1; none']) {
+    assert.deepEqual(judge(review(round, c3, 'pass', c2), after('pass')), ['review-round-unchained'], `unchained base after pass, round line "${round}"`);
+    assert.deepEqual(judge(review(round, c2, 'pass', c1), after('pass')), [], `chained base after pass, round line "${round}"`);
+  }
   // (3) inconclusive re-run of the same candidate; after pass it is refused.
   assert.deepEqual(judge(review(2, c1, 'pass', c4), after('inconclusive')), [], 're-run after inconclusive');
   assert.deepEqual(judge(review(2, c1, 'pass', c4), after('pass')), ['review-round-unchained'], 're-roll after pass');
@@ -362,7 +367,7 @@ try {
   // `--base REV` marks the records absent at REV as new: only they must use the resolution vocabulary.
   const git = (...args) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-C', root, ...args], { encoding: 'utf8', timeout: 15000 });
   const oldReview = join(state, 'jobs/J001/V001.md');
-  const newReview = join(state, 'jobs/J001/V002.md');
+  const newReview = join(state, 'jobs/J002/V001.md');
   await writeFile(oldReview, reviewWith('F1 intentional: kept'));
   initRepository(root);
   assert.equal(git('add', '-A').status, 0);
@@ -410,10 +415,11 @@ try {
   const nestedState = join(nested, '.factory/initiatives/I0001/jobs/J001');
   await mkdir(nestedState, { recursive: true });
   const nestedOld = join(nestedState, 'V001.md');
-  const nestedNew = join(nestedState, 'V002.md');
+  const nestedNew = join(nested, '.factory/initiatives/I0001/jobs/J002/V001.md');
   await writeFile(nestedOld, reviewWith('F1 intentional: kept'));
   assert.equal(git('add', '-A').status, 0);
   assert.equal(git('commit', '-q', '-m', 'nested base').status, 0);
+  await mkdir(join(nested, '.factory/initiatives/I0001/jobs/J002'), { recursive: true });
   await writeFile(nestedNew, reviewWith('F1 intentional: kept'));
   const nestedRun = await cli('--project', nested, '--base', 'HEAD', '--file', nestedOld, '--file', nestedNew);
   assert.equal(nestedRun.status, 1, nestedRun.stderr);
