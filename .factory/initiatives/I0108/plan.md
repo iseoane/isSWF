@@ -107,13 +107,13 @@ Integration: initiative-branch
 
 ## J004
 
-- Status: pending
+- Status: in-progress
 - Size: S, record-check sections and tests
 - Objective: `record-check` verifies the required result sections of diagnostician attempts (reproduction, causal evidence) and researcher reports (reading map)
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when the operator starts this job or the initiative.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
@@ -149,17 +149,21 @@ Integration: initiative-branch
 
 ## J007
 
-- Status: in-progress
+- Status: completed
 - Size: S, methodology text and trigger table
 - Objective: The planner gets a trigger in the coordinator's trigger table and may deliver the impact map
 - Depends on: J003
 - Brief: [brief-r1.md](jobs/J007/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - The trigger table lists the planner with its trigger (several jobs, shared contracts or state, or an M-or-larger job across modules), so `Methodology considered` must decide on it; planning.md and dispatch.md no longer assume the coordinator plans alone; the impact map of J003 may come from a planner or researcher; en/es docs; the methodology guard test covers the new row.
+
+### Evidence
+
+- J007 V001 pass at 823482b5, no findings; job tier stamp at cbb0ab0c (records-only commits after it)
 
 ## J008
 
