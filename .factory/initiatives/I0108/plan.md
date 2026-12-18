@@ -407,17 +407,21 @@ Integration: initiative-branch
 
 ## J025
 
-- Status: in-progress
+- Status: completed
 - Size: S, report extraction
 - Objective: `isswf-record-new review-from` finds the `# Review report` heading when the reviewer's preface ends on the same line
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J025/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - `extractReport` (`tools/isswf-record-new-core.mjs`) accepts a heading preceded by text on the same line, as in a joined dispatch `finalText`, and returns the report from the heading on; a heading inside a code span or quoted text is not taken; focused test with the I0103 J008 V001 shape.
+
+### Evidence
+
+- Merged into initiative/I0108, review V002 accepted, job-tier stamp on the head
 
 ## J026
 
