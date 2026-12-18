@@ -26,6 +26,7 @@ Integration: initiative-branch
 - 2026-12-18: Triage of issue #78 (review dispatch refused under `core.hooksPath`). Operator: "ok" to J031 with the narrow fix (drop only `core.hookspath` from the refused keys) and to posting the triage on the issue.
 - 2026-12-18: Triage of issue #79 (integrate crashes on a foreign `allowed-identities.json` schema). Operator: "ok metelo como otro job": J032 for the clean refusal, J033 for an isSWF-owned allowlist location.
 - 2026-12-18: Operator: "Ok pues adelantalo": J029 starts now, ahead of the order, because an unfilled review record blocked plan commits four times this session.
+- 2026-12-18: Operator: "Dale" to J034: the record templates state every rule the checkers enforce (most of the coordinator's manual record fixes this session came from rules the templates do not state).
 
 - 2026-12-18: During the I0108 workflow review (stage 5, integration) the coordinator observed that the LOW/MEDIUM/HIGH risk that decides whether a job merges under the standing permission is the coordinator's own unrecorded judgment, and proposed a check (I0108 J013). Operator: "lo del juicio lo tratare a futuro". The operator then asked to evaluate Warp's merge-risk page (https://www.warp.dev/merge-risk and its skill warpdotdev/common-skills `.agents/skills/merge-risk/SKILL.md`: Alignment, Impact x2, Verification x2, Rollback cost x1.5, Error detection; weighted mean, low < 1.5, medium < 2.25, high >= 2.25), the Claude Ship post (https://claude.dev/blog/the-work-after-you-open-a-pr/: Claude Approvals path rules, strictest rule wins, no-override human paths, observe before enforce) and Claude Code's eval-builder. Coordinator recommendation: the independent reviewer scores merge risk with an adapted rubric, mechanical floors from machine-readable person-only paths cannot be lowered, `isswf-integrate` reads the risk from the review record, observe mode first; Claude Approvals, /ship and /steward stay outside the factory (Claude-only, cloud, billed, no Windows watch). Operator: "añadelo como inicitiva no?", then "perdon queria decir como jobs de la 108": the merge-risk work is jobs J013-J017 of I0108 (the briefly created I0109 was removed before publication). Each job is pending until the operator starts it.
 - 2026-12-18: Reserved: `REVIEW.md` and grant or authority code are operator-reserved changes; J013 and J016 touch them and need the operator's approval at integration even under an initiative start.
@@ -499,3 +500,17 @@ Integration: initiative-branch
 ### Acceptance
 
 - The integration identity check reads the allowlist only from the chosen isSWF-owned location; this repository's own guard and CI keep working; existing projects get a documented migration and a clear refusal until they move; en/es docs; focused tests.
+
+## J034
+
+- Status: pending
+- Size: S, templates and checker messages
+- Objective: Every rule the record checker and `isswf-review-prepare` enforce on attempt and review records is stated in the record templates, so workers and reviewers write records that pass on the first try
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J034/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Brief when the order reaches it.
+
+### Acceptance
+
+- A test lists the rules (`check-without-commit`, `recorded-checks-other-code` and its "at <sha>" form, `review-round-without-correction`, `memory-line-missing`, `run-id-unknown`, `template-field-missing`, the report heading on its own line) and fails when a template does not state one; the templates' guidance says each rule in one line; each refusal message names the template line to follow; en/es docs.
