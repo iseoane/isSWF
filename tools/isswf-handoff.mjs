@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { diffArguments, diffEnvironment, gitEnvironment, runGit } from './git-evidence.mjs';
 import { baseBranchRef, configuredBaseBranch } from './isswf-base-branch.mjs';
-import { resolveHost } from './isswf-director.mjs';
+import { resolveHost } from './isswf-host-command.mjs';
 import { buildEnvelope, changedSymbols, codegraphCallers, consumersBlock, isCodePath, MAX_DIFF_BYTES, remergeDiffArguments, supportsRemergeDiff } from './isswf-handoff-core.mjs';
 import { reviewCoverage, reviewIds } from './isswf-handoff-coverage-core.mjs';
 import { REVIEWER_AGENTS, selectionEntry } from './isswf-dispatch-guard-core.mjs';
