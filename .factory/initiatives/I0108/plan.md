@@ -520,17 +520,21 @@ Integration: initiative-branch
 
 ## J034
 
-- Status: in-progress
+- Status: completed
 - Size: S, templates and checker messages
 - Objective: Every rule the record checker and `isswf-review-prepare` enforce on attempt and review records is stated in the record templates, so workers and reviewers write records that pass on the first try
 - Depends on: J037
 - Brief: [brief-r1.md](jobs/J034/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - A test lists the rules (`check-without-commit`, `recorded-checks-other-code` and its "at <sha>" form, `review-round-without-correction`, `memory-line-missing`, `run-id-unknown`, `template-field-missing`, the report heading on its own line) and fails when a template does not state one; the templates' guidance says each rule in one line; each refusal message names the template line to follow; en/es docs.
+
+### Evidence
+
+- Merged into initiative/I0108, review passed, job-tier stamp on the code commit
 
 ## J035
 
