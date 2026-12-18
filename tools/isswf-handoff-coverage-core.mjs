@@ -94,7 +94,7 @@ export async function chainingCommits({ git, candidate, commits, baseRef }) {
 
 /**
  * Reads, for every job directory at `records` under each initiative the range `base`..`head` changes, the commits outside its review chain's ranges that change more than records. A merge counts by what it adds beyond the automatic merge of its parents, so a clean merge adds nothing and a conflict resolution that adds code is listed.
- * `base`, `head` and `records` are commit SHAs the caller resolved; `records` defaults to `head`, except that a range on an initiative branch reads that initiative's jobs from `baseRef`, the base branch tip the caller resolved (default `refs/remotes/origin/main`).
+ * `base`, `head` and `records` are commit SHAs the caller resolved; `records` defaults to `head`, except that a range on an initiative branch reads that initiative's jobs from `baseRef`, the base branch tip the caller resolved (default `refs/remotes/origin/main`), and from `head`, so reviews the pushed commits carry count.
  * A git command that exits nonzero rejects with `git-failed` and one that cannot run rejects with the runner's error, except where the code judges the failure.
  */
 export async function reviewCoverage({ git, base, head, records = head, baseRef = DEFAULT_BASE_REF, initiative, job }) {
@@ -126,20 +126,30 @@ export async function reviewCoverage({ git, base, head, records = head, baseRef 
     if (initiative) requested.add(initiative);
     for (const id of requested) for (const state of STATE_DIRECTORIES) addRoot(`.${state}/initiatives/${id}/`);
   }
+  // Records read from the base branch are joined by those the pushed commits carry, so a branch that holds its own reviews is judged by them. Both are
+  // checked alike, and a record only on the branch covers just the range it names.
+  const readFrom = recordsRef === head ? [head] : [recordsRef, head];
   const touched = new Map();
   for (const { initiative, root } of [...initiatives.values()].sort((a, b) => a.root.localeCompare(b.root))) {
     const prefix = `${root}jobs/`;
-    for (const path of (await out(['ls-tree', '-d', '--name-only', '-z', recordsRef, '--', prefix])).split('\0').filter(Boolean)) {
-      touched.set(`${path}/`, { initiative, job: path.slice(prefix.length), directory: `${path}/` });
+    for (const ref of readFrom) {
+      for (const path of (await out(['ls-tree', '-d', '--name-only', '-z', ref, '--', prefix])).split('\0').filter(Boolean)) {
+        touched.set(`${path}/`, { initiative, job: path.slice(prefix.length), directory: `${path}/` });
+      }
     }
   }
   const reviews = [];
   for (const entry of [...touched.values()].sort((a, b) => a.directory.localeCompare(b.directory))) {
-    const listed = (await out(['ls-tree', '--name-only', '-z', recordsRef, '--', entry.directory])).split('\0').filter(Boolean).map(path => path.split('/').at(-1));
-    const ids = reviewIds(listed);
+    const holder = new Map();
+    for (const ref of readFrom) {
+      for (const id of reviewIds((await out(['ls-tree', '--name-only', '-z', ref, '--', entry.directory])).split('\0').filter(Boolean).map(path => path.split('/').at(-1)))) {
+        if (!holder.has(id)) holder.set(id, ref);
+      }
+    }
+    const ids = [...holder.keys()].sort();
     const chain = [];
     for (const id of ids.toReversed()) {
-      const text = await out(['show', `${recordsRef}:${entry.directory}${id}.md`]);
+      const text = await out(['show', `${holder.get(id)}:${entry.directory}${id}.md`]);
       const link = { text, candidate: reviewCandidateOf(text), base: reviewBaseOf(text) };
       const later = chain.at(-1);
       const repeatsRange = later !== undefined && link.base !== undefined && link.candidate !== undefined && link.base === later.base && link.candidate === later.candidate
