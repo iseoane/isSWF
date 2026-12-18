@@ -875,7 +875,19 @@ try {
     git('add', '.factory/initiatives/I0001/jobs/J001/brief-r2.md');
     git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'add brief r2 after checkpoint');
     await refused('brief-not-at-checkpoint', 'refused-brief', { task: workerTask().replace('brief-r1', 'brief-r2') });
-    await refused('override-model', 'refused-selection', { task: workerTask('Override: model=other/model effort=low') });
+    // An Override line is the choice the call carries: both hosts launch acpx with it and run.json records it; without the line the selection entry stays.
+    for (const agent of ['claude', 'pi']) {
+      const overridden = await run(`override-${agent}`, 'ok', { agent, task: workerTask('Override: model=other/model effort=low') }).catch(error => ({ refusal: error.message }));
+      assert.equal(overridden.refusal, undefined, `${agent}: the call launches with the Override line`);
+      assert.equal(overridden.argv[overridden.argv.indexOf('--model') + 1], 'other/model', `${agent}: acpx --model`);
+      assert.equal(overridden.argv[overridden.argv.indexOf('--config-option') + 1], `${agent === 'claude' ? 'effort' : 'thought_level'}=low`, `${agent}: acpx effort option`);
+      const recorded = JSON.parse(await readFile(join(recordDirFor(`override-${agent}`), 'run.json'), 'utf8'));
+      assert.deepEqual([recorded.model, recorded.effort], ['other/model', 'low'], `${agent}: run.json`);
+      const plain = await run(`no-override-${agent}`, 'ok', { agent });
+      assert.equal(plain.argv[plain.argv.indexOf('--model') + 1], agent === 'claude' ? CLAUDE_MODEL : PI_MODEL, `${agent}: the selection entry without an Override line`);
+    }
+    await refused('override-malformed', 'refused-selection', { task: workerTask('Override: model=other/model') });
+    await refused('override-repeated', 'refused-selection', { task: workerTask('Override: model=other/model effort=low\nOverride: model=a/b effort=high') });
     await put(join(project, '.factory/initiatives/I0001/plan.md'), 'not a plan\n');
     await refused('malformed-plan', 'refused-plan');
     await put(join(project, '.factory/initiatives/I0001/plan.md'), plan('planned'));
