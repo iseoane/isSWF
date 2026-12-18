@@ -28,7 +28,11 @@ try {
     verificationSha256: sha256(git(closing.repo, 'show', 'HEAD:.factory/verification.json') + '\n'),
     checks: [{ id: 'job-one', status: 'passed' }, { id: 'init-one', status: 'passed' }, { id: 'ci-one', status: 'passed' }, { id: 'elsewhere', status: 'not run' }],
   });
-  // The record is an initiatives file, so it does not make the tree dirty for the next run, and a failed check is recorded as failed.
+  // A rerun over the uncommitted record leaves no stamp, so it is no pass; once the record is committed the rerun stamps, and a failed check is recorded as failed.
+  const rerun = await verify(closing.repo, '--base', closing.head, '--tier', 'initiative', '--record', 'I0001');
+  assert.deepEqual([rerun.out.ok, rerun.out.code], [false, 'stamp-withheld']);
+  git(closing.repo, 'add', '-A');
+  git(closing.repo, 'commit', '-qm', 'record');
   assert.equal((await verify(closing.repo, '--base', closing.head, '--tier', 'initiative', '--record', 'I0001')).out.ok, true);
   const failing = makeRepo('closing-failed', [check('bad', node('-e', 'process.exit(1)'), { cost: 'ci' })], [], { '.factory/initiatives/I0001/plan.md': '# I0001: x\n' });
   const failed = await verify(failing.repo, '--base', failing.head, '--tier', 'initiative', '--record', 'I0001');
@@ -61,14 +65,16 @@ try {
   // An untracked file belongs to the operator and does not block a record; a tracked change outside the initiatives does.
   const tracked = makeRepo('closing-dirty', [check('ok', node('-e', ''))], [], { 'tools/t.txt': 'one', '.factory/initiatives/I0001/plan.md': '# I0001: x\n' });
   write(tracked.repo, 'tools/untracked.txt', 'x');
-  assert.equal((await verify(tracked.repo, '--base', tracked.head, '--tier', 'initiative', '--record', 'I0001')).status, 0, 'untracked files do not block');
+  const untrackedRun = await verify(tracked.repo, '--base', tracked.head, '--tier', 'initiative', '--record', 'I0001');
+  assert.equal(untrackedRun.out.record, '.factory/initiatives/I0001/close-verification.json', 'untracked files do not block the record');
+  assert.equal(untrackedRun.out.code, 'stamp-withheld', 'but the dirty tree leaves no stamp');
   write(tracked.repo, 'tools/t.txt', 'two');
   const dirtyRun = await verify(tracked.repo, '--base', tracked.head, '--tier', 'initiative', '--record', 'I0001');
   assert.deepEqual([dirtyRun.status, dirtyRun.out.code], [1, 'dirty-tree']);
   write(tracked.repo, 'tools/t.txt', 'one');
   rmSync(join(tracked.repo, '.factory/initiatives/I0001/close-verification.json'));
   write(tracked.repo, '.factory/initiatives/I0001/plan.md', '# I0001: y\n');
-  assert.equal((await verify(tracked.repo, '--base', tracked.head, '--tier', 'initiative', '--record', 'I0001')).status, 0, 'a changed record file does not block');
+  assert.equal((await verify(tracked.repo, '--base', tracked.head, '--tier', 'initiative', '--record', 'I0001')).out.record, '.factory/initiatives/I0001/close-verification.json', 'a changed record file does not block');
   // A stale manifest is refused before any check runs, so a stale record run costs nothing.
   const staleRecord = makeRepo('closing-stale', [check('ok', node('-e', 'require("fs").writeFileSync("ran.txt", "x")'))], [recorded('tools/a.txt')], { 'tools/a.txt': 'two', '.factory/initiatives/I0001/plan.md': '# I0001: x\n' });
   const staleRun = await verify(staleRecord.repo, '--base', staleRecord.head, '--tier', 'initiative', '--record', 'I0001');
@@ -168,7 +174,7 @@ try {
   const dirtyStampRun = await unstamped('dirty tree', dirty2.repo, dirty2.head, '--tier', 'job');
   assert.deepEqual([dirtyStampRun.status, dirtyStampRun.out.ok, dirtyStampRun.out.code, dirtyStampRun.out.stamp.written], [3, false, 'stamp-withheld', false], 'a run whose checks pass but whose stamp is withheld is not a pass');
   assert.match(dirtyStampRun.out.stamp.reason, /^the working tree has changes \(tracked or untracked\)/u);
-  assert.match(dirtyStampRun.out.message, /stamp.*withheld/iu);
+  assert.match(dirtyStampRun.out.message, /no verification stamp was written/u);
   assert.equal(dirtyStampRun.out.results[0].status, 'passed', 'the check results still print');
   assert.match(dirtyStampRun.stderr, /no verification stamp written: the working tree has changes \(tracked or untracked\)/u);
   const unknown2 = makeRepo('stamp-unknown', [check('ok', node('-e', ''))]);
