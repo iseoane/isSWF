@@ -135,7 +135,7 @@ try {
   await mkdir(join(repository, 'tools'));
   await mkdir(join(repository, '.factory'));
   for (const name of ['tools/check-identities.mjs', 'tools/project-state.mjs']) await cp(join(source, name), join(repository, name));
-  await cp(join(source, '.github/allowed-identities.json'), join(repository, '.factory/allowed-identities.json'));
+  await cp(join(source, '.factory/allowed-identities.json'), join(repository, '.factory/allowed-identities.json'));
   const installed = run(process.execPath, [join(source, 'tools/install-identity-hooks.mjs')], { cwd: repository, env });
   assert.equal(installed.status, 0, installed.stderr);
   const hooksDirectory = resolve(repository, git('rev-parse', '--git-path', 'hooks'));
