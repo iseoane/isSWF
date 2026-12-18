@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Every `tests/*.mjs` that the Quality workflow or `tools/check-quality.mjs` runs has a row in `.factory/verification.json`
+// Every `tests/*.mjs`, and the Claude Code hook test (`claude plugin test`), that the Quality workflow or `tools/check-quality.mjs` runs has a row in `.factory/verification.json`
 // or a written exemption, so a test added to CI cannot stay outside the local checks unnoticed.
 // A test the workflow runs directly in the `platforms` matrix needs a row for every platform of that matrix, because that is where a
 // Windows or Linux failure is caught before CI. A test that only a manual `workflow_dispatch` or only `check-quality` runs (Linux
@@ -19,6 +19,10 @@ const OS_PLATFORM = { 'ubuntu-latest': 'linux', 'windows-latest': 'win32' };
 const RUNNER_PLATFORM = { Linux: 'linux', Windows: 'win32' };
 const TEST_PATH = /(?<![\w-])tests[\\/][\w-]+\.mjs\b/u;
 const TEST_RUN = /^node\s+(["']?)(?:\.[\\/])?tests[\\/]([\w-]+)\.mjs\1(?:\s+[\w./-]+)*$/u;
+// The Claude Code hook test is not a `tests/*.mjs` file; its step and its row are read under this name.
+const HOST_TEST = 'claude-plugin-test';
+const HOST_PATH = /cli-wrapper\.cjs\s+plugin\s+test\b/u;
+const HOST_RUN = 'node tooling/host-tests/node_modules/@anthropic-ai/claude-code/cli-wrapper.cjs plugin test .';
 const JOB_CONDITION = "needs.classify.outputs.docs_only != 'true'";
 const MANUAL_CONDITION = "github.event_name == 'workflow_dispatch'";
 
@@ -37,12 +41,12 @@ function workflowTests(text) {
     return (onMatrix ? job.os : [job.runsOn]).map(name => OS_PLATFORM[name] ?? fail(no, `unrecognised runner: ${name}`));
   };
   const closeStep = () => {
-    const mentions = step?.lines.filter(({ text: line }) => TEST_PATH.test(line)) ?? [];
+    const mentions = step?.lines.filter(({ text: line }) => TEST_PATH.test(line) || HOST_PATH.test(line)) ?? [];
     if (mentions.length === 0) { step = null; return; }
     let name;
     for (const { no, text: line } of mentions) {
-      name = step.run?.no === no ? TEST_RUN.exec(step.run.value)?.[2] : undefined;
-      if (name === undefined || mentions.length > 1) fail(no, `a test path that is not a plain \`run: node tests/<name>.mjs\` step: ${line.trim()}`);
+      name = step.run?.no === no ? (TEST_RUN.exec(step.run.value)?.[2] ?? (step.run.value === HOST_RUN ? HOST_TEST : undefined)) : undefined;
+      if (name === undefined || mentions.length > 1) fail(no, `a test path that is not a plain \`run: node tests/<name>.mjs\` step or the \`claude plugin test\` run: ${line.trim()}`);
     }
     const condition = step.condition?.value;
     let platforms = jobPlatforms(mentions[0].no);
@@ -118,7 +122,7 @@ function ciCoverageGaps({ workflow, quality, checks, exemptions }) {
   const rows = new Map();
   for (const check of checks) {
     const [command, script] = check.argv;
-    const name = command === 'node' ? /^tests\/([\w-]+)\.mjs$/u.exec(script ?? '')?.[1] : undefined;
+    const name = check.argv.join(' ') === HOST_RUN ? HOST_TEST : command === 'node' ? /^tests\/([\w-]+)\.mjs$/u.exec(script ?? '')?.[1] : undefined;
     if (name !== undefined) rows.set(name, check.platforms);
   }
   const matrix = new Map();
@@ -222,16 +226,16 @@ assert.throws(() => workflowTests(workflowWith({ jobIf: ["    if: github.event_n
 assert.deepEqual(testsOf(workflowWith({ jobIf: ["    if: needs.classify.outputs.docs_only != 'true'"], steps: stepRun('node tests/a.mjs .') })), ['a:linux+win32']);
 
 // The Claude Code hook test (`claude plugin test`) is a host test, not a `tests/*.mjs` file: it is read as `claude-plugin-test`.
-const HOST_COMMAND = 'node tooling/host-tests/node_modules/@anthropic-ai/claude-code/cli-wrapper.cjs plugin test .';
-const hostRow = platforms => ({ id: 'claude-plugin-test', argv: HOST_COMMAND.split(' '), platforms });
-const hostWorkflow = (...extra) => workflowWith({ steps: ['      - name: host', ...extra, `        run: ${HOST_COMMAND}`] });
+const hostRow = platforms => ({ id: 'claude-plugin-test', argv: HOST_RUN.split(' '), platforms });
+const withHost = `${WORKFLOW}${['      - name: host', `        run: ${HOST_RUN}`, ''].join('\r\n')}`;
+const hostWorkflow = (...extra) => workflowWith({ steps: ['      - name: host', ...extra, `        run: ${HOST_RUN}`] });
 assert.deepEqual(testsOf(hostWorkflow()), ['claude-plugin-test:linux+win32'], 'the host test step is a run, with the matrix platforms');
 assert.deepEqual(testsOf(hostWorkflow("        if: runner.os == 'Windows'")), ['claude-plugin-test:win32']);
-assert.deepEqual(ciCoverageGaps({ ...sound, workflow: hostWorkflow() }), ['claude-plugin-test: neither a row nor an exemption'], 'a host test step without a row');
-assert.deepEqual(ciCoverageGaps({ ...sound, workflow: hostWorkflow(), checks: [...sound.checks, hostRow(['linux', 'win32'])] }), [], 'a host test step with a row');
-assert.deepEqual(ciCoverageGaps({ ...sound, workflow: hostWorkflow(), checks: [...sound.checks, hostRow(['linux'])] }), ['claude-plugin-test: the row omits win32, where the workflow runs it'], 'a host row that omits a platform');
-assert.deepEqual(ciCoverageGaps({ ...sound, workflow: hostWorkflow(), exemptions: { ...sound.exemptions, 'claude-plugin-test': 'the host is not installed here' } }), ['claude-plugin-test: the workflow runs it on every push, so it needs a row, not an exemption']);
-for (const command of [`echo "${HOST_COMMAND}"`, `${HOST_COMMAND} --verbose`, `${HOST_COMMAND} && node tests/a.mjs .`]) {
+assert.deepEqual(ciCoverageGaps({ ...sound, workflow: withHost }), ['claude-plugin-test: neither a row nor an exemption'], 'a host test step without a row');
+assert.deepEqual(ciCoverageGaps({ ...sound, workflow: withHost, checks: [...sound.checks, hostRow(['linux', 'win32'])] }), [], 'a host test step with a row');
+assert.deepEqual(ciCoverageGaps({ ...sound, workflow: withHost, checks: [...sound.checks, hostRow(['linux'])] }), ['claude-plugin-test: the row omits win32, where the workflow runs it'], 'a host row that omits a platform');
+assert.deepEqual(ciCoverageGaps({ ...sound, workflow: withHost, exemptions: { ...sound.exemptions, 'claude-plugin-test': 'the host is not installed here' } }), ['claude-plugin-test: the workflow runs it on every push, so it needs a row, not an exemption']);
+for (const command of [`echo "${HOST_RUN}"`, `${HOST_RUN} --verbose`, `${HOST_RUN} && node tests/a.mjs .`]) {
   assert.throws(() => workflowTests(workflowWith({ steps: stepRun(command) })), /line 9: /u, `a host test form that is not the plain run fails, naming the line: ${command}`);
 }
 
