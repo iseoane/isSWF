@@ -220,17 +220,18 @@ async function detectLaterFixes({ git, reviews, misses, unchecked, windowDays })
     } catch { unchecked.push({ kind: 'later-fix', review: review.review, reason: 'range-unreadable' }); }
   }
   if (!reviewed.length) return;
+  // A commit any passing review covers is that job's reviewed work, never another job's later fix.
+  const covered = new Set(reviewed.flatMap(item => [...item.commits]));
   let log = '';
   try { log = await out(git, ['log', '--format=%x1e%H%x00%ct%x00%s', '--name-only', 'HEAD']); } catch { unchecked.push({ kind: 'later-fix', reason: 'log-unavailable' }); }
   for (const entry of log.split('\x1e').filter(Boolean)) {
     const [header, ...rest] = entry.split('\n');
     const [commit, time, subject = ''] = header.split('\0');
-    if (!FIX_SUBJECT.test(subject)) continue;
+    if (!FIX_SUBJECT.test(subject) || covered.has(commit)) continue;
     const changed = codePaths(rest.join('\n'));
     // The review with the most paths in common owns the fix, so one commit is one proposal.
     let best;
     for (const candidate of reviewed) {
-      if (candidate.commits.has(commit)) continue;
       const elapsed = Number(time) - candidate.candidateTime;
       if (elapsed < 0 || elapsed > windowDays * DAY_SECONDS) continue;
       const shared = changed.filter(path => candidate.paths.has(path));
