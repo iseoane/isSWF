@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gitFixtureArgs, initRepository } from './support/git-fixture.mjs';
 
@@ -78,15 +78,43 @@ try {
 
   // The login check reads the same allowlist.
   assert.equal(check('--login', 'iseoane').status, 0);
+  // The allowlist is the state directory's allowed-identities.json; the legacy .github/allowed-identities.json is never read.
+  const checkerIn = async (directory, files) => {
+    await rm(directory, { recursive: true, force: true });
+    await mkdir(join(directory, 'tools'), { recursive: true });
+    for (const name of ['tools/check-identities.mjs', 'tools/project-state.mjs']) await cp(join(source, name), join(directory, name));
+    for (const [name, content] of Object.entries(files)) {
+      await mkdir(dirname(join(directory, name)), { recursive: true });
+      await writeFile(join(directory, name), typeof content === 'string' ? content : JSON.stringify(content));
+    }
+    return run(process.execPath, [join(directory, 'tools/check-identities.mjs'), '--login', 'iseoane'], { cwd: directory, env });
+  };
+  const located = join(root, 'located');
+  const allowing = { emails: [allowed], committerOnlyEmails: [], logins: ['iseoane'] };
+  const refusing = { emails: [allowed], committerOnlyEmails: [], logins: [] };
+  const stateOnly = await checkerIn(located, { '.factory/allowed-identities.json': allowing });
+  assert.equal(stateOnly.status, 0, stateOnly.stderr);
+  const both = await checkerIn(located, { '.factory/allowed-identities.json': allowing, '.github/allowed-identities.json': refusing });
+  assert.equal(both.status, 0, `only the state directory's allowlist is read:\n${both.stderr}`);
+  const isswfState = await checkerIn(located, { '.isswf/allowed-identities.json': refusing });
+  assert.equal(isswfState.status, 1, isswfState.stderr);
+  // A project that still keeps an isSWF allowlist at the legacy path is told to move it; the check cannot run until it does.
+  const legacy = await checkerIn(located, { '.factory/initiatives/.keep': '', '.github/allowed-identities.json': allowing });
+  assert.equal(legacy.status, 3, legacy.stderr);
+  assert.match(legacy.stderr, /move \.github\/allowed-identities\.json to \.factory\/allowed-identities\.json/u);
+
   // An allowlist that cannot be read is a broken check (status 3), never a refusal (status 1) that would close a pull request.
   const broken = join(root, 'broken');
-  await mkdir(join(broken, 'tools'), { recursive: true });
-  await mkdir(join(broken, '.github'));
-  await cp(join(source, 'tools/check-identities.mjs'), join(broken, 'tools/check-identities.mjs'));
-  await writeFile(join(broken, '.github/allowed-identities.json'), '{ not json');
-  const brokenLogin = run(process.execPath, [join(broken, 'tools/check-identities.mjs'), '--login', 'iseoane'], { cwd: broken, env });
+  const brokenLogin = await checkerIn(broken, { '.factory/allowed-identities.json': '{ not json' });
   assert.equal(brokenLogin.status, 3, brokenLogin.stderr);
   assert.match(brokenLogin.stderr, /allowed-identities\.json/u);
+  // An allowlist of another schema is unreadable too, and the message names the key.
+  for (const [content, key] of [[{ allowed: [] }, 'emails'], [{ emails: [], committerOnlyEmails: 'noreply@github.com', logins: [] }, 'committerOnlyEmails'], [{ emails: [], committerOnlyEmails: [], logins: ['iseoane', 7] }, 'logins']]) {
+    await writeFile(join(broken, '.factory/allowed-identities.json'), JSON.stringify(content));
+    const foreign = run(process.execPath, [join(broken, 'tools/check-identities.mjs'), '--login', 'iseoane'], { cwd: broken, env });
+    assert.equal(foreign.status, 3, foreign.stderr);
+    assert.match(foreign.stderr, new RegExp(`"${key}" must be an array of strings`, 'u'));
+  }
   const refusedLogin = check('--login', 'someone-else');
   assert.equal(refusedLogin.status, 1, 'an unknown login is refused');
   assert.match(refusedLogin.stderr, /someone-else/u);
@@ -105,9 +133,9 @@ try {
 
   // The hooks read the guard and the allowlist from the repository they run in.
   await mkdir(join(repository, 'tools'));
-  await mkdir(join(repository, '.github'));
-  await cp(join(source, 'tools/check-identities.mjs'), join(repository, 'tools/check-identities.mjs'));
-  await cp(join(source, '.github/allowed-identities.json'), join(repository, '.github/allowed-identities.json'));
+  await mkdir(join(repository, '.factory'));
+  for (const name of ['tools/check-identities.mjs', 'tools/project-state.mjs']) await cp(join(source, name), join(repository, name));
+  await cp(join(source, '.factory/allowed-identities.json'), join(repository, '.factory/allowed-identities.json'));
   const installed = run(process.execPath, [join(source, 'tools/install-identity-hooks.mjs')], { cwd: repository, env });
   assert.equal(installed.status, 0, installed.stderr);
   const hooksDirectory = resolve(repository, git('rev-parse', '--git-path', 'hooks'));
