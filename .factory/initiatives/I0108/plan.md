@@ -377,17 +377,21 @@ Integration: initiative-branch
 
 ## J021
 
-- Status: in-progress
+- Status: completed
 - Size: S, read-only report over briefs and records
 - Objective: A methodology usage report shows, per trigger-table resource, how often it was selected or declined, the repeated decline reasons, and observed versus self-reported consumption
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J021/brief-r2.md)
 - Blocker: None.
-- Next step: Worker attempt A002 carries A001 onto the real initiative tip (brief r2: r1 named a stale base).
+- Next step: None.
 
 ### Acceptance
 
 - A command over a range of initiatives prints, per resource of the trigger table, selected and declined counts, the most repeated decline reasons, and the observed and self-reported consumption counts from attempt records; the retrospective procedure requires its output in the report; en/es docs; focused tests on fixture records.
+
+### Evidence
+
+- V002 full review pass on 20b6bf23 from a865630f; I1, I2 not-material; job-tier stamp at c9a4a46c, records-only commit after it
 
 ## J022
 
