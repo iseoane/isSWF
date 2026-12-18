@@ -10,6 +10,7 @@
 > - `review-round-without-correction`: a correction after a failed review states `Review round: <n>`, the next round of that brief, or the next review of the job is refused.
 > - `memory-line-missing`: fill `Memory and index:` whenever the brief says Engram or Codegraph was available.
 > - `run-id-unknown`: omit the `Run:` line when the launch ID is unknown, and never write `unknown` in it.
+> - `role-field-unfilled`: a diagnostician fills `Diagnostician reproduction:` and `Diagnostician causal evidence:`, a researcher fills `Researcher reading map:`; a value that is empty or still the placeholder counts as unfilled. Other roles delete these lines.
 > - `template-field-missing`: keep every label of this template exactly as written.
 
 ## Identity and pinned inputs
@@ -53,6 +54,9 @@
 - Outcome: complete, partial, blocked, failed, or cancelled (one value):
 - Summary of work and unresolved decisions:
 - Changed paths:
+- Diagnostician reproduction: `<diagnostician only. The safe reproduction: the exact command or action, the observed failure, and what was run to confirm it>`
+- Diagnostician causal evidence: `<diagnostician only. The evidence that ties the failure to its cause: the causal chain and what ruled the alternatives out>`
+- Researcher reading map: `<researcher only. The ordered map of what to read, each path or source with the reason it matters>`
 - Checks run and observed results:
   - `<one entry per check, each a command with its observed result and the full 40-hex commit SHA it ran at, separated by a semicolon and a space or written as nested bullets. A SHA named once in this label's own text covers every entry. A check not run or skipped needs no SHA, only its reason, and that reason never uses an outcome word ("pass", "fail", "exit N"). The record check refuses a new attempt whose run check names no SHA and notes a check whose command no observed run command matches>`
 - Required red/green commit pairs (if TDD selected; one nested line per pair, exactly `RED <sha> GREEN <sha> \`<command>\``, the command one the brief lists; the reviewer handoff replays each pair and reports its result):
