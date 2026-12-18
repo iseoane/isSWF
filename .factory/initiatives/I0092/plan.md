@@ -135,5 +135,5 @@ Deliver a working isSWF repository in which the company GitHub account and its e
 
 ## Proposals
 
-- Guard the "Changed paths" label of attempt records mechanically (J002 V004 F11).
-- Derive or check attempt-record report timestamps instead of writing them by hand (J003 V002).
+- Guard the "Changed paths" label of attempt records mechanically (J002 V004 F11). Resolved: record-check `changed-paths-label` (tools/isswf-record-check-core.mjs); confirmed 2026-12-18 in I0108.
+- Derive or check attempt-record report timestamps instead of writing them by hand (J003 V002). Resolved: d963e80b (I0093) checks record timestamps; confirmed 2026-12-18 in I0108.

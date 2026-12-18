@@ -71,6 +71,6 @@ Anthropic's "Unhobbling agent harnesses" (claude.dev/blog/unhobbling-agent-harne
 
 ## Proposals
 
-- Coordinator `SKILL.md` lines 88-92: per-stage methodology evaluation duplicates the brief's `Methodology considered` field (medium confidence).
-- Split governance-gate paragraphs of 1,400-2,700 characters into shorter rules; move the retrospective answer-recording protocol to `references/closing.md` (phrasing only).
-- User-level, affects all projects, outside this repository: `~/.claude/skills/graphify/SKILL.md:226` booster block; caps emphasis in `~/.claude/skills/omarchy/SKILL.md` (low).
+- Coordinator `SKILL.md` lines 88-92: per-stage methodology evaluation duplicates the brief's `Methodology considered` field (medium confidence). Resolved: the current SKILL.md has no per-stage evaluation, only the trigger table; confirmed 2026-12-18 in I0108.
+- Split governance-gate paragraphs of 1,400-2,700 characters into shorter rules; move the retrospective answer-recording protocol to `references/closing.md` (phrasing only). Accepted 2026-12-18 by the operator; I0108 J024.
+- User-level, affects all projects, outside this repository: `~/.claude/skills/graphify/SKILL.md:226` booster block; caps emphasis in `~/.claude/skills/omarchy/SKILL.md` (low). Discarded 2026-12-18 by the operator in I0108 (outside this repository).
