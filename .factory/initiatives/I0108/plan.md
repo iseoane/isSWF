@@ -42,6 +42,12 @@ Integration: initiative-branch
 - 2026-12-18: Reserved: `REVIEW.md` and grant or authority code are operator-reserved changes; J013 and J016 touch them and need the operator's approval at integration even under an initiative start.
 - 2026-12-18: Operator: "Lo de isswf-review-prepare si nuevo job" and "Y la regla del sha también": J038 (intermittent `handoff-exists` in `tests/isswf-review-prepare.mjs`) and J039 (the "at <sha>" rule of `recorded-checks-other-code` reads only check entries and says so) start now on the J034 head. Operator: "El 030 hazle el merge": blocked, because `isswf-integrate` reads the plan and records from `origin/main` and they reach main only with pull request #77, whose coverage check needs J030.
 - 2026-12-18: Operator "1 a, 2 aprobado, 3 B, 4 ¿?, 5 ok, 6 todo lo de Windows al final si no sirve el ci": (1) the I0108 records reach `main` now as one records-only commit under the records-only direct push grant, replacing the single-pull-request route of the decision above, so pull request #77 coverage finds the J028 reviews and J030 can integrate; (2) J011 approved although it touches `.agents/roles/reviewer.md`; (3) J033 keeps its allowlist in a file under the state directory; (4) the reserved-path question for J013 and J016 is explained again; (5) J017 may use the billed eval-builder; (6) Windows verification (J026 and any other) runs at the end, and only where CI on Windows does not cover it.
+- 2026-12-18: Asked whether J013-J016 start in their turn with the operator approving each before integration, operator: "Si la memoria no da ve más despacio": they start in their turn and integrate only after the operator approves; parallel work is limited by free memory (a worktree preparation was killed at exit 137 with three workers running), so no new worker starts while three are running.
+- 2026-12-18: Six reviewed jobs (J018, J032, J029, J003, J020, J027) could not integrate (`not-stamped`): their workers reported a passing job tier, but the run withheld the stamp (a dirty or untracked working tree, reported only on stderr) and the run still exited 0. Operator: "lo de que las verificaciones queden sin sello no lo podemos solventar para que deje de pasar? E intenta integrar lo que llevemos completado": J040 added; a verification-only worker run per job stamps the six, one at a time. Operator "Ok" to the rebase plan for J009, J011, J025 and J039 (conflicts with the integrated jobs), with one more review round for J009.
+- 2026-12-18: J033 V001 passed and J033 is integrated. Its F1 (a legacy `.github/allowed-identities.json` that does not parse now disables the identity check instead of refusing): asked whether to add a correction job or document the behavior, operator: "Ok": J041 added and started on the initiative branch tip.
+- 2026-12-18: J009 V004 and J011 V003 were inconclusive only because the review worktree lacked acpx, so `tests/isswf-dispatch.mjs` never ran there; the coordinator then observed it passing at both candidates (3c5d7a7d, f3f42d26). Asked whether to accept on that or run one more review round, operator: "Ronda de revision": one more round each (J009 round 5, J011 round 4) with the host-test dependencies linked into the review worktree so the handoff replays the check. The operator also authorized and the coordinator merged PR #77 (2b3fbd20).
+- 2026-12-18: J011 widens the reviewer read policy and content allowlist (`tools/git-evidence-bindings.mjs`, REVIEW.md "Grant and authority code"). Asked to approve its integration after V004 passed, operator: "Ok": approved.
+- 2026-12-18: Asked whether J040 goes first once the finished jobs are integrated, and whether to add a job so review preparation has the host-test dependencies, operator: "Ok y ok, y luego haría 1 a 1 cada Job para que no se pisen y podamos pushearlos sin conflictos": no new job starts until the finished ones are integrated; then J040 first, J042 added; from then on one job at a time, each based on the initiative tip and integrated before the next starts.
 
 ## J001
 
@@ -77,17 +83,21 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: M, brief contract plus a guard check across both hosts
 - Objective: Every S-or-larger brief carries an impact map (consumers, existing guards, reusable helpers, tests) and the quality inventory, and the plan commit guard checks both sections are present
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - brief.md and the brief template require the impact map and quality inventory sections; the plan commit guard refuses a new S-or-larger brief without them, naming the missing section; XS briefs are exempt; quality stays a semantic judgment; en/es docs; focused tests.
+
+### Evidence
+
+- V004 pass (delta round 4 for V003 F1); job-tier stamp 2abaf88a, later commits records only
 
 ## J004
 
@@ -161,17 +171,21 @@ Integration: initiative-branch
 
 ## J009
 
-- Status: in-progress
+- Status: completed
 - Size: M, dispatch inputs and trace reading for Claude and Pi
 - Objective: Dispatch verifies that the task file names every methodology resource the brief selects, and the coordinator's result check verifies from the run trace that the child read each one
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J009/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - `isswf dispatch` refuses a task file that omits the canonical path of a resource the brief marks `selected`; after the run, a command reports each selected resource as observed-read or not-read from `stream.ndjson` for Claude and Pi, and an unread one is reported before review; en/es docs; focused tests without model calls.
+
+### Evidence
+
+- Merged into initiative/I0108, review V005 accepted, job-tier stamp on the head
 
 ## J010
 
@@ -189,17 +203,21 @@ Integration: initiative-branch
 
 ## J011
 
-- Status: in-progress
+- Status: completed
 - Size: M, review handoff contents and the reviewer read policy on both hosts
 - Objective: The review handoff lists the consumers and tests of the symbols the candidate changes, and the reviewer may read them, so a break outside the diff is visible to review
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J011/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - `isswf-review-prepare` adds to the handoff the callers and tests of each changed symbol (Codegraph when indexed, a bounded Git search otherwise, with the source named); the reviewer's read policy on Claude and Pi admits exactly those files at the candidate; the reviewer guidance says to assess them; a size bound with a named truncation; en/es docs; focused tests without model calls on Linux and Windows paths.
+
+### Evidence
+
+- Merged into initiative/I0108, review V004 accepted, job-tier stamp on the head
 
 ## J012
 
@@ -287,17 +305,21 @@ Integration: initiative-branch
 
 ## J018
 
-- Status: in-progress
+- Status: completed
 - Size: S, status reading plus one commit guard condition
 - Objective: A closed initiative without its retrospective decision line is reported as pending, and blocks starting another initiative's job until recorded
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J018/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - `isswf-status --next`, the initiatives pane and the director report a completed initiative whose `## Decisions` lacks one of the three closing.md retrospective lines; the plan commit guard refuses the commit that sets another initiative's first job `in-progress` while one is missing, naming it; I0104-I0107 get their lines as records-only commits; en/es docs; focused tests.
+
+### Evidence
+
+- Merged into initiative/I0108, review V003 passed, job-tier stamp on the merge commit
 
 ## J019
 
@@ -315,17 +337,21 @@ Integration: initiative-branch
 
 ## J020
 
-- Status: in-progress
+- Status: completed
 - Size: M, new miss kinds detected from Git and plan records
 - Objective: `isswf-misses detect` proposes misses beyond CI failures: reverts, later fixes of an integrated job's paths, and operator-found defects
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J020/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - `isswf-misses detect` proposes blocks for a revert of an integrated job's commit, a later commit that changes paths of an integrated job within a configurable window and whose subject marks a fix, and an operator correction recorded in `## Decisions` against an integrated job; each proposal names its source; the ledger counts each kind; proposals are not written to records without the coordinator; en/es docs; focused tests on fixture repositories.
+
+### Evidence
+
+- Merged into initiative/I0108, review V004 passed, job-tier stamp on the merge commit
 
 ## J021
 
@@ -357,17 +383,21 @@ Integration: initiative-branch
 
 ## J023
 
-- Status: in-progress
+- Status: completed
 - Size: S, close check and status listing
 - Objective: Closing an initiative with open `## Proposals` requires the operator's recorded decision on each one, and `isswf-status` lists open proposals across initiatives
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J023/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - The plan commit guard refuses an initiative close while a `## Proposals` item has no recorded decision (job, future action or discarded, with the operator's words); `isswf-status` without `--initiative` lists open proposals per initiative; en/es docs; focused tests.
+
+### Evidence
+
+- Merged into initiative/I0108, review passed, job-tier stamp on the code commit
 
 ## J024
 
@@ -385,17 +415,21 @@ Integration: initiative-branch
 
 ## J025
 
-- Status: in-progress
+- Status: completed
 - Size: S, report extraction
 - Objective: `isswf-record-new review-from` finds the `# Review report` heading when the reviewer's preface ends on the same line
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J025/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - `extractReport` (`tools/isswf-record-new-core.mjs`) accepts a heading preceded by text on the same line, as in a joined dispatch `finalText`, and returns the report from the heading on; a heading inside a code span or quoted text is not taken; focused test with the I0103 J008 V001 shape.
+
+### Evidence
+
+- Merged into initiative/I0108, review V002 accepted, job-tier stamp on the head
 
 ## J026
 
@@ -413,17 +447,21 @@ Integration: initiative-branch
 
 ## J027
 
-- Status: in-progress
+- Status: completed
 - Size: S, diff check before integration
 - Objective: A writer's diff that touches the checks that judge it, or weakens tests, is flagged and needs independent review or operator approval before integration
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J027/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - From the diff's paths and content only, a check flags changes to `.github/workflows/`, `tooling/quality/`, check and guard tools under `tools/` and the hooks that run them, and weakened tests (added skips, removed assertions, deleted test files); `isswf-integrate` refuses a flagged job without an independent review that names the flag or the operator's approval; J015 can reuse it as a risk floor; en/es docs; focused tests.
+
+### Evidence
+
+- Merged into initiative/I0108, review V004 passed, job-tier stamp on the merge commit
 
 ## J028
 
@@ -445,101 +483,129 @@ Integration: initiative-branch
 
 ## J029
 
-- Status: in-progress
+- Status: completed
 - Size: S, guard change
 - Objective: A review record with an unfilled verdict blocks only commits that touch that job, not every plan commit
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J029/brief-r1.md)
 - Blocker: None.
-- Next step: Brief when the order reaches it.
+- Next step: None.
 
 ### Acceptance
 
 - The plan commit guard refuses a commit with an unfilled V record only when the commit stages that job's records or the plan's status line for that job; other plan and record commits go through; the refusal names the unfilled record; en/es docs; focused tests.
 
+### Evidence
+
+- Merged into initiative/I0108, review passed, job-tier stamp on the head
+
 ## J030
 
-- Status: in-progress
+- Status: completed
 - Size: S, gate change
 - Objective: The integration gate counts reviews recorded on the pushed branch itself, so a records branch that carries its own reviews can be pushed before merge
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J030/brief-r1.md)
 - Blocker: None.
-- Next step: Integrate after its records reach main (V001 pass).
+- Next step: None.
 
 ### Acceptance
 
 - On a push, coverage accepts V records present in the pushed commits as well as on origin/main, with the same checks on their content; a V record only on the branch still cannot cover a commit outside its job's range; en/es docs; focused tests.
 
+### Evidence
+
+- Merged into initiative/I0108, review V001 passed, job-tier stamp on the code commit
+
 ## J031
 
-- Status: in-progress
+- Status: completed
 - Size: S, evidence binding change (security-focused review)
 - Objective: Review dispatch works in a repository whose local Git config sets `core.hooksPath` (issue #78)
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J031/brief-r1.md)
 - Blocker: None.
-- Next step: Brief when the order reaches it.
+- Next step: None.
 
 ### Acceptance
 
 - `assertSupportedRepository` in `tools/git-evidence.mjs` no longer refuses `core.hookspath`, because the bound Git calls are read-only and run no hooks; every other refused key stays refused; tests show the binding accepts `core.hooksPath` and still refuses `core.fsmonitor`; en/es docs note it; an independent review assesses the trust boundary.
 
+### Evidence
+
+- Merged into initiative/I0108, review passed, job-tier stamp on the code commit
+
 ## J032
 
-- Status: in-progress
+- Status: completed
 - Size: S, input validation
 - Objective: `isswf-integrate` refuses with a named code, not a crash, when the project's identity allowlist has another schema (issue #79)
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J032/brief-r1.md)
 - Blocker: None.
-- Next step: Brief when the order reaches it.
+- Next step: None.
 
 ### Acceptance
 
 - `loadAllowlist` checks that `emails`, `committerOnlyEmails` and `logins` are arrays of strings; `isswf-integrate` refuses a foreign schema with `identity-allowlist-unreadable` naming the missing or invalid key; a foreign schema is never treated as absent; tests cover a foreign and a valid file; en/es docs name the code.
 
+### Evidence
+
+- Merged into initiative/I0108, review passed, job-tier stamp on the code commit
+
 ## J033
 
-- Status: in-progress
+- Status: completed
 - Size: M, contract change with migration
 - Objective: isSWF reads its identity allowlist from an isSWF-owned location, so a project's own `.github/allowed-identities.json` never collides with it (issue #79)
 - Depends on: J032
 - Brief: [brief-r1.md](jobs/J033/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - The integration identity check reads the allowlist only from the chosen isSWF-owned location; this repository's own guard and CI keep working; existing projects get a documented migration and a clear refusal until they move; en/es docs; focused tests.
 
+### Evidence
+
+- Merged into initiative/I0108, review V001 passed, job-tier stamp on the code commit
+
 ## J034
 
-- Status: in-progress
+- Status: completed
 - Size: S, templates and checker messages
 - Objective: Every rule the record checker and `isswf-review-prepare` enforce on attempt and review records is stated in the record templates, so workers and reviewers write records that pass on the first try
 - Depends on: J037
 - Brief: [brief-r1.md](jobs/J034/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - A test lists the rules (`check-without-commit`, `recorded-checks-other-code` and its "at <sha>" form, `review-round-without-correction`, `memory-line-missing`, `run-id-unknown`, `template-field-missing`, the report heading on its own line) and fails when a template does not state one; the templates' guidance says each rule in one line; each refusal message names the template line to follow; en/es docs.
 
+### Evidence
+
+- Merged into initiative/I0108, review passed, job-tier stamp on the code commit
+
 ## J035
 
-- Status: in-progress
+- Status: completed
 - Size: S, dispatch selection fix
 - Objective: A per-call model and effort choice (the `Override:` line or a `--selection` file) reaches both the launch and the review record, so the override the guard demands is the one the call carries and the record states the model that ran
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J035/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - `isswf dispatch` with a task holding one valid `Override:` line launches acpx with that model and effort on Claude and Pi, and records them in `run.json`; without the line it keeps the selection entry; a malformed or repeated line keeps its refusal; `isswf-review-prepare prepare` accepts `--selection <absolute file>` (or reads the task's Override line) so the review record states the model and effort the reviewer actually runs with, and the printed `dispatch` command carries the same choice; tests cover both hosts' argv; en/es docs match. Found 2026-12-18: an Override task was refused `refused-selection` because the call still carried the selection's `sonnet`; the trial used `--selection` instead.
+
+### Evidence
+
+- Merged into initiative/I0108, review passed, job-tier stamp on the code commit
 
 ## J036
 
@@ -557,42 +623,96 @@ Integration: initiative-branch
 
 ## J037
 
-- Status: in-progress
+- Status: completed
 - Size: S, record check
 - Objective: Trailing whitespace in an initiative record and a `git diff --check` reported clean without the candidate range are caught when the record is written, not by the reviewer
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J037/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - The attempt template no longer leaves a label line ending in a space when its nested lines are filled; the record checker used by attempt and review records (and the plan commit guard for staged records) refuses a record line with trailing whitespace, naming file and line; an attempt record's `git diff --check` line must name the base range it ran over (`git diff --check <base> <candidate>` or equivalent), otherwise it is refused as unbound; focused tests cover both refusals and an accepted record; en/es docs match. Found 2026-12-18: J009 V002 F6, J023 V001 F1 and J032 V001 F1 failed on this alone.
 
+### Evidence
+
+- Merged into initiative/I0108, review passed, job-tier stamp on the code commit
+
 ## J038
 
-- Status: in-progress
+- Status: completed
 - Size: S, test fix
 - Objective: `tests/isswf-review-prepare.mjs` no longer fails intermittently with `handoff-exists`
 - Depends on: J034
 - Brief: [brief-r1.md](jobs/J038/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - The cause of the intermittent `handoff-exists` failure (seen in J018, J034 and J035 runs, near the relaunch block that reuses one `--out` directory) is shown by a reproduction, and the test or the handoff write is fixed so that a repeated preparation does not collide; the fix keeps the refusal of a genuinely different handoff in an existing directory; the focused test passes in a loop of at least 20 runs, including under parallel load; en/es docs change only if behavior changes. Earlier fix f827c43e (I0104 J007 branch) is not on main: say whether it applies.
 
+### Evidence
+
+- V001 pass (Standards pass, Spec pass); job-tier stamp 1fa9bed6; S1 known-limit, I1 not-material
+
 ## J039
 
-- Status: in-progress
+- Status: completed
 - Size: S, record check
 - Objective: The `recorded-checks-other-code` rule reads a commit after "at" only in a reported check entry, and the attempt template and refusal say so
 - Depends on: J034
 - Brief: [brief-r1.md](jobs/J039/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - An "at <40-hex>" outside the reported check entries (authorization, decisions, changed-path notes) no longer triggers `recorded-checks-other-code` or `check-without-commit`; a check entry that names other code still does; the entry separator rule (entries split on "; ") is stated in the template, or entries may contain a semicolon without being split; the refusal names the entry it read; focused tests show each case; en/es docs match. Found 2026-12-18: J018, J027, J034 and J037 attempt records needed coordinator rewording for this alone.
+
+### Evidence
+
+- Merged into initiative/I0108, review V002 accepted, job-tier stamp on the head
+
+## J040
+
+- Status: in-progress
+- Size: S, verification and record check
+- Objective: A job-tier run that passes without writing its stamp can no longer be reported as a pass
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J040/brief-r1.md)
+- Blocker: None.
+- Next step: Worker attempt A001 in its worktree.
+
+### Acceptance
+
+- `isswf-verify --tier job` states in its JSON whether the stamp was written or withheld and why, and a whole job-tier run whose checks pass but whose stamp is withheld exits non-zero with a named code; the attempt record check refuses an `isswf-verify` job-tier entry that reports a pass at a commit with no stamp in the store (code that differs only in work records counts, as for the integration gate), naming the entry; the worker profile or attempt template says the tier runs on a clean, committed tree; focused tests; en/es docs. Found 2026-12-18: J018, J032, J029, J003, J020 and J027 passed review unstamped.
+
+## J041
+
+- Status: in-progress
+- Size: S, identity check correction (security-focused review)
+- Objective: A legacy identity allowlist that does not parse refuses integration instead of disabling the identity check
+- Depends on: J033
+- Brief: [brief-r1.md](jobs/J041/brief-r1.md)
+- Blocker: None.
+- Next step: Worker attempt A001 once J040 is integrated (one job at a time, operator 2026-12-18).
+
+### Acceptance
+
+- When the state directory has no allowlist and `.github/allowed-identities.json` exists but is not valid JSON, `isswf-integrate` refuses with `identity-allowlist-unreadable` as before J033; only valid JSON of a foreign schema counts as the project's own file; a test covers the broken legacy file, the foreign-schema file and the migrated file; en/es docs state the rule. Source: J033 V001 F1.
+
+## J042
+
+- Status: pending
+- Size: S, review preparation
+- Objective: A review handoff replays the checks that need the host-test dependencies, instead of reporting them as infrastructure failures
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J042/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief when the operator starts this job or the initiative.
+
+### Acceptance
+
+- When the candidate needs `tooling/host-tests` dependencies (acpx) and the review worktree lacks them, `isswf-review-prepare` makes them available there without a network install (from the primary checkout's installed copy when its lockfile matches the candidate's) and without leaving the worktree dirty, or refuses with a named code that says what to install; a check that still fails for infrastructure is named in the handoff as not observed; Linux and Windows paths; focused tests; en/es docs. Found 2026-12-18: J009 and J011 needed extra review rounds because `tests/isswf-dispatch.mjs` never ran in their review worktrees.
