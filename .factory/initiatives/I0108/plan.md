@@ -203,17 +203,21 @@ Integration: initiative-branch
 
 ## J010
 
-- Status: in-progress
+- Status: completed
 - Size: S, record-check fields and tests
 - Objective: `record-check` refuses attempt and review records whose method and reference application fields are empty, so application is always stated per selected resource
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J010/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - For a brief that selects methods or required references, an attempt record with an empty `Method application report` or `Required-reference application map`, or a review record with an empty `Selected-method evidence assessment`, fails record-check with a named code; each entry names every selected resource with an outcome (observed in candidate with path/line or commit, not applicable with reason); existing records are swept and the count reported; en/es docs; focused tests.
+
+### Evidence
+
+- J010 V002 pass at cbd83232 (V001 F1-F3 fixed, F4 known-limit); job tier stamp at 50d520df (records-only commit after it)
 
 ## J011
 
@@ -235,13 +239,13 @@ Integration: initiative-branch
 
 ## J012
 
-- Status: pending
+- Status: in-progress
 - Size: S, review-prepare refusal and brief guidance
 - Objective: A semantic review handoff names the checks of the affected behavior, not only of the changed lines, and is refused without any
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J012/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J012/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when the operator starts this job or the initiative.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
