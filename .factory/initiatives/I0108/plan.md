@@ -433,7 +433,7 @@ Integration: initiative-branch
 - Size: S, guard change
 - Objective: A review record with an unfilled verdict blocks only commits that touch that job, not every plan commit
 - Depends on: None
-- Brief: None yet.
+- Brief: [brief-r1.md](jobs/J029/brief-r1.md) (pending until prepared)
 - Blocker: None.
 - Next step: Brief when the order reaches it.
 
@@ -447,7 +447,7 @@ Integration: initiative-branch
 - Size: S, gate change
 - Objective: The integration gate counts reviews recorded on the pushed branch itself, so a records branch that carries its own reviews can be pushed before merge
 - Depends on: None
-- Brief: None yet.
+- Brief: [brief-r1.md](jobs/J030/brief-r1.md) (pending until prepared)
 - Blocker: None.
 - Next step: Brief when the order reaches it.
 
