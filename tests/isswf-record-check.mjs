@@ -260,6 +260,21 @@ for (const path of recordPaths('A001.md')) {
 assert.deepEqual(checkCodes(': `node tests/x.mjs .` exit 0', false), [], 'a record that existed at the base keeps its wording');
 assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: withChecks(': `node tests/x.mjs .` exit 0') }).violations, [], 'without a base nothing is new');
 for (const short of ['abc1234', 'a'.repeat(39), 'a'.repeat(41)]) assert.deepEqual(checkCodes(`: node tests/x.mjs . exit 0 at ${short}`), ['check-without-commit'], `not a full commit: ${short.length} hex`);
+
+// A job-tier `isswf-verify` entry that reports a pass at a commit the stamp store does not cover is refused, naming the entry; the lookup result comes from the caller.
+const verifyEntry = (at, outcome = 'exit 0') => `: \`node tools/isswf-verify.mjs --project /p --tier job\` ${outcome}`.replace(': ', `: at ${at}: `);
+const stampCodes = (entry, stamps) => checkRecord({ path: recordPaths('A001.md')[0], text: withChecks(entry), newRecord: true, stamps }).violations;
+const unstampedSha = 'b'.repeat(40);
+assert.deepEqual(stampCodes(verifyEntry(unstampedSha), { [unstampedSha]: 'unstamped' }).map(({ code, field, message }) => [code, field, message.startsWith(`the job-tier isswf-verify entry reports a pass at ${unstampedSha}, which has no verification stamp:`)]), [['check-unstamped', checksLabel, true]]);
+assert.match(stampCodes(verifyEntry(unstampedSha), { [unstampedSha]: 'unstamped' })[0].message, /isswf-verify\.mjs --project \/p --tier job/u, 'the message names the entry');
+assert.deepEqual(stampCodes(verifyEntry(unstampedSha), { [unstampedSha]: 'stamped' }), [], 'a stamped commit passes');
+assert.deepEqual(stampCodes(verifyEntry(unstampedSha), { [unstampedSha]: 'unreadable' }), [], 'an unreadable store refuses nothing here; the command says so');
+assert.deepEqual(stampCodes(verifyEntry(unstampedSha), undefined), [], 'without a lookup nothing is judged');
+assert.deepEqual(stampCodes(verifyEntry(unstampedSha, 'exit 1, check failed'), { [unstampedSha]: 'unstamped' }), [], 'a reported failure claims no stamp');
+assert.deepEqual(stampCodes(`: \`node tools/isswf-verify.mjs --tier initiative\` exit 0 at ${unstampedSha}`, { [unstampedSha]: 'unstamped' }), [], 'only the job tier is judged');
+assert.deepEqual(stampCodes(`: on earlier code ${unstampedSha} (not the candidate) \`node tools/isswf-verify.mjs --tier job\` exit 0`, { [unstampedSha]: 'unstamped' }), [], 'earlier code is not the candidate');
+const { passedJobTierShas } = await import(pathToFileURL(join(source, 'tools/isswf-record-check-core.mjs')));
+assert.deepEqual(passedJobTierShas(withChecks(`${verifyEntry(unstampedSha)}; node tests/x.mjs . exit 0 at ${sha}`)), [unstampedSha]);
 for (const skipped of ['Not run: node tests/x.mjs . (needs a live host)', 'node tests/x.mjs . skipped: outside the tier', 'tests/x.mjs not run, check-quality is a close check', 'None.']) assert.deepEqual(checkCodes(`: ${skipped}`), [], skipped);
 // Other wordings of an outcome count as a run, and "skipped" beside an outcome does not exempt the entry.
 for (const reported of ['node tests/x.mjs . exits 0', 'node tests/x.mjs . passes', 'node tests/x.mjs . fails', 'node tests/x.mjs . exit 0, 2 skipped']) assert.deepEqual(checkCodes(`: ${reported}`), ['check-without-commit'], reported);
@@ -440,6 +455,33 @@ try {
   const attempts = await checked(oldAttempt, newAttempt);
   assert.equal(attempts.status, 1, attempts.stderr);
   assert.deepEqual(JSON.parse(attempts.stdout).files.map(({ violations }) => violations.map(({ code }) => code)), [[], ['check-without-commit']]);
+  // Through the CLI the stamp store decides: a commit with no stamp is refused, one with a stamp and one whose code differs only in work records pass, and an unreadable store is said so.
+  const headSha = () => git('rev-parse', 'HEAD').stdout.trim();
+  const stampAt = commit => writeFile(join(root, '.git/isswf/verification-stamps', `${commit}.json`), JSON.stringify({ candidate: commit, tier: 'job', base: headSha(), checks: [] }));
+  const verifyAttempt = commit => withChecks(`: \`node tools/isswf-verify.mjs --project ${root} --tier job\` at ${commit}: exit 0`);
+  const stampBase = headSha();
+  await writeFile(newAttempt, verifyAttempt(stampBase));
+  const noBase = await checked(newAttempt);
+  assert.equal(noBase.status, 0, 'a store that cannot judge refuses nothing');
+  assert.match(JSON.parse(noBase.stdout).files[0].notes.join('\n'), /stamp store could not be read/u);
+  assert.equal(git('update-ref', 'refs/remotes/origin/main', stampBase).status, 0);
+  const refusedStamp = await checked(newAttempt);
+  assert.equal(refusedStamp.status, 1, refusedStamp.stderr);
+  assert.deepEqual(JSON.parse(refusedStamp.stdout).files[0].violations.map(({ code }) => code), ['check-unstamped']);
+  await mkdir(join(root, '.git/isswf/verification-stamps'), { recursive: true });
+  await stampAt(stampBase);
+  assert.equal((await checked(newAttempt)).status, 0, 'the stamped commit passes');
+  await writeFile(join(state, 'jobs/J001/note.md'), 'work record');
+  assert.equal(git('add', '-A').status, 0);
+  assert.equal(git('commit', '-q', '-m', 'records only').status, 0);
+  await writeFile(newAttempt, verifyAttempt(headSha()));
+  assert.equal((await checked(newAttempt)).status, 0, 'a commit that differs only in work records counts as stamped');
+  await writeFile(join(root, 'code.txt'), 'code');
+  assert.equal(git('add', '-A').status, 0);
+  assert.equal(git('commit', '-q', '-m', 'code').status, 0);
+  await writeFile(newAttempt, verifyAttempt(headSha()));
+  assert.equal((await checked(newAttempt)).status, 1, 'a code change needs its own stamp');
+  await rm(newAttempt);
   // A project below the repository top level resolves its records from the project directory, not the top level.
   const nested = join(root, 'sub');
   const nestedState = join(nested, '.factory/initiatives/I0001/jobs/J001');
