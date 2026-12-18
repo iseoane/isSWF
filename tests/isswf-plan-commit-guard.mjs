@@ -175,7 +175,7 @@ try {
     assert.deepEqual(problemsFor('acceptance is written; see 2026-12-18.'), [refusal], 'a date without the word Decisions is refused');
     assert.deepEqual(problemsFor('acceptance is written; Decisions 2026-12-18 and 2026-12-21.'), [refusal], 'every cited date needs its entry');
     assert.deepEqual(problemsFor('the operator accepted it.'), [], 'another reason is not judged');
-    assert.deepEqual(problemsFor('acceptance is written.', undefined), [], 'an unreadable plan fails open');
+    assert.deepEqual(briefMethodologyProblems(considered(declining('acceptance is written.')), names), [], 'an unreadable plan fails open');
     assert.deepEqual(briefMethodologyProblems(considered(full.map(line => line.startsWith('  - isswf-interview:') ? '  - isswf-interview: selected: acceptance is written.' : line)), names, plan), [], 'a selected interview is unchanged');
     assert.deepEqual(briefMethodologyProblems(considered(declining('acceptance is written; Decisions 2026-12-18.')).replace(/\n/gu, '\r\n'), names, plan.replace(/\n/gu, '\r\n')), [], 'a CRLF brief and plan parse the same');
     assert.deepEqual(briefMethodologyProblems(considered(declining('acceptance is written.')).replace(/\n/gu, '\r\n'), names, plan.replace(/\n/gu, '\r\n')), [refusal], 'a CRLF brief is refused the same');

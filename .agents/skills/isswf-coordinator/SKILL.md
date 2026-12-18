@@ -98,6 +98,8 @@ This table is the single place that says when an optional resource applies. The 
 | [isswf-observability](../isswf-observability/SKILL.md) | Focused instrumentation questions, proposals or authorized changes. Bound privacy, cardinality, export and retention; telemetry does not establish worker liveness or lifecycle authority. |
 | [isswf-handoff](../isswf-handoff/SKILL.md) | An unbound reviewer dispatch needs its diff file, digest and review resources; or delivery needs the unreviewed-commit check before a pull request or merge. It grants no dispatch, push or merge. |
 
+The commit guard refuses the interview decline "acceptance is written" unless the brief cites an operator decision (`Decisions YYYY-MM-DD`) of the plan's `## Decisions`; when you cannot cite one, offer the interview to the operator in one line instead of declining it.
+
 ### Apply methodology across the coordinator lifecycle
 
 The brief's `Methodology considered` field records the trigger-table decisions for child work. For the coordinator's own action at a materially different stage (grounding/design, assignment, consuming a result, review, PR/delivery, or resuming at a changed unit boundary), apply the same table and note a selected resource, or a declined one with its reason, in the existing plan, brief or result only when a trigger applies; an unassessed optional trigger remains minor and is not automatically a blocker. Do not turn the table into a mandatory bundle or add a second catalog.
