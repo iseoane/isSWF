@@ -939,6 +939,9 @@ try {
       assert.equal(paths.filter(path => path === 'reviewed.txt').length, 1);
       const many = await withConsumers(Array.from({ length: 80 }, (_, i) => `src/c${i}.mjs`));
       assert.equal(many.length, 64, 'the consumers fill the room under the limit and never push the review to unbound');
+      // A listed entry that is not a repository-relative forward-slash path is skipped, so it cannot make the binding refuse the whole review.
+      const malformed = await withConsumers(['/etc/passwd', 'src\\win.mjs', '../outside.mjs', 'C:/drive.mjs', 'src/glob*.mjs', '', 'src/good.mjs']).catch(error => `refused: ${error.message}`);
+      assert.deepEqual(malformed, [...await withConsumers([]), 'src/good.mjs'], 'only the well-formed consumer path joins the allowlist');
       assert.ok(!paths.includes('src/other.mjs') && !(await withConsumers([])).includes('src/user.mjs'), 'only the listed files are admitted');
     }
 
