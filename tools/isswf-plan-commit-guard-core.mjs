@@ -240,6 +240,7 @@ async function recordViolations({ path, text, all, root, git, read, untracked, l
  * Refuses a `git commit` that would record a plan `isswf-status` cannot read back, before it runs: the staged plan, or the working-tree plan with `-a`, a pathspec, or an earlier command in the same call.
  * It refuses a commit that would record an attempt or review record (`A###.md`, `V###.md`) that the record check rejects, read the same way.
  * It also refuses the commit that makes every job of an initiative completed unless that initiative's close verification record is passing and current (`closeProblems`).
+ * It refuses the commit that starts an initiative while another closed without its retrospective decision line (`retrospectiveProblems`).
  * It fails open: this guard enforces a process rule, not an authority, so a fault allows the command.
  * `git(argv, cwd)` resolves to `{ exitCode, stdout }`; `read(path)` resolves to a working-tree file's text; `launches()`, when given, resolves to the accepted dispatches the host sessions recorded.
  */

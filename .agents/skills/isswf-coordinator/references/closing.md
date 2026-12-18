@@ -18,5 +18,6 @@ The last job is the one whose close would complete every job. `isswf-integrate i
    - End with one line proposing a short retrospective (`isswf-retrospective`) of that initiative; the coordinator runs it only after the operator accepts.
    - Record the answer as one line in the initiative's plan `## Decisions`: when the operator declines, `Operator <date>: retrospective skipped at close.`; when the operator accepts, `Operator <date>: retrospective accepted.` with the record path once written; when the operator does not answer before the next work starts, `Coordinator <date>: retrospective skipped at close (no answer).`
    - That line is a records-only commit too.
+   - Until the line is recorded, `isswf-status` reports the initiative in `retrospectivePending`, the panes show it, and the plan commit guard refuses the commit that starts another initiative's first job.
 
 A fault at any step is a recovery case, not a reason to bypass the guard: read [recovery](recovery.md).
