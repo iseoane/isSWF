@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
-const { gateTamperFlags, isTestPath, patchLines, unnamedFlags } = await import(pathToFileURL(join(source, 'tools/isswf-gate-tamper-core.mjs')));
+const { gateTamperFlags, isTestPath, patchLines, unnamedFlags } = await import(pathToFileURL(join(source, 'tools', 'isswf-gate-tamper-core.mjs')));
 
 const change = (path, { added = [], removed = [], deleted = false } = {}) => ({ path, deleted, added, removed });
 const flagsOf = (...changes) => gateTamperFlags(changes).map(({ flag, path }) => `${flag} ${path}`);
@@ -12,7 +12,9 @@ const flagsOf = (...changes) => gateTamperFlags(changes).map(({ flag, path }) =>
 assert.deepEqual(flagsOf(change('.github/workflows/quality.yml')), ['workflow .github/workflows/quality.yml']);
 assert.deepEqual(flagsOf(change('.github\\Workflows\\quality.yml')), ['workflow .github/Workflows/quality.yml']);
 assert.deepEqual(flagsOf(change('tooling/quality/test-budgets.json')), ['quality tooling/quality/test-budgets.json']);
-for (const path of ['tools/check-quality.mjs', 'tools/isswf-record-guard-core.mjs', 'tools/isswf-verify.mjs', 'tools/isswf-integration-gate-core.mjs', 'tools/isswf-flow-core.mjs', 'tools/isswf-gate-tamper-core.mjs']) {
+// Named without the `tools/` prefix: a repository path in a string would make the verification row cover each of these files.
+for (const name of ['check-quality.mjs', 'isswf-record-guard-core.mjs', 'isswf-verify.mjs', 'isswf-integration-gate-core.mjs', 'isswf-flow-core.mjs', 'isswf-gate-tamper-core.mjs']) {
+  const path = `tools/${name}`;
   assert.deepEqual(flagsOf(change(path)), [`check-tool ${path}`], path);
 }
 for (const path of ['.githooks/pre-push', 'hooks/hooks.json', '.claude/settings.json']) assert.deepEqual(flagsOf(change(path)), [`hook ${path}`], path);
@@ -26,7 +28,7 @@ assert.deepEqual(flagsOf(change('tests/a.mjs', { removed: ['expect(a).toBe(1);']
 assert.deepEqual(flagsOf(change('tests/a.mjs', { deleted: true })), ['test-deleted tests/a.mjs']);
 
 // Negative cases: ordinary changes are not flagged.
-assert.deepEqual(flagsOf(change('src/a.mjs', { added: ['it.skip();'] }), change('docs/en/operations.md'), change('tools/isswf-plan.mjs'), change('hooks/register.tsx'), change('.github/CODEOWNERS'), change('tooling/other/a.json')), []);
+assert.deepEqual(flagsOf(change('src/a.mjs', { added: ['it.skip();'] }), change('docs/en/operations.md'), change(`tools/${'isswf-plan.mjs'}`), change(`hooks/${'register.tsx'}`), change('.github/CODEOWNERS'), change('tooling/other/a.json')), []);
 assert.deepEqual(flagsOf(change('tests/a.mjs', { added: ['assert.equal(a, 2);', 'assert.ok(c);'], removed: ['assert.equal(a, 1);'] })), [], 'a test that gains assertions');
 assert.deepEqual(flagsOf(change('tests/a.mjs', { added: ['const skipped = 1; // skip the cache'], removed: ['const x = 1;'] })), [], 'the word skip alone');
 assert.deepEqual(flagsOf(change('src/a.mjs', { deleted: true })), [], 'a deleted source file is not a deleted test');

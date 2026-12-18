@@ -12,18 +12,17 @@ try {
     }
   }
   {
-    // A job that touches the checks that judge it, or weakens a test, needs a review that names each flag, or the operator's approval.
+    // A job that touches the checks that judge it, or weakens a test, needs a review that names each flag; each variant is another branch of one repository.
+    const f = await fixture();
     const flagged = { files: { '.github/workflows/quality.yml': 'name: q\n', 'tests/a.mjs': "test.skip('a');\n" } };
-    const unnamed = await addBranch(await fixture(), 'tamper', { ...flagged, reviewNote: '\nThe workflow change was read.\n' });
-    const fake = fakeGh(unnamed);
-    await expectRefusal(unnamed, fake, 'gate-tamper-flagged');
-    assert.deepEqual((await integrate(request(unnamed, fake.gh))).flags, ['workflow', 'test-skip']);
-    const partial = await addBranch(await fixture(), 'tamper-partial', { ...flagged, reviewNote: '\ngate-tamper:workflow\n' });
+    const unnamed = await addBranch(f, 'tamper', { ...flagged, reviewNote: '\nThe workflow change was read.\n' });
+    await expectRefusal(unnamed, fakeGh(unnamed), 'gate-tamper-flagged');
+    const refused = await integrate(request(unnamed, fakeGh(unnamed).gh));
+    assert.deepEqual([refused.flags, refused.paths], [['workflow', 'test-skip'], ['.github/workflows/quality.yml (workflow)', 'tests/a.mjs (test-skip)']]);
+    const partial = await addBranch(f, 'tamper-partial', { ...flagged, reviewNote: '\ngate-tamper:workflow\n' });
     assert.deepEqual((await integrate(request(partial, fakeGh(partial).gh))).flags, ['test-skip']);
-    const named = await addBranch(await fixture(), 'tamper-named', { ...flagged, reviewNote: '\ngate-tamper:workflow gate-tamper:test-skip\n' });
+    const named = await addBranch(f, 'tamper-named', { ...flagged, reviewNote: '\ngate-tamper:workflow gate-tamper:test-skip\n' });
     assert.equal((await integrate(request(named, fakeGh(named).gh))).ok, true, 'a review naming each flag integrates');
-    const approved = await addBranch(await fixture(), 'tamper-approved', flagged);
-    assert.equal((await integrate(request(approved, fakeGh(approved).gh, { gateTamperApproval: 'operator 2026-12-18' }))).ok, true, 'the operator approval integrates');
   }
   console.log(JSON.stringify({ status: 'PASS', platform: process.platform }));
 } finally {

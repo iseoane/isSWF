@@ -369,13 +369,15 @@ try {
   // The close preflight lists every missing step together, before it runs a check or changes anything: the records that are only on the
   // branch, the commit no review covers, the missing stamp, the records-only grant and the push that the remote would refuse.
   {
-    const f = await optedIn({ stamp: false, recordsOnBase: false, extra: true });
+    const f = await optedIn({ stamp: false, recordsOnBase: false, extra: true, files: { '.github/workflows/quality.yml': 'name: q\n' } });
     forgeCommit(f, { '.factory/project-setup.md': '# setup\n' }, 'docs: no grant');
     git(f.project, 'remote', 'set-url', '--push', 'origin', join(f.dir, 'missing.git'));
     const before = initiativeTip(f), main = originMain(f), local = git(f.project, 'rev-parse', 'HEAD');
     const result = cli(...closeArgs(f));
     assert.equal(result.code, 'close-preflight', JSON.stringify(result));
-    assert.deepEqual(result.missing.map(item => item.code).sort(), ['not-covered', 'not-stamped', 'push-access-failed', 'records-not-on-base', 'records-push-not-granted']);
+    assert.deepEqual(result.missing.map(item => item.code).sort(), ['gate-tamper-flagged', 'not-covered', 'not-stamped', 'push-access-failed', 'records-not-on-base', 'records-push-not-granted']);
+    assert.deepEqual(result.missing.find(item => item.code === 'gate-tamper-flagged'), { code: 'gate-tamper-flagged', flags: ['workflow'], paths: ['.github/workflows/quality.yml (workflow)'] }, 'a workflow change no review names');
+    assert.equal(cli(...closeArgs(f, '--gate-tamper-approved', 'operator 2026-12-18')).missing.some(item => item.code === 'gate-tamper-flagged'), false, 'the operator approval clears only that item');
     const byCode = Object.fromEntries(result.missing.map(item => [item.code, item]));
     assert.deepEqual(byCode['records-not-on-base'].records, [`${JOBS}/J001/A001.md`, `${JOBS}/J001/V001.md`]);
     assert.deepEqual(byCode['not-covered'].uncovered, [f.head]);
@@ -383,16 +385,6 @@ try {
     assert.deepEqual([initiativeTip(f), originMain(f), git(f.project, 'rev-parse', 'HEAD')], [before, main, local], 'nothing is pushed, merged or committed');
     assert.equal(existsSync(stampFile(f, f.candidate)) || existsSync(stampFile(f, f.head)), false, 'no job tier ran');
     assert.equal(existsSync(f.worktree), true);
-  }
-  // A job that touches a workflow is flagged in the preflight, with nothing run; the operator's approval lets the same close go on.
-  {
-    const f = await optedIn({ files: { '.github/workflows/quality.yml': 'name: q\n' } });
-    const result = cli(...closeArgs(f));
-    assert.equal(result.code, 'close-preflight', JSON.stringify(result));
-    assert.deepEqual(result.missing, [{ code: 'gate-tamper-flagged', flags: ['workflow'], paths: ['.github/workflows/quality.yml (workflow)'] }]);
-    assert.equal(existsSync(f.worktree), true);
-    const approved = cli(...closeArgs(f, '--gate-tamper-approved', 'operator 2026-12-18'));
-    assert.equal(approved.ok, true, JSON.stringify(approved));
   }
   // With nothing but its own steps missing, close publishes the records to the base, runs the job tier in the job worktree against the
   // default base (the one that gives a stamp), merges into the initiative branch and closes the job.
