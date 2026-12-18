@@ -13,8 +13,13 @@ const COMMIT_FORMAT = '%x00%H%x00%ae%x00%ce%x00%B';
 const CONTACT = /<([^<>]+@[^<>]+)>/u;
 const BARE_CONTACT = /([^\s<>]+@[^\s<>]+)/u;
 
+const ALLOWLIST_KEYS = ['emails', 'committerOnlyEmails', 'logins'];
+
+/** The project's allowlist. Another schema throws an error with code `ALLOWLIST_SCHEMA` and the first missing or invalid `key`. */
 export function loadAllowlist(root = packageRoot) {
   const allowlist = JSON.parse(readFileSync(join(root, ALLOWLIST_PATH), 'utf8'));
+  const key = ALLOWLIST_KEYS.find(name => !Array.isArray(allowlist?.[name]) || !allowlist[name].every(entry => typeof entry === 'string'));
+  if (key) throw Object.assign(new Error(`${ALLOWLIST_PATH}: "${key}" must be an array of strings`), { code: 'ALLOWLIST_SCHEMA', key });
   return allowlist;
 }
 
