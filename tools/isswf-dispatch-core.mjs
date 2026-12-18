@@ -318,25 +318,72 @@ async function killPosixTree(child) {
   return false;
 }
 
-/** Kills the acpx process tree on timeout; Windows confirms through `taskkill /T` exit 0, Linux through the pre-kill ancestry snapshot and dispatch marker in `/proc`, and other POSIX systems stay unconfirmed. */
-async function killTree(child, platform, marker) {
-  if (platform === 'win32') {
-    return new Promise(done => {
-      let settled = false;
-      let timer;
-      const finish = confirmed => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        done(confirmed);
-      };
-      const killer = spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true, shell: false });
-      killer.once('error', () => finish(false));
-      killer.once('close', code => finish(code === 0));
-      timer = setTimeout(() => finish(false), KILL_GRACE_MS);
-      timer.unref();
-    });
+/** Runs `taskkill` on one Windows process tree and resolves its exit code, or `undefined` when it cannot start or outlives `budgetMs`. */
+const runTaskkill = (pid, budgetMs = KILL_GRACE_MS) => new Promise(done => {
+  execFile('taskkill', ['/pid', String(pid), '/T', '/F'], { timeout: budgetMs, windowsHide: true }, error => done(error ? (typeof error.code === 'number' ? error.code : undefined) : 0));
+});
+
+/** The Windows process table as pid → `{ ppid, created }` from one listing's outcome, or `undefined` when it cannot be trusted; `created` orders a process after its parent when a recorded parent number was reused. PowerShell exits non-zero when it skips a process, so the lines it printed count; a listing that was killed or printed nothing does not. */
+export function parseWindowsProcessTable(error, stdout) {
+  if (error?.killed) return undefined;
+  const table = new Map();
+  for (const line of stdout.split(/\r?\n/u)) {
+    const match = /^(\d+) (\d+) (\d+)$/u.exec(line.trim());
+    if (match) table.set(Number(match[1]), { ppid: Number(match[2]), created: BigInt(match[3]) });
   }
+  return table.size > 0 ? table : undefined;
+}
+
+function listWindowsProcesses(budgetMs = KILL_GRACE_MS) {
+  // Some processes, such as System Idle, have no creation date; they cannot belong to the run.
+  const script = "Get-CimInstance Win32_Process | Where-Object { $_.CreationDate } | ForEach-Object { '{0} {1} {2}' -f $_.ProcessId, $_.ParentProcessId, $_.CreationDate.ToFileTimeUtc() }";
+  return new Promise(done => {
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { timeout: budgetMs, windowsHide: true }, (error, stdout) => done(parseWindowsProcessTable(error, stdout)));
+  });
+}
+
+/**
+ * Stops the Windows process tree of `rootPid` and confirms only when a fresh process table holds none of it.
+ * A single `taskkill /T` misses a process created while acpx is starting, so each pass lists the table, adds every process whose recorded parent belongs to the run and was created no earlier than it, stops the survivors and lists again until none remain or `deadlineMs` passes. Each listing and stop gets only the time left, so the whole stop stays within `deadlineMs`.
+ */
+export async function killWindowsTree(rootPid, {
+  taskkill = runTaskkill, listProcesses = listWindowsProcesses, deadlineMs = KILL_GRACE_MS, pause = () => sleep(100),
+} = {}) {
+  const deadline = Date.now() + deadlineMs;
+  const timeLeft = () => Math.max(1, deadline - Date.now());
+  // pid → creation time seen for it; the root's is learned from the first table that lists it.
+  const run = new Map([[rootPid, undefined]]);
+  while (Date.now() < deadline) {
+    let table;
+    try { table = await listProcesses(timeLeft()); } catch { table = undefined; }
+    if (table === undefined) return false;
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const [pid, { ppid, created }] of table) {
+        if (run.has(pid) || !run.has(ppid)) continue;
+        const parentCreated = run.get(ppid) ?? table.get(ppid)?.created;
+        if (parentCreated !== undefined && created < parentCreated) continue;
+        run.set(pid, created);
+        grew = true;
+      }
+    }
+    const survivors = [];
+    for (const [pid, created] of run) {
+      const entry = table.get(pid);
+      if (entry === undefined || (created !== undefined && entry.created !== created)) continue;
+      run.set(pid, entry.created);
+      survivors.push(pid);
+    }
+    if (survivors.length === 0) return true;
+    await Promise.all(survivors.map(pid => taskkill(pid, timeLeft())));
+    await pause();
+  }
+  return false;
+}
+
+/** Kills the acpx process tree on timeout; Windows confirms when a fresh process listing holds none of the run, Linux through the pre-kill ancestry snapshot and dispatch marker in `/proc`, and other POSIX systems stay unconfirmed. */
+async function killTree(child, platform, marker) {
+  if (platform === 'win32') return killWindowsTree(child.pid);
   if (platform === 'linux') return killMarkedTree(child, marker);
   return killPosixTree(child);
 }

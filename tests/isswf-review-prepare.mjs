@@ -200,7 +200,8 @@ try {
   await rm(sinceReview.record);
 
   // Success: the handoff, the next review record with the right round, and the prompt lines the dispatch guard reads.
-  const made = prepare({ '--run': 'claude agent=a9' });
+  // A fresh out directory: an earlier call may leave a review-checks file in the shared one whose replay time differs, which the next write refuses.
+  const made = prepare({ '--run': 'claude agent=a9', '--out': join(temp, 'out-made') });
   assert.equal(made.ok, true, JSON.stringify(made));
   assert.equal(made.exitCode, 0);
   assert.equal(made.id, 'V003');
