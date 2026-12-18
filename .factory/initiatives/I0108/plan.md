@@ -502,17 +502,21 @@ Integration: initiative-branch
 
 ## J032
 
-- Status: in-progress
+- Status: completed
 - Size: S, input validation
 - Objective: `isswf-integrate` refuses with a named code, not a crash, when the project's identity allowlist has another schema (issue #79)
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J032/brief-r1.md)
 - Blocker: None.
-- Next step: Brief when the order reaches it.
+- Next step: None.
 
 ### Acceptance
 
 - `loadAllowlist` checks that `emails`, `committerOnlyEmails` and `logins` are arrays of strings; `isswf-integrate` refuses a foreign schema with `identity-allowlist-unreadable` naming the missing or invalid key; a foreign schema is never treated as absent; tests cover a foreign and a valid file; en/es docs name the code.
+
+### Evidence
+
+- Merged into initiative/I0108, review passed, job-tier stamp on the code commit
 
 ## J033
 
