@@ -179,7 +179,17 @@ export function completeText({ text, kind, candidate, paths, commits, run }) {
   return { text: lines.join(eol), filled };
 }
 
-const REPORT_HEADING = /^# Review report[ \t]*$/mu;
+const REPORT_HEADING = /# Review report[ \t]*$/gmu;
+// The heading may follow text on its line, as in the joined `finalText` of a dispatch. A heading inside a code span (an odd number of backticks
+// before it) or right after a quote marker (`>` or an opening quote mark) is not the report.
+const QUOTED_PREFIX = /(?:^|\s)>\s*$|["'\u2018\u201c]$/u;
+function headingAt(text) {
+  for (const { index } of text.matchAll(REPORT_HEADING)) {
+    const prefix = text.slice(text.lastIndexOf('\n', index - 1) + 1, index);
+    if (!QUOTED_PREFIX.test(prefix) && prefix.split('`').length % 2 === 1) return index;
+  }
+  return -1;
+}
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 // One pass, so `&amp;lt;` decodes to `&lt;` and not on to `<`.
 const decodeEntities = text => text.replace(/&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|(amp|lt|gt|quot|apos));/gu, (whole, dec, hex, name) => {
@@ -201,9 +211,9 @@ export function extractReport(source) {
   const lines = source.split(/\r?\n/u);
   const first = lines.find(line => line.trim());
   const transcript = first?.trimStart().startsWith('{') && (() => { try { return typeof JSON.parse(first) === 'object'; } catch { return false; } })();
-  const candidates = transcript ? lines.flatMap(assistantTexts).filter(text => REPORT_HEADING.test(text)).slice(-1) : [source];
+  const candidates = transcript ? lines.flatMap(assistantTexts).filter(text => headingAt(text) !== -1).slice(-1) : [source];
   const found = candidates[0];
-  const at = found === undefined ? -1 : found.search(REPORT_HEADING);
+  const at = found === undefined ? -1 : headingAt(found);
   if (at === -1) throw recordError('report-not-found');
   return decodeEntities(found.slice(at)).replaceAll('\r\n', '\n').replace(/\n*$/u, '\n');
 }
