@@ -3,7 +3,7 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "bf654f8ccf257210ef985af96883a04fbc0f86f1e70cf9506f2c4c64c5966257"
+      "sha256": "81976c23ca10455e5286a58ea53d77f4d613d4bf221f57ba9d0019ae5f6ae783"
     },
     {
       "path": ".github/workflows/quality.yml",
@@ -313,6 +313,27 @@
         "hooks/register.tsx",
         "tests/isswf-undispatched.mjs",
         "tools/"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "isswf-trace-reads",
+      "argv": [
+        "node",
+        "tests/isswf-trace-reads.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/isswf-trace-reads.mjs",
+        "tools/isswf-trace-reads-core.mjs",
+        "tools/isswf-brief-methodology-core.mjs",
+        "tests/isswf-trace-reads.mjs",
+        "tests/fixtures/trace-reads/"
       ],
       "timeoutSeconds": 300
     },
