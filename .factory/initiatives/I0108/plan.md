@@ -679,17 +679,21 @@ Integration: initiative-branch
 
 ## J040
 
-- Status: in-progress
+- Status: completed
 - Size: S, verification and record check
 - Objective: A job-tier run that passes without writing its stamp can no longer be reported as a pass
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J040/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - `isswf-verify --tier job` states in its JSON whether the stamp was written or withheld and why, and a whole job-tier run whose checks pass but whose stamp is withheld exits non-zero with a named code; the attempt record check refuses an `isswf-verify` job-tier entry that reports a pass at a commit with no stamp in the store (code that differs only in work records counts, as for the integration gate), naming the entry; the worker profile or attempt template says the tier runs on a clean, committed tree; focused tests; en/es docs. Found 2026-12-18: J018, J032, J029, J003, J020 and J027 passed review unstamped.
+
+### Evidence
+
+- V002 pass (delta round 2 after V001 fail; F1-F3 fixed, F4-F5 not-material); job-tier stamp bf15949f, later commits records only; worker.md change approved by the operator (a619039b)
 
 ## J041
 
