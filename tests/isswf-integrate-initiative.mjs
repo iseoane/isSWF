@@ -389,13 +389,15 @@ try {
   // The close preflight lists every missing step together, before it runs a check or changes anything: the records that are only on the
   // branch, the commit no review covers, the missing stamp, the records-only grant and the push that the remote would refuse.
   {
-    const f = await optedIn({ stamp: false, recordsOnBase: false, extra: true });
+    const f = await optedIn({ stamp: false, recordsOnBase: false, extra: true, files: { '.github/workflows/quality.yml': 'name: q\n' } });
     forgeCommit(f, { '.factory/project-setup.md': '# setup\n' }, 'docs: no grant');
     git(f.project, 'remote', 'set-url', '--push', 'origin', join(f.dir, 'missing.git'));
     const before = initiativeTip(f), main = originMain(f), local = git(f.project, 'rev-parse', 'HEAD');
     const result = cli(...closeArgs(f));
     assert.equal(result.code, 'close-preflight', JSON.stringify(result));
-    assert.deepEqual(result.missing.map(item => item.code).sort(), ['not-covered', 'not-stamped', 'push-access-failed', 'records-not-on-base', 'records-push-not-granted']);
+    assert.deepEqual(result.missing.map(item => item.code).sort(), ['gate-tamper-flagged', 'not-covered', 'not-stamped', 'push-access-failed', 'records-not-on-base', 'records-push-not-granted']);
+    assert.deepEqual(result.missing.find(item => item.code === 'gate-tamper-flagged'), { code: 'gate-tamper-flagged', flags: ['workflow'], paths: ['.github/workflows/quality.yml (workflow)'] }, 'a workflow change no review names');
+    assert.equal(cli(...closeArgs(f, '--gate-tamper-approved', 'operator 2026-12-18')).missing.some(item => item.code === 'gate-tamper-flagged'), false, 'the operator approval clears only that item');
     const byCode = Object.fromEntries(result.missing.map(item => [item.code, item]));
     assert.deepEqual(byCode['records-not-on-base'].records, [`${JOBS}/J001/A001.md`, `${JOBS}/J001/V001.md`]);
     assert.deepEqual(byCode['not-covered'].uncovered, [f.head]);
@@ -489,6 +491,7 @@ try {
       { argv: ['wsl.exe', '--cd', '/home/u/isSWF', '--exec', 'node', '/home/u/isSWF/tools/isswf-integrate.mjs', ...tail, '--source', '/mnt/c/Users/Ana Li/isSWF'] });
     assert.deepEqual(wslCloseCommand?.({ root: 'd:/work/repo', clone: '/srv/repo/', distro: 'Ubuntu-24.04', factoryRoot: '/opt/isswf', request }),
       { argv: ['wsl.exe', '-d', 'Ubuntu-24.04', '--cd', '/srv/repo', '--exec', 'node', '/opt/isswf/tools/isswf-integrate.mjs', ...tail.map(part => (part === '/home/u/isSWF' ? '/srv/repo' : part)), '--source', '/mnt/d/work/repo'] });
+    assert.deepEqual(wslCloseCommand?.({ root: 'C:\\repo', clone: '/srv/repo', request: { ...request, gateTamperApproval: 'operator ok' } }).argv.slice(-6, -1), ['--evidence', 'Closed "there".', '--gate-tamper-approved', 'operator ok', '--source']);
     for (const [bad, code] of [[{ root: '\\\\server\\share\\repo' }, 'wsl-source-unsupported'], [{ root: '/home/u/repo' }, 'wsl-source-unsupported'], [{ clone: 'C:\\clone' }, 'wsl-clone-invalid'], [{ clone: 'relative/clone' }, 'wsl-clone-invalid'], [{ clone: '/a/../b' }, 'wsl-clone-invalid'], [{ distro: '-x' }, 'wsl-clone-invalid'], [{ factoryRoot: 'opt' }, 'wsl-clone-invalid']]) {
       assert.equal(wslCloseCommand?.({ root: 'C:\\repo', clone: '/home/u/isSWF', request, ...bad })?.code, code, JSON.stringify(bad));
     }
