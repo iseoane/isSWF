@@ -199,17 +199,21 @@ Integration: initiative-branch
 
 ## J011
 
-- Status: in-progress
+- Status: completed
 - Size: M, review handoff contents and the reviewer read policy on both hosts
 - Objective: The review handoff lists the consumers and tests of the symbols the candidate changes, and the reviewer may read them, so a break outside the diff is visible to review
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J011/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - `isswf-review-prepare` adds to the handoff the callers and tests of each changed symbol (Codegraph when indexed, a bounded Git search otherwise, with the source named); the reviewer's read policy on Claude and Pi admits exactly those files at the candidate; the reviewer guidance says to assess them; a size bound with a named truncation; en/es docs; focused tests without model calls on Linux and Windows paths.
+
+### Evidence
+
+- Merged into initiative/I0108, review V004 accepted, job-tier stamp on the head
 
 ## J012
 
