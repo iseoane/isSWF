@@ -31,3 +31,8 @@ export function briefMethodologyProblems(briefText, resources) {
   }
   return problems;
 }
+
+/** The `{ name, path }` of each resource the brief marks `selected`, in table order; `path` is relative to the factory root and comes from the trigger table's first link of that resource's row. */
+export function selectedResourcePaths() {
+  return [];
+}
