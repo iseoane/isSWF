@@ -42,6 +42,7 @@ Integration: initiative-branch
 - 2026-12-18: Reserved: `REVIEW.md` and grant or authority code are operator-reserved changes; J013 and J016 touch them and need the operator's approval at integration even under an initiative start.
 - 2026-12-18: Operator: "Lo de isswf-review-prepare si nuevo job" and "Y la regla del sha también": J038 (intermittent `handoff-exists` in `tests/isswf-review-prepare.mjs`) and J039 (the "at <sha>" rule of `recorded-checks-other-code` reads only check entries and says so) start now on the J034 head. Operator: "El 030 hazle el merge": blocked, because `isswf-integrate` reads the plan and records from `origin/main` and they reach main only with pull request #77, whose coverage check needs J030.
 - 2026-12-18: Operator "1 a, 2 aprobado, 3 B, 4 ¿?, 5 ok, 6 todo lo de Windows al final si no sirve el ci": (1) the I0108 records reach `main` now as one records-only commit under the records-only direct push grant, replacing the single-pull-request route of the decision above, so pull request #77 coverage finds the J028 reviews and J030 can integrate; (2) J011 approved although it touches `.agents/roles/reviewer.md`; (3) J033 keeps its allowlist in a file under the state directory; (4) the reserved-path question for J013 and J016 is explained again; (5) J017 may use the billed eval-builder; (6) Windows verification (J026 and any other) runs at the end, and only where CI on Windows does not cover it.
+- 2026-12-18: Asked whether J013-J016 start in their turn with the operator approving each before integration, operator: "Si la memoria no da ve más despacio": they start in their turn and integrate only after the operator approves; parallel work is limited by free memory (a worktree preparation was killed at exit 137 with three workers running), so no new worker starts while three are running.
 
 ## J001
 
@@ -501,13 +502,13 @@ Integration: initiative-branch
 
 ## J033
 
-- Status: pending
+- Status: in-progress
 - Size: M, contract change with migration
 - Objective: isSWF reads its identity allowlist from an isSWF-owned location, so a project's own `.github/allowed-identities.json` never collides with it (issue #79)
 - Depends on: J032
-- Brief: [brief-r1.md](jobs/J033/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J033/brief-r1.md)
 - Blocker: None.
-- Next step: Interview the operator on the location (a Git setting such as `isswf.identityAllowlist`, or a file under the state directory) before the brief.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
