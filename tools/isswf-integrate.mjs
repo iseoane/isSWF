@@ -94,7 +94,7 @@ const initiativeTarget = (initiative, remote) => ({ branch: `initiative/${initia
 
 // The identity problems of what a merge of `head` into `tip` would add: its commits, and the merge commit under the configured identity.
 // The allowlist is the project's `<state>/allowed-identities.json`, as the CI guard reads it; a project without one has no identity rule. An unreadable one,
-// or one of another schema (it names the key), is a refusal, and so is an isSWF allowlist still at the legacy `.github/` path (it names both paths).
+// or one of another schema (it names the key), is a refusal, and so is a legacy `.github/` file that does not parse, or an isSWF allowlist still there (it names both paths).
 function identityRefusal({ git, root, tip, head }) {
   let allowlist;
   try { allowlist = loadAllowlist(root); } catch (error) {
