@@ -28,6 +28,8 @@ Check known local proposals and issue records in the authorized project artifact
 
 Record a sizing miss when a job needed more than one correction round or its reviewer left parts of the change uninspected. Compare the recorded XS/S/M/L size and reason with what happened, and propose a different size or split only when the evidence supports it.
 
+Run `isswf-misses methodology` over the reviewed initiatives and put its output, or the reason it could not run, in the retrospective record: it shows which trigger-table resources briefs select or decline, the repeated decline reasons and the observed versus self-reported consumption, and judging those reasons is the retrospective's work, not the command's.
+
 A proposal cites the ledger count (`isswf-misses ledger`) that justifies it, and a single occurrence alone does not justify a general rule. Do not convert one preference or isolated event into a general rule without evidence. Preserve rejected and deferred proposals with their reason when needed to prevent repeated work. An empty finding is valid when the review found no supported improvement.
 
 ## Return

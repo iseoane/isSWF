@@ -5,16 +5,18 @@ import { lstat, readdir, readFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildAcceptance, DEFAULT_ACCEPTANCE } from './isswf-acceptance-core.mjs';
+import { skillPathOf, triggerResources } from './isswf-brief-methodology-core.mjs';
 import { buildLedger } from './isswf-ledger-core.mjs';
+import { buildMethodologyUsage } from './isswf-methodology-usage-core.mjs';
 import { detectMisses } from './isswf-misses-core.mjs';
 import { stateDirectory } from './project-state.mjs';
 
 const INITIATIVE = /^I\d+$/u;
-const USAGE = 'usage: isswf-misses.mjs detect --project <abs> --initiative <ID> [--runs <file.json>] [--window-days <n>] [--write] | ledger --project <abs> [--initiative <ID>]... | acceptance --project <abs> [--init]';
+const USAGE = 'usage: isswf-misses.mjs detect --project <abs> --initiative <ID> [--runs <file.json>] [--window-days <n>] [--write] | ledger --project <abs> [--initiative <ID>]... | methodology --project <abs> [--initiative <ID>]... | acceptance --project <abs> [--init]';
 
 function parseArgs(argv) {
   const [command, ...parts] = argv;
-  const ledger = command === 'ledger';
+  const ledger = command === 'ledger' || command === 'methodology';
   const acceptance = command === 'acceptance';
   if (!ledger && !acceptance && command !== 'detect') throw new Error(USAGE);
   const args = {};
@@ -37,7 +39,7 @@ function parseArgs(argv) {
   if (args['--window-days'] !== undefined && !/^[1-9]\d{0,5}$/u.test(args['--window-days'])) throw new Error(USAGE);
   const initiatives = args.initiatives ?? (args['--initiative'] === undefined ? [] : [args['--initiative']]);
   if (args['--project'] === undefined || !isAbsolute(args['--project']) || !initiatives.every(id => INITIATIVE.test(id)) || (!ledger && !acceptance && !initiatives.length) || (acceptance && initiatives.length)) throw new Error(USAGE);
-  return { ...args, ledger, acceptance, initiatives };
+  return { ...args, ledger, methodology: command === 'methodology', acceptance, initiatives };
 }
 
 const git = root => argv => {
@@ -100,6 +102,7 @@ async function run(argv) {
   if (!(await lstat(join(root, state)).catch(() => undefined))?.isDirectory()) throw new Error('state-not-found');
   if (args.ledger) {
     const reader = stateReader(join(root, state));
+    if (args.methodology) return buildMethodologyUsage({ ...reader, initiatives: args.initiatives, resources: triggerResources(await readFile(skillPathOf(import.meta.url), 'utf8')) });
     return buildLedger({ ...reader, initiatives: args.initiatives });
   }
   if (args.acceptance) {

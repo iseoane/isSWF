@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 const source = resolve(process.argv[2] || '.');
 const { cliResult } = await import(pathToFileURL(join(source, 'tools/isswf-misses.mjs')).href);
 const core = await import(pathToFileURL(join(source, 'tools/isswf-ledger-core.mjs')).href).catch(() => ({}));
+const usage = await import(pathToFileURL(join(source, 'tools/isswf-methodology-usage-core.mjs')).href).catch(() => ({}));
 
 const cases = [];
 const test = (name, body) => cases.push({ name, body });
@@ -216,6 +217,61 @@ try {
     const out = await core.buildLedger({ read: files.read, list: files.list, initiatives: [] });
     assert.deepEqual(out.ledger, [{ kind: 'ci-only', count: 1, sources: ['initiatives/I0003/misses.md'] }]);
     assert.deepEqual(out.jobs, [{ initiative: 'I0003', job: 'J001', size: null, attempts: 1, reviews: 0, failedReviews: 0, checkTimes: [{ check: '`node tests/c.mjs .`', seconds: 3 }], uninspected: null }]);
+  });
+
+  const methodologyBrief = entries => `# Job brief\n\n- Methodology considered (every resource):\n${entries.map(entry => `  - ${entry}`).join('\n')}\n- Required engineering references: none.\n`;
+  const methodologyFiles = (eol = '\n') => {
+    const files = injected();
+    const put = (path, text) => files.put(path, text.replaceAll('\n', eol));
+    // Only the latest brief of a job counts: r1 selects the planner, r2 declines it.
+    put('initiatives/I0020/jobs/J001/brief-r1.md', methodologyBrief(['isswf-tdd: selected', 'planner: selected', 'isswf-interview: not selected: x']));
+    put('initiatives/I0020/jobs/J001/brief-r2.md', methodologyBrief(['`isswf-tdd`: selected: cheap test', 'planner: not selected:  Trigger  does NOT apply.']));
+    put('initiatives/I0020/jobs/J002/brief-r1.md', methodologyBrief(['isswf-tdd: not selected: no test path', 'planner: not selected: trigger does not apply.', 'isswf-interview: not selected: the operator accepted this']));
+    put('initiatives/I0021/jobs/J001/brief-r1.md', methodologyBrief(['planner: not selected: trigger does not apply.', 'isswf-interview: not selected: other reason', 'isswf-tdd: not selected: no test path']));
+    put('initiatives/I0021/jobs/J002/brief-r1.md', '# Job brief\n\n- Objective: no methodology field\n');
+    put('initiatives/I0020/jobs/J001/A001.md', '# attempt\n\n- Required-resource consumption: isswf-tdd → consumed → observed (host trace); planner → missing → self-reported; isswf-interview consumed, vibes\n- Other: field ends\n');
+    put('initiatives/I0020/jobs/J002/A001.md', '# attempt\n\n- Required-resource consumption: `<resource → consumed/missing → observed or self-reported>`.\n');
+    put('initiatives/I0020/jobs/J002/A002.md', '# attempt\n\n- Required-resource consumption:\n  - isswf-tdd read in full (self-reported)\n  - planner not opened (self-reported)\n- Other: field ends\n');
+    return files;
+  };
+  const resources = ['isswf-tdd', 'planner', 'isswf-interview'];
+  const usageOf = (files, initiatives = []) => usage.buildMethodologyUsage({ read: files.read, list: files.list, initiatives, resources });
+  const expectedUsage = [
+    { resource: 'isswf-tdd', selected: 1, declined: 2, absent: 1, declineReasons: [{ reason: 'no test path', count: 2 }], consumption: { observed: 1, selfReported: 1, consumed: 2, missing: 0, unclassified: 0 } },
+    { resource: 'planner', selected: 0, declined: 3, absent: 1, declineReasons: [{ reason: 'trigger does not apply.', count: 3 }], consumption: { observed: 0, selfReported: 2, consumed: 0, missing: 2, unclassified: 0 } },
+    { resource: 'isswf-interview', selected: 0, declined: 2, absent: 2, declineReasons: [{ reason: 'other reason', count: 1 }, { reason: 'the operator accepted this', count: 1 }], consumption: { observed: 0, selfReported: 0, consumed: 0, missing: 0, unclassified: 1 } },
+  ];
+
+  // The decision comes from the latest brief only; a brief with no field, or no entry for a resource, is counted apart as absent; reasons are grouped after whitespace and case.
+  test('methodology counts the latest brief decisions and groups reasons', async () => {
+    const out = await usageOf(methodologyFiles());
+    assert.equal(out.ok, true);
+    assert.deepEqual(out.resources.map(({ resource, selected, declined, absent, declineReasons }) => ({ resource, selected, declined, absent, declineReasons })), expectedUsage.map(({ consumption, ...rest }) => rest));
+  });
+
+  // Consumption is counted from the attempt records' field, split by `;` and by nested bullets; an entry that states no source or no status is unclassified, a placeholder counts nothing.
+  test('methodology counts observed, self-reported, consumed, missing and unclassified', async () => {
+    const out = await usageOf(methodologyFiles());
+    assert.deepEqual(out.resources.map(entry => entry.consumption), expectedUsage.map(entry => entry.consumption));
+  });
+
+  // The same records with CRLF line endings parse the same, and the named initiatives bound the report.
+  test('methodology reads CRLF records and honors --initiative', async () => {
+    assert.deepEqual(await usageOf(methodologyFiles('\r\n')), await usageOf(methodologyFiles()));
+    const only = await usageOf(methodologyFiles(), ['I0021']);
+    assert.deepEqual(only.resources.map(entry => [entry.resource, entry.selected, entry.declined, entry.absent]), [['isswf-tdd', 0, 1, 1], ['planner', 0, 1, 1], ['isswf-interview', 0, 1, 1]]);
+  });
+
+  // The command lists the resources of the coordinator skill's trigger table (the I0001 fixture brief has no field, so each is absent) and refuses a project without a state directory.
+  test('methodology command prints the trigger table resources', async () => {
+    const result = await cliResult(['methodology', '--project', project, '--initiative', 'I0001']);
+    assert.equal(result.exitCode, 0, result.text);
+    assert.deepEqual(result.out.resources.slice(0, 2).map(entry => [entry.resource, entry.selected, entry.declined, entry.absent]), [['isswf-writing', 0, 0, 1], ['isswf-interview', 0, 0, 1]]);
+    assert.ok(result.out.resources.some(entry => entry.resource === 'isswf-tdd'));
+    const empty = join(temp, 'empty-methodology');
+    await mkdir(empty);
+    const refused = await cliResult(['methodology', '--project', empty]);
+    assert.deepEqual([refused.exitCode, refused.out.code], [1, 'state-not-found']);
   });
 
   // A repeated --project is refused, as detect already refuses it.
