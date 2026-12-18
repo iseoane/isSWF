@@ -121,6 +121,11 @@ try {
     // A project's own .github/allowed-identities.json of another schema (issue #79) is ignored; an isSWF allowlist left there refuses until it moves.
     const projectOwn = await attempt({ legacy: JSON.stringify({ authorEmails: [OTHER], committerEmails: [], accounts: [] }) });
     assert.equal(projectOwn.result.ok, true, JSON.stringify(projectOwn.result));
+    const damagedLegacy = await attempt({ legacy: '{ not json', safely: true });
+    assert.equal(damagedLegacy.result.code, 'identity-allowlist-unreadable', JSON.stringify(damagedLegacy.result));
+    assert.equal(initiativeTip(damagedLegacy.f), damagedLegacy.before.initiative, 'nothing is pushed to the initiative branch');
+    const migratedOver = await attempt({ list: allow([FIXTURE]), legacy: '{ not json' });
+    assert.equal(migratedOver.result.ok, true, JSON.stringify(migratedOver.result));
     const unmoved = await attempt({ legacy: allow([FIXTURE]) });
     assert.deepEqual([unmoved.result.code, unmoved.result.from, unmoved.result.to], ['identity-allowlist-moved', LEGACY, ALLOWLIST], JSON.stringify(unmoved.result));
     assert.equal(initiativeTip(unmoved.f), unmoved.before.initiative, 'nothing is pushed to the initiative branch');

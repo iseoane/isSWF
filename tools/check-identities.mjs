@@ -20,9 +20,17 @@ const ALLOWLIST_KEYS = ['emails', 'committerOnlyEmails', 'logins'];
 
 const schemaProblem = allowlist => ALLOWLIST_KEYS.find(name => !Array.isArray(allowlist?.[name]) || !allowlist[name].every(entry => typeof entry === 'string'));
 
-// Whether the legacy path holds an isSWF allowlist; a file of another schema, or one that does not parse, is the project's own.
+// Whether the legacy path holds an isSWF allowlist. Valid JSON of another schema is the project's own file; a file that does not parse could be a
+// damaged isSWF allowlist, so it throws code `ALLOWLIST_LEGACY_UNREADABLE` instead of disabling the check. A missing file is absent.
 function legacyAllowlist(root) {
-  try { return schemaProblem(JSON.parse(readFileSync(join(root, LEGACY_ALLOWLIST_PATH), 'utf8'))) === undefined; } catch { return false; }
+  let text;
+  try { text = readFileSync(join(root, LEGACY_ALLOWLIST_PATH), 'utf8'); } catch (error) {
+    if (error.code === 'ENOENT') return false;
+    throw Object.assign(new Error(`${LEGACY_ALLOWLIST_PATH} cannot be read: ${error.message}`), { code: 'ALLOWLIST_LEGACY_UNREADABLE' });
+  }
+  try { return schemaProblem(JSON.parse(text)) === undefined; } catch {
+    throw Object.assign(new Error(`${LEGACY_ALLOWLIST_PATH} is not valid JSON: repair it, or move it to the state directory once it is an isSWF allowlist`), { code: 'ALLOWLIST_LEGACY_UNREADABLE' });
+  }
 }
 
 /**
