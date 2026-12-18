@@ -12,7 +12,7 @@ import { reviewIds } from './isswf-handoff-coverage-core.mjs';
 import { reviewCandidateOf } from './isswf-handoff-core.mjs';
 import { runCommitCheck, runRangeCheck, runReviewChecks } from './review-checks.mjs';
 import { briefChecks, classifyReplay, notObservedReason, replayCommand, replayRequests, selectChecks } from './isswf-review-checks-core.mjs';
-import { shareLockedInstalls } from './isswf-review-deps-core.mjs';
+import { checkLockedInstalls, shareLockedInstalls } from './isswf-review-deps-core.mjs';
 import { RECORD_NAME } from './isswf-snapshot-core.mjs';
 import { locateGit } from './trusted-git.mjs';
 
@@ -59,6 +59,7 @@ async function candidateWorktree({ root, git, path, candidate }) {
     await shareLockedInstalls({ source: root, checkout: tree, git: args => git(['-C', tree, ...args]) });
     return { path: tree, reused: true };
   }
+  await checkLockedInstalls({ source: root, candidate, git, where: tree });
   git(['worktree', 'add', '--detach', tree, candidate]);
   await shareLockedInstalls({ source: root, checkout: tree, git: args => git(['-C', tree, ...args]) });
   return { path: tree, reused: false };

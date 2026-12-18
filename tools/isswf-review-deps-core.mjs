@@ -9,8 +9,33 @@ import { LOCKED_INSTALLS } from './isswf-worktree-core.mjs';
 const linkType = platform => (platform === 'win32' ? 'junction' : 'dir');
 
 const present = path => lstat(path).then(() => true, () => false);
-const bytesOf = path => readFile(path).catch(() => undefined);
+const textOf = path => readFile(path, 'utf8').catch(() => undefined);
+const lines = text => text?.replaceAll('\r\n', '\n');
 const installCommand = name => `npm ci --prefix ${name} --ignore-scripts --no-audit --no-fund`;
+
+/**
+ * The installed copy of one locked install in the project checkout, or the refusal that says why it cannot serve the candidate: `ours`
+ * is the candidate's lockfile text, compared with the project's ignoring line-ending conversion.
+ */
+async function requireShareable({ source, name, parts, where, ours }) {
+  const installed = join(source, ...parts, 'node_modules');
+  if (!(await present(installed))) throw recordError('review-deps-missing', { field: name, detail: `${installed} does not exist: run \`${installCommand(name)}\` in ${source} and prepare the review again` });
+  const theirs = lines(await textOf(join(source, ...parts, 'package-lock.json')));
+  if (theirs === undefined || ours === undefined || theirs !== lines(ours)) throw recordError('review-deps-lock-differs', { field: name, detail: `the lockfile of ${source} differs from the candidate's: run \`${installCommand(name)}\` in ${where} and prepare the review again` });
+  return installed;
+}
+
+/**
+ * The refusals `shareLockedInstalls` would give for a worktree of `candidate` that does not exist yet, read from the commit through
+ * `git(args)` (Git in the project checkout), so a refusal creates no worktree.
+ */
+export async function checkLockedInstalls({ source, candidate, git, where }) {
+  for (const name of LOCKED_INSTALLS) {
+    const show = file => { try { return git(['show', `${candidate}:${name}/${file}`]); } catch { return undefined; } };
+    if (show('package.json') === undefined) continue;
+    await requireShareable({ source, name, parts: name.split('/'), where, ours: show('package-lock.json') });
+  }
+}
 
 /**
  * For each locked install the candidate carries (a `package.json` in the checkout) whose `node_modules` is absent there, links the project
@@ -25,11 +50,7 @@ export async function shareLockedInstalls({ source, checkout, git, platform = pr
   for (const name of LOCKED_INSTALLS) {
     const parts = name.split('/');
     if (!(await present(join(checkout, ...parts, 'package.json'))) || await present(join(checkout, ...parts, 'node_modules'))) continue;
-    const installed = join(source, ...parts, 'node_modules');
-    if (!(await present(installed))) throw recordError('review-deps-missing', { field: name, detail: `${installed} does not exist: run \`${installCommand(name)}\` in ${source} and prepare the review again` });
-    const [theirs, ours] = await Promise.all([bytesOf(join(source, ...parts, 'package-lock.json')), bytesOf(join(checkout, ...parts, 'package-lock.json'))]);
-    if (theirs === undefined || ours === undefined || !theirs.equals(ours)) throw recordError('review-deps-lock-differs', { field: name, detail: `the lockfile of ${source} differs from the candidate's: run \`${installCommand(name)}\` in ${checkout} and prepare the review again` });
-    plan.push({ name, parts, installed });
+    plan.push({ name, parts, installed: await requireShareable({ source, name, parts, where: checkout, ours: await textOf(join(checkout, ...parts, 'package-lock.json')) }) });
   }
   if (plan.length === 0) return;
   const exclude = resolve(checkout, git(['rev-parse', '--git-path', 'info/exclude']).trim());
