@@ -49,6 +49,7 @@ Integration: initiative-branch
 - 2026-12-18: J011 widens the reviewer read policy and content allowlist (`tools/git-evidence-bindings.mjs`, REVIEW.md "Grant and authority code"). Asked to approve its integration after V004 passed, operator: "Ok": approved.
 - 2026-12-18: Asked whether J040 goes first once the finished jobs are integrated, and whether to add a job so review preparation has the host-test dependencies, operator: "Ok y ok, y luego haría 1 a 1 cada Job para que no se pisen y podamos pushearlos sin conflictos": no new job starts until the finished ones are integrated; then J040 first, J042 added; from then on one job at a time, each based on the initiative tip and integrated before the next starts.
 - 2026-12-18: J040 changes `.agents/roles/worker.md` (REVIEW.md: role profiles need a person). Asked to approve its integration once review passes, operator: "Ok": approved.
+- 2026-12-18: Asked which remaining jobs need the operator's separate approval (J013 changes REVIEW.md, J016 adds an integration refusal gate, J041 refuses integration on a broken legacy identity allowlist), operator: "Tienes todos aprobados": J013, J016 and J041 are approved for integration once their review passes and their job-tier stamp is on the head.
 
 ## J001
 
