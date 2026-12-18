@@ -41,8 +41,8 @@ const { sha256Hex, supportsRemergeDiff } = await import(pathToFileURL(join(sourc
   assert.equal(cut.symbols.length, CONSUMER_LIMITS.symbols);
   assert.equal(cut.truncated, true, 'the symbol limit is named');
 
-  assert.deepEqual(codegraphCallers('**x** (function)\n**Calls →** a (src/a.mjs:1)\n**Called by ←** isswf-dispatch.mjs (tests/isswf-dispatch.mjs:1, 1128), runDispatch (tools/core.mjs:882)\n'),
-    [{ path: 'tests/isswf-dispatch.mjs', line: 1 }, { path: 'tools/core.mjs', line: 882 }], 'only the Called by line; a repeated place keeps its first line');
+  assert.deepEqual(codegraphCallers('**x** (function)\n**Calls →** a (src/a.mjs:1)\n**Called by ←** caller.mjs (tests/caller.mjs:1, 1128), run (lib/core.mjs:882)\n'),
+    [{ path: 'tests/caller.mjs', line: 1 }, { path: 'lib/core.mjs', line: 882 }], 'only the Called by line; a repeated place keeps its first line');
   assert.deepEqual(codegraphCallers('**Calls →** a (src/a.mjs:1)\n'), [], 'an answer without callers lists none');
   assert.deepEqual(codegraphCallers('**Called by ←** C:\\x\\y.mjs (C:\\x\\y.mjs:4)'), [], 'a path that is not repository-relative is not a consumer');
 
