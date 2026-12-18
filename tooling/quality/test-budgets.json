@@ -69,7 +69,7 @@
   "tests/isswf-ledger.mjs": 0,
   "tests/isswf-memory-check.mjs": 5,
   "tests/isswf-memory-use.mjs": 29,
-  "tests/isswf-misses.mjs": 1126,
+  "tests/isswf-misses.mjs": 1496,
   "tests/isswf-plan-commit-guard-close.mjs": 279,
   "tests/isswf-plan-commit-guard-parity.mjs": 255,
   "tests/isswf-plan-commit-guard-records.mjs": 117,
