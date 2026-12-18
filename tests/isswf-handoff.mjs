@@ -25,6 +25,47 @@ const { sha256Hex, supportsRemergeDiff } = await import(pathToFileURL(join(sourc
   assert.equal(sha256Hex(bigger), createHash('sha256').update(bigger).digest('hex'), 'a diff the size of the hook read limit');
 }
 
+// The consumer list: which symbols a diff changes, the callers a Codegraph answer names, and the bounds with their named cuts.
+{
+  const { changedSymbols, codegraphCallers, consumersBlock, isTestPath, CONSUMER_LIMITS } = await import(pathToFileURL(join(source, 'tools/isswf-handoff-core.mjs')));
+  const diff = [
+    'diff --git a/src/lib.mjs b/src/lib.mjs', '--- a/src/lib.mjs', '+++ b/src/lib.mjs',
+    '@@ -3,2 +3,3 @@ export function compute(value) {', ' const inner = 1;', '+  const local = 2;', '+export async function added(a) {', '-const removed = 1;', ' ',
+    'diff --git a/docs/en/x.md b/docs/en/x.md', '--- a/docs/en/x.md', '+++ b/docs/en/x.md', '@@ -1 +1 @@ function ignoredInDocs() {', '+function ignoredTwice() {',
+    'diff --git a/tools/winpath.mjs b/tools/winpath.mjs', '@@ -1 +1 @@', '+class Tracker {', '+  function nested() {', '+const ab = 1;',
+  ].join('\n');
+  assert.deepEqual(changedSymbols(diff), { symbols: ['compute', 'added', 'removed', 'Tracker'], truncated: false }, 'top-level declarations and the hunk header symbol, no local, nested, documentation or short names');
+  assert.deepEqual(changedSymbols(''), { symbols: [], truncated: false });
+  const many = ['diff --git a/a.mjs b/a.mjs', ...Array.from({ length: CONSUMER_LIMITS.symbols + 3 }, (_, i) => `+function symbol${i}() {`)].join('\n');
+  const cut = changedSymbols(many);
+  assert.equal(cut.symbols.length, CONSUMER_LIMITS.symbols);
+  assert.equal(cut.truncated, true, 'the symbol limit is named');
+
+  assert.deepEqual(codegraphCallers('**x** (function)\n**Calls →** a (src/a.mjs:1)\n**Called by ←** isswf-dispatch.mjs (tests/isswf-dispatch.mjs:1, 1128), runDispatch (tools/core.mjs:882)\n'),
+    [{ path: 'tests/isswf-dispatch.mjs', line: 1 }, { path: 'tools/core.mjs', line: 882 }], 'only the Called by line; a repeated place keeps its first line');
+  assert.deepEqual(codegraphCallers('**Calls →** a (src/a.mjs:1)\n'), [], 'an answer without callers lists none');
+  assert.deepEqual(codegraphCallers('**Called by ←** C:\\x\\y.mjs (C:\\x\\y.mjs:4)'), [], 'a path that is not repository-relative is not a consumer');
+
+  assert.equal(isTestPath('tests/a.mjs'), true);
+  assert.equal(isTestPath('src/a.test.ts'), true);
+  assert.equal(isTestPath('src/latest.mjs'), false);
+
+  const refs = (prefix, count) => Array.from({ length: count }, (_, i) => ({ path: `${prefix}${i}.mjs`, line: i + 1, text: `  call${i}();` }));
+  const small = consumersBlock({ source: 'git-grep', candidate: 'c'.repeat(40), found: [{ symbol: 'compute', references: [{ path: 'src/use.mjs', line: 2, text: '  compute(1);  ' }, { path: 'tests/use.test.mjs', line: 5, text: 'compute(2)' }] }] });
+  assert.deepEqual(small, { schema: 'isswf.consumers/1', source: 'git-grep', candidate: 'c'.repeat(40), symbols: [{ symbol: 'compute', references: [{ path: 'src/use.mjs', line: 2, kind: 'caller', text: 'compute(1);' }, { path: 'tests/use.test.mjs', line: 5, kind: 'test', text: 'compute(2)' }] }], files: ['src/use.mjs', 'tests/use.test.mjs'], truncated: [] });
+  // Many callers do not crowd out the tests, and each cut is named.
+  const crowded = consumersBlock({ source: 'codegraph', candidate: 'c'.repeat(40), found: [{ symbol: 'a', references: [...refs('src/c', 12), ...refs('tests/t', 12)] }] });
+  assert.equal(crowded.files.filter(path => path.startsWith('src/')).length, CONSUMER_LIMITS.filesPerKind);
+  assert.equal(crowded.files.filter(path => path.startsWith('tests/')).length, CONSUMER_LIMITS.filesPerKind);
+  assert.deepEqual(crowded.truncated, ['files']);
+  const long = consumersBlock({ source: 'git-grep', candidate: 'c'.repeat(40), found: [{ symbol: 'a', references: [{ path: 'src/a.mjs', line: 1, text: 'x'.repeat(1000) }] }] });
+  assert.equal(long.symbols[0].references[0].text.length, CONSUMER_LIMITS.textChars, 'a long line is cut');
+  const wide = consumersBlock({ source: 'git-grep', candidate: 'c'.repeat(40), found: Array.from({ length: 40 }, (_, i) => ({ symbol: `s${i}`, references: Array.from({ length: 7 }, (__, j) => ({ path: `src/f${i % 8}.mjs`, line: j + 1, text: 't' })) })) });
+  assert.equal(wide.symbols.flatMap(entry => entry.references).length, CONSUMER_LIMITS.references);
+  assert.deepEqual(wide.truncated, ['references'], 'the reference limit is named');
+  assert.deepEqual(consumersBlock({ source: 'git-grep', candidate: 'c'.repeat(40), found: [], symbolsTruncated: true }).truncated, ['symbols']);
+}
+
 const temp = await realpath(await mkdtemp(join(tmpdir(), 'isswf-handoff-')));
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const BRIEF = '.factory/initiatives/I0001/jobs/J001/brief-r1.md';
@@ -246,6 +287,55 @@ try {
   assert.equal(supportsRemergeDiff('git version 2.36.0'), true);
   assert.equal(supportsRemergeDiff('git version 2.56.1'), true);
   assert.equal(supportsRemergeDiff(undefined), false);
+
+  // The consumers of the changed symbols: callers and tests outside the diff, written beside the handoff and named in its envelope and prompt.
+  {
+    await write('src/lib.mjs', 'export function compute(value) {\n  return value + 1;\n}\n');
+    await write('src/use.mjs', "import { compute } from './lib.mjs';\nexport const total = compute(2);\n");
+    await write('tests/lib.test.mjs', "import { compute } from '../src/lib.mjs';\ncompute(3);\n");
+    await write('docs/note.md', 'compute is documented here\n');
+    git(root, 'add', '-A');
+    git(root, 'commit', '-qm', 'library');
+    const libBase = git(root, 'rev-parse', 'HEAD');
+    await write('src/lib.mjs', 'export function compute(value, extra) {\n  return value + extra;\n}\n');
+    git(root, 'add', '-A');
+    git(root, 'commit', '-qm', 'change compute');
+    const libCandidate = git(root, 'rev-parse', 'HEAD');
+    const consumersOut = join(temp, 'out-consumers');
+    const listed = await review([], { '--base': libBase, '--candidate': libCandidate, '--checkpoint': libCandidate, '--out': consumersOut });
+    assert.equal(listed.ok, true, JSON.stringify(listed));
+    const entry = listed.envelope.consumers;
+    const consumersFile = join(consumersOut, `J001-${libCandidate.slice(0, 12)}.consumers.json`);
+    assert.equal(resolve(entry.path), resolve(consumersFile));
+    const consumersBytes = await readFile(consumersFile);
+    assert.deepEqual([entry.bytes, entry.sha256, entry.source, entry.truncated], [consumersBytes.length, sha256(consumersBytes), 'git-grep', []], 'the envelope names the file, its digest, its source and no cut');
+    assert.deepEqual(entry.files, ['src/use.mjs', 'tests/lib.test.mjs'], 'the exact files the reviewer may read: the caller and the test, not the changed file or the documentation');
+    const block = JSON.parse(consumersBytes.toString('utf8'));
+    assert.deepEqual([block.schema, block.candidate, block.symbols.map(item => item.symbol)], ['isswf.consumers/1', libCandidate, ['compute']]);
+    assert.deepEqual(block.symbols[0].references.map(ref => [ref.path, ref.kind, ref.line]), [['src/use.mjs', 'caller', 2], ['tests/lib.test.mjs', 'test', 2]]);
+    assert.ok(listed.promptLines.includes(`consumers: ${resolve(entry.path)}`) || listed.promptLines.includes(`consumers: ${entry.path}`), 'the prompt names the consumers file');
+    // The list is read at the candidate: a working-tree edit after the commit changes nothing.
+    await write('src/use.mjs', 'export const total = 0;\n');
+    const again = await review([], { '--base': libBase, '--candidate': libCandidate, '--checkpoint': libCandidate, '--out': consumersOut });
+    assert.deepEqual(again.handoff, listed.handoff, 'a second run finds the same bytes');
+    git(root, 'checkout', '--', 'src/use.mjs');
+
+    // Codegraph answers when the project is indexed and its answer names files the candidate holds; otherwise the Git search answers and names itself.
+    const { findConsumers } = await import(pathToFileURL(join(source, 'tools/isswf-handoff.mjs')));
+    const gitIn = (...args) => git(root, ...args);
+    const diffText = git(root, 'diff', libBase, libCandidate);
+    const common = { root, git: args => git(root, ...args), candidate: libCandidate, changed: ['src/lib.mjs'], diffText };
+    await mkdir(join(root, '.codegraph'), { recursive: true });
+    const asked = [];
+    const viaCodegraph = await findConsumers({ ...common, runCodegraph: symbol => { asked.push(symbol); return '**Called by ←** total (src/use.mjs:2), ghost (src/missing.mjs:9), self (src/lib.mjs:1)\n'; } });
+    assert.deepEqual([viaCodegraph.source, viaCodegraph.files, asked], ['codegraph', ['src/use.mjs'], ['compute']], 'a caller the candidate lacks and a changed file are dropped');
+    const failing = await findConsumers({ ...common, runCodegraph: () => { throw new Error('codegraph-unavailable'); } });
+    assert.deepEqual([failing.source, failing.files], ['git-grep', ['src/use.mjs', 'tests/lib.test.mjs']], 'an unavailable Codegraph falls back to the Git search');
+    await rm(join(root, '.codegraph'), { recursive: true });
+    assert.equal((await findConsumers({ ...common, runCodegraph: () => { throw new Error('not asked without an index'); } })).source, 'git-grep');
+    assert.equal(await findConsumers({ ...common, diffText: 'diff --git a/docs/x.md b/docs/x.md\n+function nothing() {\n' }), undefined, 'a diff that changes no code symbol lists no consumers');
+    void gitIn;
+  }
 } finally {
   await rm(temp, { recursive: true, force: true });
 }

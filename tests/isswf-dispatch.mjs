@@ -923,6 +923,25 @@ try {
       assert.ok(bindings['isswf.git-evidence.content/1'].paths.includes('reviewed.txt'));
     };
 
+    // The consumer files the envelope lists join the content allowlist, so a bound reviewer reads them at the candidate; they fill only the room the changed paths leave under the 64-path limit.
+    {
+      const { reviewBindings } = await import(pathToFileURL(join(source, 'tools/git-evidence-bindings.mjs')));
+      const made = await handoff('claude');
+      const envelope = JSON.parse(await readFile(made.handoff.path, 'utf8'));
+      const withConsumers = async files => {
+        const path = join(root, `handoff-consumers-${files.length}.json`);
+        await writeFile(path, `${JSON.stringify({ ...envelope, consumers: { path: join(root, 'x.consumers.json'), bytes: 1, sha256: '0'.repeat(64), source: 'git-grep', files, truncated: [] } })}\n`);
+        const lines = made.promptLines.map(line => (line.startsWith('handoff: ') ? `handoff: ${path}` : line));
+        return (await reviewBindings({ project, task: taskFor(lines) }))['isswf.git-evidence.content/1'].paths;
+      };
+      const paths = await withConsumers(['src/user.mjs', 'tests/user.test.mjs', 'reviewed.txt']);
+      assert.deepEqual(paths.slice(-2), ['src/user.mjs', 'tests/user.test.mjs'], 'the consumer files are allowlisted once, after the changed paths');
+      assert.equal(paths.filter(path => path === 'reviewed.txt').length, 1);
+      const many = await withConsumers(Array.from({ length: 80 }, (_, i) => `src/c${i}.mjs`));
+      assert.equal(many.length, 64, 'the consumers fill the room under the limit and never push the review to unbound');
+      assert.ok(!paths.includes('src/other.mjs') && !(await withConsumers([])).includes('src/user.mjs'), 'only the listed files are admitted');
+    }
+
     const piTask = taskFor((await handoff('pi')).promptLines);
     const piResult = await run('reviewer-pi', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask });
     assert.equal(piResult.status, 'finished');
