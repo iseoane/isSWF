@@ -231,15 +231,16 @@ async function latestAttempt(target) {
 async function assertRecordedChecks({ target, git, attempt, candidate }) {
   if (attempt === undefined) return;
   const text = await readFile(join(target.root, ...target.relative.split('/'), `${attempt}.md`), 'utf8');
-  const commits = new Set(reportedChecks(text).flatMap(({ entry }) => [...entry.matchAll(RAN_AT)].map(match => match[1].toLowerCase())));
-  for (const commit of commits) {
+  const ranAt = new Map();
+  for (const { entry } of reportedChecks(text)) for (const match of entry.matchAll(RAN_AT)) if (!ranAt.has(match[1].toLowerCase())) ranAt.set(match[1].toLowerCase(), entry);
+  for (const [commit, entry] of ranAt) {
     let changed;
     try {
       changed = git(['diff', '--name-only', '-z', commit, candidate]).split('\0').filter(Boolean);
     } catch {
       throw recordError('commit-not-found', { field: attempt });
     }
-    if (changed.some(path => !path.startsWith(`${target.state}/`))) throw recordError('recorded-checks-other-code', { field: attempt, expected: candidate, detail: `${attempt} reports a check "at ${commit}" and the candidate differs from that commit in more than records. ${ruleHint('recorded-checks-other-code', 'A')}` });
+    if (changed.some(path => !path.startsWith(`${target.state}/`))) throw recordError('recorded-checks-other-code', { field: attempt, expected: candidate, detail: `${attempt} reports a check "at ${commit}" and the candidate differs from that commit in more than records; entry read: "${entry.slice(0, 160)}". ${ruleHint('recorded-checks-other-code', 'A')}` });
   }
 }
 
