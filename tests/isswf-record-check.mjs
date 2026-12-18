@@ -151,7 +151,7 @@ for (const [name, fields] of [['A001.md', attemptFields], ['V001.md', reviewFiel
   for (const label of fields) {
     for (const path of recordPaths(name)) {
       const text = attempt([], fields.filter(other => other !== label));
-      assert.deepEqual(checkRecord({ path, text }).violations, [{ code: 'missing-field', field: label, message: `record lacks the template field "${label}"` }], `${name} without ${label}`);
+      assert.deepEqual(checkRecord({ path, text }).violations, [{ code: 'missing-field', field: label, message: `record lacks the template field "${label}". See rule \`template-field-missing\` in the ${name[0] === 'A' ? 'attempt' : 'review'} template.` }], `${name} without ${label}`);
     }
   }
 }
@@ -264,7 +264,7 @@ for (const skipped of ['Not run: node tests/x.mjs . (needs a live host)', 'node 
 // Other wordings of an outcome count as a run, and "skipped" beside an outcome does not exempt the entry.
 for (const reported of ['node tests/x.mjs . exits 0', 'node tests/x.mjs . passes', 'node tests/x.mjs . fails', 'node tests/x.mjs . exit 0, 2 skipped']) assert.deepEqual(checkCodes(`: ${reported}`), ['check-without-commit'], reported);
 const lineChecks = withChecks(`: node tests/a.mjs . exit 0 at ${sha}; node tests/b.mjs . exit 0; not run: tests/c.mjs`);
-assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: lineChecks, newRecord: true }).violations, [{ code: 'check-without-commit', field: checksLabel, line: lineOf(lineChecks, checksLabel), message: 'check reported as run names no full commit SHA: "node tests/b.mjs . exit 0"' }], 'entries split at semicolons');
+assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: lineChecks, newRecord: true }).violations, [{ code: 'check-without-commit', field: checksLabel, line: lineOf(lineChecks, checksLabel), message: 'check reported as run names no full commit SHA: "node tests/b.mjs . exit 0". See rule `check-without-commit` in the attempt template.' }], 'entries split at semicolons');
 const listed = withChecks(` (code head ${sha}):\n  - node tests/a.mjs . exit 0\n  - git diff --check ${'b'.repeat(8)} HEAD clean`);
 assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: listed, newRecord: true }).violations, [], 'a head named on the label line covers its bullets');
 const bare = withChecks(`:\n  - node tests/a.mjs . exit 0\n  - node tests/b.mjs . exit 0 at ${sha}`);
@@ -276,7 +276,7 @@ for (const [name, text, line] of [
   ['a space', `${attemptWithPaths([])}- ${pairsLabel} \n  - RED ${sha} GREEN ${sha} \`node tests/x.mjs .\`\n`, lineOf(`${attemptWithPaths([])}- ${pairsLabel}`, pairsLabel)],
   ['a tab', `${attemptWithPaths([])}- ${pairsLabel}\t\n`, lineOf(`${attemptWithPaths([])}- ${pairsLabel}`, pairsLabel)],
   ['spaces on a blank line', `${attemptWithPaths([])}- ${pairsLabel}\n  \n`, lineOf(`${attemptWithPaths([])}- ${pairsLabel}`, pairsLabel) + 1],
-]) assert.deepEqual(whitespaceViolations(text), [{ code: 'trailing-whitespace', line, message: `line ${line} ends with whitespace, which \`git diff --check\` refuses` }], name);
+]) assert.deepEqual(whitespaceViolations(text), [{ code: 'trailing-whitespace', line, message: `line ${line} ends with whitespace, which \`git diff --check\` refuses. See rule \`trailing-whitespace\` in the attempt template.` }], name);
 const spaced = `${attemptWithPaths([])}- ${pairsLabel} \n`;
 assert.deepEqual(whitespaceViolations(spaced.replaceAll('\n', '\r\n')).map(({ line }) => line), [lineOf(spaced, pairsLabel)], 'CRLF record: the space before the carriage return counts');
 assert.deepEqual(whitespaceViolations(`${attemptWithPaths([])}- ${pairsLabel}\n`.replaceAll('\n', '\r\n')), [], 'a clean CRLF record');
@@ -291,7 +291,7 @@ for (const unbound of ['git diff --check clean', '`git diff --check` exit 0', 'g
 for (const bound of [`git diff --check ${'b'.repeat(40)} HEAD clean`, `\`git diff --check ${'b'.repeat(8)} ${sha}\` exit 0`, `git diff --check ${'b'.repeat(8)}..${sha} clean`, `git diff --check ${'b'.repeat(8)}...HEAD clean`]) assert.deepEqual(rangeCodes(bound), [], bound);
 assert.deepEqual(rangeCodes('git diff --check not run: no range yet'), [], 'a check not run needs no range');
 const unbound = withChecks(` (code head ${sha}):\n  - node tests/a.mjs . exit 0\n  - git diff --check clean`);
-assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: unbound, newRecord: true }).violations, [{ code: 'diff-check-unbound', field: checksLabel, line: lineOf(unbound, 'git diff --check'), message: 'the `git diff --check` entry names no base range: "git diff --check clean"; write `git diff --check <base> <candidate>`' }], 'the violation names the entry');
+assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: unbound, newRecord: true }).violations, [{ code: 'diff-check-unbound', field: checksLabel, line: lineOf(unbound, 'git diff --check'), message: 'the `git diff --check` entry names no base range: "git diff --check clean"; write `git diff --check <base> <candidate>`. See rule `diff-check-unbound` in the attempt template.' }], 'the violation names the entry');
 assert.deepEqual(checkCodes(' (code head ' + sha + '):\n  - git diff --check clean', false), [], 'a record that existed at the base keeps its wording');
 // The template's checks label holds no inline placeholder, so a filled field leaves no space after the colon.
 assert.ok((await readFile(join(source, '.factory/templates/attempt.md'), 'utf8')).split('\n').some(line => line === `- ${checksLabel}:`), 'the checks label ends at its colon');
