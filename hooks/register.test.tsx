@@ -1316,11 +1316,13 @@ function openInitiativeHost(on: any, bodies: Record<string, { kind: string; size
   on('state.get', () => ({ value: { value: undefined, version: 1 } }))
   on('state.set', () => ({ value: { isSet: true, version: 1 } }))
   on('env.get', () => ({ value: undefined }))
+  // A Windows host hands the handler the path in its own spelling (a drive and backslashes), so the stub keys on the POSIX form.
+  const bodyAt = (path: string) => bodies[path.replace(/^[A-Za-z]:/, '').replace(/\\/g, '/')]
   on('fs.stat', (_: unknown, { path }: { path: string }) => {
-    const body = bodies[path]
+    const body = bodyAt(path)
     return body === undefined ? { deny: 'ENOENT ' + path } : { value: { kind: body.kind, size: body.size, mtimeMs: 0, isLink: false } }
   })
-  on('fs.read', (_: unknown, { path }: { path: string }) => (bodies[path] === undefined ? { deny: 'ENOENT ' + path } : { value: bodies[path].text }))
+  on('fs.read', (_: unknown, { path }: { path: string }) => (bodyAt(path) === undefined ? { deny: 'ENOENT ' + path } : { value: bodyAt(path).text }))
   on('process.run', (_: unknown, e: { argv: string[] }) => {
     const { exitCode, stdout } = answer(e.argv)
     return { value: { exitCode, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
