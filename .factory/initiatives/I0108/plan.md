@@ -83,17 +83,21 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: M, brief contract plus a guard check across both hosts
 - Objective: Every S-or-larger brief carries an impact map (consumers, existing guards, reusable helpers, tests) and the quality inventory, and the plan commit guard checks both sections are present
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - brief.md and the brief template require the impact map and quality inventory sections; the plan commit guard refuses a new S-or-larger brief without them, naming the missing section; XS briefs are exempt; quality stays a semantic judgment; en/es docs; focused tests.
+
+### Evidence
+
+- V004 pass (delta round 4 for V003 F1); job-tier stamp 2abaf88a, later commits records only
 
 ## J004
 
