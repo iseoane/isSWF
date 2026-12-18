@@ -133,7 +133,7 @@ try {
 
   // A brief commit lists every resource of the coordinator skill's trigger table under `Methodology considered`, each selected or not selected with a reason.
   {
-    const { briefMethodologyProblems, skillPathOf, triggerResources } = await import(pathToFileURL(join(source, 'tools/isswf-brief-methodology-core.mjs')));
+    const { briefMethodologyProblems, briefSectionProblems, skillPathOf, triggerResources } = await import(pathToFileURL(join(source, 'tools/isswf-brief-methodology-core.mjs')));
     const skillText = readFileSync(join(source, '.agents/skills/isswf-coordinator/SKILL.md'), 'utf8');
     const names = ['isswf-writing', 'isswf-interview', 'researcher', 'design principles', 'execution principles', 'verification principles', 'isswf-debug', 'isswf-tdd', 'isswf-e2e', 'isswf-security', 'isswf-performance', 'isswf-observability', 'isswf-handoff'];
     assert.deepEqual(triggerResources(skillText), names);
@@ -141,7 +141,8 @@ try {
     assert.equal(skillPathOf('file:///C:/Users/me/isSWF/tools/x.mjs'), 'C:/Users/me/isSWF/.agents/skills/isswf-coordinator/SKILL.md');
     assert.equal(skillPathOf('file:///home/me/isSWF/tools/x.mjs'), '/home/me/isSWF/.agents/skills/isswf-coordinator/SKILL.md');
 
-    const considered = lines => `# Job brief\n\n## Scope and acceptance\n\n- Acceptance criteria: x\n- Methodology considered:\n${lines.join('\n')}\n- Required engineering references: x\n`;
+    const sections = '- Impact map: consumers a, guards b, helpers c, tests d.\n- Quality inventory:\n  - lint: none configured.\n';
+    const considered = (lines, tail = sections, size = 'M') => `# Job brief\n\n- Size: ${size}, one line.\n\n## Scope and acceptance\n\n- Acceptance criteria: x\n- Methodology considered:\n${lines.join('\n')}\n- Required engineering references: x\n${tail}`;
     const full = names.map(name => `  - ${name}: ${name === 'isswf-tdd' ? 'selected: a cheap seam exists.' : 'not selected: no trigger applies.'}`);
     assert.deepEqual(briefMethodologyProblems(considered(full), names), []);
     assert.deepEqual(briefMethodologyProblems(considered(full).replace(/\n/gu, '\r\n'), names), [], 'a CRLF brief is read the same');
@@ -149,11 +150,21 @@ try {
     assert.deepEqual(briefMethodologyProblems(considered(full.map(line => line.replace('isswf-e2e: not selected: no trigger applies.', 'isswf-e2e: not selected'))), names), ['Methodology considered gives no reason for isswf-e2e']);
     assert.deepEqual(briefMethodologyProblems('# Job brief\n\n- Acceptance criteria: x\n', names), ['the brief has no Methodology considered field']);
 
+    // The impact map and the quality inventory are required from an S-or-larger brief; an XS brief is exempt.
+    assert.deepEqual(briefSectionProblems(considered(full)), []);
+    assert.deepEqual(briefSectionProblems(considered(full).replace(/\n/gu, '\r\n')), [], 'a CRLF brief is read the same');
+    assert.deepEqual(briefSectionProblems(considered(full, '- Quality inventory: lint ok.\n')), ['the brief has no Impact map field']);
+    assert.deepEqual(briefSectionProblems(considered(full, '- Impact map: a.\n')), ['the brief has no Quality inventory field']);
+    assert.deepEqual(briefSectionProblems(considered(full, '- Impact map:\n- Quality inventory:\n')), ['the Impact map field is empty', 'the Quality inventory field is empty']);
+    assert.deepEqual(briefSectionProblems(considered(full, '', 'XS, wording only')), [], 'an XS brief is exempt');
+    assert.deepEqual(briefSectionProblems(considered(full, '', 'S')), ['the brief has no Impact map field', 'the brief has no Quality inventory field']);
+    assert.deepEqual(briefSectionProblems('# Job brief\n\n- Acceptance criteria: x\n'), ['the brief has no Impact map field', 'the brief has no Quality inventory field'], 'an unstated size is not exempt');
+
     const briefDir = join(repo, '.factory/initiatives/I0001/jobs/J001');
     const briefPath = join(briefDir, 'brief-r1.md');
     mkdirSync(briefDir, { recursive: true });
-    const commitBrief = async lines => {
-      writeFileSync(briefPath, considered(lines));
+    const commitBrief = async (lines, tail, size) => {
+      writeFileSync(briefPath, considered(lines, tail, size));
       run(repo, 'add', '-A');
       return check('git commit -m brief');
     };
@@ -162,7 +173,18 @@ try {
     assert.match(missing.deny ?? '', /brief-r1\.md[^]*Methodology considered lacks isswf-security/u);
     const bare = await commitBrief(full.map(line => line.replace('isswf-security: not selected: no trigger applies.', 'isswf-security: not selected:')));
     assert.match(bare.deny ?? '', /brief-r1\.md[^]*gives no reason for isswf-security/u);
+    const noMap = await commitBrief(full, '- Quality inventory: ok.\n');
+    assert.match(noMap.deny ?? '', /brief-r1\.md[^]*the brief has no Impact map field/u, 'a new S-or-larger brief without the impact map is refused');
+    assert.equal((await commitBrief(full, '', 'XS, wording')).deny, undefined, 'an XS brief is committed without the sections');
     run(repo, 'reset', '-q', '--hard');
+    writeFileSync(briefPath, considered(full, ''));
+    run(repo, 'add', '-A');
+    run(repo, 'commit', '-qm', 'old brief', '--no-verify');
+    writeFileSync(briefPath, considered(full, '', 'M') + 'x\n');
+    run(repo, 'add', '-A');
+    assert.equal((await check('git commit -m edit')).deny, undefined, 'a brief already committed is not held to the new sections');
+    run(repo, 'reset', '-q', '--hard');
+    run(repo, 'reset', '-q', '--hard', 'HEAD~1');
     rmSync(briefDir, { recursive: true, force: true });
   }
 
