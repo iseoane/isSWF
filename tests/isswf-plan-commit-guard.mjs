@@ -157,6 +157,7 @@ try {
     assert.deepEqual(briefSectionProblems(considered(full, '- Impact map: a.\n')), ['the brief has no Quality inventory field']);
     assert.deepEqual(briefSectionProblems(considered(full, '- Impact map:\n- Quality inventory:\n')), ['the Impact map field is empty', 'the Quality inventory field is empty']);
     assert.deepEqual(briefSectionProblems(considered(full, '', 'XS, wording only')), [], 'an XS brief is exempt');
+    assert.deepEqual(briefSectionProblems(considered(full, '- Impact map: `<required from size S up; fill in>`.\n- Quality inventory: `<required>`\n')), ['the Impact map field is empty', 'the Quality inventory field is empty'], 'an unedited template placeholder is not content');
     assert.deepEqual(briefSectionProblems(considered(full, '', 'S')), ['the brief has no Impact map field', 'the brief has no Quality inventory field']);
     assert.deepEqual(briefSectionProblems('# Job brief\n\n- Acceptance criteria: x\n'), ['the brief has no Impact map field', 'the brief has no Quality inventory field'], 'an unstated size is not exempt');
 
