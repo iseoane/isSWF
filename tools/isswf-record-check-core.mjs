@@ -406,10 +406,17 @@ export function correctionChainRequest({ text, jobRecords }) {
 }
 
 // The record templates state each rule below on one line that starts with its name; a refusal points the writer to that line.
-// The checker's `missing-field` is the template rule `template-field-missing`, the code `isswf-record-new` reports for the same labels.
-const TEMPLATE_RULES = new Set(['check-without-commit', 'diff-check-unbound', 'trailing-whitespace', 'review-round-without-correction', 'memory-line-missing', 'run-id-unknown', 'missing-field']);
+// A refusal code maps to the template rule that states it: the checker's `missing-field` is `template-field-missing`, and the round refusals that follow a review are stated by `review-round-without-correction`.
+const TEMPLATE_RULES = new Map([
+  ...['check-without-commit', 'diff-check-unbound', 'trailing-whitespace', 'review-round-without-correction', 'memory-line-missing', 'run-id-unknown'].map(rule => [rule, rule]),
+  ['missing-field', 'template-field-missing'],
+  ['review-round-unchained', 'review-round-without-correction'],
+  ['review-candidate-mismatch', 'review-round-without-correction'],
+]);
 /** The sentence that names the template line to follow for `rule`; `kind` is the record's `A` or `V` prefix. */
 export const ruleHint = (rule, kind) => `See rule \`${rule}\` in the ${kind === 'A' ? 'attempt' : 'review'} template.`;
+/** `violations` with the template-rule sentence added to each refusal a template line states; `kind` is the record's `A` or `V` prefix. */
+export const withRuleHints = (violations, kind) => violations.map(violation => (TEMPLATE_RULES.has(violation.code) ? { ...violation, message: `${violation.message}. ${ruleHint(TEMPLATE_RULES.get(violation.code), kind)}` } : violation));
 
 /**
  * Checks one plan or record file and only reports: it never edits, grants or starts anything.
@@ -431,6 +438,6 @@ export function checkRecord({ path, text, jobFiles, basePlan, newRecord, launche
   let violations = [];
   if (name === 'plan.md') violations = planViolations(text, jobFiles, basePlan, newRecord);
   else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...verdictViolations(text), ...defectClassViolations(text), ...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true ? trailingWhitespaceViolations(text) : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...changedPathsLabelViolations(text), ...changedPathViolations(text, diffPaths)] : []), ...(newRecord === true && name[0] in TIMESTAMP_LABELS ? timestampViolations(name[0], text, now) : []), ...(newRecord === true ? [...identityViolations(path, name, text), ...memoryViolations(text, brief), ...briefSizeViolations(brief)] : [])];
-  if (RECORD_NAME.test(name)) violations = violations.map(violation => (TEMPLATE_RULES.has(violation.code) ? { ...violation, message: `${violation.message}. ${ruleHint(violation.code === 'missing-field' ? 'template-field-missing' : violation.code, name[0])}` } : violation));
+  if (RECORD_NAME.test(name)) violations = withRuleHints(violations, name[0]);
   return { ok: violations.length === 0, violations };
 }
