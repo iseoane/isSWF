@@ -5,8 +5,9 @@ import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { BASE_BRANCH_CONFIG, baseBranchRef, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
 import { correctionChains } from './isswf-handoff-coverage-core.mjs';
+import { stampCoverage } from './isswf-integration-gate-core.mjs';
 import { launchesFor, siblingRecordsOf, siblingsOf } from './isswf-launch-notes.mjs';
-import { changedPathsArgs, checkRecord, reportedChecks, splitChangedPaths } from './isswf-record-check-core.mjs';
+import { changedPathsArgs, checkRecord, passedJobTierShas, reportedChecks, splitChangedPaths } from './isswf-record-check-core.mjs';
 import { attemptUsages, briefNote, commandNotes, compareBrief } from './isswf-run-usage-core.mjs';
 import { RECORD_NAME } from './isswf-snapshot-core.mjs';
 import { nodeFs } from './isswf-snapshot.mjs';
@@ -80,6 +81,21 @@ function diffFor(project, text) {
   return result.status === 0 ? { diffPaths: splitChangedPaths(result.stdout) } : { note: "Changed paths were not compared: git diff of the record's base and candidate did not resolve" };
 }
 
+// The stamp store's answer for each commit a new attempt reports a passing job-tier run at, through the integration gate's own admission; a git fault is `unreadable`, never a refusal.
+async function stampsFor(project, path, text) {
+  const state = /(?:^|[\\/])(\.isswf|\.factory)[\\/]initiatives[\\/]/u.exec(path)?.[1] ?? '.factory';
+  const git = async (argv, cwd) => {
+    const result = spawnSync('git', ['-C', cwd ?? project, ...argv], { encoding: 'utf8', timeout: 15000, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
+    return { exitCode: result.status ?? 1, stdout: result.stdout ?? '' };
+  };
+  const list = async dir => readdir(dir).catch(error => (error.code === 'ENOENT' ? [] : Promise.reject(error)));
+  const stamps = {};
+  for (const sha of passedJobTierShas(text)) {
+    try { stamps[sha] = await stampCoverage(project, state, sha, git, file => readFile(file, 'utf8'), list); } catch { stamps[sha] = 'unreadable'; }
+  }
+  return stamps;
+}
+
 async function checkFile(project, file, base) {
   const path = resolve(file);
   const inside = relative(project, path);
@@ -92,13 +108,15 @@ async function checkFile(project, file, base) {
   const newRecord = base?.isNew(path);
   const basePlan = isPlan ? base?.text(path) : undefined;
   const { diffPaths, note } = newRecord === true && /^A\d{3}\.md$/u.test(basename(path)) ? diffFor(project, text) : {};
-  const notes = [...await notesFor(project, path, text), ...(note ? [note] : [])];
+  const stamps = newRecord === true && /^A\d{3}\.md$/u.test(basename(path)) ? await stampsFor(project, path, text) : undefined;
+  const unreadable = Object.entries(stamps ?? {}).filter(([, status]) => status === 'unreadable').map(([sha]) => sha);
+  const notes = [...await notesFor(project, path, text), ...(note ? [note] : []), ...(unreadable.length ? [`the verification stamp store could not be read for ${unreadable.join(', ')}, so the job-tier isswf-verify entries at those commits were not checked for a stamp`] : [])];
   const round = /^\W*brief\b.*brief-r(\d+)\.md/imu.exec(text)?.[1];
   const brief = RECORD_NAME.test(basename(path)) && round ? await readFile(join(dirname(path), `brief-r${round}.md`), 'utf8').catch(() => undefined) : undefined;
   const launches = RECORD_NAME.test(basename(path)) ? await launchesFor() : [];
   const jobRecords = /^V\d{3}\.md$/u.test(basename(path)) ? await siblingRecordsOf(path) : undefined;
   const chainsFrom = jobRecords && newRecord ? await chainsFor(project, text, jobRecords) : undefined;
-  return { file: path, ...checkRecord({ path, text, jobFiles, basePlan, newRecord, now: Date.now(), brief, diffPaths, jobRecords, chainsFrom, ...(launches.length && { launches, siblings: await siblingsOf(path) }) }), ...(notes.length && { notes }) };
+  return { file: path, ...checkRecord({ path, text, jobFiles, basePlan, newRecord, now: Date.now(), brief, diffPaths, stamps, jobRecords, chainsFrom, ...(launches.length && { launches, siblings: await siblingsOf(path) }) }), ...(notes.length && { notes }) };
 }
 
 /** Parses `--project ABS [--base REV] --file ABS [--file ABS ...]`. */

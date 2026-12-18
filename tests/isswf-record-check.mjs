@@ -458,7 +458,7 @@ try {
   // Through the CLI the stamp store decides: a commit with no stamp is refused, one with a stamp and one whose code differs only in work records pass, and an unreadable store is said so.
   const headSha = () => git('rev-parse', 'HEAD').stdout.trim();
   const stampAt = commit => writeFile(join(root, '.git/isswf/verification-stamps', `${commit}.json`), JSON.stringify({ candidate: commit, tier: 'job', base: headSha(), checks: [] }));
-  const verifyAttempt = commit => withChecks(`: \`node tools/isswf-verify.mjs --project ${root} --tier job\` at ${commit}: exit 0`);
+  const verifyAttempt = commit => withChecks(`: at ${commit}: \`node tools/isswf-verify.mjs --project ${root} --tier job\` exit 0`);
   const stampBase = headSha();
   await writeFile(newAttempt, verifyAttempt(stampBase));
   const noBase = await checked(newAttempt);
@@ -471,11 +471,13 @@ try {
   await mkdir(join(root, '.git/isswf/verification-stamps'), { recursive: true });
   await stampAt(stampBase);
   assert.equal((await checked(newAttempt)).status, 0, 'the stamped commit passes');
+  await rm(newAttempt);
   await writeFile(join(state, 'jobs/J001/note.md'), 'work record');
   assert.equal(git('add', '-A').status, 0);
   assert.equal(git('commit', '-q', '-m', 'records only').status, 0);
   await writeFile(newAttempt, verifyAttempt(headSha()));
   assert.equal((await checked(newAttempt)).status, 0, 'a commit that differs only in work records counts as stamped');
+  await rm(newAttempt);
   await writeFile(join(root, 'code.txt'), 'code');
   assert.equal(git('add', '-A').status, 0);
   assert.equal(git('commit', '-q', '-m', 'code').status, 0);
