@@ -138,12 +138,12 @@ try {
       await writeFile(path, text);
     }
     const lines = await extension.runLines(project, { env: { XDG_DATA_HOME: dataHome, LOCALAPPDATA: dataHome }, platform: process.platform, now: Date.parse('2026-12-17T10:12:03.000Z') });
-    assert.deepEqual(lines, ['I0105/J002 · worker · m high · 12m03s · 1,234 tok · $0.50 · Bash npm test', 'I0105/J003 · worker · m high · 12m03s · orphaned']);
+    assert.deepEqual(lines, ['I0105/J002 · worker · m high · 12m03s · 1.2k tok · $0.50', '  Bash npm test', 'I0105/J003 · worker · m high · 12m03s · orphaned']);
     assert.deepEqual(await extension.runLines(project, { env: {}, platform: 'linux' }), [], 'without a data directory there is no index');
     const grouped = await extension.directorSubagents([project, join(root, 'quiet'), join(root, 'other')], { env: { XDG_DATA_HOME: dataHome, LOCALAPPDATA: dataHome }, platform: process.platform, now: Date.parse('2026-12-17T10:12:03.000Z') });
     assert.deepEqual(grouped, { subagents: [
-      { project, lines: ['I0105/J002 · worker · m high · 12m03s · 1,234 tok · $0.50 · Bash npm test', 'I0105/J003 · worker · m high · 12m03s · orphaned'] },
-      { project: join(root, 'other'), lines: ['I0105/J005 · worker · m high · 12m03s'] },
+      { project, lines: [{ summary: 'I0105/J002 · worker · m high · 12m03s · 1.2k tok · $0.50', action: 'Bash npm test' }, { summary: 'I0105/J003 · worker · m high · 12m03s · orphaned', action: '' }] },
+      { project: join(root, 'other'), lines: [{ summary: 'I0105/J005 · worker · m high · 12m03s', action: '' }] },
     ], subagentsOmitted: 0 });
     assert.deepEqual(await extension.directorSubagents([project], { env: {}, platform: 'linux' }), {}, 'without a data directory there is no index');
     const withRuns = session({ io: { env: { XDG_DATA_HOME: dataHome, LOCALAPPDATA: dataHome } } });
