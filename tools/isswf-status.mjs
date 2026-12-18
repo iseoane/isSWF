@@ -1,14 +1,16 @@
 #!/usr/bin/env node
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { lstat, open, readdir } from 'node:fs/promises';
+import { lstat, open, readdir, readFile, realpath } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { plan, parsePlan } from './isswf-plan.mjs';
-import { deriveJobState, nextJob, planErrorDetail, stateOf } from './isswf-plan-core.mjs';
+import { deriveJobState, nextJob, planErrorDetail, retrospectiveFrom, retrospectiveMissing, stateOf } from './isswf-plan-core.mjs';
 import { RECORD_NAME } from './isswf-snapshot-core.mjs';
 import { intake as readIntake } from './isswf-intake.mjs';
 import { readResponses } from './isswf-response.mjs';
+import { openProposals } from './isswf-proposals-core.mjs';
+import { stateDirectory } from './project-state.mjs';
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 export { nextJob };
@@ -114,6 +116,15 @@ async function artifacts(root, job) {
     return { status: 'recorded', brief: { path: brief.path, sha256: brief.sha256, modifiedAt: brief.modifiedAt }, intake, reports, delivery: await deliveryAt(path), responses: await readResponses({ project: resolve(root, '../../..'), initiative: job.initiative, jobId: job.id }) };
   } catch (error) { return { status: error.code === 'ENOENT' ? 'not-prepared' : 'unknown', reason: error.code === 'ENOENT' ? 'missing-job-or-brief' : 'invalid-or-unsafe-artifact' }; }
 }
+/** The initiatives beside the plan at `planPath` that closed without their retrospective decision line; an unreadable plan is left out. */
+async function pendingRetrospectives(planPath) {
+  const initiatives = dirname(dirname(planPath)), pending = [];
+  const from = retrospectiveFrom(await readFile(join(dirname(initiatives), 'retrospective.json'), 'utf8').catch(() => ''));
+  for (const id of (await readdir(initiatives)).filter(name => /^I\d+$/u.test(name)).sort()) {
+    try { if (retrospectiveMissing(id, (await snapshot(join(initiatives, id, 'plan.md'))).text, from)) pending.push(id); } catch { /* not a readable plan */ }
+  }
+  return pending;
+}
 export async function status({ project, initiative }) {
   const observedAt = new Date().toISOString();
   const limits = 'Reported plan progress and artifact snapshots only. File modification times are not process heartbeats or proof of freshness. No runtime process, GitHub, acceptance or dependency satisfaction is verified; evidence text is not independently authenticated. Files are read separately, not as one atomic snapshot.';
@@ -137,10 +148,36 @@ export async function status({ project, initiative }) {
       const count = kind => (found.reports ?? []).filter(report => basename(report.path).startsWith(kind)).length;
       jobs.push({ ...fields, status: deriveJobState(job.reportedStatus, { attempts: count('A'), reviews: count('V') }), artifacts: found, processState: 'not-inspected' });
     }
-    return { status: 'observed', observedAt, initiative, title, recommendation: recommendation(jobs), label: `${initiative} · ${title}`, plan: { path: file.path, sha256: file.sha256, modifiedAt: file.modifiedAt }, jobs, executionAuthorized: false, processState: 'not-inspected', freshness: 'not-verified', limits };
+    return { status: 'observed', observedAt, initiative, title, recommendation: recommendation(jobs), label: `${initiative} · ${title}`, plan: { path: file.path, sha256: file.sha256, modifiedAt: file.modifiedAt }, jobs, retrospectivePending: await pendingRetrospectives(record.path), executionAuthorized: false, processState: 'not-inspected', freshness: 'not-verified', limits };
   } catch (error) {
     return { status: 'unknown', observedAt, reason: 'invalid-or-changing-plan', ...(error?.planError && { planError: error.planError }), executionAuthorized: false, processState: 'not-inspected', freshness: 'not-verified', limits };
   }
+}
+/**
+ * The open `## Proposals` items of every initiative in numeric order, read through the same plan reader as `status`; initiatives without one are left out.
+ * A plan that cannot be read safely is named in `unreadable`, not skipped silently.
+ */
+export async function proposals({ project }) {
+  const observedAt = new Date().toISOString();
+  const limits = 'Recorded plan text only: an item counts as decided when it records a decision in the expected form, which does not prove the operator made it.';
+  let names;
+  try {
+    const root = await realpath(project), dir = join(root, stateDirectory(root), 'initiatives');
+    await directory(dir);
+    names = (await readdir(dir)).filter(name => /^I\d+$/u.test(name)).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
+  } catch (error) {
+    if (error.code === 'ENOENT') return { status: 'absent', observedAt, executionAuthorized: false, limits };
+    return { status: 'unknown', observedAt, reason: 'unreadable-or-unsafe-state', executionAuthorized: false, limits };
+  }
+  const initiatives = [], unreadable = [];
+  for (const initiative of names) {
+    let record;
+    try { record = await plan({ action: 'read', project, initiative }); } catch { unreadable.push(initiative); continue; }
+    if (record.status !== 'recorded') continue;
+    const open = openProposals(record.markdown).map(({ line, text }) => ({ line, text: text.replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/gu, '\ufffd') }));
+    if (open.length) initiatives.push({ initiative, path: record.path, proposals: open });
+  }
+  return { status: 'observed', observedAt, initiatives, unreadable, executionAuthorized: false, limits };
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
@@ -151,10 +188,14 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       if (!['--project', '--initiative'].includes(parts[i]) || !parts[i + 1] || Object.hasOwn(args, parts[i])) throw Error('invalid status option');
       args[parts[i]] = parts[i + 1];
     }
-    if (!args['--project'] || !args['--initiative']) throw Error('project and initiative required');
-    const result = await status({ project: args['--project'], initiative: args['--initiative'] });
-    console.log(JSON.stringify(next && result.status === 'observed' ? { status: result.status, initiative: result.initiative, next: nextJob(result.jobs) } : result, null, 2));
-    // An unreadable or unsafe plan stays exit 0: it can be an environment limit, not a defect in the plan.
-    if (result.reason === 'invalid-or-changing-plan') process.exitCode = 1;
+    if (!args['--project'] || (next && !args['--initiative'])) throw Error('project required, and initiative with --next');
+    if (!args['--initiative']) {
+      console.log(JSON.stringify(await proposals({ project: args['--project'] }), null, 2));
+    } else {
+      const result = await status({ project: args['--project'], initiative: args['--initiative'] });
+      console.log(JSON.stringify(next && result.status === 'observed' ? { status: result.status, initiative: result.initiative, next: nextJob(result.jobs), retrospectivePending: result.retrospectivePending } : result, null, 2));
+      // An unreadable or unsafe plan stays exit 0: it can be an environment limit, not a defect in the plan.
+      if (result.reason === 'invalid-or-changing-plan') process.exitCode = 1;
+    }
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }
