@@ -12,15 +12,15 @@ const templates = {
 
 // Every rule the record checker and `isswf-review-prepare` enforce on a record, the templates that state it and the words the one-line statement keeps.
 const RULES = [
-  { rule: 'check-without-commit', in: ['attempt'], words: ['40-hex'] },
+  { rule: 'check-without-commit', in: ['attempt'], words: ['full 40-hex SHA', 'commit it ran at'] },
   { rule: 'recorded-checks-other-code', in: ['attempt'], words: ['at <sha>', 'on earlier code <sha> (not the candidate)'] },
   { rule: 'diff-check-unbound', in: ['attempt'], words: ['git diff --check <base> <candidate>'] },
-  { rule: 'trailing-whitespace', in: ['attempt', 'review'], words: ['space or tab'] },
-  { rule: 'review-round-without-correction', in: ['attempt', 'review'], words: ['Review round'] },
-  { rule: 'memory-line-missing', in: ['attempt', 'review'], words: ['Memory and index:'] },
-  { rule: 'run-id-unknown', in: ['attempt', 'review'], words: ['omit'] },
-  { rule: 'template-field-missing', in: ['attempt', 'review'], words: ['every label'] },
-  { rule: 'report-not-found', in: ['review'], words: ['# Review report', 'own line'] },
+  { rule: 'trailing-whitespace', in: ['attempt', 'review'], words: ['no line of the record ends in a space or tab'] },
+  { rule: 'review-round-without-correction', in: ['attempt', 'review'], words: ['Review round', 'correction'] },
+  { rule: 'memory-line-missing', in: ['attempt', 'review'], words: ['Memory and index:', 'Engram or Codegraph was available'] },
+  { rule: 'run-id-unknown', in: ['attempt', 'review'], words: ['omit the `Run:` line', 'never write `unknown`'] },
+  { rule: 'template-field-missing', in: ['attempt', 'review'], words: ['every label of this template exactly as written'] },
+  { rule: 'report-not-found', in: ['review'], words: ['starts with `# Review report`', 'own line', 'nothing else'] },
 ];
 
 for (const { rule, in: kinds, words } of RULES) {
