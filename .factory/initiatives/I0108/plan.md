@@ -30,8 +30,9 @@ Integration: initiative-branch
 - 2026-12-18: Operator asked to keep the machine busy ("solo hay 1 agente corriendo ahora mismo no?"). Next batch: J030, J031 and J032 start now; J018 and J023 wait for J029 because all three edit the plan commit guard.
 - 2026-12-18: Operator: "ok probemos con un opus low??". Then "o opus medium?" and "ok" to one of each: J018 A001 runs on Opus low and J023 A001 on Opus medium, through the per-call `Override: model=<m> effort=<e>` task line; Sonnet medium stays the selection. Compare review rounds, method findings and cost with the Sonnet attempts of this initiative before changing `dispatch-selection.json`.
 - 2026-12-18: Operator: "lo que pasa que es el mismo modelo y esfuerzo que el revisor" and "ok prueba asi": J018 runs Opus low with an Opus medium reviewer (per-call override), J023 Opus medium with the usual Opus low reviewer. Both start now, beside J029 on the same guard; each keeps its condition in its own function.
-- 2026-12-18: Operator: "ok apunta el j035": J035 makes the Override line reach the launch (found starting the Opus trial; J018 and J023 run through `--selection` files instead).
-- 2026-12-18: Operator: "quizaz podriamos crear un estdo pendiente de PR, y marcarlos en el panel tambien en otro color... asi no parece que esten abiertos y trabajando en ello". J036: a derived ready-to-integrate state, read from the records like `in-review`, with its own pane color.
+- 2026-12-18: Operator: "ok apunta el j035": J035 makes the Override line reach the launch (found starting the Opus trial; J018 and J023 run through `--selection` files instead). Operator then: "Abría que darle opción no?": J035 also gives `isswf-review-prepare` the choice, because the J018 review record would otherwise state the selection's Opus low while Opus medium ran.
+- 2026-12-18: Operator: "quizaz podriamos crear un estdo pendiente de PR, y marcarlos en el panel tambien en otro color... asi no parece que esten abiertos y trabajando en ello". J036: a derived ready-to-integrate state, read from the records like `in-review`, with its own pane color. Operator then: "en el panel los que esten en ready deberian aparecer colapsados ok?": ready jobs are collapsed in the pane.
+- 2026-12-18: J023 V001 and J032 V001 failed only on `git diff --check` (trailing space after the "Required red/green commit pairs" label in A001; the same in J009, J018, J020); workers report the check clean without the base range. Coordinator removed the spaces inline (i0108-j023 72198fc2, i0108-j032 540e4664). Operator "Ok" to J037: a mechanical check instead of prose.
 
 - 2026-12-18: During the I0108 workflow review (stage 5, integration) the coordinator observed that the LOW/MEDIUM/HIGH risk that decides whether a job merges under the standing permission is the coordinator's own unrecorded judgment, and proposed a check (I0108 J013). Operator: "lo del juicio lo tratare a futuro". The operator then asked to evaluate Warp's merge-risk page (https://www.warp.dev/merge-risk and its skill warpdotdev/common-skills `.agents/skills/merge-risk/SKILL.md`: Alignment, Impact x2, Verification x2, Rollback cost x1.5, Error detection; weighted mean, low < 1.5, medium < 2.25, high >= 2.25), the Claude Ship post (https://claude.dev/blog/the-work-after-you-open-a-pr/: Claude Approvals path rules, strictest rule wins, no-override human paths, observe before enforce) and Claude Code's eval-builder. Coordinator recommendation: the independent reviewer scores merge risk with an adapted rubric, mechanical floors from machine-readable person-only paths cannot be lowered, `isswf-integrate` reads the risk from the review record, observe mode first; Claude Approvals, /ship and /steward stay outside the factory (Claude-only, cloud, billed, no Windows watch). Operator: "añadelo como inicitiva no?", then "perdon queria decir como jobs de la 108": the merge-risk work is jobs J013-J017 of I0108 (the briefly created I0109 was removed before publication). Each job is pending until the operator starts it.
 - 2026-12-18: Reserved: `REVIEW.md` and grant or authority code are operator-reserved changes; J013 and J016 touch them and need the operator's approval at integration even under an initiative start.
@@ -524,7 +525,7 @@ Integration: initiative-branch
 
 - Status: pending
 - Size: S, dispatch selection fix
-- Objective: A task's `Override: model=<m> effort=<e>` line changes the model and effort `isswf dispatch` launches with, so the override the guard demands is the one the call carries
+- Objective: A per-call model and effort choice (the `Override:` line or a `--selection` file) reaches both the launch and the review record, so the override the guard demands is the one the call carries and the record states the model that ran
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J035/brief-r1.md) (pending until prepared)
 - Blocker: None.
@@ -532,7 +533,7 @@ Integration: initiative-branch
 
 ### Acceptance
 
-- `isswf dispatch` with a task holding one valid `Override:` line launches acpx with that model and effort on Claude and Pi, and records them in `run.json`; without the line it keeps the selection entry; a malformed or repeated line keeps its refusal; tests cover both hosts' argv; en/es docs match. Found 2026-12-18: an Override task was refused `refused-selection` because the call still carried the selection's `sonnet`; the trial used `--selection` instead.
+- `isswf dispatch` with a task holding one valid `Override:` line launches acpx with that model and effort on Claude and Pi, and records them in `run.json`; without the line it keeps the selection entry; a malformed or repeated line keeps its refusal; `isswf-review-prepare prepare` accepts `--selection <absolute file>` (or reads the task's Override line) so the review record states the model and effort the reviewer actually runs with, and the printed `dispatch` command carries the same choice; tests cover both hosts' argv; en/es docs match. Found 2026-12-18: an Override task was refused `refused-selection` because the call still carried the selection's `sonnet`; the trial used `--selection` instead.
 
 ## J036
 
@@ -546,4 +547,18 @@ Integration: initiative-branch
 
 ### Acceptance
 
-- `deriveJobState` reports a new derived state (for example `ready`) for an `in-progress` job with a passing review that covers its head and no merge into the initiative branch; no plan status is written by hand for it; `isswf-status`, the initiatives pane (its own color, es/en labels) and the director count it apart from in-progress work and name what it waits for (merge, operator approval); GLOSSARY en/es gains the term; focused tests.
+- `deriveJobState` reports a new derived state (for example `ready`) for an `in-progress` job with a passing review that covers its head and no merge into the initiative branch; no plan status is written by hand for it; `isswf-status`, the initiatives pane (its own color, es/en labels, and collapsed to one line by default like other settled jobs) and the director count it apart from in-progress work and name what it waits for (merge, operator approval); GLOSSARY en/es gains the term; focused tests.
+
+## J037
+
+- Status: pending
+- Size: S, record check
+- Objective: Trailing whitespace in an initiative record and a `git diff --check` reported clean without the candidate range are caught when the record is written, not by the reviewer
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J037/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Brief when the order reaches it.
+
+### Acceptance
+
+- The attempt template no longer leaves a label line ending in a space when its nested lines are filled; the record checker used by attempt and review records (and the plan commit guard for staged records) refuses a record line with trailing whitespace, naming file and line; an attempt record's `git diff --check` line must name the base range it ran over (`git diff --check <base> <candidate>` or equivalent), otherwise it is refused as unbound; focused tests cover both refusals and an accepted record; en/es docs match. Found 2026-12-18: J009 V002 F6, J023 V001 F1 and J032 V001 F1 failed on this alone.
