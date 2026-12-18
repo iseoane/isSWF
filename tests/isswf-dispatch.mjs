@@ -1,4 +1,4 @@
-import { defaultAcpxPath, handoffReadOptions, killWindowsTree, parseWindowsProcessTable, primaryRootOf } from '../tools/isswf-dispatch-core.mjs';
+import { defaultAcpxPath, handoffReadOptions, killWindowsTree, parseWindowsProcessTable, primaryRootOf, registerRun } from '../tools/isswf-dispatch-core.mjs';
 import { gitFixtureArgs, initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -109,6 +109,7 @@ const record = {
   piAgentDir: piAgentDir ?? null,
   piSettings: piSettingsPath && existsSync(piSettingsPath) ? JSON.parse(readFileSync(piSettingsPath, 'utf8')) : null,
 };
+record.runJsonAtLaunch = process.env.STANDIN_RUN_JSON && existsSync(process.env.STANDIN_RUN_JSON) ? JSON.parse(readFileSync(process.env.STANDIN_RUN_JSON, 'utf8')) : null;
 writeFileSync(process.env.STANDIN_RECORD, JSON.stringify(record));
 if (process.env.STANDIN_SELF_PID) writeFileSync(process.env.STANDIN_SELF_PID, String(process.pid));
 const option = (id, category, values) => ({ id, name: id, type: 'select', ...(category ? { category } : {}), currentValue: values[0], options: values.map(value => ({ value, name: value })) });
@@ -205,10 +206,14 @@ const envFor = (name, mode) => ({
   PI_SUBAGENT_EXTENSION_BINDINGS: 'inherited-coordinator-binding',
   ISSWF_GIT_EVIDENCE_BINDINGS: 'inherited-claude-binding',
   PI_CODING_AGENT_DIR: join(root, 'pi-agent'),
+  // The run index lives under the user data directory; a test keeps it in the fixture root.
+  XDG_DATA_HOME: join(root, 'data-home'),
+  LOCALAPPDATA: join(root, 'data-home'),
   STANDIN_MODE: mode,
   STANDIN_RECORD: join(root, `${name}.record.json`),
   STANDIN_PROMPT: join(root, `${name}.prompt.txt`),
   STANDIN_PID: join(root, `${name}.pid`),
+  STANDIN_RUN_JSON: join(root, `${name}.records`, 'run.json'),
   STANDIN_SELF_PID: join(root, `${name}.standin.pid`),
   FAKE_PI_RECORD: join(root, `${name}.fake-pi.json`),
 });
@@ -363,6 +368,12 @@ try {
     assert.equal(rules.status, 0, `${rules.stdout}${rules.stderr}`);
   }
 
+  // The run-state reader is checked by a focused test that calls no model.
+  {
+    const runs = spawnSync(process.execPath, [join(source, 'tests/isswf-runs.mjs')], { encoding: 'utf8', windowsHide: true, timeout: 60000 });
+    assert.equal(runs.status, 0, `${runs.stdout}${runs.stderr}`);
+  }
+
   const { dispatch } = await import(pathToFileURL(corePath).href);
   const recordDirFor = name => join(root, `${name}.records`);
   const run = (name, mode, options = {}) => {
@@ -401,6 +412,55 @@ try {
     // Only a worker writes an attempt record, so another role's prompt carries no Run line.
     await run('run-line-researcher', 'ok', { role: 'isswf-researcher', task: baseTask() });
     assert.doesNotMatch(await readFile(envFor('run-line-researcher', 'ok').STANDIN_PROMPT, 'utf8'), /Run line/u);
+  }
+
+  // run.json exists before the agent launches and names the run; the initiative and job come from the task's brief line.
+  {
+    const result = await run('run-json', 'ok');
+    const atLaunch = JSON.parse(await readFile(envFor('run-json', 'ok').STANDIN_RECORD, 'utf8')).runJsonAtLaunch;
+    assert.equal(atLaunch.project, project);
+    assert.equal(atLaunch.initiative, 'I0001');
+    assert.equal(atLaunch.job, 'J001');
+    assert.equal(atLaunch.role, 'isswf-worker');
+    assert.equal(atLaunch.agent, 'pi');
+    assert.equal(atLaunch.model, PI_MODEL);
+    assert.equal(atLaunch.effort, 'medium');
+    assert.equal(atLaunch.pid, process.pid);
+    assert.equal(atLaunch.startedAt, result.startedAt);
+    assert.deepEqual(JSON.parse(await readFile(join(recordDirFor('run-json'), 'run.json'), 'utf8')), atLaunch, 'the file is not rewritten after launch');
+    const bare = await run('run-json-bare', 'ok', { role: 'isswf-researcher', task: 'Read the base ref.\ncheckpoint ' + checkpoint + '\nbase ' + checkpoint + '\nsee ' + BRIEF });
+    assert.equal(JSON.parse(await readFile(join(recordDirFor('run-json-bare'), 'run.json'), 'utf8')).role, 'isswf-researcher');
+    assert.equal(bare.status, 'finished');
+  }
+
+
+  // The run is also registered in the per-user index the panes read, and a registration prunes entries whose record directory is gone.
+  {
+    const indexDir = join(root, 'data-home', 'isswf', 'runs', 'index');
+    await mkdir(indexDir, { recursive: true });
+    await writeFile(join(indexDir, 'stale.json'), JSON.stringify({ version: 1, kind: 'isswf.dispatch.index', dispatchId: 'stale', project, recordDir: join(root, 'no-such.records') }));
+    await mkdir(join(root, 'done.records'), { recursive: true });
+    await writeFile(join(root, 'done.records', 'result.json'), '{}');
+    await writeFile(join(indexDir, 'done.json'), JSON.stringify({ version: 1, kind: 'isswf.dispatch.index', dispatchId: 'done', project, recordDir: join(root, 'done.records') }));
+    const result = await run('run-index', 'ok');
+    assert.deepEqual(JSON.parse(await readFile(join(indexDir, `${result.dispatchId}.json`), 'utf8')), { version: 1, kind: 'isswf.dispatch.index', dispatchId: result.dispatchId, project, recordDir: recordDirFor('run-index') });
+    assert.equal(await stat(join(indexDir, 'stale.json')).then(() => true, () => false), false, 'the stale entry is pruned');
+    assert.equal(await stat(join(indexDir, 'done.json')).then(() => true, () => false), false, 'the finished entry is pruned');
+    // A prune unlink that fails (a reader holding the file on Windows, a parallel dispatch removing it first) never stops the own entry.
+    {
+      const exists = path => stat(path).then(() => true, () => false);
+      await mkdir(join(root, 'gone.records'), { recursive: true });
+      await writeFile(join(root, 'gone.records', 'result.json'), '{}');
+      for (const id of ['a-held', 'b-held']) await writeFile(join(indexDir, `${id}.json`), JSON.stringify({ version: 1, kind: 'isswf.dispatch.index', dispatchId: id, project, recordDir: join(root, 'gone.records') }));
+      const failing = async path => { if (path.endsWith('a-held.json')) throw Object.assign(new Error('EPERM'), { code: 'EPERM' }); await unlink(path); };
+      await registerRun({ env: { ...process.env, XDG_DATA_HOME: join(root, 'data-home'), LOCALAPPDATA: join(root, 'data-home') }, platform: process.platform, dispatchId: 'own-run', project, recordDir: join(root, 'own.records') }, { unlink: failing });
+      assert.equal(await exists(join(indexDir, 'own-run.json')), true, 'the own entry is written although one prune failed');
+      assert.equal(await exists(join(indexDir, 'b-held.json')), false, 'the other finished entry is still pruned');
+      await unlink(join(indexDir, 'a-held.json'));
+      await unlink(join(indexDir, 'own-run.json'));
+    }
+    const unregistered = (await run('run-index-none', 'ok', { env: { ...envFor('run-index-none', 'ok'), XDG_DATA_HOME: '', HOME: '', LOCALAPPDATA: '' } }));
+    assert.equal(unregistered.status, 'finished', 'a missing data directory does not stop the dispatch');
   }
 
   // Without --acpx the dispatch resolves the standard pinned prefix under the user data directory, per platform.

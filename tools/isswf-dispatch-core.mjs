@@ -2,10 +2,12 @@
 import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { closeSync, constants, openSync } from 'node:fs';
-import { access, chmod, copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { access, chmod, copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, unlink, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, win32 } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { briefIdentity } from './isswf-runs-core.mjs';
+import { indexEntry, runIndexDir, userDataDir } from './isswf-runs-view-core.mjs';
 import { assignmentOf, resolveDir, samePath } from './isswf-branch-guard-core.mjs';
 import { ACPX_PINS } from './isswf-acpx-pins.mjs';
 import { resolveHost } from './isswf-director.mjs';
@@ -601,13 +603,32 @@ const nodeModulesOf = file => {
  * Only an absolute value counts; without one the answer is undefined and the caller refuses with the install steps.
  */
 export function defaultAcpxPath({ env = process.env, platform = process.platform } = {}) {
-  const paths = platform === 'win32' ? win32 : posix;
-  const absolute = value => typeof value === 'string' && value !== '' && paths.isAbsolute(value) ? value : undefined;
-  const home = absolute(env.HOME);
-  const dataDir = platform === 'win32'
-    ? absolute(env.LOCALAPPDATA)
-    : absolute(env.XDG_DATA_HOME) ?? (home !== undefined ? paths.join(home, '.local', 'share') : undefined);
-  return dataDir === undefined ? undefined : paths.join(dataDir, 'isswf', 'acpx', 'node_modules', 'acpx', 'dist', 'cli.js');
+  const dataDir = userDataDir({ env, platform });
+  return dataDir === undefined ? undefined : (platform === 'win32' ? win32 : posix).join(dataDir, 'isswf', 'acpx', 'node_modules', 'acpx', 'dist', 'cli.js');
+}
+
+/**
+ * Registers a run in the per-user index the panes read (`<user data directory>/isswf/runs/index/<dispatchId>.json`) and removes the
+ * entries whose record directory no longer exists. The index is a convenience: a failure to write it never stops the dispatch.
+ */
+export async function registerRun({ env, platform, dispatchId, project, recordDir }, { unlink: unlinkEntry = unlink } = {}) {
+  const indexDir = runIndexDir({ env, platform });
+  if (indexDir === undefined) return;
+  try {
+    await mkdir(indexDir, { recursive: true });
+    await writeFile(join(indexDir, `${dispatchId}.json`), `${JSON.stringify(indexEntry({ dispatchId, project, recordDir }))}\n`, { mode: PRIVATE_FILE });
+    for (const name of await readdir(indexDir)) {
+      if (!name.endsWith('.json') || name === `${dispatchId}.json`) continue;
+      // Each entry is pruned on its own: one that another dispatch removed first, or a reader holds open, leaves the rest of the sweep intact.
+      try {
+        const entry = await readFile(join(indexDir, name), 'utf8').then(JSON.parse, () => undefined);
+        if (typeof entry?.recordDir !== 'string') continue;
+        // A finished run (result.json present) or a deleted record directory no longer belongs in the index.
+        const retained = await stat(join(entry.recordDir, 'result.json')).then(() => false, () => stat(entry.recordDir).then(() => true, () => false));
+        if (!retained) await unlinkEntry(join(indexDir, name));
+      } catch { /* a later registration prunes it */ }
+    }
+  } catch { /* the index is best effort */ }
 }
 
 const DEFAULT_ACPX_STEPS = 'create a pinned prefix whose absolute path ends in /isswf/acpx, copy the release\'s delegation/package.json and delegation/package-lock.json into it, install them with `npm ci --prefix <pinned prefix> --ignore-scripts`, and pass <prefix>/node_modules/acpx/dist/cli.js as --acpx (docs/en/installation.md)';
@@ -734,7 +755,7 @@ function foreignFactoryRoot(task, factoryRoot) {
 /**
  * Runs a role on one target agent through the real acpx CLI in `project`, a checkout whose state holds the plan, brief and `dispatch-selection.json`.
  * Refuses validation, guard and read-only configuration failures with a named `code` before creating the record directory or starting acpx.
- * Writes `stream.ndjson`, `stderr.log` and `result.json` under `recordDir` and returns the result object.
+ * Writes `run.json` before the launch, then `stream.ndjson`, `stderr.log` and `result.json`, under `recordDir` and returns the result object.
  * `agentCommand` replaces the pinned adapter command passed through acpx's `--agent` escape hatch (tests use a stand-in ACP agent).
  * `agentRows` replaces the agent table (tests use a stand-in row).
  * `killProcessTree` replaces the tree-termination probe so tests can exercise unconfirmed cleanup.
@@ -757,7 +778,7 @@ async function briefSize(checkout, task) {
 }
 
 async function runDispatch({
-  project, agent, role, task, recordDir, acpx, timeoutMs, selection,
+  project, agent, role, task, taskFile, recordDir, acpx, timeoutMs, selection,
   env = process.env, platform = process.platform, agentCommand, factoryRoot = DEFAULT_FACTORY_ROOT,
   agentRows = AGENTS, killProcessTree = killTree,
 } = {}, cleanup) {
@@ -881,7 +902,11 @@ async function runDispatch({
   const acpxArgs = ['--format', 'json', ...readOnlyGlobalArgs, '--cwd', checkout, '--model', entry.model, ...profileArgs, ...evidenceOptions.args, ...acpxAgentArgs];
   const argv = [process.execPath, acpxCli, ...acpxArgs];
   const startedAt = new Date().toISOString();
+  // The run record exists before the agent launches; the pid is this process, which stays alive until `result.json` is written.
+  const runRecord = { version: 1, kind: 'isswf.dispatch.run', project: checkout, ...briefIdentity(task), role, agent, model: entry.model, effort: entry.effort, startedAt, pid: process.pid, ...(taskFile !== undefined && { taskFile }) };
   const fds = [openSync(streamPath, 'w', PRIVATE_FILE), openSync(stderrPath, 'w', PRIVATE_FILE)];
+  await writeFile(join(recordDir, 'run.json'), `${JSON.stringify(runRecord, null, 2)}\n`, { mode: PRIVATE_FILE });
+  await registerRun({ env, platform, dispatchId, project: checkout, recordDir });
   const childEnv = withPathPrefix({ ...inheritedEnv, ...readOnlyEnv, [DISPATCH_MARKER]: dispatchId, ...evidenceOptions.env }, evidenceOptions.pathEntry, platform);
   let child;
   try {

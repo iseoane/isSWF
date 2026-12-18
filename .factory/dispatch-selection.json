@@ -19,11 +19,11 @@
         "effort": "low"
       },
       "isswf:isswf-researcher": {
-        "model": "nan/deepseek-v4-flash",
+        "model": "sonnet",
         "effort": "high"
       },
       "isswf-researcher": {
-        "model": "nan/deepseek-v4-flash",
+        "model": "sonnet",
         "effort": "high"
       },
       "isswf:isswf-planner": {

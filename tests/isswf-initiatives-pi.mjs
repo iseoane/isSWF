@@ -115,6 +115,44 @@ try {
   };
   const within = (promise, ms) => Promise.race([Promise.resolve(promise).then(() => true), new Promise(settle => setTimeout(() => settle(false), ms))]);
 
+  // Running dispatch runs of the project come first, from the per-user run index; a finished run and another project's run do not.
+  {
+    const dataHome = join(root, 'data');
+    const index = (id, runProject) => JSON.stringify({ version: 1, kind: 'isswf.dispatch.index', dispatchId: id, project: runProject, recordDir: join(root, 'rec', id) });
+    const run = (id, pid, extra = {}) => ({ [join(root, 'rec', id, 'run.json')]: JSON.stringify({ version: 1, project, initiative: 'I0105', job: 'J002', role: 'isswf-worker', model: 'm', effort: 'high', startedAt: '2026-12-17T10:00:00.000Z', pid, ...extra }) });
+    const update = body => JSON.stringify({ jsonrpc: '2.0', method: 'session/update', params: { update: body } });
+    const written = {
+      [join(dataHome, 'isswf/runs/index/live.json')]: index('live', project),
+      ...run('live', process.pid),
+      [join(root, 'rec/live/stream.ndjson')]: `${update({ sessionUpdate: 'usage_update', used: 1234, size: 9, cost: { amount: 0.5, currency: 'USD' } })}\n${update({ sessionUpdate: 'tool_call', title: 'Bash npm test' })}\n`,
+      [join(dataHome, 'isswf/runs/index/lost.json')]: index('lost', project),
+      ...run('lost', 2_000_000_000, { job: 'J003' }),
+      [join(dataHome, 'isswf/runs/index/done.json')]: index('done', project),
+      ...run('done', process.pid, { job: 'J004' }),
+      [join(root, 'rec/done/result.json')]: '{}',
+      [join(dataHome, 'isswf/runs/index/other.json')]: index('other', join(root, 'other')),
+      ...run('other', process.pid, { job: 'J005', project: join(root, 'other') }),
+    };
+    for (const [path, text] of Object.entries(written)) {
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, text);
+    }
+    const lines = await extension.runLines(project, { env: { XDG_DATA_HOME: dataHome, LOCALAPPDATA: dataHome }, platform: process.platform, now: Date.parse('2026-12-17T10:12:03.000Z') });
+    assert.deepEqual(lines, ['I0105/J002 · worker · m high · 12m03s · 1,234 tok · $0.50 · Bash npm test', 'I0105/J003 · worker · m high · 12m03s · orphaned']);
+    assert.deepEqual(await extension.runLines(project, { env: {}, platform: 'linux' }), [], 'without a data directory there is no index');
+    const grouped = await extension.directorSubagents([project, join(root, 'quiet'), join(root, 'other')], { env: { XDG_DATA_HOME: dataHome, LOCALAPPDATA: dataHome }, platform: process.platform, now: Date.parse('2026-12-17T10:12:03.000Z') });
+    assert.deepEqual(grouped, { subagents: [
+      { project, lines: ['I0105/J002 · worker · m high · 12m03s · 1,234 tok · $0.50 · Bash npm test', 'I0105/J003 · worker · m high · 12m03s · orphaned'] },
+      { project: join(root, 'other'), lines: ['I0105/J005 · worker · m high · 12m03s'] },
+    ], subagentsOmitted: 0 });
+    assert.deepEqual(await extension.directorSubagents([project], { env: {}, platform: 'linux' }), {}, 'without a data directory there is no index');
+    const withRuns = session({ io: { env: { XDG_DATA_HOME: dataHome, LOCALAPPDATA: dataHome } } });
+    await withRuns.emit('session_start', { reason: 'startup' });
+    await withRuns.emit('input', { text: '/skill:isswf-coordinator plan this' });
+    assert.match(last(withRuns).lines[0], /^I0105\/J002 · worker · m high · .* · 1,234 tok · \$0\.50 · Bash npm test$/);
+    assert.deepEqual(last(withRuns).lines.slice(2), expected, 'the initiatives follow the runs');
+  }
+
   // A coordinator session shows the widget below the editor and refreshes it when a run settles.
   const pi = session();
   await pi.emit('session_start', { reason: 'startup' });
