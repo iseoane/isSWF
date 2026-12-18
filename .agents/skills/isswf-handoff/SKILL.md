@@ -40,6 +40,7 @@ The step ends when the prompt carries the `handoff`, `handoff-sha256` and `candi
 | `invalid-checkpoint`, `invalid-base`, `invalid-candidate` | Not a full 40-hex SHA on the manual route, or not a hexadecimal commit name the preferred route can resolve to one commit; correct the input. |
 | `candidate-not-descendant` | The base is not an ancestor of the candidate; confirm the pair with the writer's report. |
 | `job-not-in-progress`, `brief-not-found` | Fix the plan or the brief first; the tool does not edit records. |
+| `brief-no-checks` | The brief at the checkpoint lists no check under `Checks and expected evidence`; add the checks of the affected behavior and its consumers (backticked commands), commit the brief and use that commit as the checkpoint. |
 | `out-inside-project`, `invalid-out` | Choose an absolute directory outside the project. |
 | `reviewer-selection-missing` | `dispatch-selection.json` has no model and effort for the reviewer on this host. |
 | `diff-too-large` | The diff is over 4 MiB, which the Claude hook cannot read. Review a smaller candidate range. |
