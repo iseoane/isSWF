@@ -3,7 +3,7 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "84e11b6b04fe601ed5f88170ea1f2f8d094d1f056a63438f63e77c60371423f9"
+      "sha256": "28004f1279ae96ddd5b69fc744e8b5b622aeb902f3ef2bdad376678cb9ae983a"
     },
     {
       "path": ".github/workflows/quality.yml",
@@ -317,6 +317,27 @@
       "timeoutSeconds": 300
     },
     {
+      "id": "isswf-trace-reads",
+      "argv": [
+        "node",
+        "tests/isswf-trace-reads.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/isswf-trace-reads.mjs",
+        "tools/isswf-trace-reads-core.mjs",
+        "tools/isswf-brief-methodology-core.mjs",
+        "tests/isswf-trace-reads.mjs",
+        "tests/fixtures/trace-reads/"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
       "id": "isswf-projects",
       "argv": [
         "node",
@@ -550,6 +571,7 @@
         "tools/isswf-dogfood.mjs",
         "tools/isswf-director-pane-core.mjs",
         "tools/isswf-director.mjs",
+        "tools/isswf-host-command.mjs",
         "tools/isswf-plan-core.mjs",
         "tools/isswf-prices.mjs",
         "tools/isswf-projects.mjs",
@@ -647,6 +669,7 @@
         "tools/isswf-compaction-core.mjs",
         "tools/isswf-dispatch-guard-core.mjs",
         "tools/isswf-handoff-core.mjs",
+        "tools/isswf-host-command.mjs",
         "tools/isswf-handoff-coverage-core.mjs",
         "tools/isswf-handoff.mjs",
         "tools/isswf-launch-notes.mjs",
@@ -687,6 +710,7 @@
         "tools/isswf-compaction-core.mjs",
         "tools/isswf-dispatch-guard-core.mjs",
         "tools/isswf-handoff-core.mjs",
+        "tools/isswf-host-command.mjs",
         "tools/isswf-handoff-coverage-core.mjs",
         "tools/isswf-handoff.mjs",
         "tools/isswf-launch-notes.mjs",
@@ -727,6 +751,7 @@
         "tools/isswf-compaction-core.mjs",
         "tools/isswf-dispatch-guard-core.mjs",
         "tools/isswf-handoff-core.mjs",
+        "tools/isswf-host-command.mjs",
         "tools/isswf-handoff-coverage-core.mjs",
         "tools/isswf-handoff.mjs",
         "tools/isswf-launch-notes.mjs",
@@ -766,6 +791,7 @@
         "tools/isswf-compaction-core.mjs",
         "tools/isswf-dispatch-guard-core.mjs",
         "tools/isswf-handoff-core.mjs",
+        "tools/isswf-host-command.mjs",
         "tools/isswf-handoff-coverage-core.mjs",
         "tools/isswf-handoff.mjs",
         "tools/isswf-launch-notes.mjs",
@@ -806,6 +832,7 @@
         "tools/isswf-compaction-core.mjs",
         "tools/isswf-dispatch-guard-core.mjs",
         "tools/isswf-handoff-core.mjs",
+        "tools/isswf-host-command.mjs",
         "tools/isswf-handoff-coverage-core.mjs",
         "tools/isswf-handoff.mjs",
         "tools/isswf-launch-notes.mjs",
@@ -844,6 +871,7 @@
         "tools/isswf-compaction-core.mjs",
         "tools/isswf-dispatch-guard-core.mjs",
         "tools/isswf-handoff-core.mjs",
+        "tools/isswf-host-command.mjs",
         "tools/isswf-handoff-coverage-core.mjs",
         "tools/isswf-handoff.mjs",
         "tools/isswf-launch-notes.mjs",
@@ -1067,6 +1095,7 @@
         "tools/isswf-flow-core.mjs",
         "tools/isswf-flow.mjs",
         "tools/isswf-handoff-core.mjs",
+        "tools/isswf-host-command.mjs",
         "tools/isswf-handoff-coverage-core.mjs",
         "tools/isswf-handoff.mjs",
         "tools/isswf-integration-gate-core.mjs",
