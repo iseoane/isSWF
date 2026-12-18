@@ -49,21 +49,19 @@ function identityProblems({ authorEmail, committerEmail, message = '', allowlist
   return problems;
 }
 
-/** Problems with the identity a commit would carry, read from the environment or the configured address. */
-export function environmentProblems({ configuredEmail, allowlist }) {
-  const authorEmail = process.env.GIT_AUTHOR_EMAIL ?? configuredEmail;
-  const committerEmail = process.env.GIT_COMMITTER_EMAIL ?? configuredEmail;
+/** Problems with the identity a commit would carry; each role's address is given, else read from the environment or the configured address. */
+export function environmentProblems({ configuredEmail, allowlist, authorEmail = process.env.GIT_AUTHOR_EMAIL ?? configuredEmail, committerEmail = process.env.GIT_COMMITTER_EMAIL ?? configuredEmail }) {
   return identityProblems({ authorEmail, committerEmail, allowlist, where: 'the configured identity' });
 }
 
-function git(cwd, args) {
+function runGit(cwd, args) {
   return execFileSync('git', args, {
     cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
     env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
   });
 }
 
-function tagProblems(commits, tagObjects, allowlist, cwd) {
+function tagProblems(commits, tagObjects, allowlist, cwd, git) {
   const problems = [];
   for (const line of git(cwd, ['for-each-ref', `--format=${TAG_FORMAT}`, 'refs/tags']).split('\n').filter(Boolean)) {
     const [type, name, tagger, target, object] = line.split('\0');
@@ -73,8 +71,8 @@ function tagProblems(commits, tagObjects, allowlist, cwd) {
   return problems;
 }
 
-/** Problems with the identities of the commits that `revisions` resolves, and of annotated tags in that range. */
-export function checkRevisions(revisions, { cwd = process.cwd(), allowlist = loadAllowlist(), tagObjects = [] } = {}) {
+/** Problems with the identities of the commits that `revisions` resolves, and of annotated tags in that range. `git(cwd, args)` returns stdout and defaults to `git` from PATH. */
+export function checkRevisions(revisions, { cwd = process.cwd(), allowlist = loadAllowlist(), tagObjects = [], git = runGit } = {}) {
   const fields = git(cwd, ['log', `--format=${COMMIT_FORMAT}`, ...revisions]).split('\0');
   fields.shift();
   const problems = [];
@@ -84,7 +82,7 @@ export function checkRevisions(revisions, { cwd = process.cwd(), allowlist = loa
     commits.add(sha);
     problems.push(...identityProblems({ authorEmail, committerEmail, message, allowlist, where: sha }));
   }
-  return [...problems, ...tagProblems(commits, new Set(tagObjects), allowlist, cwd)];
+  return [...problems, ...tagProblems(commits, new Set(tagObjects), allowlist, cwd, git)];
 }
 
 function usage(message) {
