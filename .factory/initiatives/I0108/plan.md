@@ -515,17 +515,21 @@ Integration: initiative-branch
 
 ## J033
 
-- Status: in-progress
+- Status: completed
 - Size: M, contract change with migration
 - Objective: isSWF reads its identity allowlist from an isSWF-owned location, so a project's own `.github/allowed-identities.json` never collides with it (issue #79)
 - Depends on: J032
 - Brief: [brief-r1.md](jobs/J033/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - The integration identity check reads the allowlist only from the chosen isSWF-owned location; this repository's own guard and CI keep working; existing projects get a documented migration and a clear refusal until they move; en/es docs; focused tests.
+
+### Evidence
+
+- Merged into initiative/I0108, review V001 passed, job-tier stamp on the code commit
 
 ## J034
 
