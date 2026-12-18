@@ -207,9 +207,29 @@ const COMMIT = /(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])/u;
 // An entry reports a check as run when it states an outcome; "not run" or "skipped" beside an outcome does not exempt it.
 const OUTCOME = /\bexits? \d+\b|\b(?:pass(?:es|ed)?|fail(?:s|ed)?|clean|ok)\b/iu;
 
+// A "; " separates entries unless it sits inside parentheses or a backtick span, where it belongs to its entry.
+function splitEntries(raw) {
+  const pieces = [];
+  let start = 0;
+  let depth = 0;
+  let ticks = false;
+  for (let index = 0; index < raw.length; index++) {
+    const char = raw[index];
+    if (char === '`') ticks = !ticks;
+    else if (!ticks && char === '(') depth++;
+    else if (!ticks && char === ')') depth = Math.max(0, depth - 1);
+    else if (!ticks && depth === 0 && char === ';' && /\s/u.test(raw[index + 1] ?? '')) {
+      pieces.push(raw.slice(start, index));
+      start = index + 1;
+    }
+  }
+  pieces.push(raw.slice(start));
+  return pieces;
+}
+
 /**
  * The checks an attempt record reports as run: the entries of its checks field (the label's own text and the bullets nested
- * under it, each split at "; ") that state an outcome. `named` is set when the entry or the
+ * under it, each split at "; " outside parentheses and backticks) that state an outcome. `named` is set when the entry or the
  * label's own text carries a full commit SHA.
  * @returns {{ line: number, entry: string, named: boolean }[]}
  */
@@ -220,7 +240,7 @@ export function reportedChecks(text) {
   const [label] = CHECKS_LABEL.exec(lines[start]);
   const checks = [];
   const add = (index, raw) => {
-    for (const piece of raw.split(/;\s+/u)) {
+    for (const piece of splitEntries(raw)) {
       const entry = piece.trim();
       if (entry !== '' && !/^`?</u.test(entry) && OUTCOME.test(entry)) checks.push({ line: index + 1, entry, named: COMMIT.test(label) || COMMIT.test(entry) });
     }
@@ -230,10 +250,24 @@ export function reportedChecks(text) {
   return checks;
 }
 
+// `git diff --check` followed by the revisions it ran over: a hex object name, `HEAD`, a `A..B` or `A...B` range, with option flags in between.
+const DIFF_CHECK = /git diff --check((?:\s+(?:-{1,2}[\w-]+|[0-9a-f]{7,40}(?:\.{2,3}[\w~^-]+)?|HEAD(?:[~^]\d*)*(?:\.{2,3}[\w~^-]+)?|[\w~^-]+\.{2,3}[\w~^-]+))*)/u;
+// A bare `git diff --check` reads only the working tree, so it says nothing about the candidate; the entry needs two revisions or a range.
+const rangeBound = tokens => { const revisions = tokens.filter(token => !token.startsWith('-')); return revisions.length > 1 || revisions.some(token => token.includes('..')); };
+
 function checkViolations(text) {
-  return reportedChecks(text)
-    .filter(({ named }) => !named)
-    .map(({ line, entry }) => ({ code: 'check-without-commit', field: 'Checks run and observed results', line, message: `check reported as run names no full commit SHA: "${entry.slice(0, 160)}"` }));
+  return reportedChecks(text).flatMap(({ line, entry, named }) => {
+    const found = DIFF_CHECK.exec(entry);
+    return [
+      ...(named ? [] : [{ code: 'check-without-commit', field: 'Checks run and observed results', line, message: `check reported as run names no full commit SHA: "${entry.slice(0, 160)}"` }]),
+      ...(found && !rangeBound(found[1].trim().split(/\s+/u).filter(Boolean)) ? [{ code: 'diff-check-unbound', field: 'Checks run and observed results', line, message: `the \`git diff --check\` entry names no base range: "${entry.slice(0, 160)}"; write \`git diff --check <base> <candidate>\`` }] : []),
+    ];
+  });
+}
+
+// `git diff --check` refuses a line that ends in a space or tab; the carriage return of a CRLF record is not part of the line.
+function trailingWhitespaceViolations(text) {
+  return text.split('\n').flatMap((raw, index) => (/[ \t]$/u.test(raw.replace(/\r$/u, '')) ? [{ code: 'trailing-whitespace', line: index + 1, message: `line ${index + 1} ends with whitespace, which \`git diff --check\` refuses` }] : []));
 }
 
 const ID_LABELS = { A: 'Job ID and attempt ID:', V: 'Job ID and review ID:' };
@@ -391,6 +425,19 @@ export function correctionChainRequest({ text, jobRecords }) {
   return candidate && commits.length ? { candidate, commits } : undefined;
 }
 
+// The record templates state each rule below on one line that starts with its name; a refusal points the writer to that line.
+// A refusal code maps to the template rule that states it: the checker's `missing-field` is `template-field-missing`, and the round refusals that follow a review are stated by `review-round-without-correction`.
+const TEMPLATE_RULES = new Map([
+  ...['check-without-commit', 'diff-check-unbound', 'trailing-whitespace', 'review-round-without-correction', 'memory-line-missing', 'run-id-unknown'].map(rule => [rule, rule]),
+  ['missing-field', 'template-field-missing'],
+  ['review-round-unchained', 'review-round-without-correction'],
+  ['review-candidate-mismatch', 'review-round-without-correction'],
+]);
+/** The sentence that names the template line to follow for `rule`; `kind` is the record's `A` or `V` prefix. */
+export const ruleHint = (rule, kind) => `See rule \`${rule}\` in the ${kind === 'A' ? 'attempt' : 'review'} template.`;
+/** `violations` with the template-rule sentence added to each refusal a template line states; `kind` is the record's `A` or `V` prefix. */
+export const withRuleHints = (violations, kind) => violations.map(violation => (TEMPLATE_RULES.has(violation.code) ? { ...violation, message: `${violation.message}. ${ruleHint(TEMPLATE_RULES.get(violation.code), kind)}` } : violation));
+
 /**
  * Checks one plan or record file and only reports: it never edits, grants or starts anything.
  * `path` may use `\` or `/`. `jobFiles` maps a job ID to the file names in its directory and is
@@ -410,6 +457,7 @@ export function checkRecord({ path, text, jobFiles, basePlan, newRecord, launche
   const name = baseName(path);
   let violations = [];
   if (name === 'plan.md') violations = planViolations(text, jobFiles, basePlan, newRecord);
-  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...verdictViolations(text), ...defectClassViolations(text), ...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...changedPathsLabelViolations(text), ...changedPathViolations(text, diffPaths)] : []), ...(newRecord === true && name[0] in TIMESTAMP_LABELS ? timestampViolations(name[0], text, now) : []), ...(newRecord === true ? [...identityViolations(path, name, text), ...memoryViolations(text, brief), ...briefSizeViolations(brief)] : [])];
+  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...verdictViolations(text), ...defectClassViolations(text), ...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true ? trailingWhitespaceViolations(text) : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...changedPathsLabelViolations(text), ...changedPathViolations(text, diffPaths)] : []), ...(newRecord === true && name[0] in TIMESTAMP_LABELS ? timestampViolations(name[0], text, now) : []), ...(newRecord === true ? [...identityViolations(path, name, text), ...memoryViolations(text, brief), ...briefSizeViolations(brief)] : [])];
+  if (RECORD_NAME.test(name)) violations = withRuleHints(violations, name[0]);
   return { ok: violations.length === 0, violations };
 }

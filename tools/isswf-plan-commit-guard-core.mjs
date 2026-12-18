@@ -1,13 +1,14 @@
 // No Node imports, like isswf-branch-guard-core.mjs: the Claude hooks module passes `$.process` and `$.fs`, and Pi passes `execFile` and `readFile`.
 import { targetDir } from './isswf-branch-guard-core.mjs';
 import { tokenize } from './isswf-command-core.mjs';
-import { parsePlan, planErrorDetail } from './isswf-plan-core.mjs';
+import { parsePlan, planErrorDetail, retrospectiveFrom, retrospectiveMissing } from './isswf-plan-core.mjs';
 import { BASE_BRANCH_CONFIG, baseBranchRef, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
 import { correctionChains } from './isswf-handoff-coverage-core.mjs';
 import { briefMethodologyProblems, briefSectionProblems, skillPathOf, triggerResources } from './isswf-brief-methodology-core.mjs';
 import { changedPathsArgs, checkRecord, splitChangedPaths } from './isswf-record-check-core.mjs';
 import { NOTE_DIR, parseNote } from './isswf-compaction-core.mjs';
 import { isRecordPath, joiner, RECORD_NAME } from './isswf-snapshot-core.mjs';
+import { openProposals } from './isswf-proposals-core.mjs';
 
 // The same ceiling as tools/isswf-record-check.mjs: a larger record is not checked.
 const MAX_RECORD_CHARS = 1024 * 1024;
@@ -107,6 +108,48 @@ async function closeProblems({ state, initiative, path, plan, all, root, listed,
   return problems;
 }
 
+const started = text => {
+  try { return parsePlan(text).some(job => job.reportedStatus !== 'pending'); } catch { return false; }
+};
+
+/**
+ * The other initiatives that closed without their retrospective decision line, when this commit sets the first job of `initiative` `in-progress`; [] otherwise.
+ * The plans are read as the commit would record them.
+ */
+async function retrospectiveProblems({ state, initiative, path, plan, all, root, git, read }) {
+  let jobs;
+  try { jobs = parsePlan(plan); } catch { return []; }
+  if (!jobs.some(job => job.reportedStatus === 'in-progress')) return [];
+  const before = await git(['show', `HEAD:${path}`], root);
+  if (before.exitCode === 0 && started(before.stdout)) return [];
+  const listing = await git(['ls-files', '-z', '--', `${state}/initiatives/*/plan.md`], root);
+  if (listing.exitCode !== 0) throw Error('git ls-files failed');
+  const settings = `${state}/retrospective.json`;
+  const setting = all ? await read(`${root}/${settings}`).catch(() => '') : (await git(['show', `:${settings}`], root)).stdout;
+  const from = retrospectiveFrom(setting);
+  const missing = [];
+  for (const other of listing.stdout.split('\0')) {
+    const id = PLAN_PATH.exec(other)?.[2];
+    if (!id || id === initiative) continue;
+    const text = all ? await read(`${root}/${other}`).catch(() => '') : (await git(['show', `:${other}`], root)).stdout;
+    if (retrospectiveMissing(id, text, from)) missing.push(id);
+  }
+  return missing;
+}
+
+/**
+ * The `## Proposals` items a closing plan leaves without the operator's recorded decision, as refusal lines, or [] when the commit is not a close.
+ * A close is detected as `closeProblems` detects it: every job completed where HEAD's plan had one that was not.
+ */
+async function undecidedProposals({ path, plan, root, git }) {
+  if (!allCompleted(plan)) return [];
+  const open = openProposals(plan);
+  if (!open.length) return [];
+  const before = await git(['show', `HEAD:${path}`], root);
+  if (before.exitCode !== 0 || allCompleted(before.stdout)) return [];
+  return open.map(({ line, text }) => `line ${line}: ${text.length > 200 ? `${text.slice(0, 197)}...` : text}`);
+}
+
 const describe = (path, { code, job, field, line }) => `${path}: ${code}${[job, field].filter(Boolean).length ? ` at ${[job, field].filter(Boolean).join(' ')}` : ''}${line === undefined ? '' : ` (line ${line})`}`;
 
 const BRIEF = /^(?:\.isswf|\.factory)\/initiatives\/[^/]+\/jobs\/[^/]+\/brief-r\d+\.md$/u;
@@ -141,6 +184,17 @@ export async function acceptedLaunches({ claudeDir, list, read }) {
   return launches.filter(({ run }) => run);
 }
 
+/** The jobs of the plan at `path` whose `Status:` line this commit records: a job the HEAD plan lacks, or one whose status differs. A fault in any lookup leaves the plan's jobs out. */
+async function changedStatuses({ path, text, root, git }) {
+  try {
+    const before = await git(['show', `HEAD:${path}`], root);
+    const old = new Map(before.exitCode === 0 ? parsePlan(before.stdout).map(job => [job.id, job.reportedStatus]) : []);
+    return parsePlan(text).filter(job => old.get(job.id) !== job.reportedStatus).map(job => job.id);
+  } catch {
+    return [];
+  }
+}
+
 const violationKey = ({ code, job, field, message }) => JSON.stringify([code, job, field, message]);
 
 const normalizeEol = text => text.replace(/\r\n/gu, '\n');
@@ -162,9 +216,9 @@ async function carriedByMerge({ path, text, root, git }) {
  * except one the merge in progress carries unchanged, apart from line endings, from its first `MERGE_HEAD` parent, which is not checked because that parent's history already holds it;
  * a review reads its job's other records (as the commit would record them), and the accepted launches of the host sessions are checked against the record.
  * A violation the HEAD version of an existing record already has is not reported, so editing a historical record that predates a newer rule is not refused;
- * each earlier violation excuses one equal violation, whatever its line. A fault in any lookup returns [] (the commit is allowed).
+ * each earlier violation excuses one equal violation, whatever its line. A review whose verdict is unfilled is reported only when `touchesJob()` resolves true; its other violations are always reported. A fault in any lookup returns [] (the commit is allowed).
  */
-async function recordViolations({ path, text, all, root, git, read, untracked, launches }) {
+async function recordViolations({ path, text, all, root, git, read, untracked, launches, touchesJob }) {
   try {
     if (text.length > MAX_RECORD_CHARS) return [];
     const tracked = await git(['ls-tree', 'HEAD', '--', path], root);
@@ -203,26 +257,40 @@ async function recordViolations({ path, text, all, root, git, read, untracked, l
         return correctionChains({ git: argv => git(argv, root), text, jobRecords: siblings, baseRef });
       })().catch(() => []);
     }
-    return checkRecord({ ...inputs, text, newRecord: isNew, now: Date.now(), ...(diff?.exitCode === 0 && { diffPaths: splitChangedPaths(diff.stdout) }), ...(name[0] === 'V' && { jobRecords: siblings, chainsFrom }) }).violations.filter(violation => {
+    const found = checkRecord({ ...inputs, text, newRecord: isNew, now: Date.now(), ...(diff?.exitCode === 0 && { diffPaths: splitChangedPaths(diff.stdout) }), ...(name[0] === 'V' && { jobRecords: siblings, chainsFrom }) }).violations.filter(violation => {
       const key = violationKey(violation), left = known.get(key) ?? 0;
       if (left > 0) known.set(key, left - 1);
       return left === 0;
-    }).map(violation => `${describe(path, violation)}: ${violation.message}`);
+    });
+    // A review still awaiting its verdict is work in progress: it holds back only the commits that touch its job.
+    const held = found.some(({ code }) => code === 'verdict-unfilled') && !await touchesJob();
+    return found.filter(({ code }) => !held || code !== 'verdict-unfilled').map(violation => `${describe(path, violation)}: ${violation.message}`);
   } catch {
     return [];
   }
+}
+
+/** Whether an earlier `git add` of the call takes the untracked `path` in: `-A`, `--all`, `.` or a pathspec that names it or a directory above it. */
+function addCovers(earlier, path) {
+  return earlier.some(({ git }) => git?.subcommand === 'add' && git.args.some(arg => {
+    if (arg === '-A' || arg === '--all' || arg === '.' || arg === ':/') return true;
+    const spec = arg.replace(/^\.\//u, '').replace(/\/+$/u, '');
+    return !arg.startsWith('-') && spec !== '' && (path === spec || path.startsWith(`${spec}/`));
+  }));
 }
 
 /**
  * Refuses a `git commit` that would record a plan `isswf-status` cannot read back, before it runs: the staged plan, or the working-tree plan with `-a`, a pathspec, or an earlier command in the same call.
  * It refuses a commit that would record an attempt or review record (`A###.md`, `V###.md`) that the record check rejects, read the same way.
  * It also refuses the commit that makes every job of an initiative completed unless that initiative's close verification record is passing and current (`closeProblems`).
+ * It refuses the commit that starts an initiative while another closed without its retrospective decision line (`retrospectiveProblems`).
+ * It refuses that closing commit while an item of the plan's `## Proposals` has no recorded operator decision (`undecidedProposals`).
  * It fails open: this guard enforces a process rule, not an authority, so a fault allows the command.
  * `git(argv, cwd)` resolves to `{ exitCode, stdout }`; `read(path)` resolves to a working-tree file's text; `launches()`, when given, resolves to the accepted dispatches the host sessions recorded.
  */
 export async function checkPlanCommit({ command, cwd, git, read, launches, platform = globalThis.process?.platform }) {
   try {
-    const problems = [], closes = [], violations = [], unresolved = [];
+    const problems = [], closes = [], proposals = [], violations = [], unresolved = [], retrospectives = [];
     const segments = tokenize(command);
     for (const [position, segment] of segments.entries()) {
       if (segment.git?.subcommand !== 'commit') continue;
@@ -254,7 +322,16 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
         const match = PLAN_PATH.exec(path);
         if (!match && isAttemptOrReview(path)) {
           const record = all ? { exitCode: 0, stdout: await read(`${root}/${path}`) } : await git(['show', `:${path}`], root);
-          if (record.exitCode === 0) violations.push(...await recordViolations({ path, text: record.stdout, all, root, git, read, untracked: added.stdout.split('\0'), launches }));
+          const touchesJob = async () => {
+            const jobDir = path.slice(0, path.lastIndexOf('/'));
+            // A commit that does not read the working tree records exactly what is staged, and a tracked or staged review is recorded either way; an untracked review is recorded only when an earlier `git add` covers it.
+            if (!all || listed.stdout.split('\0').includes(path) || addCovers(segments.slice(0, position), path) || paths.some(other => other && other !== path && other.startsWith(`${jobDir}/`))) return true;
+            const [, initiativeDir, job] = /^(.*\/initiatives\/I\d+)\/jobs\/([^/]+)$/u.exec(jobDir) ?? [];
+            const plan = paths.find(other => other === `${initiativeDir}/plan.md`);
+            if (!plan) return false;
+            return (await changedStatuses({ path: plan, text: await read(`${root}/${plan}`), root, git })).includes(job);
+          };
+          if (record.exitCode === 0) violations.push(...await recordViolations({ path, text: record.stdout, all, root, git, read, untracked: added.stdout.split('\0'), launches, touchesJob }));
           continue;
         }
         if (!match && BRIEF.test(path)) {
@@ -273,9 +350,17 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
           const found = await closeProblems({ state, initiative, path, plan: content.stdout, all, root, listed: listed.stdout.split('\0').filter(Boolean), git, read });
           if (found.length) closes.push({ initiative, found });
         } catch { /* fail open */ }
+        try {
+          const missing = await retrospectiveProblems({ state, initiative, path, plan: content.stdout, all, root, git, read });
+          if (missing.length) retrospectives.push({ initiative, missing });
+        } catch { /* fail open */ }
+        try {
+          const items = await undecidedProposals({ path, plan: content.stdout, root, git });
+          if (items.length) proposals.push({ initiative, items });
+        } catch { /* fail open */ }
       }
     }
-    if (!problems.length && !closes.length && !violations.length && !unresolved.length) return {};
+    if (!problems.length && !closes.length && !proposals.length && !violations.length && !unresolved.length && !retrospectives.length) return {};
     const unreadable = problems.length ? `isSWF plan commit guard: git commit refused. isswf-status cannot read back ${problems.length === 1 ? 'this plan' : 'these plans'}:\n${problems.map(item => `- ${item}`).join('\n')}\nFix the plan with tools/isswf-plan-edit.mjs or by hand, stage it, and commit again.` : '';
     // A local record often cannot pass on Windows, where checks limited to other platforms do not run, so the CI record leads there.
     const route = initiative => (platform === 'win32'
@@ -283,8 +368,10 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
       : `Run the initiative tier with \`isswf-verify --tier initiative --record ${initiative}\` (or record a passing CI run with \`source: "ci"\` and its run URL)`);
     const malformed = violations.length ? `isSWF plan commit guard: git commit refused. The isSWF record check rejects ${violations.length === 1 ? 'this record' : 'these records'} as the commit would record ${violations.length === 1 ? 'it' : 'them'}:\n${violations.map(item => `- ${item}`).join('\n')}\nFix the record, stage it and commit again; \`node tools/isswf-record-check.mjs\` reports the same violations.` : '';
     const open = closes.map(({ initiative, found }) => `isSWF plan commit guard: git commit refused. This commit completes every job of ${initiative}, and its close verification is not recorded at the closing head:\n${found.map(item => `- ${item}`).join('\n')}\n${route(initiative)}, commit the record, and commit the plan again.`);
+    const undecided = proposals.map(({ initiative, items }) => `isSWF plan commit guard: git commit refused. This commit completes every job of ${initiative}, and these items of its plan's \`## Proposals\` have no recorded operator decision:\n${items.map(item => `- ${item}`).join('\n')}\nBring each item to the operator and mark it with the decision and the operator's words: \`Accepted <date> by the operator; <initiative> <job>\`, \`Accepted <date> by the operator as a future action: "<words>"\` or \`Discarded <date> by the operator: "<words>"\` (\`Resolved: <commit>\` when other work already did it), then commit the plan again.`);
     const unknownDir = unresolved.map(({ root, records }) => `isSWF plan commit guard: git commit refused. The commit's directory cannot be resolved from the command, and ${root} has staged initiative records (${records.join(', ')}) that the guard cannot check. Spell the directory as a literal path (\`cd C:/work/repo && git commit\`, \`git -C /work/repo commit\`) or assign it as a literal earlier in the same command (\`R=/work/repo; cd $R && git commit\`); a value from a substitution, a quoted \`"$R"\`, \`~\` or a suffix such as \`$R/sub\` is not resolved.`);
-    return { deny: `${[unreadable, malformed, ...open, ...unknownDir].filter(Boolean).join('\n\n').trim()}\nThis is a process rule, not a retry signal: do not rephrase the command to get past it.` };
+    const unrecorded = retrospectives.map(({ initiative, missing }) => `isSWF plan commit guard: git commit refused. This commit starts ${initiative}, and ${missing.join(', ')} closed without the retrospective decision line in its plan's \`## Decisions\` (references/closing.md, step 6): \`Operator <date>: retrospective skipped at close.\`, \`Operator <date>: retrospective accepted.\` or \`Coordinator <date>: retrospective skipped at close (no answer).\`. Record that line as a records-only commit, then commit this plan again.`);
+    return { deny: `${[unreadable, malformed, ...open, ...undecided, ...unrecorded, ...unknownDir].filter(Boolean).join('\n\n').trim()}\nThis is a process rule, not a retry signal: do not rephrase the command to get past it.` };
   } catch {
     return {};
   }

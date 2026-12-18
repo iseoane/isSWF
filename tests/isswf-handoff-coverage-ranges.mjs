@@ -278,6 +278,22 @@ try {
   assert.equal(noJobsCheck.code, 'unreviewed-commits');
   assert.deepEqual(noJobsCheck.jobs, [], 'no job is judged, so the range itself fails');
   assert.deepEqual(noJobsCheck.unjudged, [noJobsCode], 'the unjudged range lists its code commit');
+
+  // A push of that branch after it carries its own review: the V record sits on the pushed commits, not on the base. It covers its job's range
+  // but not a commit made after it, and a record whose candidate is outside the history covers nothing.
+  const carriedReview = await noJobCommit({ [`${jobDir('J001')}/V001.md`]: reviewText(noJobsCode, '', noJobsBase) }, 'records: J001 V001 on the branch');
+  const carriedCheck = await tool(['coverage', '--project', noJobs, '--base', noJobsBase, '--head', carriedReview]);
+  assert.equal(carriedCheck.ok, true, JSON.stringify(carriedCheck));
+  assert.deepEqual(carriedCheck.jobs.map(entry => [entry.job, entry.record, entry.uncovered]), [['J001', 'V001', []]], 'the record carried by the pushed commits covers its range');
+  const carriedLate = await noJobCommit({ 'src/late.mjs': 'late' + String.fromCharCode(10) }, 'code after the review');
+  const carriedOrphan = await noJobCommit({ [`${jobDir('J002')}/V001.md`]: reviewText('2'.repeat(40), '', noJobsBase) }, 'records: J002 V001 for another history');
+  const carriedLateCheck = await tool(['coverage', '--project', noJobs, '--base', noJobsBase, '--head', carriedOrphan]);
+  assert.equal(carriedLateCheck.ok, false, JSON.stringify(carriedLateCheck));
+  assert.deepEqual(
+    carriedLateCheck.jobs.map(entry => [entry.job, entry.uncovered.map(item => item.commit)]),
+    [['J001', [carriedLate]], ['J002', [carriedLate]]],
+    'a branch-only record does not cover a commit outside its range, and one outside the history covers nothing'
+  );
 } finally {
   await rm(coverTemp, { recursive: true, force: true });
 }

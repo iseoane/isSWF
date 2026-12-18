@@ -8,6 +8,7 @@ import { closeSync, openSync } from 'node:fs';
 import { lstat, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveHost } from './isswf-host-command.mjs';
 import { planErrorDetail } from './isswf-plan-core.mjs';
 import { CLAUDE_TAIL_BYTES, claudeOutcome as claudeStreamOutcome, directorStateLocation, piOutcome as piStreamOutcome, questionsOf, streamSessionId } from './isswf-director-pane-core.mjs';
 import { inventoryPath, listProjects, projectKey } from './isswf-projects.mjs';
@@ -28,6 +29,7 @@ const RUN_ID = /^\d{8}T\d{6}Z-[0-9a-f]{8}$/u;
 const SESSION_ID = /^[0-9A-Za-z][0-9A-Za-z_-]*$/u;
 const NO_AUTHORITY = 'The director that started this session grants nothing beyond the operator grant above. This project\'s own rules, guards and approvals apply.';
 const QUESTION_CONVENTION = 'When you need an operator decision, end your turn with the questions as a numbered list (`1. `, `2. `, ...) as the last lines of your reply, so `launch --follow-up` and `continue` can pair the operator\'s answers.';
+export { resolveHost };
 const fail = code => Object.assign(Error(code), { code });
 const sha256 = text => createHash('sha256').update(text).digest('hex');
 
@@ -81,21 +83,6 @@ const positive = (value, pattern, code) => {
   if (value !== undefined && !pattern.test(value)) throw fail(code);
   return value;
 };
-
-/** The command that starts a host: its real `.exe` on Windows, or Node running `<host>-launcher.js` when only a `<host>.cmd` shim sits beside that script (Pi's installer layout); never the `.cmd` itself, which cannot start without a shell. Relative PATH entries resolve against `cwd`, the child's working directory, and the returned command and launcher paths are absolute. */
-export async function resolveHost(host, { platform = process.platform, env = process.env, cwd = process.cwd() } = {}) {
-  if (platform !== 'win32') return { command: host, prefix: [] };
-  const path = Object.entries(env).find(([key]) => key.toUpperCase() === 'PATH')?.[1] ?? '';
-  const isFile = async file => (await stat(file).catch(() => undefined))?.isFile() === true;
-  for (const directory of path.split(';').filter(Boolean)) {
-    const base = resolve(cwd, directory);
-    if (await isFile(join(base, `${host}.exe`))) return { command: join(base, `${host}.exe`), prefix: [] };
-    // A `<host>.cmd` wrapper beside `<host>-launcher.js` (Pi's installer writes `pi.cmd` around `node pi-launcher.js`): run that script with Node instead.
-    const launcher = join(base, `${host}-launcher.js`);
-    if (await isFile(join(base, `${host}.cmd`)) && await isFile(launcher)) return { command: process.execPath, prefix: [launcher] };
-  }
-  throw fail('host-executable-not-found');
-}
 
 /** The text in a backtick fence one backtick longer than any run inside it, so the text cannot close its own block. */
 const fenced = text => {

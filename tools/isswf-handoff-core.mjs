@@ -218,8 +218,80 @@ export function sha256Hex(bytes) {
   return Array.from(state, word => word.toString(16).padStart(8, '0')).join('');
 }
 
+export const CONSUMERS_SCHEMA = 'isswf.consumers/1';
+// The bounds of the consumer list: symbols searched, files listed (callers and tests each), references kept and characters kept per source line.
+export const CONSUMER_LIMITS = { symbols: 40, filesPerKind: 8, references: 120, textChars: 200 };
+const DECLARATION = /^(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\*?|class|const|let|var|def|fn|func|type|interface|enum|struct|trait)\s+([A-Za-z_$][\w$]{2,})/u;
+// Paths whose symbols and consumers a reviewer does not trace: documentation, isSWF state and lock or data files.
+const NOT_CODE_PATH = /(?:^|\/)(?:\.factory|\.isswf|docs)\/|\.(?:md|json|lock|txt|ya?ml)$/iu;
+const TEST_PATH = /(?:^|\/)(?:tests?|__tests__|spec)\/|\.(?:test|spec)\.[a-z]+$/iu;
+
+/** Whether a repository path is a test file. */
+export const isTestPath = path => TEST_PATH.test(path);
+
+/** Whether a repository path is source code a consumer search may name: not documentation, isSWF state or a data file. */
+export const isCodePath = path => !NOT_CODE_PATH.test(path);
+
+/**
+ * The names of the symbols a unified diff changes, in first-seen order, and whether the limit cut the list. A symbol is a top-level
+ * declaration on an added or removed line, or the enclosing declaration a hunk header names, in a code file.
+ */
+export function changedSymbols(diffText) {
+  const symbols = new Set();
+  let code = false;
+  for (const line of String(diffText).split('\n')) {
+    if (line.startsWith('diff --git ')) {
+      const path = / b\/(.+)$/u.exec(line)?.[1];
+      code = path !== undefined && isCodePath(path);
+    } else if (!code) {
+      continue;
+    } else if (line.startsWith('@@')) {
+      const name = DECLARATION.exec(/^@@[^@]*@@ ?(.*)$/u.exec(line)?.[1].trimStart() ?? '')?.[1];
+      if (name) symbols.add(name);
+    } else if ((line.startsWith('+') || line.startsWith('-')) && !line.startsWith('+++') && !line.startsWith('---')) {
+      const name = DECLARATION.exec(line.slice(1))?.[1];
+      if (name) symbols.add(name);
+    }
+  }
+  const all = [...symbols];
+  return { symbols: all.slice(0, CONSUMER_LIMITS.symbols), truncated: all.length > CONSUMER_LIMITS.symbols };
+}
+
+/** The `path:line` places the "Called by" line of `codegraph node` output lists, as `{ path, line }`; an output without that line lists none. */
+export function codegraphCallers(output) {
+  const line = /^\*\*Called by ←\*\*\s*(.*)$/mu.exec(String(output))?.[1] ?? '';
+  return [...line.matchAll(/\(([^()\s]+):(\d+)(?:,[^()]*)?\)/gu)].map(match => ({ path: match[1], line: Number(match[2]) }))
+    .filter(({ path }) => !/^(?:[A-Za-z]:|\/)|\\|(?:^|\/)\.\.(?:\/|$)/u.test(path));
+}
+
+/**
+ * The consumer list of the changed symbols: `found` is `[{ symbol, references: [{ path, line, text }] }]` from `source` (`codegraph` or `git-grep`),
+ * already without the files the diff changes. Callers and tests are bounded separately, so many callers cannot hide a test; every cut is
+ * named in `truncated` (`symbols`, `files`, `references`). `files` is the exact set of paths the reviewer may read at the candidate.
+ */
+export function consumersBlock({ source, candidate, found, symbolsTruncated = false }) {
+  const truncated = new Set(symbolsTruncated ? ['symbols'] : []);
+  const kept = { caller: new Set(), test: new Set() };
+  const symbols = [];
+  let references = 0;
+  for (const { symbol, references: refs } of found) {
+    const listed = [];
+    for (const ref of refs) {
+      const kind = isTestPath(ref.path) ? 'test' : 'caller';
+      if (!kept[kind].has(ref.path) && kept[kind].size >= CONSUMER_LIMITS.filesPerKind) { truncated.add('files'); continue; }
+      if (references >= CONSUMER_LIMITS.references) { truncated.add('references'); continue; }
+      kept[kind].add(ref.path);
+      references += 1;
+      listed.push({ path: ref.path, line: ref.line, kind, text: String(ref.text ?? '').trim().slice(0, CONSUMER_LIMITS.textChars) });
+    }
+    if (listed.length) symbols.push({ symbol, references: listed });
+  }
+  const files = [...kept.caller, ...kept.test];
+  return { schema: CONSUMERS_SCHEMA, source, candidate, symbols, files, truncated: [...truncated] };
+}
+
 /** The `isswf.handoff/1` envelope for a review: the one place that fixes its keys and their order. `reviewGuide` is REVIEW.md at the base, its copy, and whether the candidate changes it. */
-export function buildEnvelope({ mode, initiative, job, base, candidate, diff, deltaDiff, brief, request, reviewGuide, remergeDiffs = [], round, priorReviews, reviewer, resources, checks }) {
+export function buildEnvelope({ mode, initiative, job, base, candidate, diff, deltaDiff, brief, request, reviewGuide, remergeDiffs = [], round, priorReviews, reviewer, resources, checks, consumers }) {
   return {
     schema: HANDOFF_SCHEMA, kind: 'review', ...(mode === 'code-only' && { mode }), initiative, job, base, candidate,
     diff: { path: diff.path, argv: diff.argv, bytes: diff.bytes, sha256: diff.sha256 },
@@ -234,5 +306,7 @@ export function buildEnvelope({ mode, initiative, job, base, candidate, diff, de
     reviewer: { host: reviewer.host, agent: reviewer.agent, model: reviewer.model, effort: reviewer.effort },
     resources: resources.map(({ path, absolutePath, blob }) => ({ path, absolutePath, blob: blob ?? null })),
     ...(checks && { checks: { path: checks.path, bytes: checks.bytes, sha256: checks.sha256 } }),
+    // The consumer list: its file and the exact repository paths the reviewer may read at the candidate beside the diff.
+    ...(consumers && { consumers: { path: consumers.path, bytes: consumers.bytes, sha256: consumers.sha256, source: consumers.source, files: [...consumers.files], truncated: [...consumers.truncated] } }),
   };
 }

@@ -19,8 +19,8 @@ export const git = async (argv, cwd) => {
 export const good = '# I0001: Synthetic\n\nType: bug\n\n## J001\n\n- Status: pending\n- Size: S\n- Objective: Something\n- Depends on: None\n- Brief: [brief-r1.md](jobs/J001/brief-r1.md)\n- Blocker: None.\n- Next step: Prepare.\n\n### Acceptance\n\n- Outcome\n\n### Evidence\n\n- None.\n';
 
 // A repository on main with one commit and an empty job directory, the guard over it, and the record texts the record and parity scripts share.
-export function makeRecordsRepo() {
-  const recRepo = join(temp, 'records');
+export function makeRecordsRepo(name = 'records') {
+  const recRepo = join(temp, name);
   const recDir = join(recRepo, '.factory/initiatives/I0001/jobs/J001');
   mkdirSync(recDir, { recursive: true });
   initRepository(recRepo, ['-b', 'main']);

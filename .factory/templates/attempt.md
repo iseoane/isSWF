@@ -2,6 +2,16 @@
 
 > Link the brief, plan and earlier reports for scope, authorization, budgets, identities and limits that are unchanged; record here only what this step changed, observed or decided. Restate a fact only when this record must stand alone for an independent reader or a recovery, and then say which source it comes from. Always fill the identity, base/candidate and pinned-input fields below with exact values, never a link in their place. Write each `Run:` line as plain text without backticks, one per host launch, as docs/durable-work.md defines under Record the launch identity, and delete the line when the ID is unknown. Fill `Review round` only for a correction after a review of the same brief, with that brief's next round (its first review is round 1); otherwise delete the line.
 
+> Rules the record check enforces, one line each; a refusal names the line to follow:
+> - `check-without-commit`: every check entry that reports an outcome names the full 40-hex SHA of the commit it ran at, in the entry or on the field's own line. Entries are separated by "; " outside parentheses and backticks, or by nested bullets.
+> - `recorded-checks-other-code`: write a check entry as "at <sha>" only when that commit holds the candidate's code, apart from records under the state directory (an "at <sha>" outside the checks field is not read); a check run on other code reads "on earlier code <sha> (not the candidate)".
+> - `diff-check-unbound`: write the whitespace check as `git diff --check <base> <candidate>`, never the bare command.
+> - `trailing-whitespace`: no line of the record ends in a space or tab, which `git diff --check` refuses.
+> - `review-round-without-correction`: a correction after a failed review states `Review round: <n>`, the next round of that brief, or the next review of the job is refused.
+> - `memory-line-missing`: fill `Memory and index:` whenever the brief says Engram or Codegraph was available.
+> - `run-id-unknown`: omit the `Run:` line when the launch ID is unknown, and never write `unknown` in it.
+> - `template-field-missing`: keep every label of this template exactly as written.
+
 ## Identity and pinned inputs
 
 - Job ID and attempt ID:
@@ -43,7 +53,8 @@
 - Outcome: complete, partial, blocked, failed, or cancelled (one value):
 - Summary of work and unresolved decisions:
 - Changed paths:
-- Checks run and observed results: `<one entry per check, each a command with its observed result and the full 40-hex commit SHA it ran at, separated by a semicolon and a space or written as nested bullets. A SHA named once in this label's own text covers every entry. A check not run or skipped needs no SHA, only its reason, and that reason never uses an outcome word ("pass", "fail", "exit N"). The record check refuses a new attempt whose run check names no SHA and notes a check whose command no observed run command matches>`
+- Checks run and observed results:
+  - `<one entry per check, each a command with its observed result and the full 40-hex commit SHA it ran at, separated by a semicolon and a space or written as nested bullets. A SHA named once in this label's own text covers every entry. A check not run or skipped needs no SHA, only its reason, and that reason never uses an outcome word ("pass", "fail", "exit N"). The record check refuses a new attempt whose run check names no SHA and notes a check whose command no observed run command matches>`
 - Required red/green commit pairs (if TDD selected; one nested line per pair, exactly `RED <sha> GREEN <sha> \`<command>\``, the command one the brief lists; the reviewer handoff replays each pair and reports its result):
 - Memory and index: `<consulted, saved, unavailable, or not useful with a reason; name the tool (Engram or Codegraph) and what it gave or why it was skipped. Required when the brief says a tool was available>`
 - Deviations from required procedure and consequence: `<your own departures from this assignment's procedure, or None.>`

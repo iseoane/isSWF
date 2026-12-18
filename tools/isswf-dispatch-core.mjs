@@ -11,10 +11,12 @@ import { indexEntry, runIndexDir, userDataDir } from './isswf-runs-view-core.mjs
 import { assignmentOf, resolveDir, samePath } from './isswf-branch-guard-core.mjs';
 import { ACPX_PINS } from './isswf-acpx-pins.mjs';
 import { resolveHost } from './isswf-director.mjs';
-import { BRIEF_PATH, validateDispatch, selectionEntry } from './isswf-dispatch-guard-core.mjs';
+import { BRIEF_PATH, validateDispatch, selectionEntry, overrideOf } from './isswf-dispatch-guard-core.mjs';
 import { MAX_HANDOFF_BYTES, handoffReferences, sha256Hex } from './isswf-handoff-core.mjs';
 import { reviewBindings } from './git-evidence-bindings.mjs';
+import { selectedResourcePaths } from './isswf-brief-methodology-core.mjs';
 import { jobSize, SIZE_LINE } from './isswf-plan-core.mjs';
+import { namesPath } from './isswf-trace-reads-core.mjs';
 import { stateDirectory } from './project-state.mjs';
 
 // One row per target agent: the acpx name, effort option, role-profile location and delivery, guard host, input shape, route handling, reviewer evidence route and proven read-only mechanism.
@@ -188,7 +190,7 @@ async function factoryAgentsRule(factoryRoot, platform) {
 
 /**
  * The Read approvals for a Claude reviewer's handoff files, shared by the bound and unbound launch shapes: the Read of exactly
- * the handoff files — the envelope, its diff and the review-guide copy, review-checks, delta diff and remerge diffs the
+ * the handoff files — the envelope, its diff and the review-guide copy, review-checks, consumers list, delta diff and remerge diffs the
  * envelope names — and, through one more allowlist rule, of the factory root's `.agents/` directory (role profile, host guides,
  * skills and their references); no rule covers the rest of the factory root. acpx matches a permission-policy rule on the whole
  * permission title, and the Claude adapter titles a ranged Read `Read <path> (start - end)`, so the policy alone cannot cover a ranged read; the allowlist rules are matched on the
@@ -217,6 +219,7 @@ export async function handoffReadOptions({ task, recordDir, policyName, factoryR
     ...(typeof envelope?.diff?.path === 'string' ? [envelope.diff.path] : []),
     ...(typeof envelope?.reviewGuide?.copy === 'string' ? [envelope.reviewGuide.copy] : []),
     ...(typeof envelope?.checks?.path === 'string' ? [envelope.checks.path] : []),
+    ...(typeof envelope?.consumers?.path === 'string' ? [envelope.consumers.path] : []),
     ...(typeof envelope?.deltaDiff?.path === 'string' ? [envelope.deltaDiff.path] : []),
     ...(Array.isArray(envelope?.remergeDiffs) ? envelope.remergeDiffs.map(entry => (typeof entry?.path === 'string' ? entry.path : undefined)).filter(Boolean) : []),
   ];
@@ -777,6 +780,17 @@ async function briefSize(checkout, task) {
   return jobSize(SIZE_LINE.exec(text ?? '')?.[1]) ?? undefined;
 }
 
+/** The canonical path of each resource the worker's brief selects that the task does not name; the brief and the trigger table come from the checkout and the trusted factory root. */
+async function omittedResources(checkout, task, factoryRoot) {
+  const brief = BRIEF_PATH.exec(task);
+  if (brief === null) return [];
+  const text = await readFile(join(checkout, stateDirectory(checkout), ...brief[0].split(/[\\/]/u)), 'utf8').catch(() => undefined);
+  if (text === undefined) throw fail('task-resources-unverifiable', `the brief ${brief[0]} cannot be read from the checkout, so its selected resources cannot be checked against the task`);
+  const skill = await readFile(join(factoryRoot, '.agents/skills/isswf-coordinator/SKILL.md'), 'utf8').catch(() => undefined);
+  if (skill === undefined) throw fail('task-resources-unverifiable', `the trigger table at ${join(factoryRoot, '.agents/skills/isswf-coordinator/SKILL.md')} cannot be read, so the brief's selected resources cannot be checked against the task`);
+  return selectedResourcePaths(text, skill).map(({ path }) => `${factoryRoot.replace(/[\\/]+$/u, '')}/${path}`).filter(path => !namesPath(task, path));
+}
+
 async function runDispatch({
   project, agent, role, task, taskFile, recordDir, acpx, timeoutMs, selection,
   env = process.env, platform = process.platform, agentCommand, factoryRoot = DEFAULT_FACTORY_ROOT,
@@ -822,6 +836,11 @@ async function runDispatch({
     }
   }
 
+  if (role === 'isswf-worker') {
+    const omitted = await omittedResources(checkout, task, factoryRoot);
+    if (omitted.length) throw fail('task-resources-missing', `the task does not name the canonical path of each resource its brief selects; add: ${omitted.join(', ')}`);
+  }
+
   const state = stateDirectory(checkout);
   // A job worktree has no selection of its own to maintain: the primary checkout's file is the approved one unless `--selection` names another.
   const primary = await primaryCheckout(checkout);
@@ -832,7 +851,12 @@ async function runDispatch({
   } catch (error) {
     throw fail('selection-refused', error.message);
   }
-  const input = guardInput(entry, task);
+  // The Override line replaces the entry for this call, so the guard, the launch and run.json carry one model and effort. A malformed or repeated line
+  // leaves the entry in place and the guard refuses it with its own message.
+  let override;
+  try { override = overrideOf(task); } catch { /* refused below by the guard */ }
+  const chosen = { ...entry, ...override };
+  const input = guardInput(chosen, task);
   const verdict = await validateDispatch({ host: guardHost, input, io: guardIo(checkout, { from: join(checkout, state, MODEL_SELECTION), to: selectionPath }) });
   if (verdict.deny !== undefined) throw fail(`refused-${verdict.condition}`, verdict.deny);
 
@@ -897,13 +921,13 @@ async function runDispatch({
     ? (handoffReads ?? agentsReads ?? { args: [], env: {} })
     : await EVIDENCE_ROUTES[evidenceRoute]({ bindings, factoryRoot, recordDir, handoffReads, extensionPath: evidenceExtension, piCommand, platform });
   const acpxAgentArgs = explicitAdapter === undefined
-    ? [acpxAgent, 'exec', '--config-option', `${effortOption}=${entry.effort}`, ...readOnlyExecArgs]
-    : ['--agent', explicitAdapter, 'exec', '--config-option', `${effortOption}=${entry.effort}`, ...readOnlyExecArgs];
-  const acpxArgs = ['--format', 'json', ...readOnlyGlobalArgs, '--cwd', checkout, '--model', entry.model, ...profileArgs, ...evidenceOptions.args, ...acpxAgentArgs];
+    ? [acpxAgent, 'exec', '--config-option', `${effortOption}=${chosen.effort}`, ...readOnlyExecArgs]
+    : ['--agent', explicitAdapter, 'exec', '--config-option', `${effortOption}=${chosen.effort}`, ...readOnlyExecArgs];
+  const acpxArgs = ['--format', 'json', ...readOnlyGlobalArgs, '--cwd', checkout, '--model', chosen.model, ...profileArgs, ...evidenceOptions.args, ...acpxAgentArgs];
   const argv = [process.execPath, acpxCli, ...acpxArgs];
   const startedAt = new Date().toISOString();
   // The run record exists before the agent launches; the pid is this process, which stays alive until `result.json` is written.
-  const runRecord = { version: 1, kind: 'isswf.dispatch.run', project: checkout, ...briefIdentity(task), role, agent, model: entry.model, effort: entry.effort, startedAt, pid: process.pid, ...(taskFile !== undefined && { taskFile }) };
+  const runRecord = { version: 1, kind: 'isswf.dispatch.run', project: checkout, ...briefIdentity(task), role, agent, model: chosen.model, effort: chosen.effort, startedAt, pid: process.pid, ...(taskFile !== undefined && { taskFile }) };
   const fds = [openSync(streamPath, 'w', PRIVATE_FILE), openSync(stderrPath, 'w', PRIVATE_FILE)];
   await writeFile(join(recordDir, 'run.json'), `${JSON.stringify(runRecord, null, 2)}\n`, { mode: PRIVATE_FILE });
   await registerRun({ env, platform, dispatchId, project: checkout, recordDir });
@@ -985,8 +1009,8 @@ async function runDispatch({
     adapter: parsed.adapter,
     agent,
     role,
-    model: entry.model,
-    effort: entry.effort,
+    model: chosen.model,
+    effort: chosen.effort,
     effortOption,
     acpxAgent,
     ...(role === 'isswf-reviewer' && { evidence: bindings === undefined ? 'unbound-handoff' : evidenceRoute }),
