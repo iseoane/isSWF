@@ -25,6 +25,7 @@ Integration: initiative-branch
 - 2026-12-18: Operator: "Ok" to adding J029 (unfilled V record blocks every plan commit) and J030 (gate ignores reviews on the pushed branch until merge), both found while running this initiative.
 - 2026-12-18: Triage of issue #78 (review dispatch refused under `core.hooksPath`). Operator: "ok" to J031 with the narrow fix (drop only `core.hookspath` from the refused keys) and to posting the triage on the issue.
 - 2026-12-18: Triage of issue #79 (integrate crashes on a foreign `allowed-identities.json` schema). Operator: "ok metelo como otro job": J032 for the clean refusal, J033 for an isSWF-owned allowlist location.
+- 2026-12-18: Operator: "Ok pues adelantalo": J029 starts now, ahead of the order, because an unfilled review record blocked plan commits four times this session.
 
 - 2026-12-18: During the I0108 workflow review (stage 5, integration) the coordinator observed that the LOW/MEDIUM/HIGH risk that decides whether a job merges under the standing permission is the coordinator's own unrecorded judgment, and proposed a check (I0108 J013). Operator: "lo del juicio lo tratare a futuro". The operator then asked to evaluate Warp's merge-risk page (https://www.warp.dev/merge-risk and its skill warpdotdev/common-skills `.agents/skills/merge-risk/SKILL.md`: Alignment, Impact x2, Verification x2, Rollback cost x1.5, Error detection; weighted mean, low < 1.5, medium < 2.25, high >= 2.25), the Claude Ship post (https://claude.dev/blog/the-work-after-you-open-a-pr/: Claude Approvals path rules, strictest rule wins, no-override human paths, observe before enforce) and Claude Code's eval-builder. Coordinator recommendation: the independent reviewer scores merge risk with an adapted rubric, mechanical floors from machine-readable person-only paths cannot be lowered, `isswf-integrate` reads the risk from the review record, observe mode first; Claude Approvals, /ship and /steward stay outside the factory (Claude-only, cloud, billed, no Windows watch). Operator: "añadelo como inicitiva no?", then "perdon queria decir como jobs de la 108": the merge-risk work is jobs J013-J017 of I0108 (the briefly created I0109 was removed before publication). Each job is pending until the operator starts it.
 - 2026-12-18: Reserved: `REVIEW.md` and grant or authority code are operator-reserved changes; J013 and J016 touch them and need the operator's approval at integration even under an initiative start.
@@ -431,11 +432,11 @@ Integration: initiative-branch
 
 ## J029
 
-- Status: pending
+- Status: in-progress
 - Size: S, guard change
 - Objective: A review record with an unfilled verdict blocks only commits that touch that job, not every plan commit
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J029/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J029/brief-r1.md)
 - Blocker: None.
 - Next step: Brief when the order reaches it.
 
