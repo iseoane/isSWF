@@ -4,7 +4,7 @@ import type { EngineInterface, Register, Timer } from 'claude-code'
 import { assignmentOf, checkBranch, observeBranch, refreshBranches } from '../tools/isswf-branch-guard-core.mjs'
 import { checkPinnedInstallInputs, guardCommand, HEREDOC, QUOTED } from '../tools/isswf-command-core.mjs'
 import { compactionInstructions, isCoordinatorSkill, isDirectorSkill, noteFileName, NOTE_DIR, serializeNote } from '../tools/isswf-compaction-core.mjs'
-import { directorLines, directorStateLocation, inventoryLocation, readDirectorRuns, readPortfolio } from '../tools/isswf-director-pane-core.mjs'
+import { directorRows, directorStateLocation, inventoryLocation, readDirectorRuns, readPortfolio } from '../tools/isswf-director-pane-core.mjs'
 import { callsOf, guardDispatch, isRoleAgent } from '../tools/isswf-dispatch-guard-core.mjs'
 import { acceptedLaunches, checkPlanCommit } from '../tools/isswf-plan-commit-guard-core.mjs'
 import { checkVerificationCommit } from '../tools/isswf-verification-guard-core.mjs'
@@ -484,8 +484,8 @@ async function runsHost($: EngineInterface) {
   return { indexDir, fs, pidAlive }
 }
 
-// One line per run, in order. A stream's tail is parsed again only when its size or mtime changed; `cache` belongs to one pane and drops the streams the draw no longer shows.
-async function lineOfRuns($: EngineInterface, fs: any, runs: any[], cache: Map<string, { size: number; mtimeMs: number; activity: any }>, labels: { tokens: string; orphaned: string; thousands: string } | undefined, shown: Set<string>) {
+// One `{ summary, action }` per run, in order. A stream's tail is parsed again only when its size or mtime changed; `cache` belongs to one pane and drops the streams the draw no longer shows.
+async function lineOfRuns($: EngineInterface, fs: any, runs: any[], cache: Map<string, { size: number; mtimeMs: number; activity: any }>, labels: { tokens: string; orphaned: string } | undefined, shown: Set<string>) {
   const now = await $.clock.now()
   return Promise.all(runs.map(async (item: any) => {
     const path = `${item.recordDir.replace(/[\\/]+$/, '')}${item.recordDir.includes('\\') ? '\\' : '/'}stream.ndjson`
@@ -505,7 +505,7 @@ async function runLines($: EngineInterface, t: Labels, cwd: string) {
   if (indexDir === undefined) return []
   const runs = await readIndexedRuns(fs, { indexDir, project: cwd, pidAlive })
   const shown = new Set<string>()
-  const lines = await lineOfRuns($, fs, runs, tailCache, { tokens: 'tok', orphaned: t.orphaned, thousands: t.thousands }, shown)
+  const lines = await lineOfRuns($, fs, runs, tailCache, { tokens: 'tok', orphaned: t.orphaned }, shown)
   for (const path of tailCache.keys()) if (!shown.has(path)) tailCache.delete(path)
   return lines
 }
@@ -1029,12 +1029,12 @@ export const register: Register = (on, options) => {
     on('ui.render', { component: 'Pane', requestId: DIRECTOR_PANE }, async ($, e) => {
       const { Box, Text } = $.ui.resolve(e)
       const { title } = await directorPaneSpec($)
-      let lines: string[]
+      let rows: { text: string; dim?: boolean }[]
       directorTick?.cancel()
       directorTick = undefined
       try {
         const view = await directorView($)
-        lines = directorLines(view)
+        rows = directorRows(view)
         // A live subagent keeps its elapsed time and last action moving, as the initiatives pane does.
         if ('subagents' in view && view.subagents?.length) directorTick = $.clock.after(5000, () => $.ui.invalidate('ui.render'))
       } catch (error) {
@@ -1044,7 +1044,7 @@ export const register: Register = (on, options) => {
       return (
         <Box flexDirection="column">
           <Text bold color="merged">{title}</Text>
-          {lines.map(line => <Text>{line}</Text>)}
+          {rows.map(({ text, dim }) => <Text dimColor={dim} wrap="truncate-end">{text}</Text>)}
         </Box>
       )
     })
@@ -1285,7 +1285,12 @@ export const register: Register = (on, options) => {
         {subagents.length > 0 && (
           <Box flexDirection="column">
             <Text bold>{t.subagents} {subagents.length}</Text>
-            {subagents.map(line => <Text key={line}>{line}</Text>)}
+            {subagents.map(({ summary, action }) => (
+              <Box key={summary} flexDirection="column">
+                <Text wrap="truncate-end">{summary}</Text>
+                {action !== '' && <Text dimColor wrap="truncate-end">  {action}</Text>}
+              </Box>
+            ))}
           </Box>
         )}
         {unopenedCards.map((u: any) => (
