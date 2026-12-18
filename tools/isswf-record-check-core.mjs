@@ -230,8 +230,8 @@ function splitEntries(raw) {
 /**
  * The checks an attempt record reports as run: the entries of its checks field (the label's own text and the bullets nested
  * under it, each split at "; " outside parentheses and backticks) that state an outcome. `named` is set when the entry or the
- * label's own text carries a full commit SHA.
- * @returns {{ line: number, entry: string, named: boolean }[]}
+ * label's own text carries a full commit SHA; `labelSha` is the one the label's own text names.
+ * @returns {{ line: number, entry: string, named: boolean, labelSha?: string }[]}
  */
 export function reportedChecks(text) {
   const lines = text.split('\n');
@@ -242,7 +242,7 @@ export function reportedChecks(text) {
   const add = (index, raw) => {
     for (const piece of splitEntries(raw)) {
       const entry = piece.trim();
-      if (entry !== '' && !/^`?</u.test(entry) && OUTCOME.test(entry)) checks.push({ line: index + 1, entry, named: COMMIT.test(label) || COMMIT.test(entry) });
+      if (entry !== '' && !/^`?</u.test(entry) && OUTCOME.test(entry)) checks.push({ line: index + 1, entry, named: COMMIT.test(label) || COMMIT.test(entry), labelSha: COMMIT.exec(label)?.[0] });
     }
   };
   add(start, lines[start].slice(label.length));
@@ -257,18 +257,22 @@ const rangeBound = tokens => { const revisions = tokens.filter(token => !token.s
 
 const PASSED = /\bexits? 0\b|\bpass(?:es|ed)?\b/iu;
 const NOT_PASSED = /\bexits? [1-9]\d*\b|\bfail(?:s|ed|ure)?\b/iu;
-const JOB_TIER_VERIFY = /\bisswf-verify\b.*--tier job\b/u;
-// An entry written as `at <full sha>: ...` that reports an `isswf-verify --tier job` run as passed claims a stamp at that commit; an entry about earlier code names its SHA elsewhere and claims none.
-const jobTierPass = entry => (JOB_TIER_VERIFY.test(entry) && PASSED.test(entry) && !NOT_PASSED.test(entry) ? /^at ([0-9a-f]{40}):/u.exec(entry)?.[1] : undefined);
+const JOB_TIER_VERIFY = /\bisswf-verify\b.*--tier[ =]job\b/u;
+// The commit an entry's job-tier pass claims: the full SHA after its own "at", else the label's SHA when the entry names none; an entry naming a SHA without "at" is about earlier code and claims none.
+const RAN_AT = /\bat\s+(?:commit\s+)?([0-9a-f]{40})(?![0-9a-f])/iu;
+const jobTierPass = ({ entry, labelSha }) => {
+  if (!JOB_TIER_VERIFY.test(entry) || !PASSED.test(entry) || NOT_PASSED.test(entry)) return undefined;
+  return (RAN_AT.exec(entry)?.[1] ?? (COMMIT.test(entry) ? undefined : labelSha))?.toLowerCase();
+};
 
 /** The distinct commits at which the record's checks report a passing job-tier `isswf-verify` run; the caller looks each one up in the stamp store. */
-export const passedJobTierShas = text => [...new Set(reportedChecks(text).flatMap(({ entry }) => jobTierPass(entry) ?? []))];
+export const passedJobTierShas = text => [...new Set(reportedChecks(text).flatMap(check => jobTierPass(check) ?? []))];
 
 // `stamps` maps a commit to `stamped`, `unstamped` or `unreadable`; only `unstamped` refuses, because an unreadable store is no evidence either way and the command reports it.
 function stampViolations(text, stamps) {
   if (stamps === undefined) return [];
-  return reportedChecks(text).flatMap(({ line, entry }) => {
-    const at = jobTierPass(entry);
+  return reportedChecks(text).flatMap(({ line, entry, labelSha }) => {
+    const at = jobTierPass({ entry, labelSha });
     return at !== undefined && stamps[at] === 'unstamped' ? [{ code: 'check-unstamped', field: 'Checks run and observed results', line, message: `the job-tier isswf-verify entry reports a pass at ${at}, which has no verification stamp: "${entry.slice(0, 160)}"; the run withheld its stamp (dirty tree, stale verification.json or a failed check), so run the tier again on a clean committed tree` }] : [];
   });
 }
