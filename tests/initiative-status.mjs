@@ -47,6 +47,40 @@ try {
   assert.equal(observed.jobs[1].artifacts.status, 'not-prepared'); assert.deepEqual(observed.jobs[1].dependencies, ['J001']);
   assert.equal(observed.jobs[1].blocker, 'Await integrated J001'); assert.ok(observed.plan.modifiedAt); assert.match(observed.limits, /not process heartbeats/u);
   assert.deepEqual(await tree(project), before);
+  // Without --initiative, status lists the open `## Proposals` items of every initiative: an item without a decision is open, a decided one or an absent section lists nothing.
+  {
+    const listProposals = () => { const result = invoke('isswf-status.mjs', ['--project', project]); assert.equal(result.status, 0, result.stderr); return JSON.parse(result.stdout); };
+    const absent = listProposals();
+    assert.equal(absent.status, 'observed'); assert.deepEqual(absent.initiatives, [], 'a plan without ## Proposals has none open');
+    const planFile = join(directory, 'plan.md'), plain = await readFile(planFile, 'utf8');
+    const section = [
+      '## Proposals', '',
+      '- Cache the parsed plan.',
+      '- Retry flaky checks. Accepted 2026-12-18 by the operator.',
+      '- Drop the legacy alias. Discarded by the operator: "no".',
+      '- Split the guard. Accepted 2026-12-18 by the operator; I0002 J001.',
+      '- Measure the hook. Accepted 2026-12-18 by the operator as a future action: "más adelante".',
+      '- Rename the tool. Discarded 2026-12-18 by the operator in I0108.',
+      '- Rewrite the long', '  paragraph. Discarded 2026-12-18 by the operator: "no hace falta".',
+      '- Fix the parser. Resolved: abc1234 fixed it.', '',
+    ];
+    const withSection = plain.replace('## J001', `${section.join('\n')}\n## J001`);
+    await writeFile(planFile, withSection);
+    const second = join(project, '.factory/initiatives/I0002'); await mkdir(second);
+    await writeFile(join(second, 'plan.md'), `${plain.replace('# I0001: Status fixture', '# I0002: Other')}\n## Proposals\n\n- Keep CRLF plans.\n`.replaceAll('\n', '\r\n'));
+    const lineOf = text => withSection.split('\n').indexOf(text) + 1;
+    const listed = listProposals();
+    assert.deepEqual(listed.initiatives.map(({ initiative, proposals }) => ({ initiative, proposals })), [
+      { initiative: 'I0001', proposals: [
+        { line: lineOf('- Cache the parsed plan.'), text: 'Cache the parsed plan.' },
+        { line: lineOf('- Retry flaky checks. Accepted 2026-12-18 by the operator.'), text: 'Retry flaky checks. Accepted 2026-12-18 by the operator.' },
+        { line: lineOf('- Drop the legacy alias. Discarded by the operator: "no".'), text: 'Drop the legacy alias. Discarded by the operator: "no".' },
+      ] },
+      { initiative: 'I0002', proposals: [{ line: plain.split('\n').length + 3, text: 'Keep CRLF plans.' }] },
+    ]);
+    assert.equal(listed.executionAuthorized, false);
+    await writeFile(planFile, plain); await rm(second, { recursive: true });
+  }
   await writeFile(join(job, 'intake.json'), '{}'); assert.equal(inspect().jobs[0].artifacts.intake.status, 'unknown');
   await symlink(join(root, 'private'), join(directory, 'jobs/J002'), process.platform === 'win32' ? 'junction' : 'dir');
   assert.equal(inspect().jobs[1].artifacts.status, 'unknown');
