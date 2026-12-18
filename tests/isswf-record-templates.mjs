@@ -20,6 +20,9 @@ const RULES = [
   { rule: 'memory-line-missing', in: ['attempt', 'review'], words: ['Memory and index:', 'Engram or Codegraph was available'] },
   { rule: 'run-id-unknown', in: ['attempt', 'review'], words: ['omit the `Run:` line', 'never write `unknown`'] },
   { rule: 'role-field-unfilled', in: ['attempt'], words: ['Diagnostician reproduction:', 'Researcher reading map:', 'placeholder'] },
+  { rule: 'method-application-missing', in: ['attempt'], words: ['Method application report:', 'names it and states an outcome'] },
+  { rule: 'reference-application-missing', in: ['attempt'], words: ['Required-reference application map:', 'names it and states an outcome'] },
+  { rule: 'method-assessment-missing', in: ['review'], words: ['Selected-method evidence assessment:', 'template placeholder'] },
   { rule: 'template-field-missing', in: ['attempt', 'review'], words: ['every label of this template exactly as written'] },
   { rule: 'report-not-found', in: ['review'], words: ['starts with `# Review report`', 'own line', 'nothing else'] },
 ];
@@ -41,6 +44,9 @@ const cases = [
   ['attempt', 'check-without-commit', 'check-without-commit', checks('node x.mjs . exit 0')],
   ['attempt', 'role-field-unfilled', 'role-field-unfilled', '- Profile path and revision, if available: .agents/roles/researcher.md\n'],
   ['attempt', 'diff-check-unbound', 'diff-check-unbound', checks(`git diff --check clean at ${sha}`)],
+  ['attempt', 'method-application-missing', 'method-application-missing', '# empty\n', '- Methodology considered:\n  - isswf-tdd: selected: first\n'],
+  ['attempt', 'reference-application-missing', 'reference-application-missing', '# empty\n', '- Required engineering references: `.agents/roles/references/comments.md`\n'],
+  ['review', 'method-assessment-missing', 'method-assessment-missing', '# empty\n', '- Methodology considered:\n  - isswf-tdd: selected: first\n'],
   ...['attempt', 'review'].flatMap(kind => [
     [kind, 'trailing-whitespace', 'trailing-whitespace', 'a line \n'],
     [kind, 'run-id-unknown', 'run-id-unknown', '- Run: claude agent=unknown\n'],
