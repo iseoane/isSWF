@@ -299,6 +299,15 @@ try {
   write(retro, '.factory/initiatives/I0001/plan.md', 'p\n');
   commit(retro, 'proposals decided');
   assert.equal((await checkRecordsPush({ command: 'git push origin main', cwd: retro, git })).deny, undefined, 'the proposals page and its mirror');
+  for (const path of ['docs/en/future-actions.md', 'docs/es/future-actions.md']) write(retroUngranted, path, 'p\n');
+  commit(retroUngranted, 'proposals without the grant');
+  assert.match((await checkRecordsPush({ command: 'git push origin main', cwd: retroUngranted, git })).deny ?? '', /does not record the grant/u, 'the proposals pages without the grant');
+  run(retro, 'reset', '-q', '--hard', 'origin/main');
+  write(retro, 'docs/en/future-actions.md', 'x\n');
+  run(retro, 'add', '-A');
+  run(retro, 'update-index', '--chmod=+x', 'docs/en/future-actions.md');
+  run(retro, 'commit', '-qm', 'executable proposals');
+  assert.ok((await checkRecordsPush({ command: 'git push origin main', cwd: retro, git })).deny?.includes('docs/en/future-actions.md is not a work record'), 'an executable proposals page');
   for (const path of ['docs/en/operations.md', 'docs/fr/future-actions.md', 'docs/en/future-actions.md.bak', 'future-actions.md']) {
     assert.ok((await listed(path))?.includes(`${path} is not a work record`), path);
   }
