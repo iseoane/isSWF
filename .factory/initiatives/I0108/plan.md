@@ -377,13 +377,13 @@ Integration: initiative-branch
 
 ## J021
 
-- Status: pending
+- Status: in-progress
 - Size: S, read-only report over briefs and records
 - Objective: A methodology usage report shows, per trigger-table resource, how often it was selected or declined, the repeated decline reasons, and observed versus self-reported consumption
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J021/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J021/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when the operator starts this job or the initiative.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
