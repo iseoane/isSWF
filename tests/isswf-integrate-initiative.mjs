@@ -80,10 +80,9 @@ try {
     const allow = (emails, committerOnlyEmails = []) => JSON.stringify({ emails, committerOnlyEmails, logins: [] });
     const withEnv = async (env, run) => {
       const saved = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
-      Object.assign(process.env, env);
-      try { return await run(); } finally {
-        for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
-      }
+      const apply = values => { for (const [key, value] of Object.entries(values)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } };
+      apply(env);
+      try { return await run(); } finally { apply(saved); }
     };
     const FIXTURE = 'fixture@example.invalid', OTHER = 'other@example.invalid';
     const attempt = async ({ list, build = {}, call = {}, config = {} }) => {
@@ -115,7 +114,8 @@ try {
     const merge = await attempt({ list: allow([FIXTURE]), call: { GIT_COMMITTER_EMAIL: OTHER } });
     assertRefused(merge, [`committer email ${OTHER} in the configured identity is not allowed`]);
 
-    const configured = await attempt({ list: allow([FIXTURE]), config: { 'committer.email': OTHER } });
+    // The fixture's environment identity would win over the configuration, so the call runs without it.
+    const configured = await attempt({ list: allow([FIXTURE]), config: { 'user.email': FIXTURE, 'committer.email': OTHER }, call: { GIT_AUTHOR_EMAIL: undefined, GIT_COMMITTER_EMAIL: undefined } });
     assertRefused(configured, [`committer email ${OTHER} in the configured identity is not allowed`]);
   }
 
