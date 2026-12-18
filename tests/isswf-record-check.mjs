@@ -265,6 +265,10 @@ for (const skipped of ['Not run: node tests/x.mjs . (needs a live host)', 'node 
 for (const reported of ['node tests/x.mjs . exits 0', 'node tests/x.mjs . passes', 'node tests/x.mjs . fails', 'node tests/x.mjs . exit 0, 2 skipped']) assert.deepEqual(checkCodes(`: ${reported}`), ['check-without-commit'], reported);
 const lineChecks = withChecks(`: node tests/a.mjs . exit 0 at ${sha}; node tests/b.mjs . exit 0; not run: tests/c.mjs`);
 assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: lineChecks, newRecord: true }).violations, [{ code: 'check-without-commit', field: checksLabel, line: lineOf(lineChecks, checksLabel), message: 'check reported as run names no full commit SHA: "node tests/b.mjs . exit 0". See rule `check-without-commit` in the attempt template.' }], 'entries split at semicolons');
+// A semicolon inside parentheses or a backtick span belongs to its entry; only a semicolon between entries separates them.
+assert.deepEqual(checkCodes(`: node tests/a.mjs . exit 0 at ${sha} (12 passed; 2 failed on retry)`), [], 'a semicolon inside parentheses stays in its entry');
+assert.deepEqual(checkCodes(`: \`node -e "a; b"\` exit 0 at ${sha}`), [], 'a semicolon inside a backtick span stays in its entry');
+assert.deepEqual(checkCodes(`: node tests/a.mjs . exit 0 (1 passed; 1 failed); node tests/b.mjs . exit 0 at ${sha}`), ['check-without-commit'], 'a semicolon between entries still separates them');
 const listed = withChecks(` (code head ${sha}):\n  - node tests/a.mjs . exit 0\n  - git diff --check ${'b'.repeat(8)} HEAD clean`);
 assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: listed, newRecord: true }).violations, [], 'a head named on the label line covers its bullets');
 const bare = withChecks(`:\n  - node tests/a.mjs . exit 0\n  - node tests/b.mjs . exit 0 at ${sha}`);

@@ -14,7 +14,9 @@ import { resolveHost } from './isswf-director.mjs';
 import { BRIEF_PATH, validateDispatch, selectionEntry, overrideOf } from './isswf-dispatch-guard-core.mjs';
 import { MAX_HANDOFF_BYTES, handoffReferences, sha256Hex } from './isswf-handoff-core.mjs';
 import { reviewBindings } from './git-evidence-bindings.mjs';
+import { selectedResourcePaths } from './isswf-brief-methodology-core.mjs';
 import { jobSize, SIZE_LINE } from './isswf-plan-core.mjs';
+import { namesPath } from './isswf-trace-reads-core.mjs';
 import { stateDirectory } from './project-state.mjs';
 
 // One row per target agent: the acpx name, effort option, role-profile location and delivery, guard host, input shape, route handling, reviewer evidence route and proven read-only mechanism.
@@ -188,7 +190,7 @@ async function factoryAgentsRule(factoryRoot, platform) {
 
 /**
  * The Read approvals for a Claude reviewer's handoff files, shared by the bound and unbound launch shapes: the Read of exactly
- * the handoff files — the envelope, its diff and the review-guide copy, review-checks, delta diff and remerge diffs the
+ * the handoff files — the envelope, its diff and the review-guide copy, review-checks, consumers list, delta diff and remerge diffs the
  * envelope names — and, through one more allowlist rule, of the factory root's `.agents/` directory (role profile, host guides,
  * skills and their references); no rule covers the rest of the factory root. acpx matches a permission-policy rule on the whole
  * permission title, and the Claude adapter titles a ranged Read `Read <path> (start - end)`, so the policy alone cannot cover a ranged read; the allowlist rules are matched on the
@@ -217,6 +219,7 @@ export async function handoffReadOptions({ task, recordDir, policyName, factoryR
     ...(typeof envelope?.diff?.path === 'string' ? [envelope.diff.path] : []),
     ...(typeof envelope?.reviewGuide?.copy === 'string' ? [envelope.reviewGuide.copy] : []),
     ...(typeof envelope?.checks?.path === 'string' ? [envelope.checks.path] : []),
+    ...(typeof envelope?.consumers?.path === 'string' ? [envelope.consumers.path] : []),
     ...(typeof envelope?.deltaDiff?.path === 'string' ? [envelope.deltaDiff.path] : []),
     ...(Array.isArray(envelope?.remergeDiffs) ? envelope.remergeDiffs.map(entry => (typeof entry?.path === 'string' ? entry.path : undefined)).filter(Boolean) : []),
   ];
@@ -777,6 +780,17 @@ async function briefSize(checkout, task) {
   return jobSize(SIZE_LINE.exec(text ?? '')?.[1]) ?? undefined;
 }
 
+/** The canonical path of each resource the worker's brief selects that the task does not name; the brief and the trigger table come from the checkout and the trusted factory root. */
+async function omittedResources(checkout, task, factoryRoot) {
+  const brief = BRIEF_PATH.exec(task);
+  if (brief === null) return [];
+  const text = await readFile(join(checkout, stateDirectory(checkout), ...brief[0].split(/[\\/]/u)), 'utf8').catch(() => undefined);
+  if (text === undefined) throw fail('task-resources-unverifiable', `the brief ${brief[0]} cannot be read from the checkout, so its selected resources cannot be checked against the task`);
+  const skill = await readFile(join(factoryRoot, '.agents/skills/isswf-coordinator/SKILL.md'), 'utf8').catch(() => undefined);
+  if (skill === undefined) throw fail('task-resources-unverifiable', `the trigger table at ${join(factoryRoot, '.agents/skills/isswf-coordinator/SKILL.md')} cannot be read, so the brief's selected resources cannot be checked against the task`);
+  return selectedResourcePaths(text, skill).map(({ path }) => `${factoryRoot.replace(/[\\/]+$/u, '')}/${path}`).filter(path => !namesPath(task, path));
+}
+
 async function runDispatch({
   project, agent, role, task, taskFile, recordDir, acpx, timeoutMs, selection,
   env = process.env, platform = process.platform, agentCommand, factoryRoot = DEFAULT_FACTORY_ROOT,
@@ -820,6 +834,11 @@ async function runDispatch({
     if (!samePath(resolveDir(assigned.checkout, '.'), resolveDir(checkout, '.'))) {
       throw fail('assignment-mismatch', `the task's checkout line ${assigned.checkout} is not the project's real path ${checkout}`);
     }
+  }
+
+  if (role === 'isswf-worker') {
+    const omitted = await omittedResources(checkout, task, factoryRoot);
+    if (omitted.length) throw fail('task-resources-missing', `the task does not name the canonical path of each resource its brief selects; add: ${omitted.join(', ')}`);
   }
 
   const state = stateDirectory(checkout);
