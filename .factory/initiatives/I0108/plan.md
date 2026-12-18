@@ -333,17 +333,21 @@ Integration: initiative-branch
 
 ## J020
 
-- Status: in-progress
+- Status: completed
 - Size: M, new miss kinds detected from Git and plan records
 - Objective: `isswf-misses detect` proposes misses beyond CI failures: reverts, later fixes of an integrated job's paths, and operator-found defects
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J020/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - `isswf-misses detect` proposes blocks for a revert of an integrated job's commit, a later commit that changes paths of an integrated job within a configurable window and whose subject marks a fix, and an operator correction recorded in `## Decisions` against an integrated job; each proposal names its source; the ledger counts each kind; proposals are not written to records without the coordinator; en/es docs; focused tests on fixture repositories.
+
+### Evidence
+
+- Merged into initiative/I0108, review V004 passed, job-tier stamp on the merge commit
 
 ## J021
 
