@@ -715,13 +715,13 @@ Integration: initiative-branch
 
 ## J042
 
-- Status: pending
+- Status: in-progress
 - Size: S, review preparation
 - Objective: A review handoff replays the checks that need the host-test dependencies, instead of reporting them as infrastructure failures
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J042/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J042/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when the operator starts this job or the initiative.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
