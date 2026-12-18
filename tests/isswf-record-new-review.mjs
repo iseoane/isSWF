@@ -51,14 +51,14 @@ try {
   assert.ok(Date.parse(stamp[1]) >= before - 1000 && Date.parse(stamp[1]) <= Date.now() + 1000);
 
   // A joined dispatch `finalText` ends the reviewer's preface on the heading's line (I0103 J008 V001); the report starts at the heading.
-  const joined = await inProcess(args('V004', await put('joined.md', `I have enough to report.${report()}`)));
+  const joined = await inProcess(args('V040', await put('joined.md', `I have enough to report.${report()}`)));
   assert.equal(joined.status, 0, JSON.stringify(joined));
-  assert.ok((await written('V004')).startsWith('# Review report\n'));
+  assert.ok((await written('V040')).startsWith('# Review report\n'));
   // A heading in a code span or quoted text is not the report; the real heading after it is.
   const quoted = await put('quoted.md', `Use the \`# Review report\nthen > # Review report\nand "# Review report\n${report()}`);
-  assert.equal((await inProcess(args('V004b', quoted))).status, 0);
-  assert.ok((await written('V004b')).startsWith('# Review report\n\n> Link the brief'));
-  const onlyQuoted = await inProcess(args('V004c', await put('only-quoted.md', 'Use the `# Review report\n> # Review report\n')));
+  assert.equal((await inProcess(args('V041', quoted))).status, 0);
+  assert.ok((await written('V041')).startsWith('# Review report\n\n> Link the brief'));
+  const onlyQuoted = await inProcess(args('V042', await put('only-quoted.md', 'Use the `# Review report\n> # Review report\n')));
   assert.deepEqual([onlyQuoted.status, onlyQuoted.out.code], [1, 'report-not-found']);
 
   // A filled timestamp stays; a placeholder is replaced.
