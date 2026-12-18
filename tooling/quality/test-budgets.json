@@ -77,7 +77,7 @@
   "tests/isswf-plan-commit-guard.mjs": 175,
   "tests/isswf-plan-edit.mjs": 5,
   "tests/isswf-projects.mjs": 50,
-  "tests/isswf-record-check.mjs": 134,
+  "tests/isswf-record-check.mjs": 194,
   "tests/isswf-record-guard.mjs": 0,
   "tests/isswf-record-templates.mjs": 0,
   "tests/isswf-record-new-complete.mjs": 367,
@@ -91,7 +91,7 @@
   "tests/isswf-verification-guard.mjs": 174,
   "tests/isswf-verify-records.mjs": {
     "win32": 360,
-    "linux": 349
+    "linux": 362
   },
   "tests/isswf-verify-stale.mjs": 225,
   "tests/isswf-verify.mjs": 672,
