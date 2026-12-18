@@ -34,7 +34,7 @@
   "tests/initiative-next-action.mjs": 7,
   "tests/initiative-plan.mjs": 40,
   "tests/initiative-snapshot.mjs": 8,
-  "tests/initiative-status.mjs": 34,
+  "tests/initiative-status.mjs": 41,
   "tests/issue-intake.mjs": 83,
   "tests/isswf-branch-guard.mjs": 399,
   "tests/isswf-ci-state.mjs": {
@@ -70,7 +70,7 @@
   "tests/isswf-memory-check.mjs": 5,
   "tests/isswf-memory-use.mjs": 29,
   "tests/isswf-misses.mjs": 1126,
-  "tests/isswf-plan-commit-guard-close.mjs": 279,
+  "tests/isswf-plan-commit-guard-close.mjs": 309,
   "tests/isswf-plan-commit-guard-parity.mjs": 255,
   "tests/isswf-plan-commit-guard-records.mjs": 117,
   "tests/isswf-plan-commit-guard.mjs": 150,
