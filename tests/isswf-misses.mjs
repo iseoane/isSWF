@@ -520,6 +520,80 @@ try {
     assert.deepEqual(result.out.misses, { 'ci-only': 0, revert: 0 });
   });
 
+  const days = (date, count) => new Date(Date.parse(date) + count * 86400000).toISOString();
+  const kindMisses = (out, kind) => out.misses.filter(miss => miss.kind === kind);
+
+  // A fix-subject commit that changes a reviewed path inside the window is a later-fix miss; each non-miss case breaks one condition.
+  test('later-fix proposes a fix of a reviewed path inside the window', async () => {
+    reset();
+    const candidateDate = exec(repo, 'show', '-s', '--format=%cI', feature);
+    const fix = await commit({ 'src/x.mjs': 'export const x = 2;\n' }, 'fix(x): correct the value', days(candidateDate, 3));
+    const found = kindMisses(await detect({ kinds: ['later-fix'] }), 'later-fix');
+    assert.deepEqual(found.map(miss => [miss.job, miss.review, miss.candidate, miss.evidence]), [['J001', 'V001', feature, fix]]);
+    assert.match(found[0].block, /- Kind: later-fix/u);
+    assert.match(found[0].block, /Observer and evidence: tool-detected \(isswf-misses\) .*src\/x\.mjs/u);
+    assert.deepEqual(kindMisses(await detect({ kinds: ['later-fix'], windowDays: 2 }), 'later-fix'), []);
+    reset();
+  });
+
+  test('later-fix ignores a non-fix subject, other paths, a late fix and record-only changes', async () => {
+    reset();
+    const candidateDate = exec(repo, 'show', '-s', '--format=%cI', feature);
+    await commit({ 'src/x.mjs': 'export const x = 3;\n' }, 'feat(x): add behavior', days(candidateDate, 2));
+    await commit({ 'src/other.mjs': 'export const o = 1;\n' }, 'fix: unrelated path', days(candidateDate, 2));
+    await commit({ 'src/x.mjs': 'export const x = 4;\n' }, 'fix: too late', days(candidateDate, 30));
+    await commit({ '.factory/initiatives/I0001/jobs/J001/A001.md': '# attempt\n' }, 'fix: record typo', days(candidateDate, 2));
+    assert.deepEqual(kindMisses(await detect({ kinds: ['later-fix'] }), 'later-fix'), []);
+    assert.equal(kindMisses(await detect({ kinds: ['later-fix'], windowDays: 40 }), 'later-fix').length, 1);
+    reset();
+  });
+
+  // A decision that says an operator correction and names an integrated job is a miss for that job; a plain decision or a job with no passing review is not.
+  test('operator-correction proposes a Decisions entry against an integrated job', async () => {
+    reset();
+    const planText = '# I0001: Fixture\n\n## Decisions\n\n'
+      + '- 2026-12-02: Operator correction: J001 left the export unchecked.\n'
+      + '- 2026-12-03: Operator corrección: J002 no tenía revisión.\n'
+      + '- 2026-12-04: Operator chose to start J001 first.\n\n## J001\n\n- Status: completed\n- Objective: Operator correction text outside Decisions J001.\n';
+    await commit({ '.factory/initiatives/I0001/plan.md': planText }, 'records: plan');
+    const found = kindMisses(await detect({ kinds: ['operator-correction'] }), 'operator-correction');
+    assert.deepEqual(found.map(miss => [miss.job, miss.review, miss.candidate]), [['J001', 'V001', feature]]);
+    assert.match(found[0].observer, /plan\.md/u);
+    assert.match(found[0].evidence, /2026-12-02/u);
+    assert.deepEqual(kindMisses(await detect({ kinds: ['ci-only', 'revert'] }), 'operator-correction'), []);
+    reset();
+  });
+
+  test('operator-correction reads a plan in the legacy state directory', async () => {
+    reset();
+    exec(repo, 'reset', '--hard', feature);
+    await commit({ '.isswf/initiatives/I0001/jobs/J001/V001.md': review(start, feature), '.isswf/initiatives/I0001/plan.md': '## Decisions\n\n- 2026-12-02: Operator correction on J001.\n' }, 'records: legacy');
+    assert.equal(kindMisses(await detect({ kinds: ['operator-correction'] }), 'operator-correction').length, 1);
+    reset();
+  });
+
+  test('CLI --window-days sets the later-fix window and refuses a bad value', async () => {
+    reset();
+    const candidateDate = exec(repo, 'show', '-s', '--format=%cI', feature);
+    await commit({ 'src/x.mjs': 'export const x = 5;\n' }, 'fix: x', days(candidateDate, 20));
+    const kinds = async extra => (await cliResult(['detect', '--project', repo, '--initiative', 'I0001', '--runs', runsFile, ...extra])).out.misses?.map(entry => entry.kind) ?? [];
+    await writeFile(runsFile, '[]');
+    assert.ok(!(await kinds([])).includes('later-fix'));
+    assert.ok((await kinds(['--window-days', '30'])).includes('later-fix'));
+    for (const bad of ['0', '-1', 'x', '1.5']) assert.equal((await cliResult(['detect', '--project', repo, '--initiative', 'I0001', '--window-days', bad])).out.code, 'usage');
+    assert.equal((await cliResult(['ledger', '--project', repo, '--window-days', '3'])).out.code, 'usage');
+    reset();
+  });
+
+  // The ledger counts each new kind from the blocks the coordinator records.
+  test('ledger counts later-fix and operator-correction blocks', async () => {
+    const ledgerRoot = join(temp, 'ledger-kinds');
+    await mkdir(join(ledgerRoot, '.factory/initiatives/I0001'), { recursive: true });
+    await writeFile(join(ledgerRoot, '.factory/initiatives/I0001/misses.md'), `# Misses\n\n${miss('later-fix')}\n${miss('operator-correction')}\n${miss('operator-correction')}`);
+    const { out } = await cliResult(['ledger', '--project', ledgerRoot]);
+    assert.deepEqual(out.ledger.map(entry => [entry.kind, entry.count]), [['later-fix', 1], ['operator-correction', 2]]);
+  });
+
   const failures = [];
   for (const { name, body } of cases) {
     try { await body(); } catch (error) { failures.push({ name, error }); console.error(`FAIL ${name}: ${error.message.split('\n')[0]}`); }
