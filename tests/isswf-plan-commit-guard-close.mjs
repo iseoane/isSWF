@@ -52,6 +52,22 @@ ${good.slice(good.indexOf('## J001')).replaceAll('J001', 'J002')}`;
   assert.equal((await closeCheck('git commit -m close')).deny, undefined);
   unstageClose();
 
+  // With a passing record, a `## Proposals` item without the operator's recorded decision refuses the close; decided items let it through, and a commit that is not a close is not checked.
+  const closeWithProposals = async (plan, items) => {
+    writeFileSync(closeRecord, recordFor(codeHead));
+    writeFileSync(closePlan, `${plan}\n## Proposals\n\n${items.join('\n')}\n`);
+    run(closeRepo, 'add', '-A');
+    const { deny } = await closeCheck('git commit -m close');
+    unstageClose();
+    return deny;
+  };
+  const decided = ['- Split the guard. Accepted 2026-12-18 by the operator; I0002 J001.', '- Measure the hook. Accepted 2026-12-18 by the operator as a future action: "later".', '- Rename the tool. Discarded 2026-12-18 by the operator: "no".', '- Fix the parser. Resolved: abc1234.'];
+  const undecided = await closeWithProposals(completed, ['- Cache the parsed plan.', ...decided]);
+  assert.match(undecided ?? '', /I0001[\s\S]*## Proposals[\s\S]*Cache the parsed plan/u);
+  for (const item of decided) assert.doesNotMatch(undecided, new RegExp(item.slice(2, 16), 'u'), `a decided item is not listed: ${item}`);
+  assert.equal(await closeWithProposals(completed, decided), undefined, 'every item decided');
+  assert.equal(await closeWithProposals(completed + open, ['- Cache the parsed plan.']), undefined, 'not a close');
+
   // A record that is invalid, failed, partial or for a stale head refuses the close.
   const refusedWith = async (text, pattern) => {
     writeFileSync(closeRecord, text);
