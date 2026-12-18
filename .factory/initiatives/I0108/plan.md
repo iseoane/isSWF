@@ -715,14 +715,18 @@ Integration: initiative-branch
 
 ## J042
 
-- Status: in-progress
+- Status: completed
 - Size: S, review preparation
 - Objective: A review handoff replays the checks that need the host-test dependencies, instead of reporting them as infrastructure failures
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J042/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - When the candidate needs `tooling/host-tests` dependencies (acpx) and the review worktree lacks them, `isswf-review-prepare` makes them available there without a network install (from the primary checkout's installed copy when its lockfile matches the candidate's) and without leaving the worktree dirty, or refuses with a named code that says what to install; a check that still fails for infrastructure is named in the handoff as not observed; Linux and Windows paths; focused tests; en/es docs. Found 2026-12-18: J009 and J011 needed extra review rounds because `tests/isswf-dispatch.mjs` never ran in their review worktrees.
+
+### Evidence
+
+- V002 pass (delta round 2 after V001 fail; F1-F3 fixed, F4 not-material); job-tier stamp ca9c2e81, later commits records only
