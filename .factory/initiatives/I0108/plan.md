@@ -107,17 +107,21 @@ Integration: initiative-branch
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Size: S, record-check sections and tests
 - Objective: `record-check` verifies the required result sections of diagnostician attempts (reproduction, causal evidence) and researcher reports (reading map)
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - A diagnostician attempt record without a reproduction or causal-evidence section, or a researcher report without a reading map, fails record-check with a named code; complete records pass; en/es docs; focused tests.
+
+### Evidence
+
+- J004 V001 pass at 5035eec2, no findings; job tier stamp at 3445edf1 (records-only commit after it)
 
 ## J005
 
@@ -199,13 +203,13 @@ Integration: initiative-branch
 
 ## J010
 
-- Status: pending
+- Status: in-progress
 - Size: S, record-check fields and tests
 - Objective: `record-check` refuses attempt and review records whose method and reference application fields are empty, so application is always stated per selected resource
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J010/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J010/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when the operator starts this job or the initiative.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 

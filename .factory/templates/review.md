@@ -8,6 +8,7 @@
 > - `review-round-without-correction`: a round after a failed review follows a correction attempt that states `Review round: <n>`; a round after a pass or an inconclusive result is a delta from the earlier candidate or a re-run.
 > - `memory-line-missing`: fill `Memory and index:` whenever the brief says Engram or Codegraph was available.
 > - `run-id-unknown`: omit the `Run:` line when the launch ID is unknown, and never write `unknown` in it.
+> - `method-assessment-missing`: when the brief selects a method, fill `Selected-method evidence assessment:`; an empty value or the template placeholder states nothing.
 > - `template-field-missing`: keep every label of this template exactly as written, in its order.
 
 ## Candidate identity
