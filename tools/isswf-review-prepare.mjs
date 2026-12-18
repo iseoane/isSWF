@@ -83,6 +83,16 @@ async function briefTargetBase({ target, git, brief, checkpoint }) {
   return resolveCommit(git, recordBase('attempt', text), 'base');
 }
 
+/**
+ * Refuses a brief that lists no check: the handoff replays the commands the brief at `checkpoint` names (the same text `namedChecks`
+ * reads), so without one a reviewer receives only the range check. Whether the listed checks cover the affected behavior is the
+ * reviewer's judgment; the tool requires at least one.
+ */
+function assertBriefChecks({ target, git, brief, checkpoint }) {
+  const text = gitOr(git, ['show', `${checkpoint}:${briefOf(brief, target).path}`]) ?? '';
+  if (briefChecks(text).length === 0) throw recordError('brief-no-checks', { field: 'brief' });
+}
+
 // The most pairs one review replays, each at its RED and GREEN commit; the time one run may take and the time the whole replay may take.
 const REPLAY_LIMIT = 4;
 const REPLAY_RUN_TIMEOUT_MS = 300000;
@@ -342,6 +352,7 @@ export async function prepareReview({ project, initiative, job, brief, checkpoin
   const attempt = await latestAttempt(target);
   await assertRecordedChecks({ target, git, attempt, candidate: candidateSha });
   const priorTexts = await Promise.all(prior.map(id => recordText(target, git, id).then(text => text ?? '')));
+  assertBriefChecks({ target, git, brief, checkpoint: checkpointSha });
   const checkout = worktree === undefined ? undefined : await candidateWorktree({ root: target.root, git, path: worktree, candidate: candidateSha });
   // The checks run after the handoff's own refusals and before the handoff files are written, so a refusal leaves no record; a retry
   // re-runs them.
