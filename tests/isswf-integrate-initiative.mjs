@@ -81,12 +81,15 @@ try {
     const withEnv = async (env, run) => {
       const saved = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
       Object.assign(process.env, env);
-      try { return await run(); } finally { Object.assign(process.env, saved); }
+      try { return await run(); } finally {
+        for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
+      }
     };
     const FIXTURE = 'fixture@example.invalid', OTHER = 'other@example.invalid';
-    const attempt = async ({ list, build = {}, call = {} }) => {
+    const attempt = async ({ list, build = {}, call = {}, config = {} }) => {
       const f = await withEnv(build, () => optedIn());
       await put(f.project, ALLOWLIST, list);
+      for (const [key, value] of Object.entries(config)) git(f.project, 'config', key, value);
       const before = { initiative: initiativeTip(f), main: originMain(f) };
       const result = await withEnv(call, () => integrate({ ...asJob(f), gh: noGh().gh }));
       return { f, before, result, commits: git(f.origin, 'rev-list', f.branch, `^${BRANCH}`).split('\n') };
@@ -111,6 +114,9 @@ try {
 
     const merge = await attempt({ list: allow([FIXTURE]), call: { GIT_COMMITTER_EMAIL: OTHER } });
     assertRefused(merge, [`committer email ${OTHER} in the configured identity is not allowed`]);
+
+    const configured = await attempt({ list: allow([FIXTURE]), config: { 'committer.email': OTHER } });
+    assertRefused(configured, [`committer email ${OTHER} in the configured identity is not allowed`]);
   }
 
   // An explicitly stated initiative-branch job merges into the initiative branch with a merge commit, no PR and no CI; the close lands on main and the code stays off it.
