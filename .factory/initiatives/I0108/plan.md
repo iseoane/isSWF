@@ -210,7 +210,7 @@ Integration: initiative-branch
 
 ### Acceptance
 
-- review.md and the review template add Merge risk: Impact, Verification, Rollback cost and Alignment graded with evidence (Error detection where the project has runtime telemetry, otherwise N/A), the weighting and thresholds stated once, an overall level; record-check refuses a review record without a filled level; existing records are not rewritten; en/es docs; focused tests.
+- The rubric extends the existing `.agents/skills/isswf-pr/references/risk-assessment.md` instead of adding a second one; review.md and the review template add Merge risk: Impact, Verification, Rollback cost and Alignment graded with evidence (Error detection where the project has runtime telemetry, otherwise N/A), the weighting and thresholds stated once, an overall level; record-check refuses a review record without a filled level; existing records are not rewritten; en/es docs; focused tests.
 
 ## J015
 
