@@ -268,7 +268,7 @@ try {
   await put(join(project, '.factory/initiatives/I0001/plan.md'), plan('in-progress'));
   await put(join(project, BRIEF), '# brief\n\n## Identity and authorization\n\n- Risk: MEDIUM.\n- Size: S, a fixture.\n');
   await put(join(project, MEDIUM_BRIEF), '# brief\n\n- Size (XS/S/M/L) and one-line reason: M, a fixture.\n');
-  await put(join(project, '.factory/initiatives/I0001/jobs/J001/brief-r3.md'), '# brief\n\n- Methodology considered (every resource of the coordinator trigger table):\n  - isswf-tdd: selected: a seam.\n  - isswf-security: not selected: none.\n- Size: S, a fixture.\n');
+  await put(join(project, '.factory/initiatives/I0001/jobs/J001/brief-r4.md'), '# brief\n\n- Methodology considered (every resource of the coordinator trigger table):\n  - isswf-tdd: selected: a seam.\n  - isswf-security: not selected: none.\n- Size: S, a fixture.\n');
   await put(join(project, '.acpxrc.json'), JSON.stringify(acpxConfig));
   initRepository(project, [], { localConfig: false });
   git('add', '-A');
@@ -864,7 +864,7 @@ try {
     await refused('no-brief', 'refused-references', { task: `No brief.\ncheckpoint ${checkpoint}\nbase ${checkpoint}\ncheckout: ${project}\nbranch: feature\n` });
     await refused('short-sha', 'refused-references', { task: workerTask().replace(`checkpoint ${checkpoint}`, `checkpoint ${checkpoint.slice(0, 12)}`) });
     // A worker task must name the canonical path of every resource its brief selects, in either slash form; the check reads nothing else of the task.
-    const selectedTask = workerTask().replace('brief-r1', 'brief-r3');
+    const selectedTask = workerTask().replace('brief-r1', 'brief-r4');
     const tddPath = join(realSource, '.agents/skills/isswf-tdd/SKILL.md');
     await refused('task-omits-selected', 'task-resources-missing', { task: selectedTask });
     await refused('task-names-other-resource', 'task-resources-missing', { task: `${selectedTask}\nRead ${join(realSource, '.agents/skills/isswf-security/SKILL.md')}\n` });

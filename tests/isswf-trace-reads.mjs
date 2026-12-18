@@ -46,7 +46,7 @@ for (const [host, stream] of Object.entries(streams)) {
   ], host);
   assert.equal(report[0].path, '/factory/.agents/skills/isswf-writing/SKILL.md');
 }
-assert.deepEqual(traceReport(selectedResourcePaths(brief, skillText), readPaths(streams.pi.replace(/\/factory\//gu, 'C:\\factory\\')), 'c:/factory').map(r => r.status), ['observed-read', 'not-read', 'not-read', 'not-read'], 'a Windows-form root matches');
+assert.deepEqual(traceReport(selectedResourcePaths(brief, skillText), readPaths(streams.pi.replace(/\/factory\//gu, () => 'C:\\\\factory\\\\')), 'c:/factory').map(r => r.status), ['observed-read', 'not-read', 'not-read', 'not-read'], 'a Windows-form root matches');
 assert.deepEqual([...readPaths('not json\n{"method":"session/update"}\n')], [], 'malformed and empty lines read nothing');
 
 // The command prints the report and exits 1 while a selected resource is unread.

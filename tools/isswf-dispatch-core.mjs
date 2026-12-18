@@ -14,7 +14,9 @@ import { resolveHost } from './isswf-director.mjs';
 import { BRIEF_PATH, validateDispatch, selectionEntry } from './isswf-dispatch-guard-core.mjs';
 import { MAX_HANDOFF_BYTES, handoffReferences, sha256Hex } from './isswf-handoff-core.mjs';
 import { reviewBindings } from './git-evidence-bindings.mjs';
+import { selectedResourcePaths } from './isswf-brief-methodology-core.mjs';
 import { jobSize, SIZE_LINE } from './isswf-plan-core.mjs';
+import { namesPath } from './isswf-trace-reads-core.mjs';
 import { stateDirectory } from './project-state.mjs';
 
 // One row per target agent: the acpx name, effort option, role-profile location and delivery, guard host, input shape, route handling, reviewer evidence route and proven read-only mechanism.
@@ -777,6 +779,17 @@ async function briefSize(checkout, task) {
   return jobSize(SIZE_LINE.exec(text ?? '')?.[1]) ?? undefined;
 }
 
+/** The canonical path of each resource the worker's brief selects that the task does not name; the brief and the trigger table come from the checkout and the trusted factory root. */
+async function omittedResources(checkout, task, factoryRoot) {
+  const brief = BRIEF_PATH.exec(task);
+  if (brief === null) return [];
+  const text = await readFile(join(checkout, stateDirectory(checkout), ...brief[0].split(/[\\/]/u)), 'utf8').catch(() => undefined);
+  if (text === undefined) return [];
+  const skill = await readFile(join(factoryRoot, '.agents/skills/isswf-coordinator/SKILL.md'), 'utf8').catch(() => undefined);
+  if (skill === undefined) throw fail('task-resources-unverifiable', `the trigger table at ${join(factoryRoot, '.agents/skills/isswf-coordinator/SKILL.md')} cannot be read, so the brief's selected resources cannot be checked against the task`);
+  return selectedResourcePaths(text, skill).map(({ path }) => `${factoryRoot.replace(/[\\/]+$/u, '')}/${path}`).filter(path => !namesPath(task, path));
+}
+
 async function runDispatch({
   project, agent, role, task, taskFile, recordDir, acpx, timeoutMs, selection,
   env = process.env, platform = process.platform, agentCommand, factoryRoot = DEFAULT_FACTORY_ROOT,
@@ -820,6 +833,11 @@ async function runDispatch({
     if (!samePath(resolveDir(assigned.checkout, '.'), resolveDir(checkout, '.'))) {
       throw fail('assignment-mismatch', `the task's checkout line ${assigned.checkout} is not the project's real path ${checkout}`);
     }
+  }
+
+  if (role === 'isswf-worker') {
+    const omitted = await omittedResources(checkout, task, factoryRoot);
+    if (omitted.length) throw fail('task-resources-missing', `the task does not name the canonical path of each resource its brief selects; add: ${omitted.join(', ')}`);
   }
 
   const state = stateDirectory(checkout);
