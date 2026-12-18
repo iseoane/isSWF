@@ -181,6 +181,17 @@ export async function acceptedLaunches({ claudeDir, list, read }) {
   return launches.filter(({ run }) => run);
 }
 
+/** The jobs of the plan at `path` whose `Status:` line this commit records: a job the HEAD plan lacks, or one whose status differs. A fault in any lookup leaves the plan's jobs out. */
+async function changedStatuses({ path, text, root, git }) {
+  try {
+    const before = await git(['show', `HEAD:${path}`], root);
+    const old = new Map(before.exitCode === 0 ? parsePlan(before.stdout).map(job => [job.id, job.reportedStatus]) : []);
+    return parsePlan(text).filter(job => old.get(job.id) !== job.reportedStatus).map(job => job.id);
+  } catch {
+    return [];
+  }
+}
+
 const violationKey = ({ code, job, field, message }) => JSON.stringify([code, job, field, message]);
 
 const normalizeEol = text => text.replace(/\r\n/gu, '\n');
@@ -202,9 +213,9 @@ async function carriedByMerge({ path, text, root, git }) {
  * except one the merge in progress carries unchanged, apart from line endings, from its first `MERGE_HEAD` parent, which is not checked because that parent's history already holds it;
  * a review reads its job's other records (as the commit would record them), and the accepted launches of the host sessions are checked against the record.
  * A violation the HEAD version of an existing record already has is not reported, so editing a historical record that predates a newer rule is not refused;
- * each earlier violation excuses one equal violation, whatever its line. A fault in any lookup returns [] (the commit is allowed).
+ * each earlier violation excuses one equal violation, whatever its line. A review whose verdict is unfilled is reported only when `touchesJob()` resolves true; its other violations are always reported. A fault in any lookup returns [] (the commit is allowed).
  */
-async function recordViolations({ path, text, all, root, git, read, untracked, launches }) {
+async function recordViolations({ path, text, all, root, git, read, untracked, launches, touchesJob }) {
   try {
     if (text.length > MAX_RECORD_CHARS) return [];
     const tracked = await git(['ls-tree', 'HEAD', '--', path], root);
@@ -243,14 +254,26 @@ async function recordViolations({ path, text, all, root, git, read, untracked, l
         return correctionChains({ git: argv => git(argv, root), text, jobRecords: siblings, baseRef });
       })().catch(() => []);
     }
-    return checkRecord({ ...inputs, text, newRecord: isNew, now: Date.now(), ...(diff?.exitCode === 0 && { diffPaths: splitChangedPaths(diff.stdout) }), ...(name[0] === 'V' && { jobRecords: siblings, chainsFrom }) }).violations.filter(violation => {
+    const found = checkRecord({ ...inputs, text, newRecord: isNew, now: Date.now(), ...(diff?.exitCode === 0 && { diffPaths: splitChangedPaths(diff.stdout) }), ...(name[0] === 'V' && { jobRecords: siblings, chainsFrom }) }).violations.filter(violation => {
       const key = violationKey(violation), left = known.get(key) ?? 0;
       if (left > 0) known.set(key, left - 1);
       return left === 0;
-    }).map(violation => `${describe(path, violation)}: ${violation.message}`);
+    });
+    // A review still awaiting its verdict is work in progress: it holds back only the commits that touch its job.
+    const held = found.some(({ code }) => code === 'verdict-unfilled') && !await touchesJob();
+    return found.filter(({ code }) => !held || code !== 'verdict-unfilled').map(violation => `${describe(path, violation)}: ${violation.message}`);
   } catch {
     return [];
   }
+}
+
+/** Whether an earlier `git add` of the call takes the untracked `path` in: `-A`, `--all`, `.` or a pathspec that names it or a directory above it. */
+function addCovers(earlier, path) {
+  return earlier.some(({ git }) => git?.subcommand === 'add' && git.args.some(arg => {
+    if (arg === '-A' || arg === '--all' || arg === '.' || arg === ':/') return true;
+    const spec = arg.replace(/^\.\//u, '').replace(/\/+$/u, '');
+    return !arg.startsWith('-') && spec !== '' && (path === spec || path.startsWith(`${spec}/`));
+  }));
 }
 
 /**
@@ -296,7 +319,16 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
         const match = PLAN_PATH.exec(path);
         if (!match && isAttemptOrReview(path)) {
           const record = all ? { exitCode: 0, stdout: await read(`${root}/${path}`) } : await git(['show', `:${path}`], root);
-          if (record.exitCode === 0) violations.push(...await recordViolations({ path, text: record.stdout, all, root, git, read, untracked: added.stdout.split('\0'), launches }));
+          const touchesJob = async () => {
+            const jobDir = path.slice(0, path.lastIndexOf('/'));
+            // A commit that does not read the working tree records exactly what is staged, and a tracked or staged review is recorded either way; an untracked review is recorded only when an earlier `git add` covers it.
+            if (!all || listed.stdout.split('\0').includes(path) || addCovers(segments.slice(0, position), path) || paths.some(other => other && other !== path && other.startsWith(`${jobDir}/`))) return true;
+            const [, initiativeDir, job] = /^(.*\/initiatives\/I\d+)\/jobs\/([^/]+)$/u.exec(jobDir) ?? [];
+            const plan = paths.find(other => other === `${initiativeDir}/plan.md`);
+            if (!plan) return false;
+            return (await changedStatuses({ path: plan, text: await read(`${root}/${plan}`), root, git })).includes(job);
+          };
+          if (record.exitCode === 0) violations.push(...await recordViolations({ path, text: record.stdout, all, root, git, read, untracked: added.stdout.split('\0'), launches, touchesJob }));
           continue;
         }
         if (!match && BRIEF.test(path)) {
