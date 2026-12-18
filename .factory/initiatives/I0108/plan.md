@@ -203,13 +203,13 @@ Integration: initiative-branch
 
 ## J010
 
-- Status: pending
+- Status: in-progress
 - Size: S, record-check fields and tests
 - Objective: `record-check` refuses attempt and review records whose method and reference application fields are empty, so application is always stated per selected resource
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J010/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J010/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when the operator starts this job or the initiative.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
