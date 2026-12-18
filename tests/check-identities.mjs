@@ -87,6 +87,13 @@ try {
   const brokenLogin = run(process.execPath, [join(broken, 'tools/check-identities.mjs'), '--login', 'iseoane'], { cwd: broken, env });
   assert.equal(brokenLogin.status, 3, brokenLogin.stderr);
   assert.match(brokenLogin.stderr, /allowed-identities\.json/u);
+  // An allowlist of another schema is unreadable too, and the message names the key.
+  for (const [content, key] of [[{ allowed: [] }, 'emails'], [{ emails: [], committerOnlyEmails: 'noreply@github.com', logins: [] }, 'committerOnlyEmails'], [{ emails: [], committerOnlyEmails: [], logins: ['iseoane', 7] }, 'logins']]) {
+    await writeFile(join(broken, '.github/allowed-identities.json'), JSON.stringify(content));
+    const foreign = run(process.execPath, [join(broken, 'tools/check-identities.mjs'), '--login', 'iseoane'], { cwd: broken, env });
+    assert.equal(foreign.status, 3, foreign.stderr);
+    assert.match(foreign.stderr, new RegExp(`"${key}" must be an array of strings`, 'u'));
+  }
   const refusedLogin = check('--login', 'someone-else');
   assert.equal(refusedLogin.status, 1, 'an unknown login is refused');
   assert.match(refusedLogin.stderr, /someone-else/u);

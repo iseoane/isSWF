@@ -85,12 +85,13 @@ try {
       try { return await run(); } finally { apply(saved); }
     };
     const FIXTURE = 'fixture@example.invalid', OTHER = 'other@example.invalid';
-    const attempt = async ({ list, build = {}, call = {}, config = {} }) => {
+    const attempt = async ({ list, build = {}, call = {}, config = {}, safely = false }) => {
       const f = await withEnv(build, () => optedIn());
       await put(f.project, ALLOWLIST, list);
       for (const [key, value] of Object.entries(config)) git(f.project, 'config', key, value);
       const before = { initiative: initiativeTip(f), main: originMain(f) };
-      const result = await withEnv(call, () => integrate({ ...asJob(f), gh: noGh().gh }));
+      const merging = () => withEnv(call, () => integrate({ ...asJob(f), gh: noGh().gh }));
+      const result = safely ? await merging().catch(error => ({ threw: error.message })) : await merging();
       return { f, before, result, commits: git(f.origin, 'rev-list', f.branch, `^${BRANCH}`).split('\n') };
     };
     const assertRefused = ({ f, before, result }, problems) => {
@@ -104,6 +105,16 @@ try {
     const allowed = await attempt({ list: allow([FIXTURE]) });
     assert.equal(allowed.result.ok, true, JSON.stringify(allowed.result));
     assert.equal(git(allowed.f.origin, 'rev-list', '--parents', '-n', '1', BRANCH), `${initiativeTip(allowed.f)} ${allowed.before.initiative} ${allowed.f.head}`, 'an allowed range merges as before');
+
+    // An allowlist of another schema is unreadable, never absent: the refusal names the key, and nothing is merged.
+    const foreign = await attempt({ list: JSON.stringify({ allowed: [FIXTURE] }), safely: true });
+    assert.equal(foreign.result.code, 'identity-allowlist-unreadable', JSON.stringify(foreign.result));
+    assert.equal(foreign.result.key, 'emails');
+    assert.equal(initiativeTip(foreign.f), foreign.before.initiative, 'nothing is pushed to the initiative branch');
+    assert.equal(existsSync(foreign.f.worktree), true, 'the job worktree stays');
+    const notStrings = await attempt({ list: JSON.stringify({ emails: [FIXTURE], committerOnlyEmails: [1], logins: [] }), safely: true });
+    assert.equal(notStrings.result.code, 'identity-allowlist-unreadable', JSON.stringify(notStrings.result));
+    assert.equal(notStrings.result.key, 'committerOnlyEmails');
 
     const author = await attempt({ list: allow([OTHER], [FIXTURE]), call: { GIT_AUTHOR_EMAIL: OTHER } });
     assertRefused(author, author.commits.map(sha => `author email ${FIXTURE} in ${sha} is not allowed`));
