@@ -74,12 +74,16 @@ const pidAlive = async pid => {
   try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; }
 };
 
-/** One line per running or orphaned dispatch run of the project, at most `MAX_RUN_LINES`, then a count of the rest. */
+/**
+ * One summary line per running or orphaned dispatch run of the project, at most `MAX_RUN_LINES`, each with its last action on a line below, then a count of the rest.
+ * A string widget has no per-line style, so the action line is indented, not dimmed.
+ */
 export async function runLines(cwd, { fs: host = fs, env = process.env, platform = process.platform, now = Date.now() } = {}) {
   const indexDir = runIndexDir({ env, platform });
   if (indexDir === undefined) return [];
   const runs = await readIndexedRuns(host, { indexDir, project: cwd, pidAlive });
-  const shown = await Promise.all(runs.slice(0, MAX_RUN_LINES).map(async item => runLine(item, { now, activity: tailActivity(await readStreamTail(host, join(item.recordDir, 'stream.ndjson'))) })));
+  const shown = (await Promise.all(runs.slice(0, MAX_RUN_LINES).map(async item => runLine(item, { now, activity: tailActivity(await readStreamTail(host, join(item.recordDir, 'stream.ndjson'))) }))))
+    .flatMap(({ summary, action }) => (action ? [summary, `  ${action}`] : [summary]));
   return runs.length > MAX_RUN_LINES ? [...shown, `+${runs.length - MAX_RUN_LINES} more subagents`] : shown;
 }
 
