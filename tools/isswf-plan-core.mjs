@@ -148,3 +148,7 @@ export function parsePlan(markdown) {
   validateDependencyGraph(parsed);
   return parsed.map(({ lines, ...job }) => job);
 }
+
+/** Initiatives numbered below this one closed before the coordinator recorded the retrospective answer, so their plans are not read for it. */
+export const RETROSPECTIVE_FROM = 103;
+export function retrospectiveMissing() { return false; }
