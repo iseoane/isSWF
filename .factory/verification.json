@@ -1592,6 +1592,7 @@
         "tools/isswf-intake.mjs",
         "tools/isswf-plan-core.mjs",
         "tools/isswf-plan.mjs",
+        "tools/isswf-proposals-core.mjs",
         "tools/isswf-response.mjs",
         "tools/isswf-snapshot-core.mjs",
         "tools/isswf-status.mjs",

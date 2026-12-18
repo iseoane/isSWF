@@ -8,6 +8,7 @@ import { briefMethodologyProblems, skillPathOf, triggerResources } from './isswf
 import { changedPathsArgs, checkRecord, splitChangedPaths } from './isswf-record-check-core.mjs';
 import { NOTE_DIR, parseNote } from './isswf-compaction-core.mjs';
 import { isRecordPath, joiner, RECORD_NAME } from './isswf-snapshot-core.mjs';
+import { openProposals } from './isswf-proposals-core.mjs';
 
 // The same ceiling as tools/isswf-record-check.mjs: a larger record is not checked.
 const MAX_RECORD_CHARS = 1024 * 1024;
@@ -105,6 +106,19 @@ async function closeProblems({ state, initiative, path, plan, all, root, listed,
     else if (covers.exitCode !== 0) throw Error('git history lookup failed');
   }
   return problems;
+}
+
+/**
+ * The `## Proposals` items a closing plan leaves without the operator's recorded decision, as refusal lines, or [] when the commit is not a close.
+ * A close is detected as `closeProblems` detects it: every job completed where HEAD's plan had one that was not.
+ */
+async function undecidedProposals({ path, plan, root, git }) {
+  if (!allCompleted(plan)) return [];
+  const open = openProposals(plan);
+  if (!open.length) return [];
+  const before = await git(['show', `HEAD:${path}`], root);
+  if (before.exitCode !== 0 || allCompleted(before.stdout)) return [];
+  return open.map(({ line, text }) => `line ${line}: ${text.length > 200 ? `${text.slice(0, 197)}...` : text}`);
 }
 
 const describe = (path, { code, job, field, line }) => `${path}: ${code}${[job, field].filter(Boolean).length ? ` at ${[job, field].filter(Boolean).join(' ')}` : ''}${line === undefined ? '' : ` (line ${line})`}`;
@@ -214,12 +228,13 @@ async function recordViolations({ path, text, all, root, git, read, untracked, l
  * Refuses a `git commit` that would record a plan `isswf-status` cannot read back, before it runs: the staged plan, or the working-tree plan with `-a`, a pathspec, or an earlier command in the same call.
  * It refuses a commit that would record an attempt or review record (`A###.md`, `V###.md`) that the record check rejects, read the same way.
  * It also refuses the commit that makes every job of an initiative completed unless that initiative's close verification record is passing and current (`closeProblems`).
+ * It refuses that closing commit while an item of the plan's `## Proposals` has no recorded operator decision (`undecidedProposals`).
  * It fails open: this guard enforces a process rule, not an authority, so a fault allows the command.
  * `git(argv, cwd)` resolves to `{ exitCode, stdout }`; `read(path)` resolves to a working-tree file's text; `launches()`, when given, resolves to the accepted dispatches the host sessions recorded.
  */
 export async function checkPlanCommit({ command, cwd, git, read, launches, platform = globalThis.process?.platform }) {
   try {
-    const problems = [], closes = [], violations = [], unresolved = [];
+    const problems = [], closes = [], proposals = [], violations = [], unresolved = [];
     const segments = tokenize(command);
     for (const [position, segment] of segments.entries()) {
       if (segment.git?.subcommand !== 'commit') continue;
@@ -270,9 +285,13 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
           const found = await closeProblems({ state, initiative, path, plan: content.stdout, all, root, listed: listed.stdout.split('\0').filter(Boolean), git, read });
           if (found.length) closes.push({ initiative, found });
         } catch { /* fail open */ }
+        try {
+          const items = await undecidedProposals({ path, plan: content.stdout, root, git });
+          if (items.length) proposals.push({ initiative, items });
+        } catch { /* fail open */ }
       }
     }
-    if (!problems.length && !closes.length && !violations.length && !unresolved.length) return {};
+    if (!problems.length && !closes.length && !proposals.length && !violations.length && !unresolved.length) return {};
     const unreadable = problems.length ? `isSWF plan commit guard: git commit refused. isswf-status cannot read back ${problems.length === 1 ? 'this plan' : 'these plans'}:\n${problems.map(item => `- ${item}`).join('\n')}\nFix the plan with tools/isswf-plan-edit.mjs or by hand, stage it, and commit again.` : '';
     // A local record often cannot pass on Windows, where checks limited to other platforms do not run, so the CI record leads there.
     const route = initiative => (platform === 'win32'
@@ -280,8 +299,9 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
       : `Run the initiative tier with \`isswf-verify --tier initiative --record ${initiative}\` (or record a passing CI run with \`source: "ci"\` and its run URL)`);
     const malformed = violations.length ? `isSWF plan commit guard: git commit refused. The isSWF record check rejects ${violations.length === 1 ? 'this record' : 'these records'} as the commit would record ${violations.length === 1 ? 'it' : 'them'}:\n${violations.map(item => `- ${item}`).join('\n')}\nFix the record, stage it and commit again; \`node tools/isswf-record-check.mjs\` reports the same violations.` : '';
     const open = closes.map(({ initiative, found }) => `isSWF plan commit guard: git commit refused. This commit completes every job of ${initiative}, and its close verification is not recorded at the closing head:\n${found.map(item => `- ${item}`).join('\n')}\n${route(initiative)}, commit the record, and commit the plan again.`);
+    const undecided = proposals.map(({ initiative, items }) => `isSWF plan commit guard: git commit refused. This commit completes every job of ${initiative}, and these items of its plan's \`## Proposals\` have no recorded operator decision:\n${items.map(item => `- ${item}`).join('\n')}\nBring each item to the operator and mark it with the decision and the operator's words: \`Accepted <date> by the operator; <initiative> <job>\`, \`Accepted <date> by the operator as a future action: "<words>"\` or \`Discarded <date> by the operator: "<words>"\` (\`Resolved: <commit>\` when other work already did it), then commit the plan again.`);
     const unknownDir = unresolved.map(({ root, records }) => `isSWF plan commit guard: git commit refused. The commit's directory cannot be resolved from the command, and ${root} has staged initiative records (${records.join(', ')}) that the guard cannot check. Spell the directory as a literal path (\`cd C:/work/repo && git commit\`, \`git -C /work/repo commit\`) or assign it as a literal earlier in the same command (\`R=/work/repo; cd $R && git commit\`); a value from a substitution, a quoted \`"$R"\`, \`~\` or a suffix such as \`$R/sub\` is not resolved.`);
-    return { deny: `${[unreadable, malformed, ...open, ...unknownDir].filter(Boolean).join('\n\n').trim()}\nThis is a process rule, not a retry signal: do not rephrase the command to get past it.` };
+    return { deny: `${[unreadable, malformed, ...open, ...undecided, ...unknownDir].filter(Boolean).join('\n\n').trim()}\nThis is a process rule, not a retry signal: do not rephrase the command to get past it.` };
   } catch {
     return {};
   }
