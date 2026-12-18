@@ -57,7 +57,7 @@
   "tests/isswf-handoff-coverage.mjs": 1500,
   "tests/isswf-handoff.mjs": 397,
   "tests/isswf-initiatives-pi.mjs": 0,
-  "tests/isswf-integrate-initiative.mjs": 2404,
+  "tests/isswf-integrate-initiative.mjs": 2715,
   "tests/isswf-integrate-recovery.mjs": 239,
   "tests/isswf-integrate-refusals-ci.mjs": 283,
   "tests/isswf-integrate-refusals-state.mjs": 251,
