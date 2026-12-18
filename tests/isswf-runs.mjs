@@ -172,9 +172,12 @@ try {
   // The line: initiative/job, role, model and effort, elapsed, tokens, cost and last action; unknown parts are left out, never invented.
   const base = { state: 'running', run: { ...record(111), initiative: 'I0105', job: 'J002' } };
   const now = Date.parse('2026-12-17T10:12:03.000Z');
-  assert.equal(runLine(base, { now, activity: { tokens: 48210, costUsd: 0.31, action: 'Read hooks/register.tsx' } }), 'I0105/J002 · worker · m low · 12m03s · 48,210 tok · $0.31 · Read hooks/register.tsx');
-  assert.equal(runLine({ ...base, state: 'orphaned' }, { now, activity: {} }), 'I0105/J002 · worker · m low · 12m03s · orphaned');
-  assert.equal(runLine({ state: 'running', run: { ...record(111), role: 'isswf-reviewer' } }, { now: Date.parse('2026-12-17T11:01:05.000Z'), activity: {} }), '- · reviewer · m low · 1h01m05s');
+  assert.deepEqual(runLine(base, { now, activity: { tokens: 48210, costUsd: 0.31, action: 'Read hooks/register.tsx' } }), { summary: 'I0105/J002 · worker · m low · 12m03s · 48.2k tok · $0.31', action: 'Read hooks/register.tsx' });
+  assert.deepEqual(runLine({ ...base, state: 'orphaned' }, { now, activity: {} }), { summary: 'I0105/J002 · worker · m low · 12m03s · orphaned', action: '' }, 'an orphaned run stays marked in the summary; no action leaves the second part empty');
+  assert.deepEqual(runLine({ state: 'running', run: { ...record(111), role: 'isswf-reviewer' } }, { now: Date.parse('2026-12-17T11:01:05.000Z'), activity: {} }), { summary: '- · reviewer · m low · 1h01m05s', action: '' });
+  // Tokens: below 1000 as is, then one decimal with k, then M; the text never depends on the locale.
+  const tokens = count => runLine(base, { now, activity: { tokens: count } }).summary.split(' · ')[4];
+  assert.deepEqual([0, 999, 1000, 12345, 999949, 999950, 1234567].map(tokens), ['0 tok', '999 tok', '1.0k tok', '12.3k tok', '999.9k tok', '1.0M tok', '1.2M tok']);
 
   // Initiative and job come from the brief line in either path form, and are absent otherwise.
   assert.deepEqual(briefIdentity('Work on .factory/initiatives/I0105/jobs/J001/brief-r1.md.\ncheckpoint x'), { initiative: 'I0105', job: 'J001' });
