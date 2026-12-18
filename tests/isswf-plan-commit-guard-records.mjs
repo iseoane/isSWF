@@ -15,6 +15,14 @@ try {
   assert.match(refusedRecord.deny ?? '', /record check rejects/u);
   assert.match(refusedRecord.deny, /\.factory\/initiatives\/I0001\/jobs\/J001\/A001\.md/u, 'names the path');
   assert.match(refusedRecord.deny, /run-line-unparsed/u, 'names the violation');
+  // A new record with trailing whitespace is refused at commit, naming the line, so `git diff --check` does not find it in review.
+  writeFileSync(recordPath, `${validRecord}- Required red/green commit pairs (if TDD selected): \n`);
+  run(recRepo, 'add', '-A');
+  const spaced = (await recCheck('git commit -m spaced')).deny ?? '';
+  assert.match(spaced, /trailing-whitespace/u, 'a record with a trailing space is refused at commit');
+  assert.match(spaced, new RegExp(`line ${validRecord.split('\n').length} ends with whitespace`, 'u'), 'names the line');
+  writeFileSync(recordPath, validRecord);
+  run(recRepo, 'add', '-A');
   // The index is what the commit records: a fixed working tree with the bad record still staged is refused.
   writeFileSync(recordPath, validRecord);
   assert.ok((await recCheck('git commit -m bad')).deny);
