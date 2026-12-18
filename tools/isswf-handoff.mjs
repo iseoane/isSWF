@@ -43,8 +43,9 @@ async function realLocation(path) {
   }
 }
 
-async function reviewerSelection({ root, state }, host) {
-  const selection = await readFile(join(root, state, 'dispatch-selection.json'), 'utf8').then(JSON.parse, () => undefined);
+// The project's selection, or the absolute file a per-review choice names (the one the review's dispatch is launched with).
+async function reviewerSelection({ root, state }, host, file = join(root, state, 'dispatch-selection.json')) {
+  const selection = await readFile(file, 'utf8').then(JSON.parse, () => undefined);
   try {
     const { agent, model, effort } = selectionEntry(selection, host, REVIEWER_AGENTS[host], 'dispatch-selection.json');
     return { host, agent, model, effort };
@@ -61,8 +62,9 @@ export async function writeOnce(path, bytes) {
 }
 
 /** Writes the exact `base..candidate` diff and its `isswf.handoff/1` envelope outside the project and returns the envelope and the prompt lines the dispatch guard reads. A `since` commit also writes the delta diff of the unreviewed range beside it. */
-export async function reviewHandoff({ project, initiative, job, brief: briefInput, checkpoint, base, candidate, since, prior, out, host = 'claude', checks }) {
+export async function reviewHandoff({ project, initiative, job, brief: briefInput, checkpoint, base, candidate, since, prior, out, host = 'claude', checks, selection }) {
   if (out !== undefined && !isAbsolute(out)) throw recordError('invalid-out');
+  if (selection !== undefined && !isAbsolute(selection)) throw recordError('invalid-selection');
   if (!Object.hasOwn(HOST_GUIDES, host)) throw recordError('invalid-host');
   const target = await jobTarget({ project, initiative, job });
   const brief = briefOf(briefInput, target);
@@ -84,7 +86,7 @@ export async function reviewHandoff({ project, initiative, job, brief: briefInpu
   const names = await recordNames(target, git);
   const priorReviews = prior ?? reviewIds(names);
   return writeHandoff({
-    target, git, base, candidate, since, out, host, stem: `${job}-${candidate.slice(0, 12)}`, resourceRevision: checkpoint,
+    target, git, base, candidate, since, out, host, stem: `${job}-${candidate.slice(0, 12)}`, resourceRevision: checkpoint, selection,
     fields: { initiative, job, brief: { path: brief.path, revision: brief.revision, checkpoint, blob: blobAt(git, checkpoint, brief.path) }, round: priorReviews.length + 1, priorReviews },
     checks,
   });
@@ -135,13 +137,13 @@ function mergeRemergeDiffs({ git, binding, directory, stem, base, candidate }) {
   });
 }
 
-async function writeHandoff({ target, git, base, candidate, since, out, host, stem, resourceRevision, fields, checks }) {
+async function writeHandoff({ target, git, base, candidate, since, out, host, stem, resourceRevision, fields, checks, selection }) {
   const directory = resolve(out ?? tmpdir());
   if (isInside(await realpath(target.root), await realLocation(directory))) throw recordError('out-inside-project');
 
   for (const [sha, flag] of [[base, 'base'], [candidate, 'candidate']]) assertCommit(git, sha, flag);
   if (!isAncestor(git, base, candidate)) throw recordError('candidate-not-descendant');
-  const reviewer = await reviewerSelection(target, host);
+  const reviewer = await reviewerSelection(target, host, selection);
   const resources = [...REVIEW_RESOURCES, HOST_GUIDES[host]];
   for (const path of resources) if (!(await lstat(join(FACTORY_ROOT, ...path.split('/'))).catch(() => undefined))?.isFile()) throw recordError('resource-not-found', { field: path });
 
