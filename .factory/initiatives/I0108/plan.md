@@ -501,13 +501,13 @@ Integration: initiative-branch
 
 ## J033
 
-- Status: pending
+- Status: in-progress
 - Size: M, contract change with migration
 - Objective: isSWF reads its identity allowlist from an isSWF-owned location, so a project's own `.github/allowed-identities.json` never collides with it (issue #79)
 - Depends on: J032
-- Brief: [brief-r1.md](jobs/J033/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J033/brief-r1.md)
 - Blocker: None.
-- Next step: Interview the operator on the location (a Git setting such as `isswf.identityAllowlist`, or a file under the state directory) before the brief.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
