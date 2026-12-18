@@ -277,4 +277,4 @@ CI repeatedly found defects that only the full quality run sees: I0093 J002 and 
 
 ## Proposals
 
-- J008 V001 F2: add verification-manifest entries for the four handoff coverage tests.
+- J008 V001 F2: add verification-manifest entries for the four handoff coverage tests. Resolved: all four are in the verification checks (see I0096 close-verification.json); confirmed 2026-12-18 in I0108.
