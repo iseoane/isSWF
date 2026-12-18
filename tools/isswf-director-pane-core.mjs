@@ -342,6 +342,7 @@ function projectLines({ projects = [], error } = {}) {
         lines.push(`  ${id} · plan unreadable`);
         continue;
       }
+      if (initiative.retrospectivePending) lines.push(`  ${id} ${clean(initiative.title)} · retrospective line missing`);
       if (!initiative.open) continue;
       const counts = STATUS_ORDER.filter(status => initiative.counts?.[status]).map(status => `${status} ${initiative.counts[status]}`).join(' · ');
       lines.push(`  ${id} ${clean(initiative.title)} · ${counts}${initiative.next?.state === 'eligible' ? ` · next ${clean(initiative.next.job, 16)}` : ''}`);
