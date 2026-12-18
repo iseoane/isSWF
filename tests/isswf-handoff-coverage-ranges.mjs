@@ -279,36 +279,21 @@ try {
   assert.deepEqual(noJobsCheck.jobs, [], 'no job is judged, so the range itself fails');
   assert.deepEqual(noJobsCheck.unjudged, [noJobsCode], 'the unjudged range lists its code commit');
 
-  // A push of an initiative branch that carries its own review: the V record sits on the pushed commits, not on the base. It covers its job's range
+  // A push of that branch after it carries its own review: the V record sits on the pushed commits, not on the base. It covers its job's range
   // but not a commit made after it, and a record whose candidate is outside the history covers nothing.
-  const carried = join(coverTemp, 'carried');
-  await mkdir(carried);
-  initRepository(carried, ['-b', 'main']);
-  const carry = async (files, message) => {
-    for (const [path, content] of Object.entries(files)) {
-      await mkdir(join(carried, path, '..'), { recursive: true });
-      await writeFile(join(carried, path), content);
-    }
-    git(carried, 'add', '-A');
-    git(carried, 'commit', '-qm', message);
-    return git(carried, 'rev-parse', 'HEAD');
-  };
-  const carriedBase = await carry({ 'README.md': 'start\n', '.factory/initiatives/I0001/plan.md': plan('in-progress') }, 'main');
-  git(carried, 'update-ref', 'refs/remotes/origin/main', carriedBase);
-  git(carried, 'checkout', '-q', '-b', 'initiative/I0001');
-  const carriedCode = await carry({ 'src/carried.mjs': 'carried\n' }, 'initiative code');
-  const carriedReview = await carry({ [`${jobDir('J001')}/V001.md`]: reviewText(carriedCode, '', carriedBase) }, 'records: J001 V001 on the branch');
-  const carriedCheck = await tool(['coverage', '--project', carried, '--base', carriedBase, '--head', carriedReview]);
+  const carriedReview = await noJobCommit({ [`${jobDir('J001')}/V001.md`]: reviewText(noJobsCode, '', noJobsBase) }, 'records: J001 V001 on the branch');
+  const carriedCheck = await tool(['coverage', '--project', noJobs, '--base', noJobsBase, '--head', carriedReview]);
   assert.equal(carriedCheck.ok, true, JSON.stringify(carriedCheck));
   assert.deepEqual(carriedCheck.jobs.map(entry => [entry.job, entry.record, entry.uncovered]), [['J001', 'V001', []]], 'the record carried by the pushed commits covers its range');
-  const carriedLate = await carry({ 'src/late.mjs': 'late\n' }, 'code after the review');
-  const carriedLateCheck = await tool(['coverage', '--project', carried, '--base', carriedBase, '--head', carriedLate]);
+  const carriedLate = await noJobCommit({ 'src/late.mjs': 'late' + String.fromCharCode(10) }, 'code after the review');
+  const carriedOrphan = await noJobCommit({ [`${jobDir('J002')}/V001.md`]: reviewText('2'.repeat(40), '', noJobsBase) }, 'records: J002 V001 for another history');
+  const carriedLateCheck = await tool(['coverage', '--project', noJobs, '--base', noJobsBase, '--head', carriedOrphan]);
   assert.equal(carriedLateCheck.ok, false, JSON.stringify(carriedLateCheck));
-  assert.deepEqual(carriedLateCheck.jobs.map(entry => [entry.job, entry.uncovered.map(item => item.commit)]), [['J001', [carriedLate]]], 'a branch-only record does not cover a commit outside its range');
-  const carriedOrphan = await carry({ [`${jobDir('J002')}/V001.md`]: reviewText('2'.repeat(40), '', carriedBase) }, 'records: J002 V001 for another history');
-  const carriedOrphanCheck = await tool(['coverage', '--project', carried, '--base', carriedBase, '--head', carriedOrphan]);
-  assert.equal(carriedOrphanCheck.ok, false, JSON.stringify(carriedOrphanCheck));
-  assert.deepEqual(carriedOrphanCheck.jobs.map(entry => [entry.job, entry.uncovered.map(item => item.commit)]), [['J001', [carriedLate]], ['J002', [carriedLate]]], 'a branch-only record outside the history covers nothing');
+  assert.deepEqual(
+    carriedLateCheck.jobs.map(entry => [entry.job, entry.uncovered.map(item => item.commit)]),
+    [['J001', [carriedLate]], ['J002', [carriedLate]]],
+    'a branch-only record does not cover a commit outside its range, and one outside the history covers nothing'
+  );
 } finally {
   await rm(coverTemp, { recursive: true, force: true });
 }
