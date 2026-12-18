@@ -7,7 +7,7 @@ import { BASE_BRANCH_CONFIG, baseBranchRef, configuredBaseBranchFromResult } fro
 import { correctionChains } from './isswf-handoff-coverage-core.mjs';
 import { stampCoverage } from './isswf-integration-gate-core.mjs';
 import { launchesFor, siblingRecordsOf, siblingsOf } from './isswf-launch-notes.mjs';
-import { changedPathsArgs, checkRecord, passedJobTierShas, reportedChecks, splitChangedPaths } from './isswf-record-check-core.mjs';
+import { changedPathsArgs, checkRecord, passedJobTierShas, reportedChecks, splitChangedPaths, stateDirOf } from './isswf-record-check-core.mjs';
 import { attemptUsages, briefNote, commandNotes, compareBrief } from './isswf-run-usage-core.mjs';
 import { RECORD_NAME } from './isswf-snapshot-core.mjs';
 import { nodeFs } from './isswf-snapshot.mjs';
@@ -83,7 +83,7 @@ function diffFor(project, text) {
 
 // The stamp store's answer for each commit a new attempt reports a passing job-tier run at, through the integration gate's own admission; a git fault is `unreadable`, never a refusal.
 async function stampsFor(project, path, text) {
-  const state = /(?:^|[\\/])(\.isswf|\.factory)[\\/]initiatives[\\/]/u.exec(path)?.[1] ?? '.factory';
+  const state = stateDirOf(path);
   const git = async (argv, cwd) => {
     const result = spawnSync('git', ['-C', cwd ?? project, ...argv], { encoding: 'utf8', timeout: 15000, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
     return { exitCode: result.status ?? 1, stdout: result.stdout ?? '' };

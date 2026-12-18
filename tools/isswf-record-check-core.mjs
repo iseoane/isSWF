@@ -268,6 +268,9 @@ const jobTierPass = ({ entry, labelSha }) => {
 /** The distinct commits at which the record's checks report a passing job-tier `isswf-verify` run; the caller looks each one up in the stamp store. */
 export const passedJobTierShas = text => [...new Set(reportedChecks(text).flatMap(check => jobTierPass(check) ?? []))];
 
+/** The isSWF state directory (`.isswf` or `.factory`) a record path sits in, in the `/` and Windows forms; `.factory` when the path names none. */
+export const stateDirOf = path => /(?:^|[\\/])(\.isswf|\.factory)[\\/]initiatives[\\/]/u.exec(path)?.[1] ?? '.factory';
+
 // `stamps` maps a commit to `stamped`, `unstamped` or `unreadable`; only `unstamped` refuses, because an unreadable store is no evidence either way and the command reports it.
 function stampViolations(text, stamps) {
   if (stamps === undefined) return [];
