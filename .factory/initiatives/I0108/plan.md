@@ -1,0 +1,598 @@
+# I0108: Workflow review
+
+Type: enhancement
+
+Integration: initiative-branch
+
+## Decisions
+
+- 2026-12-18: Operator asked to walk the coordinator workflow stage by stage, asking per stage what the coordinator does, which resources it uses and which guards enforce it. After stage 1 (intake) the operator observed that interviews and researchers are almost never selected and that already-existing code is often missed. Evidence: in the committed briefs `isswf-interview` is declined about 57 times and never selected (48 times "acceptance is written"); `roles/researcher` is selected in 2 briefs. Operator: "crear una iniciativa de revision de flujo, vamos a meter en ella lo que salga de la revision que vamos a hacer". This records the initiative and its proposals; it starts no job.
+- 2026-12-18: Operator: "estas metiendo todo a proposals cuando deberian ir a la iniciativa... deberian ser jobs de la iniciativa". The review findings are jobs J002-J009 of this initiative, not proposals; P2 (impact map) and P5 (reading map and quality inventory) are one job, J003. Each job is pending until the operator starts it.
+- 2026-12-18: Operator asked whether workers really apply the principles and references when they should. Evidence: in the I0104-I0107 attempt records, every Required-resource consumption entry is self-reported (93 mentions, none observed from a trace); reviews often record the selected-method assessment as "not re-run" and two leave it empty. J009 is the trace check of reads; J010 makes the per-resource application statement mandatory.
+- 2026-12-18: Stage 4 (review): the Claude reviewer has no shell and reads only the handoff files, so it cannot see consumers outside the diff, and it reruns nothing beyond what review-prepare replays. Operator: "ok a añadir j011 y j012". The reviewer effort (opus/low) was raised as an operator configuration question, not a job.
+- 2026-12-18: Asked whether to raise the Claude reviewer effort from low to medium. Operator: "en su momento ponerlo a medium o low no parecia haber gran diferencia". Kept at opus/low.
+- 2026-12-18: Stage 6 (closing): I0104, I0105, I0106 and I0107 closed without the closing.md retrospective decision line; only I0103 has one. Operator: "si" to J018.
+- 2026-12-18: Asked about a pasted proposal (every agent PR with overview, before/after screenshots, risk level, security and performance audits; auto-merge the low-risk ones). Coordinator view: the PR structure and author risk already exist in isswf-pr; blanket audits become boilerplate; author-declared risk must not drive auto-merge (J013-J017). Operator: "recuerda que esto es una factoria, panel o web y si es posible app de escritorio si estamos en una app de esos estilos, si han tenido cambios esteticos". Added J019 for before/after captures in target projects with a visual surface.
+- 2026-12-18: Stage 7 (retrospective): `isswf-misses ledger` holds one kind, ci-only (10); operator-found defects, later fixes and reverts are not recorded; the gaps found in this review (interview never selected, planner never used, self-reported consumption, missing close lines) were not found by any retrospective; the coordinator reviews its own decisions. Operator: "ok añadelos" to J020-J022.
+- 2026-12-18: 15 open proposals in I0076, I0091, I0092, I0094, I0095 and I0103 were never brought to the operator at close, although `references/closing.md:17` requires it; nothing checks it. Operator: "ok" to J023 and to reviewing the open proposals one by one.
+- 2026-12-18: Proposal review: I0076, I0092 (two), I0094 and I0095 (per-stage evaluation) were already resolved and are marked; I0091 release notes and I0095 user-level skills discarded by the operator; I0095 paragraph split becomes J024 (operator: "ok a lo que me dices").
+- 2026-12-18: I0103 proposals: four already resolved and marked; report heading on the preface line becomes J025 and the Windows acpx startup timeout becomes J026 (operator: "ok").
+- 2026-12-18: future-actions review: the policy-driven merge gate is covered by J013-J016 and the reviewer regression set by J017 and J020, so both leave `docs/en/future-actions.md`; the gate tamper guard becomes J027; formatting becomes initiative I0110 (operator: "el formatting metelo en una nueva iniciativa", "ok a tu sugerencia del resto"). Formal verification, numeric quality gates and the optional refactor stay as future actions.
+- 2026-12-18: The records push guard refused the records push because of `docs/en/future-actions.md`. Operator: "ese future-actions.md deberia constar como doc y aplicarle lo mismo que a initiatives". Direct change outside the jobs: the guard accepts the proposals page and its Spanish mirror as regular files; these records reach main through one pull request.
+- 2026-12-18: Operator: "arrancamos ya I0108, de la que mas nos reporte/acelere/mejore a la que menos". Order by leverage: (1) J003 impact map and quality inventory, the root of missed existing code; (2) J011 review handoff with consumers and tests; (3) J027 gate tamper guard; (4) J025, J023 and J018, small guards that stop lost work; (5) J020, J021, J022 miss and usage measurement; (6) J002, J007, J004, J010, J012 methodology guards; (7) J008, J009, J005, J006 dispatch and memory guards; (8) J013-J017 merge risk chain; (9) J024, J019, J026 (operator verifies J026 on Windows). Jobs with no shared files may run in parallel.
+- 2026-12-18: Operator: "si podemos paralelizar no te lo pienses, sin tumbar la maquina pero dale con todo". First batch in parallel: J003, J011, J020, J025, J027 (no shared files). `initiative/I0108` starts from the head of PR #77 (d7c9af77) so the job worktrees hold their briefs; it syncs with `main` once #77 merges.
+- 2026-12-18: Operator: "ok pues adelanta j009". J009 starts now as a sixth worker; it shares `tools/isswf-dispatch-core.mjs` with J011, so both keep their edits local.
+- 2026-12-18: Operator: "Ok" to adding J029 (unfilled V record blocks every plan commit) and J030 (gate ignores reviews on the pushed branch until merge), both found while running this initiative.
+- 2026-12-18: Triage of issue #78 (review dispatch refused under `core.hooksPath`). Operator: "ok" to J031 with the narrow fix (drop only `core.hookspath` from the refused keys) and to posting the triage on the issue.
+- 2026-12-18: Triage of issue #79 (integrate crashes on a foreign `allowed-identities.json` schema). Operator: "ok metelo como otro job": J032 for the clean refusal, J033 for an isSWF-owned allowlist location.
+- 2026-12-18: Operator: "Ok pues adelantalo": J029 starts now, ahead of the order, because an unfilled review record blocked plan commits four times this session.
+- 2026-12-18: Operator: "Dale" to J034: the record templates state every rule the checkers enforce (most of the coordinator's manual record fixes this session came from rules the templates do not state).
+- 2026-12-18: Operator asked to keep the machine busy ("solo hay 1 agente corriendo ahora mismo no?"). Next batch: J030, J031 and J032 start now; J018 and J023 wait for J029 because all three edit the plan commit guard.
+- 2026-12-18: Operator: "ok probemos con un opus low??". Then "o opus medium?" and "ok" to one of each: J018 A001 runs on Opus low and J023 A001 on Opus medium, through the per-call `Override: model=<m> effort=<e>` task line; Sonnet medium stays the selection. Compare review rounds, method findings and cost with the Sonnet attempts of this initiative before changing `dispatch-selection.json`.
+- 2026-12-18: Operator: "lo que pasa que es el mismo modelo y esfuerzo que el revisor" and "ok prueba asi": J018 runs Opus low with an Opus medium reviewer (per-call override), J023 Opus medium with the usual Opus low reviewer. Both start now, beside J029 on the same guard; each keeps its condition in its own function.
+- 2026-12-18: Operator: "ok apunta el j035": J035 makes the Override line reach the launch (found starting the Opus trial; J018 and J023 run through `--selection` files instead). Operator then: "Abría que darle opción no?": J035 also gives `isswf-review-prepare` the choice, because the J018 review record would otherwise state the selection's Opus low while Opus medium ran.
+- 2026-12-18: Operator: "quizaz podriamos crear un estdo pendiente de PR, y marcarlos en el panel tambien en otro color... asi no parece que esten abiertos y trabajando en ello". J036: a derived ready-to-integrate state, read from the records like `in-review`, with its own pane color. Operator then: "en el panel los que esten en ready deberian aparecer colapsados ok?": ready jobs are collapsed in the pane.
+- 2026-12-18: J023 V001 and J032 V001 failed only on `git diff --check` (trailing space after the "Required red/green commit pairs" label in A001; the same in J009, J018, J020); workers report the check clean without the base range. Coordinator removed the spaces inline (i0108-j023 72198fc2, i0108-j032 540e4664). Operator "Ok" to J037: a mechanical check instead of prose.
+- 2026-12-18: Worker model comparison (J018 Opus low $2.51, 3 blocking incl. a false record line; J023 Opus medium $4.11, 0 content blocking; Sonnet medium 9 jobs $0.18-1.57, 2 first-round passes). Operator "ok": Sonnet medium stays the default worker; Opus medium for size M or design-heavy jobs. J018 V001 F2 option (a): the retrospective cutoff becomes a per-project setting. Coordinator correction records J023/J032 A002 and J009/J027 A003 (mechanical fixes; J027 gate-tamper pairs replayed by the coordinator) and delta reviews J009/J020/J027 V003, J023/J032 V002; J018 A002 with Sonnet medium.
+- 2026-12-18: J018 V001 F7: operator "no lo recuerdo" whether a retrospective was proposed at the I0106/I0107 close; the `Coordinator 2026-12-18: retrospective skipped at close (no answer).` lines stay. J030: operator "si lanzalo": a worker finishes A001 (job-tier verify and commit), no code change.
+- 2026-12-18: Operator "Ok a los jobs pendientes" (J033-J037). J035 and J037 start now (Sonnet medium). J034 waits for J037 (same templates and record check); J036 waits for J018 to integrate (same plan-core, status and pane code); J033 needs the operator interview on the allowlist location first.
+- 2026-12-18: J037 V001 passed (2 suggestions: ref names with a slash are refused as unbound, not material; A001 truncated the red/green label, folded into J034). J034 starts on the J037 head.
+
+- 2026-12-18: During the I0108 workflow review (stage 5, integration) the coordinator observed that the LOW/MEDIUM/HIGH risk that decides whether a job merges under the standing permission is the coordinator's own unrecorded judgment, and proposed a check (I0108 J013). Operator: "lo del juicio lo tratare a futuro". The operator then asked to evaluate Warp's merge-risk page (https://www.warp.dev/merge-risk and its skill warpdotdev/common-skills `.agents/skills/merge-risk/SKILL.md`: Alignment, Impact x2, Verification x2, Rollback cost x1.5, Error detection; weighted mean, low < 1.5, medium < 2.25, high >= 2.25), the Claude Ship post (https://claude.dev/blog/the-work-after-you-open-a-pr/: Claude Approvals path rules, strictest rule wins, no-override human paths, observe before enforce) and Claude Code's eval-builder. Coordinator recommendation: the independent reviewer scores merge risk with an adapted rubric, mechanical floors from machine-readable person-only paths cannot be lowered, `isswf-integrate` reads the risk from the review record, observe mode first; Claude Approvals, /ship and /steward stay outside the factory (Claude-only, cloud, billed, no Windows watch). Operator: "añadelo como inicitiva no?", then "perdon queria decir como jobs de la 108": the merge-risk work is jobs J013-J017 of I0108 (the briefly created I0109 was removed before publication). Each job is pending until the operator starts it.
+- 2026-12-18: Reserved: `REVIEW.md` and grant or authority code are operator-reserved changes; J013 and J016 touch them and need the operator's approval at integration even under an initiative start.
+- 2026-12-18: Operator: "Lo de isswf-review-prepare si nuevo job" and "Y la regla del sha también": J038 (intermittent `handoff-exists` in `tests/isswf-review-prepare.mjs`) and J039 (the "at <sha>" rule of `recorded-checks-other-code` reads only check entries and says so) start now on the J034 head. Operator: "El 030 hazle el merge": blocked, because `isswf-integrate` reads the plan and records from `origin/main` and they reach main only with pull request #77, whose coverage check needs J030.
+- 2026-12-18: Operator "1 a, 2 aprobado, 3 B, 4 ¿?, 5 ok, 6 todo lo de Windows al final si no sirve el ci": (1) the I0108 records reach `main` now as one records-only commit under the records-only direct push grant, replacing the single-pull-request route of the decision above, so pull request #77 coverage finds the J028 reviews and J030 can integrate; (2) J011 approved although it touches `.agents/roles/reviewer.md`; (3) J033 keeps its allowlist in a file under the state directory; (4) the reserved-path question for J013 and J016 is explained again; (5) J017 may use the billed eval-builder; (6) Windows verification (J026 and any other) runs at the end, and only where CI on Windows does not cover it.
+
+## J001
+
+- Status: completed
+- Size: S, coordinator conversation with the operator, records only
+- Objective: Review the coordinator workflow stage by stage with the operator and record each finding as a pending job (operator correction 2026-12-18)
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: None.
+
+### Acceptance
+
+- Every workflow stage (intake, plan and brief, dispatch, review, integration, closing, retrospective) is walked with the operator; each finding is a `## Proposals` entry with its evidence; the operator chooses which proposals become jobs of this initiative.
+
+### Evidence
+
+- 2026-12-18: all seven stages walked with the operator; findings recorded as J002-J027 with the operator's words in `## Decisions`; open proposals of closed initiatives and `docs/en/future-actions.md` reviewed (J023-J027, I0110). Records only; no dispatch; no brief was prepared because the job was the conversation itself.
+
+## J002
+
+- Status: pending
+- Size: S, one guard rule and its tests
+- Objective: The plan commit guard refuses the interview decline reason "acceptance is written" unless the brief cites an operator decision in the plan's `## Decisions`
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief when the operator starts this job or the initiative.
+
+### Acceptance
+
+- A brief whose `Methodology considered` declines isswf-interview with "acceptance is written" and cites no `## Decisions` entry is refused at commit with a named reason; one that cites an operator decision passes; the coordinator skill says to offer the interview in one line otherwise; en/es docs; focused tests on Linux and Windows paths.
+
+## J003
+
+- Status: in-progress
+- Size: M, brief contract plus a guard check across both hosts
+- Objective: Every S-or-larger brief carries an impact map (consumers, existing guards, reusable helpers, tests) and the quality inventory, and the plan commit guard checks both sections are present
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
+- Blocker: None.
+- Next step: Worker attempt A001 in its worktree.
+
+### Acceptance
+
+- brief.md and the brief template require the impact map and quality inventory sections; the plan commit guard refuses a new S-or-larger brief without them, naming the missing section; XS briefs are exempt; quality stays a semantic judgment; en/es docs; focused tests.
+
+## J004
+
+- Status: pending
+- Size: S, record-check sections and tests
+- Objective: `record-check` verifies the required result sections of diagnostician attempts (reproduction, causal evidence) and researcher reports (reading map)
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief when the operator starts this job or the initiative.
+
+### Acceptance
+
+- A diagnostician attempt record without a reproduction or causal-evidence section, or a researcher report without a reading map, fails record-check with a named code; complete records pass; en/es docs; focused tests.
+
+## J005
+
+- Status: pending
+- Size: S, memory-use hook ordering
+- Objective: The memory-use check requires the Engram or Codegraph call before the session's first plan or brief edit, not only somewhere in the session
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J005/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief when the operator starts this job or the initiative.
+
+### Acceptance
+
+- A coordinator session that edits a plan or brief before any Engram/Codegraph call gets the note (blocked once in enforce mode) even if it calls them later; a session that calls them first is not reported; observe mode unchanged; Claude hook and Pi extension share the rule; focused tests.
+
+## J006
+
+- Status: pending
+- Size: S, one dispatch guard condition
+- Objective: The dispatch guard refuses a job sized L unless the plan's `## Decisions` records the operator's decision to keep it whole
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J006/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief when the operator starts this job or the initiative.
+
+### Acceptance
+
+- Dispatching an L job without a recorded keep-whole decision is refused with a named code on both hosts; with the decision it passes; S and M unaffected; en/es operations docs; focused tests.
+
+## J007
+
+- Status: pending
+- Size: S, methodology text and trigger table
+- Objective: The planner gets a trigger in the coordinator's trigger table and may deliver the impact map
+- Depends on: J003
+- Brief: [brief-r1.md](jobs/J007/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief when the operator starts this job or the initiative.
+
+### Acceptance
+
+- The trigger table lists the planner with its trigger (several jobs, shared contracts or state, or an M-or-larger job across modules), so `Methodology considered` must decide on it; planning.md and dispatch.md no longer assume the coordinator plans alone; the impact map of J003 may come from a planner or researcher; en/es docs; the methodology guard test covers the new row.
+
+## J008
+
+- Status: pending
+- Size: M, dispatch guard change on both hosts
+- Objective: The dispatch guard checks itself what the coordinator checks by hand: initiative status `observed`, the named full SHAs exist, and the brief is unchanged since the document-input checkpoint
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J008/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief when the operator starts this job or the initiative.
+
+### Acceptance
+
+- A dispatch whose plan status is not `observed`, whose checkpoint or base SHA does not exist, or whose brief differs from its checkpoint version is refused with a named code by `isswf dispatch` and the host guards on Linux and Windows; the skill's manual-check paragraph is reduced accordingly; focused tests.
+
+## J009
+
+- Status: in-progress
+- Size: M, dispatch inputs and trace reading for Claude and Pi
+- Objective: Dispatch verifies that the task file names every methodology resource the brief selects, and the coordinator's result check verifies from the run trace that the child read each one
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J009/brief-r1.md)
+- Blocker: None.
+- Next step: Worker attempt A001 in its worktree.
+
+### Acceptance
+
+- `isswf dispatch` refuses a task file that omits the canonical path of a resource the brief marks `selected`; after the run, a command reports each selected resource as observed-read or not-read from `stream.ndjson` for Claude and Pi, and an unread one is reported before review; en/es docs; focused tests without model calls.
+
+## J010
+
+- Status: pending
+- Size: S, record-check fields and tests
+- Objective: `record-check` refuses attempt and review records whose method and reference application fields are empty, so application is always stated per selected resource
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J010/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief when the operator starts this job or the initiative.
+
+### Acceptance
+
+- For a brief that selects methods or required references, an attempt record with an empty `Method application report` or `Required-reference application map`, or a review record with an empty `Selected-method evidence assessment`, fails record-check with a named code; each entry names every selected resource with an outcome (observed in candidate with path/line or commit, not applicable with reason); existing records are swept and the count reported; en/es docs; focused tests.
+
+## J011
+
+- Status: in-progress
+- Size: M, review handoff contents and the reviewer read policy on both hosts
+- Objective: The review handoff lists the consumers and tests of the symbols the candidate changes, and the reviewer may read them, so a break outside the diff is visible to review
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J011/brief-r1.md)
+- Blocker: None.
+- Next step: Worker attempt A001 in its worktree.
+
+### Acceptance
+
+- `isswf-review-prepare` adds to the handoff the callers and tests of each changed symbol (Codegraph when indexed, a bounded Git search otherwise, with the source named); the reviewer's read policy on Claude and Pi admits exactly those files at the candidate; the reviewer guidance says to assess them; a size bound with a named truncation; en/es docs; focused tests without model calls on Linux and Windows paths.
+
+## J012
+
+- Status: pending
+- Size: S, review-prepare refusal and brief guidance
+- Objective: A semantic review handoff names the checks of the affected behavior, not only of the changed lines, and is refused without any
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J012/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief when the operator starts this job or the initiative.
+
+### Acceptance
+
+- brief.md asks for the checks of the affected behavior (including J011's consumers when available); `isswf-review-prepare` refuses a semantic or combined review whose brief names no check, with a named code; mechanical-only flows are unaffected; en/es docs; focused tests.
+
+## J013
+
+- Status: pending
+- Size: S, one machine-readable list and its reader
+- Objective: The paths that always need a person are a machine-readable glob list that tools can match a diff against
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J013/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief when the operator starts this job or the initiative.
+
+### Acceptance
+
+- `REVIEW.md` "Always needs a person" carries (or points to) a glob list a shared core reads; a function returns which changed paths match; Linux and Windows path forms; the prose list and the globs cannot drift (a test compares them); en/es docs; focused tests.
+
+## J014
+
+- Status: pending
+- Size: M, reviewer methodology, review template and record-check
+- Objective: The independent reviewer records a Merge risk section with an adapted rubric and an overall low, medium or high level
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J014/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief when the operator starts this job or the initiative.
+
+### Acceptance
+
+- The rubric extends the existing `.agents/skills/isswf-pr/references/risk-assessment.md` instead of adding a second one; review.md and the review template add Merge risk: Impact, Verification, Rollback cost and Alignment graded with evidence (Error detection where the project has runtime telemetry, otherwise N/A), the weighting and thresholds stated once, an overall level; record-check refuses a review record without a filled level; existing records are not rewritten; en/es docs; focused tests.
+
+## J015
+
+- Status: pending
+- Size: S, facts in the review handoff
+- Objective: The review handoff states the mechanical risk floors, so the reviewer cannot score below them
+- Depends on: J013, J014
+- Brief: [brief-r1.md](jobs/J015/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief when the operator starts this job or the initiative.
+
+### Acceptance
+
+- `isswf-review-prepare` adds floors to the handoff: a person-only path touched makes the level high; a guard, authority, persisted-key or state-directory change makes Rollback cost at least medium; a missing stamp or a brief-named check without a result makes Verification poor; record-check refuses a review whose level is below its handoff floor; focused tests.
+
+## J016
+
+- Status: pending
+- Size: M, integration gate change with an observe mode
+- Objective: `isswf-integrate` takes the merge risk from the job's last review record instead of the coordinator's judgment, observing first
+- Depends on: J015
+- Brief: [brief-r1.md](jobs/J016/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief when the operator starts this job or the initiative.
+
+### Acceptance
+
+- A `- Merge risk gate: off|observe|enforce` setup line (missing means observe); in observe the command reports the reviewed level and integrates as today; in enforce it refuses a job whose level is not low unless the plan's `## Decisions` records the operator's decision for that job; the level lands in the job's plan evidence; en/es operations docs; focused tests on Linux and Windows paths.
+
+## J017
+
+- Status: pending
+- Size: S, measurement over existing records, no model calls by default
+- Objective: Measure whether the reviewed risk levels would have flagged the recorded misses, to decide when to move J016 from observe to enforce
+- Depends on: J016
+- Brief: [brief-r1.md](jobs/J017/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief when the operator starts this job or the initiative.
+
+### Acceptance
+
+- A report over the initiatives integrated in observe mode compares each job's level with `isswf-misses` (CI failures on reviewed candidates, reverts); it states the misses a low level let through and recommends enforce or more observation; any use of Claude Code's eval-builder or other billed calls needs the operator's separate approval.
+
+## J018
+
+- Status: in-progress
+- Size: S, status reading plus one commit guard condition
+- Objective: A closed initiative without its retrospective decision line is reported as pending, and blocks starting another initiative's job until recorded
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J018/brief-r1.md)
+- Blocker: None.
+- Next step: Worker attempt A001 in its worktree.
+
+### Acceptance
+
+- `isswf-status --next`, the initiatives pane and the director report a completed initiative whose `## Decisions` lacks one of the three closing.md retrospective lines; the plan commit guard refuses the commit that sets another initiative's first job `in-progress` while one is missing, naming it; I0104-I0107 get their lines as records-only commits; en/es docs; focused tests.
+
+## J019
+
+- Status: pending
+- Size: M, setup choice, brief and PR contract, review check, capture route per surface on both hosts
+- Objective: In a target project with a visual surface (web, desktop app, terminal panel), a change with visible or aesthetic effects carries before and after captures as review and PR evidence
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J019/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief when the operator starts this job or the initiative.
+
+### Acceptance
+
+- Setup records the project's visual surfaces (globs of the paths that render them) and the capture route for each (for example a browser driver for web, a desktop driver for a desktop app, a terminal capture for a panel), or records that the project has none; a brief whose changed paths match those globs requires before and after captures at the base and the candidate; `isswf-review-prepare` and the isswf-pr description flag a match without captures, and the reviewer assesses them under Spec; a project without visual surfaces is unaffected; no tool is installed implicitly; en/es docs; focused tests without model calls on Linux and Windows paths.
+
+## J020
+
+- Status: in-progress
+- Size: M, new miss kinds detected from Git and plan records
+- Objective: `isswf-misses detect` proposes misses beyond CI failures: reverts, later fixes of an integrated job's paths, and operator-found defects
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J020/brief-r1.md)
+- Blocker: None.
+- Next step: Worker attempt A001 in its worktree.
+
+### Acceptance
+
+- `isswf-misses detect` proposes blocks for a revert of an integrated job's commit, a later commit that changes paths of an integrated job within a configurable window and whose subject marks a fix, and an operator correction recorded in `## Decisions` against an integrated job; each proposal names its source; the ledger counts each kind; proposals are not written to records without the coordinator; en/es docs; focused tests on fixture repositories.
+
+## J021
+
+- Status: pending
+- Size: S, read-only report over briefs and records
+- Objective: A methodology usage report shows, per trigger-table resource, how often it was selected or declined, the repeated decline reasons, and observed versus self-reported consumption
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J021/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief when the operator starts this job or the initiative.
+
+### Acceptance
+
+- A command over a range of initiatives prints, per resource of the trigger table, selected and declined counts, the most repeated decline reasons, and the observed and self-reported consumption counts from attempt records; the retrospective procedure requires its output in the report; en/es docs; focused tests on fixture records.
+
+## J022
+
+- Status: pending
+- Size: S, retrospective procedure and dispatch input
+- Objective: An initiative retrospective is analyzed by a researcher from the ledger and the usage report, and the coordinator only adopts or rejects its proposals
+- Depends on: J020, J021
+- Brief: [brief-r1.md](jobs/J022/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief when the operator starts this job or the initiative.
+
+### Acceptance
+
+- The retrospective profile and procedure dispatch a researcher with the committed retrospective record, `isswf-misses ledger` and the J021 report; the coordinator records adopt or reject with reason per proposal; a session-close retrospective may stay coordinator-run with the reason stated; en/es docs; the dispatch guard accepts the retrospective record as the researcher's input as today.
+
+## J023
+
+- Status: in-progress
+- Size: S, close check and status listing
+- Objective: Closing an initiative with open `## Proposals` requires the operator's recorded decision on each one, and `isswf-status` lists open proposals across initiatives
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J023/brief-r1.md)
+- Blocker: None.
+- Next step: Worker attempt A001 in its worktree.
+
+### Acceptance
+
+- The plan commit guard refuses an initiative close while a `## Proposals` item has no recorded decision (job, future action or discarded, with the operator's words); `isswf-status` without `--initiative` lists open proposals per initiative; en/es docs; focused tests.
+
+## J024
+
+- Status: pending
+- Size: S, phrasing only in coordinator resources
+- Objective: Coordinator governance paragraphs over 1,400 characters become short separate rules without changing meaning, and the retrospective answer-recording protocol moves to `references/closing.md`
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J024/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief when the operator starts this job or the initiative.
+
+### Acceptance
+
+- No paragraph of the coordinator `SKILL.md` or its references exceeds 1,400 characters (today seven do, `review-dispatch.md:18` with 4,942); every rule stays with the same meaning, checked by a reviewer against the old text; en/es mirrors where they exist; `check-docs` passes.
+
+## J025
+
+- Status: in-progress
+- Size: S, report extraction
+- Objective: `isswf-record-new review-from` finds the `# Review report` heading when the reviewer's preface ends on the same line
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J025/brief-r1.md)
+- Blocker: None.
+- Next step: Worker attempt A001 in its worktree.
+
+### Acceptance
+
+- `extractReport` (`tools/isswf-record-new-core.mjs`) accepts a heading preceded by text on the same line, as in a joined dispatch `finalText`, and returns the report from the heading on; a heading inside a code span or quoted text is not taken; focused test with the I0103 J008 V001 shape.
+
+## J026
+
+- Status: pending
+- Size: S, dispatch cleanup on Windows
+- Objective: On Windows, a dispatch timeout that fires while acpx is still starting leaves no surviving processes and records a known cleanup result
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J026/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief when the operator starts this job or the initiative.
+
+### Acceptance
+
+- A timeout during acpx startup in an in-process dispatch ends the whole process tree and records `cleanup` as done or failed, never `unknown`; focused test with a slow-starting stub; the operator verifies it on native Windows (I0103 J008 A001).
+
+## J027
+
+- Status: in-progress
+- Size: S, diff check before integration
+- Objective: A writer's diff that touches the checks that judge it, or weakens tests, is flagged and needs independent review or operator approval before integration
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J027/brief-r1.md)
+- Blocker: None.
+- Next step: Worker attempt A001 in its worktree.
+
+### Acceptance
+
+- From the diff's paths and content only, a check flags changes to `.github/workflows/`, `tooling/quality/`, check and guard tools under `tools/` and the hooks that run them, and weakened tests (added skips, removed assertions, deleted test files); `isswf-integrate` refuses a flagged job without an independent review that names the flag or the operator's approval; J015 can reuse it as a risk floor; en/es docs; focused tests.
+
+## J028
+
+- Status: completed
+- Size: S, one guard predicate, its test and two guide pages per language
+- Objective: The records push guard treats the proposals page and its Spanish mirror as work records
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J028/brief-r1.md)
+- Blocker: None.
+- Next step: None.
+
+### Acceptance
+
+- See the brief: the two proposals pages pass as regular files with the grant; other docs pages, look-alikes and symlinks keep the pull request path; refusal text and en/es guides updated.
+
+### Evidence
+
+- 2026-12-18: reviews V001 (pass, S1-S3 and P1 fixed), V002 (pass) and V003 (pass) cover 9b83ca1e..f249e274; job-tier stamp passed; delivered through the pull request from `chore/workflow-review-records`.
+
+## J029
+
+- Status: in-progress
+- Size: S, guard change
+- Objective: A review record with an unfilled verdict blocks only commits that touch that job, not every plan commit
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J029/brief-r1.md)
+- Blocker: None.
+- Next step: Brief when the order reaches it.
+
+### Acceptance
+
+- The plan commit guard refuses a commit with an unfilled V record only when the commit stages that job's records or the plan's status line for that job; other plan and record commits go through; the refusal names the unfilled record; en/es docs; focused tests.
+
+## J030
+
+- Status: in-progress
+- Size: S, gate change
+- Objective: The integration gate counts reviews recorded on the pushed branch itself, so a records branch that carries its own reviews can be pushed before merge
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J030/brief-r1.md)
+- Blocker: None.
+- Next step: Integrate after its records reach main (V001 pass).
+
+### Acceptance
+
+- On a push, coverage accepts V records present in the pushed commits as well as on origin/main, with the same checks on their content; a V record only on the branch still cannot cover a commit outside its job's range; en/es docs; focused tests.
+
+## J031
+
+- Status: in-progress
+- Size: S, evidence binding change (security-focused review)
+- Objective: Review dispatch works in a repository whose local Git config sets `core.hooksPath` (issue #78)
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J031/brief-r1.md)
+- Blocker: None.
+- Next step: Brief when the order reaches it.
+
+### Acceptance
+
+- `assertSupportedRepository` in `tools/git-evidence.mjs` no longer refuses `core.hookspath`, because the bound Git calls are read-only and run no hooks; every other refused key stays refused; tests show the binding accepts `core.hooksPath` and still refuses `core.fsmonitor`; en/es docs note it; an independent review assesses the trust boundary.
+
+## J032
+
+- Status: in-progress
+- Size: S, input validation
+- Objective: `isswf-integrate` refuses with a named code, not a crash, when the project's identity allowlist has another schema (issue #79)
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J032/brief-r1.md)
+- Blocker: None.
+- Next step: Brief when the order reaches it.
+
+### Acceptance
+
+- `loadAllowlist` checks that `emails`, `committerOnlyEmails` and `logins` are arrays of strings; `isswf-integrate` refuses a foreign schema with `identity-allowlist-unreadable` naming the missing or invalid key; a foreign schema is never treated as absent; tests cover a foreign and a valid file; en/es docs name the code.
+
+## J033
+
+- Status: pending
+- Size: M, contract change with migration
+- Objective: isSWF reads its identity allowlist from an isSWF-owned location, so a project's own `.github/allowed-identities.json` never collides with it (issue #79)
+- Depends on: J032
+- Brief: [brief-r1.md](jobs/J033/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Interview the operator on the location (a Git setting such as `isswf.identityAllowlist`, or a file under the state directory) before the brief.
+
+### Acceptance
+
+- The integration identity check reads the allowlist only from the chosen isSWF-owned location; this repository's own guard and CI keep working; existing projects get a documented migration and a clear refusal until they move; en/es docs; focused tests.
+
+## J034
+
+- Status: in-progress
+- Size: S, templates and checker messages
+- Objective: Every rule the record checker and `isswf-review-prepare` enforce on attempt and review records is stated in the record templates, so workers and reviewers write records that pass on the first try
+- Depends on: J037
+- Brief: [brief-r1.md](jobs/J034/brief-r1.md)
+- Blocker: None.
+- Next step: Worker attempt A001 in its worktree.
+
+### Acceptance
+
+- A test lists the rules (`check-without-commit`, `recorded-checks-other-code` and its "at <sha>" form, `review-round-without-correction`, `memory-line-missing`, `run-id-unknown`, `template-field-missing`, the report heading on its own line) and fails when a template does not state one; the templates' guidance says each rule in one line; each refusal message names the template line to follow; en/es docs.
+
+## J035
+
+- Status: in-progress
+- Size: S, dispatch selection fix
+- Objective: A per-call model and effort choice (the `Override:` line or a `--selection` file) reaches both the launch and the review record, so the override the guard demands is the one the call carries and the record states the model that ran
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J035/brief-r1.md)
+- Blocker: None.
+- Next step: Worker attempt A001 in its worktree.
+
+### Acceptance
+
+- `isswf dispatch` with a task holding one valid `Override:` line launches acpx with that model and effort on Claude and Pi, and records them in `run.json`; without the line it keeps the selection entry; a malformed or repeated line keeps its refusal; `isswf-review-prepare prepare` accepts `--selection <absolute file>` (or reads the task's Override line) so the review record states the model and effort the reviewer actually runs with, and the printed `dispatch` command carries the same choice; tests cover both hosts' argv; en/es docs match. Found 2026-12-18: an Override task was refused `refused-selection` because the call still carried the selection's `sonnet`; the trial used `--selection` instead.
+
+## J036
+
+- Status: pending
+- Size: S, derived job state and pane color
+- Objective: A job whose latest review passes and covers its branch head, and is not yet merged, shows as ready to integrate (derived from records, like `in-review`), in its own color, instead of looking like work in progress
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J036/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Brief when the order reaches it.
+
+### Acceptance
+
+- `deriveJobState` reports a new derived state (for example `ready`) for an `in-progress` job with a passing review that covers its head and no merge into the initiative branch; no plan status is written by hand for it; `isswf-status`, the initiatives pane (its own color, es/en labels, and collapsed to one line by default like other settled jobs) and the director count it apart from in-progress work and name what it waits for (merge, operator approval); GLOSSARY en/es gains the term; focused tests.
+
+## J037
+
+- Status: in-progress
+- Size: S, record check
+- Objective: Trailing whitespace in an initiative record and a `git diff --check` reported clean without the candidate range are caught when the record is written, not by the reviewer
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J037/brief-r1.md)
+- Blocker: None.
+- Next step: Worker attempt A001 in its worktree.
+
+### Acceptance
+
+- The attempt template no longer leaves a label line ending in a space when its nested lines are filled; the record checker used by attempt and review records (and the plan commit guard for staged records) refuses a record line with trailing whitespace, naming file and line; an attempt record's `git diff --check` line must name the base range it ran over (`git diff --check <base> <candidate>` or equivalent), otherwise it is refused as unbound; focused tests cover both refusals and an accepted record; en/es docs match. Found 2026-12-18: J009 V002 F6, J023 V001 F1 and J032 V001 F1 failed on this alone.
+
+## J038
+
+- Status: in-progress
+- Size: S, test fix
+- Objective: `tests/isswf-review-prepare.mjs` no longer fails intermittently with `handoff-exists`
+- Depends on: J034
+- Brief: [brief-r1.md](jobs/J038/brief-r1.md)
+- Blocker: None.
+- Next step: Worker attempt A001 in its worktree.
+
+### Acceptance
+
+- The cause of the intermittent `handoff-exists` failure (seen in J018, J034 and J035 runs, near the relaunch block that reuses one `--out` directory) is shown by a reproduction, and the test or the handoff write is fixed so that a repeated preparation does not collide; the fix keeps the refusal of a genuinely different handoff in an existing directory; the focused test passes in a loop of at least 20 runs, including under parallel load; en/es docs change only if behavior changes. Earlier fix f827c43e (I0104 J007 branch) is not on main: say whether it applies.
+
+## J039
+
+- Status: in-progress
+- Size: S, record check
+- Objective: The `recorded-checks-other-code` rule reads a commit after "at" only in a reported check entry, and the attempt template and refusal say so
+- Depends on: J034
+- Brief: [brief-r1.md](jobs/J039/brief-r1.md)
+- Blocker: None.
+- Next step: Worker attempt A001 in its worktree.
+
+### Acceptance
+
+- An "at <40-hex>" outside the reported check entries (authorization, decisions, changed-path notes) no longer triggers `recorded-checks-other-code` or `check-without-commit`; a check entry that names other code still does; the entry separator rule (entries split on "; ") is stated in the template, or entries may contain a semicolon without being split; the refusal names the entry it read; focused tests show each case; en/es docs match. Found 2026-12-18: J018, J027, J034 and J037 attempt records needed coordinator rewording for this alone.
