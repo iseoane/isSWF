@@ -141,7 +141,8 @@ async function runReplays({ git, repository, gitExecutable, pairs }) {
     }
     results.push({ attempts: pair.attempts, command: pair.command, ...sides });
   }
-  return { pairs: results, elapsedMs: Date.now() - started };
+  // With no pair to run the elapsed time is 0, so a repeated preparation writes the same checks bytes instead of one that differs by a millisecond.
+  return { pairs: results, elapsedMs: pairs.length === 0 ? 0 : Date.now() - started };
 }
 
 /**
