@@ -17,7 +17,7 @@ const GIT_TIMEOUT_MS = 20000;
 const GIT_MAX_BUFFER = 16 * 1024 * 1024;
 const FACTORY_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const SHA = /^[0-9a-f]{40}$/u;
-const ROLES = { attempt: ['worker', 'researcher', 'planner', 'coordinator'], review: ['reviewer'] };
+const ROLES = { attempt: ['worker', 'diagnostician', 'researcher', 'planner', 'coordinator'], review: ['reviewer'] };
 
 /** Runs Git in `cwd` through the shared runner with literal pathspecs and returns its stdout as text. */
 export async function gitIn(cwd) {

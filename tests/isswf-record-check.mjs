@@ -161,6 +161,35 @@ assert.deepEqual(missing('A001.md', attempt([], ['Process deviations observed:']
 assert.deepEqual(missing('brief-r1.md', ''), [], 'briefs have no required labels');
 assert.deepEqual(missing('A001.md', attempt([], reviewFields)).map(({ field }) => field), ['Deviations from required procedure and consequence:'], 'an attempt does not need review labels');
 
+// A new diagnostician attempt carries a filled reproduction and causal evidence, a new researcher attempt a filled reading map. The role is the one `parseRole` reads from the identity lines.
+const roleFieldCodes = (role, fields, { newRecord = true, eol = '\n' } = {}) => {
+  const text = `${attempt([], attemptFields)}- Profile path and revision, if available: .agents/roles/${role}.md, blob ${'a'.repeat(40)}\n${fields}`.replaceAll('\n', eol);
+  return checkRecord({ path: recordPaths('A001.md')[0], text, newRecord }).violations.filter(({ code }) => code === 'role-field-unfilled').map(({ field }) => field);
+};
+const roleTemplateText = await readFile(join(source, '.factory/templates/attempt.md'), 'utf8');
+const [reproduction, causal, readingMap] = ['Diagnostician reproduction:', 'Diagnostician causal evidence:', 'Researcher reading map:'];
+for (const label of [reproduction, causal, readingMap]) assert.ok(roleTemplateText.includes(`- ${label} \``), `the attempt template carries "${label}"`);
+const filledDiagnosis = `- ${reproduction} ran x, saw y\n- ${causal} z causes y\n`;
+assert.deepEqual(roleFieldCodes('diagnostician', filledDiagnosis), []);
+assert.deepEqual(roleFieldCodes('diagnostician', ''), [reproduction, causal], 'both labels absent');
+assert.deepEqual(roleFieldCodes('diagnostician', `- ${reproduction} ran x\n`), [causal]);
+assert.deepEqual(roleFieldCodes('diagnostician', `- ${causal} z\n`), [reproduction]);
+assert.deepEqual(roleFieldCodes('diagnostician', `- ${reproduction}\n- ${causal} z\n`), [reproduction], 'an empty value is unfilled');
+const placeholder = label => roleTemplateText.split('\n').find(line => line.startsWith(`- ${label}`));
+assert.deepEqual(roleFieldCodes('diagnostician', `${placeholder(reproduction)}\n${placeholder(causal)}\n`), [reproduction, causal], 'the template placeholder is unfilled');
+assert.deepEqual(roleFieldCodes('diagnostician', `- ${reproduction}\n  - step one\n- ${causal}\n  - step two\n`), [], 'nested bullets fill a field');
+assert.deepEqual(roleFieldCodes('diagnostician', filledDiagnosis, { eol: '\r\n' }), [], 'CRLF records');
+assert.deepEqual(roleFieldCodes('diagnostician', `- ${reproduction}\n- ${causal} z\n`, { eol: '\r\n' }), [reproduction], 'CRLF records, unfilled');
+assert.deepEqual(roleFieldCodes('diagnostician', '', { newRecord: false }), [], 'a record present at the base is not checked');
+assert.deepEqual(roleFieldCodes('researcher', `- ${readingMap} a, then b\n`), []);
+assert.deepEqual(roleFieldCodes('researcher', ''), [readingMap]);
+assert.deepEqual(roleFieldCodes('researcher', placeholder(readingMap)), [readingMap], 'the template placeholder is unfilled');
+assert.deepEqual(roleFieldCodes('researcher', `- ${readingMap} a\n`, { newRecord: false }), []);
+assert.deepEqual(roleFieldCodes('researcher', filledDiagnosis), [readingMap], 'a researcher needs its own field');
+for (const role of ['worker', 'planner', 'reviewer']) assert.deepEqual(roleFieldCodes(role, ''), [], `${role} records are unaffected`);
+const roleRefusal = checkRecord({ path: recordPaths('A001.md')[0], text: `${attempt([], attemptFields)}- Profile path and revision, if available: .agents/roles/researcher.md\n`, newRecord: true }).violations.find(({ code }) => code === 'role-field-unfilled');
+assert.match(roleRefusal.message, /Researcher reading map:/u);
+
 // A review record that is new relative to the base carries finding resolutions from the closed vocabulary, each with a reason; older records keep their wording.
 const resolutionLabel = 'Finding resolutions, recorded afterwards by the coordinator:';
 const reviewWith = resolutions => `${attempt([], reviewFields).replace('# Attempt report', '# Review report')}- Review timestamp: 2020-01-01T00:00:00Z (UTC)\n- ${resolutionLabel}${resolutions ? ` ${resolutions}` : ''}\n`;
