@@ -331,7 +331,7 @@ try {
   const widened = prepare({ '--checkpoint': later, '--candidate': later, '--worktree': join(temp, 'named-tree'), '--out': join(temp, 'out-widened') });
   assert.equal(widened.ok, true, JSON.stringify(widened));
   const widenedBlock = JSON.parse(await readFile(JSON.parse(await readFile(widened.handoff.path, 'utf8')).checks.path, 'utf8'));
-  assert.deepEqual(widenedBlock.checks.map(entry => entry.argv), [['git', 'diff', '--check', base, later], ['node', '--version'], ['git', 'rev-parse', '--verify', 'does-not-exist']], 'an uncommitted brief edit adds no command to the run');
+  assert.deepEqual(widenedBlock.checks.map(entry => entry.argv), [['git', 'diff', '--check', base, later], ['node', '--version'], ['git', 'rev-parse', '--verify', 'does-not-exist'], ['node', '--import', 'absent-module-xyz', 'src/a.txt']], 'an uncommitted brief edit adds no command to the run');
   assert.deepEqual(widenedBlock.skipped, [{ command: 'npm run check', reason: 'not-eligible' }, { command: 'node --help', reason: 'not-in-brief' }, { command: 'node tests/missing.mjs .', reason: 'not-in-brief' }], 'the command only the candidate copy names is recorded as not-in-brief');
 
   // Without --worktree the project checkout must be at the candidate: a later HEAD refuses before the record.
@@ -671,7 +671,7 @@ try {
   git(root, 'commit', '-qm', 'locked installs');
   const depsCandidate = git(root, 'rev-parse', 'HEAD');
   const depsTree = join(temp, 'deps tree');
-  const prepareDeps = extra => prepare({ '--checkpoint': depsCandidate, '--candidate': depsCandidate, '--base': undefined, '--worktree': depsTree, '--out': join(temp, `out-deps-${Math.random().toString(36).slice(2)}`), ...extra }, { allow: false });
+  const prepareDeps = extra => prepare({ '--checkpoint': depsCandidate, '--candidate': depsCandidate, '--base': undefined, '--worktree': depsTree, '--replay': 'skip', '--out': join(temp, `out-deps-${Math.random().toString(36).slice(2)}`), ...extra }, { allow: false });
   const refusesDeps = (result, code, name, label) => {
     assert.equal(result.ok, false, `${label}: ${JSON.stringify(result)}`);
     assert.equal(result.code, code, `${label}: ${JSON.stringify(result)}`);
@@ -748,6 +748,23 @@ try {
   assert.equal(filled[0], '# Review report', 'the preface before the heading is dropped');
   assert.equal(writeRecord(await resultFile('again.json', dispatchResult())).code, 'record-exists', 'a filled record is not replaced');
   await rm(prepared.record);
+
+  // The link kind follows the platform: a directory junction on Windows (no privilege needed), a directory symlink elsewhere. The link is made
+  // with that kind, between paths joined by the platform path module, and the exclude pattern uses forward slashes on both.
+  const { linkType, shareLockedInstalls } = await import(pathToFileURL(join(source, 'tools/isswf-review-deps-core.mjs')));
+  assert.equal(linkType('win32'), 'junction');
+  assert.equal(linkType('linux'), 'dir');
+  const [fakeSource, fakeCheckout] = [join(temp, 'fake source'), join(temp, 'fake checkout')];
+  for (const dir of [fakeSource, fakeCheckout]) {
+    await mkdir(join(dir, 'tooling', 'host-tests'), { recursive: true });
+    await writeFile(join(dir, 'tooling', 'host-tests', 'package.json'), '{}\n');
+    await writeFile(join(dir, 'tooling', 'host-tests', 'package-lock.json'), '{"lockfileVersion":3}\n');
+  }
+  await mkdir(join(fakeSource, 'tooling', 'host-tests', 'node_modules'));
+  const links = [];
+  await shareLockedInstalls({ source: fakeSource, checkout: fakeCheckout, git: () => 'exclude-file\n', platform: 'win32', link: async (...args) => { links.push(args); } });
+  assert.deepEqual(links, [[join(fakeSource, 'tooling', 'host-tests', 'node_modules'), join(fakeCheckout, 'tooling', 'host-tests', 'node_modules'), 'junction']], 'a Windows link is a junction to the installed copy');
+  assert.equal(await readFile(join(fakeCheckout, 'exclude-file'), 'utf8'), '/tooling/host-tests/node_modules\n', 'the exclude pattern is anchored and uses forward slashes');
 
   // The command is quoted for the shell of the platform it is printed on: single quotes on POSIX, double quotes on Windows.
   const { dispatchCommand } = await import(pathToFileURL(join(source, 'tools/isswf-review-prepare.mjs')));

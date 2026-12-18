@@ -3,7 +3,7 @@
 // process runner are injected, so the Windows path semantics are testable on either host.
 
 // The locked installs a prepared worktree needs before lint, dead-code and the host hook tests can run.
-const LOCKED_INSTALLS = ['tooling/quality', 'tooling/host-tests'];
+export const LOCKED_INSTALLS = ['tooling/quality', 'tooling/host-tests'];
 
 const fail = (code, extra = {}) => () => {
   throw Object.assign(new Error(extra.message ?? code), { code, ...extra });

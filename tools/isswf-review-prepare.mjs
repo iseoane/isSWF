@@ -11,7 +11,8 @@ import { siblingRecordsOf } from './isswf-launch-notes.mjs';
 import { reviewIds } from './isswf-handoff-coverage-core.mjs';
 import { reviewCandidateOf } from './isswf-handoff-core.mjs';
 import { runCommitCheck, runRangeCheck, runReviewChecks } from './review-checks.mjs';
-import { briefChecks, classifyReplay, replayCommand, replayRequests, selectChecks } from './isswf-review-checks-core.mjs';
+import { briefChecks, classifyReplay, notObservedReason, replayCommand, replayRequests, selectChecks } from './isswf-review-checks-core.mjs';
+import { shareLockedInstalls } from './isswf-review-deps-core.mjs';
 import { RECORD_NAME } from './isswf-snapshot-core.mjs';
 import { locateGit } from './trusted-git.mjs';
 
@@ -37,6 +38,7 @@ const realpathOr = path => realpath(path).catch(() => undefined);
 /**
  * The reviewer's checkout: a worktree of this repository with a detached HEAD at the candidate. An existing one at the
  * candidate is reused; anything else at that path is refused, because the caller named a directory the tool must not replace.
+ * Either way the candidate's locked installs are made available from this checkout's installed copy, or the call is refused.
  */
 async function candidateWorktree({ root, git, path, candidate }) {
   if (typeof path !== 'string' || !isAbsolute(path)) throw recordError('invalid-worktree', { field: 'worktree' });
@@ -54,9 +56,11 @@ async function candidateWorktree({ root, git, path, candidate }) {
     if (head === undefined || worktreeCommon !== projectCommon || worktreeTop !== self) throw recordError('worktree-exists', { field: 'worktree' });
     if (head !== candidate) throw recordError('worktree-at-other-commit', { field: 'worktree', expected: candidate });
     if (gitOr(git, ['-C', tree, 'symbolic-ref', '-q', 'HEAD']) !== undefined) throw recordError('worktree-not-detached', { field: 'worktree' });
+    await shareLockedInstalls({ source: root, checkout: tree, git: args => git(['-C', tree, ...args]) });
     return { path: tree, reused: true };
   }
   git(['worktree', 'add', '--detach', tree, candidate]);
+  await shareLockedInstalls({ source: root, checkout: tree, git: args => git(['-C', tree, ...args]) });
   return { path: tree, reused: false };
 }
 
@@ -186,7 +190,8 @@ async function namedChecks({ target, git, priorTexts, brief, checkpoint, base, c
   if (skipReplay) skipped.push(...plan.pairs.flatMap(pair => pair.attempts.map(attempt => ({ attempt, command: pair.command, reason: 'replay-skipped-by-coordinator' }))));
   else Object.assign(replay, await runReplays({ git, repository, gitExecutable, pairs: plan.pairs }));
   skipped.push(...plan.skips);
-  return { ...result, passed: result.passed && range.passed, checks: [rangeCheck, ...result.checks], skipped, replay };
+  const checks = result.checks.map(check => ({ ...check, ...(notObservedReason(check) && { notObserved: notObservedReason(check) }) }));
+  return { ...result, passed: result.passed && range.passed, checks: [rangeCheck, ...checks], skipped, replay };
 }
 
 /**
