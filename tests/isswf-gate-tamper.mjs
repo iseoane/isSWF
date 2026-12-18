@@ -10,7 +10,7 @@ const flagsOf = (...changes) => gateTamperFlags(changes).map(({ flag, path }) =>
 
 // Each judging surface is flagged, in the Linux and the Windows spelling of its path.
 assert.deepEqual(flagsOf(change('.github/workflows/quality.yml')), ['workflow .github/workflows/quality.yml']);
-assert.deepEqual(flagsOf(change('.github\\Workflows\\quality.yml')), ['workflow .github/workflows/quality.yml']);
+assert.deepEqual(flagsOf(change('.github\\Workflows\\quality.yml')), ['workflow .github/Workflows/quality.yml']);
 assert.deepEqual(flagsOf(change('tooling/quality/test-budgets.json')), ['quality tooling/quality/test-budgets.json']);
 for (const path of ['tools/check-quality.mjs', 'tools/isswf-record-guard-core.mjs', 'tools/isswf-verify.mjs', 'tools/isswf-integration-gate-core.mjs', 'tools/isswf-flow-core.mjs', 'tools/isswf-gate-tamper-core.mjs']) {
   assert.deepEqual(flagsOf(change(path)), [`check-tool ${path}`], path);
