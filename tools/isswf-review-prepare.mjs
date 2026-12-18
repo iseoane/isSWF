@@ -6,7 +6,7 @@ import { planErrorDetail } from './isswf-plan-core.mjs';
 import { recordBase, recordError } from './isswf-record-new-core.mjs';
 import { briefOf, createRecord, gitIn, jobTarget, knownRun, nextId, recordNames, writeReviewFromReport } from './isswf-record-new.mjs';
 import { chainsFor, checkRecords } from './isswf-record-check.mjs';
-import { reportedChecks, roundViolations } from './isswf-record-check-core.mjs';
+import { reportedChecks, roundViolations, ruleHint } from './isswf-record-check-core.mjs';
 import { siblingRecordsOf } from './isswf-launch-notes.mjs';
 import { reviewIds } from './isswf-handoff-coverage-core.mjs';
 import { reviewCandidateOf } from './isswf-handoff-core.mjs';
@@ -239,7 +239,7 @@ async function assertRecordedChecks({ target, git, attempt, candidate }) {
     } catch {
       throw recordError('commit-not-found', { field: attempt });
     }
-    if (changed.some(path => !path.startsWith(`${target.state}/`))) throw recordError('recorded-checks-other-code', { field: attempt, expected: candidate });
+    if (changed.some(path => !path.startsWith(`${target.state}/`))) throw recordError('recorded-checks-other-code', { field: attempt, expected: candidate, detail: `${attempt} reports a check "at ${commit}" and the candidate differs from that commit in more than records. ${ruleHint('recorded-checks-other-code', 'A')}` });
   }
 }
 

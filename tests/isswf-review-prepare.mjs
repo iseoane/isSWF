@@ -476,6 +476,7 @@ try {
   const staleChecks = prepare({ '--checkpoint': deltaCandidate, '--candidate': deltaCandidate, '--base': undefined, '--out': recordedOut }, { allow: false });
   await refuses(staleChecks, 'recorded-checks-other-code', 'checks recorded at a commit with other code');
   assert.equal(staleChecks.field, 'A900', 'the refusal names the attempt record');
+  assert.ok(staleChecks.detail.includes('See rule `recorded-checks-other-code` in the attempt template.'), 'the refusal names the template line to follow');
   assert.equal(staleChecks.expected, deltaCandidate, 'the refusal names the candidate the checks should have run on');
   assert.deepEqual(await readdir(recordedOut).catch(() => []), [], 'the recorded-checks refusal writes no handoff file');
   await write(`${JOB}/A900.md`, attemptWithCheck('0'.repeat(40)));

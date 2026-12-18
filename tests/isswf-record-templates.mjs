@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
-const { checkRecord, roundViolations } = await import(pathToFileURL(join(source, 'tools/isswf-record-check-core.mjs')));
+const { checkRecord } = await import(pathToFileURL(join(source, 'tools/isswf-record-check-core.mjs')));
 const templates = {
   attempt: await readFile(join(source, '.factory/templates/attempt.md'), 'utf8'),
   review: await readFile(join(source, '.factory/templates/review.md'), 'utf8'),
@@ -54,6 +54,6 @@ for (const [kind, rule, code, text, brief] of cases) {
 
 const prior = { name: 'V001.md', text: "- Aggregate verdict, copied verbatim from the reviewer's report header: fail\n" };
 const second = `- Review round in this job, and prior review IDs: 2\n- Base commit SHA: ${sha}\n- Candidate commit SHA, or reproducible snapshot identity: ${'b'.repeat(40)}\n`;
-const [round] = roundViolations({ text: second, name: 'V002.md', jobRecords: [prior] });
-assert.equal(round.code, 'review-round-without-correction');
+const round = checkRecord({ path: recordPath('review').replace('V001', 'V002'), text: second, newRecord: true, jobRecords: [prior] }).violations.find(({ code }) => code === 'review-round-without-correction');
+assert.ok(round, 'a round after a failed review without a correction is refused');
 assert.ok(round.message.includes('See rule `review-round-without-correction` in the review template.'), round.message);
