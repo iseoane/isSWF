@@ -97,8 +97,10 @@ function identityRefusal({ git, root, tip, head }) {
   try { allowlist = loadAllowlist(root); } catch (error) {
     return error.code === 'ENOENT' ? undefined : refuse('identity-allowlist-unreadable');
   }
-  const configuredEmail = git(root, ['config', '--get', 'user.email'], { check: false }).stdout;
-  const problems = [...checkRevisions([head, `^${tip}`], { cwd: root, allowlist }), ...environmentProblems({ configuredEmail, allowlist })];
+  // `git var` resolves each role as `commit-tree` does: environment, `author.email` / `committer.email`, `user.email`, then Git's defaults.
+  const identityEmail = role => /<([^<>]*)>/u.exec(git(root, ['var', `GIT_${role}_IDENT`], { check: false }).stdout)?.[1] ?? '';
+  const merging = environmentProblems({ allowlist, authorEmail: identityEmail('AUTHOR'), committerEmail: identityEmail('COMMITTER') });
+  const problems = [...checkRevisions([head, `^${tip}`], { cwd: root, allowlist, git: (cwd, args) => git(cwd, args).stdout }), ...merging];
   return problems.length ? refuse('identity-not-allowed', { problems }) : undefined;
 }
 
