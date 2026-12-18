@@ -4,7 +4,8 @@
 // A job of an initiative in the initiative-branch flow (`Integration: initiative-branch`, or no line) merges into `initiative/<ID>` on its
 // job-tier stamp instead, and `integrateInitiative` merges that branch's one PR. A job the flow tool computes as `light` needs its evidence in
 // place of a review. `close` is the one command for such a job: a preflight that lists every missing step, then the job tier, the records
-// the base lacks, the merge and the close; on Windows it can hand the whole run to a configured WSL clone.
+// the base lacks, the merge and the close; on Windows it can hand the whole run to a configured WSL clone. A job whose diff touches the checks that
+// judge it or weakens a test (`isswf-gate-tamper-core`) needs a review record that names each flag, or the operator's `--gate-tamper-approved`.
 import { execFile, spawnSync } from 'node:child_process';
 import { readFile, readdir } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
@@ -14,7 +15,8 @@ import { checkRevisions, environmentProblems, loadAllowlist } from './check-iden
 import { BASE_BRANCH_CONFIG, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
 import { deriveState, refusalFor } from './isswf-delivery-core.mjs';
 import { flowFacts } from './isswf-flow.mjs';
-import { lightEvidence } from './isswf-flow-core.mjs';
+import { lightEvidence, parseRawDiff } from './isswf-flow-core.mjs';
+import { gateTamperFlags, isTestPath, patchLines, unnamedFlags } from './isswf-gate-tamper-core.mjs';
 import { coverage } from './isswf-handoff.mjs';
 import { readCiState } from './isswf-ci-state-core.mjs';
 import { detectMisses } from './isswf-misses-core.mjs';
@@ -118,10 +120,27 @@ function mergeIntoInitiative({ git, root, remote, target, head, job, branch }) {
   return pushed.status === 0 ? undefined : refuse('merge-refused', { branch: target.branch });
 }
 
-function checkRequest({ project, initiative, job, branch, head, pr, repo, remote }) {
+function checkRequest({ project, initiative, job, branch, head, pr, repo, remote, gateTamperApproval }) {
   const good = typeof project === 'string' && isAbsolute(project) && /^I\d+$/u.test(initiative ?? '') && isIdentifier(job ?? '')
-    && /^[\w][\w./-]*$/u.test(branch ?? '') && SHA.test(head ?? '') && (pr === undefined || /^[1-9]\d*$/u.test(pr)) && (remote === undefined || REMOTE.test(remote)) && (repo === undefined || /^[\w.-]+\/[\w.-]+$/u.test(repo));
+    && /^[\w][\w./-]*$/u.test(branch ?? '') && SHA.test(head ?? '') && (pr === undefined || /^[1-9]\d*$/u.test(pr)) && (remote === undefined || REMOTE.test(remote)) && (repo === undefined || /^[\w.-]+\/[\w.-]+$/u.test(repo)) && (gateTamperApproval === undefined || isEvidence(gateTamperApproval));
   return good ? undefined : refuse('usage');
+}
+
+// The gate-tamper flags of the job's diff against `into` that no V record of the job at `records` names: `{ flags, paths }`, both empty when nothing is unnamed.
+// Only a test's content is read, one file at a time.
+function unnamedTamper({ git, root, head, into, records, stateDir, initiative, job }) {
+  const from = git(root, ['merge-base', head, into]).stdout;
+  const changes = parseRawDiff(git(root, ['diff', '--raw', '-z', '--no-renames', '--ignore-submodules=none', from, head]).stdout).map(({ path, dstMode }) => {
+    const deleted = dstMode === '000000';
+    const lines = isTestPath(path) && !deleted ? patchLines(git(root, ['diff', '-U0', '--no-renames', from, head, '--', path]).stdout) : { added: [], removed: [] };
+    return { path, deleted, ...lines };
+  });
+  const flagged = gateTamperFlags(changes);
+  if (!flagged.length) return { flags: [], paths: [] };
+  const dir = `${stateDir}/initiatives/${initiative}/jobs/${job}/`;
+  const reviews = git(root, ['ls-tree', '--name-only', records, dir]).stdout.split(/\r?\n/u).filter(path => /\/V\d{3}\.md$/u.test(path)).map(path => git(root, ['show', `${records}:${path}`]).stdout);
+  const flags = unnamedFlags(flagged, reviews.join('\n'));
+  return { flags, paths: flagged.filter(({ flag }) => flags.includes(flag)).map(({ flag, path }) => `${path} (${flag})`) };
 }
 
 // The pull request's state and head, or undefined when gh cannot read it. `gh pr merge` may have merged even when its call failed or timed out, so the pull request is read again to confirm.
@@ -254,14 +273,14 @@ export async function jobState({ project, initiative, job, branch, head, pr, rep
       }
     } catch (error) { facts.ciGreen = false; detail.ci = error.message; }
   }
-  return { ...found, facts, detail, state: deriveState(facts) };
+  return { ...found, records, facts, detail, state: deriveState(facts) };
 }
 
 /** Merges a covered, CI-green job with its head pinned, closes it in the plan, pushes the records-only commit and removes its worktree and branch. */
 export async function integrate(request) {
   const bad = checkRequest(request);
   if (bad) return bad;
-  const { project, initiative, job, branch, head, pr, repo, remote = 'origin', evidence, detect = detectMisses } = request;
+  const { project, initiative, job, branch, head, pr, repo, remote = 'origin', evidence, gateTamperApproval, detect = detectMisses } = request;
   if (!isEvidence(evidence)) return refuse('evidence-required');
   let found;
   try {
@@ -284,6 +303,10 @@ export async function integrate(request) {
     const { upstream } = found;
     const diverged = localDivergence({ git, root, ref: 'HEAD', upstream, remote, base });
     if (diverged) return refuse('primary-diverged', diverged);
+    if (!resuming && gateTamperApproval === undefined) {
+      const tamper = unnamedTamper({ git, root, head, into: found.target?.upstream ?? upstream, records: found.records, stateDir: found.stateDir, initiative, job });
+      if (tamper.flags.length) return refuse('gate-tamper-flagged', { state: found.state, ...tamper });
+    }
     // The push below bypasses the shell guard, so the records-only grant the guard reads is checked here on the remote's base, before anything is merged.
     const setup = git(root, ['show', `${upstream}:${found.stateDir}/project-setup.md`], { check: false });
     if (setup.status !== 0 || !GRANT_LINE.test(setup.stdout)) return refuse('records-push-not-granted');
@@ -368,9 +391,9 @@ export function wslCloseCommand({ root, clone, distro, factoryRoot, request }) {
   const trim = path => path.replace(/\/+$/u, '') || '/';
   const project = trim(clone);
   const source = trim(`/mnt/${drive[1].toLowerCase()}/${drive[2].replaceAll('\\', '/')}`);
-  const { initiative, job, branch, head, remote, evidence } = request;
+  const { initiative, job, branch, head, remote, evidence, gateTamperApproval } = request;
   return { argv: ['wsl.exe', ...(distro === undefined ? [] : ['-d', distro]), '--cd', project, '--exec', 'node', `${trim(factoryRoot ?? project)}/tools/isswf-integrate.mjs`,
-    'close', '--project', project, '--initiative', initiative, '--job', job, '--branch', branch, '--head', head, '--remote', remote, '--evidence', evidence, '--source', source] };
+    'close', '--project', project, '--initiative', initiative, '--job', job, '--branch', branch, '--head', head, '--remote', remote, '--evidence', evidence, ...(gateTamperApproval === undefined ? [] : ['--gate-tamper-approved', gateTamperApproval]), '--source', source] };
 }
 
 // Runs an argument array without a shell: `{ exitCode, stdout }`. No timeout: the job tier bounds each of its checks itself.
@@ -430,7 +453,7 @@ function bringBranch({ git, root, source, branch, head }) {
  * `verify`, `run` and `platform` replace the job-tier runner, the WSL runner and `process.platform` in tests.
  */
 export async function close(request) {
-  const { project, initiative, job, remote = 'origin', evidence, source, platform = process.platform } = request;
+  const { project, initiative, job, remote = 'origin', evidence, source, gateTamperApproval, platform = process.platform } = request;
   const branch = request.branch ?? `${initiative}-${job}`.toLowerCase();
   const bad = checkRequest({ ...request, branch, remote, head: request.head ?? '0'.repeat(40) });
   if (bad || request.pr !== undefined || (source !== undefined && !(typeof source === 'string' && isAbsolute(source)))) return refuse('usage');
@@ -439,7 +462,7 @@ export async function close(request) {
     const root = resolve(project), stateDir = stateDirectory(root), git = gitRunner(await locateGit());
     const setting = key => git(root, ['config', '--get', key], { check: false }).stdout || undefined;
     const clone = platform === 'win32' ? setting('isswf.wslClone') : undefined;
-    if (clone !== undefined) return await closeInWsl({ git, root, clone, setting, request: { initiative, job, branch, head: request.head, remote, evidence }, run: request.run });
+    if (clone !== undefined) return await closeInWsl({ git, root, clone, setting, request: { initiative, job, branch, head: request.head, remote, evidence, gateTamperApproval }, run: request.run });
     if (source !== undefined) {
       const refusal = bringBranch({ git, root, source, branch, head: request.head });
       if (refusal) return refusal;
@@ -456,7 +479,7 @@ export async function close(request) {
     const head = request.head ?? tip.stdout;
     if (tip.stdout !== head) return refuse('head-mismatch', { branch: tip.stdout });
     if (git(root, ['rev-parse', '--verify', '-q', `refs/remotes/${target.upstream}^{commit}`], { check: false }).status !== 0) return refuse('initiative-branch-not-found', { branch: target.branch });
-    const forward = { project, initiative, job, branch, head, remote, evidence, gh: request.gh, detect: request.detect };
+    const forward = { project, initiative, job, branch, head, remote, evidence, gateTamperApproval, gh: request.gh, detect: request.detect };
     // A job already merged or closed has nothing left for the preflight: `integrate` resumes it or names what remains.
     if (entry.reportedStatus === 'completed' || git(root, ['merge-base', '--is-ancestor', head, target.upstream], { check: false }).status === 0) return await integrate(forward);
 
@@ -493,6 +516,11 @@ export async function close(request) {
       if (evidenceMissing.length) need('light-evidence-missing', { missing: evidenceMissing });
     } else if (!facts.reviews.length) need('no-review');
     else if (!facts.uncovered || facts.uncovered.length) need('not-covered', { uncovered: facts.uncovered ?? null });
+
+    if (gateTamperApproval === undefined) {
+      const tamper = unnamedTamper({ git, root, head, into: target.upstream, records: head, stateDir, initiative, job });
+      if (tamper.flags.length) need('gate-tamper-flagged', tamper);
+    }
 
     const worktree = worktreeOf(git, root, branch);
     const jobTree = worktree && resolve(worktree) !== root ? resolve(worktree) : undefined;
@@ -582,7 +610,7 @@ export async function integrateInitiative(request) {
   }
 }
 
-const FLAGS = { '--project': 'project', '--initiative': 'initiative', '--job': 'job', '--branch': 'branch', '--head': 'head', '--pr': 'pr', '--repo': 'repo', '--remote': 'remote', '--evidence': 'evidence', '--source': 'source' };
+const FLAGS = { '--project': 'project', '--initiative': 'initiative', '--job': 'job', '--branch': 'branch', '--head': 'head', '--pr': 'pr', '--repo': 'repo', '--remote': 'remote', '--evidence': 'evidence', '--source': 'source', '--gate-tamper-approved': 'gateTamperApproval' };
 const REQUIRED = { close: ['project', 'initiative', 'job', 'evidence'], integrate: ['project', 'initiative', 'job', 'branch', 'head', 'evidence'], initiative: ['project', 'initiative', 'head', 'pr'], state: ['project', 'initiative', 'job', 'branch', 'head'] };
 
 function parseArgs([command, ...parts]) {
