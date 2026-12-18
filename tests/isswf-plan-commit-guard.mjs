@@ -177,6 +177,7 @@ try {
     assert.match(noMap.deny ?? '', /brief-r1\.md[^]*the brief has no Impact map field/u, 'a new S-or-larger brief without the impact map is refused');
     assert.equal((await commitBrief(full, '', 'XS, wording')).deny, undefined, 'an XS brief is committed without the sections');
     run(repo, 'reset', '-q', '--hard');
+    mkdirSync(briefDir, { recursive: true });
     writeFileSync(briefPath, considered(full, ''));
     run(repo, 'add', '-A');
     run(repo, 'commit', '-qm', 'old brief', '--no-verify');
