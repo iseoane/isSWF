@@ -102,6 +102,14 @@ try {
   const legacy = await checkerIn(located, { '.factory/initiatives/.keep': '', '.github/allowed-identities.json': allowing });
   assert.equal(legacy.status, 3, legacy.stderr);
   assert.match(legacy.stderr, /move \.github\/allowed-identities\.json to \.factory\/allowed-identities\.json/u);
+  // A legacy file that does not parse could be a damaged isSWF allowlist: the check is broken (status 3), not disabled. Valid JSON of another schema is the project's own.
+  const damaged = await checkerIn(located, { '.factory/initiatives/.keep': '', '.github/allowed-identities.json': '{ not json' });
+  assert.equal(damaged.status, 3, damaged.stderr);
+  assert.match(damaged.stderr, /\.github\/allowed-identities\.json/u);
+  const projectOwn = await checkerIn(located, { '.factory/initiatives/.keep': '', '.github/allowed-identities.json': { authorEmails: [allowed] } });
+  assert.notEqual(projectOwn.status, 3, projectOwn.stderr);
+  const migrated = await checkerIn(located, { '.factory/allowed-identities.json': allowing, '.github/allowed-identities.json': '{ not json' });
+  assert.equal(migrated.status, 0, `a migrated project's broken legacy file is not read:\n${migrated.stderr}`);
 
   // An allowlist that cannot be read is a broken check (status 3), never a refusal (status 1) that would close a pull request.
   const broken = join(root, 'broken');
