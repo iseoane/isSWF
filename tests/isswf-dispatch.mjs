@@ -1,4 +1,4 @@
-import { defaultAcpxPath, handoffReadOptions, primaryRootOf } from '../tools/isswf-dispatch-core.mjs';
+import { defaultAcpxPath, handoffReadOptions, killWindowsTree, parseWindowsProcessTable, primaryRootOf } from '../tools/isswf-dispatch-core.mjs';
 import { gitFixtureArgs, initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -1515,8 +1515,7 @@ try {
   {
     const name = 'hang';
     const started = Date.now();
-    // Windows acpx takes about 3.7 s to bring the stand-in to its prompt; a timeout during that startup races with process creation, so taskkill can exit nonzero and leave cleanup unknown.
-    const result = await run(name, 'hang', { timeoutMs: process.platform === 'win32' ? 9000 : 3000 });
+    const result = await run(name, 'hang', { timeoutMs: 3000 });
     assert.equal(result.status, 'timeout');
     assert.equal(result.cleanup, timeoutCleanup);
     assert.ok(Date.now() - started < 15000, 'the timeout ends the run within its grace period');
@@ -1524,6 +1523,116 @@ try {
     assert.ok(await gone(pid), 'the stand-in grandchild is stopped with the acpx tree');
     const saved = JSON.parse(await readFile(join(recordDirFor(name), 'result.json'), 'utf8'));
     assert.deepEqual([saved.status, saved.cleanup], ['timeout', timeoutCleanup]);
+  }
+
+  // On Windows a timeout that fires while acpx is still starting leaves no process: the timeouts span the startup, which takes about 3.7 s, and each run is checked through its real stand-in process.
+  if (process.platform === 'win32') {
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const name = `hang-startup-${attempt}`;
+      const result = await run(name, 'hang', { timeoutMs: 600 + attempt * 400 });
+      assert.equal(result.status, 'timeout');
+      assert.equal(result.cleanup, 'confirmed', `startup stop ${attempt} confirms cleanup`);
+      const pidFile = envFor(name, 'hang').STANDIN_PID;
+      if (await exists(pidFile)) assert.ok(await gone(Number(await readFile(pidFile, 'utf8'))), `startup stop ${attempt} leaves no stand-in`);
+    }
+  }
+
+  // The Windows stop is checked without a model or a Windows host: a table of processes stands in for the system, and `taskkill` removes a process and the processes still listed under it, as `/T` does.
+  {
+    const windowsTable = (processes, { killsFrom = 1, onList = () => {} } = {}) => {
+      const table = new Map(processes.map(([pid, ppid, created]) => [pid, { ppid, created }]));
+      const killed = [];
+      let lists = 0;
+      const remove = pid => {
+        const { created } = table.get(pid);
+        table.delete(pid);
+        for (const [other, entry] of [...table]) if (entry.ppid === pid && entry.created >= created) remove(other);
+      };
+      return {
+        table,
+        killed,
+        deps: {
+          deadlineMs: 600,
+          pause: () => new Promise(done => setTimeout(done, 10)),
+          taskkill: async pid => {
+            killed.push(pid);
+            if (killed.length < killsFrom) return 1;
+            if (table.has(pid)) remove(pid);
+            return table.has(pid) ? 1 : 0;
+          },
+          listProcesses: async () => {
+            lists += 1;
+            onList(lists, table);
+            return new Map(table);
+          },
+        },
+      };
+    };
+    // A stop that fails once while the tree is starting is repeated until the tree is gone.
+    {
+      const { table, killed, deps } = windowsTable([[100, 1, 10], [101, 100, 20]], { killsFrom: 2 });
+      assert.equal(await killWindowsTree(100, deps), true);
+      assert.equal(table.size, 0, 'every process of the tree is stopped');
+      assert.ok(killed.length >= 2, 'the failed stop is repeated');
+    }
+    // A stop that never succeeds ends within its bound and is never confirmed.
+    {
+      const { deps } = windowsTable([[100, 1, 10], [101, 100, 20]], { killsFrom: Infinity });
+      const started = Date.now();
+      assert.equal(await killWindowsTree(100, deps), false);
+      assert.ok(Date.now() - started < 3000, 'an unsuccessful stop stays within its bound');
+    }
+    // An exit 0 with a survivor is not a confirmation.
+    {
+      const { table, deps } = windowsTable([[100, 1, 10], [101, 100, 20]]);
+      const taskkill = deps.taskkill;
+      deps.taskkill = async pid => { await taskkill(pid); table.set(101, { ppid: 1, created: 20 }); return 0; };
+      deps.deadlineMs = 200;
+      assert.equal(await killWindowsTree(100, deps), false);
+    }
+    // A process the tree starts after the first look, whose parent is already gone, is still stopped.
+    {
+      const { table, killed, deps } = windowsTable([[100, 1, 10]], {
+        onList: (count, processes) => { if (count === 2) processes.set(102, { ppid: 100, created: 30 }); },
+      });
+      assert.equal(await killWindowsTree(100, deps), true);
+      assert.equal(table.size, 0, 'the late process is stopped');
+      assert.ok(killed.includes(102));
+    }
+    // A process outside the run stays untouched: an unrelated one, and one whose recorded parent number belongs to an older process.
+    {
+      const { table, killed, deps } = windowsTable([[100, 1, 10], [101, 100, 20], [200, 1, 5], [103, 100, 3]]);
+      assert.equal(await killWindowsTree(100, deps), true);
+      assert.deepEqual([...table.keys()].sort(), [103, 200]);
+      assert.deepEqual(killed.filter(pid => pid === 200 || pid === 103), []);
+    }
+    // PowerShell exits non-zero when one process has no creation date; the lines it did print still make the table, and a listing that timed out or printed nothing does not.
+    {
+      const table = parseWindowsProcessTable(Object.assign(new Error('exit 1'), { code: 1 }), '0 0 \r\n100 1 133\r\n101 100 134\r\n');
+      assert.deepEqual([...(table ?? [])], [[100, { ppid: 1, created: 133n }], [101, { ppid: 100, created: 134n }]]);
+      assert.equal(parseWindowsProcessTable(Object.assign(new Error('timed out'), { killed: true, signal: 'SIGTERM' }), '100 1 133\r\n'), undefined);
+      assert.equal(parseWindowsProcessTable(Object.assign(new Error('exit 1'), { code: 1 }), ''), undefined);
+    }
+    // Every listing and stop gets only the time left before the deadline, so the whole stop stays within it.
+    {
+      const { table, deps } = windowsTable([[100, 1, 10], [101, 100, 20]], { killsFrom: 2 });
+      const budgets = [];
+      const listProcesses = deps.listProcesses;
+      const taskkill = deps.taskkill;
+      deps.deadlineMs = 400;
+      deps.listProcesses = async budget => { budgets.push(budget); return listProcesses(); };
+      deps.taskkill = async (pid, budget) => { budgets.push(budget); return taskkill(pid); };
+      assert.equal(await killWindowsTree(100, deps), true);
+      assert.equal(table.size, 0);
+      assert.ok(budgets.length >= 4 && budgets.every(budget => Number.isInteger(budget) && budget > 0 && budget <= 400), `budgets ${budgets}`);
+      assert.ok(budgets[budgets.length - 1] < budgets[0], 'the time left shrinks');
+    }
+    // A process listing that fails leaves cleanup unconfirmed.
+    {
+      const { deps } = windowsTable([[100, 1, 10]]);
+      deps.listProcesses = async () => { throw new Error('listing failed'); };
+      assert.equal(await killWindowsTree(100, deps), false);
+    }
   }
 
   // A descendant that starts its own process group is killed and verified too; Linux confirms cleanup, while other POSIX systems report unknown.
