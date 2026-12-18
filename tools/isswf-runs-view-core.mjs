@@ -176,8 +176,13 @@ export async function readStreamTail(fs, path) {
   } catch { return undefined; }
 }
 
-const ENGLISH = { tokens: 'tok', orphaned: 'orphaned', thousands: ',' };
-const grouped = (n, thousands) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/gu, thousands);
+const ENGLISH = { tokens: 'tok', orphaned: 'orphaned' };
+
+// 999 -> 999, 12345 -> 12.3k, 1234567 -> 1.2M. A plain decimal point, so the text never depends on the locale; 999,950 and over round to M, never to 1000.0k.
+function abbreviated(n) {
+  if (n < 1000) return String(Math.round(n));
+  return n < 999_950 ? `${(n / 1000).toFixed(1)}k` : `${(n / 1_000_000).toFixed(1)}M`;
+}
 
 function elapsed(ms) {
   const seconds = Math.max(0, Math.floor(ms / 1000));
@@ -187,8 +192,8 @@ function elapsed(ms) {
 }
 
 /**
- * One line for a running or orphaned run: initiative/job, role, model and effort, elapsed time, tokens, cost and last action, then `orphaned`.
- * A part the record or the tail does not hold is left out, never invented.
+ * A running or orphaned run as two parts: the `summary` line (initiative/job, role, model and effort, elapsed time, tokens, cost, then `orphaned`)
+ * and the `action` line (the last action, empty when unknown). A part the record or the tail does not hold is left out, never invented.
  */
 export function runLine({ run, state }, { now, activity = {}, labels = ENGLISH } = {}) {
   const started = Date.parse(run.startedAt);
@@ -197,10 +202,9 @@ export function runLine({ run, state }, { now, activity = {}, labels = ENGLISH }
     plain(String(run.role ?? '').replace(/^isswf-/u, ''), 24),
     [run.model, run.effort].filter(Boolean).map(value => plain(value, 40)).join(' '),
     Number.isFinite(started) && Number.isFinite(now) ? elapsed(now - started) : '',
-    typeof activity.tokens === 'number' ? `${grouped(activity.tokens, labels.thousands)} ${labels.tokens}` : '',
+    typeof activity.tokens === 'number' ? `${abbreviated(activity.tokens)} ${labels.tokens}` : '',
     typeof activity.costUsd === 'number' ? `$${activity.costUsd.toFixed(2)}` : '',
-    activity.action ?? '',
     state === 'orphaned' ? labels.orphaned : '',
   ];
-  return parts.filter(part => part !== '').join(' · ');
+  return { summary: parts.filter(part => part !== '').join(' · '), action: activity.action ?? '' };
 }

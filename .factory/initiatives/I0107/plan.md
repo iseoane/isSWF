@@ -11,13 +11,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Size: M
 - Objective: Each running subagent reads as one compact line with its activity below
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Write brief r1 and dispatch A001.
+- Next step: A001 under brief r1, then review V001.
 
 ### Acceptance
 

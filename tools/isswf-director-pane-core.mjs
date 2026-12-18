@@ -285,16 +285,19 @@ export async function readPortfolio(fs, { file, state } = {}) {
   return { inventory: file, projects, ...(await runs()) };
 }
 
-/** The running subagents of the listed projects: `subagents` holds `{ project, lines }` groups, each line already formatted by the host from the shared runs view. */
-function subagentLines({ subagents, subagentsOmitted = 0 }) {
+/** The running subagents of the listed projects: `subagents` holds `{ project, lines }` groups, each line a `{ summary, action }` the host took from the shared runs view. A run is its summary row and, when it has an action, a dimmed row one level deeper. */
+function subagentRows({ subagents, subagentsOmitted = 0 }) {
   const shown = subagents?.reduce((total, group) => total + group.lines.length, 0) ?? 0;
   if (!shown) return [];
-  const lines = [`subagents · ${shown + subagentsOmitted}`];
+  const lines = [{ text: `subagents · ${shown + subagentsOmitted}` }];
   for (const group of subagents) {
-    lines.push(`  ${clean(group.project, PATH_MAX)}`);
-    for (const line of group.lines) lines.push(`    ${line}`);
+    lines.push({ text: `  ${clean(group.project, PATH_MAX)}` });
+    for (const { summary, action } of group.lines) {
+      lines.push({ text: `    ${summary}` });
+      if (action) lines.push({ text: `      ${action}`, dim: true });
+    }
   }
-  if (subagentsOmitted) lines.push(`  +${subagentsOmitted} more subagents`);
+  if (subagentsOmitted) lines.push({ text: `  +${subagentsOmitted} more subagents` });
   return lines;
 }
 
@@ -348,8 +351,15 @@ function projectLines({ projects = [], error } = {}) {
   return lines;
 }
 
+const plainRows = lines => lines.map(text => ({ text }));
+
+/** The pane's rows: `directorLines` with a `dim` flag on the ones the pane draws dimmed, the subagents' last actions. */
+export function directorRows(input = {}) {
+  return [...plainRows(projectLines(input)), ...plainRows(runLines(input)), ...subagentRows(input)];
+}
+
 export function directorLines(input = {}) {
-  return [...projectLines(input), ...runLines(input), ...subagentLines(input)];
+  return directorRows(input).map(row => row.text);
 }
 
 /**
@@ -357,7 +367,7 @@ export function directorLines(input = {}) {
  * a section taller than `maxLines` is cut to its first lines plus a count of those left out.
  */
 export function directorWidgetLines(input = {}, maxLines) {
-  const runs = [...runLines(input), ...subagentLines(input)];
+  const runs = [...runLines(input), ...subagentRows(input).map(row => row.text)];
   if (runs.length > maxLines) {
     const kept = Math.max(0, maxLines - 1);
     return [...runs.slice(0, kept), `+${runs.length - kept} more lines`].slice(0, maxLines);
