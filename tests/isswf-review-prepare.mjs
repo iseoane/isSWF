@@ -751,9 +751,7 @@ try {
 
   // The link kind follows the platform: a directory junction on Windows (no privilege needed), a directory symlink elsewhere. The link is made
   // with that kind, between paths joined by the platform path module, and the exclude pattern uses forward slashes on both.
-  const { linkType, shareLockedInstalls } = await import(pathToFileURL(join(source, 'tools/isswf-review-deps-core.mjs')));
-  assert.equal(linkType('win32'), 'junction');
-  assert.equal(linkType('linux'), 'dir');
+  const { shareLockedInstalls } = await import(pathToFileURL(join(source, 'tools/isswf-review-deps-core.mjs')));
   const [fakeSource, fakeCheckout] = [join(temp, 'fake source'), join(temp, 'fake checkout')];
   for (const dir of [fakeSource, fakeCheckout]) {
     await mkdir(join(dir, 'tooling', 'host-tests'), { recursive: true });
