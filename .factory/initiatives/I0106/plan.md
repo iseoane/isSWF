@@ -1,0 +1,63 @@
+# I0106: Retrospective I0103-I0105 proposals P12-P14
+
+Type: enhancement
+
+Integration: initiative-branch
+
+## Decisions
+
+- 2026-12-18: Asked, after the I0103-I0105 retrospective, for a decision on P12-P14 and the next initiatives. Operator 2026-12-18: "Ok para la. Retro iniciativa nueva (añade todas) y atacamos amabas iniciativas". P12-P14 of `.factory/retrospectives/2026-12-18-i0103-i0105.md` become J001-J003; this starts every job of I0106. J002 changes integration code (MEDIUM risk).
+
+## J001
+
+- Status: pending
+- Size: S
+- Objective: Every CI host-test step has a local check row
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Write brief r1 and dispatch A001.
+
+### Acceptance
+
+- `tests/verification-ci-coverage.mjs` also reads the workflow's `claude plugin test` steps and reports one that has no manifest row or written exemption; `.factory/verification.json` gets a row for that command whose platforms say where it runs locally and that Windows is covered by CI. Tests without model calls.
+
+### Evidence
+
+- None.
+
+## J002
+
+- Status: pending
+- Size: M
+- Objective: Merging a job into the initiative branch refuses a disallowed identity
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Write brief r1 and dispatch A001.
+
+### Acceptance
+
+- `isswf-integrate job` runs the identity check of `tools/check-identities.mjs` with `.github/allowed-identities.json` over the commits it would add to the initiative branch, and refuses with the offending commits and emails before merging; an allowed range merges as before. Tests without model calls on Linux and Windows path forms; en/es operations guide.
+
+### Evidence
+
+- None.
+
+## J003
+
+- Status: pending
+- Size: S
+- Objective: A review record whose base breaks the job's review chain is refused
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Write brief r1 and dispatch A001.
+
+### Acceptance
+
+- `tools/isswf-record-check.mjs` refuses a review record of a job that already has a review when its base is not the job's latest reviewed candidate and no `--since` narrows it, not only after an inconclusive review; the J017 V004 case (a1504d75^) is refused and the V005 case accepted. Tests without model calls.
+
+### Evidence
+
+- None.
