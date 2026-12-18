@@ -221,6 +221,20 @@ assert.deepEqual(testsOf(workflowWith({ steps: ['      - name: step', "        i
 assert.throws(() => workflowTests(workflowWith({ jobIf: ["    if: github.event_name == 'workflow_dispatch'"], steps: stepRun('node tests/a.mjs .') })), /line 3: .*job condition/u, 'a job condition that can change where a test runs fails');
 assert.deepEqual(testsOf(workflowWith({ jobIf: ["    if: needs.classify.outputs.docs_only != 'true'"], steps: stepRun('node tests/a.mjs .') })), ['a:linux+win32']);
 
+// The Claude Code hook test (`claude plugin test`) is a host test, not a `tests/*.mjs` file: it is read as `claude-plugin-test`.
+const HOST_COMMAND = 'node tooling/host-tests/node_modules/@anthropic-ai/claude-code/cli-wrapper.cjs plugin test .';
+const hostRow = platforms => ({ id: 'claude-plugin-test', argv: HOST_COMMAND.split(' '), platforms });
+const hostWorkflow = (...extra) => workflowWith({ steps: ['      - name: host', ...extra, `        run: ${HOST_COMMAND}`] });
+assert.deepEqual(testsOf(hostWorkflow()), ['claude-plugin-test:linux+win32'], 'the host test step is a run, with the matrix platforms');
+assert.deepEqual(testsOf(hostWorkflow("        if: runner.os == 'Windows'")), ['claude-plugin-test:win32']);
+assert.deepEqual(ciCoverageGaps({ ...sound, workflow: hostWorkflow() }), ['claude-plugin-test: neither a row nor an exemption'], 'a host test step without a row');
+assert.deepEqual(ciCoverageGaps({ ...sound, workflow: hostWorkflow(), checks: [...sound.checks, hostRow(['linux', 'win32'])] }), [], 'a host test step with a row');
+assert.deepEqual(ciCoverageGaps({ ...sound, workflow: hostWorkflow(), checks: [...sound.checks, hostRow(['linux'])] }), ['claude-plugin-test: the row omits win32, where the workflow runs it'], 'a host row that omits a platform');
+assert.deepEqual(ciCoverageGaps({ ...sound, workflow: hostWorkflow(), exemptions: { ...sound.exemptions, 'claude-plugin-test': 'the host is not installed here' } }), ['claude-plugin-test: the workflow runs it on every push, so it needs a row, not an exemption']);
+for (const command of [`echo "${HOST_COMMAND}"`, `${HOST_COMMAND} --verbose`, `${HOST_COMMAND} && node tests/a.mjs .`]) {
+  assert.throws(() => workflowTests(workflowWith({ steps: stepRun(command) })), /line 9: /u, `a host test form that is not the plain run fails, naming the line: ${command}`);
+}
+
 const qualityWith = (...lines) => ['const testTable = [', ...lines, '];', 'const tasks = [', "  nodeTask('direct', 'tests/direct.mjs', source),", '];'].join('\n');
 assert.deepEqual([...qualityTests(qualityWith("  ['a', 'tests/a.mjs'],"))].sort(), ['a', 'direct'], 'a test counts from a table entry and from a nodeTask call');
 assert.deepEqual([...qualityTests(qualityWith("  // ['b', 'tests/commented.mjs'],", "  ['a', 'tests/a.mjs'],"))].sort(), ['a', 'direct'], 'a commented entry is not a run');
