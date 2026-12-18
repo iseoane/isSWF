@@ -107,7 +107,7 @@ try {
   assert.equal(damaged.status, 3, damaged.stderr);
   assert.match(damaged.stderr, /\.github\/allowed-identities\.json/u);
   const projectOwn = await checkerIn(located, { '.factory/initiatives/.keep': '', '.github/allowed-identities.json': { authorEmails: [allowed] } });
-  assert.notEqual(projectOwn.status, 3, projectOwn.stderr);
+  assert.doesNotMatch(projectOwn.stderr, /move \.github|not valid JSON/u, projectOwn.stderr);
   const migrated = await checkerIn(located, { '.factory/allowed-identities.json': allowing, '.github/allowed-identities.json': '{ not json' });
   assert.equal(migrated.status, 0, `a migrated project's broken legacy file is not read:\n${migrated.stderr}`);
 
