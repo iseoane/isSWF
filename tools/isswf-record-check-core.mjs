@@ -106,6 +106,27 @@ const TOOL_AVAILABLE = /\b(?:Engram|Codegraph) available:\s*yes\b/iu;
 // The templates wrap their placeholder in backticks; a filled value is neither empty nor such a placeholder.
 const filledValue = value => { const text = value?.trim().replace(/^`([^`]*)`\.?$/u, '$1'); return Boolean(text) && !text.startsWith('<'); };
 
+// A diagnostician's and a researcher's required results (their role profiles) are fields of the attempt template; a new attempt of that role fills them.
+const ROLE_FIELDS = {
+  diagnostician: ['Diagnostician reproduction:', 'Diagnostician causal evidence:'],
+  researcher: ['Researcher reading map:'],
+};
+
+// A field is filled by a value on its own line or by a non-placeholder line nested under it.
+function roleFieldViolations(text) {
+  const lines = text.split(/\r?\n/u);
+  const indentOf = line => /^\s*/u.exec(line)[0].length;
+  const bare = line => line.replace(/^\s*(?:[-*]\s+)?/u, '');
+  return (ROLE_FIELDS[parseRole(text)] ?? []).filter(label => {
+    const at = lines.findIndex(line => bare(line).startsWith(label));
+    if (at === -1) return true;
+    if (filledValue(bare(lines[at]).slice(label.length))) return false;
+    const rest = lines.slice(at + 1);
+    const end = rest.findIndex(line => line.trim() && indentOf(line) <= indentOf(lines[at]));
+    return !rest.slice(0, end === -1 ? undefined : end).some(line => filledValue(bare(line)));
+  }).map(label => ({ code: 'role-field-unfilled', field: label, message: `a new ${parseRole(text)} record lacks a filled "${label}" (the template placeholder counts as unfilled)` }));
+}
+
 // A new record states its memory and index use when the brief it cites says a tool was available. An empty value or the
 // template's unfilled placeholder states nothing, in the brief as in the record.
 function memoryViolations(text, brief) {
@@ -453,7 +474,7 @@ export function correctionChainRequest({ text, jobRecords }) {
 // The record templates state each rule below on one line that starts with its name; a refusal points the writer to that line.
 // A refusal code maps to the template rule that states it: the checker's `missing-field` is `template-field-missing`, and the round refusals that follow a review are stated by `review-round-without-correction`.
 const TEMPLATE_RULES = new Map([
-  ...['check-without-commit', 'diff-check-unbound', 'trailing-whitespace', 'review-round-without-correction', 'memory-line-missing', 'run-id-unknown'].map(rule => [rule, rule]),
+  ...['check-without-commit', 'diff-check-unbound', 'trailing-whitespace', 'review-round-without-correction', 'memory-line-missing', 'run-id-unknown', 'role-field-unfilled'].map(rule => [rule, rule]),
   ['missing-field', 'template-field-missing'],
   ['review-round-unchained', 'review-round-without-correction'],
   ['review-candidate-mismatch', 'review-round-without-correction'],
@@ -483,7 +504,7 @@ export function checkRecord({ path, text, jobFiles, basePlan, newRecord, launche
   const name = baseName(path);
   let violations = [];
   if (name === 'plan.md') violations = planViolations(text, jobFiles, basePlan, newRecord);
-  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...verdictViolations(text), ...defectClassViolations(text), ...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true ? trailingWhitespaceViolations(text) : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...stampViolations(text, stamps), ...changedPathsLabelViolations(text), ...changedPathViolations(text, diffPaths)] : []), ...(newRecord === true && name[0] in TIMESTAMP_LABELS ? timestampViolations(name[0], text, now) : []), ...(newRecord === true ? [...identityViolations(path, name, text), ...memoryViolations(text, brief), ...briefSizeViolations(brief)] : [])];
+  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...verdictViolations(text), ...defectClassViolations(text), ...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true ? trailingWhitespaceViolations(text) : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...stampViolations(text, stamps), ...roleFieldViolations(text), ...changedPathsLabelViolations(text), ...changedPathViolations(text, diffPaths)] : []), ...(newRecord === true && name[0] in TIMESTAMP_LABELS ? timestampViolations(name[0], text, now) : []), ...(newRecord === true ? [...identityViolations(path, name, text), ...memoryViolations(text, brief), ...briefSizeViolations(brief)] : [])];
   if (RECORD_NAME.test(name)) violations = withRuleHints(violations, name[0]);
   return { ok: violations.length === 0, violations };
 }

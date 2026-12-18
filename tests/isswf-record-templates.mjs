@@ -19,6 +19,7 @@ const RULES = [
   { rule: 'review-round-without-correction', in: ['attempt', 'review'], words: ['Review round', 'correction'] },
   { rule: 'memory-line-missing', in: ['attempt', 'review'], words: ['Memory and index:', 'Engram or Codegraph was available'] },
   { rule: 'run-id-unknown', in: ['attempt', 'review'], words: ['omit the `Run:` line', 'never write `unknown`'] },
+  { rule: 'role-field-unfilled', in: ['attempt'], words: ['Diagnostician reproduction:', 'Researcher reading map:', 'placeholder'] },
   { rule: 'template-field-missing', in: ['attempt', 'review'], words: ['every label of this template exactly as written'] },
   { rule: 'report-not-found', in: ['review'], words: ['starts with `# Review report`', 'own line', 'nothing else'] },
 ];
@@ -38,6 +39,7 @@ const refusal = (kind, text, code, brief) => checkRecord({ path: recordPath(kind
 const checks = entry => `- Checks run and observed results: ${entry}\n`;
 const cases = [
   ['attempt', 'check-without-commit', 'check-without-commit', checks('node x.mjs . exit 0')],
+  ['attempt', 'role-field-unfilled', 'role-field-unfilled', '- Profile path and revision, if available: .agents/roles/researcher.md\n'],
   ['attempt', 'diff-check-unbound', 'diff-check-unbound', checks(`git diff --check clean at ${sha}`)],
   ...['attempt', 'review'].flatMap(kind => [
     [kind, 'trailing-whitespace', 'trailing-whitespace', 'a line \n'],
