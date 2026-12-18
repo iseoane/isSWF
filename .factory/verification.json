@@ -3,7 +3,7 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "bf654f8ccf257210ef985af96883a04fbc0f86f1e70cf9506f2c4c64c5966257"
+      "sha256": "84e11b6b04fe601ed5f88170ea1f2f8d094d1f056a63438f63e77c60371423f9"
     },
     {
       "path": ".github/workflows/quality.yml",
@@ -1088,6 +1088,24 @@
       "timeoutSeconds": 300
     },
     {
+      "id": "isswf-gate-tamper",
+      "argv": [
+        "node",
+        "tests/isswf-gate-tamper.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/isswf-gate-tamper-core.mjs",
+        "tests/isswf-gate-tamper.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
       "id": "isswf-compaction",
       "argv": [
         "node",
@@ -1394,6 +1412,7 @@
       "cost": "job",
       "covers": [
         "tools/isswf-integrate.mjs",
+        "tools/isswf-gate-tamper-core.mjs",
         "tools/isswf-plan-core.mjs",
         "tools/isswf-integration-gate-core.mjs",
         "tools/isswf-handoff.mjs",
