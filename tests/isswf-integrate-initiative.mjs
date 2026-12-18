@@ -74,6 +74,45 @@ try {
     assert.doesNotMatch(git(f.origin, 'show', `main:${PLAN_PATH}`), /^Integration:/mu, 'an absent marker stays absent');
   }
 
+  // The merge into the initiative branch applies the identity allowlist of the project, as the CI guard does: a disallowed author, committer or merge identity refuses before anything is merged.
+  {
+    const ALLOWLIST = '.github/allowed-identities.json';
+    const allow = (emails, committerOnlyEmails = []) => JSON.stringify({ emails, committerOnlyEmails, logins: [] });
+    const withEnv = async (env, run) => {
+      const saved = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
+      Object.assign(process.env, env);
+      try { return await run(); } finally { Object.assign(process.env, saved); }
+    };
+    const FIXTURE = 'fixture@example.invalid', OTHER = 'other@example.invalid';
+    const attempt = async ({ list, build = {}, call = {} }) => {
+      const f = await withEnv(build, () => optedIn());
+      await put(f.project, ALLOWLIST, list);
+      const before = { initiative: initiativeTip(f), main: originMain(f) };
+      const result = await withEnv(call, () => integrate({ ...asJob(f), gh: noGh().gh }));
+      return { f, before, result, commits: git(f.origin, 'rev-list', f.branch, `^${BRANCH}`).split('\n') };
+    };
+    const assertRefused = ({ f, before, result }, problems) => {
+      assert.equal(result.code, 'identity-not-allowed', JSON.stringify(result));
+      assert.deepEqual(result.problems, problems);
+      assert.equal(initiativeTip(f), before.initiative, 'nothing is pushed to the initiative branch');
+      assert.equal(originMain(f), before.main);
+      assert.equal(existsSync(f.worktree), true, 'the job worktree stays');
+    };
+
+    const allowed = await attempt({ list: allow([FIXTURE]) });
+    assert.equal(allowed.result.ok, true, JSON.stringify(allowed.result));
+    assert.equal(git(allowed.f.origin, 'rev-list', '--parents', '-n', '1', BRANCH), `${initiativeTip(allowed.f)} ${allowed.before.initiative} ${allowed.f.head}`, 'an allowed range merges as before');
+
+    const author = await attempt({ list: allow([OTHER], [FIXTURE]), call: { GIT_AUTHOR_EMAIL: OTHER } });
+    assertRefused(author, author.commits.map(sha => `author email ${FIXTURE} in ${sha} is not allowed`));
+
+    const committer = await attempt({ list: allow([FIXTURE]), build: { GIT_COMMITTER_EMAIL: OTHER } });
+    assertRefused(committer, committer.commits.map(sha => `committer email ${OTHER} in ${sha} is not allowed`));
+
+    const merge = await attempt({ list: allow([FIXTURE]), call: { GIT_COMMITTER_EMAIL: OTHER } });
+    assertRefused(merge, [`committer email ${OTHER} in the configured identity is not allowed`]);
+  }
+
   // An explicitly stated initiative-branch job merges into the initiative branch with a merge commit, no PR and no CI; the close lands on main and the code stays off it.
   {
     const f = await optedIn(), before = initiativeTip(f), none = noGh();
