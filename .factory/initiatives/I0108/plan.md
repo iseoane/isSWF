@@ -41,6 +41,7 @@ Integration: initiative-branch
 - 2026-12-18: During the I0108 workflow review (stage 5, integration) the coordinator observed that the LOW/MEDIUM/HIGH risk that decides whether a job merges under the standing permission is the coordinator's own unrecorded judgment, and proposed a check (I0108 J013). Operator: "lo del juicio lo tratare a futuro". The operator then asked to evaluate Warp's merge-risk page (https://www.warp.dev/merge-risk and its skill warpdotdev/common-skills `.agents/skills/merge-risk/SKILL.md`: Alignment, Impact x2, Verification x2, Rollback cost x1.5, Error detection; weighted mean, low < 1.5, medium < 2.25, high >= 2.25), the Claude Ship post (https://claude.dev/blog/the-work-after-you-open-a-pr/: Claude Approvals path rules, strictest rule wins, no-override human paths, observe before enforce) and Claude Code's eval-builder. Coordinator recommendation: the independent reviewer scores merge risk with an adapted rubric, mechanical floors from machine-readable person-only paths cannot be lowered, `isswf-integrate` reads the risk from the review record, observe mode first; Claude Approvals, /ship and /steward stay outside the factory (Claude-only, cloud, billed, no Windows watch). Operator: "añadelo como inicitiva no?", then "perdon queria decir como jobs de la 108": the merge-risk work is jobs J013-J017 of I0108 (the briefly created I0109 was removed before publication). Each job is pending until the operator starts it.
 - 2026-12-18: Reserved: `REVIEW.md` and grant or authority code are operator-reserved changes; J013 and J016 touch them and need the operator's approval at integration even under an initiative start.
 - 2026-12-18: Operator: "Lo de isswf-review-prepare si nuevo job" and "Y la regla del sha también": J038 (intermittent `handoff-exists` in `tests/isswf-review-prepare.mjs`) and J039 (the "at <sha>" rule of `recorded-checks-other-code` reads only check entries and says so) start now on the J034 head. Operator: "El 030 hazle el merge": blocked, because `isswf-integrate` reads the plan and records from `origin/main` and they reach main only with pull request #77, whose coverage check needs J030.
+- 2026-12-18: Operator "1 a, 2 aprobado, 3 B, 4 ¿?, 5 ok, 6 todo lo de Windows al final si no sirve el ci": (1) the I0108 records reach `main` now as one records-only commit under the records-only direct push grant, replacing the single-pull-request route of the decision above, so pull request #77 coverage finds the J028 reviews and J030 can integrate; (2) J011 approved although it touches `.agents/roles/reviewer.md`; (3) J033 keeps its allowlist in a file under the state directory; (4) the reserved-path question for J013 and J016 is explained again; (5) J017 may use the billed eval-builder; (6) Windows verification (J026 and any other) runs at the end, and only where CI on Windows does not cover it.
 
 ## J001
 
@@ -500,13 +501,13 @@ Integration: initiative-branch
 
 ## J033
 
-- Status: pending
+- Status: in-progress
 - Size: M, contract change with migration
 - Objective: isSWF reads its identity allowlist from an isSWF-owned location, so a project's own `.github/allowed-identities.json` never collides with it (issue #79)
 - Depends on: J032
-- Brief: [brief-r1.md](jobs/J033/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J033/brief-r1.md)
 - Blocker: None.
-- Next step: Interview the operator on the location (a Git setting such as `isswf.identityAllowlist`, or a file under the state directory) before the brief.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 

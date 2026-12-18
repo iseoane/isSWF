@@ -240,6 +240,17 @@ try {
   assert.match(hostileDiff.output.reason, /configuration-refused/u);
   await assert.rejects(lstat(helper), { code: 'ENOENT' }, 'hostile configured helper must not execute');
 
+  // The bound Git calls are read-only and run no hooks, so a hooks directory is harmless; other executable keys stay refused.
+  await writeFile(join(root, '.git/config'), config + '[core]\n\thooksPath = .githooks-shared\n');
+  const hooksPath = invoke(binding);
+  assert.equal(hooksPath.status, 0, `core.hooksPath must be accepted: ${JSON.stringify(hooksPath.output)}`);
+  assert.equal(hooksPath.output.status, 'ok');
+  assert.equal(invoke(binding, ['diff']).status, 0, 'diff must also accept core.hooksPath');
+  await writeFile(join(root, '.git/config'), config + '[core]\n\thooksPath = .githooks-shared\n\tfsmonitor = true\n');
+  const hooksWithFsmonitor = invoke(binding);
+  assert.notEqual(hooksWithFsmonitor.status, 0, 'core.fsmonitor must stay refused next to core.hooksPath');
+  assert.equal(hooksWithFsmonitor.output.reason, 'executable-or-external-git-configuration-refused');
+
   await rm(join(root, '.git/config'));
   await writeFile(join(root, '.git/config'), config);
   const beforeAlternate = await fingerprint(['tracked.txt', '.git/index']);
@@ -263,7 +274,7 @@ try {
   assert.equal(linkedStore.output.reason, 'unsupported-object-store-topology');
   assert.equal(invoke(binding, ['diff']).output.reason, 'unsupported-object-store-topology');
   assert.equal(await readFile(join(externalPack, 'sentinel'), 'utf8'), 'outside-object-store\n', 'outside object-store sentinel must remain unchanged');
-  console.log(JSON.stringify({ status: 'PASS', cases: ['stalled zero/partial stdin refuses and self-ceases within fixed input deadline', 'bound exact identities and observed HEAD', 'known text diff and successful empty diff preserve exact bytes, length and digest', 'binary/add/delete/unusual-name committed diff returned without truncation', 'dirty attributes ignored and external attributes config refused', 'missing/altered/extra bindings and extra operation args fail closed', 'patch overflow returns bounded error without partial data', 'external common Git storage refused', 'all error output bounded with binding digest', 'conditional external includes refused', 'hostile include/helper config refused without execution', 'alternate object store refused', 'linked pack store refused without outside mutation', 'worktree/index/config bytes preserved and outside sentinel unchanged'], platform: process.platform, gitVersion: command(git, ['--version'], source) }));
+  console.log(JSON.stringify({ status: 'PASS', cases: ['stalled zero/partial stdin refuses and self-ceases within fixed input deadline', 'bound exact identities and observed HEAD', 'known text diff and successful empty diff preserve exact bytes, length and digest', 'binary/add/delete/unusual-name committed diff returned without truncation', 'dirty attributes ignored and external attributes config refused', 'missing/altered/extra bindings and extra operation args fail closed', 'patch overflow returns bounded error without partial data', 'external common Git storage refused', 'all error output bounded with binding digest', 'conditional external includes refused', 'hostile include/helper config refused without execution', 'core.hooksPath accepted while core.fsmonitor stays refused', 'alternate object store refused', 'linked pack store refused without outside mutation', 'worktree/index/config bytes preserved and outside sentinel unchanged'], platform: process.platform, gitVersion: command(git, ['--version'], source) }));
 } finally {
   await rm(root, { recursive: true, force: true });
 }

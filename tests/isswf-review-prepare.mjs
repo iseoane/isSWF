@@ -549,6 +549,16 @@ try {
   await rm(piLaunch.record);
   await write('.factory/dispatch-selection.json', claudeSelection);
 
+  // `--selection` names the reviewer's model and effort for this review: the record states them and the printed command carries the same file.
+  const chosenFile = join(temp, "chosen selection's.json");
+  await writeFile(chosenFile, JSON.stringify({ ...selection, agents: { ...selection.agents, claude: { 'isswf-reviewer': { model: 'sonnet', effort: 'low' } } } }));
+  const chosen = prepare({ '--checkpoint': recordsOnly, '--candidate': recordsOnly, '--base': undefined, '--out': join(temp, 'launch-chosen'), '--selection': chosenFile }, { allow: false });
+  assert.equal(chosen.ok, true, JSON.stringify(chosen));
+  assert.ok((await readFile(chosen.record, 'utf8')).includes('requested `sonnet`/`low`'), 'the record states the chosen model and effort');
+  assert.ok(chosen.dispatch.endsWith(` --record-dir ${chosen.recordDir} --selection ${quoted(chosenFile)}`), 'the command carries the same selection file');
+  await rm(chosen.record);
+  await refuses(prepare({ '--checkpoint': recordsOnly, '--candidate': recordsOnly, '--base': undefined, '--out': join(temp, 'launch-relative'), '--selection': 'relative.json' }, { allow: false }), 'invalid-selection', 'relative selection');
+
   // Replay of the recorded RED and GREEN pairs. Only a command the brief lists at the checkpoint runs; an attempt supplies the commits of
   // a pair, read from the candidate. The scripts are real test files: a failed assertion, a thrown setup error, a missing file and a
   // directory the cleanup cannot remove.
