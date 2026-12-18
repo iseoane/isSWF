@@ -13,6 +13,7 @@ Integration: initiative-branch
 - 2026-12-18: Asked whether to raise the Claude reviewer effort from low to medium. Operator: "en su momento ponerlo a medium o low no parecia haber gran diferencia". Kept at opus/low.
 - 2026-12-18: Stage 6 (closing): I0104, I0105, I0106 and I0107 closed without the closing.md retrospective decision line; only I0103 has one. Operator: "si" to J018.
 - 2026-12-18: Asked about a pasted proposal (every agent PR with overview, before/after screenshots, risk level, security and performance audits; auto-merge the low-risk ones). Coordinator view: the PR structure and author risk already exist in isswf-pr; blanket audits become boilerplate; author-declared risk must not drive auto-merge (J013-J017). Operator: "recuerda que esto es una factoria, panel o web y si es posible app de escritorio si estamos en una app de esos estilos, si han tenido cambios esteticos". Added J019 for before/after captures in target projects with a visual surface.
+- 2026-12-18: Stage 7 (retrospective): `isswf-misses ledger` holds one kind, ci-only (10); operator-found defects, later fixes and reverts are not recorded; the gaps found in this review (interview never selected, planner never used, self-reported consumption, missing close lines) were not found by any retrospective; the coordinator reviews its own decisions. Operator: "ok añadelos" to J020-J022.
 
 - 2026-12-18: During the I0108 workflow review (stage 5, integration) the coordinator observed that the LOW/MEDIUM/HIGH risk that decides whether a job merges under the standing permission is the coordinator's own unrecorded judgment, and proposed a check (I0108 J013). Operator: "lo del juicio lo tratare a futuro". The operator then asked to evaluate Warp's merge-risk page (https://www.warp.dev/merge-risk and its skill warpdotdev/common-skills `.agents/skills/merge-risk/SKILL.md`: Alignment, Impact x2, Verification x2, Rollback cost x1.5, Error detection; weighted mean, low < 1.5, medium < 2.25, high >= 2.25), the Claude Ship post (https://claude.dev/blog/the-work-after-you-open-a-pr/: Claude Approvals path rules, strictest rule wins, no-override human paths, observe before enforce) and Claude Code's eval-builder. Coordinator recommendation: the independent reviewer scores merge risk with an adapted rubric, mechanical floors from machine-readable person-only paths cannot be lowered, `isswf-integrate` reads the risk from the review record, observe mode first; Claude Approvals, /ship and /steward stay outside the factory (Claude-only, cloud, billed, no Windows watch). Operator: "añadelo como inicitiva no?", then "perdon queria decir como jobs de la 108": the merge-risk work is jobs J013-J017 of I0108 (the briefly created I0109 was removed before publication). Each job is pending until the operator starts it.
 - 2026-12-18: Reserved: `REVIEW.md` and grant or authority code are operator-reserved changes; J013 and J016 touch them and need the operator's approval at integration even under an initiative start.
@@ -282,3 +283,45 @@ Integration: initiative-branch
 ### Acceptance
 
 - Setup records the project's visual surfaces (globs of the paths that render them) and the capture route for each (for example a browser driver for web, a desktop driver for a desktop app, a terminal capture for a panel), or records that the project has none; a brief whose changed paths match those globs requires before and after captures at the base and the candidate; `isswf-review-prepare` and the isswf-pr description flag a match without captures, and the reviewer assesses them under Spec; a project without visual surfaces is unaffected; no tool is installed implicitly; en/es docs; focused tests without model calls on Linux and Windows paths.
+
+## J020
+
+- Status: pending
+- Size: M, new miss kinds detected from Git and plan records
+- Objective: `isswf-misses detect` proposes misses beyond CI failures: reverts, later fixes of an integrated job's paths, and operator-found defects
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J020/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief when the operator starts this job or the initiative.
+
+### Acceptance
+
+- `isswf-misses detect` proposes blocks for a revert of an integrated job's commit, a later commit that changes paths of an integrated job within a configurable window and whose subject marks a fix, and an operator correction recorded in `## Decisions` against an integrated job; each proposal names its source; the ledger counts each kind; proposals are not written to records without the coordinator; en/es docs; focused tests on fixture repositories.
+
+## J021
+
+- Status: pending
+- Size: S, read-only report over briefs and records
+- Objective: A methodology usage report shows, per trigger-table resource, how often it was selected or declined, the repeated decline reasons, and observed versus self-reported consumption
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J021/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief when the operator starts this job or the initiative.
+
+### Acceptance
+
+- A command over a range of initiatives prints, per resource of the trigger table, selected and declined counts, the most repeated decline reasons, and the observed and self-reported consumption counts from attempt records; the retrospective procedure requires its output in the report; en/es docs; focused tests on fixture records.
+
+## J022
+
+- Status: pending
+- Size: S, retrospective procedure and dispatch input
+- Objective: An initiative retrospective is analyzed by a researcher from the ledger and the usage report, and the coordinator only adopts or rejects its proposals
+- Depends on: J020, J021
+- Brief: [brief-r1.md](jobs/J022/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief when the operator starts this job or the initiative.
+
+### Acceptance
+
+- The retrospective profile and procedure dispatch a researcher with the committed retrospective record, `isswf-misses ledger` and the J021 report; the coordinator records adopt or reject with reason per proposal; a session-close retrospective may stay coordinator-run with the reason stated; en/es docs; the dispatch guard accepts the retrospective record as the researcher's input as today.
