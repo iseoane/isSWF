@@ -1539,7 +1539,11 @@ for (const cwd of ['/p', 'C:\\p']) {
     await activate($)
     const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
     expect(await text(ui, /Subagentes en curso/)).toBe('Subagentes en curso 2')
-    expect(await text(ui, /I0105\/J002/)).toMatch(/^I0105\/J002 · worker · claude-sonnet-5-5 medium · .+ · 48\.210 tok · \$0\.31 · Read hooks\/register\.tsx$/)
+    expect(await text(ui, /I0105\/J002/)).toMatch(/^I0105\/J002 · worker · claude-sonnet-5-5 medium · .+ · 48\.2k tok · \$0\.31$/)
+    // The last action is its own dimmed line, and both lines are cut to the pane width instead of wrapping.
+    const action = (await ui.find({ type: 'Text', text: /^Read hooks\/register\.tsx$/ })) as any
+    expect([action?.text, action?.props?.dimColor, action?.props?.wrap]).toEqual(['Read hooks/register.tsx', true, 'truncate-end'])
+    expect(((await ui.find({ type: 'Text', text: /^I0105\/J002/ })) as any)?.props?.wrap).toBe('truncate-end')
     expect(await text(ui, /I0105\/J003/)).toMatch(/^I0105\/J003 · reviewer · claude-sonnet-5-5 medium · .+ · huérfana$/)
     expect(await text(ui, /J004|J005/)).toBe(undefined)
     await ui.unmount()
@@ -1564,7 +1568,8 @@ test('the initiatives pane reads only the end of a large stream through a spawne
   })
   await activate($)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect(await text(ui, /I0105\/J002/)).toMatch(/ · 777 tok · \$1\.50 · Edit big\.ts$/)
+  expect(await text(ui, /I0105\/J002/)).toMatch(/ · 777 tok · \$1\.50$/)
+  expect(await text(ui, /^Edit big\.ts$/)).toBe('Edit big.ts')
   expect(spawned).toContainEqual(['tail', '-c', '65536', '--', '/d/rec/live/stream.ndjson'])
   await ui.unmount()
 })
@@ -1577,5 +1582,27 @@ test('the initiatives pane shows no subagents section when no run is live', ON, 
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await text(ui, /I0046 · Pane mod/)).toBe('● I0046 · Pane mod')
   expect(await text(ui, /Subagentes/)).toBe(undefined)
+  await ui.unmount()
+})
+
+test('the director pane shows each subagent as a summary line with its last action dimmed below, both cut to the pane width', DIRECTOR, async ($, on) => {
+  const update = (body: object) => JSON.stringify({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 's', update: body } })
+  const files: Record<string, string> = {
+    [DIRECTOR_INVENTORY]: JSON.stringify({ schemaVersion: 1, projects: [{ path: '/p', stateDir: '.factory', hosts: { claude: { version: '9.8.7', recordedAt: '2026-01-01T00:00:00Z' } } }] }),
+    '/d/isswf/runs/index/live.json': JSON.stringify({ version: 1, kind: 'isswf.dispatch.index', dispatchId: 'live', project: '/p', recordDir: '/d/rec/live' }),
+    '/d/rec/live/run.json': JSON.stringify({ version: 1, kind: 'isswf.dispatch.run', project: '/p', initiative: 'I0105', job: 'J002', role: 'isswf-worker', agent: 'claude', model: 'm', effort: 'low', startedAt: '2026-12-17T10:00:00.000Z', pid: 111 }),
+    '/d/rec/live/stream.ndjson': [update({ sessionUpdate: 'usage_update', used: 2_500_000, size: 9, cost: { amount: 2, currency: 'USD' } }), update({ sessionUpdate: 'tool_call', toolCallId: 't', title: 'Edit big.ts' })].join('\n'),
+  }
+  engine(on, '/p', DIRECTOR_RECORDS, OWN_MESSAGES, { env: { ISSWF_INVENTORY: DIRECTOR_INVENTORY, XDG_DATA_HOME: '/d' }, files })
+  on('process.run', (_: unknown, e: { argv: string[] }) => {
+    const stdout = e.argv[0] === 'tail' ? files['/d/rec/live/stream.ndjson'] : ''
+    return { value: { exitCode: 0, stdout: `${stdout}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  await $.tool.call({ tool: 'Skill', skill: 'isswf:isswf-director' })
+  const ui = await $.ui.mount({ ...DIRECTOR_PANE_SPEC, surface: 'terminal' })
+  const summary = (await ui.find({ type: 'Text', text: /I0105\/J002/ })) as any
+  const action = (await ui.find({ type: 'Text', text: /Edit big\.ts/ })) as any
+  expect(summary?.text).toMatch(/^ {4}I0105\/J002 · worker · m low · .+ · 2\.5M tok · \$2\.00$/)
+  expect([action?.text, action?.props?.dimColor, summary?.props?.wrap, action?.props?.wrap]).toEqual(['      Edit big.ts', true, 'truncate-end', 'truncate-end'])
   await ui.unmount()
 })

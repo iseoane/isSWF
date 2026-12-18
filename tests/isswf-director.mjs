@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
 const director = await import(pathToFileURL(join(source, 'tools/isswf-director.mjs')));
-const { directorLines, directorWidgetLines, readPortfolio } = await import(pathToFileURL(join(source, 'tools/isswf-director-pane-core.mjs')));
+const { directorLines, directorRows, directorWidgetLines, readPortfolio } = await import(pathToFileURL(join(source, 'tools/isswf-director-pane-core.mjs')));
 const { nodeFs } = await import(pathToFileURL(join(source, 'tools/isswf-snapshot.mjs')));
 const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-director-')));
 const inventory = join(root, 'inventory', 'projects.json');
@@ -432,18 +432,21 @@ try {
   // The running subagents of each listed project show as one section, grouped under the project; with none live there is no section.
   {
     const projects = [{ path: '/work/a', initiatives: [] }, { path: 'C:\\work\\b', initiatives: [] }];
-    const subagents = [{ project: '/work/a', lines: ['I0105/J002 · worker · m low · 12m03s', 'I0105/J003 · reviewer · m low · 1m00s · orphaned'] }, { project: 'C:\\work\\b', lines: ['-  · worker'] }];
+    const subagents = [
+      { project: '/work/a', lines: [{ summary: 'I0105/J002 · worker · m low · 12m03s', action: 'Read x' }, { summary: 'I0105/J003 · reviewer · m low · 1m00s · orphaned', action: '' }] },
+      { project: 'C:\\work\\b', lines: [{ summary: '-  · worker', action: '' }] },
+    ];
     const lines = directorLines({ projects, subagents });
-    assert.deepEqual(lines.slice(lines.indexOf('subagents · 3')), [
-      'subagents · 3', '  /work/a', '    I0105/J002 · worker · m low · 12m03s', '    I0105/J003 · reviewer · m low · 1m00s · orphaned', '  C:\\work\\b', '    -  · worker',
-    ]);
+    const section = ['subagents · 3', '  /work/a', '    I0105/J002 · worker · m low · 12m03s', '      Read x', '    I0105/J003 · reviewer · m low · 1m00s · orphaned', '  C:\\work\\b', '    -  · worker'];
+    assert.deepEqual(lines.slice(lines.indexOf('subagents · 3')), section, 'the action sits under its run, one level deeper; no action, no second line');
+    assert.deepEqual(directorRows({ projects, subagents }).filter(row => row.dim).map(row => row.text), ['      Read x'], 'only the action line is dimmed');
     assert.deepEqual(directorLines({ projects, subagents, subagentsOmitted: 4 }).slice(-2), ['    -  · worker', '  +4 more subagents']);
     assert.equal(directorLines({ projects, subagents: [], subagentsOmitted: 0 }).some(line => line.startsWith('subagents')), false);
     assert.equal(directorLines({ projects }).some(line => line.startsWith('subagents')), false);
-    assert.deepEqual(directorWidgetLines({ projects, subagents }, 7), ['+2 more lines', 'subagents · 3', '  /work/a', '    I0105/J002 · worker · m low · 12m03s', '    I0105/J003 · reviewer · m low · 1m00s · orphaned', '  C:\\work\\b', '    -  · worker'], 'a widget keeps the subagent section whole and cuts project lines');
-    const narrow = directorWidgetLines({ projects, subagents }, 4);
-    assert.deepEqual(narrow, ['subagents · 3', '  /work/a', '    I0105/J002 · worker · m low · 12m03s', '+3 more lines'], 'a widget narrower than the section cuts the runs, never exceeding its bound');
-    assert.equal(directorWidgetLines({ projects, subagents }, 6).length, 6, 'a widget as tall as the section shows the section alone');
+    assert.deepEqual(directorWidgetLines({ projects, subagents }, 8), ['+2 more lines', ...section], 'a widget keeps the subagent section whole and cuts project lines');
+    const narrow = directorWidgetLines({ projects, subagents }, 5);
+    assert.deepEqual(narrow, [...section.slice(0, 4), '+3 more lines'], 'a widget narrower than the section cuts the runs, never exceeding its bound');
+    assert.equal(directorWidgetLines({ projects, subagents }, 7).length, 7, 'a widget as tall as the section shows the section alone');
   }
 
   // A final line without a newline is still being written, so the pane waits for a terminal event instead of calling it malformed.
