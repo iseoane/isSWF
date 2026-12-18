@@ -168,7 +168,8 @@ try {
   await refuses(prepare({ '--candidate': '0'.repeat(40) }), 'commit-not-found', 'unknown full candidate');
 
   // Short SHAs resolve to the full commits in the record and in the prompt lines.
-  const short = prepare({ '--checkpoint': checkpoint.slice(0, 8), '--base': base.slice(0, 8), '--candidate': candidate.slice(0, 8) });
+  // Its own out directory: an earlier prepare wrote this stem with other check timings, which the handoff refuses to overwrite.
+  const short = prepare({ '--checkpoint': checkpoint.slice(0, 8), '--base': base.slice(0, 8), '--candidate': candidate.slice(0, 8), '--out': join(temp, 'out-short') });
   assert.equal(short.ok, true, JSON.stringify(short));
   const shortRecord = await readFile(short.record, 'utf8');
   assert.ok(shortRecord.includes(`- Base commit SHA: ${base}\n`), 'the short base resolves to the full base');
