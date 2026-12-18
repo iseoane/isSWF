@@ -627,17 +627,21 @@ Integration: initiative-branch
 
 ## J039
 
-- Status: in-progress
+- Status: completed
 - Size: S, record check
 - Objective: The `recorded-checks-other-code` rule reads a commit after "at" only in a reported check entry, and the attempt template and refusal say so
 - Depends on: J034
 - Brief: [brief-r1.md](jobs/J039/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - An "at <40-hex>" outside the reported check entries (authorization, decisions, changed-path notes) no longer triggers `recorded-checks-other-code` or `check-without-commit`; a check entry that names other code still does; the entry separator rule (entries split on "; ") is stated in the template, or entries may contain a semicolon without being split; the refusal names the entry it read; focused tests show each case; en/es docs match. Found 2026-12-18: J018, J027, J034 and J037 attempt records needed coordinator rewording for this alone.
+
+### Evidence
+
+- Merged into initiative/I0108, review V002 accepted, job-tier stamp on the head
 
 ## J040
 
