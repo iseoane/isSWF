@@ -22,6 +22,7 @@ Integration: initiative-branch
 - 2026-12-18: Operator: "arrancamos ya I0108, de la que mas nos reporte/acelere/mejore a la que menos". Order by leverage: (1) J003 impact map and quality inventory, the root of missed existing code; (2) J011 review handoff with consumers and tests; (3) J027 gate tamper guard; (4) J025, J023 and J018, small guards that stop lost work; (5) J020, J021, J022 miss and usage measurement; (6) J002, J007, J004, J010, J012 methodology guards; (7) J008, J009, J005, J006 dispatch and memory guards; (8) J013-J017 merge risk chain; (9) J024, J019, J026 (operator verifies J026 on Windows). Jobs with no shared files may run in parallel.
 - 2026-12-18: Operator: "si podemos paralelizar no te lo pienses, sin tumbar la maquina pero dale con todo". First batch in parallel: J003, J011, J020, J025, J027 (no shared files). `initiative/I0108` starts from the head of PR #77 (d7c9af77) so the job worktrees hold their briefs; it syncs with `main` once #77 merges.
 - 2026-12-18: Operator: "ok pues adelanta j009". J009 starts now as a sixth worker; it shares `tools/isswf-dispatch-core.mjs` with J011, so both keep their edits local.
+- 2026-12-18: Operator: "Ok" to adding J029 (unfilled V record blocks every plan commit) and J030 (gate ignores reviews on the pushed branch until merge), both found while running this initiative.
 
 - 2026-12-18: During the I0108 workflow review (stage 5, integration) the coordinator observed that the LOW/MEDIUM/HIGH risk that decides whether a job merges under the standing permission is the coordinator's own unrecorded judgment, and proposed a check (I0108 J013). Operator: "lo del juicio lo tratare a futuro". The operator then asked to evaluate Warp's merge-risk page (https://www.warp.dev/merge-risk and its skill warpdotdev/common-skills `.agents/skills/merge-risk/SKILL.md`: Alignment, Impact x2, Verification x2, Rollback cost x1.5, Error detection; weighted mean, low < 1.5, medium < 2.25, high >= 2.25), the Claude Ship post (https://claude.dev/blog/the-work-after-you-open-a-pr/: Claude Approvals path rules, strictest rule wins, no-override human paths, observe before enforce) and Claude Code's eval-builder. Coordinator recommendation: the independent reviewer scores merge risk with an adapted rubric, mechanical floors from machine-readable person-only paths cannot be lowered, `isswf-integrate` reads the risk from the review record, observe mode first; Claude Approvals, /ship and /steward stay outside the factory (Claude-only, cloud, billed, no Windows watch). Operator: "añadelo como inicitiva no?", then "perdon queria decir como jobs de la 108": the merge-risk work is jobs J013-J017 of I0108 (the briefly created I0109 was removed before publication). Each job is pending until the operator starts it.
 - 2026-12-18: Reserved: `REVIEW.md` and grant or authority code are operator-reserved changes; J013 and J016 touch them and need the operator's approval at integration even under an initiative start.
@@ -425,3 +426,31 @@ Integration: initiative-branch
 ### Evidence
 
 - 2026-12-18: reviews V001 (pass, S1-S3 and P1 fixed), V002 (pass) and V003 (pass) cover 9b83ca1e..f249e274; job-tier stamp passed; delivered through the pull request from `chore/workflow-review-records`.
+
+## J029
+
+- Status: pending
+- Size: S, guard change
+- Objective: A review record with an unfilled verdict blocks only commits that touch that job, not every plan commit
+- Depends on: None
+- Brief: None yet.
+- Blocker: None.
+- Next step: Brief when the order reaches it.
+
+### Acceptance
+
+- The plan commit guard refuses a commit with an unfilled V record only when the commit stages that job's records or the plan's status line for that job; other plan and record commits go through; the refusal names the unfilled record; en/es docs; focused tests.
+
+## J030
+
+- Status: pending
+- Size: S, gate change
+- Objective: The integration gate counts reviews recorded on the pushed branch itself, so a records branch that carries its own reviews can be pushed before merge
+- Depends on: None
+- Brief: None yet.
+- Blocker: None.
+- Next step: Brief when the order reaches it.
+
+### Acceptance
+
+- On a push, coverage accepts V records present in the pushed commits as well as on origin/main, with the same checks on their content; a V record only on the branch still cannot cover a commit outside its job's range; en/es docs; focused tests.
