@@ -21,6 +21,13 @@ Integration: initiative-branch
 - 2026-12-18: The records push guard refused the records push because of `docs/en/future-actions.md`. Operator: "ese future-actions.md deberia constar como doc y aplicarle lo mismo que a initiatives". Direct change outside the jobs: the guard accepts the proposals page and its Spanish mirror as regular files; these records reach main through one pull request.
 - 2026-12-18: Operator: "arrancamos ya I0108, de la que mas nos reporte/acelere/mejore a la que menos". Order by leverage: (1) J003 impact map and quality inventory, the root of missed existing code; (2) J011 review handoff with consumers and tests; (3) J027 gate tamper guard; (4) J025, J023 and J018, small guards that stop lost work; (5) J020, J021, J022 miss and usage measurement; (6) J002, J007, J004, J010, J012 methodology guards; (7) J008, J009, J005, J006 dispatch and memory guards; (8) J013-J017 merge risk chain; (9) J024, J019, J026 (operator verifies J026 on Windows). Jobs with no shared files may run in parallel.
 - 2026-12-18: Operator: "si podemos paralelizar no te lo pienses, sin tumbar la maquina pero dale con todo". First batch in parallel: J003, J011, J020, J025, J027 (no shared files). `initiative/I0108` starts from the head of PR #77 (d7c9af77) so the job worktrees hold their briefs; it syncs with `main` once #77 merges.
+- 2026-12-18: Operator: "ok pues adelanta j009". J009 starts now as a sixth worker; it shares `tools/isswf-dispatch-core.mjs` with J011, so both keep their edits local.
+- 2026-12-18: Operator: "Ok" to adding J029 (unfilled V record blocks every plan commit) and J030 (gate ignores reviews on the pushed branch until merge), both found while running this initiative.
+- 2026-12-18: Triage of issue #78 (review dispatch refused under `core.hooksPath`). Operator: "ok" to J031 with the narrow fix (drop only `core.hookspath` from the refused keys) and to posting the triage on the issue.
+- 2026-12-18: Triage of issue #79 (integrate crashes on a foreign `allowed-identities.json` schema). Operator: "ok metelo como otro job": J032 for the clean refusal, J033 for an isSWF-owned allowlist location.
+- 2026-12-18: Operator: "Ok pues adelantalo": J029 starts now, ahead of the order, because an unfilled review record blocked plan commits four times this session.
+- 2026-12-18: Operator: "Dale" to J034: the record templates state every rule the checkers enforce (most of the coordinator's manual record fixes this session came from rules the templates do not state).
+- 2026-12-18: Operator asked to keep the machine busy ("solo hay 1 agente corriendo ahora mismo no?"). Next batch: J030, J031 and J032 start now; J018 and J023 wait for J029 because all three edit the plan commit guard.
 
 - 2026-12-18: During the I0108 workflow review (stage 5, integration) the coordinator observed that the LOW/MEDIUM/HIGH risk that decides whether a job merges under the standing permission is the coordinator's own unrecorded judgment, and proposed a check (I0108 J013). Operator: "lo del juicio lo tratare a futuro". The operator then asked to evaluate Warp's merge-risk page (https://www.warp.dev/merge-risk and its skill warpdotdev/common-skills `.agents/skills/merge-risk/SKILL.md`: Alignment, Impact x2, Verification x2, Rollback cost x1.5, Error detection; weighted mean, low < 1.5, medium < 2.25, high >= 2.25), the Claude Ship post (https://claude.dev/blog/the-work-after-you-open-a-pr/: Claude Approvals path rules, strictest rule wins, no-override human paths, observe before enforce) and Claude Code's eval-builder. Coordinator recommendation: the independent reviewer scores merge risk with an adapted rubric, mechanical floors from machine-readable person-only paths cannot be lowered, `isswf-integrate` reads the risk from the review record, observe mode first; Claude Approvals, /ship and /steward stay outside the factory (Claude-only, cloud, billed, no Windows watch). Operator: "añadelo como inicitiva no?", then "perdon queria decir como jobs de la 108": the merge-risk work is jobs J013-J017 of I0108 (the briefly created I0109 was removed before publication). Each job is pending until the operator starts it.
 - 2026-12-18: Reserved: `REVIEW.md` and grant or authority code are operator-reserved changes; J013 and J016 touch them and need the operator's approval at integration even under an initiative start.
@@ -143,13 +150,13 @@ Integration: initiative-branch
 
 ## J009
 
-- Status: pending
+- Status: in-progress
 - Size: M, dispatch inputs and trace reading for Claude and Pi
 - Objective: Dispatch verifies that the task file names every methodology resource the brief selects, and the coordinator's result check verifies from the run trace that the child read each one
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J009/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J009/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when the operator starts this job or the initiative.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
@@ -424,3 +431,87 @@ Integration: initiative-branch
 ### Evidence
 
 - 2026-12-18: reviews V001 (pass, S1-S3 and P1 fixed), V002 (pass) and V003 (pass) cover 9b83ca1e..f249e274; job-tier stamp passed; delivered through the pull request from `chore/workflow-review-records`.
+
+## J029
+
+- Status: in-progress
+- Size: S, guard change
+- Objective: A review record with an unfilled verdict blocks only commits that touch that job, not every plan commit
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J029/brief-r1.md)
+- Blocker: None.
+- Next step: Brief when the order reaches it.
+
+### Acceptance
+
+- The plan commit guard refuses a commit with an unfilled V record only when the commit stages that job's records or the plan's status line for that job; other plan and record commits go through; the refusal names the unfilled record; en/es docs; focused tests.
+
+## J030
+
+- Status: in-progress
+- Size: S, gate change
+- Objective: The integration gate counts reviews recorded on the pushed branch itself, so a records branch that carries its own reviews can be pushed before merge
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J030/brief-r1.md)
+- Blocker: None.
+- Next step: Brief when the order reaches it.
+
+### Acceptance
+
+- On a push, coverage accepts V records present in the pushed commits as well as on origin/main, with the same checks on their content; a V record only on the branch still cannot cover a commit outside its job's range; en/es docs; focused tests.
+
+## J031
+
+- Status: in-progress
+- Size: S, evidence binding change (security-focused review)
+- Objective: Review dispatch works in a repository whose local Git config sets `core.hooksPath` (issue #78)
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J031/brief-r1.md)
+- Blocker: None.
+- Next step: Brief when the order reaches it.
+
+### Acceptance
+
+- `assertSupportedRepository` in `tools/git-evidence.mjs` no longer refuses `core.hookspath`, because the bound Git calls are read-only and run no hooks; every other refused key stays refused; tests show the binding accepts `core.hooksPath` and still refuses `core.fsmonitor`; en/es docs note it; an independent review assesses the trust boundary.
+
+## J032
+
+- Status: in-progress
+- Size: S, input validation
+- Objective: `isswf-integrate` refuses with a named code, not a crash, when the project's identity allowlist has another schema (issue #79)
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J032/brief-r1.md)
+- Blocker: None.
+- Next step: Brief when the order reaches it.
+
+### Acceptance
+
+- `loadAllowlist` checks that `emails`, `committerOnlyEmails` and `logins` are arrays of strings; `isswf-integrate` refuses a foreign schema with `identity-allowlist-unreadable` naming the missing or invalid key; a foreign schema is never treated as absent; tests cover a foreign and a valid file; en/es docs name the code.
+
+## J033
+
+- Status: pending
+- Size: M, contract change with migration
+- Objective: isSWF reads its identity allowlist from an isSWF-owned location, so a project's own `.github/allowed-identities.json` never collides with it (issue #79)
+- Depends on: J032
+- Brief: [brief-r1.md](jobs/J033/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Interview the operator on the location (a Git setting such as `isswf.identityAllowlist`, or a file under the state directory) before the brief.
+
+### Acceptance
+
+- The integration identity check reads the allowlist only from the chosen isSWF-owned location; this repository's own guard and CI keep working; existing projects get a documented migration and a clear refusal until they move; en/es docs; focused tests.
+
+## J034
+
+- Status: pending
+- Size: S, templates and checker messages
+- Objective: Every rule the record checker and `isswf-review-prepare` enforce on attempt and review records is stated in the record templates, so workers and reviewers write records that pass on the first try
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J034/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Brief when the order reaches it.
+
+### Acceptance
+
+- A test lists the rules (`check-without-commit`, `recorded-checks-other-code` and its "at <sha>" form, `review-round-without-correction`, `memory-line-missing`, `run-id-unknown`, `template-field-missing`, the report heading on its own line) and fails when a template does not state one; the templates' guidance says each rule in one line; each refusal message names the template line to follow; en/es docs.
