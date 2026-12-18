@@ -9,6 +9,7 @@ Integration: initiative-branch
 - 2026-12-18: Operator asked to walk the coordinator workflow stage by stage, asking per stage what the coordinator does, which resources it uses and which guards enforce it. After stage 1 (intake) the operator observed that interviews and researchers are almost never selected and that already-existing code is often missed. Evidence: in the committed briefs `isswf-interview` is declined about 57 times and never selected (48 times "acceptance is written"); `roles/researcher` is selected in 2 briefs. Operator: "crear una iniciativa de revision de flujo, vamos a meter en ella lo que salga de la revision que vamos a hacer". This records the initiative and its proposals; it starts no job.
 - 2026-12-18: Operator: "estas metiendo todo a proposals cuando deberian ir a la iniciativa... deberian ser jobs de la iniciativa". The review findings are jobs J002-J009 of this initiative, not proposals; P2 (impact map) and P5 (reading map and quality inventory) are one job, J003. Each job is pending until the operator starts it.
 - 2026-12-18: Operator asked whether workers really apply the principles and references when they should. Evidence: in the I0104-I0107 attempt records, every Required-resource consumption entry is self-reported (93 mentions, none observed from a trace); reviews often record the selected-method assessment as "not re-run" and two leave it empty. J009 is the trace check of reads; J010 makes the per-resource application statement mandatory.
+- 2026-12-18: Stage 4 (review): the Claude reviewer has no shell and reads only the handoff files, so it cannot see consumers outside the diff, and it reruns nothing beyond what review-prepare replays. Operator: "ok a añadir j011 y j012". The reviewer effort (opus/low) was raised as an operator configuration question, not a job.
 
 
 ## J001
@@ -150,3 +151,31 @@ Integration: initiative-branch
 ### Acceptance
 
 - For a brief that selects methods or required references, an attempt record with an empty `Method application report` or `Required-reference application map`, or a review record with an empty `Selected-method evidence assessment`, fails record-check with a named code; each entry names every selected resource with an outcome (observed in candidate with path/line or commit, not applicable with reason); existing records are swept and the count reported; en/es docs; focused tests.
+
+## J011
+
+- Status: pending
+- Size: M, review handoff contents and the reviewer read policy on both hosts
+- Objective: The review handoff lists the consumers and tests of the symbols the candidate changes, and the reviewer may read them, so a break outside the diff is visible to review
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J011/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief when the operator starts this job or the initiative.
+
+### Acceptance
+
+- `isswf-review-prepare` adds to the handoff the callers and tests of each changed symbol (Codegraph when indexed, a bounded Git search otherwise, with the source named); the reviewer's read policy on Claude and Pi admits exactly those files at the candidate; the reviewer guidance says to assess them; a size bound with a named truncation; en/es docs; focused tests without model calls on Linux and Windows paths.
+
+## J012
+
+- Status: pending
+- Size: S, review-prepare refusal and brief guidance
+- Objective: A semantic review handoff names the checks of the affected behavior, not only of the changed lines, and is refused without any
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J012/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief when the operator starts this job or the initiative.
+
+### Acceptance
+
+- brief.md asks for the checks of the affected behavior (including J011's consumers when available); `isswf-review-prepare` refuses a semantic or combined review whose brief names no check, with a named code; mechanical-only flows are unaffected; en/es docs; focused tests.
