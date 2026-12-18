@@ -478,17 +478,21 @@ Integration: initiative-branch
 
 ## J031
 
-- Status: in-progress
+- Status: completed
 - Size: S, evidence binding change (security-focused review)
 - Objective: Review dispatch works in a repository whose local Git config sets `core.hooksPath` (issue #78)
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J031/brief-r1.md)
 - Blocker: None.
-- Next step: Brief when the order reaches it.
+- Next step: None.
 
 ### Acceptance
 
 - `assertSupportedRepository` in `tools/git-evidence.mjs` no longer refuses `core.hookspath`, because the bound Git calls are read-only and run no hooks; every other refused key stays refused; tests show the binding accepts `core.hooksPath` and still refuses `core.fsmonitor`; en/es docs note it; an independent review assesses the trust boundary.
+
+### Evidence
+
+- Merged into initiative/I0108, review passed, job-tier stamp on the code commit
 
 ## J032
 
