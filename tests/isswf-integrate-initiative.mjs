@@ -103,7 +103,8 @@ try {
       assert.equal(existsSync(f.worktree), true, 'the job worktree stays');
     };
 
-    const allowed = await attempt({ list: allow([FIXTURE]) });
+    // The allowlist lives in the state directory: an isSWF-schema .github/allowed-identities.json that would refuse is not read.
+    const allowed = await attempt({ list: allow([FIXTURE]), legacy: allow([OTHER]) });
     assert.equal(allowed.result.ok, true, JSON.stringify(allowed.result));
     assert.equal(git(allowed.f.origin, 'rev-list', '--parents', '-n', '1', BRANCH), `${initiativeTip(allowed.f)} ${allowed.before.initiative} ${allowed.f.head}`, 'an allowed range merges as before');
 
@@ -117,11 +118,9 @@ try {
     assert.equal(notStrings.result.code, 'identity-allowlist-unreadable', JSON.stringify(notStrings.result));
     assert.equal(notStrings.result.key, 'committerOnlyEmails');
 
-    // The allowlist lives in the state directory, so a project's own .github/allowed-identities.json (issue #79) is never read; an isSWF allowlist left there refuses until it moves.
+    // A project's own .github/allowed-identities.json of another schema (issue #79) is ignored; an isSWF allowlist left there refuses until it moves.
     const projectOwn = await attempt({ legacy: JSON.stringify({ authorEmails: [OTHER], committerEmails: [], accounts: [] }) });
     assert.equal(projectOwn.result.ok, true, JSON.stringify(projectOwn.result));
-    const stateWins = await attempt({ list: allow([FIXTURE]), legacy: allow([OTHER]) });
-    assert.equal(stateWins.result.ok, true, JSON.stringify(stateWins.result));
     const unmoved = await attempt({ legacy: allow([FIXTURE]) });
     assert.deepEqual([unmoved.result.code, unmoved.result.from, unmoved.result.to], ['identity-allowlist-moved', LEGACY, ALLOWLIST], JSON.stringify(unmoved.result));
     assert.equal(initiativeTip(unmoved.f), unmoved.before.initiative, 'nothing is pushed to the initiative branch');
