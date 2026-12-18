@@ -150,7 +150,7 @@ export function parsePlan(markdown) {
 }
 
 /** Initiatives numbered below this one closed before the coordinator recorded the retrospective answer, so their plans are not read for it. */
-export const RETROSPECTIVE_FROM = 103;
+const RETROSPECTIVE_FROM = 103;
 // The three answers references/closing.md records in `## Decisions` when an initiative closes.
 const RETROSPECTIVE_LINE = /^- (?:Operator \S+: retrospective (?:skipped at close\.|accepted\b)|Coordinator \S+: retrospective skipped at close \(no answer\)\.)/mu;
 
