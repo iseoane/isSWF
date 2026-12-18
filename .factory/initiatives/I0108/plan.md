@@ -149,13 +149,13 @@ Integration: initiative-branch
 
 ## J007
 
-- Status: pending
+- Status: in-progress
 - Size: S, methodology text and trigger table
 - Objective: The planner gets a trigger in the coordinator's trigger table and may deliver the impact map
 - Depends on: J003
-- Brief: [brief-r1.md](jobs/J007/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J007/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when the operator starts this job or the initiative.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
