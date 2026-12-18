@@ -112,19 +112,23 @@ const ROLE_FIELDS = {
   researcher: ['Researcher reading map:'],
 };
 
+const bareLine = line => line.replace(/^\s*(?:[-*]\s+)?/u, '');
+const indentOf = line => /^\s*/u.exec(line)[0].length;
+
+// The filled lines of a field: the value on its label's line and the non-placeholder lines nested under it; empty when the label is absent or unfilled.
+function fieldLines(text, label) {
+  const lines = text.split(/\r?\n/u);
+  const at = lines.findIndex(line => bareLine(line).startsWith(label));
+  if (at === -1) return [];
+  const rest = lines.slice(at + 1);
+  const end = rest.findIndex(line => line.trim() && indentOf(line) <= indentOf(lines[at]));
+  return [bareLine(lines[at]).slice(label.length), ...rest.slice(0, end === -1 ? undefined : end)].filter(line => filledValue(bareLine(line)));
+}
+
 // A field is filled by a value on its own line or by a non-placeholder line nested under it.
 function roleFieldViolations(text) {
-  const lines = text.split(/\r?\n/u);
-  const indentOf = line => /^\s*/u.exec(line)[0].length;
-  const bare = line => line.replace(/^\s*(?:[-*]\s+)?/u, '');
-  return (ROLE_FIELDS[parseRole(text)] ?? []).filter(label => {
-    const at = lines.findIndex(line => bare(line).startsWith(label));
-    if (at === -1) return true;
-    if (filledValue(bare(lines[at]).slice(label.length))) return false;
-    const rest = lines.slice(at + 1);
-    const end = rest.findIndex(line => line.trim() && indentOf(line) <= indentOf(lines[at]));
-    return !rest.slice(0, end === -1 ? undefined : end).some(line => filledValue(bare(line)));
-  }).map(label => ({ code: 'role-field-unfilled', field: label, message: `a new ${parseRole(text)} record lacks a filled "${label}" (the template placeholder counts as unfilled)` }));
+  return (ROLE_FIELDS[parseRole(text)] ?? []).filter(label => !fieldLines(text, label).length)
+    .map(label => ({ code: 'role-field-unfilled', field: label, message: `a new ${parseRole(text)} record lacks a filled "${label}" (the template placeholder counts as unfilled)` }));
 }
 
 // A new record states its memory and index use when the brief it cites says a tool was available. An empty value or the
@@ -134,6 +138,68 @@ function memoryViolations(text, brief) {
   if (!filledValue(briefLine) || !TOOL_AVAILABLE.test(briefLine)) return [];
   const stated = text.split(/\r?\n/u).some(line => filledValue(MEMORY_LABEL.exec(line)?.[1]));
   return stated ? [] : [{ code: 'memory-line-missing', field: 'Memory and index:', message: 'the brief says Engram or Codegraph was available and the record has no filled "Memory and index:" line (consulted, saved, unavailable, or not useful with a reason)' }];
+}
+
+const METHOD_SELECTED = /^\s*(?:[-*]\s+)?`?([^:`\n]+?)`?:\s*selected:/iu;
+const BRIEF_METHODS_LABEL = /^\s*(?:[-*]\s+)?Selected methods and required evidence\b[^:]*:/iu;
+const BRIEF_REFERENCES_LABEL = /^\s*(?:[-*]\s+)?Required engineering references\b[^:]*:/iu;
+const POSITIVE_OUTCOME = /(?<!\bnot\s+)\b(?:applied|observed|visible)\b|\b(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b|[\w-]+\.(?:mjs|cjs|js|ts|tsx|json|md|ya?ml|sh|ps1)\b|[\w-]+\/[\w.-]+/iu;
+const NEGATIVE_OUTCOME = /\bnot (?:applicable|applied)\b[\s,:.\u2013\u2014-]*\w/iu;
+
+// The text of a brief field: its label's value and the lines nested under it.
+function briefField(brief, label) {
+  const lines = brief.split(/\r?\n/u);
+  const at = lines.findIndex(line => label.test(line));
+  if (at === -1) return '';
+  const rest = lines.slice(at + 1);
+  const end = rest.findIndex(line => line.trim() && indentOf(line) <= indentOf(lines[at]));
+  return [lines[at].replace(label, ''), ...rest.slice(0, end === -1 ? undefined : end)].join('\n');
+}
+
+// The methods a brief selects: each `<resource>: selected:` line, or the isswf-* names of the older "Selected methods and required evidence:" field unless it says none.
+function selectedMethods(brief) {
+  const lines = brief.split(/\r?\n/u).map(line => METHOD_SELECTED.exec(line)?.[1].trim()).filter(Boolean);
+  const older = briefField(brief, BRIEF_METHODS_LABEL);
+  return [...new Set([...lines, ...(/^\W*none\b/iu.test(older.trim()) ? [] : older.match(/isswf-[a-z]+/gu) ?? [])].map(name => name.toLowerCase()))];
+}
+
+// The references a brief lists, each by the file name of its path (a SKILL.md by its directory), without `.md`.
+function listedReferences(brief) {
+  const names = (briefField(brief, BRIEF_REFERENCES_LABEL).match(/[\w./-]+\.md\b/gu) ?? []).map(path => path.split('/').slice(/\/SKILL\.md$/u.test(path) ? -2 : -1)[0].replace(/\.md$/u, '').toLowerCase());
+  return [...new Set(names)];
+}
+
+// A resource is accounted for by one entry of the field (a line split at "; ", with the lines nested under it) that names it and states an outcome.
+function applicationEntries(text, label) {
+  const lines = fieldLines(text, label);
+  const top = Math.min(...lines.map(indentOf));
+  const entries = [];
+  for (const line of lines) {
+    if (entries.length && indentOf(line) > top) entries[entries.length - 1] += ` ${line.trim()}`;
+    else entries.push(line.trim());
+  }
+  return entries.flatMap(entry => entry.split(/;\s+/u));
+}
+
+const resourcePattern = name => name.split(/[ -]/u).map(word => word.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')).join('[ -]');
+const namesResource = (entry, name) => new RegExp(`(?<![\\w-])${resourcePattern(name)}(?![\\w-])`, 'iu').test(entry);
+// The entry without the name, file name or path (and backticks) of any resource of its field, so a token naming a resource never counts as an outcome.
+const withoutResources = (entry, names) => names.reduce((rest, name) => rest.replace(new RegExp(`\`?[\\w./-]*${resourcePattern(name)}[\\w./-]*\`?`, 'giu'), ' '), entry);
+const statesOutcome = entry => POSITIVE_OUTCOME.test(entry) || NEGATIVE_OUTCOME.test(entry);
+
+// Each selected method or listed reference of the brief needs an entry in an attempt's field; a review needs a filled assessment when the brief selects a method.
+function applicationViolations(text, brief, kind) {
+  if (!brief) return [];
+  const methods = selectedMethods(brief);
+  if (kind === 'V') {
+    const field = 'Selected-method evidence assessment:';
+    return methods.length && !fieldLines(text, field).length ? [{ code: 'method-assessment-missing', field, message: `the brief selects ${methods.join(', ')} and "${field}" is empty or still the template placeholder` }] : [];
+  }
+  return [['method-application-missing', methods, 'Method application report:', 'selected method'], ['reference-application-missing', listedReferences(brief), 'Required-reference application map:', 'listed reference']].flatMap(([code, resources, field, noun]) => {
+    const entries = applicationEntries(text, field);
+    return resources.filter(name => !entries.some(entry => namesResource(entry, name) && statesOutcome(withoutResources(entry, resources))))
+      .map(name => ({ code, field, message: `the brief names the ${noun} ${name} and "${field}" has no entry for it that states an outcome (applied or observed with a path, line or commit, or not applicable or not applied with a reason)` }));
+  });
 }
 
 export const RESOLUTIONS = ['fixed', 'wrong', 'known-limit', 'not-material', 'dismissed'];
@@ -474,7 +540,7 @@ export function correctionChainRequest({ text, jobRecords }) {
 // The record templates state each rule below on one line that starts with its name; a refusal points the writer to that line.
 // A refusal code maps to the template rule that states it: the checker's `missing-field` is `template-field-missing`, and the round refusals that follow a review are stated by `review-round-without-correction`.
 const TEMPLATE_RULES = new Map([
-  ...['check-without-commit', 'diff-check-unbound', 'trailing-whitespace', 'review-round-without-correction', 'memory-line-missing', 'run-id-unknown', 'role-field-unfilled'].map(rule => [rule, rule]),
+  ...['check-without-commit', 'diff-check-unbound', 'trailing-whitespace', 'review-round-without-correction', 'memory-line-missing', 'run-id-unknown', 'role-field-unfilled', 'method-application-missing', 'reference-application-missing', 'method-assessment-missing'].map(rule => [rule, rule]),
   ['missing-field', 'template-field-missing'],
   ['review-round-unchained', 'review-round-without-correction'],
   ['review-candidate-mismatch', 'review-round-without-correction'],
@@ -492,7 +558,7 @@ export const withRuleHints = (violations, kind) => violations.map(violation => (
  * an existing plan is refused. Without a base (`newRecord` undefined) no plan size is checked.
  * `newRecord` is true for a record absent at the base; only a new
  * review is held to a filled verdict line and the finding resolution vocabulary, and only a new attempt to naming the commit of each check it reports as run.
- * `brief` is the text of the brief the record cites; a new record must carry a "Memory and index:" line when it says a tool was available.
+ * `brief` is the text of the brief the record cites; a new record must carry a "Memory and index:" line when it says a tool was available, and an attempt or review states each selected method and listed reference (see `applicationViolations`).
  * `jobRecords` are the job's other records as `{ name, text }`; only a new review's round sequence reads them. `chainsFrom` are the correction candidates that reach the review's candidate through initiative-record commits and clean merges of the configured base branch.
  * `stamps` maps a commit SHA to `stamped`, `unstamped` or `unreadable` for each SHA `passedJobTierShas` names; a new attempt's job-tier `isswf-verify` pass at an `unstamped` commit is refused.
  * `now` is the check time in ms since the epoch; given it, a new record's report or review timestamp must parse and be no later than `now` plus TIMESTAMP_TOLERANCE_MS. Without it the timestamp is not checked.
@@ -504,7 +570,7 @@ export function checkRecord({ path, text, jobFiles, basePlan, newRecord, launche
   const name = baseName(path);
   let violations = [];
   if (name === 'plan.md') violations = planViolations(text, jobFiles, basePlan, newRecord);
-  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...verdictViolations(text), ...defectClassViolations(text), ...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true ? trailingWhitespaceViolations(text) : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...stampViolations(text, stamps), ...roleFieldViolations(text), ...changedPathsLabelViolations(text), ...changedPathViolations(text, diffPaths)] : []), ...(newRecord === true && name[0] in TIMESTAMP_LABELS ? timestampViolations(name[0], text, now) : []), ...(newRecord === true ? [...identityViolations(path, name, text), ...memoryViolations(text, brief), ...briefSizeViolations(brief)] : [])];
+  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...verdictViolations(text), ...defectClassViolations(text), ...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true ? trailingWhitespaceViolations(text) : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...stampViolations(text, stamps), ...roleFieldViolations(text), ...changedPathsLabelViolations(text), ...changedPathViolations(text, diffPaths)] : []), ...(newRecord === true && name[0] in TIMESTAMP_LABELS ? timestampViolations(name[0], text, now) : []), ...(newRecord === true ? [...identityViolations(path, name, text), ...memoryViolations(text, brief), ...applicationViolations(text, brief, name[0]), ...briefSizeViolations(brief)] : [])];
   if (RECORD_NAME.test(name)) violations = withRuleHints(violations, name[0]);
   return { ok: violations.length === 0, violations };
 }
