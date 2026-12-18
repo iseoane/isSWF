@@ -151,4 +151,17 @@ export function parsePlan(markdown) {
 
 /** Initiatives numbered below this one closed before the coordinator recorded the retrospective answer, so their plans are not read for it. */
 export const RETROSPECTIVE_FROM = 103;
-export function retrospectiveMissing() { return false; }
+// The three answers references/closing.md records in `## Decisions` when an initiative closes.
+const RETROSPECTIVE_LINE = /^- (?:Operator \S+: retrospective (?:skipped at close\.|accepted\b)|Coordinator \S+: retrospective skipped at close \(no answer\)\.)/mu;
+
+/** True when initiative `id` from `RETROSPECTIVE_FROM` on has every job completed and its `## Decisions` holds none of the three retrospective lines; a plan that does not parse is not reported. */
+export function retrospectiveMissing(id, markdown) {
+  if (Number(String(id).slice(1)) < RETROSPECTIVE_FROM) return false;
+  let jobs;
+  try { jobs = parsePlan(markdown); } catch { return false; }
+  if (!jobs.length || jobs.some(job => job.reportedStatus !== 'completed')) return false;
+  const lines = markdown.split(/\r?\n/u), start = lines.findIndex(line => /^## Decisions\s*$/u.test(line));
+  if (start < 0) return true;
+  const end = lines.findIndex((line, index) => index > start && isLevel2Heading(line));
+  return !RETROSPECTIVE_LINE.test(lines.slice(start + 1, end < 0 ? undefined : end).join('\n'));
+}

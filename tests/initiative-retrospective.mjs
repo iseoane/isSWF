@@ -71,3 +71,7 @@ try {
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }
+
+// The Pi initiatives widget names them on one line.
+const { renderLines } = await load('tools/isswf-initiatives-pi-extension.mjs');
+assert.deepEqual(renderLines({ initiatives: [], unopened: [], retrospectivePending: [{ id: 'I0104', title: 'Closed' }] }), ['⚠ retrospective line missing: I0104']);

@@ -1,6 +1,6 @@
 // No Node imports and no `process` access: hook runtimes that only offer an injected fs (the Claude
 // Code pane's `$.fs`) load this module. tools/isswf-snapshot.mjs is the Node wrapper.
-import { deriveJobState, nextJob, parsePlan, planErrorDetail, planType } from './isswf-plan-core.mjs';
+import { deriveJobState, nextJob, parsePlan, planErrorDetail, planType, retrospectiveMissing } from './isswf-plan-core.mjs';
 
 export const SCHEMA_VERSION = 1;
 
@@ -248,7 +248,7 @@ async function readInitiative(fs, id, dir, worktreeStateDirs, skipped, { include
   }
   // A closed initiative is not drawn by default, so its job folders are never opened; reporting opts in.
   if (!includeCompleted && jobs.every(job => job.reportedStatus === 'completed')) {
-    return { id, title: title ?? UNKNOWN, status: 'closed', jobs: jobs.map(job => ({ id: job.id, status: job.reportedStatus, dependsOn: job.dependencies, blocker: job.blocker })) };
+    return { id, title: title ?? UNKNOWN, status: 'closed', ...(retrospectiveMissing(id, plan) && { retrospectiveMissing: true }), jobs: jobs.map(job => ({ id: job.id, status: job.reportedStatus, dependsOn: job.dependencies, blocker: job.blocker })) };
   }
   // Only worktrees that hold this initiative's job folders are listed per job.
   const worktreeBases = [];
@@ -269,14 +269,14 @@ async function readInitiative(fs, id, dir, worktreeStateDirs, skipped, { include
  * next eligible job and the non-completed jobs whose blocker is not `None.`. An initiative whose plan cannot be parsed keeps its id,
  * status and reason. The snapshot's jobs name dependencies `dependsOn`; `nextJob` reads the portfolio's `dependencies`.
  */
-export function portfolioInitiative({ id, title, status, jobs = [], reason }) {
+export function portfolioInitiative({ id, title, status, jobs = [], reason, retrospectiveMissing: retrospectivePending }) {
   if (!['parsed', 'observed', 'closed'].includes(status)) return { id, status: 'unknown', ...(reason && { reason }) };
   const counts = {};
   for (const job of jobs) counts[job.status] = (counts[job.status] ?? 0) + 1;
   const open = jobs.some(job => job.status !== 'completed');
   const awaitingOperator = jobs.filter(job => job.status !== 'completed' && job.blocker !== NO_BLOCKER).map(({ id: jobId, status: jobStatus, blocker }) => ({ id: jobId, status: jobStatus, blocker }));
   const withDependencies = jobs.map(job => ({ ...job, dependencies: job.dependencies ?? job.dependsOn ?? [] }));
-  return { id, title, status: 'observed', open, counts, ...(open && { next: nextJob(withDependencies), awaitingOperator }) };
+  return { id, title, status: 'observed', open, counts, ...(open && { next: nextJob(withDependencies), awaitingOperator }), ...(!open && retrospectivePending && { retrospectivePending }) };
 }
 
 const isAbsolute = path => /^(?:[\\/]|[A-Za-z]:[\\/])/.test(path);
@@ -383,8 +383,12 @@ export async function readSnapshot(project, fs, options = {}) {
   const snapshot = await readInitiatives(project, fs, options);
   const initiatives = [];
   const unopened = [];
+  const retrospectivePending = [];
   for (const initiative of snapshot.initiatives) {
-    if (initiative.status === 'closed') continue;
+    if (initiative.status === 'closed') {
+      if (initiative.retrospectiveMissing) retrospectivePending.push({ id: initiative.id, title: initiative.title });
+      continue;
+    }
     const { jobs } = initiative;
     if (initiative.status === 'parsed' && jobs.every(j => j.status === 'pending' && j.recordCount === 0)) {
       unopened.push({ id: initiative.id, title: initiative.title });
@@ -392,5 +396,5 @@ export async function readSnapshot(project, fs, options = {}) {
     }
     initiatives.push(initiative);
   }
-  return { ...snapshot, initiatives, unopened };
+  return { ...snapshot, initiatives, unopened, retrospectivePending };
 }
