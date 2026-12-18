@@ -46,13 +46,13 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: A review record whose base breaks the job's review chain is refused
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: A001 under brief r1, then review V001.
+- Next step: None.
 
 ### Acceptance
 
@@ -60,4 +60,4 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V001 pass at cb1d05f0; job tier found a stale parity expectation, fixed by the coordinator (A002); V002 pass at 9f45605f; job tier exit 0 in 97 s at 406d39c4
