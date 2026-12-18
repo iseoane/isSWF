@@ -70,9 +70,11 @@ export function briefSectionProblems(briefText) {
   return problems;
 }
 
-const decisionFor = (entries, resource) => entries.find(text => text.toLowerCase().startsWith(`${resource.toLowerCase()}:`))?.slice(resource.length + 1).trim();
+/** The decision text after `<resource>:` in the entries, or undefined when no entry names the resource. */
+export const decisionFor = (entries, resource) => entries.find(text => text.toLowerCase().startsWith(`${resource.toLowerCase()}:`))?.slice(resource.length + 1).trim();
 
-function methodologyEntries(briefText) {
+/** The nested bullets of a brief's `Methodology considered` field as text with code marks removed, or undefined when the brief has no such field. */
+export function methodologyEntries(briefText) {
   const lines = briefText.split(/\r?\n/u);
   const start = lines.findIndex(line => /^- Methodology considered\b/u.test(line));
   if (start < 0) return undefined;

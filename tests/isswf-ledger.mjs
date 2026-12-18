@@ -239,7 +239,7 @@ try {
   const expectedUsage = [
     { resource: 'isswf-tdd', selected: 1, declined: 2, absent: 1, declineReasons: [{ reason: 'no test path', count: 2 }], consumption: { observed: 1, selfReported: 1, consumed: 2, missing: 0, unclassified: 0 } },
     { resource: 'planner', selected: 0, declined: 3, absent: 1, declineReasons: [{ reason: 'trigger does not apply.', count: 3 }], consumption: { observed: 0, selfReported: 2, consumed: 0, missing: 2, unclassified: 0 } },
-    { resource: 'isswf-interview', selected: 0, declined: 2, absent: 2, declineReasons: [{ reason: 'the operator accepted this', count: 1 }, { reason: 'other reason', count: 1 }], consumption: { observed: 0, selfReported: 0, consumed: 0, missing: 0, unclassified: 1 } },
+    { resource: 'isswf-interview', selected: 0, declined: 2, absent: 2, declineReasons: [{ reason: 'other reason', count: 1 }, { reason: 'the operator accepted this', count: 1 }], consumption: { observed: 0, selfReported: 0, consumed: 0, missing: 0, unclassified: 1 } },
   ];
 
   // The decision comes from the latest brief only; a brief with no field, or no entry for a resource, is counted apart as absent; reasons are grouped after whitespace and case.
@@ -262,11 +262,11 @@ try {
     assert.deepEqual(only.resources.map(entry => [entry.resource, entry.selected, entry.declined, entry.absent]), [['isswf-tdd', 0, 1, 1], ['planner', 0, 1, 1], ['isswf-interview', 0, 1, 1]]);
   });
 
-  // The command lists the resources of the coordinator skill's trigger table and refuses a project without a state directory.
+  // The command lists the resources of the coordinator skill's trigger table (the I0001 fixture brief has no field, so each is absent) and refuses a project without a state directory.
   test('methodology command prints the trigger table resources', async () => {
     const result = await cliResult(['methodology', '--project', project, '--initiative', 'I0001']);
     assert.equal(result.exitCode, 0, result.text);
-    assert.deepEqual(result.out.resources.slice(0, 2).map(entry => [entry.resource, entry.selected, entry.declined, entry.absent]), [['isswf-writing', 0, 0, 0], ['isswf-interview', 0, 0, 0]]);
+    assert.deepEqual(result.out.resources.slice(0, 2).map(entry => [entry.resource, entry.selected, entry.declined, entry.absent]), [['isswf-writing', 0, 0, 1], ['isswf-interview', 0, 0, 1]]);
     assert.ok(result.out.resources.some(entry => entry.resource === 'isswf-tdd'));
     const empty = join(temp, 'empty-methodology');
     await mkdir(empty);
