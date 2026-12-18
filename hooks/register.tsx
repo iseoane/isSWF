@@ -84,6 +84,7 @@ const LABELS = {
     line: 'línea',
     completed: 'completados',
     inactive: 'No activas',
+    retrospectiveMissing: 'falta la línea de retrospectiva',
     tabs: { initiatives: 'Iniciativas', agents: 'Agentes', files: 'Archivos' } as Record<string, string>,
     on: 'sí',
     off: 'no',
@@ -133,6 +134,7 @@ const LABELS = {
     line: 'line',
     completed: 'completed',
     inactive: 'Inactive',
+    retrospectiveMissing: 'retrospective line missing',
     tabs: { initiatives: 'Initiatives', agents: 'Agents', files: 'Files' } as Record<string, string>,
     on: 'yes',
     off: 'no',
@@ -1338,6 +1340,7 @@ export const register: Register = (on, options) => {
           })}
           {unopened.map((u: any) => <Text dimColor>○ {u.id} · {u.title}</Text>)}
         </Box>
+        {snapshot.retrospectivePending.map((r: any) => <Text color="warning">⚠ {r.id} · {r.title} · {t.retrospectiveMissing}</Text>)}
       </Box>
     )
   })

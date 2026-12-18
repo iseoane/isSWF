@@ -59,13 +59,14 @@ function initiativeLine({ id, title, status, jobs }) {
   return [`${clean(id)} ${clean(title)}`, ...parts].join(' · ');
 }
 
-/** The widget's lines for a snapshot: one per initiative, a count of the ones left out, and one for the unopened. */
-export function renderLines({ initiatives, unopened }, max = MAX_LINES) {
-  const slots = max - (unopened.length ? 1 : 0);
+/** The widget's lines for a snapshot: one per initiative, a count of the ones left out, one for the unopened and one for the closed initiatives without their retrospective line. */
+export function renderLines({ initiatives, unopened, retrospectivePending = [] }, max = MAX_LINES) {
+  const slots = max - (unopened.length ? 1 : 0) - (retrospectivePending.length ? 1 : 0);
   const shown = initiatives.length > slots ? initiatives.slice(0, slots - 1) : initiatives;
   const lines = shown.map(initiativeLine);
   if (shown.length < initiatives.length) lines.push(`+${initiatives.length - shown.length} more initiatives`);
   if (unopened.length) lines.push(`○ ${unopened.length} unopened: ${unopened.slice(0, UNOPENED_IDS).map(item => clean(item.id)).join(' ')}${unopened.length > UNOPENED_IDS ? ` +${unopened.length - UNOPENED_IDS}` : ''}`);
+  if (retrospectivePending.length) lines.push(`⚠ retrospective line missing: ${retrospectivePending.map(item => clean(item.id)).join(' ')}`);
   return lines;
 }
 

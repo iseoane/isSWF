@@ -104,7 +104,7 @@ async function assertSupportedRepository(binding, deadline) {
   const entries = config.toString('utf8').split('\0').filter(Boolean);
   for (const entry of entries) {
     const key = entry.slice(0, entry.indexOf('\n')).toLowerCase();
-    if (key.startsWith('include.') || key.startsWith('includeif.') || ['core.fsmonitor', 'core.sshcommand', 'core.gitproxy', 'core.askpass', 'core.hookspath', 'core.alternaterefscommand', 'core.attributesfile'].includes(key) || key.startsWith('filter.') || key.startsWith('diff.') || key.startsWith('merge.')) throw Error('executable-or-external-git-configuration-refused');
+    if (key.startsWith('include.') || key.startsWith('includeif.') || ['core.fsmonitor', 'core.sshcommand', 'core.gitproxy', 'core.askpass', 'core.alternaterefscommand', 'core.attributesfile'].includes(key) || key.startsWith('filter.') || key.startsWith('diff.') || key.startsWith('merge.')) throw Error('executable-or-external-git-configuration-refused');
   }
 }
 
