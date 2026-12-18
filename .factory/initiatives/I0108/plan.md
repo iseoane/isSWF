@@ -562,17 +562,21 @@ Integration: initiative-branch
 
 ## J037
 
-- Status: in-progress
+- Status: completed
 - Size: S, record check
 - Objective: Trailing whitespace in an initiative record and a `git diff --check` reported clean without the candidate range are caught when the record is written, not by the reviewer
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J037/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - The attempt template no longer leaves a label line ending in a space when its nested lines are filled; the record checker used by attempt and review records (and the plan commit guard for staged records) refuses a record line with trailing whitespace, naming file and line; an attempt record's `git diff --check` line must name the base range it ran over (`git diff --check <base> <candidate>` or equivalent), otherwise it is refused as unbound; focused tests cover both refusals and an accepted record; en/es docs match. Found 2026-12-18: J009 V002 F6, J023 V001 F1 and J032 V001 F1 failed on this alone.
+
+### Evidence
+
+- Merged into initiative/I0108, review passed, job-tier stamp on the code commit
 
 ## J038
 
