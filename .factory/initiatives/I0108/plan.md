@@ -14,6 +14,9 @@ Integration: initiative-branch
 - P2 (stage 1, research): before an S-or-larger brief, require an impact map (consumers, existing guards, reusable helpers) from a researcher or from the coordinator with Codegraph, and check that the brief carries it.
 - P3 (stage 1, child results): `record-check` verifies the required result sections of a diagnostician (reproduction, causal evidence) and of a researcher (reading map); quality stays a semantic judgment.
 - P4 (stage 1, memory guard): the memory-use hook checks presence only, not order; consider requiring the Engram/Codegraph call before the first plan or brief edit.
+- P5 (stage 2, brief grounding): the brief's reading map (consumers, reusable helpers, tests) and quality inventory become required sections the plan commit guard checks for presence.
+- P6 (stage 2, sizing): the dispatch guard refuses an L job unless the plan's `## Decisions` records the operator's decision to keep it whole.
+- P7 (stage 2, planner): the planner has no trigger and is invisible to `Methodology considered`; add it to the trigger table (several jobs, shared contracts or state, or an M-or-larger job across modules), drop the planning.md wording that assumes the coordinator plans alone, and let the planner or researcher deliver the P2 impact map.
 
 ## J001
 
