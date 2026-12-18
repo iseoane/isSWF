@@ -637,17 +637,21 @@ Integration: initiative-branch
 
 ## J038
 
-- Status: in-progress
+- Status: completed
 - Size: S, test fix
 - Objective: `tests/isswf-review-prepare.mjs` no longer fails intermittently with `handoff-exists`
 - Depends on: J034
 - Brief: [brief-r1.md](jobs/J038/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - The cause of the intermittent `handoff-exists` failure (seen in J018, J034 and J035 runs, near the relaunch block that reuses one `--out` directory) is shown by a reproduction, and the test or the handoff write is fixed so that a repeated preparation does not collide; the fix keeps the refusal of a genuinely different handoff in an existing directory; the focused test passes in a loop of at least 20 runs, including under parallel load; en/es docs change only if behavior changes. Earlier fix f827c43e (I0104 J007 branch) is not on main: say whether it applies.
+
+### Evidence
+
+- V001 pass (Standards pass, Spec pass); job-tier stamp 1fa9bed6; S1 known-limit, I1 not-material
 
 ## J039
 
