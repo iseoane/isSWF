@@ -273,6 +273,16 @@ assert.deepEqual(stampCodes(verifyEntry(unstampedSha), undefined), [], 'without 
 assert.deepEqual(stampCodes(verifyEntry(unstampedSha, 'exit 1, check failed'), { [unstampedSha]: 'unstamped' }), [], 'a reported failure claims no stamp');
 assert.deepEqual(stampCodes(`: \`node tools/isswf-verify.mjs --tier initiative\` exit 0 at ${unstampedSha}`, { [unstampedSha]: 'unstamped' }), [], 'only the job tier is judged');
 assert.deepEqual(stampCodes(`: on earlier code ${unstampedSha} (not the candidate) \`node tools/isswf-verify.mjs --tier job\` exit 0`, { [unstampedSha]: 'unstamped' }), [], 'earlier code is not the candidate');
+// The commit of a job-tier entry resolves like the other check rules: its own `at <sha>` anywhere in it, else the SHA the label names; a SHA without "at" marks earlier code.
+const jobTier = '`node tools/isswf-verify.mjs --project /p --tier job`';
+const unstamped = { [unstampedSha]: 'unstamped' };
+for (const [name, checks] of [
+  ['trailing at <sha>', `: ${jobTier} exit 0 at ${unstampedSha}`],
+  ['label-level SHA', ` (code head ${unstampedSha}): ${jobTier} exit 0`],
+  ['--tier=job', `: at ${unstampedSha}: \`node tools/isswf-verify.mjs --project /p --tier=job\` exit 0`],
+]) assert.deepEqual(stampCodes(checks, unstamped).map(({ code }) => code), ['check-unstamped'], name);
+assert.deepEqual(stampCodes(` (code head ${unstampedSha}): on earlier code ${'c'.repeat(40)} (not the candidate) ${jobTier} exit 0`, unstamped), [], 'an entry about earlier code stays ignored beside a label SHA');
+assert.deepEqual(stampCodes(`: ${jobTier} exit 0 on earlier code ${unstampedSha}`, unstamped), [], 'a trailing SHA without "at" is earlier code');
 const { passedJobTierShas } = await import(pathToFileURL(join(source, 'tools/isswf-record-check-core.mjs')));
 assert.deepEqual(passedJobTierShas(withChecks(`${verifyEntry(unstampedSha)}; node tests/x.mjs . exit 0 at ${sha}`)), [unstampedSha]);
 for (const skipped of ['Not run: node tests/x.mjs . (needs a live host)', 'node tests/x.mjs . skipped: outside the tier', 'tests/x.mjs not run, check-quality is a close check', 'None.']) assert.deepEqual(checkCodes(`: ${skipped}`), [], skipped);
