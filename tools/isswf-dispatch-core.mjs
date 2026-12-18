@@ -784,7 +784,7 @@ async function omittedResources(checkout, task, factoryRoot) {
   const brief = BRIEF_PATH.exec(task);
   if (brief === null) return [];
   const text = await readFile(join(checkout, stateDirectory(checkout), ...brief[0].split(/[\\/]/u)), 'utf8').catch(() => undefined);
-  if (text === undefined) return [];
+  if (text === undefined) throw fail('task-resources-unverifiable', `the brief ${brief[0]} cannot be read from the checkout, so its selected resources cannot be checked against the task`);
   const skill = await readFile(join(factoryRoot, '.agents/skills/isswf-coordinator/SKILL.md'), 'utf8').catch(() => undefined);
   if (skill === undefined) throw fail('task-resources-unverifiable', `the trigger table at ${join(factoryRoot, '.agents/skills/isswf-coordinator/SKILL.md')} cannot be read, so the brief's selected resources cannot be checked against the task`);
   return selectedResourcePaths(text, skill).map(({ path }) => `${factoryRoot.replace(/[\\/]+$/u, '')}/${path}`).filter(path => !namesPath(task, path));
