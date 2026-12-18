@@ -28,6 +28,8 @@ Integration: initiative-branch
 - 2026-12-18: Operator: "Ok pues adelantalo": J029 starts now, ahead of the order, because an unfilled review record blocked plan commits four times this session.
 - 2026-12-18: Operator: "Dale" to J034: the record templates state every rule the checkers enforce (most of the coordinator's manual record fixes this session came from rules the templates do not state).
 - 2026-12-18: Operator asked to keep the machine busy ("solo hay 1 agente corriendo ahora mismo no?"). Next batch: J030, J031 and J032 start now; J018 and J023 wait for J029 because all three edit the plan commit guard.
+- 2026-12-18: Operator: "ok probemos con un opus low??". Then "o opus medium?" and "ok" to one of each: J018 A001 runs on Opus low and J023 A001 on Opus medium, through the per-call `Override: model=<m> effort=<e>` task line; Sonnet medium stays the selection. Compare review rounds, method findings and cost with the Sonnet attempts of this initiative before changing `dispatch-selection.json`.
+- 2026-12-18: Operator: "lo que pasa que es el mismo modelo y esfuerzo que el revisor" and "ok prueba asi": J018 runs Opus low with an Opus medium reviewer (per-call override), J023 Opus medium with the usual Opus low reviewer. Both start now, beside J029 on the same guard; each keeps its condition in its own function.
 
 - 2026-12-18: During the I0108 workflow review (stage 5, integration) the coordinator observed that the LOW/MEDIUM/HIGH risk that decides whether a job merges under the standing permission is the coordinator's own unrecorded judgment, and proposed a check (I0108 J013). Operator: "lo del juicio lo tratare a futuro". The operator then asked to evaluate Warp's merge-risk page (https://www.warp.dev/merge-risk and its skill warpdotdev/common-skills `.agents/skills/merge-risk/SKILL.md`: Alignment, Impact x2, Verification x2, Rollback cost x1.5, Error detection; weighted mean, low < 1.5, medium < 2.25, high >= 2.25), the Claude Ship post (https://claude.dev/blog/the-work-after-you-open-a-pr/: Claude Approvals path rules, strictest rule wins, no-override human paths, observe before enforce) and Claude Code's eval-builder. Coordinator recommendation: the independent reviewer scores merge risk with an adapted rubric, mechanical floors from machine-readable person-only paths cannot be lowered, `isswf-integrate` reads the risk from the review record, observe mode first; Claude Approvals, /ship and /steward stay outside the factory (Claude-only, cloud, billed, no Windows watch). Operator: "añadelo como inicitiva no?", then "perdon queria decir como jobs de la 108": the merge-risk work is jobs J013-J017 of I0108 (the briefly created I0109 was removed before publication). Each job is pending until the operator starts it.
 - 2026-12-18: Reserved: `REVIEW.md` and grant or authority code are operator-reserved changes; J013 and J016 touch them and need the operator's approval at integration even under an initiative start.
@@ -276,13 +278,13 @@ Integration: initiative-branch
 
 ## J018
 
-- Status: pending
+- Status: in-progress
 - Size: S, status reading plus one commit guard condition
 - Objective: A closed initiative without its retrospective decision line is reported as pending, and blocks starting another initiative's job until recorded
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J018/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J018/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when the operator starts this job or the initiative.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
@@ -346,13 +348,13 @@ Integration: initiative-branch
 
 ## J023
 
-- Status: pending
+- Status: in-progress
 - Size: S, close check and status listing
 - Objective: Closing an initiative with open `## Proposals` requires the operator's recorded decision on each one, and `isswf-status` lists open proposals across initiatives
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J023/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J023/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when the operator starts this job or the initiative.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
