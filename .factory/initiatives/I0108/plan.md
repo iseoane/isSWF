@@ -821,14 +821,18 @@ Integration: initiative-branch
 
 ## J044
 
-- Status: in-progress
+- Status: completed
 - Size: S, worktree preparation
 - Objective: Preparing a job worktree from a base that is behind the initiative branch tip is refused, so a job never starts from a stale base
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J044/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - `tools/isswf-worktree.mjs prepare` for an initiative job refuses a `--base` that is not the current tip of the initiative branch on the remote (or the local ref when no remote exists), with a named code that gives both SHAs, unless an explicit flag states why an older base is wanted; a base equal to the tip is accepted; no network access beyond the fetch the operator's setup already allows; Linux and Windows paths; focused tests; en/es docs. Found 2026-12-19 during I0108: a job base taken from a stale local ref needed a rebase.
+
+### Evidence
+
+- V002 pass (delta 34bb81be..3ce68119), merge risk low; A002 job-tier verify exit 0
