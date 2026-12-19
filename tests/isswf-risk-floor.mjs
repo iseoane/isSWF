@@ -48,7 +48,7 @@ for (const stamp of ['unstamped', 'unreadable']) {
   assert.ok(floor.reason.includes('job-tier') && floor.reason.includes(stamp), floor.reason);
 }
 
-// A brief-named check without a result in the checks block makes Verification poor; a result, the range check's cover, or a skip decides it.
+// A brief-named check without a result in the checks block makes Verification poor; an eligible check decides it by its result or its skip; a check the selector marks not-eligible does not floor.
 const ran = { argv: ['node', repo('tests', 'a.mjs'), '.'], commit: null, exitCode: 1, signal: null, timedOut: false };
 const brief = ['node tests/a.mjs .', 'git diff --check', 'node tests/b.mjs .', 'node tests/c.mjs .', 'node tests/d.mjs .'];
 const checks = [
@@ -64,6 +64,16 @@ for (const [floor, command] of unrun.map((floor, index) => [floor, ['node tests/
   assert.ok(floor.reason.includes(command), floor.reason);
 }
 assert.deepEqual(floors({ briefChecks: brief.slice(0, 2), checks }), [], 'a failed check still has a result, and the range check covers the bare diff check');
+
+// The job-tier verify command has a placeholder, so the selector never runs it: it is not-eligible and does not floor, while an eligible check skipped for its checkout does.
+const verify = 'node tools/isswf-verify.mjs --project <worktree> --tier job';
+const passing = [{ argv: ['git', 'diff', '--check', 'x', 'y'], covers: ['git diff --check'], exitCode: 0, timedOut: false }, { ...ran, exitCode: 0 }];
+const placeholderBrief = ['node tests/a.mjs .', 'git diff --check', verify];
+assert.deepEqual(floors({ briefChecks: placeholderBrief, checks: passing, skipped: [{ command: verify, reason: 'not-eligible' }] }), [], 'a not-eligible check does not floor');
+assert.deepEqual(floors({ briefChecks: [...placeholderBrief, 'node tests/e.mjs .'], checks: passing, skipped: [{ command: verify, reason: 'not-eligible' }, { command: 'node tests/e.mjs .', reason: 'not-in-brief' }] }), [], 'a not-in-brief entry does not floor');
+const skippedRun = only(floors({ briefChecks: [...placeholderBrief, 'node tests/e.mjs .'], checks: passing, skipped: [{ command: verify, reason: 'not-eligible' }, { command: 'node tests/e.mjs .', reason: 'checkout-not-clean' }] }), 'verification');
+assert.deepEqual(skippedRun.map(floor => floor.source), ['check-without-result']);
+assert.ok(skippedRun[0].reason.includes('node tests/e.mjs .'), skippedRun[0].reason);
 
 // No floor applies when none of the sources hold, and the floor line says so.
 assert.deepEqual(floors({ paths: ['docs/en/operations.md', repo('tools', 'isswf-status.mjs')] }), []);
