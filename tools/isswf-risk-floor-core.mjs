@@ -10,7 +10,7 @@ const LEVELS = ['low', 'medium', 'high'];
 export const levelRank = level => LEVELS.indexOf(level);
 
 /** The dimensions a floor can name, in the order the floor line lists them. */
-export const FLOOR_DIMENSIONS = ['overall', 'rollback-cost', 'verification'];
+const FLOOR_DIMENSIONS = ['overall', 'rollback-cost', 'verification'];
 
 /**
  * Code the gate-tamper flags do not cover whose change is costly to undo, by what it holds. Check, guard and hook tools are flagged by
@@ -18,7 +18,7 @@ export const FLOOR_DIMENSIONS = ['overall', 'rollback-cost', 'verification'];
  * and plans are stored under; state-directory code decides where the factory keeps its state. A bad change in any of them leaves
  * data written under the wrong shape or place, which a code revert does not undo. Records under an initiatives directory alone are not code.
  */
-export const DECLARED_PATHS = [
+const DECLARED_PATHS = [
   { kind: 'authority', pattern: /^tools\/isswf-(?:dispatch[^/]*|command-core|host-command)\.mjs$/u },
   { kind: 'persisted-key', pattern: /^tools\/isswf-(?:plan|record-new|snapshot|ledger|runs|proposals|misses)-core\.mjs$/u },
   { kind: 'persisted-key', pattern: /^\.(?:isswf|factory)\/(?:dispatch-selection\.json|templates\/)/u },
