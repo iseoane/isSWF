@@ -62,7 +62,7 @@ Integration: initiative-branch
 - 2026-12-19: The third CI run of #80 passed every test that ran on windows-latest, but the `Package and host discovery` job reached its 15-minute timeout. Asked, operator chose "Ronda 5: subir a 30 min": J046 round 5 (brief r5, worker A005, reviewer V005) raises that job's timeout to 30 minutes.
 - 2026-12-19: Operator: "si la ci sale en verde integra todo! Y el J017 quizás debería pasar a otra iniciativa para poder cerrar esta con la integración". J017 moves to the new initiative I0111 as its J001 and leaves this plan. Pull request #80 merges once its CI is green at the head, without waiting for the optional native Windows check of J026.
 - 2026-12-19: Pull request #80 merged at 7e6ae985 (main c2311cac) through `isswf-integrate initiative` on green CI at the exact head (run 50482359717; windows-latest 13 min 52 s). Close verification recorded locally at c2311cac in `close-verification.json` (88 checks passed, 4 min 40 s).
-- Operator 2026-12-19: retrospective accepted.
+- Operator 2026-12-19: retrospective accepted. Record: `.factory/retrospectives/2026-12-19-i0108.md`.
 
 ## J001
 
