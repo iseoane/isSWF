@@ -16,7 +16,7 @@ Integration: initiative-branch
 
 - 2026-12-19: Review preparation refused the explanatory suffix on r2’s target SHA (`base-not-recorded`). Revision 3 keeps r2 scope and the original attempt, pins the bare synchronized base and corrects the reviewer description to the actual approved Opus low selection. No review was launched by the refusal.
 
-- 2026-12-19: The coordinator offered a brief I0110 retrospective. Coordinator 2026-12-19: retrospective skipped at close (no answer).
+- Coordinator 2026-12-19: retrospective skipped at close (no answer). A brief retrospective was offered before continuing to I0114.
 
 ## J001
 
