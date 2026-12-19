@@ -66,6 +66,57 @@ const badBase = cliResult('prepare', '--project', project, '--branch', 'worker-f
 assert.equal(badBase.status, 1);
 assert.equal(badBase.out.code, 'base-not-found');
 
+// With --initiative the base must be the tip of the initiative branch: the remote-tracking ref when it exists (where
+// isswf-integrate pushes), else the local one. Git is real here and nothing is fetched.
+await writeFile(join(project, 'source.txt'), 'second\n');
+git('commit', '-qam', 'second');
+const tip = git('rev-parse', 'HEAD');
+git('branch', 'initiative/I1', tip);
+const prepareInitiative = (branch, baseSha, ...extra) => cliResult('prepare', '--project', project, '--branch', branch, '--path', join(worktreeRoot, branch), '--base', baseSha, ...extra);
+const nothingCreated = branch => {
+  assert.equal(git('branch', '--list', branch), '', `${branch} is not created`);
+  assert.doesNotMatch(git('worktree', 'list', '--porcelain'), new RegExp(branch, 'u'), `${branch} has no worktree`);
+};
+
+const atTip = prepareInitiative('init-ok', tip, '--initiative', 'I1');
+assert.equal(atTip.status, 0, JSON.stringify(atTip.out));
+assert.deepEqual(atTip.out.initiative, { ref: 'refs/heads/initiative/I1', tip }, 'the result names the ref and tip compared against');
+
+const stale = prepareInitiative('init-stale', base, '--initiative', 'I1');
+assert.equal(stale.status, 1);
+assert.equal(stale.out.code, 'base-not-initiative-tip');
+for (const text of [base, tip, 'refs/heads/initiative/I1']) assert.ok(stale.out.message.includes(text), `the refusal names ${text}`);
+nothingCreated('init-stale');
+
+const missing = prepareInitiative('init-missing', tip, '--initiative', 'I9');
+assert.equal(missing.status, 1);
+assert.equal(missing.out.code, 'initiative-branch-not-found');
+nothingCreated('init-missing');
+
+const allowed = prepareInitiative('init-allowed', base, '--initiative', 'I1', '--allow-base', 'resume from the first commit');
+assert.equal(allowed.status, 0, JSON.stringify(allowed.out));
+assert.equal(allowed.out.allowBase, 'resume from the first commit', 'the reason is reported');
+assert.equal(allowed.out.base, base);
+
+const emptyReason = prepareInitiative('init-empty', base, '--initiative', 'I1', '--allow-base', '  ');
+assert.equal(emptyReason.status, 1);
+assert.equal(emptyReason.out.code, 'usage');
+nothingCreated('init-empty');
+
+// The remote-tracking ref wins over a stale local ref.
+await writeFile(join(project, 'source.txt'), 'third\n');
+git('commit', '-qam', 'third');
+const remoteTip = git('rev-parse', 'HEAD');
+git('update-ref', 'refs/remotes/origin/initiative/I1', remoteTip);
+const remoteWins = prepareInitiative('init-remote', remoteTip, '--initiative', 'I1');
+assert.equal(remoteWins.status, 0, JSON.stringify(remoteWins.out));
+assert.equal(remoteWins.out.initiative.ref, 'refs/remotes/origin/initiative/I1');
+assert.equal(remoteWins.out.initiative.tip, remoteTip);
+assert.equal(remoteWins.out.initiative.staleLocal, tip, 'a differing local ref is reported');
+const staleLocalBase = prepareInitiative('init-local', tip, '--initiative', 'I1');
+assert.equal(staleLocalBase.out.code, 'base-not-initiative-tip');
+nothingCreated('init-local');
+
 // A relative destination is refused: the coordinator passes an absolute path per its worktree procedure.
 const relative = cliResult('prepare', '--project', project, '--branch', 'worker-five', '--path', 'worktrees/worker-five', '--base', base);
 assert.equal(relative.status, 1);
@@ -117,6 +168,28 @@ const WIN_BASE = 'a'.repeat(40);
   assert.deepEqual(quality, { argv: npm, cwd: destination }, 'the locked install runs in the created worktree');
   const host = fake.calls.find(call => call.argv.includes('tooling/host-tests'));
   assert.deepEqual(host, { argv: npmHost, cwd: destination });
+}
+
+// Windows: --initiative compares the resolved base with the initiative ref read through git, before the worktree add.
+{
+  const OTHER = 'b'.repeat(40);
+  const attempt = async tipSha => {
+    const fake = fakeRun(argv => {
+      if (argv[6] === 'refs/heads/worker-one') return { status: 1, stdout: '', stderr: '' };
+      if (argv[5] === `${WIN_BASE}^{commit}`) return revParse(`${WIN_BASE}\n`);
+      if (argv[5] === 'refs/remotes/origin/initiative/I1^{commit}') return revParse(`${tipSha}\n`);
+      if (argv[3] === 'rev-parse') return { status: 1, stdout: '', stderr: '' };
+      return undefined;
+    });
+    const result = await prepareWorktree({ project: 'C:\\repo', branch: 'worker-one', path: 'C:\\repo-worktrees\\worker-one', base: WIN_BASE, initiative: 'I1' }, { path: win32, npmCommand: ['npm'], exists: existsFake({}), run: fake.run }).catch(error => error);
+    return { fake, result };
+  };
+  const accepted = await attempt(WIN_BASE);
+  assert.equal(accepted.result.ok, true);
+  assert.deepEqual(accepted.result.initiative, { ref: 'refs/remotes/origin/initiative/I1', tip: WIN_BASE });
+  const refused = await attempt(OTHER);
+  assert.equal(refused.result.code, 'base-not-initiative-tip');
+  assert.equal(refused.fake.calls.some(call => call.argv[3] === 'worktree'), false, 'a stale base refuses before the worktree is created');
 }
 
 // Windows: a drive-relative path is not absolute, so it is refused before any Git call.
