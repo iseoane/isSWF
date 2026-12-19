@@ -89,6 +89,9 @@ function parseVerdict(text, kind, outcome) {
   return verdicts.includes('fail') ? 'changes-requested' : 'passed';
 }
 
+/** A review record's verdict, as the snapshot reads it: `passed`, `changes-requested`, `failed`, `partial`, `running` or `unknown`. */
+export const reviewVerdict = text => parseVerdict(text, 'review', parseOutcome(text));
+
 function isModelToken(token) {
   const name = token.split(':')[0];
   return /^(opus|sonnet|haiku)$/i.test(name) || (MODEL_NAME.test(name) && /\d/.test(name) && /^[\w./-]+$/.test(name) && !/\.(md|json|mjs)$/.test(name));
@@ -214,10 +217,11 @@ async function readJob(fs, job, dirs, initiativeId, skipped) {
   // Brief revisions in order, review rounds in order within each, an unknown brief last.
   const rank = r => (r.round === UNKNOWN ? Infinity : r.round);
   rounds.sort((a, b) => rank(a) - rank(b) || a.reviewRound - b.reviewRound);
+  const reviews = records.filter(r => r.kind === 'review');
   const refText = [job.nextStep, ...job.evidence, (await readBounded(fs, join(dir, 'delivery.md'), skipped)) ?? ''].join('\n');
   return {
     id: job.id,
-    status: deriveJobState(job.reportedStatus, { attempts: records.filter(r => r.kind === 'attempt').length, reviews: records.filter(r => r.kind === 'review').length }),
+    status: deriveJobState(job.reportedStatus, { attempts: records.filter(r => r.kind === 'attempt').length, reviews: reviews.length, verdict: reviews.at(-1)?.verdict }),
     size: job.size,
     objective: job.objective,
     // Untrusted text, copied as the plan writes it: the director pane shows a non-completed job whose blocker is not `None.`.
