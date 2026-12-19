@@ -31,13 +31,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: S, review bindings or handoff and a record check
 - Objective: Reviewers can read the merge risk rubric, and a review record's Merge risk section names its dimensions
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Pending until the operator starts it; one job at a time after I0112.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
