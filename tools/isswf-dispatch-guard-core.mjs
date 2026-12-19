@@ -169,7 +169,15 @@ function codeOnlyOf(prompt) {
   return { mode: 'code-only', base };
 }
 
-async function checkPlan(planPath, job, io) {
+// What isswf-status needs to report a plan as `observed` besides parsing: its first line is `# <ID>: <title>`, with a title it can show.
+function planHeadingOk(markdown, initiative) {
+  const heading = markdown.split(/\r?\n/u, 1)[0];
+  const prefix = `# ${initiative}: `;
+  const title = heading.startsWith(prefix) ? heading.slice(prefix.length) : '';
+  return title.trim() !== '' && title.length <= 4000 && !/[\x00-\x1f\x7f]/u.test(title);
+}
+
+async function checkPlan(planPath, initiative, job, io) {
   let markdown;
   try {
     markdown = await io.read(planPath);
@@ -184,6 +192,7 @@ async function checkPlan(planPath, job, io) {
     const { code, job: at, field, line } = planErrorDetail(error);
     refuse(4, `the initiative plan does not parse: ${[code, at, field, line === undefined ? undefined : `line ${line}`].filter(Boolean).join(' ')}`);
   }
+  if (!planHeadingOk(markdown, initiative)) refuse(4, `the initiative plan does not read as observed: its first line is not the heading \`# ${initiative}: <title>\``);
   const found = jobs.find(candidate => candidate.id === job);
   if (!found) refuse(4, `job ${job} is not in the plan`);
   if (found.reportedStatus !== 'in-progress') refuse(4, `job ${job} is ${found.reportedStatus}; a dispatch needs it in-progress`);
@@ -290,7 +299,7 @@ async function checkCall(host, call, io) {
   }
   const references = checkReferences(call.prompt);
   const { initiative, job, revision, checkpoint } = references;
-  await checkPlan(join(project, state, 'initiatives', initiative, 'plan.md'), job, io);
+  await checkPlan(join(project, state, 'initiatives', initiative, 'plan.md'), initiative, job, io);
   await checkBrief(project, `${state}/initiatives/${initiative}/jobs/${job}/brief-r${revision}.md`, checkpoint, join, io);
   if (REVIEWER_AGENT.test(call.agent)) {
     const reason = await verifyHandoff({ prompt: call.prompt, host, agent: call.agent, references, io });
