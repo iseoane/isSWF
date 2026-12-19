@@ -1,0 +1,81 @@
+# I0113: I0108 retrospective improvements
+
+Type: maintenance
+
+Integration: initiative-branch
+
+## Decisions
+
+- 2026-12-19: From the I0108 retrospective (`.factory/retrospectives/2026-12-19-i0108.md`, proposals P-A to P-D, coordinator decision adopt for each). Operator accepted all four ("P-A Grep/Glob, P-B Rúbrica riesgo, P-C Tests sin registrar, P-D Checkout sucio") and chose "Todas en una nueva I0113". J001 and J002 touch person-only paths (agent profiles, review bindings). This records the initiative; it starts no job.
+
+## J001
+
+- Status: pending
+- Size: S, agent profiles and a test
+- Objective: Claude agent profiles name only tools the launch gives the agent, so reviewers and researchers stop planning around Grep and Glob they do not have
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Pending until the operator starts it; one job at a time after I0112.
+
+### Acceptance
+
+- The `tools:` lines of the Claude reviewer, researcher and planner profiles under `.agents/hosts/claude/agents/` match the tools the dispatch launch actually exposes (either the names are removed or the launch exposes them; the job decides from the dispatch code); a test fails when a profile names a tool outside the recorded set; Pi is checked for the same mismatch; evidence: about 19 of 48 I0108 frictions (retrospective 2026-12-19-i0108 P-A).
+
+### Evidence
+
+- None.
+
+## J002
+
+- Status: pending
+- Size: S, review bindings or handoff and a record check
+- Objective: Reviewers can read the merge risk rubric, and a review record's Merge risk section names its dimensions
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Pending until the operator starts it; one job at a time after I0112.
+
+### Acceptance
+
+- The reviewer reads `.agents/skills/isswf-pr/references/risk-assessment.md` through the bound content allowlist (`reviewBindings` in `tools/git-evidence-bindings.mjs`) or a copy in the review handoff; `isswf-record-check` refuses a review whose `## Merge risk` section does not name Impact, Verification, Rollback cost and Alignment; a test fails if the rubric leaves the allowlist or the handoff; evidence: about 10 frictions in 7 I0108 jobs and reviews graded with an invented rubric (P-B).
+
+### Evidence
+
+- None.
+
+## J003
+
+- Status: pending
+- Size: S, one verification row
+- Objective: A new test file that is not registered fails the job tier, not only the full check at the close
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Pending until the operator starts it; one job at a time after I0112.
+
+### Acceptance
+
+- `node tools/isswf-verify.mjs --tier job` runs the `unrunTests` registration check (a `.factory/verification.json` row of cost `job`), so a new `tests/*.mjs` missing from the `tools/check-quality.mjs` table, the budgets or the manifest fails in its own job; demonstrated with an unregistered fixture test; evidence: the I0108 later-fix miss of J013 and J018 (P-C).
+
+### Evidence
+
+- None.
+
+## J004
+
+- Status: pending
+- Size: S, one tool diagnostic
+- Objective: When review preparation skips checks as checkout-not-clean, it names the dirty paths
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Pending until the operator starts it; one job at a time after I0112.
+
+### Acceptance
+
+- `isswf-review-prepare` reports the `git status --porcelain` paths with each `checkout-not-clean` skip, and warns when every brief check is skipped on a reused `--worktree`; focused test; evidence: J046 V002-V005 skipped every brief check without naming a path (P-D).
+
+### Evidence
+
+- None.
