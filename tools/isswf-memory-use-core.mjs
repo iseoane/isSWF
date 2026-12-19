@@ -43,7 +43,7 @@ export function callsFromTranscript(text) {
 }
 
 /** The tools, by display name, that at least one of `calls` (`{ tool, command? }`) used. */
-export function usedMemoryTools(calls) {
+function usedMemoryTools(calls) {
   const used = [];
   if (calls.some(call => ENGRAM_TOOL.test(call.tool))) used.push('Engram');
   if (calls.some(call => CODEGRAPH_TOOL.test(call.tool) || CODEGRAPH_COMMAND.test(call.command ?? ''))) used.push('Codegraph');
@@ -51,7 +51,7 @@ export function usedMemoryTools(calls) {
 }
 
 /** The available tools, by display name, that none of `calls` used. */
-export function unusedMemoryTools({ available, calls = [] }) {
+function unusedMemoryTools({ available, calls = [] }) {
   const seen = new Set(usedMemoryTools(calls));
   return [['Engram', available?.engram], ['Codegraph', available?.codegraph]].filter(([name, on]) => on && !seen.has(name)).map(([name]) => name);
 }
