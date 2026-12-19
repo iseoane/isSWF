@@ -305,17 +305,21 @@ Integration: initiative-branch
 
 ## J015
 
-- Status: in-progress
+- Status: completed
 - Size: S, facts in the review handoff
 - Objective: The review handoff states the mechanical risk floors, so the reviewer cannot score below them
 - Depends on: J013, J014
 - Brief: [brief-r1.md](jobs/J015/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - `isswf-review-prepare` adds floors to the handoff: a person-only path touched makes the level high; a guard, authority, persisted-key or state-directory change makes Rollback cost at least medium; a missing stamp or a brief-named check without a result makes Verification poor; record-check refuses a review whose level is below its handoff floor; focused tests.
+
+### Evidence
+
+- V001 fail (F1 fixed by A002, F2/I1/I2 not-material); V002 delta pass (F3 not-material); replay 3 pairs by handoff plus 2 risk-floor pairs by the coordinator; worker job-tier verify stamp on head
 
 ## J016
 
