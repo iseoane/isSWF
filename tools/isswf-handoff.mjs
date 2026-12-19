@@ -116,7 +116,7 @@ async function handoffFloors({ target, git, gitExecutable, brief, guideBlob, cha
   let briefText = '';
   try { briefText = git(['show', `${brief.checkpoint}:${brief.path}`]); } catch { /* an unreadable brief names no check */ }
   const stamp = await stampState({ root: target.root, state: target.state, commit: candidate, gitExecutable });
-  const floors = riskFloors({ paths: changedFiles, globs: personGlobs(guide), stamp, briefChecks: briefChecks(briefText), checks: block?.checks ?? [] });
+  const floors = riskFloors({ paths: changedFiles, globs: personGlobs(guide), stamp, briefChecks: briefChecks(briefText), checks: block?.checks ?? [], skipped: block?.skipped ?? [] });
   return { floors, line: floorLine(floors) };
 }
 

@@ -26,6 +26,8 @@ const DECLARED_PATHS = [
 ];
 
 const normal = path => path.replaceAll('\\', '/').replace(/^\.\//u, '');
+// Skip reasons of a command the selector never runs: a floor needs a check that could have run.
+const NEVER_RUNS = new Set(['not-eligible', 'not-in-brief']);
 const hasResult = check => check.exitCode !== null && check.exitCode !== undefined && !check.timedOut && !check.error && !check.notObserved;
 
 // The brief-named commands the checks block holds a result for: a check's own argument list, and the commands the range check covers.
@@ -42,9 +44,10 @@ function commandsWithResult(checks) {
 /**
  * The floors of a candidate: `[{ dimension, level, source, reason }]`.
  * `paths` are the changed paths, `globs` the `REVIEW.md` "Always needs a person" globs, `stamp` the verification store's answer for the
- * candidate (`stamped`, `unstamped` or `unreadable`), `briefChecks` the commands the brief names and `checks` the entries of the handoff checks block.
+ * candidate (`stamped`, `unstamped` or `unreadable`), `briefChecks` the commands the brief names `checks` the entries of the handoff checks block and `skipped` its skipped commands.
+ * A brief check floors Verification only when it was eligible to run and has no result; a `not-eligible` or `not-in-brief` command does not.
  */
-export function riskFloors({ paths, globs, stamp, briefChecks, checks }) {
+export function riskFloors({ paths, globs, stamp, briefChecks, checks, skipped = [] }) {
   const floors = [];
   for (const { path, glob } of matchPersonPaths(paths, globs)) floors.push({ dimension: 'overall', level: 'high', source: 'person-path', reason: `${path} matches the REVIEW.md "Always needs a person" glob ${glob}` });
   const flags = gateTamperFlags(paths.map(path => ({ path, deleted: false, added: [], removed: [] })));
@@ -54,7 +57,8 @@ export function riskFloors({ paths, globs, stamp, briefChecks, checks }) {
   }
   if (stamp !== 'stamped') floors.push({ dimension: 'verification', level: 'high', source: 'no-stamp', reason: `no job-tier verification stamp covers the candidate (the stamp store answers ${stamp})` });
   const done = commandsWithResult(checks);
-  for (const command of briefChecks) if (!done.has(command)) floors.push({ dimension: 'verification', level: 'high', source: 'check-without-result', reason: `the brief check "${command}" has no result in the checks block` });
+  const neverRuns = new Set(skipped.filter(entry => NEVER_RUNS.has(entry.reason)).map(entry => entry.command));
+  for (const command of briefChecks) if (!done.has(command) && !neverRuns.has(command)) floors.push({ dimension: 'verification', level: 'high', source: 'check-without-result', reason: `the brief check "${command}" has no result in the checks block` });
   return floors;
 }
 
