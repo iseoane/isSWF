@@ -50,13 +50,18 @@ export function usedMemoryTools(calls) {
   return used;
 }
 
-/** The available tools, by display name, that none of `calls` used; `used` may carry the names a session already collected from its calls. */
-export function unusedMemoryTools({ available, calls = [], used = [] }) {
-  const seen = new Set([...used, ...usedMemoryTools(calls)]);
+/** The available tools, by display name, that none of `calls` used. */
+export function unusedMemoryTools({ available, calls = [] }) {
+  const seen = new Set(usedMemoryTools(calls));
   return [['Engram', available?.engram], ['Codegraph', available?.codegraph]].filter(([name, on]) => on && !seen.has(name)).map(([name]) => name);
 }
 
 const isPlanEdit = call => (EDIT_TOOL.test(call.tool) && PLAN_PATH.test(call.path ?? '')) || PLAN_EDIT_COMMAND.test(call.command ?? '');
+
+/** Whether `call` matters to `memoryUseGaps`: a memory tool call or a plan or brief edit. A host that keeps its calls in memory can keep only these. */
+export function isMemoryUseCall(call) {
+  return usedMemoryTools([call]).length > 0 || isPlanEdit(call);
+}
 
 /**
  * The available tools `calls` never used (`unused`) and, when `ordered` and the calls hold a plan or brief edit, those used
