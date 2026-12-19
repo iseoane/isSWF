@@ -1543,6 +1543,7 @@
       "cost": "job",
       "covers": [
         "tools/isswf-integrate.mjs",
+        "tools/isswf-merge-risk-core.mjs",
         "tools/isswf-gate-tamper-core.mjs",
         "tools/isswf-plan-core.mjs",
         "tools/isswf-integration-gate-core.mjs",
