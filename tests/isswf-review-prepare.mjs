@@ -739,6 +739,8 @@ try {
   assert.equal(reusedDeps.ok, true, `a worktree that already has its dependencies is reused: ${JSON.stringify(reusedDeps)}`);
   await rm(reusedDeps.record);
   git(root, 'worktree', 'remove', '--force', depsTree);
+  // On Windows the removal leaves a directory that holds links on disk; `rm` deletes a link without following it, so the add starts from nothing on every platform.
+  await rm(depsTree, { recursive: true, force: true });
   git(root, 'worktree', 'add', '--detach', depsTree, depsCandidate);
   const reusedBare = prepareDeps();
   assert.equal(reusedBare.ok, true, `an existing worktree without its dependencies is reused: ${JSON.stringify(reusedBare)}`);
