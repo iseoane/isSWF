@@ -11,13 +11,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: S, agent profiles and a test
 - Objective: Claude agent profiles name only tools the launch gives the agent, so reviewers and researchers stop planning around Grep and Glob they do not have
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
@@ -25,7 +25,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- Merged into initiative/I0113, V001 pass, job-tier stamp on 5e147205
+- merge risk: high (V001)
 
 ## J002
 
