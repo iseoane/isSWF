@@ -106,8 +106,9 @@ const failed = check => check.exitCode !== 0 || check.timedOut || Boolean(check.
 
 // The scratch worktree's name is random, so it is replaced in the output tails: two runs of the same check then record the same bytes.
 const WORKTREE_PLACEHOLDER = '<replay-worktree>';
-function hideDirectory(outcome, directory) {
-  const forms = [pathToFileURL(directory).href, directory, directory.replaceAll('\\', '/')];
+// `real` is the directory's `realpath`: a link in the temp path (a macOS `/private` link, a Windows short name) makes a check report that form.
+function hideDirectory(outcome, directory, real) {
+  const forms = [...new Set([directory, real].flatMap(path => [pathToFileURL(path).href, path, path.replaceAll('\\', '/')]))];
   const hide = stream => ({ ...stream, tail: forms.reduce((text, form) => text.replaceAll(form, WORKTREE_PLACEHOLDER), stream.tail) });
   return { ...outcome, stdout: hide(outcome.stdout), stderr: hide(outcome.stderr) };
 }
@@ -125,7 +126,7 @@ async function runAtCommit(spec, entry) {
   let outcome;
   try {
     git(spec, ['worktree', 'add', '--detach', '--quiet', directory, entry.commit], WORKTREE_TIMEOUT_MS);
-    outcome = hideDirectory(await runCommand(spec, entry, directory), directory);
+    outcome = hideDirectory(await runCommand(spec, entry, directory), directory, await realpath(directory));
   } catch {
     outcome = faulted(entry);
   }
