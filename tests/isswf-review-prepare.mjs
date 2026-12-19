@@ -778,6 +778,7 @@ try {
   }
   const written = writeRecord(await resultFile('result.json', dispatchResult()));
   assert.equal(written.ok, true, JSON.stringify(written));
+  assert.deepEqual(written.belowFloor?.map(({ code, field }) => `${code} ${field}`), ['merge-risk-below-floor Verification:'], 'the result reports a floored dimension the report left ungraded');
   const filled = (await readFile(prepared.record, 'utf8')).split('\n');
   assert.ok(filled.includes('- Run: claude session=sess-7f3a'), 'the Run line names the session');
   assert.ok(filled.includes('- Review timestamp: 2026-12-17T10:20:30Z (UTC)'), 'the timestamp is the dispatch start');
