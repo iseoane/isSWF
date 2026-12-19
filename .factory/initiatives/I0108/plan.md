@@ -54,6 +54,7 @@ Integration: initiative-branch
 - 2026-12-19: Listed the review findings resolved without a code change (cosmetic comments and docs, low-likelihood edge cases, weak tests), operator: "Arregla todos!": J045 and J046 are added to fix them, including J016 S1 in the merge-risk gate and the `loadAllowlist` JSDoc in the identity check; J042 F4 and J011 S1 cannot be fixed (output text cannot tell a typo from a missing install; a RED cannot be produced after the fact), and J010 F4, J016 I1 and J036 I2 stay accepted limits.
 - 2026-12-19: Asked whether J046 also adds `tests/isswf-handoff.mjs`, `tests/isswf-review-prepare.mjs` and `tests/isswf-worktree.mjs` to the Windows CI job, since they run only on Linux today, operator: "Ok": J046 adds them.
 - 2026-12-19: Operator proposed and confirmed ("Correcto") the closing route: after J045 and J046, the code part of J026 (cleanup and slow-start stub test, which runs in the Windows CI job), then a draft pull request `initiative/I0108` to `main` with its CI green on Linux and Windows; only the operator's native Windows check of a real acpx startup timeout stays pending; J017 stays postponed; merge needs that check and the operator's authorization.
+- 2026-12-19: J026's acceptance is already met by I0104 J017 (a5a46b9c RED, 78c8b19e fix: the Windows stop repeats until a fresh process list holds none of the run; `tests/isswf-dispatch.mjs`, a Windows CI step, checks with real acpx and a stand-in that a timeout during startup leaves `cleanup: confirmed` and no process). Asked what to do with J026, operator chose "Cerrar con evidencia": J026 closes as already met once the draft pull request's Windows CI passes; the native Windows check becomes optional.
 - 2026-12-19: Operator, after trying the initiatives pane: "El j036 ok": J036 (derived `ready` state, its color and fold) accepted.
 
 ## J001
@@ -510,7 +511,7 @@ Integration: initiative-branch
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J026/brief-r1.md) (pending until prepared)
 - Blocker: None.
-- Next step: Prepare the brief when the operator starts this job or the initiative.
+- Next step: Close as already met by I0104 J017 once the draft pull request's Windows CI passes (operator 2026-12-19).
 
 ### Acceptance
 
