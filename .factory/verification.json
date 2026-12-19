@@ -7,7 +7,7 @@
     },
     {
       "path": ".github/workflows/quality.yml",
-      "sha256": "3bd14131745aeb54927bc3d35acd1bff396f7e8f70d0de492db59bdf3feb7280"
+      "sha256": "072a1e3d154cee51119a4d0aac33eb272ba1773934b558f551724b44f2469a66"
     }
   ],
   "checks": [
@@ -961,6 +961,26 @@
         "tools/isswf-trace-reads-core.mjs"
       ],
       "timeoutSeconds": 600
+    },
+    {
+      "id": "isswf-worktree",
+      "argv": [
+        "node",
+        "tests/isswf-worktree.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tests/isswf-worktree.mjs",
+        "tests/support/git-fixture.mjs",
+        "tools/isswf-worktree-core.mjs",
+        "tools/isswf-worktree.mjs"
+      ],
+      "timeoutSeconds": 120
     },
     {
       "id": "docs-only",

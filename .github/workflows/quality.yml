@@ -240,6 +240,12 @@ jobs:
         run: node tests/git-evidence-pi.mjs .
       - name: Verify stdio MCP evidence server for the Claude reviewer
         run: node tests/git-evidence-mcp.mjs .
+      - name: Verify the review handoff, including the Codegraph lookup
+        run: node tests/isswf-handoff.mjs .
+      - name: Verify review preparation
+        run: node tests/isswf-review-prepare.mjs .
+      - name: Verify worktree preparation and its path semantics
+        run: node tests/isswf-worktree.mjs .
       - name: Build and install native package; test CLI, resources and worktrees
         if: github.event_name == 'workflow_dispatch'
         env:

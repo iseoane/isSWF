@@ -66,8 +66,8 @@ const badBase = cliResult('prepare', '--project', project, '--branch', 'worker-f
 assert.equal(badBase.status, 1);
 assert.equal(badBase.out.code, 'base-not-found');
 
-// With --initiative the base must be the tip of the initiative branch: the remote-tracking ref when it exists (where
-// isswf-integrate pushes), else the local one. Git is real here and nothing is fetched.
+// With --initiative the base must be the tip of the initiative branch: the remote-tracking ref (where isswf-integrate
+// pushes), unless the local ref is its descendant, in which case the local ref wins; with no remote-tracking ref, the local one. Git is real here and nothing is fetched.
 await writeFile(join(project, 'source.txt'), 'second\n');
 git('commit', '-qam', 'second');
 const tip = git('rev-parse', 'HEAD');
@@ -137,6 +137,10 @@ git('branch', '-f', 'initiative/I1', diverged);
 const divergedAtRemote = prepareInitiative('init-diverged', remoteTip, '--initiative', 'I1');
 assert.equal(divergedAtRemote.status, 0, JSON.stringify(divergedAtRemote.out));
 assert.deepEqual(divergedAtRemote.out.initiative, { ref: 'refs/remotes/origin/initiative/I1', tip: remoteTip, diverged });
+const divergedLocalBase = prepareInitiative('init-diverged-local', diverged, '--initiative', 'I1');
+assert.equal(divergedLocalBase.out.code, 'base-not-initiative-tip');
+assert.match(divergedLocalBase.out.message, new RegExp(`local ref diverged at ${diverged}`, 'u'), 'the refusal names the diverged local ref');
+nothingCreated('init-diverged-local');
 
 // --allow-base without --initiative and an invalid initiative id are usage refusals.
 for (const [branch, args] of [['init-allow-alone', ['--allow-base', 'why']], ['init-bad-id', ['--initiative', 'I1/../x']]]) {
