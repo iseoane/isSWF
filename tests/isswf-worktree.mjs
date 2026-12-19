@@ -132,7 +132,7 @@ assert.ok(behindRemoteBase.out.message.includes(localTip) && behindRemoteBase.ou
 nothingCreated('init-behind');
 
 // Diverged refs: the remote-tracking ref is the tip and the divergence is reported.
-const diverged = git('commit-tree', `${remoteTip}^{tree}`, '-p', remoteTip, '-m', 'diverged');
+const diverged = git('commit-tree', `${remoteTip}^{tree}`, '-p', tip, '-m', 'diverged');
 git('branch', '-f', 'initiative/I1', diverged);
 const divergedAtRemote = prepareInitiative('init-diverged', remoteTip, '--initiative', 'I1');
 assert.equal(divergedAtRemote.status, 0, JSON.stringify(divergedAtRemote.out));
