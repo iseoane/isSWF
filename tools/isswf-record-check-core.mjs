@@ -373,8 +373,14 @@ const COMMIT = /(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])/u;
 // An entry reports a check as run when it states an outcome; "not run" or "skipped" beside an outcome does not exempt it.
 const OUTCOME = /\bexits? \d+\b|\b(?:pass(?:es|ed)?|fail(?:s|ed)?|clean|ok)\b/iu;
 
-// A "; " separates entries unless it sits inside parentheses or a backtick span, where it belongs to its entry.
+// A "; " separates entries unless it sits inside parentheses or a backtick span, where it belongs to its entry. A line that ends
+// inside an unclosed parenthesis or backtick span has no such grouping, so it splits at every "; ".
 function splitEntries(raw) {
+  const { pieces, unbalanced } = splitOutside(raw);
+  return unbalanced ? raw.split(/;(?=\s)/u) : pieces;
+}
+
+function splitOutside(raw) {
   const pieces = [];
   let start = 0;
   let depth = 0;
@@ -390,7 +396,7 @@ function splitEntries(raw) {
     }
   }
   pieces.push(raw.slice(start));
-  return pieces;
+  return { pieces, unbalanced: depth > 0 || ticks };
 }
 
 /**
