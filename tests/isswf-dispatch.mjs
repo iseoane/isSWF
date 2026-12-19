@@ -875,6 +875,11 @@ try {
     git('add', '.factory/initiatives/I0001/jobs/J001/brief-r2.md');
     git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'add brief r2 after checkpoint');
     await refused('brief-not-at-checkpoint', 'refused-brief', { task: workerTask().replace('brief-r1', 'brief-r2') });
+    // Both hosts' launches refuse a brief edited since its checkpoint, before acpx starts.
+    const committedBrief = await readFile(join(project, BRIEF));
+    await put(join(project, BRIEF), `${committedBrief}edited after the checkpoint\n`);
+    for (const agent of ['claude', 'pi']) await refused(`brief-drift-${agent}`, 'refused-brief', { agent });
+    await put(join(project, BRIEF), committedBrief);
     // An Override line is the choice the call carries: both hosts launch acpx with it and run.json records it; without the line the selection entry stays.
     for (const agent of ['claude', 'pi']) {
       const overridden = await run(`override-${agent}`, 'ok', { agent, task: workerTask('Override: model=other/model effort=low') }).catch(error => ({ refusal: error.message }));

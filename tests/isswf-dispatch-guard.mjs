@@ -35,8 +35,9 @@ const claudeAgents = {
 };
 
 // The in-memory io behaves like Claude's `$.fs` and `$.process.run`: it rejects a missing path and lists `{ name, kind }`.
-// `git` answers the Git questions the guard asks, by exit code; a SHA in `missing` names no commit.
-const memoryIo = ({ project = '/work/project', files: raw = {}, dirs = ['.factory'], tracked = true, ignored = false, committed = true, missing = [], git } = {}) => {
+// `git` answers the Git questions the guard asks, by exit code; a SHA in `missing` names no commit. `cat-file blob` with `{ output: true }`
+// also gives the blob at the checkpoint: `blob` when set, else the file's own content.
+const memoryIo = ({ project = '/work/project', files: raw = {}, dirs = ['.factory'], tracked = true, ignored = false, committed = true, missing = [], blob, git } = {}) => {
   const norm = path => path.replaceAll('\\', '/');
   const files = Object.fromEntries(Object.entries(raw).map(([path, text]) => [norm(path), text]));
   const calls = { git: [], read: [] };
@@ -59,8 +60,12 @@ const memoryIo = ({ project = '/work/project', files: raw = {}, dirs = ['.factor
       if (!(norm(path) in files)) throw Error('ENOENT');
       return { kind: 'file', size: files[norm(path)].length };
     },
-    git: git ?? (async argv => {
+    git: git ?? (async (argv, cwd, options) => {
       calls.git.push(argv);
+      if (argv[0] === 'cat-file' && argv[1] === 'blob' && options?.output) {
+        const value = blob ?? files[`${norm(project)}/${argv.at(-1).split(':./')[1]}`];
+        return committed ? { code: 0, stdout: typeof value === 'string' ? new TextEncoder().encode(value) : value } : { code: 128, stdout: new Uint8Array() };
+      }
       if (argv[0] === 'ls-files') return tracked ? 0 : 1;
       if (argv[0] === 'check-ignore') return ignored ? 0 : 1;
       if (argv[0] === 'cat-file' && argv.at(-1).endsWith('^{commit}')) return missing.includes(argv.at(-1).slice(0, -'^{commit}'.length)) ? 128 : 0;
@@ -280,6 +285,7 @@ assert.deepEqual(await claude(claudeCall(), memoryIo(project({}, 'C:\\work\\proj
   refused(await claude(researcher(), memoryIo(retroProject({ ignored: true }))), 'brief', 'ignored');
   refused(await claude(researcher(), memoryIo(retroProject({ committed: false }))), 'brief', 'checkpoint', CHECKPOINT);
   refused(await claude(researcher(), memoryIo(retroProject({ missing: [CHECKPOINT] }))), 'references', 'checkpoint', CHECKPOINT, 'not a commit');
+  refused(await claude(researcher(), memoryIo(retroProject({ blob: '# retrospective, earlier\n' }))), 'brief', 'retrospective record', RETRO, 'differs', CHECKPOINT);
   // A path outside retrospectives/ or with a traversal is not a record.
   refused(await claude(researcher(retroPrompt('.factory/notes/2026.md')), memoryIo(retroProject())), 'references', 'brief');
   refused(await claude(researcher(retroPrompt('.factory/retrospectives/../plan.md')), memoryIo(retroProject())), 'references', 'brief');
@@ -332,6 +338,13 @@ assert.deepEqual(await claude(claudeCall(), memoryIo(project({}, 'C:\\work\\proj
   refused(await claude(claudeCall(), memoryIo(project({ git: async argv => { if (argv.at(-1).endsWith('^{commit}')) return 0; throw Error('git is not available'); } }))), 'brief', 'git is not available');
   refused(await claude(claudeCall(), memoryIo(project({ git: async argv => (argv[0] === 'ls-files' || argv.at(-1).endsWith('^{commit}') ? 0 : 128) }))), 'brief', 'check-ignore');
   refused(await claude(claudeCall(), memoryIo(project({ committed: false }))), 'brief', 'checkpoint', CHECKPOINT);
+  // The brief in the checkout is byte-identical to its blob at the checkpoint, line endings included.
+  refused(await claude(claudeCall(), memoryIo(project({ blob: '# brief, revised\n' }))), 'brief', BRIEF, 'differs', CHECKPOINT);
+  refused(await claude(claudeCall(), memoryIo(project({ blob: '# brief\r\n' }))), 'brief', BRIEF, 'differs', CHECKPOINT);
+  refused(await claude(claudeCall(), memoryIo(project({ blob: '# brief' }))), 'brief', BRIEF, 'differs');
+  const windows = project({}, 'C:\\work\\project');
+  assert.deepEqual(await claude(claudeCall(), memoryIo(windows)), { allow: true }, 'a drive-letter checkout whose brief matches its blob');
+  refused(await claude(claudeCall(), memoryIo({ ...windows, blob: '# brief\r\n' })), 'brief', 'differs');
 }
 
 // Condition 3: the checkpoint and the base the prompt names are commits of the checkout's repository; Git that cannot answer refuses.
@@ -531,10 +544,10 @@ try {
   assert.deepEqual(handlers.map(([name]) => name), ['tool_call'], 'the call event refuses; the extension opens no ledger entry');
   const [[, handler]] = handlers;
   const ctx = { cwd: root };
-  const guardGit = (argv, cwd) => new Promise((resolve, reject) => {
-    const result = spawnSync('git', argv, { cwd, encoding: 'utf8', windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
+  const guardGit = (argv, cwd, { output = false } = {}) => new Promise((resolve, reject) => {
+    const result = spawnSync('git', argv, { cwd, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
     if (result.error) reject(result.error);
-    else resolve(result.status ?? 1);
+    else resolve(output ? { code: result.status ?? 1, stdout: result.stdout } : result.status ?? 1);
   });
   const guardIo = project => ({
     project: () => project,
@@ -621,6 +634,15 @@ try {
   // A brief that is only staged is not committed at the checkpoint.
   git(root, 'add', '.factory/initiatives/I0001/jobs/J001/brief-r4.md');
   refusedVerdict(await call({ agent: 'isswf-worker', task: task('', BRIEF.replace('r1', 'r4')), model: `${PI_MODEL}:high` }), 'checkpoint', head);
+  // A committed brief edited in the checkout afterwards, even only in its line endings, is refused until it matches the checkpoint again.
+  await write(BRIEF, '# brief\r\n');
+  refusedVerdict(await call({ agent: 'isswf-worker', task: task(), model: `${PI_MODEL}:high` }), 'condition 5 (brief)', 'differs', head);
+  await write(BRIEF, '# brief, revised\n');
+  refusedVerdict(await call({ agent: 'isswf-worker', task: task(), model: `${PI_MODEL}:high` }), 'condition 5 (brief)', 'differs', head);
+  await write(BRIEF, '# brief\n');
+  await write('.factory/retrospectives/session.md', '# retrospective, edited\n');
+  refusedVerdict(await call({ agent: 'isswf-researcher', task: `retrospective .factory/retrospectives/session.md checkpoint ${head}`, model: `${PI_MODEL}:high` }), 'retrospective record', 'differs');
+  await write('.factory/retrospectives/session.md', '# retrospective\n');
   await write('.factory/initiatives/I0001/plan.md', plan(job('J001', 'pending')));
   refusedVerdict(await call({ agent: 'isswf-worker', task: task(), model: `${PI_MODEL}:high` }), 'J001', 'pending');
   await write('.factory/initiatives/I0001/plan.md', plan(job('J001', 'in-progress')));
@@ -649,7 +671,7 @@ try {
     assert.deepEqual(notes, [], 'a refused call gives no advisory note');
   }
 
-  // Without a Git repository the brief check cannot pass; a guard failure refuses the isSWF role call only.
+  // Without a Git repository the commit check cannot pass; a guard failure refuses the isSWF role call only.
   const plain = join(temp, 'plain');
   await mkdir(join(plain, '.factory/initiatives/I0001/jobs/J001'), { recursive: true });
   for (const path of ['.factory/dispatch-selection.json', '.factory/initiatives/I0001/plan.md', BRIEF]) await writeFile(join(plain, path), await readFile(join(root, path)));
