@@ -1835,6 +1835,79 @@
       "timeoutSeconds": 120
     },
     {
+      "id": "initiative-retrospective",
+      "argv": [
+        "node",
+        "tests/initiative-retrospective.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tests/support/git-fixture.mjs",
+        "tests/support/plan-commit-guard-fixture.mjs",
+        "tools/isswf-plan-core.mjs",
+        "tools/isswf-plan-commit-guard-core.mjs",
+        "tools/isswf-status.mjs",
+        "tools/isswf-snapshot.mjs",
+        "tools/isswf-snapshot-core.mjs",
+        "tools/isswf-director-pane-core.mjs",
+        "tools/isswf-initiatives-pi-extension.mjs",
+        "tools/isswf-base-branch.mjs",
+        "tools/isswf-branch-guard-core.mjs",
+        "tools/isswf-brief-methodology-core.mjs",
+        "tools/isswf-command-core.mjs",
+        "tools/isswf-compaction-core.mjs",
+        "tools/isswf-gate-tamper-core.mjs",
+        "tools/isswf-handoff-core.mjs",
+        "tools/isswf-handoff-coverage-core.mjs",
+        "tools/isswf-intake.mjs",
+        "tools/isswf-person-paths-core.mjs",
+        "tools/isswf-plan.mjs",
+        "tools/isswf-prices.mjs",
+        "tools/isswf-proposals-core.mjs",
+        "tools/isswf-record-check-core.mjs",
+        "tools/isswf-response.mjs",
+        "tools/isswf-review-checks-core.mjs",
+        "tools/isswf-risk-floor-core.mjs",
+        "tools/isswf-run-usage-core.mjs",
+        "tools/isswf-runs-view-core.mjs",
+        "tools/project-quality.mjs",
+        "tools/project-state.mjs",
+        "tools/token-native-transcript-core.mjs",
+        "tests/initiative-retrospective.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "isswf-record-templates",
+      "argv": [
+        "node",
+        "tests/isswf-record-templates.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/isswf-record-check-core.mjs",
+        ".factory/templates/",
+        "tools/isswf-gate-tamper-core.mjs",
+        "tools/isswf-person-paths-core.mjs",
+        "tools/isswf-plan-core.mjs",
+        "tools/isswf-review-checks-core.mjs",
+        "tools/isswf-risk-floor-core.mjs",
+        "tools/isswf-snapshot-core.mjs",
+        "tests/isswf-record-templates.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
       "id": "run-usage",
       "argv": [
         "node",
