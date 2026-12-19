@@ -18,18 +18,46 @@ async function step(run, argv, cwd, code, extra = {}) {
 }
 
 /**
+ * Reads the initiative tip (remote-tracking ref first, no fetch) and refuses a base other than it unless `allowBase`
+ * states why. A local ref that differs from the remote-tracking one is reported as `staleLocal`.
+ */
+async function compareWithInitiativeTip(git, initiative, baseSha, allowBase) {
+  const read = async ref => (await git('rev-parse', '--verify', '--quiet', `${ref}^{commit}`).catch(() => '')).trim() || undefined;
+  const remoteRef = `refs/remotes/origin/initiative/${initiative}`;
+  const localRef = `refs/heads/initiative/${initiative}`;
+  const [remoteTip, localTip] = [await read(remoteRef), await read(localRef)];
+  const ref = remoteTip === undefined ? localRef : remoteRef;
+  const tip = remoteTip ?? localTip;
+  if (tip === undefined) {
+    throw Object.assign(new Error(`initiative-branch-not-found: neither ${remoteRef} nor ${localRef} exists; fetch the initiative branch first`), { code: 'initiative-branch-not-found' });
+  }
+  if (baseSha !== tip && allowBase === undefined) {
+    throw Object.assign(new Error(`base-not-initiative-tip: base ${baseSha} is not the tip ${tip} of ${ref}; fetch the initiative branch and use its tip, or pass --allow-base <reason>`), { code: 'base-not-initiative-tip' });
+  }
+  const staleLocal = remoteTip !== undefined && localTip !== undefined && localTip !== remoteTip ? { staleLocal: localTip } : {};
+  return { initiative: { ref, tip, ...staleLocal }, allowBase };
+}
+
+/**
  * Validates the assignment, creates the worktree on the new branch at the base and runs every locked install that
  * the created worktree's tree carries (one whose prefix has no package.json in that tree is `not-applicable`).
+ * With `initiative`, the resolved base must be the tip of that initiative's branch, read without network access from
+ * `refs/remotes/origin/initiative/<id>` when it exists (where `isswf-integrate` pushes), else from the local branch;
+ * `allowBase` (a stated reason) accepts another base and is reported.
  * `deps`: `{ path, npmCommand, exists, run }` where `path` is the target platform's `node:path` module, `npmCommand`
  * prefixes every install argv, `exists` stats a path and `run(argv, cwd)` runs one process.
  */
-export async function prepareWorktree({ project, branch, path: destination, base }, deps) {
+export async function prepareWorktree({ project, branch, path: destination, base, initiative, allowBase }, deps) {
   const { path: pathApi } = deps;
   const branchName = typeof branch === 'string' ? branch : '';
   if (typeof destination !== 'string' || destination === '' || !pathApi.isAbsolute(destination)) {
     throw Object.assign(new Error(`invalid-path: ${JSON.stringify(destination ?? null)} is not an absolute path`), { code: 'invalid-path' });
   }
   const target = pathApi.resolve(destination);
+  if (initiative !== undefined && !/^[\w.-]+$/u.test(initiative)) throw Object.assign(new Error(`usage: --initiative ${JSON.stringify(initiative)} is not an initiative id`), { code: 'usage' });
+  if (allowBase !== undefined && (initiative === undefined || allowBase.trim() === '')) {
+    throw Object.assign(new Error('usage: --allow-base needs --initiative and a non-empty reason'), { code: 'usage' });
+  }
   if (!/^[^-\s][^\s]*$/u.test(branchName)) throw Object.assign(new Error(`invalid-branch: ${JSON.stringify(branchName)}`), { code: 'invalid-branch' });
   if (await deps.exists(target)) throw Object.assign(new Error(`path-exists: ${target}`), { code: 'path-exists' });
   const git = async (...args) => (await step(deps.run, ['git', '-C', project, ...args], project, 'git-failed')).stdout;
@@ -43,6 +71,7 @@ export async function prepareWorktree({ project, branch, path: destination, base
     throw Object.assign(new Error(`base-not-found: ${JSON.stringify(base)} does not resolve to a commit`), { code: 'base-not-found' });
   }
   if (baseSha === '') throw Object.assign(new Error(`base-not-found: ${JSON.stringify(base)} does not resolve to a commit`), { code: 'base-not-found' });
+  const comparison = initiative === undefined ? undefined : await compareWithInitiativeTip(git, initiative, baseSha, allowBase);
   await step(deps.run, ['git', '-C', project, 'worktree', 'add', '-b', branchName, target, baseSha], project, 'worktree-add-failed');
   const installs = [];
   for (const name of LOCKED_INSTALLS) {
@@ -59,5 +88,5 @@ export async function prepareWorktree({ project, branch, path: destination, base
       throw error;
     }
   }
-  return { ok: true, project, branch: branchName, path: target, base: baseSha, installs };
+  return { ok: true, project, branch: branchName, path: target, base: baseSha, installs, ...(comparison && { initiative: comparison.initiative }), ...(comparison?.allowBase !== undefined && { allowBase: comparison.allowBase }) };
 }
