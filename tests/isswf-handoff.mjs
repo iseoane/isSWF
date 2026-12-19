@@ -344,6 +344,13 @@ try {
       starts.length = 0;
       const shimOnly = await findConsumers({ ...common, runCodegraph: answer, platform: 'win32', env: { PATH: withShim } });
       assert.deepEqual([shimOnly.source, starts], ['git-grep', []], 'a Windows `.cmd` shim is not started; the Git search answers');
+      // A relative PATH entry resolves outside the project, so a `codegraph.exe` the checkout carries is never started.
+      await mkdir(join(root, 'cg-bin'), { recursive: true });
+      await writeFile(join(root, 'cg-bin', 'codegraph.exe'), '');
+      starts.length = 0;
+      const relativeEntry = await findConsumers({ ...common, runCodegraph: answer, platform: 'win32', env: { PATH: 'cg-bin' } });
+      assert.deepEqual([relativeEntry.source, starts], ['git-grep', []], 'a relative PATH entry does not reach the checkout');
+      await rm(join(root, 'cg-bin'), { recursive: true });
       const onLinux = await findConsumers({ ...common, runCodegraph: answer, platform: 'linux', env: {} });
       assert.deepEqual([onLinux.source, starts.at(-1)], ['codegraph', { command: 'codegraph', prefix: [] }], 'other platforms start `codegraph` from the PATH');
     }

@@ -45,7 +45,8 @@ async function compareWithInitiativeTip(git, initiative, baseSha, allowBase) {
     }
   }
   if (baseSha !== tip && allowBase === undefined) {
-    throw Object.assign(new Error(`base-not-initiative-tip: base ${baseSha} is not the tip ${tip} of ${ref}; fetch the initiative branch and use its tip, or pass --allow-base <reason>`), { code: 'base-not-initiative-tip' });
+    const note = relation.diverged === undefined ? '' : ` (the local ref diverged at ${relation.diverged})`;
+    throw Object.assign(new Error(`base-not-initiative-tip: base ${baseSha} is not the tip ${tip} of ${ref}${note}; fetch the initiative branch and use its tip, or pass --allow-base <reason>`), { code: 'base-not-initiative-tip' });
   }
   return { initiative: { ref, tip, ...relation }, allowBase };
 }
@@ -54,7 +55,7 @@ async function compareWithInitiativeTip(git, initiative, baseSha, allowBase) {
  * Validates the assignment, creates the worktree on the new branch at the base and runs every locked install that
  * the created worktree's tree carries (one whose prefix has no package.json in that tree is `not-applicable`).
  * With `initiative`, the resolved base must be the tip of that initiative's branch, read without network access from
- * `refs/remotes/origin/initiative/<id>` when it exists (where `isswf-integrate` pushes), else from the local branch;
+ * `refs/remotes/origin/initiative/<id>` when it exists (where `isswf-integrate` pushes) unless the local branch is its descendant, else from the local branch;
  * `allowBase` (a stated reason) accepts another base and is reported.
  * `deps`: `{ path, npmCommand, exists, run }` where `path` is the target platform's `node:path` module, `npmCommand`
  * prefixes every install argv, `exists` stats a path and `run(argv, cwd)` runs one process.
