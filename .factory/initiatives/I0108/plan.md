@@ -143,17 +143,21 @@ Integration: initiative-branch
 
 ## J006
 
-- Status: in-progress
+- Status: completed
 - Size: S, one dispatch guard condition
 - Objective: The dispatch guard refuses a job sized L unless the plan's `## Decisions` records the operator's decision to keep it whole
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J006/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - Dispatching an L job without a recorded keep-whole decision is refused with a named code on both hosts; with the decision it passes; S and M unaffected; en/es operations docs; focused tests.
+
+### Evidence
+
+- V001 pass (S1, I1 not-material); worker job-tier verify stamp at 48672f26; 1 TDD pair replayed
 
 ## J007
 
