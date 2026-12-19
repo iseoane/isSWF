@@ -14,19 +14,27 @@ Integration: initiative-branch
 - 2026-12-19: The condition is met. I0110/J001 [PR #83](https://github.com/iseoane/isSWF/pull/83), initiative/I0110 at a5fa236be5878b94535d3f9cd3c18ef4f58f5e35 from f4029065f6d1192568c3f530e2aaac84e6d355f8, merged into main at 7ae5f95f6d2ba38e9350a5de2ce4193c845484a9. Close verification passed 90/90. V001 and V002 finished and were consumed; no active writer. No I0110 budget is transferred.
 - 2026-12-19: Start J001 under the operator's conditional initiative start. Main baseline before the start record: dfb51bfc3cf778adcdef6ae609e4fbf7ed959286. All I0114 calls, review rounds and correction cycles unspent; no actor launched. Use one Pi worker for J001, up to three review rounds and two correction cycles per unit within the project limits, subscription only. Resolve finite time limits and binding before launch. Pi lists openai-codex/gpt-6.3-astra with thinking support; confirm medium and actual route before dispatch. No global selection change or package installation.
 
+- 2026-12-19: The operator reconfirmed delivery through main with Pi openai-codex/gpt-6.3-astra medium. Published initiative/I0114 from 8c3b52dbe60e275b15db85a73024c8ca18f1dc85. No I0114 PR, attempt or worker at reconciliation. A001 is unused. J001 budget: one initial worker and at most two corrections, 20 minutes each, three independent reviews at most, 15 minutes each, subscription only. No fallback.
+- 2026-12-19: For I0114, use a separate worktree per writer (recommended) or a shared checkout with sequential writers on a dedicated branch? Pending. Project setup lines 12 and 62 settle location only; the setup skill line 100 requires a separate policy choice. The dispatcher supplies checkout via --cwd and process cwd (tools/isswf-dispatch-core.mjs:1424,1459); verify branch and checkout before edits. Separate worktrees protect main and isolate the candidate from coordinator records.
+
 ## J001
 
-- Status: in-progress
+- Status: awaiting-human
 - Size: S, bounded native capability and UX comparison.
 - Objective: Establish which Claude panel interactions and wake-up signals Pi can support on Linux and Windows without private APIs or changing global settings.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
-- Blocker: None.
-- Next step: In fresh Pi coordinator context, reconcile this plan with `isswf-status`, read recovery, planning, brief, dispatch and Pi guidance and prepare `jobs/J001/brief-r1.md` (not yet pinned). Verify supported UI and timer APIs from the current host docs and examples, native Linux and Windows evidence routes, project trust and the approved worker selection. Compare the real terminal with Claude Code, then present unavoidable differences for decision. No layout or provider fallback has been approved.
+- Blocker: For I0114, use a separate worktree per writer (recommended) or a shared checkout with sequential writers on a dedicated branch?
+- Next step: On policy selection, record it, restore in-progress, pin the J001 brief, verify binding and launch A001. Keep the assessment separate from any decision on an alternative layout.
 
 ### Acceptance
 
 - Provide a capability matrix with native evidence for persistent reserved space, width changes, focus, shortcuts, project and job views, live runs, usage/reset availability, timers and safe resumption. Distinguish unsupported signals from missing permissions. Demonstrate layout on wide and narrow terminals; do not treat an overlay as equivalent without operator acceptance.
+
+### Grounding
+
+- Linux, Pi 1.10.0 and Claude Code 2.1.346. Pi extensions.md:2960-2964 documents above/below-editor widgets; tui.md:142-150 describes overlays drawn above content and focus handling, not reserved columns. Compare tools/isswf-initiatives-pi-extension.mjs:29-31,125-145,231-253 with hooks/register.tsx:238,1418. Native width, Windows and wake-up evidence still pending.
+- Baseline `node tests/isswf-initiatives-pi.mjs .` passed (1.4 s), including trust and mode gates, refresh and timers. Not a real terminal comparison. Verification manifest current; tools/check-quality.mjs:334-348,475 identifies oxlint, Knip and conditional Bun build; inspect duplication manually for this assessment. Full check deferred to close.
 
 ## J002
 
