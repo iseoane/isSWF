@@ -1,6 +1,7 @@
 // No Node imports and no `process` access, like tools/isswf-plan-edit-core.mjs: a runtime without Node built-ins
 // can call these on text. tools/isswf-record-new.mjs is the Node wrapper that reads the files and runs Git.
 import { parseTimestamp, RESOLUTION_LABEL, ruleHint } from './isswf-record-check-core.mjs';
+import { FLOOR_LABEL } from './isswf-risk-floor-core.mjs';
 import { isInitiativePath, RECORD_NAME } from './isswf-snapshot-core.mjs';
 
 export { isUnfilledReview } from './isswf-record-check-core.mjs';
@@ -319,6 +320,27 @@ const unfilledResolution = value => {
  * Replaces the report's `Finding resolutions` block with the prepared record's when the coordinator already filled it, so a prepared skeleton
  * edited only in that line survives `review-from`; an unfilled line leaves the report's block in place.
  */
+const FLOOR_BULLET = `- ${FLOOR_LABEL}`;
+
+/**
+ * `text` with the floor bullet `line` (the floor line without its `- `) as the first bullet of its `## Merge risk` section, replacing any floor bullet
+ * the text already holds, so a reviewer's report cannot state its own floor. A text without that section's `Impact:` bullet is refused.
+ */
+export function insertFloorLine({ text, line }) {
+  const lines = text.split('\n').filter(entry => !entry.startsWith(FLOOR_BULLET));
+  const section = lines.indexOf('## Merge risk');
+  const at = section < 0 ? -1 : lines.findIndex((entry, index) => index > section && entry.startsWith('- Impact:'));
+  if (at < 0) throw recordError('template-field-missing', { field: 'Impact:' });
+  lines.splice(at, 0, `- ${line}`);
+  return lines.join('\n');
+}
+
+/** The report with the coordinator's floor bullet from the prepared record `existing`; a prepared record without one leaves the report as it is. */
+export function keepFloorLine({ text, existing }) {
+  const kept = existing.split(/\r?\n/u).find(entry => entry.startsWith(FLOOR_BULLET));
+  return kept === undefined ? text : insertFloorLine({ text, line: kept.slice(2) });
+}
+
 export function keepPreparedResolutions({ text, existing }) {
   const existingLines = existing.split(/\r?\n/u);
   const start = existingLines.findIndex(line => RESOLUTION_LABEL.test(line));
