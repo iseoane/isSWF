@@ -619,7 +619,8 @@
         "tools/project-state.mjs",
         "tools/isswf-gate-tamper-core.mjs",
         "tools/isswf-person-paths-core.mjs",
-        "tools/isswf-risk-floor-core.mjs"
+        "tools/isswf-risk-floor-core.mjs",
+        "tools/isswf-review-checks-core.mjs"
       ],
       "timeoutSeconds": 600
     },
@@ -652,7 +653,8 @@
         "tools/project-state.mjs",
         "tools/isswf-gate-tamper-core.mjs",
         "tools/isswf-person-paths-core.mjs",
-        "tools/isswf-risk-floor-core.mjs"
+        "tools/isswf-risk-floor-core.mjs",
+        "tools/isswf-review-checks-core.mjs"
       ],
       "timeoutSeconds": 120
     },
@@ -1020,7 +1022,8 @@
         "tools/isswf-record-check.mjs",
         "tests/isswf-record-check.mjs",
         "tests/support/git-fixture.mjs",
-        "tools/"
+        "tools/",
+        "tools/isswf-review-checks-core.mjs"
       ],
       "timeoutSeconds": 120
     },
@@ -1042,7 +1045,8 @@
         "tests/isswf-plan-commit-guard-parity.mjs",
         "tests/support/plan-commit-guard-fixture.mjs",
         "tests/support/git-fixture.mjs",
-        "tools/"
+        "tools/",
+        "tools/isswf-review-checks-core.mjs"
       ],
       "timeoutSeconds": 120
     },
@@ -1065,7 +1069,8 @@
         "tests/isswf-record-new-complete.mjs",
         "tests/support/record-new-fixture.mjs",
         "tests/support/git-fixture.mjs",
-        "tools/"
+        "tools/",
+        "tools/isswf-review-checks-core.mjs"
       ],
       "timeoutSeconds": 120
     },
@@ -1088,7 +1093,8 @@
         "tests/isswf-record-new-review.mjs",
         "tests/support/record-new-fixture.mjs",
         "tests/support/git-fixture.mjs",
-        "tools/"
+        "tools/",
+        "tools/isswf-review-checks-core.mjs"
       ],
       "timeoutSeconds": 120
     },
@@ -1844,7 +1850,8 @@
         "tools/isswf-gate-tamper-core.mjs",
         "tools/isswf-person-paths-core.mjs",
         "tools/isswf-risk-floor-core.mjs",
-        "tools/isswf-visual-surfaces-core.mjs"
+        "tools/isswf-visual-surfaces-core.mjs",
+        "tools/isswf-review-checks-core.mjs"
       ],
       "timeoutSeconds": 120
     },
