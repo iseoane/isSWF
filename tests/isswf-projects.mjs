@@ -8,7 +8,7 @@ import { initRepository } from './support/git-fixture.mjs';
 
 const source = resolve(process.argv[2] || '.');
 const { inventoryPath, projectKey, portfolio, versionReport } = await import(pathToFileURL(join(source, 'tools/isswf-projects.mjs')));
-const { readPortfolio } = await import(pathToFileURL(join(source, 'tools/isswf-director-pane-core.mjs')));
+const { directorLines, readPortfolio } = await import(pathToFileURL(join(source, 'tools/isswf-director-pane-core.mjs')));
 const { nodeFs } = await import(pathToFileURL(join(source, 'tools/isswf-snapshot.mjs')));
 const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-projects-')));
 const inventory = join(root, 'state', 'projects.json');
@@ -310,7 +310,7 @@ try {
     assert.deepEqual(unopened.awaitingOperator, [{ id: 'J002', status: 'pending', blocker: 'Ask the operator.' }]);
     assert.deepEqual(broken, { id: 'I0011', status: 'unknown', reason: 'invalid-or-changing-plan' });
     const linked = byPath[linkedProject];
-    assert.deepEqual(linked.initiatives, [{ id: 'I0020', title: 'Title of I0020', status: 'observed', open: true, counts: { 'in-review': 1, pending: 1 }, next: { state: 'eligible', job: 'J002', objective: 'Objective of J002', executionAuthorized: false }, awaitingOperator: [] }]);
+    assert.deepEqual(linked.initiatives, [{ id: 'I0020', title: 'Title of I0020', status: 'observed', open: true, counts: { ready: 1, pending: 1 }, next: { state: 'eligible', job: 'J002', objective: 'Objective of J002', executionAuthorized: false }, awaitingOperator: [] }]);
     assert.deepEqual(byPath[bare].initiatives, []);
     assert.equal(byPath[bare].reason, 'no-initiatives-directory');
     assert.equal(byPath[gone].stale, true);
@@ -324,6 +324,8 @@ try {
     // The pane reads the same portfolio: unopened and closed initiatives too, and no directory without a plan.
     const pane = await readPortfolio(nodeFs, { file: inventory });
     assert.deepEqual(pane.projects, (await portfolio({ file: inventory })).projects);
+    // The director counts a job ready to integrate apart from work in progress: I0020's J001 has a passing review of its only attempt.
+    assert.ok(directorLines(pane).includes('  I0020 Title of I0020 · pending 1 · ready 1 · next J002'), directorLines(pane).join('\n'));
   }
 
   // Location resolution takes the platform and environment as input, so each platform's rule is checked on any host.
