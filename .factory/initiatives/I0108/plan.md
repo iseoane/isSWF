@@ -459,17 +459,21 @@ Integration: initiative-branch
 
 ## J024
 
-- Status: in-progress
+- Status: completed
 - Size: S, phrasing only in coordinator resources
 - Objective: Coordinator governance paragraphs over 1,400 characters become short separate rules without changing meaning, and the retrospective answer-recording protocol moves to `references/closing.md`
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J024/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - No paragraph of the coordinator `SKILL.md` or its references exceeds 1,400 characters (today seven do, `review-dispatch.md:18` with 4,942); every rule stays with the same meaning, checked by a reviewer against the old text; en/es mirrors where they exist; `check-docs` passes.
+
+### Evidence
+
+- V001 pass (S1, S2, I2 fixed by A002, I1 wrong: coordinator checked triggerResources); V002 delta pass, no findings; replay 1 pair ok; worker job-tier verify stamp on head
 
 ## J025
 
