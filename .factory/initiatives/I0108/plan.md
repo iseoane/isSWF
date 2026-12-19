@@ -864,13 +864,13 @@ Integration: initiative-branch
 
 ## J046
 
-- Status: in-progress
+- Status: completed
 - Size: S, worktree, guards and tests
 - Objective: Worktree preparation, the merge-risk gate, the handoff and the guard tests handle the edge cases and cosmetics their reviews left open
 - Depends on: J045
 - Brief: [brief-r4.md](jobs/J046/brief-r4.md)
 - Blocker: None.
-- Next step: Worker attempt A004 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
@@ -881,3 +881,4 @@ Integration: initiative-branch
 - V001 pass, merge risk medium (gate-line recognition, workflow); A001 job-tier verify exit 0 at 5fa7d2d9, later commit records only; merge-risk gate change approved by the operator 2026-12-19
 - V002 pass, merge risk low; A002 job-tier verify exit 0 at 8c17200e, later commit record only
 - V003 pass, merge risk low; A003 job-tier verify exit 0 at 02fad88b, later commit record only
+- V004 pass, merge risk low; A004 job-tier verify exit 0 at e6da7dbc, later commits records only
