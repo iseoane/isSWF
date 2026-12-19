@@ -472,9 +472,10 @@ assert.deepEqual(await reviewed({ line: twice(() => `handoff: ${HANDOFF_PATH}`) 
   assert.ok(parsed.error, 'the digest and candidate lines are missing');
 }
 {
-  // A runtime that cannot read bytes makes the check fail, not pass.
+  // A runtime that cannot read the handoff's bytes makes the check fail, not pass; the brief, read first, still reads.
   const { io, prompt } = handoffCase();
-  delete io.readBytes;
+  const readBytes = io.readBytes;
+  io.readBytes = async path => (path.replaceAll('\\', '/').endsWith(BRIEF) ? readBytes(path) : undefined);
   refused(await claude(reviewerCall(prompt), io), 'handoff', 'cannot be read');
 }
 // A file the prompt names is not read when its size already exceeds the limit.
