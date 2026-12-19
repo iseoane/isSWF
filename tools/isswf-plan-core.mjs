@@ -1,11 +1,15 @@
 // No Node imports: tools/isswf-snapshot-core.mjs loads this in runtimes without Node built-ins.
 /**
  * Every job state a plan may hold, so an existing plan with any of them parses. `in-progress` and `in-review` are also derived from the job's
- * records (`deriveJobState`); `blocked` and `awaiting-human` are the states no record reveals.
+ * records (`deriveJobState`); `blocked` and `awaiting-human` are the states no record reveals. `ready` is only derived, so a plan that
+ * holds it is refused.
  */
 export const jobStates = Object.freeze(['pending', 'in-progress', 'in-review', 'blocked', 'awaiting-human', 'completed']);
-/** @public The states of work that was started and is not closed, blocked or waiting for the operator; the Claude hook (outside Knip's project) imports it. */
-export const inFlightStates = Object.freeze(['in-progress', 'in-review']);
+/**
+ * @public The states of work that was started and is not closed, blocked or waiting for the operator; `ready` is reviewed but not merged.
+ * The Claude hook (outside Knip's project) imports it.
+ */
+export const inFlightStates = Object.freeze(['in-progress', 'in-review', 'ready']);
 /** The moves a plan edit makes. `in-review` is derived from review records, so only a legacy plan moves out of it; `completed` is final. */
 const transitions = Object.freeze({
   pending: ['in-progress', 'blocked', 'awaiting-human'],
@@ -18,13 +22,15 @@ const transitions = Object.freeze({
 export const canTransition = (from, to) => transitions[from]?.includes(to) ?? false;
 const PROGRESS = ['pending', 'in-progress', 'in-review'];
 /**
- * The state a job is in. Its plan value is raised to `in-progress` by an attempt record. With review records, the work is `in-review` when
- * every attempt has been reviewed and back `in-progress` while a correction attempt has none. Records never change `blocked`,
- * `awaiting-human` or `completed`, which they cannot reveal.
+ * The state a job is in. Its plan value is raised to `in-progress` by an attempt record. With review records, the work is back
+ * `in-progress` while a correction attempt has no review; once every attempt has one, it is `ready` (to integrate) when `passed` (the
+ * latest review's aggregate verdict is `pass`) and `in-review` otherwise. Every attempt having a review is how the records say the latest
+ * review covers the branch head, read without Git; the job is not merged while its plan value is not `completed`, which `isswf-integrate` writes.
+ * Records never change `blocked`, `awaiting-human` or `completed`, which they cannot reveal.
  */
-export function deriveJobState(stored, { attempts = 0, reviews = 0 } = {}) {
+export function deriveJobState(stored, { attempts = 0, reviews = 0, passed = false } = {}) {
   if (!PROGRESS.includes(stored)) return stored;
-  if (reviews) return reviews >= attempts ? 'in-review' : 'in-progress';
+  if (reviews) return reviews < attempts ? 'in-progress' : passed ? 'ready' : 'in-review';
   return attempts ? PROGRESS[Math.max(PROGRESS.indexOf(stored), 1)] : stored;
 }
 export const hasEvidence = values => values.some(item => item.trim() && item.trim() !== 'None.');
