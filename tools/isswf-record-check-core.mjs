@@ -346,6 +346,21 @@ function mergeRiskViolations(text) {
   return [{ code: 'merge-risk-level-unfilled', field: LEVEL_LABEL, ...(found && { line: found.index + 1 }), message: `the review's "${LEVEL_LABEL}" line ${problem}: state low, medium or high, as the rubric computes it or raised with a reason` }];
 }
 
+// A new review grades each of Impact, Verification, Rollback cost and Alignment on its own bullet of the `## Merge risk` section. A missing line, an empty value,
+// the template placeholder or a first word outside MERGE_RISK_LEVELS grades nothing. Error detection may be `N/A`, so it is not held here.
+const GRADED_DIMENSIONS = ['Impact:', 'Verification:', 'Rollback cost:', 'Alignment:'];
+function mergeRiskDimensionViolations(text) {
+  if (isUnfilledReview(text)) return [];
+  const lines = reviewLines(text).filter(({ section }) => section === 'Merge risk');
+  return GRADED_DIMENSIONS.flatMap(label => {
+    const found = lines.find(({ line }) => line.startsWith(`- ${label}`));
+    const value = lineValue(found, label);
+    if (MERGE_RISK_LEVELS.includes(levelWord(value))) return [];
+    const problem = found === undefined ? 'is missing from the "## Merge risk" section' : !value ? 'is empty' : value.startsWith('<') ? 'still holds the template placeholder' : `states "${value.slice(0, 80)}"`;
+    return [{ code: 'merge-risk-dimension-unfilled', field: label, ...(found && { line: found.index + 1 }), message: `the review's "${label}" line ${problem}: grade it low, medium or high, with one line of evidence` }];
+  });
+}
+
 // The grade a floor names, by the label of the line that states it.
 const FLOOR_FIELDS = { overall: LEVEL_LABEL, 'rollback-cost': 'Rollback cost:', verification: 'Verification:' };
 
@@ -637,7 +652,7 @@ export function correctionChainRequest({ text, jobRecords }) {
 // The record templates state each rule below on one line that starts with its name; a refusal points the writer to that line.
 // A refusal code maps to the template rule that states it: the checker's `missing-field` is `template-field-missing`, and the round refusals that follow a review are stated by `review-round-without-correction`.
 const TEMPLATE_RULES = new Map([
-  ...['check-without-commit', 'diff-check-unbound', 'trailing-whitespace', 'review-round-without-correction', 'memory-line-missing', 'run-id-unknown', 'role-field-unfilled', 'method-application-missing', 'reference-application-missing', 'method-assessment-missing', 'merge-risk-level-unfilled', 'merge-risk-below-floor', 'visual-captures-missing', 'tdd-pairs-missing'].map(rule => [rule, rule]),
+  ...['check-without-commit', 'diff-check-unbound', 'trailing-whitespace', 'review-round-without-correction', 'memory-line-missing', 'run-id-unknown', 'role-field-unfilled', 'method-application-missing', 'reference-application-missing', 'method-assessment-missing', 'merge-risk-level-unfilled', 'merge-risk-dimension-unfilled', 'merge-risk-below-floor', 'visual-captures-missing', 'tdd-pairs-missing'].map(rule => [rule, rule]),
   ['missing-field', 'template-field-missing'],
   ['review-round-unchained', 'review-round-without-correction'],
   ['review-candidate-mismatch', 'review-round-without-correction'],
@@ -668,7 +683,7 @@ export function checkRecord({ path, text, jobFiles, basePlan, newRecord, launche
   const name = baseName(path);
   let violations = [];
   if (name === 'plan.md') violations = planViolations(text, jobFiles, basePlan, newRecord);
-  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...verdictViolations(text), ...defectClassViolations(text), ...mergeRiskViolations(text), ...mergeRiskFloorViolations(text), ...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true ? trailingWhitespaceViolations(text) : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...stampViolations(text, stamps), ...roleFieldViolations(text), ...changedPathsLabelViolations(text), ...changedPathViolations(text, diffPaths), ...visualCaptureViolations(text, visual), ...tddPairsViolations(text, brief)] : []), ...(newRecord === true && name[0] in TIMESTAMP_LABELS ? timestampViolations(name[0], text, now) : []), ...(newRecord === true ? [...identityViolations(path, name, text), ...memoryViolations(text, brief), ...applicationViolations(text, brief, name[0]), ...briefSizeViolations(brief)] : [])];
+  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...verdictViolations(text), ...defectClassViolations(text), ...mergeRiskViolations(text), ...mergeRiskDimensionViolations(text), ...mergeRiskFloorViolations(text), ...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true ? trailingWhitespaceViolations(text) : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...stampViolations(text, stamps), ...roleFieldViolations(text), ...changedPathsLabelViolations(text), ...changedPathViolations(text, diffPaths), ...visualCaptureViolations(text, visual), ...tddPairsViolations(text, brief)] : []), ...(newRecord === true && name[0] in TIMESTAMP_LABELS ? timestampViolations(name[0], text, now) : []), ...(newRecord === true ? [...identityViolations(path, name, text), ...memoryViolations(text, brief), ...applicationViolations(text, brief, name[0]), ...briefSizeViolations(brief)] : [])];
   if (RECORD_NAME.test(name)) violations = withRuleHints(violations, name[0]);
   return { ok: violations.length === 0, violations };
 }

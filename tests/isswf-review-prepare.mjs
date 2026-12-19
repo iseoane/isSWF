@@ -26,10 +26,10 @@ const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const planText = status => `# I0001: Synthetic\n\nType: bug\n\n## J001\n\n- Status: ${status}\n- Objective: Synthetic\n- Depends on: None\n- Brief: [brief-r1.md](jobs/J001/brief-r1.md)\n- Blocker: None.\n- Next step: None.\n\n### Acceptance\n\n- Observable outcome\n\n### Evidence\n\n- None.\n`;
 const JOB = '.factory/initiatives/I0001/jobs/J001';
 const BRIEF = `${JOB}/brief-r1.md`;
-const RESOURCES = ['.agents/roles/reviewer.md', '.agents/skills/isswf-review/SKILL.md', '.agents/roles/references/review.md', '.agents/roles/references/review-convergence.md', '.agents/hosts/claude-code-child.md'];
+const RESOURCES = ['.agents/roles/reviewer.md', '.agents/skills/isswf-review/SKILL.md', '.agents/roles/references/review.md', '.agents/roles/references/review-convergence.md', '.agents/skills/isswf-pr/references/risk-assessment.md', '.agents/hosts/claude-code-child.md'];
 // A review record the record check passes at the target base: the template fields, a timestamp, a merge-risk level and no unfilled verdict line.
 // `fields` replaces the template's convergence-advice line and `corrections` adds the corrections field.
-const reviewRecord = ({ id, base, candidate, verdict = 'pass', fields = '- Convergence advice: None.\n', corrections = '' }) => `# Review report\n\n- Job ID and review ID: I0001/J001, ${id}\n- Base commit SHA: ${base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Review timestamp: 2020-01-01T00:00:00Z (UTC)\n\n## Merge risk\n\n- Overall level: low\n\n## Aggregate\n\n- Aggregate verdict, copied verbatim from the reviewer's report header: ${verdict}\n- Unreviewed areas and evidence limits: None.\n${fields}${corrections}- Process deviations observed: None.\n`;
+const reviewRecord = ({ id, base, candidate, verdict = 'pass', fields = '- Convergence advice: None.\n', corrections = '' }) => `# Review report\n\n- Job ID and review ID: I0001/J001, ${id}\n- Base commit SHA: ${base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Review timestamp: 2020-01-01T00:00:00Z (UTC)\n\n## Merge risk\n\n- Impact: low: one tool\n- Verification: low: tests run\n- Rollback cost: low: code only\n- Alignment: low: in scope\n- Overall level: low\n\n## Aggregate\n\n- Aggregate verdict, copied verbatim from the reviewer's report header: ${verdict}\n- Unreviewed areas and evidence limits: None.\n${fields}${corrections}- Process deviations observed: None.\n`;
 // An attempt record the same check passes: only the fields a new attempt needs are filled.
 const attemptRecord = (id = 'A001', extra = '') => `# Attempt report\n\n- Job ID and attempt ID: I0001/J001, ${id}\n- Reported status: complete\n- Report timestamp and timezone: 2020-01-01T00:00:00Z (UTC)\n- Changed paths:\n${extra}- Deviations from required procedure and consequence: None.\n- Process deviations observed: None.\n`;
 const selection = { schemaVersion: 1, agents: { claude: { 'isswf:isswf-reviewer': { model: 'opus', effort: 'medium' }, 'isswf-reviewer': { model: 'opus', effort: 'medium' } }, pi: {} } };
@@ -555,7 +555,7 @@ try {
   for (const line of [
     `Shared role: ${join(factory, '.agents', 'roles', 'reviewer.md')}`,
     `Child context: ${join(factory, '.agents', 'hosts', 'claude-code-child.md')}`,
-    ...['skills/isswf-review/SKILL.md', 'roles/references/review.md', 'roles/references/review-convergence.md'].map(path => `- ${join(factory, '.agents', ...path.split('/'))}`),
+    ...['skills/isswf-review/SKILL.md', 'roles/references/review.md', 'roles/references/review-convergence.md', 'skills/isswf-pr/references/risk-assessment.md'].map(path => `- ${join(factory, '.agents', ...path.split('/'))}`),
     'Review round: 3',
     'Prior reviews: V001, V002',
     `Attempt under review: ${join(root, JOB, 'A900.md')}`,
