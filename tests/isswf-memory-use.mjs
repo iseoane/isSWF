@@ -119,8 +119,12 @@ try {
   await writeFile(join(bin, process.platform === 'win32' ? 'codegraph.exe' : 'codegraph'), '');
   const idle = join(root, 'idle.jsonl');
   const used = join(root, 'used.jsonl');
+  const late = join(root, 'late.jsonl');
+  const early = join(root, 'early.jsonl');
   await writeFile(idle, transcript(entry(winRead)));
   await writeFile(used, transcript(entry(winRead), entry(use('Bash', { command: 'codegraph explore "x"' }))));
+  await writeFile(late, transcript(entry(use('Write', { file_path: plan, content: 'p' })), entry(use('Bash', { command: 'codegraph explore "x"' }))));
+  await writeFile(early, transcript(entry(use('Bash', { command: 'codegraph explore "x"' })), entry(use('Write', { file_path: plan, content: 'p' }))));
 
   // The hook's PATH holds the fake codegraph and the directory of git, which it runs to read the mode, and nothing else.
   const locate = spawnSync(process.platform === 'win32' ? 'where' : 'which', ['git'], { encoding: 'utf8' });
@@ -158,7 +162,19 @@ try {
     await mkdir(join(claudeDir, 'isswf', 'compaction'), { recursive: true });
     await writeFile(join(claudeDir, 'isswf', 'compaction', `${id}.json`), '{}');
   };
+  // Ordering through the hook: the coordinator is told about a tool called only after its first plan or brief edit; a child keeps the any-call rule.
+  await noteFor('sess-late');
+  assert.equal(hook({ ...stop, session_id: 'sess-late', transcript_path: early }), '', 'a tool called before the first plan edit is not reported');
+  await noteFor('sess-late2');
+  const lateNote = JSON.parse(hook({ ...stop, session_id: 'sess-late2', transcript_path: late }));
+  assert.match(lateNote.systemMessage, /coordinator session.*Codegraph.*only after the first plan or brief edit.*observe mode/su);
+  assert.equal(hook({ ...child, agent_transcript_path: late }), '', 'the child scope keeps the any-call rule');
   setMode('enforce');
+  await noteFor('sess-late3');
+  const lateBlock = JSON.parse(hook({ ...stop, session_id: 'sess-late3', transcript_path: late }));
+  assert.equal(lateBlock.decision, 'block');
+  assert.match(lateBlock.reason, /Codegraph.*only after the first plan or brief edit.*enforce mode/su);
+  assert.equal(hook({ ...stop, session_id: 'sess-late3', transcript_path: late }), '', 'the late note blocks once');
   const blocked = JSON.parse(hook({ ...child, agent_transcript_path: idle }));
   assert.equal(blocked.decision, 'block');
   assert.match(blocked.reason, /child session.*Codegraph.*enforce mode/su);
@@ -189,7 +205,7 @@ try {
       const ctx = { cwd: project, ui: { setStatus: (key, text) => statuses.push([key, text]) } };
       await handlers.get('input')({ text: '/skill:isswf-coordinator' });
       for (const command of commands) await handlers.get('tool_call')({ toolName: 'bash', input: { command } });
-      return { call: command => handlers.get('tool_call')({ toolName: 'bash', input: { command } }), restart: () => handlers.get('session_start')({}, ctx), settle: event => handlers.get('agent_settled')(event, ctx), memory: () => statuses.filter(([key]) => key === 'isswf-memory-use').map(([, text]) => text) };
+      return { edit: (toolName, path) => handlers.get('tool_call')({ toolName, input: { path } }), call: command => handlers.get('tool_call')({ toolName: 'bash', input: { command } }), restart: () => handlers.get('session_start')({}, ctx), settle: event => handlers.get('agent_settled')(event, ctx), memory: () => statuses.filter(([key]) => key === 'isswf-memory-use').map(([, text]) => text) };
     };
     const idleSession = await session(String.raw`type C:\work\p\README.md`);
     await idleSession.settle({ aborted: true });
@@ -207,6 +223,15 @@ try {
     await stale.settle({ aborted: false });
     await stale.restart();
     assert.deepEqual(stale.memory().slice(1), [undefined], 'a new session clears the previous note');
+    const ordered = await session();
+    await ordered.edit('edit', plan);
+    await ordered.call('codegraph explore "x"');
+    await ordered.settle({ aborted: false });
+    assert.match(ordered.memory()[0], /coordinator session.*Codegraph.*only after the first plan or brief edit.*observe mode/su, 'Pi applies the ordering rule');
+    const orderedFirst = await session('codegraph explore "x"');
+    await orderedFirst.edit('write', brief);
+    await orderedFirst.settle({ aborted: false });
+    assert.deepEqual(orderedFirst.memory(), [], 'a tool called before the plan edit is not reported in Pi');
     const busy = await session('codegraph explore "x"');
     await busy.settle({ aborted: false });
     assert.deepEqual(busy.memory(), [], 'a session that called Codegraph reports nothing');
