@@ -7,6 +7,7 @@ Integration: initiative-branch
 ## Decisions
 
 - 2026-12-18: Asked, after the I0103-I0105 retrospective, for a decision on P12-P14 and the next initiatives. Operator 2026-12-18: "Ok para la. Retro iniciativa nueva (añade todas) y atacamos amabas iniciativas". P12-P14 of `.factory/retrospectives/2026-12-18-i0103-i0105.md` become J001-J003; this starts every job of I0106. J002 changes integration code (MEDIUM risk).
+- Coordinator 2026-12-18: retrospective skipped at close (no answer).
 
 ## J001
 

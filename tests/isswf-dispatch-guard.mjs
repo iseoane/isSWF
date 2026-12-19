@@ -35,8 +35,9 @@ const claudeAgents = {
 };
 
 // The in-memory io behaves like Claude's `$.fs` and `$.process.run`: it rejects a missing path and lists `{ name, kind }`.
-// `git` answers the two Git questions the guard asks, by exit code.
-const memoryIo = ({ project = '/work/project', files: raw = {}, dirs = ['.factory'], tracked = true, ignored = false, committed = true, git } = {}) => {
+// `git` answers the Git questions the guard asks, by exit code; a SHA in `missing` names no commit. `cat-file blob` with `{ output: true }`
+// also gives the blob at the checkpoint: `blob` when set, else the file's own content.
+const memoryIo = ({ project = '/work/project', files: raw = {}, dirs = ['.factory'], tracked = true, ignored = false, committed = true, missing = [], blob, git } = {}) => {
   const norm = path => path.replaceAll('\\', '/');
   const files = Object.fromEntries(Object.entries(raw).map(([path, text]) => [norm(path), text]));
   const calls = { git: [], read: [] };
@@ -59,10 +60,15 @@ const memoryIo = ({ project = '/work/project', files: raw = {}, dirs = ['.factor
       if (!(norm(path) in files)) throw Error('ENOENT');
       return { kind: 'file', size: files[norm(path)].length };
     },
-    git: git ?? (async argv => {
+    git: git ?? (async (argv, cwd, options) => {
       calls.git.push(argv);
+      if (argv[0] === 'cat-file' && argv[1] === 'blob' && options?.output) {
+        const value = blob ?? files[`${norm(project)}/${argv.at(-1).split(':./')[1]}`];
+        return committed ? { code: 0, stdout: typeof value === 'string' ? new TextEncoder().encode(value) : value } : { code: 128, stdout: new Uint8Array() };
+      }
       if (argv[0] === 'ls-files') return tracked ? 0 : 1;
       if (argv[0] === 'check-ignore') return ignored ? 0 : 1;
+      if (argv[0] === 'cat-file' && argv.at(-1).endsWith('^{commit}')) return missing.includes(argv.at(-1).slice(0, -'^{commit}'.length)) ? 128 : 0;
       if (argv[0] === 'cat-file') return committed ? 0 : 128;
       throw Error(`unexpected git ${argv.join(' ')}`);
     }),
@@ -96,8 +102,37 @@ for (const subagent_type of [undefined, 'general-purpose', 'Explore', 'isswf:oth
 for (const subagent_type of ['isswf:isswf-worker', 'isswf-worker']) {
   const io = memoryIo(project());
   assert.deepEqual(await claude(claudeCall({ subagent_type }), io), { allow: true }, subagent_type);
-  assert.deepEqual(io.calls.git.map(argv => argv.slice(0, 3)), [['ls-files', '--error-unmatch', '--'], ['check-ignore', '--no-index', '-q'], ['cat-file', '-e', `${CHECKPOINT}:./${BRIEF}`]]);
-  assert.equal(io.calls.git[2][2], `${CHECKPOINT}:./${BRIEF}`, 'the brief must exist at the named checkpoint');
+  const briefChecks = io.calls.git.filter(argv => argv.at(-1).endsWith(BRIEF));
+  assert.deepEqual(briefChecks.map(argv => argv[0]), ['ls-files', 'check-ignore', 'cat-file']);
+  assert.equal(briefChecks[2].at(-1), `${CHECKPOINT}:./${BRIEF}`, 'the brief must exist at the named checkpoint');
+}
+// Keep-whole (condition 7): a worker whose brief states size L needs a `## Decisions` entry of the plan that names the job and says `keep whole` or `kept whole`.
+{
+  const sized = (size, decisions, extraFiles = {}) => {
+    const base = project();
+    const root = '/work/project';
+    const planText = `${plan(job('J001', 'in-progress'), job('J002', 'in-progress'))}\n${decisions}`;
+    return memoryIo({ ...base, files: { ...base.files, [`${root}/.factory/initiatives/I0001/plan.md`]: planText, [`${root}/${BRIEF}`]: `# Job brief\n\n## Scope\n\n- Size: ${size}\n`, ...extraFiles } });
+  };
+  const DECIDED = '## Decisions\n\n- 2026-12-18: J001 stays one job; the operator decided to keep whole this L job.\n';
+  const claudeWorker = io => claude(claudeCall(), io);
+  const piWorker = io => validateDispatch({ host: 'pi', input: { agent: 'isswf-worker', model: `${PI_MODEL}:high`, task: dispatchPrompt() }, io });
+  for (const [host, run] of [['claude', claudeWorker], ['pi', piWorker]]) {
+    refused(await run(sized('L, three flows', '## Decisions\n\n- 2026-12-18: unrelated entry.\n')), 'keep-whole', 'J001', '## Decisions', 'keep-whole decision');
+    assert.deepEqual(await run(sized('L, three flows', DECIDED)), { allow: true }, `${host}: a recorded decision passes`);
+    assert.deepEqual(await run(sized('L', '## Decisions\n\n- 2026-12-18: the operator decided to Kept Whole J001.\n')), { allow: true }, `${host}: any case`);
+    refused(await run(sized('L', '## Decisions\n\n- 2026-12-18: J002 is kept whole.\n')), 'keep-whole', 'J001');
+    refused(await run(sized('L', '## Decisions\n\n- 2026-12-18: J0011 is kept whole.\n')), 'keep-whole', 'J001');
+    refused(await run(sized('L', '## Decisions\n\n- 2026-12-18: J001 is split.\n\n## Notes\n\n- 2026-12-18: J001 kept whole.\n')), 'keep-whole', 'J001');
+    refused(await run(sized('L', '## Decisions\n\nJ001 kept whole, not an entry.\n')), 'keep-whole', 'J001');
+    refused(await run(sized('L', '')), 'keep-whole', 'J001');
+    for (const size of ['XS', 'S', 'M, close to L', '<S|M|L>', '']) assert.deepEqual(await run(sized(size, '')), { allow: true }, `${host}: size ${size} is unaffected`);
+  }
+  // A researcher or planner needs no handoff, so its call reaches the keep-whole check: it passes only because the check is worker-only.
+  for (const subagent_type of ['isswf:isswf-researcher', 'isswf:isswf-planner']) {
+    const selection = selectionFile({ ...claudeAgents, claude: { ...claudeAgents.claude, [subagent_type]: { model: 'opus', effort: 'medium' } } });
+    assert.deepEqual(await claude(claudeCall({ subagent_type, model: 'opus', effort: 'medium' }), sized('L', '', { '/work/project/.factory/dispatch-selection.json': selection })), { allow: true }, `${subagent_type} is not checked for a keep-whole decision`);
+  }
 }
 // Brief notes (advisory, never refusals): a scope path REVIEW.md marks as needing a person, or a HIGH-risk brief with a one-round correction budget, is noted and never refused.
 {
@@ -261,7 +296,8 @@ assert.deepEqual(await claude(claudeCall(), memoryIo(project({}, 'C:\\work\\proj
   {
     const io = memoryIo(retroProject());
     assert.deepEqual(await claude(researcher(), io), { allow: true }, 'a researcher with a committed retrospective record');
-    assert.deepEqual(io.calls.git.map(argv => argv.slice(0, 3)), [['ls-files', '--error-unmatch', '--'], ['check-ignore', '--no-index', '-q'], ['cat-file', '-e', `${CHECKPOINT}:./${RETRO}`]]);
+    const recordChecks = io.calls.git.filter(argv => argv.at(-1).endsWith(RETRO));
+    assert.deepEqual(recordChecks.map(argv => [argv[0], argv.at(-1)]), [['ls-files', RETRO], ['check-ignore', RETRO], ['cat-file', `${CHECKPOINT}:./${RETRO}`]]);
   }
   assert.deepEqual(await claude(researcher(retroPrompt(), { subagent_type: 'isswf-planner', model: 'opus', effort: 'low' }), memoryIo(retroProject())), { allow: true }, 'a bare-name planner');
   assert.deepEqual(await claude(researcher(retroPrompt(RETRO.replaceAll('/', '\\'))), memoryIo(retroProject())), { allow: true }, 'a Windows-spelled record path');
@@ -276,6 +312,8 @@ assert.deepEqual(await claude(claudeCall(), memoryIo(project({}, 'C:\\work\\proj
   refused(await claude(researcher(), memoryIo(retroProject({ tracked: false }))), 'brief', 'not tracked');
   refused(await claude(researcher(), memoryIo(retroProject({ ignored: true }))), 'brief', 'ignored');
   refused(await claude(researcher(), memoryIo(retroProject({ committed: false }))), 'brief', 'checkpoint', CHECKPOINT);
+  refused(await claude(researcher(), memoryIo(retroProject({ missing: [CHECKPOINT] }))), 'references', 'checkpoint', CHECKPOINT, 'not a commit');
+  refused(await claude(researcher(), memoryIo(retroProject({ blob: '# retrospective, earlier\n' }))), 'brief', 'retrospective record', RETRO, 'differs', CHECKPOINT);
   // A path outside retrospectives/ or with a traversal is not a record.
   refused(await claude(researcher(retroPrompt('.factory/notes/2026.md')), memoryIo(retroProject())), 'references', 'brief');
   refused(await claude(researcher(retroPrompt('.factory/retrospectives/../plan.md')), memoryIo(retroProject())), 'references', 'brief');
@@ -311,6 +349,11 @@ assert.deepEqual(await claude(claudeCall(), memoryIo(project({}, 'C:\\work\\proj
   delete noPlan.files['/work/project/.factory/initiatives/I0001/plan.md'];
   refused(await claude(claudeCall(), memoryIo(noPlan)), 'plan', 'plan.md');
   assert.deepEqual(await claude(claudeCall(), at(plan(job('J002', 'pending'), job('J001', 'in-progress')))), { allow: true }, 'other jobs do not matter');
+  // The plan reads as `observed` only under the heading `# <ID>: <title>` for the brief's initiative, as isswf-status reads it.
+  for (const heading of ['# I0002: Synthetic', '# I0001: ', '# I0001:   ', '# I0001', '# I0001: Syn\u0007thetic', `# I0001: ${'x'.repeat(4001)}`]) {
+    refused(await claude(claudeCall(), at(plan(job('J001', 'in-progress')).replace('# I0001: Synthetic', heading))), 'plan', 'heading', '# I0001: <title>');
+  }
+  assert.deepEqual(await claude(claudeCall(), at(plan(job('J001', 'in-progress')).replaceAll('\n', '\r\n'))), { allow: true }, 'a CRLF plan reads as observed');
 }
 
 // Condition 5: the brief exists, is tracked and is not ignored; a Git failure refuses.
@@ -320,9 +363,24 @@ assert.deepEqual(await claude(claudeCall(), memoryIo(project({}, 'C:\\work\\proj
   refused(await claude(claudeCall(), memoryIo(noBrief)), 'brief', 'brief-r1.md', 'does not exist');
   refused(await claude(claudeCall(), memoryIo(project({ tracked: false }))), 'brief', 'not tracked');
   refused(await claude(claudeCall(), memoryIo(project({ ignored: true }))), 'brief', 'ignored');
-  refused(await claude(claudeCall(), memoryIo(project({ git: async () => { throw Error('git is not available'); } }))), 'brief', 'git is not available');
-  refused(await claude(claudeCall(), memoryIo(project({ git: async argv => (argv[0] === 'ls-files' ? 0 : 128) }))), 'brief', 'check-ignore');
+  refused(await claude(claudeCall(), memoryIo(project({ git: async argv => { if (argv.at(-1).endsWith('^{commit}')) return 0; throw Error('git is not available'); } }))), 'brief', 'git is not available');
+  refused(await claude(claudeCall(), memoryIo(project({ git: async argv => (argv[0] === 'ls-files' || argv.at(-1).endsWith('^{commit}') ? 0 : 128) }))), 'brief', 'check-ignore');
   refused(await claude(claudeCall(), memoryIo(project({ committed: false }))), 'brief', 'checkpoint', CHECKPOINT);
+  // The brief in the checkout is byte-identical to its blob at the checkpoint, line endings included.
+  refused(await claude(claudeCall(), memoryIo(project({ blob: '# brief, revised\n' }))), 'brief', BRIEF, 'differs', CHECKPOINT);
+  refused(await claude(claudeCall(), memoryIo(project({ blob: '# brief\r\n' }))), 'brief', BRIEF, 'differs', CHECKPOINT);
+  refused(await claude(claudeCall(), memoryIo(project({ blob: '# brief' }))), 'brief', BRIEF, 'differs');
+  const windows = project({}, 'C:\\work\\project');
+  assert.deepEqual(await claude(claudeCall(), memoryIo(windows)), { allow: true }, 'a drive-letter checkout whose brief matches its blob');
+  refused(await claude(claudeCall(), memoryIo({ ...windows, blob: '# brief\r\n' })), 'brief', 'differs');
+}
+
+// Condition 3: the checkpoint and the base the prompt names are commits of the checkout's repository; Git that cannot answer refuses.
+{
+  refused(await claude(claudeCall(), memoryIo(project({ missing: [CHECKPOINT] }))), 'references', 'checkpoint', CHECKPOINT, 'not a commit');
+  refused(await claude(claudeCall(), memoryIo(project({ missing: [BASE] }))), 'references', 'base', BASE, 'not a commit');
+  refused(await claude(claudeCall(), memoryIo(project({ git: async () => { throw Error('git is not available'); } }))), 'references', 'git is not available');
+  refused(await claude(claudeCall(), memoryIo(project({ git: async () => 129 }))), 'references', 'checkpoint', CHECKPOINT);
 }
 
 // Condition 6: a reviewer dispatch carries the handoff the tool wrote, and the handoff, its digest and the diff file all verify.
@@ -368,6 +426,11 @@ assert.deepEqual(await reviewed(), { allow: true }, 'a verifying handoff');
     return claude(claudeCall({ subagent_type: agent, model: agent.endsWith('reviewer') ? 'opus' : undefined, effort: agent.endsWith('reviewer') ? 'medium' : undefined, prompt: `Review the change.\n${lines(sha256Hex(genuine))}` }), io);
   };
   assert.deepEqual(await codeReview(), { allow: true }, 'a code-only review without an initiative');
+  {
+    const envelope = bytesOf(JSON.stringify(codeEnvelope(), null, 2));
+    const io = memoryIo({ ...project(), files: { ...project().files, [HANDOFF_PATH]: envelope, [DIFF_PATH]: DIFF }, missing: [BASE] });
+    refused(await claude(reviewerCall(`Review the change.\nhandoff: ${HANDOFF_PATH}\nhandoff-sha256: ${sha256Hex(envelope)}\ncandidate ${CANDIDATE}\nbase ${BASE}\nreview-mode: code-only`), io), 'references', 'base', BASE, 'not a commit');
+  }
   refused(await codeReview({ lines: digest => `handoff: ${HANDOFF_PATH}\nhandoff-sha256: ${digest}\ncandidate ${CANDIDATE}\nreview-mode: code-only` }), 'references', 'base');
   refused(await codeReview({ lines: digest => `handoff: ${HANDOFF_PATH}\nhandoff-sha256: ${digest}\ncandidate ${CANDIDATE}\nbase ${BASE}` }), 'references', 'brief');
   refused(await codeReview({ lines: digest => `handoff: ${HANDOFF_PATH}\nhandoff-sha256: ${digest}\ncandidate ${CANDIDATE}\nbase ${'d4'.repeat(20)}\nreview-mode: code-only` }), 'handoff', 'base');
@@ -437,9 +500,10 @@ assert.deepEqual(await reviewed({ line: twice(() => `handoff: ${HANDOFF_PATH}`) 
   assert.ok(parsed.error, 'the digest and candidate lines are missing');
 }
 {
-  // A runtime that cannot read bytes makes the check fail, not pass.
+  // A runtime that cannot read the handoff's bytes makes the check fail, not pass; the brief, read first, still reads.
   const { io, prompt } = handoffCase();
-  delete io.readBytes;
+  const readBytes = io.readBytes;
+  io.readBytes = async path => (path.replaceAll('\\', '/').endsWith(BRIEF) ? readBytes(path) : undefined);
   refused(await claude(reviewerCall(prompt), io), 'handoff', 'cannot be read');
 }
 // A file the prompt names is not read when its size already exceeds the limit.
@@ -509,10 +573,10 @@ try {
   assert.deepEqual(handlers.map(([name]) => name), ['tool_call'], 'the call event refuses; the extension opens no ledger entry');
   const [[, handler]] = handlers;
   const ctx = { cwd: root };
-  const guardGit = (argv, cwd) => new Promise((resolve, reject) => {
-    const result = spawnSync('git', argv, { cwd, encoding: 'utf8', windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
+  const guardGit = (argv, cwd, { output = false } = {}) => new Promise((resolve, reject) => {
+    const result = spawnSync('git', argv, { cwd, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
     if (result.error) reject(result.error);
-    else resolve(result.status ?? 1);
+    else resolve(output ? { code: result.status ?? 1, stdout: result.stdout } : result.status ?? 1);
   });
   const guardIo = project => ({
     project: () => project,
@@ -526,7 +590,7 @@ try {
   // The extension itself refuses every direct subagent call to an isSWF role and leaves other calls alone.
   const extensionCall = input => handler({ type: 'tool_call', toolName: 'subagent', toolCallId: 't1', input }, ctx);
   // The checkpoint is the fixture commit, so the brief exists at it.
-  const task = (extra = '', brief = BRIEF) => dispatchPrompt(extra).replace(BRIEF, brief).replace(CHECKPOINT, head);
+  const task = (extra = '', brief = BRIEF) => dispatchPrompt(extra).replace(BRIEF, brief).replace(CHECKPOINT, head).replace(BASE, head);
   const blocked = (result, ...parts) => {
     assert.equal(result?.block, true, `expected a block, got ${JSON.stringify(result)}`);
     for (const part of parts) assert.ok(result.reason.includes(part), `${part}\n${result.reason}`);
@@ -549,8 +613,8 @@ try {
   const handoffDir = join(temp, 'handoffs');
   await mkdir(handoffDir);
   const handoffEnvelope = buildEnvelope({
-    initiative: 'I0001', job: 'J001', base: BASE, candidate: CANDIDATE,
-    diff: { path: join(handoffDir, 'x.diff'), argv: diffArguments(BASE, CANDIDATE), bytes: DIFF.length, sha256: sha256Hex(DIFF) },
+    initiative: 'I0001', job: 'J001', base: head, candidate: CANDIDATE,
+    diff: { path: join(handoffDir, 'x.diff'), argv: diffArguments(head, CANDIDATE), bytes: DIFF.length, sha256: sha256Hex(DIFF) },
     brief: { path: BRIEF, revision: '1', checkpoint: head, blob: null }, reviewGuide: null, round: 1, priorReviews: [],
     reviewer: { host: 'pi', agent: 'isswf-reviewer', model: 'vendor/model:free', effort: 'low' }, resources: [],
   });
@@ -586,6 +650,11 @@ try {
 
   // Conditions 3, 4 and 5 through the real plan and Git.
   refusedVerdict(await call({ agent: 'isswf-worker', task: 'do it', model: `${PI_MODEL}:high` }), 'brief');
+  const absent = 'e5'.repeat(20);
+  refusedVerdict(await call({ agent: 'isswf-worker', task: task().replace(`main ${head}`, `main ${absent}`), model: `${PI_MODEL}:high` }), 'condition 3 (references)', 'base', absent, 'not a commit');
+  refusedVerdict(await call({ agent: 'isswf-worker', task: task().replace(`checkpoint ${head}`, `checkpoint ${absent}`), model: `${PI_MODEL}:high` }), 'condition 3 (references)', 'checkpoint', absent);
+  const briefBlob = git(root, 'rev-parse', `HEAD:${BRIEF}`);
+  refusedVerdict(await call({ agent: 'isswf-worker', task: task().replace(`main ${head}`, `main ${briefBlob}`), model: `${PI_MODEL}:high` }), 'condition 3 (references)', 'base', briefBlob, 'not a commit');
   refusedVerdict(await call({ agent: 'isswf-worker', task: task('', BRIEF.replace('r1', 'r9')), model: `${PI_MODEL}:high` }), 'does not exist');
   refusedVerdict(await call({ agent: 'isswf-worker', task: task('', BRIEF.replace('r1', 'r2')), model: `${PI_MODEL}:high` }), 'not tracked');
   // A force-added brief under an ignored path is still tracked, so only `check-ignore --no-index` refuses it.
@@ -594,6 +663,15 @@ try {
   // A brief that is only staged is not committed at the checkpoint.
   git(root, 'add', '.factory/initiatives/I0001/jobs/J001/brief-r4.md');
   refusedVerdict(await call({ agent: 'isswf-worker', task: task('', BRIEF.replace('r1', 'r4')), model: `${PI_MODEL}:high` }), 'checkpoint', head);
+  // A committed brief edited in the checkout afterwards, even only in its line endings, is refused until it matches the checkpoint again.
+  await write(BRIEF, '# brief\r\n');
+  refusedVerdict(await call({ agent: 'isswf-worker', task: task(), model: `${PI_MODEL}:high` }), 'condition 5 (brief)', 'differs', head);
+  await write(BRIEF, '# brief, revised\n');
+  refusedVerdict(await call({ agent: 'isswf-worker', task: task(), model: `${PI_MODEL}:high` }), 'condition 5 (brief)', 'differs', head);
+  await write(BRIEF, '# brief\n');
+  await write('.factory/retrospectives/session.md', '# retrospective, edited\n');
+  refusedVerdict(await call({ agent: 'isswf-researcher', task: `retrospective .factory/retrospectives/session.md checkpoint ${head}`, model: `${PI_MODEL}:high` }), 'retrospective record', 'differs');
+  await write('.factory/retrospectives/session.md', '# retrospective\n');
   await write('.factory/initiatives/I0001/plan.md', plan(job('J001', 'pending')));
   refusedVerdict(await call({ agent: 'isswf-worker', task: task(), model: `${PI_MODEL}:high` }), 'J001', 'pending');
   await write('.factory/initiatives/I0001/plan.md', plan(job('J001', 'in-progress')));
@@ -622,11 +700,11 @@ try {
     assert.deepEqual(notes, [], 'a refused call gives no advisory note');
   }
 
-  // Without a Git repository the brief check cannot pass; a guard failure refuses the isSWF role call only.
+  // Without a Git repository the commit check cannot pass; a guard failure refuses the isSWF role call only.
   const plain = join(temp, 'plain');
   await mkdir(join(plain, '.factory/initiatives/I0001/jobs/J001'), { recursive: true });
   for (const path of ['.factory/dispatch-selection.json', '.factory/initiatives/I0001/plan.md', BRIEF]) await writeFile(join(plain, path), await readFile(join(root, path)));
-  refusedVerdict(await call(good, { cwd: plain }), 'brief', 'not tracked');
+  refusedVerdict(await call(good, { cwd: plain }), 'condition 3 (references)', 'not a commit');
   refusedVerdict(await call(good, null), 'dispatch guard error');
   refusedVerdict(await call(good, { cwd: join(temp, 'missing') }), 'dispatch guard error');
   assert.deepEqual(await call({ agent: 'scout', task: 'x' }, null), { allow: true }, 'another agent is unaffected by a guard failure');
@@ -642,7 +720,7 @@ try {
   git(outer, 'add', '-A');
   git(outer, 'commit', '-qm', 'fixture');
   const outerHead = git(outer, 'rev-parse', 'HEAD');
-  const nestedTask = (brief = BRIEF) => dispatchPrompt('').replace(BRIEF, brief).replace(CHECKPOINT, outerHead);
+  const nestedTask = (brief = BRIEF) => dispatchPrompt('').replace(BRIEF, brief).replace(CHECKPOINT, outerHead).replace(BASE, outerHead);
   const nestedCall = brief => call({ agent: 'isswf-worker', task: nestedTask(brief), model: `${PI_MODEL}:high` }, { cwd: nested });
   assert.deepEqual(await nestedCall(), { allow: true }, 'a committed brief in a project below the repository root');
   await writeFile(join(nested, '.factory/initiatives/I0001/jobs/J001/brief-r2.md'), '# staged only\n');

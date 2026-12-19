@@ -1,6 +1,7 @@
 // No Node imports and no `process` access, like tools/isswf-plan-edit-core.mjs: a runtime without Node built-ins
 // can call these on text. tools/isswf-record-new.mjs is the Node wrapper that reads the files and runs Git.
-import { parseTimestamp, RESOLUTION_LABEL } from './isswf-record-check-core.mjs';
+import { parseTimestamp, RESOLUTION_LABEL, ruleHint } from './isswf-record-check-core.mjs';
+import { FLOOR_LABEL } from './isswf-risk-floor-core.mjs';
 import { isInitiativePath, RECORD_NAME } from './isswf-snapshot-core.mjs';
 
 export { isUnfilledReview } from './isswf-record-check-core.mjs';
@@ -179,7 +180,19 @@ export function completeText({ text, kind, candidate, paths, commits, run }) {
   return { text: lines.join(eol), filled };
 }
 
-const REPORT_HEADING = /^# Review report[ \t]*$/mu;
+const REPORT_HEADING = /# Review report[ \t]*$/gmu;
+// The heading may follow text on its line, as in the joined `finalText` of a dispatch. A heading inside a code span (an odd number of backticks
+// before it), right after a quote marker (`>` or an opening quote mark), on a blockquote line, or after an unclosed double quote mark is not the report.
+const QUOTED_PREFIX = /(?:^|\s)>\s*$|["'\u2018\u201c]$|^\s{0,3}>/u;
+const count = (text, char) => text.split(char).length - 1;
+const unclosedQuote = prefix => count(prefix, '"') % 2 === 1 || count(prefix, '\u201c') > count(prefix, '\u201d');
+function headingAt(text) {
+  for (const { index } of text.matchAll(REPORT_HEADING)) {
+    const prefix = text.slice(text.lastIndexOf('\n', index - 1) + 1, index);
+    if (!QUOTED_PREFIX.test(prefix) && !unclosedQuote(prefix) && prefix.split('`').length % 2 === 1) return index;
+  }
+  return -1;
+}
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 // One pass, so `&amp;lt;` decodes to `&lt;` and not on to `<`.
 const decodeEntities = text => text.replace(/&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|(amp|lt|gt|quot|apos));/gu, (whole, dec, hex, name) => {
@@ -201,10 +214,10 @@ export function extractReport(source) {
   const lines = source.split(/\r?\n/u);
   const first = lines.find(line => line.trim());
   const transcript = first?.trimStart().startsWith('{') && (() => { try { return typeof JSON.parse(first) === 'object'; } catch { return false; } })();
-  const candidates = transcript ? lines.flatMap(assistantTexts).filter(text => REPORT_HEADING.test(text)).slice(-1) : [source];
+  const candidates = transcript ? lines.flatMap(assistantTexts).filter(text => headingAt(text) !== -1).slice(-1) : [source];
   const found = candidates[0];
-  const at = found === undefined ? -1 : found.search(REPORT_HEADING);
-  if (at === -1) throw recordError('report-not-found');
+  const at = found === undefined ? -1 : headingAt(found);
+  if (at === -1) throw recordError('report-not-found', { detail: ruleHint('report-not-found', 'V') });
   return decodeEntities(found.slice(at)).replaceAll('\r\n', '\n').replace(/\n*$/u, '\n');
 }
 
@@ -309,6 +322,27 @@ const unfilledResolution = value => {
  * Replaces the report's `Finding resolutions` block with the prepared record's when the coordinator already filled it, so a prepared skeleton
  * edited only in that line survives `review-from`; an unfilled line leaves the report's block in place.
  */
+const FLOOR_BULLET = `- ${FLOOR_LABEL}`;
+
+/**
+ * `text` with the floor bullet `line` (the floor line without its `- `) as the first bullet of its `## Merge risk` section, replacing any floor bullet
+ * the text already holds, so a reviewer's report cannot state its own floor. A text without that section's `Impact:` bullet is refused.
+ */
+export function insertFloorLine({ text, line }) {
+  const lines = text.split('\n').filter(entry => !entry.startsWith(FLOOR_BULLET));
+  const section = lines.indexOf('## Merge risk');
+  const at = section < 0 ? -1 : lines.findIndex((entry, index) => index > section && entry.startsWith('- Impact:'));
+  if (at < 0) throw recordError('template-field-missing', { field: 'Impact:' });
+  lines.splice(at, 0, `- ${line}`);
+  return lines.join('\n');
+}
+
+/** The report with the coordinator's floor bullet from the prepared record `existing`; a prepared record without one leaves the report as it is. */
+export function keepFloorLine({ text, existing }) {
+  const kept = existing.split(/\r?\n/u).find(entry => entry.startsWith(FLOOR_BULLET));
+  return kept === undefined ? text : insertFloorLine({ text, line: kept.slice(2) });
+}
+
 export function keepPreparedResolutions({ text, existing }) {
   const existingLines = existing.split(/\r?\n/u);
   const start = existingLines.findIndex(line => RESOLUTION_LABEL.test(line));

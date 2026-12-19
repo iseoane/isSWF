@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { access, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { access, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -93,6 +93,23 @@ try {
   assert.deepEqual(failedEarlier.checks.map(check => [check.commit, check.exitCode, check.timedOut]), [[first, 4, false], [first, null, true]]);
   assert.equal(failedEarlier.passed, false);
   assert.equal(gitRun(['worktree', 'list']), worktreesBefore);
+
+  // Risk: a temp directory reached through a link (a macOS `/private` link, a Windows short name) must not leave its real-path form in a replayed check's output.
+  {
+    const realTemp = await realpath(await mkdtemp(join(tmpdir(), 'isswf-review-link-')));
+    const linkedTemp = join(await realpath(await mkdtemp(join(tmpdir(), 'isswf-review-linkroot-'))), 'link');
+    await symlink(realTemp, linkedTemp, 'junction');
+    const saved = { TMPDIR: process.env.TMPDIR, TEMP: process.env.TEMP, TMP: process.env.TMP };
+    Object.assign(process.env, { TMPDIR: linkedTemp, TEMP: linkedTemp, TMP: linkedTemp });
+    try {
+      const linked = await runReviewChecks(spec([{ argv: ['node', '-e', 'process.stdout.write(require("node:fs").realpathSync(process.cwd()))'], commit: first }]));
+      assert.equal(linked.checks[0].stdout.tail, '<replay-worktree>', 'the real-path form of the scratch directory is hidden');
+    } finally {
+      for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
+      await rm(realTemp, { recursive: true, force: true });
+      await rm(join(linkedTemp, '..'), { recursive: true, force: true });
+    }
+  }
 
   // Risk: a commit the repository does not have must refuse the block before any command runs.
   const marker = join(root, 'ran.txt');

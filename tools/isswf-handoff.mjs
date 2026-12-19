@@ -1,15 +1,22 @@
-import { spawnSync } from 'node:child_process';
-import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { lstat, mkdir, readdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { diffArguments, diffEnvironment, gitEnvironment, runGit } from './git-evidence.mjs';
 import { baseBranchRef, configuredBaseBranch } from './isswf-base-branch.mjs';
-import { buildEnvelope, MAX_DIFF_BYTES, remergeDiffArguments, supportsRemergeDiff } from './isswf-handoff-core.mjs';
+import { resolveHost } from './isswf-host-command.mjs';
+import { buildEnvelope, changedSymbols, codegraphCallers, consumersBlock, isCodePath, MAX_DIFF_BYTES, remergeDiffArguments, supportsRemergeDiff } from './isswf-handoff-core.mjs';
 import { reviewCoverage, reviewIds } from './isswf-handoff-coverage-core.mjs';
 import { REVIEWER_AGENTS, selectionEntry } from './isswf-dispatch-guard-core.mjs';
+import { stampCoverage } from './isswf-integration-gate-core.mjs';
+import { briefChecks } from './isswf-review-checks-core.mjs';
+import { personGlobs } from './isswf-person-paths-core.mjs';
+import { visualCaptures } from './isswf-record-check-core.mjs';
+import { matchVisualSurfaces, parseVisualSurfaces, VISUAL_SURFACES_FILE } from './isswf-visual-surfaces-core.mjs';
 import { planErrorDetail } from './isswf-plan-core.mjs';
+import { floorLine, riskFloors } from './isswf-risk-floor-core.mjs';
 import { recordError } from './isswf-record-new-core.mjs';
 import { assertCommit, blobAt, briefOf, checkSha, gitIn, jobTarget, recordNames, requireBrief, requireInProgress } from './isswf-record-new.mjs';
 import { locateGit } from './trusted-git.mjs';
@@ -43,8 +50,9 @@ async function realLocation(path) {
   }
 }
 
-async function reviewerSelection({ root, state }, host) {
-  const selection = await readFile(join(root, state, 'dispatch-selection.json'), 'utf8').then(JSON.parse, () => undefined);
+// The project's selection, or the absolute file a per-review choice names (the one the review's dispatch is launched with).
+async function reviewerSelection({ root, state }, host, file = join(root, state, 'dispatch-selection.json')) {
+  const selection = await readFile(file, 'utf8').then(JSON.parse, () => undefined);
   try {
     const { agent, model, effort } = selectionEntry(selection, host, REVIEWER_AGENTS[host], 'dispatch-selection.json');
     return { host, agent, model, effort };
@@ -61,8 +69,9 @@ export async function writeOnce(path, bytes) {
 }
 
 /** Writes the exact `base..candidate` diff and its `isswf.handoff/1` envelope outside the project and returns the envelope and the prompt lines the dispatch guard reads. A `since` commit also writes the delta diff of the unreviewed range beside it. */
-export async function reviewHandoff({ project, initiative, job, brief: briefInput, checkpoint, base, candidate, since, prior, out, host = 'claude', checks }) {
+export async function reviewHandoff({ project, initiative, job, brief: briefInput, checkpoint, base, candidate, since, prior, out, host = 'claude', checks, selection }) {
   if (out !== undefined && !isAbsolute(out)) throw recordError('invalid-out');
+  if (selection !== undefined && !isAbsolute(selection)) throw recordError('invalid-selection');
   if (!Object.hasOwn(HOST_GUIDES, host)) throw recordError('invalid-host');
   const target = await jobTarget({ project, initiative, job });
   const brief = briefOf(briefInput, target);
@@ -84,10 +93,69 @@ export async function reviewHandoff({ project, initiative, job, brief: briefInpu
   const names = await recordNames(target, git);
   const priorReviews = prior ?? reviewIds(names);
   return writeHandoff({
-    target, git, base, candidate, since, out, host, stem: `${job}-${candidate.slice(0, 12)}`, resourceRevision: checkpoint,
+    target, git, base, candidate, since, out, host, stem: `${job}-${candidate.slice(0, 12)}`, resourceRevision: checkpoint, selection, jobDirectory: target.relative,
     fields: { initiative, job, brief: { path: brief.path, revision: brief.revision, checkpoint, blob: blobAt(git, checkpoint, brief.path) }, round: priorReviews.length + 1, priorReviews },
     checks,
   });
+}
+
+// The verification stamp store's answer for `commit`, by the integration gate's own admission rule; a fault is `unreadable`, never a refusal.
+async function stampState({ root, state, commit, gitExecutable }) {
+  const git = async (argv, cwd) => {
+    const result = spawnSync(gitExecutable, ['-C', cwd ?? root, ...argv], { encoding: 'utf8', env: gitEnvironment(gitExecutable, { GIT_LITERAL_PATHSPECS: '1' }), timeout: COVERAGE_GIT_TIMEOUT_MS, maxBuffer: GIT_MAX_BUFFER, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    return { exitCode: result.status ?? 1, stdout: result.stdout ?? '' };
+  };
+  const list = directory => readdir(directory).catch(error => (error.code === 'ENOENT' ? [] : Promise.reject(error)));
+  try { return await stampCoverage(root, state, commit, git, file => readFile(file, 'utf8'), list); } catch { return 'unreadable'; }
+}
+
+/**
+ * The mechanical merge-risk floors of a review's candidate: the changed paths against the `REVIEW.md` globs at the base, the gate-tamper flags,
+ * the stamp store's answer for the candidate, and the brief's named checks against the checks block. `{ floors, line }`.
+ */
+async function handoffFloors({ target, git, gitExecutable, brief, guideBlob, changedFiles, candidate, block }) {
+  const guide = guideBlob ? git(['cat-file', 'blob', guideBlob]) : '';
+  let briefText = '';
+  try { briefText = git(['show', `${brief.checkpoint}:${brief.path}`]); } catch { /* an unreadable brief names no check */ }
+  const stamp = await stampState({ root: target.root, state: target.state, commit: candidate, gitExecutable });
+  const floors = riskFloors({ paths: changedFiles, globs: personGlobs(guide), stamp, briefChecks: briefChecks(briefText), checks: block?.checks ?? [], skipped: block?.skipped ?? [] });
+  return { floors, line: floorLine(floors) };
+}
+
+// The job's latest attempt record as the candidate holds it, `{ id, text }`, or undefined when it holds none.
+function candidateAttempt(git, candidate, directory) {
+  const name = git(['ls-tree', '-z', '--name-only', candidate, '--', `${directory}/`]).split('\0').map(path => path.slice(directory.length + 1)).filter(entry => /^A\d{3}\.md$/u.test(entry)).sort().at(-1);
+  return name === undefined ? undefined : { id: name.slice(0, 4), text: git(['show', `${candidate}:${directory}/${name}`]) };
+}
+
+const VISUAL_PATHS_LISTED = 20;
+
+/**
+ * The visual surfaces the candidate changes, read from `<state>/visual-surfaces.json` at the base so a candidate cannot change the record that
+ * judges it, and what the job's latest attempt at the candidate holds in `Visual captures:`. Undefined when the record is absent, records no
+ * surface or no changed path matches one; a malformed record refuses with `visual-surfaces-invalid` and its reason.
+ */
+function visualEvidence({ git, state, base, candidate, changedFiles, jobDirectory }) {
+  const file = `${state}/${VISUAL_SURFACES_FILE}`;
+  const blob = blobAt(git, base, file);
+  let surfaces;
+  try { ({ surfaces } = parseVisualSurfaces(blob ? git(['cat-file', 'blob', blob]) : undefined)); } catch (error) { throw recordError(error.code, { field: file, detail: error.detail }); }
+  const matched = matchVisualSurfaces(surfaces, changedFiles);
+  if (!matched.length) return undefined;
+  const attempt = candidateAttempt(git, candidate, jobDirectory);
+  const { captures, value } = attempt ? visualCaptures(attempt.text) : { captures: 'missing', value: null };
+  return {
+    file, revision: base, surfaces: matched.map(({ name, route, paths }) => ({ name, route, paths: paths.slice(0, VISUAL_PATHS_LISTED), pathCount: paths.length })),
+    attempt: attempt?.id ?? null, captures, capturesValue: value,
+  };
+}
+
+function visualLine({ surfaces, attempt, captures, capturesValue }) {
+  const names = surfaces.map(surface => surface.name).join(', ');
+  const quoted = capturesValue === null ? 'no Visual captures value' : `Visual captures: ${JSON.stringify(capturesValue)}`;
+  if (captures === 'captured') return `visual-surfaces: ${names}; ${attempt} carries before and after captures (${quoted}); the reviewer assesses them under Spec`;
+  const holder = attempt === null ? 'no attempt record carries before and after captures' : `${attempt} carries no before and after captures (${quoted})`;
+  return `visual-surfaces-without-captures: ${names}; ${holder}; the reviewer reports the missing evidence under Spec`;
 }
 
 const MAX_REQUEST_CHARS = 8192;
@@ -135,13 +203,73 @@ function mergeRemergeDiffs({ git, binding, directory, stem, base, candidate }) {
   });
 }
 
-async function writeHandoff({ target, git, base, candidate, since, out, host, stem, resourceRevision, fields, checks }) {
+const SEARCH_TIMEOUT_MS = 5000;
+const SEARCH_MAX_BUFFER = 1024 * 1024;
+// The matches one symbol may list per file and in all, so a common name cannot fill the list before the limits of the block apply.
+const MATCHES_PER_FILE = 3;
+const MATCHES_PER_SYMBOL = 40;
+
+const codegraphAnswer = (symbol, root, { command, prefix }) => execFileSync(command, [...prefix, 'node', symbol, '--path', root], { encoding: 'utf8', timeout: SEARCH_TIMEOUT_MS, maxBuffer: SEARCH_MAX_BUFFER, windowsHide: true });
+
+// The line of `path` at the candidate, or '' when the candidate has no such file.
+function candidateLines(git, candidate, path, cache) {
+  if (!cache.has(path)) {
+    let lines;
+    try { lines = git(['show', `${candidate}:${path}`]).split('\n'); } catch { lines = undefined; }
+    cache.set(path, lines);
+  }
+  return cache.get(path);
+}
+
+/**
+ * The callers and tests of the symbols the diff changes, read at the candidate and outside the files the diff changes, or `undefined` when the diff
+ * changes no code symbol or nothing consumes them. Codegraph answers when the project has a `.codegraph/` index and every question succeeds; the
+ * index describes the working tree, so each place it names is checked at the candidate. Codegraph starts the way the director starts a host (`resolveHost`), looked up from the OS temp directory so a relative PATH entry cannot name a file of the checkout: on Windows its `.exe`, and a `.cmd` shim without a launcher script cannot start without a shell, so the Git search answers. Otherwise a bounded `git grep -w` of the candidate answers.
+ * The block names its `source`; the limits and their named cuts are the core's.
+ */
+export async function findConsumers({ root, git, candidate, changed, diffText, runCodegraph = codegraphAnswer, platform = process.platform, env = process.env }) {
+  const { symbols, truncated } = changedSymbols(diffText);
+  if (!symbols.length) return undefined;
+  const skip = new Set(changed);
+  const lines = new Map();
+  const indexed = Boolean(await lstat(join(root, '.codegraph')).catch(() => undefined));
+  const viaCodegraph = start => symbols.map(symbol => ({
+    symbol,
+    references: codegraphCallers(runCodegraph(symbol, root, start)).filter(({ path }) => !skip.has(path) && isCodePath(path) && candidateLines(git, candidate, path, lines) !== undefined)
+      .map(({ path, line }) => ({ path, line, text: candidateLines(git, candidate, path, lines)[line - 1] ?? '' })),
+  }));
+  const viaGrep = () => symbols.map(symbol => {
+    let output = '';
+    try {
+      // quotePath off: a path with non-ASCII characters comes back as itself, not as a quoted escape that names no file.
+      output = git(['-c', 'core.quotePath=false', 'grep', '-n', '-w', '-F', '-I', '--no-color', `--max-count=${MATCHES_PER_FILE}`, '-e', symbol, candidate, '--']);
+    } catch { /* no match, or a search the repository cannot run, lists nothing */ }
+    const references = [];
+    for (const row of output.split('\n')) {
+      const match = new RegExp(`^${candidate}:(.+?):(\\d+):(.*)$`, 'u').exec(row);
+      if (match && !skip.has(match[1]) && isCodePath(match[1])) references.push({ path: match[1], line: Number(match[2]), text: match[3] });
+      if (references.length >= MATCHES_PER_SYMBOL) break;
+    }
+    return { symbol, references };
+  });
+  let found;
+  let source = 'git-grep';
+  const start = indexed ? await resolveHost('codegraph', { platform, env, cwd: tmpdir() }).catch(() => undefined) : undefined;
+  if (start) {
+    try { found = viaCodegraph(start); source = 'codegraph'; } catch { /* the Git search below answers */ }
+  }
+  found ??= viaGrep();
+  const block = consumersBlock({ source, candidate, found, symbolsTruncated: truncated });
+  return block.files.length ? block : undefined;
+}
+
+async function writeHandoff({ target, git, base, candidate, since, out, host, stem, resourceRevision, fields, checks, selection, jobDirectory }) {
   const directory = resolve(out ?? tmpdir());
   if (isInside(await realpath(target.root), await realLocation(directory))) throw recordError('out-inside-project');
 
   for (const [sha, flag] of [[base, 'base'], [candidate, 'candidate']]) assertCommit(git, sha, flag);
   if (!isAncestor(git, base, candidate)) throw recordError('candidate-not-descendant');
-  const reviewer = await reviewerSelection(target, host);
+  const reviewer = await reviewerSelection(target, host, selection);
   const resources = [...REVIEW_RESOURCES, HOST_GUIDES[host]];
   for (const path of resources) if (!(await lstat(join(FACTORY_ROOT, ...path.split('/'))).catch(() => undefined))?.isFile()) throw recordError('resource-not-found', { field: path });
 
@@ -161,6 +289,14 @@ async function writeHandoff({ target, git, base, candidate, since, out, host, st
   const checksPath = block === undefined ? undefined : join(directory, `${stem}.review-checks.json`);
   const checksBytes = checksPath === undefined ? undefined : Buffer.from(`${JSON.stringify(block, null, 2)}\n`, 'utf8');
 
+  // The consumers of the changed symbols are read at the candidate and written beside the handoff, so the reviewer can see a break outside the diff.
+  const changedFiles = git(['-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', '-z', base, candidate]).split('\0').filter(Boolean);
+  const consumers = await findConsumers({ root: target.root, git, candidate, changed: changedFiles, diffText: patch.toString('utf8') });
+  const consumersPath = consumers === undefined ? undefined : join(directory, `${stem}.consumers.json`);
+  const consumersBytes = consumers === undefined ? undefined : Buffer.from(`${JSON.stringify(consumers, null, 2)}\n`, 'utf8');
+
+  const visual = fields.mode === 'code-only' ? undefined : visualEvidence({ git, state: target.state, base, candidate, changedFiles, jobDirectory });
+  const riskFloorBlock = fields.mode === 'code-only' ? undefined : await handoffFloors({ target, git, gitExecutable: binding.gitExecutable, brief: fields.brief, guideBlob: blobAt(git, base, 'REVIEW.md'), changedFiles, candidate, block });
   const merges = mergeRemergeDiffs({ git, binding, directory, stem, base, candidate });
 
   // A delta review also reads the range since..candidate without record paths — the smaller file an unbound reviewer reads when
@@ -184,7 +320,7 @@ async function writeHandoff({ target, git, base, candidate, since, out, host, st
   const guideCopy = guideBlob ? join(directory, `${stem}.REVIEW.md`) : null;
   const guideChanged = guideBlob !== blobAt(git, candidate, 'REVIEW.md');
   const envelope = buildEnvelope({
-    ...fields, base, candidate,
+    ...fields, base, candidate, riskFloors: riskFloorBlock, visualSurfaces: visual,
     diff: { path: diffPath, argv, bytes: patch.length, sha256: createHash('sha256').update(patch).digest('hex') },
     remergeDiffs: merges.map(({ merge, path, bytes, sha256 }) => ({ merge, path, bytes, sha256 })),
     ...(delta && { deltaDiff: delta }),
@@ -192,22 +328,26 @@ async function writeHandoff({ target, git, base, candidate, since, out, host, st
     reviewer,
     resources: resources.map(path => ({ path, absolutePath: join(FACTORY_ROOT, ...path.split('/')), blob: blobAt(git, resourceRevision, path) })),
     ...(checksPath ? { checks: { path: checksPath, bytes: checksBytes.length, sha256: createHash('sha256').update(checksBytes).digest('hex') } } : {}),
+    ...(consumers && { consumers: { path: consumersPath, bytes: consumersBytes.length, sha256: createHash('sha256').update(consumersBytes).digest('hex'), source: consumers.source, files: consumers.files, truncated: consumers.truncated } }),
   });
   const text = Buffer.from(`${JSON.stringify(envelope, null, 2)}\n`, 'utf8');
   await mkdir(directory, { recursive: true });
   await writeOnce(diffPath, patch);
   if (checksPath) await writeOnce(checksPath, checksBytes);
+  if (consumersPath) await writeOnce(consumersPath, consumersBytes);
   if (guideCopy) await writeOnce(guideCopy, Buffer.from(git(['cat-file', 'blob', guideBlob]), 'utf8'));
   for (const merge of merges) await writeOnce(merge.path, merge.patch);
   if (delta) await writeOnce(delta.path, delta.patch);
   const handoffPath = join(directory, `${stem}.handoff.json`);
   await writeOnce(handoffPath, text);
   const handoff = { path: handoffPath, sha256: createHash('sha256').update(text).digest('hex'), bytes: text.length };
-  return { ok: true, handoff, envelope, promptLines: [`handoff: ${handoff.path}`, `handoff-sha256: ${handoff.sha256}`, `candidate ${candidate}`,
+  return { ok: true, handoff, envelope, riskFloors: riskFloorBlock, promptLines: [`handoff: ${handoff.path}`, `handoff-sha256: ${handoff.sha256}`, `candidate ${candidate}`,
     ...(fields.mode === 'code-only' ? [`base ${base}`, 'review-mode: code-only'] : []),
     guideCopy ? `review-guide: ${guideCopy} (REVIEW.md at base ${base})` : `review-guide: absent at base ${base}`,
     ...(guideChanged ? ["review-guide-changed: the candidate changes REVIEW.md; it needs a person's approval"] : []),
     ...(checksPath ? [`review-checks: ${checksPath}`] : []),
+    ...(consumersPath ? [`consumers: ${consumersPath}`] : []),
+    ...(visual ? [visualLine(visual)] : []),
     ...merges.map(merge => `remerge-diff: ${merge.path} (merge ${merge.merge})`),
     ...(delta ? [`delta-diff: ${delta.path} (since ${delta.since})`] : [])] };
 }

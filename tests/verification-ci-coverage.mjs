@@ -286,7 +286,6 @@ const EXEMPT = {
   'isswf-record-new': QUALITY_ONLY,
   'isswf-record-new-create': QUALITY_ONLY,
   'isswf-records-push-guard': QUALITY_ONLY,
-  'isswf-worktree': QUALITY_ONLY,
   'package-metadata': QUALITY_ONLY,
   'path-containment-portability': QUALITY_ONLY,
   'project-quality': QUALITY_ONLY,

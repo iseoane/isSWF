@@ -2,7 +2,7 @@ import { initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { rmSync, writeFileSync } from 'node:fs';
+import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -27,9 +27,9 @@ const planText = status => `# I0001: Synthetic\n\nType: bug\n\n## J001\n\n- Stat
 const JOB = '.factory/initiatives/I0001/jobs/J001';
 const BRIEF = `${JOB}/brief-r1.md`;
 const RESOURCES = ['.agents/roles/reviewer.md', '.agents/skills/isswf-review/SKILL.md', '.agents/roles/references/review.md', '.agents/roles/references/review-convergence.md', '.agents/hosts/claude-code-child.md'];
-// A review record the record check passes at the target base: the template fields, a timestamp and no unfilled verdict line.
+// A review record the record check passes at the target base: the template fields, a timestamp, a merge-risk level and no unfilled verdict line.
 // `fields` replaces the template's convergence-advice line and `corrections` adds the corrections field.
-const reviewRecord = ({ id, base, candidate, verdict = 'pass', fields = '- Convergence advice: None.\n', corrections = '' }) => `# Review report\n\n- Job ID and review ID: I0001/J001, ${id}\n- Base commit SHA: ${base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Review timestamp: 2020-01-01T00:00:00Z (UTC)\n- Aggregate verdict, copied verbatim from the reviewer's report header: ${verdict}\n- Unreviewed areas and evidence limits: None.\n${fields}${corrections}- Process deviations observed: None.\n`;
+const reviewRecord = ({ id, base, candidate, verdict = 'pass', fields = '- Convergence advice: None.\n', corrections = '' }) => `# Review report\n\n- Job ID and review ID: I0001/J001, ${id}\n- Base commit SHA: ${base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Review timestamp: 2020-01-01T00:00:00Z (UTC)\n\n## Merge risk\n\n- Overall level: low\n\n## Aggregate\n\n- Aggregate verdict, copied verbatim from the reviewer's report header: ${verdict}\n- Unreviewed areas and evidence limits: None.\n${fields}${corrections}- Process deviations observed: None.\n`;
 // An attempt record the same check passes: only the fields a new attempt needs are filled.
 const attemptRecord = (id = 'A001', extra = '') => `# Attempt report\n\n- Job ID and attempt ID: I0001/J001, ${id}\n- Reported status: complete\n- Report timestamp and timezone: 2020-01-01T00:00:00Z (UTC)\n- Changed paths:\n${extra}- Deviations from required procedure and consequence: None.\n- Process deviations observed: None.\n`;
 const selection = { schemaVersion: 1, agents: { claude: { 'isswf:isswf-reviewer': { model: 'opus', effort: 'medium' }, 'isswf-reviewer': { model: 'opus', effort: 'medium' } }, pi: {} } };
@@ -51,7 +51,8 @@ try {
   git(root, 'commit', '-qm', 'base');
   const base = git(root, 'rev-parse', 'HEAD');
   const briefText = extra => `# brief\n\n- Target codebase base (full Git SHA): ${base}\n${extra}`;
-  await write(BRIEF, briefText(''));
+  const LISTED = '\n- Checks and expected evidence: `node --version`\n';
+  await write(BRIEF, briefText(LISTED));
   await write('src/a.txt', 'one\ntwo\n');
   git(root, 'add', 'src/a.txt', BRIEF);
   git(root, 'commit', '-qm', 'first candidate');
@@ -109,6 +110,32 @@ try {
   await write('.factory/initiatives/I0001/plan.md', planText('pending'));
   await refuses(prepare({ '--checkpoint': base }), 'job-not-in-progress', 'pending job');
   await write('.factory/initiatives/I0001/plan.md', planText('in-progress'));
+  await refuses(prepare({ '--checkpoint': base }), 'brief-not-found', 'brief absent at the checkpoint');
+
+  // A brief that names no check gives the handoff nothing to replay, so the review is refused before any worktree or handoff exists;
+  // a brief that names one prepares (every other scenario here).
+  git(root, 'switch', '-q', '-c', 'no-checks');
+  for (const [label, extra] of [['no field', ''], ['empty field', '\n- Checks and expected evidence: None.\n'], ['CRLF brief', '\r\n- Checks and expected evidence: see the plan\r\n']]) {
+    await write(BRIEF, briefText(extra));
+    git(root, 'add', BRIEF);
+    git(root, 'commit', '-qm', `brief with ${label}`);
+    const bare = git(root, 'rev-parse', 'HEAD');
+    const noChecksOut = join(temp, 'out-no-checks');
+    const noChecksTree = join(temp, 'tree-no-checks');
+    const refused = prepare({ '--checkpoint': bare, '--candidate': bare, '--out': noChecksOut, '--worktree': noChecksTree });
+    await refuses(refused, 'brief-no-checks', label);
+    assert.deepEqual(await readdir(noChecksOut).catch(() => []), [], `${label}: no handoff file`);
+    assert.equal(existsSync(noChecksTree), false, `${label}: no review worktree`);
+  }
+  await write(BRIEF, briefText('\r\n- Checks and expected evidence: `node --version`\r\n'));
+  git(root, 'add', BRIEF);
+  git(root, 'commit', '-qm', 'CRLF brief with a check');
+  const crlf = git(root, 'rev-parse', 'HEAD');
+  const crlfPrepared = prepare({ '--checkpoint': crlf, '--candidate': crlf, '--base': candidate, '--out': join(temp, 'out-crlf') });
+  assert.equal(crlfPrepared.ok, true, JSON.stringify(crlfPrepared));
+  await rm(crlfPrepared.record);
+  git(root, 'switch', '-q', 'main');
+  git(root, 'branch', '-q', '-D', 'no-checks');
 
   // The job's existing records must pass the record check at the target base: a violating attempt or prior review record is
   // refused by file and violation, and the refusal creates no review record and no handoff file.
@@ -285,7 +312,7 @@ try {
   await refusesWorktree(await prepareFresh({ '--worktree': join(temp, 'plain-dir') }), 'worktree-exists', 'path is not a worktree');
 
   // Named checks: the prior review's backticked commands run when the brief at the checkpoint lists them and are skipped otherwise.
-  await write(BRIEF, briefText('\n- Checks and expected evidence: `node --version`; `git rev-parse --verify does-not-exist`; `npm run check`\n'));
+  await write(BRIEF, briefText('\n- Checks and expected evidence: `node --version`; `git rev-parse --verify does-not-exist`; `npm run check`; `node --import absent-module-xyz src/a.txt`; `node --import ./gone-relative.mjs src/a.txt`\n'));
   git(root, 'add', BRIEF);
   git(root, 'commit', '-qm', 'brief with checks');
   const later = git(root, 'rev-parse', 'HEAD');
@@ -300,7 +327,7 @@ try {
   assert.equal(dirty.ok, true, JSON.stringify(dirty));
   const dirtyBlock = await blockOf(dirty);
   assert.deepEqual(dirtyBlock.checks.map(entry => entry.argv), [['git', 'diff', '--check', base, later]], 'no named check runs in a checkout with changes');
-  assert.deepEqual(dirtyBlock.skipped.filter(entry => entry.reason === 'checkout-not-clean').map(entry => entry.command), ['node --version', 'git rev-parse --verify does-not-exist'], 'each runnable check names the checkout reason');
+  assert.deepEqual(dirtyBlock.skipped.filter(entry => entry.reason === 'checkout-not-clean').map(entry => entry.command), ['node --version', 'git rev-parse --verify does-not-exist', 'node --import absent-module-xyz src/a.txt', 'node --import ./gone-relative.mjs src/a.txt'], 'each runnable check names the checkout reason');
   await rm(dirty.record);
   git(root, 'checkout', '--', 'src/a.txt');
   const checked = prepare({ '--checkpoint': later, '--candidate': later, '--worktree': join(temp, 'named-tree'), '--out': checksOut });
@@ -310,10 +337,15 @@ try {
   assert.equal(block.kind, 'isswf.review-checks');
   assert.equal(block.candidateSha, later);
   assert.equal(block.passed, false, 'a failing check is recorded, not a refusal');
-  assert.deepEqual(block.checks.map(entry => entry.argv), [['git', 'diff', '--check', base, later], ['node', '--version'], ['git', 'rev-parse', '--verify', 'does-not-exist']]);
+  assert.deepEqual(block.checks.map(entry => entry.argv), [['git', 'diff', '--check', base, later], ['node', '--version'], ['git', 'rev-parse', '--verify', 'does-not-exist'], ['node', '--import', 'absent-module-xyz', 'src/a.txt'], ['node', '--import', './gone-relative.mjs', 'src/a.txt']]);
   assert.equal(block.checks[0].exitCode, 0, 'the clean reviewed range passes');
   assert.equal(block.checks[1].exitCode, 0, 'the first named check runs and its exit code is recorded');
   assert.notEqual(block.checks[2].exitCode, 0, 'a failing named check is recorded, not refused');
+  assert.equal(block.checks[2].notObserved, undefined, 'a check that fails on its own result is a candidate failure');
+  assert.notEqual(block.checks[3].exitCode, 0, 'a check that cannot load a module fails');
+  assert.equal(block.checks[3].notObserved, 'missing-module', 'a missing package is named as not observed, not as a candidate failure');
+  assert.notEqual(block.checks[4].exitCode, 0, 'a check that imports a missing file fails');
+  assert.equal(block.checks[4].notObserved, undefined, 'a relative file the candidate lost is a candidate failure, not a missing package');
   assert.deepEqual(block.skipped, [{ command: 'npm run check', reason: 'not-eligible' }, { command: 'node tests/missing.mjs .', reason: 'not-in-brief' }], 'a listed non-node/git command and a command the brief at the checkpoint does not list are skipped');
   const blockBytes = await readFile(checkedEnvelope.checks.path);
   assert.equal(checkedEnvelope.checks.bytes, blockBytes.length);
@@ -328,7 +360,7 @@ try {
   const widened = prepare({ '--checkpoint': later, '--candidate': later, '--worktree': join(temp, 'named-tree'), '--out': join(temp, 'out-widened') });
   assert.equal(widened.ok, true, JSON.stringify(widened));
   const widenedBlock = JSON.parse(await readFile(JSON.parse(await readFile(widened.handoff.path, 'utf8')).checks.path, 'utf8'));
-  assert.deepEqual(widenedBlock.checks.map(entry => entry.argv), [['git', 'diff', '--check', base, later], ['node', '--version'], ['git', 'rev-parse', '--verify', 'does-not-exist']], 'an uncommitted brief edit adds no command to the run');
+  assert.deepEqual(widenedBlock.checks.map(entry => entry.argv), [['git', 'diff', '--check', base, later], ['node', '--version'], ['git', 'rev-parse', '--verify', 'does-not-exist'], ['node', '--import', 'absent-module-xyz', 'src/a.txt'], ['node', '--import', './gone-relative.mjs', 'src/a.txt']], 'an uncommitted brief edit adds no command to the run');
   assert.deepEqual(widenedBlock.skipped, [{ command: 'npm run check', reason: 'not-eligible' }, { command: 'node --help', reason: 'not-in-brief' }, { command: 'node tests/missing.mjs .', reason: 'not-in-brief' }], 'the command only the candidate copy names is recorded as not-in-brief');
 
   // Without --worktree the project checkout must be at the candidate: a later HEAD refuses before the record.
@@ -337,7 +369,7 @@ try {
   git(root, 'commit', '-qm', 'candidate-copy brief');
   const ahead = prepare({ '--checkpoint': later, '--candidate': later, '--out': join(temp, 'out-ahead') });
   assert.equal(ahead.ok, true, JSON.stringify(ahead));
-  assert.deepEqual((await blockOf(ahead)).skipped.filter(entry => entry.reason === 'checkout-not-at-candidate').map(entry => entry.command), ['node --version', 'git rev-parse --verify does-not-exist'], 'a checkout at another commit names the reason for each check');
+  assert.deepEqual((await blockOf(ahead)).skipped.filter(entry => entry.reason === 'checkout-not-at-candidate').map(entry => entry.command), ['node --version', 'git rev-parse --verify does-not-exist', 'node --import absent-module-xyz src/a.txt', 'node --import ./gone-relative.mjs src/a.txt'], 'a checkout at another commit names the reason for each check');
   await rm(ahead.record);
   assert.equal((await records()).includes('V003.md'), false, 'no review record is left');
 
@@ -462,6 +494,7 @@ try {
   await refuses(elsewhere, 'invalid-record', 'a re-run of an inconclusive review on another candidate');
   assert.deepEqual(elsewhere.violations.map(({ file, code }) => ({ file, code })), [{ file: join(root, `${JOB}/V003.md`), code: 'review-round-unchained' }], 'the refusal names the round violation of the review it would create');
   assert.deepEqual(await readdir(roundOut).catch(() => []), [], 'the round refusal writes no handoff file');
+  assert.ok(elsewhere.violations[0].message.includes('See rule `review-round-without-correction` in the review template.'), `the round refusal names its template rule: ${elsewhere.violations[0].message}`);
   // The same candidate as a delta from the inconclusive review's candidate is the chained round the record check accepts.
   const chained = prepare({ '--checkpoint': deltaCandidate, '--candidate': deltaCandidate, '--base': undefined, '--out': roundOut }, { allow: false });
   assert.equal(chained.ok, true, JSON.stringify(chained));
@@ -476,8 +509,15 @@ try {
   const staleChecks = prepare({ '--checkpoint': deltaCandidate, '--candidate': deltaCandidate, '--base': undefined, '--out': recordedOut }, { allow: false });
   await refuses(staleChecks, 'recorded-checks-other-code', 'checks recorded at a commit with other code');
   assert.equal(staleChecks.field, 'A900', 'the refusal names the attempt record');
+  assert.ok(staleChecks.detail.includes('See rule `recorded-checks-other-code` in the attempt template.'), 'the refusal names the template line to follow');
+  assert.ok(staleChecks.detail.includes('`node --version` exit 0'), `the refusal names the entry it read: ${staleChecks.detail}`);
   assert.equal(staleChecks.expected, deltaCandidate, 'the refusal names the candidate the checks should have run on');
   assert.deepEqual(await readdir(recordedOut).catch(() => []), [], 'the recorded-checks refusal writes no handoff file');
+  // An "at <sha>" outside the checks field (a changed-path note, an authorization line) is not a reported check.
+  await write(`${JOB}/A900.md`, attemptRecord('A900', `  - note, decided at ${base}\n- Checks run and observed results:\n  - \`node --version\` exit 0 at ${deltaCandidate} (2 passed; 1 failed on retry)\n`));
+  const outsideField = prepare({ '--checkpoint': deltaCandidate, '--candidate': deltaCandidate, '--base': undefined, '--out': recordedOut }, { allow: false });
+  assert.equal(outsideField.ok, true, `an at-commit outside the checks field and a semicolon inside an entry are accepted: ${JSON.stringify(outsideField)}`);
+  await rm(outsideField.record);
   await write(`${JOB}/A900.md`, attemptWithCheck('0'.repeat(40)));
   const unknownChecks = prepare({ '--checkpoint': deltaCandidate, '--candidate': deltaCandidate, '--base': undefined, '--out': recordedOut }, { allow: false });
   await refuses(unknownChecks, 'commit-not-found', 'checks recorded at a commit the repository lacks');
@@ -531,6 +571,15 @@ try {
   assert.equal(relaunched.ok, true, JSON.stringify(relaunched));
   assert.equal(relaunched.recordDir, `${launched.recordDir}-2`);
   await rm(relaunched.record);
+  // A repeated preparation measures a different elapsed time, which an empty replay does not record, so it writes the same handoff bytes.
+  const clock = ms => ({ env: { NODE_OPTIONS: `--import ${pathToFileURL(join(source, 'tests/support/tick-clock.mjs')).href}`, ISSWF_TICK_MS: String(ms) } });
+  const timedOut = join(temp, 'timed-out');
+  for (const ms of [0, 3]) {
+    const timed = prepare({ '--checkpoint': recordsOnly, '--candidate': recordsOnly, '--base': undefined, '--out': timedOut }, { allow: false, ...clock(ms) });
+    assert.equal(timed.ok, true, `a repeated preparation under a ${ms} ms clock tick: ${JSON.stringify(timed)}`);
+    assert.equal(JSON.parse(await readFile(JSON.parse(await readFile(timed.handoff.path, 'utf8')).checks.path, 'utf8')).replay.elapsedMs, undefined, 'the elapsed time stays out of the written block');
+    await rm(timed.record);
+  }
   // A Pi reviewer gets the Pi host guide and agent.
   const claudeSelection = await readFile(join(root, '.factory/dispatch-selection.json'), 'utf8');
   await write('.factory/dispatch-selection.json', JSON.stringify({ ...selection, agents: { ...selection.agents, pi: { 'isswf-reviewer': { model: 'opus', effort: 'low' } } } }));
@@ -540,6 +589,16 @@ try {
   assert.ok((await readFile(piLaunch.taskFile, 'utf8')).split('\n').includes(`Child context: ${join(factory, '.agents', 'hosts', 'pi.md')}`), 'the Pi task names the Pi host guide');
   await rm(piLaunch.record);
   await write('.factory/dispatch-selection.json', claudeSelection);
+
+  // `--selection` names the reviewer's model and effort for this review: the record states them and the printed command carries the same file.
+  const chosenFile = join(temp, "chosen selection's.json");
+  await writeFile(chosenFile, JSON.stringify({ ...selection, agents: { ...selection.agents, claude: { 'isswf-reviewer': { model: 'sonnet', effort: 'low' } } } }));
+  const chosen = prepare({ '--checkpoint': recordsOnly, '--candidate': recordsOnly, '--base': undefined, '--out': join(temp, 'launch-chosen'), '--selection': chosenFile }, { allow: false });
+  assert.equal(chosen.ok, true, JSON.stringify(chosen));
+  assert.ok((await readFile(chosen.record, 'utf8')).includes('requested `sonnet`/`low`'), 'the record states the chosen model and effort');
+  assert.ok(chosen.dispatch.endsWith(` --record-dir ${chosen.recordDir} --selection ${quoted(chosenFile)}`), 'the command carries the same selection file');
+  await rm(chosen.record);
+  await refuses(prepare({ '--checkpoint': recordsOnly, '--candidate': recordsOnly, '--base': undefined, '--out': join(temp, 'launch-relative'), '--selection': 'relative.json' }, { allow: false }), 'invalid-selection', 'relative selection');
 
   // Replay of the recorded RED and GREEN pairs. Only a command the brief lists at the checkpoint runs; an attempt supplies the commits of
   // a pair, read from the candidate. The scripts are real test files: a failed assertion, a thrown setup error, a missing file and a
@@ -600,7 +659,7 @@ try {
   assert.ok(replayBlock.skipped.some(entry => entry.command === 'node tests/tool.mjs --project <worktree> --tier job' && entry.reason === 'not-eligible'), 'a brief command with a placeholder records its reason');
   assert.equal(replayBlock.skipped.some(entry => /evil/u.test(JSON.stringify(entry))), false, 'an attempt edit outside the candidate is not read');
   assert.deepEqual(replayBlock.checks[0].covers, ['git diff --check'], 'the bare range check in the brief takes the range result');
-  assert.equal(typeof replayBlock.replay.elapsedMs, 'number', 'the time the replay added is recorded');
+  assert.equal(replayBlock.replay.elapsedMs, undefined, 'the written block holds no time, which differs between preparations');
   assert.equal(typeof replayed.replay.elapsedMs, 'number', 'the time the replay added is printed');
   assert.ok(replayBlock.checks.some(entry => entry.argv.join(' ') === 'node tests/crash.mjs'), 'a brief command runs at the candidate');
   if (process.platform !== 'win32' && process.getuid?.() !== 0) {
@@ -619,6 +678,20 @@ try {
   assert.equal(faulted.ok, true, JSON.stringify(faulted));
   assert.deepEqual((await blockOf(faulted)).replay.pairs.flatMap(entry => [entry.red.reason, entry.green.reason]).filter(reason => reason !== 'missing-script'), Array(6).fill('worktree-fault'), 'a worktree fault is reported per side');
   await rm(faulted.record);
+  // Two preparations of the same candidate into one output directory, with a replayed pair, both succeed: the replay's elapsed time is not in the written bytes.
+  const onePair = '\n- Checks and expected evidence:\n  - `node tests/replay.mjs`\n  - `git diff --check`\n';
+  await write(BRIEF, briefText(onePair));
+  git(root, 'add', '-A');
+  git(root, 'commit', '-qm', 'one replay pair brief');
+  const timedCandidate = git(root, 'rev-parse', 'HEAD');
+  const timedReplayOut = join(temp, 'out-timed-replay');
+  for (const ms of [0, 7]) {
+    const timed = prepare({ '--checkpoint': timedCandidate, '--candidate': timedCandidate, '--base': undefined, '--out': timedReplayOut }, { allow: false, ...clock(ms) });
+    assert.equal(timed.ok, true, `a repeated preparation with a replay under a ${ms} ms clock tick: ${JSON.stringify(timed)}`);
+    assert.deepEqual((await blockOf(timed)).replay.pairs.map(entry => [entry.red.outcome, entry.green.outcome]), [['assertion-failure', 'passed']], 'the reviewer still reads the replay outcomes');
+    assert.equal(typeof timed.replay.elapsedMs, 'number', 'the time the replay added is still printed');
+    await rm(timed.record);
+  }
   // The coordinator skips the replay: the block says so and each pair is named.
   const skippedReplay = prepare({ '--checkpoint': replayCandidate, '--candidate': replayCandidate, '--base': undefined, '--worktree': replayTree, '--out': join(temp, 'out-replay-skip'), '--replay': 'skip' }, { allow: false });
   assert.equal(skippedReplay.ok, true, JSON.stringify(skippedReplay));
@@ -629,6 +702,53 @@ try {
   await rm(skippedReplay.record);
   git(root, 'worktree', 'remove', '--force', replayTree);
   git(root, 'checkout', '--', `${JOB}/A901.md`);
+
+  // Dependencies of the review worktree: the candidate's locked installs (tooling/quality, tooling/host-tests) come from the project checkout's
+  // installed copy when its lockfile equals the candidate's, without leaving the worktree dirty; anything else is a named refusal.
+  const lockedPaths = ['tooling/quality', 'tooling/host-tests'];
+  for (const name of lockedPaths) {
+    await write(`${name}/package.json`, '{"name":"fixture","private":true}\n');
+    await write(`${name}/package-lock.json`, '{"lockfileVersion":3}\n');
+  }
+  git(root, 'add', '-A');
+  git(root, 'commit', '-qm', 'locked installs');
+  const depsCandidate = git(root, 'rev-parse', 'HEAD');
+  const depsTree = join(temp, 'deps tree');
+  const prepareDeps = extra => prepare({ '--checkpoint': depsCandidate, '--candidate': depsCandidate, '--base': undefined, '--worktree': depsTree, '--replay': 'skip', '--out': join(temp, `out-deps-${Math.random().toString(36).slice(2)}`), ...extra }, { allow: false });
+  const refusesDeps = (result, code, name, label) => {
+    assert.equal(result.ok, false, `${label}: ${JSON.stringify(result)}`);
+    assert.equal(result.code, code, `${label}: ${JSON.stringify(result)}`);
+    assert.equal(result.field, name, `${label}: the refusal names the install`);
+    assert.ok(result.detail.includes(`npm ci --prefix ${name} --ignore-scripts --no-audit --no-fund`), `${label}: the refusal says what to install: ${result.detail}`);
+  };
+  refusesDeps(prepareDeps(), 'review-deps-missing', 'tooling/quality', 'no installed copy in the project checkout');
+  assert.equal((await records()).includes('V003.md'), false, 'a dependency refusal creates no record');
+  assert.equal(existsSync(depsTree), false, 'a dependency refusal creates no worktree');
+  for (const name of lockedPaths) await write(`${name}/node_modules/marker.txt`, `${name}\n`);
+  await write('tooling/host-tests/package-lock.json', '{"lockfileVersion":3,"changed":true}\n');
+  refusesDeps(prepareDeps(), 'review-deps-lock-differs', 'tooling/host-tests', 'a lockfile that differs from the candidate');
+  assert.equal(existsSync(depsTree), false, 'a lockfile refusal creates no worktree');
+  await write('tooling/host-tests/package-lock.json', '{"lockfileVersion":3}\n');
+  const shared = prepareDeps();
+  assert.equal(shared.ok, true, JSON.stringify(shared));
+  for (const name of lockedPaths) assert.equal(await readFile(join(depsTree, ...name.split('/'), 'node_modules', 'marker.txt'), 'utf8'), `${name}\n`, `${name} is available in the review worktree`);
+  assert.equal(git(depsTree, 'status', '--porcelain', '--untracked-files=all'), '', 'the linked dependencies leave the review worktree clean');
+  assert.equal(git(depsTree, 'ls-files', '--', 'tooling/host-tests/node_modules'), '', 'no tracked file is added');
+  await rm(shared.record);
+  const reusedDeps = prepareDeps();
+  assert.equal(reusedDeps.ok, true, `a worktree that already has its dependencies is reused: ${JSON.stringify(reusedDeps)}`);
+  await rm(reusedDeps.record);
+  git(root, 'worktree', 'remove', '--force', depsTree);
+  // On Windows the removal leaves a directory that holds links on disk; `rm` deletes a link without following it, so the add starts from nothing on every platform.
+  await rm(depsTree, { recursive: true, force: true });
+  git(root, 'worktree', 'add', '--detach', depsTree, depsCandidate);
+  const reusedBare = prepareDeps();
+  assert.equal(reusedBare.ok, true, `an existing worktree without its dependencies is reused: ${JSON.stringify(reusedBare)}`);
+  for (const name of lockedPaths) assert.equal(await readFile(join(depsTree, ...name.split('/'), 'node_modules', 'marker.txt'), 'utf8'), `${name}\n`, `${name} is linked into a reused worktree`);
+  await rm(reusedBare.record);
+  git(root, 'worktree', 'remove', '--force', depsTree);
+  await rm(join(root, 'tooling'), { recursive: true, force: true });
+  git(root, 'checkout', '--', 'tooling');
 
   // The parser reads one line per pair and never lends one pair's command to another; Windows and POSIX path forms and paths with spaces.
   assert.equal(typeof core.replayRequests, 'function', 'the core parses the pair lines');
@@ -674,13 +794,81 @@ try {
   }
   const written = writeRecord(await resultFile('result.json', dispatchResult()));
   assert.equal(written.ok, true, JSON.stringify(written));
+  assert.deepEqual(written.belowFloor?.map(({ code, field }) => `${code} ${field}`), ['merge-risk-below-floor Verification:'], 'the result reports a floored dimension the report left ungraded');
   const filled = (await readFile(prepared.record, 'utf8')).split('\n');
   assert.ok(filled.includes('- Run: claude session=sess-7f3a'), 'the Run line names the session');
   assert.ok(filled.includes('- Review timestamp: 2026-12-17T10:20:30Z (UTC)'), 'the timestamp is the dispatch start');
   assert.equal(filled.find(line => line.startsWith('- Review round in this job')), roundLine, 'the prepared round and prior reviews stay');
   assert.equal(filled[0], '# Review report', 'the preface before the heading is dropped');
   assert.equal(writeRecord(await resultFile('again.json', dispatchResult())).code, 'record-exists', 'a filled record is not replaced');
+
+  // The mechanical floors: the candidate has no verification stamp and no checkout ran the brief's check, so both floors are Verification; the handoff JSON,
+  // the reviewer task and the prepared record state it, and `record` keeps the coordinator's line even though the reviewer's report has none.
+  const floorLineOf = lines => lines.find(line => line.startsWith('- Mechanical floors:'));
+  const preparedFloor = floorLineOf(preparedLines);
+  assert.ok(preparedFloor?.includes('verification:high') && !preparedFloor.includes('overall:') && !preparedFloor.includes('rollback-cost:'), `the prepared record states the verification floor: ${preparedFloor}`);
+  assert.equal(preparedLines.indexOf(preparedFloor), preparedLines.findIndex(line => line.startsWith('- Impact:')) - 1, 'the floor line is the first bullet of the Merge risk section');
+  assert.equal(floorLineOf(filled), preparedFloor, 'the recorded report keeps the coordinator-written floor line');
+  const floorEnvelope = JSON.parse(await readFile(prepared.handoff.path, 'utf8'));
+  assert.deepEqual(floorEnvelope.riskFloors.floors.map(({ dimension, level, source }) => `${dimension}:${level}:${source}`), ['verification:high:no-stamp', 'verification:high:check-without-result'], 'the handoff JSON lists each floor with its source');
+  assert.ok(floorEnvelope.riskFloors.floors[0].reason.includes('job-tier') && floorEnvelope.riskFloors.floors[1].reason.includes('node --version') && floorEnvelope.riskFloors.line === preparedFloor.slice(2), 'the handoff JSON gives the reason and the line');
+  assert.ok((await readFile(prepared.taskFile, 'utf8')).includes(preparedFloor.slice(2)), 'the reviewer task states the floor line');
   await rm(prepared.record);
+
+  // A person-only path, a guard or check path and a declared authority path each floor the level they name; REVIEW.md is read at the base.
+  git(root, 'switch', '-q', '-c', 'floors');
+  await write('REVIEW.md', '# review guide\n\n## Always needs a person\n\n- `.agents/hosts/**`\n\n## Skip unless the change targets them\n');
+  git(root, 'add', 'REVIEW.md');
+  git(root, 'commit', '-qm', 'review guide with globs');
+  const floorBase = git(root, 'rev-parse', 'HEAD');
+  await write('.agents/hosts/x.md', 'host\n');
+  await write('tools/isswf-record-guard-core.mjs', '// guard\n');
+  await write('tools/isswf-dispatch-core.mjs', '// authority\n');
+  git(root, 'add', '.agents/hosts/x.md', 'tools');
+  git(root, 'commit', '-qm', 'floored paths');
+  const floorCandidate = git(root, 'rev-parse', 'HEAD');
+  const floored = prepare({ '--checkpoint': floorCandidate, '--candidate': floorCandidate, '--base': floorBase, '--out': join(temp, 'out-floors') });
+  assert.equal(floored.ok, true, JSON.stringify(floored));
+  const flooredEnvelope = JSON.parse(await readFile(floored.handoff.path, 'utf8'));
+  assert.deepEqual([...new Set(flooredEnvelope.riskFloors.floors.map(({ dimension, source }) => `${dimension}:${source}`))], ['overall:person-path', 'rollback-cost:gate-flag', 'rollback-cost:declared-path', 'verification:no-stamp', 'verification:check-without-result']);
+  const flooredLine = floorLineOf((await readFile(floored.record, 'utf8')).split('\n'));
+  assert.ok(flooredLine.includes('overall:high (.agents/hosts/x.md matches') && flooredLine.includes('rollback-cost:medium (') && flooredLine.includes('tools/isswf-dispatch-core.mjs is authority code'), flooredLine);
+  assert.ok((await readFile(floored.taskFile, 'utf8')).includes(flooredLine.slice(2)), 'the reviewer task states the floors');
+  await rm(floored.record);
+  git(root, 'switch', '-q', 'main');
+  git(root, 'branch', '-q', '-D', 'floors');
+
+  // A candidate that changes a recorded visual surface while the job's latest attempt has no captures: the reviewer task carries the flag line.
+  git(root, 'switch', '-q', '-c', 'visual');
+  await write('.factory/visual-surfaces.json', JSON.stringify({ schemaVersion: 1, surfaces: [{ name: 'web', globs: ['web/**'], route: 'browser driver' }] }));
+  git(root, 'add', '.factory/visual-surfaces.json');
+  git(root, 'commit', '-qm', 'record surfaces');
+  const visualBase = git(root, 'rev-parse', 'HEAD');
+  await write('web/index.html', '<p>x</p>\n');
+  git(root, 'add', 'web');
+  git(root, 'commit', '-qm', 'web change');
+  const visualCandidate = git(root, 'rev-parse', 'HEAD');
+  const visual = prepare({ '--checkpoint': visualCandidate, '--candidate': visualCandidate, '--base': visualBase, '--out': join(temp, 'out-visual') });
+  assert.equal(visual.ok, true, JSON.stringify(visual));
+  assert.ok((await readFile(visual.taskFile, 'utf8')).split('\n').includes('visual-surfaces-without-captures: web; A901 carries no before and after captures (no Visual captures value); the reviewer reports the missing evidence under Spec'), 'the reviewer task states the visual surfaces line');
+  await rm(visual.record);
+  git(root, 'switch', '-q', 'main');
+  git(root, 'branch', '-q', '-D', 'visual');
+
+  // The link kind follows the platform: a directory junction on Windows (no privilege needed), a directory symlink elsewhere. The link is made
+  // with that kind, between paths joined by the platform path module, and the exclude pattern uses forward slashes on both.
+  const { shareLockedInstalls } = await import(pathToFileURL(join(source, 'tools/isswf-review-deps-core.mjs')));
+  const [fakeSource, fakeCheckout] = [join(temp, 'fake source'), join(temp, 'fake checkout')];
+  for (const dir of [fakeSource, fakeCheckout]) {
+    await mkdir(join(dir, 'tooling', 'host-tests'), { recursive: true });
+    await writeFile(join(dir, 'tooling', 'host-tests', 'package.json'), '{}\n');
+    await writeFile(join(dir, 'tooling', 'host-tests', 'package-lock.json'), '{"lockfileVersion":3}\n');
+  }
+  await mkdir(join(fakeSource, 'tooling', 'host-tests', 'node_modules'));
+  const links = [];
+  await shareLockedInstalls({ source: fakeSource, checkout: fakeCheckout, git: () => 'exclude-file\n', platform: 'win32', link: async (...args) => { links.push(args); } });
+  assert.deepEqual(links, [[join(fakeSource, 'tooling', 'host-tests', 'node_modules'), join(fakeCheckout, 'tooling', 'host-tests', 'node_modules'), 'junction']], 'a Windows link is a junction to the installed copy');
+  assert.equal(await readFile(join(fakeCheckout, 'exclude-file'), 'utf8'), '/tooling/host-tests/node_modules\n', 'the exclude pattern is anchored and uses forward slashes');
 
   // The command is quoted for the shell of the platform it is printed on: single quotes on POSIX, double quotes on Windows.
   const { dispatchCommand } = await import(pathToFileURL(join(source, 'tools/isswf-review-prepare.mjs')));

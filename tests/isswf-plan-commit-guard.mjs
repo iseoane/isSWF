@@ -133,15 +133,16 @@ try {
 
   // A brief commit lists every resource of the coordinator skill's trigger table under `Methodology considered`, each selected or not selected with a reason.
   {
-    const { briefMethodologyProblems, skillPathOf, triggerResources } = await import(pathToFileURL(join(source, 'tools/isswf-brief-methodology-core.mjs')));
+    const { briefMethodologyProblems, briefSectionProblems, skillPathOf, triggerResources } = await import(pathToFileURL(join(source, 'tools/isswf-brief-methodology-core.mjs')));
     const skillText = readFileSync(join(source, '.agents/skills/isswf-coordinator/SKILL.md'), 'utf8');
-    const names = ['isswf-writing', 'isswf-interview', 'researcher', 'design principles', 'execution principles', 'verification principles', 'isswf-debug', 'isswf-tdd', 'isswf-e2e', 'isswf-security', 'isswf-performance', 'isswf-observability', 'isswf-handoff'];
+    const names = ['isswf-writing', 'isswf-interview', 'researcher', 'planner', 'design principles', 'execution principles', 'verification principles', 'isswf-debug', 'isswf-tdd', 'isswf-e2e', 'isswf-security', 'isswf-performance', 'isswf-observability', 'isswf-handoff'];
     assert.deepEqual(triggerResources(skillText), names);
     assert.deepEqual(triggerResources(skillText.replace(/\n/gu, '\r\n')), names, 'a CRLF checkout reads the same table');
     assert.equal(skillPathOf('file:///C:/Users/me/isSWF/tools/x.mjs'), 'C:/Users/me/isSWF/.agents/skills/isswf-coordinator/SKILL.md');
     assert.equal(skillPathOf('file:///home/me/isSWF/tools/x.mjs'), '/home/me/isSWF/.agents/skills/isswf-coordinator/SKILL.md');
 
-    const considered = lines => `# Job brief\n\n## Scope and acceptance\n\n- Acceptance criteria: x\n- Methodology considered:\n${lines.join('\n')}\n- Required engineering references: x\n`;
+    const sections = '- Impact map: consumers a, guards b, helpers c, tests d.\n- Quality inventory:\n  - lint: none configured.\n';
+    const considered = (lines, tail = sections, size = 'M') => `# Job brief\n\n- Size: ${size}, one line.\n\n## Scope and acceptance\n\n- Acceptance criteria: x\n- Methodology considered:\n${lines.join('\n')}\n- Required engineering references: x\n${tail}`;
     const full = names.map(name => `  - ${name}: ${name === 'isswf-tdd' ? 'selected: a cheap seam exists.' : 'not selected: no trigger applies.'}`);
     assert.deepEqual(briefMethodologyProblems(considered(full), names), []);
     assert.deepEqual(briefMethodologyProblems(considered(full).replace(/\n/gu, '\r\n'), names), [], 'a CRLF brief is read the same');
@@ -149,11 +150,41 @@ try {
     assert.deepEqual(briefMethodologyProblems(considered(full.map(line => line.replace('isswf-e2e: not selected: no trigger applies.', 'isswf-e2e: not selected'))), names), ['Methodology considered gives no reason for isswf-e2e']);
     assert.deepEqual(briefMethodologyProblems('# Job brief\n\n- Acceptance criteria: x\n', names), ['the brief has no Methodology considered field']);
 
+    // The impact map and the quality inventory are required from an S-or-larger brief; an XS brief is exempt.
+    assert.deepEqual(briefSectionProblems(considered(full)), []);
+    assert.deepEqual(briefSectionProblems(considered(full).replace(/\n/gu, '\r\n')), [], 'a CRLF brief is read the same');
+    assert.deepEqual(briefSectionProblems(considered(full, '- Quality inventory: lint ok.\n')), ['the brief has no Impact map field']);
+    assert.deepEqual(briefSectionProblems(considered(full, '- Impact map: a.\n')), ['the brief has no Quality inventory field']);
+    assert.deepEqual(briefSectionProblems(considered(full, '- Impact map:\n- Quality inventory:\n')), ['the Impact map field is empty', 'the Quality inventory field is empty']);
+    assert.deepEqual(briefSectionProblems(considered(full, '', 'XS, wording only')), [], 'an XS brief is exempt');
+    assert.deepEqual(briefSectionProblems(considered(full, '- Impact map: `<required from size S up; fill in>`.\n- Quality inventory: `<required>`\n')), ['the Impact map field is empty', 'the Quality inventory field is empty'], 'an unedited template placeholder is not content');
+    assert.deepEqual(briefSectionProblems(considered(full, '', 'S')), ['the brief has no Impact map field', 'the brief has no Quality inventory field']);
+    assert.deepEqual(briefSectionProblems('# Job brief\n\n- Acceptance criteria: x\n'), ['the brief has no Impact map field', 'the brief has no Quality inventory field'], 'an unstated size is not exempt');
+
+    // An interview declined with "acceptance is written" cites an operator decision: `Decisions` and the date of an entry of the plan's `## Decisions`.
+    const plan = '# I0001: x\n\n## Decisions\n\n- 2026-12-18: Operator accepted the acceptance text.\n- 2026-12-19: Another.\n\n## Jobs\n\n- 2026-12-20: not a decision.\n';
+    const declining = reason => full.map(line => line.startsWith('  - isswf-interview:') ? `  - isswf-interview: not selected: ${reason}` : line);
+    const problemsFor = (reason, planText = plan) => briefMethodologyProblems(considered(declining(reason)), names, planText);
+    const refusal = 'the isswf-interview decline "acceptance is written" cites no operator decision: cite one from the plan\'s ## Decisions (Decisions YYYY-MM-DD) or offer the interview to the operator';
+    assert.deepEqual(problemsFor('acceptance is written.'), [refusal]);
+    assert.deepEqual(problemsFor('Acceptance Is Written, see the plan.'), [refusal], 'the reason is matched in any case');
+    assert.deepEqual(problemsFor('acceptance is written; Decisions 2026-12-18.'), [], 'a cited Decisions entry passes');
+    assert.deepEqual(problemsFor('acceptance is written (plan decisions of 2026-12-19)'), [], 'the word and the date are matched in any case');
+    assert.deepEqual(problemsFor('acceptance is written; Decisions 2026-12-21.'), [refusal], 'a date with no entry is refused');
+    assert.deepEqual(problemsFor('acceptance is written; Decisions 2026-12-20.'), [refusal], 'a dated line outside ## Decisions is no entry');
+    assert.deepEqual(problemsFor('acceptance is written; see 2026-12-18.'), [refusal], 'a date without the word Decisions is refused');
+    assert.deepEqual(problemsFor('acceptance is written; Decisions 2026-12-18 and 2026-12-21.'), [refusal], 'every cited date needs its entry');
+    assert.deepEqual(problemsFor('the operator accepted it.'), [], 'another reason is not judged');
+    assert.deepEqual(briefMethodologyProblems(considered(declining('acceptance is written.')), names), [], 'an unreadable plan fails open');
+    assert.deepEqual(briefMethodologyProblems(considered(full.map(line => line.startsWith('  - isswf-interview:') ? '  - isswf-interview: selected: acceptance is written.' : line)), names, plan), [], 'a selected interview is unchanged');
+    assert.deepEqual(briefMethodologyProblems(considered(declining('acceptance is written; Decisions 2026-12-18.')).replace(/\n/gu, '\r\n'), names, plan.replace(/\n/gu, '\r\n')), [], 'a CRLF brief and plan parse the same');
+    assert.deepEqual(briefMethodologyProblems(considered(declining('acceptance is written.')).replace(/\n/gu, '\r\n'), names, plan.replace(/\n/gu, '\r\n')), [refusal], 'a CRLF brief is refused the same');
+
     const briefDir = join(repo, '.factory/initiatives/I0001/jobs/J001');
     const briefPath = join(briefDir, 'brief-r1.md');
     mkdirSync(briefDir, { recursive: true });
-    const commitBrief = async lines => {
-      writeFileSync(briefPath, considered(lines));
+    const commitBrief = async (lines, tail, size) => {
+      writeFileSync(briefPath, considered(lines, tail, size));
       run(repo, 'add', '-A');
       return check('git commit -m brief');
     };
@@ -162,7 +193,26 @@ try {
     assert.match(missing.deny ?? '', /brief-r1\.md[^]*Methodology considered lacks isswf-security/u);
     const bare = await commitBrief(full.map(line => line.replace('isswf-security: not selected: no trigger applies.', 'isswf-security: not selected:')));
     assert.match(bare.deny ?? '', /brief-r1\.md[^]*gives no reason for isswf-security/u);
+    const noMap = await commitBrief(full, '- Quality inventory: ok.\n');
+    assert.match(noMap.deny ?? '', /brief-r1\.md[^]*the brief has no Impact map field/u, 'a new S-or-larger brief without the impact map is refused');
+    assert.equal((await commitBrief(full, '', 'XS, wording')).deny, undefined, 'an XS brief is committed without the sections');
+    // The guard reads the staged plan of the brief's initiative, which has the 2026-12-18 entry.
+    const planWith = text => { writeFileSync(planPath, `${good}\n## Decisions\n\n${text}\n`); };
+    planWith('- 2026-12-18: Operator accepted it.');
+    const uncited = await commitBrief(declining('acceptance is written.'));
+    assert.match(uncited.deny ?? '', /brief-r1\.md[^]*cites no operator decision/u, 'an uncited interview decline is refused at commit');
+    assert.match((await commitBrief(declining('acceptance is written; Decisions 2026-12-21.'))).deny ?? '', /cites no operator decision/u, 'a date with no entry is refused at commit');
+    assert.equal((await commitBrief(declining('acceptance is written; Decisions 2026-12-18.'))).deny, undefined, 'a cited entry passes at commit');
     run(repo, 'reset', '-q', '--hard');
+    mkdirSync(briefDir, { recursive: true });
+    writeFileSync(briefPath, considered(full, ''));
+    run(repo, 'add', '-A');
+    run(repo, 'commit', '-qm', 'old brief', '--no-verify');
+    writeFileSync(briefPath, considered(full, '', 'M') + 'x\n');
+    run(repo, 'add', '-A');
+    assert.equal((await check('git commit -m edit')).deny, undefined, 'a brief already committed is not held to the new sections');
+    run(repo, 'reset', '-q', '--hard');
+    run(repo, 'reset', '-q', '--hard', 'HEAD~1');
     rmSync(briefDir, { recursive: true, force: true });
   }
 

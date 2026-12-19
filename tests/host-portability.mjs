@@ -88,11 +88,13 @@ const coordinatorDispatch = coordinator.backbone;
 assert.doesNotMatch(coordinatorDispatch, /through the pinned launcher in installed projects/u);
 assert.match(coordinatorDispatch, /### Pre-dispatch refusal conditions/u);
 assert.match(coordinatorDispatch, /`status` is anything other than `observed`\. Exit code 0 alone is not sufficient/u);
-// The section points to the host's dispatch guard and keeps only the checks the guard cannot make.
+// The section points to the host's dispatch guard, which checks the named SHAs and brief drift itself; the manual checks are the fallback without the guard.
 assert.match(coordinatorDispatch, /dispatch guard[^\n]*`<selected-state>\/dispatch-selection\.json`/u);
 assert.match(coordinatorDispatch, /Passing the guard is not an authorization and is never recorded or reported as one/u);
 assert.match(coordinatorDispatch, /the job is `in-progress`/u);
-assert.match(coordinatorDispatch, /the full SHAs the prompt names exist/u);
+assert.match(coordinatorDispatch, /and that both name commits/u);
+assert.doesNotMatch(coordinatorDispatch, /Make these checks yourself, because the guard does not/u);
+assert.match(coordinatorDispatch, /When the guard is not loaded[^\n]*check every condition above by hand/u);
 for (const guide of ['.agents/hosts/claude-code.md', '.agents/hosts/pi.md']) {
   const text = await read(guide);
   assert.ok(text.includes('../skills/isswf-coordinator/SKILL.md#pre-dispatch-refusal-conditions'), guide);

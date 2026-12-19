@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import { lstat, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runGit } from './git-evidence.mjs';
 
 const KIND = 'isswf.review-checks';
@@ -104,6 +104,15 @@ function runCommand(spec, entry, cwd) {
 
 const failed = check => check.exitCode !== 0 || check.timedOut || Boolean(check.error);
 
+// The scratch worktree's name is random, so it is replaced in the output tails: two runs of the same check then record the same bytes.
+const WORKTREE_PLACEHOLDER = '<replay-worktree>';
+// `real` is the directory's `realpath`: a link in the temp path (a macOS `/private` link, a Windows short name) makes a check report that form.
+function hideDirectory(outcome, directory, real) {
+  const forms = [...new Set([directory, real].flatMap(path => [pathToFileURL(path).href, path, path.replaceAll('\\', '/')]))];
+  const hide = stream => ({ ...stream, tail: forms.reduce((text, form) => text.replaceAll(form, WORKTREE_PLACEHOLDER), stream.tail) });
+  return { ...outcome, stdout: hide(outcome.stdout), stderr: hide(outcome.stderr) };
+}
+
 // Runs the check in a detached worktree at `commit`. A worktree that cannot be made is a `worktree-fault` outcome, not a throw, and the
 // worktree and its admin entry go away on every exit path; a directory that survives the cleanup is reported as `cleanup: 'failed'`.
 async function runAtCommit(spec, entry) {
@@ -117,7 +126,7 @@ async function runAtCommit(spec, entry) {
   let outcome;
   try {
     git(spec, ['worktree', 'add', '--detach', '--quiet', directory, entry.commit], WORKTREE_TIMEOUT_MS);
-    outcome = await runCommand(spec, entry, directory);
+    outcome = hideDirectory(await runCommand(spec, entry, directory), directory, await realpath(directory));
   } catch {
     outcome = faulted(entry);
   }

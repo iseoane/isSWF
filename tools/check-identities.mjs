@@ -2,19 +2,53 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { stateDirectory } from './project-state.mjs';
 
 // Checks that commit, trailer, tag and pull-request identities are on the allowlist. The pre-commit and pre-push hooks in
-// .githooks and the Quality workflow run this file; the allowlist is the single source for both hosts and CI.
+// .githooks and the Quality workflow run this file; the allowlist is the single source for both hosts and CI. It lives in the project state
+// directory, so a project's own .github/allowed-identities.json, which isSWF read before, never collides with it.
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const ALLOWLIST_PATH = '.github/allowed-identities.json';
+const ALLOWLIST_FILE = 'allowed-identities.json';
+const LEGACY_ALLOWLIST_PATH = '.github/allowed-identities.json';
 const TAG_FORMAT = '%(objecttype)%00%(refname:short)%00%(taggeremail:trim)%00%(*objectname)%00%(objectname)';
 const COMMIT_FORMAT = '%x00%H%x00%ae%x00%ce%x00%B';
 const CONTACT = /<([^<>]+@[^<>]+)>/u;
 const BARE_CONTACT = /([^\s<>]+@[^\s<>]+)/u;
 
+const ALLOWLIST_KEYS = ['emails', 'committerOnlyEmails', 'logins'];
+
+const schemaProblem = allowlist => ALLOWLIST_KEYS.find(name => !Array.isArray(allowlist?.[name]) || !allowlist[name].every(entry => typeof entry === 'string'));
+
+// Whether the legacy path holds an isSWF allowlist. Valid JSON of another schema is the project's own file; a file that does not parse could be a
+// damaged isSWF allowlist, so it throws code `ALLOWLIST_LEGACY_UNREADABLE` instead of disabling the check. A missing file is absent.
+function legacyAllowlist(root) {
+  let text;
+  try { text = readFileSync(join(root, LEGACY_ALLOWLIST_PATH), 'utf8'); } catch (error) {
+    if (error.code === 'ENOENT') return false;
+    throw Object.assign(new Error(`${LEGACY_ALLOWLIST_PATH} cannot be read: ${error.message}`), { code: 'ALLOWLIST_LEGACY_UNREADABLE' });
+  }
+  try { return schemaProblem(JSON.parse(text)) === undefined; } catch {
+    throw Object.assign(new Error(`${LEGACY_ALLOWLIST_PATH} is not valid JSON: repair it, or move it to the state directory once it is an isSWF allowlist`), { code: 'ALLOWLIST_LEGACY_UNREADABLE' });
+  }
+}
+
+/**
+ * The project's allowlist, `<state>/allowed-identities.json`. Another schema throws an error with code `ALLOWLIST_SCHEMA` and the first missing
+ * or invalid `key`. Without it, an isSWF allowlist still at the legacy path throws code `ALLOWLIST_MOVED` with `from` and `to`; otherwise
+ * the read error (`ENOENT`) is thrown. A legacy file that is not valid JSON throws code `ALLOWLIST_LEGACY_UNREADABLE` beside it.
+ */
 export function loadAllowlist(root = packageRoot) {
-  const allowlist = JSON.parse(readFileSync(join(root, ALLOWLIST_PATH), 'utf8'));
+  const path = `${stateDirectory(root)}/${ALLOWLIST_FILE}`;
+  let allowlist;
+  try { allowlist = JSON.parse(readFileSync(join(root, path), 'utf8')); } catch (error) {
+    if (error.code === 'ENOENT' && legacyAllowlist(root)) {
+      throw Object.assign(new Error(`move ${LEGACY_ALLOWLIST_PATH} to ${path}: isSWF reads its allowlist only there`), { code: 'ALLOWLIST_MOVED', from: LEGACY_ALLOWLIST_PATH, to: path });
+    }
+    throw error;
+  }
+  const key = schemaProblem(allowlist);
+  if (key) throw Object.assign(new Error(`${path}: "${key}" must be an array of strings`), { code: 'ALLOWLIST_SCHEMA', key });
   return allowlist;
 }
 
@@ -112,7 +146,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   try {
     process.exitCode = main(process.argv.slice(2));
   } catch (error) {
-    console.error(`identity check failed (${ALLOWLIST_PATH} or Git could not be read): ${error.message}`);
+    console.error(`identity check failed (the state directory's ${ALLOWLIST_FILE} or Git could not be read): ${error.message}`);
     process.exitCode = 3;
   }
 }

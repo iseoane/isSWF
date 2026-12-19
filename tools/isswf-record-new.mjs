@@ -5,10 +5,10 @@ import { runGit } from './git-evidence.mjs';
 import { parsePlan, planErrorDetail } from './isswf-plan-core.mjs';
 import { createExclusive, editFile } from './isswf-plan-edit.mjs';
 import { isIdentifier } from './isswf-plan-edit-core.mjs';
-import { checkRecord, launchViolations } from './isswf-record-check-core.mjs';
+import { checkRecord, launchViolations, ruleHint } from './isswf-record-check-core.mjs';
 import { reviewIds } from './isswf-handoff-coverage-core.mjs';
 import { launchesFor, siblingsOf } from './isswf-launch-notes.mjs';
-import { completeText, extractReport, isUnfilledReview, keepPreparedResolutions, keepReviewIdentity, nextRecordId, recordBase, recordError, recordPrefix, renderRecord, reviewCandidate, reviewRecordText } from './isswf-record-new-core.mjs';
+import { completeText, extractReport, insertFloorLine, isUnfilledReview, keepFloorLine, keepPreparedResolutions, keepReviewIdentity, nextRecordId, recordBase, recordError, recordPrefix, renderRecord, reviewCandidate, reviewRecordText } from './isswf-record-new-core.mjs';
 import { parseRunLine } from './isswf-snapshot-core.mjs';
 import { stateDirectory } from './project-state.mjs';
 import { locateGit } from './trusted-git.mjs';
@@ -17,7 +17,7 @@ const GIT_TIMEOUT_MS = 20000;
 const GIT_MAX_BUFFER = 16 * 1024 * 1024;
 const FACTORY_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const SHA = /^[0-9a-f]{40}$/u;
-const ROLES = { attempt: ['worker', 'researcher', 'planner', 'coordinator'], review: ['reviewer'] };
+const ROLES = { attempt: ['worker', 'diagnostician', 'researcher', 'planner', 'coordinator'], review: ['reviewer'] };
 
 /** Runs Git in `cwd` through the shared runner with literal pathspecs and returns its stdout as text. */
 export async function gitIn(cwd) {
@@ -123,7 +123,7 @@ export async function requireInProgress({ root, state }, initiative, job, git, c
  * It does not commit the file. `beforeLink` lets a test act between the checks and the publication.
  */
 export async function createRecord(input) {
-  const { initiative, job, kind, id, role, checkpoint, base, model, effort, run, round, checkout, branch, candidate, beforeLink } = input;
+  const { initiative, job, kind, id, role, checkpoint, base, model, effort, run, round, checkout, branch, candidate, floorLine, beforeLink } = input;
   const target = await jobTarget(input);
   const prefix = recordPrefix(kind);
   if (!new RegExp(`^${prefix}\\d{3}$`, 'u').test(id ?? '')) throw recordError('invalid-id');
@@ -169,7 +169,8 @@ export async function createRecord(input) {
     timestamp: `${new Date().toISOString().replace(/\.\d+Z$/u, 'Z')} (UTC)`,
   };
   const template = (await readFile(join(FACTORY_ROOT, '.factory/templates', `${kind}.md`), 'utf8')).replaceAll('\r\n', '\n');
-  const text = renderRecord({ template, kind, data });
+  const rendered = renderRecord({ template, kind, data });
+  const text = floorLine === undefined ? rendered : insertFloorLine({ text: rendered, line: floorLine });
   const path = join(target.root, target.relative, `${id}.md`);
   const { violations } = checkRecord({ path, text });
   if (violations.length) throw recordError('invalid-record', { violations });
@@ -223,7 +224,7 @@ async function readReportFile(report) {
   const reportPath = isAbsolute(report) ? report : driveRelative ? resolve(report) : `${process.cwd()}${sep}${report}`;
   // `stat` follows a symlink, so a linked report is read when its target is a regular file under the cap.
   const info = await stat(reportPath).catch(() => undefined);
-  if (!info?.isFile() || info.size > MAX_REPORT_BYTES) throw recordError('report-not-found');
+  if (!info?.isFile() || info.size > MAX_REPORT_BYTES) throw recordError('report-not-found', { detail: ruleHint('report-not-found', 'V') });
   return readFile(reportPath, 'utf8');
 }
 
@@ -256,7 +257,7 @@ export async function writeReviewFromReport(input) {
   } else {
     await editFile({ path, what: 'record', beforeRename, edit: existing => {
       if (!isUnfilledReview(existing)) throw recordError('record-exists');
-      return keepPreparedResolutions({ text: keepReviewIdentity({ text, existing, keepRound: reportText !== undefined }), existing });
+      return keepPreparedResolutions({ text: keepFloorLine({ text: keepReviewIdentity({ text, existing, keepRound: reportText !== undefined }), existing }), existing });
     } });
   }
   return { ok: true, initiative, job, record, path, violations };

@@ -6,6 +6,7 @@ Stored as `<selected-state>/retrospectives/<name>.md`.
 
 - Trigger: initiative whose proposed retrospective the operator accepted, explicit work-session close, or operator request
 - Initiative or session label:
+- Analyst: `isswf-researcher` with the dispatch id, record path and checkpoint, or `coordinator` with the reason (a session close only):
 - Reviewed interval, from the previous retrospective when applicable:
 - Grant and authorized project:
 - Retrospective status: complete or pending
@@ -35,7 +36,7 @@ Record failures, decisions, friction, and outcomes. Separate observed facts from
 
 One block per miss: a defect that passed review and local checks and was found later. Copy the blocks the coordinator recorded when it observed each miss; an empty list is valid. Never edit a reviewer's verdict.
 
-- Kind: revert, ci-only, later-contradicted, uncovered-commit, bug-issue, or false-pass
+- Kind: revert, ci-only, later-contradicted, uncovered-commit, later-fix, operator-correction, bug-issue, or false-pass
 - Observer and evidence:
 - Candidate SHA that passed and passing review (verdict quoted):
 - Local checks on that candidate:
@@ -53,13 +54,17 @@ One block per accepted proposal from an earlier retrospective while its effect c
 - Result now (with evidence):
 - Status: open, helped, or reopened
 
+## Methodology usage
+
+- `isswf-misses methodology` output for the reviewed initiatives, or the reason it was not run (the researcher of an initiative retrospective receives it):
+
 ## Improvement proposals
 
-For each proposal, inspect the actual source it targets and check authorized local records for duplicates. Do not query a tracker unless the grant authorizes it. Keep factory issue proposals local and mark them `DRAFT`. `Effect check` names the exact command, record query or observation that shows whether the change helped, and the result that would count as helped. `Operator decision` records `accepted <date>`, `declined <date>` or `pending`.
+For each proposal, inspect the actual source it targets and check authorized local records for duplicates. Do not query a tracker unless the grant authorizes it. Keep factory issue proposals local and mark them `DRAFT`. `Effect check` names the exact command, record query or observation that shows whether the change helped, and the result that would count as helped. `Coordinator decision` records `adopt: <reason>` or `reject: <reason>` for each proposal a researcher returned. `Operator decision` records `accepted <date>`, `declined <date>` or `pending`.
 
-| Proposal and destination | Evidence and impact, including the `isswf-misses ledger` count that justifies it | Existing source or duplicate check | Structural fix considered first | Effect check | Operator decision | Scope: current grant or new grant required |
-| --- | --- | --- | --- | --- | --- | --- |
-| | | | | | | |
+| Proposal and destination | Evidence and impact, including the `isswf-misses ledger` count that justifies it | Existing source or duplicate check | Structural fix considered first | Effect check | Coordinator decision | Operator decision | Scope: current grant or new grant required |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| | | | | | | | |
 
 - Actual tracker issue created or updated: no, unless explicitly authorized. If yes, record the exact authorization and observed result:
 - Policy, `AGENTS.md`, or skill edited: no. Any separately authorized change and risk review reference:

@@ -33,6 +33,10 @@ export const nativePiResources = [
   "tools/isswf-record-guard-core.mjs",
   "tools/isswf-dispatch-guard-pi-extension.mjs",
   "tools/isswf-dispatch-guard-core.mjs",
+  "tools/isswf-person-paths-core.mjs",
+  "tools/isswf-risk-floor-core.mjs",
+  "tools/isswf-review-checks-core.mjs",
+  "tools/isswf-gate-tamper-core.mjs",
   "tools/isswf-base-branch.mjs",
   "tools/isswf-handoff-core.mjs",
   "tools/isswf-handoff-coverage-core.mjs",
@@ -43,6 +47,7 @@ export const nativePiResources = [
   "tools/isswf-branch-guard-core.mjs",
   "tools/isswf-brief-methodology-core.mjs",
   "tools/isswf-plan-commit-guard-core.mjs",
+  "tools/isswf-proposals-core.mjs",
   "tools/isswf-verification-guard-core.mjs",
   "tools/isswf-records-push-guard-core.mjs",
   "tools/isswf-integration-gate-core.mjs",
@@ -59,6 +64,7 @@ export const nativePiResources = [
   "tools/isswf-memory-check-core.mjs",
   "tools/isswf-memory-use-core.mjs",
   "tools/isswf-record-check-core.mjs",
+  "tools/isswf-visual-surfaces-core.mjs",
   "tools/isswf-plan-core.mjs",
   "tools/isswf-snapshot-core.mjs",
   ".agents/roles/planner.md",
@@ -139,7 +145,7 @@ const taskPayloadPaths = {
   director: [".agents/skills/isswf-director/SKILL.md", ".agents/skills/isswf-director/references/handoff.md"],
   handoff: [".agents/skills/isswf-handoff/SKILL.md"],
 };
-const installedToolNames = ["isswf-plan.mjs", "isswf-status.mjs", "isswf-snapshot.mjs", "isswf-snapshot-core.mjs", "isswf-run-usage-core.mjs", "isswf-prices.mjs", "token-native-transcript-core.mjs", "isswf-plan-core.mjs", "isswf-response.mjs", "isswf-intake.mjs", "project-quality.mjs", "project-state.mjs", "isswf-base-branch.mjs", "isswf-verify.mjs"];
+const installedToolNames = ["isswf-plan.mjs", "isswf-status.mjs", "isswf-snapshot.mjs", "isswf-snapshot-core.mjs", "isswf-run-usage-core.mjs", "isswf-prices.mjs", "token-native-transcript-core.mjs", "isswf-plan-core.mjs", "isswf-proposals-core.mjs", "isswf-response.mjs", "isswf-intake.mjs", "project-quality.mjs", "project-state.mjs", "isswf-base-branch.mjs", "isswf-verify.mjs"];
 const toolsReceiptName = ".isswf-tools-receipt.json";
 const expectedSkills = [
   "./.agents/skills/isswf-coordinator",
