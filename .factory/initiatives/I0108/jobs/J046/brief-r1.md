@@ -10,7 +10,7 @@
 - Operation ownership: `isswf-worker` on `claude` (selection-file default, Sonnet medium, size S) through `node tools/isswf-dispatch.mjs`.
 - Coordinator-assigned ID; do not reuse it: I0108-J046-r1
 - Memory and index: Engram project `isswf`; Codegraph available: yes (index of the primary checkout; confirm lines in the worktree).
-- Profile path and applicable skills: `.agents/roles/worker.md`; isswf-tdd, isswf-writing.
+- Profile path and applicable skills: `.agents/roles/worker.md`; isswf-tdd.
 
 ## Objective
 
