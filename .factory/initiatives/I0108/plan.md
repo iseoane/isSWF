@@ -56,6 +56,7 @@ Integration: initiative-branch
 - 2026-12-19: Operator proposed and confirmed ("Correcto") the closing route: after J045 and J046, the code part of J026 (cleanup and slow-start stub test, which runs in the Windows CI job), then a draft pull request `initiative/I0108` to `main` with its CI green on Linux and Windows; only the operator's native Windows check of a real acpx startup timeout stays pending; J017 stays postponed; merge needs that check and the operator's authorization.
 - 2026-12-19: J026's acceptance is already met by I0104 J017 (a5a46b9c RED, 78c8b19e fix: the Windows stop repeats until a fresh process list holds none of the run; `tests/isswf-dispatch.mjs`, a Windows CI step, checks with real acpx and a stand-in that a timeout during startup leaves `cleanup: confirmed` and no process). Asked what to do with J026, operator chose "Cerrar con evidencia": J026 closes as already met once the draft pull request's Windows CI passes; the native Windows check becomes optional.
 - 2026-12-19: Operator, after trying the initiatives pane: "El j036 ok": J036 (derived `ready` state, its color and fold) accepted.
+- 2026-12-19: The full check before the pull request failed in `unrunTests`: `tests/initiative-retrospective.mjs` (J018) and `tests/isswf-record-templates.mjs` (J013) were registered by no check. Asked how to cover the registration commit, operator chose "Revisión rápida": it rides J046 as round 2 (brief r2, worker A002 with the job-tier stamp, reviewer V002), then the pull request opens.
 
 ## J001
 
@@ -861,13 +862,13 @@ Integration: initiative-branch
 
 ## J046
 
-- Status: completed
+- Status: in-progress
 - Size: S, worktree, guards and tests
 - Objective: Worktree preparation, the merge-risk gate, the handoff and the guard tests handle the edge cases and cosmetics their reviews left open
 - Depends on: J045
-- Brief: [brief-r1.md](jobs/J046/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J046/brief-r2.md)
 - Blocker: None.
-- Next step: None.
+- Next step: Worker attempt A002 in its worktree.
 
 ### Acceptance
 
