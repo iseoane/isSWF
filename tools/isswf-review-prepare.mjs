@@ -294,7 +294,7 @@ async function freshRecordDir(directory, stem, id) {
  * envelope, the round, the prior reviews, the attempt under review, the prompt lines the dispatch guard reads and the rules of the
  * report the record is written from.
  */
-function reviewTask({ initiative, job, id, round, prior, attempt, target, envelope, promptLines, base, candidate }) {
+function reviewTask({ initiative, job, id, round, prior, attempt, target, envelope, floorLine, promptLines, base, candidate }) {
   const absolute = path => envelope.resources.find(resource => resource.path === path).absolutePath;
   const role = absolute('.agents/roles/reviewer.md');
   const child = envelope.resources.find(resource => resource.path.startsWith('.agents/hosts/')).absolutePath;
@@ -320,6 +320,8 @@ function reviewTask({ initiative, job, id, round, prior, attempt, target, envelo
     `- \`Base commit SHA:\` holds the bare 40-hex SHA ${base}, and \`Candidate commit SHA, or reproducible snapshot identity:\` holds the bare 40-hex SHA ${candidate}; neither line has backticks or a note.`,
     '- Each verdict line, the Standards and Spec verdicts and the aggregate verdict, holds only `pass`, `fail` or `inconclusive`.',
     '- Report every real defect you find in this one report, not one at a time.',
+    `- The coordinator computed these mechanical floors from the candidate's paths and recorded checks, and the record keeps them: grade the dimensions they name, and state an \`Overall level:\`, at or above them. The record check refuses a lower grade. Do not write the line yourself.`,
+    `  ${floorLine}`,
     '',
   ].join('\n');
 }
@@ -366,7 +368,7 @@ export async function prepareReview({ project, initiative, job, brief, checkpoin
     replaySummary = { skippedByCoordinator: block.replay.skippedByCoordinator, pairs: block.replay.pairs.length, elapsedMs: block.replay.elapsedMs, budgetMs: block.replay.budgetMs };
     return block;
   };
-  const { handoff, envelope, promptLines } = await reviewHandoff({ project, initiative, job, brief, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha, since: sinceSha, prior, out, host, checks, selection });
+  const { handoff, envelope, riskFloors, promptLines } = await reviewHandoff({ project, initiative, job, brief, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha, since: sinceSha, prior, out, host, checks, selection });
   const recordPath = join(target.root, ...target.relative.split('/'), `${id}.md`);
   const lines = [`brief: ${briefOf(brief, target).path}`, `checkpoint ${checkpointSha}`, `base ${baseSha}`, ...(baseFrom ? [`base-from: ${baseFrom}`] : []), ...promptLines, ...(checkout ? [`candidate-worktree: ${checkout.path}`] : []), `review-record: ${recordPath}`];
   const directory = dirname(handoff.path);
@@ -375,9 +377,9 @@ export async function prepareReview({ project, initiative, job, brief, checkpoin
   const recordDir = await freshRecordDir(directory, stem, id);
   const { path: record } = await createRecord({
     project, initiative, job, kind: 'review', id, role: 'reviewer', brief, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha,
-    model: envelope.reviewer.model, effort: envelope.reviewer.effort, run, round: String(prior.length + 1),
+    model: envelope.reviewer.model, effort: envelope.reviewer.effort, run, round: String(prior.length + 1), floorLine: riskFloors.line,
   });
-  await writeOnce(taskFile, Buffer.from(reviewTask({ initiative, job, id, round: prior.length + 1, prior, attempt, target, envelope, promptLines: lines, base: baseSha, candidate: candidateSha }), 'utf8'));
+  await writeOnce(taskFile, Buffer.from(reviewTask({ initiative, job, id, round: prior.length + 1, prior, attempt, target, envelope, floorLine: riskFloors.line, promptLines: lines, base: baseSha, candidate: candidateSha }), 'utf8'));
   return {
     ok: true, initiative, job, id, record, handoff, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha, round: prior.length + 1, priorReviews: prior,
     ...(baseFrom ? { baseFrom } : {}),

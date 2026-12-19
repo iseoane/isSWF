@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +10,11 @@ import { resolveHost } from './isswf-host-command.mjs';
 import { buildEnvelope, changedSymbols, codegraphCallers, consumersBlock, isCodePath, MAX_DIFF_BYTES, remergeDiffArguments, supportsRemergeDiff } from './isswf-handoff-core.mjs';
 import { reviewCoverage, reviewIds } from './isswf-handoff-coverage-core.mjs';
 import { REVIEWER_AGENTS, selectionEntry } from './isswf-dispatch-guard-core.mjs';
+import { stampCoverage } from './isswf-integration-gate-core.mjs';
+import { briefChecks } from './isswf-review-checks-core.mjs';
+import { personGlobs } from './isswf-person-paths-core.mjs';
 import { planErrorDetail } from './isswf-plan-core.mjs';
+import { floorLine, riskFloors } from './isswf-risk-floor-core.mjs';
 import { recordError } from './isswf-record-new-core.mjs';
 import { assertCommit, blobAt, briefOf, checkSha, gitIn, jobTarget, recordNames, requireBrief, requireInProgress } from './isswf-record-new.mjs';
 import { locateGit } from './trusted-git.mjs';
@@ -91,6 +95,29 @@ export async function reviewHandoff({ project, initiative, job, brief: briefInpu
     fields: { initiative, job, brief: { path: brief.path, revision: brief.revision, checkpoint, blob: blobAt(git, checkpoint, brief.path) }, round: priorReviews.length + 1, priorReviews },
     checks,
   });
+}
+
+// The verification stamp store's answer for `commit`, by the integration gate's own admission rule; a fault is `unreadable`, never a refusal.
+async function stampState({ root, state, commit, gitExecutable }) {
+  const git = async (argv, cwd) => {
+    const result = spawnSync(gitExecutable, ['-C', cwd ?? root, ...argv], { encoding: 'utf8', env: gitEnvironment(gitExecutable, { GIT_LITERAL_PATHSPECS: '1' }), timeout: COVERAGE_GIT_TIMEOUT_MS, maxBuffer: GIT_MAX_BUFFER, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    return { exitCode: result.status ?? 1, stdout: result.stdout ?? '' };
+  };
+  const list = directory => readdir(directory).catch(error => (error.code === 'ENOENT' ? [] : Promise.reject(error)));
+  try { return await stampCoverage(root, state, commit, git, file => readFile(file, 'utf8'), list); } catch { return 'unreadable'; }
+}
+
+/**
+ * The mechanical merge-risk floors of a review's candidate: the changed paths against the `REVIEW.md` globs at the base, the gate-tamper flags,
+ * the stamp store's answer for the candidate, and the brief's named checks against the checks block. `{ floors, line }`.
+ */
+async function handoffFloors({ target, git, gitExecutable, brief, guideBlob, changedFiles, candidate, block }) {
+  const guide = guideBlob ? git(['cat-file', 'blob', guideBlob]) : '';
+  let briefText = '';
+  try { briefText = git(['show', `${brief.checkpoint}:${brief.path}`]); } catch { /* an unreadable brief names no check */ }
+  const stamp = await stampState({ root: target.root, state: target.state, commit: candidate, gitExecutable });
+  const floors = riskFloors({ paths: changedFiles, globs: personGlobs(guide), stamp, briefChecks: briefChecks(briefText), checks: block?.checks ?? [] });
+  return { floors, line: floorLine(floors) };
 }
 
 const MAX_REQUEST_CHARS = 8192;
@@ -230,6 +257,7 @@ async function writeHandoff({ target, git, base, candidate, since, out, host, st
   const consumersPath = consumers === undefined ? undefined : join(directory, `${stem}.consumers.json`);
   const consumersBytes = consumers === undefined ? undefined : Buffer.from(`${JSON.stringify(consumers, null, 2)}\n`, 'utf8');
 
+  const riskFloorBlock = fields.mode === 'code-only' ? undefined : await handoffFloors({ target, git, gitExecutable: binding.gitExecutable, brief: fields.brief, guideBlob: blobAt(git, base, 'REVIEW.md'), changedFiles, candidate, block });
   const merges = mergeRemergeDiffs({ git, binding, directory, stem, base, candidate });
 
   // A delta review also reads the range since..candidate without record paths — the smaller file an unbound reviewer reads when
@@ -253,7 +281,7 @@ async function writeHandoff({ target, git, base, candidate, since, out, host, st
   const guideCopy = guideBlob ? join(directory, `${stem}.REVIEW.md`) : null;
   const guideChanged = guideBlob !== blobAt(git, candidate, 'REVIEW.md');
   const envelope = buildEnvelope({
-    ...fields, base, candidate,
+    ...fields, base, candidate, riskFloors: riskFloorBlock,
     diff: { path: diffPath, argv, bytes: patch.length, sha256: createHash('sha256').update(patch).digest('hex') },
     remergeDiffs: merges.map(({ merge, path, bytes, sha256 }) => ({ merge, path, bytes, sha256 })),
     ...(delta && { deltaDiff: delta }),
@@ -274,7 +302,7 @@ async function writeHandoff({ target, git, base, candidate, since, out, host, st
   const handoffPath = join(directory, `${stem}.handoff.json`);
   await writeOnce(handoffPath, text);
   const handoff = { path: handoffPath, sha256: createHash('sha256').update(text).digest('hex'), bytes: text.length };
-  return { ok: true, handoff, envelope, promptLines: [`handoff: ${handoff.path}`, `handoff-sha256: ${handoff.sha256}`, `candidate ${candidate}`,
+  return { ok: true, handoff, envelope, riskFloors: riskFloorBlock, promptLines: [`handoff: ${handoff.path}`, `handoff-sha256: ${handoff.sha256}`, `candidate ${candidate}`,
     ...(fields.mode === 'code-only' ? [`base ${base}`, 'review-mode: code-only'] : []),
     guideCopy ? `review-guide: ${guideCopy} (REVIEW.md at base ${base})` : `review-guide: absent at base ${base}`,
     ...(guideChanged ? ["review-guide-changed: the candidate changes REVIEW.md; it needs a person's approval"] : []),

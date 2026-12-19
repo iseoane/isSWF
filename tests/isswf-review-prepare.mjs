@@ -785,7 +785,7 @@ try {
   assert.equal(filled[0], '# Review report', 'the preface before the heading is dropped');
   assert.equal(writeRecord(await resultFile('again.json', dispatchResult())).code, 'record-exists', 'a filled record is not replaced');
 
-  // The mechanical floors: the candidate has no verification stamp and its brief check ran, so the one floor is Verification; the handoff JSON,
+  // The mechanical floors: the candidate has no verification stamp and no checkout ran the brief's check, so both floors are Verification; the handoff JSON,
   // the reviewer task and the prepared record state it, and `record` keeps the coordinator's line even though the reviewer's report has none.
   const floorLineOf = lines => lines.find(line => line.startsWith('- Mechanical floors:'));
   const preparedFloor = floorLineOf(preparedLines);
@@ -793,9 +793,9 @@ try {
   assert.equal(preparedLines.indexOf(preparedFloor), preparedLines.findIndex(line => line.startsWith('- Impact:')) - 1, 'the floor line is the first bullet of the Merge risk section');
   assert.equal(floorLineOf(filled), preparedFloor, 'the recorded report keeps the coordinator-written floor line');
   const floorEnvelope = JSON.parse(await readFile(prepared.handoff.path, 'utf8'));
-  assert.deepEqual(floorEnvelope.riskFloors.floors.map(({ dimension, level, source }) => `${dimension}:${level}:${source}`), ['verification:high:no-stamp'], 'the handoff JSON lists the floor with its source');
-  assert.ok(floorEnvelope.riskFloors.floors[0].reason.includes('job-tier') && floorEnvelope.riskFloors.line === preparedFloor.slice(2), 'the handoff JSON gives the reason and the line');
-  assert.ok((await readFile(prepared.taskFile, 'utf8')).includes(preparedFloor), 'the reviewer task states the floor line');
+  assert.deepEqual(floorEnvelope.riskFloors.floors.map(({ dimension, level, source }) => `${dimension}:${level}:${source}`), ['verification:high:no-stamp', 'verification:high:check-without-result'], 'the handoff JSON lists each floor with its source');
+  assert.ok(floorEnvelope.riskFloors.floors[0].reason.includes('job-tier') && floorEnvelope.riskFloors.floors[1].reason.includes('node --version') && floorEnvelope.riskFloors.line === preparedFloor.slice(2), 'the handoff JSON gives the reason and the line');
+  assert.ok((await readFile(prepared.taskFile, 'utf8')).includes(preparedFloor.slice(2)), 'the reviewer task states the floor line');
   await rm(prepared.record);
 
   // A person-only path, a guard or check path and a declared authority path each floor the level they name; REVIEW.md is read at the base.
@@ -813,10 +813,10 @@ try {
   const floored = prepare({ '--checkpoint': floorCandidate, '--candidate': floorCandidate, '--base': floorBase, '--out': join(temp, 'out-floors') });
   assert.equal(floored.ok, true, JSON.stringify(floored));
   const flooredEnvelope = JSON.parse(await readFile(floored.handoff.path, 'utf8'));
-  assert.deepEqual(flooredEnvelope.riskFloors.floors.map(({ dimension, source }) => `${dimension}:${source}`), ['overall:person-path', 'rollback-cost:gate-flag', 'rollback-cost:declared-path', 'verification:no-stamp']);
+  assert.deepEqual([...new Set(flooredEnvelope.riskFloors.floors.map(({ dimension, source }) => `${dimension}:${source}`))], ['overall:person-path', 'rollback-cost:gate-flag', 'rollback-cost:declared-path', 'verification:no-stamp', 'verification:check-without-result']);
   const flooredLine = floorLineOf((await readFile(floored.record, 'utf8')).split('\n'));
   assert.ok(flooredLine.includes('overall:high (.agents/hosts/x.md matches') && flooredLine.includes('rollback-cost:medium (') && flooredLine.includes('tools/isswf-dispatch-core.mjs is authority code'), flooredLine);
-  assert.ok((await readFile(floored.taskFile, 'utf8')).includes(flooredLine), 'the reviewer task states the floors');
+  assert.ok((await readFile(floored.taskFile, 'utf8')).includes(flooredLine.slice(2)), 'the reviewer task states the floors');
   await rm(floored.record);
   git(root, 'switch', '-q', 'main');
   git(root, 'branch', '-q', '-D', 'floors');
