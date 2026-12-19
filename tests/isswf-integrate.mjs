@@ -250,6 +250,11 @@ try {
     assert.equal(mergeRiskMode(`${SETUP}- Merge risk gate: observe\n`), 'observe');
     assert.equal(mergeRiskMode(`# setup\r\n\r\n- Merge risk gate: enforce \r\n`), 'enforce');
     for (const value of ['strict', 'Enforce', '', 'enforce now']) assert.equal(mergeRiskMode(`${SETUP}- Merge risk gate: ${value}\n`), undefined, `"${value}" is no mode`);
+    // A line that looks like the gate line but does not match its label exactly is no setup of the gate: it is refused, not read as observe.
+    for (const line of ['- merge risk gate: off', '  - Merge risk gate: off', '* Merge risk gate: off', '- Merge risk gate off', '-  Merge risk gate: off', '- Merge Risk Gate: enforce']) {
+      assert.equal(mergeRiskMode(`${SETUP}${line}\n`), undefined, `"${line}" is a near miss`);
+    }
+    assert.equal(mergeRiskMode(`${SETUP}## Merge risk gate\n\nThe merge risk gate is described in operations.md.\n`), 'observe', 'prose and headings about the gate are no gate line');
 
     // The highest V record, in POSIX or Windows form; a record without a level, or no record, reads as `none`.
     const texts = { V001: RISK('low'), V002: RISK('medium (raised: a shared contract)'), V003: '# review\n\n- Aggregate verdict: pass\n' };
