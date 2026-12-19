@@ -50,6 +50,7 @@ Integration: initiative-branch
 - 2026-12-18: Asked whether J040 goes first once the finished jobs are integrated, and whether to add a job so review preparation has the host-test dependencies, operator: "Ok y ok, y luego haría 1 a 1 cada Job para que no se pisen y podamos pushearlos sin conflictos": no new job starts until the finished ones are integrated; then J040 first, J042 added; from then on one job at a time, each based on the initiative tip and integrated before the next starts.
 - 2026-12-18: J040 changes `.agents/roles/worker.md` (REVIEW.md: role profiles need a person). Asked to approve its integration once review passes, operator: "Ok": approved.
 - 2026-12-18: Asked which remaining jobs need the operator's separate approval (J013 changes REVIEW.md, J016 adds an integration refusal gate, J041 refuses integration on a broken legacy identity allowlist), operator: "Tienes todos aprobados": J013, J016 and J041 are approved for integration once their review passes and their job-tier stamp is on the head.
+- 2026-12-19: Asked which open items its "Ok" covered, operator chose: J017 waits until observe-mode data exists; J043 (record check refuses an empty red/green pairs field when isswf-tdd is selected) and J044 (worktree preparation refuses a base behind the initiative tip) are added; the two npx caches are deleted.
 
 ## J001
 
@@ -347,7 +348,7 @@ Integration: initiative-branch
 - Depends on: J016
 - Brief: [brief-r1.md](jobs/J017/brief-r1.md) (pending until prepared)
 - Blocker: None.
-- Next step: Prepare the brief when the operator starts this job or the initiative.
+- Next step: Postponed (operator 2026-12-19) until jobs have been integrated in observe mode with graded merge risk.
 
 ### Acceptance
 
@@ -798,3 +799,31 @@ Integration: initiative-branch
 ### Evidence
 
 - V002 pass (delta round 2 after V001 fail; F1-F3 fixed, F4 not-material); job-tier stamp ca9c2e81, later commits records only
+
+## J043
+
+- Status: pending
+- Size: S, record check
+- Objective: An attempt record whose brief selects isswf-tdd and whose red/green pairs field is empty is refused when written, instead of leaving the reviewer with nothing to replay
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J043/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Brief when the order reaches it.
+
+### Acceptance
+
+- The record checker refuses a new worker attempt record whose brief selects isswf-tdd and whose `Required red/green commit pairs` field holds no pair line, unless the field states a reason (for example coverage-only tests or no behavior change); the refusal names the file, field and brief; records predating the rule are not refused; focused tests cover the refusal, the stated-reason acceptance and a brief without TDD; en/es docs match. Found 2026-12-19 during I0108.
+
+## J044
+
+- Status: pending
+- Size: S, worktree preparation
+- Objective: Preparing a job worktree from a base that is behind the initiative branch tip is refused, so a job never starts from a stale base
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J044/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Brief when the order reaches it.
+
+### Acceptance
+
+- `tools/isswf-worktree.mjs prepare` for an initiative job refuses a `--base` that is not the current tip of the initiative branch on the remote (or the local ref when no remote exists), with a named code that gives both SHAs, unless an explicit flag states why an older base is wanted; a base equal to the tip is accepted; no network access beyond the fetch the operator's setup already allows; Linux and Windows paths; focused tests; en/es docs. Found 2026-12-19 during I0108: a job base taken from a stale local ref needed a rebase.
