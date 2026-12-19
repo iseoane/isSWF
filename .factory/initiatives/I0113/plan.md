@@ -73,13 +73,13 @@ Integration: initiative-branch
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Size: S, one tool diagnostic
 - Objective: When review preparation skips checks as checkout-not-clean, it names the dirty paths
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in `/home/iseoane/Work/isSWF-worktrees/i0113-j004-a001`.
+- Next step: None.
 
 ### Acceptance
 
@@ -87,4 +87,6 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- A001 at 513b8446, merged into `initiative/I0113` (77f2d03f) after V001 passed; `isswf-integrate` then refused with `initiative-close-required`, as it does for the last job. Pull request #82 was merged at 28c12141 (main f5506295) through `isswf-integrate initiative`.
+- CI run 50501858678 at 28c12141 passed (Windows: `Package and host discovery` 7 min 32 s, `acpx dispatch launcher` 4 min 6 s, `review handoff and preparation` 3 min 48 s).
+- Initiative-tier verify: stamp written at 28c12141 (5 min 3 s). Close verification recorded at f5506295 (4 min 33 s).
