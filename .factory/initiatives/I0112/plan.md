@@ -7,6 +7,7 @@ Integration: initiative-branch
 ## Decisions
 
 - 2026-12-19: During the I0108 close the operator asked whether the `Package and host discovery` job makes sense without a release. Step timings of run 50480882579 on windows-latest (14 min 12 s): acpx dispatch 239 s, review preparation 174 s, the rest under 50 s each; packaging steps are seconds. The coordinator proposed three parallel jobs per operating system (about 5-6 minutes instead of 14). Hosted runner minutes are free for this public repository. Operator: "No lo apuntes hazlo!". This start grants J001 of this initiative.
+- 2026-12-19: J001 V001 passed. `isswf-integrate` refused with `gate-tamper-flagged` (`workflow`, `quality`) because the review named no flag. Operator: "Apruebo". The coordinator passed `--gate-tamper-approved`, and J001 was merged into `initiative/I0112`. Its close waits for the initiative pull request.
 
 ## J001
 
@@ -16,7 +17,7 @@ Integration: initiative-branch
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: Merge the initiative pull request on green CI, then close with the initiative close verification.
 
 ### Acceptance
 
