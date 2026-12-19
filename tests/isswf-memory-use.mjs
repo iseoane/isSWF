@@ -8,7 +8,8 @@ import { initRepository } from './support/git-fixture.mjs';
 
 const source = resolve(process.argv[2] || '.');
 const load = file => import(pathToFileURL(join(source, file)));
-const { callsFromTranscript, hookScope, memoryAvailability, memoryUseGaps, memoryUseMode, memoryUseNote, stopOutput, unusedMemoryTools } = await load('tools/isswf-memory-use-core.mjs');
+const { callsFromTranscript, hookScope, memoryAvailability, memoryUseGaps, memoryUseMode, memoryUseNote, stopOutput } = await load('tools/isswf-memory-use-core.mjs');
+const unusedMemoryTools = args => memoryUseGaps(args).unused;
 const { default: registerCompaction } = await load('tools/isswf-compaction-pi-extension.mjs');
 
 const both = { engram: true, codegraph: true };
