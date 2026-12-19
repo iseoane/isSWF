@@ -9,6 +9,7 @@
 > - `memory-line-missing`: fill `Memory and index:` whenever the brief says Engram or Codegraph was available.
 > - `run-id-unknown`: omit the `Run:` line when the launch ID is unknown, and never write `unknown` in it.
 > - `method-assessment-missing`: when the brief selects a method, fill `Selected-method evidence assessment:`; an empty value or the template placeholder states nothing.
+> - `merge-risk-level-unfilled`: fill `Overall level:` in `## Merge risk` with `low`, `medium` or `high`, optionally followed by the reason for a raise; a missing line, an empty value, the template placeholder or another word states no level.
 > - `template-field-missing`: keep every label of this template exactly as written, in its order.
 
 ## Candidate identity
@@ -45,6 +46,17 @@
 - Verdict: pass, fail, or inconclusive:
 - Findings against the objective and each acceptance criterion:
 - Evidence and checks:
+
+## Merge risk
+
+> Grade each dimension as the Merge risk section of `.agents/skills/isswf-pr/references/risk-assessment.md` defines, with one line of evidence from the candidate; Error detection is `N/A` with a reason when the project has no runtime telemetry. The overall level is the computed one or a higher one with its reason, never a lower one.
+
+- Impact: `<low, medium or high: evidence>`
+- Verification: `<low, medium or high: evidence>`
+- Rollback cost: `<low, medium or high: evidence>`
+- Alignment: `<low, medium or high: evidence>`
+- Error detection: `<low, medium, high, or N/A: evidence or reason>`
+- Overall level: `<low, medium or high: the weighted mean, and the reason for any raise>`
 
 ## Aggregate
 
