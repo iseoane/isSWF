@@ -30,7 +30,7 @@ Risk assessment and testing content are mandatory in every PR description. Under
 
 Keep ordinary descriptions short without imposing a fixed line count or deleting essential warnings. Link lengthy supporting evidence when it is retained, accessible to reviewers, and safe to share. Keep material blockers and risk conclusions visible in the body.
 
-Distinguish before-and-after observations from expected behavior and illustrative sketches. Use screenshots for an actual visual result only when available and relevant. Never invent a failure, capture, test run, metric, URL, or reviewer verdict to fill the format.
+Distinguish before-and-after observations from expected behavior and illustrative sketches. Use screenshots for an actual visual result only when available and relevant. When the project's `<state>/visual-surfaces.json` names a surface the change matches, link the before and after captures the attempt's `Visual captures:` field records; when it records none, state under the testing content that the captures of that surface are missing evidence, never omit the gap. A project without that file, or with `"surfaces": []`, follows the sentence before. Never invent a failure, capture, test run, metric, URL, or reviewer verdict to fill the format.
 
 State pending independent review or acceptance when relevant under project rules. Keep exact candidate and base available in the description or linked evidence as the project requires. A local snapshot is not a published PR head; disclose differences or block publication until reconciled.
 
