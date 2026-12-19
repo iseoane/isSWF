@@ -33,36 +33,87 @@ const cliResult = (...args) => {
 };
 
 // Success: the worktree exists at the path on the new branch at the base, and one JSON object reports it.
-const success = cliResult('prepare', '--project', project, '--branch', 'worker-one', '--path', join(worktreeRoot, 'worker-one'), '--base', base);
+const success = cliResult(
+  'prepare',
+  '--project',
+  project,
+  '--branch',
+  'worker-one',
+  '--path',
+  join(worktreeRoot, 'worker-one'),
+  '--base',
+  base,
+);
 assert.equal(success.status, 0, JSON.stringify(success.out));
 assert.equal(success.out.ok, true);
 assert.equal(success.out.branch, 'worker-one');
 assert.equal(success.out.base, base);
 assert.equal(git('rev-parse', '--verify', 'refs/heads/worker-one^{commit}'), base, 'the branch exists at the base');
 assert.match(git('worktree', 'list', '--porcelain'), /worker-one/u, 'the created worktree is registered');
-assert.equal(spawnSync('git', ['-C', join(worktreeRoot, 'worker-one'), 'rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim(), base);
-assert.deepEqual(success.out.installs, [
-  { name: 'tooling/quality', status: 'not-applicable' },
-  { name: 'tooling/host-tests', status: 'not-applicable' },
-], 'a project without the locked prefixes reports each install as not-applicable');
+assert.equal(
+  spawnSync('git', ['-C', join(worktreeRoot, 'worker-one'), 'rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim(),
+  base,
+);
+assert.deepEqual(
+  success.out.installs,
+  [
+    { name: 'tooling/quality', status: 'not-applicable' },
+    { name: 'tooling/host-tests', status: 'not-applicable' },
+  ],
+  'a project without the locked prefixes reports each install as not-applicable',
+);
 
 // An existing destination is refused before anything is created: the branch and the worktree stay absent.
-const existingPath = cliResult('prepare', '--project', project, '--branch', 'worker-two', '--path', join(worktreeRoot, 'worker-one'), '--base', base);
+const existingPath = cliResult(
+  'prepare',
+  '--project',
+  project,
+  '--branch',
+  'worker-two',
+  '--path',
+  join(worktreeRoot, 'worker-one'),
+  '--base',
+  base,
+);
 assert.equal(existingPath.status, 1);
 assert.equal(existingPath.out.ok, false);
 assert.equal(existingPath.out.code, 'path-exists');
 assert.equal(git('branch', '--list', 'worker-two'), '', 'an existing path refuses before the branch is created');
-assert.doesNotMatch(git('worktree', 'list', '--porcelain'), /worker-two/u, 'an existing path refuses before the worktree is created');
+assert.doesNotMatch(
+  git('worktree', 'list', '--porcelain'),
+  /worker-two/u,
+  'an existing path refuses before the worktree is created',
+);
 
 // An existing branch is refused the same way.
 git('branch', 'worker-three');
-const existingBranch = cliResult('prepare', '--project', project, '--branch', 'worker-three', '--path', join(worktreeRoot, 'worker-three'), '--base', base);
+const existingBranch = cliResult(
+  'prepare',
+  '--project',
+  project,
+  '--branch',
+  'worker-three',
+  '--path',
+  join(worktreeRoot, 'worker-three'),
+  '--base',
+  base,
+);
 assert.equal(existingBranch.status, 1);
 assert.equal(existingBranch.out.code, 'branch-exists');
 assert.doesNotMatch(git('worktree', 'list', '--porcelain'), /worker-three/u);
 
 // A base that resolves to no commit is refused.
-const badBase = cliResult('prepare', '--project', project, '--branch', 'worker-four', '--path', join(worktreeRoot, 'worker-four'), '--base', 'deadbeef');
+const badBase = cliResult(
+  'prepare',
+  '--project',
+  project,
+  '--branch',
+  'worker-four',
+  '--path',
+  join(worktreeRoot, 'worker-four'),
+  '--base',
+  'deadbeef',
+);
 assert.equal(badBase.status, 1);
 assert.equal(badBase.out.code, 'base-not-found');
 
@@ -72,20 +123,37 @@ await writeFile(join(project, 'source.txt'), 'second\n');
 git('commit', '-qam', 'second');
 const tip = git('rev-parse', 'HEAD');
 git('branch', 'initiative/I1', tip);
-const prepareInitiative = (branch, baseSha, ...extra) => cliResult('prepare', '--project', project, '--branch', branch, '--path', join(worktreeRoot, branch), '--base', baseSha, ...extra);
-const nothingCreated = branch => {
+const prepareInitiative = (branch, baseSha, ...extra) =>
+  cliResult(
+    'prepare',
+    '--project',
+    project,
+    '--branch',
+    branch,
+    '--path',
+    join(worktreeRoot, branch),
+    '--base',
+    baseSha,
+    ...extra,
+  );
+const nothingCreated = (branch) => {
   assert.equal(git('branch', '--list', branch), '', `${branch} is not created`);
   assert.doesNotMatch(git('worktree', 'list', '--porcelain'), new RegExp(branch, 'u'), `${branch} has no worktree`);
 };
 
 const atTip = prepareInitiative('init-ok', tip, '--initiative', 'I1');
 assert.equal(atTip.status, 0, JSON.stringify(atTip.out));
-assert.deepEqual(atTip.out.initiative, { ref: 'refs/heads/initiative/I1', tip }, 'the result names the ref and tip compared against');
+assert.deepEqual(
+  atTip.out.initiative,
+  { ref: 'refs/heads/initiative/I1', tip },
+  'the result names the ref and tip compared against',
+);
 
 const stale = prepareInitiative('init-stale', base, '--initiative', 'I1');
 assert.equal(stale.status, 1);
 assert.equal(stale.out.code, 'base-not-initiative-tip');
-for (const text of [base, tip, 'refs/heads/initiative/I1']) assert.ok(stale.out.message.includes(text), `the refusal names ${text}`);
+for (const text of [base, tip, 'refs/heads/initiative/I1'])
+  assert.ok(stale.out.message.includes(text), `the refusal names ${text}`);
 nothingCreated('init-stale');
 
 const missing = prepareInitiative('init-missing', tip, '--initiative', 'I9');
@@ -93,7 +161,14 @@ assert.equal(missing.status, 1);
 assert.equal(missing.out.code, 'initiative-branch-not-found');
 nothingCreated('init-missing');
 
-const allowed = prepareInitiative('init-allowed', base, '--initiative', 'I1', '--allow-base', 'resume from the first commit');
+const allowed = prepareInitiative(
+  'init-allowed',
+  base,
+  '--initiative',
+  'I1',
+  '--allow-base',
+  'resume from the first commit',
+);
 assert.equal(allowed.status, 0, JSON.stringify(allowed.out));
 assert.equal(allowed.out.allowBase, 'resume from the first commit', 'the reason is reported');
 assert.equal(allowed.out.base, base);
@@ -125,10 +200,17 @@ const localTip = git('rev-parse', 'HEAD');
 git('branch', '-f', 'initiative/I1', localTip);
 const localAhead = prepareInitiative('init-ahead', localTip, '--initiative', 'I1');
 assert.equal(localAhead.status, 0, JSON.stringify(localAhead.out));
-assert.deepEqual(localAhead.out.initiative, { ref: 'refs/heads/initiative/I1', tip: localTip, remoteBehind: remoteTip });
+assert.deepEqual(localAhead.out.initiative, {
+  ref: 'refs/heads/initiative/I1',
+  tip: localTip,
+  remoteBehind: remoteTip,
+});
 const behindRemoteBase = prepareInitiative('init-behind', remoteTip, '--initiative', 'I1');
 assert.equal(behindRemoteBase.out.code, 'base-not-initiative-tip');
-assert.ok(behindRemoteBase.out.message.includes(localTip) && behindRemoteBase.out.message.includes('refs/heads/initiative/I1'), 'the refusal points at the newer local tip');
+assert.ok(
+  behindRemoteBase.out.message.includes(localTip) && behindRemoteBase.out.message.includes('refs/heads/initiative/I1'),
+  'the refusal points at the newer local tip',
+);
 nothingCreated('init-behind');
 
 // Diverged refs: the remote-tracking ref is the tip and the divergence is reported.
@@ -136,14 +218,25 @@ const diverged = git('commit-tree', `${remoteTip}^{tree}`, '-p', tip, '-m', 'div
 git('branch', '-f', 'initiative/I1', diverged);
 const divergedAtRemote = prepareInitiative('init-diverged', remoteTip, '--initiative', 'I1');
 assert.equal(divergedAtRemote.status, 0, JSON.stringify(divergedAtRemote.out));
-assert.deepEqual(divergedAtRemote.out.initiative, { ref: 'refs/remotes/origin/initiative/I1', tip: remoteTip, diverged });
+assert.deepEqual(divergedAtRemote.out.initiative, {
+  ref: 'refs/remotes/origin/initiative/I1',
+  tip: remoteTip,
+  diverged,
+});
 const divergedLocalBase = prepareInitiative('init-diverged-local', diverged, '--initiative', 'I1');
 assert.equal(divergedLocalBase.out.code, 'base-not-initiative-tip');
-assert.match(divergedLocalBase.out.message, new RegExp(`local ref diverged at ${diverged}`, 'u'), 'the refusal names the diverged local ref');
+assert.match(
+  divergedLocalBase.out.message,
+  new RegExp(`local ref diverged at ${diverged}`, 'u'),
+  'the refusal names the diverged local ref',
+);
 nothingCreated('init-diverged-local');
 
 // --allow-base without --initiative and an invalid initiative id are usage refusals.
-for (const [branch, args] of [['init-allow-alone', ['--allow-base', 'why']], ['init-bad-id', ['--initiative', 'I1/../x']]]) {
+for (const [branch, args] of [
+  ['init-allow-alone', ['--allow-base', 'why']],
+  ['init-bad-id', ['--initiative', 'I1/../x']],
+]) {
   const refused = prepareInitiative(branch, tip, ...args);
   assert.equal(refused.status, 1);
   assert.equal(refused.out.code, 'usage', branch);
@@ -151,7 +244,17 @@ for (const [branch, args] of [['init-allow-alone', ['--allow-base', 'why']], ['i
 }
 
 // A relative destination is refused: the coordinator passes an absolute path per its worktree procedure.
-const relative = cliResult('prepare', '--project', project, '--branch', 'worker-five', '--path', 'worktrees/worker-five', '--base', base);
+const relative = cliResult(
+  'prepare',
+  '--project',
+  project,
+  '--branch',
+  'worker-five',
+  '--path',
+  'worktrees/worker-five',
+  '--base',
+  base,
+);
 assert.equal(relative.status, 1);
 assert.equal(relative.out.code, 'invalid-path');
 
@@ -162,7 +265,7 @@ assert.equal(usage.out.code, 'usage');
 
 // The core carries the platform's own path semantics, so a Windows path is judged correctly on either host; the
 // git and npm steps are injected here and observed as whole argument arrays.
-const fakeRun = responses => {
+const fakeRun = (responses) => {
   const calls = [];
   const run = async (argv, cwd) => {
     calls.push({ argv, cwd });
@@ -170,8 +273,8 @@ const fakeRun = responses => {
   };
   return { calls, run };
 };
-const existsFake = answers => async p => answers[p] ?? false;
-const revParse = stdout => ({ status: 0, stdout, stderr: '' });
+const existsFake = (answers) => async (p) => answers[p] ?? false;
+const revParse = (stdout) => ({ status: 0, stdout, stderr: '' });
 const npm = ['npm', 'ci', '--prefix', 'tooling/quality', '--ignore-scripts', '--no-audit', '--no-fund'];
 const npmHost = ['npm', 'ci', '--prefix', 'tooling/host-tests', '--ignore-scripts', '--no-audit', '--no-fund'];
 const WIN_BASE = 'a'.repeat(40);
@@ -179,35 +282,45 @@ const WIN_BASE = 'a'.repeat(40);
 // Windows: an absolute drive path is accepted, and the created worktree path reaches git and npm as one argument.
 {
   const destination = 'C:\\repo-worktrees\\worker-one';
-  const fake = fakeRun(argv => {
+  const fake = fakeRun((argv) => {
     if (argv[6] === 'refs/heads/worker-one') return { status: 1, stdout: '', stderr: '' }; // the branch does not exist yet
     if (argv[3] === 'rev-parse') return revParse(`${WIN_BASE}\n`); // the repository check and the base resolution
     return undefined; // the worktree add and the installs succeed
   });
-  const result = await prepareWorktree({ project: 'C:\\repo', branch: 'worker-one', path: destination, base: WIN_BASE }, {
-    path: win32, npmCommand: ['npm'],
-    exists: existsFake({ 'C:\\repo-worktrees\\worker-one\\tooling\\quality\\package.json': true, 'C:\\repo-worktrees\\worker-one\\tooling\\host-tests\\package.json': true }),
-    run: fake.run,
-  });
+  const result = await prepareWorktree(
+    { project: 'C:\\repo', branch: 'worker-one', path: destination, base: WIN_BASE },
+    {
+      path: win32,
+      npmCommand: ['npm'],
+      exists: existsFake({
+        'C:\\repo-worktrees\\worker-one\\tooling\\quality\\package.json': true,
+        'C:\\repo-worktrees\\worker-one\\tooling\\host-tests\\package.json': true,
+      }),
+      run: fake.run,
+    },
+  );
   assert.equal(result.ok, true);
   assert.equal(result.path, destination);
   assert.deepEqual(result.installs, [
     { name: 'tooling/quality', status: 'installed' },
     { name: 'tooling/host-tests', status: 'installed' },
   ]);
-  const add = fake.calls.find(call => call.argv[3] === 'worktree');
-  assert.deepEqual(add, { argv: ['git', '-C', 'C:\\repo', 'worktree', 'add', '-b', 'worker-one', destination, WIN_BASE], cwd: 'C:\\repo' });
-  const quality = fake.calls.find(call => call.argv.includes('tooling/quality'));
+  const add = fake.calls.find((call) => call.argv[3] === 'worktree');
+  assert.deepEqual(add, {
+    argv: ['git', '-C', 'C:\\repo', 'worktree', 'add', '-b', 'worker-one', destination, WIN_BASE],
+    cwd: 'C:\\repo',
+  });
+  const quality = fake.calls.find((call) => call.argv.includes('tooling/quality'));
   assert.deepEqual(quality, { argv: npm, cwd: destination }, 'the locked install runs in the created worktree');
-  const host = fake.calls.find(call => call.argv.includes('tooling/host-tests'));
+  const host = fake.calls.find((call) => call.argv.includes('tooling/host-tests'));
   assert.deepEqual(host, { argv: npmHost, cwd: destination });
 }
 
 // Windows: --initiative compares the resolved base with the initiative ref read through git, before the worktree add.
 {
   const OTHER = 'b'.repeat(40);
-  const attempt = async tipSha => {
-    const fake = fakeRun(argv => {
+  const attempt = async (tipSha) => {
+    const fake = fakeRun((argv) => {
       if (argv[6] === 'refs/heads/worker-one') return { status: 1, stdout: '', stderr: '' };
       if (argv[5] === `${WIN_BASE}^{commit}`) return revParse(`${WIN_BASE}\n`);
       if (argv[6] === 'refs/remotes/origin/initiative/I1^{commit}') return revParse(`${tipSha}\n`);
@@ -215,7 +328,16 @@ const WIN_BASE = 'a'.repeat(40);
       if (argv[3] === 'rev-parse') return { status: 1, stdout: '', stderr: '' };
       return undefined;
     });
-    const result = await prepareWorktree({ project: 'C:\\repo', branch: 'worker-one', path: 'C:\\repo-worktrees\\worker-one', base: WIN_BASE, initiative: 'I1' }, { path: win32, npmCommand: ['npm'], exists: existsFake({}), run: fake.run }).catch(error => error);
+    const result = await prepareWorktree(
+      {
+        project: 'C:\\repo',
+        branch: 'worker-one',
+        path: 'C:\\repo-worktrees\\worker-one',
+        base: WIN_BASE,
+        initiative: 'I1',
+      },
+      { path: win32, npmCommand: ['npm'], exists: existsFake({}), run: fake.run },
+    ).catch((error) => error);
     return { fake, result };
   };
   const accepted = await attempt(WIN_BASE);
@@ -223,15 +345,22 @@ const WIN_BASE = 'a'.repeat(40);
   assert.deepEqual(accepted.result.initiative, { ref: 'refs/remotes/origin/initiative/I1', tip: WIN_BASE });
   const refused = await attempt(OTHER);
   assert.equal(refused.result.code, 'base-not-initiative-tip');
-  assert.equal(refused.fake.calls.some(call => call.argv[3] === 'worktree'), false, 'a stale base refuses before the worktree is created');
+  assert.equal(
+    refused.fake.calls.some((call) => call.argv[3] === 'worktree'),
+    false,
+    'a stale base refuses before the worktree is created',
+  );
 }
 
 // Windows: a drive-relative path is not absolute, so it is refused before any Git call.
 {
   const fake = fakeRun(() => undefined);
   await assert.rejects(
-    prepareWorktree({ project: 'C:\\repo', branch: 'worker-one', path: 'C:repo-worktrees\\worker-one', base: WIN_BASE }, { path: win32, npmCommand: ['npm'], exists: existsFake({}), run: fake.run }),
-    error => error.code === 'invalid-path',
+    prepareWorktree(
+      { project: 'C:\\repo', branch: 'worker-one', path: 'C:repo-worktrees\\worker-one', base: WIN_BASE },
+      { path: win32, npmCommand: ['npm'], exists: existsFake({}), run: fake.run },
+    ),
+    (error) => error.code === 'invalid-path',
   );
   assert.deepEqual(fake.calls, [], 'a malformed path refuses before anything runs');
 }
@@ -240,68 +369,107 @@ const WIN_BASE = 'a'.repeat(40);
 {
   const fake = fakeRun(() => undefined);
   await assert.rejects(
-    prepareWorktree({ project: '/repo', branch: 'worker-one', path: 'worktrees/worker-one', base: WIN_BASE }, { path: posix, npmCommand: ['npm'], exists: existsFake({}), run: fake.run }),
-    error => error.code === 'invalid-path',
+    prepareWorktree(
+      { project: '/repo', branch: 'worker-one', path: 'worktrees/worker-one', base: WIN_BASE },
+      { path: posix, npmCommand: ['npm'], exists: existsFake({}), run: fake.run },
+    ),
+    (error) => error.code === 'invalid-path',
   );
 }
 
 // An existing branch refuses before the worktree add runs.
 {
-  const fake = fakeRun(argv => {
+  const fake = fakeRun((argv) => {
     if (argv[6] === 'refs/heads/worker-one') return { status: 0, stdout: `${WIN_BASE}\n`, stderr: '' };
     if (argv[3] === 'rev-parse') return revParse(`${WIN_BASE}\n`);
     return undefined;
   });
   await assert.rejects(
-    prepareWorktree({ project: 'C:\\repo', branch: 'worker-one', path: 'C:\\repo-worktrees\\worker-one', base: WIN_BASE }, { path: win32, npmCommand: ['npm'], exists: existsFake({}), run: fake.run }),
-    error => error.code === 'branch-exists',
+    prepareWorktree(
+      { project: 'C:\\repo', branch: 'worker-one', path: 'C:\\repo-worktrees\\worker-one', base: WIN_BASE },
+      { path: win32, npmCommand: ['npm'], exists: existsFake({}), run: fake.run },
+    ),
+    (error) => error.code === 'branch-exists',
   );
-  assert.equal(fake.calls.some(call => call.argv[3] === 'worktree'), false, 'an existing branch refuses before the worktree is created');
+  assert.equal(
+    fake.calls.some((call) => call.argv[3] === 'worktree'),
+    false,
+    'an existing branch refuses before the worktree is created',
+  );
 }
 
 // A base that resolves to no commit refuses before the worktree add runs.
 {
-  const fake = fakeRun(argv => {
+  const fake = fakeRun((argv) => {
     if (argv[6] === 'refs/heads/worker-two') return { status: 1, stdout: '', stderr: '' };
     if (argv[5] === `${WIN_BASE}^{commit}`) return { status: 1, stdout: '', stderr: '' };
     if (argv[3] === 'rev-parse') return revParse(`${WIN_BASE}\n`);
     return undefined;
   });
   await assert.rejects(
-    prepareWorktree({ project: 'C:\\repo', branch: 'worker-two', path: 'C:\\repo-worktrees\\worker-two', base: WIN_BASE }, { path: win32, npmCommand: ['npm'], exists: existsFake({}), run: fake.run }),
-    error => error.code === 'base-not-found',
+    prepareWorktree(
+      { project: 'C:\\repo', branch: 'worker-two', path: 'C:\\repo-worktrees\\worker-two', base: WIN_BASE },
+      { path: win32, npmCommand: ['npm'], exists: existsFake({}), run: fake.run },
+    ),
+    (error) => error.code === 'base-not-found',
   );
-  assert.equal(fake.calls.some(call => call.argv[3] === 'worktree'), false);
+  assert.equal(
+    fake.calls.some((call) => call.argv[3] === 'worktree'),
+    false,
+  );
 }
 
 // A failed worktree add is reported with Git's stderr, and no install runs.
 {
-  const fake = fakeRun(argv => {
+  const fake = fakeRun((argv) => {
     if (argv[6] === 'refs/heads/worker-one') return { status: 1, stdout: '', stderr: '' }; // the branch does not exist yet
     if (argv[3] === 'worktree') return { status: 128, stdout: '', stderr: 'fatal: something failed\n' };
     if (argv[3] === 'rev-parse') return revParse(`${WIN_BASE}\n`);
     return undefined;
   });
   await assert.rejects(
-    prepareWorktree({ project: 'C:\\repo', branch: 'worker-one', path: 'C:\\repo-worktrees\\worker-one', base: WIN_BASE }, { path: win32, npmCommand: ['npm'], exists: existsFake({}), run: fake.run }),
-    error => error.code === 'worktree-add-failed' && /fatal: something failed/u.test(error.message),
+    prepareWorktree(
+      { project: 'C:\\repo', branch: 'worker-one', path: 'C:\\repo-worktrees\\worker-one', base: WIN_BASE },
+      { path: win32, npmCommand: ['npm'], exists: existsFake({}), run: fake.run },
+    ),
+    (error) => error.code === 'worktree-add-failed' && /fatal: something failed/u.test(error.message),
   );
-  assert.equal(fake.calls.some(call => call.argv[0] === 'npm'), false, 'a failed creation runs no install');
+  assert.equal(
+    fake.calls.some((call) => call.argv[0] === 'npm'),
+    false,
+    'a failed creation runs no install',
+  );
 }
 
 // A failed install is reported with the step's name and npm's stderr, after the worktree was created.
 {
-  const fake = fakeRun(argv => {
+  const fake = fakeRun((argv) => {
     if (argv[6] === 'refs/heads/worker-one') return { status: 1, stdout: '', stderr: '' }; // the branch does not exist yet
-    if (argv[0] === 'npm' && argv.includes('tooling/quality')) return { status: 1, stdout: '', stderr: 'npm error locked\n' };
+    if (argv[0] === 'npm' && argv.includes('tooling/quality'))
+      return { status: 1, stdout: '', stderr: 'npm error locked\n' };
     if (argv[3] === 'rev-parse') return revParse(`${WIN_BASE}\n`);
     return undefined;
   });
   await assert.rejects(
-    prepareWorktree({ project: 'C:\\repo', branch: 'worker-one', path: 'C:\\repo-worktrees\\worker-one', base: WIN_BASE }, { path: win32, npmCommand: ['npm'], exists: existsFake({ 'C:\\repo-worktrees\\worker-one\\tooling\\quality\\package.json': true }), run: fake.run }),
-    error => error.code === 'install-failed' && error.step === 'tooling/quality' && /npm error locked/u.test(error.message),
+    prepareWorktree(
+      { project: 'C:\\repo', branch: 'worker-one', path: 'C:\\repo-worktrees\\worker-one', base: WIN_BASE },
+      {
+        path: win32,
+        npmCommand: ['npm'],
+        exists: existsFake({ 'C:\\repo-worktrees\\worker-one\\tooling\\quality\\package.json': true }),
+        run: fake.run,
+      },
+    ),
+    (error) =>
+      error.code === 'install-failed' && error.step === 'tooling/quality' && /npm error locked/u.test(error.message),
   );
-  assert.match(fake.calls.find(call => call.argv[3] === 'worktree').cwd, /repo$/u, 'the worktree add ran before the install failed');
+  assert.match(
+    fake.calls.find((call) => call.argv[3] === 'worktree').cwd,
+    /repo$/u,
+    'the worktree add ran before the install failed',
+  );
 }
 
-console.log('PASS worktree prepare: creation, refusals before mutation, Windows and POSIX path semantics, locked installs');
+console.log(
+  'PASS worktree prepare: creation, refusals before mutation, Windows and POSIX path semantics, locked installs',
+);

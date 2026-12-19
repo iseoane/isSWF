@@ -9,7 +9,14 @@ const source = resolve(process.argv[2] ?? '.');
 const script = join(source, 'tooling/maintenance/ci-minutes.mjs');
 const { summarizeRuns } = await import(pathToFileURL(script));
 
-const run = (event, headBranch, conclusion, created, updated, databaseId) => ({ event, headBranch, conclusion, createdAt: created, updatedAt: updated, databaseId });
+const run = (event, headBranch, conclusion, created, updated, databaseId) => ({
+  event,
+  headBranch,
+  conclusion,
+  createdAt: created,
+  updatedAt: updated,
+  databaseId,
+});
 const runs = [
   run('pull_request', 'feat/a', 'success', '2026-11-20T10:00:00Z', '2026-11-20T10:05:00Z', 1),
   run('pull_request', 'feat/a', 'cancelled', '2026-11-20T10:10:00Z', '2026-11-20T10:11:30Z', 2),

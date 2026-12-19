@@ -2,12 +2,21 @@ import { spawnSync } from 'node:child_process';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 
-export const bunTargets = ['bun-linux-x64', 'bun-linux-arm64', 'bun-darwin-x64', 'bun-darwin-arm64', 'bun-windows-x64', 'bun-windows-arm64'];
+export const bunTargets = [
+  'bun-linux-x64',
+  'bun-linux-arm64',
+  'bun-darwin-x64',
+  'bun-darwin-arm64',
+  'bun-windows-x64',
+  'bun-windows-arm64',
+];
 const toolNames = ['isswf', 'isswf-plan', 'isswf-status', 'isswf-response', 'isswf-intake', 'project-quality'];
-const mainGuard = /if\s*\(process\.argv\[1\]\s*&&\s*resolve\(process\.argv\[1\]\)\s*===\s*fileURLToPath\(import\.meta\.url\)\)\s*\{/gu;
+const mainGuard =
+  /if\s*\(process\.argv\[1\]\s*&&\s*resolve\(process\.argv\[1\]\)\s*===\s*fileURLToPath\(import\.meta\.url\)\)\s*\{/gu;
 function command(binary, args) {
   const result = spawnSync(binary, args, { encoding: 'utf8', timeout: 120000, maxBuffer: 4 * 1024 * 1024 });
-  if (result.error || result.status !== 0) throw Error(`Bun release compilation failed: ${result.error?.message || result.stderr || result.stdout}`);
+  if (result.error || result.status !== 0)
+    throw Error(`Bun release compilation failed: ${result.error?.message || result.stderr || result.stdout}`);
   return result.stdout.trim();
 }
 
@@ -27,13 +36,20 @@ export async function compileBunRelease({ inventory, staging, target, compiler =
       source = `import { main as __isswfMain, path as __isswfPath } from './isswf-binary-context.mjs';\n` + source;
       await writeFile(join(generated, path), source);
     }
-    await writeFile(join(generated, 'tools/isswf-binary-context.mjs'), `import { join } from 'node:path';
+    await writeFile(
+      join(generated, 'tools/isswf-binary-context.mjs'),
+      `import { join } from 'node:path';
 const context = () => globalThis[Symbol.for('isswf.binary.context')];
 export const main = name => context()?.tool === name;
 export const path = name => join(context().root, name);
-`);
-    const imports = toolNames.map(name => `${JSON.stringify(name)}: () => import(${JSON.stringify('./tools/' + name + '.mjs')})`).join(',\n');
-    await writeFile(join(generated, 'entry.mjs'), `import { dirname, join, resolve, basename } from 'node:path';
+`,
+    );
+    const imports = toolNames
+      .map((name) => `${JSON.stringify(name)}: () => import(${JSON.stringify('./tools/' + name + '.mjs')})`)
+      .join(',\n');
+    await writeFile(
+      join(generated, 'entry.mjs'),
+      `import { dirname, join, resolve, basename } from 'node:path';
 import { realpathSync, existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { verifyRelease } from './tools/release-source.mjs';
@@ -67,11 +83,29 @@ try {
     }
   }
 } catch (error) { console.error(error.message); process.exitCode = 1; }
-`);
+`,
+    );
     const binary = 'bin/' + (target.includes('windows') ? 'isswf.exe' : 'isswf');
     await mkdir(join(staging, 'bin'));
-    command(compiler, ['build', '--compile', '--compile-autoload-package-json', '--target=' + target, join(generated, 'entry.mjs'), '--outfile', join(staging, binary)]);
+    command(compiler, [
+      'build',
+      '--compile',
+      '--compile-autoload-package-json',
+      '--target=' + target,
+      join(generated, 'entry.mjs'),
+      '--outfile',
+      join(staging, binary),
+    ]);
     const bytes = await readFile(join(staging, binary));
-    return { binary, bytes, version, target, os: target.split('-')[1] === 'windows' ? 'win32' : target.split('-')[1], arch: target.split('-')[2] };
-  } finally { await rm(generated, { recursive: true, force: true }); }
+    return {
+      binary,
+      bytes,
+      version,
+      target,
+      os: target.split('-')[1] === 'windows' ? 'win32' : target.split('-')[1],
+      arch: target.split('-')[2],
+    };
+  } finally {
+    await rm(generated, { recursive: true, force: true });
+  }
 }

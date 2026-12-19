@@ -3,11 +3,11 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "f58ac52deabea5f78f50b8216955ca7620455d85d6f735ccfb13b5ce48690e16"
+      "sha256": "54e18eb75e4f855ded64b907ec3d7375d087c8e480c6d8cf6b8d011b53ad1c73"
     },
     {
       "path": ".github/workflows/quality.yml",
-      "sha256": "51e4febb2b7e129048f575ea13a6819d602158bc57c19a636df8879aec4f27f7"
+      "sha256": "25418bbfcbc75b7671807838149a0d3bb92bb6c25ab85c261f26941da2c33d72"
     }
   ],
   "checks": [
@@ -1535,6 +1535,36 @@
       ],
       "timeoutSeconds": 900,
       "exclusive": true
+    },
+    {
+      "id": "format",
+      "argv": [
+        "node",
+        "tooling/quality/node_modules/oxfmt/bin/oxfmt",
+        "--check",
+        "**/*.{mjs,js,ts,tsx,json}"
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/",
+        "tests/",
+        "tooling/",
+        "hooks/",
+        "types/",
+        "delegation/",
+        "docs/diagrams/",
+        "examples/",
+        ".claude/",
+        ".claude-plugin/",
+        "package.json",
+        "tsconfig.json",
+        ".oxfmtrc.json"
+      ],
+      "timeoutSeconds": 300
     },
     {
       "id": "lint",

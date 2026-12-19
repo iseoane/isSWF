@@ -1,6 +1,16 @@
 import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { expectRefusal, fakeGh, fixture, forgeCommit, git, PER_JOB_PLAN, PLAN_PATH, SETUP, temp } from './support/integrate-fixture.mjs';
+import {
+  expectRefusal,
+  fakeGh,
+  fixture,
+  forgeCommit,
+  git,
+  PER_JOB_PLAN,
+  PLAN_PATH,
+  SETUP,
+  temp,
+} from './support/integrate-fixture.mjs';
 
 try {
   {
@@ -11,7 +21,11 @@ try {
     await expectRefusal(f, fakeGh(f), 'branch-not-found', { branch: 'feat/nope' });
     // The refusing forge: the head moved, so the pinned merge fails and nothing else happens.
     const fake = fakeGh(f);
-    await expectRefusal(f, { ...fake, gh: async argv => (argv[1] === 'merge' ? { exitCode: 1, stdout: '' } : fake.gh(argv)) }, 'merge-refused');
+    await expectRefusal(
+      f,
+      { ...fake, gh: async (argv) => (argv[1] === 'merge' ? { exitCode: 1, stdout: '' } : fake.gh(argv)) },
+      'merge-refused',
+    );
     // A dirty job worktree would lose work when removed, so it refuses before the merge.
     await writeFile(join(f.worktree, 'scratch.txt'), 'unsaved\n');
     await expectRefusal(f, fakeGh(f), 'worktree-dirty');

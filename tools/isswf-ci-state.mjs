@@ -5,9 +5,12 @@ import { promisify } from 'node:util';
 import { EXIT_CODES, parseArgs, readCiState } from './isswf-ci-state-core.mjs';
 
 const run = promisify(execFile);
-const gh = async argv => {
+const gh = async (argv) => {
   try {
-    return { exitCode: 0, stdout: (await run('gh', argv, { timeout: 30_000, windowsHide: true, maxBuffer: 16 * 1024 * 1024 })).stdout };
+    return {
+      exitCode: 0,
+      stdout: (await run('gh', argv, { timeout: 30_000, windowsHide: true, maxBuffer: 16 * 1024 * 1024 })).stdout,
+    };
   } catch (error) {
     if (typeof error.code === 'number') return { exitCode: error.code, stdout: '' };
     throw error;

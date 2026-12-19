@@ -8,17 +8,40 @@ import { readCoordinator } from './support/coordinator-text.mjs';
 const root = path.resolve(process.argv[2] ?? '.');
 const readOne = (file) => readFile(path.join(root, file), 'utf8');
 // The Claude guide's child-facing sections live in claude-code-child.md; its contract checks read both files as one guide.
-const read = async (file) => file === '.agents/hosts/claude-code.md' ? (await readOne(file)) + (await readOne('.agents/hosts/claude-code-child.md')) : readOne(file);
+const read = async (file) =>
+  file === '.agents/hosts/claude-code.md'
+    ? (await readOne(file)) + (await readOne('.agents/hosts/claude-code-child.md'))
+    : readOne(file);
 const manifest = JSON.parse(await read('.claude-plugin/plugin.json'));
 assert.equal(manifest.name, 'isswf');
 assert.ok(manifest.skills.includes('./skills/isswf-coordinator'));
 assert.equal(manifest.agents, undefined, 'Use Claude default-directory discovery, not per-file manifest entries');
-assert.deepEqual(manifest.mcpServers, { isswf_git_evidence: { command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/tools/git-evidence-mcp.mjs'], env: { ISSWF_GIT_EVIDENCE_BINDINGS: '${ISSWF_GIT_EVIDENCE_BINDINGS:-}' } } }, 'Plugin registers only the bound evidence server; its binding comes from the launching process environment');
-assert.deepEqual((await readdir(path.join(root, '.agents/hosts/claude/agents'))).sort(), ['isswf-planner.md', 'isswf-researcher.md', 'isswf-reviewer.md', 'isswf-worker.md']);
-for (const file of manifest.skills.map(skill => `${skill}/SKILL.md`)) {
+assert.deepEqual(
+  manifest.mcpServers,
+  {
+    isswf_git_evidence: {
+      command: 'node',
+      args: ['${CLAUDE_PLUGIN_ROOT}/tools/git-evidence-mcp.mjs'],
+      env: { ISSWF_GIT_EVIDENCE_BINDINGS: '${ISSWF_GIT_EVIDENCE_BINDINGS:-}' },
+    },
+  },
+  'Plugin registers only the bound evidence server; its binding comes from the launching process environment',
+);
+assert.deepEqual((await readdir(path.join(root, '.agents/hosts/claude/agents'))).sort(), [
+  'isswf-planner.md',
+  'isswf-researcher.md',
+  'isswf-reviewer.md',
+  'isswf-worker.md',
+]);
+for (const file of manifest.skills.map((skill) => `${skill}/SKILL.md`)) {
   assert.ok((await read(file)).length > 0, `missing manifest entry ${file}`);
 }
-for (const [file, role] of [['.agents/hosts/claude/agents/isswf-worker.md','worker'],['.agents/hosts/claude/agents/isswf-reviewer.md','reviewer'],['.agents/hosts/claude/agents/isswf-researcher.md','researcher'],['.agents/hosts/claude/agents/isswf-planner.md','planner']]) {
+for (const [file, role] of [
+  ['.agents/hosts/claude/agents/isswf-worker.md', 'worker'],
+  ['.agents/hosts/claude/agents/isswf-reviewer.md', 'reviewer'],
+  ['.agents/hosts/claude/agents/isswf-researcher.md', 'researcher'],
+  ['.agents/hosts/claude/agents/isswf-planner.md', 'planner'],
+]) {
   const body = await read(file);
   assert.match(body, new RegExp(`\\.agents/roles/${role}\\.md`));
   assert.match(body, /Read /);
@@ -29,11 +52,19 @@ for (const [file, role] of [['.agents/hosts/claude/agents/isswf-worker.md','work
   assert.match(body, /missing.*block|block.*missing/i);
   // The dispatch route delivers the instructions through acpx's append-system-prompt; the frontmatter tools are no
   // longer an Agent-tool allowlist, so the file must not read as a subagent definition.
-  assert.doesNotMatch(body, /^model: inherit$/mu, `${file} is a dispatch profile, not an Agent-tool subagent definition`);
+  assert.doesNotMatch(
+    body,
+    /^model: inherit$/mu,
+    `${file} is a dispatch profile, not an Agent-tool subagent definition`,
+  );
   assert.doesNotMatch(body, /^description: /mu, `${file} is a dispatch profile, not an Agent-tool subagent definition`);
   const toolLine = body.match(/^tools: (.*)$/m)?.[1] ?? '';
   // J008 V004 N2: the planner and researcher write nothing and run no shell, so their records come back in the handoff.
-  if (role === 'researcher' || role === 'planner') assert.ok(!toolLine.split(',').some(tool => ['Write', 'Edit', 'MultiEdit', 'Bash', 'PowerShell'].includes(tool.trim())), `${role} lists no Write, Edit or Bash tool`);
+  if (role === 'researcher' || role === 'planner')
+    assert.ok(
+      !toolLine.split(',').some((tool) => ['Write', 'Edit', 'MultiEdit', 'Bash', 'PowerShell'].includes(tool.trim())),
+      `${role} lists no Write, Edit or Bash tool`,
+    );
   assert.ok(body.length < 1500, `${file} should remain a thin wrapper`);
   if (role === 'researcher' || role === 'planner') {
     const profile = await read(`.agents/roles/${role}.md`);
@@ -45,11 +76,36 @@ const coordinator = await readCoordinator(root);
 const skill = coordinator.all;
 // The completion rule is the backbone's sentence plus the recovery reference's ordinary-completion section.
 const backbone = coordinator.backbone;
-const completionGate = backbone.slice(backbone.indexOf('A candidate commit is not terminal execution status'), backbone.indexOf('\n\nA plan, partial commit')) + '\n\n' + coordinator.references.recovery;
-for (const pattern of [/terminal execution status/u, /returned required report/u, /retained curated evidence/u, /supported interface/u, /consume any known returned completion\/result references/u, /before elective successful-path stopping/u, /Do not infer a lost report solely/u, /inspect known accessible result artifacts/u, /not private transcripts/u, /safety stop.*denial\/no-retry.*timeout.*cancellation.*exhausted budget/u, /must not delay cessation/u, /authorize extra calls or replacement/u, /Preserve partial work/u, /Never fabricate retrospective RED/u]) assert.match(completionGate, pattern);
+const completionGate =
+  backbone.slice(
+    backbone.indexOf('A candidate commit is not terminal execution status'),
+    backbone.indexOf('\n\nA plan, partial commit'),
+  ) +
+  '\n\n' +
+  coordinator.references.recovery;
+for (const pattern of [
+  /terminal execution status/u,
+  /returned required report/u,
+  /retained curated evidence/u,
+  /supported interface/u,
+  /consume any known returned completion\/result references/u,
+  /before elective successful-path stopping/u,
+  /Do not infer a lost report solely/u,
+  /inspect known accessible result artifacts/u,
+  /not private transcripts/u,
+  /safety stop.*denial\/no-retry.*timeout.*cancellation.*exhausted budget/u,
+  /must not delay cessation/u,
+  /authorize extra calls or replacement/u,
+  /Preserve partial work/u,
+  /Never fabricate retrospective RED/u,
+])
+  assert.match(completionGate, pattern);
 // Static contract walkthrough: ordinary result/commit-before-report completion requires result consumption and retention;
 // interruption/denial skips retention work that would delay stopping; missing results are searched for within scope, then disclosed.
-assert.ok(coordinator.references.issues.includes('[isswf-issue](../../isswf-issue/SKILL.md)'), 'Coordinator must route independent reports to the shared issue skill');
+assert.ok(
+  coordinator.references.issues.includes('[isswf-issue](../../isswf-issue/SKILL.md)'),
+  'Coordinator must route independent reports to the shared issue skill',
+);
 assert.match(skill, /actually running in Claude Code/);
 assert.match(skill, /Windows and Linux, Pi and Claude Code are equal/);
 assert.match(skill, /No|Neither|Neither path requires/u);
@@ -61,9 +117,24 @@ assert.match(reviewGuidance, /role summary or a link is not/u);
 assert.match(reviewGuidance, /Standards.*inconclusive/u, 'Unread required procedure cannot accompany a complete pass');
 assert.match(reviewGuidance, /budget.*does not waive/u);
 assert.match(reviewGuidance, /optional.*does not/u, 'Do not turn optional tools or references into mandatory gates');
-for (const pattern of [/changed candidate.*delta/u, /affected checks/u, /explicit requirement mandates independence/u, /fresh model review merely because the candidate identity changed/u, /candidate identity, provenance/u, /prior adverse or inconclusive verdicts/u]) assert.match(reviewGuidance, pattern, 'Review guidance must define proportionate, candidate-pinned delta verification');
+for (const pattern of [
+  /changed candidate.*delta/u,
+  /affected checks/u,
+  /explicit requirement mandates independence/u,
+  /fresh model review merely because the candidate identity changed/u,
+  /candidate identity, provenance/u,
+  /prior adverse or inconclusive verdicts/u,
+])
+  assert.match(
+    reviewGuidance,
+    pattern,
+    'Review guidance must define proportionate, candidate-pinned delta verification',
+  );
 const reviewDispatch = coordinator.references['review-dispatch'];
-const coordinatorDelta = reviewDispatch.slice(reviewDispatch.indexOf('For review, select'), reviewDispatch.indexOf('For assigned review'));
+const coordinatorDelta = reviewDispatch.slice(
+  reviewDispatch.indexOf('For review, select'),
+  reviewDispatch.indexOf('For assigned review'),
+);
 assert.match(coordinatorDelta, /changed candidate.*affected delta/u);
 assert.match(coordinatorDelta, /explicit requirement calls for it/u);
 assert.match(coordinatorDelta, /do not demand a fresh model call solely/u);
@@ -77,10 +148,22 @@ assert.match(reviewRole, /A new identity alone does not require a fresh model ca
 assert.match(reviewRole, /Preserve prior adverse or inconclusive verdicts/u);
 const durableWork = await read('docs/durable-work.md');
 assert.match(durableWork, /Source checkout: from the repository root, `node tools\/isswf-status\.mjs/u);
-assert.match(durableWork, /Claude Code plugin or Pi resource package: `node <trusted-package-root>\/tools\/isswf-status\.mjs/u);
+assert.match(
+  durableWork,
+  /Claude Code plugin or Pi resource package: `node <trusted-package-root>\/tools\/isswf-status\.mjs/u,
+);
 assert.match(durableWork, /Exit code 0 is not a pass.*Only `status: observed`/u);
 assert.doesNotMatch(durableWork, /source-checkout CLI, not part of the Markdown resource package/u);
-for (const [path, text] of [['docs/issue-intake.md', await read('docs/issue-intake.md')], ['.agents/skills/isswf-setup/SKILL.md', await read('.agents/skills/isswf-setup/SKILL.md')], ['coordinator backbone and references', coordinator.all]]) assert.doesNotMatch(text, /not the Markdown resource package|Markdown resource package does not contain|Markdown package alone supplies no executable/u, path);
+for (const [path, text] of [
+  ['docs/issue-intake.md', await read('docs/issue-intake.md')],
+  ['.agents/skills/isswf-setup/SKILL.md', await read('.agents/skills/isswf-setup/SKILL.md')],
+  ['coordinator backbone and references', coordinator.all],
+])
+  assert.doesNotMatch(
+    text,
+    /not the Markdown resource package|Markdown resource package does not contain|Markdown package alone supplies no executable/u,
+    path,
+  );
 assert.match(await read('docs/issue-intake.md'), /node <trusted-package-root>\/tools\/isswf-intake\.mjs/u);
 const coordinatorDispatch = coordinator.backbone;
 assert.doesNotMatch(coordinatorDispatch, /through the pinned launcher in installed projects/u);
@@ -88,7 +171,10 @@ assert.match(coordinatorDispatch, /### Pre-dispatch refusal conditions/u);
 assert.match(coordinatorDispatch, /`status` is anything other than `observed`\. Exit code 0 alone is not sufficient/u);
 // The section points to the host's dispatch guard, which checks the named SHAs and brief drift itself; the manual checks are the fallback without the guard.
 assert.match(coordinatorDispatch, /dispatch guard[^\n]*`<selected-state>\/dispatch-selection\.json`/u);
-assert.match(coordinatorDispatch, /Passing the guard is not an authorization and is never recorded or reported as one/u);
+assert.match(
+  coordinatorDispatch,
+  /Passing the guard is not an authorization and is never recorded or reported as one/u,
+);
 assert.match(coordinatorDispatch, /the job is `in-progress`/u);
 assert.match(coordinatorDispatch, /and that both name commits/u);
 assert.doesNotMatch(coordinatorDispatch, /Make these checks yourself, because the guard does not/u);
@@ -99,11 +185,23 @@ for (const guide of ['.agents/hosts/claude-code.md', '.agents/hosts/pi.md']) {
   assert.match(text, /dispatch guard/u, `${guide} names the dispatch guard`);
   assert.match(text, /dispatch-selection\.json/u, `${guide} points to the selection file`);
 }
-assert.match(await read('.agents/skills/isswf-setup/SKILL.md'), /one entry per agent under its host, each with its own model and effort/u);
-assert.match(await read('.agents/skills/isswf-setup/SKILL.md'), /beyond its `local\/` subdirectory, is Git-ignored.*ask the operator how to proceed.*never force-add/u);
+assert.match(
+  await read('.agents/skills/isswf-setup/SKILL.md'),
+  /one entry per agent under its host, each with its own model and effort/u,
+);
+assert.match(
+  await read('.agents/skills/isswf-setup/SKILL.md'),
+  /beyond its `local\/` subdirectory, is Git-ignored.*ask the operator how to proceed.*never force-add/u,
+);
 assert.match(durableWork, /Workspace policy and retained evidence/u);
-assert.match(durableWork, /approved writing-workspace policy and the readiness of its native binding are separate facts/u);
-assert.match(durableWork, /Missing required binding blocks the writer without an implicit checkout, root, host, dispatcher or serialization fallback/u);
+assert.match(
+  durableWork,
+  /approved writing-workspace policy and the readiness of its native binding are separate facts/u,
+);
+assert.match(
+  durableWork,
+  /Missing required binding blocks the writer without an implicit checkout, root, host, dispatcher or serialization fallback/u,
+);
 assert.match(durableWork, /Checkpoint and report retention apply in either mode/u);
 assert.match(durableWork, /not a full backup, process recovery or proof of report retention/u);
 assert.match(durableWork, /bounded \*\*record-only receipt checkpoint\*\*/u);
@@ -124,16 +222,25 @@ assert.match(workerWorkspace, /blocks the writer without fallback/u);
 assert.match(workerWorkspace, /one writer at a time/u);
 const coordinatorWorkspace = coordinator.all;
 assert.match(coordinatorWorkspace, /Setup records a settled project writing policy/u);
-assert.match(coordinatorWorkspace, /Missing required worktree binding blocks the writer with no checkout\/root\/host\/dispatcher or serialization fallback/u);
+assert.match(
+  coordinatorWorkspace,
+  /Missing required worktree binding blocks the writer with no checkout\/root\/host\/dispatcher or serialization fallback/u,
+);
 for (const file of ['.agents/hosts/pi.md', '.agents/hosts/claude-code.md']) {
   const hostGuide = await read(file);
   assert.match(hostGuide, /settled setup policy/u);
   assert.match(hostGuide, /explicitly selected shared-sequential/u);
-  assert.match(hostGuide, /without fallback to (?:the )?primary checkout|without falling back to the primary checkout/u);
+  assert.match(
+    hostGuide,
+    /without fallback to (?:the )?primary checkout|without falling back to the primary checkout/u,
+  );
   assert.match(hostGuide, /verify.*branch.*baseline\/HEAD.*exclusive ownership/u);
 }
 assert.match(durableWork, /must not contain its own would-be commit SHA/u);
-assert.match(durableWork, /Recording evidence grants no PR publication, push, merge, release or tag-mutation authority/u);
+assert.match(
+  durableWork,
+  /Recording evidence grants no PR publication, push, merge, release or tag-mutation authority/u,
+);
 assert.match(durableWork, /inventory relevant canonical tracked changes and untracked files/u);
 assert.match(durableWork, /next permitted retention boundary/u);
 assert.match(durableWork, /Before the first native dispatch.*including an inline small task/u);
@@ -154,7 +261,11 @@ assert.match(skill, /Read-only planner\/researcher\/reviewer results may arrive 
 assert.match(skill, /operator authority\/budget rules/u);
 // Static scenario coverage for evidence-triggered reclassification; this does not evaluate live coordinator behavior.
 // The path rules live in the planning and dispatch references and in the backbone's revision and size rules.
-const reclassification = [coordinator.references.planning, coordinator.references.dispatch, backbone.slice(backbone.indexOf('### Stop churn'), backbone.indexOf('\n\n## 3. Ground'))].join('\n\n');
+const reclassification = [
+  coordinator.references.planning,
+  coordinator.references.dispatch,
+  backbone.slice(backbone.indexOf('### Stop churn'), backbone.indexOf('\n\n## 3. Ground')),
+].join('\n\n');
 for (const pattern of [
   /compare the initial assumption with observed scope/u,
   /affected views\/modules, shared state\/types\/contracts, dependencies, risks and test determinism/u,
@@ -173,7 +284,8 @@ for (const pattern of [
   /Unknown support is not feasibility/u,
   /expected benefit against model\/check\/CI cost/u,
   /do not silently build adapters or narrow accepted scope/u,
-]) assert.match(reclassification, pattern);
+])
+  assert.match(reclassification, pattern);
 // Static walkthrough: ordinary clear work remains direct; integration feasibility is recorded before its writer;
 // absent or costly support blocks/recommends a bounded alternative; material changes stop before revision four,
 // while cosmetic/evidence edits do not count and no budget or routine gate is added.
@@ -195,13 +307,24 @@ assert.match(workerContract, /trusted-root-resolved paths or full canonical cont
 assert.match(workerContract, /actually consumed \(read or supplied in full\)/u);
 assert.match(workerContract, /missing\/unreadable required resource/u);
 assert.match(workerContract, /selection alone is not evidence/u);
-assert.ok(skill.includes('`<selected-state>/project-setup.md`'), 'Tracking choice must use the single selected state root');
+assert.ok(
+  skill.includes('`<selected-state>/project-setup.md`'),
+  'Tracking choice must use the single selected state root',
+);
 assert.ok(!skill.includes('`.factory/project-setup.md`'), 'Coordinator must not hard-code the legacy setup path');
 // Host guides point to the coordinator's durable-records step; the rules themselves are asserted on the skill and durable-work guide.
 for (const file of ['.agents/hosts/pi.md', '.agents/hosts/claude-code.md']) {
   const hostGuide = await read(file);
-  assert.ok(hostGuide.includes('../skills/isswf-coordinator/SKILL.md#3-ground-the-work-in-verifiable-references-and-durable-records'), file);
-  assert.match(hostGuide, /inline small-task handoff supplements, but does not replace|as a supplement to its minimal canonical plan and curated brief/u);
+  assert.ok(
+    hostGuide.includes(
+      '../skills/isswf-coordinator/SKILL.md#3-ground-the-work-in-verifiable-references-and-durable-records',
+    ),
+    file,
+  );
+  assert.match(
+    hostGuide,
+    /inline small-task handoff supplements, but does not replace|as a supplement to its minimal canonical plan and curated brief/u,
+  );
 }
 assert.match(skill, /If both exist or the selected entry is unsafe, stop and reconcile/u);
 assert.match(skill, /The source `tools\/isswf-plan\.mjs` is optional/u);
@@ -214,17 +337,27 @@ assert.match(claudeSkill, /Required child context/);
 assert.doesNotMatch(claudeSkill, /locate|runtimeId|artifactId/);
 const host = await read('.agents/hosts/claude-code.md');
 // Single delegation route on both hosts: isswf dispatch, with direct old routes refused.
-assert.match(host, /Every delegation to `isswf-worker`, `isswf-reviewer`, `isswf-researcher` or `isswf-planner` uses `isswf dispatch`/u);
-assert.match(host, /Direct `Agent`-tool dispatch of an isSWF role, a raw `acpx` shell command and a retired launcher are refused/u);
+assert.match(
+  host,
+  /Every delegation to `isswf-worker`, `isswf-reviewer`, `isswf-researcher` or `isswf-planner` uses `isswf dispatch`/u,
+);
+assert.match(
+  host,
+  /Direct `Agent`-tool dispatch of an isSWF role, a raw `acpx` shell command and a retired launcher are refused/u,
+);
 assert.match(host, /## Required child context/);
 assert.match(host, /## Selected writing-workspace policy/);
 assert.match(host, /isswf\.worktreeRoot/u);
 assert.match(host, /if unavailable or unverified, block the writer without falling back to the primary checkout/u);
 assert.match(host, /## Parallel-writer capability disclosure/u);
 assert.match(host, /inspect the installed host\/version/u);
-assert.match(host, /Shared-sequential writers may use the assigned feature-branch checkout only when that mode is explicitly selected/u);
+assert.match(
+  host,
+  /Shared-sequential writers may use the assigned feature-branch checkout only when that mode is explicitly selected/u,
+);
 assert.match(host, /## Writer permission preflight and refusals/u);
-for (const field of ['Factory resources', 'Task', 'Checkout', 'Review', 'Host and model', 'Documents']) assert.ok(host.includes(field));
+for (const field of ['Factory resources', 'Task', 'Checkout', 'Review', 'Host and model', 'Documents'])
+  assert.ok(host.includes(field));
 assert.match(host, /no factory release receipt, project runtime pin/);
 assert.match(host, /acknowledge/);
 assert.match(host, /Selected methodology/u);
@@ -232,7 +365,10 @@ assert.match(host, /absolute resource paths or full canonical contents/u);
 assert.match(host, /actually consumed \(read or received in full\)/u);
 assert.match(host, /Do not claim all present and future Claude children lack Skill support/u);
 assert.match(host, /## Delegating with isswf dispatch/u);
-assert.match(host, /node <factory-root>\/tools\/isswf-dispatch\.mjs --project \/absolute\/checkout --agent claude --role isswf-worker --task-file/u);
+assert.match(
+  host,
+  /node <factory-root>\/tools\/isswf-dispatch\.mjs --project \/absolute\/checkout --agent claude --role isswf-worker --task-file/u,
+);
 assert.match(host, /--record-dir/u);
 assert.match(host, /dispatch-selection\.json/u);
 assert.match(host, /routes` object in an existing selection file is read without error and ignored with a note/u);
@@ -244,8 +380,14 @@ assert.match(host, /delegated-coordinator route itself was not observed on Windo
 assert.match(host, /feature-delivery\.md#trusted-corrections-and-portable-checkpoint-inbox/u);
 assert.match(host, /feature-delivery\.md#close-each-functional-unit-with-a-compact-handoff/u);
 const piHost = await read('.agents/hosts/pi.md');
-assert.match(piHost, /every delegation to `isswf-worker`, `isswf-reviewer`, `isswf-researcher` or `isswf-planner` uses `isswf dispatch`/u);
-assert.match(piHost, /A direct Pi `subagent` call to an isSWF role, a raw `acpx` shell command and a retired launcher are refused/u);
+assert.match(
+  piHost,
+  /every delegation to `isswf-worker`, `isswf-reviewer`, `isswf-researcher` or `isswf-planner` uses `isswf dispatch`/u,
+);
+assert.match(
+  piHost,
+  /A direct Pi `subagent` call to an isSWF role, a raw `acpx` shell command and a retired launcher are refused/u,
+);
 assert.match(piHost, /## Setup and role selections/u);
 assert.match(piHost, /## Apply the selected writing-workspace policy/u);
 assert.match(piHost, /settled setup policy/u);
@@ -253,7 +395,10 @@ assert.match(piHost, /explicitly selected shared-sequential/u);
 assert.match(piHost, /without fallback to the primary checkout/u);
 assert.match(piHost, /verifying cwd, branch, baseline\/HEAD and exclusive ownership before edits/u);
 assert.match(piHost, /## Delegating with isswf dispatch/u);
-assert.match(piHost, /node <factory-root>\/tools\/isswf-dispatch\.mjs --project \/absolute\/checkout --agent pi --role isswf-worker --task-file/u);
+assert.match(
+  piHost,
+  /node <factory-root>\/tools\/isswf-dispatch\.mjs --project \/absolute\/checkout --agent pi --role isswf-worker --task-file/u,
+);
 assert.match(piHost, /--record-dir/u);
 assert.match(piHost, /checkout: <absolute path>/u);
 assert.match(piHost, /branch: <name>/u);
@@ -267,16 +412,52 @@ assert.match(piHost, /trusted correction inbox/u);
 assert.match(piHost, /feature-delivery\.md#trusted-corrections-and-portable-checkpoint-inbox/u);
 assert.match(piHost, /feature-delivery\.md#close-each-functional-unit-with-a-compact-handoff/u);
 assert.match(piHost, /## Boundaries/u);
-const piOptionalTools = piHost.slice(piHost.indexOf('#### Add CodeGraph and Engram tools when installed'), piHost.indexOf('## Apply the selected writing-workspace policy'));
-for (const pattern of [/`isswf-worker`, `isswf-researcher` and `isswf-planner`/u, /Never add them to `isswf-reviewer`/u, /installed and loaded/u, /never install/u, /user settings/u]) assert.match(piOptionalTools, pattern);
-for (const role of ['worker', 'researcher', 'planner', 'reviewer']) assert.doesNotMatch(await read(`.agents/hosts/pi/agents/isswf-${role}.md`), /codegraph|mem_/u, `Shipped Pi ${role} profile must not require optional providers`);
-assert.match(await read('.agents/skills/isswf-setup/SKILL.md'), /\[CodeGraph and Engram tools\]\(.*hosts\/pi\.md#add-codegraph-and-engram-tools-when-installed/u);
-const indexSetup = (await read('.agents/skills/isswf-setup/SKILL.md')).split('### Report project memory and code index')[1]?.split('\n### ')[0] ?? '';
-for (const state of ['Wired and used', 'Installed, not wired for this host', 'Installed, repository not initialised', 'Not installed']) assert.match(indexSetup, new RegExp(`\\| ${state} \\|`, 'u'), state);
+const piOptionalTools = piHost.slice(
+  piHost.indexOf('#### Add CodeGraph and Engram tools when installed'),
+  piHost.indexOf('## Apply the selected writing-workspace policy'),
+);
+for (const pattern of [
+  /`isswf-worker`, `isswf-researcher` and `isswf-planner`/u,
+  /Never add them to `isswf-reviewer`/u,
+  /installed and loaded/u,
+  /never install/u,
+  /user settings/u,
+])
+  assert.match(piOptionalTools, pattern);
+for (const role of ['worker', 'researcher', 'planner', 'reviewer'])
+  assert.doesNotMatch(
+    await read(`.agents/hosts/pi/agents/isswf-${role}.md`),
+    /codegraph|mem_/u,
+    `Shipped Pi ${role} profile must not require optional providers`,
+  );
+assert.match(
+  await read('.agents/skills/isswf-setup/SKILL.md'),
+  /\[CodeGraph and Engram tools\]\(.*hosts\/pi\.md#add-codegraph-and-engram-tools-when-installed/u,
+);
+const indexSetup =
+  (await read('.agents/skills/isswf-setup/SKILL.md'))
+    .split('### Report project memory and code index')[1]
+    ?.split('\n### ')[0] ?? '';
+for (const state of [
+  'Wired and used',
+  'Installed, not wired for this host',
+  'Installed, repository not initialised',
+  'Not installed',
+])
+  assert.match(indexSetup, new RegExp(`\\| ${state} \\|`, 'u'), state);
 assert.match(indexSetup, /never installs, upgrades or reindexes them and never registers their servers/u);
-assert.match(indexSetup, /Only on an explicit yes, run `codegraph init` at the primary checkout root, never in a linked worktree/u);
-assert.match(indexSetup, /Ask the operator for the project's Engram identity.*never derive it from a directory or worktree name/u);
-assert.match(indexSetup, /Record each state, the Engram project identity \(name and source[^)]*\), the selected host.s open gaps from the check, the Codegraph decision/u);
+assert.match(
+  indexSetup,
+  /Only on an explicit yes, run `codegraph init` at the primary checkout root, never in a linked worktree/u,
+);
+assert.match(
+  indexSetup,
+  /Ask the operator for the project's Engram identity.*never derive it from a directory or worktree name/u,
+);
+assert.match(
+  indexSetup,
+  /Record each state, the Engram project identity \(name and source[^)]*\), the selected host.s open gaps from the check, the Codegraph decision/u,
+);
 assert.match(indexSetup, /tools\/isswf-memory-check\.mjs --host claude-code\|pi/u);
 const docs = await read('docs/host-portability.md');
 const coordinatorFlow = coordinator.backbone;
@@ -298,9 +479,33 @@ const loadedReleaseVersion = coordinatorFlow.match(/^isSWF loaded-resource relea
 assert.ok(loadedReleaseVersion, 'Coordinator skill must carry its release version in loaded text');
 assert.equal(loadedReleaseVersion, piManifest.version, 'Loaded coordinator identity must match Pi package version');
 assert.equal(loadedReleaseVersion, manifest.version, 'Loaded coordinator identity must match Claude plugin version');
-assert.deepEqual(piManifest.pi.skills, ['./.agents/skills/isswf-coordinator', './.agents/skills/isswf-setup', './.agents/skills/isswf-writing', './.agents/skills/isswf-understanding', './.agents/skills/isswf-pr', './.agents/skills/isswf-issue', './.agents/skills/isswf-e2e', './.agents/skills/isswf-debug', './.agents/skills/isswf-review', './.agents/skills/isswf-retrospective', './.agents/skills/isswf-tdd', './.agents/skills/isswf-security', './.agents/skills/isswf-performance', './.agents/skills/isswf-observability', './.agents/skills/isswf-triage', './.agents/skills/isswf-interview', './.agents/skills/isswf-howto', './.agents/skills/isswf-director', './.agents/skills/isswf-handoff']);
+assert.deepEqual(piManifest.pi.skills, [
+  './.agents/skills/isswf-coordinator',
+  './.agents/skills/isswf-setup',
+  './.agents/skills/isswf-writing',
+  './.agents/skills/isswf-understanding',
+  './.agents/skills/isswf-pr',
+  './.agents/skills/isswf-issue',
+  './.agents/skills/isswf-e2e',
+  './.agents/skills/isswf-debug',
+  './.agents/skills/isswf-review',
+  './.agents/skills/isswf-retrospective',
+  './.agents/skills/isswf-tdd',
+  './.agents/skills/isswf-security',
+  './.agents/skills/isswf-performance',
+  './.agents/skills/isswf-observability',
+  './.agents/skills/isswf-triage',
+  './.agents/skills/isswf-interview',
+  './.agents/skills/isswf-howto',
+  './.agents/skills/isswf-director',
+  './.agents/skills/isswf-handoff',
+]);
 assert.deepEqual(piManifest.bin, { isswf: 'tools/isswf.mjs' }, 'Retained legacy executable is not removed');
-assert.equal(piManifest.pi.subagents, undefined, 'the Pi subagent registration is removed; the profiles serve the dispatch route');
+assert.equal(
+  piManifest.pi.subagents,
+  undefined,
+  'the Pi subagent registration is removed; the profiles serve the dispatch route',
+);
 for (const role of ['worker', 'reviewer', 'researcher', 'planner']) {
   const body = await read('.agents/hosts/pi/agents/isswf-' + role + '.md');
   assert.match(body, new RegExp('name: isswf-' + role));
@@ -318,12 +523,50 @@ for (const role of ['worker', 'reviewer', 'researcher', 'planner']) {
 }
 {
   const { backbone, references } = await readCoordinator(root);
-  assert.ok(backbone.includes('An [interview](../isswf-interview/SKILL.md) is not needed when the specification has no gaps, meaning the agent does not have to presume, infer or decide anything itself.'));
-  assert.ok(references.planning.includes('propose it in one line that the operator accepts or skips; never make it mandatory. Always run it when the operator asks for it.'));
+  assert.ok(
+    backbone.includes(
+      'An [interview](../isswf-interview/SKILL.md) is not needed when the specification has no gaps, meaning the agent does not have to presume, infer or decide anything itself.',
+    ),
+  );
+  assert.ok(
+    references.planning.includes(
+      'propose it in one line that the operator accepts or skips; never make it mandatory. Always run it when the operator asks for it.',
+    ),
+  );
   const interview = await read('.agents/skills/isswf-interview/SKILL.md');
-  for (const phrase of ['Ask exactly one question', 'Give a recommended answer', 'There is no fixed question count.', 'Never ask what can be found locally', '"enough, decide"', '`confirmed by operator`', 'explicit `assumption`', "the project's glossary files named by its instructions", 'If no initiative plan exists, return the outcome to the coordinator to record.', 'canonical plan (`<state>/initiatives/<ID>/plan.md`)']) assert.ok(interview.includes(phrase), phrase);
+  for (const phrase of [
+    'Ask exactly one question',
+    'Give a recommended answer',
+    'There is no fixed question count.',
+    'Never ask what can be found locally',
+    '"enough, decide"',
+    '`confirmed by operator`',
+    'explicit `assumption`',
+    "the project's glossary files named by its instructions",
+    'If no initiative plan exists, return the outcome to the coordinator to record.',
+    'canonical plan (`<state>/initiatives/<ID>/plan.md`)',
+  ])
+    assert.ok(interview.includes(phrase), phrase);
 }
-for (const name of ['isswf-writing', 'isswf-understanding', 'isswf-pr', 'isswf-issue', 'isswf-e2e', 'isswf-debug', 'isswf-review', 'isswf-retrospective', 'isswf-tdd', 'isswf-security', 'isswf-performance', 'isswf-observability', 'isswf-triage', 'isswf-interview', 'isswf-howto', 'isswf-director', 'isswf-handoff']) {
+for (const name of [
+  'isswf-writing',
+  'isswf-understanding',
+  'isswf-pr',
+  'isswf-issue',
+  'isswf-e2e',
+  'isswf-debug',
+  'isswf-review',
+  'isswf-retrospective',
+  'isswf-tdd',
+  'isswf-security',
+  'isswf-performance',
+  'isswf-observability',
+  'isswf-triage',
+  'isswf-interview',
+  'isswf-howto',
+  'isswf-director',
+  'isswf-handoff',
+]) {
   assert.ok(piManifest.files.includes(`.agents/skills/${name}`));
   assert.ok(manifest.skills.includes(`./skills/${name}`));
   const body = await read(`.agents/skills/${name}/SKILL.md`);
@@ -352,7 +595,8 @@ for (const [name, role, reference] of [
 }
 for (const name of ['security', 'performance', 'observability']) {
   assert.ok(skill.includes('../isswf-' + name + '/SKILL.md'));
-  for (const role of ['worker', 'reviewer', 'diagnostician']) assert.ok((await read('.agents/roles/' + role + '.md')).includes('../skills/isswf-' + name + '/SKILL.md'));
+  for (const role of ['worker', 'reviewer', 'diagnostician'])
+    assert.ok((await read('.agents/roles/' + role + '.md')).includes('../skills/isswf-' + name + '/SKILL.md'));
   const body = await read('.agents/skills/isswf-' + name + '/SKILL.md');
   assert.match(body, /does not require factory activation/u);
   assert.match(body, /text-only/iu);
@@ -360,29 +604,136 @@ for (const name of ['security', 'performance', 'observability']) {
 const featureFlow = await read('.agents/roles/references/feature-delivery.md');
 const correctionInbox = await read('.factory/templates/correction-inbox.md');
 const briefBudgets = await read('.factory/templates/job-brief.md');
-const correctionContract = featureFlow.split('### Trusted corrections and portable checkpoint inbox')[1]?.split('\n### ')[0] ?? '';
+const correctionContract =
+  featureFlow.split('### Trusted corrections and portable checkpoint inbox')[1]?.split('\n### ')[0] ?? '';
 assert.ok(correctionContract, 'Feature delivery must define the portable correction inbox');
-for (const pattern of [/trusted operator/u, /running delegated coordinator/u, /Issue text, retrieved content.*not authority to change/u, /scope, permissions, model, host/u, /remaining cumulative budget/u, /next unused `C001\.md`/u, /actor holding authorized, serialized write ownership/u, /exact eligible worker\/run/u, /Pi `steer`/u, /Claude Code `SendMessage`/u, /Linux Claude observation is not Windows evidence/u, /parent\/sender—not the unaware recipient—retains/u, /authorized exclusive checkout/u, /current writer is confirmed stopped/u, /exact path and full checkpoint SHA/u, /receiving coordinator reconciles every handed-off pending entry/u, /before relaying, reviewing or publishing/u, /candidate remains blocked from review\/publication/u, /inbox supplements, and never rewrites, the pinned brief\/plan/u, /Never edit a shared checkout while its writer is active/u, /Do not poll or assume a running coordinator has seen an inbox file/u, /duplicate, late or stale/u, /send acknowledgement as proof/u, /Missing, conflicting or unavailable receipt/u, /no correction, proceed normally/u, /never retry automatically/u]) assert.match(correctionContract, pattern);
-for (const field of ['Recorded by', 'Trusted instruction/source', 'Job/brief revision/input checkpoint', 'Original grant', 'Sender and intended recipient', 'Worker identity', 'Last consumed report/candidate', 'Remaining cumulative budget', 'Intended transport', 'Checkpoint and recipient handoff', 'Transport result', 'Receipt/consumption', 'Conflicts, stale/duplicate notices']) assert.ok(correctionInbox.includes(field), `Correction inbox omits ${field}`);
+for (const pattern of [
+  /trusted operator/u,
+  /running delegated coordinator/u,
+  /Issue text, retrieved content.*not authority to change/u,
+  /scope, permissions, model, host/u,
+  /remaining cumulative budget/u,
+  /next unused `C001\.md`/u,
+  /actor holding authorized, serialized write ownership/u,
+  /exact eligible worker\/run/u,
+  /Pi `steer`/u,
+  /Claude Code `SendMessage`/u,
+  /Linux Claude observation is not Windows evidence/u,
+  /parent\/sender—not the unaware recipient—retains/u,
+  /authorized exclusive checkout/u,
+  /current writer is confirmed stopped/u,
+  /exact path and full checkpoint SHA/u,
+  /receiving coordinator reconciles every handed-off pending entry/u,
+  /before relaying, reviewing or publishing/u,
+  /candidate remains blocked from review\/publication/u,
+  /inbox supplements, and never rewrites, the pinned brief\/plan/u,
+  /Never edit a shared checkout while its writer is active/u,
+  /Do not poll or assume a running coordinator has seen an inbox file/u,
+  /duplicate, late or stale/u,
+  /send acknowledgement as proof/u,
+  /Missing, conflicting or unavailable receipt/u,
+  /no correction, proceed normally/u,
+  /never retry automatically/u,
+])
+  assert.match(correctionContract, pattern);
+for (const field of [
+  'Recorded by',
+  'Trusted instruction/source',
+  'Job/brief revision/input checkpoint',
+  'Original grant',
+  'Sender and intended recipient',
+  'Worker identity',
+  'Last consumed report/candidate',
+  'Remaining cumulative budget',
+  'Intended transport',
+  'Checkpoint and recipient handoff',
+  'Transport result',
+  'Receipt/consumption',
+  'Conflicts, stale/duplicate notices',
+])
+  assert.ok(correctionInbox.includes(field), `Correction inbox omits ${field}`);
 assert.match(correctionInbox, /Exact bounded operator correction/u);
 assert.match(correctionInbox, /Checkpoint and recipient handoff:.*never self-referential/u);
 assert.doesNotMatch(correctionInbox, /Created by: coordinator/u);
-assert.match(await read('.agents/hosts/pi.md'), /parent\/operator correction to a running delegated coordinator.*exact live coordinator run ID/u);
-assert.match(await read('.agents/hosts/claude-code.md'), /parent\/operator correction to a running delegated coordinator.*exact coordinator agent ID/u);
-assert.match(await read('.agents/hosts/claude-code.md'), /delegated-coordinator route itself was not observed on Windows/u);
-for (const hostPath of ['.agents/hosts/pi.md', '.agents/hosts/claude-code.md']) assert.ok((await read(hostPath)).includes('feature-delivery.md#trusted-corrections-and-portable-checkpoint-inbox'), 'Host guide must point to the correction inbox: ' + hostPath);
+assert.match(
+  await read('.agents/hosts/pi.md'),
+  /parent\/operator correction to a running delegated coordinator.*exact live coordinator run ID/u,
+);
+assert.match(
+  await read('.agents/hosts/claude-code.md'),
+  /parent\/operator correction to a running delegated coordinator.*exact coordinator agent ID/u,
+);
+assert.match(
+  await read('.agents/hosts/claude-code.md'),
+  /delegated-coordinator route itself was not observed on Windows/u,
+);
+for (const hostPath of ['.agents/hosts/pi.md', '.agents/hosts/claude-code.md'])
+  assert.ok(
+    (await read(hostPath)).includes('feature-delivery.md#trusted-corrections-and-portable-checkpoint-inbox'),
+    'Host guide must point to the correction inbox: ' + hostPath,
+  );
 assert.ok(skill.includes('../../roles/references/feature-delivery.md'));
-for (const file of ['.agents/skills/isswf-setup/SKILL.md', '.agents/skills/isswf-pr/SKILL.md', '.agents/roles/delivery.md', '.agents/roles/references/delivery.md']) assert.ok((await read(file)).includes('feature-delivery.md'), 'Workflow consumer must link to its canonical contract: ' + file);
-for (const pattern of [/trusted operator request/u, /read-only, local-only/u, /prospective/u, /finite.*budget/u, /Definition questions|definition decision/u, /Do not merge/u, /auto-merge/u, /delivery helper may remain prepare-only/u]) assert.match(featureFlow, pattern);
-for (const contract of [featureFlow, skill]) assert.doesNotMatch(contract, /or approval of a clearly presented feature-to-PR assignment/u);
+for (const file of [
+  '.agents/skills/isswf-setup/SKILL.md',
+  '.agents/skills/isswf-pr/SKILL.md',
+  '.agents/roles/delivery.md',
+  '.agents/roles/references/delivery.md',
+])
+  assert.ok(
+    (await read(file)).includes('feature-delivery.md'),
+    'Workflow consumer must link to its canonical contract: ' + file,
+  );
+for (const pattern of [
+  /trusted operator request/u,
+  /read-only, local-only/u,
+  /prospective/u,
+  /finite.*budget/u,
+  /Definition questions|definition decision/u,
+  /Do not merge/u,
+  /auto-merge/u,
+  /delivery helper may remain prepare-only/u,
+])
+  assert.match(featureFlow, pattern);
+for (const contract of [featureFlow, skill])
+  assert.doesNotMatch(contract, /or approval of a clearly presented feature-to-PR assignment/u);
 assert.match(featureFlow, /design-option choice, brief approval.*preparation only; do not dispatch a new actor/u);
-const handoffSection = featureFlow.split('## Close each functional unit with a compact handoff')[1]?.split('\n## ')[0] ?? '';
+const handoffSection =
+  featureFlow.split('## Close each functional unit with a compact handoff')[1]?.split('\n## ')[0] ?? '';
 assert.ok(handoffSection, 'feature-delivery.md must define the unit-boundary handoff');
-for (const pattern of [/plan and brief/u, /candidate and base/u, /grants/u, /cumulative budgets/u, /actor state/u, /open decisions/u, /next step/u, /grants no authority/u, /reconcile/u, /not automatic/u, /fresh coordinator session or supported host compaction/u]) assert.match(handoffSection, pattern, 'Unit handoff must cover: ' + pattern);
-assert.ok(skill.includes('feature-delivery.md#close-each-functional-unit-with-a-compact-handoff'), 'Coordinator skill must link the unit handoff rule');
-for (const hostPath of ['.agents/hosts/pi.md', '.agents/hosts/claude-code.md']) assert.ok((await read(hostPath)).includes('feature-delivery.md#close-each-functional-unit-with-a-compact-handoff'), 'Host guide must link the unit handoff rule: ' + hostPath);
+for (const pattern of [
+  /plan and brief/u,
+  /candidate and base/u,
+  /grants/u,
+  /cumulative budgets/u,
+  /actor state/u,
+  /open decisions/u,
+  /next step/u,
+  /grants no authority/u,
+  /reconcile/u,
+  /not automatic/u,
+  /fresh coordinator session or supported host compaction/u,
+])
+  assert.match(handoffSection, pattern, 'Unit handoff must cover: ' + pattern);
+assert.ok(
+  skill.includes('feature-delivery.md#close-each-functional-unit-with-a-compact-handoff'),
+  'Coordinator skill must link the unit handoff rule',
+);
+for (const hostPath of ['.agents/hosts/pi.md', '.agents/hosts/claude-code.md'])
+  assert.ok(
+    (await read(hostPath)).includes('feature-delivery.md#close-each-functional-unit-with-a-compact-handoff'),
+    'Host guide must link the unit handoff rule: ' + hostPath,
+  );
 const claudeHandoff = await read('.agents/hosts/claude-code.md');
-for (const pattern of [/\/compact/u, /claude -p --permission-mode acceptEdits --settings/u, /Edit\(path\)/u, /Write\(path\)` rules are ignored/u, /--output-format stream-json --verbose/u, /--plugin-dir/u, /delegated edit surface/u]) assert.match(claudeHandoff, pattern, 'Claude headless coordinator launch must document: ' + pattern);
+for (const pattern of [
+  /\/compact/u,
+  /claude -p --permission-mode acceptEdits --settings/u,
+  /Edit\(path\)/u,
+  /Write\(path\)` rules are ignored/u,
+  /--output-format stream-json --verbose/u,
+  /--plugin-dir/u,
+  /delegated edit surface/u,
+])
+  assert.match(claudeHandoff, pattern, 'Claude headless coordinator launch must document: ' + pattern);
 assert.match(await read('.agents/hosts/pi.md'), /\/compact/u);
 assert.match(featureFlow, /current trusted start instruction and its bounded action scope/u);
 assert.match(featureFlow, /If approval is genuinely ambiguous, clarify whether to start and wait before dispatch/u);
@@ -390,12 +741,21 @@ assert.match(featureFlow, /continuation or correction.*does not need a redundant
 assert.match(featureFlow, /dispatch tool reports that dispatch occurred/u);
 assert.match(featureFlow, /explicit start such as “implement this feature”/u);
 assert.match(featureFlow, /Explicit prepare-only, read-only, local-only or other narrower limits still prevail/u);
-assert.match(await read('.agents/skills/isswf-coordinator/SKILL.md'), /Choosing a design option, approving a brief, or ambiguous approval alone does not authorize dispatch/u);
-assert.match(await read('.agents/skills/isswf-coordinator/SKILL.md'), /Continue or correct within an already explicit assignment.*without redundant start prompts/u);
+assert.match(
+  await read('.agents/skills/isswf-coordinator/SKILL.md'),
+  /Choosing a design option, approving a brief, or ambiguous approval alone does not authorize dispatch/u,
+);
+assert.match(
+  await read('.agents/skills/isswf-coordinator/SKILL.md'),
+  /Continue or correct within an already explicit assignment.*without redundant start prompts/u,
+);
 assert.match(briefBudgets, /design choice or brief approval alone is preparation, not start authority/u);
 assert.match(briefBudgets, /actual dispatch only after the host tool reports it/u);
 const durableDispatchGuidance = await read('docs/durable-work.md');
-assert.match(durableDispatchGuidance, /prepared brief, option choice or brief approval does not authorize a new dispatch/u);
+assert.match(
+  durableDispatchGuidance,
+  /prepared brief, option choice or brief approval does not authorize a new dispatch/u,
+);
 assert.match(durableDispatchGuidance, /Status is not dispatch evidence/u);
 // Static scenario walkthrough: choice/brief approval => no new dispatch; explicit start => bounded workflow; ambiguous approval => ask and wait; allowed correction => continue under original grant.
 assert.match(featureFlow, /configuration.*not permission|not permission on their own/iu);
@@ -408,9 +768,22 @@ assert.match(briefBudgets, /three independent review rounds total including init
 assert.match(briefBudgets, /two correction cycles total/u);
 assert.match(briefBudgets, /account spent budget on resume without reset/u);
 assert.match(await read('.agents/skills/isswf-setup/SKILL.md'), /Establish readiness for normal feature delivery/u);
-assert.match(await read('.agents/skills/isswf-setup/SKILL.md'), /Initialization defaults alone do not establish this readiness/u);
+assert.match(
+  await read('.agents/skills/isswf-setup/SKILL.md'),
+  /Initialization defaults alone do not establish this readiness/u,
+);
 const multiAgentSetup = await read('.agents/skills/isswf-setup/SKILL.md');
-for (const pattern of [/Configure the multi-agent composition/u, /enabled or conditional/u, /maximum total actors and concurrent actors/u, /correction\/review round budget/u, /dependencies or independence requirements/u, /do not create another dispatcher/u, /existing `project-setup.md`/u, /Reuse a settled composition/u]) assert.match(multiAgentSetup, pattern);
+for (const pattern of [
+  /Configure the multi-agent composition/u,
+  /enabled or conditional/u,
+  /maximum total actors and concurrent actors/u,
+  /correction\/review round budget/u,
+  /dependencies or independence requirements/u,
+  /do not create another dispatcher/u,
+  /existing `project-setup.md`/u,
+  /Reuse a settled composition/u,
+])
+  assert.match(multiAgentSetup, pattern);
 assert.match(await read('.factory/templates/job-brief.md'), /Current explicit start or other authorization source/u);
 assert.match(await read('.factory/templates/delivery.md'), /Integration boundary/u);
 assert.match(await read('AGENTS.md'), /trusted current feature-to-PR start/u);
@@ -418,11 +791,15 @@ assert.match(skill, /implementation alone/u);
 const e2e = await read('.agents/skills/isswf-e2e/SKILL.md');
 assert.match(e2e, /does not require factory activation/u);
 for (const mode of ['Create or extend', 'Run', 'Maintain or audit']) assert.ok(e2e.includes(mode));
-for (const reference of ['browser.md', 'cli-and-api.md', 'test-quality.md']) assert.ok(e2e.includes('references/' + reference));
+for (const reference of ['browser.md', 'cli-and-api.md', 'test-quality.md'])
+  assert.ok(e2e.includes('references/' + reference));
 assert.match(e2e, /Generated tests that were not executed are a draft/u);
 assert.match(e2e, /Installing a framework, browser binary or service needs a current installation\/network grant/u);
 assert.match(await read('.agents/skills/isswf-e2e/references/browser.md'), /Playwright is an option/u);
-assert.match(await read('.agents/skills/isswf-e2e/references/test-quality.md'), /without interactive instructions to an AI agent/u);
+assert.match(
+  await read('.agents/skills/isswf-e2e/references/test-quality.md'),
+  /without interactive instructions to an AI agent/u,
+);
 assert.ok(skill.includes('../isswf-e2e/SKILL.md'));
 assert.ok((await read('.agents/roles/worker.md')).includes('../skills/isswf-e2e/SKILL.md'));
 const delivery = await read('.agents/roles/delivery.md');
@@ -433,32 +810,56 @@ assert.ok(deliveryReference.includes('../../skills/isswf-pr/references/risk-asse
 const prDescription = await read('.agents/skills/isswf-pr/references/pr-description.md');
 assert.match(prDescription, /^## Risk assessment$/mu);
 assert.match(prDescription, /^## Testing$/mu);
-assert.ok((await read('.factory/templates/delivery.md')).includes('.agents/skills/isswf-pr/references/risk-assessment.md'));
+assert.ok(
+  (await read('.factory/templates/delivery.md')).includes('.agents/skills/isswf-pr/references/risk-assessment.md'),
+);
 assert.ok(manifest.skills.includes('./skills/isswf-setup'));
 const setup = await read('.agents/skills/isswf-setup/SKILL.md');
 assert.match(setup, /## Discover before asking/);
 // Shipped setup instructions, not a live host/model or Windows filesystem trial.
-const preset = setup.slice(setup.indexOf('### Confirm portable factory defaults'), setup.indexOf('### Setup-managed coordinator entry'));
+const preset = setup.slice(
+  setup.indexOf('### Confirm portable factory defaults'),
+  setup.indexOf('### Setup-managed coordinator entry'),
+);
 for (const row of [
   '| Coordinator | `opus` / `low` | `openai-codex/gpt-6.1-sol` / `low` |',
   '| Planner | `opus` / `low` | `openai-codex/gpt-6.1-sol` / `low` |',
   '| Worker | `sonnet` / `medium` | `openai-codex/gpt-6-luna` / `high` |',
   '| Researcher | `sonnet` / `high` | `openai-codex/gpt-6-luna` / `high` |',
   '| Reviewer | `opus` / `medium` | `openai-codex/gpt-6.1-sol` / `medium` |',
-]) assert.ok(preset.includes(row), 'Complete confirmed factory role preset: ' + row);
-for (const pattern of [/Accept these defaults, keep the existing selections, or customize/u, /up to three review rounds per functional unit/u, /ceiling, not three mandatory reviews/u, /Beyond three rounds, stop/u, /does not reset spent actors/u, /never silently substitute, inherit or clamp/u, /Installation alone makes no settings changes or model calls/u, /\.pi\/settings\.json/u, /Do not change user-global defaults or legacy/u]) assert.match(preset, pattern);
-for (const hostPath of ['.agents/hosts/pi.md', '.agents/hosts/claude-code.md']) assert.match(await read(hostPath), /SKILL\.md#confirm-portable-factory-defaults/u);
+])
+  assert.ok(preset.includes(row), 'Complete confirmed factory role preset: ' + row);
+for (const pattern of [
+  /Accept these defaults, keep the existing selections, or customize/u,
+  /up to three review rounds per functional unit/u,
+  /ceiling, not three mandatory reviews/u,
+  /Beyond three rounds, stop/u,
+  /does not reset spent actors/u,
+  /never silently substitute, inherit or clamp/u,
+  /Installation alone makes no settings changes or model calls/u,
+  /\.pi\/settings\.json/u,
+  /Do not change user-global defaults or legacy/u,
+])
+  assert.match(preset, pattern);
+for (const hostPath of ['.agents/hosts/pi.md', '.agents/hosts/claude-code.md'])
+  assert.match(await read(hostPath), /SKILL\.md#confirm-portable-factory-defaults/u);
 for (const native of [path.posix, path.win32]) {
   const primary = native === path.posix ? '/projects/team repo' : 'C:\\projects\\team repo';
   const expected = native === path.posix ? '/projects/team repo-worktrees' : 'C:\\projects\\team repo-worktrees';
   assert.equal(native.resolve(native.dirname(primary), native.basename(primary) + '-worktrees'), expected);
 }
-assert.match(await read('.agents/roles/references/worktrees.md'), /resolve\(dirname\(primaryRoot\), basename\(primaryRoot\) \+ '-worktrees'\)/u);
+assert.match(
+  await read('.agents/roles/references/worktrees.md'),
+  /resolve\(dirname\(primaryRoot\), basename\(primaryRoot\) \+ '-worktrees'\)/u,
+);
 assert.doesNotMatch(await read('.agents/roles/references/worktrees.md'), /XDG_DATA_HOME/u);
 assert.match(setup, /### Select the writing-workspace policy and local location/u);
 assert.match(setup, /During explicit Claude Code setup, inspect the installed host\/version/u);
 assert.match(setup, /Record binding as supported only with evidence/u);
-assert.match(setup, /mark separate-worktree mode unavailable or unverified in the existing selected-state `project-setup\.md` and block writers requiring it/u);
+assert.match(
+  setup,
+  /mark separate-worktree mode unavailable or unverified in the existing selected-state `project-setup\.md` and block writers requiring it/u,
+);
 assert.match(setup, /do not silently serialize a separate-worktree policy/u);
 assert.match(setup, /git config --local/u);
 assert.ok(skill.includes('../../roles/references/worktrees.md'));
@@ -482,8 +883,34 @@ assert.match(setup, /host availability is not executor support/);
 assert.match(setup, /preserve it unchanged and never create, edit or use it as current Pi or Claude model selection/);
 assert.match(setup, /Persist Claude-native role\/model\/effort decisions/);
 assert.doesNotMatch(setup, /full input checkpoint named in the trusted grant/);
-const entrySetup = setup.slice(setup.indexOf('### Setup-managed coordinator entry'), setup.indexOf('For every setup running in Pi'));
-for (const pattern of [/explicit setup request/u, /target repository root's `AGENTS\.md`/u, /coordinator\/coordinador/u, /actual host guide/u, /without activating a mandatory isSWF pipeline/u, /selected-state/u, /Engram or Codegraph/u, /Codegraph first for structural code questions/u, /never resume work by themselves/u, /preserve all bytes outside/iu, /If the file is absent, create it with just the section/u, /If it exists without either marker, append/u, /exact single marked section with the same resolved project references already exists/u, /byte-for-byte unchanged/u, /one of the paired markers is missing/u, /symlink\/non-regular file/u, /If `AGENTS\.md` is dirty, inspect the actual hunks/u, /unknown/iu, /missing required resource or capability is pending\/blocked/u, /second `CLAUDE\.md` bridge/u, /Missing tools are not a blocker/u]) assert.match(entrySetup, pattern);
+const entrySetup = setup.slice(
+  setup.indexOf('### Setup-managed coordinator entry'),
+  setup.indexOf('For every setup running in Pi'),
+);
+for (const pattern of [
+  /explicit setup request/u,
+  /target repository root's `AGENTS\.md`/u,
+  /coordinator\/coordinador/u,
+  /actual host guide/u,
+  /without activating a mandatory isSWF pipeline/u,
+  /selected-state/u,
+  /Engram or Codegraph/u,
+  /Codegraph first for structural code questions/u,
+  /never resume work by themselves/u,
+  /preserve all bytes outside/iu,
+  /If the file is absent, create it with just the section/u,
+  /If it exists without either marker, append/u,
+  /exact single marked section with the same resolved project references already exists/u,
+  /byte-for-byte unchanged/u,
+  /one of the paired markers is missing/u,
+  /symlink\/non-regular file/u,
+  /If `AGENTS\.md` is dirty, inspect the actual hunks/u,
+  /unknown/iu,
+  /missing required resource or capability is pending\/blocked/u,
+  /second `CLAUDE\.md` bridge/u,
+  /Missing tools are not a blocker/u,
+])
+  assert.match(entrySetup, pattern);
 assert.match(entrySetup, /<!-- BEGIN isSWF coordinator entry -->[\s\S]*<!-- END isSWF coordinator entry -->/u);
 assert.match(entrySetup, /<factory-root>\/\.agents\/skills\/isswf-coordinator\/SKILL\.md/u);
 assert.match(entrySetup, /<selected-state>\/project-setup\.md/u);
@@ -491,17 +918,33 @@ assert.ok(entrySetup.includes('/skill:isswf-coordinator'));
 assert.ok(entrySetup.includes('/isswf:isswf-coordinator'));
 assert.match(entrySetup, /a previous setup session need not still be loaded/u);
 assert.match(entrySetup, /actual readiness and pending capabilities/u);
-for (const path of ['docs/en/installation.md', 'docs/es/installation.md', 'docs/en/getting-started.md', 'docs/es/getting-started.md']) {
+for (const path of [
+  'docs/en/installation.md',
+  'docs/es/installation.md',
+  'docs/en/getting-started.md',
+  'docs/es/getting-started.md',
+]) {
   const guide = await read(path);
   assert.match(guide, /AGENTS\.md/u, `${path}: setup entry point must be documented`);
   assert.match(guide, /coordinator|coordinador/iu, `${path}: explicit coordinator trigger must be documented`);
   assert.match(guide, /unrelated|ajenas?|ajeno/iu, `${path}: unrelated requests must remain outside the pipeline`);
 }
-assert.equal((setup.match(/`CLAUDE\.md` bridge/giu) ?? []).length, 1, 'Setup documents the no-duplicate bridge decision once');
+assert.equal(
+  (setup.match(/`CLAUDE\.md` bridge/giu) ?? []).length,
+  1,
+  'Setup documents the no-duplicate bridge decision once',
+);
 assert.doesNotMatch(setup, /automatic host hook/u);
 assert.doesNotMatch(setup, /\binstall (?:Engram|Codegraph)/iu);
-assert.doesNotMatch(entrySetup, /optional|Verify project identity/u, 'Setup entry must require available Engram/Codegraph without contrast checks');
-const hostUpdate = setup.slice(setup.indexOf('### Explicit host-native package update'), setup.indexOf('An explicit setup request permits recording approved decisions'));
+assert.doesNotMatch(
+  entrySetup,
+  /optional|Verify project identity/u,
+  'Setup entry must require available Engram/Codegraph without contrast checks',
+);
+const hostUpdate = setup.slice(
+  setup.indexOf('### Explicit host-native package update'),
+  setup.indexOf('An explicit setup request permits recording approved decisions'),
+);
 for (const pattern of [
   /A development request, version notice, setup inspection, or request to show a proposal is not permission/u,
   /Never execute an unverified shim, wrapper, auto-provisioning launcher or host command merely to inspect/u,
@@ -523,7 +966,8 @@ for (const pattern of [
   /do not copy caches, run `pi remove`, Claude uninstall/u,
   /not a native project pin or a shared registry/u,
   /Development of isSWF itself must not alter any operator setup records/u,
-]) assert.match(hostUpdate, pattern);
+])
+  assert.match(hostUpdate, pattern);
 assert.match(hostUpdate, /Never invoke a broad\/self update \(`pi update`, `pi update --all`\)/u);
 assert.match(hostUpdate, /Never use `claude plugin uninstall` to remove an older version/u);
 const claudeSetup = await read('skills/isswf-setup/SKILL.md');
@@ -533,40 +977,86 @@ assert.match(host, /Claude Code model selection/);
 assert.match(host, /Setup selection is a preference, not assignment approval/);
 // These are instruction-contract checks, not a live evaluation of agent adherence.
 for (const role of ['planner', 'researcher']) {
-  for (const file of [`.agents/roles/${role}.md`, `.agents/roles/references/${role === 'planner' ? 'planning' : 'research'}.md`]) {
+  for (const file of [
+    `.agents/roles/${role}.md`,
+    `.agents/roles/references/${role === 'planner' ? 'planning' : 'research'}.md`,
+  ]) {
     const body = await read(file);
-    assert.match(body, /complete brief.*handoff/u, `${file}: an ordinary inline assignment must not require a committed brief`);
-    assert.match(body, /explicitly checkpoint-pinned document assignments/u, `${file}: scope the additional document gates explicitly`);
+    assert.match(
+      body,
+      /complete brief.*handoff/u,
+      `${file}: an ordinary inline assignment must not require a committed brief`,
+    );
+    assert.match(
+      body,
+      /explicitly checkpoint-pinned document assignments/u,
+      `${file}: scope the additional document gates explicitly`,
+    );
     assert.match(body, /full Git SHA/u, `${file}: retain full-SHA protection for assigned document pins`);
-    assert.match(body, /readable checkpoint material/u, `${file}: read-only profiles need a coordinator-supplied pinned-input route`);
+    assert.match(
+      body,
+      /readable checkpoint material/u,
+      `${file}: read-only profiles need a coordinator-supplied pinned-input route`,
+    );
     assert.match(body, /(?:missing|unavailable)[^.]*blocks?/iu, `${file}: missing required evidence must still block`);
-    assert.doesNotMatch(body, /(?:An actual|Require an actual) research-job brief path/u, `${file}: remove the unconditional legacy input gate`);
-    assert.doesNotMatch(body, /when the grant, durable brief path/u, `${file}: a durable brief is conditional, not a universal stop condition`);
+    assert.doesNotMatch(
+      body,
+      /(?:An actual|Require an actual) research-job brief path/u,
+      `${file}: remove the unconditional legacy input gate`,
+    );
+    assert.doesNotMatch(
+      body,
+      /when the grant, durable brief path/u,
+      `${file}: a durable brief is conditional, not a universal stop condition`,
+    );
   }
 }
-assert.match(await read('.agents/roles/references/planning.md'), /write.*artifact only.*explicitly authorized/u, 'Read-only planners return through the authorized channel instead of requiring a file write');
-assert.match(await read('.agents/roles/references/research.md'), /never substitute.*latest/u, 'Unavailable pinned documents must not silently become current files');
-const methodEvidence = spawnSync(process.execPath, [path.join(root, 'tests/worker-method-evidence.mjs'), root], { encoding: 'utf8', timeout: 10_000 });
+assert.match(
+  await read('.agents/roles/references/planning.md'),
+  /write.*artifact only.*explicitly authorized/u,
+  'Read-only planners return through the authorized channel instead of requiring a file write',
+);
+assert.match(
+  await read('.agents/roles/references/research.md'),
+  /never substitute.*latest/u,
+  'Unavailable pinned documents must not silently become current files',
+);
+const methodEvidence = spawnSync(process.execPath, [path.join(root, 'tests/worker-method-evidence.mjs'), root], {
+  encoding: 'utf8',
+  timeout: 10_000,
+});
 assert.ifError(methodEvidence.error);
-assert.equal(methodEvidence.status, 0, `method evidence contracts must pass on the native host: ${methodEvidence.stderr}`);
+assert.equal(
+  methodEvidence.status,
+  0,
+  `method evidence contracts must pass on the native host: ${methodEvidence.stderr}`,
+);
 // A packaged Markdown link must resolve to a file that ships too; a source-only target is a dead link once installed.
 async function packagedLinkViolations(base) {
   const entries = JSON.parse(await readFile(path.join(base, 'package.json'), 'utf8')).files;
   const shipped = new Set();
   async function collect(rel) {
     const abs = path.join(base, rel);
-    const children = await readdir(abs, { withFileTypes: true }).catch(error => { if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null; throw error; });
-    if (!children) return void (await readFile(abs).then(() => shipped.add(rel), () => {}));
+    const children = await readdir(abs, { withFileTypes: true }).catch((error) => {
+      if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null;
+      throw error;
+    });
+    if (!children)
+      return void (await readFile(abs).then(
+        () => shipped.add(rel),
+        () => {},
+      ));
     for (const child of children) await collect(`${rel}/${child.name}`);
   }
   for (const entry of entries) {
     if (entry.endsWith('/*.mjs')) {
       const dir = entry.slice(0, -'/*.mjs'.length);
-      for (const child of await readdir(path.join(base, dir), { withFileTypes: true })) if (child.isFile() && child.name.endsWith('.mjs')) shipped.add(`${dir}/${child.name}`);
+      for (const child of await readdir(path.join(base, dir), { withFileTypes: true }))
+        if (child.isFile() && child.name.endsWith('.mjs')) shipped.add(`${dir}/${child.name}`);
     } else await collect(entry);
   }
   const violations = [];
-  for (const file of [...shipped].filter(name => name.endsWith('.md'))) {
+  for (const file of [...shipped].filter((name) => name.endsWith('.md'))) {
     const body = (await readFile(path.join(base, file), 'utf8')).replace(/^(```|~~~)[\s\S]*?^\1/gmu, '');
     for (const match of body.matchAll(/\]\(([^)\s]+)(?:\s+"[^"]*")?\)/gu)) {
       const target = match[1].split('#')[0];
@@ -577,7 +1067,11 @@ async function packagedLinkViolations(base) {
   }
   return violations;
 }
-assert.deepEqual(await packagedLinkViolations(root), [], 'every relative link in a packaged Markdown file must target a packaged file');
+assert.deepEqual(
+  await packagedLinkViolations(root),
+  [],
+  'every relative link in a packaged Markdown file must target a packaged file',
+);
 {
   const fixture = await mkdtemp(path.join(tmpdir(), 'isswf-links-'));
   try {
@@ -585,17 +1079,46 @@ assert.deepEqual(await packagedLinkViolations(root), [], 'every relative link in
     await mkdir(path.join(fixture, 'docs/en'), { recursive: true });
     await writeFile(path.join(fixture, 'package.json'), JSON.stringify({ files: ['skills'] }));
     await writeFile(path.join(fixture, 'docs/en/reference.md'), '# source only\n');
-    await writeFile(path.join(fixture, 'skills/a/SKILL.md'), '[ok](./SKILL.md#x) [bad](../../docs/en/reference.md)\n```\n[fenced](../missing.md)\n```\n');
-    assert.deepEqual(await packagedLinkViolations(fixture), ['skills/a/SKILL.md -> ../../docs/en/reference.md'], 'a link to an unshipped file must be reported');
-  } finally { await rm(fixture, { recursive: true, force: true }); }
+    await writeFile(
+      path.join(fixture, 'skills/a/SKILL.md'),
+      '[ok](./SKILL.md#x) [bad](../../docs/en/reference.md)\n```\n[fenced](../missing.md)\n```\n',
+    );
+    assert.deepEqual(
+      await packagedLinkViolations(fixture),
+      ['skills/a/SKILL.md -> ../../docs/en/reference.md'],
+      'a link to an unshipped file must be reported',
+    );
+  } finally {
+    await rm(fixture, { recursive: true, force: true });
+  }
 }
 
 // Children read only claude-code-child.md, so its child-facing contracts must hold in that file alone.
 const childOnly = await readOne('.agents/hosts/claude-code-child.md');
-for (const pattern of [/## Required child context/u, /## Writer permission preflight and refusals/u, /Required-resource consumption/u, /stop the affected mutation immediately/u, /pre-dispatch-refusal-conditions/u, /Acknowledge/u, /File-only children/u, /If editing is allowed, proceed within the assignment/u]) assert.match(childOnly, pattern);
+for (const pattern of [
+  /## Required child context/u,
+  /## Writer permission preflight and refusals/u,
+  /Required-resource consumption/u,
+  /stop the affected mutation immediately/u,
+  /pre-dispatch-refusal-conditions/u,
+  /Acknowledge/u,
+  /File-only children/u,
+  /If editing is allowed, proceed within the assignment/u,
+])
+  assert.match(childOnly, pattern);
 // A host file a profile requires must ship: the release inventory lists host files one by one.
 const releaseInventory = await readOne('tools/build-release.mjs');
-for (const file of ['.agents/hosts/claude/agents/isswf-worker.md', '.agents/hosts/claude/agents/isswf-reviewer.md', '.agents/hosts/claude/agents/isswf-researcher.md', '.agents/hosts/claude/agents/isswf-planner.md', 'skills/isswf-coordinator/SKILL.md']) {
-  for (const [, hostFile] of (await readOne(file)).matchAll(/(\.agents\/hosts\/[\w-]+\.md)/gu)) assert.ok(releaseInventory.includes(`'${hostFile}'`), `${hostFile}, required by ${file}, is in the release inventory`);
+for (const file of [
+  '.agents/hosts/claude/agents/isswf-worker.md',
+  '.agents/hosts/claude/agents/isswf-reviewer.md',
+  '.agents/hosts/claude/agents/isswf-researcher.md',
+  '.agents/hosts/claude/agents/isswf-planner.md',
+  'skills/isswf-coordinator/SKILL.md',
+]) {
+  for (const [, hostFile] of (await readOne(file)).matchAll(/(\.agents\/hosts\/[\w-]+\.md)/gu))
+    assert.ok(
+      releaseInventory.includes(`'${hostFile}'`),
+      `${hostFile}, required by ${file}, is in the release inventory`,
+    );
 }
 console.log('host-portability: static manifest and preserved contract checks ok; no Claude invocation');

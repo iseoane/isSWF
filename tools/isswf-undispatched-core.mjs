@@ -21,12 +21,22 @@ async function undispatchedInitiative({ project, state, initiative, warned, io, 
   const markdown = await io.read(join(project, state, 'initiatives', initiative, 'plan.md'));
   if (typeof markdown !== 'string' || markdown.length > MAX_CHARS) return [];
   const found = [];
-  for (const job of parsePlan(markdown).filter(candidate => candidate.reportedStatus === 'in-progress')) {
+  for (const job of parsePlan(markdown).filter((candidate) => candidate.reportedStatus === 'in-progress')) {
     const path = `${state}/initiatives/${initiative}/jobs/${job.id}/${job.briefName}`;
-    const attempts = await orElse(async () => (await io.list(join(project, state, 'initiatives', initiative, 'jobs', job.id))).filter(entry => entry.kind === 'file' && ATTEMPT.test(entry.name)), []);
+    const attempts = await orElse(
+      async () =>
+        (await io.list(join(project, state, 'initiatives', initiative, 'jobs', job.id))).filter(
+          (entry) => entry.kind === 'file' && ATTEMPT.test(entry.name),
+        ),
+      [],
+    );
     if (attempts.length) continue;
     // An already-warned gap was committed when it was shown, so it costs no Git call while it stays open.
-    if (!warned.has(`${initiative}/${job.id}/${job.briefName}`) && (await io.git(['cat-file', '-e', `HEAD:./${path}`], project)) !== 0) continue;
+    if (
+      !warned.has(`${initiative}/${job.id}/${job.briefName}`) &&
+      (await io.git(['cat-file', '-e', `HEAD:./${path}`], project)) !== 0
+    )
+      continue;
     found.push({ initiative, job: job.id, briefName: job.briefName, path });
   }
   return found;
@@ -42,13 +52,21 @@ export async function findUndispatched({ io, warned } = {}) {
   try {
     const project = await io.project();
     const join = joiner(project);
-    const names = (await io.list(project)).filter(entry => entry.kind === 'dir').map(entry => entry.name);
-    const states = STATE_DIRECTORIES.filter(name => names.includes(name));
+    const names = (await io.list(project)).filter((entry) => entry.kind === 'dir').map((entry) => entry.name);
+    const states = STATE_DIRECTORIES.filter((name) => names.includes(name));
     if (states.length !== 1) return [];
     const [state] = states;
-    const initiatives = (await io.list(join(project, state, 'initiatives'))).filter(entry => entry.kind === 'dir' && INITIATIVE.test(entry.name)).map(entry => entry.name);
+    const initiatives = (await io.list(join(project, state, 'initiatives')))
+      .filter((entry) => entry.kind === 'dir' && INITIATIVE.test(entry.name))
+      .map((entry) => entry.name);
     const found = [];
-    for (const initiative of initiatives) found.push(...await orElse(() => undispatchedInitiative({ project, state, initiative, warned: warned ?? new Set(), io, join }), []));
+    for (const initiative of initiatives)
+      found.push(
+        ...(await orElse(
+          () => undispatchedInitiative({ project, state, initiative, warned: warned ?? new Set(), io, join }),
+          [],
+        )),
+      );
     return found;
   } catch {
     return [];
@@ -70,7 +88,7 @@ export function freshUndispatched(found, warned) {
 /** The one-line warning for these gaps, or undefined when there are none. */
 export function undispatchedWarning(gaps) {
   if (!gaps?.length) return undefined;
-  const names = gaps.map(gap => `${gap.initiative}/${gap.job}`).join(', ');
-  const paths = gaps.map(gap => gap.path).join(', ');
+  const names = gaps.map((gap) => `${gap.initiative}/${gap.job}`).join(', ');
+  const paths = gaps.map((gap) => gap.path).join(', ');
   return `isSWF: ${names} ${gaps.length === 1 ? 'is' : 'are'} in-progress with ${gaps.length === 1 ? 'a committed brief' : 'committed briefs'} (${paths}) and no recorded launch or dispatch. Dispatch ${gaps.length === 1 ? 'it' : 'them'}, or record why not, before ending the turn.`;
 }

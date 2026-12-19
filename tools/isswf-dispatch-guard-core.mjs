@@ -17,11 +17,14 @@ const STATE_DIRECTORIES = ['.isswf', '.factory'];
 const PI_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 const PATH_CHAR = /[\w.:\\/-]/u;
 const RETROSPECTIVE_PATH = /(?<![\w.-])retrospectives[\\/]([A-Za-z0-9_][\w.-]{0,127})\.md(?![\w-])/u;
-export const BRIEF_PATH = /initiatives[\\/](I\d+)[\\/]jobs[\\/]([A-Z][A-Z0-9-]{0,63})[\\/]brief-r([1-9]\d*)\.md(?![\w-])/u;
+export const BRIEF_PATH =
+  /initiatives[\\/](I\d+)[\\/]jobs[\\/]([A-Z][A-Z0-9-]{0,63})[\\/]brief-r([1-9]\d*)\.md(?![\w-])/u;
 // The first hex token on the same line after the word that names it; only a full 40-hex token counts, so a short SHA is not
 // rescued by a full one that follows it. Exported so the Pi launcher reads a review's base with the guard's own parser.
 export const fullShaAfter = (body, word) => {
-  const sha = new RegExp(`\\b${word}\\b[^\\n]{0,80}?(?<![0-9A-Za-z])([0-9a-f]{7,64})(?![0-9A-Za-z])`, 'iu').exec(body)?.[1];
+  const sha = new RegExp(`\\b${word}\\b[^\\n]{0,80}?(?<![0-9A-Za-z])([0-9a-f]{7,64})(?![0-9A-Za-z])`, 'iu').exec(
+    body,
+  )?.[1];
   return sha?.length === 40 ? sha : undefined;
 };
 const OVERRIDE_LINE = /^Override:[ \t]+model=(\S+)[ \t]+effort=(\S+)[ \t]*$/u;
@@ -37,13 +40,15 @@ const refuse = (condition, detail) => {
   throw new Refusal(condition, detail);
 };
 /** Whether an agent name is an isSWF role agent, the only kind the guard checks. */
-export const isRoleAgent = agent => typeof agent === 'string' && ROLE_AGENT.test(agent);
-const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-const text = value => typeof value === 'string' && value !== '';
+export const isRoleAgent = (agent) => typeof agent === 'string' && ROLE_AGENT.test(agent);
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const text = (value) => typeof value === 'string' && value !== '';
 function splitPiModel(model) {
   if (!text(model)) return { model, effort: undefined };
   const at = model.lastIndexOf(':');
-  return at > 0 && PI_LEVELS.includes(model.slice(at + 1)) ? { model: model.slice(0, at), effort: model.slice(at + 1) } : { model, effort: undefined };
+  return at > 0 && PI_LEVELS.includes(model.slice(at + 1))
+    ? { model: model.slice(0, at), effort: model.slice(at + 1) }
+    : { model, effort: undefined };
 }
 
 /**
@@ -51,19 +56,32 @@ function splitPiModel(model) {
  * Exported so the host hooks read a dispatch with the guard's own parser.
  */
 export function callsOf(host, input) {
-  if (host === 'claude') return [{ agent: input?.subagent_type, model: input?.model, effort: input?.effort, prompt: input?.prompt }];
+  if (host === 'claude')
+    return [{ agent: input?.subagent_type, model: input?.model, effort: input?.effort, prompt: input?.prompt }];
   if (!isObject(input)) return [];
   const children = [input];
   if (Array.isArray(input.tasks)) children.push(...input.tasks);
-  if (Array.isArray(input.chain)) for (const step of input.chain) children.push(step, ...(isObject(step) && Array.isArray(step.parallel) ? step.parallel : []));
-  return children.filter(isObject).map(child => piCall(input, child));
+  if (Array.isArray(input.chain))
+    for (const step of input.chain)
+      children.push(step, ...(isObject(step) && Array.isArray(step.parallel) ? step.parallel : []));
+  return children.filter(isObject).map((child) => piCall(input, child));
 }
-const piCall = (input, child) => ({ agent: child.agent, ...splitPiModel(child.model), prompt: typeof child.task === 'string' ? child.task : input.task });
+const piCall = (input, child) => ({
+  agent: child.agent,
+  ...splitPiModel(child.model),
+  prompt: typeof child.task === 'string' ? child.task : input.task,
+});
 
 async function stateDirectory(project, io) {
-  const names = (await io.list(project)).filter(entry => entry.kind === 'dir').map(entry => entry.name);
-  const found = STATE_DIRECTORIES.filter(name => names.includes(name));
-  if (found.length !== 1) refuse(2, found.length ? 'both .isswf and .factory exist; reconcile before selecting an active state directory' : 'the project has no .isswf or .factory state directory');
+  const names = (await io.list(project)).filter((entry) => entry.kind === 'dir').map((entry) => entry.name);
+  const found = STATE_DIRECTORIES.filter((name) => names.includes(name));
+  if (found.length !== 1)
+    refuse(
+      2,
+      found.length
+        ? 'both .isswf and .factory exist; reconcile before selecting an active state directory'
+        : 'the project has no .isswf or .factory state directory',
+    );
   return found[0];
 }
 
@@ -72,10 +90,18 @@ async function stateDirectory(project, io) {
  * The guard checks the call against it and the dispatch launches with it, so both read the per-call choice from this one parser.
  */
 export function overrideOf(prompt) {
-  const lines = String(prompt ?? '').split(/\r?\n/u).filter(line => line.startsWith('Override:'));
+  const lines = String(prompt ?? '')
+    .split(/\r?\n/u)
+    .filter((line) => line.startsWith('Override:'));
   if (!lines.length) return undefined;
   const parsed = lines.length === 1 ? OVERRIDE_LINE.exec(lines[0]) : null;
-  if (!parsed) refuse(2, lines.length > 1 ? 'the prompt has more than one Override line; it may have one' : 'the Override line must read `Override: model=<m> effort=<e>`');
+  if (!parsed)
+    refuse(
+      2,
+      lines.length > 1
+        ? 'the prompt has more than one Override line; it may have one'
+        : 'the Override line must read `Override: model=<m> effort=<e>`',
+    );
   return { model: parsed[1], effort: parsed[2] };
 }
 
@@ -88,13 +114,18 @@ export const REVIEWER_AGENTS = { claude: ['isswf:isswf-reviewer', 'isswf-reviewe
  * @public
  */
 export function selectionEntry(selection, host, agents, label) {
-  if (!isObject(selection) || selection.schemaVersion !== 1 || !isObject(selection.agents)) refuse(2, `${label} needs schemaVersion 1 and an agents object`);
+  if (!isObject(selection) || selection.schemaVersion !== 1 || !isObject(selection.agents))
+    refuse(2, `${label} needs schemaVersion 1 and an agents object`);
   const forHost = selection.agents[host];
-  const agent = isObject(forHost) ? agents.find(name => Object.hasOwn(forHost, name)) : undefined;
+  const agent = isObject(forHost) ? agents.find((name) => Object.hasOwn(forHost, name)) : undefined;
   if (agent === undefined) refuse(2, `${label} has no entry for ${agents[0]} for host ${host}`);
   const entry = forHost[agent];
-  const missing = ['model', 'effort'].find(field => !text(entry?.[field]));
-  if (!isObject(entry) || missing) refuse(2, `the entry for ${agent} for host ${host} needs a model and an effort${missing ? ` (${missing} is missing)` : ''}`);
+  const missing = ['model', 'effort'].find((field) => !text(entry?.[field]));
+  if (!isObject(entry) || missing)
+    refuse(
+      2,
+      `the entry for ${agent} for host ${host} needs a model and an effort${missing ? ` (${missing} is missing)` : ''}`,
+    );
   return { agent, model: entry.model, effort: entry.effort };
 }
 
@@ -110,18 +141,25 @@ async function checkSelection(host, call, state, file, io) {
   const expected = override ?? entry;
   const source = override ? 'the Override line' : `${state}/dispatch-selection.json`;
   for (const field of ['model', 'effort']) {
-    if (!text(call[field])) refuse(2, `the call has no ${field}; ${call.agent} expects ${field} ${expected[field]} (${source})`);
-    if (call[field] !== expected[field]) refuse(2, `the call has ${field} ${call[field]}; ${call.agent} expects ${field} ${expected[field]} (${source})`);
+    if (!text(call[field]))
+      refuse(2, `the call has no ${field}; ${call.agent} expects ${field} ${expected[field]} (${source})`);
+    if (call[field] !== expected[field])
+      refuse(2, `the call has ${field} ${call[field]}; ${call.agent} expects ${field} ${expected[field]} (${source})`);
   }
   // `routes` is kept readable for existing projects, where `pi-launch` values are obsolete and have no effect.
   const ignored = [];
   if (isObject(selection) && isObject(selection.routes)) {
     for (const [routeHost, byAgent] of Object.entries(selection.routes)) {
       if (!isObject(byAgent)) continue;
-      for (const [agent, route] of Object.entries(byAgent)) if (route === 'pi-launch') ignored.push(`${routeHost}.${agent}`);
+      for (const [agent, route] of Object.entries(byAgent))
+        if (route === 'pi-launch') ignored.push(`${routeHost}.${agent}`);
     }
   }
-  return ignored.length ? [`${state}/dispatch-selection.json has obsolete pi-launch routes (${ignored.join(', ')}); they are ignored; delegate through isswf dispatch.`] : [];
+  return ignored.length
+    ? [
+        `${state}/dispatch-selection.json has obsolete pi-launch routes (${ignored.join(', ')}); they are ignored; delegate through isswf dispatch.`,
+      ]
+    : [];
 }
 
 /**
@@ -132,16 +170,30 @@ async function checkSelection(host, call, state, file, io) {
 export function checkReferences(prompt) {
   const body = typeof prompt === 'string' ? prompt : '';
   const brief = BRIEF_PATH.exec(body);
-  if (!brief) refuse(3, 'the prompt does not name the job brief as .../initiatives/<I>/jobs/<J>/brief-r<n>.md (to review a small change without an initiative, prepare it with `isswf-handoff code-only` and pass its prompt lines, including `review-mode: code-only`)');
+  if (!brief)
+    refuse(
+      3,
+      'the prompt does not name the job brief as .../initiatives/<I>/jobs/<J>/brief-r<n>.md (to review a small change without an initiative, prepare it with `isswf-handoff code-only` and pass its prompt lines, including `review-mode: code-only`)',
+    );
   const shas = {};
-  for (const [word, label] of [['checkpoint', 'document-input checkpoint'], ['base', 'target base']]) {
+  for (const [word, label] of [
+    ['checkpoint', 'document-input checkpoint'],
+    ['base', 'target base'],
+  ]) {
     shas[word] = fullShaAfter(body, word);
     if (!shas[word]) refuse(3, `the prompt does not give the full 40-hex ${label} SHA after the word "${word}"`);
   }
   // The state root is whatever path characters precede the match; walking back keeps the match itself unchanged and the cost linear.
   let start = brief.index;
   while (start > 0 && PATH_CHAR.test(body[start - 1])) start -= 1;
-  return { initiative: brief[1], job: brief[2], revision: brief[3], path: body.slice(start, brief.index + brief[0].length), checkpoint: shas.checkpoint, base: shas.base };
+  return {
+    initiative: brief[1],
+    job: brief[2],
+    revision: brief[3],
+    path: body.slice(start, brief.index + brief[0].length),
+    checkpoint: shas.checkpoint,
+    base: shas.base,
+  };
 }
 
 /**
@@ -154,7 +206,8 @@ function retrospectiveOf(prompt) {
   const record = RETROSPECTIVE_PATH.exec(body);
   if (!record) return undefined;
   const checkpoint = fullShaAfter(body, 'checkpoint');
-  if (!checkpoint) refuse(3, 'the prompt does not give the full 40-hex document-input checkpoint SHA after the word "checkpoint"');
+  if (!checkpoint)
+    refuse(3, 'the prompt does not give the full 40-hex document-input checkpoint SHA after the word "checkpoint"');
   return { name: record[1], checkpoint };
 }
 
@@ -164,7 +217,8 @@ function retrospectiveOf(prompt) {
  */
 function codeOnlyOf(prompt) {
   const body = typeof prompt === 'string' ? prompt : '';
-  if (BRIEF_PATH.test(body) || !/^[ \t]*(?:[-*][ \t]+)?review-mode:?[ \t]+code-only[ \t\r]*$/mu.test(body)) return undefined;
+  if (BRIEF_PATH.test(body) || !/^[ \t]*(?:[-*][ \t]+)?review-mode:?[ \t]+code-only[ \t\r]*$/mu.test(body))
+    return undefined;
   const base = fullShaAfter(body, 'base');
   if (!base) refuse(3, 'the prompt does not give the full 40-hex target base SHA after the word "base"');
   return { mode: 'code-only', base };
@@ -198,18 +252,27 @@ async function checkPlan(planPath, initiative, job, io) {
   } catch {
     refuse(4, `the initiative plan ${planPath} is missing or unreadable`);
   }
-  if (typeof markdown !== 'string' || markdown.length > MAX_CHARS) refuse(4, 'the initiative plan is not text or is over 1 MiB');
+  if (typeof markdown !== 'string' || markdown.length > MAX_CHARS)
+    refuse(4, 'the initiative plan is not text or is over 1 MiB');
   let jobs;
   try {
     jobs = parsePlan(markdown);
   } catch (error) {
     const { code, job: at, field, line } = planErrorDetail(error);
-    refuse(4, `the initiative plan does not parse: ${[code, at, field, line === undefined ? undefined : `line ${line}`].filter(Boolean).join(' ')}`);
+    refuse(
+      4,
+      `the initiative plan does not parse: ${[code, at, field, line === undefined ? undefined : `line ${line}`].filter(Boolean).join(' ')}`,
+    );
   }
-  if (!planHeadingOk(markdown, initiative)) refuse(4, `the initiative plan does not read as observed: its first line is not the heading \`# ${initiative}: <title>\``);
-  const found = jobs.find(candidate => candidate.id === job);
+  if (!planHeadingOk(markdown, initiative))
+    refuse(
+      4,
+      `the initiative plan does not read as observed: its first line is not the heading \`# ${initiative}: <title>\``,
+    );
+  const found = jobs.find((candidate) => candidate.id === job);
   if (!found) refuse(4, `job ${job} is not in the plan`);
-  if (found.reportedStatus !== 'in-progress') refuse(4, `job ${job} is ${found.reportedStatus}; a dispatch needs it in-progress`);
+  if (found.reportedStatus !== 'in-progress')
+    refuse(4, `job ${job} is ${found.reportedStatus}; a dispatch needs it in-progress`);
   return markdown;
 }
 
@@ -247,7 +310,11 @@ async function checkBrief(project, relative, checkpoint, join, io, label = 'brie
     current = undefined;
   }
   if (!(current instanceof Uint8Array)) refuse(5, `the ${label} ${relative} cannot be read as bytes`);
-  if (!sameBytes(current, committed.stdout)) refuse(5, `the ${label} ${relative} in the checkout differs from its version at the checkpoint ${checkpoint}; commit the change and pass the new checkpoint, or restore the file`);
+  if (!sameBytes(current, committed.stdout))
+    refuse(
+      5,
+      `the ${label} ${relative} in the checkout differs from its version at the checkpoint ${checkpoint}; commit the change and pass the new checkpoint, or restore the file`,
+    );
 }
 
 // Advisory notes, never refusals, from a brief the guard has already accepted; a read or parse fault gives no note, never a refusal.
@@ -256,8 +323,9 @@ const HIGH_RISK = /\b(?:Risk:?[ \t]+HIGH|HIGH[ -]risk)\b/iu;
 const NEGATED = /\b(?:unless|not|except|without|if)\b[^.;]*$/iu;
 const BUDGET = /\b(?:Correction budget|Budget):.*/u;
 const ONE_ROUND = /\b(?:Correction budget:?[ \t]+(?:1|one)\b|(?<!more than )(?:at most )?one correction round)/iu;
-const backtickSpans = markdown => [...markdown.matchAll(/`([^`\n]+)`/gu)].map(match => match[1].trim().replaceAll('\\', '/').replace(/^\.\//u, ''));
-const unquoted = text => text.replace(/`[^`]*`|"[^"]*"|“[^”]*”/gu, '');
+const backtickSpans = (markdown) =>
+  [...markdown.matchAll(/`([^`\n]+)`/gu)].map((match) => match[1].trim().replaceAll('\\', '/').replace(/^\.\//u, ''));
+const unquoted = (text) => text.replace(/`[^`]*`|"[^"]*"|“[^”]*”/gu, '');
 const sectionOf = (markdown, heading) => {
   const start = heading.exec(markdown);
   if (!start) return '';
@@ -268,38 +336,51 @@ const sectionOf = (markdown, heading) => {
 
 // The scope's included paths: backticked tokens that look like paths, up to the exclusions (`Out:` or the template's `Explicit exclusions:`) or the acceptance criteria. A vague scope has none.
 function scopePaths(brief) {
-  const scope = sectionOf(brief, /^##[ \t]+Scope(?: and acceptance)?[ \t]*$/miu);
+  const scope = sectionOf(brief, /^##[ \t]+Scope(?: and acceptance)?[ \t]*$/imu);
   const end = scope.search(/^(?:[-*][ \t]+)?(?:Out|Explicit exclusions|Acceptance criteria):/mu);
-  return backtickSpans(end < 0 ? scope : scope.slice(0, end)).filter(token => !/\s/u.test(token) && /[/]|\.\w+$/u.test(token));
+  return backtickSpans(end < 0 ? scope : scope.slice(0, end)).filter(
+    (token) => !/\s/u.test(token) && /[/]|\.\w+$/u.test(token),
+  );
 }
 
 // A HIGH risk and a one-round budget, each declared in a bullet of the brief's identity section (quoted or backticked text and negated mentions do not count). The budget label may sit anywhere in its bullet, as in "- Profile: worker, .... Budget: ...".
 function highRiskWithOneRound(brief) {
-  const bullets = sectionOf(brief, IDENTITY_SECTION).split(/\r?\n/u).flatMap(line => /^[ \t]*[-*][ \t]+(.*)$/u.exec(line)?.[1] ?? []).map(unquoted);
-  const declared = bullets.some(plain => {
+  const bullets = sectionOf(brief, IDENTITY_SECTION)
+    .split(/\r?\n/u)
+    .flatMap((line) => /^[ \t]*[-*][ \t]+(.*)$/u.exec(line)?.[1] ?? [])
+    .map(unquoted);
+  const declared = bullets.some((plain) => {
     const match = HIGH_RISK.exec(plain);
     return match !== null && !NEGATED.test(plain.slice(0, match.index));
   });
-  return declared && bullets.some(plain => ONE_ROUND.test(BUDGET.exec(plain)?.[0] ?? ''));
+  return declared && bullets.some((plain) => ONE_ROUND.test(BUDGET.exec(plain)?.[0] ?? ''));
 }
 
 async function briefNotes(project, state, references, join, io) {
   try {
     const { initiative, job, revision } = references;
-    const brief = await io.read(join(project, ...`${state}/initiatives/${initiative}/jobs/${job}/brief-r${revision}.md`.split('/')));
+    const brief = await io.read(
+      join(project, ...`${state}/initiatives/${initiative}/jobs/${job}/brief-r${revision}.md`.split('/')),
+    );
     if (typeof brief !== 'string' || brief.length > MAX_CHARS) return [];
     const notes = [];
     const review = await io.read(join(project, 'REVIEW.md')).catch(() => undefined);
     if (typeof review === 'string' && review.length <= MAX_CHARS) {
       const globs = personGlobs(review);
-      const hits = scopePaths(brief).flatMap(path => {
+      const hits = scopePaths(brief).flatMap((path) => {
         const probe = path.replaceAll('*', 'x') + (path.endsWith('/') ? 'x' : '');
         const found = matchPersonPaths([probe], globs)[0];
         return found ? [`${path} (${found.glob})`] : [];
       });
-      if (hits.length) notes.push(`Brief note: its scope names paths that REVIEW.md lists under "Always needs a person": ${hits.join(', ')}. Integration needs a person's approval; this is not a refusal.`);
+      if (hits.length)
+        notes.push(
+          `Brief note: its scope names paths that REVIEW.md lists under "Always needs a person": ${hits.join(', ')}. Integration needs a person's approval; this is not a refusal.`,
+        );
     }
-    if (highRiskWithOneRound(brief)) notes.push('Brief note: the brief is Risk HIGH with a one-round correction budget; check that the budget fits the risk. This is not a refusal.');
+    if (highRiskWithOneRound(brief))
+      notes.push(
+        'Brief note: the brief is Risk HIGH with a one-round correction budget; check that the budget fits the risk. This is not a refusal.',
+      );
     return notes;
   } catch {
     return [];
@@ -312,7 +393,10 @@ async function checkKeepWhole(briefFile, planText, job, io) {
   if (typeof brief !== 'string' || brief.length > MAX_CHARS || jobSize(SIZE_LINE.exec(brief)?.[1]) !== 'L') return;
   const named = new RegExp(`(?<![\\w-])${job}(?![\\w-])`, 'u');
   if (!decisionEntries(planText).some(({ text }) => named.test(text) && /\bkeep whole\b|\bkept whole\b/iu.test(text))) {
-    refuse(7, `job ${job} is sized L and the plan's \`## Decisions\` records no keep-whole decision for it; split it, or record the operator's decision as \`- YYYY-MM-DD: ${job} kept whole: <reason>\``);
+    refuse(
+      7,
+      `job ${job} is sized L and the plan's \`## Decisions\` records no keep-whole decision for it; split it, or record the operator's decision as \`- YYYY-MM-DD: ${job} kept whole: <reason>\``,
+    );
   }
 }
 
@@ -324,7 +408,14 @@ async function checkCall(host, call, io) {
   const retrospective = READ_ONLY_AGENT.test(call.agent) ? retrospectiveOf(call.prompt) : undefined;
   if (retrospective) {
     await checkCommits(project, { checkpoint: retrospective.checkpoint }, io);
-    await checkBrief(project, `${state}/retrospectives/${retrospective.name}.md`, retrospective.checkpoint, join, io, 'retrospective record');
+    await checkBrief(
+      project,
+      `${state}/retrospectives/${retrospective.name}.md`,
+      retrospective.checkpoint,
+      join,
+      io,
+      'retrospective record',
+    );
     return notes;
   }
   const codeOnly = REVIEWER_AGENT.test(call.agent) ? codeOnlyOf(call.prompt) : undefined;
@@ -338,13 +429,25 @@ async function checkCall(host, call, io) {
   const { initiative, job, revision, checkpoint, base } = references;
   await checkCommits(project, { checkpoint, base }, io);
   const planText = await checkPlan(join(project, state, 'initiatives', initiative, 'plan.md'), initiative, job, io);
-  await checkBrief(project, `${state}/initiatives/${initiative}/jobs/${job}/brief-r${revision}.md`, checkpoint, join, io);
+  await checkBrief(
+    project,
+    `${state}/initiatives/${initiative}/jobs/${job}/brief-r${revision}.md`,
+    checkpoint,
+    join,
+    io,
+  );
   if (REVIEWER_AGENT.test(call.agent)) {
     const reason = await verifyHandoff({ prompt: call.prompt, host, agent: call.agent, references, io });
     if (reason) refuse(6, reason);
   }
-  if (WORKER_AGENT.test(call.agent)) await checkKeepWhole(join(project, ...`${state}/initiatives/${initiative}/jobs/${job}/brief-r${revision}.md`.split('/')), planText, job, io);
-  if (WORKER_AGENT.test(call.agent)) notes.push(...await briefNotes(project, state, references, join, io));
+  if (WORKER_AGENT.test(call.agent))
+    await checkKeepWhole(
+      join(project, ...`${state}/initiatives/${initiative}/jobs/${job}/brief-r${revision}.md`.split('/')),
+      planText,
+      job,
+      io,
+    );
+  if (WORKER_AGENT.test(call.agent)) notes.push(...(await briefNotes(project, state, references, join, io)));
   return notes;
 }
 
@@ -362,12 +465,19 @@ async function checkCall(host, call, io) {
  */
 export async function validateDispatch({ host, input, io } = {}) {
   const notes = [];
-  for (const call of callsOf(host, input).filter(candidate => isRoleAgent(candidate.agent))) {
+  for (const call of callsOf(host, input).filter((candidate) => isRoleAgent(candidate.agent))) {
     try {
       notes.push(...((await checkCall(host, call, io)) ?? []));
     } catch (error) {
-      if (error instanceof Refusal) return { deny: `isSWF dispatch refused for ${call.agent}: condition ${error.condition} (${CONDITION_NAMES[error.condition]}): ${error.message}. Fix it and dispatch again.`, condition: CONDITION_NAMES[error.condition] };
-      return { deny: `isSWF dispatch refused for ${call.agent}: dispatch guard error: ${error?.message ?? error}`, condition: 'error' };
+      if (error instanceof Refusal)
+        return {
+          deny: `isSWF dispatch refused for ${call.agent}: condition ${error.condition} (${CONDITION_NAMES[error.condition]}): ${error.message}. Fix it and dispatch again.`,
+          condition: CONDITION_NAMES[error.condition],
+        };
+      return {
+        deny: `isSWF dispatch refused for ${call.agent}: dispatch guard error: ${error?.message ?? error}`,
+        condition: 'error',
+      };
     }
   }
   return notes.length ? { allow: true, note: notes.join('\n') } : { allow: true };
@@ -379,9 +489,9 @@ export async function validateDispatch({ host, input, io } = {}) {
  * @returns {Promise<{ allow: true } | { deny: string, condition: string }>}
  */
 export async function guardDispatch({ host, input } = {}) {
-  const roles = callsOf(host, input).filter(call => isRoleAgent(call.agent));
+  const roles = callsOf(host, input).filter((call) => isRoleAgent(call.agent));
   if (!roles.length) return { allow: true };
-  const agents = [...new Set(roles.map(call => call.agent))];
+  const agents = [...new Set(roles.map((call) => call.agent))];
   return {
     deny: `isSWF dispatch refused for ${agents.join(', ')}: condition delegation-route: direct Agent and subagent dispatch to an isSWF role is retired; delegate through node <factory-root>/tools/isswf-dispatch.mjs --project <checkout> --agent <claude|pi> --role <role> --task-file <absolute task.md> --record-dir <absolute dir> [--acpx <absolute path to acpx cli.js>] (isswf dispatch) instead.`,
     condition: 'delegation-route',

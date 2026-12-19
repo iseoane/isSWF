@@ -7,7 +7,8 @@ const cli = join(dirname(fileURLToPath(import.meta.url)), 'git-evidence.mjs');
 const noArguments = { type: 'object', properties: {}, additionalProperties: false };
 
 export default function (pi) {
-  const capture = operation => captureBinding(process.env.PI_SUBAGENT_EXTENSION_BINDINGS, operation, 'trusted Pi launch binding is missing');
+  const capture = (operation) =>
+    captureBinding(process.env.PI_SUBAGENT_EXTENSION_BINDINGS, operation, 'trusted Pi launch binding is missing');
   const bindings = { identity: capture('identity'), diff: capture('diff'), content: capture('content') };
   const run = (operation, unavailable, params = {}) => {
     checkArguments(operation, params);
@@ -19,29 +20,43 @@ export default function (pi) {
   pi.registerTool({
     name: 'isswf_git_identity',
     label: 'Bound Git identity',
-    description: 'Return only the coordinator-bound repository, base commit, candidate commit, observed HEAD, and bounded identity errors. No arguments are accepted.',
+    description:
+      'Return only the coordinator-bound repository, base commit, candidate commit, observed HEAD, and bounded identity errors. No arguments are accepted.',
     parameters: noArguments,
-    async execute(_toolCallId, params) { return run('identity', 'Identity evidence unavailable', params); },
+    async execute(_toolCallId, params) {
+      return run('identity', 'Identity evidence unavailable', params);
+    },
   });
 
   pi.registerTool({
     name: 'isswf_git_content',
     label: 'Bound committed file content',
-    description: 'Return exact bytes for one allowlisted regular file from the coordinator-bound base or candidate commit. Select only a bound path and slot, plus an optional byte `offset` and `length` (given together) to read part of a large file; no repository or revision can be supplied.',
+    description:
+      'Return exact bytes for one allowlisted regular file from the coordinator-bound base or candidate commit. Select only a bound path and slot, plus an optional byte `offset` and `length` (given together) to read part of a large file; no repository or revision can be supplied.',
     parameters: {
       type: 'object',
-      properties: { slot: { type: 'string' }, path: { type: 'string' }, offset: { type: 'integer', minimum: 0 }, length: { type: 'integer', minimum: 1 } },
+      properties: {
+        slot: { type: 'string' },
+        path: { type: 'string' },
+        offset: { type: 'integer', minimum: 0 },
+        length: { type: 'integer', minimum: 1 },
+      },
       required: ['slot', 'path'],
       additionalProperties: false,
     },
-    async execute(_toolCallId, params) { return run('content', 'Committed content unavailable', params); },
+    async execute(_toolCallId, params) {
+      return run('content', 'Committed content unavailable', params);
+    },
   });
 
   pi.registerTool({
     name: 'isswf_git_diff',
     label: 'Bound committed Git diff',
-    description: 'Return the exact bounded committed patch between the coordinator-bound commits. A valid-UTF-8 patch returns as text beside its byte count and SHA-256, non-UTF-8 bytes as base64; no arguments are accepted.',
+    description:
+      'Return the exact bounded committed patch between the coordinator-bound commits. A valid-UTF-8 patch returns as text beside its byte count and SHA-256, non-UTF-8 bytes as base64; no arguments are accepted.',
     parameters: noArguments,
-    async execute(_toolCallId, params) { return run('diff', 'Diff evidence unavailable', params); },
+    async execute(_toolCallId, params) {
+      return run('diff', 'Diff evidence unavailable', params);
+    },
   });
 }

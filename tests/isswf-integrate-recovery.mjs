@@ -2,7 +2,19 @@ import assert from 'node:assert/strict';
 import { existsSync, writeFileSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fakeGh, fixture, forgeCommit, git, integrate, jobState, put, request, slash, temp, merged } from './support/integrate-fixture.mjs';
+import {
+  fakeGh,
+  fixture,
+  forgeCommit,
+  git,
+  integrate,
+  jobState,
+  put,
+  request,
+  slash,
+  temp,
+  merged,
+} from './support/integrate-fixture.mjs';
 
 try {
   // After a failed push the close commit exists only locally: a rerun refuses `primary-diverged`, `state` says merged with the local divergence, and the refusal names the push to run by hand.
@@ -21,15 +33,35 @@ try {
     assert.equal(rerun.divergence, 'local-ahead');
     assert.match(rerun.next, /push origin HEAD:refs\/heads\/main/u);
     assert.ok(rerun.next.includes(`-C "${slash(f.project)}"`), 'the checkout path is quoted with forward slashes');
-    assert.match(rerun.next, /log origin\/main\.\.HEAD/u, 'the push is preceded by the listing of the commits only here');
-    assert.equal(fake.calls.filter(argv => argv[1] === 'merge').length, 1, 'a rerun does not merge again');
+    assert.match(
+      rerun.next,
+      /log origin\/main\.\.HEAD/u,
+      'the push is preceded by the listing of the commits only here',
+    );
+    assert.equal(fake.calls.filter((argv) => argv[1] === 'merge').length, 1, 'a rerun does not merge again');
     assert.equal(existsSync(f.worktree), true);
-    const status = await jobState({ project: f.project, initiative: 'I0001', job: 'J001', branch: f.branch, head: f.head, pr: '1', gh: fake.gh });
+    const status = await jobState({
+      project: f.project,
+      initiative: 'I0001',
+      job: 'J001',
+      branch: f.branch,
+      head: f.head,
+      pr: '1',
+      gh: fake.gh,
+    });
     assert.equal(status.state, 'merged');
     assert.equal(status.detail.divergence, 'local-ahead');
     // `state` does not require the primary checkout to be on the base branch, so the step names the local base ref, not HEAD.
     git(f.project, 'checkout', '-q', '-b', 'elsewhere');
-    const elsewhere = await jobState({ project: f.project, initiative: 'I0001', job: 'J001', branch: f.branch, head: f.head, pr: '1', gh: fake.gh });
+    const elsewhere = await jobState({
+      project: f.project,
+      initiative: 'I0001',
+      job: 'J001',
+      branch: f.branch,
+      head: f.head,
+      pr: '1',
+      gh: fake.gh,
+    });
     git(f.project, 'checkout', '-q', 'main');
     assert.equal(elsewhere.detail.divergence, 'local-ahead');
     assert.match(elsewhere.detail.next, /push origin refs\/heads\/main:refs\/heads\/main/u);
@@ -47,12 +79,22 @@ try {
   }
   // A local base with commits the remote lacks, and no longer ahead of it, is `diverged`: the step is a manual reconcile, never a push.
   {
-    const f = await fixture(), fake = fakeGh(f);
+    const f = await fixture(),
+      fake = fakeGh(f);
     fake.forgeMerge();
     forgeCommit(f, { 'other.txt': 'x\n' }, 'another contributor');
     await put(f.project, 'local.txt', 'y\n');
-    git(f.project, 'add', '-A'); git(f.project, 'commit', '-qm', 'local only');
-    const status = await jobState({ project: f.project, initiative: 'I0001', job: 'J001', branch: f.branch, head: f.head, pr: '1', gh: fake.gh });
+    git(f.project, 'add', '-A');
+    git(f.project, 'commit', '-qm', 'local only');
+    const status = await jobState({
+      project: f.project,
+      initiative: 'I0001',
+      job: 'J001',
+      branch: f.branch,
+      head: f.head,
+      pr: '1',
+      gh: fake.gh,
+    });
     assert.equal(status.state, 'merged');
     assert.equal(status.detail.divergence, 'diverged');
     assert.match(status.detail.next, /reconcile/u);
@@ -64,7 +106,8 @@ try {
   }
   // A worktree that cannot be removed (a locked one stands in for a Windows file lock) leaves the close on the remote: a rerun answers `already-closed` and names the removal.
   {
-    const f = await fixture(), fake = fakeGh(f);
+    const f = await fixture(),
+      fake = fakeGh(f);
     git(f.project, 'worktree', 'lock', f.worktree);
     const first = await integrate(request(f, fake.gh));
     assert.equal(first.code, 'post-merge-failed', JSON.stringify(first));

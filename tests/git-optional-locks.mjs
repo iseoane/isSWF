@@ -15,8 +15,12 @@ function withoutComments(text) {
   let out = '';
   for (let i = 0; i < text.length;) {
     const two = text.slice(i, i + 2);
-    if (two === '//') { while (i < text.length && text[i] !== '\n') { out += ' '; i++; } }
-    else if (two === '/*') {
+    if (two === '//') {
+      while (i < text.length && text[i] !== '\n') {
+        out += ' ';
+        i++;
+      }
+    } else if (two === '/*') {
       const end = text.indexOf('*/', i + 2);
       const stop = end === -1 ? text.length : end + 2;
       out += text.slice(i, stop).replace(/[^\n]/gu, ' ');
@@ -34,8 +38,10 @@ function withoutComments(text) {
 function callText(text, open) {
   let depth = 0;
   for (let i = open; i < text.length; i++) {
-    if (/['"`]/u.test(text[i])) { const quote = text[i++]; while (i < text.length && text[i] !== quote) i += text[i] === '\\' ? 2 : 1; }
-    else if (text[i] === '(') depth++;
+    if (/['"`]/u.test(text[i])) {
+      const quote = text[i++];
+      while (i < text.length && text[i] !== quote) i += text[i] === '\\' ? 2 : 1;
+    } else if (text[i] === '(') depth++;
     else if (text[i] === ')' && --depth === 0) return text.slice(open, i + 1);
   }
   return text.slice(open);
@@ -54,20 +60,39 @@ function unlockedSpawns(file, source) {
 
 // The checker catches an unmarked call and accepts a marked one, in the spawn shapes this repository uses.
 assert.deepEqual(unlockedSpawns('a', "execFile('git', argv, { cwd });"), ['a:1']);
-assert.deepEqual(unlockedSpawns('a', "spawnSync('git', args, { cwd, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });"), []);
+assert.deepEqual(
+  unlockedSpawns('a', "spawnSync('git', args, { cwd, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });"),
+  [],
+);
 assert.deepEqual(unlockedSpawns('a', "\n$.process.run(['git', ...argv], { cwd })\n;"), ['a:2']);
 assert.deepEqual(unlockedSpawns('a', "$.process.run(['git', '--no-optional-locks', ...argv], { cwd });"), []);
 // A raw call before a marked one in a file without semicolons is reported, and so is a marker that appears only in a comment.
-assert.deepEqual(unlockedSpawns('a', "$.process.run(['git', 'status'], { cwd })\nconst g = () => $.process.run(['git', '--no-optional-locks'], { cwd })\n"), ['a:1']);
+assert.deepEqual(
+  unlockedSpawns(
+    'a',
+    "$.process.run(['git', 'status'], { cwd })\nconst g = () => $.process.run(['git', '--no-optional-locks'], { cwd })\n",
+  ),
+  ['a:1'],
+);
 assert.deepEqual(unlockedSpawns('a', "// GIT_OPTIONAL_LOCKS=0\nexecFile('git', argv, { cwd })\n"), ['a:2']);
 assert.deepEqual(unlockedSpawns('a', "execFile('git', argv, { cwd, /* --no-optional-locks */ })"), ['a:1']);
-assert.deepEqual(unlockedSpawns('a', "spawnSync('git', ['status'], { env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } })\nspawnSync('git', ['log'])"), ['a:2']);
+assert.deepEqual(
+  unlockedSpawns(
+    'a',
+    "spawnSync('git', ['status'], { env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } })\nspawnSync('git', ['log'])",
+  ),
+  ['a:2'],
+);
 
 const scanned = [
-  ...(await readdir(join(source, 'hooks'))).filter(name => name.endsWith('.tsx') && !name.endsWith('.test.tsx')).map(name => `hooks/${name}`),
+  ...(await readdir(join(source, 'hooks')))
+    .filter((name) => name.endsWith('.tsx') && !name.endsWith('.test.tsx'))
+    .map((name) => `hooks/${name}`),
   'tools/isswf-plan.mjs',
   'tools/isswf-intake.mjs',
-  ...(await readdir(join(source, 'tools'))).filter(name => /guard|pi-extension|verify|record-check/u.test(name)).map(name => `tools/${name}`),
+  ...(await readdir(join(source, 'tools')))
+    .filter((name) => /guard|pi-extension|verify|record-check/u.test(name))
+    .map((name) => `tools/${name}`),
 ];
 const violations = [];
 for (const file of scanned) violations.push(...unlockedSpawns(file, await readFile(join(source, file), 'utf8')));

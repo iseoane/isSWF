@@ -5,10 +5,14 @@ import { validateDiffBinding, validateBinding, validateContentBinding } from './
 
 // One owner of how a native host invokes the public Git evidence CLI and verifies what it returns.
 // Pi and the Claude MCP server share it; each supplies its own trusted launch-binding source and CLI path.
-const bindingNamespaces = Object.freeze({ identity: 'isswf.git-evidence/1', diff: 'isswf.git-evidence.diff/1', content: 'isswf.git-evidence.content/1' });
+const bindingNamespaces = Object.freeze({
+  identity: 'isswf.git-evidence/1',
+  diff: 'isswf.git-evidence.diff/1',
+  content: 'isswf.git-evidence.content/1',
+});
 const validators = { identity: validateBinding, diff: validateDiffBinding, content: validateContentBinding };
 
-const freeze = value => {
+const freeze = (value) => {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
     for (const child of Object.values(value)) freeze(child);
     Object.freeze(value);
@@ -20,12 +24,20 @@ const freeze = value => {
 export function captureBinding(raw, operation, missingMessage) {
   try {
     let parsed;
-    try { parsed = JSON.parse(raw ?? 'null'); } catch { throw Error('launch binding is not valid JSON'); }
+    try {
+      parsed = JSON.parse(raw ?? 'null');
+    } catch {
+      throw Error('launch binding is not valid JSON');
+    }
     const key = bindingNamespaces[operation];
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !Object.hasOwn(parsed, key)) throw Error(missingMessage);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !Object.hasOwn(parsed, key))
+      throw Error(missingMessage);
     return { binding: freeze(validators[operation](parsed[key])) };
   } catch (error) {
-    return { binding: null, error: typeof error?.message === 'string' ? error.message.slice(0, 160) : 'invalid trusted launch binding' };
+    return {
+      binding: null,
+      error: typeof error?.message === 'string' ? error.message.slice(0, 160) : 'invalid trusted launch binding',
+    };
   }
 }
 
@@ -33,24 +45,50 @@ export const diffChunkParameters = Object.freeze({ chunk: Object.freeze({ type: 
 
 // Reject any argument shape the model-facing schema does not promise. Diff accepts `chunk` only when the host offers chunking.
 export function checkArguments(operation, params, { chunked = false } = {}) {
-  const keys = Object.keys(params ?? {}).sort().join(',');
-  if (params !== undefined && params !== null && (typeof params !== 'object' || Array.isArray(params))) throw Error(`This ${operation} tool arguments must be an object.`);
+  const keys = Object.keys(params ?? {})
+    .sort()
+    .join(',');
+  if (params !== undefined && params !== null && (typeof params !== 'object' || Array.isArray(params)))
+    throw Error(`This ${operation} tool arguments must be an object.`);
   if (operation === 'identity' && keys !== '') throw Error('This identity tool accepts no arguments.');
   if (operation === 'diff') {
     if (!chunked && keys !== '') throw Error('This diff tool accepts no arguments.');
     if (chunked && keys !== '' && keys !== 'chunk') throw Error('This diff tool accepts only a chunk number.');
-    if (chunked && keys === 'chunk' && !(Number.isSafeInteger(params.chunk) && params.chunk >= 1)) throw Error('The diff chunk must be a positive integer.');
+    if (chunked && keys === 'chunk' && !(Number.isSafeInteger(params.chunk) && params.chunk >= 1))
+      throw Error('The diff chunk must be a positive integer.');
   }
   if (operation === 'content') {
-    if (!['path,slot', 'length,offset,path,slot'].includes(keys) || !['base', 'candidate'].includes(params.slot) || typeof params.path !== 'string') throw Error('This content tool accepts only an allowlisted path, a base/candidate slot and an optional byte offset and length.');
-    if (keys !== 'path,slot' && !(Number.isSafeInteger(params.offset) && params.offset >= 0 && Number.isSafeInteger(params.length) && params.length >= 1)) throw Error('The content offset must be a non-negative integer and the length a positive integer.');
+    if (
+      !['path,slot', 'length,offset,path,slot'].includes(keys) ||
+      !['base', 'candidate'].includes(params.slot) ||
+      typeof params.path !== 'string'
+    )
+      throw Error(
+        'This content tool accepts only an allowlisted path, a base/candidate slot and an optional byte offset and length.',
+      );
+    if (
+      keys !== 'path,slot' &&
+      !(
+        Number.isSafeInteger(params.offset) &&
+        params.offset >= 0 &&
+        Number.isSafeInteger(params.length) &&
+        params.length >= 1
+      )
+    )
+      throw Error('The content offset must be a non-negative integer and the length a positive integer.');
   }
 }
 
 const specifications = {
-  identity: { label: 'Identity', statuses: ['ok', 'error'], maxBuffer: binding => binding.outputBytes + 1024 },
+  identity: { label: 'Identity', statuses: ['ok', 'error'], maxBuffer: (binding) => binding.outputBytes + 1024 },
   diff: { label: 'Diff', statuses: ['ok', 'error'], maxBuffer: () => 263168, response: 262144, display: 524288 },
-  content: { label: 'Content', statuses: ['ok', 'absent', 'error'], maxBuffer: () => 100000, response: 98304, display: 196608 },
+  content: {
+    label: 'Content',
+    statuses: ['ok', 'absent', 'error'],
+    maxBuffer: () => 100000,
+    response: 98304,
+    display: 196608,
+  },
 };
 
 // Split verified patch bytes into fixed-size chunks that end on UTF-8 character boundaries whenever possible.
@@ -70,7 +108,13 @@ function chunkBoundaries(patch, size) {
   return bounds.length ? bounds : [[0, 0]];
 }
 
-const decodeUtf8 = bytes => { try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); } catch { return null; } };
+const decodeUtf8 = (bytes) => {
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+};
 
 // The model-visible JSON carries the verified metadata and its encoding statement; the exact bytes ride beside it as a UTF-8
 // text view when they decode, and only bytes without one keep their base64 in the JSON. A host that persists an oversized
@@ -84,12 +128,30 @@ const modelVisible = (details, dataKeys) => {
 // Throws unless a successful result carries the bound provenance and the operation's own fields; a refusal may omit fields
 // (the CLI bounds its error output), but any field it reports that contradicts the binding also throws.
 function checkProvenance(operation, evidence, binding, { slot, path, offset, length }) {
-  const expected = { repository: binding.repository, baseSha: binding.baseSha, candidateSha: binding.candidateSha, bindingSha256: createHash('sha256').update(JSON.stringify(binding)).digest('hex') };
+  const expected = {
+    repository: binding.repository,
+    baseSha: binding.baseSha,
+    candidateSha: binding.candidateSha,
+    bindingSha256: createHash('sha256').update(JSON.stringify(binding)).digest('hex'),
+  };
   if (operation === 'identity') expected.gitExecutable = binding.gitExecutable;
-  if (operation === 'content') Object.assign(expected, { commitSha: slot === 'base' ? binding.baseSha : binding.candidateSha, path });
-  if (operation === 'content' && evidence.status === 'ok' && (offset === undefined ? evidence.range !== undefined : evidence.range?.offset !== offset || evidence.range.length !== evidence.contentBytes || evidence.contentBytes > length)) throw Error('Content CLI returned a range that was not requested.');
+  if (operation === 'content')
+    Object.assign(expected, { commitSha: slot === 'base' ? binding.baseSha : binding.candidateSha, path });
+  if (
+    operation === 'content' &&
+    evidence.status === 'ok' &&
+    (offset === undefined
+      ? evidence.range !== undefined
+      : evidence.range?.offset !== offset ||
+        evidence.range.length !== evidence.contentBytes ||
+        evidence.contentBytes > length)
+  )
+    throw Error('Content CLI returned a range that was not requested.');
   const entries = Object.entries(expected);
-  const consistent = evidence.status === 'error' ? entries.every(([key, value]) => evidence[key] === undefined || evidence[key] === value) : entries.every(([key, value]) => evidence[key] === value);
+  const consistent =
+    evidence.status === 'error'
+      ? entries.every(([key, value]) => evidence[key] === undefined || evidence[key] === value)
+      : entries.every(([key, value]) => evidence[key] === value);
   if (!consistent) throw Error(`${specifications[operation].label} CLI returned mismatched bound provenance.`);
 }
 
@@ -100,58 +162,124 @@ function checkProvenance(operation, evidence, binding, { slot, path, offset, len
  */
 export function invokeEvidence({ cli, operation, binding, slot, path, offset, length, chunk = 1, chunkBytes }) {
   const spec = specifications[operation];
-  const result = spawnSync(process.execPath, [cli, operation, ...(operation === 'content' ? [slot, path, ...(offset === undefined ? [] : [String(offset), String(length)])] : [])], {
-    input: JSON.stringify(binding), encoding: 'utf8', shell: false, windowsHide: true,
-    timeout: binding.timeoutMs + 2000, maxBuffer: spec.maxBuffer(binding),
-    env: { PATH: dirname(process.execPath), HOME: process.platform === 'win32' ? 'C:\\' : '/nonexistent', LC_ALL: 'C' },
-    stdio: ['pipe', 'pipe', 'ignore'],
-  });
-  if (result.error) throw Error(result.error.code === 'ETIMEDOUT' ? `${spec.label} CLI timed out.` : `${spec.label} CLI could not be started.`);
+  const result = spawnSync(
+    process.execPath,
+    [
+      cli,
+      operation,
+      ...(operation === 'content'
+        ? [slot, path, ...(offset === undefined ? [] : [String(offset), String(length)])]
+        : []),
+    ],
+    {
+      input: JSON.stringify(binding),
+      encoding: 'utf8',
+      shell: false,
+      windowsHide: true,
+      timeout: binding.timeoutMs + 2000,
+      maxBuffer: spec.maxBuffer(binding),
+      env: {
+        PATH: dirname(process.execPath),
+        HOME: process.platform === 'win32' ? 'C:\\' : '/nonexistent',
+        LC_ALL: 'C',
+      },
+      stdio: ['pipe', 'pipe', 'ignore'],
+    },
+  );
+  if (result.error)
+    throw Error(
+      result.error.code === 'ETIMEDOUT' ? `${spec.label} CLI timed out.` : `${spec.label} CLI could not be started.`,
+    );
   let evidence;
-  try { evidence = JSON.parse(result.stdout); }
-  catch { throw Error(`${spec.label} CLI returned invalid bounded output.`); }
-  if (!evidence || !spec.statuses.includes(evidence.status) || evidence.version !== 1 || (operation !== 'identity' && evidence.operation !== operation)) throw Error(`${spec.label} CLI returned an invalid result.`);
-  const failed = !(result.status === 0 && (operation === 'identity' ? evidence.status === 'ok' : evidence.status !== 'error'));
+  try {
+    evidence = JSON.parse(result.stdout);
+  } catch {
+    throw Error(`${spec.label} CLI returned invalid bounded output.`);
+  }
+  if (
+    !evidence ||
+    !spec.statuses.includes(evidence.status) ||
+    evidence.version !== 1 ||
+    (operation !== 'identity' && evidence.operation !== operation)
+  )
+    throw Error(`${spec.label} CLI returned an invalid result.`);
+  const failed = !(
+    result.status === 0 && (operation === 'identity' ? evidence.status === 'ok' : evidence.status !== 'error')
+  );
   checkProvenance(operation, evidence, binding, { slot, path, offset, length });
-  if (operation === 'identity') return { content: [{ type: 'text', text: JSON.stringify(evidence) }], details: evidence, ...(failed ? { isError: true } : {}) };
+  if (operation === 'identity')
+    return {
+      content: [{ type: 'text', text: JSON.stringify(evidence) }],
+      details: evidence,
+      ...(failed ? { isError: true } : {}),
+    };
 
   const serialized = JSON.stringify(evidence);
-  if (Buffer.byteLength(serialized + '\n') > spec.response) throw Error(`${spec.label} CLI returned output beyond its response bound.`);
+  if (Buffer.byteLength(serialized + '\n') > spec.response)
+    throw Error(`${spec.label} CLI returned output beyond its response bound.`);
   const details = { ...evidence };
   const content = [{ type: 'text', text: serialized }];
   if (evidence.status === 'ok') {
     const field = operation === 'diff' ? 'patch' : 'content';
     const encodingKey = operation === 'diff' ? 'patchEncoding' : 'contentEncoding';
-    if (evidence[encodingKey] !== 'base64' || typeof evidence[field] !== 'string') throw Error(operation === 'diff' ? 'Diff CLI returned invalid patch encoding.' : 'Content CLI returned invalid byte encoding.');
+    if (evidence[encodingKey] !== 'base64' || typeof evidence[field] !== 'string')
+      throw Error(
+        operation === 'diff'
+          ? 'Diff CLI returned invalid patch encoding.'
+          : 'Content CLI returned invalid byte encoding.',
+      );
     const bytes = Buffer.from(evidence[field], 'base64');
     const lengthKey = operation === 'diff' ? 'patchBytes' : 'contentBytes';
     const digestKey = operation === 'diff' ? 'patchSha256' : 'contentSha256';
-    if (bytes.toString('base64') !== evidence[field] || bytes.length !== evidence[lengthKey] || bytes.length > binding.outputBytes || createHash('sha256').update(bytes).digest('hex') !== evidence[digestKey]) throw Error(operation === 'diff' ? 'Diff CLI patch integrity check failed.' : 'Committed content integrity check failed.');
+    if (
+      bytes.toString('base64') !== evidence[field] ||
+      bytes.length !== evidence[lengthKey] ||
+      bytes.length > binding.outputBytes ||
+      createHash('sha256').update(bytes).digest('hex') !== evidence[digestKey]
+    )
+      throw Error(
+        operation === 'diff' ? 'Diff CLI patch integrity check failed.' : 'Committed content integrity check failed.',
+      );
     const integrityKey = operation === 'diff' ? 'patchIntegrity' : 'contentIntegrity';
     details[integrityKey] = 'verified';
     if (operation === 'diff' && chunkBytes) {
       const bounds = chunkBoundaries(bytes, chunkBytes);
-      if (chunk > bounds.length) throw Error(`The diff chunk is out of range; the patch has ${bounds.length} chunk(s).`);
+      if (chunk > bounds.length)
+        throw Error(`The diff chunk is out of range; the patch has ${bounds.length} chunk(s).`);
       const [start, end] = bounds[chunk - 1];
       const piece = bytes.subarray(start, end);
       delete details.patch;
       delete details.patchEncoding;
-      Object.assign(details, { chunk, chunkCount: bounds.length, chunkBytes: piece.length, chunkOffset: start, chunkSha256: createHash('sha256').update(piece).digest('hex'), chunkEncoding: 'base64', chunkBase64: piece.toString('base64') });
+      Object.assign(details, {
+        chunk,
+        chunkCount: bounds.length,
+        chunkBytes: piece.length,
+        chunkOffset: start,
+        chunkSha256: createHash('sha256').update(piece).digest('hex'),
+        chunkEncoding: 'base64',
+        chunkBase64: piece.toString('base64'),
+      });
       const view = decodeUtf8(piece);
       details.patchTextEncoding = view === null ? 'unavailable-non-utf8' : 'utf8';
-      content[0].text = view === null ? JSON.stringify(details) : modelVisible(details, ['chunkBase64', 'chunkEncoding']);
+      content[0].text =
+        view === null ? JSON.stringify(details) : modelVisible(details, ['chunkBase64', 'chunkEncoding']);
       if (view !== null) content.push({ type: 'text', text: view });
       return { content, details, ...(failed ? { isError: true } : {}) };
     }
     const view = decodeUtf8(bytes);
-    details[operation === 'diff' ? 'patchTextEncoding' : 'contentTextEncoding'] = view === null ? 'unavailable-non-utf8' : 'utf8';
+    details[operation === 'diff' ? 'patchTextEncoding' : 'contentTextEncoding'] =
+      view === null ? 'unavailable-non-utf8' : 'utf8';
     if (view !== null) content.push({ type: 'text', text: view });
-    content[0].text = view === null ? JSON.stringify(details) : modelVisible(details, operation === 'diff' ? ['patch', 'patchEncoding'] : ['content', 'contentEncoding']);
+    content[0].text =
+      view === null
+        ? JSON.stringify(details)
+        : modelVisible(details, operation === 'diff' ? ['patch', 'patchEncoding'] : ['content', 'contentEncoding']);
     // A decodable result states every field once: the model-visible text carries the metadata beside the UTF-8 view, and
     // the details keep the exact verified bytes for a native consumer. Bytes that do not decode have no text view, so
     // their base64 appears in both the model-visible JSON and the details.
   }
   const output = { content, details, ...(failed ? { isError: true } : {}) };
-  if (Buffer.byteLength(JSON.stringify(output) + '\n') > spec.display) throw Error(`${spec.label} tool result exceeds its bounded display envelope.`);
+  if (Buffer.byteLength(JSON.stringify(output) + '\n') > spec.display)
+    throw Error(`${spec.label} tool result exceeds its bounded display envelope.`);
   return output;
 }

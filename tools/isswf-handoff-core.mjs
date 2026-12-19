@@ -10,17 +10,41 @@ const LINE_PREFIX = String.raw`^[ \t]*(?:[-*][ \t]+)?`;
 const ABSOLUTE_PATH = /^(?:[A-Za-z]:[\\/]|[\\/][^\\/\s])/u;
 // The attributes file the bound diff names, by platform; the core cannot see the platform, so it accepts either.
 const NULL_DEVICES = ['NUL', '/dev/null'];
-const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isSha = (value, length) => typeof value === 'string' && new RegExp(`^[0-9a-f]{${length}}$`, 'u').test(value);
 
 /**
  * The argument list of the bound `isswf_git_diff` tool, with `nullDevice` as the attributes file (`NUL` on Windows, `/dev/null` elsewhere).
  * tools/git-evidence.mjs runs it and tools/isswf-handoff.mjs writes it into the envelope, so the guard can compare it.
  */
-export const diffCommandArguments = (baseSha, candidateSha, nullDevice) => ['--no-pager', `--attr-source=${candidateSha}`, '-c', `core.attributesFile=${nullDevice}`, 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--binary', '--full-index', baseSha, candidateSha];
+export const diffCommandArguments = (baseSha, candidateSha, nullDevice) => [
+  '--no-pager',
+  `--attr-source=${candidateSha}`,
+  '-c',
+  `core.attributesFile=${nullDevice}`,
+  'diff',
+  '--no-color',
+  '--no-ext-diff',
+  '--no-textconv',
+  '--binary',
+  '--full-index',
+  baseSha,
+  candidateSha,
+];
 
 /** The argument list that prints the conflict resolution of a merge commit alone: the diff of the merge against a clean remerge of its parents, with attributes pinned and textconv off like the main diff. */
-export const remergeDiffArguments = (mergeSha, nullDevice) => ['--no-pager', `--attr-source=${mergeSha}`, '-c', `core.attributesFile=${nullDevice}`, 'show', '--no-color', '--no-ext-diff', '--no-textconv', '--remerge-diff', mergeSha];
+export const remergeDiffArguments = (mergeSha, nullDevice) => [
+  '--no-pager',
+  `--attr-source=${mergeSha}`,
+  '-c',
+  `core.attributesFile=${nullDevice}`,
+  'show',
+  '--no-color',
+  '--no-ext-diff',
+  '--no-textconv',
+  '--remerge-diff',
+  mergeSha,
+];
 
 /** Whether `git --version` output names Git 2.36 or later, the first release with `show --remerge-diff`; an unreadable version counts as unsupported. */
 export function supportsRemergeDiff(versionOutput) {
@@ -30,7 +54,8 @@ export function supportsRemergeDiff(versionOutput) {
 
 // The value after `label` on every line that gives one. The path is captured with a character class and trimmed afterwards: a lazy `.*?`
 // in front of a trailing-space pattern is quadratic on a long run of spaces.
-const lineValues = (body, label, value) => [...body.matchAll(new RegExp(`${LINE_PREFIX}${label}:?[ \\t]+${value}`, 'gmu'))].map(match => match[1].trimEnd());
+const lineValues = (body, label, value) =>
+  [...body.matchAll(new RegExp(`${LINE_PREFIX}${label}:?[ \\t]+${value}`, 'gmu'))].map((match) => match[1].trimEnd());
 
 // The one value a label has, `undefined` when it has none, or `{ conflict }` when its lines disagree.
 function single(values) {
@@ -48,13 +73,25 @@ export function handoffReferences(prompt) {
   const path = single(lineValues(body, 'handoff', String.raw`(\S[^\r\n]*)`));
   const sha256 = single(lineValues(body, 'handoff-sha256', String.raw`([0-9a-f]{64})[ \t\r]*$`));
   const candidate = single(lineValues(body, 'candidate', String.raw`([0-9a-f]{40})[ \t\r]*$`));
-  for (const [name, value] of [['handoff', path], ['handoff-sha256', sha256], ['candidate', candidate]]) {
+  for (const [name, value] of [
+    ['handoff', path],
+    ['handoff-sha256', sha256],
+    ['candidate', candidate],
+  ]) {
     if (value?.conflict) return { error: `the prompt has more than one \`${name}\` line with different values` };
   }
-  if (path === undefined) return { error: 'the prompt does not give the handoff file as a line `handoff: <absolute path>`' };
-  if (!ABSOLUTE_PATH.test(path)) return { error: `the handoff path ${path} must be an absolute local path (a drive path or one from the root, not a network share)` };
-  if (sha256 === undefined) return { error: 'the prompt does not give the 64-hex SHA-256 of the handoff file as a line `handoff-sha256: <hex>`' };
-  if (candidate === undefined) return { error: 'the prompt does not give the full 40-hex candidate SHA as a line `candidate <sha>`' };
+  if (path === undefined)
+    return { error: 'the prompt does not give the handoff file as a line `handoff: <absolute path>`' };
+  if (!ABSOLUTE_PATH.test(path))
+    return {
+      error: `the handoff path ${path} must be an absolute local path (a drive path or one from the root, not a network share)`,
+    };
+  if (sha256 === undefined)
+    return {
+      error: 'the prompt does not give the 64-hex SHA-256 of the handoff file as a line `handoff-sha256: <hex>`',
+    };
+  if (candidate === undefined)
+    return { error: 'the prompt does not give the full 40-hex candidate SHA as a line `candidate <sha>`' };
   return { path, sha256, candidate };
 }
 
@@ -65,7 +102,9 @@ async function readFile(io, path, label, limit, limitText) {
     if (typeof size === 'number' && size > limit) return { error: `the ${label} ${path} is over ${limitText}` };
     const bytes = await io.readBytes(path);
     if (bytes instanceof Uint8Array) return { bytes };
-  } catch { /* reported below */ }
+  } catch {
+    /* reported below */
+  }
   return { error: `the ${label} ${path} cannot be read` };
 }
 
@@ -82,7 +121,8 @@ export async function verifyHandoff({ prompt, host, agent, references, io }) {
   const file = await readFile(io, named.path, 'handoff file', MAX_HANDOFF_BYTES, '1 MiB');
   if (file.error) return file.error;
   if (file.bytes.length > MAX_HANDOFF_BYTES) return 'the handoff file is over 1 MiB';
-  if (sha256Hex(file.bytes) !== named.sha256) return `the handoff file ${named.path} does not match the handoff-sha256 in the prompt (it changed after the digest was taken)`;
+  if (sha256Hex(file.bytes) !== named.sha256)
+    return `the handoff file ${named.path} does not match the handoff-sha256 in the prompt (it changed after the digest was taken)`;
   let envelope;
   try {
     envelope = JSON.parse(new TextDecoder().decode(file.bytes));
@@ -93,46 +133,77 @@ export async function verifyHandoff({ prompt, host, agent, references, io }) {
   if (envelope.kind !== 'review') return 'the handoff is not a review handoff (kind review)';
   // A code-only review names no brief: the prompt's base and the envelope's mode, request and empty job identity stand in for it.
   const codeOnly = references.mode === 'code-only';
-  if (codeOnly !== (envelope.mode === 'code-only')) return codeOnly ? 'the handoff is not a code-only review handoff (mode code-only)' : 'a code-only review handoff needs a code-only prompt (review-mode: code-only)';
-  if (codeOnly && (envelope.initiative !== null || envelope.job !== null || envelope.brief !== null || typeof envelope.request !== 'string' || !envelope.request.trim())) return 'a code-only review handoff has no initiative, job or brief and carries the operator request';
+  if (codeOnly !== (envelope.mode === 'code-only'))
+    return codeOnly
+      ? 'the handoff is not a code-only review handoff (mode code-only)'
+      : 'a code-only review handoff needs a code-only prompt (review-mode: code-only)';
+  if (
+    codeOnly &&
+    (envelope.initiative !== null ||
+      envelope.job !== null ||
+      envelope.brief !== null ||
+      typeof envelope.request !== 'string' ||
+      !envelope.request.trim())
+  )
+    return 'a code-only review handoff has no initiative, job or brief and carries the operator request';
   const brief = isObject(envelope.brief) ? envelope.brief : {};
   for (const [field, actual, expected] of [
-    ['candidate', envelope.candidate, named.candidate], ['base', envelope.base, references.base],
-    ...(codeOnly ? [] : [['checkpoint', brief.checkpoint, references.checkpoint], ['initiative', envelope.initiative, references.initiative], ['job', envelope.job, references.job], ['brief revision', String(brief.revision), references.revision]]),
-  ]) if (actual !== expected) return `the handoff ${field} ${actual} is not the prompt's ${expected}`;
+    ['candidate', envelope.candidate, named.candidate],
+    ['base', envelope.base, references.base],
+    ...(codeOnly
+      ? []
+      : [
+          ['checkpoint', brief.checkpoint, references.checkpoint],
+          ['initiative', envelope.initiative, references.initiative],
+          ['job', envelope.job, references.job],
+          ['brief revision', String(brief.revision), references.revision],
+        ]),
+  ])
+    if (actual !== expected) return `the handoff ${field} ${actual} is not the prompt's ${expected}`;
   const reviewer = isObject(envelope.reviewer) ? envelope.reviewer : {};
   if (reviewer.host !== host) return `the handoff reviewer host ${reviewer.host} is not ${host}`;
   // The Claude agent is named with or without the plugin prefix, and the selection file may key it either way.
-  const bare = name => (typeof name === 'string' ? name.replace(/^isswf:/u, '') : name);
+  const bare = (name) => (typeof name === 'string' ? name.replace(/^isswf:/u, '') : name);
   if (bare(reviewer.agent) !== bare(agent)) return `the handoff reviewer agent ${reviewer.agent} is not ${agent}`;
   const diff = isObject(envelope.diff) ? envelope.diff : {};
-  if (typeof diff.path !== 'string' || !ABSOLUTE_PATH.test(diff.path)) return 'the handoff diff path must be an absolute local path (a drive path or one from the root, not a network share)';
+  if (typeof diff.path !== 'string' || !ABSOLUTE_PATH.test(diff.path))
+    return 'the handoff diff path must be an absolute local path (a drive path or one from the root, not a network share)';
   const argv = JSON.stringify(diff.argv);
-  if (!NULL_DEVICES.some(device => JSON.stringify(diffCommandArguments(envelope.base, envelope.candidate, device)) === argv)) return 'the handoff diff argv is not the argument list of the bound diff (isswf_git_diff) for this base and candidate';
-  if (!Number.isInteger(diff.bytes) || diff.bytes < 0 || diff.bytes > MAX_DIFF_BYTES || !isSha(diff.sha256, 64)) return 'the handoff diff needs an integer bytes up to 4 MiB and a 64-hex sha256';
+  if (
+    !NULL_DEVICES.some(
+      (device) => JSON.stringify(diffCommandArguments(envelope.base, envelope.candidate, device)) === argv,
+    )
+  )
+    return 'the handoff diff argv is not the argument list of the bound diff (isswf_git_diff) for this base and candidate';
+  if (!Number.isInteger(diff.bytes) || diff.bytes < 0 || diff.bytes > MAX_DIFF_BYTES || !isSha(diff.sha256, 64))
+    return 'the handoff diff needs an integer bytes up to 4 MiB and a 64-hex sha256';
   const patch = await readFile(io, diff.path, 'diff file', diff.bytes, `the ${diff.bytes} bytes the handoff records`);
   if (patch.error) return patch.error;
-  if (patch.bytes.length !== diff.bytes) return `the diff file has ${patch.bytes.length} bytes; the handoff records ${diff.bytes}`;
+  if (patch.bytes.length !== diff.bytes)
+    return `the diff file has ${patch.bytes.length} bytes; the handoff records ${diff.bytes}`;
   if (sha256Hex(patch.bytes) !== diff.sha256) return 'the diff file sha-256 does not match the handoff';
   return undefined;
 }
 
 /** The commit a review record names on its candidate line, or undefined when the line is missing or names no full SHA. */
-export const reviewCandidateOf = text => /^- Candidate commit SHA, or reproducible snapshot identity: *([0-9a-f]{40})\s*$/mu.exec(text)?.[1];
+export const reviewCandidateOf = (text) =>
+  /^- Candidate commit SHA, or reproducible snapshot identity: *([0-9a-f]{40})\s*$/mu.exec(text)?.[1];
 
 /** The commit a review record names on its base line, or undefined when the line is missing or names no full SHA. */
-export const reviewBaseOf = text => /^- Base commit SHA: *([0-9a-f]{40})\s*$/mu.exec(text)?.[1];
+export const reviewBaseOf = (text) => /^- Base commit SHA: *([0-9a-f]{40})\s*$/mu.exec(text)?.[1];
 
 // A coordinator override line excuses a code commit only when it is the template's own field and ends with the operator's decision in one exact form:
 // `Authority: operator YYYY-MM-DD in conversation ("decision")`, with ASCII or typographic double quotes, a real calendar date and a non-blank decision.
 // The commits a line names are read only from the text before its first ` Authority:` field, so a SHA in any authority clause or quoted decision is
 // not a target; text before that field holding a quotation or a backslash, or a second ` Authority:` field, leaves the line without operator authority.
-const OVERRIDE_FIELD = '- Coordinator override, recorded afterwards by the coordinator and never written into the verdicts above:';
+const OVERRIDE_FIELD =
+  '- Coordinator override, recorded afterwards by the coordinator and never written into the verdicts above:';
 const AUTHORITY_FIELD = ' Authority:';
 const OVERRIDE_LINE_BREAK = /\r\n|\r|\n/u;
-const OPERATOR_AUTHORITY = /^ Authority: operator (\d{4})-(\d{2})-(\d{2}) in conversation \((?:"([^"“”\\]*)"|“([^"“”\\]*)”)\)\.?\s*$/u;
+const OPERATOR_AUTHORITY =
+  /^ Authority: operator (\d{4})-(\d{2})-(\d{2}) in conversation \((?:"([^"“”\\]*)"|“([^"“”\\]*)”)\)\.?\s*$/u;
 const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-const isLeapYear = year => (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+const isLeapYear = (year) => (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 
 // `operator` when the line is the exact field, its targets carry no quotation and its single authority clause has the exact form, otherwise `coordinator`.
 function authorityOf(line, boundary) {
@@ -150,16 +221,19 @@ function authorityOf(line, boundary) {
 }
 
 /** The commits a review record's coordinator override lines name, each with the authority its line carries: `operator` when the line records the operator's decision, otherwise `coordinator`. */
-export const overrideCommitsOf = text => text.split(OVERRIDE_LINE_BREAK).filter(line => line.startsWith('- Coordinator override'))
-  .flatMap(line => {
-    const boundary = line.indexOf(AUTHORITY_FIELD);
-    const authority = authorityOf(line, boundary);
-    const commitText = boundary === -1 ? line : line.slice(0, boundary);
-    return (commitText.match(/\b[0-9a-f]{7,40}\b/gu) ?? []).map(commit => ({ commit, authority }));
-  });
+export const overrideCommitsOf = (text) =>
+  text
+    .split(OVERRIDE_LINE_BREAK)
+    .filter((line) => line.startsWith('- Coordinator override'))
+    .flatMap((line) => {
+      const boundary = line.indexOf(AUTHORITY_FIELD);
+      const authority = authorityOf(line, boundary);
+      const commitText = boundary === -1 ? line : line.slice(0, boundary);
+      return (commitText.match(/\b[0-9a-f]{7,40}\b/gu) ?? []).map((commit) => ({ commit, authority }));
+    });
 
 /** Documentation an override may excuse: anything under docs/ and the Markdown files at the repository root. */
-export const isDocsPath = path => path.startsWith('docs/') || (!path.includes('/') && /\.md$/iu.test(path));
+export const isDocsPath = (path) => path.startsWith('docs/') || (!path.includes('/') && /\.md$/iu.test(path));
 
 /**
  * Splits commits into those that still need a review and those a coordinator override excuses.
@@ -168,21 +242,27 @@ export const isDocsPath = path => path.startsWith('docs/') || (!path.includes('/
  * @param {{ commits: {commit: string, paths: string[]}[], overrides: {commit: string, authority: 'operator' | 'coordinator'}[] }} input
  */
 export function uncoveredCommits({ commits, overrides }) {
-  const uncovered = [], overridden = [];
+  const uncovered = [],
+    overridden = [];
   for (const entry of commits) {
-    const named = overrides.filter(override => entry.commit.startsWith(override.commit));
-    const authority = named.find(override => override.authority === 'operator')?.authority ?? named[0]?.authority;
-    if (authority !== undefined && (authority === 'operator' || entry.paths.every(isDocsPath))) overridden.push({ ...entry, authority });
+    const named = overrides.filter((override) => entry.commit.startsWith(override.commit));
+    const authority = named.find((override) => override.authority === 'operator')?.authority ?? named[0]?.authority;
+    if (authority !== undefined && (authority === 'operator' || entry.paths.every(isDocsPath)))
+      overridden.push({ ...entry, authority });
     else uncovered.push(entry);
   }
   return { uncovered, overridden };
 }
 
 const K = Uint32Array.from([
-  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98,
+  0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786,
+  0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8,
+  0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
+  0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819,
+  0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a,
+  0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+  0xc67178f2,
 ]);
 const rotr = (value, bits) => (value >>> bits) | (value << (32 - bits));
 
@@ -192,7 +272,9 @@ const rotr = (value, bits) => (value >>> bits) | (value << (32 - bits));
  * @param {Uint8Array} bytes
  */
 export function sha256Hex(bytes) {
-  const state = Uint32Array.from([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
+  const state = Uint32Array.from([
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+  ]);
   // The message, a 0x80 byte, zeros and the bit length as a 64-bit big-endian number, in whole 64-byte blocks.
   const padded = new Uint8Array(Math.ceil((bytes.length + 9) / 64) * 64);
   padded.set(bytes);
@@ -204,33 +286,53 @@ export function sha256Hex(bytes) {
   for (let offset = 0; offset < padded.length; offset += 64) {
     for (let i = 0; i < 16; i += 1) schedule[i] = view.getUint32(offset + i * 4);
     for (let i = 16; i < 64; i += 1) {
-      const a = schedule[i - 15], b = schedule[i - 2];
-      schedule[i] = schedule[i - 16] + (rotr(a, 7) ^ rotr(a, 18) ^ (a >>> 3)) + schedule[i - 7] + (rotr(b, 17) ^ rotr(b, 19) ^ (b >>> 10));
+      const a = schedule[i - 15],
+        b = schedule[i - 2];
+      schedule[i] =
+        schedule[i - 16] +
+        (rotr(a, 7) ^ rotr(a, 18) ^ (a >>> 3)) +
+        schedule[i - 7] +
+        (rotr(b, 17) ^ rotr(b, 19) ^ (b >>> 10));
     }
     let [a, b, c, d, e, f, g, h] = state;
     for (let i = 0; i < 64; i += 1) {
       const first = h + (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + schedule[i];
       const second = (rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c));
-      h = g; g = f; f = e; e = (d + first) >>> 0; d = c; c = b; b = a; a = (first + second) >>> 0;
+      h = g;
+      g = f;
+      f = e;
+      e = (d + first) >>> 0;
+      d = c;
+      c = b;
+      b = a;
+      a = (first + second) >>> 0;
     }
-    state[0] += a; state[1] += b; state[2] += c; state[3] += d; state[4] += e; state[5] += f; state[6] += g; state[7] += h;
+    state[0] += a;
+    state[1] += b;
+    state[2] += c;
+    state[3] += d;
+    state[4] += e;
+    state[5] += f;
+    state[6] += g;
+    state[7] += h;
   }
-  return Array.from(state, word => word.toString(16).padStart(8, '0')).join('');
+  return Array.from(state, (word) => word.toString(16).padStart(8, '0')).join('');
 }
 
 export const CONSUMERS_SCHEMA = 'isswf.consumers/1';
 // The bounds of the consumer list: symbols searched, files listed (callers and tests each), references kept and characters kept per source line.
 export const CONSUMER_LIMITS = { symbols: 40, filesPerKind: 8, references: 120, textChars: 200 };
-const DECLARATION = /^(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\*?|class|const|let|var|def|fn|func|type|interface|enum|struct|trait)\s+([A-Za-z_$][\w$]{2,})/u;
+const DECLARATION =
+  /^(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\*?|class|const|let|var|def|fn|func|type|interface|enum|struct|trait)\s+([A-Za-z_$][\w$]{2,})/u;
 // Paths whose symbols and consumers a reviewer does not trace: documentation, isSWF state and lock or data files.
 const NOT_CODE_PATH = /(?:^|\/)(?:\.factory|\.isswf|docs)\/|\.(?:md|json|lock|txt|ya?ml)$/iu;
 const TEST_PATH = /(?:^|\/)(?:tests?|__tests__|spec)\/|\.(?:test|spec)\.[a-z]+$/iu;
 
 /** Whether a repository path is a test file. */
-export const isTestPath = path => TEST_PATH.test(path);
+export const isTestPath = (path) => TEST_PATH.test(path);
 
 /** Whether a repository path is source code a consumer search may name: not documentation, isSWF state or a data file. */
-export const isCodePath = path => !NOT_CODE_PATH.test(path);
+export const isCodePath = (path) => !NOT_CODE_PATH.test(path);
 
 /**
  * The names of the symbols a unified diff changes, in first-seen order, and whether the limit cut the list. A symbol is a top-level
@@ -260,7 +362,8 @@ export function changedSymbols(diffText) {
 /** The `path:line` places the "Called by" line of `codegraph node` output lists, as `{ path, line }`; an output without that line lists none. */
 export function codegraphCallers(output) {
   const line = /^\*\*Called by ←\*\*\s*(.*)$/mu.exec(String(output))?.[1] ?? '';
-  return [...line.matchAll(/\(([^()\s]+):(\d+)(?:,[^()]*)?\)/gu)].map(match => ({ path: match[1], line: Number(match[2]) }))
+  return [...line.matchAll(/\(([^()\s]+):(\d+)(?:,[^()]*)?\)/gu)]
+    .map((match) => ({ path: match[1], line: Number(match[2]) }))
     .filter(({ path }) => !/^(?:[A-Za-z]:|\/)|\\|(?:^|\/)\.\.(?:\/|$)/u.test(path));
 }
 
@@ -278,11 +381,24 @@ export function consumersBlock({ source, candidate, found, symbolsTruncated = fa
     const listed = [];
     for (const ref of refs) {
       const kind = isTestPath(ref.path) ? 'test' : 'caller';
-      if (!kept[kind].has(ref.path) && kept[kind].size >= CONSUMER_LIMITS.filesPerKind) { truncated.add('files'); continue; }
-      if (references >= CONSUMER_LIMITS.references) { truncated.add('references'); continue; }
+      if (!kept[kind].has(ref.path) && kept[kind].size >= CONSUMER_LIMITS.filesPerKind) {
+        truncated.add('files');
+        continue;
+      }
+      if (references >= CONSUMER_LIMITS.references) {
+        truncated.add('references');
+        continue;
+      }
       kept[kind].add(ref.path);
       references += 1;
-      listed.push({ path: ref.path, line: ref.line, kind, text: String(ref.text ?? '').trim().slice(0, CONSUMER_LIMITS.textChars) });
+      listed.push({
+        path: ref.path,
+        line: ref.line,
+        kind,
+        text: String(ref.text ?? '')
+          .trim()
+          .slice(0, CONSUMER_LIMITS.textChars),
+      });
     }
     if (listed.length) symbols.push({ symbol, references: listed });
   }
@@ -291,25 +407,76 @@ export function consumersBlock({ source, candidate, found, symbolsTruncated = fa
 }
 
 /** The `isswf.handoff/1` envelope for a review: the one place that fixes its keys and their order. `reviewGuide` is REVIEW.md at the base, its copy, and whether the candidate changes it. */
-export function buildEnvelope({ mode, initiative, job, base, candidate, diff, deltaDiff, brief, request, reviewGuide, remergeDiffs = [], round, priorReviews, reviewer, resources, checks, consumers, riskFloors, visualSurfaces }) {
+export function buildEnvelope({
+  mode,
+  initiative,
+  job,
+  base,
+  candidate,
+  diff,
+  deltaDiff,
+  brief,
+  request,
+  reviewGuide,
+  remergeDiffs = [],
+  round,
+  priorReviews,
+  reviewer,
+  resources,
+  checks,
+  consumers,
+  riskFloors,
+  visualSurfaces,
+}) {
   return {
-    schema: HANDOFF_SCHEMA, kind: 'review', ...(mode === 'code-only' && { mode }), initiative, job, base, candidate,
+    schema: HANDOFF_SCHEMA,
+    kind: 'review',
+    ...(mode === 'code-only' && { mode }),
+    initiative,
+    job,
+    base,
+    candidate,
     diff: { path: diff.path, argv: diff.argv, bytes: diff.bytes, sha256: diff.sha256 },
     // A merge of the base branch shows its conflict resolution in no other file, so each merge gets its own remerge diff beside the diff.
     remergeDiffs: remergeDiffs.map(({ merge, path, bytes, sha256 }) => ({ merge, path, bytes, sha256 })),
     // A delta review reads the unreviewed range from its own delta diff beside the diff, so the envelope carries its since, path, byte count and SHA-256 the same way.
-    ...(deltaDiff && { deltaDiff: { since: deltaDiff.since, path: deltaDiff.path, bytes: deltaDiff.bytes, sha256: deltaDiff.sha256 } }),
-    brief: brief ? { path: brief.path, revision: brief.revision, checkpoint: brief.checkpoint, blob: brief.blob ?? null } : null,
+    ...(deltaDiff && {
+      deltaDiff: { since: deltaDiff.since, path: deltaDiff.path, bytes: deltaDiff.bytes, sha256: deltaDiff.sha256 },
+    }),
+    brief: brief
+      ? { path: brief.path, revision: brief.revision, checkpoint: brief.checkpoint, blob: brief.blob ?? null }
+      : null,
     ...(mode === 'code-only' && { request }),
-    reviewGuide: { path: 'REVIEW.md', revision: reviewGuide?.revision ?? null, blob: reviewGuide?.blob ?? null, copy: reviewGuide?.copy ?? null, changed: reviewGuide?.changed ?? false },
-    round, priorReviews: [...priorReviews],
+    reviewGuide: {
+      path: 'REVIEW.md',
+      revision: reviewGuide?.revision ?? null,
+      blob: reviewGuide?.blob ?? null,
+      copy: reviewGuide?.copy ?? null,
+      changed: reviewGuide?.changed ?? false,
+    },
+    round,
+    priorReviews: [...priorReviews],
     reviewer: { host: reviewer.host, agent: reviewer.agent, model: reviewer.model, effort: reviewer.effort },
     resources: resources.map(({ path, absolutePath, blob }) => ({ path, absolutePath, blob: blob ?? null })),
     // The mechanical floors the reviewer may not grade below, with the reason of each (see isswf-risk-floor-core.mjs).
-    ...(riskFloors && { riskFloors: { floors: riskFloors.floors.map(({ dimension, level, source, reason }) => ({ dimension, level, source, reason })), line: riskFloors.line } }),
+    ...(riskFloors && {
+      riskFloors: {
+        floors: riskFloors.floors.map(({ dimension, level, source, reason }) => ({ dimension, level, source, reason })),
+        line: riskFloors.line,
+      },
+    }),
     ...(checks && { checks: { path: checks.path, bytes: checks.bytes, sha256: checks.sha256 } }),
     // The consumer list: its file and the exact repository paths the reviewer may read at the candidate beside the diff.
-    ...(consumers && { consumers: { path: consumers.path, bytes: consumers.bytes, sha256: consumers.sha256, source: consumers.source, files: [...consumers.files], truncated: [...consumers.truncated] } }),
+    ...(consumers && {
+      consumers: {
+        path: consumers.path,
+        bytes: consumers.bytes,
+        sha256: consumers.sha256,
+        source: consumers.source,
+        files: [...consumers.files],
+        truncated: [...consumers.truncated],
+      },
+    }),
     // The visual surfaces the candidate changes and whether the latest attempt carries captures; absent when none matches.
     ...(visualSurfaces && { visualSurfaces }),
   };

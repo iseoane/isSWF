@@ -1,6 +1,16 @@
 {
   "statements": [
     {
+      "phrase": "`node tools/check-quality.mjs` runs both commands",
+      "reason": "the quality runner checks formatting as well as lint and dead code",
+      "since": "I0110/J001"
+    },
+    {
+      "phrase": "`node tools/check-quality.mjs` ejecuta ambos comandos",
+      "reason": "the Spanish development guide also describes three commands",
+      "since": "I0110/J001"
+    },
+    {
       "phrase": "exits 0 even for an invalid plan",
       "reason": "isswf-status exits 1 for invalid-or-changing-plan; exit 0 is not a pass either way",
       "since": "I0057/J001"

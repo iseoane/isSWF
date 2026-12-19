@@ -26,14 +26,30 @@ try {
   };
   for (const [name, bytes] of Object.entries(files)) await writeFile(join(root, name), bytes);
   git('add', '-A');
-  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'fixture');
-  const objects = Object.fromEntries(Object.keys(files).map(name => [name, git('rev-parse', `HEAD:${name}`).toString().trim()]));
+  git(
+    '-c',
+    'user.name=Fixture',
+    '-c',
+    'user.email=fixture@example.invalid',
+    '-c',
+    'commit.gpgsign=false',
+    'commit',
+    '-qm',
+    'fixture',
+  );
+  const objects = Object.fromEntries(
+    Object.keys(files).map((name) => [name, git('rev-parse', `HEAD:${name}`).toString().trim()]),
+  );
 
   const blobs = readBlobs(root, [...Object.values(objects), objects['crlf.txt']]);
   assert.equal(blobs.size, Object.keys(files).length, 'A repeated object ID is read once');
   for (const [name, bytes] of Object.entries(files)) {
     assert.deepEqual(blobs.get(objects[name]), bytes, `${name} matches the committed bytes`);
-    assert.deepEqual(blobs.get(objects[name]), git('cat-file', 'blob', objects[name]), `${name} matches git cat-file blob`);
+    assert.deepEqual(
+      blobs.get(objects[name]),
+      git('cat-file', 'blob', objects[name]),
+      `${name} matches git cat-file blob`,
+    );
   }
   assert.equal(readBlobs(root, []).size, 0);
 

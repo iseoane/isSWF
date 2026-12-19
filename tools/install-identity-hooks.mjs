@@ -11,7 +11,8 @@ const source = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 function git(args) {
   return execFileSync('git', args, {
-    encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'ignore'],
     env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
   }).trim();
 }
@@ -29,7 +30,9 @@ if (insideWorkTree() && existsSync(join(source, '.githooks/pre-commit'))) {
   const common = resolve(git(['rev-parse', '--git-common-dir']));
   // A core.hooksPath directory can be shared by other repositories, which these hooks would refuse; the hooks stay in this clone.
   if (hooksDirectory !== join(common, 'hooks')) {
-    console.error(`identity guard: core.hooksPath points to ${hooksDirectory}; not installing there. Copy .githooks/* into it yourself if it serves only this clone.`);
+    console.error(
+      `identity guard: core.hooksPath points to ${hooksDirectory}; not installing there. Copy .githooks/* into it yourself if it serves only this clone.`,
+    );
     process.exit(0);
   }
   for (const name of HOOKS) {
