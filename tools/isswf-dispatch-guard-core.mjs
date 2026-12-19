@@ -1,7 +1,7 @@
 // No Node imports and no `process` access, like tools/isswf-record-guard-core.mjs: the Claude hooks module has
 // only an injected fs. The Pi extension and hooks/register.tsx pass their own `io`.
 import { verifyHandoff } from './isswf-handoff-core.mjs';
-import { parsePlan, planErrorDetail } from './isswf-plan-core.mjs';
+import { decisionEntries, jobSize, parsePlan, planErrorDetail, SIZE_LINE } from './isswf-plan-core.mjs';
 import { joiner } from './isswf-snapshot-core.mjs';
 
 // The same ceiling as tools/isswf-record-guard-core.mjs.
@@ -24,7 +24,7 @@ export const fullShaAfter = (body, word) => {
   return sha?.length === 40 ? sha : undefined;
 };
 const OVERRIDE_LINE = /^Override:[ \t]+model=(\S+)[ \t]+effort=(\S+)[ \t]*$/u;
-const CONDITION_NAMES = { 2: 'selection', 3: 'references', 4: 'plan', 5: 'brief', 6: 'handoff' };
+const CONDITION_NAMES = { 2: 'selection', 3: 'references', 4: 'plan', 5: 'brief', 6: 'handoff', 7: 'keep-whole' };
 
 class Refusal extends Error {
   constructor(condition, detail) {
@@ -209,6 +209,7 @@ async function checkPlan(planPath, initiative, job, io) {
   const found = jobs.find(candidate => candidate.id === job);
   if (!found) refuse(4, `job ${job} is not in the plan`);
   if (found.reportedStatus !== 'in-progress') refuse(4, `job ${job} is ${found.reportedStatus}; a dispatch needs it in-progress`);
+  return markdown;
 }
 
 const sameBytes = (a, b) => a.length === b.length && a.every((byte, index) => byte === b[index]);
@@ -306,6 +307,16 @@ async function briefNotes(project, state, references, join, io) {
   }
 }
 
+// A job sized L runs whole only on an operator decision the plan's `## Decisions` records for it; an unreadable or unsized brief is not checked.
+async function checkKeepWhole(briefFile, planText, job, io) {
+  const brief = await io.read(briefFile).catch(() => undefined);
+  if (typeof brief !== 'string' || brief.length > MAX_CHARS || jobSize(SIZE_LINE.exec(brief)?.[1]) !== 'L') return;
+  const named = new RegExp(`(?<![\\w-])${job}(?![\\w-])`, 'u');
+  if (!decisionEntries(planText).some(({ text }) => named.test(text) && /\bkeep whole\b|\bkept whole\b/iu.test(text))) {
+    refuse(7, `job ${job} is sized L and the plan's \`## Decisions\` records no keep-whole decision for it; split it, or record the operator's decision as \`- YYYY-MM-DD: ${job} kept whole: <reason>\``);
+  }
+}
+
 async function checkCall(host, call, io) {
   const project = await io.project();
   const join = joiner(project);
@@ -327,12 +338,13 @@ async function checkCall(host, call, io) {
   const references = checkReferences(call.prompt);
   const { initiative, job, revision, checkpoint, base } = references;
   await checkCommits(project, { checkpoint, base }, io);
-  await checkPlan(join(project, state, 'initiatives', initiative, 'plan.md'), initiative, job, io);
+  const planText = await checkPlan(join(project, state, 'initiatives', initiative, 'plan.md'), initiative, job, io);
   await checkBrief(project, `${state}/initiatives/${initiative}/jobs/${job}/brief-r${revision}.md`, checkpoint, join, io);
   if (REVIEWER_AGENT.test(call.agent)) {
     const reason = await verifyHandoff({ prompt: call.prompt, host, agent: call.agent, references, io });
     if (reason) refuse(6, reason);
   }
+  if (WORKER_AGENT.test(call.agent)) await checkKeepWhole(join(project, ...`${state}/initiatives/${initiative}/jobs/${job}/brief-r${revision}.md`.split('/')), planText, job, io);
   if (WORKER_AGENT.test(call.agent)) notes.push(...await briefNotes(project, state, references, join, io));
   return notes;
 }
