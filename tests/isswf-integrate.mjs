@@ -10,6 +10,7 @@ const MISSES_PATH = '.factory/initiatives/I0001/misses.md';
 
 const { deriveState, refusalFor } = await import(pathToFileURL(join(source, 'tools', 'isswf-delivery-core.mjs')).href);
 const { lastReview, mergeRiskMode, mergeRiskVerdict } = await import(pathToFileURL(join(source, 'tools', 'isswf-merge-risk-core.mjs')).href);
+const { close } = await import(pathToFileURL(join(source, 'tools', 'isswf-integrate.mjs')).href);
 
 // A review's `## Merge risk` section, as J014's reviewer fills it.
 const RISK = level => `\n## Merge risk\n\n- Overall level: ${level}\n`;
@@ -25,6 +26,14 @@ async function riskRefusal(f, fake, code) {
   assert.equal(originMain(f), before, `${code} does not push`);
   assert.equal(existsSync(f.worktree), true, `${code} keeps the worktree`);
   return result;
+}
+// A stamped job of an initiative-branch plan, its records on the base and the branch, with `initiative/I0001` published at its branch point.
+async function initiativeJob(options) {
+  const f = await fixture({ recordsOnBase: true, ...options });
+  forgeCommit(f, { [PLAN_PATH]: PER_JOB_PLAN().replace('Integration: per-job-pr', 'Integration: initiative-branch') }, 'docs: plan');
+  git(f.project, 'push', '-q', 'origin', `${f.base}:refs/heads/initiative/I0001`);
+  await put(f.project, `.git/isswf/verification-stamps/${f.candidate}.json`, JSON.stringify({ candidate: f.candidate, tier: 'job', base: git(f.project, 'merge-base', f.candidate, 'origin/main'), checks: [] }));
+  return f;
 }
 // A second review of the same candidate, at `level`, on the job branch.
 async function secondReview(f, level) {
@@ -326,6 +335,28 @@ try {
     const f = await fixture({ reviewNote: RISK('high') }), fake = fakeGh(f);
     setupLine(f, 'strict');
     await riskRefusal(f, fake, 'merge-risk-gate-invalid');
+  }
+
+  // `close` of an initiative-branch job: observe reports the level of a high job it integrates; enforce lists the refusal in its preflight, before the job tier or any push.
+  {
+    const f = await initiativeJob({ reviewNote: RISK('high') });
+    const result = await close({ project: f.project, initiative: 'I0001', job: 'J001', branch: f.branch, evidence: 'Closed by the close command.', gh: fakeGh(f).gh });
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.deepEqual(result.mergeRisk, { mode: 'observe', level: 'high', record: 'V001' });
+    assert.match(jobEvidence(f), /^- merge risk: high \(V001\)$/mu);
+  }
+  {
+    const f = await initiativeJob({ reviewNote: RISK('medium') });
+    setupLine(f, 'enforce');
+    const before = [originMain(f), git(f.origin, 'rev-parse', 'initiative/I0001')];
+    let ran = false;
+    const result = await close({ project: f.project, initiative: 'I0001', job: 'J001', branch: f.branch, evidence: 'Closed by the close command.', gh: fakeGh(f).gh, verify: () => { ran = true; return { exitCode: 0, stdout: '{}' }; } });
+    assert.equal(result.code, 'close-preflight', JSON.stringify(result));
+    const item = result.missing.find(entry => entry.code === 'merge-risk-not-low');
+    assert.deepEqual([item?.level, item?.record], ['medium', 'V001'], JSON.stringify(result.missing));
+    assert.match(item.next, /## Decisions/u);
+    assert.equal(ran, false, 'the job tier does not run');
+    assert.deepEqual([originMain(f), git(f.origin, 'rev-parse', 'initiative/I0001')], before, 'nothing is pushed');
   }
 
   // The command line refuses an incomplete request in the same JSON shape.
