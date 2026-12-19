@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -24,6 +25,14 @@ try {
   await writeFile(join(root, 'tests/exempt.mjs'), '');
   await writeFile(join(root, 'tests/support/helper.mjs'), '');
   assert.deepEqual(await unrunTests(root, { 'exempt.mjs': 'needs an external tool' }), ['orphan.mjs']);
+  // The command-line entry the job-tier verification row runs: it names the unregistered test and exits 1 until the test is registered.
+  const cli = () => spawnSync(process.execPath, [join(source, 'tooling/quality/unrun-tests.mjs'), root], { encoding: 'utf8' });
+  const refused = cli();
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /orphan\.mjs/u);
+  await writeFile(join(root, 'tools/check-quality.mjs'), "run('tests/by-quality.mjs');\nrun('tests/orphan.mjs');\nrun('tests/exempt.mjs');\n");
+  assert.equal(cli().status, 0);
+  await writeFile(join(root, 'tools/check-quality.mjs'), "run('tests/by-quality.mjs');\n");
   await rm(join(root, 'tests/orphan.mjs'));
   assert.deepEqual(await unrunTests(root, { 'exempt.mjs': 'needs an external tool' }), []);
   await assert.rejects(unrunTests(root, { 'exempt.mjs': '' }), /reason/u);

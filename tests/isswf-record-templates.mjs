@@ -24,6 +24,7 @@ const RULES = [
   { rule: 'reference-application-missing', in: ['attempt'], words: ['Required-reference application map:', 'names it and states an outcome'] },
   { rule: 'method-assessment-missing', in: ['review'], words: ['Selected-method evidence assessment:', 'template placeholder'] },
   { rule: 'merge-risk-level-unfilled', in: ['review'], words: ['Overall level:', '## Merge risk', '`low`, `medium` or `high`'] },
+  { rule: 'merge-risk-dimension-unfilled', in: ['review'], words: ['Impact:', 'Verification:', 'Rollback cost:', 'Alignment:', '`low`, `medium` or `high`'] },
   { rule: 'merge-risk-below-floor', in: ['review'], words: ['Mechanical floors:', '<dimension>:<level>', 'overall', 'rollback-cost', 'verification', 'never below'] },
   { rule: 'visual-captures-missing', in: ['attempt'], words: ['<state>/visual-surfaces.json', 'Visual captures:', '"surfaces": []'] },
   { rule: 'tdd-pairs-missing', in: ['attempt'], words: ['Required red/green commit pairs', 'isswf-tdd', 'none: <reason>'] },
@@ -53,6 +54,7 @@ const cases = [
   ['attempt', 'visual-captures-missing', 'visual-captures-missing', '# empty\n', undefined, { matches: [{ name: 'web', route: 'browser', paths: ['web/a.html'] }] }],
   ['review', 'method-assessment-missing', 'method-assessment-missing', '# empty\n', '- Methodology considered:\n  - isswf-tdd: selected: first\n'],
   ['review', 'merge-risk-level-unfilled', 'merge-risk-level-unfilled', '# empty\n'],
+  ['review', 'merge-risk-dimension-unfilled', 'merge-risk-dimension-unfilled', '## Merge risk\n- Overall level: low\n'],
   ['review', 'merge-risk-below-floor', 'merge-risk-below-floor', '## Merge risk\n- Mechanical floors: overall:high (a person-only path)\n- Overall level: low\n'],
   ...['attempt', 'review'].flatMap(kind => [
     [kind, 'trailing-whitespace', 'trailing-whitespace', 'a line \n'],

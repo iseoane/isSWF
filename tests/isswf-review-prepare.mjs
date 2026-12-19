@@ -20,16 +20,16 @@ const git = (cwd, ...args) => {
 const tool = (args, env) => {
   const result = spawnSync(process.execPath, [join(source, 'tools/isswf-review-prepare.mjs'), ...args], { env: env && { ...process.env, ...env }, encoding: 'utf8', timeout: 60000, maxBuffer: 16 * 1024 * 1024 });
   assert.ifError(result.error);
-  return { ...JSON.parse(result.stdout), exitCode: result.status };
+  return { ...JSON.parse(result.stdout), exitCode: result.status, stderr: result.stderr };
 };
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const planText = status => `# I0001: Synthetic\n\nType: bug\n\n## J001\n\n- Status: ${status}\n- Objective: Synthetic\n- Depends on: None\n- Brief: [brief-r1.md](jobs/J001/brief-r1.md)\n- Blocker: None.\n- Next step: None.\n\n### Acceptance\n\n- Observable outcome\n\n### Evidence\n\n- None.\n`;
 const JOB = '.factory/initiatives/I0001/jobs/J001';
 const BRIEF = `${JOB}/brief-r1.md`;
-const RESOURCES = ['.agents/roles/reviewer.md', '.agents/skills/isswf-review/SKILL.md', '.agents/roles/references/review.md', '.agents/roles/references/review-convergence.md', '.agents/hosts/claude-code-child.md'];
+const RESOURCES = ['.agents/roles/reviewer.md', '.agents/skills/isswf-review/SKILL.md', '.agents/roles/references/review.md', '.agents/roles/references/review-convergence.md', '.agents/skills/isswf-pr/references/risk-assessment.md', '.agents/hosts/claude-code-child.md'];
 // A review record the record check passes at the target base: the template fields, a timestamp, a merge-risk level and no unfilled verdict line.
 // `fields` replaces the template's convergence-advice line and `corrections` adds the corrections field.
-const reviewRecord = ({ id, base, candidate, verdict = 'pass', fields = '- Convergence advice: None.\n', corrections = '' }) => `# Review report\n\n- Job ID and review ID: I0001/J001, ${id}\n- Base commit SHA: ${base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Review timestamp: 2020-01-01T00:00:00Z (UTC)\n\n## Merge risk\n\n- Overall level: low\n\n## Aggregate\n\n- Aggregate verdict, copied verbatim from the reviewer's report header: ${verdict}\n- Unreviewed areas and evidence limits: None.\n${fields}${corrections}- Process deviations observed: None.\n`;
+const reviewRecord = ({ id, base, candidate, verdict = 'pass', fields = '- Convergence advice: None.\n', corrections = '' }) => `# Review report\n\n- Job ID and review ID: I0001/J001, ${id}\n- Base commit SHA: ${base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Review timestamp: 2020-01-01T00:00:00Z (UTC)\n\n## Merge risk\n\n- Impact: low: one tool\n- Verification: low: tests run\n- Rollback cost: low: code only\n- Alignment: low: in scope\n- Overall level: low\n\n## Aggregate\n\n- Aggregate verdict, copied verbatim from the reviewer's report header: ${verdict}\n- Unreviewed areas and evidence limits: None.\n${fields}${corrections}- Process deviations observed: None.\n`;
 // An attempt record the same check passes: only the fields a new attempt needs are filled.
 const attemptRecord = (id = 'A001', extra = '') => `# Attempt report\n\n- Job ID and attempt ID: I0001/J001, ${id}\n- Reported status: complete\n- Report timestamp and timezone: 2020-01-01T00:00:00Z (UTC)\n- Changed paths:\n${extra}- Deviations from required procedure and consequence: None.\n- Process deviations observed: None.\n`;
 const selection = { schemaVersion: 1, agents: { claude: { 'isswf:isswf-reviewer': { model: 'opus', effort: 'medium' }, 'isswf-reviewer': { model: 'opus', effort: 'medium' } }, pi: {} } };
@@ -259,7 +259,7 @@ try {
 
   // The run identity is optional: a launch whose identity is unknown leaves no Run line.
   await rm(made.record);
-  const unknown = prepare();
+  const unknown = prepare({ '--out': join(temp, 'out-unknown') });
   assert.equal(unknown.ok, true, JSON.stringify(unknown));
   assert.equal(unknown.id, 'V003');
   assert.equal(/^- Run:/mu.test(await readFile(unknown.record, 'utf8')), false);
@@ -328,6 +328,8 @@ try {
   const dirtyBlock = await blockOf(dirty);
   assert.deepEqual(dirtyBlock.checks.map(entry => entry.argv), [['git', 'diff', '--check', base, later]], 'no named check runs in a checkout with changes');
   assert.deepEqual(dirtyBlock.skipped.filter(entry => entry.reason === 'checkout-not-clean').map(entry => entry.command), ['node --version', 'git rev-parse --verify does-not-exist', 'node --import absent-module-xyz src/a.txt', 'node --import ./gone-relative.mjs src/a.txt'], 'each runnable check names the checkout reason');
+  assert.deepEqual(dirtyBlock.skipped.filter(entry => entry.reason === 'checkout-not-clean').map(entry => entry.paths), Array(4).fill([`${JOB}/A100.md`, `${JOB}/V001.md`, `${JOB}/V002.md`, 'src/a.txt']), 'each checkout-not-clean skip names the dirty paths, sorted');
+  assert.equal(dirty.warnings, undefined, 'a project checkout without --worktree is not a reused worktree');
   await rm(dirty.record);
   git(root, 'checkout', '--', 'src/a.txt');
   const checked = prepare({ '--checkpoint': later, '--candidate': later, '--worktree': join(temp, 'named-tree'), '--out': checksOut });
@@ -363,8 +365,27 @@ try {
   assert.deepEqual(widenedBlock.checks.map(entry => entry.argv), [['git', 'diff', '--check', base, later], ['node', '--version'], ['git', 'rev-parse', '--verify', 'does-not-exist'], ['node', '--import', 'absent-module-xyz', 'src/a.txt'], ['node', '--import', './gone-relative.mjs', 'src/a.txt']], 'an uncommitted brief edit adds no command to the run');
   assert.deepEqual(widenedBlock.skipped, [{ command: 'npm run check', reason: 'not-eligible' }, { command: 'node --help', reason: 'not-in-brief' }, { command: 'node tests/missing.mjs .', reason: 'not-in-brief' }], 'the command only the candidate copy names is recorded as not-in-brief');
 
-  // Without --worktree the project checkout must be at the candidate: a later HEAD refuses before the record.
+  // A reused worktree with changes skips every brief check: the skips name the paths, sorted, and the result and stderr warn.
   await rm(widened.record);
+  assert.equal(widened.warnings, undefined, 'a clean reused worktree produces no warning');
+  assert.equal(widened.stderr, '', 'a clean reused worktree prints nothing on stderr');
+  const namedTree = join(temp, 'named-tree');
+  await mkdir(join(namedTree, 'zz dir'));
+  await writeFile(join(namedTree, 'zz dir', 'ünï.txt'), 'x\n');
+  await writeFile(join(namedTree, 'a-new.txt'), 'x\n');
+  const reusedDirty = prepare({ '--checkpoint': later, '--candidate': later, '--worktree': namedTree, '--out': join(temp, 'out-reused-dirty') });
+  assert.equal(reusedDirty.ok, true, JSON.stringify(reusedDirty));
+  assert.equal(reusedDirty.worktreeReused, true);
+  const skippedDirty = (await blockOf(reusedDirty)).skipped.filter(entry => entry.reason === 'checkout-not-clean');
+  assert.ok(skippedDirty.length > 0, 'the brief checks are skipped as checkout-not-clean');
+  for (const entry of skippedDirty) assert.deepEqual(entry.paths, ['a-new.txt', 'zz dir/ünï.txt'], 'the skip names the untracked files, sorted, with spaces and non-ASCII characters intact');
+  assert.equal(reusedDirty.warnings.length, 1, JSON.stringify(reusedDirty.warnings));
+  for (const text of [reusedDirty.warnings[0], reusedDirty.stderr]) for (const part of ['checkout-not-clean', 'a-new.txt', 'zz dir/ünï.txt', 'clean or remove the worktree']) assert.ok(text.includes(part), `the warning names ${part}: ${text}`);
+  await rm(reusedDirty.record);
+  await rm(join(namedTree, 'zz dir'), { recursive: true });
+  await rm(join(namedTree, 'a-new.txt'));
+
+  // Without --worktree the project checkout must be at the candidate: a later HEAD refuses before the record.
   git(root, 'add', '-A');
   git(root, 'commit', '-qm', 'candidate-copy brief');
   const ahead = prepare({ '--checkpoint': later, '--candidate': later, '--out': join(temp, 'out-ahead') });
@@ -555,7 +576,7 @@ try {
   for (const line of [
     `Shared role: ${join(factory, '.agents', 'roles', 'reviewer.md')}`,
     `Child context: ${join(factory, '.agents', 'hosts', 'claude-code-child.md')}`,
-    ...['skills/isswf-review/SKILL.md', 'roles/references/review.md', 'roles/references/review-convergence.md'].map(path => `- ${join(factory, '.agents', ...path.split('/'))}`),
+    ...['skills/isswf-review/SKILL.md', 'roles/references/review.md', 'roles/references/review-convergence.md', 'skills/isswf-pr/references/risk-assessment.md'].map(path => `- ${join(factory, '.agents', ...path.split('/'))}`),
     'Review round: 3',
     'Prior reviews: V001, V002',
     `Attempt under review: ${join(root, JOB, 'A900.md')}`,
