@@ -7,16 +7,17 @@ Integration: initiative-branch
 ## Decisions
 
 - 2026-12-19: From the I0108 retrospective (`.factory/retrospectives/2026-12-19-i0108.md`, proposals P-A to P-D, coordinator decision adopt for each). Operator accepted all four ("P-A Grep/Glob, P-B Rúbrica riesgo, P-C Tests sin registrar, P-D Checkout sucio") and chose "Todas en una nueva I0113". J001 and J002 touch person-only paths (agent profiles, review bindings). This records the initiative; it starts no job.
+- Operator 2026-12-19: started I0113 ("Ok": one job at a time after I0112 merges on green CI). I0112 merged and closed. Its retrospective was declined ("No, empieza I0113"). This start grants J001 to J004 in order, each based on the initiative tip and integrated before the next starts.
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Size: S, agent profiles and a test
 - Objective: Claude agent profiles name only tools the launch gives the agent, so reviewers and researchers stop planning around Grep and Glob they do not have
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Pending until the operator starts it; one job at a time after I0112.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
