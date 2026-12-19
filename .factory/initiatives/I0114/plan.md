@@ -11,15 +11,18 @@ Integration: initiative-branch
 
 - 2026-12-19: The operator subsequently started I0114 conditional on I0110 reaching main. For each I0114 worker dispatch use Pi with `Override: model=openai-codex/gpt-6.3-astra effort=medium` after checking availability, without altering global settings. No substitution.
 
+- 2026-12-19: The condition is met. I0110/J001 [PR #83](https://github.com/iseoane/isSWF/pull/83), initiative/I0110 at a5fa236be5878b94535d3f9cd3c18ef4f58f5e35 from f4029065f6d1192568c3f530e2aaac84e6d355f8, merged into main at 7ae5f95f6d2ba38e9350a5de2ce4193c845484a9. Close verification passed 90/90. V001 and V002 finished and were consumed; no active writer. No I0110 budget is transferred.
+- 2026-12-19: Start J001 under the operator's conditional initiative start. Main baseline before the start record: dfb51bfc3cf778adcdef6ae609e4fbf7ed959286. All I0114 calls, review rounds and correction cycles unspent; no actor launched. Use one Pi worker for J001, up to three review rounds and two correction cycles per unit within the project limits, subscription only. Resolve finite time limits and binding before launch. Pi lists openai-codex/gpt-6.3-astra with thinking support; confirm medium and actual route before dispatch. No global selection change or package installation.
+
 ## J001
 
-- Status: blocked
+- Status: in-progress
 - Size: S, bounded native capability and UX comparison.
 - Objective: Establish which Claude panel interactions and wake-up signals Pi can support on Linux and Windows without private APIs or changing global settings.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
-- Blocker: I0110 must reach main first.
-- Next step: After confirming I0110 on main, compare the installed Pi extension API and actual native terminal behavior with the current Claude pane. Present any unavoidable differences for decision before implementation.
+- Blocker: None.
+- Next step: In fresh Pi coordinator context, reconcile this plan with `isswf-status`, read recovery, planning, brief, dispatch and Pi guidance and prepare `jobs/J001/brief-r1.md` (not yet pinned). Verify supported UI and timer APIs from the current host docs and examples, native Linux and Windows evidence routes, project trust and the approved worker selection. Compare the real terminal with Claude Code, then present unavoidable differences for decision. No layout or provider fallback has been approved.
 
 ### Acceptance
 
