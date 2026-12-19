@@ -556,6 +556,9 @@ export async function close(request) {
     // The pushes below bypass the shell guard, so the records-only grant it reads is checked here, on the remote's base.
     const setup = git(root, ['show', `${upstream}:${stateDir}/project-setup.md`], { check: false });
     if (setup.status !== 0 || !GRANT_LINE.test(setup.stdout)) need('records-push-not-granted');
+    // The records `integrate` reads once this command published them: the branch's and the base's.
+    const risk = mergeRiskOf({ setupText: setup.stdout, planText: plan.stdout, job, list: () => facts.reviews.map(review => review.name), read: name => facts.reviews.find(review => review.name === name).text });
+    if (risk.refusal) need(risk.refusal.code, risk.refusal);
     // A dry run that would push each branch's own remote tip: it changes nothing even if run for real, and fails when the remote cannot be written.
     const tips = [base, target.branch].map(name => `${git(root, ['rev-parse', `refs/remotes/${remote}/${name}^{commit}`]).stdout}:refs/heads/${name}`);
     if (git(root, ['push', '--dry-run', '-q', remote, ...tips], { check: false }).status !== 0) need('push-access-failed', { remote });
