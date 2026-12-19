@@ -1,4 +1,4 @@
-import { defaultAcpxPath, handoffReadOptions, killWindowsTree, parseWindowsProcessTable, primaryRootOf, registerRun } from '../tools/isswf-dispatch-core.mjs';
+import { defaultAcpxPath, handoffReadOptions, killWindowsTree, parseWindowsProcessTable, primaryRootOf, profileToolsOutsideLaunch, registerRun } from '../tools/isswf-dispatch-core.mjs';
 import { gitFixtureArgs, initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -1138,7 +1138,7 @@ try {
     const claudeTask = taskFor(claudeHandoff.promptLines);
     const claudeResult = await run('reviewer-claude', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: claudeTask });
     assert.equal(claudeResult.status, 'finished');
-    assert.ok((await savedPrompt('reviewer-claude')).endsWith(`\n\n${toolNotice(['Read', 'Grep', 'Glob', ...claudeEvidenceTools])}`), 'a bound Claude reviewer is told its profile tools and the three bound evidence tools');
+    assert.ok((await savedPrompt('reviewer-claude')).endsWith(`\n\n${toolNotice(['Read', ...claudeEvidenceTools])}`), 'a bound Claude reviewer is told its profile tools and the three bound evidence tools');
     const configAt = claudeResult.argv.indexOf('--mcp-config');
     assert.ok(configAt > 0, 'the Claude acpx argv carries --mcp-config');
     const config = JSON.parse(await readFile(claudeResult.argv[configAt + 1], 'utf8'));
@@ -1248,7 +1248,7 @@ try {
     const unboundClaude = await run('reviewer-over-paths-unbound-claude', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: wideTask });
     assert.equal(unboundClaude.status, 'finished');
     assert.equal(unboundClaude.evidence, 'unbound-handoff', 'an over-paths review is recorded as unbound');
-    assert.ok((await savedPrompt('reviewer-over-paths-unbound-claude')).endsWith(`\n\n${toolNotice(['Read', 'Grep', 'Glob'])}`), 'an unbound Claude reviewer is told its profile tools only, with no evidence tool');
+    assert.ok((await savedPrompt('reviewer-over-paths-unbound-claude')).endsWith(`\n\n${toolNotice(['Read'])}`), 'an unbound Claude reviewer is told its profile tools only, with no evidence tool');
     assert.match(unboundClaude.note ?? '', /content-paths-out-of-range/u, 'the unbound launch names the path-limit refusal');
     assert.match(unboundClaude.note ?? '', /`\.agents\/\*\*` allowlist rule/u, 'unboundClaude: the note names the factory root .agents/ grant beside the handoff-file reads');
     assert.equal(unboundClaude.argv.includes('--mcp-config'), false, 'an unbound Claude review attaches no evidence server');
@@ -1411,7 +1411,7 @@ try {
       assert.ok(argv.some((arg, index) => arg === '--config-option' && argv[index + 1] === 'mode=default'), 'Claude read-only adds --config-option mode=default');
       const stream = await readFile(join(recordDirFor(name), 'stream.ndjson'), 'utf8');
       assert.ok(parsedOptions(stream).includes('mode=default'), 'acpx applies mode=default to the session');
-      assert.equal(await savedPrompt(name), `${baseTask()}\n\nTrusted factory root: ${source}\n\n${toolNotice(['Read', 'Grep', 'Glob'])}`, 'a Claude researcher is told its non-MCP profile tools only: the launch attaches no MCP server and approves no MCP call, so its profile MCP tools are not promised');
+      assert.equal(await savedPrompt(name), `${baseTask()}\n\nTrusted factory root: ${source}\n\n${toolNotice(['Read'])}`, 'a Claude researcher is told its non-MCP profile tools only: the launch attaches no MCP server and approves no MCP call, so its profile MCP tools are not promised');
     });
     // A Claude researcher or planner reads the factory root's `.agents/` through the one rule a reviewer has; no wider rule, and Pi and worker launches keep their argv.
     await check('claude researcher and planner read the factory .agents', async () => {
@@ -1879,6 +1879,18 @@ console.log(JSON.stringify({ result, descendantAlive, elapsedMs: Date.now() - st
       await stopFixtureTree(acpxPid, standinPid, pid);
       clearTimeout(boundTimer);
     }
+  }
+
+  // A role profile names only tools its host's launch gives that role (I0108 F1: reviewers were told Grep and Glob the launch never exposed).
+  {
+    assert.deepEqual(await profileToolsOutsideLaunch(source), [], 'the shipped Claude and Pi profiles name only launch tools');
+    const mutated = join(root, 'mutated-profiles');
+    await cp(join(source, '.agents/hosts'), join(mutated, '.agents/hosts'), { recursive: true });
+    const reviewer = join(mutated, '.agents/hosts/claude/agents/isswf-reviewer.md');
+    await writeFile(reviewer, (await readFile(reviewer, 'utf8')).replace(/^tools: .*$/mu, 'tools: Read, Grep'));
+    const piPlanner = join(mutated, '.agents/hosts/pi/agents/isswf-planner.md');
+    await writeFile(piPlanner, (await readFile(piPlanner, 'utf8')).replace(/^tools: .*$/mu, 'tools: read, bash'));
+    assert.deepEqual((await profileToolsOutsideLaunch(mutated)).map(({ host, role, tool }) => `${host}/${role}/${tool}`), ['claude/isswf-reviewer/Grep', 'pi/isswf-planner/bash']);
   }
 
   console.log('isswf-dispatch tests passed');
