@@ -59,6 +59,7 @@ Integration: initiative-branch
 - 2026-12-19: The full check before the pull request failed in `unrunTests`: `tests/initiative-retrospective.mjs` (J018) and `tests/isswf-record-templates.mjs` (J013) were registered by no check. Asked how to cover the registration commit, operator chose "Revisión rápida": it rides J046 as round 2 (brief r2, worker A002 with the job-tier stamp, reviewer V002), then the pull request opens.
 - 2026-12-19: Draft pull request #80 failed on windows-latest in `tests/isswf-handoff.mjs` (a `findConsumers` call resolves `codegraph` from the runner's PATH); within the closing route ("Correcto": CI green on Linux and Windows) it rides J046 as round 3 (brief r3, worker A003, reviewer V003), the last round its brief allows.
 - 2026-12-19: The second CI run of #80 failed on windows-latest in `tests/isswf-review-prepare.mjs` (`git worktree remove --force` leaves the dependency worktree's directory, so the next `worktree add` fails). J046 had used its three rounds; asked, operator chose "Ronda 4 de J046": one more round (brief r4, worker A004, reviewer V004).
+- 2026-12-19: The third CI run of #80 passed every test that ran on windows-latest, but the `Package and host discovery` job reached its 15-minute timeout. Asked, operator chose "Ronda 5: subir a 30 min": J046 round 5 (brief r5, worker A005, reviewer V005) raises that job's timeout to 30 minutes.
 
 ## J001
 
@@ -864,13 +865,13 @@ Integration: initiative-branch
 
 ## J046
 
-- Status: completed
+- Status: in-progress
 - Size: S, worktree, guards and tests
 - Objective: Worktree preparation, the merge-risk gate, the handoff and the guard tests handle the edge cases and cosmetics their reviews left open
 - Depends on: J045
-- Brief: [brief-r4.md](jobs/J046/brief-r4.md)
+- Brief: [brief-r5.md](jobs/J046/brief-r5.md)
 - Blocker: None.
-- Next step: None.
+- Next step: Worker attempt A005 in its worktree.
 
 ### Acceptance
 
