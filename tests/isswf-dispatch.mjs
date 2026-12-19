@@ -406,10 +406,13 @@ try {
       { type: 'user', timestamp: '2026-01-01T00:00:00.000Z', message: { role: 'user', content: 'go' } },
       { type: 'assistant', requestId: 'r1', timestamp: '2026-01-01T00:00:01.000Z', message: { model: 'claude-test-1', usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }, stop_reason: 'end_turn', content: [{ type: 'tool_use', id: 'w1', name: 'Read', input: { file_path: '/repo/.agents/roles/worker.md' } }] } },
     ].map(entry => JSON.stringify(entry)).join('\n') + '\n');
+    const committedBrief = await readFile(join(jobDir, 'brief-r1.md'));
     await put(join(jobDir, 'brief-r1.md'), 'Read .agents/roles/worker.md and .agents/roles/references/comments.md.\n');
     await put(join(jobDir, 'A001.md'), `# Attempt\n\n- Brief path: I0001/jobs/J001/brief-r1.md\n${runLine}\n`);
     const checked = spawnSync(process.execPath, [join(source, 'tools/isswf-record-check.mjs'), '--project', project, '--file', join(jobDir, 'A001.md')], { encoding: 'utf8', windowsHide: true, timeout: 30000, env: { ...process.env, CLAUDE_CONFIG_DIR: claudeDir, PI_CODING_AGENT_DIR: join(root, 'run-line-pi') } });
     assert.deepEqual(JSON.parse(checked.stdout).files[0].notes, ['brief names methodology the run never read: .agents/roles/references/comments.md']);
+    // The guard refuses a brief that differs from its checkpoint, so the later launches need the committed one back.
+    await put(join(jobDir, 'brief-r1.md'), committedBrief);
     // Only a worker writes an attempt record, so another role's prompt carries no Run line.
     await run('run-line-researcher', 'ok', { role: 'isswf-researcher', task: baseTask() });
     assert.doesNotMatch(await readFile(envFor('run-line-researcher', 'ok').STANDIN_PROMPT, 'utf8'), /Run line/u);

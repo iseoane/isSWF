@@ -211,11 +211,14 @@ async function checkPlan(planPath, initiative, job, io) {
   if (found.reportedStatus !== 'in-progress') refuse(4, `job ${job} is ${found.reportedStatus}; a dispatch needs it in-progress`);
 }
 
-// Git answers by exit code; a runtime that cannot run it makes the check fail, not pass.
+const sameBytes = (a, b) => a.length === b.length && a.every((byte, index) => byte === b[index]);
+
+// Git answers by exit code, and with the checkpoint blob's bytes; a runtime that cannot run it makes the check fail, not pass.
 async function checkBrief(project, relative, checkpoint, join, io, label = 'brief') {
+  const file = join(project, ...relative.split('/'));
   let info;
   try {
-    info = await io.stat(join(project, ...relative.split('/')));
+    info = await io.stat(file);
   } catch {
     info = undefined;
   }
@@ -226,14 +229,23 @@ async function checkBrief(project, relative, checkpoint, join, io, label = 'brie
     // --no-index: a force-added brief under an ignored path is tracked and would otherwise not be reported as ignored.
     ignored = await io.git(['check-ignore', '--no-index', '-q', '--', relative], project);
     // `./` makes Git resolve the path from the project directory, as the checks above do, not from the repository root.
-    committed = await io.git(['cat-file', '-e', `${checkpoint}:./${relative}`], project);
+    committed = await io.git(['cat-file', 'blob', `${checkpoint}:./${relative}`], project, { output: true });
   } catch (error) {
     refuse(5, `Git could not check the ${label}: ${error?.message ?? error}`);
   }
   if (tracked !== 0) refuse(5, `the ${label} ${relative} is not tracked by Git (untracked or never committed)`);
   if (ignored === 0) refuse(5, `the ${label} ${relative} is ignored by Git`);
   if (ignored !== 1) refuse(5, `git check-ignore could not decide for the ${label} ${relative}`);
-  if (committed !== 0) refuse(5, `the ${label} ${relative} is not committed at the checkpoint ${checkpoint}`);
+  if (committed?.code !== 0) refuse(5, `the ${label} ${relative} is not committed at the checkpoint ${checkpoint}`);
+  // Raw bytes on both sides: `cat-file blob` applies no filter, so a line-ending change counts as a difference.
+  let current;
+  try {
+    current = await io.readBytes(file);
+  } catch {
+    current = undefined;
+  }
+  if (!(current instanceof Uint8Array)) refuse(5, `the ${label} ${relative} cannot be read as bytes`);
+  if (!sameBytes(current, committed.stdout)) refuse(5, `the ${label} ${relative} in the checkout differs from its version at the checkpoint ${checkpoint}; commit the change and pass the new checkpoint, or restore the file`);
 }
 
 // Advisory notes, never refusals, from a brief the guard has already accepted; a read or parse fault gives no note, never a refusal.
@@ -329,7 +341,7 @@ async function checkCall(host, call, io) {
  * Validates a role task for the trusted launcher (`isswf dispatch`). `input` is Claude's `Agent`
  * shape (`subagent_type`, `model`, `effort`, `prompt`) or Pi's `subagent` shape (`agent`, `task`, `model` with an
  * optional `:level` suffix, and the `tasks` and `chain` forms). `io` supplies `project()`, `read(path)`,
- * `readBytes(path)` (the file's bytes, for a reviewer's handoff), `list(dir)` as `{ name, kind }` entries, `stat(path)` as `{ kind }` and `git(argv, cwd)`, which resolves with the exit code.
+ * `readBytes(path)` (the file's bytes, for a reviewer's handoff and the brief), `list(dir)` as `{ name, kind }` entries, `stat(path)` as `{ kind }` and `git(argv, cwd, { output })`, which resolves with the exit code, or with `{ code, stdout }` (stdout as bytes) when `output` is true.
  * An obsolete `pi-launch` value under `routes` in the selection file is ignored with a note. Another agent is allowed
  * without reading anything. A failure of the condition check refuses the isSWF role call, never any other. The verdict
  * only refuses: `{ allow: true }` is not an authorization to dispatch. A worker call whose brief scope names a REVIEW.md
