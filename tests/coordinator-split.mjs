@@ -13,6 +13,9 @@ const skillDir = join(source, '.agents/skills/isswf-coordinator');
 const REFERENCES = ['planning', 'records', 'brief', 'dispatch', 'review-dispatch', 'integration', 'recovery', 'issues', 'closing'];
 // Pre-split sentences that were reworded, not dropped: their antecedent ("above", "that guide", "it") moved to another file. Each maps to a distinctive phrase of its replacement, which must be present in the backbone or a reference.
 const REWORDED = new Map([
+  // I0108 J008: the dispatch guard checks the named SHAs, the plan heading and brief drift itself; the manual checks remain only as the fallback without the guard.
+  ["It checks that the agent's model and effort equal its entry in the `<selected-state>/dispatch-selection.json` selection file (an `Override: model=<m> effort=<e>` line in the prompt replaces the entry for that one call), that the prompt names the job's brief path and the full Git SHAs of the document-input checkpoint and the target base, that the initiative plan parses and the job is `in-progress`, and that the brief exists, is tracked by Git, is not Git-ignored and is committed at the checkpoint.", 'is committed at the checkpoint and is byte-identical to its version there.'],
+  ["When the guard is not loaded (the Claude plugin's hooks module or the Pi package extension is missing), also check every condition above by hand, reading the plan with the status command for the target initiative, using the invocation for the actual distribution in [durable work], and inspecting the brief's Git state in the target checkout.", 'When the guard is not loaded (the Claude plugin\'s hooks module or the Pi package extension is missing), check every condition above by hand:'],
   // I0108 J012: the brief's checks cover the affected behavior and its consumers, not only the changed lines.
   ["Checks that would demonstrate the result: the focused checks for the changed behavior and those the project's documented check rule requires locally (for isSWF itself, `AGENTS.md` and `docs/en/development.md`).", "Checks that would demonstrate the result: the focused checks for the affected behavior, not only for the changed lines: name the tests of its consumers (from the impact map or the handoff's consumer list) as backticked commands, because `isswf-review-prepare prepare` refuses a brief with no check (`brief-no-checks`) and replays only what the brief lists. Also name those the project's documented check rule requires locally (for isSWF itself, `AGENTS.md` and `docs/en/development.md`)."],
   // Retrospective I0095 proposal 1: the coordinator's per-stage evaluation points at the brief's field instead of a second evaluation.
@@ -51,7 +54,9 @@ const REWORDED = new Map([
   ['For an unbound Agent-tool review, supply the exact base/candidate diff in the handoff.', 'Every dispatched review carries the handoff with the exact base/candidate diff'],
 ]);
 // Pre-split sentences dropped on purpose, each with its reason, so the removal shows in review.
-const REMOVED = new Map();
+const REMOVED = new Map([
+  ['Make these checks yourself, because the guard does not: that the initiative status from `tools/isswf-status.mjs` is `observed`, that the full SHAs the prompt names exist, and that the brief is unchanged since the document-input checkpoint.', 'I0108 J008: the dispatch guard now refuses a plan that does not read as observed, a named SHA that is not a commit and a brief that changed since the checkpoint.'],
+]);
 
 // Rules that apply across stages stay in the backbone, because a stage may never open the reference that would hold them.
 const BACKBONE_RULES = [
