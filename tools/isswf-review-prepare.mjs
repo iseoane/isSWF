@@ -6,7 +6,7 @@ import { planErrorDetail } from './isswf-plan-core.mjs';
 import { recordBase, recordError } from './isswf-record-new-core.mjs';
 import { briefOf, createRecord, gitIn, jobTarget, knownRun, nextId, recordNames, requireBrief, requireInProgress, writeReviewFromReport } from './isswf-record-new.mjs';
 import { chainsFor, checkRecords } from './isswf-record-check.mjs';
-import { reportedChecks, roundViolations, ruleHint, withRuleHints } from './isswf-record-check-core.mjs';
+import { mergeRiskFloorViolations, reportedChecks, roundViolations, ruleHint, withRuleHints } from './isswf-record-check-core.mjs';
 import { siblingRecordsOf } from './isswf-launch-notes.mjs';
 import { reviewIds } from './isswf-handoff-coverage-core.mjs';
 import { reviewCandidateOf } from './isswf-handoff-core.mjs';
@@ -393,7 +393,7 @@ export async function prepareReview({ project, initiative, job, brief, checkpoin
  * Writes the prepared review record `record` from the `result.json` of the reviewer's dispatch: the report is its `finalText`, the Run line
  * names its `sessionId` on the host its `agent` names (the dispatch id and directory when the host returned no session), the review timestamp
  * is its `startedAt`, and the prepared round, identity and finding-resolution lines stay. A result that is not a dispatch result with a report
- * and a start time is refused before anything is written. It does not commit the file.
+ * and a start time is refused before anything is written. It does not commit the file. `belowFloor` lists the Merge risk grades of the written report that are below the floors its prepared record states.
  */
 export async function recordReview({ project, initiative, job, record, result }) {
   let dispatch;
@@ -402,7 +402,9 @@ export async function recordReview({ project, initiative, job, record, result })
   if (typeof dispatch.finalText !== 'string' || dispatch.finalText.trim() === '') throw recordError('result-no-report', { field: 'finalText' });
   const run = typeof dispatch.sessionId === 'string' && dispatch.sessionId !== '' ? `${dispatch.agent === 'pi' ? 'pi' : 'claude'} session=${dispatch.sessionId}`
     : `dispatch id=${dispatch.dispatchId} dir=${dispatch.recordDir}`;
-  return writeReviewFromReport({ project, initiative, job, record, reportText: dispatch.finalText, timestamp: new Date(dispatch.startedAt).toISOString(), run });
+  const written = await writeReviewFromReport({ project, initiative, job, record, reportText: dispatch.finalText, timestamp: new Date(dispatch.startedAt).toISOString(), run });
+  // The record is written as the reviewer reported it; a grade below the coordinator's floor is returned so the coordinator sees it before the record check refuses it.
+  return { ...written, belowFloor: mergeRiskFloorViolations(await readFile(written.path, 'utf8')) };
 }
 
 const REQUIRED = ['--project', '--initiative', '--job', '--brief', '--checkpoint', '--candidate'];

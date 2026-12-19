@@ -316,7 +316,7 @@ const FLOOR_FIELDS = { overall: LEVEL_LABEL, 'rollback-cost': 'Rollback cost:', 
 // A new review whose `## Merge risk` section carries the coordinator's floor line (`Mechanical floors:`, written by isswf-review-prepare) records no
 // level or dimension grade below it. An overall level the other rule already refuses is not repeated; a floored dimension with no grade is below its floor.
 // A record without a floor line, with `none` or with a placeholder states no floor.
-function mergeRiskFloorViolations(text) {
+export function mergeRiskFloorViolations(text) {
   if (isUnfilledReview(text)) return [];
   const lines = reviewLines(text).filter(({ section }) => section === 'Merge risk');
   const floorText = lines.find(({ line }) => line.startsWith(`- ${FLOOR_LABEL}`))?.line;
