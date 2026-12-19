@@ -860,13 +860,13 @@ Integration: initiative-branch
 
 ## J046
 
-- Status: pending
+- Status: in-progress
 - Size: S, worktree, guards and tests
 - Objective: Worktree preparation, the merge-risk gate, the handoff and the guard tests handle the edge cases and cosmetics their reviews left open
 - Depends on: J045
-- Brief: [brief-r1.md](jobs/J046/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J046/brief-r1.md)
 - Blocker: None.
-- Next step: Brief when the order reaches it.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
