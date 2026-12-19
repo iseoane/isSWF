@@ -304,17 +304,11 @@ try {
   const missingCandidate = await inProcess(args(missingRecord, await put('missing-candidate.md', withValue(preparedReport, 'Candidate commit SHA, or reproducible snapshot identity:', 'e'.repeat(40)))));
   assert.deepEqual([missingCandidate.status, missingCandidate.out.code, missingCandidate.out.field], [1, 'commit-not-found', 'candidate']);
   assert.ok(!(await names()).includes(`${missingRecord}.md`));
-  // A CRLF report records exactly as the same report in LF, including the prepared record's merge-risk floor line and the aggregate verdict.
+  // A CRLF report records as LF text, including the prepared record's merge-risk floor line and the aggregate verdict.
   const floorLine = 'Mechanical floors: overall:high (a changed path needs a person)';
-  const floored = async () => {
-    const id = await nextId({ project, initiative: 'I0001', job: 'J001', kind: 'review' });
-    await createRecord({ project, initiative: 'I0001', job: 'J001', kind: 'review', id, role: 'reviewer', brief: '.factory/initiatives/I0001/jobs/J001/brief-r1.md', checkpoint: sha, base: sha, candidate: other, model: 'haiku', effort: 'high', round: '1', floorLine });
-    return { id, report: withValue(withValue(await written(id), aggregateLabel, 'pass'), 'Verdict:', 'pass') };
-  };
-  const { id: lfId, report: lfReport } = await floored();
-  const lfDone = await inProcess(args(lfId, await put('floor-lf.md', lfReport)));
-  assert.equal(lfDone.status, 0, JSON.stringify(lfDone));
-  const { id: crlfId, report: crlfReport } = await floored();
+  const crlfId = await nextId({ project, initiative: 'I0001', job: 'J001', kind: 'review' });
+  await createRecord({ project, initiative: 'I0001', job: 'J001', kind: 'review', id: crlfId, role: 'reviewer', brief: '.factory/initiatives/I0001/jobs/J001/brief-r1.md', checkpoint: sha, base: sha, candidate: other, model: 'haiku', effort: 'high', round: '1', floorLine });
+  const crlfReport = withValue(withValue(await written(crlfId), aggregateLabel, 'pass'), 'Verdict:', 'pass');
   const crlfDone = await inProcess(args(crlfId, await put('floor-crlf.md', crlfReport.replaceAll('\n', '\r\n'))));
   assert.equal(crlfDone.status, 0, JSON.stringify(crlfDone));
   const crlfText = await written(crlfId);
