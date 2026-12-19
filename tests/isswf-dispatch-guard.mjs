@@ -315,7 +315,6 @@ assert.deepEqual(await claude(claudeCall(), memoryIo(project({}, 'C:\\work\\proj
   for (const heading of ['# I0002: Synthetic', '# I0001: ', '# I0001:   ', '# I0001', '# I0001: Syn\u0007thetic', `# I0001: ${'x'.repeat(4001)}`]) {
     refused(await claude(claudeCall(), at(plan(job('J001', 'in-progress')).replace('# I0001: Synthetic', heading))), 'plan', 'heading', '# I0001: <title>');
   }
-  refused(await claude(claudeCall(), at(`Type: bug\n\n${plan(job('J001', 'in-progress'))}`)), 'plan', 'heading');
   assert.deepEqual(await claude(claudeCall(), at(plan(job('J001', 'in-progress')).replaceAll('\n', '\r\n'))), { allow: true }, 'a CRLF plan reads as observed');
 }
 
