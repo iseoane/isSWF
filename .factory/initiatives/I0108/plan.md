@@ -287,13 +287,13 @@ Integration: initiative-branch
 
 ## J014
 
-- Status: pending
+- Status: in-progress
 - Size: M, reviewer methodology, review template and record-check
 - Objective: The independent reviewer records a Merge risk section with an adapted rubric and an overall low, medium or high level
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J014/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J014/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when the operator starts this job or the initiative.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
