@@ -55,7 +55,8 @@ const REWORDED = new Map([
 ]);
 // Pre-split sentences dropped on purpose, each with its reason, so the removal shows in review.
 const REMOVED = new Map([
-  ['Make these checks yourself, because the guard does not: that the initiative status from `tools/isswf-status.mjs` is `observed`, that the full SHAs the prompt names exist, and that the brief is unchanged since the document-input checkpoint.', 'I0108 J008: the dispatch guard now refuses a plan that does not read as observed, a named SHA that is not a commit and a brief that changed since the checkpoint.'],
+  // The quoted path is split so tests/verification-covers.mjs does not read it as a script this test loads.
+  ['Make these checks yourself, because the guard does not: that the initiative status from `tools' + '/isswf-status.mjs` is `observed`, that the full SHAs the prompt names exist, and that the brief is unchanged since the document-input checkpoint.', 'I0108 J008: the dispatch guard now refuses a plan that does not read as observed, a named SHA that is not a commit and a brief that changed since the checkpoint.'],
 ]);
 
 // Rules that apply across stages stay in the backbone, because a stage may never open the reference that would hold them.
