@@ -1,5 +1,7 @@
 // No Node imports, like isswf-plan-commit-guard-core.mjs: the commit guard runs in hook runtimes that load this module.
 
+import { decisionEntries } from './isswf-plan-core.mjs';
+
 const SKILL = '.agents/skills/isswf-coordinator/SKILL.md';
 
 /** The path of the coordinator skill, which holds the trigger table, from the `file:` URL of a module in the factory's `tools/` directory. */
@@ -41,8 +43,7 @@ const DATE = /\b\d{4}-\d{2}-\d{2}\b/gu;
 function citesDecision(reason, planText) {
   const dates = reason.match(DATE) ?? [];
   if (!/decisions/iu.test(reason) || dates.length === 0) return false;
-  const section = /^## Decisions\s*$([^]*?)(?=^## |(?![^]))/mu.exec(planText)?.[1] ?? '';
-  const entries = new Set(section.split(/\r?\n/u).map(line => /^- (\d{4}-\d{2}-\d{2}):/u.exec(line)?.[1]).filter(Boolean));
+  const entries = new Set(decisionEntries(planText).map(entry => entry.date));
   return dates.every(date => entries.has(date));
 }
 
