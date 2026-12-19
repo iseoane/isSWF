@@ -43,10 +43,12 @@ const withFields = fields => fields.map(label => `- ${label} None.\n`).join('');
 // The shared fixture names no ID, so it fits every path it is written to; the identity check has its own cases below.
 const attempt = (runs, fields = [...attemptFields, ...reviewFields]) => `# Attempt report\n\n## Identity and pinned inputs\n\n- Job ID and attempt ID: fixture\n${runs.map(run => `- Run: ${run}\n`).join('')}- Reported status: complete\n\n## Technical result\n\n${withFields(fields)}`;
 const attemptWithPaths = runs => `${attempt(runs)}- Report timestamp and timezone: 2020-01-01T00:00:00Z (UTC)\n- Changed paths:\n`;
+// A new review states its merge-risk level, so review fixtures that vary another field start from this head.
+const reviewHead = () => `${attempt([], reviewFields).replace('# Attempt report', '# Review report')}## Merge risk\n\n- Overall level: low\n`;
 
 const roundLabel = 'Review round in this job, and prior review IDs:';
-// A failing review states the defect classes it swept in its Standards section, so fixtures that only vary the round or candidate stay valid.
-const review = (round, candidate, aggregate, base = '1'.repeat(40), sweep = '## Standards\n\n- Defect classes swept: path comparison, siblings checked\n') => `${attempt([], reviewFields).replace('# Attempt report', '# Review report')}- ${roundLabel} ${round}; prior reviews: none\n- Base commit SHA: ${base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Aggregate verdict, copied verbatim from the reviewer's report header: ${aggregate}\n${sweep}`;
+// A failing review states the defect classes it swept in its Standards section, and every new review its merge-risk level, so fixtures that only vary the round or candidate stay valid.
+const review = (round, candidate, aggregate, base = '1'.repeat(40), sweep = '## Standards\n\n- Defect classes swept: path comparison, siblings checked\n', risk = '## Merge risk\n\n- Overall level: low\n') => `${attempt([], reviewFields).replace('# Attempt report', '# Review report')}- ${roundLabel} ${round}; prior reviews: none\n- Base commit SHA: ${base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Aggregate verdict, copied verbatim from the reviewer's report header: ${aggregate}\n${risk}${sweep}`;
 const correction = (round, candidate) => `${attempt([])}${round ? `- Review round: ${round}\n` : ''}- Candidate commit SHA: ${candidate}\n`;
 const recordPaths = name => paths(`jobs/J001/${name}`).map((path, index) => (index ? path.replaceAll('/', '\\') : path));
 const codes = (path, text) => checkRecord({ path, text }).violations.map(({ code }) => code);
@@ -192,7 +194,7 @@ assert.match(roleRefusal.message, /Researcher reading map:/u);
 
 // A review record that is new relative to the base carries finding resolutions from the closed vocabulary, each with a reason; older records keep their wording.
 const resolutionLabel = 'Finding resolutions, recorded afterwards by the coordinator:';
-const reviewWith = resolutions => `${attempt([], reviewFields).replace('# Attempt report', '# Review report')}- Review timestamp: 2020-01-01T00:00:00Z (UTC)\n- ${resolutionLabel}${resolutions ? ` ${resolutions}` : ''}\n`;
+const reviewWith = resolutions => `${reviewHead()}- Review timestamp: 2020-01-01T00:00:00Z (UTC)\n- ${resolutionLabel}${resolutions ? ` ${resolutions}` : ''}\n`;
 const resolutionViolations = (text, newRecord = true) => checkRecord({ path: recordPaths('V001.md')[0], text, newRecord }).violations;
 const resolutionCodes = (resolutions, newRecord = true) => resolutionViolations(reviewWith(resolutions), newRecord).map(({ code }) => code);
 for (const resolution of ['fixed', 'wrong', 'known-limit', 'not-material', 'dismissed']) assert.deepEqual(resolutionCodes(`F1 ${resolution}: the reason`), [], resolution);
@@ -203,9 +205,9 @@ assert.deepEqual(resolutionCodes('R3-1 fixed: reason one; R4-2 maybe: reason'), 
 assert.deepEqual(resolutionCodes('None.'), []);
 const templateLine = (await readFile(join(source, '.factory/templates/review.md'), 'utf8')).split('\n').find(line => line.includes(resolutionLabel));
 assert.ok(templateLine, 'the real template carries the resolution line');
-assert.deepEqual(resolutionViolations(`${attempt([], reviewFields).replace('# Attempt report', '# Review report')}${templateLine}\n`), [], 'the unfilled line of the real template');
+assert.deepEqual(resolutionViolations(`${reviewHead()}${templateLine}\n`), [], 'the unfilled line of the real template');
 // Filling the template line by replacing its placeholder with "None." must not leave a doubled period that names no resolution.
-assert.deepEqual(resolutionViolations(`${attempt([], reviewFields).replace('# Attempt report', '# Review report')}${templateLine.replace(/`[^`]*`/u, 'None.')}
+assert.deepEqual(resolutionViolations(`${reviewHead()}${templateLine.replace(/`[^`]*`/u, 'None.')}
 `), [], 'the template line with its placeholder replaced by None.');
 for (const bad of ['F1 intentional: reason', 'F1 fixed', 'F1 fixed:', 'F1 not material: reason', 'fixed: reason', 'F1 fixed: ok; S1 wrong']) assert.deepEqual(resolutionCodes(bad), ['finding-resolution-invalid'], bad);
 assert.deepEqual(resolutionCodes('F1 intentional: reason', false), [], 'a record that existed at the base keeps its wording');
@@ -276,6 +278,34 @@ sweepAccepted('an inconclusive result needs no sweep', reviewDoc({ standards: 'i
 sweepAccepted('an indented or fenced fail is not a verdict', reviewDoc({ standardsLines: ['  - Verdict: fail', '```', '- Verdict: fail', '```'] }));
 assert.deepEqual(sweepCodes(reviewDoc({ aggregate: 'fail' }), false), [], 'a record that existed at the base is not affected');
 assert.ok((await readFile(join(source, '.factory/templates/review.md'), 'utf8')).includes(`- ${sweepLabel}`), 'the template carries the label the check reads');
+
+// A new review states its overall merge risk: the `Overall level:` line of its `## Merge risk` section holds low, medium or high. A missing line,
+// an empty value, the template placeholder or another word is refused, naming the field; a record that existed at the base is not.
+const reviewTemplate = await readFile(join(source, '.factory/templates/review.md'), 'utf8');
+const templateLevel = reviewTemplate.split('\n').find(line => line.startsWith('- Overall level:'));
+const riskDoc = (levelLine, eol = '\n', section = '## Merge risk') => [`${review(1, 'c'.repeat(40), 'pass', undefined, '', '').trimEnd()}`, section, '- Impact: low: one tool', ...(levelLine === undefined ? [] : [levelLine]), '## Aggregate', ''].join(eol);
+const riskViolations = (text, newRecord = true) => checkRecord({ path: recordPaths('V001.md')[0], text, newRecord }).violations.filter(({ code }) => code === 'merge-risk-level-unfilled');
+const riskRefused = (name, doc, value) => {
+  const found = riskViolations(doc);
+  assert.deepEqual(found.map(({ field }) => field), ['Overall level:'], name);
+  assert.ok(found[0].message.includes('Overall level:') && found[0].message.includes('See rule `merge-risk-level-unfilled` in the review template.'), `${name}: ${found[0].message}`);
+  if (value) assert.ok(found[0].message.includes(`"${value}"`), `${name} names the value: ${found[0].message}`);
+};
+riskRefused('a review without the level line', riskDoc(undefined));
+riskRefused('an empty level', riskDoc('- Overall level:'));
+riskRefused('the template placeholder', riskDoc(templateLevel));
+riskRefused('another word', riskDoc('- Overall level: moderate'), 'moderate');
+riskRefused('N/A is not a level', riskDoc('- Overall level: N/A'), 'N/A');
+riskRefused('a level line outside the Merge risk section', riskDoc('- Overall level: low', '\n', '## Spec'));
+riskRefused('CRLF empty level', riskDoc('- Overall level:', '\r\n'));
+for (const level of ['low', 'medium', 'high', '`high`', 'high: raised from medium because the change touches the push guard']) assert.deepEqual(riskViolations(riskDoc(`- Overall level: ${level}`)), [], `a filled level: ${level}`);
+assert.deepEqual(riskViolations(riskDoc('- Overall level: medium', '\r\n')), [], 'CRLF filled level');
+assert.deepEqual(riskViolations(riskDoc(undefined), false), [], 'a record that existed at the base is not refused');
+assert.deepEqual(riskViolations(`${riskDoc(templateLevel)}- Verdict: pass, fail, or inconclusive:\n`), [], 'a prepared skeleton is refused only as verdict-unfilled');
+assert.equal(riskViolations(`${riskDoc(templateLevel)}- Verdict: pass\n`).length, 1, 'a filled verdict beside the template level is refused');
+assert.deepEqual(checkRecord({ path: recordPaths('V001.md')[0], text: riskDoc(undefined) }).violations.filter(({ code }) => code === 'merge-risk-level-unfilled'), [], 'without a base nothing is new');
+assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: `${attemptWithPaths([])}`, newRecord: true }).violations.filter(({ code }) => code === 'merge-risk-level-unfilled'), [], 'an attempt has no merge risk');
+assert.ok(templateLevel?.includes('<'), 'the template carries the level line with a placeholder');
 
 // A check an attempt record reports as run names the full commit it ran at; a new record only, and a check reported as not run or skipped needs none.
 const sha = 'a'.repeat(40);
@@ -361,7 +391,7 @@ assert.deepEqual(checkCodes(' (code head ' + sha + '):\n  - git diff --check cle
 assert.ok((await readFile(join(source, '.factory/templates/attempt.md'), 'utf8')).split('\n').some(line => line === `- ${checksLabel}:`), 'the checks label ends at its colon');
 const attemptTemplate = await readFile(join(source, '.factory/templates/attempt.md'), 'utf8');
 assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: `${attemptWithPaths([])}${attemptTemplate.split('\n').find(line => line.includes(checksLabel))}\n`, newRecord: true }).violations, [], 'the unfilled field of the real template');
-assert.deepEqual(checkRecord({ path: recordPaths('V001.md')[0], text: `${attempt([], reviewFields).replace('# Attempt report', '# Review report')}- ${checksLabel}: node tests/x.mjs . exit 0\n`, newRecord: true }).violations, [], 'reviews are not held to it');
+assert.deepEqual(checkRecord({ path: recordPaths('V001.md')[0], text: `${reviewHead()}- ${checksLabel}: node tests/x.mjs . exit 0\n`, newRecord: true }).violations, [], 'reviews are not held to it');
 
 // A new review of a later round is legal when the prior review failed and a correction attempt of that round has the review's candidate, when the prior review passed
 // or was inconclusive and the review chains from its candidate (a delta), when the prior review was inconclusive and its candidate repeats (a re-run), or when the
@@ -672,9 +702,9 @@ try {
   const briefWith = line => `# Job brief\n\n## Identity and authorization\n\n${line}\n`;
   const available = briefWith('- Memory and index: Engram project `isswf`; Engram available: yes; Codegraph available: no');
   const memoryCodes = (text, brief, newRecord = true, name = 'A001.md') => checkRecord({ path: recordPaths(name)[0], text, brief, newRecord }).violations.map(({ code }) => code);
-  const withMemory = (value, name = 'A001.md') => `${name[0] === 'A' ? attemptWithPaths([]) : attempt([], reviewFields)}- ${memoryLabel}${value}\n`;
+  const withMemory = (value, name = 'A001.md') => `${name[0] === 'A' ? attemptWithPaths([]) : reviewHead()}- ${memoryLabel}${value}\n`;
   for (const name of ['A001.md', 'V001.md']) {
-    assert.deepEqual(memoryCodes(name[0] === 'A' ? attemptWithPaths([]) : attempt([], reviewFields), available, true, name), ['memory-line-missing'], `${name}: tools available, no line`);
+    assert.deepEqual(memoryCodes(name[0] === 'A' ? attemptWithPaths([]) : reviewHead(), available, true, name), ['memory-line-missing'], `${name}: tools available, no line`);
     assert.deepEqual(memoryCodes(withMemory(' consulted Engram for the project decisions', name), available, true, name), [], `${name}: line stated`);
     assert.deepEqual(memoryCodes(withMemory(' not useful: the change touches one template line', name), available, true, name), [], `${name}: not useful with a reason`);
     assert.deepEqual(memoryCodes(withMemory(' <consulted, saved, unavailable or not useful with a reason>', name), available, true, name), ['memory-line-missing'], `${name}: unfilled placeholder`);
@@ -689,7 +719,7 @@ try {
   // The real template lines wrap their placeholder in backticks; a skeleton keeps them until the author fills them.
   const templateLine = async file => (await readFile(join(source, '.factory/templates', file), 'utf8')).split('\n').find(line => line.includes(memoryLabel));
   for (const [file, name] of [['attempt.md', 'A001.md'], ['review.md', 'V001.md']]) {
-    const base = name[0] === 'A' ? attemptWithPaths([]) : attempt([], reviewFields);
+    const base = name[0] === 'A' ? attemptWithPaths([]) : reviewHead();
     assert.deepEqual(memoryCodes(`${base}${await templateLine(file)}\n`, available, true, name), ['memory-line-missing'], `${file}: the untouched template line states nothing`);
   }
   assert.deepEqual(memoryCodes(attemptWithPaths([]), briefWith(await templateLine('job-brief.md')), true), [], 'an unfilled brief placeholder is not "available"');
@@ -697,7 +727,7 @@ try {
   // CRLF briefs and records read as their LF form.
   const crlf = text => text.replaceAll('\n', '\r\n');
   for (const name of ['A001.md', 'V001.md']) {
-    const none = name[0] === 'A' ? attemptWithPaths([]) : attempt([], reviewFields);
+    const none = name[0] === 'A' ? attemptWithPaths([]) : reviewHead();
     assert.deepEqual(memoryCodes(crlf(none), crlf(available), true, name), ['memory-line-missing'], `${name}: CRLF brief and record, no line`);
     assert.deepEqual(memoryCodes(none, crlf(available), true, name), ['memory-line-missing'], `${name}: CRLF brief alone is not skipped`);
     assert.deepEqual(memoryCodes(crlf(withMemory(' consulted Engram', name)), available, true, name), [], `${name}: CRLF filled line`);
