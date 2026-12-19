@@ -171,13 +171,13 @@ Integration: initiative-branch
 
 ## J008
 
-- Status: pending
+- Status: in-progress
 - Size: M, dispatch guard change on both hosts
 - Objective: The dispatch guard checks itself what the coordinator checks by hand: initiative status `observed`, the named full SHAs exist, and the brief is unchanged since the document-input checkpoint
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J008/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J008/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when the operator starts this job or the initiative.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
