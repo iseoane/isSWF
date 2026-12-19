@@ -459,13 +459,13 @@ Integration: initiative-branch
 
 ## J024
 
-- Status: pending
+- Status: in-progress
 - Size: S, phrasing only in coordinator resources
 - Objective: Coordinator governance paragraphs over 1,400 characters become short separate rules without changing meaning, and the retrospective answer-recording protocol moves to `references/closing.md`
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J024/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J024/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when the operator starts this job or the initiative.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
