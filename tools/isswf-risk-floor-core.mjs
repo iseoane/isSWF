@@ -44,7 +44,7 @@ function commandsWithResult(checks) {
 /**
  * The floors of a candidate: `[{ dimension, level, source, reason }]`.
  * `paths` are the changed paths, `globs` the `REVIEW.md` "Always needs a person" globs, `stamp` the verification store's answer for the
- * candidate (`stamped`, `unstamped` or `unreadable`), `briefChecks` the commands the brief names `checks` the entries of the handoff checks block and `skipped` its skipped commands.
+ * candidate (`stamped`, `unstamped` or `unreadable`), `briefChecks` the commands the brief names, `checks` the entries of the handoff checks block and `skipped` its skipped commands.
  * A brief check floors Verification only when it was eligible to run and has no result; a `not-eligible` or `not-in-brief` command does not.
  */
 export function riskFloors({ paths, globs, stamp, briefChecks, checks, skipped = [] }) {

@@ -182,12 +182,14 @@ export function completeText({ text, kind, candidate, paths, commits, run }) {
 
 const REPORT_HEADING = /# Review report[ \t]*$/gmu;
 // The heading may follow text on its line, as in the joined `finalText` of a dispatch. A heading inside a code span (an odd number of backticks
-// before it) or right after a quote marker (`>` or an opening quote mark) is not the report.
-const QUOTED_PREFIX = /(?:^|\s)>\s*$|["'\u2018\u201c]$/u;
+// before it), right after a quote marker (`>` or an opening quote mark), on a blockquote line, or after an unclosed double quote mark is not the report.
+const QUOTED_PREFIX = /(?:^|\s)>\s*$|["'\u2018\u201c]$|^\s{0,3}>/u;
+const count = (text, char) => text.split(char).length - 1;
+const unclosedQuote = prefix => count(prefix, '"') % 2 === 1 || count(prefix, '\u201c') > count(prefix, '\u201d');
 function headingAt(text) {
   for (const { index } of text.matchAll(REPORT_HEADING)) {
     const prefix = text.slice(text.lastIndexOf('\n', index - 1) + 1, index);
-    if (!QUOTED_PREFIX.test(prefix) && prefix.split('`').length % 2 === 1) return index;
+    if (!QUOTED_PREFIX.test(prefix) && !unclosedQuote(prefix) && prefix.split('`').length % 2 === 1) return index;
   }
   return -1;
 }
