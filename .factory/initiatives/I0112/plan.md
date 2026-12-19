@@ -11,13 +11,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: S, one workflow and the test that reads its shape
 - Objective: Pull request CI finishes sooner: the platform test job runs as three parallel jobs per operating system instead of one, with every test still on Linux and Windows
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Merge the initiative pull request on green CI, then close with the initiative close verification.
+- Next step: None.
 
 ### Acceptance
 
@@ -25,4 +25,6 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- A001 at b99248ab, merged into `initiative/I0112` after V001 passed and the operator approved the gate-tamper flags. Pull request #81 was merged at 737cd717 (main 1b3b8c64) through `isswf-integrate initiative`.
+- CI run 50487139807 at 737cd717 passed. Windows wall-clock time per job: `Package and host discovery` 6 min 51 s, `acpx dispatch launcher` 4 min 46 s, `review handoff and preparation` 3 min 44 s. Before the split, the single Windows job took 13 min 52 s to 14 min 12 s (runs 50480882579 and 50482359717).
+- Initiative-tier verify: stamp written at 737cd717 (4 min 31 s). Close verification recorded at 1b3b8c64 (4 min 40 s).
