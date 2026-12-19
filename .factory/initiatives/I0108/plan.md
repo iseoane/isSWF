@@ -675,17 +675,21 @@ Integration: initiative-branch
 
 ## J036
 
-- Status: in-progress
+- Status: completed
 - Size: M, derived job state across status, snapshot, pane and director
 - Objective: A job whose latest review passes and covers its branch head, and is not yet merged, shows as ready to integrate (derived from records, like `in-review`), in its own color, instead of looking like work in progress
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J036/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - `deriveJobState` reports a new derived state (for example `ready`) for an `in-progress` job with a passing review that covers its head and no merge into the initiative branch; no plan status is written by hand for it; `isswf-status`, the initiatives pane (its own color, es/en labels, and collapsed to one line by default like other settled jobs) and the director count it apart from in-progress work and name what it waits for (merge, operator approval); GLOSSARY en/es gains the term; focused tests.
+
+### Evidence
+
+- V002 pass on 28ae3a31 (delta from 289ec958), V001 B1/S1 fixed by A002, job-tier stamp on head; pane work, operator tries the pane
 
 ## J037
 
