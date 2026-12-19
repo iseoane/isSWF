@@ -577,7 +577,7 @@ try {
   for (const ms of [0, 3]) {
     const timed = prepare({ '--checkpoint': recordsOnly, '--candidate': recordsOnly, '--base': undefined, '--out': timedOut }, { allow: false, ...clock(ms) });
     assert.equal(timed.ok, true, `a repeated preparation under a ${ms} ms clock tick: ${JSON.stringify(timed)}`);
-    assert.equal(JSON.parse(await readFile(JSON.parse(await readFile(timed.handoff.path, 'utf8')).checks.path, 'utf8')).replay.elapsedMs, 0, 'an empty replay records no elapsed time');
+    assert.equal(JSON.parse(await readFile(JSON.parse(await readFile(timed.handoff.path, 'utf8')).checks.path, 'utf8')).replay.elapsedMs, undefined, 'the elapsed time stays out of the written block');
     await rm(timed.record);
   }
   // A Pi reviewer gets the Pi host guide and agent.
@@ -659,7 +659,7 @@ try {
   assert.ok(replayBlock.skipped.some(entry => entry.command === 'node tests/tool.mjs --project <worktree> --tier job' && entry.reason === 'not-eligible'), 'a brief command with a placeholder records its reason');
   assert.equal(replayBlock.skipped.some(entry => /evil/u.test(JSON.stringify(entry))), false, 'an attempt edit outside the candidate is not read');
   assert.deepEqual(replayBlock.checks[0].covers, ['git diff --check'], 'the bare range check in the brief takes the range result');
-  assert.equal(typeof replayBlock.replay.elapsedMs, 'number', 'the time the replay added is recorded');
+  assert.equal(replayBlock.replay.elapsedMs, undefined, 'the written block holds no time, which differs between preparations');
   assert.equal(typeof replayed.replay.elapsedMs, 'number', 'the time the replay added is printed');
   assert.ok(replayBlock.checks.some(entry => entry.argv.join(' ') === 'node tests/crash.mjs'), 'a brief command runs at the candidate');
   if (process.platform !== 'win32' && process.getuid?.() !== 0) {
