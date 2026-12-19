@@ -1,5 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 // Top-level tests that no check runs on purpose, each with its reason.
 const EXEMPT = {
@@ -27,4 +28,13 @@ export async function unrunTests(source, exempt = EXEMPT) {
   return tests.filter(name => !(name in exempt)
     && !runners.some(text => mentioned(name).test(text))
     && ![...testTexts].some(([other, text]) => other !== name && (imported(name).test(text) || mentioned(name).test(text))));
+}
+
+// `node tooling/quality/unrun-tests.mjs [project]` prints each unregistered top-level test and exits 1, so a job-tier verification row can run the check.
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const unrun = await unrunTests(resolve(process.argv[2] ?? '.'));
+  if (unrun.length > 0) {
+    console.error(`tests run by neither check-quality nor CI (add them to a check, or exempt them with a reason in tooling/quality/unrun-tests.mjs): ${unrun.join(', ')}`);
+    process.exitCode = 1;
+  }
 }
