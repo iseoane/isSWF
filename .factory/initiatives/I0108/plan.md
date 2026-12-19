@@ -51,6 +51,7 @@ Integration: initiative-branch
 - 2026-12-18: J040 changes `.agents/roles/worker.md` (REVIEW.md: role profiles need a person). Asked to approve its integration once review passes, operator: "Ok": approved.
 - 2026-12-18: Asked which remaining jobs need the operator's separate approval (J013 changes REVIEW.md, J016 adds an integration refusal gate, J041 refuses integration on a broken legacy identity allowlist), operator: "Tienes todos aprobados": J013, J016 and J041 are approved for integration once their review passes and their job-tier stamp is on the head.
 - 2026-12-19: Asked which open items its "Ok" covered, operator chose: J017 waits until observe-mode data exists; J043 (record check refuses an empty red/green pairs field when isswf-tdd is selected) and J044 (worktree preparation refuses a base behind the initiative tip) are added; the two npx caches are deleted.
+- 2026-12-19: Operator, after trying the initiatives pane: "El j036 ok": J036 (derived `ready` state, its color and fold) accepted.
 
 ## J001
 
