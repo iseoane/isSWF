@@ -803,17 +803,21 @@ Integration: initiative-branch
 
 ## J043
 
-- Status: in-progress
+- Status: completed
 - Size: S, record check
 - Objective: An attempt record whose brief selects isswf-tdd and whose red/green pairs field is empty is refused when written, instead of leaving the reviewer with nothing to replay
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J043/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - The record checker refuses a new worker attempt record whose brief selects isswf-tdd and whose `Required red/green commit pairs` field holds no pair line, unless the field states a reason (for example coverage-only tests or no behavior change); the refusal names the file, field and brief; records predating the rule are not refused; focused tests cover the refusal, the stated-reason acceptance and a brief without TDD; en/es docs match. Found 2026-12-19 during I0108.
+
+### Evidence
+
+- V002 pass on 48a65be5 (delta from 63f574b5), V001 B1/S1/S2/I1 fixed by A002, job-tier stamp at f2fe3f59, later commits records only
 
 ## J044
 
