@@ -802,13 +802,13 @@ Integration: initiative-branch
 
 ## J043
 
-- Status: pending
+- Status: in-progress
 - Size: S, record check
 - Objective: An attempt record whose brief selects isswf-tdd and whose red/green pairs field is empty is refused when written, instead of leaving the reviewer with nothing to replay
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J043/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J043/brief-r1.md)
 - Blocker: None.
-- Next step: Brief when the order reaches it.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
