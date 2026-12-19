@@ -386,6 +386,8 @@ assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: lineChecks
 assert.deepEqual(checkCodes(`: node tests/a.mjs . exit 0 at ${sha} (12 passed; 2 failed on retry)`), [], 'a semicolon inside parentheses stays in its entry');
 assert.deepEqual(checkCodes(`: \`node -e "a; b"\` exit 0 at ${sha}`), [], 'a semicolon inside a backtick span stays in its entry');
 assert.deepEqual(checkCodes(`: node tests/a.mjs . exit 0 (1 passed; 1 failed); node tests/b.mjs . exit 0 at ${sha}`), ['check-without-commit'], 'a semicolon between entries still separates them');
+assert.deepEqual(checkCodes(`: node tests/a.mjs . exit 0 (flaky; node tests/b.mjs . exit 0 at ${sha}`), ['check-without-commit'], 'an unclosed parenthesis does not swallow the entries after it');
+assert.deepEqual(checkCodes(`: node tests/a.mjs . exit 0 \`flaky; node tests/b.mjs . exit 0 at ${sha}`), ['check-without-commit'], 'a lone backtick does not swallow the entries after it');
 const listed = withChecks(` (code head ${sha}):\n  - node tests/a.mjs . exit 0\n  - git diff --check ${'b'.repeat(8)} HEAD clean`);
 assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: listed, newRecord: true }).violations, [], 'a head named on the label line covers its bullets');
 const bare = withChecks(`:\n  - node tests/a.mjs . exit 0\n  - node tests/b.mjs . exit 0 at ${sha}`);
