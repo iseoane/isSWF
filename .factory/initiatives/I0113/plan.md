@@ -11,6 +11,8 @@ Integration: initiative-branch
 - 2026-12-19: J001 V001 passed. `isswf-integrate` refused with `gate-tamper-flagged` (`test-assertions-removed` in `tests/host-portability.mjs`). Operator: "Apruebo". The coordinator passed `--gate-tamper-approved`, and J001 was merged into `initiative/I0113` and closed.
 - 2026-12-19: J002 V001 passed. The reviewer's report omitted `Overall level:`, and recording it failed with `template-field-missing`. The coordinator added the level computed with the rubric from the reviewer's own grades (medium, 10 / 6.5 ≈ 1.54) and marked it as computed in the record.
 - 2026-12-19: J002 integration refused with `gate-tamper-flagged` (`check-tool`: `tools/isswf-handoff.mjs`, `tools/isswf-record-check-core.mjs`). Operator: "Apruebo". The coordinator passed `--gate-tamper-approved`, and J002 was merged into `initiative/I0113` and closed.
+- 2026-12-19: J003 V001 passed. The reviewer's report omitted `Overall level:`. The coordinator added medium: the rubric mean of the reviewer's grades is low (≈ 1.23), and the reviewer's stated rollback-cost floor raises it to medium. The record marks the level as computed.
+- 2026-12-19: J003 integration refused with `gate-tamper-flagged` (`quality`: `.factory/verification.json`, `tooling/quality/unrun-tests.mjs`). Operator: "Apruebo". The coordinator passed `--gate-tamper-approved`, and J003 was merged into `initiative/I0113` and closed.
 
 ## J001
 
@@ -52,13 +54,13 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: S, one verification row
 - Objective: A new test file that is not registered fails the job tier, not only the full check at the close
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in `/home/iseoane/Work/isSWF-worktrees/i0113-j003-a001`.
+- Next step: None.
 
 ### Acceptance
 
@@ -66,7 +68,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- Merged into initiative/I0113, V001 pass, job-tier stamp on 69c8fe7a
+- merge risk: medium (V001)
 
 ## J004
 
