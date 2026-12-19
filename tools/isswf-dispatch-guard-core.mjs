@@ -1,5 +1,6 @@
 // No Node imports and no `process` access, like tools/isswf-record-guard-core.mjs: the Claude hooks module has
 // only an injected fs. The Pi extension and hooks/register.tsx pass their own `io`.
+import { matchPersonPaths, personGlobs } from './isswf-person-paths-core.mjs';
 import { verifyHandoff } from './isswf-handoff-core.mjs';
 import { decisionEntries, jobSize, parsePlan, planErrorDetail, SIZE_LINE } from './isswf-plan-core.mjs';
 import { joiner } from './isswf-snapshot-core.mjs';
@@ -250,7 +251,6 @@ async function checkBrief(project, relative, checkpoint, join, io, label = 'brie
 }
 
 // Advisory notes, never refusals, from a brief the guard has already accepted; a read or parse fault gives no note, never a refusal.
-const PERSON_SECTION = /^##[ \t]+Always needs a person[ \t]*$/mu;
 const IDENTITY_SECTION = /^##[ \t]+Identity and authorization[ \t]*$/mu;
 const HIGH_RISK = /\b(?:Risk:?[ \t]+HIGH|HIGH[ -]risk)\b/iu;
 const NEGATED = /\b(?:unless|not|except|without|if)\b[^.;]*$/iu;
@@ -265,7 +265,6 @@ const sectionOf = (markdown, heading) => {
   const next = rest.search(/^##[ \t]/mu);
   return next < 0 ? rest : rest.slice(0, next);
 };
-const globRegex = glob => new RegExp(`^${glob.replace(/[.+^${}()|[\]]/gu, '\\$&').replaceAll('**', '\0').replaceAll('*', '[^/]*').replaceAll('\0', '.*')}$`, 'iu');
 
 // The scope's included paths: backticked tokens that look like paths, up to the exclusions (`Out:` or the template's `Explicit exclusions:`) or the acceptance criteria. A vague scope has none.
 function scopePaths(brief) {
@@ -292,10 +291,10 @@ async function briefNotes(project, state, references, join, io) {
     const notes = [];
     const review = await io.read(join(project, 'REVIEW.md')).catch(() => undefined);
     if (typeof review === 'string' && review.length <= MAX_CHARS) {
-      const globs = backtickSpans(sectionOf(review, PERSON_SECTION)).map(glob => ({ glob, pattern: globRegex(glob) }));
+      const globs = personGlobs(review);
       const hits = scopePaths(brief).flatMap(path => {
         const probe = path.replaceAll('*', 'x') + (path.endsWith('/') ? 'x' : '');
-        const found = globs.find(({ pattern }) => pattern.test(probe));
+        const found = matchPersonPaths([probe], globs)[0];
         return found ? [`${path} (${found.glob})`] : [];
       });
       if (hits.length) notes.push(`Brief note: its scope names paths that REVIEW.md lists under "Always needs a person": ${hits.join(', ')}. Integration needs a person's approval; this is not a refusal.`);

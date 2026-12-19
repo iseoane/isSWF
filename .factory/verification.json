@@ -3,7 +3,7 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "28004f1279ae96ddd5b69fc744e8b5b622aeb902f3ef2bdad376678cb9ae983a"
+      "sha256": "f02084573bf3ab239be452110a594aaa44e939e0a54adca0f5655382af08dd8b"
     },
     {
       "path": ".github/workflows/quality.yml",
@@ -673,6 +673,7 @@
         "tools/isswf-acpx-pins.mjs",
         "tools/isswf-compaction-core.mjs",
         "tools/isswf-dispatch-guard-core.mjs",
+        "tools/isswf-person-paths-core.mjs",
         "tools/isswf-handoff-core.mjs",
         "tools/isswf-host-command.mjs",
         "tools/isswf-handoff-coverage-core.mjs",
@@ -714,6 +715,7 @@
         "tools/isswf-acpx-pins.mjs",
         "tools/isswf-compaction-core.mjs",
         "tools/isswf-dispatch-guard-core.mjs",
+        "tools/isswf-person-paths-core.mjs",
         "tools/isswf-handoff-core.mjs",
         "tools/isswf-host-command.mjs",
         "tools/isswf-handoff-coverage-core.mjs",
@@ -755,6 +757,7 @@
         "tools/isswf-acpx-pins.mjs",
         "tools/isswf-compaction-core.mjs",
         "tools/isswf-dispatch-guard-core.mjs",
+        "tools/isswf-person-paths-core.mjs",
         "tools/isswf-handoff-core.mjs",
         "tools/isswf-host-command.mjs",
         "tools/isswf-handoff-coverage-core.mjs",
@@ -795,6 +798,7 @@
         "tools/isswf-acpx-pins.mjs",
         "tools/isswf-compaction-core.mjs",
         "tools/isswf-dispatch-guard-core.mjs",
+        "tools/isswf-person-paths-core.mjs",
         "tools/isswf-handoff-core.mjs",
         "tools/isswf-host-command.mjs",
         "tools/isswf-handoff-coverage-core.mjs",
@@ -836,6 +840,7 @@
         "tools/isswf-acpx-pins.mjs",
         "tools/isswf-compaction-core.mjs",
         "tools/isswf-dispatch-guard-core.mjs",
+        "tools/isswf-person-paths-core.mjs",
         "tools/isswf-handoff-core.mjs",
         "tools/isswf-host-command.mjs",
         "tools/isswf-handoff-coverage-core.mjs",
@@ -876,6 +881,7 @@
         "tools/isswf-acpx-pins.mjs",
         "tools/isswf-compaction-core.mjs",
         "tools/isswf-dispatch-guard-core.mjs",
+        "tools/isswf-person-paths-core.mjs",
         "tools/isswf-handoff-core.mjs",
         "tools/isswf-host-command.mjs",
         "tools/isswf-handoff-coverage-core.mjs",
@@ -1110,6 +1116,7 @@
         "tools/isswf-handoff.mjs",
         "tools/isswf-integration-gate-core.mjs",
         "tools/isswf-launch-notes.mjs",
+        "tools/isswf-person-paths-core.mjs",
         "tools/isswf-plan-core.mjs",
         "tools/isswf-plan-edit-core.mjs",
         "tools/isswf-plan-edit.mjs",
@@ -1141,6 +1148,25 @@
       "covers": [
         "tools/isswf-gate-tamper-core.mjs",
         "tests/isswf-gate-tamper.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "isswf-person-paths",
+      "argv": [
+        "node",
+        "tests/isswf-person-paths.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/isswf-person-paths-core.mjs",
+        "REVIEW.md",
+        "tests/isswf-person-paths.mjs"
       ],
       "timeoutSeconds": 120
     },
