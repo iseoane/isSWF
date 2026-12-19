@@ -653,7 +653,7 @@ try {
   const plain = join(temp, 'plain');
   await mkdir(join(plain, '.factory/initiatives/I0001/jobs/J001'), { recursive: true });
   for (const path of ['.factory/dispatch-selection.json', '.factory/initiatives/I0001/plan.md', BRIEF]) await writeFile(join(plain, path), await readFile(join(root, path)));
-  refusedVerdict(await call(good, { cwd: plain }), 'brief', 'not tracked');
+  refusedVerdict(await call(good, { cwd: plain }), 'condition 3 (references)', 'not a commit');
   refusedVerdict(await call(good, null), 'dispatch guard error');
   refusedVerdict(await call(good, { cwd: join(temp, 'missing') }), 'dispatch guard error');
   assert.deepEqual(await call({ agent: 'scout', task: 'x' }, null), { allow: true }, 'another agent is unaffected by a guard failure');
