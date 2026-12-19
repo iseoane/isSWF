@@ -36,7 +36,7 @@ function legacyAllowlist(root) {
 /**
  * The project's allowlist, `<state>/allowed-identities.json`. Another schema throws an error with code `ALLOWLIST_SCHEMA` and the first missing
  * or invalid `key`. Without it, an isSWF allowlist still at the legacy path throws code `ALLOWLIST_MOVED` with `from` and `to`; otherwise
- * the read error (`ENOENT`) is thrown.
+ * the read error (`ENOENT`) is thrown. A legacy file that is not valid JSON throws code `ALLOWLIST_LEGACY_UNREADABLE` beside it.
  */
 export function loadAllowlist(root = packageRoot) {
   const path = `${stateDirectory(root)}/${ALLOWLIST_FILE}`;

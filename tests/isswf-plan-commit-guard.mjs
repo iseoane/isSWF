@@ -196,7 +196,7 @@ try {
     const noMap = await commitBrief(full, '- Quality inventory: ok.\n');
     assert.match(noMap.deny ?? '', /brief-r1\.md[^]*the brief has no Impact map field/u, 'a new S-or-larger brief without the impact map is refused');
     assert.equal((await commitBrief(full, '', 'XS, wording')).deny, undefined, 'an XS brief is committed without the sections');
-    // The plan the commit would record is the brief's own initiative plan: here the one at HEAD, which has no Decisions entry.
+    // The guard reads the staged plan of the brief's initiative, which has the 2026-12-18 entry.
     const planWith = text => { writeFileSync(planPath, `${good}\n## Decisions\n\n${text}\n`); };
     planWith('- 2026-12-18: Operator accepted it.');
     const uncited = await commitBrief(declining('acceptance is written.'));
