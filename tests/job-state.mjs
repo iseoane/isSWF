@@ -2,7 +2,7 @@
 import { initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, mkdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -39,13 +39,23 @@ try {
     ['J019', 'blocked', ['A001.md', 'V001.pass'], 'blocked'],
     ['J020', 'awaiting-human', ['A001.md', 'V001.pass'], 'awaiting-human'],
     ['J021', 'completed', ['A001.md', 'V001.pass'], 'completed'],
+    // Only the filled aggregate line holding `pass` is a pass: not the record `isswf-review-prepare` leaves while the review runs, nor an
+    // inconclusive aggregate, whatever the axis verdicts say.
+    ['J022', 'in-progress', ['A001.md', 'V001.prepared'], 'in-review'],
+    ['J023', 'in-progress', ['A001.md', 'V001.inconclusive'], 'in-review'],
+    ['J024', 'in-progress', ['A001.md', 'V001.axis'], 'in-review'],
   ];
-  // `V001.pass` and `V001.fail` are review records whose verdict lines say so; any other record has no verdict.
-  const recordFile = record => record.replace(/\.(?:pass|fail)$/u, '.md');
-  const recordText = record => {
-    const verdict = /\.(pass|fail)$/u.exec(record)?.[1];
-    return verdict ? `# Review\n\n- Verdict: ${verdict}\n` : '# Record\n';
+  // A review record is the review template, filled as `isswf-review-from` fills it: its Standards and Spec verdicts and its aggregate.
+  // `prepared` is the template unfilled; any other record has no verdict.
+  const template = await readFile(join(source, '.factory/templates/review.md'), 'utf8');
+  const AGGREGATE = "- Aggregate verdict, copied verbatim from the reviewer's report header:";
+  const review = (standards, spec, aggregate) => {
+    const axes = [standards, spec];
+    return template.replaceAll('- Verdict: pass, fail, or inconclusive:', () => `- Verdict: ${axes.shift()}`).replace(AGGREGATE, `${AGGREGATE} ${aggregate}`);
   };
+  const reviews = { pass: review('pass', 'pass', 'pass'), fail: review('fail', 'fail', 'fail'), prepared: template, inconclusive: review('pass', 'pass', 'inconclusive'), axis: review('inconclusive', 'pass', 'inconclusive') };
+  const recordFile = record => record.replace(/\.\w+$/u, '.md');
+  const recordText = record => reviews[/\.(\w+)$/u.exec(record)[1]] ?? '# Record\n';
   const jobs = cases.map(([id, stored]) => ({ id, objective: `Job ${id}`, status: stored, dependsOn: [], acceptance: ['A result'], blocker: 'None', nextStep: 'None', evidence: stored === 'completed' ? ['Merged'] : [] }));
   await writeFile(join(root, 'proposal.json'), JSON.stringify({ version: 1, initiative: 'I0001', title: 'Job state fixture', type: 'enhancement', jobs }));
   await writeFile(join(root, 'grant.json'), JSON.stringify({ version: 1, project, initiative: 'I0001', reference: 'Synthetic plan-only grant', permissions: ['plan'] }));
