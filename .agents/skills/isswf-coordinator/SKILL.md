@@ -117,7 +117,7 @@ After writer start, count each material scope or acceptance revision. Stop furth
 
 ### Size and split jobs
 
-Keep a job whole only on an explicit operator decision, recorded in the plan; do not dispatch an L job without it.
+Keep a job whole only on an explicit operator decision, recorded in the plan; do not dispatch an L job without it. The record is a dated `## Decisions` entry (`- YYYY-MM-DD: ...`) that names the job ID and says `keep whole` or `kept whole`; the dispatch guard refuses an L worker job without it.
 
 A job that changes dispatch or guards together with a host boundary (the Claude, Pi or Windows launch, permission or path handling) is at least M, and its brief grants three correction cycles instead of two.
 

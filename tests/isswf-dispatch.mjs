@@ -268,6 +268,7 @@ try {
   await put(join(project, '.factory/initiatives/I0001/plan.md'), plan('in-progress'));
   await put(join(project, BRIEF), '# brief\n\n## Identity and authorization\n\n- Risk: MEDIUM.\n- Size: S, a fixture.\n');
   await put(join(project, MEDIUM_BRIEF), '# brief\n\n- Size (XS/S/M/L) and one-line reason: M, a fixture.\n');
+  await put(join(project, '.factory/initiatives/I0001/jobs/J001/brief-r5.md'), '# brief\n\n- Size: L, a fixture.\n');
   await put(join(project, '.factory/initiatives/I0001/jobs/J001/brief-r4.md'), '# brief\n\n- Methodology considered (every resource of the coordinator trigger table):\n  - isswf-tdd: selected: a seam.\n  - isswf-security: not selected: none.\n- Size: S, a fixture.\n');
   await put(join(project, '.acpxrc.json'), JSON.stringify(acpxConfig));
   initRepository(project, [], { localConfig: false });
@@ -900,6 +901,12 @@ try {
     await refused('malformed-plan', 'refused-plan');
     await put(join(project, '.factory/initiatives/I0001/plan.md'), plan('planned'));
     await refused('not-in-progress', 'refused-plan');
+    await put(join(project, '.factory/initiatives/I0001/plan.md'), plan('in-progress'));
+    // Both hosts' launches refuse an L worker job without a recorded keep-whole decision before acpx starts, and launch it with one.
+    const largeTask = workerTask().replace('brief-r1', 'brief-r5');
+    for (const agent of ['claude', 'pi']) await refused(`keep-whole-missing-${agent}`, 'refused-keep-whole', { agent, task: largeTask });
+    await put(join(project, '.factory/initiatives/I0001/plan.md'), `${plan('in-progress')}\n## Decisions\n\n- 2026-12-18: J001 kept whole by the operator.\n`);
+    for (const agent of ['claude', 'pi']) assert.equal((await run(`keep-whole-recorded-${agent}`, 'ok', { agent, task: largeTask })).status, 'finished', agent);
     await put(join(project, '.factory/initiatives/I0001/plan.md'), plan('in-progress'));
     await put(join(project, '.factory/dispatch-selection.json'), JSON.stringify({ ...selection, agents: { ...selection.agents, pi: { 'isswf-worker': selection.agents.pi['isswf-worker'] } } }));
     await refused('missing-entry', 'selection-refused', { role: 'isswf-planner' });
