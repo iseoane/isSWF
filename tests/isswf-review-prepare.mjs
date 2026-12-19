@@ -259,7 +259,7 @@ try {
 
   // The run identity is optional: a launch whose identity is unknown leaves no Run line.
   await rm(made.record);
-  const unknown = prepare();
+  const unknown = prepare({ '--out': join(temp, 'out-unknown') });
   assert.equal(unknown.ok, true, JSON.stringify(unknown));
   assert.equal(unknown.id, 'V003');
   assert.equal(/^- Run:/mu.test(await readFile(unknown.record, 'utf8')), false);
@@ -328,7 +328,7 @@ try {
   const dirtyBlock = await blockOf(dirty);
   assert.deepEqual(dirtyBlock.checks.map(entry => entry.argv), [['git', 'diff', '--check', base, later]], 'no named check runs in a checkout with changes');
   assert.deepEqual(dirtyBlock.skipped.filter(entry => entry.reason === 'checkout-not-clean').map(entry => entry.command), ['node --version', 'git rev-parse --verify does-not-exist', 'node --import absent-module-xyz src/a.txt', 'node --import ./gone-relative.mjs src/a.txt'], 'each runnable check names the checkout reason');
-  assert.deepEqual(dirtyBlock.skipped.filter(entry => entry.reason === 'checkout-not-clean').map(entry => entry.paths), Array(4).fill(['src/a.txt']), 'each checkout-not-clean skip names the dirty path');
+  assert.deepEqual(dirtyBlock.skipped.filter(entry => entry.reason === 'checkout-not-clean').map(entry => entry.paths), Array(4).fill([`${JOB}/A100.md`, `${JOB}/V001.md`, `${JOB}/V002.md`, 'src/a.txt']), 'each checkout-not-clean skip names the dirty paths, sorted');
   assert.equal(dirty.warnings, undefined, 'a project checkout without --worktree is not a reused worktree');
   await rm(dirty.record);
   git(root, 'checkout', '--', 'src/a.txt');
@@ -386,7 +386,6 @@ try {
   await rm(join(namedTree, 'a-new.txt'));
 
   // Without --worktree the project checkout must be at the candidate: a later HEAD refuses before the record.
-  await rm(widened.record);
   git(root, 'add', '-A');
   git(root, 'commit', '-qm', 'candidate-copy brief');
   const ahead = prepare({ '--checkpoint': later, '--candidate': later, '--out': join(temp, 'out-ahead') });
