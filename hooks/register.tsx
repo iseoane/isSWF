@@ -575,7 +575,7 @@ function tallyBlock(ui: any, title: string, map: any, t: Labels) {
   return (
     <Box flexDirection="column">
       <Text dimColor>{title}</Text>
-      {pairs.map(([name, n]) => <Text key={name}>  {name.padEnd(width)}  <Text dimColor>×{n}</Text></Text>)}
+      {pairs.map(([name, n]) => <Text key={name}>{'  '}{name.padEnd(width)}{'  '}<Text dimColor>×{n}</Text></Text>)}
     </Box>
   )
 }
@@ -1294,7 +1294,7 @@ export const register: Register = (on, options) => {
             {subagents.map(({ summary, action }) => (
               <Box key={summary} flexDirection="column">
                 <Text wrap="truncate-end">{summary}</Text>
-                {action !== '' && <Text dimColor wrap="truncate-end">  {action}</Text>}
+                {action !== '' && <Text dimColor wrap="truncate-end">{'  '}{action}</Text>}
               </Box>
             ))}
           </Box>
