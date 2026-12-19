@@ -287,17 +287,21 @@ Integration: initiative-branch
 
 ## J014
 
-- Status: in-progress
+- Status: completed
 - Size: M, reviewer methodology, review template and record-check
 - Objective: The independent reviewer records a Merge risk section with an adapted rubric and an overall low, medium or high level
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J014/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - The rubric extends the existing `.agents/skills/isswf-pr/references/risk-assessment.md` instead of adding a second one; review.md and the review template add Merge risk: Impact, Verification, Rollback cost and Alignment graded with evidence (Error detection where the project has runtime telemetry, otherwise N/A), the weighting and thresholds stated once, an overall level; record-check refuses a review record without a filled level; existing records are not rewritten; en/es docs; focused tests.
+
+### Evidence
+
+- V001 pass (S1 known-limit, I1 not-material); replay 2 pairs ok; worker job-tier verify stamp on head
 
 ## J015
 
