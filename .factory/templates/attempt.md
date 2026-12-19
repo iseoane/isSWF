@@ -13,6 +13,7 @@
 > - `role-field-unfilled`: a diagnostician fills `Diagnostician reproduction:` and `Diagnostician causal evidence:`, a researcher fills `Researcher reading map:`; a value that is empty or still the placeholder counts as unfilled. Other roles delete these lines.
 > - `method-application-missing`: when the brief selects a method, `Method application report:` has an entry per selected method that names it and states an outcome (applied, with the observed evidence, or not applicable or not applied, with a reason); nested bullets count.
 > - `reference-application-missing`: when the brief lists required engineering references, `Required-reference application map:` has an entry per listed reference that names it and states an outcome (applied, with a path, line or commit, or not applicable or not applied, with a reason).
+> - `visual-captures-missing`: when `<state>/visual-surfaces.json` at the base names a surface the base..candidate diff changes, fill `Visual captures:`; without that file, or with `"surfaces": []`, the field is not read.
 > - `template-field-missing`: keep every label of this template exactly as written.
 
 ## Identity and pinned inputs
@@ -56,6 +57,7 @@
 - Outcome: complete, partial, blocked, failed, or cancelled (one value):
 - Summary of work and unresolved decisions:
 - Changed paths:
+- Visual captures: `<when a changed path matches a surface of <state>/visual-surfaces.json: per matched surface, the before capture (at the base) and the after capture (at the candidate), each a location the reviewer can open, taken by the surface's recorded route; or not applicable: <reason>, which the review handoff flags as missing captures. Otherwise delete the line or write not applicable: no visual surface changed>`
 - Diagnostician reproduction: `<diagnostician only. The safe reproduction: the exact command or action, the observed failure, and what was run to confirm it>`
 - Diagnostician causal evidence: `<diagnostician only. The evidence that ties the failure to its cause: the causal chain and what ruled the alternatives out>`
 - Researcher reading map: `<researcher only. The ordered map of what to read, each path or source with the reason it matters>`

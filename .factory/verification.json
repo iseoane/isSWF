@@ -1840,7 +1840,8 @@
         "tools/isswf-records-push-guard-core.mjs",
         "tools/isswf-gate-tamper-core.mjs",
         "tools/isswf-person-paths-core.mjs",
-        "tools/isswf-risk-floor-core.mjs"
+        "tools/isswf-risk-floor-core.mjs",
+        "tools/isswf-visual-surfaces-core.mjs"
       ],
       "timeoutSeconds": 120
     },

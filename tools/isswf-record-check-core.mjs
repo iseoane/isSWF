@@ -585,6 +585,18 @@ function changedPathViolations(text, diffPaths) {
 }
 
 /**
+ * A new attempt whose diff changes a recorded visual surface fills `Visual captures:` (`not applicable: <reason>` counts; the review handoff flags
+ * it). `visual` is `{ matches }`, the surfaces of the record at the attempt's base that its diff changes, or `{ invalid }` with the reason that record was refused.
+ */
+function visualCaptureViolations(text, visual) {
+  if (visual?.invalid) return [{ code: 'visual-surfaces-invalid', field: 'Visual captures', message: `the visual surfaces record at the attempt's base is refused: ${visual.invalid}` }];
+  if (!visual?.matches?.length || visualCaptures(text) !== 'missing') return [];
+  const line = recordLines(text).findIndex(entry => entry.startsWith(VISUAL_CAPTURES_LABEL)) + 1;
+  const surfaces = visual.matches.map(({ name, paths }) => `${name} (${paths.slice(0, 3).join(', ')}${paths.length > 3 ? ` and ${paths.length - 3} more` : ''})`).join(', ');
+  return [{ code: 'visual-captures-missing', field: 'Visual captures', ...(line > 0 && { line }), message: `the diff changes the visual surface ${surfaces}: fill "${VISUAL_CAPTURES_LABEL}" with the before and after capture locations per surface, or "not applicable: <reason>"` }];
+}
+
+/**
  * What a caller asks git before checking a new review: the review's candidate and the correction attempts' candidates, or undefined when no correction
  * candidate could differ from it. Its answer goes back to `checkRecord` as `chainsFrom`.
  * @returns {{ candidate: string, commits: string[] } | undefined}
@@ -598,7 +610,7 @@ export function correctionChainRequest({ text, jobRecords }) {
 // The record templates state each rule below on one line that starts with its name; a refusal points the writer to that line.
 // A refusal code maps to the template rule that states it: the checker's `missing-field` is `template-field-missing`, and the round refusals that follow a review are stated by `review-round-without-correction`.
 const TEMPLATE_RULES = new Map([
-  ...['check-without-commit', 'diff-check-unbound', 'trailing-whitespace', 'review-round-without-correction', 'memory-line-missing', 'run-id-unknown', 'role-field-unfilled', 'method-application-missing', 'reference-application-missing', 'method-assessment-missing', 'merge-risk-level-unfilled', 'merge-risk-below-floor'].map(rule => [rule, rule]),
+  ...['check-without-commit', 'diff-check-unbound', 'trailing-whitespace', 'review-round-without-correction', 'memory-line-missing', 'run-id-unknown', 'role-field-unfilled', 'method-application-missing', 'reference-application-missing', 'method-assessment-missing', 'merge-risk-level-unfilled', 'merge-risk-below-floor', 'visual-captures-missing'].map(rule => [rule, rule]),
   ['missing-field', 'template-field-missing'],
   ['review-round-unchained', 'review-round-without-correction'],
   ['review-candidate-mismatch', 'review-round-without-correction'],
@@ -621,14 +633,15 @@ export const withRuleHints = (violations, kind) => violations.map(violation => (
  * `stamps` maps a commit SHA to `stamped`, `unstamped` or `unreadable` for each SHA `passedJobTierShas` names; a new attempt's job-tier `isswf-verify` pass at an `unstamped` commit is refused.
  * `now` is the check time in ms since the epoch; given it, a new record's report or review timestamp must parse and be no later than `now` plus TIMESTAMP_TOLERANCE_MS. Without it the timestamp is not checked.
  * `diffPaths` are the files of the base..candidate diff the attempt names (see `changedPathsArgs`); only a new attempt's Changed paths are compared with them.
+ * `visual` is what the visual surfaces record at that base says of the diff (see `visualCaptureViolations`); only a new attempt is held to it.
  * `launches` are the accepted dispatches with their run identity (see compaction notes) and `siblings` the texts of the job's other records.
  * @returns {{ ok: boolean, violations: { code: string, job?: string, field?: string, line?: number, message: string }[] }}
  */
-export function checkRecord({ path, text, jobFiles, basePlan, newRecord, launches, siblings, jobRecords, chainsFrom, brief, diffPaths, now, stamps }) {
+export function checkRecord({ path, text, jobFiles, basePlan, newRecord, launches, siblings, jobRecords, chainsFrom, brief, diffPaths, visual, now, stamps }) {
   const name = baseName(path);
   let violations = [];
   if (name === 'plan.md') violations = planViolations(text, jobFiles, basePlan, newRecord);
-  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...verdictViolations(text), ...defectClassViolations(text), ...mergeRiskViolations(text), ...mergeRiskFloorViolations(text), ...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true ? trailingWhitespaceViolations(text) : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...stampViolations(text, stamps), ...roleFieldViolations(text), ...changedPathsLabelViolations(text), ...changedPathViolations(text, diffPaths)] : []), ...(newRecord === true && name[0] in TIMESTAMP_LABELS ? timestampViolations(name[0], text, now) : []), ...(newRecord === true ? [...identityViolations(path, name, text), ...memoryViolations(text, brief), ...applicationViolations(text, brief, name[0]), ...briefSizeViolations(brief)] : [])];
+  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...verdictViolations(text), ...defectClassViolations(text), ...mergeRiskViolations(text), ...mergeRiskFloorViolations(text), ...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true ? trailingWhitespaceViolations(text) : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...stampViolations(text, stamps), ...roleFieldViolations(text), ...changedPathsLabelViolations(text), ...changedPathViolations(text, diffPaths), ...visualCaptureViolations(text, visual)] : []), ...(newRecord === true && name[0] in TIMESTAMP_LABELS ? timestampViolations(name[0], text, now) : []), ...(newRecord === true ? [...identityViolations(path, name, text), ...memoryViolations(text, brief), ...applicationViolations(text, brief, name[0]), ...briefSizeViolations(brief)] : [])];
   if (RECORD_NAME.test(name)) violations = withRuleHints(violations, name[0]);
   return { ok: violations.length === 0, violations };
 }
