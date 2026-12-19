@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { NON_PATH_ITEMS, matchPersonPaths, normalizeGlob, personBullets, personGlobs, undeclaredPersonBullets } from '../tools/isswf-person-paths-core.mjs';
 
 const source = resolve(process.argv[2] || '.');
-const { NON_PATH_ITEMS, matchPersonPaths, normalizeGlob, personBullets, personGlobs, undeclaredPersonBullets } = await import(pathToFileURL(join(source, 'tools/isswf-person-paths-core.mjs')));
 
 const REVIEW = '# Review\n\n## Always needs a person\n\nWhen it touches `ignored/prose.md`, say so.\n\n- `.github/workflows/**`\n- Host boundaries: `.agents/hosts/**`, `.\\tools\\sample-release.mjs`\n- Grant and authority code: any change to how grants are read\n* `docs/private/`\n\n## Skip unless\n\n- `docs/**`\n';
 
