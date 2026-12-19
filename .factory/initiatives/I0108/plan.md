@@ -125,17 +125,21 @@ Integration: initiative-branch
 
 ## J005
 
-- Status: in-progress
+- Status: completed
 - Size: S, memory-use hook ordering
 - Objective: The memory-use check requires the Engram or Codegraph call before the session's first plan or brief edit, not only somewhere in the session
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - A coordinator session that edits a plan or brief before any Engram/Codegraph call gets the note (blocked once in enforce mode) even if it calls them later; a session that calls them first is not reported; observe mode unchanged; Claude hook and Pi extension share the rule; focused tests.
+
+### Evidence
+
+- V001 pass (S1 fixed in A002); V002 delta pass (I1 wrong); worker job-tier verify stamp at 1cd826e2; 2 TDD pairs replayed
 
 ## J006
 
