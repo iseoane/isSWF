@@ -51,6 +51,7 @@ Integration: initiative-branch
 - 2026-12-18: J040 changes `.agents/roles/worker.md` (REVIEW.md: role profiles need a person). Asked to approve its integration once review passes, operator: "Ok": approved.
 - 2026-12-18: Asked which remaining jobs need the operator's separate approval (J013 changes REVIEW.md, J016 adds an integration refusal gate, J041 refuses integration on a broken legacy identity allowlist), operator: "Tienes todos aprobados": J013, J016 and J041 are approved for integration once their review passes and their job-tier stamp is on the head.
 - 2026-12-19: Asked which open items its "Ok" covered, operator chose: J017 waits until observe-mode data exists; J043 (record check refuses an empty red/green pairs field when isswf-tdd is selected) and J044 (worktree preparation refuses a base behind the initiative tip) are added; the two npx caches are deleted.
+- 2026-12-19: Listed the review findings resolved without a code change (cosmetic comments and docs, low-likelihood edge cases, weak tests), operator: "Arregla todos!": J045 and J046 are added to fix them, including J016 S1 in the merge-risk gate and the `loadAllowlist` JSDoc in the identity check; J042 F4 and J011 S1 cannot be fixed (output text cannot tell a typo from a missing install; a RED cannot be produced after the fact), and J010 F4, J016 I1 and J036 I2 stay accepted limits.
 - 2026-12-19: Operator, after trying the initiatives pane: "El j036 ok": J036 (derived `ready` state, its color and fold) accepted.
 
 ## J001
@@ -821,14 +822,46 @@ Integration: initiative-branch
 
 ## J044
 
-- Status: in-progress
+- Status: completed
 - Size: S, worktree preparation
 - Objective: Preparing a job worktree from a base that is behind the initiative branch tip is refused, so a job never starts from a stale base
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J044/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - `tools/isswf-worktree.mjs prepare` for an initiative job refuses a `--base` that is not the current tip of the initiative branch on the remote (or the local ref when no remote exists), with a named code that gives both SHAs, unless an explicit flag states why an older base is wanted; a base equal to the tip is accepted; no network access beyond the fetch the operator's setup already allows; Linux and Windows paths; focused tests; en/es docs. Found 2026-12-19 during I0108: a job base taken from a stale local ref needed a rebase.
+
+### Evidence
+
+- V002 pass (delta 34bb81be..3ce68119), merge risk low; A002 job-tier verify exit 0
+
+## J045
+
+- Status: in-progress
+- Size: S, record and review tooling
+- Objective: The record check, review recording and review preparation handle the edge cases and cosmetics their reviews left open
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J045/brief-r1.md)
+- Blocker: None.
+- Next step: Worker attempt A001 in its worktree.
+
+### Acceptance
+
+- J039 F1: `splitEntries` in `tools/isswf-record-check-core.mjs` falls back to the plain `;\s+` split when a line ends with an open parenthesis or backtick, so each check entry still needs its own commit; J015 F2 and J025 F2: a CRLF reviewer report or record is read like an LF one when the review is recorded (headings, `- Impact:`, aggregate line); J025 F1: a report blockquote with text before the heading or an unclosed quote ending in the heading is read or refused with a named code, never misread; J038 S1: a repeated review preparation of the same candidate into the same output directory with replayed pairs does not collide on timing data; J015 F3: the `riskFloors` JSDoc comma; J043 I2: the docs span without its trailing space in en/es operations.md; focused tests; Linux and Windows paths. Found during I0108 reviews, fixed on operator request 2026-12-19.
+
+## J046
+
+- Status: pending
+- Size: S, worktree, guards and tests
+- Objective: Worktree preparation, the merge-risk gate, the handoff and the guard tests handle the edge cases and cosmetics their reviews left open
+- Depends on: J045
+- Brief: [brief-r1.md](jobs/J046/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Brief when the order reaches it.
+
+### Acceptance
+
+- J044 S4: the `base-not-initiative-tip` refusal names the divergence when the local initiative ref has diverged, and J044 S3: the test comment says the descendant ref wins; J016 S1: a line that looks like the merge-risk gate line but does not match its label exactly (case, indentation, bullet, missing colon) is refused as `merge-risk-gate-invalid` instead of read as observe; J011 S5: the handoff resolves Codegraph with a working directory outside the project, so a relative PATH entry cannot start a binary from the checkout; J006 S1: the dispatch-guard test that a non-worker role skips keep-whole uses a role call that reaches that check and asserts allow; J002 F1: the plan-commit-guard test comment states the staged plan; J041 F1: the `loadAllowlist` JSDoc names `ALLOWLIST_LEGACY_UNREADABLE`; focused tests; Linux and Windows paths. Found during I0108 reviews, fixed on operator request 2026-12-19.
