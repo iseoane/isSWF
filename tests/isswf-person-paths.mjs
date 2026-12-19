@@ -6,10 +6,10 @@ import { pathToFileURL } from 'node:url';
 const source = resolve(process.argv[2] || '.');
 const { NON_PATH_ITEMS, matchPersonPaths, normalizeGlob, personBullets, personGlobs, undeclaredPersonBullets } = await import(pathToFileURL(join(source, 'tools/isswf-person-paths-core.mjs')));
 
-const REVIEW = '# Review\n\n## Always needs a person\n\nWhen it touches `ignored/prose.md`, say so.\n\n- `.github/workflows/**`\n- Host boundaries: `.agents/hosts/**`, `.\\tools\\build-release.mjs`\n- Grant and authority code: any change to how grants are read\n* `docs/private/`\n\n## Skip unless\n\n- `docs/**`\n';
+const REVIEW = '# Review\n\n## Always needs a person\n\nWhen it touches `ignored/prose.md`, say so.\n\n- `.github/workflows/**`\n- Host boundaries: `.agents/hosts/**`, `.\\tools\\sample-release.mjs`\n- Grant and authority code: any change to how grants are read\n* `docs/private/`\n\n## Skip unless\n\n- `docs/**`\n';
 
 // The globs are the backticked spans of the section's bullets: `\` becomes `/`, a leading `./` goes, prose and other sections are not read.
-assert.deepEqual(personGlobs(REVIEW), ['.github/workflows/**', '.agents/hosts/**', 'tools/build-release.mjs', 'docs/private/']);
+assert.deepEqual(personGlobs(REVIEW), ['.github/workflows/**', '.agents/hosts/**', 'tools/sample-release.mjs', 'docs/private/']);
 assert.deepEqual(personBullets(REVIEW).map(bullet => bullet.globs.length), [1, 2, 0, 1]);
 assert.equal(normalizeGlob('.\\a\\b'), 'a/b');
 // The section missing and the section empty give no glob, never a throw.
@@ -20,10 +20,10 @@ assert.deepEqual(personGlobs('## Always needs a person\r\n\r\n- `a/**`\r\n'), ['
 // A changed path matches in its POSIX and its Windows form, in any case; the result names the glob that matched.
 const globs = personGlobs(REVIEW);
 const hits = paths => matchPersonPaths(paths, globs).map(({ path, glob }) => `${path} (${glob})`);
-assert.deepEqual(hits(['.github/workflows/ci.yml', '.GitHub\\Workflows\\ci.yml', '.\\.github\\workflows\\a\\b.yml']), ['.github/workflows/ci.yml (.github/workflows/**)', '.github/Workflows/ci.yml (.github/workflows/**)', '.github/workflows/a/b.yml (.github/workflows/**)']);
-assert.deepEqual(hits(['tools\\build-release.mjs', 'Tools/Build-Release.mjs']), ['tools/build-release.mjs (tools/build-release.mjs)', 'Tools/Build-Release.mjs (tools/build-release.mjs)']);
+assert.deepEqual(hits(['.github/workflows/ci.yml', '.GitHub\\Workflows\\ci.yml', '.\\.github\\workflows\\a\\b.yml']), ['.github/workflows/ci.yml (.github/workflows/**)', '.GitHub/Workflows/ci.yml (.github/workflows/**)', '.github/workflows/a/b.yml (.github/workflows/**)']);
+assert.deepEqual(hits(['tools\\sample-release.mjs', 'Tools/Sample-Release.mjs']), ['tools/sample-release.mjs (tools/sample-release.mjs)', 'Tools/Sample-Release.mjs (tools/sample-release.mjs)']);
 // Not matching: `*` stops at `/`, a literal dot is not a wildcard, a longer name is not the file.
-assert.deepEqual(hits(['.github/workflow/ci.yml', 'githubx/workflows/ci.yml', 'tools/build-release.mjs.bak', 'xtools/build-release.mjs', 'tools\\other.mjs', 'README.md']), []);
+assert.deepEqual(hits(['.github/workflow/ci.yml', 'githubx/workflows/ci.yml', 'tools/sample-release.mjs.bak', 'xtools/sample-release.mjs', 'tools\\another.mjs', 'README.md']), []);
 assert.deepEqual(matchPersonPaths(['a/b/c.txt', 'a/c.txt', 'a\\b\\c.txt'], ['a/*.txt']).map(({ path }) => path), ['a/c.txt']);
 assert.deepEqual(matchPersonPaths(['a/b/c.txt', 'a/c.txt'], ['a/**/*.txt', 'a/**']).map(({ path, glob }) => `${path} ${glob}`), ['a/b/c.txt a/**/*.txt', 'a/c.txt a/**']);
 // A trailing `/` covers everything below the directory, not the directory name alone.
