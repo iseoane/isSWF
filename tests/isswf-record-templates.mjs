@@ -25,6 +25,7 @@ const RULES = [
   { rule: 'method-assessment-missing', in: ['review'], words: ['Selected-method evidence assessment:', 'template placeholder'] },
   { rule: 'merge-risk-level-unfilled', in: ['review'], words: ['Overall level:', '## Merge risk', '`low`, `medium` or `high`'] },
   { rule: 'merge-risk-below-floor', in: ['review'], words: ['Mechanical floors:', '<dimension>:<level>', 'overall', 'rollback-cost', 'verification', 'never below'] },
+  { rule: 'visual-captures-missing', in: ['attempt'], words: ['<state>/visual-surfaces.json', 'Visual captures:', '"surfaces": []'] },
   { rule: 'template-field-missing', in: ['attempt', 'review'], words: ['every label of this template exactly as written'] },
   { rule: 'report-not-found', in: ['review'], words: ['starts with `# Review report`', 'own line', 'nothing else'] },
 ];
@@ -40,7 +41,7 @@ for (const { rule, in: kinds, words } of RULES) {
 // A refusal names the template line to follow, so the writer finds the rule where the record is filled.
 const sha = 'a'.repeat(40);
 const recordPath = kind => `/work/project/.factory/initiatives/I0001/jobs/J001/${kind === 'attempt' ? 'A001' : 'V001'}.md`;
-const refusal = (kind, text, code, brief) => checkRecord({ path: recordPath(kind), text, newRecord: true, brief }).violations.find(violation => violation.code === code);
+const refusal = (kind, text, code, brief, visual) => checkRecord({ path: recordPath(kind), text, newRecord: true, brief, visual }).violations.find(violation => violation.code === code);
 const checks = entry => `- Checks run and observed results: ${entry}\n`;
 const cases = [
   ['attempt', 'check-without-commit', 'check-without-commit', checks('node x.mjs . exit 0')],
@@ -48,6 +49,7 @@ const cases = [
   ['attempt', 'diff-check-unbound', 'diff-check-unbound', checks(`git diff --check clean at ${sha}`)],
   ['attempt', 'method-application-missing', 'method-application-missing', '# empty\n', '- Methodology considered:\n  - isswf-tdd: selected: first\n'],
   ['attempt', 'reference-application-missing', 'reference-application-missing', '# empty\n', '- Required engineering references: `.agents/roles/references/comments.md`\n'],
+  ['attempt', 'visual-captures-missing', 'visual-captures-missing', '# empty\n', undefined, { matches: [{ name: 'web', route: 'browser', paths: ['web/a.html'] }] }],
   ['review', 'method-assessment-missing', 'method-assessment-missing', '# empty\n', '- Methodology considered:\n  - isswf-tdd: selected: first\n'],
   ['review', 'merge-risk-level-unfilled', 'merge-risk-level-unfilled', '# empty\n'],
   ['review', 'merge-risk-below-floor', 'merge-risk-below-floor', '## Merge risk\n- Mechanical floors: overall:high (a person-only path)\n- Overall level: low\n'],
@@ -58,8 +60,8 @@ const cases = [
     [kind, 'memory-line-missing', 'memory-line-missing', '# empty\n', '- Memory and index: Codegraph available: yes\n'],
   ]),
 ];
-for (const [kind, rule, code, text, brief] of cases) {
-  const found = refusal(kind, text, code, brief);
+for (const [kind, rule, code, text, brief, visual] of cases) {
+  const found = refusal(kind, text, code, brief, visual);
   assert.ok(found, `${kind} text raises ${code}`);
   assert.ok(found.message.includes(`See rule \`${rule}\` in the ${kind} template.`), `${kind} ${code} message names its template rule: ${found.message}`);
 }
