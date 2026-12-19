@@ -295,6 +295,7 @@ for (const command of [
   'node tests/isswf-command-guard.mjs .',
   'node tools/isswf-worktree.mjs prepare --project /home/me/factory --branch i0103-j008 --path /home/me/Work/isSWF-worktrees/i0103-j008 --base 962d76c975811b4b345854f55877a69130f0ebe6',
   'node "$FACTORY_ROOT/tools/isswf-worktree.mjs" prepare --project "$PROJECT" --branch "$WORKTREE_BRANCH" --path "$WORKTREE_ROOT/$WORKTREE_ID" --base "$BASE_SHA"',
+  'node tools/isswf-worktree.mjs prepare --project /home/me/factory --branch i0108-j044 --path /home/me/Work/isSWF-worktrees/i0108-j044 --base 962d76c975811b4b345854f55877a69130f0ebe6 --initiative I0108 --allow-base "resume from an earlier job"',
   'npm run build',
   'npm test',
   'npm run lint -- --fix',

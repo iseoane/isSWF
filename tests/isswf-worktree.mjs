@@ -177,7 +177,8 @@ const WIN_BASE = 'a'.repeat(40);
     const fake = fakeRun(argv => {
       if (argv[6] === 'refs/heads/worker-one') return { status: 1, stdout: '', stderr: '' };
       if (argv[5] === `${WIN_BASE}^{commit}`) return revParse(`${WIN_BASE}\n`);
-      if (argv[5] === 'refs/remotes/origin/initiative/I1^{commit}') return revParse(`${tipSha}\n`);
+      if (argv[6] === 'refs/remotes/origin/initiative/I1^{commit}') return revParse(`${tipSha}\n`);
+      if (argv[4] === '--git-common-dir') return revParse('.git\n');
       if (argv[3] === 'rev-parse') return { status: 1, stdout: '', stderr: '' };
       return undefined;
     });
@@ -185,7 +186,7 @@ const WIN_BASE = 'a'.repeat(40);
     return { fake, result };
   };
   const accepted = await attempt(WIN_BASE);
-  assert.equal(accepted.result.ok, true);
+  assert.equal(accepted.result.ok, true, String(accepted.result.message));
   assert.deepEqual(accepted.result.initiative, { ref: 'refs/remotes/origin/initiative/I1', tip: WIN_BASE });
   const refused = await attempt(OTHER);
   assert.equal(refused.result.code, 'base-not-initiative-tip');
