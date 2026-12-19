@@ -311,6 +311,12 @@ assert.deepEqual(await claude(claudeCall(), memoryIo(project({}, 'C:\\work\\proj
   delete noPlan.files['/work/project/.factory/initiatives/I0001/plan.md'];
   refused(await claude(claudeCall(), memoryIo(noPlan)), 'plan', 'plan.md');
   assert.deepEqual(await claude(claudeCall(), at(plan(job('J002', 'pending'), job('J001', 'in-progress')))), { allow: true }, 'other jobs do not matter');
+  // The plan reads as `observed` only under the heading `# <ID>: <title>` for the brief's initiative, as isswf-status reads it.
+  for (const heading of ['# I0002: Synthetic', '# I0001: ', '# I0001:   ', '# I0001', '# I0001: Syn\u0007thetic', `# I0001: ${'x'.repeat(4001)}`]) {
+    refused(await claude(claudeCall(), at(plan(job('J001', 'in-progress')).replace('# I0001: Synthetic', heading))), 'plan', 'heading', '# I0001: <title>');
+  }
+  refused(await claude(claudeCall(), at(`Type: bug\n\n${plan(job('J001', 'in-progress'))}`)), 'plan', 'heading');
+  assert.deepEqual(await claude(claudeCall(), at(plan(job('J001', 'in-progress')).replaceAll('\n', '\r\n'))), { allow: true }, 'a CRLF plan reads as observed');
 }
 
 // Condition 5: the brief exists, is tracked and is not ignored; a Git failure refuses.
