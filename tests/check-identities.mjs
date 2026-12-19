@@ -25,12 +25,29 @@ function git(...args) {
 
 // Author and committer are set independently, so each of the two rules can be exercised on its own.
 function commit(message, { author = allowed, committer = author } = {}) {
-  const result = run('git', gitFixtureArgs(['-c', 'user.name=Fixture', '-c', `user.email=${author}`, '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-q', '-m', message]), { cwd: repository, env: { ...env, GIT_COMMITTER_EMAIL: committer } });
+  const result = run(
+    'git',
+    gitFixtureArgs([
+      '-c',
+      'user.name=Fixture',
+      '-c',
+      `user.email=${author}`,
+      '-c',
+      'commit.gpgsign=false',
+      'commit',
+      '--allow-empty',
+      '-q',
+      '-m',
+      message,
+    ]),
+    { cwd: repository, env: { ...env, GIT_COMMITTER_EMAIL: committer } },
+  );
   assert.equal(result.status, 0, result.stderr);
   return git('rev-parse', 'HEAD');
 }
 
-const check = (...args) => run(process.execPath, [join(source, 'tools/check-identities.mjs'), ...args], { cwd: repository, env });
+const check = (...args) =>
+  run(process.execPath, [join(source, 'tools/check-identities.mjs'), ...args], { cwd: repository, env });
 
 function expectAllowed(range) {
   const result = check(range);
@@ -60,18 +77,47 @@ try {
 
   const outsiderAuthor = branch('outsider-author', 'Outsider author', { author: outsider });
   expectRefused(outsiderAuthor.range, /outsider@example\.com/u);
-  expectRefused(branch('outsider-committer', 'Outsider committer', { committer: outsider }).range, /outsider@example\.com/u);
-  expectRefused(branch('outsider-trailer', 'Trailer\n\nCo-Authored-By: Outsider <outsider@example.com>').range, /outsider@example\.com/u);
-  expectRefused(branch('outsider-sign-off', 'Sign-off\n\nSigned-off-by: Outsider <outsider@example.com>').range, /outsider@example\.com/u);
+  expectRefused(
+    branch('outsider-committer', 'Outsider committer', { committer: outsider }).range,
+    /outsider@example\.com/u,
+  );
+  expectRefused(
+    branch('outsider-trailer', 'Trailer\n\nCo-Authored-By: Outsider <outsider@example.com>').range,
+    /outsider@example\.com/u,
+  );
+  expectRefused(
+    branch('outsider-sign-off', 'Sign-off\n\nSigned-off-by: Outsider <outsider@example.com>').range,
+    /outsider@example\.com/u,
+  );
 
   // GitHub's web-merge address may commit, but it may not author or sign off.
   expectAllowed(branch('web-merge', 'Web merge', { committer: webMerge }).range);
   expectRefused(branch('web-merge-author', 'Web merge author', { author: webMerge }).range, /noreply@github\.com/u);
-  expectRefused(branch('web-merge-trailer', 'Web merge trailer\n\nCo-Authored-By: GitHub <noreply@github.com>').range, /noreply@github\.com/u);
+  expectRefused(
+    branch('web-merge-trailer', 'Web merge trailer\n\nCo-Authored-By: GitHub <noreply@github.com>').range,
+    /noreply@github\.com/u,
+  );
 
   // An annotated tag whose tagger is disallowed is refused in the range holding its commit.
   const tagged = branch('tagger', 'Tag target');
-  const tag = run('git', gitFixtureArgs(['-c', 'user.name=Fixture', '-c', `user.email=${allowed}`, '-c', 'commit.gpgsign=false', 'tag', '-a', '-m', 'Outsider tag', 'outsider-tag', tagged.sha]), { cwd: repository, env: { ...env, GIT_COMMITTER_EMAIL: outsider } });
+  const tag = run(
+    'git',
+    gitFixtureArgs([
+      '-c',
+      'user.name=Fixture',
+      '-c',
+      `user.email=${allowed}`,
+      '-c',
+      'commit.gpgsign=false',
+      'tag',
+      '-a',
+      '-m',
+      'Outsider tag',
+      'outsider-tag',
+      tagged.sha,
+    ]),
+    { cwd: repository, env: { ...env, GIT_COMMITTER_EMAIL: outsider } },
+  );
   assert.equal(tag.status, 0, tag.stderr);
   expectRefused(tagged.range, /outsider@example\.com/u);
   git('tag', '-d', 'outsider-tag');
@@ -82,33 +128,52 @@ try {
   const checkerIn = async (directory, files) => {
     await rm(directory, { recursive: true, force: true });
     await mkdir(join(directory, 'tools'), { recursive: true });
-    for (const name of ['tools/check-identities.mjs', 'tools/project-state.mjs']) await cp(join(source, name), join(directory, name));
+    for (const name of ['tools/check-identities.mjs', 'tools/project-state.mjs'])
+      await cp(join(source, name), join(directory, name));
     for (const [name, content] of Object.entries(files)) {
       await mkdir(dirname(join(directory, name)), { recursive: true });
       await writeFile(join(directory, name), typeof content === 'string' ? content : JSON.stringify(content));
     }
-    return run(process.execPath, [join(directory, 'tools/check-identities.mjs'), '--login', 'iseoane'], { cwd: directory, env });
+    return run(process.execPath, [join(directory, 'tools/check-identities.mjs'), '--login', 'iseoane'], {
+      cwd: directory,
+      env,
+    });
   };
   const located = join(root, 'located');
   const allowing = { emails: [allowed], committerOnlyEmails: [], logins: ['iseoane'] };
   const refusing = { emails: [allowed], committerOnlyEmails: [], logins: [] };
   const stateOnly = await checkerIn(located, { '.factory/allowed-identities.json': allowing });
   assert.equal(stateOnly.status, 0, stateOnly.stderr);
-  const both = await checkerIn(located, { '.factory/allowed-identities.json': allowing, '.github/allowed-identities.json': refusing });
+  const both = await checkerIn(located, {
+    '.factory/allowed-identities.json': allowing,
+    '.github/allowed-identities.json': refusing,
+  });
   assert.equal(both.status, 0, `only the state directory's allowlist is read:\n${both.stderr}`);
   const isswfState = await checkerIn(located, { '.isswf/allowed-identities.json': refusing });
   assert.equal(isswfState.status, 1, isswfState.stderr);
   // A project that still keeps an isSWF allowlist at the legacy path is told to move it; the check cannot run until it does.
-  const legacy = await checkerIn(located, { '.factory/initiatives/.keep': '', '.github/allowed-identities.json': allowing });
+  const legacy = await checkerIn(located, {
+    '.factory/initiatives/.keep': '',
+    '.github/allowed-identities.json': allowing,
+  });
   assert.equal(legacy.status, 3, legacy.stderr);
   assert.match(legacy.stderr, /move \.github\/allowed-identities\.json to \.factory\/allowed-identities\.json/u);
   // A legacy file that does not parse could be a damaged isSWF allowlist: the check is broken (status 3), not disabled. Valid JSON of another schema is the project's own.
-  const damaged = await checkerIn(located, { '.factory/initiatives/.keep': '', '.github/allowed-identities.json': '{ not json' });
+  const damaged = await checkerIn(located, {
+    '.factory/initiatives/.keep': '',
+    '.github/allowed-identities.json': '{ not json',
+  });
   assert.equal(damaged.status, 3, damaged.stderr);
   assert.match(damaged.stderr, /\.github\/allowed-identities\.json/u);
-  const projectOwn = await checkerIn(located, { '.factory/initiatives/.keep': '', '.github/allowed-identities.json': { authorEmails: [allowed] } });
+  const projectOwn = await checkerIn(located, {
+    '.factory/initiatives/.keep': '',
+    '.github/allowed-identities.json': { authorEmails: [allowed] },
+  });
   assert.doesNotMatch(projectOwn.stderr, /move \.github|not valid JSON/u, projectOwn.stderr);
-  const migrated = await checkerIn(located, { '.factory/allowed-identities.json': allowing, '.github/allowed-identities.json': '{ not json' });
+  const migrated = await checkerIn(located, {
+    '.factory/allowed-identities.json': allowing,
+    '.github/allowed-identities.json': '{ not json',
+  });
   assert.equal(migrated.status, 0, `a migrated project's broken legacy file is not read:\n${migrated.stderr}`);
 
   // An allowlist that cannot be read is a broken check (status 3), never a refusal (status 1) that would close a pull request.
@@ -117,9 +182,16 @@ try {
   assert.equal(brokenLogin.status, 3, brokenLogin.stderr);
   assert.match(brokenLogin.stderr, /allowed-identities\.json/u);
   // An allowlist of another schema is unreadable too, and the message names the key.
-  for (const [content, key] of [[{ allowed: [] }, 'emails'], [{ emails: [], committerOnlyEmails: 'noreply@github.com', logins: [] }, 'committerOnlyEmails'], [{ emails: [], committerOnlyEmails: [], logins: ['iseoane', 7] }, 'logins']]) {
+  for (const [content, key] of [
+    [{ allowed: [] }, 'emails'],
+    [{ emails: [], committerOnlyEmails: 'noreply@github.com', logins: [] }, 'committerOnlyEmails'],
+    [{ emails: [], committerOnlyEmails: [], logins: ['iseoane', 7] }, 'logins'],
+  ]) {
     await writeFile(join(broken, '.factory/allowed-identities.json'), JSON.stringify(content));
-    const foreign = run(process.execPath, [join(broken, 'tools/check-identities.mjs'), '--login', 'iseoane'], { cwd: broken, env });
+    const foreign = run(process.execPath, [join(broken, 'tools/check-identities.mjs'), '--login', 'iseoane'], {
+      cwd: broken,
+      env,
+    });
     assert.equal(foreign.status, 3, foreign.stderr);
     assert.match(foreign.stderr, new RegExp(`"${key}" must be an array of strings`, 'u'));
   }
@@ -129,7 +201,9 @@ try {
 
   // Hook files stay out of the release package.
   const { packagedFileSet } = await import(pathToFileURL(join(source, 'tools/factory-package.mjs')).href);
-  assert.deepEqual(packagedFileSet(['.githooks/pre-commit', '.githooks/pre-push', 'tools/check-identities.mjs']), ['tools/check-identities.mjs']);
+  assert.deepEqual(packagedFileSet(['.githooks/pre-commit', '.githooks/pre-push', 'tools/check-identities.mjs']), [
+    'tools/check-identities.mjs',
+  ]);
 
   // Outside a Git work tree the installer changes nothing, as under npm pack or an installed package.
   const outside = join(root, 'outside');
@@ -142,16 +216,22 @@ try {
   // The hooks read the guard and the allowlist from the repository they run in.
   await mkdir(join(repository, 'tools'));
   await mkdir(join(repository, '.factory'));
-  for (const name of ['tools/check-identities.mjs', 'tools/project-state.mjs']) await cp(join(source, name), join(repository, name));
+  for (const name of ['tools/check-identities.mjs', 'tools/project-state.mjs'])
+    await cp(join(source, name), join(repository, name));
   await cp(join(source, '.factory/allowed-identities.json'), join(repository, '.factory/allowed-identities.json'));
   const installed = run(process.execPath, [join(source, 'tools/install-identity-hooks.mjs')], { cwd: repository, env });
   assert.equal(installed.status, 0, installed.stderr);
   const hooksDirectory = resolve(repository, git('rev-parse', '--git-path', 'hooks'));
   for (const name of ['pre-commit', 'pre-push']) {
-    assert.equal(await readFile(join(hooksDirectory, name), 'utf8'), await readFile(join(source, '.githooks', name), 'utf8'), `${name} is installed from its tracked source`);
+    assert.equal(
+      await readFile(join(hooksDirectory, name), 'utf8'),
+      await readFile(join(source, '.githooks', name), 'utf8'),
+      `${name} is installed from its tracked source`,
+    );
   }
 
-  const preCommit = overrides => run(process.execPath, [join(hooksDirectory, 'pre-commit')], { cwd: repository, env: { ...env, ...overrides } });
+  const preCommit = (overrides) =>
+    run(process.execPath, [join(hooksDirectory, 'pre-commit')], { cwd: repository, env: { ...env, ...overrides } });
   git('config', 'user.email', outsider);
   const configuredRefusal = preCommit({});
   assert.equal(configuredRefusal.status, 1, 'the configured user.email is checked');
@@ -159,15 +239,24 @@ try {
   const overrideRefusal = preCommit({ GIT_AUTHOR_EMAIL: outsider, GIT_COMMITTER_EMAIL: allowed });
   assert.equal(overrideRefusal.status, 1, 'the GIT_AUTHOR_EMAIL override is checked');
   assert.match(overrideRefusal.stderr, /outsider@example\.com/u);
-  assert.equal(preCommit({ GIT_AUTHOR_EMAIL: allowed, GIT_COMMITTER_EMAIL: allowed }).status, 0, 'the overrides replace the configured address');
+  assert.equal(
+    preCommit({ GIT_AUTHOR_EMAIL: allowed, GIT_COMMITTER_EMAIL: allowed }).status,
+    0,
+    'the overrides replace the configured address',
+  );
   git('config', 'user.email', allowed);
   assert.equal(preCommit({}).status, 0, 'an allowed configured address is accepted');
 
-  const prePush = refs => run(process.execPath, [join(hooksDirectory, 'pre-push')], { cwd: repository, env, input: refs });
+  const prePush = (refs) =>
+    run(process.execPath, [join(hooksDirectory, 'pre-push')], { cwd: repository, env, input: refs });
   const refusedPush = prePush(`refs/heads/main ${outsiderAuthor.sha} refs/heads/main ${base}\n`);
   assert.equal(refusedPush.status, 1, 'the pushed range is checked');
   assert.match(refusedPush.stderr, /outsider@example\.com/u);
-  assert.equal(prePush(`refs/heads/main ${allowedCommit.sha} refs/heads/main ${base}\n`).status, 0, 'an allowed pushed range is accepted');
+  assert.equal(
+    prePush(`refs/heads/main ${allowedCommit.sha} refs/heads/main ${base}\n`).status,
+    0,
+    'an allowed pushed range is accepted',
+  );
   // A remote tip this clone lacks (a rewritten remote) still checks the pushed commits instead of crashing.
   const unknownRemote = prePush(`refs/heads/main ${outsiderAuthor.sha} refs/heads/main ${'f'.repeat(40)}\n`);
   assert.equal(unknownRemote.status, 1, unknownRemote.stderr);
@@ -180,9 +269,16 @@ try {
   const preservedHooks = resolve(preserved, '.git/hooks');
   const foreign = '#!/bin/sh\nexit 0\n';
   await writeFile(join(preservedHooks, 'pre-commit'), foreign);
-  const preservedInstall = run(process.execPath, [join(source, 'tools/install-identity-hooks.mjs')], { cwd: preserved, env });
+  const preservedInstall = run(process.execPath, [join(source, 'tools/install-identity-hooks.mjs')], {
+    cwd: preserved,
+    env,
+  });
   assert.equal(preservedInstall.status, 0, preservedInstall.stderr);
-  assert.equal(await readFile(join(preservedHooks, 'pre-commit'), 'utf8'), foreign, 'an existing pre-commit hook is kept');
+  assert.equal(
+    await readFile(join(preservedHooks, 'pre-commit'), 'utf8'),
+    foreign,
+    'an existing pre-commit hook is kept',
+  );
   assert.equal(existsSync(join(preservedHooks, 'pre-push')), true, 'the other hook is still installed');
 
   // The hooks are shared by every worktree of a clone: a checkout without the checker skips the check instead of refusing.

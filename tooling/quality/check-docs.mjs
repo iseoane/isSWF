@@ -5,25 +5,28 @@ import { fileURLToPath } from 'node:url';
 import { findStale, loadStatements } from './stale-statements.mjs';
 
 const root = resolve(process.argv[2] || fileURLToPath(new URL('../../', import.meta.url)));
-const english = (await readdir(resolve(root, 'docs/en'))).filter(name => name.endsWith('.md')).sort();
-const spanish = (await readdir(resolve(root, 'docs/es'))).filter(name => name.endsWith('.md')).sort();
+const english = (await readdir(resolve(root, 'docs/en'))).filter((name) => name.endsWith('.md')).sort();
+const spanish = (await readdir(resolve(root, 'docs/es'))).filter((name) => name.endsWith('.md')).sort();
 assert.deepEqual(english, spanish, 'Current guide filenames must have English/Spanish mirrors');
 const pairs = [
   ['README.md', 'README.es.md'],
   ['GLOSSARY.md', 'GLOSSARY.es.md'],
   ['docs/README.md', 'docs/README.es.md'],
-  ...english.map(name => [`docs/en/${name}`, `docs/es/${name}`]),
+  ...english.map((name) => [`docs/en/${name}`, `docs/es/${name}`]),
 ];
 let links = 0;
 function anchors(text) {
   const used = new Map();
   const headings = [...text.matchAll(/^#{1,6}\s+(.+)$/gmu)].map(([, title]) => {
-    const base = title.toLowerCase().replace(/[^\p{L}\p{N}_\- ]/gu, '').replaceAll(' ', '-');
+    const base = title
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}_\- ]/gu, '')
+      .replaceAll(' ', '-');
     const count = used.get(base) || 0;
     used.set(base, count + 1);
     return count ? `${base}-${count}` : base;
   });
-  return new Set([...headings, ...[...text.matchAll(/\bid="([^"]+)"/gu)].map(match => match[1])]);
+  return new Set([...headings, ...[...text.matchAll(/\bid="([^"]+)"/gu)].map((match) => match[1])]);
 }
 for (const pair of pairs) {
   const texts = [];
@@ -48,16 +51,26 @@ for (const pair of pairs) {
   }
   for (const level of [2, 3]) {
     const pattern = new RegExp(`^${'#'.repeat(level)} `, 'gmu');
-    assert.equal((texts[0].match(pattern) || []).length, (texts[1].match(pattern) || []).length, `${pair[0]}: mirror section coverage`);
+    assert.equal(
+      (texts[0].match(pattern) || []).length,
+      (texts[1].match(pattern) || []).length,
+      `${pair[0]}: mirror section coverage`,
+    );
   }
-  const commands = text => [...text.matchAll(/```(?:bash|sh)\n([\s\S]*?)\n```/gu)].map(match => match[1]);
+  const commands = (text) => [...text.matchAll(/```(?:bash|sh)\n([\s\S]*?)\n```/gu)].map((match) => match[1]);
   assert.deepEqual(commands(texts[0]), commands(texts[1]), `${pair[0]}: mirror shell examples differ`);
 }
 const statements = await loadStatements(root);
-const technical = (await readdir(resolve(root, 'docs'))).filter(name => name.endsWith('.md') && !name.startsWith('README'));
+const technical = (await readdir(resolve(root, 'docs'))).filter(
+  (name) => name.endsWith('.md') && !name.startsWith('README'),
+);
 for (const name of technical) {
   const text = await readFile(resolve(root, 'docs', name), 'utf8');
-  assert.deepEqual(findStale(statements, new Map([[`docs/${name}`, text]])), [], `Stale statement in current guide: ${name}`);
+  assert.deepEqual(
+    findStale(statements, new Map([[`docs/${name}`, text]])),
+    [],
+    `Stale statement in current guide: ${name}`,
+  );
   for (const [, target] of text.matchAll(/\[[^\]]*\]\(([^)]+)\)/gu)) {
     if (/^[a-z]+:/iu.test(target)) continue;
     const [local, anchor] = target.split('#');
@@ -67,4 +80,13 @@ for (const name of technical) {
     links++;
   }
 }
-console.log(JSON.stringify({ status: 'PASS', bilingualPairs: pairs.length, localLinks: links, technicalGuides: technical.length, limits: 'Checks current guide structure, local links, command parity. Does not prove translation quality, remote URLs or historical assertions. Executes no examples.' }));
+console.log(
+  JSON.stringify({
+    status: 'PASS',
+    bilingualPairs: pairs.length,
+    localLinks: links,
+    technicalGuides: technical.length,
+    limits:
+      'Checks current guide structure, local links, command parity. Does not prove translation quality, remote URLs or historical assertions. Executes no examples.',
+  }),
+);

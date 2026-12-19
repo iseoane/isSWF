@@ -21,7 +21,14 @@ try {
   if (input?.source === 'compact' && name && claudeDir) {
     const assignments = parseNote(await readFile(join(claudeDir, ...NOTE_DIR, name), 'utf8'));
     if (assignments) {
-      process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: compactionReminder({ host: 'claude', assignments }) } }));
+      process.stdout.write(
+        JSON.stringify({
+          hookSpecificOutput: {
+            hookEventName: 'SessionStart',
+            additionalContext: compactionReminder({ host: 'claude', assignments }),
+          },
+        }),
+      );
     }
   }
 } catch {

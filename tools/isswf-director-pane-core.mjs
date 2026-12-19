@@ -21,17 +21,20 @@ const QUESTION = /^(\d+)[.)] /u;
 // The order a job's counts are listed in: the plan's states and the derived `ready`.
 const STATUS_ORDER = ['pending', 'in-progress', 'in-review', 'ready', 'awaiting-human', 'blocked', 'completed'];
 const WINDOWS_ABSOLUTE = /^(?:[\\/]|[A-Za-z]:[\\/])/u;
-const fail = code => Object.assign(Error(code), { code });
+const fail = (code) => Object.assign(Error(code), { code });
 
 // Plan titles, initiative ids and blocker text are untrusted and reach the terminal: control characters, including escape sequences, are dropped.
 export const clean = (text, max = TITLE_MAX) => {
-  const plain = String(text ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/gu, '').trim();
+  const plain = String(text ?? '')
+    .replace(/[\u0000-\u001f\u007f-\u009f]/gu, '')
+    .trim();
   return plain.length > max ? `${plain.slice(0, max - 1)}…` : plain;
 };
 
 // Paths are joined with the separator the base path already uses; Node's `join` is not available here.
-const pathJoin = (base, ...parts) => [String(base).replace(/[\\/]+$/u, ''), ...parts].join(String(base).includes('\\') ? '\\' : '/');
-const pathParent = path => {
+const pathJoin = (base, ...parts) =>
+  [String(base).replace(/[\\/]+$/u, ''), ...parts].join(String(base).includes('\\') ? '\\' : '/');
+const pathParent = (path) => {
   const text = String(path).replace(/[\\/]+$/u, '');
   const at = Math.max(text.lastIndexOf('/'), text.lastIndexOf('\\'));
   if (at < 0) return '.';
@@ -44,7 +47,13 @@ const pathParent = path => {
  * The director state directory, resolved as `tools/isswf-director.mjs` resolves it: `ISSWF_DIRECTOR_STATE` when set, else `director/`
  * beside the inventory. `join` and `isAbsolute` are the caller's, so a Windows path is not absolute on Linux.
  */
-export function directorStateLocation({ inventory, platform = 'linux', env = {}, join = pathJoin, isAbsolute = path => (platform === 'win32' ? WINDOWS_ABSOLUTE.test(path) : path.startsWith('/')) } = {}) {
+export function directorStateLocation({
+  inventory,
+  platform = 'linux',
+  env = {},
+  join = pathJoin,
+  isAbsolute = (path) => (platform === 'win32' ? WINDOWS_ABSOLUTE.test(path) : path.startsWith('/')),
+} = {}) {
   if (env.ISSWF_DIRECTOR_STATE) {
     if (!isAbsolute(env.ISSWF_DIRECTOR_STATE)) throw fail('invalid-director-state');
     return env.ISSWF_DIRECTOR_STATE;
@@ -59,7 +68,13 @@ export function directorStateLocation({ inventory, platform = 'linux', env = {},
  * so the command keeps Node's own and the host panes join with the separator their paths use. `isAbsolute` is the caller's
  * absolute-path rule; otherwise it follows `platform`, so a Windows path is not absolute on Linux.
  */
-export function inventoryLocation({ platform = 'linux', env = {}, home, join = pathJoin, isAbsolute = path => (platform === 'win32' ? WINDOWS_ABSOLUTE.test(path) : path.startsWith('/')) } = {}) {
+export function inventoryLocation({
+  platform = 'linux',
+  env = {},
+  home,
+  join = pathJoin,
+  isAbsolute = (path) => (platform === 'win32' ? WINDOWS_ABSOLUTE.test(path) : path.startsWith('/')),
+} = {}) {
   if (env.ISSWF_INVENTORY) {
     if (!isAbsolute(env.ISSWF_INVENTORY)) throw fail('invalid-inventory-path');
     return env.ISSWF_INVENTORY;
@@ -73,42 +88,66 @@ export function inventoryLocation({ platform = 'linux', env = {}, home, join = p
   return join(state, 'isswf', 'projects.json');
 }
 
-const wellFormed = entry => typeof entry?.path === 'string' && ['.isswf', '.factory'].includes(entry.stateDir) && entry.hosts !== null && typeof entry.hosts === 'object';
+const wellFormed = (entry) =>
+  typeof entry?.path === 'string' &&
+  ['.isswf', '.factory'].includes(entry.stateDir) &&
+  entry.hosts !== null &&
+  typeof entry.hosts === 'object';
 
 // The inventory file's entries, accepted by the rule `isswf-projects.mjs` applies; a missing file is an empty inventory.
 async function readInventory(file, fs) {
   if (!(await fs.exists(file))) return [];
   const info = await fs.stat(file).catch(() => undefined);
   // The Pi adapter reports only a size; a host that reports a kind must report a regular file, and a link is refused.
-  if (!info || info.isLink === true || (info.kind && info.kind !== 'file') || info.size > MAX_BYTES) throw fail('inventory-unreadable');
+  if (!info || info.isLink === true || (info.kind && info.kind !== 'file') || info.size > MAX_BYTES)
+    throw fail('inventory-unreadable');
   let data;
-  try { data = JSON.parse(await fs.read(file)); } catch { throw fail('inventory-unreadable'); }
-  if (data?.schemaVersion !== 1 || !Array.isArray(data.projects) || !data.projects.every(wellFormed)) throw fail('inventory-unreadable');
+  try {
+    data = JSON.parse(await fs.read(file));
+  } catch {
+    throw fail('inventory-unreadable');
+  }
+  if (data?.schemaVersion !== 1 || !Array.isArray(data.projects) || !data.projects.every(wellFormed))
+    throw fail('inventory-unreadable');
   return data.projects;
 }
 
-const clip = text => (text.length > MAX_RESULT_CHARS ? { result: text.slice(0, MAX_RESULT_CHARS), truncated: true } : { result: text });
+const clip = (text) =>
+  text.length > MAX_RESULT_CHARS ? { result: text.slice(0, MAX_RESULT_CHARS), truncated: true } : { result: text };
 
 /** The numbered question lines a result ends with, by the same rule `--follow-up` and `continue --answers-file` pair answers: from the last line numbered 1. */
 export function questionsOf(result) {
-  const numbered = String(result ?? '').split(/\r?\n/u).map(line => ({ line, number: QUESTION.exec(line)?.[1] })).filter(entry => entry.number !== undefined);
-  const start = Math.max(0, numbered.findLastIndex(entry => entry.number === '1'));
+  const numbered = String(result ?? '')
+    .split(/\r?\n/u)
+    .map((line) => ({ line, number: QUESTION.exec(line)?.[1] }))
+    .filter((entry) => entry.number !== undefined);
+  const start = Math.max(
+    0,
+    numbered.findLastIndex((entry) => entry.number === '1'),
+  );
   const questions = [];
-  for (const entry of numbered.slice(start)) if (!questions.some(question => question.number === entry.number)) questions.push(entry);
+  for (const entry of numbered.slice(start))
+    if (!questions.some((question) => question.number === entry.number)) questions.push(entry);
   return questions;
 }
 
 /** Claude's terminal is the stream's last `result` event; a malformed line or an error result is a failure. */
 export function claudeOutcome(text) {
   let last;
-  for (const line of text.split('\n').filter(candidate => candidate.trim() !== '')) {
+  for (const line of text.split('\n').filter((candidate) => candidate.trim() !== '')) {
     let event;
-    try { event = JSON.parse(line); } catch { return { terminal: 'failed', reason: 'malformed-stream' }; }
+    try {
+      event = JSON.parse(line);
+    } catch {
+      return { terminal: 'failed', reason: 'malformed-stream' };
+    }
     if (event?.type === 'result') last = event;
   }
   if (!last) return { terminal: 'none' };
   const ok = last.subtype === 'success' && last.is_error === false && typeof last.result === 'string';
-  return ok ? { terminal: 'finished', ...clip(last.result) } : { terminal: 'failed', reason: `result-${last.subtype ?? 'error'}` };
+  return ok
+    ? { terminal: 'finished', ...clip(last.result) }
+    : { terminal: 'failed', reason: `result-${last.subtype ?? 'error'}` };
 }
 
 /**
@@ -119,30 +158,59 @@ export function claudeOutcome(text) {
  * A failure also carries that last assistant message's `errorMessage` when it has one, so the provider's reason is readable without the trace.
  * `samePath` is the caller's path identity; the director resolves and compares project paths, while a pane compares the recorded paths.
  */
-const recordedPath = path => String(path).replace(/\\/gu, '/').replace(/\/+$/u, '');
+const recordedPath = (path) => String(path).replace(/\\/gu, '/').replace(/\/+$/u, '');
 const sameRecordedPath = (left, right) => {
-  const a = recordedPath(left), b = recordedPath(right);
+  const a = recordedPath(left),
+    b = recordedPath(right);
   return /^[A-Za-z]:\//u.test(a) && /^[A-Za-z]:\//u.test(b) ? a.toLowerCase() === b.toLowerCase() : a === b;
 };
 export function piOutcome(text, project, samePath = sameRecordedPath) {
   const events = [];
-  for (const line of text.split('\n').filter(candidate => candidate.trim() !== '')) {
+  for (const line of text.split('\n').filter((candidate) => candidate.trim() !== '')) {
     let event;
-    try { event = JSON.parse(line); } catch { return { terminal: 'failed', reason: 'malformed-stream' }; }
-    if (event === null || typeof event !== 'object' || Array.isArray(event)) return { terminal: 'failed', reason: 'malformed-stream' };
+    try {
+      event = JSON.parse(line);
+    } catch {
+      return { terminal: 'failed', reason: 'malformed-stream' };
+    }
+    if (event === null || typeof event !== 'object' || Array.isArray(event))
+      return { terminal: 'failed', reason: 'malformed-stream' };
     events.push(event);
   }
-  const final = events.filter(event => event.type === 'message_end' && event.message?.role === 'assistant').at(-1)?.message;
-  const errorMessage = typeof final?.errorMessage === 'string' && final.errorMessage !== '' ? final.errorMessage.slice(0, MAX_ERROR_CHARS) : undefined;
+  const final = events
+    .filter((event) => event.type === 'message_end' && event.message?.role === 'assistant')
+    .at(-1)?.message;
+  const errorMessage =
+    typeof final?.errorMessage === 'string' && final.errorMessage !== ''
+      ? final.errorMessage.slice(0, MAX_ERROR_CHARS)
+      : undefined;
   const withError = { ...(errorMessage !== undefined && { errorMessage }) };
-  if (events.some(event => /retry|compaction|error/u.test(typeof event.type === 'string' ? event.type : JSON.stringify(event.type)))) return { terminal: 'failed', reason: 'error-event', ...withError };
-  const settled = events.filter(event => event.type === 'agent_settled');
+  if (
+    events.some((event) =>
+      /retry|compaction|error/u.test(typeof event.type === 'string' ? event.type : JSON.stringify(event.type)),
+    )
+  )
+    return { terminal: 'failed', reason: 'error-event', ...withError };
+  const settled = events.filter((event) => event.type === 'agent_settled');
   if (settled.length === 0) return { terminal: 'none' };
   // The child must have run in the project the director chose: exactly one session event, whose cwd is that project.
-  const sessions = events.filter(event => event.type === 'session');
-  if (sessions.length !== 1 || typeof sessions[0].cwd !== 'string' || !samePath(sessions[0].cwd, project)) return { terminal: 'failed', reason: 'session-cwd-mismatch' };
-  const answer = Array.isArray(final?.content) ? final.content.filter(block => block?.type === 'text' && typeof block.text === 'string').map(block => block.text).join('') : '';
-  if (settled.length !== 1 || settled[0].aborted !== false || final?.stopReason !== 'stop' || (final.errorMessage ?? null) !== null || answer === '') return { terminal: 'failed', reason: 'no-successful-terminal', ...withError };
+  const sessions = events.filter((event) => event.type === 'session');
+  if (sessions.length !== 1 || typeof sessions[0].cwd !== 'string' || !samePath(sessions[0].cwd, project))
+    return { terminal: 'failed', reason: 'session-cwd-mismatch' };
+  const answer = Array.isArray(final?.content)
+    ? final.content
+        .filter((block) => block?.type === 'text' && typeof block.text === 'string')
+        .map((block) => block.text)
+        .join('')
+    : '';
+  if (
+    settled.length !== 1 ||
+    settled[0].aborted !== false ||
+    final?.stopReason !== 'stop' ||
+    (final.errorMessage ?? null) !== null ||
+    answer === ''
+  )
+    return { terminal: 'failed', reason: 'no-successful-terminal', ...withError };
   return { terminal: 'finished', ...clip(answer) };
 }
 
@@ -152,29 +220,46 @@ export function streamSessionId(host, text) {
   for (const line of text.split('\n')) {
     if (line.trim() === '') continue;
     let event;
-    try { event = JSON.parse(line); } catch { continue; }
+    try {
+      event = JSON.parse(line);
+    } catch {
+      continue;
+    }
     if (host === 'claude') {
       if (event?.type === 'result' && typeof event.session_id === 'string') sessionId = event.session_id;
-      else if (sessionId === undefined && event?.type === 'system' && event.subtype === 'init' && typeof event.session_id === 'string') sessionId = event.session_id;
-    } else if (sessionId === undefined && event?.type === 'session' && typeof event.id === 'string') sessionId = event.id;
+      else if (
+        sessionId === undefined &&
+        event?.type === 'system' &&
+        event.subtype === 'init' &&
+        typeof event.session_id === 'string'
+      )
+        sessionId = event.session_id;
+    } else if (sessionId === undefined && event?.type === 'session' && typeof event.id === 'string')
+      sessionId = event.id;
   }
   return sessionId;
 }
 
-const timeOf = info => {
+const timeOf = (info) => {
   if (Number.isFinite(info?.mtimeMs)) return new Date(Math.round(info.mtimeMs)).toISOString();
   return info?.mtime instanceof Date ? info.mtime.toISOString() : undefined;
 };
-const stampOf = info => (Number.isFinite(info?.mtimeMs) ? info.mtimeMs : info?.mtime instanceof Date ? info.mtime.getTime() : 0);
+const stampOf = (info) =>
+  Number.isFinite(info?.mtimeMs) ? info.mtimeMs : info?.mtime instanceof Date ? info.mtime.getTime() : 0;
 
 async function readRunFile(fs, path, max) {
   const info = await fs.stat(path).catch(() => undefined);
-  if (!info || info.isLink === true || (info.kind && info.kind !== 'file') || info.size > max) return { info, text: undefined };
-  try { return { info, text: await fs.read(path) }; } catch { return { info, text: undefined }; }
+  if (!info || info.isLink === true || (info.kind && info.kind !== 'file') || info.size > max)
+    return { info, text: undefined };
+  try {
+    return { info, text: await fs.read(path) };
+  } catch {
+    return { info, text: undefined };
+  }
 }
 
 // A final line without a newline is still being written, so it is not an event yet.
-const completeLines = text => (text === '' || text.endsWith('\n') ? text : text.slice(0, text.lastIndexOf('\n') + 1));
+const completeLines = (text) => (text === '' || text.endsWith('\n') ? text : text.slice(0, text.lastIndexOf('\n') + 1));
 // The last CLAUDE_TAIL_BYTES of a decoded stream, without a leading partial line, when the host can only read the whole file.
 const tailOf = (text, cut) => {
   if (!cut) return text;
@@ -188,26 +273,53 @@ async function readRun(fs, state, runId, cache) {
   const directory = pathJoin(state, 'runs', runId);
   const record = await readRunFile(fs, pathJoin(directory, 'run.json'), MAX_RUN_RECORD_BYTES);
   let meta;
-  try { meta = JSON.parse(record.text); } catch { meta = undefined; }
-  if (!meta || typeof meta.project !== 'string' || !HOSTS.has(meta.host)) return { runId, state: 'unknown', reason: 'run-record-unreadable', lastActivity: timeOf(record.info) };
+  try {
+    meta = JSON.parse(record.text);
+  } catch {
+    meta = undefined;
+  }
+  if (!meta || typeof meta.project !== 'string' || !HOSTS.has(meta.host))
+    return { runId, state: 'unknown', reason: 'run-record-unreadable', lastActivity: timeOf(record.info) };
   const streamPath = pathJoin(directory, 'stream.jsonl');
   const streamInfo = await fs.stat(streamPath).catch(() => undefined);
   const latest = stampOf(streamInfo) >= stampOf(record.info) ? streamInfo : record.info;
-  const base = { runId, project: meta.project, host: meta.host, startedAt: typeof meta.startedAt === 'string' ? meta.startedAt : undefined, lastActivity: timeOf(latest) };
+  const base = {
+    runId,
+    project: meta.project,
+    host: meta.host,
+    startedAt: typeof meta.startedAt === 'string' ? meta.startedAt : undefined,
+    lastActivity: timeOf(latest),
+  };
   if (!streamInfo) return { ...base, state: 'unknown', reason: 'stream-missing' };
-  if (meta.host === 'pi' && streamInfo.size > MAX_RUN_STREAM_BYTES) return { ...base, state: 'unknown', reason: 'stream-too-large', lastActivity: timeOf(streamInfo) };
+  if (meta.host === 'pi' && streamInfo.size > MAX_RUN_STREAM_BYTES)
+    return { ...base, state: 'unknown', reason: 'stream-too-large', lastActivity: timeOf(streamInfo) };
   const stamp = stampOf(streamInfo);
   const cached = cache?.get(streamPath);
   let outcome;
-  if (cached && cached.size === streamInfo.size && cached.mtimeMs === stamp && cached.host === meta.host && cached.project === meta.project) outcome = cached.outcome;
+  if (
+    cached &&
+    cached.size === streamInfo.size &&
+    cached.mtimeMs === stamp &&
+    cached.host === meta.host &&
+    cached.project === meta.project
+  )
+    outcome = cached.outcome;
   else {
     let text;
     if (meta.host === 'claude' && typeof fs.readTail === 'function') {
-      try { text = await fs.readTail(streamPath, CLAUDE_TAIL_BYTES); } catch { return { ...base, state: 'unknown', reason: 'stream-unreadable', lastActivity: timeOf(streamInfo) }; }
+      try {
+        text = await fs.readTail(streamPath, CLAUDE_TAIL_BYTES);
+      } catch {
+        return { ...base, state: 'unknown', reason: 'stream-unreadable', lastActivity: timeOf(streamInfo) };
+      }
     } else if (typeof fs.readTail !== 'function' && streamInfo.size > MAX_UNRANGED_STREAM_BYTES) {
       return { ...base, state: 'unknown', reason: 'stream-too-large-for-pane', lastActivity: timeOf(streamInfo) };
     } else {
-      try { text = await fs.read(streamPath); } catch { return { ...base, state: 'unknown', reason: 'stream-unreadable', lastActivity: timeOf(streamInfo) }; }
+      try {
+        text = await fs.read(streamPath);
+      } catch {
+        return { ...base, state: 'unknown', reason: 'stream-unreadable', lastActivity: timeOf(streamInfo) };
+      }
       if (meta.host === 'claude') text = tailOf(text, streamInfo.size > CLAUDE_TAIL_BYTES);
     }
     outcome = meta.host === 'pi' ? piOutcome(completeLines(text), meta.project) : claudeOutcome(completeLines(text));
@@ -217,29 +329,47 @@ async function readRun(fs, state, runId, cache) {
   if (outcome.terminal === 'none') return { ...base, state: 'no-terminal' };
   if (outcome.terminal === 'failed') return { ...base, state: 'failed', reason: outcome.reason, endedAt };
   const questions = outcome.truncated ? [] : questionsOf(outcome.result);
-  return { ...base, state: 'finished', endedAt, ...(questions.length ? { waiting: true, questions: questions.length } : {}), ...(outcome.truncated && { truncated: true }) };
+  return {
+    ...base,
+    state: 'finished',
+    endedAt,
+    ...(questions.length ? { waiting: true, questions: questions.length } : {}),
+    ...(outcome.truncated && { truncated: true }),
+  };
 }
 
 /** The newest `maxRuns` recorded runs, read with `fs`: `run.json` and `stream.jsonl` only, each read bounded. */
 export async function readDirectorRuns(fs, { state, maxRuns = MAX_RUNS, cache } = {}) {
   const directory = pathJoin(state, 'runs');
   let entries;
-  try { entries = await fs.list(directory); } catch {
+  try {
+    entries = await fs.list(directory);
+  } catch {
     const info = await fs.stat(directory).catch(() => undefined);
     return info ? { runs: [], runsError: 'director-runs-unreadable' } : { runs: [] };
   }
   if (!Array.isArray(entries)) return { runs: [], runsError: 'director-runs-unreadable' };
-  const ids = entries.filter(entry => typeof entry?.name === 'string' && /^\d{8}T\d{6}Z-[0-9a-f]{8}$/u.test(entry.name) && (entry.kind === undefined || entry.kind === 'dir') && entry.isLink !== true).map(entry => entry.name).sort().reverse();
+  const ids = entries
+    .filter(
+      (entry) =>
+        typeof entry?.name === 'string' &&
+        /^\d{8}T\d{6}Z-[0-9a-f]{8}$/u.test(entry.name) &&
+        (entry.kind === undefined || entry.kind === 'dir') &&
+        entry.isLink !== true,
+    )
+    .map((entry) => entry.name)
+    .sort()
+    .reverse();
   const shown = ids.slice(0, maxRuns);
-  const runs = await Promise.all(shown.map(id => readRun(fs, state, id, cache)));
+  const runs = await Promise.all(shown.map((id) => readRun(fs, state, id, cache)));
   if (cache) {
-    const shownPaths = new Set(shown.map(id => pathJoin(directory, id, 'stream.jsonl')));
+    const shownPaths = new Set(shown.map((id) => pathJoin(directory, id, 'stream.jsonl')));
     for (const key of cache.keys()) if (!shownPaths.has(key)) cache.delete(key);
   }
   return { runs, ...(ids.length > shown.length && { runsOmitted: ids.length - shown.length }) };
 }
 
-const reasonOf = error => {
+const reasonOf = (error) => {
   const message = String(error?.message ?? '');
   if (message.startsWith('no initiatives directory')) return 'no-initiatives-directory';
   if (message.startsWith('Both .isswf and .factory')) return 'state-ambiguous';
@@ -255,9 +385,13 @@ const reasonOf = error => {
  * it cannot read keeps its reason. An inventory that cannot be read is reported, never repaired.
  */
 export async function readPortfolio(fs, { file, state } = {}) {
-  const runs = async () => state === undefined ? {} : await readDirectorRuns(fs, { state });
+  const runs = async () => (state === undefined ? {} : await readDirectorRuns(fs, { state }));
   let entries;
-  try { entries = await readInventory(file, fs); } catch { return { inventory: file, projects: [], error: 'inventory-unreadable', ...(await runs()) }; }
+  try {
+    entries = await readInventory(file, fs);
+  } catch {
+    return { inventory: file, projects: [], error: 'inventory-unreadable', ...(await runs()) };
+  }
   const projects = [];
   for (const entry of entries) {
     const join = joiner(entry.path);
@@ -273,10 +407,14 @@ export async function readPortfolio(fs, { file, state } = {}) {
       const { initiatives } = await readInitiatives(entry.path, fs);
       projects.push({
         ...project,
-        initiatives: initiatives.filter(initiative => !initiative.missing).map(initiative => portfolioInitiative({
-          ...initiative,
-          reason: initiative.status === 'unparsed' ? 'invalid-or-changing-plan' : initiative.reason,
-        })),
+        initiatives: initiatives
+          .filter((initiative) => !initiative.missing)
+          .map((initiative) =>
+            portfolioInitiative({
+              ...initiative,
+              reason: initiative.status === 'unparsed' ? 'invalid-or-changing-plan' : initiative.reason,
+            }),
+          ),
       });
     } catch (error) {
       projects.push({ ...project, initiatives: [], reason: reasonOf(error) });
@@ -309,11 +447,17 @@ function runLines({ runs, runsOmitted, runsError }) {
     const project = clean(run.project, PATH_MAX) || 'unknown project';
     const host = clean(run.host, 16) || 'unknown host';
     const started = clean(run.startedAt ?? 'unknown', 32);
-    const state = run.state === 'finished' ? `finished ${clean(run.endedAt ?? 'unknown', 32)}`
-      : run.state === 'failed' ? `failed ${clean(run.endedAt ?? 'unknown', 32)} (${clean(run.reason, 64)})`
-        : run.state === 'no-terminal' ? `no terminal event yet · last activity ${clean(run.lastActivity ?? 'unknown', 32)}`
-          : `unknown (${clean(run.reason, 64)})`;
-    const waiting = run.waiting ? ` · waiting for operator (${run.questions} question${run.questions === 1 ? '' : 's'})` : '';
+    const state =
+      run.state === 'finished'
+        ? `finished ${clean(run.endedAt ?? 'unknown', 32)}`
+        : run.state === 'failed'
+          ? `failed ${clean(run.endedAt ?? 'unknown', 32)} (${clean(run.reason, 64)})`
+          : run.state === 'no-terminal'
+            ? `no terminal event yet · last activity ${clean(run.lastActivity ?? 'unknown', 32)}`
+            : `unknown (${clean(run.reason, 64)})`;
+    const waiting = run.waiting
+      ? ` · waiting for operator (${run.questions} question${run.questions === 1 ? '' : 's'})`
+      : '';
     lines.push(`  ${clean(run.runId, 32)} · ${project} · ${host} · started ${started} · ${state}${waiting}`);
   }
   return lines;
@@ -334,7 +478,7 @@ function projectLines({ projects = [], error } = {}) {
       lines.push(`${path} · ${project.stale ? 'stale · ' : ''}${project.reason}`);
       continue;
     }
-    const open = project.initiatives.filter(initiative => initiative.open).length;
+    const open = project.initiatives.filter((initiative) => initiative.open).length;
     lines.push(`${path} · ${open} open`);
     for (const initiative of project.initiatives) {
       const id = clean(initiative.id, 16);
@@ -342,17 +486,23 @@ function projectLines({ projects = [], error } = {}) {
         lines.push(`  ${id} · plan unreadable`);
         continue;
       }
-      if (initiative.retrospectivePending) lines.push(`  ${id} ${clean(initiative.title)} · retrospective line missing`);
+      if (initiative.retrospectivePending)
+        lines.push(`  ${id} ${clean(initiative.title)} · retrospective line missing`);
       if (!initiative.open) continue;
-      const counts = STATUS_ORDER.filter(status => initiative.counts?.[status]).map(status => `${status} ${initiative.counts[status]}`).join(' · ');
-      lines.push(`  ${id} ${clean(initiative.title)} · ${counts}${initiative.next?.state === 'eligible' ? ` · next ${clean(initiative.next.job, 16)}` : ''}`);
-      for (const job of initiative.awaitingOperator ?? []) lines.push(`  awaiting ${clean(job.id, 16)} (${clean(job.status, 16)}): ${clean(job.blocker, BLOCKER_MAX)}`);
+      const counts = STATUS_ORDER.filter((status) => initiative.counts?.[status])
+        .map((status) => `${status} ${initiative.counts[status]}`)
+        .join(' · ');
+      lines.push(
+        `  ${id} ${clean(initiative.title)} · ${counts}${initiative.next?.state === 'eligible' ? ` · next ${clean(initiative.next.job, 16)}` : ''}`,
+      );
+      for (const job of initiative.awaitingOperator ?? [])
+        lines.push(`  awaiting ${clean(job.id, 16)} (${clean(job.status, 16)}): ${clean(job.blocker, BLOCKER_MAX)}`);
     }
   }
   return lines;
 }
 
-const plainRows = lines => lines.map(text => ({ text }));
+const plainRows = (lines) => lines.map((text) => ({ text }));
 
 /** The pane's rows: `directorLines` with a `dim` flag on the ones the pane draws dimmed, the subagents' last actions. */
 export function directorRows(input = {}) {
@@ -360,7 +510,7 @@ export function directorRows(input = {}) {
 }
 
 export function directorLines(input = {}) {
-  return directorRows(input).map(row => row.text);
+  return directorRows(input).map((row) => row.text);
 }
 
 /**
@@ -368,7 +518,7 @@ export function directorLines(input = {}) {
  * a section taller than `maxLines` is cut to its first lines plus a count of those left out.
  */
 export function directorWidgetLines(input = {}, maxLines) {
-  const runs = [...runLines(input), ...subagentRows(input).map(row => row.text)];
+  const runs = [...runLines(input), ...subagentRows(input).map((row) => row.text)];
   if (runs.length > maxLines) {
     const kept = Math.max(0, maxLines - 1);
     return [...runs.slice(0, kept), `+${runs.length - kept} more lines`].slice(0, maxLines);

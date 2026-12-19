@@ -17,7 +17,10 @@
     "objective": "Mostrar cuándo cambió el estado de una issue.",
     "scope": "Preparar una ficha para observar la fecha de última actualización de la issue.",
     "exclusions": ["No consultar GitHub ni publicar cambios."],
-    "acceptance": ["La ficha muestra la fecha de lectura observada en UTC.", "La ficha distingue los cambios de estado de otras ediciones."],
+    "acceptance": [
+      "La ficha muestra la fecha de lectura observada en UTC.",
+      "La ficha distingue los cambios de estado de otras ediciones."
+    ],
     "risks": ["La fecha observada puede no reflejar el estado actual de GitHub."],
     "dependencies": [],
     "context": ["La respuesta confiable está en decision_refs y en el snapshot."],

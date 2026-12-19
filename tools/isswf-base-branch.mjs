@@ -10,11 +10,16 @@ function baseBranchName(value) {
 
 /** The branch a `git(argv)` that returns stdout text names; a read that fails answers the default. */
 export function configuredBaseBranch(git) {
-  try { return baseBranchName(git(['config', '--get', BASE_BRANCH_CONFIG])); } catch { return DEFAULT_BASE_BRANCH; }
+  try {
+    return baseBranchName(git(['config', '--get', BASE_BRANCH_CONFIG]));
+  } catch {
+    return DEFAULT_BASE_BRANCH;
+  }
 }
 
 /** The branch named by a `git(argv)` result `{ exitCode, stdout }` (or `{ status, stdout }`); a nonzero exit answers the default. */
-export const configuredBaseBranchFromResult = result => baseBranchName((result?.exitCode ?? result?.status) === 0 ? result.stdout : undefined);
+export const configuredBaseBranchFromResult = (result) =>
+  baseBranchName((result?.exitCode ?? result?.status) === 0 ? result.stdout : undefined);
 
 /** The origin remote-tracking ref of `branch`. */
-export const baseBranchRef = branch => `refs/remotes/origin/${branch}`;
+export const baseBranchRef = (branch) => `refs/remotes/origin/${branch}`;

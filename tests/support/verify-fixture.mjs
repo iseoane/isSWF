@@ -12,15 +12,24 @@ import { gitFixtureArgs, initRepository } from './git-fixture.mjs';
 const source = resolve(process.argv[2] || '.');
 export const runner = join(source, 'tools/isswf-verify.mjs');
 export const temp = realpathSync.native(mkdtempSync(join(tmpdir(), 'isswf-verify-')));
-export const sha256 = text => createHash('sha256').update(text).digest('hex');
+export const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 export const git = (cwd, ...args) => execFileSync('git', gitFixtureArgs(args), { cwd, encoding: 'utf8' }).trim();
 export const write = (repo, path, text) => {
   mkdirSync(dirname(join(repo, path)), { recursive: true });
   writeFileSync(join(repo, path), text);
 };
 export const node = (...argv) => ['node', ...argv];
-export const file = (checks, derivedFrom = []) => `${JSON.stringify({ schemaVersion: 1, derivedFrom, checks }, null, 2)}\n`;
-export const check = (id, argv, extra = {}) => ({ id, argv, platforms: [process.platform], cost: 'job', covers: [], timeoutSeconds: 20, ...extra });
+export const file = (checks, derivedFrom = []) =>
+  `${JSON.stringify({ schemaVersion: 1, derivedFrom, checks }, null, 2)}\n`;
+export const check = (id, argv, extra = {}) => ({
+  id,
+  argv,
+  platforms: [process.platform],
+  cost: 'job',
+  covers: [],
+  timeoutSeconds: 20,
+  ...extra,
+});
 
 // An empty repository on main with the commit identity set, built once; each case starts from a copy.
 let template;
@@ -48,10 +57,18 @@ export function makeRepo(name, checks, derivedFrom = [], files = {}) {
 // `verifyProcess` starts the real command; `verify` calls its function and yields the same status, parsed stdout and stderr text.
 export const verifyProcess = (repo, ...args) => verifyProcessWith(process.env, repo, ...args);
 export function verifyProcessWith(env, repo, ...args) {
-  const result = spawnSync(process.execPath, [runner, '--project', repo, ...args], { encoding: 'utf8', timeout: 60000, env });
+  const result = spawnSync(process.execPath, [runner, '--project', repo, ...args], {
+    encoding: 'utf8',
+    timeout: 60000,
+    env,
+  });
   assert.equal(result.error, undefined);
   let out;
-  try { out = JSON.parse(result.stdout); } catch { assert.fail(`no JSON output (exit ${result.status}): ${result.stderr}`); }
+  try {
+    out = JSON.parse(result.stdout);
+  } catch {
+    assert.fail(`no JSON output (exit ${result.status}): ${result.stderr}`);
+  }
   return { status: result.status, out, stderr: result.stderr };
 }
 export async function verify(repo, ...args) {
@@ -59,6 +76,6 @@ export async function verify(repo, ...args) {
   const { exitCode, stdout, stderr } = await cliResult(['--project', repo, ...args]);
   return { status: exitCode, out: JSON.parse(stdout), stderr };
 }
-export const statusOf = out => Object.fromEntries(out.results.map(result => [result.checkId, result.status]));
+export const statusOf = (out) => Object.fromEntries(out.results.map((result) => [result.checkId, result.status]));
 
-export const recorded = path => ({ path, sha256: sha256('one') });
+export const recorded = (path) => ({ path, sha256: sha256('one') });

@@ -10,7 +10,15 @@ import { verifyPackage } from './factory-package.mjs';
 import { unrunTests } from '../tooling/quality/unrun-tests.mjs';
 import { coverageEnforced, coverageRefusal } from '../tooling/quality/coverage-mode.mjs';
 import { NOT_RUN_TOOLS, missingToolMessage, toolsSeparate } from '../tooling/quality/quality-tools.mjs';
-import { BUDGET_FILE, budgetsEnforced, countingEnvironment, countSpawns, evaluateScripts, poolConcurrency, runPool } from '../tooling/quality/test-budgets.mjs';
+import {
+  BUDGET_FILE,
+  budgetsEnforced,
+  countingEnvironment,
+  countSpawns,
+  evaluateScripts,
+  poolConcurrency,
+  runPool,
+} from '../tooling/quality/test-budgets.mjs';
 
 const execFileAsync = promisify(execFile);
 const source = resolve(process.argv[2] || dirname(dirname(fileURLToPath(import.meta.url))));
@@ -29,20 +37,34 @@ try {
   process.exit(1);
 }
 
-const timeoutFor = win32Timeout => (process.platform === 'win32' ? win32Timeout : 60000);
+const timeoutFor = (win32Timeout) => (process.platform === 'win32' ? win32Timeout : 60000);
 async function run(binary, args, win32Timeout = 900000, env = {}) {
   try {
     const { stdout } = await execFileAsync(binary, args, {
-      cwd: source, encoding: 'utf8', timeout: timeoutFor(win32Timeout), maxBuffer: 4 * 1024 * 1024,
+      cwd: source,
+      encoding: 'utf8',
+      timeout: timeoutFor(win32Timeout),
+      maxBuffer: 4 * 1024 * 1024,
       env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', ...env },
     });
     return stdout.trim();
   } catch (error) {
-    const reason = error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' ? 'output exceeded the 4 MiB buffer\n' : error.killed ? `timed out (signal ${error.signal})\n` : '';
-    throw new Error(`${binary} ${args.join(' ')}\n${reason}${error.message}\n${error.stderr ?? ''}\n${error.stdout ?? ''}`, { cause: error });
+    const reason =
+      error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'
+        ? 'output exceeded the 4 MiB buffer\n'
+        : error.killed
+          ? `timed out (signal ${error.signal})\n`
+          : '';
+    throw new Error(
+      `${binary} ${args.join(' ')}\n${reason}${error.message}\n${error.stderr ?? ''}\n${error.stdout ?? ''}`,
+      { cause: error },
+    );
   }
 }
-const summarize = text => (text.length > SUMMARY_LIMIT ? `${text.slice(0, SUMMARY_LIMIT)}... (${text.length - SUMMARY_LIMIT} more characters)` : text);
+const summarize = (text) =>
+  text.length > SUMMARY_LIMIT
+    ? `${text.slice(0, SUMMARY_LIMIT)}... (${text.length - SUMMARY_LIMIT} more characters)`
+    : text;
 
 function reportFailures(failures) {
   if (failures.length === 0) return;
@@ -53,14 +75,25 @@ function reportFailures(failures) {
 const measurements = {};
 function scriptTask(key, script, args = [], win32Timeout = 900000, budgeted = false) {
   return {
-    key, label: script,
+    key,
+    label: script,
     run: async () => {
       const logFile = join(spawnLogs, `${key}.log`);
       const started = performance.now();
       try {
-        return await run(process.execPath, [join(source, script), ...args], win32Timeout, countingEnvironment(source, logFile, process.env));
+        return await run(
+          process.execPath,
+          [join(source, script), ...args],
+          win32Timeout,
+          countingEnvironment(source, logFile, process.env),
+        );
       } finally {
-        measurements[script] = { ms: Math.round(performance.now() - started), spawns: await countSpawns(logFile), timeoutMs: timeoutFor(win32Timeout), budgeted };
+        measurements[script] = {
+          ms: Math.round(performance.now() - started),
+          spawns: await countSpawns(logFile),
+          timeoutMs: timeoutFor(win32Timeout),
+          budgeted,
+        };
       }
     },
   };
@@ -88,23 +121,45 @@ async function filesUnder(directory) {
   const files = [];
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     assert.equal(entry.isSymbolicLink(), false, `unexpected symlink: ${join(directory, entry.name)}`);
-    if (entry.isDirectory()) files.push(...await filesUnder(join(directory, entry.name)));
+    if (entry.isDirectory()) files.push(...(await filesUnder(join(directory, entry.name))));
     else if (entry.isFile()) files.push(join(directory, entry.name));
   }
   return files;
 }
 const unrun = await unrunTests(source);
-assert.deepEqual(unrun, [], `tests run by neither check-quality nor CI (add them to a check, or exempt them with a reason in tooling/quality/unrun-tests.mjs): ${unrun.join(', ')}`);
-const syntaxFiles = (await Promise.all(['tools', 'tests'].map(path => filesUnder(join(source, path)))))
-  .flat().filter(path => path.endsWith('.mjs')).sort();
-reportFailures((await runPool(syntaxFiles.map(path => ({ key: path, label: `--check ${path}`, run: () => run(process.execPath, ['--check', path]) })), concurrency, summarize)).failures);
-const markdownFiles = (await filesUnder(join(source, '.agents'))).filter(path => path.endsWith('.md'));
+assert.deepEqual(
+  unrun,
+  [],
+  `tests run by neither check-quality nor CI (add them to a check, or exempt them with a reason in tooling/quality/unrun-tests.mjs): ${unrun.join(', ')}`,
+);
+const syntaxFiles = (await Promise.all(['tools', 'tests'].map((path) => filesUnder(join(source, path)))))
+  .flat()
+  .filter((path) => path.endsWith('.mjs'))
+  .sort();
+reportFailures(
+  (
+    await runPool(
+      syntaxFiles.map((path) => ({
+        key: path,
+        label: `--check ${path}`,
+        run: () => run(process.execPath, ['--check', path]),
+      })),
+      concurrency,
+      summarize,
+    )
+  ).failures,
+);
+const markdownFiles = (await filesUnder(join(source, '.agents'))).filter((path) => path.endsWith('.md'));
 let checkedLinks = 0;
 for (const path of markdownFiles) {
   const text = await readFile(path, 'utf8');
   assert.equal(/[\t ]+$/mu.test(text), false, `trailing whitespace: ${path}`);
   if (basename(path) === 'SKILL.md') {
-    assert.match(text, /^---\nname: [a-z0-9-]+\ndescription: .+\n(?:disable-model-invocation: (?:true|false)\n)?---\n/u, path);
+    assert.match(
+      text,
+      /^---\nname: [a-z0-9-]+\ndescription: .+\n(?:disable-model-invocation: (?:true|false)\n)?---\n/u,
+      path,
+    );
     assert.equal(text.match(/^name: (.+)$/mu)?.[1], basename(dirname(path)));
   }
   for (const match of text.matchAll(/\[[^\]]*\]\(([^)]+)\)/gu)) {
@@ -119,7 +174,16 @@ const revision = await run('git', ['rev-parse', 'HEAD']);
 async function verifyMaterializedPackage() {
   const store = await mkdtemp(join(tmpdir(), 'isswf-quality-package-'));
   try {
-    await run(process.execPath, [join(source, 'tools/factory-package.mjs'), 'materialize', '--source', source, '--revision', revision, '--store', store]);
+    await run(process.execPath, [
+      join(source, 'tools/factory-package.mjs'),
+      'materialize',
+      '--source',
+      source,
+      '--revision',
+      revision,
+      '--store',
+      store,
+    ]);
     await verifyPackage(join(store, revision), revision);
     return 'PASS';
   } finally {
@@ -131,7 +195,8 @@ const qualityModules = join(source, 'tooling/quality/node_modules');
 // ISSWF_QUALITY_TOOLS=separate and runs the tools in its own steps, so those runs report them NOT RUN instead of owning them.
 function lockedTool(key, name, args, binary = join(qualityModules, name, 'bin', `${name}.js`)) {
   return {
-    key, label: name,
+    key,
+    label: name,
     run: async () => {
       if (!existsSync(binary)) throw new Error(missingToolMessage(name));
       await run(process.execPath, [binary, ...args]);
@@ -140,7 +205,7 @@ function lockedTool(key, name, args, binary = join(qualityModules, name, 'bin', 
   };
 }
 // A separate-mode run does not own the locked tools; the report names the omission instead of dropping the keys, so its PASS
-// cannot be read as if oxlint and Knip had run.
+// cannot be read as if oxfmt, oxlint and Knip had run.
 const notRunTool = (key, name) => ({ key, label: name, run: async () => NOT_RUN_TOOLS });
 
 // Slowest first, so the pool's wall clock approaches the longest single script. Each test path is a quoted literal here because
@@ -252,7 +317,8 @@ const testTable = [
   ['qualityToolsResult', 'tests/check-quality-tools.mjs'],
   ['worktreePrepareResult', 'tests/isswf-worktree.mjs'],
   ['docsOnlyResult', 'tests/docs-only.mjs'],
-  ['gitBlobsResult', 'tests/git-blobs.mjs'],];
+  ['gitBlobsResult', 'tests/git-blobs.mjs'],
+];
 const spawnLogs = await mkdtemp(join(tmpdir(), 'isswf-quality-spawns-'));
 const tasks = [
   { key: 'package', label: 'materialize and verify the committed package', run: verifyMaterializedPackage },
@@ -264,23 +330,151 @@ const tasks = [
   nodeTask('firstSessionCheck', 'tooling/maintenance/first-session.mjs', '--check', '--root', source),
   nodeTask('ciMinutesTest', 'tests/ci-minutes.mjs', source),
   coverageTask(),
-  ...(separateTools ? [notRunTool('oxlintResult', 'oxlint'), notRunTool('knipResult', 'knip')] : [
-    lockedTool('oxlintResult', 'oxlint', ['--config', 'tooling/quality/oxlint.config.json', 'tools', 'tests', 'tooling/quality'], join(qualityModules, 'oxlint', 'bin', 'oxlint')),
-    lockedTool('knipResult', 'knip', ['--config', 'tooling/quality/knip.json', '--no-progress']),
-  ]),
+  ...(separateTools
+    ? [notRunTool('oxfmtResult', 'oxfmt'), notRunTool('oxlintResult', 'oxlint'), notRunTool('knipResult', 'knip')]
+    : [
+        lockedTool(
+          'oxfmtResult',
+          'oxfmt',
+          ['--check', '**/*.{mjs,js,ts,tsx,json}'],
+          join(qualityModules, 'oxfmt', 'bin', 'oxfmt'),
+        ),
+        lockedTool(
+          'oxlintResult',
+          'oxlint',
+          ['--config', 'tooling/quality/oxlint.config.json', 'tools', 'tests', 'tooling/quality'],
+          join(qualityModules, 'oxlint', 'bin', 'oxlint'),
+        ),
+        lockedTool('knipResult', 'knip', ['--config', 'tooling/quality/knip.json', '--no-progress']),
+      ]),
 ];
 const { results, failures } = await runPool(tasks, concurrency, summarize);
 await rm(spawnLogs, { recursive: true, force: true, maxRetries: 5 });
 const budgets = JSON.parse(await readFile(join(source, BUDGET_FILE), 'utf8'));
 const evaluation = evaluateScripts(measurements, budgets, { enforce: enforceBudgets });
 if (evaluation.warnings.length > 0) console.error(['budget warnings:', ...evaluation.warnings].join('\n'));
-reportFailures([...failures, ...evaluation.failures.map(failure => `FAILED budget ${failure}`)]);
+reportFailures([...failures, ...evaluation.failures.map((failure) => `FAILED budget ${failure}`)]);
 console.log(results.get('packageMetadataResult'));
-const reported = ['unrunTestsResult', 'planCommitGuardResult', 'planCommitGuardRecordsResult', 'planCommitGuardParityResult', 'planCommitGuardCloseResult', 'verificationGuardResult', 'recordsPushGuardResult', 'integrationGateResult', 'integrationGateConfigResult', 'integrationGatePiResult', 'undispatchedResult', 'ciStateResult', 'waitResult', 'memoryCheckResult', 'memoryUseResult', 'integrateResult', 'integrateInitiativeResult', 'integrateRecoveryResult', 'integrateRefusalsResult', 'integrateRefusalsCiResult', 'integrateRefusalsStateResult', 'fsmonitorOrphansResult', 'pathWithinResult', 'verificationCoversResult', 'verificationCiCoverageResult', 'testBudgetsResult', 'oxlintResult', 'knipResult', 'docsResult', 'documentationResult', 'releaseSourceBatchResult', 'toolsInstallResult', 'statusResult', 'snapshotResult', 'planEditResult', 'recordCheckResult', 'recordNewResult', 'recordNewCreateResult', 'recordNewCompleteResult', 'recordNewReviewResult', 'projectsResult', 'directorResult', 'recordGuardResult', 'dispatchGuardResult', 'flowResult', 'personPathsResult', 'visualSurfacesResult', 'gateTamperResult', 'riskFloorResult', 'handoffResult', 'ledgerResult', 'handoffCoverageResult', 'handoffCoverageRangesResult', 'handoffCoverageMergesResult', 'handoffCoverageResolutionsResult', 'reviewPrepareResult', 'verifyResult', 'verifyStaleResult', 'verifyRecordsResult', 'coverageResult', 'commandGuardResult', 'branchGuardResult', 'compactionResult', 'initiativesPiResult', 'runUsageResult', 'pathContainmentResult', 'directorySyncResult', 'literalPathspecsResult', 'tokenReportResult', 'tokenNativeUsageResult', 'tokenNativeAutoPiResult', 'nextActionResult', 'gitFixtureResult', 'gitOptionalLocksResult', 'fixtureRepositoriesResult', 'gitIdentityResult', 'gitContentResult', 'reviewChecksResult', 'gitMcpResult', 'planGrantBoundaryResult', 'planPublicationResult', 'reviewGuidanceResult', 'planResult', 'dependencyPlanResult', 'inventoryResult', 'dogfoodResult', 'auditArchiveResult', 'intakeResult', 'methodologyResult', 'coordinatorSplitResult', 'directorSplitResult', 'checkoutLineEndingsResult', 'checkIdentitiesResult', 'hostPortabilityResult', 'staleStatementsResult', 'factoryRootInvocationsResult', 'skillWrapperResult', 'worktreeLocationResult', 'releasePackageResult', 'bunReleaseResult', 'checkBudgetsResult'];
-console.log(JSON.stringify({
-  status: 'PASS',
-  ...Object.fromEntries(reported.map(key => [key, results.get(key)])),
-  revision, scripts: evaluation.scripts, warnings: evaluation.warnings, syntaxFiles: syntaxFiles.length, markdownFiles: markdownFiles.length, checkedLinks,
-  package: 'materialized committed HEAD and verified receipt/payload',
-  limits: 'oxlint and Knip fail the run when they are not installed under tooling/quality, naming `npm ci --prefix tooling/quality --ignore-scripts --no-audit --no-fund`; CI sets ISSWF_QUALITY_TOOLS=separate and runs them in dedicated steps, so such a run reports them NOT RUN. Providers, Python and external-service behavior are not checked. When Bun is available, bunReleaseResult checks a real compiled artifact; otherwise that artifact check is explicitly skipped. Optional real Pi package-manager installation is reported by releasePackageResult.',
-}, null, 2));
+const reported = [
+  'unrunTestsResult',
+  'planCommitGuardResult',
+  'planCommitGuardRecordsResult',
+  'planCommitGuardParityResult',
+  'planCommitGuardCloseResult',
+  'verificationGuardResult',
+  'recordsPushGuardResult',
+  'integrationGateResult',
+  'integrationGateConfigResult',
+  'integrationGatePiResult',
+  'undispatchedResult',
+  'ciStateResult',
+  'waitResult',
+  'memoryCheckResult',
+  'memoryUseResult',
+  'integrateResult',
+  'integrateInitiativeResult',
+  'integrateRecoveryResult',
+  'integrateRefusalsResult',
+  'integrateRefusalsCiResult',
+  'integrateRefusalsStateResult',
+  'fsmonitorOrphansResult',
+  'pathWithinResult',
+  'verificationCoversResult',
+  'verificationCiCoverageResult',
+  'testBudgetsResult',
+  'oxfmtResult',
+  'oxlintResult',
+  'knipResult',
+  'docsResult',
+  'documentationResult',
+  'releaseSourceBatchResult',
+  'toolsInstallResult',
+  'statusResult',
+  'snapshotResult',
+  'planEditResult',
+  'recordCheckResult',
+  'recordNewResult',
+  'recordNewCreateResult',
+  'recordNewCompleteResult',
+  'recordNewReviewResult',
+  'projectsResult',
+  'directorResult',
+  'recordGuardResult',
+  'dispatchGuardResult',
+  'flowResult',
+  'personPathsResult',
+  'visualSurfacesResult',
+  'gateTamperResult',
+  'riskFloorResult',
+  'handoffResult',
+  'ledgerResult',
+  'handoffCoverageResult',
+  'handoffCoverageRangesResult',
+  'handoffCoverageMergesResult',
+  'handoffCoverageResolutionsResult',
+  'reviewPrepareResult',
+  'verifyResult',
+  'verifyStaleResult',
+  'verifyRecordsResult',
+  'coverageResult',
+  'commandGuardResult',
+  'branchGuardResult',
+  'compactionResult',
+  'initiativesPiResult',
+  'runUsageResult',
+  'pathContainmentResult',
+  'directorySyncResult',
+  'literalPathspecsResult',
+  'tokenReportResult',
+  'tokenNativeUsageResult',
+  'tokenNativeAutoPiResult',
+  'nextActionResult',
+  'gitFixtureResult',
+  'gitOptionalLocksResult',
+  'fixtureRepositoriesResult',
+  'gitIdentityResult',
+  'gitContentResult',
+  'reviewChecksResult',
+  'gitMcpResult',
+  'planGrantBoundaryResult',
+  'planPublicationResult',
+  'reviewGuidanceResult',
+  'planResult',
+  'dependencyPlanResult',
+  'inventoryResult',
+  'dogfoodResult',
+  'auditArchiveResult',
+  'intakeResult',
+  'methodologyResult',
+  'coordinatorSplitResult',
+  'directorSplitResult',
+  'checkoutLineEndingsResult',
+  'checkIdentitiesResult',
+  'hostPortabilityResult',
+  'staleStatementsResult',
+  'factoryRootInvocationsResult',
+  'skillWrapperResult',
+  'worktreeLocationResult',
+  'releasePackageResult',
+  'bunReleaseResult',
+  'checkBudgetsResult',
+];
+console.log(
+  JSON.stringify(
+    {
+      status: 'PASS',
+      ...Object.fromEntries(reported.map((key) => [key, results.get(key)])),
+      revision,
+      scripts: evaluation.scripts,
+      warnings: evaluation.warnings,
+      syntaxFiles: syntaxFiles.length,
+      markdownFiles: markdownFiles.length,
+      checkedLinks,
+      package: 'materialized committed HEAD and verified receipt/payload',
+      limits:
+        'oxfmt, oxlint and Knip fail the run when they are not installed under tooling/quality, naming `npm ci --prefix tooling/quality --ignore-scripts --no-audit --no-fund`; CI sets ISSWF_QUALITY_TOOLS=separate and runs them in dedicated steps, so such a run reports them NOT RUN. Providers, Python and external-service behavior are not checked. When Bun is available, bunReleaseResult checks a real compiled artifact; otherwise that artifact check is explicitly skipped. Optional real Pi package-manager installation is reported by releasePackageResult.',
+    },
+    null,
+    2,
+  ),
+);

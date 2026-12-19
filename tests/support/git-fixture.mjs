@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 
-export const gitFixtureArgs = args => [
-  '-c', 'core.autocrlf=false',
-  '-c', 'core.eol=lf',
-  '-c', 'core.safecrlf=false',
-  '-c', 'core.fsmonitor=false',
+export const gitFixtureArgs = (args) => [
+  '-c',
+  'core.autocrlf=false',
+  '-c',
+  'core.eol=lf',
+  '-c',
+  'core.safecrlf=false',
+  '-c',
+  'core.fsmonitor=false',
   ...args,
 ];
 
@@ -14,8 +18,14 @@ export const gitFixtureArgs = args => [
 // `git` and `env` select an absolute Git executable or an isolated environment; `flags` go between the subcommand and the paths.
 // `localConfig: false` skips the local setting for a repository that a git-evidence tool binds, which refuses any local `core.fsmonitor`; such a test
 // runs its fixture commands through `gitFixtureArgs`, which turns it off for each command instead.
-function startRepository(subcommand, flags, paths, repository, { git = 'git', env = process.env, localConfig = true } = {}) {
-  const run = args => {
+function startRepository(
+  subcommand,
+  flags,
+  paths,
+  repository,
+  { git = 'git', env = process.env, localConfig = true } = {},
+) {
+  const run = (args) => {
     const result = spawnSync(git, args, { env, encoding: 'utf8', timeout: 60000, windowsHide: true });
     assert.ifError(result.error);
     assert.equal(result.status, 0, `git ${args.join(' ')}\n${result.stderr}`);
@@ -25,7 +35,9 @@ function startRepository(subcommand, flags, paths, repository, { git = 'git', en
 }
 
 /** Runs `git init -q <flags> <directory>`, creating the directory, with `core.fsmonitor=false` in the new repository's local config. */
-export const initRepository = (directory, flags = [], options) => startRepository('init', flags, [directory], directory, options);
+export const initRepository = (directory, flags = [], options) =>
+  startRepository('init', flags, [directory], directory, options);
 
 /** Runs `git clone -q <flags> <source> <destination>` with `core.fsmonitor=false` in the clone's local config. */
-export const cloneRepository = (source, destination, flags = [], options) => startRepository('clone', flags, [source, destination], destination, options);
+export const cloneRepository = (source, destination, flags = [], options) =>
+  startRepository('clone', flags, [source, destination], destination, options);

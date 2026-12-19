@@ -8,7 +8,7 @@ const EXPLORE = /(?:^|__)codegraph_explore$/u;
 const LINKED = /^(.+)\/\.git\/worktrees\/[^/]+$/u;
 
 /** Whether `tool` is the Codegraph explore tool under either host's name, so a host reads its session directory only for it. */
-export const isCodegraphExplore = tool => typeof tool === 'string' && EXPLORE.test(tool);
+export const isCodegraphExplore = (tool) => typeof tool === 'string' && EXPLORE.test(tool);
 
 const tryRead = async (read, path) => {
   try {
@@ -20,7 +20,7 @@ const tryRead = async (read, path) => {
 
 /** The primary checkout of the linked worktree that holds `dir`, or `undefined` for a primary checkout, a submodule or a path outside Git. */
 async function primaryOf(dir, read) {
-  for (let at = dir; ; ) {
+  for (let at = dir; ;) {
     const dotGit = `${at === '/' ? '' : at}/.git`;
     if ((await tryRead(read, `${dotGit}/HEAD`)) !== undefined) return undefined;
     const pointer = /^gitdir:\s*(.+?)\s*$/mu.exec((await tryRead(read, dotGit)) ?? '')?.[1];
@@ -47,7 +47,9 @@ export async function checkCodegraphCall({ tool, input, cwd, read } = {}) {
     if (!isCodegraphExplore(tool) || typeof input?.projectPath !== 'string' || typeof cwd !== 'string') return {};
     const primary = await primaryOf(resolveDir(cwd, input.projectPath), read);
     if (primary === undefined) return {};
-    return { deny: `isSWF Codegraph guard: ${input.projectPath} is inside a linked Git worktree, which has no Codegraph index, so the answer would be empty or misleading. Call again with projectPath at the same place in the primary checkout ${primary}. This is a process rule, not a retry signal: do not rephrase the call to get past it.` };
+    return {
+      deny: `isSWF Codegraph guard: ${input.projectPath} is inside a linked Git worktree, which has no Codegraph index, so the answer would be empty or misleading. Call again with projectPath at the same place in the primary checkout ${primary}. This is a process rule, not a retry signal: do not rephrase the call to get past it.`,
+    };
   } catch {
     return {};
   }

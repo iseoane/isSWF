@@ -14,15 +14,26 @@ const SHAPES = ['straight', 'bypass', 'skip', 'loop-left', 'loop-right'];
 const args = process.argv.slice(2);
 const check = args.includes('--check');
 const rootFlag = args.indexOf('--root');
-assert.ok(args.every((arg, i) => arg === '--check' || arg === '--root' || (rootFlag >= 0 && i === rootFlag + 1)), 'Usage: workflow-flow.mjs [--check] [--root <directory>]');
+assert.ok(
+  args.every((arg, i) => arg === '--check' || arg === '--root' || (rootFlag >= 0 && i === rootFlag + 1)),
+  'Usage: workflow-flow.mjs [--check] [--root <directory>]',
+);
 const root = resolve(rootFlag >= 0 ? args[rootFlag + 1] : fileURLToPath(new URL('../../', import.meta.url)));
 
-const isText = value => typeof value === 'string' && value.trim() !== '';
-const isTranslated = value => value && typeof value === 'object' && Object.keys(value).sort().join() === LOCALES.join() && LOCALES.every(locale => isText(value[locale]));
-const requireTranslated = (value, where) => assert.ok(isTranslated(value), `Every translated field needs exactly en and es, both non-empty: ${where}`);
+const isText = (value) => typeof value === 'string' && value.trim() !== '';
+const isTranslated = (value) =>
+  value &&
+  typeof value === 'object' &&
+  Object.keys(value).sort().join() === LOCALES.join() &&
+  LOCALES.every((locale) => isText(value[locale]));
+const requireTranslated = (value, where) =>
+  assert.ok(isTranslated(value), `Every translated field needs exactly en and es, both non-empty: ${where}`);
 
 function repositoryFiles() {
-  const result = spawnSync('git', ['-C', root, 'ls-tree', '-r', '--name-only', 'HEAD'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const result = spawnSync('git', ['-C', root, 'ls-tree', '-r', '--name-only', 'HEAD'], {
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
   assert.equal(result.status, 0, `Cannot list the files at HEAD in ${root}: ${result.stderr}`);
   return new Set(result.stdout.split('\n').filter(Boolean));
 }
@@ -43,12 +54,18 @@ function validate(data) {
     assert.ok(KINDS.includes(node.kind), `Unknown kind for node ${node.id}`);
     assert.ok(Number.isFinite(node.x) && Number.isFinite(node.y), `Node ${node.id} needs x and y.`);
     for (const field of ['label', 'sub', 'who']) requireTranslated(node[field], `${node.id}.${field}`);
-    assert.ok(Array.isArray(node.questions) && Array.isArray(node.guards), `Node ${node.id} needs questions and guards.`);
+    assert.ok(
+      Array.isArray(node.questions) && Array.isArray(node.guards),
+      `Node ${node.id} needs questions and guards.`,
+    );
     for (const question of node.questions) {
       claim(question.id, `question of ${node.id}`);
       for (const field of ['ask', 'yes']) requireTranslated(question[field], `${question.id}.${field}`);
       if (question.no !== undefined) requireTranslated(question.no, `${question.id}.no`);
-      assert.ok(Array.isArray(question.cites) && question.cites.length > 0, `Question ${question.id} needs at least one cited path.`);
+      assert.ok(
+        Array.isArray(question.cites) && question.cites.length > 0,
+        `Question ${question.id} needs at least one cited path.`,
+      );
       for (const cite of question.cites) {
         assert.ok(isText(cite.label), `Citation label missing in ${question.id}`);
         paths.push(cite.path);
@@ -60,10 +77,14 @@ function validate(data) {
       paths.push(guard.path);
     }
   }
-  const nodeIds = new Set(nodes.map(node => node.id));
-  for (const node of nodes) for (const question of node.questions) {
-    assert.ok(question.to === undefined || nodeIds.has(question.to), `Unknown destination in ${question.id}: ${question.to}`);
-  }
+  const nodeIds = new Set(nodes.map((node) => node.id));
+  for (const node of nodes)
+    for (const question of node.questions) {
+      assert.ok(
+        question.to === undefined || nodeIds.has(question.to),
+        `Unknown destination in ${question.id}: ${question.to}`,
+      );
+    }
   for (const edge of edges) {
     claim(edge.id, 'edge');
     assert.ok(nodeIds.has(edge.from) && nodeIds.has(edge.to), `Unknown edge endpoint: ${edge.id}`);
@@ -72,19 +93,23 @@ function validate(data) {
   }
   const files = repositoryFiles();
   for (const path of new Set(paths)) {
-    assert.ok(isText(path) && !path.startsWith('/') && !path.includes('\\') && !path.split('/').includes('..'), `Cited paths are repository-relative: ${path}`);
+    assert.ok(
+      isText(path) && !path.startsWith('/') && !path.includes('\\') && !path.split('/').includes('..'),
+      `Cited paths are repository-relative: ${path}`,
+    );
     assert.ok(files.has(path), `Cited path does not exist at HEAD: ${path}`);
   }
 }
 
 const localize = (value, locale) => {
-  if (Array.isArray(value)) return value.map(item => localize(item, locale));
+  if (Array.isArray(value)) return value.map((item) => localize(item, locale));
   if (!value || typeof value !== 'object') return value;
   if (isTranslated(value)) return value[locale];
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, localize(item, locale)]));
 };
 
-const escapeHtml = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+const escapeHtml = (value) =>
+  value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
 const STYLE = String.raw`
 :root{color-scheme:light dark;--bg:#f5f6f8;--panel:#ffffff;--fg:#1b2230;--muted:#5d6878;--line:#8e99aa;--accent:#2b6cb0;--op:#8a5a0b;--role:#2f855a;--ctl:#9b2c2c;--hot:#b45309;
@@ -281,9 +306,12 @@ const SCRIPT = String.raw`
 
 function page(data, locale) {
   const local = localize(data, locale);
-  const other = LOCALES.find(code => code !== locale);
+  const other = LOCALES.find((code) => code !== locale);
   const embedded = { repo: GITHUB_BLOB, ui: local.ui, nodes: local.nodes, edges: local.edges };
-  const json = JSON.stringify(embedded).replaceAll('<', '\\u003c').replaceAll('\u2028', '\\u2028').replaceAll('\u2029', '\\u2029');
+  const json = JSON.stringify(embedded)
+    .replaceAll('<', '\\u003c')
+    .replaceAll('\u2028', '\\u2028')
+    .replaceAll('\u2029', '\\u2029');
   const { ui } = local;
   return `<!doctype html>
 <html lang="${locale}">
@@ -313,8 +341,16 @@ function page(data, locale) {
 
 // The README overview: nodes and arrows only, with no script. It paints its own light panel, so it reads the same
 // on GitHub's light and dark backgrounds, where an image cannot follow the page theme.
-const SVG_COLORS = { operator: '#8a5a0b', coordinator: '#2b6cb0', helper: '#2f855a', loop: '#9b2c2c', line: '#6b7a93', text: '#1b2230', muted: '#4b5563' };
-const fmt = value => Math.round(value * 10) / 10;
+const SVG_COLORS = {
+  operator: '#8a5a0b',
+  coordinator: '#2b6cb0',
+  helper: '#2f855a',
+  loop: '#9b2c2c',
+  line: '#6b7a93',
+  text: '#1b2230',
+  muted: '#4b5563',
+};
+const fmt = (value) => Math.round(value * 10) / 10;
 
 // Breaks text at spaces into lines of at most max characters; a single longer word keeps its own line.
 function wrap(text, max) {
@@ -335,43 +371,76 @@ function layout(node) {
 
 // The arrow geometry of the interactive page, with the node sizes this image computes.
 function route(edge, a, b) {
-  const G = 6, shape = edge.shape || 'straight';
+  const G = 6,
+    shape = edge.shape || 'straight';
   if (shape === 'loop-right') {
-    return { d: `M${a.x + a.hw},${a.y} C${a.x + a.hw + 120},${a.y} ${b.x + b.hw + 120},${b.y} ${b.x + b.hw + G},${b.y}`, lx: a.x + a.hw + 100, ly: (a.y + b.y) / 2 + 4 };
+    return {
+      d: `M${a.x + a.hw},${a.y} C${a.x + a.hw + 120},${a.y} ${b.x + b.hw + 120},${b.y} ${b.x + b.hw + G},${b.y}`,
+      lx: a.x + a.hw + 100,
+      ly: (a.y + b.y) / 2 + 4,
+    };
   }
   if (shape === 'loop-left' || shape === 'skip') {
     const swing = shape === 'loop-left' ? 250 : 120;
-    return { d: `M${a.x - a.hw},${a.y} C${a.x - a.hw - swing},${a.y} ${b.x - b.hw - swing},${b.y} ${b.x - b.hw - G},${b.y}`, lx: shape === 'skip' ? 62 : 20, ly: shape === 'skip' ? (a.y + b.y) / 2 + 8 : a.y - 30 };
+    return {
+      d: `M${a.x - a.hw},${a.y} C${a.x - a.hw - swing},${a.y} ${b.x - b.hw - swing},${b.y} ${b.x - b.hw - G},${b.y}`,
+      lx: shape === 'skip' ? 62 : 20,
+      ly: shape === 'skip' ? (a.y + b.y) / 2 + 8 : a.y - 30,
+    };
   }
   if (shape === 'bypass') {
-    return { d: `M${a.x + a.hw * 0.55},${a.y + a.hh} C${a.x + 150},${a.y + 170} ${b.x + 150},${b.y - 170} ${b.x + b.hw * 0.55},${b.y - b.hh - G}`, lx: a.x + 118, ly: (a.y + b.y) / 2 + 4, anchor: 'end' };
+    return {
+      d: `M${a.x + a.hw * 0.55},${a.y + a.hh} C${a.x + 150},${a.y + 170} ${b.x + 150},${b.y - 170} ${b.x + b.hw * 0.55},${b.y - b.hh - G}`,
+      lx: a.x + 118,
+      ly: (a.y + b.y) / 2 + 4,
+      anchor: 'end',
+    };
   }
-  const y1 = a.y + a.hh, y2 = b.y - b.hh - G, m = (y1 + y2) / 2;
-  return { d: `M${a.x},${y1} C${a.x},${m} ${b.x},${m} ${b.x},${y2}`, lx: b.x + (a.x === b.x ? 8 : 26), ly: a.x === b.x ? m + 4 : y2 - 8 };
+  const y1 = a.y + a.hh,
+    y2 = b.y - b.hh - G,
+    m = (y1 + y2) / 2;
+  return {
+    d: `M${a.x},${y1} C${a.x},${m} ${b.x},${m} ${b.x},${y2}`,
+    lx: b.x + (a.x === b.x ? 8 : 26),
+    ly: a.x === b.x ? m + 4 : y2 - 8,
+  };
 }
 
 function svg(data, locale) {
   const local = localize(data, locale);
-  const nodes = new Map(local.nodes.map(node => [node.id, layout(node)]));
+  const nodes = new Map(local.nodes.map((node) => [node.id, layout(node)]));
   const c = SVG_COLORS;
-  const paths = [], labels = [];
+  const paths = [],
+    labels = [];
   for (const edge of local.edges) {
     const r = route(edge, nodes.get(edge.from), nodes.get(edge.to));
     const loop = edge.shape === 'loop-left' || edge.shape === 'loop-right';
-    paths.push(`<path d="${r.d.replace(/-?\d+(?:\.\d+)?/gu, number => fmt(Number(number)))}" fill="none" stroke="${loop ? c.loop : c.line}" stroke-width="2"${loop ? ' stroke-dasharray="5 4"' : ''} marker-end="url(#${loop ? 'al' : 'a'})"/>`);
-    if (edge.label) labels.push(`<text x="${fmt(r.lx)}" y="${fmt(r.ly)}"${r.anchor ? ` text-anchor="${r.anchor}"` : ''} fill="${loop ? c.loop : c.muted}" font-size="11" font-weight="600">${escapeHtml(edge.label)}</text>`);
+    paths.push(
+      `<path d="${r.d.replace(/-?\d+(?:\.\d+)?/gu, (number) => fmt(Number(number)))}" fill="none" stroke="${loop ? c.loop : c.line}" stroke-width="2"${loop ? ' stroke-dasharray="5 4"' : ''} marker-end="url(#${loop ? 'al' : 'a'})"/>`,
+    );
+    if (edge.label)
+      labels.push(
+        `<text x="${fmt(r.lx)}" y="${fmt(r.ly)}"${r.anchor ? ` text-anchor="${r.anchor}"` : ''} fill="${loop ? c.loop : c.muted}" font-size="11" font-weight="600">${escapeHtml(edge.label)}</text>`,
+      );
   }
-  const boxes = [...nodes.values()].map(node => {
-    const x = node.x - node.hw, y = node.y - node.hh;
-    const labelY = index => fmt(y + 12 + 12 + index * 16);
-    const subY = index => fmt(y + 12 + node.label.length * 16 + 4 + 10 + index * 13);
+  const boxes = [...nodes.values()].map((node) => {
+    const x = node.x - node.hw,
+      y = node.y - node.hh;
+    const labelY = (index) => fmt(y + 12 + 12 + index * 16);
+    const subY = (index) => fmt(y + 12 + node.label.length * 16 + 4 + 10 + index * 13);
     const text = [
-      ...node.label.map((line, i) => `<text x="${node.x}" y="${labelY(i)}" font-size="14" font-weight="700" fill="${c.text}">${escapeHtml(line)}</text>`),
-      ...node.sub.map((line, i) => `<text x="${node.x}" y="${subY(i)}" font-size="11" fill="${c.muted}">${escapeHtml(line)}</text>`),
+      ...node.label.map(
+        (line, i) =>
+          `<text x="${node.x}" y="${labelY(i)}" font-size="14" font-weight="700" fill="${c.text}">${escapeHtml(line)}</text>`,
+      ),
+      ...node.sub.map(
+        (line, i) => `<text x="${node.x}" y="${subY(i)}" font-size="11" fill="${c.muted}">${escapeHtml(line)}</text>`,
+      ),
     ];
     return `<rect x="${fmt(x)}" y="${fmt(y)}" width="${node.w}" height="${fmt(node.hh * 2)}" rx="${node.kind === 'coordinator' ? 18 : 8}" fill="#ffffff" stroke="${c[node.kind]}" stroke-width="2"${node.optional ? ' stroke-dasharray="6 4"' : ''}/>${text.join('')}`;
   });
-  const marker = (id, color) => `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10z" fill="${color}"/></marker>`;
+  const marker = (id, color) =>
+    `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10z" fill="${color}"/></marker>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="760" height="1260" viewBox="0 0 760 1260" role="img" aria-labelledby="t d" xml:lang="${locale}">
 <title id="t">${escapeHtml(local.ui.pageTitle)}</title>
 <desc id="d">${escapeHtml(local.ui.svgDescription)}</desc>
@@ -392,15 +461,25 @@ assert.ok(existsSync(dataPath), `Missing ${dataPath}`);
 const data = JSON.parse(readFileSync(dataPath, 'utf8'));
 validate(data);
 for (const locale of LOCALES) {
-  for (const [name, build] of [['html', page], ['svg', svg]]) {
+  for (const [name, build] of [
+    ['html', page],
+    ['svg', svg],
+  ]) {
     const path = resolve(root, `docs/${locale}/workflow.${name}`);
     const expected = build(data, locale);
     if (check) {
-      assert.ok(existsSync(path) && readFileSync(path, 'utf8') === expected, `Regenerate ${path} with node tooling/maintenance/workflow-flow.mjs`);
+      assert.ok(
+        existsSync(path) && readFileSync(path, 'utf8') === expected,
+        `Regenerate ${path} with node tooling/maintenance/workflow-flow.mjs`,
+      );
     } else {
       mkdirSync(dirname(path), { recursive: true });
       writeFileSync(path, expected);
     }
   }
 }
-console.log(check ? 'The workflow flow data is valid and all four generated files match it.' : 'Wrote workflow.html and workflow.svg under docs/en and docs/es.');
+console.log(
+  check
+    ? 'The workflow flow data is valid and all four generated files match it.'
+    : 'Wrote workflow.html and workflow.svg under docs/en and docs/es.',
+);

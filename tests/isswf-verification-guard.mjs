@@ -8,21 +8,30 @@ import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
-const { checkVerificationCommit } = await import(pathToFileURL(join(source, 'tools/isswf-verification-guard-core.mjs')));
+const { checkVerificationCommit } = await import(
+  pathToFileURL(join(source, 'tools/isswf-verification-guard-core.mjs'))
+);
 
 const temp = realpathSync(mkdtempSync(join(tmpdir(), 'isswf-verification-guard-')));
 const run = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' });
 const git = async (argv, cwd) => {
-  try { return { exitCode: 0, stdout: execFileSync('git', argv, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }) }; }
-  catch (error) { return { exitCode: error.status ?? 1, stdout: String(error.stdout ?? '') }; }
+  try {
+    return {
+      exitCode: 0,
+      stdout: execFileSync('git', argv, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }),
+    };
+  } catch (error) {
+    return { exitCode: error.status ?? 1, stdout: String(error.stdout ?? '') };
+  }
 };
 const write = (repo, path, text) => {
   mkdirSync(dirname(join(repo, path)), { recursive: true });
   writeFileSync(join(repo, path), text);
 };
 // The manifest records the hash of `tools/check.mjs` holding `text`; `state` only makes two manifests differ.
-const manifest = (state, text = 'one') => `${JSON.stringify({ schemaVersion: 1, derivedFrom: [{ path: 'tools/check.mjs', sha256: createHash('sha256').update(text).digest('hex') }], checks: [], state }, null, 2)}\n`;
-const read = async path => readFileSync(path, 'utf8');
+const manifest = (state, text = 'one') =>
+  `${JSON.stringify({ schemaVersion: 1, derivedFrom: [{ path: 'tools/check.mjs', sha256: createHash('sha256').update(text).digest('hex') }], checks: [], state }, null, 2)}\n`;
+const read = async (path) => readFileSync(path, 'utf8');
 const start = (name, state) => {
   const repo = join(temp, name);
   mkdirSync(repo, { recursive: true });
@@ -39,7 +48,7 @@ const start = (name, state) => {
 try {
   for (const state of ['.factory', '.isswf']) {
     const repo = start(`repo${state}`, state);
-    const check = command => checkVerificationCommit({ command, cwd: repo, git, read });
+    const check = (command) => checkVerificationCommit({ command, cwd: repo, git, read });
 
     // A staged change to a derivedFrom path without the manifest is refused, naming the manifest and the refresh.
     write(repo, 'tools/check.mjs', 'two');
@@ -82,7 +91,19 @@ try {
     write(repo, 'tools/check.mjs', 'four');
     run(repo, 'add', '-A');
     assert.equal((await check('git status')).deny, undefined);
-    assert.equal((await checkVerificationCommit({ command: 'git commit -m x', cwd: repo, git: async () => { throw Error('no git'); }, read })).deny, undefined);
+    assert.equal(
+      (
+        await checkVerificationCommit({
+          command: 'git commit -m x',
+          cwd: repo,
+          git: async () => {
+            throw Error('no git');
+          },
+          read,
+        })
+      ).deny,
+      undefined,
+    );
   }
 
   // No verification file at HEAD means allow, and an unreadable one fails open.
@@ -103,10 +124,17 @@ try {
   write(eol, 'tools/check.mjs', 'a\r\nb\r\n');
   write(eol, '.factory/verification.json', manifest('eol', 'a\r\nb\r\n'));
   run(eol, 'add', '-A');
-  assert.equal((await checkVerificationCommit({ command: 'git commit -m x', cwd: eol, git, read })).deny, undefined, 'a fresh hash of the checkout bytes is allowed');
+  assert.equal(
+    (await checkVerificationCommit({ command: 'git commit -m x', cwd: eol, git, read })).deny,
+    undefined,
+    'a fresh hash of the checkout bytes is allowed',
+  );
   write(eol, '.factory/verification.json', manifest('eol2', 'a\nb\n'));
   run(eol, 'add', '-A');
-  assert.ok((await checkVerificationCommit({ command: 'git commit -m x', cwd: eol, git, read })).deny, 'a stale hash is refused');
+  assert.ok(
+    (await checkVerificationCommit({ command: 'git commit -m x', cwd: eol, git, read })).deny,
+    'a stale hash is refused',
+  );
   // A working-tree file that holds LF under autocrlf is hashed as isswf-verify does, whatever the commit mode.
   const lf = start('lf', '.factory');
   run(lf, 'config', 'core.autocrlf', 'true');
@@ -114,11 +142,21 @@ try {
   write(lf, '.factory/verification.json', manifest('lf', 'a\nb\n'));
   run(lf, 'add', '-A');
   for (const command of ['git commit -m x', 'git commit -a -m x']) {
-    assert.equal((await checkVerificationCommit({ command, cwd: lf, git, read })).deny, undefined, `${command} allows the hash isswf-verify reports`);
+    assert.equal(
+      (await checkVerificationCommit({ command, cwd: lf, git, read })).deny,
+      undefined,
+      `${command} allows the hash isswf-verify reports`,
+    );
   }
   // A failed read of the source is a fault, not a deleted source: the guard fails open.
-  const faulty = async (argv, cwd) => (['cat-file', 'hash-object'].includes(argv[0]) && argv.at(-1).endsWith('tools/check.mjs') ? { exitCode: 128, stdout: '' } : git(argv, cwd));
-  assert.equal((await checkVerificationCommit({ command: 'git commit -m x', cwd: eol, git: faulty, read })).deny, undefined);
+  const faulty = async (argv, cwd) =>
+    ['cat-file', 'hash-object'].includes(argv[0]) && argv.at(-1).endsWith('tools/check.mjs')
+      ? { exitCode: 128, stdout: '' }
+      : git(argv, cwd);
+  assert.equal(
+    (await checkVerificationCommit({ command: 'git commit -m x', cwd: eol, git: faulty, read })).deny,
+    undefined,
+  );
   console.log('PASS verification commit guard');
 } finally {
   rmSync(temp, { recursive: true, force: true });

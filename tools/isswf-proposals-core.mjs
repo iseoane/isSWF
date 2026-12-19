@@ -24,14 +24,19 @@ function decided(text) {
  */
 export function openProposals(plan) {
   const items = [];
-  let inSection = false, current;
+  let inSection = false,
+    current;
   for (const [index, line] of plan.split(/\r?\n/u).entries()) {
-    if (/^#{1,2} /u.test(line)) { inSection = line.trimEnd() === '## Proposals'; current = undefined; continue; }
+    if (/^#{1,2} /u.test(line)) {
+      inSection = line.trimEnd() === '## Proposals';
+      current = undefined;
+      continue;
+    }
     if (!inSection) continue;
     const bullet = /^[-*] (.*)$/u.exec(line);
-    if (bullet) items.push(current = { line: index + 1, text: bullet[1].trim() });
+    if (bullet) items.push((current = { line: index + 1, text: bullet[1].trim() }));
     else if (current && /^\s+\S/u.test(line)) current.text += ` ${line.trim()}`;
     else if (line.trim()) current = undefined;
   }
-  return items.filter(item => item.text !== 'None.' && !decided(item.text));
+  return items.filter((item) => item.text !== 'None.' && !decided(item.text));
 }

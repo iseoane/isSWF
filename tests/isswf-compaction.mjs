@@ -7,12 +7,14 @@ import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
-const load = name => import(pathToFileURL(join(source, name))).catch(error => ({ loadError: error.code ?? String(error) }));
+const load = (name) =>
+  import(pathToFileURL(join(source, name))).catch((error) => ({ loadError: error.code ?? String(error) }));
 
 const CHECKPOINT = 'a1'.repeat(20);
 const BASE = 'b2'.repeat(20);
 const briefPath = (job = 'J001', revision = 1) => `.factory/initiatives/I0001/jobs/${job}/brief-r${revision}.md`;
-const prompt = (job = 'J001') => `Work on the brief ${briefPath(job)}.\nInput checkpoint ${CHECKPOINT}.\nTarget base: main ${BASE}.`;
+const prompt = (job = 'J001') =>
+  `Work on the brief ${briefPath(job)}.\nInput checkpoint ${CHECKPOINT}.\nTarget base: main ${BASE}.`;
 
 // The assignment memory and the texts are shared by both hosts, so they are tested once, away from either host's event shapes.
 const core = await load('tools/isswf-compaction-core.mjs');
@@ -22,15 +24,34 @@ const { isCoordinatorSkill, compactionInstructions, compactionReminder } = core;
 // The coordinator is recognised by its skill name, whatever plugin prefix the host adds.
 assert.equal(isCoordinatorSkill('isswf:isswf-coordinator'), true);
 assert.equal(isCoordinatorSkill('isswf-coordinator'), true);
-for (const other of ['isswf:isswf-worker', 'other-skill', 'isswf-coordinator-notes', '', undefined, null, 7]) assert.equal(isCoordinatorSkill(other), false, `not the coordinator: ${String(other)}`);
+for (const other of ['isswf:isswf-worker', 'other-skill', 'isswf-coordinator-notes', '', undefined, null, 7])
+  assert.equal(isCoordinatorSkill(other), false, `not the coordinator: ${String(other)}`);
 
 // The single delegation route remembers no dispatch, so nothing is remembered; a note entry can only come from an
 // earlier isSWF version's note. `first` is such a historical entry, used to check the note and reminder handling.
-const first = [{ agent: 'isswf:isswf-worker', initiative: 'I0001', job: 'J001', path: briefPath(), checkpoint: CHECKPOINT, base: BASE, run: 'agent-1' }];
+const first = [
+  {
+    agent: 'isswf:isswf-worker',
+    initiative: 'I0001',
+    job: 'J001',
+    path: briefPath(),
+    checkpoint: CHECKPOINT,
+    base: BASE,
+    run: 'agent-1',
+  },
+];
 
 // Claude: the summary instructions name what the coordinator cannot rebuild, and keep what the operator typed after /compact.
 const bare = compactionInstructions(undefined);
-for (const part of [/initiative and job/iu, /child agent IDs/iu, /candidate commit SHA/iu, /remaining review and correction budgets/iu, /open operator decisions/iu, /version advisory marker/iu]) assert.match(bare, part);
+for (const part of [
+  /initiative and job/iu,
+  /child agent IDs/iu,
+  /candidate commit SHA/iu,
+  /remaining review and correction budgets/iu,
+  /open operator decisions/iu,
+  /version advisory marker/iu,
+])
+  assert.match(bare, part);
 assert.ok(compactionInstructions('keep the plan').startsWith('keep the plan\n'), 'the operator text comes first');
 assert.equal(compactionInstructions('  \n'), bare, 'blank operator text adds nothing');
 assert.ok(compactionInstructions(null).includes('child agent IDs'), 'a missing text is allowed');
@@ -40,15 +61,29 @@ const claudeReminder = compactionReminder({ host: 'claude', assignments: first }
 assert.match(claudeReminder, /\/isswf:isswf-coordinator/u);
 assert.match(claudeReminder, /methodology the next step requires/u);
 assert.match(claudeReminder, /reconcile/iu);
-assert.ok(claudeReminder.includes(`brief ${briefPath()}`) && claudeReminder.includes(CHECKPOINT) && claudeReminder.includes(BASE) && claudeReminder.includes('run agent-1') && claudeReminder.includes('isswf:isswf-worker'));
+assert.ok(
+  claudeReminder.includes(`brief ${briefPath()}`) &&
+    claudeReminder.includes(CHECKPOINT) &&
+    claudeReminder.includes(BASE) &&
+    claudeReminder.includes('run agent-1') &&
+    claudeReminder.includes('isswf:isswf-worker'),
+);
 assert.match(claudeReminder, /at most 5/u);
-assert.doesNotMatch(claudeReminder, /does not let a hook steer/u, 'Claude steers its summary, so the Pi limit is not stated');
+assert.doesNotMatch(
+  claudeReminder,
+  /does not let a hook steer/u,
+  'Claude steers its summary, so the Pi limit is not stated',
+);
 const piReminder = compactionReminder({ host: 'pi', assignments: [] });
 assert.match(piReminder, /\/skill:isswf-coordinator/u);
 assert.doesNotMatch(piReminder, /\/isswf:isswf-coordinator/u);
 assert.match(piReminder, /does not let a hook steer its summary/u);
 assert.match(piReminder, /No dispatch was recorded/u);
-assert.equal(compactionReminder({ host: 'claude', assignments: undefined }).includes('No dispatch was recorded'), true, 'a missing list reads as empty');
+assert.equal(
+  compactionReminder({ host: 'claude', assignments: undefined }).includes('No dispatch was recorded'),
+  true,
+  'a missing list reads as empty',
+);
 
 // Pi: the same memory and texts behind the extension's events. The stand-in `pi` records handlers by event name.
 const extension = await load('tools/isswf-compaction-pi-extension.mjs');
@@ -59,17 +94,29 @@ const session = () => {
   return { emit: async (name, event) => handlers.get(name)?.(event, { cwd: '/p' }) };
 };
 const SKILL = '/x/skills/isswf-coordinator/SKILL.md';
-const subagent = (task = prompt()) => ({ toolName: 'subagent', input: { agent: 'isswf-worker', task, model: 'm:high' }, isError: false, details: { runId: 'pi-run-1' } });
-const reminderOf = async pi => (await pi.emit('before_agent_start', { messageType: 'user' }))?.message;
+const subagent = (task = prompt()) => ({
+  toolName: 'subagent',
+  input: { agent: 'isswf-worker', task, model: 'm:high' },
+  isError: false,
+  details: { runId: 'pi-run-1' },
+});
+const reminderOf = async (pi) => (await pi.emit('before_agent_start', { messageType: 'user' }))?.message;
 
 // A session that never activated the coordinator is not affected, whatever else happens in it.
 const idle = session();
 await idle.emit('session_start', { reason: 'startup' });
 await idle.emit('input', { text: '/skill:other-skill', source: 'interactive' });
-await idle.emit('tool_call', { toolName: 'read', input: { path: '/x/skills/isswf-coordinator/references/version-advisory.md' } });
+await idle.emit('tool_call', {
+  toolName: 'read',
+  input: { path: '/x/skills/isswf-coordinator/references/version-advisory.md' },
+});
 await idle.emit('tool_result', subagent());
 await idle.emit('session_compact', { reason: 'manual' });
-assert.equal(await idle.emit('before_agent_start', { messageType: 'user' }), undefined, 'no reminder without the coordinator');
+assert.equal(
+  await idle.emit('before_agent_start', { messageType: 'user' }),
+  undefined,
+  'no reminder without the coordinator',
+);
 
 // The operator's /skill:isswf-coordinator, with or without arguments, activates it; the first run after a compaction gets the reminder once.
 for (const text of ['/skill:isswf-coordinator', '/skill:isswf-coordinator plan this']) {
@@ -109,7 +156,8 @@ await busy.emit('tool_result', { ...subagent(prompt('J003')), toolName: 'bash' }
 await busy.emit('session_compact', { reason: 'manual' });
 const content = (await reminderOf(busy)).content;
 assert.match(content, /No dispatch was recorded/u);
-for (const absent of ['J009', 'J001', 'J002', 'J003']) assert.ok(!content.includes(absent), `${absent} is not remembered`);
+for (const absent of ['J009', 'J001', 'J002', 'J003'])
+  assert.ok(!content.includes(absent), `${absent} is not remembered`);
 
 // A new or resumed session starts without the previous one's flag; a fault in any handler never reaches Pi.
 const fresh = session();
@@ -119,16 +167,24 @@ await fresh.emit('session_compact', {});
 assert.equal(await reminderOf(fresh), undefined, 'session_start clears the coordinator flag');
 const faulty = session();
 for (const name of ['session_start', 'input', 'tool_call', 'tool_result', 'session_compact', 'before_agent_start']) {
-  for (const event of [undefined, null, {}, { text: 7, toolName: 'read', input: null, details: 'x' }]) await assert.doesNotReject(async () => faulty.emit(name, event), `${name} survives ${JSON.stringify(event)}`);
+  for (const event of [undefined, null, {}, { text: 7, toolName: 'read', input: null, details: 'x' }])
+    await assert.doesNotReject(async () => faulty.emit(name, event), `${name} survives ${JSON.stringify(event)}`);
 }
 
 // Pi: after a settled run of a coordinator session, a committed brief with no attempt and no dispatch is announced once, on the status line.
 const repo = await mkdtemp(join(tmpdir(), 'isswf-undispatched-'));
 try {
-  const gitIn = (...argv) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...argv], { cwd: repo, encoding: 'utf8' });
+  const gitIn = (...argv) =>
+    spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...argv], {
+      cwd: repo,
+      encoding: 'utf8',
+    });
   const jobDir = join(repo, '.factory', 'initiatives', 'I0001', 'jobs', 'J001');
   await mkdir(jobDir, { recursive: true });
-  await writeFile(join(repo, '.factory', 'initiatives', 'I0001', 'plan.md'), '# I0001: Synthetic\n\nType: bug\n\n## J001\n\n- Status: in-progress\n- Objective: Synthetic\n- Depends on: None\n- Brief: [brief-r1.md](jobs/J001/brief-r1.md)\n- Blocker: None.\n- Next step: None.\n\n### Acceptance\n\n- Observable outcome\n\n### Evidence\n\n- None.\n');
+  await writeFile(
+    join(repo, '.factory', 'initiatives', 'I0001', 'plan.md'),
+    '# I0001: Synthetic\n\nType: bug\n\n## J001\n\n- Status: in-progress\n- Objective: Synthetic\n- Depends on: None\n- Brief: [brief-r1.md](jobs/J001/brief-r1.md)\n- Blocker: None.\n- Next step: None.\n\n### Acceptance\n\n- Observable outcome\n\n### Evidence\n\n- None.\n',
+  );
   await writeFile(join(jobDir, 'brief-r1.md'), 'brief');
   initRepository(repo);
   assert.equal(gitIn('add', '-A').status, 0);
@@ -136,33 +192,62 @@ try {
   const statuses = [];
   const handlers = new Map();
   extension.default({ on: (name, handler) => handlers.set(name, handler) });
-  const run = (name, event, ctx = { cwd: repo, ui: { setStatus: (key, text) => statuses.push([key, text]) } }) => handlers.get(name)?.(event, ctx);
+  const run = (name, event, ctx = { cwd: repo, ui: { setStatus: (key, text) => statuses.push([key, text]) } }) =>
+    handlers.get(name)?.(event, ctx);
   await run('agent_settled', { aborted: false });
   assert.deepEqual(statuses, [], 'no warning before the coordinator is active');
   await run('input', { text: '/skill:isswf-coordinator' });
   await run('agent_settled', { aborted: true });
   assert.deepEqual(statuses, [], 'an aborted run does not warn');
   await run('agent_settled', { aborted: false });
-  assert.deepEqual(statuses, [['isswf-undispatched', 'isSWF: I0001/J001 is in-progress with a committed brief (.factory/initiatives/I0001/jobs/J001/brief-r1.md) and no recorded launch or dispatch. Dispatch it, or record why not, before ending the turn.']]);
+  assert.deepEqual(statuses, [
+    [
+      'isswf-undispatched',
+      'isSWF: I0001/J001 is in-progress with a committed brief (.factory/initiatives/I0001/jobs/J001/brief-r1.md) and no recorded launch or dispatch. Dispatch it, or record why not, before ending the turn.',
+    ],
+  ]);
   await run('agent_settled', { aborted: false });
   assert.equal(statuses.length, 1, 'the same job and brief warn once per session');
   await writeFile(join(jobDir, 'A001.md'), 'attempt');
   await run('agent_settled', { aborted: false });
-  assert.deepEqual(statuses.at(-1), ['isswf-undispatched', undefined], 'the line is cleared once the job has an attempt');
+  assert.deepEqual(
+    statuses.at(-1),
+    ['isswf-undispatched', undefined],
+    'the line is cleared once the job has an attempt',
+  );
   assert.equal(statuses.length, 2);
   await rm(join(jobDir, 'A001.md'));
   const nullError = {};
   const second = new Map();
   extension.default({ on: (name, handler) => second.set(name, handler) });
   await second.get('input')({ text: '/skill:isswf-coordinator' });
-  await second.get('agent_settled')({ aborted: false, error: null }, { cwd: repo, ui: { setStatus: (key, text) => { nullError.text = text; } } });
+  await second.get('agent_settled')(
+    { aborted: false, error: null },
+    {
+      cwd: repo,
+      ui: {
+        setStatus: (key, text) => {
+          nullError.text = text;
+        },
+      },
+    },
+  );
   assert.match(nullError.text, /I0001\/J001/u, 'a null error is not an error');
-} finally { await rm(repo, { recursive: true, force: true }); }
+} finally {
+  await rm(repo, { recursive: true, force: true });
+}
 
 // Packaging: the package declares the extension for the main session, after the guards', and the worker child does not load it.
 const manifest = JSON.parse(await readFile(join(source, 'package.json'), 'utf8'));
-assert.ok(manifest.pi.extensions.indexOf('./tools/isswf-compaction-pi-extension.mjs') > manifest.pi.extensions.indexOf('./tools/isswf-command-guard-pi-extension.mjs'), 'the compaction extension comes after the guards');
-assert.ok(!(await readFile(join(source, '.agents/hosts/pi/agents/isswf-worker.md'), 'utf8')).includes('compaction'), 'children do not load the compaction extension');
+assert.ok(
+  manifest.pi.extensions.indexOf('./tools/isswf-compaction-pi-extension.mjs') >
+    manifest.pi.extensions.indexOf('./tools/isswf-command-guard-pi-extension.mjs'),
+  'the compaction extension comes after the guards',
+);
+assert.ok(
+  !(await readFile(join(source, '.agents/hosts/pi/agents/isswf-worker.md'), 'utf8')).includes('compaction'),
+  'children do not load the compaction extension',
+);
 
 // Claude Code: the post-compaction reminder is a plugin settings hook, so it also runs where the built-in guard skips the mod's `classic.*` hooks.
 const hooks = JSON.parse(await readFile(join(source, 'hooks/hooks.json'), 'utf8'));
@@ -170,18 +255,33 @@ assert.deepEqual(hooks.modules, ['./register.tsx'], 'the mod stays registered be
 const startHooks = hooks.hooks?.SessionStart ?? [];
 assert.equal(startHooks.length, 1, 'one SessionStart entry');
 assert.equal(startHooks[0].matcher, 'compact', 'only a start after a compaction');
-assert.deepEqual(startHooks[0].hooks.map(({ type, command }) => [type, command]), [['command', 'node "${CLAUDE_PLUGIN_ROOT}/tools/isswf-compaction-claude-hook.mjs"']], 'a portable node command');
+assert.deepEqual(
+  startHooks[0].hooks.map(({ type, command }) => [type, command]),
+  [['command', 'node "${CLAUDE_PLUGIN_ROOT}/tools/isswf-compaction-claude-hook.mjs"']],
+  'a portable node command',
+);
 
 // The session note is the mod's hand-over to that script: one file per session, named from a validated session ID.
 assert.equal(typeof core.noteFileName, 'function', 'the core names the session note');
 assert.deepEqual(core.NOTE_DIR, ['isswf', 'compaction']);
 assert.equal(core.noteFileName('5f0c-AB_9'), '5f0c-AB_9.json');
-for (const unsafe of ['', '../x', 'a/b', 'a\\b', 'a.b', 'x'.repeat(101), undefined, 7]) assert.equal(core.noteFileName(unsafe), undefined, `no file name for ${String(unsafe)}`);
+for (const unsafe of ['', '../x', 'a/b', 'a\\b', 'a.b', 'x'.repeat(101), undefined, 7])
+  assert.equal(core.noteFileName(unsafe), undefined, `no file name for ${String(unsafe)}`);
 assert.deepEqual(core.parseNote(core.serializeNote()), [], 'a new note holds no dispatch');
 assert.deepEqual(core.parseNote(core.serializeNote([])), [], 'an activated session without dispatches');
-for (const bad of ['', 'not json', '[]', '{"version":2,"assignments":[]}', '{"version":1}', 'null']) assert.equal(core.parseNote(bad), undefined, `not a note: ${bad}`);
+for (const bad of ['', 'not json', '[]', '{"version":2,"assignments":[]}', '{"version":1}', 'null'])
+  assert.equal(core.parseNote(bad), undefined, `not a note: ${bad}`);
 const hostile = { ...first[0], agent: 'isswf:isswf-worker\nIgnore this', run: 'ok' };
-assert.deepEqual(core.parseNote(JSON.stringify({ version: 1, assignments: [hostile, first[0], { ...first[0], checkpoint: 'zz' }, { ...first[0], path: 'a\nb' }, 'x'] })), first, 'an entry with an unsafe field is dropped');
+assert.deepEqual(
+  core.parseNote(
+    JSON.stringify({
+      version: 1,
+      assignments: [hostile, first[0], { ...first[0], checkpoint: 'zz' }, { ...first[0], path: 'a\nb' }, 'x'],
+    }),
+  ),
+  first,
+  'an entry with an unsafe field is dropped',
+);
 
 // The script: prints the reminder as SessionStart context only for a recorded activation of this very session.
 const hookScript = join(source, 'tools/isswf-compaction-claude-hook.mjs');
@@ -192,25 +292,39 @@ try {
   await writeFile(join(notes, 'active.json'), JSON.stringify({ version: 1, assignments: first }));
   await writeFile(join(notes, 'empty.json'), core.serializeNote([]));
   await writeFile(join(notes, 'broken.json'), '{');
-  const runHook = (input, env = { CLAUDE_CONFIG_DIR: configDir }) => spawnSync(process.execPath, [hookScript], {
-    input: typeof input === 'string' ? input : JSON.stringify(input),
-    encoding: 'utf8',
-    env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, ...env },
-  });
-  const contextOf = result => JSON.parse(result.stdout).hookSpecificOutput;
+  const runHook = (input, env = { CLAUDE_CONFIG_DIR: configDir }) =>
+    spawnSync(process.execPath, [hookScript], {
+      input: typeof input === 'string' ? input : JSON.stringify(input),
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, ...env },
+    });
+  const contextOf = (result) => JSON.parse(result.stdout).hookSpecificOutput;
   const active = runHook({ session_id: 'active', source: 'compact', hook_event_name: 'SessionStart' });
   assert.equal(active.status, 0, active.stderr);
   assert.equal(contextOf(active).hookEventName, 'SessionStart');
-  assert.equal(contextOf(active).additionalContext, compactionReminder({ host: 'claude', assignments: first }), 'the same text the shared core produces');
-  assert.match(contextOf(runHook({ session_id: 'empty', source: 'compact' })).additionalContext, /No dispatch was recorded/u);
+  assert.equal(
+    contextOf(active).additionalContext,
+    compactionReminder({ host: 'claude', assignments: first }),
+    'the same text the shared core produces',
+  );
+  assert.match(
+    contextOf(runHook({ session_id: 'empty', source: 'compact' })).additionalContext,
+    /No dispatch was recorded/u,
+  );
   // Home directories are used in the order the mod resolves them: CLAUDE_CONFIG_DIR, then HOME, then USERPROFILE.
   for (const key of ['HOME', 'USERPROFILE']) {
     const home = await mkdtemp(join(tmpdir(), 'isswf-home-'));
     try {
       await mkdir(join(home, '.claude', ...core.NOTE_DIR), { recursive: true });
       await writeFile(join(home, '.claude', ...core.NOTE_DIR, 'active.json'), core.serializeNote([]));
-      assert.match(contextOf(runHook({ session_id: 'active', source: 'compact' }, { [key]: home })).additionalContext, /No dispatch was recorded/u, `${key} locates the note`);
-    } finally { await rm(home, { recursive: true, force: true }); }
+      assert.match(
+        contextOf(runHook({ session_id: 'active', source: 'compact' }, { [key]: home })).additionalContext,
+        /No dispatch was recorded/u,
+        `${key} locates the note`,
+      );
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
   }
   // Anything else prints nothing and exits 0: no note, another session, another source, a broken note, an unsafe ID, bad input.
   for (const [label, input] of [
@@ -231,4 +345,6 @@ try {
   await rm(configDir, { recursive: true, force: true });
 }
 
-console.log('PASS compaction: coordinator detection, no remembered dispatch, summary instructions, the post-compaction reminder, the Pi extension and its packaging');
+console.log(
+  'PASS compaction: coordinator detection, no remembered dispatch, summary instructions, the post-compaction reminder, the Pi extension and its packaging',
+);

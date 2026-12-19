@@ -13,18 +13,31 @@ export function briefIdentity(task) {
 }
 
 // Signal 0 probes a pid on Linux and on Windows; EPERM means the process exists under another user.
-const pidAlive = pid => {
-  try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; }
+const pidAlive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === 'EPERM';
+  }
 };
 
-const nodeFs = { stat, read: path => readFile(path, 'utf8'), exists: path => stat(path).then(() => true, () => false) };
+const nodeFs = {
+  stat,
+  read: (path) => readFile(path, 'utf8'),
+  exists: (path) =>
+    stat(path).then(
+      () => true,
+      () => false,
+    ),
+};
 
 /** Classifies one record directory with the rule the panes share (`classifyRecord`), probing the pid with signal 0. */
-export const classifyRun = recordDir => classifyRecord(nodeFs, recordDir, pidAlive);
+export const classifyRun = (recordDir) => classifyRecord(nodeFs, recordDir, pidAlive);
 
 /** Classifies every direct subdirectory of `parent` that holds a run; a missing `parent` lists nothing. */
 export async function listRuns(parent) {
   const names = await readdir(parent).catch(() => []);
-  const runs = await Promise.all(names.map(name => classifyRun(join(parent, name))));
+  const runs = await Promise.all(names.map((name) => classifyRun(join(parent, name))));
   return runs.filter(Boolean);
 }

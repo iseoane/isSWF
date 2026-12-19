@@ -20,14 +20,16 @@ export function readBlobs(source, objectIds) {
     timeout: READ_TIMEOUT_MS,
     env: { ...process.env, GIT_LITERAL_PATHSPECS: '1' },
   });
-  if (result.error || result.status !== 0) throw new Error(`git cat-file --batch failed: ${result.error?.message ?? result.stderr}`);
+  if (result.error || result.status !== 0)
+    throw new Error(`git cat-file --batch failed: ${result.error?.message ?? result.stderr}`);
   const output = result.stdout;
   let offset = 0;
   for (const id of unique) {
     const end = output.indexOf(0x0a, offset);
     if (end < 0) throw new Error(`git cat-file --batch ended before ${id}`);
     const header = output.toString('latin1', offset, end).split(' ');
-    if (header[0] !== id || header[1] !== 'blob' || !/^\d+$/u.test(header[2] ?? '')) throw new Error(`Git object is missing or is not a blob: ${id}`);
+    if (header[0] !== id || header[1] !== 'blob' || !/^\d+$/u.test(header[2] ?? ''))
+      throw new Error(`Git object is missing or is not a blob: ${id}`);
     const size = Number(header[2]);
     offset = end + 1;
     if (offset + size + 1 > output.length) throw new Error(`git cat-file --batch truncated ${id}`);
