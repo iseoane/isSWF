@@ -468,6 +468,26 @@
       "timeoutSeconds": 60
     },
     {
+      "id": "unrun-tests",
+      "argv": [
+        "node",
+        "tooling/quality/unrun-tests.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tests/",
+        "tools/check-quality.mjs",
+        ".github/workflows/",
+        "tooling/quality/unrun-tests.mjs"
+      ],
+      "timeoutSeconds": 60
+    },
+    {
       "id": "test-budgets",
       "argv": [
         "node",

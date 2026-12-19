@@ -22,7 +22,7 @@ try {
     const launches = async () => [launch];
     assert.deepEqual(await acceptedLaunches({ claudeDir: notes, list: async dir => readdirSync(dir), read: async path => readFileSync(path, 'utf8') }), [launch], 'the session notes are read as the CLI reads them');
     assert.deepEqual(await acceptedLaunches({ claudeDir: join(temp, 'missing'), list: async dir => readdirSync(dir), read: async path => readFileSync(path, 'utf8') }), [], 'a missing directory is no launch');
-    const reviewLabels = `- Review timestamp: ${pastStamp}\n` + '- Unreviewed areas and evidence limits: None.\n- Convergence advice: None.\n- Process deviations observed: None.\n\n## Merge risk\n\n- Overall level: low\n';
+    const reviewLabels = `- Review timestamp: ${pastStamp}\n` + '- Unreviewed areas and evidence limits: None.\n- Convergence advice: None.\n- Process deviations observed: None.\n\n## Merge risk\n\n- Impact: low: one tool\n- Verification: low: tests run\n- Rollback cost: low: code only\n- Alignment: low: in scope\n- Overall level: low\n';
     const review = extra => `# Review report\n\n${extra}${reviewLabels}`;
     const rel = name => `.factory/initiatives/I0001/jobs/J001/${name}`;
     const cliRejects = name => execFileSync(process.execPath, ['-e', `
