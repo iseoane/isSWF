@@ -804,7 +804,7 @@ for (const cwd of ['/p', 'C:\\p']) {
   })
 
   test(`a job line shows its size from the plan and the state derived from its records (${cwd})`, ON, async ($, on) => {
-    const { write } = engine(on, cwd)
+    const { write, settings } = engine(on, cwd)
     await activate($)
     await $.command.run({ command: 'isswf-initiatives', args: 'pin I0046' })
     const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
@@ -815,7 +815,7 @@ for (const cwd of ['/p', 'C:\\p']) {
     await ui.press({ key: 'tab-agents' })
     await ui.press({ key: 'tab-initiatives' })
     expect(await text(ui, /J005/)).toBe('▸ J005(S) (in-progress) docs')
-    write('I0046/jobs/J005/V001.md', '- Brief: I0046/jobs/J005/brief-r1.md\n- Verdict: pass\n')
+    write('I0046/jobs/J005/V001.md', '- Brief: I0046/jobs/J005/brief-r1.md\n- Verdict: fail\n')
     await $.tool.call({ tool: 'Bash', command: 'git merge feature' })
     await ui.press({ key: 'tab-agents' })
     await ui.press({ key: 'tab-initiatives' })
@@ -823,6 +823,23 @@ for (const cwd of ['/p', 'C:\\p']) {
     expect(await text(ui, /J004/)).toContain('▸ J004 (in-progress) pane')
     expect(await text(ui, /J006/)).toBe('○ J006(L) later')
     expect(await text(ui, /J003/)).toBe('✓ J003(M) cores')
+    // A passing review of the last attempt makes the job ready to integrate: its own color and label, folded to one line until pressed.
+    write('I0046/jobs/J005/V002.md', '- Brief: I0046/jobs/J005/brief-r1.md\n- Verdict: pass\n')
+    await $.tool.call({ tool: 'Bash', command: 'git merge feature' })
+    await ui.press({ key: 'tab-agents' })
+    await ui.press({ key: 'tab-initiatives' })
+    const line: any = await ui.find({ type: 'Text', text: /J005/ })
+    expect([line?.text, line?.props?.color]).toEqual(['◆ J005(S) (listo para integrar) docs', 'planMode'])
+    expect([(await ui.find({ type: 'Text', text: /J004/ }) as any)?.props?.color, (await ui.find({ type: 'Text', text: /J003/ }) as any)?.props?.color]).toEqual(['suggestion', 'success'])
+    expect(await ui.find({ type: 'Box', key: 'I0046-J005-V002' })).toBe(undefined)
+    await ui.press({ key: 'I0046-J005' })
+    expect((await ui.find({ type: 'Box', key: 'I0046-J005-V002' }))?.props?.borderColor).toBe('success')
+    await ui.press({ key: 'I0046-J005' })
+    expect(await ui.find({ type: 'Box', key: 'I0046-J005-V002' })).toBe(undefined)
+    settings.language = undefined
+    await ui.press({ key: 'tab-agents' })
+    await ui.press({ key: 'tab-initiatives' })
+    expect(await text(ui, /J005/)).toBe('◆ J005(S) (ready to integrate) docs')
     await ui.unmount()
   })
 
