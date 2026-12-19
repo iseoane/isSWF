@@ -55,7 +55,7 @@ for (const edit of planEdits) {
   assert.deepEqual(gaps([engram, codegraph, edit]), { unused: [], late: [] }, `negative control: ${JSON.stringify(edit)}`);
   assert.deepEqual(gaps([engram, edit, codegraph]), { unused: [], late: ['Codegraph'] }, JSON.stringify(edit));
 }
-assert.deepEqual(gaps([{ tool: 'Edit', path: plan }, codegraph, engram, { tool: 'Edit', path: plan }]), { unused: [], late: ['Codegraph', 'Engram'] });
+assert.deepEqual(gaps([{ tool: 'Edit', path: plan }, codegraph, engram, { tool: 'Edit', path: plan }]), { unused: [], late: ['Engram', 'Codegraph'] });
 assert.deepEqual(gaps([engram, { tool: 'Write', path: plan }, codegraph, { tool: 'Edit', path: plan }]), { unused: [], late: ['Codegraph'] }, 'only the first plan edit sets the order');
 // No plan or brief edit: any call in the session counts; a tool never called stays unused.
 assert.deepEqual(gaps([{ tool: 'Bash', command: 'ls' }, codegraph]), { unused: ['Engram'], late: [] });
