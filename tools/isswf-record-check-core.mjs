@@ -289,6 +289,23 @@ function defectClassViolations(text) {
   return [{ code: 'defect-classes-unfilled', field: SWEEP_LABEL, ...(start >= 0 && { line: lines[start].index + 1 }), message: `a review that fails needs a filled "${SWEEP_LABEL}" field in its Standards section: one entry per finding class with the sibling cases checked, and no empty, template or \`None.\` entry` }];
 }
 
+const LEVEL_LABEL = 'Overall level:';
+const MERGE_RISK_LEVELS = ['low', 'medium', 'high'];
+
+// A new review states its overall merge risk on the `Overall level:` bullet of its `## Merge risk` section (the rubric in
+// .agents/skills/isswf-pr/references/risk-assessment.md). A missing line, an empty value, the template placeholder or a first word
+// outside MERGE_RISK_LEVELS states no level; a reason may follow the level. A prepared skeleton (isUnfilledReview) is left to `verdict-unfilled`,
+// which the plan commit guard holds back for a commit that does not touch its job.
+function mergeRiskViolations(text) {
+  if (isUnfilledReview(text)) return [];
+  const found = reviewLines(text).find(({ line, section }) => section === 'Merge risk' && line.startsWith(`- ${LEVEL_LABEL}`));
+  const value = found?.line.slice(LEVEL_LABEL.length + 2).trim().replace(/^`([^`]*)`\.?$/u, '$1').trim();
+  const word = value?.startsWith('<') ? undefined : /^\W*(\w+)/u.exec(value ?? '')?.[1].toLowerCase();
+  if (MERGE_RISK_LEVELS.includes(word)) return [];
+  const problem = found === undefined ? 'is missing from the "## Merge risk" section' : !value ? 'is empty' : value.startsWith('<') ? 'still holds the template placeholder' : `states "${value.slice(0, 80)}"`;
+  return [{ code: 'merge-risk-level-unfilled', field: LEVEL_LABEL, ...(found && { line: found.index + 1 }), message: `the review's "${LEVEL_LABEL}" line ${problem}: state low, medium or high, as the rubric computes it or raised with a reason` }];
+}
+
 const CHECKS_LABEL = /^\s*(?:[-*]\s+)?Checks run and observed results\b[^:]*:/u;
 const COMMIT = /(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])/u;
 // An entry reports a check as run when it states an outcome; "not run" or "skipped" beside an outcome does not exempt it.
@@ -540,7 +557,7 @@ export function correctionChainRequest({ text, jobRecords }) {
 // The record templates state each rule below on one line that starts with its name; a refusal points the writer to that line.
 // A refusal code maps to the template rule that states it: the checker's `missing-field` is `template-field-missing`, and the round refusals that follow a review are stated by `review-round-without-correction`.
 const TEMPLATE_RULES = new Map([
-  ...['check-without-commit', 'diff-check-unbound', 'trailing-whitespace', 'review-round-without-correction', 'memory-line-missing', 'run-id-unknown', 'role-field-unfilled', 'method-application-missing', 'reference-application-missing', 'method-assessment-missing'].map(rule => [rule, rule]),
+  ...['check-without-commit', 'diff-check-unbound', 'trailing-whitespace', 'review-round-without-correction', 'memory-line-missing', 'run-id-unknown', 'role-field-unfilled', 'method-application-missing', 'reference-application-missing', 'method-assessment-missing', 'merge-risk-level-unfilled'].map(rule => [rule, rule]),
   ['missing-field', 'template-field-missing'],
   ['review-round-unchained', 'review-round-without-correction'],
   ['review-candidate-mismatch', 'review-round-without-correction'],
@@ -557,7 +574,7 @@ export const withRuleHints = (violations, kind) => violations.map(violation => (
  * JOB_SIZES when `newRecord` is true and, when it is false, keeps only the exact size that job had there, so a size added to or changed in
  * an existing plan is refused. Without a base (`newRecord` undefined) no plan size is checked.
  * `newRecord` is true for a record absent at the base; only a new
- * review is held to a filled verdict line and the finding resolution vocabulary, and only a new attempt to naming the commit of each check it reports as run.
+ * review is held to a filled verdict line, a merge-risk level and the finding resolution vocabulary, and only a new attempt to naming the commit of each check it reports as run.
  * `brief` is the text of the brief the record cites; a new record must carry a "Memory and index:" line when it says a tool was available, and an attempt or review states each selected method and listed reference (see `applicationViolations`).
  * `jobRecords` are the job's other records as `{ name, text }`; only a new review's round sequence reads them. `chainsFrom` are the correction candidates that reach the review's candidate through initiative-record commits and clean merges of the configured base branch.
  * `stamps` maps a commit SHA to `stamped`, `unstamped` or `unreadable` for each SHA `passedJobTierShas` names; a new attempt's job-tier `isswf-verify` pass at an `unstamped` commit is refused.
@@ -570,7 +587,7 @@ export function checkRecord({ path, text, jobFiles, basePlan, newRecord, launche
   const name = baseName(path);
   let violations = [];
   if (name === 'plan.md') violations = planViolations(text, jobFiles, basePlan, newRecord);
-  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...verdictViolations(text), ...defectClassViolations(text), ...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true ? trailingWhitespaceViolations(text) : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...stampViolations(text, stamps), ...roleFieldViolations(text), ...changedPathsLabelViolations(text), ...changedPathViolations(text, diffPaths)] : []), ...(newRecord === true && name[0] in TIMESTAMP_LABELS ? timestampViolations(name[0], text, now) : []), ...(newRecord === true ? [...identityViolations(path, name, text), ...memoryViolations(text, brief), ...applicationViolations(text, brief, name[0]), ...briefSizeViolations(brief)] : [])];
+  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...verdictViolations(text), ...defectClassViolations(text), ...mergeRiskViolations(text), ...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true ? trailingWhitespaceViolations(text) : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...stampViolations(text, stamps), ...roleFieldViolations(text), ...changedPathsLabelViolations(text), ...changedPathViolations(text, diffPaths)] : []), ...(newRecord === true && name[0] in TIMESTAMP_LABELS ? timestampViolations(name[0], text, now) : []), ...(newRecord === true ? [...identityViolations(path, name, text), ...memoryViolations(text, brief), ...applicationViolations(text, brief, name[0]), ...briefSizeViolations(brief)] : [])];
   if (RECORD_NAME.test(name)) violations = withRuleHints(violations, name[0]);
   return { ok: violations.length === 0, violations };
 }
