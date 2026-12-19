@@ -309,7 +309,7 @@ assert.ok(templateLevel?.includes('<'), 'the template carries the level line wit
 
 // A review may carry the coordinator's mechanical floor line in its `## Merge risk` section: a level below an overall floor, or a dimension grade
 // below its floor, is refused with `merge-risk-below-floor` naming the field. A record without a floor line, with `none`, or at the base is not.
-const floorDoc = ({ floor, overall = 'high', verification = 'high', rollback = 'high', eol = '\n', section = '## Merge risk' }) => [`${review(1, 'c'.repeat(40), 'pass', undefined, '', '').trimEnd()}`, section, ...(floor === undefined ? [] : [floor]), '- Impact: low: one tool', ...(verification === undefined ? [] : [`- Verification: ${verification}`]), `- Rollback cost: ${rollback}`, '- Error detection: N/A: no telemetry', `- Overall level: ${overall}`, '## Aggregate', ''].join(eol);
+const floorDoc = ({ floor, overall = 'high', verification = 'high', rollback = 'high', eol = '\n', section = '## Merge risk' }) => [`${review(1, 'c'.repeat(40), 'pass', undefined, '', '').trimEnd()}`, section, ...(floor === undefined ? [] : [floor]), '- Impact: low: one tool', ...(verification === null ? [] : [`- Verification: ${verification}`]), `- Rollback cost: ${rollback}`, '- Error detection: N/A: no telemetry', `- Overall level: ${overall}`, '## Aggregate', ''].join(eol);
 const floorViolations = (text, newRecord = true) => checkRecord({ path: recordPaths('V001.md')[0], text, newRecord }).violations.filter(({ code }) => code === 'merge-risk-below-floor');
 const FLOORED = '- Mechanical floors: overall:high (a person-only path) | rollback-cost:medium (a guard) | verification:high (no stamp)';
 const floorRefused = (name, doc, field) => {
@@ -321,10 +321,10 @@ floorRefused('an overall level below the overall floor', floorDoc({ floor: FLOOR
 floorRefused('the lowest overall level', floorDoc({ floor: FLOORED, overall: 'low: small change' }), 'Overall level:');
 floorRefused('a verification grade below its floor', floorDoc({ floor: FLOORED, verification: 'medium: some tests' }), 'Verification:');
 floorRefused('a rollback grade below its floor', floorDoc({ floor: FLOORED, rollback: 'low: code only' }), 'Rollback cost:');
-floorRefused('a floored dimension that is not graded', floorDoc({ floor: FLOORED, verification: undefined }), 'Verification:');
+floorRefused('a floored dimension that is not graded', floorDoc({ floor: FLOORED, verification: null }), 'Verification:');
 floorRefused('a floored dimension still holding the placeholder', floorDoc({ floor: FLOORED, verification: '<low, medium or high: evidence>' }), 'Verification:');
 floorRefused('CRLF below the floor', floorDoc({ floor: FLOORED, overall: 'medium', eol: '\r\n' }), 'Overall level:');
-assert.deepEqual(floorViolations(floorDoc({ floor: FLOORED, overall: 'low', verification: 'low', rollback: 'low' })).map(entry => entry.field), ['Overall level:', 'Verification:', 'Rollback cost:'], 'each floored field is reported');
+assert.deepEqual(floorViolations(floorDoc({ floor: FLOORED, overall: 'low', verification: 'low', rollback: 'low' })).map(entry => entry.field), ['Overall level:', 'Rollback cost:', 'Verification:'], 'each floored field is reported');
 for (const level of ['high', '`high`', 'high: raised for the guard']) assert.deepEqual(floorViolations(floorDoc({ floor: FLOORED, overall: level })), [], `at the floor: ${level}`);
 assert.deepEqual(floorViolations(floorDoc({ floor: '- Mechanical floors: rollback-cost:medium (a guard)', overall: 'low', verification: 'low', rollback: 'medium' })), [], 'only the floored dimensions are held');
 for (const [name, floor] of [['no floor line', undefined], ['none', '- Mechanical floors: none (nothing applies)'], ['a placeholder', '- Mechanical floors: <not computed>'], ['an indented example', '  - Mechanical floors: overall:high (x)']]) {

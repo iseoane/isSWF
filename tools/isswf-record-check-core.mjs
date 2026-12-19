@@ -2,6 +2,7 @@
 // an injected fs load this module. tools/isswf-record-check.mjs is the Node wrapper.
 import { JOB_SIZES, parsePlan, planErrorDetail, SIZE_LINE, sizeToken } from './isswf-plan-core.mjs';
 import { isInitiativePath, parseRole, parseRunLine, RECORD_NAME, roleOfAgent } from './isswf-snapshot-core.mjs';
+import { FLOOR_LABEL, levelRank, parseFloorLine } from './isswf-risk-floor-core.mjs';
 
 export { JOB_SIZES } from './isswf-plan-core.mjs';
 
@@ -296,14 +297,39 @@ const MERGE_RISK_LEVELS = ['low', 'medium', 'high'];
 // .agents/skills/isswf-pr/references/risk-assessment.md). A missing line, an empty value, the template placeholder or a first word
 // outside MERGE_RISK_LEVELS states no level; a reason may follow the level. A prepared skeleton (isUnfilledReview) is left to `verdict-unfilled`,
 // which the plan commit guard holds back for a commit that does not touch its job.
+const levelWord = value => (value === undefined || value.startsWith('<') ? undefined : /^\W*(\w+)/u.exec(value)?.[1].toLowerCase());
+const lineValue = (found, label) => found?.line.slice(label.length + 2).trim().replace(/^`([^`]*)`\.?$/u, '$1').trim();
+
 function mergeRiskViolations(text) {
   if (isUnfilledReview(text)) return [];
   const found = reviewLines(text).find(({ line, section }) => section === 'Merge risk' && line.startsWith(`- ${LEVEL_LABEL}`));
-  const value = found?.line.slice(LEVEL_LABEL.length + 2).trim().replace(/^`([^`]*)`\.?$/u, '$1').trim();
-  const word = value?.startsWith('<') ? undefined : /^\W*(\w+)/u.exec(value ?? '')?.[1].toLowerCase();
+  const value = lineValue(found, LEVEL_LABEL);
+  const word = levelWord(value);
   if (MERGE_RISK_LEVELS.includes(word)) return [];
   const problem = found === undefined ? 'is missing from the "## Merge risk" section' : !value ? 'is empty' : value.startsWith('<') ? 'still holds the template placeholder' : `states "${value.slice(0, 80)}"`;
   return [{ code: 'merge-risk-level-unfilled', field: LEVEL_LABEL, ...(found && { line: found.index + 1 }), message: `the review's "${LEVEL_LABEL}" line ${problem}: state low, medium or high, as the rubric computes it or raised with a reason` }];
+}
+
+// The grade a floor names, by the label of the line that states it.
+const FLOOR_FIELDS = { overall: LEVEL_LABEL, 'rollback-cost': 'Rollback cost:', verification: 'Verification:' };
+
+// A new review whose `## Merge risk` section carries the coordinator's floor line (`Mechanical floors:`, written by isswf-review-prepare) records no
+// level or dimension grade below it. An overall level the other rule already refuses is not repeated; a floored dimension with no grade is below its floor.
+// A record without a floor line, with `none` or with a placeholder states no floor.
+function mergeRiskFloorViolations(text) {
+  if (isUnfilledReview(text)) return [];
+  const lines = reviewLines(text).filter(({ section }) => section === 'Merge risk');
+  const floorText = lines.find(({ line }) => line.startsWith(`- ${FLOOR_LABEL}`))?.line;
+  if (floorText === undefined) return [];
+  return parseFloorLine(floorText).flatMap(({ dimension, level }) => {
+    const label = FLOOR_FIELDS[dimension];
+    const found = lines.find(({ line }) => line.startsWith(`- ${label}`));
+    const word = levelWord(lineValue(found, label));
+    if (dimension === 'overall' && !MERGE_RISK_LEVELS.includes(word)) return [];
+    if (MERGE_RISK_LEVELS.includes(word) && levelRank(word) >= levelRank(level)) return [];
+    const stated = MERGE_RISK_LEVELS.includes(word) ? `states ${word}` : 'states no grade';
+    return [{ code: 'merge-risk-below-floor', field: label, ...(found && { line: found.index + 1 }), message: `the review's "${label}" line ${stated}, below the mechanical floor ${level} its "${FLOOR_LABEL}" line states: grade it ${level} or higher` }];
+  });
 }
 
 const CHECKS_LABEL = /^\s*(?:[-*]\s+)?Checks run and observed results\b[^:]*:/u;
@@ -557,7 +583,7 @@ export function correctionChainRequest({ text, jobRecords }) {
 // The record templates state each rule below on one line that starts with its name; a refusal points the writer to that line.
 // A refusal code maps to the template rule that states it: the checker's `missing-field` is `template-field-missing`, and the round refusals that follow a review are stated by `review-round-without-correction`.
 const TEMPLATE_RULES = new Map([
-  ...['check-without-commit', 'diff-check-unbound', 'trailing-whitespace', 'review-round-without-correction', 'memory-line-missing', 'run-id-unknown', 'role-field-unfilled', 'method-application-missing', 'reference-application-missing', 'method-assessment-missing', 'merge-risk-level-unfilled'].map(rule => [rule, rule]),
+  ...['check-without-commit', 'diff-check-unbound', 'trailing-whitespace', 'review-round-without-correction', 'memory-line-missing', 'run-id-unknown', 'role-field-unfilled', 'method-application-missing', 'reference-application-missing', 'method-assessment-missing', 'merge-risk-level-unfilled', 'merge-risk-below-floor'].map(rule => [rule, rule]),
   ['missing-field', 'template-field-missing'],
   ['review-round-unchained', 'review-round-without-correction'],
   ['review-candidate-mismatch', 'review-round-without-correction'],
@@ -587,7 +613,7 @@ export function checkRecord({ path, text, jobFiles, basePlan, newRecord, launche
   const name = baseName(path);
   let violations = [];
   if (name === 'plan.md') violations = planViolations(text, jobFiles, basePlan, newRecord);
-  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...verdictViolations(text), ...defectClassViolations(text), ...mergeRiskViolations(text), ...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true ? trailingWhitespaceViolations(text) : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...stampViolations(text, stamps), ...roleFieldViolations(text), ...changedPathsLabelViolations(text), ...changedPathViolations(text, diffPaths)] : []), ...(newRecord === true && name[0] in TIMESTAMP_LABELS ? timestampViolations(name[0], text, now) : []), ...(newRecord === true ? [...identityViolations(path, name, text), ...memoryViolations(text, brief), ...applicationViolations(text, brief, name[0]), ...briefSizeViolations(brief)] : [])];
+  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...verdictViolations(text), ...defectClassViolations(text), ...mergeRiskViolations(text), ...mergeRiskFloorViolations(text), ...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true ? trailingWhitespaceViolations(text) : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...stampViolations(text, stamps), ...roleFieldViolations(text), ...changedPathsLabelViolations(text), ...changedPathViolations(text, diffPaths)] : []), ...(newRecord === true && name[0] in TIMESTAMP_LABELS ? timestampViolations(name[0], text, now) : []), ...(newRecord === true ? [...identityViolations(path, name, text), ...memoryViolations(text, brief), ...applicationViolations(text, brief, name[0]), ...briefSizeViolations(brief)] : [])];
   if (RECORD_NAME.test(name)) violations = withRuleHints(violations, name[0]);
   return { ok: violations.length === 0, violations };
 }
