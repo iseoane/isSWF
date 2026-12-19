@@ -224,7 +224,7 @@ function candidateLines(git, candidate, path, cache) {
 /**
  * The callers and tests of the symbols the diff changes, read at the candidate and outside the files the diff changes, or `undefined` when the diff
  * changes no code symbol or nothing consumes them. Codegraph answers when the project has a `.codegraph/` index and every question succeeds; the
- * index describes the working tree, so each place it names is checked at the candidate. Codegraph starts the way the director starts a host (`resolveHost`): on Windows its `.exe`, and a `.cmd` shim without a launcher script cannot start without a shell, so the Git search answers. Otherwise a bounded `git grep -w` of the candidate answers.
+ * index describes the working tree, so each place it names is checked at the candidate. Codegraph starts the way the director starts a host (`resolveHost`), looked up from the OS temp directory so a relative PATH entry cannot name a file of the checkout: on Windows its `.exe`, and a `.cmd` shim without a launcher script cannot start without a shell, so the Git search answers. Otherwise a bounded `git grep -w` of the candidate answers.
  * The block names its `source`; the limits and their named cuts are the core's.
  */
 export async function findConsumers({ root, git, candidate, changed, diffText, runCodegraph = codegraphAnswer, platform = process.platform, env = process.env }) {
@@ -254,7 +254,7 @@ export async function findConsumers({ root, git, candidate, changed, diffText, r
   });
   let found;
   let source = 'git-grep';
-  const start = indexed ? await resolveHost('codegraph', { platform, env, cwd: root }).catch(() => undefined) : undefined;
+  const start = indexed ? await resolveHost('codegraph', { platform, env, cwd: tmpdir() }).catch(() => undefined) : undefined;
   if (start) {
     try { found = viaCodegraph(start); source = 'codegraph'; } catch { /* the Git search below answers */ }
   }
