@@ -136,7 +136,7 @@ jobs:
         run: node tooling/quality/node_modules/knip/bin/knip.js --config tooling/quality/knip.json --no-progress
 
   platforms-dispatch:
-    name: Package and host discovery: acpx dispatch launcher (${{ matrix.os }})
+    name: Package and host discovery - acpx dispatch launcher (${{ matrix.os }})
     needs: classify
     if: needs.classify.outputs.docs_only != 'true'
     runs-on: ${{ matrix.os }}
@@ -166,7 +166,7 @@ jobs:
         run: node tests/isswf-dispatch.mjs .
 
   platforms-review:
-    name: Package and host discovery: review handoff and preparation (${{ matrix.os }})
+    name: Package and host discovery - review handoff and preparation (${{ matrix.os }})
     needs: classify
     if: needs.classify.outputs.docs_only != 'true'
     runs-on: ${{ matrix.os }}
