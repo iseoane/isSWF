@@ -17,15 +17,17 @@ Integration: initiative-branch
 - 2026-12-19: The operator reconfirmed delivery through main with Pi openai-codex/gpt-6.3-astra medium. Published initiative/I0114 from 8c3b52dbe60e275b15db85a73024c8ca18f1dc85. No I0114 PR, attempt or worker at reconciliation. A001 is unused. J001 budget: one initial worker and at most two corrections, 20 minutes each, three independent reviews at most, 15 minutes each, subscription only. No fallback.
 - 2026-12-19: For I0114, use a separate worktree per writer (recommended) or a shared checkout with sequential writers on a dedicated branch? Answer 2026-12-19: the operator explicitly approved a separate worktree per writer for all I0114 jobs. Project setup lines 12 and 62 settle location only; the setup skill line 100 requires a separate policy choice. The dispatcher supplies checkout via --cwd and process cwd (tools/isswf-dispatch-core.mjs:1424,1459); verify branch and checkout before edits. Separate worktrees protect main and isolate the candidate from coordinator records.
 
+- 2026-12-19: The operator requires a reserved right sidebar, not the bottom widget, and identified Gentle Shell. [Gentle Shell layout](https://github.com/Gentleman-Programming/gentle-shell/blob/30d2d0c2587b887bcd3315e550af127abf0fa7a7/lib/shell-sidebar-layout.ts#L9-L22) uses fullscreen internals and a 140-column breakpoint. Pi 1.10.0 pi-tui/dist/tui-alt-screen.d.ts:44 declares layoutRoot private; layout-node.js:1 still defines the symbol. This is a feasibility lead, not verified compatibility. May I0114 prototype a right sidebar using private Pi fullscreen layout APIs, isolated behind compatibility checks, rather than keep the public-API-only constraint? Answer 2026-12-19: approved for I0114. Material revision 1: a reversible experiment, no global changes or silent fallback. Public-only retains the original boundary but no equivalent sidebar has been demonstrated.
+
 ## J001
 
 - Status: in-progress
 - Size: S, bounded native capability and UX comparison.
-- Objective: Establish which Claude panel interactions and wake-up signals Pi can support on Linux and Windows without private APIs or changing global settings.
+- Objective: Establish which Claude panel interactions and wake-up signals Pi can support on Linux and Windows with an isolated, compatibility-checked private fullscreen adapter and no global changes.
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J001/brief-r2.md)
 - Blocker: None.
-- Next step: Dispatch A001 in its exclusive worktree and compare the reported capability matrix with native evidence before deciding J002 layout.
+- Next step: A002, first correction within existing limits, to test the right sidebar in isolated Pi sessions. Preserve A001 partial evidence and collect missing native comparisons before accepting J001.
 
 ### Acceptance
 
