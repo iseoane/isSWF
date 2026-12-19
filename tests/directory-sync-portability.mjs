@@ -17,7 +17,8 @@ for (const directory of ['tools', 'tooling/maintenance']) {
         const opener = new RegExp(`\\b${match[1]}\\s*=\\s*await (?:fs\\.)?open\\([^)]*,\\s*'r'\\)`, 'u');
         const context = lines.slice(Math.max(0, index - 2), index + 1).join('\n');
         if (!opener.test(context)) continue;
-        if (tolerates(match[0]) || tolerates(lines[index + 1] ?? '') && /^\s*catch/u.test(lines[index + 1] ?? '') || skips(lines.slice(Math.max(0, index - 3), index + 1).join('\n'))) continue;
+        if (tolerates(match[0]) ||
+          (/\.catch\(\(error\) => \{\s*$/u.test(match[0]) && tolerates(lines[index + 1] ?? '')) || tolerates(lines[index + 1] ?? '') && /^\s*catch/u.test(lines[index + 1] ?? '') || skips(lines.slice(Math.max(0, index - 3), index + 1).join('\n'))) continue;
         offenders.push(`${directory}/${name}:${index + 1}`);
       }
     });
