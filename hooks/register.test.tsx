@@ -823,8 +823,15 @@ for (const cwd of ['/p', 'C:\\p']) {
     expect(await text(ui, /J004/)).toContain('▸ J004 (in-progress) pane')
     expect(await text(ui, /J006/)).toBe('○ J006(L) later')
     expect(await text(ui, /J003/)).toBe('✓ J003(M) cores')
+    // A review record that `isswf-review-prepare` only prepared, its verdicts still the template text, leaves the job in review.
+    const aggregate = "- Aggregate verdict, copied verbatim from the reviewer's report header:"
+    write('I0046/jobs/J005/V002.md', `- Brief: I0046/jobs/J005/brief-r1.md\n- Verdict: pass, fail, or inconclusive:\n- Verdict: pass, fail, or inconclusive:\n${aggregate}\n`)
+    await $.tool.call({ tool: 'Bash', command: 'git merge feature' })
+    await ui.press({ key: 'tab-agents' })
+    await ui.press({ key: 'tab-initiatives' })
+    expect(await text(ui, /J005/)).toBe('▸ J005(S) (in-review) docs')
     // A passing review of the last attempt makes the job ready to integrate: its own color and label, folded to one line until pressed.
-    write('I0046/jobs/J005/V002.md', '- Brief: I0046/jobs/J005/brief-r1.md\n- Verdict: pass\n')
+    write('I0046/jobs/J005/V002.md', `- Brief: I0046/jobs/J005/brief-r1.md\n- Verdict: pass\n- Verdict: pass\n${aggregate} pass\n`)
     await $.tool.call({ tool: 'Bash', command: 'git merge feature' })
     await ui.press({ key: 'tab-agents' })
     await ui.press({ key: 'tab-initiatives' })
