@@ -25,7 +25,7 @@ export const FACTORY_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const GIT_TIMEOUT_MS = 30000;
 const GIT_MAX_BUFFER = 16 * 1024 * 1024;
 const COVERAGE_GIT_TIMEOUT_MS = 20000;
-const REVIEW_RESOURCES = ['.agents/roles/reviewer.md', '.agents/skills/isswf-review/SKILL.md', '.agents/roles/references/review.md', '.agents/roles/references/review-convergence.md'];
+const REVIEW_RESOURCES = ['.agents/roles/reviewer.md', '.agents/skills/isswf-review/SKILL.md', '.agents/roles/references/review.md', '.agents/roles/references/review-convergence.md', '.agents/skills/isswf-pr/references/risk-assessment.md'];
 const HOST_GUIDES = { claude: '.agents/hosts/claude-code-child.md', pi: '.agents/hosts/pi.md' };
 
 const isInside = (parent, child) => {
