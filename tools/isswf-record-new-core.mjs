@@ -20,7 +20,8 @@ export function recordPrefix(kind) {
 export function nextRecordId(kind, names) {
   const prefix = recordPrefix(kind);
   let highest = 0;
-  for (const name of names) if (RECORD_NAME.test(name) && name[0] === prefix) highest = Math.max(highest, Number(name.slice(1, 4)));
+  for (const name of names)
+    if (RECORD_NAME.test(name) && name[0] === prefix) highest = Math.max(highest, Number(name.slice(1, 4)));
   if (highest >= LAST_NUMBER) throw recordError('ids-exhausted');
   return `${prefix}${String(highest + 1).padStart(3, '0')}`;
 }
@@ -48,11 +49,15 @@ function attemptFields(d) {
 }
 
 function reviewFields(d) {
-  const reviewGuide = d.candidate === undefined ? undefined : d.reviewGuide ? `REVIEW.md, blob ${d.reviewGuide}` : 'absent';
+  const reviewGuide =
+    d.candidate === undefined ? undefined : d.reviewGuide ? `REVIEW.md, blob ${d.reviewGuide}` : 'absent';
   return [
     ['Job ID and review ID:', `${d.initiative}/${d.job}, ${d.id}`],
     ['Run:', d.run ?? null],
-    ['Review round in this job, and prior review IDs:', d.round === undefined ? undefined : `${d.round}; prior reviews: ${d.priorReviews.join(', ') || 'none'}`],
+    [
+      'Review round in this job, and prior review IDs:',
+      d.round === undefined ? undefined : `${d.round}; prior reviews: ${d.priorReviews.join(', ') || 'none'}`,
+    ],
     ['Project `REVIEW.md` consumed (path and revision), or absent:', reviewGuide],
     ['Brief path and exact revision:', `${d.brief}, r${d.revision}, ${d.checkpoint}`],
     ['Base commit SHA:', d.base],
@@ -75,8 +80,17 @@ export function renderRecord({ template, kind, data }) {
 }
 
 const COMPLETION_LABELS = {
-  attempt: { candidate: 'Candidate commit SHA:', paths: 'Changed paths:', commits: 'Resulting artifact paths and checkpoint or commit references:', base: 'Target codebase base (full Git SHA):' },
-  review: { candidate: 'Candidate commit SHA, or reproducible snapshot identity:', paths: 'Candidate paths reviewed:', base: 'Base commit SHA:' },
+  attempt: {
+    candidate: 'Candidate commit SHA:',
+    paths: 'Changed paths:',
+    commits: 'Resulting artifact paths and checkpoint or commit references:',
+    base: 'Target codebase base (full Git SHA):',
+  },
+  review: {
+    candidate: 'Candidate commit SHA, or reproducible snapshot identity:',
+    paths: 'Candidate paths reviewed:',
+    base: 'Base commit SHA:',
+  },
 };
 const TEMPLATE_RUN = '- Run: claude agent=<id>';
 const REVIEW_AGGREGATE_LABEL = "Aggregate verdict, copied verbatim from the reviewer's report header:";
@@ -85,7 +99,12 @@ const FULL_SHA = /(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])/u;
 const BARE_VERDICT = /^`?(?:pass|fail|inconclusive)`?$/iu;
 
 // The trimmed value after `label` on the first line that holds it, or undefined.
-const labelledValue = (text, label) => text.split(/\r?\n/u).find(line => line.startsWith(`- ${label}`))?.slice(label.length + 2).trim();
+const labelledValue = (text, label) =>
+  text
+    .split(/\r?\n/u)
+    .find((line) => line.startsWith(`- ${label}`))
+    ?.slice(label.length + 2)
+    .trim();
 
 /** The base commit the record names, which `complete` diffs from. */
 export function recordBase(kind, text) {
@@ -100,7 +119,7 @@ const REPORT_SHA_LABELS = [COMPLETION_LABELS.review.base, COMPLETION_LABELS.revi
 // A reviewer may write a SHA as Markdown code; the record holds the bare value the checks read.
 function unwrapShaCode(lines) {
   for (const [index, line] of lines.entries()) {
-    const label = REPORT_SHA_LABELS.find(entry => line.startsWith(`- ${entry}`));
+    const label = REPORT_SHA_LABELS.find((entry) => line.startsWith(`- ${entry}`));
     if (label === undefined) continue;
     const value = line.slice(label.length + 2).trim();
     const bare = value.startsWith('`') && value.endsWith('`') ? value.slice(1, -1) : value;
@@ -122,12 +141,15 @@ function codePath(path) {
 
 function pathLines(paths) {
   const records = paths.filter(isInitiativePath);
-  const lines = paths.filter(path => !isInitiativePath(path)).map(path => `  - ${codePath(path)}`);
-  if (records.length) lines.push('  - Record paths:', ...records.map(path => `    - ${codePath(path)}`));
+  const lines = paths.filter((path) => !isInitiativePath(path)).map((path) => `  - ${codePath(path)}`);
+  if (records.length) lines.push('  - Record paths:', ...records.map((path) => `    - ${codePath(path)}`));
   return lines.length ? lines : ['  - None.'];
 }
 
-const commitLines = shas => (shas.length ? ['  - Commits (oldest first):', ...shas.map(sha => `    - \`${sha}\``)] : ['  - No commits between the base and the candidate.']);
+const commitLines = (shas) =>
+  shas.length
+    ? ['  - Commits (oldest first):', ...shas.map((sha) => `    - \`${sha}\``)]
+    : ['  - No commits between the base and the candidate.'];
 
 // The field's line and the indented lines under it.
 const blockAt = (lines, at) => {
@@ -156,7 +178,7 @@ function addRun(lines, run) {
   if (runs.length === 1 && lines[runs[0]] === TEMPLATE_RUN) lines[runs[0]] = line;
   else if (runs.length) lines.splice(runs.at(-1) + 1, 0, line);
   else {
-    const identity = lines.findIndex(entry => entry.startsWith('- Job ID'));
+    const identity = lines.findIndex((entry) => entry.startsWith('- Job ID'));
     if (identity === -1) throw recordError('field-missing', { field: 'Job ID' });
     lines.splice(identity + 1, 0, line);
   }
@@ -172,7 +194,9 @@ export function completeText({ text, kind, candidate, paths, commits, run }) {
   const lines = text.split(/\r?\n/u);
   const labels = COMPLETION_LABELS[kind];
   const filled = [];
-  const fill = (label, inline, nested) => { if (fillField(lines, label, inline, nested)) filled.push(label); };
+  const fill = (label, inline, nested) => {
+    if (fillField(lines, label, inline, nested)) filled.push(label);
+  };
   fill(labels.candidate, candidate, []);
   fill(labels.paths, '', pathLines(paths));
   if (kind === 'attempt') fill(labels.commits, '', commitLines(commits));
@@ -185,7 +209,7 @@ const REPORT_HEADING = /# Review report[ \t]*$/gmu;
 // before it), right after a quote marker (`>` or an opening quote mark), on a blockquote line, or after an unclosed double quote mark is not the report.
 const QUOTED_PREFIX = /(?:^|\s)>\s*$|["'\u2018\u201c]$|^\s{0,3}>/u;
 const count = (text, char) => text.split(char).length - 1;
-const unclosedQuote = prefix => count(prefix, '"') % 2 === 1 || count(prefix, '\u201c') > count(prefix, '\u201d');
+const unclosedQuote = (prefix) => count(prefix, '"') % 2 === 1 || count(prefix, '\u201c') > count(prefix, '\u201d');
 function headingAt(text) {
   for (const { index } of text.matchAll(REPORT_HEADING)) {
     const prefix = text.slice(text.lastIndexOf('\n', index - 1) + 1, index);
@@ -195,26 +219,46 @@ function headingAt(text) {
 }
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 // One pass, so `&amp;lt;` decodes to `&lt;` and not on to `<`.
-const decodeEntities = text => text.replace(/&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|(amp|lt|gt|quot|apos));/gu, (whole, dec, hex, name) => {
-  if (name) return ENTITIES[name];
-  const code = dec === undefined ? parseInt(hex, 16) : Number(dec);
-  return code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : whole;
-});
+const decodeEntities = (text) =>
+  text.replace(/&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|(amp|lt|gt|quot|apos));/gu, (whole, dec, hex, name) => {
+    if (name) return ENTITIES[name];
+    const code = dec === undefined ? parseInt(hex, 16) : Number(dec);
+    return code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : whole;
+  });
 
 // The text blocks of one Claude agent transcript line when it is an assistant message, else none.
 function assistantTexts(line) {
   let entry;
-  try { entry = JSON.parse(line); } catch { return []; }
+  try {
+    entry = JSON.parse(line);
+  } catch {
+    return [];
+  }
   if (entry?.type !== 'assistant' || !Array.isArray(entry.message?.content)) return [];
-  return entry.message.content.flatMap(block => (block?.type === 'text' && typeof block.text === 'string' ? [block.text] : []));
+  return entry.message.content.flatMap((block) =>
+    block?.type === 'text' && typeof block.text === 'string' ? [block.text] : [],
+  );
 }
 
 /** The reviewer's report text: a plain report as is, or the last assistant text of a Claude agent JSONL transcript that holds the report; from its `# Review report` heading on. */
 export function extractReport(source) {
   const lines = source.split(/\r?\n/u);
-  const first = lines.find(line => line.trim());
-  const transcript = first?.trimStart().startsWith('{') && (() => { try { return typeof JSON.parse(first) === 'object'; } catch { return false; } })();
-  const candidates = transcript ? lines.flatMap(assistantTexts).filter(text => headingAt(text) !== -1).slice(-1) : [source];
+  const first = lines.find((line) => line.trim());
+  const transcript =
+    first?.trimStart().startsWith('{') &&
+    (() => {
+      try {
+        return typeof JSON.parse(first) === 'object';
+      } catch {
+        return false;
+      }
+    })();
+  const candidates = transcript
+    ? lines
+        .flatMap(assistantTexts)
+        .filter((text) => headingAt(text) !== -1)
+        .slice(-1)
+    : [source];
   const found = candidates[0];
   const at = found === undefined ? -1 : headingAt(found);
   if (at === -1) throw recordError('report-not-found', { detail: ruleHint('report-not-found', 'V') });
@@ -225,7 +269,10 @@ const LIMITS_LABEL = '- Reviewer limits';
 
 // A report may label the per-round limits line with an older or shortened form (`- Reviewer limits:`); it is mapped to the template's label, keeping its value.
 function normalizeLimitsLabel(lines, template) {
-  const label = template.split('\n').find(line => line.startsWith(`${LIMITS_LABEL} `))?.slice(2);
+  const label = template
+    .split('\n')
+    .find((line) => line.startsWith(`${LIMITS_LABEL} `))
+    ?.slice(2);
   if (label === undefined) return;
   const target = `- ${label}`;
   for (const [index, line] of lines.entries()) {
@@ -239,8 +286,15 @@ function normalizeLimitsLabel(lines, template) {
 }
 
 // Labels the reviewer's report must keep: every bullet of the template before its optional Frictions section, except the launch line that is added when known.
-const reportLabels = template => [...new Set(template.split('\n').slice(0, template.split('\n').indexOf('## Frictions'))
-  .map(line => /^\s*- (.+?:)/u.exec(line)?.[1]).filter(label => label && label !== 'Run:'))];
+const reportLabels = (template) => [
+  ...new Set(
+    template
+      .split('\n')
+      .slice(0, template.split('\n').indexOf('## Frictions'))
+      .map((line) => /^\s*- (.+?:)/u.exec(line)?.[1])
+      .filter((label) => label && label !== 'Run:'),
+  ),
+];
 const REVIEW_TIMESTAMP = '- Review timestamp:';
 
 /**
@@ -255,19 +309,26 @@ export function reviewRecordText({ report, template, run, now, timestamp }) {
   normalizeLimitsLabel(lines, template);
   unwrapShaCode(lines);
   for (const label of reportLabels(template)) {
-    if (!lines.some(line => /^\s*- (.*)$/u.exec(line)?.[1].startsWith(label))) throw recordError('template-field-missing', { field: label });
+    if (!lines.some((line) => /^\s*- (.*)$/u.exec(line)?.[1].startsWith(label)))
+      throw recordError('template-field-missing', { field: label });
   }
   // The checks read the text the report is written as, with the SHA code already unwrapped.
   const normalized = lines.join('\n');
   recordBase('review', normalized);
   const candidate = labelledValue(normalized, COMPLETION_LABELS.review.candidate);
-  if (candidate && !BARE_SHA.test(candidate) && FULL_SHA.test(candidate)) throw recordError('candidate-not-bare', { field: COMPLETION_LABELS.review.candidate });
-  if (!BARE_VERDICT.test(labelledValue(normalized, REVIEW_AGGREGATE_LABEL) ?? '')) throw recordError('verdict-not-bare', { field: REVIEW_AGGREGATE_LABEL });
-  const at = lines.findIndex(line => line.startsWith(REVIEW_TIMESTAMP));
+  if (candidate && !BARE_SHA.test(candidate) && FULL_SHA.test(candidate))
+    throw recordError('candidate-not-bare', { field: COMPLETION_LABELS.review.candidate });
+  if (!BARE_VERDICT.test(labelledValue(normalized, REVIEW_AGGREGATE_LABEL) ?? ''))
+    throw recordError('verdict-not-bare', { field: REVIEW_AGGREGATE_LABEL });
+  const at = lines.findIndex((line) => line.startsWith(REVIEW_TIMESTAMP));
   if (at === -1) throw recordError('template-field-missing', { field: 'Review timestamp:' });
-  const value = lines[at].slice(REVIEW_TIMESTAMP.length).trim().replace(/^`([^`]*)`\.?$/u, '$1');
+  const value = lines[at]
+    .slice(REVIEW_TIMESTAMP.length)
+    .trim()
+    .replace(/^`([^`]*)`\.?$/u, '$1');
   // A date or a time the check's parser rejects is replaced, so the record states an instant instead of a refusal.
-  if (timestamp !== undefined || Number.isNaN(parseTimestamp(value))) lines[at] = `${REVIEW_TIMESTAMP} ${(timestamp ?? now).replace(/\.\d+Z$/u, 'Z')} (UTC)`;
+  if (timestamp !== undefined || Number.isNaN(parseTimestamp(value)))
+    lines[at] = `${REVIEW_TIMESTAMP} ${(timestamp ?? now).replace(/\.\d+Z$/u, 'Z')} (UTC)`;
   if (run !== undefined) addRun(lines, run);
   return lines.join('\n');
 }
@@ -282,13 +343,13 @@ const REVIEW_IDENTITY_COMPARED = [
 const ROUND_LABEL = 'Review round in this job, and prior review IDs:';
 const identityValue = (line, label) => line.slice(label.length + 2).trim();
 const identityLine = (lines, label) => {
-  const at = lines.findIndex(line => line.startsWith(`- ${label}`));
+  const at = lines.findIndex((line) => line.startsWith(`- ${label}`));
   if (at === -1) throw recordError('template-field-missing', { field: label });
   return at;
 };
 
 // A prepared record fills every identity line it derives; the template's empty line and a placeholder fill none.
-const filledIdentity = value => value !== '' && !value.startsWith('<');
+const filledIdentity = (value) => value !== '' && !value.startsWith('<');
 
 /**
  * Keeps the identity lines that select the reviewed range from an existing prepared review record, so the report cannot replace them with unverified text.
@@ -313,7 +374,7 @@ export function keepReviewIdentity({ text, existing, keepRound = false }) {
 }
 
 // An unfilled resolution value is the template's placeholder (which starts with `<`) or an empty value; an explicit `None.` is a coordinator decision.
-const unfilledResolution = value => {
+const unfilledResolution = (value) => {
   const text = value.trim().replace(/^`([^`]*)`\.?$/u, '$1');
   return text === '' || text.startsWith('<');
 };
@@ -329,7 +390,7 @@ const FLOOR_BULLET = `- ${FLOOR_LABEL}`;
  * the text already holds, so a reviewer's report cannot state its own floor. A text without that section's `Impact:` bullet is refused.
  */
 export function insertFloorLine({ text, line }) {
-  const lines = text.split('\n').filter(entry => !entry.startsWith(FLOOR_BULLET));
+  const lines = text.split('\n').filter((entry) => !entry.startsWith(FLOOR_BULLET));
   const section = lines.indexOf('## Merge risk');
   const at = section < 0 ? -1 : lines.findIndex((entry, index) => index > section && entry.startsWith('- Impact:'));
   if (at < 0) throw recordError('template-field-missing', { field: 'Impact:' });
@@ -339,20 +400,24 @@ export function insertFloorLine({ text, line }) {
 
 /** The report with the coordinator's floor bullet from the prepared record `existing`; a prepared record without one leaves the report as it is. */
 export function keepFloorLine({ text, existing }) {
-  const kept = existing.split(/\r?\n/u).find(entry => entry.startsWith(FLOOR_BULLET));
+  const kept = existing.split(/\r?\n/u).find((entry) => entry.startsWith(FLOOR_BULLET));
   return kept === undefined ? text : insertFloorLine({ text, line: kept.slice(2) });
 }
 
 export function keepPreparedResolutions({ text, existing }) {
   const existingLines = existing.split(/\r?\n/u);
-  const start = existingLines.findIndex(line => RESOLUTION_LABEL.test(line));
+  const start = existingLines.findIndex((line) => RESOLUTION_LABEL.test(line));
   if (start < 0) return text;
   const block = [existingLines[start]];
-  for (let index = start + 1; index < existingLines.length && /^\s+[-*]\s/u.test(existingLines[index]); index += 1) block.push(existingLines[index]);
-  const filled = block.some((line, index) => !unfilledResolution(index === 0 ? line.replace(RESOLUTION_LABEL, '') : line.replace(/^\s+[-*]\s+/u, '')));
+  for (let index = start + 1; index < existingLines.length && /^\s+[-*]\s/u.test(existingLines[index]); index += 1)
+    block.push(existingLines[index]);
+  const filled = block.some(
+    (line, index) =>
+      !unfilledResolution(index === 0 ? line.replace(RESOLUTION_LABEL, '') : line.replace(/^\s+[-*]\s+/u, '')),
+  );
   if (!filled) return text;
   const lines = text.split('\n');
-  const at = lines.findIndex(line => RESOLUTION_LABEL.test(line));
+  const at = lines.findIndex((line) => RESOLUTION_LABEL.test(line));
   if (at < 0) return text;
   let end = at + 1;
   while (end < lines.length && /^\s+[-*]\s/u.test(lines[end])) end += 1;

@@ -14,7 +14,18 @@ const STAMP_DIRECTORY = 'isswf/verification-stamps';
 const COMMIT_SHA = /^[0-9a-f]{40}$/u;
 // Without a base ref to stop at, a walk looks at this many commits of the head's history.
 const WALK_LIMIT = 200;
-const MERGE_VALUE_OPTIONS = new Set(['-m', '-F', '-s', '-X', '--message', '--file', '--strategy', '--strategy-option', '--into-name', '--cleanup']);
+const MERGE_VALUE_OPTIONS = new Set([
+  '-m',
+  '-F',
+  '-s',
+  '-X',
+  '--message',
+  '--file',
+  '--strategy',
+  '--strategy-option',
+  '--into-name',
+  '--cleanup',
+]);
 const MERGE_CONTROL = new Set(['--abort', '--continue', '--quit']);
 const GH_VALUE_FLAGS = new Set(['-R', '--repo']);
 const INITIATIVE_ID = /^[A-Z][A-Z0-9-]{0,63}$/u;
@@ -24,7 +35,7 @@ const DECLARATION = /^[ \t]*Outside initiative:[ \t]*(?!<reason>[ \t]*$)\S/mu;
 const BODY_LIMIT = 1 << 18;
 // Marks, inside a word, text whose effective spelling the shell decides: an expansion, a backslash escape or a pattern. A word carrying it is no literal text or path.
 const DYNAMIC = '\0';
-const stripDynamic = word => word.replaceAll(DYNAMIC, '');
+const stripDynamic = (word) => word.replaceAll(DYNAMIC, '');
 
 /** The commit operands of a `git merge`, or none for a control flag. */
 function mergeOperands(args) {
@@ -32,8 +43,14 @@ function mergeOperands(args) {
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
     if (MERGE_CONTROL.has(arg)) return [];
-    if (arg === '--') { operands.push(...args.slice(index + 1)); break; }
-    if (MERGE_VALUE_OPTIONS.has(arg)) { index += 1; continue; }
+    if (arg === '--') {
+      operands.push(...args.slice(index + 1));
+      break;
+    }
+    if (MERGE_VALUE_OPTIONS.has(arg)) {
+      index += 1;
+      continue;
+    }
     if (!arg.startsWith('-')) operands.push(arg);
   }
   return operands;
@@ -53,7 +70,32 @@ function pushedRefs(refspecs, base, current) {
 }
 
 // The options of `gh pr create` that take a value, by name: the value of one is never read as another option.
-const CREATE_VALUE_OPTIONS = new Map([['--assignee', 'a'], ['-a', 'a'], ['--base', 'B'], ['-B', 'B'], ['--body', 'b'], ['-b', 'b'], ['--body-file', 'F'], ['-F', 'F'], ['--head', 'H'], ['-H', 'H'], ['--label', 'l'], ['-l', 'l'], ['--milestone', 'm'], ['-m', 'm'], ['--project', 'p'], ['-p', 'p'], ['--reviewer', 'r'], ['-r', 'r'], ['--template', 'T'], ['-T', 'T'], ['--title', 't'], ['-t', 't'], ['--repo', 'R'], ['-R', 'R']]);
+const CREATE_VALUE_OPTIONS = new Map([
+  ['--assignee', 'a'],
+  ['-a', 'a'],
+  ['--base', 'B'],
+  ['-B', 'B'],
+  ['--body', 'b'],
+  ['-b', 'b'],
+  ['--body-file', 'F'],
+  ['-F', 'F'],
+  ['--head', 'H'],
+  ['-H', 'H'],
+  ['--label', 'l'],
+  ['-l', 'l'],
+  ['--milestone', 'm'],
+  ['-m', 'm'],
+  ['--project', 'p'],
+  ['-p', 'p'],
+  ['--reviewer', 'r'],
+  ['-r', 'r'],
+  ['--template', 'T'],
+  ['-T', 'T'],
+  ['--title', 't'],
+  ['-t', 't'],
+  ['--repo', 'R'],
+  ['-R', 'R'],
+]);
 
 /** The options of a `gh pr create` (after gh's own flags such as `--repo X`), or undefined for another command; `head` is undefined without the flag or for a `owner:branch` fork head, and `body` is the effective one, `{ kind: 'text' | 'file', value }`, or undefined when there is none or the command does not spell it out: two kinds of body option, an expansion, a backslash, a pattern or a standard-input marker in its value. */
 function ghPrCreate(args) {
@@ -94,8 +136,14 @@ function ghPrCreate(args) {
   }
   // `gh` loads a body file into the body after it reads the flags, so a command with both kinds has an effective body that depends on gh's rules, not on the command text.
   const last = bodies.at(-1);
-  const spelled = last?.value !== undefined && !last.value.includes(DYNAMIC) && bodies.every(({ kind }) => kind === last.kind);
-  return { repo, head: head === undefined || head.includes(':') ? undefined : head, forked: head?.includes(':') === true, body: spelled ? last : undefined };
+  const spelled =
+    last?.value !== undefined && !last.value.includes(DYNAMIC) && bodies.every(({ kind }) => kind === last.kind);
+  return {
+    repo,
+    head: head === undefined || head.includes(':') ? undefined : head,
+    forked: head?.includes(':') === true,
+    body: spelled ? last : undefined,
+  };
 }
 
 // What after a `$` makes the shell expand it: a name, a number or a special parameter, `${`, and a `$'...'` or `$"..."` string.
@@ -104,7 +152,8 @@ const CD_COMMANDS = new Set(['cd', 'chdir', 'pushd', 'set-location', 'sl']);
 // Words that start a command in the position of the next one.
 const COMMAND_LEADERS = new Set(['if', 'then', 'else', 'elif', 'while', 'until', 'do', '!', 'time', '{']);
 // A directory the command spells out, or null for `-`, a variable, a substitution, `~` or a word with text the scanner could not read literally (`DYNAMIC`): a guessed directory could name a different one than the shell enters.
-const literalDir = word => (word === undefined || word === '-' || word.includes(DYNAMIC) || /[$`~]/u.test(word) ? null : word);
+const literalDir = (word) =>
+  word === undefined || word === '-' || word.includes(DYNAMIC) || /[$`~]/u.test(word) ? null : word;
 
 // The directory a `cd`, `pushd` or `Set-Location` call moves to, as typed; flags, `/d` and `-Path` are skipped.
 function cdTarget(args) {
@@ -167,9 +216,14 @@ function ghCommands(command) {
     const heredocs = [];
     let words = [];
     let word;
-    const push = () => { if (word !== undefined) words.push(word); word = undefined; };
-    const add = piece => { word = (word ?? '') + piece; };
-    const addDynamic = piece => add(piece + DYNAMIC);
+    const push = () => {
+      if (word !== undefined) words.push(word);
+      word = undefined;
+    };
+    const add = (piece) => {
+      word = (word ?? '') + piece;
+    };
+    const addDynamic = (piece) => add(piece + DYNAMIC);
     const end = () => {
       push();
       const rest = words;
@@ -181,7 +235,7 @@ function ghCommands(command) {
       if (name === 'gh') found.push({ args, cd: [...levels.at(-1)] });
       else if (CD_COMMANDS.has(name)) levels.at(-1).push(cdTarget(args));
     };
-    const substitution = from => {
+    const substitution = (from) => {
       const stop = substitutionEnd(text, from + 2);
       addDynamic(text.slice(from, stop));
       scan(text.slice(from + 2, stop - 1), levels.at(-1));
@@ -200,7 +254,13 @@ function ghCommands(command) {
         for (i += 1; i < text.length && text[i] !== '"';) {
           // The shell drops a backslash before a newline inside double quotes; the scanner does not model that, so the word is unresolved.
           if (text[i] === '$' && text[i + 1] === '(') i = substitution(i);
-          else if (text[i] === '\\' && text[i + 1] === '\n') { addDynamic(''); i += 2; } else if (text[i] === '\\' && '"\\$`'.includes(text[i + 1] ?? '')) { add(text[i + 1]); i += 2; } else {
+          else if (text[i] === '\\' && text[i + 1] === '\n') {
+            addDynamic('');
+            i += 2;
+          } else if (text[i] === '\\' && '"\\$`'.includes(text[i + 1] ?? '')) {
+            add(text[i + 1]);
+            i += 2;
+          } else {
             // A variable or a backtick substitution: the shell decides the text.
             (text[i] === '`' || (text[i] === '$' && EXPANDS.test(text[i + 1] ?? '')) ? addDynamic : add)(text[i]);
             i += 1;
@@ -208,8 +268,10 @@ function ghCommands(command) {
         }
         i += 1;
       } else if (ch === '$' && text[i + 1] === '(') i = substitution(i);
-      else if (ch === '\\' && text[i + 1] !== '\n') { addDynamic(ch + (text[i + 1] ?? '')); i += 2; }
-      else if (ch === '#' && word === undefined) while (i < text.length && text[i] !== '\n') i += 1;
+      else if (ch === '\\' && text[i + 1] !== '\n') {
+        addDynamic(ch + (text[i + 1] ?? ''));
+        i += 2;
+      } else if (ch === '#' && word === undefined) while (i < text.length && text[i] !== '\n') i += 1;
       else if (ch === '\\' && text[i + 1] === '\n') i += 2;
       else if (ch === '<' && text[i + 1] === '<' && text[i + 2] !== '<' && heredocOpening(text, i)) {
         const opening = heredocOpening(text, i);
@@ -218,10 +280,24 @@ function ghCommands(command) {
       } else if (ch === '\n') {
         end();
         i = afterHeredocs(text, i + 1, heredocs);
-      } else if (ch === '(') { end(); levels.push([...levels.at(-1)]); i += 1; }
-      else if (ch === ')') { end(); if (levels.length > 1) levels.pop(); i += 1; }
-      else {
-        if (/\s/u.test(ch)) push(); else if (/[;&|]/u.test(ch)) end(); else if (/[`*?[]/u.test(ch) || (ch === '~' && word === undefined) || (ch === '$' && EXPANDS.test(text[i + 1] ?? ''))) addDynamic(ch); else add(ch);
+      } else if (ch === '(') {
+        end();
+        levels.push([...levels.at(-1)]);
+        i += 1;
+      } else if (ch === ')') {
+        end();
+        if (levels.length > 1) levels.pop();
+        i += 1;
+      } else {
+        if (/\s/u.test(ch)) push();
+        else if (/[;&|]/u.test(ch)) end();
+        else if (
+          /[`*?[]/u.test(ch) ||
+          (ch === '~' && word === undefined) ||
+          (ch === '$' && EXPANDS.test(text[i + 1] ?? ''))
+        )
+          addDynamic(ch);
+        else add(ch);
         i += 1;
       }
     }
@@ -232,21 +308,37 @@ function ghCommands(command) {
 }
 
 /** The `gh pr create` commands of `command`, in order, with their options and `cd`. */
-const ghCreates = command => ghCommands(command).flatMap(({ args, cd }) => { const options = ghPrCreate(args); return options ? [{ ...options, cd }] : []; });
+const ghCreates = (command) =>
+  ghCommands(command).flatMap(({ args, cd }) => {
+    const options = ghPrCreate(args);
+    return options ? [{ ...options, cd }] : [];
+  });
 
 /** The integration commands of `command` as `{ kind, root, dir, remote, base, branch, refs, create }`; `refs` are the heads they publish or merge, resolved later against the checkout's HEAD; `create` holds the options of a `gh pr create`. */
 async function integrationsIn(command, cwd, git) {
   const entries = [];
   for (const segment of tokenize(command)) {
     if (segment.git?.subcommand === 'merge') {
-      entries.push({ kind: 'git merge', operands: mergeOperands(segment.git.args), remote: 'origin', dir: targetDir(cwd, segment) });
+      entries.push({
+        kind: 'git merge',
+        operands: mergeOperands(segment.git.args),
+        remote: 'origin',
+        dir: targetDir(cwd, segment),
+      });
     } else if (segment.git?.subcommand === 'push') {
       const push = parsePush(segment.git.args);
-      if (push !== undefined) entries.push({ kind: 'git push', operands: push.refspecs, remote: push.remote, dir: targetDir(cwd, segment) });
+      if (push !== undefined)
+        entries.push({ kind: 'git push', operands: push.refspecs, remote: push.remote, dir: targetDir(cwd, segment) });
     }
   }
   for (const create of ghCreates(command)) {
-    entries.push({ kind: 'gh pr create', operands: create.forked ? [] : [create.head ?? 'HEAD'], remote: 'origin', dir: targetDir(cwd, { cd: create.cd, git: { dirs: [] } }), create });
+    entries.push({
+      kind: 'gh pr create',
+      operands: create.forked ? [] : [create.head ?? 'HEAD'],
+      remote: 'origin',
+      dir: targetDir(cwd, { cd: create.cd, git: { dirs: [] } }),
+      create,
+    });
   }
   const found = [];
   for (const { kind, operands, remote, dir, create } of entries) {
@@ -260,7 +352,7 @@ async function integrationsIn(command, cwd, git) {
     let refs = operands;
     if (kind === 'git push') refs = pushedRefs(operands, base, branch);
     else if (kind === 'gh pr create' && operands[0] === 'HEAD' && (branch === undefined || branch === base)) refs = [];
-    found.push({ kind, root, dir, remote, base, branch, refs: refs.filter(ref => !ref.startsWith('-')), create });
+    found.push({ kind, root, dir, remote, base, branch, refs: refs.filter((ref) => !ref.startsWith('-')), create });
   }
   return found;
 }
@@ -281,7 +373,8 @@ async function readSetup(root, baseRef, git) {
   if (found) return found;
   for (const ref of [baseRef, 'HEAD']) {
     for (const state of STATE_DIRECTORIES) {
-      if ((await git(['cat-file', '-e', `${ref}:${state}`], root)).exitCode === 0) return { state: '.factory', mode: 'observe' };
+      if ((await git(['cat-file', '-e', `${ref}:${state}`], root)).exitCode === 0)
+        return { state: '.factory', mode: 'observe' };
     }
   }
   return { state: '.factory', mode: 'off' };
@@ -300,15 +393,24 @@ async function openInitiatives(root, remote, baseRef, state, git) {
     const plan = await git(['show', `${baseRef}:${state}/initiatives/${id}/plan.md`], root);
     if (plan.exitCode !== 0) continue;
     try {
-      if (planIntegration(plan.stdout) === 'initiative-branch' && parsePlan(plan.stdout).some(job => stateOf(job) !== 'completed')) open.push(id);
-    } catch { /* A plan that does not parse is not open. */ }
+      if (
+        planIntegration(plan.stdout) === 'initiative-branch' &&
+        parsePlan(plan.stdout).some((job) => stateOf(job) !== 'completed')
+      )
+        open.push(id);
+    } catch {
+      /* A plan that does not parse is not open. */
+    }
   }
   return open;
 }
 
 // The host, owner and repository (lower case) that a remote URL or a `--repo` value names; the host is undefined for `OWNER/REPO` and for a local path, and the result is undefined for text naming no repository.
 function destinationOf(text, isRemote) {
-  let rest = text.trim().replace(/\/+$/u, '').replace(/\.git$/u, '');
+  let rest = text
+    .trim()
+    .replace(/\/+$/u, '')
+    .replace(/\.git$/u, '');
   const url = /^[a-z][a-z0-9+.-]*:\/\/(?:[^/@]*@)?([^/:]*)(?::\d*)?\/(.*)$/iu.exec(rest);
   // `git@host:owner/repo`; a single letter before the colon is a Windows drive.
   const scp = url || !isRemote ? undefined : /^(?:[^@/\s]+@)?([^:/\s]{2,}):(?!\/\/)(.*)$/u.exec(rest);
@@ -328,7 +430,13 @@ async function targetsRemote(root, remote, repo, git) {
   if (url.exitCode !== 0) return false;
   const named = destinationOf(repo, false);
   const actual = destinationOf(url.stdout, true);
-  return named !== undefined && actual !== undefined && named.owner === actual.owner && named.repo === actual.repo && (named.host === undefined || named.host === actual.host);
+  return (
+    named !== undefined &&
+    actual !== undefined &&
+    named.owner === actual.owner &&
+    named.repo === actual.repo &&
+    (named.host === undefined || named.host === actual.host)
+  );
 }
 
 // The file a body option names, resolved against `dir` with the host's path rules, or undefined when the command does not name a file it can resolve: standard input (`-`), or on Windows a path relative to a drive's own directory (`C:x`).
@@ -347,7 +455,11 @@ async function declaresReason({ body }, dir, read, platform) {
   if (body.kind === 'file') {
     const path = bodyPath(body.value, dir, platform);
     if (path === undefined) return false;
-    try { text = await read(path, BODY_LIMIT); } catch { return false; }
+    try {
+      text = await read(path, BODY_LIMIT);
+    } catch {
+      return false;
+    }
   }
   return typeof text === 'string' && text.length <= BODY_LIMIT && DECLARATION.test(text);
 }
@@ -388,9 +500,12 @@ async function admitBaseOf(root, sha, git) {
 // on and filters the initiatives directory in code. A fault, such as a truncated answer from the host adapter, is no comparison: undefined never matches.
 async function codeDifference(root, state, one, other, git) {
   try {
-    const diff = await git(['diff-tree', '-r', '--name-only', '--no-renames', '--ignore-submodules=none', '-z', one, other], root);
+    const diff = await git(
+      ['diff-tree', '-r', '--name-only', '--no-renames', '--ignore-submodules=none', '-z', one, other],
+      root,
+    );
     if (diff.exitCode !== 0) return undefined;
-    return diff.stdout.split('\0').filter(path => path !== '' && !path.startsWith(`${state}/initiatives/`));
+    return diff.stdout.split('\0').filter((path) => path !== '' && !path.startsWith(`${state}/initiatives/`));
   } catch {
     return undefined;
   }
@@ -419,7 +534,7 @@ async function ownStampAdmits(root, state, commit, git, read) {
   const stamp = await storedStamp(store, commit, read);
   if (stamp === undefined) return false;
   const admitBase = await admitBaseOf(root, commit, git);
-  return admitBase !== undefined && await stampBaseMatches(root, state, stamp, admitBase, git);
+  return admitBase !== undefined && (await stampBaseMatches(root, state, stamp, admitBase, git));
 }
 
 // Whether a stamp for another commit admits `commit`: its tree outside the initiatives directory is identical to the commit's, and its recorded base is known and identical in code to the commit's own base. A stamp whose base is unknown admits nothing.
@@ -428,14 +543,18 @@ async function equivalentStampAdmits(root, state, commit, git, read, list) {
   const store = await stampStore(root, git);
   if (store === undefined) return false;
   let names;
-  try { names = await list(`${store}/${STAMP_DIRECTORY}`); } catch { return false; }
+  try {
+    names = await list(`${store}/${STAMP_DIRECTORY}`);
+  } catch {
+    return false;
+  }
   const admitBase = await admitBaseOf(root, commit, git);
   if (admitBase === undefined) return false;
   for (const name of Array.isArray(names) ? names : []) {
     const sha = /^([0-9a-f]{40})\.json$/u.exec(String(name))?.[1];
     if (sha === undefined || sha === commit) continue;
     const stamp = await storedStamp(store, sha, read);
-    if (stamp === undefined || !await stampBaseMatches(root, state, stamp, admitBase, git)) continue;
+    if (stamp === undefined || !(await stampBaseMatches(root, state, stamp, admitBase, git))) continue;
     const difference = await codeDifference(root, state, sha, commit, git);
     if (difference !== undefined && difference.length === 0) return true;
   }
@@ -447,16 +566,24 @@ async function equivalentStampAdmits(root, state, commit, git, read, list) {
  * Resolves to `stamped`, `unstamped`, or `unreadable` when the store or the commit's default base cannot be resolved, so the caller does not mistake an unanswered lookup for a missing stamp.
  */
 export async function stampCoverage(root, state, commit, git, read, list) {
-  if (await stampStore(root, git) === undefined || await admitBaseOf(root, commit, git) === undefined) return 'unreadable';
+  if ((await stampStore(root, git)) === undefined || (await admitBaseOf(root, commit, git)) === undefined)
+    return 'unreadable';
   if (await ownStampAdmits(root, state, commit, git, read)) return 'stamped';
-  return await equivalentStampAdmits(root, state, commit, git, read, list) ? 'stamped' : 'unstamped';
+  return (await equivalentStampAdmits(root, state, commit, git, read, list)) ? 'stamped' : 'unstamped';
 }
 
 /** The first commit that needs a stamp and has none on the first-parent history of `sha` above `baseRef`, or undefined when the head is covered. A stamp also covers a commit whose tree outside the state's initiatives directory is identical to the stamped commit's, when the base the stamp's checks were selected against is identical in code to the commit's own base; a stamp without a resolvable base covers nothing. `list(dir)` names a directory's entries when the caller passes it, and without it only a commit's own stamp is consulted. */
 export async function unstampedCommit(root, sha, baseRef, state, git, read, list) {
   const onBase = await git(['merge-base', '--is-ancestor', sha, baseRef], root);
   if (onBase.exitCode === 0) return undefined;
-  const walk = await git(['rev-list', '--first-parent', ...(onBase.exitCode === 1 ? [sha, '--not', baseRef] : ['-n', String(WALK_LIMIT), sha])], root);
+  const walk = await git(
+    [
+      'rev-list',
+      '--first-parent',
+      ...(onBase.exitCode === 1 ? [sha, '--not', baseRef] : ['-n', String(WALK_LIMIT), sha]),
+    ],
+    root,
+  );
   if (walk.exitCode !== 0) return undefined;
   for (const commit of walk.stdout.split('\n').filter(Boolean)) {
     if (await ownStampAdmits(root, state, commit, git, read)) return undefined;
@@ -465,22 +592,26 @@ export async function unstampedCommit(root, sha, baseRef, state, git, read, list
     const [, ...parents] = line.stdout.trim().split(' ');
     // A merge of the base brings in code that is already integrated, so it counts by what it adds beyond its parents; any other merge brings in the code of every parent.
     let ofBase = parents.length > 1;
-    for (const parent of parents.slice(1)) ofBase &&= (await git(['merge-base', '--is-ancestor', parent, baseRef], root)).exitCode === 0;
+    for (const parent of parents.slice(1))
+      ofBase &&= (await git(['merge-base', '--is-ancestor', parent, baseRef], root)).exitCode === 0;
     let changed;
     if (ofBase) {
       try {
-        changed = await commitOwnPaths(argv => git(argv, root), commit, parents);
+        changed = await commitOwnPaths((argv) => git(argv, root), commit, parents);
       } catch {
         return undefined;
       }
     } else {
       // The committed entries of the head, with submodule ignore settings not honored: a changed gitlink is a code difference too.
-      const listed = await git(['diff-tree', '-r', '--root', '--name-only', '--no-commit-id', '-z', '-m', '--ignore-submodules=none', commit], root);
+      const listed = await git(
+        ['diff-tree', '-r', '--root', '--name-only', '--no-commit-id', '-z', '-m', '--ignore-submodules=none', commit],
+        root,
+      );
       if (listed.exitCode !== 0) return undefined;
       changed = listed.stdout.split('\0').filter(Boolean);
     }
     // A records-only commit needs no stamp of its own when the code commit below it has one; its code state is that commit's, so an equivalent stamp applies there too.
-    if (changed.every(path => path.startsWith(`${state}/initiatives/`))) continue;
+    if (changed.every((path) => path.startsWith(`${state}/initiatives/`))) continue;
     if (await equivalentStampAdmits(root, state, commit, git, read, list)) return undefined;
     return commit;
   }
@@ -511,30 +642,45 @@ export async function checkIntegrationGate({ command, cwd, git, read, list, cove
       const baseRef = `${remote}/${base}`;
       const { state, mode } = await readSetup(root, baseRef, git);
       if (mode === 'off') continue;
-      if (create && await targetsRemote(root, remote, create.repo, git)) {
+      if (create && (await targetsRemote(root, remote, create.repo, git))) {
         const open = await openInitiatives(root, remote, baseRef, state, git);
         const fromOpen = !create.forked && open.includes(/^initiative\/(.+)$/u.exec(create.head ?? branch ?? '')?.[1]);
-        if (open.length && !fromOpen && !await declaresReason(create, dir, read, host)) outside.push({ open, mode });
+        if (open.length && !fromOpen && !(await declaresReason(create, dir, read, host))) outside.push({ open, mode });
       }
       for (const ref of refs) {
         const resolved = await git(['rev-parse', '--verify', '-q', `${ref}^{commit}`], root);
         if (resolved.exitCode !== 0) continue;
         const missing = await unstampedCommit(root, resolved.stdout.trim(), baseRef, state, git, read, list);
-        if (missing !== undefined && !problems.some(problem => problem.sha === missing)) problems.push({ kind, sha: missing, mode });
+        if (missing !== undefined && !problems.some((problem) => problem.sha === missing))
+          problems.push({ kind, sha: missing, mode });
         if (kind !== 'git push' || coverage === undefined) continue;
         for (const sha of await unreviewedCommits({ coverage, git, root, head: resolved.stdout.trim(), baseRef })) {
-          if (!unreviewed.some(item => item.sha === sha)) unreviewed.push({ sha, mode });
+          if (!unreviewed.some((item) => item.sha === sha)) unreviewed.push({ sha, mode });
         }
       }
     }
     if (!problems.length && !unreviewed.length && !outside.length) return {};
     const reasons = [];
-    for (const { open } of outside) reasons.push(`Pull request outside the open ${open.length > 1 ? 'initiatives' : 'initiative'} ${open.map(id => `${id} (branch initiative/${id})`).join(', ')}: open it from the initiative branch (\`--head initiative/<ID>\`), or add the line \`Outside initiative: <reason>\` with the reason to its body, as literal quoted text or a literal quoted \`--body-file\` path, not through a substitution, variable, backslash or standard input.`);
-    if (problems.length) reasons.push(`No verification stamp for ${problems.map(({ kind, sha }) => `${kind}: ${sha.slice(0, 7)}`).join('; ')}. Run \`node tools/isswf-verify.mjs --project <project> --tier job\` without \`--base\` on a clean tree at that commit, which writes the stamp when the checks selected by the diff pass, then repeat the command.`);
-    if (unreviewed.length) reasons.push(`Unreviewed commits: ${unreviewed.map(({ sha }) => sha.slice(0, 7)).join(', ')}. Run \`node tools/isswf-handoff.mjs coverage --project <project>\`, obtain a delta review of them and record it, then repeat the command.`);
+    for (const { open } of outside)
+      reasons.push(
+        `Pull request outside the open ${open.length > 1 ? 'initiatives' : 'initiative'} ${open.map((id) => `${id} (branch initiative/${id})`).join(', ')}: open it from the initiative branch (\`--head initiative/<ID>\`), or add the line \`Outside initiative: <reason>\` with the reason to its body, as literal quoted text or a literal quoted \`--body-file\` path, not through a substitution, variable, backslash or standard input.`,
+      );
+    if (problems.length)
+      reasons.push(
+        `No verification stamp for ${problems.map(({ kind, sha }) => `${kind}: ${sha.slice(0, 7)}`).join('; ')}. Run \`node tools/isswf-verify.mjs --project <project> --tier job\` without \`--base\` on a clean tree at that commit, which writes the stamp when the checks selected by the diff pass, then repeat the command.`,
+      );
+    if (unreviewed.length)
+      reasons.push(
+        `Unreviewed commits: ${unreviewed.map(({ sha }) => sha.slice(0, 7)).join(', ')}. Run \`node tools/isswf-handoff.mjs coverage --project <project>\`, obtain a delta review of them and record it, then repeat the command.`,
+      );
     const all = [...problems, ...unreviewed, ...outside];
-    if (all.some(problem => problem.mode === 'enforce')) return { deny: `isSWF integration gate: refused. ${reasons.join(' ')} This is a process rule, not a retry signal: do not rephrase the command to get past it.` };
-    return { note: `isSWF integration gate (observe): the command ran, and enforce mode would refuse it. ${reasons.join(' ')}` };
+    if (all.some((problem) => problem.mode === 'enforce'))
+      return {
+        deny: `isSWF integration gate: refused. ${reasons.join(' ')} This is a process rule, not a retry signal: do not rephrase the command to get past it.`,
+      };
+    return {
+      note: `isSWF integration gate (observe): the command ran, and enforce mode would refuse it. ${reasons.join(' ')}`,
+    };
   } catch {
     return {};
   }

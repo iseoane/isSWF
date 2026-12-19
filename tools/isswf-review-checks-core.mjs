@@ -14,7 +14,7 @@ const ELIGIBLE = new Set(['node', 'git']);
 const PROGRAM = /^[a-z][a-z0-9]*$/u;
 const RANGE_CHECK = 'git diff --check';
 
-const normalize = value => value.trim().replace(/\s+/gu, ' ');
+const normalize = (value) => value.trim().replace(/\s+/gu, ' ');
 
 /** The backticked commands a review record names in its convergence advice and required-corrections fields, normalized. */
 function recordCommands(text) {
@@ -38,7 +38,7 @@ function recordCommands(text) {
  */
 export function briefChecks(text) {
   const lines = String(text).split(/\r?\n/u);
-  const start = lines.findIndex(line => CHECK_FIELD.test(line));
+  const start = lines.findIndex((line) => CHECK_FIELD.test(line));
   if (start < 0) return [];
   const commands = [];
   for (let i = start; i < lines.length && (i === start || lines[i].trim() === '' || /^[ \t]/u.test(lines[i])); i++) {
@@ -70,8 +70,14 @@ export function selectChecks({ brief, records }) {
   for (const command of [...listed, ...records.flatMap(recordCommands)]) {
     if (seen.has(command)) continue;
     seen.add(command);
-    if (!allowed.has(command)) { selected.push({ command, reason: 'not-in-brief' }); continue; }
-    if (command === RANGE_CHECK) { selected.push({ command, covers: 'range' }); continue; }
+    if (!allowed.has(command)) {
+      selected.push({ command, reason: 'not-in-brief' });
+      continue;
+    }
+    if (command === RANGE_CHECK) {
+      selected.push({ command, covers: 'range' });
+      continue;
+    }
     const argv = commandArgv(command);
     selected.push(argv === undefined ? { command, reason: 'not-eligible' } : { command, argv });
   }
@@ -80,19 +86,21 @@ export function selectChecks({ brief, records }) {
 
 const PAIR_LABEL = /^[ \t]*(?:[-*][ \t]+)?Required red\/green commit pairs\b[^:\n]*:/u;
 // One pair per line: `RED <sha> GREEN <sha> \`<command>\``, the form the attempt template states.
-const PAIR_LINE = /^(?:[-*][ \t]+)?RED[ \t]+([0-9a-f]{7,40})[ \t]+GREEN[ \t]+([0-9a-f]{7,40})[ \t]+`([^`\n]+)`[ \t]*\.?$/u;
+const PAIR_LINE =
+  /^(?:[-*][ \t]+)?RED[ \t]+([0-9a-f]{7,40})[ \t]+GREEN[ \t]+([0-9a-f]{7,40})[ \t]+`([^`\n]+)`[ \t]*\.?$/u;
 const MENTIONS_PAIR = /\b(?:RED|GREEN)\b/u;
 // Only a test file under `tests/` replays: forward-slash segments of plain names (no `.` or `..`, no drive or absolute path) and plain arguments.
-const REPLAY_COMMAND = /^node tests(?:\/[A-Za-z0-9_-][A-Za-z0-9_.-]*)+\.mjs(?: (?:\.|[A-Za-z0-9_=-][A-Za-z0-9_.=-]*))*$/u;
+const REPLAY_COMMAND =
+  /^node tests(?:\/[A-Za-z0-9_-][A-Za-z0-9_.-]*)+\.mjs(?: (?:\.|[A-Za-z0-9_=-][A-Za-z0-9_.=-]*))*$/u;
 
 /** The label's own value and each indented line under it, trimmed. */
 export function pairLines(text) {
   const lines = String(text).split(/\r?\n/u);
-  const start = lines.findIndex(line => PAIR_LABEL.test(line));
+  const start = lines.findIndex((line) => PAIR_LABEL.test(line));
   if (start < 0) return [];
   const segments = [lines[start].replace(PAIR_LABEL, '')];
   for (let i = start + 1; i < lines.length && /^[ \t]+\S/u.test(lines[i]); i++) segments.push(lines[i]);
-  return segments.map(segment => segment.trim()).filter(Boolean);
+  return segments.map((segment) => segment.trim()).filter(Boolean);
 }
 
 /**
@@ -114,7 +122,7 @@ export function replayRequests(attempts) {
 }
 
 /** The argument list of a replayable command (`node tests/<file>.mjs` with plain arguments), or undefined. */
-export const replayCommand = command => (REPLAY_COMMAND.test(command) ? command.split(' ') : undefined);
+export const replayCommand = (command) => (REPLAY_COMMAND.test(command) ? command.split(' ') : undefined);
 
 /**
  * The outcome of one replay run. Only a process that ends with a failed assertion is an `assertion-failure`; a timeout, a signal, a spawn
@@ -140,5 +148,7 @@ const MISSING_PACKAGE = /Cannot find package '|Cannot find module '(?![./\\]|[A-
  */
 export function notObservedReason(check) {
   if (check.exitCode === 0 || check.timedOut || check.error) return undefined;
-  return MISSING_PACKAGE.test(`${check.stderr?.tail ?? ''}\n${check.stdout?.tail ?? ''}`) ? 'missing-module' : undefined;
+  return MISSING_PACKAGE.test(`${check.stderr?.tail ?? ''}\n${check.stdout?.tail ?? ''}`)
+    ? 'missing-module'
+    : undefined;
 }

@@ -2,7 +2,21 @@ import assert from 'node:assert/strict';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { cloneRepository, initRepository } from './support/git-fixture.mjs';
-import { check, file, newRepository, git, makeRepo, node, sha256, statusOf, temp, verify, verifyProcess, verifyProcessWith, write } from './support/verify-fixture.mjs';
+import {
+  check,
+  file,
+  newRepository,
+  git,
+  makeRepo,
+  node,
+  sha256,
+  statusOf,
+  temp,
+  verify,
+  verifyProcess,
+  verifyProcessWith,
+  write,
+} from './support/verify-fixture.mjs';
 
 try {
   // Every status a check can end in, from one file.
@@ -20,11 +34,23 @@ try {
   ]);
   const ran = verifyProcess(all.repo, '--base', all.head, '--tier', 'job', '--no-stamp');
   assert.equal(ran.out.ok, true);
-  assert.deepEqual(ran.out.results.map(result => result.checkId), ['ok', 'bad', 'slow', 'launcher', 'unix-npm', 'win-npx', 'exe-npm', 'batch', 'missing', 'elsewhere']);
+  assert.deepEqual(
+    ran.out.results.map((result) => result.checkId),
+    ['ok', 'bad', 'slow', 'launcher', 'unix-npm', 'win-npx', 'exe-npm', 'batch', 'missing', 'elsewhere'],
+  );
   assert.deepEqual(statusOf(ran.out), {
-    ok: 'passed', bad: 'failed', slow: 'timeout', launcher: 'refused', 'unix-npm': 'refused', 'win-npx': 'refused', 'exe-npm': 'refused', batch: 'refused', missing: 'unavailable', elsewhere: 'not run',
+    ok: 'passed',
+    bad: 'failed',
+    slow: 'timeout',
+    launcher: 'refused',
+    'unix-npm': 'refused',
+    'win-npx': 'refused',
+    'exe-npm': 'refused',
+    batch: 'refused',
+    missing: 'unavailable',
+    elsewhere: 'not run',
   });
-  const byId = Object.fromEntries(ran.out.results.map(result => [result.checkId, result]));
+  const byId = Object.fromEntries(ran.out.results.map((result) => [result.checkId, result]));
   assert.equal(byId.ok.exitCode, 0);
   assert.equal(byId.bad.exitCode, 3);
   assert.match(byId.bad.stderrTail, /broken thing/u);
@@ -41,19 +67,42 @@ try {
   assert.equal(byId.ok.verificationSha256, sha256(git(all.repo, 'show', 'HEAD:.factory/verification.json') + '\n'));
 
   // On Windows a check sees the search path under the one name PowerShell and CI give it, however the runner's own shell spells it.
-  const names = makeRepo('path-name', [check('names', node('-e', 'process.stdout.write(JSON.stringify([Object.keys(process.env).filter(name => /^path$/i.test(name)), require("node:crypto").createHash("sha256").update(process.env.PATH).digest("hex")]))'))]);
+  const names = makeRepo('path-name', [
+    check(
+      'names',
+      node(
+        '-e',
+        'process.stdout.write(JSON.stringify([Object.keys(process.env).filter(name => /^path$/i.test(name)), require("node:crypto").createHash("sha256").update(process.env.PATH).digest("hex")]))',
+      ),
+    ),
+  ]);
   const { PATH } = process.env;
   const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^path$/iu.test(name)));
   // Node keeps the first of two case variants in sort order: `PaTh` sorts before `Path`, and `path` after it.
   for (const spelling of process.platform === 'win32' ? ['PATH', 'Path', 'path', 'PaTh'] : ['PATH']) {
-    const named = verifyProcessWith({ ...inherited, [spelling]: PATH }, names.repo, '--base', names.head, '--tier', 'job', '--no-stamp');
-    assert.deepEqual(JSON.parse(named.out.results[0].stdoutTail), [[process.platform === 'win32' ? 'Path' : 'PATH'], sha256(PATH)], spelling);
+    const named = verifyProcessWith(
+      { ...inherited, [spelling]: PATH },
+      names.repo,
+      '--base',
+      names.head,
+      '--tier',
+      'job',
+      '--no-stamp',
+    );
+    assert.deepEqual(
+      JSON.parse(named.out.results[0].stdoutTail),
+      [[process.platform === 'win32' ? 'Path' : 'PATH'], sha256(PATH)],
+      spelling,
+    );
   }
 
   // A git status that cannot be read is unknown, not clean.
   const broken = makeRepo('broken-status', [check('ok', node('-e', ''))]);
   writeFileSync(join(broken.repo, '.git/index'), 'not an index');
-  assert.equal((await verify(broken.repo, '--base', broken.head, '--tier', 'job', '--no-stamp')).out.results[0].dirty, null);
+  assert.equal(
+    (await verify(broken.repo, '--base', broken.head, '--tier', 'job', '--no-stamp')).out.results[0].dirty,
+    null,
+  );
 
   // Tiers select by cost; a check outside the tier is reported as not run.
   const tiers = makeRepo('tiers', [
@@ -61,117 +110,243 @@ try {
     check('init-one', node('-e', ''), { cost: 'initiative' }),
     check('ci-one', node('-e', ''), { cost: 'ci' }),
   ]);
-  assert.deepEqual(statusOf((await verify(tiers.repo, '--base', tiers.head, '--tier', 'job', '--no-stamp')).out), { 'job-one': 'passed', 'init-one': 'not run', 'ci-one': 'not run' });
+  assert.deepEqual(statusOf((await verify(tiers.repo, '--base', tiers.head, '--tier', 'job', '--no-stamp')).out), {
+    'job-one': 'passed',
+    'init-one': 'not run',
+    'ci-one': 'not run',
+  });
   const initiative = await verify(tiers.repo, '--base', tiers.head, '--tier', 'initiative');
   assert.deepEqual(statusOf(initiative.out), { 'job-one': 'passed', 'init-one': 'passed', 'ci-one': 'not run' });
   assert.equal(initiative.status, 0, 'checks left not run do not fail the run');
-  assert.deepEqual(statusOf((await verify(tiers.repo, '--base', tiers.head, '--only', 'init-one')).out), { 'init-one': 'passed' });
+  assert.deepEqual(statusOf((await verify(tiers.repo, '--base', tiers.head, '--only', 'init-one')).out), {
+    'init-one': 'passed',
+  });
   assert.equal((await verify(tiers.repo, '--base', tiers.head, '--only', 'nope')).out.code, 'check-not-found');
 
   // A job check whose test file the candidate removed cannot run: node's module-not-found failure says nothing about the candidate.
   // The job tier records it as `not run`, naming the file, only when the candidate's own manifest no longer lists the row; a removed
   // non-test subject still fails.
-  const removed = makeRepo('removed-test', [
-    check('gone', node('tests/isswf-gone.mjs', '.')),
-    check('toolgone', node('tools/isswf-gone-tool.mjs', '.')),
-    check('kept', node('-e', '')),
-  ], [], { 'tests/isswf-gone.mjs': 'x', 'tools/isswf-gone-tool.mjs': 'x' });
+  const removed = makeRepo(
+    'removed-test',
+    [
+      check('gone', node('tests/isswf-gone.mjs', '.')),
+      check('toolgone', node('tools/isswf-gone-tool.mjs', '.')),
+      check('kept', node('-e', '')),
+    ],
+    [],
+    { 'tests/isswf-gone.mjs': 'x', 'tools/isswf-gone-tool.mjs': 'x' },
+  );
   rmSync(join(removed.repo, 'tests/isswf-gone.mjs'), { force: true });
   rmSync(join(removed.repo, 'tools/isswf-gone-tool.mjs'), { force: true });
   write(removed.repo, '.factory/verification.json', file([check('kept', node('-e', ''))]));
   git(removed.repo, 'commit', '-qam', "remove the retired checks' subjects and their rows");
   const removedRun = await verify(removed.repo, '--base', removed.head, '--tier', 'job', '--no-stamp');
   assert.deepEqual(statusOf(removedRun.out), { gone: 'not run', toolgone: 'failed', kept: 'passed' });
-  const goneResult = removedRun.out.results.find(result => result.checkId === 'gone');
+  const goneResult = removedRun.out.results.find((result) => result.checkId === 'gone');
   assert.equal(goneResult.exitCode, null);
   assert.match(goneResult.message, /tests\/isswf-gone\.mjs does not exist at the candidate/u);
   assert.equal(removedRun.status, 1, 'a removed non-test subject still fails the run');
-  assert.equal((await verify(removed.repo, '--base', removed.head, '--only', 'gone', '--tier', 'job', '--no-stamp')).status, 0, '`--only` of a removed test under the job tier is not run too');
+  assert.equal(
+    (await verify(removed.repo, '--base', removed.head, '--only', 'gone', '--tier', 'job', '--no-stamp')).status,
+    0,
+    '`--only` of a removed test under the job tier is not run too',
+  );
 
   // The not-run escape above applies only when the candidate's manifest no longer lists the row: a renamed or deleted test file
   // whose row the candidate kept fails instead, naming the missing file and the row still listed, so no stamp vouches for it.
-  const renamedRow = makeRepo('renamed-row-kept', [check('moved', node('tests/isswf-moved.mjs', '.'))], [], { 'tests/isswf-moved.mjs': 'x' });
+  const renamedRow = makeRepo('renamed-row-kept', [check('moved', node('tests/isswf-moved.mjs', '.'))], [], {
+    'tests/isswf-moved.mjs': 'x',
+  });
   git(renamedRow.repo, 'mv', 'tests/isswf-moved.mjs', 'tests/isswf-moved-here.mjs');
   write(renamedRow.repo, '.factory/verification.json', file([check('moved', node('tests/isswf-moved-here.mjs', '.'))]));
   git(renamedRow.repo, 'commit', '-qam', 'rename the test file, keep its row');
   const renamedRun = await verify(renamedRow.repo, '--base', renamedRow.head, '--tier', 'job', '--no-stamp');
-  assert.deepEqual(statusOf(renamedRun.out), { moved: 'failed' }, 'a renamed test whose row is still listed fails the run');
-  assert.match(renamedRun.out.results[0].message, /its test file tests\/isswf-moved\.mjs does not exist at the candidate and verification\.json still lists the row/u);
+  assert.deepEqual(
+    statusOf(renamedRun.out),
+    { moved: 'failed' },
+    'a renamed test whose row is still listed fails the run',
+  );
+  assert.match(
+    renamedRun.out.results[0].message,
+    /its test file tests\/isswf-moved\.mjs does not exist at the candidate and verification\.json still lists the row/u,
+  );
   assert.equal(renamedRun.status, 1);
 
-  const deletedRow = makeRepo('deleted-row-kept', [check('gone', node('tests/isswf-gone-row.mjs', '.'))], [], { 'tests/isswf-gone-row.mjs': 'x' });
+  const deletedRow = makeRepo('deleted-row-kept', [check('gone', node('tests/isswf-gone-row.mjs', '.'))], [], {
+    'tests/isswf-gone-row.mjs': 'x',
+  });
   rmSync(join(deletedRow.repo, 'tests/isswf-gone-row.mjs'), { force: true });
   git(deletedRow.repo, 'commit', '-qam', 'delete the test file, keep its row');
   const deletedRun = await verify(deletedRow.repo, '--base', deletedRow.head, '--tier', 'job', '--no-stamp');
-  assert.deepEqual(statusOf(deletedRun.out), { gone: 'failed' }, 'a deleted test whose row is still listed fails the run');
-  assert.match(deletedRun.out.results[0].message, /its test file tests\/isswf-gone-row\.mjs does not exist at the candidate and verification\.json still lists the row/u);
+  assert.deepEqual(
+    statusOf(deletedRun.out),
+    { gone: 'failed' },
+    'a deleted test whose row is still listed fails the run',
+  );
+  assert.match(
+    deletedRun.out.results[0].message,
+    /its test file tests\/isswf-gone-row\.mjs does not exist at the candidate and verification\.json still lists the row/u,
+  );
   assert.equal(deletedRun.status, 1);
 
   // The initiative tier judges a removed test as the job tier does: `not run` when the candidate's manifest dropped the row (a test
   // in a subdirectory too), a failure naming the file and the row when it kept it, and a failure for a non-test subject.
-  const retired = makeRepo('initiative-removed-test', [
-    check('gone', node('tests/isswf-gone.mjs', '.')),
-    check('nested', node('tests/sub/isswf-nested.mjs', '.'), { cost: 'initiative' }),
-    check('toolgone', node('tools/isswf-gone-tool.mjs', '.')),
-    check('kept', node('-e', '')),
-  ], [], { 'tests/isswf-gone.mjs': 'x', 'tests/sub/isswf-nested.mjs': 'x', 'tools/isswf-gone-tool.mjs': 'x' });
-  for (const path of ['tests/isswf-gone.mjs', 'tests/sub/isswf-nested.mjs', 'tools/isswf-gone-tool.mjs']) rmSync(join(retired.repo, path), { force: true });
+  const retired = makeRepo(
+    'initiative-removed-test',
+    [
+      check('gone', node('tests/isswf-gone.mjs', '.')),
+      check('nested', node('tests/sub/isswf-nested.mjs', '.'), { cost: 'initiative' }),
+      check('toolgone', node('tools/isswf-gone-tool.mjs', '.')),
+      check('kept', node('-e', '')),
+    ],
+    [],
+    { 'tests/isswf-gone.mjs': 'x', 'tests/sub/isswf-nested.mjs': 'x', 'tools/isswf-gone-tool.mjs': 'x' },
+  );
+  for (const path of ['tests/isswf-gone.mjs', 'tests/sub/isswf-nested.mjs', 'tools/isswf-gone-tool.mjs'])
+    rmSync(join(retired.repo, path), { force: true });
   write(retired.repo, '.factory/verification.json', file([check('kept', node('-e', ''))]));
   git(retired.repo, 'commit', '-qam', "remove the retired checks' subjects and their rows");
   const retiredRun = await verify(retired.repo, '--base', retired.head, '--tier', 'initiative');
-  assert.deepEqual(statusOf(retiredRun.out), { gone: 'not run', nested: 'not run', toolgone: 'failed', kept: 'passed' });
-  const retiredGone = retiredRun.out.results.find(result => result.checkId === 'gone');
+  assert.deepEqual(statusOf(retiredRun.out), {
+    gone: 'not run',
+    nested: 'not run',
+    toolgone: 'failed',
+    kept: 'passed',
+  });
+  const retiredGone = retiredRun.out.results.find((result) => result.checkId === 'gone');
   assert.equal(retiredGone.exitCode, null);
   assert.match(retiredGone.message, /tests\/isswf-gone\.mjs does not exist at the candidate/u);
-  assert.match(retiredRun.out.results.find(result => result.checkId === 'nested').message, /tests\/sub\/isswf-nested\.mjs does not exist at the candidate/u);
+  assert.match(
+    retiredRun.out.results.find((result) => result.checkId === 'nested').message,
+    /tests\/sub\/isswf-nested\.mjs does not exist at the candidate/u,
+  );
   assert.equal(retiredRun.status, 1, 'a removed non-test subject still fails the initiative run');
 
-  const retiredOnly = makeRepo('initiative-removed-only', [check('gone', node('tests/isswf-gone.mjs', '.'), { cost: 'initiative' }), check('kept', node('-e', ''))], [], { 'tests/isswf-gone.mjs': 'x' });
+  const retiredOnly = makeRepo(
+    'initiative-removed-only',
+    [check('gone', node('tests/isswf-gone.mjs', '.'), { cost: 'initiative' }), check('kept', node('-e', ''))],
+    [],
+    { 'tests/isswf-gone.mjs': 'x' },
+  );
   rmSync(join(retiredOnly.repo, 'tests/isswf-gone.mjs'), { force: true });
   write(retiredOnly.repo, '.factory/verification.json', file([check('kept', node('-e', ''))]));
   git(retiredOnly.repo, 'commit', '-qam', 'retire the test and its row');
   const retiredOnlyRun = await verify(retiredOnly.repo, '--base', retiredOnly.head, '--tier', 'initiative');
-  assert.deepEqual([retiredOnlyRun.status, statusOf(retiredOnlyRun.out)], [0, { gone: 'not run', kept: 'passed' }], 'a retired test does not fail the initiative run');
+  assert.deepEqual(
+    [retiredOnlyRun.status, statusOf(retiredOnlyRun.out)],
+    [0, { gone: 'not run', kept: 'passed' }],
+    'a retired test does not fail the initiative run',
+  );
   const retiredCommit = git(retiredOnly.repo, 'rev-parse', 'HEAD');
-  const retiredStamp = join(resolve(retiredOnly.repo, git(retiredOnly.repo, 'rev-parse', '--git-common-dir')), 'isswf', 'verification-stamps', `${retiredCommit}.json`);
-  assert.deepEqual(JSON.parse(readFileSync(retiredStamp, 'utf8')).checks, [{ id: 'gone', status: 'not run' }, { id: 'kept', status: 'passed' }], 'the stamp lists the retired test as not run');
+  const retiredStamp = join(
+    resolve(retiredOnly.repo, git(retiredOnly.repo, 'rev-parse', '--git-common-dir')),
+    'isswf',
+    'verification-stamps',
+    `${retiredCommit}.json`,
+  );
+  assert.deepEqual(
+    JSON.parse(readFileSync(retiredStamp, 'utf8')).checks,
+    [
+      { id: 'gone', status: 'not run' },
+      { id: 'kept', status: 'passed' },
+    ],
+    'the stamp lists the retired test as not run',
+  );
 
-  const retiredRow = makeRepo('initiative-renamed-row-kept', [check('moved', node('tests/isswf-moved.mjs', '.'), { cost: 'initiative' })], [], { 'tests/isswf-moved.mjs': 'x' });
+  const retiredRow = makeRepo(
+    'initiative-renamed-row-kept',
+    [check('moved', node('tests/isswf-moved.mjs', '.'), { cost: 'initiative' })],
+    [],
+    { 'tests/isswf-moved.mjs': 'x' },
+  );
   git(retiredRow.repo, 'mv', 'tests/isswf-moved.mjs', 'tests/isswf-moved-here.mjs');
-  write(retiredRow.repo, '.factory/verification.json', file([check('moved', node('tests/isswf-moved-here.mjs', '.'), { cost: 'initiative' })]));
+  write(
+    retiredRow.repo,
+    '.factory/verification.json',
+    file([check('moved', node('tests/isswf-moved-here.mjs', '.'), { cost: 'initiative' })]),
+  );
   git(retiredRow.repo, 'commit', '-qam', 'rename the test file, keep its row');
   const retiredRowRun = await verify(retiredRow.repo, '--base', retiredRow.head, '--tier', 'initiative');
-  assert.deepEqual([retiredRowRun.status, statusOf(retiredRowRun.out)], [1, { moved: 'failed' }], 'a renamed test whose row is still listed fails the initiative run');
-  assert.match(retiredRowRun.out.results[0].message, /its test file tests\/isswf-moved\.mjs does not exist at the candidate and verification\.json still lists the row/u);
+  assert.deepEqual(
+    [retiredRowRun.status, statusOf(retiredRowRun.out)],
+    [1, { moved: 'failed' }],
+    'a renamed test whose row is still listed fails the initiative run',
+  );
+  assert.match(
+    retiredRowRun.out.results[0].message,
+    /its test file tests\/isswf-moved\.mjs does not exist at the candidate and verification\.json still lists the row/u,
+  );
 
-  const noManifest = makeRepo('initiative-no-manifest', [check('gone', node('tests/isswf-gone.mjs', '.'), { cost: 'initiative' })], [], { 'tests/isswf-gone.mjs': 'x' });
+  const noManifest = makeRepo(
+    'initiative-no-manifest',
+    [check('gone', node('tests/isswf-gone.mjs', '.'), { cost: 'initiative' })],
+    [],
+    { 'tests/isswf-gone.mjs': 'x' },
+  );
   rmSync(join(noManifest.repo, 'tests/isswf-gone.mjs'), { force: true });
   git(noManifest.repo, 'rm', '-q', '.factory/verification.json');
   git(noManifest.repo, 'commit', '-qam', 'remove the test file and the manifest');
   const noManifestRun = await verify(noManifest.repo, '--base', noManifest.head, '--tier', 'initiative');
-  assert.deepEqual([noManifestRun.status, statusOf(noManifestRun.out)], [1, { gone: 'failed' }], 'a candidate without a manifest names no row, so the removed test fails the initiative run');
+  assert.deepEqual(
+    [noManifestRun.status, statusOf(noManifestRun.out)],
+    [1, { gone: 'failed' }],
+    'a candidate without a manifest names no row, so the removed test fails the initiative run',
+  );
 
   // A locked analysis tool (oxlint or Knip under tooling/quality) that was never installed fails the run, and the
   // failure names the exact install command instead of node's module-not-found loader error.
   const lockedTools = makeRepo('locked-tools', [
-    check('lint', node('tooling/quality/node_modules/oxlint/bin/oxlint', '--config', 'tooling/quality/oxlint.config.json', 'tools', 'tests', 'tooling/quality')),
-    check('dead-code', node('tooling/quality/node_modules/knip/bin/knip.js', '--config', 'tooling/quality/knip.json', '--no-progress')),
+    check(
+      'lint',
+      node(
+        'tooling/quality/node_modules/oxlint/bin/oxlint',
+        '--config',
+        'tooling/quality/oxlint.config.json',
+        'tools',
+        'tests',
+        'tooling/quality',
+      ),
+    ),
+    check(
+      'dead-code',
+      node('tooling/quality/node_modules/knip/bin/knip.js', '--config', 'tooling/quality/knip.json', '--no-progress'),
+    ),
   ]);
   const lockedRun = await verify(lockedTools.repo, '--base', lockedTools.head, '--tier', 'job', '--no-stamp');
-  assert.deepEqual(statusOf(lockedRun.out), { lint: 'failed', 'dead-code': 'failed' }, 'a missing locked tool fails, it does not skip');
-  for (const result of lockedRun.out.results) assert.match(result.message, /npm ci --prefix tooling\/quality --ignore-scripts --no-audit --no-fund/u, `${result.checkId}: the failure names the install command`);
+  assert.deepEqual(
+    statusOf(lockedRun.out),
+    { lint: 'failed', 'dead-code': 'failed' },
+    'a missing locked tool fails, it does not skip',
+  );
+  for (const result of lockedRun.out.results)
+    assert.match(
+      result.message,
+      /npm ci --prefix tooling\/quality --ignore-scripts --no-audit --no-fund/u,
+      `${result.checkId}: the failure names the install command`,
+    );
   assert.equal(lockedRun.status, 1, 'a missing locked tool fails the run');
 
   // The job tier runs a check only when a changed path (base..HEAD, or a tracked working-tree change) is under its covers; a directory entry ends in "/", any other entry is one file.
-  const selecting = name => makeRepo(name, [
-    check('by-file', node('-e', ''), { covers: ['tools/state-migration.mjs'] }),
-    check('by-dir', node('-e', ''), { covers: ['docs/'] }),
-    check('always', node('-e', '')),
-    check('manifest', node('-e', ''), { covers: ['package.json'] }),
-  ], [], { 'tools/state-migration.mjs': 'one', 'package.json': '{}' });
+  const selecting = (name) =>
+    makeRepo(
+      name,
+      [
+        check('by-file', node('-e', ''), { covers: ['tools/state-migration.mjs'] }),
+        check('by-dir', node('-e', ''), { covers: ['docs/'] }),
+        check('always', node('-e', '')),
+        check('manifest', node('-e', ''), { covers: ['package.json'] }),
+      ],
+      [],
+      { 'tools/state-migration.mjs': 'one', 'package.json': '{}' },
+    );
   const selectedBy = async (repo, base) => {
     const result = await verify(repo, '--base', base, '--tier', 'job', '--no-stamp');
-    return { result, ran: Object.entries(statusOf(result.out)).filter(([, status]) => status === 'passed').map(([id]) => id) };
+    return {
+      result,
+      ran: Object.entries(statusOf(result.out))
+        .filter(([, status]) => status === 'passed')
+        .map(([id]) => id),
+    };
   };
   const docsOnly = selecting('select-docs');
   write(docsOnly.repo, 'docs/a.md', 'x');
@@ -179,8 +354,11 @@ try {
   git(docsOnly.repo, 'commit', '-qm', 'docs');
   const docsRun = await selectedBy(docsOnly.repo, docsOnly.head);
   assert.deepEqual(docsRun.ran, ['by-dir', 'always'], 'a docs-only diff selects the docs and the always-run checks');
-  const skipped = docsRun.result.out.results.find(result => result.checkId === 'by-file');
-  assert.deepEqual([skipped.status, skipped.exitCode, skipped.message], ['not run', null, 'no changed path under its covers']);
+  const skipped = docsRun.result.out.results.find((result) => result.checkId === 'by-file');
+  assert.deepEqual(
+    [skipped.status, skipped.exitCode, skipped.message],
+    ['not run', null, 'no changed path under its covers'],
+  );
   assert.equal(docsRun.result.out.selection, 'covers');
   assert.equal(docsRun.result.status, 0, 'a check left out by selection does not fail the run');
   // An exact entry does not match a longer name, and a directory entry does not match a sibling that shares its prefix.
@@ -193,14 +371,22 @@ try {
   const exact = selecting('select-exact');
   write(exact.repo, 'tools/state-migration.mjs', 'two');
   git(exact.repo, 'commit', '-qam', 'tool');
-  assert.deepEqual((await selectedBy(exact.repo, exact.head)).ran, ['by-file', 'always'], 'a committed change to a covered file selects its check');
+  assert.deepEqual(
+    (await selectedBy(exact.repo, exact.head)).ran,
+    ['by-file', 'always'],
+    'a committed change to a covered file selects its check',
+  );
   // A tracked working-tree change counts, staged or not; an untracked file does not.
   const working = selecting('select-working');
   write(working.repo, 'package.json', '{"a":1}');
   write(working.repo, 'docs/untracked.md', 'x');
   assert.deepEqual((await selectedBy(working.repo, working.head)).ran, ['always', 'manifest']);
   git(working.repo, 'add', 'package.json');
-  assert.deepEqual((await selectedBy(working.repo, working.head)).ran, ['always', 'manifest'], 'a staged change counts as well');
+  assert.deepEqual(
+    (await selectedBy(working.repo, working.head)).ran,
+    ['always', 'manifest'],
+    'a staged change counts as well',
+  );
   // A rename counts under both names.
   const renamed = selecting('select-rename');
   mkdirSync(join(renamed.repo, 'docs'));
@@ -225,35 +411,90 @@ try {
   const wide = await verify(unrelated.repo, '--base', unrelated.head, '--tier', 'initiative');
   assert.deepEqual(Object.values(statusOf(wide.out)), ['passed', 'passed', 'passed', 'passed']);
   assert.equal(wide.out.selection, undefined);
-  assert.deepEqual(statusOf((await verify(unrelated.repo, '--base', unrelated.head, '--only', 'by-file')).out), { 'by-file': 'passed' });
+  assert.deepEqual(statusOf((await verify(unrelated.repo, '--base', unrelated.head, '--only', 'by-file')).out), {
+    'by-file': 'passed',
+  });
 
   // Checks overlap by default and keep their listed order: each of two checks waits for the other to start, so a one-at-a-time run times both out.
-  const rendezvous = (mine, theirs) => node('-e', `const fs = require('fs'); fs.writeFileSync(${JSON.stringify(mine)}, ''); const end = Date.now() + 6000; while (!fs.existsSync(${JSON.stringify(theirs)})) { if (Date.now() > end) process.exit(9); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); }`);
-  const flagA = join(temp, 'overlap-a.flag'), flagB = join(temp, 'overlap-b.flag');
+  const rendezvous = (mine, theirs) =>
+    node(
+      '-e',
+      `const fs = require('fs'); fs.writeFileSync(${JSON.stringify(mine)}, ''); const end = Date.now() + 6000; while (!fs.existsSync(${JSON.stringify(theirs)})) { if (Date.now() > end) process.exit(9); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); }`,
+    );
+  const flagA = join(temp, 'overlap-a.flag'),
+    flagB = join(temp, 'overlap-b.flag');
   const overlap = makeRepo('overlap', [
     check('first', rendezvous(flagA, flagB), { timeoutSeconds: 30 }),
     check('second', rendezvous(flagB, flagA), { timeoutSeconds: 30 }),
   ]);
   const together = await verify(overlap.repo, '--base', overlap.head, '--tier', 'job', '--no-stamp', '--jobs', '2');
-  assert.deepEqual(together.out.results.map(result => [result.checkId, result.status]), [['first', 'passed'], ['second', 'passed']]);
-  rmSync(flagA); rmSync(flagB);
+  assert.deepEqual(
+    together.out.results.map((result) => [result.checkId, result.status]),
+    [
+      ['first', 'passed'],
+      ['second', 'passed'],
+    ],
+  );
+  rmSync(flagA);
+  rmSync(flagB);
   const serial = await verify(overlap.repo, '--base', overlap.head, '--tier', 'job', '--no-stamp', '--jobs', '1');
-  assert.deepEqual(serial.out.results.map(result => [result.checkId, result.exitCode]), [['first', 9], ['second', 0]], '--jobs 1 runs one check at a time');
-  rmSync(flagA); rmSync(flagB);
+  assert.deepEqual(
+    serial.out.results.map((result) => [result.checkId, result.exitCode]),
+    [
+      ['first', 9],
+      ['second', 0],
+    ],
+    '--jobs 1 runs one check at a time',
+  );
+  rmSync(flagA);
+  rmSync(flagB);
   const byDefault = await verify(overlap.repo, '--base', overlap.head, '--tier', 'job', '--no-stamp');
-  assert.deepEqual(byDefault.out.results.map(result => [result.checkId, result.status]), [['first', 'passed'], ['second', 'passed']], 'checks overlap with no --jobs');
+  assert.deepEqual(
+    byDefault.out.results.map((result) => [result.checkId, result.status]),
+    [
+      ['first', 'passed'],
+      ['second', 'passed'],
+    ],
+    'checks overlap with no --jobs',
+  );
 
   // An exclusive check runs alone: the checks before it finish first and the later ones start after it ends. Under --jobs 2, a scheduler that ignores the flag starts `only` beside `before` and `after` beside `only`.
-  const exclusiveFlag = join(temp, 'exclusive.flag'), exclusiveDone = join(temp, 'exclusive.done');
+  const exclusiveFlag = join(temp, 'exclusive.flag'),
+    exclusiveDone = join(temp, 'exclusive.done');
   const exclusive = makeRepo('exclusive', [
-    check('before', node('-e', `const fs = require('fs'); const end = Date.now() + 1500; while (!fs.existsSync(${JSON.stringify(exclusiveFlag)})) { if (Date.now() > end) process.exit(0); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); } process.exit(9);`), { timeoutSeconds: 30 }),
-    check('only', node('-e', `const fs = require('fs'); fs.writeFileSync(${JSON.stringify(exclusiveFlag)}, ''); setTimeout(() => fs.writeFileSync(${JSON.stringify(exclusiveDone)}, ''), 250);`), { timeoutSeconds: 30, exclusive: true }),
-    check('after', node('-e', `process.exit(require('fs').existsSync(${JSON.stringify(exclusiveDone)}) ? 0 : 9)`), { timeoutSeconds: 30 }),
+    check(
+      'before',
+      node(
+        '-e',
+        `const fs = require('fs'); const end = Date.now() + 1500; while (!fs.existsSync(${JSON.stringify(exclusiveFlag)})) { if (Date.now() > end) process.exit(0); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); } process.exit(9);`,
+      ),
+      { timeoutSeconds: 30 },
+    ),
+    check(
+      'only',
+      node(
+        '-e',
+        `const fs = require('fs'); fs.writeFileSync(${JSON.stringify(exclusiveFlag)}, ''); setTimeout(() => fs.writeFileSync(${JSON.stringify(exclusiveDone)}, ''), 250);`,
+      ),
+      { timeoutSeconds: 30, exclusive: true },
+    ),
+    check('after', node('-e', `process.exit(require('fs').existsSync(${JSON.stringify(exclusiveDone)}) ? 0 : 9)`), {
+      timeoutSeconds: 30,
+    }),
   ]);
   const alone = await verify(exclusive.repo, '--base', exclusive.head, '--tier', 'job', '--no-stamp', '--jobs', '2');
-  assert.deepEqual(alone.out.results.map(result => [result.checkId, result.exitCode]), [['before', 0], ['only', 0], ['after', 0]], 'an exclusive check runs with no other check in flight');
+  assert.deepEqual(
+    alone.out.results.map((result) => [result.checkId, result.exitCode]),
+    [
+      ['before', 0],
+      ['only', 0],
+      ['after', 0],
+    ],
+    'an exclusive check runs with no other check in flight',
+  );
   // An exclusive check that this run will not start is not a barrier: `first` and `later` overlap across rows skipped by tier, platform and covers.
-  const skippedA = join(temp, 'skipped-exclusive-a.flag'), skippedB = join(temp, 'skipped-exclusive-b.flag');
+  const skippedA = join(temp, 'skipped-exclusive-a.flag'),
+    skippedB = join(temp, 'skipped-exclusive-b.flag');
   const skippedRun = makeRepo('exclusive-skipped', [
     check('first', rendezvous(skippedA, skippedB), { timeoutSeconds: 30 }),
     check('other-tier', node('-e', ''), { timeoutSeconds: 30, exclusive: true, cost: 'initiative' }),
@@ -261,15 +502,49 @@ try {
     check('unselected', node('-e', ''), { timeoutSeconds: 30, exclusive: true, covers: ['docs/not-changed.md'] }),
     check('later', rendezvous(skippedB, skippedA), { timeoutSeconds: 30 }),
   ]);
-  const overlapSkipped = await verify(skippedRun.repo, '--base', skippedRun.head, '--tier', 'job', '--no-stamp', '--jobs', '2');
-  assert.deepEqual(overlapSkipped.out.results.map(result => [result.checkId, result.status]), [['first', 'passed'], ['other-tier', 'not run'], ['other-platform', 'not run'], ['unselected', 'not run'], ['later', 'passed']], 'a skipped exclusive check is not a barrier');
-  rmSync(skippedA); rmSync(skippedB);
+  const overlapSkipped = await verify(
+    skippedRun.repo,
+    '--base',
+    skippedRun.head,
+    '--tier',
+    'job',
+    '--no-stamp',
+    '--jobs',
+    '2',
+  );
+  assert.deepEqual(
+    overlapSkipped.out.results.map((result) => [result.checkId, result.status]),
+    [
+      ['first', 'passed'],
+      ['other-tier', 'not run'],
+      ['other-platform', 'not run'],
+      ['unselected', 'not run'],
+      ['later', 'passed'],
+    ],
+    'a skipped exclusive check is not a barrier',
+  );
+  rmSync(skippedA);
+  rmSync(skippedB);
   for (const [index, value] of [1, 'yes', null].entries()) {
     const invalid = makeRepo(`exclusive-invalid-${index}`, [check('invalid', node('-e', ''), { exclusive: value })]);
-    assert.equal((await verify(invalid.repo, '--base', invalid.head, '--tier', 'job', '--no-stamp')).out.code, 'verification-invalid', `exclusive ${String(value)}`);
+    assert.equal(
+      (await verify(invalid.repo, '--base', invalid.head, '--tier', 'job', '--no-stamp')).out.code,
+      'verification-invalid',
+      `exclusive ${String(value)}`,
+    );
   }
-  for (const good of ['1', '12', '999']) assert.deepEqual(statusOf((await verify(tiers.repo, '--base', tiers.head, '--tier', 'job', '--no-stamp', '--jobs', good)).out), { 'job-one': 'passed', 'init-one': 'not run', 'ci-one': 'not run' }, `--jobs ${good}`);
-  for (const bad of ['0', '-1', 'x', '1d', '1000']) assert.equal((await verify(overlap.repo, '--base', overlap.head, '--tier', 'job', '--no-stamp', '--jobs', bad)).out.code, 'invalid-jobs', `--jobs ${bad}`);
+  for (const good of ['1', '12', '999'])
+    assert.deepEqual(
+      statusOf((await verify(tiers.repo, '--base', tiers.head, '--tier', 'job', '--no-stamp', '--jobs', good)).out),
+      { 'job-one': 'passed', 'init-one': 'not run', 'ci-one': 'not run' },
+      `--jobs ${good}`,
+    );
+  for (const bad of ['0', '-1', 'x', '1d', '1000'])
+    assert.equal(
+      (await verify(overlap.repo, '--base', overlap.head, '--tier', 'job', '--no-stamp', '--jobs', bad)).out.code,
+      'invalid-jobs',
+      `--jobs ${bad}`,
+    );
 
   // The approved file comes from the base, not from the candidate that may rewrite it.
   const approved = makeRepo('approved', [check('real', node('-e', 'process.exit(0)'))]);
@@ -297,7 +572,9 @@ try {
   // {primaryRoot} reaches an interpreter that exists only in the primary checkout, from the primary and from a linked worktree alike.
   const interpreter = process.platform === 'win32' ? 'bin/node-copy.exe' : 'bin/node-copy';
   const sameBinary = `const {realpathSync:r}=require('fs');process.exit(r(process.execPath)===r(process.argv[1])?0:7)`;
-  const rooted = makeRepo('rooted', [check('rooted', [`{primaryRoot}/${interpreter}`, '-e', sameBinary, `{primaryRoot}/${interpreter}`])]);
+  const rooted = makeRepo('rooted', [
+    check('rooted', [`{primaryRoot}/${interpreter}`, '-e', sameBinary, `{primaryRoot}/${interpreter}`]),
+  ]);
   mkdirSync(join(rooted.repo, 'bin'));
   copyFileSync(process.execPath, join(rooted.repo, interpreter));
   const linked = join(temp, 'rooted-linked');
@@ -306,18 +583,33 @@ try {
   const fromLinked = await verify(linked, '--base', rooted.head, '--tier', 'job', '--no-stamp');
   assert.equal(fromPrimary.out.results[0].status, 'passed', 'the placeholder resolves to the primary checkout itself');
   assert.equal(fromLinked.out.results[0].status, 'passed', 'a linked worktree runs the primary checkout interpreter');
-  assert.equal(fromLinked.out.results[0].argvSha256, fromPrimary.out.results[0].argvSha256, 'the stamp hashes the unresolved argv');
-  assert.equal(fromPrimary.out.results[0].argvSha256, sha256(JSON.stringify([`{primaryRoot}/${interpreter}`, '-e', sameBinary, `{primaryRoot}/${interpreter}`])));
+  assert.equal(
+    fromLinked.out.results[0].argvSha256,
+    fromPrimary.out.results[0].argvSha256,
+    'the stamp hashes the unresolved argv',
+  );
+  assert.equal(
+    fromPrimary.out.results[0].argvSha256,
+    sha256(JSON.stringify([`{primaryRoot}/${interpreter}`, '-e', sameBinary, `{primaryRoot}/${interpreter}`])),
+  );
   // A placeholder that does not lead its element names no path under the primary checkout, so the manifest is invalid.
-  for (const argv of [['node', 'x{primaryRoot}'], ['node', '{primaryRoot}x'], ['node', '{primaryRoot}/a{primaryRoot}']]) {
+  for (const argv of [
+    ['node', 'x{primaryRoot}'],
+    ['node', '{primaryRoot}x'],
+    ['node', '{primaryRoot}/a{primaryRoot}'],
+  ]) {
     const bad = makeRepo('bad-root', [check('bad-root', argv)]);
-    assert.equal((await verify(bad.repo, '--base', bad.head, '--tier', 'job', '--no-stamp')).out.code, 'verification-invalid', argv.join(' '));
+    assert.equal(
+      (await verify(bad.repo, '--base', bad.head, '--tier', 'job', '--no-stamp')).out.code,
+      'verification-invalid',
+      argv.join(' '),
+    );
     rmSync(bad.repo, { recursive: true, force: true });
   }
 
   // {primaryRoot} names the main working tree in every layout Git supports for it, and the root path is substituted literally.
   const printRoot = [check('root', node('-e', 'process.stdout.write(process.argv[1])', '{primaryRoot}'))];
-  const rootOf = async project => {
+  const rootOf = async (project) => {
     const { out } = await verify(project, '--base', git(project, 'rev-parse', 'HEAD'), '--tier', 'job', '--no-stamp');
     return out.results[0].status === 'passed' ? resolve(out.results[0].stdoutTail) : out.results[0];
   };
@@ -332,7 +624,11 @@ try {
   git(separate, 'worktree', 'add', '-q', '--detach', join(temp, 'separate-linked'));
   assert.equal(await rootOf(separate), separate, 'a --separate-git-dir checkout');
   const separateLinked = await rootOf(join(temp, 'separate-linked'));
-  assert.equal(separateLinked.status, 'refused', 'Git keeps no pointer from the git directory back to a primary working tree, so a wrong path is never guessed');
+  assert.equal(
+    separateLinked.status,
+    'refused',
+    'Git keeps no pointer from the git directory back to a primary working tree, so a wrong path is never guessed',
+  );
   assert.match(separateLinked.message, /cannot be derived/u);
 
   const inner = makeRepo('inner', printRoot);

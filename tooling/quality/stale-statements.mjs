@@ -9,10 +9,13 @@ export async function loadStatements(root) {
   if (!Array.isArray(list.statements)) throw new Error(`${listPath}: statements must be an array`);
   for (const [index, entry] of list.statements.entries()) {
     for (const field of ['phrase', 'reason', 'since']) {
-      if (typeof entry[field] !== 'string' || entry[field] === '') throw new Error(`${listPath}: every statement needs a non-empty ${field}`);
+      if (typeof entry[field] !== 'string' || entry[field] === '')
+        throw new Error(`${listPath}: every statement needs a non-empty ${field}`);
     }
-    if (entry.regex !== undefined && typeof entry.regex !== 'boolean') throw new Error(`${listPath}: statement ${index} regex must be a boolean`);
-    if (entry.scope !== undefined && typeof entry.scope !== 'string') throw new Error(`${listPath}: statement ${index} scope must be a string`);
+    if (entry.regex !== undefined && typeof entry.regex !== 'boolean')
+      throw new Error(`${listPath}: statement ${index} regex must be a boolean`);
+    if (entry.scope !== undefined && typeof entry.scope !== 'string')
+      throw new Error(`${listPath}: statement ${index} scope must be a string`);
   }
   return list.statements;
 }
@@ -20,7 +23,9 @@ export async function loadStatements(root) {
 // `*` stays inside one path segment and `**` crosses segments, as in an ordinary glob.
 function scopeMatches(scope, path) {
   if (scope === undefined) return true;
-  const source = scope.replace(/[.+?^${}()|[\]\\]/gu, '\\$&').replace(/\*\*|\*/gu, star => (star === '**' ? '.*' : '[^/]*'));
+  const source = scope
+    .replace(/[.+?^${}()|[\]\\]/gu, '\\$&')
+    .replace(/\*\*|\*/gu, (star) => (star === '**' ? '.*' : '[^/]*'));
   return new RegExp(`^${source}$`, 'u').test(path);
 }
 
@@ -34,7 +39,10 @@ export function findStale(statements, files) {
     const text = raw.replaceAll('\r\n', '\n');
     for (const entry of statements) {
       if (!scopeMatches(entry.scope, path)) continue;
-      const found = entry.regex === true ? new RegExp(entry.phrase, 'iu').test(text) : text.toLowerCase().includes(entry.phrase.toLowerCase());
+      const found =
+        entry.regex === true
+          ? new RegExp(entry.phrase, 'iu').test(text)
+          : text.toLowerCase().includes(entry.phrase.toLowerCase());
       if (found) hits.push({ path, phrase: entry.phrase, reason: entry.reason, since: entry.since });
     }
   }

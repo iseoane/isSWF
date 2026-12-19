@@ -15,14 +15,18 @@ const CODE = /\.(?:mjs|js|tsx)$/u;
 const RELATIVE = /(?:\bfrom\s*|\bimport\s*\(?\s*)['"](\.{1,2}\/[^'"]+)['"]/gu;
 const LITERAL = /['"`]((?:tools|tests|hooks|tooling)\/[\w./-]+\.(?:mjs|js|tsx))['"`]/gu;
 
-const covered = (covers, path) => covers.some(entry => (entry.endsWith('/') ? path.startsWith(entry) : path === entry));
+const covered = (covers, path) =>
+  covers.some((entry) => (entry.endsWith('/') ? path.startsWith(entry) : path === entry));
 
 function references(path, text) {
   const found = new Set();
-  for (const [, specifier] of text.matchAll(RELATIVE)) found.add(posix.normalize(posix.join(posix.dirname(path), specifier)));
+  for (const [, specifier] of text.matchAll(RELATIVE))
+    found.add(posix.normalize(posix.join(posix.dirname(path), specifier)));
   // A repository path in a string counts only in a test, where it names a script the test spawns; a tool's strings are messages and data.
   if (path.startsWith('tests/')) for (const [, literal] of text.matchAll(LITERAL)) found.add(literal);
-  return [...found].filter(candidate => CODE.test(candidate) && !candidate.includes('node_modules/') && existsSync(join(source, candidate)));
+  return [...found].filter(
+    (candidate) => CODE.test(candidate) && !candidate.includes('node_modules/') && existsSync(join(source, candidate)),
+  );
 }
 
 /** Every repository code file the entry reaches, the entry included. */
@@ -32,15 +36,29 @@ function closure(entry) {
   while (pending.length) {
     const path = pending.pop();
     for (const next of references(path, readFileSync(join(source, path), 'utf8'))) {
-      if (!seen.has(next)) { seen.add(next); pending.push(next); }
+      if (!seen.has(next)) {
+        seen.add(next);
+        pending.push(next);
+      }
     }
   }
   return [...seen].sort();
 }
 
 // The reader finds what it should: a relative import, a re-export, a dynamic import and a literal script path.
-const sample = references('tests/x.mjs', "import a from '../tools/isswf-verify.mjs'; export { b } from './support/verify-fixture.mjs'; await import('../tools/project-state.mjs'); run('tooling/quality/check-docs.mjs'); import 'node:fs'; run('tools/missing-file.mjs');");
-assert.deepEqual(sample.sort(), ['tools/isswf-verify.mjs', 'tests/support/verify-fixture.mjs', 'tools/project-state.mjs', 'tooling/quality/check-docs.mjs'].sort());
+const sample = references(
+  'tests/x.mjs',
+  "import a from '../tools/isswf-verify.mjs'; export { b } from './support/verify-fixture.mjs'; await import('../tools/project-state.mjs'); run('tooling/quality/check-docs.mjs'); import 'node:fs'; run('tools/missing-file.mjs');",
+);
+assert.deepEqual(
+  sample.sort(),
+  [
+    'tools/isswf-verify.mjs',
+    'tests/support/verify-fixture.mjs',
+    'tools/project-state.mjs',
+    'tooling/quality/check-docs.mjs',
+  ].sort(),
+);
 assert.deepEqual(references('tools/x.mjs', "run('tools/isswf-verify.mjs')"), [], 'a string in a tool is not a load');
 
 // Rows whose covers are deliberately narrower than their test's closure, each with its reason.
@@ -48,7 +66,10 @@ const NARROW = {
   'release-package': 'builds the whole package; runs in check-quality and CI',
 };
 for (const [id, reason] of Object.entries(NARROW)) {
-  assert.ok(checks.some(check => check.id === id), `the exemption for ${id} names no row`);
+  assert.ok(
+    checks.some((check) => check.id === id),
+    `the exemption for ${id} names no row`,
+  );
   assert.ok(reason.trim(), `the exemption for ${id} needs a reason`);
 }
 

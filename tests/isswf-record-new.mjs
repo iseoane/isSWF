@@ -26,25 +26,42 @@ try {
 
     for (const name of [...accepted, ...ignored]) {
       // checkRecord reports the missing template fields only for a name it treats as a record.
-      const { violations } = checkRecord({ path: `/p/.factory/initiatives/I0001/jobs/J001/${name}`, text: '# empty\n' });
+      const { violations } = checkRecord({
+        path: `/p/.factory/initiatives/I0001/jobs/J001/${name}`,
+        text: '# empty\n',
+      });
       assert.equal(violations.length > 0, accepted.includes(name), `checkRecord ${name}`);
       // guardRecord reads the file only for a name it treats as a record.
-      const report = await guardRecord({ path: `/p/.factory/initiatives/I0001/jobs/J001/${name}`, read: async () => '# empty\n', list: async () => [] });
+      const report = await guardRecord({
+        path: `/p/.factory/initiatives/I0001/jobs/J001/${name}`,
+        read: async () => '# empty\n',
+        list: async () => [],
+      });
       assert.equal(report !== undefined, accepted.includes(name), `guardRecord ${name}`);
     }
 
     // The snapshot and the status command list the same files of the job.
     const fs = {
-      list: async dir => (await readdir(dir, { withFileTypes: true })).map(entry => ({ name: entry.name, kind: entry.isDirectory() ? 'dir' : 'file' })),
-      stat: path => stat(path),
-      read: path => readFile(path, 'utf8'),
-      exists: path => access(path).then(() => true, () => false),
+      list: async (dir) =>
+        (await readdir(dir, { withFileTypes: true })).map((entry) => ({
+          name: entry.name,
+          kind: entry.isDirectory() ? 'dir' : 'file',
+        })),
+      stat: (path) => stat(path),
+      read: (path) => readFile(path, 'utf8'),
+      exists: (path) =>
+        access(path).then(
+          () => true,
+          () => false,
+        ),
     };
     const snapshot = await readSnapshot(project, fs);
-    const snapshotNames = snapshot.initiatives[0].jobs[0].rounds.flatMap(round => round.entries.map(entry => `${entry.id}.md`)).sort();
+    const snapshotNames = snapshot.initiatives[0].jobs[0].rounds
+      .flatMap((round) => round.entries.map((entry) => `${entry.id}.md`))
+      .sort();
     assert.deepEqual(snapshotNames, accepted, 'snapshot record names');
     const observed = await status({ project, initiative: 'I0001' });
-    const statusNames = observed.jobs[0].artifacts.reports.map(report => report.path.split(/[\\/]/u).pop()).sort();
+    const statusNames = observed.jobs[0].artifacts.reports.map((report) => report.path.split(/[\\/]/u).pop()).sort();
     assert.deepEqual(statusNames, accepted, 'status record names');
 
     // The pattern is one export that the four users share.
@@ -58,7 +75,14 @@ try {
     const base = 'b'.repeat(40);
     const prompt = `Brief .factory/initiatives/I0057/jobs/J007/brief-r2.md at checkpoint ${checkpoint}, target base ${base}.`;
     assert.equal(typeof checkReferences, 'function', 'the dispatch guard exports its reference parser');
-    assert.deepEqual(checkReferences(prompt), { initiative: 'I0057', job: 'J007', revision: '2', path: '.factory/initiatives/I0057/jobs/J007/brief-r2.md', checkpoint, base });
+    assert.deepEqual(checkReferences(prompt), {
+      initiative: 'I0057',
+      job: 'J007',
+      revision: '2',
+      path: '.factory/initiatives/I0057/jobs/J007/brief-r2.md',
+      checkpoint,
+      base,
+    });
   }
   // The exclusive create of the plan editor serves any file: a file that exists, or appears while the temporary file is written, is never replaced.
   {
@@ -69,10 +93,20 @@ try {
     const path = join(dir, 'A001.md');
     await createExclusive({ path, text: 'first\n', existsCode: 'record-exists' });
     assert.equal(await readFile(path, 'utf8'), 'first\n');
-    await assert.rejects(createExclusive({ path, text: 'second\n', existsCode: 'record-exists' }), { code: 'record-exists' });
+    await assert.rejects(createExclusive({ path, text: 'second\n', existsCode: 'record-exists' }), {
+      code: 'record-exists',
+    });
     assert.equal(await readFile(path, 'utf8'), 'first\n');
     const raced = join(dir, 'A002.md');
-    await assert.rejects(createExclusive({ path: raced, text: 'mine\n', existsCode: 'record-exists', beforeLink: () => writeFile(raced, 'theirs\n') }), { code: 'record-exists' });
+    await assert.rejects(
+      createExclusive({
+        path: raced,
+        text: 'mine\n',
+        existsCode: 'record-exists',
+        beforeLink: () => writeFile(raced, 'theirs\n'),
+      }),
+      { code: 'record-exists' },
+    );
     assert.equal(await readFile(raced, 'utf8'), 'theirs\n');
     assert.deepEqual((await readdir(dir)).sort(), ['A001.md', 'A002.md'], 'no temporary file is left behind');
   }
@@ -81,11 +115,12 @@ try {
     const { parseRunLine } = await load('isswf-snapshot-core.mjs');
     for (const name of ['attempt.md', 'review.md']) {
       const text = await readFile(join(source, '.factory/templates', name), 'utf8');
-      const runLine = text.split('\n').find(line => line.startsWith('- Run:'));
+      const runLine = text.split('\n').find((line) => line.startsWith('- Run:'));
       assert.deepEqual(parseRunLine(runLine), { host: 'claude', kind: 'agent', id: '<id>' }, `${name} Run line`);
     }
     const attempt = await readFile(join(source, '.factory/templates/attempt.md'), 'utf8');
-    for (const label of ['- Branch:', '- Candidate commit SHA:']) assert.ok(attempt.split('\n').includes(label), `attempt template has ${label}`);
+    for (const label of ['- Branch:', '- Candidate commit SHA:'])
+      assert.ok(attempt.split('\n').includes(label), `attempt template has ${label}`);
   }
   // `next` takes the job's highest number per kind over the working tree, the index, HEAD and every local and remote-tracking branch.
   {
@@ -99,12 +134,27 @@ try {
     git(project, 'add', '-A');
     git(project, 'commit', '-q', '-m', 'plan');
     const next = async (kind, ...extra) => {
-      const result = await inProcess(['next', '--project', project, '--initiative', 'I0001', '--job', 'J001', '--kind', kind, ...extra]);
+      const result = await inProcess([
+        'next',
+        '--project',
+        project,
+        '--initiative',
+        'I0001',
+        '--job',
+        'J001',
+        '--kind',
+        kind,
+        ...extra,
+      ]);
       assert.equal(result.status, 0, `next ${kind}: ${JSON.stringify(result.out)}`);
       return result.out;
     };
-    const expectNext = async (attempt, review, label) => assert.deepEqual([(await next('attempt')).id, (await next('review')).id], [attempt, review], label);
-    const commitFile = (name, message) => { git(project, 'add', '-f', join(jobRel, name)); git(project, 'commit', '-q', '-m', message); };
+    const expectNext = async (attempt, review, label) =>
+      assert.deepEqual([(await next('attempt')).id, (await next('review')).id], [attempt, review], label);
+    const commitFile = (name, message) => {
+      git(project, 'add', '-f', join(jobRel, name));
+      git(project, 'commit', '-q', '-m', message);
+    };
 
     await expectNext('A001', 'V001', 'a job without records');
     await writeFile(join(jobDir, 'A001.md'), 'x\n');
@@ -140,11 +190,31 @@ try {
     await expectNext('A006', 'V011', 'names outside the record pattern');
     // The last number cannot be exceeded.
     await writeFile(join(jobDir, 'A999.md'), 'x\n');
-    const full = spawnSync(process.execPath, [join(source, 'tools/isswf-record-new.mjs'), 'next', '--project', project, '--initiative', 'I0001', '--job', 'J001', '--kind', 'attempt'], { encoding: 'utf8', timeout: 30000 });
+    const full = spawnSync(
+      process.execPath,
+      [
+        join(source, 'tools/isswf-record-new.mjs'),
+        'next',
+        '--project',
+        project,
+        '--initiative',
+        'I0001',
+        '--job',
+        'J001',
+        '--kind',
+        'attempt',
+      ],
+      { encoding: 'utf8', timeout: 30000 },
+    );
     assert.equal(full.status, 1);
     assert.deepEqual(JSON.parse(full.stdout), { ok: false, code: 'ids-exhausted' });
     // Bad input is a usage refusal with exit 1.
-    for (const [args, code] of [[['--project', 'relative'], 'invalid-project'], [['--kind', 'plan'], 'invalid-kind'], [['--job', 'j 1'], 'invalid-job'], [['--initiative', 'X1'], 'invalid-initiative']]) {
+    for (const [args, code] of [
+      [['--project', 'relative'], 'invalid-project'],
+      [['--kind', 'plan'], 'invalid-kind'],
+      [['--job', 'j 1'], 'invalid-job'],
+      [['--initiative', 'X1'], 'invalid-initiative'],
+    ]) {
       const base = { '--project': project, '--initiative': 'I0001', '--job': 'J001', '--kind': 'attempt' };
       const merged = Object.entries({ ...base, [args[0]]: args[1] }).flat();
       const refused = await inProcess(['next', ...merged]);

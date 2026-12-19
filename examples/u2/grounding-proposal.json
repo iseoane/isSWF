@@ -17,11 +17,15 @@
     "objective": "Mostrar cuándo cambió el estado de una issue.",
     "scope": "Preparar una ficha para observar la fecha de última actualización de la issue.",
     "exclusions": ["No cambiar código ni publicar o integrar cambios."],
-    "acceptance": ["El informe de grounding contrasta la sospecha con evidencia citada del repositorio o registra que no encontró evidencia; no declara duplicate ni already-present sin evidencia."],
+    "acceptance": [
+      "El informe de grounding contrasta la sospecha con evidencia citada del repositorio o registra que no encontró evidencia; no declara duplicate ni already-present sin evidencia."
+    ],
     "risks": ["La sospecha puede no corresponder a comportamiento existente."],
     "dependencies": [],
     "context": ["No se ha observado evidencia que confirme la posible duplicación."],
-    "checks": ["Registrar una referencia y observación verificables, o indicar explícitamente que no se encontró evidencia."],
+    "checks": [
+      "Registrar una referencia y observación verificables, o indicar explícitamente que no se encontró evidencia."
+    ],
     "reviews": [],
     "base": "Desconocida.",
     "configuration": "Pendiente.",

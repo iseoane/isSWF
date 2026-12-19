@@ -14,18 +14,24 @@ export const DEFAULT_ACCEPTANCE = Object.freeze({ window: 10, maxMisses: 0, roll
 function criterionOf(text) {
   if (text === null) return { ...DEFAULT_ACCEPTANCE };
   let value;
-  try { value = JSON.parse(text); } catch { throw Error('invalid-acceptance'); }
+  try {
+    value = JSON.parse(text);
+  } catch {
+    throw Error('invalid-acceptance');
+  }
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('invalid-acceptance');
   const window = value.window ?? DEFAULT_ACCEPTANCE.window;
   const maxMisses = value.maxMisses ?? DEFAULT_ACCEPTANCE.maxMisses;
   const rollbackExercised = value.rollbackExercised ?? null;
-  if (!Number.isSafeInteger(window) || window < 1 || !Number.isSafeInteger(maxMisses) || maxMisses < 0) throw Error('invalid-acceptance');
-  if (rollbackExercised !== null && (typeof rollbackExercised !== 'string' || !rollbackExercised.trim())) throw Error('invalid-acceptance');
+  if (!Number.isSafeInteger(window) || window < 1 || !Number.isSafeInteger(maxMisses) || maxMisses < 0)
+    throw Error('invalid-acceptance');
+  if (rollbackExercised !== null && (typeof rollbackExercised !== 'string' || !rollbackExercised.trim()))
+    throw Error('invalid-acceptance');
   return { window, maxMisses, rollbackExercised };
 }
 
 async function completedJobs({ read, list }) {
-  const initiatives = ((await list('initiatives')) ?? []).filter(name => INITIATIVE.test(name)).sort();
+  const initiatives = ((await list('initiatives')) ?? []).filter((name) => INITIATIVE.test(name)).sort();
   const jobs = [];
   for (const initiative of initiatives) {
     const text = await read(`initiatives/${initiative}/plan.md`);
@@ -39,7 +45,10 @@ async function completedJobs({ read, list }) {
 async function initiativeBase({ git }, state, initiative) {
   const listed = await git(['log', '--reverse', '--format=%H', '--', `${state}/initiatives/${initiative}`]);
   if (listed.exitCode !== 0) return null;
-  const first = listed.stdout.split('\n').map(line => line.trim()).find(Boolean);
+  const first = listed.stdout
+    .split('\n')
+    .map((line) => line.trim())
+    .find(Boolean);
   if (!first) return null;
   const parents = await git(['rev-list', '--parents', '-n', '1', first]);
   if (parents.exitCode !== 0) return null;
@@ -51,43 +60,53 @@ function namesWindowJob(source, block, selected) {
   const match = INITIATIVE_MISS_FILE.exec(source);
   if (!match) return true;
   const named = [...new Set(block.match(BLOCK_JOB) ?? [])];
-  return !named.length || named.some(job => selected.has(`${match[1]}/${job}`));
+  return !named.length || named.some((job) => selected.has(`${match[1]}/${job}`));
 }
 
 async function recordedMisses({ read, list }, jobs) {
-  const initiatives = [...new Set(jobs.map(job => job.initiative))].sort();
+  const initiatives = [...new Set(jobs.map((job) => job.initiative))].sort();
   if (!initiatives.length) return [];
-  const selected = new Set(jobs.map(job => `${job.initiative}/${job.job}`));
+  const selected = new Set(jobs.map((job) => `${job.initiative}/${job.job}`));
   const selectedJobs = {
     read,
-    list: async path => {
+    list: async (path) => {
       const entries = await list(path);
       const match = /^initiatives\/(I\d+)\/jobs$/u.exec(path);
-      return match ? (entries ?? []).filter(name => selected.has(`${match[1]}/${name}`)) : entries;
+      return match ? (entries ?? []).filter((name) => selected.has(`${match[1]}/${name}`)) : entries;
     },
   };
   const { ledger } = await buildLedger({ ...selectedJobs, initiatives });
   const misses = [];
-  for (const source of [...new Set(ledger.flatMap(entry => entry.sources))]) {
+  for (const source of [...new Set(ledger.flatMap((entry) => entry.sources))]) {
     const text = await read(source);
-    for (const miss of missBlocksOf(text ?? '')) if (AUTOMATIC_KINDS.has(miss.kind) && namesWindowJob(source, miss.block, selected)) misses.push({ source, ...miss });
+    for (const miss of missBlocksOf(text ?? ''))
+      if (AUTOMATIC_KINDS.has(miss.kind) && namesWindowJob(source, miss.block, selected))
+        misses.push({ source, ...miss });
   }
   return misses;
 }
 
 async function detectedMisses({ git, jobs, state }) {
-  const initiatives = [...new Set(jobs.map(job => job.initiative))].sort();
-  const selected = new Set(jobs.map(job => `${job.initiative}/${job.job}`));
-  const misses = [], unmeasured = new Map(), squashIntegrated = [];
+  const initiatives = [...new Set(jobs.map((job) => job.initiative))].sort();
+  const selected = new Set(jobs.map((job) => `${job.initiative}/${job.job}`));
+  const misses = [],
+    unmeasured = new Map(),
+    squashIntegrated = [];
   for (const initiative of initiatives) {
     const base = await initiativeBase({ git }, state, initiative);
     const result = await detectMisses({ git, initiative, kinds: REQUIRED_KINDS, base: base ?? null });
-    misses.push(...result.misses.filter(miss => miss.job !== undefined && selected.has(`${initiative}/${miss.job}`)));
-    for (const entry of result.unchecked) if (!unmeasured.has(entry.kind)) unmeasured.set(entry.kind, `${entry.kind}-unmeasured`);
+    misses.push(...result.misses.filter((miss) => miss.job !== undefined && selected.has(`${initiative}/${miss.job}`)));
+    for (const entry of result.unchecked)
+      if (!unmeasured.has(entry.kind)) unmeasured.set(entry.kind, `${entry.kind}-unmeasured`);
     // A commit that names no single job cannot show whether a window job missed it, so uncovered-commit stays unmeasured instead of partial.
-    if (result.misses.some(miss => miss.kind === 'uncovered-commit' && miss.job === undefined)) unmeasured.set('uncovered-commit', 'uncovered-commit-unattributed');
+    if (result.misses.some((miss) => miss.kind === 'uncovered-commit' && miss.job === undefined))
+      unmeasured.set('uncovered-commit', 'uncovered-commit-unattributed');
     // A squash merge keeps none of the job's commits on the line, so its reverts and uncovered commits cannot be scanned from this history.
-    const squashed = await squashIntegratedJobs({ git, initiative, jobs: jobs.filter(job => job.initiative === initiative).map(job => job.job) });
+    const squashed = await squashIntegratedJobs({
+      git,
+      initiative,
+      jobs: jobs.filter((job) => job.initiative === initiative).map((job) => job.job),
+    });
     for (const job of squashed) squashIntegrated.push(`${initiative}/${job}`);
     if (squashed.length) for (const kind of REQUIRED_KINDS) unmeasured.set(kind, 'squash-integrated');
   }
@@ -108,11 +127,13 @@ export async function buildAcceptance({ read, list, git, state }) {
   const detected = await detectedMisses({ git, jobs, state });
 
   const counts = new Map();
-  const add = kind => counts.set(kind, (counts.get(kind) ?? 0) + 1);
+  const add = (kind) => counts.set(kind, (counts.get(kind) ?? 0) + 1);
   for (const miss of recorded) add(miss.kind);
   for (const miss of detected.misses) {
-    const duplicate = typeof miss.evidence === 'string' && miss.evidence
-      && recorded.some(entry => entry.kind === miss.kind && entry.block.includes(miss.evidence));
+    const duplicate =
+      typeof miss.evidence === 'string' &&
+      miss.evidence &&
+      recorded.some((entry) => entry.kind === miss.kind && entry.block.includes(miss.evidence));
     if (!duplicate) add(miss.kind);
   }
 
@@ -127,7 +148,8 @@ export async function buildAcceptance({ read, list, git, state }) {
 
   const reasons = [];
   if (completed.length < criterion.window) reasons.push('window-incomplete');
-  if ([...counts.values()].reduce((sum, count) => sum + count, 0) > criterion.maxMisses) reasons.push('misses-above-max');
+  if ([...counts.values()].reduce((sum, count) => sum + count, 0) > criterion.maxMisses)
+    reasons.push('misses-above-max');
   for (const kind of REQUIRED_KINDS) {
     const reason = detected.unmeasured.get(kind);
     if (reason !== undefined && !reasons.includes(reason)) reasons.push(reason);

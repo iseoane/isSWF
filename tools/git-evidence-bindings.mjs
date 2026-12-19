@@ -3,7 +3,16 @@ import { readFile, realpath, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { BRIEF_PATH, checkReferences, fullShaAfter } from './isswf-dispatch-guard-core.mjs';
 import { handoffReferences } from './isswf-handoff-core.mjs';
-import { assertSupportedDiffRepository, contentPath, diffArguments, diffEnvironment, runGit, validateBinding, validateContentBinding, validateDiffBinding } from './git-evidence.mjs';
+import {
+  assertSupportedDiffRepository,
+  contentPath,
+  diffArguments,
+  diffEnvironment,
+  runGit,
+  validateBinding,
+  validateContentBinding,
+  validateDiffBinding,
+} from './git-evidence.mjs';
 import { locateGit } from './trusted-git.mjs';
 
 // The binding limits of the reviewer's three evidence tools: the identity envelope, the raw patch and the raw content bytes, each
@@ -13,12 +22,16 @@ const MAX_CONTENT_PATHS = 64;
 const REVIEW_TIMEOUT_MS = 5000;
 const fail = (code, detail) => Object.assign(Error(detail ?? code), { code });
 
-const reviewPair = task => {
+const reviewPair = (task) => {
   // The guard's own parsers, so the binding cannot name a pair the guard did not verify: the candidate is the line-anchored
   // `candidate` line that refuses conflicting values, and the base is the first full SHA after the word "base" on its line.
   const candidate = handoffReferences(task).candidate;
   const base = fullShaAfter(task, 'base');
-  if (!base || !candidate) throw fail('references-required', 'a reviewer task needs the review prompt lines `base <sha>` and `candidate <sha>`');
+  if (!base || !candidate)
+    throw fail(
+      'references-required',
+      'a reviewer task needs the review prompt lines `base <sha>` and `candidate <sha>`',
+    );
   return { base, candidate };
 };
 
@@ -32,26 +45,61 @@ export async function reviewBindings({ project, task }) {
   // The isolated runner the evidence tools use, with the same deadline and no inherited `GIT_*`; a refusal is the launcher's own code.
   const run = (repository, argv, maxBuffer) => {
     const binding = { repository, gitExecutable, timeoutMs: REVIEW_TIMEOUT_MS };
-    try { return runGit(binding, argv, Date.now() + REVIEW_TIMEOUT_MS, maxBuffer); } catch (error) {
-      throw fail('review-git-failed', `the review binding cannot read ${base}..${candidate} in ${repository}: ${error.message}`);
+    try {
+      return runGit(binding, argv, Date.now() + REVIEW_TIMEOUT_MS, maxBuffer);
+    } catch (error) {
+      throw fail(
+        'review-git-failed',
+        `the review binding cannot read ${base}..${candidate} in ${repository}: ${error.message}`,
+      );
     }
   };
   const dotGit = await stat(join(project, '.git')).catch(() => undefined);
-  const repository = dotGit?.isDirectory() ? await realpath(project)
-    : await realpath(dirname(run(project, ['rev-parse', '--path-format=absolute', '--git-common-dir']).toString('utf8').trim()));
+  const repository = dotGit?.isDirectory()
+    ? await realpath(project)
+    : await realpath(
+        dirname(run(project, ['rev-parse', '--path-format=absolute', '--git-common-dir']).toString('utf8').trim()),
+      );
   // The evidence tools run these repository checks on every call; refuse here so an unsupported repository never starts a review.
-  try { await assertSupportedDiffRepository({ repository, gitExecutable, timeoutMs: REVIEW_TIMEOUT_MS }, Date.now() + REVIEW_TIMEOUT_MS); }
-  catch (error) { throw fail('binding-refused', `the review evidence binding is refused: ${error.message}`); }
-  const changed = run(repository, ['-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', '-z', base, candidate], 1 << 20).toString('utf8').split('\0').filter(Boolean);
+  try {
+    await assertSupportedDiffRepository(
+      { repository, gitExecutable, timeoutMs: REVIEW_TIMEOUT_MS },
+      Date.now() + REVIEW_TIMEOUT_MS,
+    );
+  } catch (error) {
+    throw fail('binding-refused', `the review evidence binding is refused: ${error.message}`);
+  }
+  const changed = run(
+    repository,
+    ['-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', '-z', base, candidate],
+    1 << 20,
+  )
+    .toString('utf8')
+    .split('\0')
+    .filter(Boolean);
   // The bound diff tool refuses a patch above its output bound, so the launch refuses the same review before a record or acpx exists.
   let patch;
   try {
-    patch = runGit({ repository, gitExecutable, timeoutMs: REVIEW_TIMEOUT_MS }, diffArguments(base, candidate), Date.now() + REVIEW_TIMEOUT_MS, REVIEW_LIMITS.diff + 1, diffEnvironment());
+    patch = runGit(
+      { repository, gitExecutable, timeoutMs: REVIEW_TIMEOUT_MS },
+      diffArguments(base, candidate),
+      Date.now() + REVIEW_TIMEOUT_MS,
+      REVIEW_LIMITS.diff + 1,
+      diffEnvironment(),
+    );
   } catch (error) {
-    if (error.message === 'git-output-limit') throw fail('diff-output-limit', `the review patch is over ${REVIEW_LIMITS.diff} bytes`);
-    throw fail('review-git-failed', `the review binding cannot read ${base}..${candidate} in ${repository}: ${error.message}`);
+    if (error.message === 'git-output-limit')
+      throw fail('diff-output-limit', `the review patch is over ${REVIEW_LIMITS.diff} bytes`);
+    throw fail(
+      'review-git-failed',
+      `the review binding cannot read ${base}..${candidate} in ${repository}: ${error.message}`,
+    );
   }
-  if (patch.length > REVIEW_LIMITS.diff) throw fail('diff-output-limit', `the review patch is ${patch.length} bytes; the binding allows at most ${REVIEW_LIMITS.diff}`);
+  if (patch.length > REVIEW_LIMITS.diff)
+    throw fail(
+      'diff-output-limit',
+      `the review patch is ${patch.length} bytes; the binding allows at most ${REVIEW_LIMITS.diff}`,
+    );
   // The brief path is the guard's: its own parser decides whether the task names one, and its reader resolves the path the same prompt wrote.
   const brief = BRIEF_PATH.test(task) ? checkReferences(task).path : undefined;
   const paths = [...new Set([...changed, 'REVIEW.md', ...(brief ? [brief] : [])])];
@@ -59,8 +107,19 @@ export async function reviewBindings({ project, task }) {
   const envelope = await readFile(handoffReferences(task).path, 'utf8').then(JSON.parse, () => undefined);
   const consumers = Array.isArray(envelope?.consumers?.files) ? envelope.consumers.files.filter(contentPath) : [];
   for (const path of consumers) if (paths.length < MAX_CONTENT_PATHS && !paths.includes(path)) paths.push(path);
-  if (paths.length > MAX_CONTENT_PATHS) throw fail('content-paths-out-of-range', `the review names ${paths.length} content paths; the binding allows at most ${MAX_CONTENT_PATHS}`);
-  const common = { version: 1, repository, baseSha: base, candidateSha: candidate, gitExecutable, timeoutMs: REVIEW_TIMEOUT_MS };
+  if (paths.length > MAX_CONTENT_PATHS)
+    throw fail(
+      'content-paths-out-of-range',
+      `the review names ${paths.length} content paths; the binding allows at most ${MAX_CONTENT_PATHS}`,
+    );
+  const common = {
+    version: 1,
+    repository,
+    baseSha: base,
+    candidateSha: candidate,
+    gitExecutable,
+    timeoutMs: REVIEW_TIMEOUT_MS,
+  };
   const bindings = {
     'isswf.git-evidence/1': { ...common, outputBytes: REVIEW_LIMITS.identity },
     'isswf.git-evidence.diff/1': { ...common, outputBytes: REVIEW_LIMITS.diff },

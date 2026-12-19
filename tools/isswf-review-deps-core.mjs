@@ -6,12 +6,16 @@ import { recordError } from './isswf-record-new-core.mjs';
 import { LOCKED_INSTALLS } from './isswf-worktree-core.mjs';
 
 // A directory junction needs no privilege on Windows, where a directory symlink does.
-const linkType = platform => (platform === 'win32' ? 'junction' : 'dir');
+const linkType = (platform) => (platform === 'win32' ? 'junction' : 'dir');
 
-const present = path => lstat(path).then(() => true, () => false);
-const textOf = path => readFile(path, 'utf8').catch(() => undefined);
-const lines = text => text?.replaceAll('\r\n', '\n');
-const installCommand = name => `npm ci --prefix ${name} --ignore-scripts --no-audit --no-fund`;
+const present = (path) =>
+  lstat(path).then(
+    () => true,
+    () => false,
+  );
+const textOf = (path) => readFile(path, 'utf8').catch(() => undefined);
+const lines = (text) => text?.replaceAll('\r\n', '\n');
+const installCommand = (name) => `npm ci --prefix ${name} --ignore-scripts --no-audit --no-fund`;
 
 /**
  * The installed copy of one locked install in the project checkout, or the refusal that says why it cannot serve the candidate: `ours`
@@ -19,9 +23,17 @@ const installCommand = name => `npm ci --prefix ${name} --ignore-scripts --no-au
  */
 async function requireShareable({ source, name, parts, where, ours }) {
   const installed = join(source, ...parts, 'node_modules');
-  if (!(await present(installed))) throw recordError('review-deps-missing', { field: name, detail: `${installed} does not exist: run \`${installCommand(name)}\` in ${source} and prepare the review again` });
+  if (!(await present(installed)))
+    throw recordError('review-deps-missing', {
+      field: name,
+      detail: `${installed} does not exist: run \`${installCommand(name)}\` in ${source} and prepare the review again`,
+    });
   const theirs = lines(await textOf(join(source, ...parts, 'package-lock.json')));
-  if (theirs === undefined || ours === undefined || theirs !== lines(ours)) throw recordError('review-deps-lock-differs', { field: name, detail: `the lockfile of ${source} differs from the candidate's: run \`${installCommand(name)}\` in ${where} and prepare the review again` });
+  if (theirs === undefined || ours === undefined || theirs !== lines(ours))
+    throw recordError('review-deps-lock-differs', {
+      field: name,
+      detail: `the lockfile of ${source} differs from the candidate's: run \`${installCommand(name)}\` in ${where} and prepare the review again`,
+    });
   return installed;
 }
 
@@ -31,7 +43,13 @@ async function requireShareable({ source, name, parts, where, ours }) {
  */
 export async function checkLockedInstalls({ source, candidate, git, where }) {
   for (const name of LOCKED_INSTALLS) {
-    const show = file => { try { return git(['show', `${candidate}:${name}/${file}`]); } catch { return undefined; } };
+    const show = (file) => {
+      try {
+        return git(['show', `${candidate}:${name}/${file}`]);
+      } catch {
+        return undefined;
+      }
+    };
     if (show('package.json') === undefined) continue;
     await requireShareable({ source, name, parts: name.split('/'), where, ours: show('package-lock.json') });
   }
@@ -49,8 +67,22 @@ export async function shareLockedInstalls({ source, checkout, git, platform = pr
   const plan = [];
   for (const name of LOCKED_INSTALLS) {
     const parts = name.split('/');
-    if (!(await present(join(checkout, ...parts, 'package.json'))) || await present(join(checkout, ...parts, 'node_modules'))) continue;
-    plan.push({ name, parts, installed: await requireShareable({ source, name, parts, where: checkout, ours: await textOf(join(checkout, ...parts, 'package-lock.json')) }) });
+    if (
+      !(await present(join(checkout, ...parts, 'package.json'))) ||
+      (await present(join(checkout, ...parts, 'node_modules')))
+    )
+      continue;
+    plan.push({
+      name,
+      parts,
+      installed: await requireShareable({
+        source,
+        name,
+        parts,
+        where: checkout,
+        ours: await textOf(join(checkout, ...parts, 'package-lock.json')),
+      }),
+    });
   }
   if (plan.length === 0) return;
   const exclude = resolve(checkout, git(['rev-parse', '--git-path', 'info/exclude']).trim());
@@ -58,7 +90,8 @@ export async function shareLockedInstalls({ source, checkout, git, platform = pr
   await mkdir(dirname(exclude), { recursive: true });
   for (const { name, parts, installed } of plan) {
     const pattern = `/${name}/node_modules`;
-    if (!known.split(/\r?\n/u).includes(pattern)) await appendFile(exclude, `${known === '' || known.endsWith('\n') ? '' : '\n'}${pattern}\n`);
+    if (!known.split(/\r?\n/u).includes(pattern))
+      await appendFile(exclude, `${known === '' || known.endsWith('\n') ? '' : '\n'}${pattern}\n`);
     await link(installed, join(checkout, ...parts, 'node_modules'), linkType(platform));
   }
 }

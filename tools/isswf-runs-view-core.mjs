@@ -14,11 +14,13 @@ const TEXT_MAX = 80;
 const WINDOWS_ABSOLUTE = /^(?:[\\/]|[A-Za-z]:[\\/])/u;
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/gu;
 
-const separator = base => (String(base).includes('\\') ? '\\' : '/');
+const separator = (base) => (String(base).includes('\\') ? '\\' : '/');
 const pathJoin = (base, ...parts) => [String(base).replace(/[\\/]+$/u, ''), ...parts].join(separator(base));
 // Untrusted text reaches the terminal: control characters, including escape bytes, are dropped.
 const plain = (text, max = TEXT_MAX) => {
-  const clean = String(text ?? '').replace(CONTROL, '').trim();
+  const clean = String(text ?? '')
+    .replace(CONTROL, '')
+    .trim();
   return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
 };
 
@@ -27,7 +29,12 @@ const plain = (text, max = TEXT_MAX) => {
  * `defaultAcpxPath` in `tools/isswf-dispatch-core.mjs` resolves the pinned prefix from the same directory.
  */
 export function userDataDir({ env = {}, platform = 'linux' } = {}) {
-  const absolute = value => typeof value === 'string' && value !== '' && (platform === 'win32' ? WINDOWS_ABSOLUTE.test(value) : value.startsWith('/')) ? value : undefined;
+  const absolute = (value) =>
+    typeof value === 'string' &&
+    value !== '' &&
+    (platform === 'win32' ? WINDOWS_ABSOLUTE.test(value) : value.startsWith('/'))
+      ? value
+      : undefined;
   if (platform === 'win32') return absolute(env.LOCALAPPDATA);
   const home = absolute(env.HOME);
   return absolute(env.XDG_DATA_HOME) ?? (home === undefined ? undefined : pathJoin(home, '.local', 'share'));
@@ -41,7 +48,13 @@ export function runIndexDir({ env, platform = 'linux' } = {}) {
 }
 
 /** What `isswf dispatch` writes to `<index>/<dispatchId>.json`: paths and the id only, no task text. */
-export const indexEntry = ({ dispatchId, project, recordDir }) => ({ version: 1, kind: 'isswf.dispatch.index', dispatchId, project, recordDir });
+export const indexEntry = ({ dispatchId, project, recordDir }) => ({
+  version: 1,
+  kind: 'isswf.dispatch.index',
+  dispatchId,
+  project,
+  recordDir,
+});
 
 /**
  * Classifies one record directory as `running` (pid alive, no `result.json`), `finished` (`result.json` present) or `orphaned` (pid gone, no `result.json`).
@@ -53,18 +66,24 @@ export async function classifyRecord(fs, recordDir, pidAlive) {
   try {
     if ((await fs.stat(runPath)).size > RUN_RECORD_BYTES) return undefined;
     run = JSON.parse(await fs.read(runPath));
-  } catch { return undefined; }
+  } catch {
+    return undefined;
+  }
   if (run === null || typeof run !== 'object' || !Number.isSafeInteger(run.pid) || run.pid < 1) return undefined;
   if (await fs.exists(pathJoin(recordDir, 'result.json'))) return { recordDir, run, state: 'finished' };
   return { recordDir, run, state: (await pidAlive(run.pid)) ? 'running' : 'orphaned' };
 }
 
-const slashed = path => path.replaceAll('\\', '/').replace(/\/+$/u, '').replace(/^[A-Za-z]:/u, drive => drive.toLowerCase());
+const slashed = (path) =>
+  path
+    .replaceAll('\\', '/')
+    .replace(/\/+$/u, '')
+    .replace(/^[A-Za-z]:/u, (drive) => drive.toLowerCase());
 
 // A linked worktree belongs to the project whose Git common directory it shares. `commonDirs` memoizes the lookups of one read.
 async function sameProject(fs, project, candidate, commonDirs) {
   if (slashed(project) === slashed(candidate)) return true;
-  const commonDir = path => commonDirs.get(path) ?? commonDirs.set(path, gitCommonDir(fs, path)).get(path);
+  const commonDir = (path) => commonDirs.get(path) ?? commonDirs.set(path, gitCommonDir(fs, path)).get(path);
   const [mine, theirs] = await Promise.all([commonDir(project), commonDir(candidate)]);
   return mine !== null && mine === theirs;
 }
@@ -77,28 +96,45 @@ async function sameProject(fs, project, candidate, commonDirs) {
  */
 export async function readRunsByProject(fs, { indexDir, projects, pidAlive }) {
   let names;
-  try { names = (await fs.list(indexDir)).map(item => item.name).filter(name => typeof name === 'string' && name.endsWith('.json')); } catch { return []; }
+  try {
+    names = (await fs.list(indexDir))
+      .map((item) => item.name)
+      .filter((name) => typeof name === 'string' && name.endsWith('.json'));
+  } catch {
+    return [];
+  }
   const commonDirs = new Map();
-  const read = async name => {
+  const read = async (name) => {
     const path = pathJoin(indexDir, name);
     let entry;
     try {
       if ((await fs.stat(path)).size > INDEX_ENTRY_BYTES) return undefined;
       entry = JSON.parse(await fs.read(path));
-    } catch { return undefined; }
-    if (typeof entry?.recordDir !== 'string' || typeof entry.project !== 'string' || typeof entry.dispatchId !== 'string') return undefined;
+    } catch {
+      return undefined;
+    }
+    if (
+      typeof entry?.recordDir !== 'string' ||
+      typeof entry.project !== 'string' ||
+      typeof entry.dispatchId !== 'string'
+    )
+      return undefined;
     const classified = await classifyRecord(fs, entry.recordDir, pidAlive);
     if (classified === undefined || classified.state === 'finished') return undefined;
     for (const project of projects) {
-      if (await sameProject(fs, project, entry.project, commonDirs)) return { project, run: { ...classified, dispatchId: entry.dispatchId } };
+      if (await sameProject(fs, project, entry.project, commonDirs))
+        return { project, run: { ...classified, dispatchId: entry.dispatchId } };
     }
     return undefined;
   };
   const found = (await Promise.all(names.map(read))).filter(Boolean);
   return projects.flatMap((project, position) => {
     if (projects.indexOf(project) !== position) return [];
-    const runs = found.filter(item => item.project === project).map(item => item.run)
-      .sort((x, y) => String(x.run.startedAt).localeCompare(String(y.run.startedAt))).slice(-MAX_INDEX_ENTRIES);
+    const runs = found
+      .filter((item) => item.project === project)
+      .map((item) => item.run)
+      .sort((x, y) => String(x.run.startedAt).localeCompare(String(y.run.startedAt)))
+      .slice(-MAX_INDEX_ENTRIES);
     return runs.length ? [{ project, runs }] : [];
   });
 }
@@ -124,10 +160,19 @@ export function tailActivity(text) {
   const found = {};
   for (const line of String(text ?? '').split(/\r?\n/u)) {
     let update;
-    try { update = JSON.parse(line)?.params?.update; } catch { continue; }
+    try {
+      update = JSON.parse(line)?.params?.update;
+    } catch {
+      continue;
+    }
     if (update?.sessionUpdate === 'usage_update') {
       if (Number.isSafeInteger(update.used) && update.used >= 0) found.tokens = update.used;
-      const amount = typeof update.cost === 'number' ? update.cost : update.cost?.currency === 'USD' ? update.cost.amount : undefined;
+      const amount =
+        typeof update.cost === 'number'
+          ? update.cost
+          : update.cost?.currency === 'USD'
+            ? update.cost.amount
+            : undefined;
       if (typeof amount === 'number' && Number.isFinite(amount) && amount >= 0) found.costUsd = amount;
     } else if (update?.sessionUpdate === 'tool_call' || update?.sessionUpdate === 'tool_call_update') {
       const action = plain(update.title ?? update.kind);
@@ -165,15 +210,21 @@ export async function readTailWith(run, path, { windows, bytes = TAIL_BYTES }) {
 export async function readStreamTail(fs, path) {
   try {
     const { size } = await fs.stat(path);
-    const dropPartial = text => (size > TAIL_BYTES ? text.slice(text.indexOf('\n') + 1) : text);
+    const dropPartial = (text) => (size > TAIL_BYTES ? text.slice(text.indexOf('\n') + 1) : text);
     if (typeof fs.readTail === 'function') {
-      try { return dropPartial(await fs.readTail(path, TAIL_BYTES)); } catch { /* the capped whole read below stands in */ }
+      try {
+        return dropPartial(await fs.readTail(path, TAIL_BYTES));
+      } catch {
+        /* the capped whole read below stands in */
+      }
     }
     if (size > UNRANGED_MAX_BYTES) return undefined;
     const text = await fs.read(path);
     if (text.length <= TAIL_BYTES) return text;
     return text.slice(-TAIL_BYTES).replace(/^[^\n]*\n/u, '');
-  } catch { return undefined; }
+  } catch {
+    return undefined;
+  }
 }
 
 const ENGLISH = { tokens: 'tok', orphaned: 'orphaned' };
@@ -186,7 +237,7 @@ function abbreviated(n) {
 
 function elapsed(ms) {
   const seconds = Math.max(0, Math.floor(ms / 1000));
-  const pad = n => String(n).padStart(2, '0');
+  const pad = (n) => String(n).padStart(2, '0');
   const [h, m, s] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60];
   return h > 0 ? `${h}h${pad(m)}m${pad(s)}s` : m > 0 ? `${m}m${pad(s)}s` : `${s}s`;
 }
@@ -198,13 +249,19 @@ function elapsed(ms) {
 export function runLine({ run, state }, { now, activity = {}, labels = ENGLISH } = {}) {
   const started = Date.parse(run.startedAt);
   const parts = [
-    [run.initiative, run.job].filter(Boolean).map(value => plain(value, 16)).join('/') || '-',
+    [run.initiative, run.job]
+      .filter(Boolean)
+      .map((value) => plain(value, 16))
+      .join('/') || '-',
     plain(String(run.role ?? '').replace(/^isswf-/u, ''), 24),
-    [run.model, run.effort].filter(Boolean).map(value => plain(value, 40)).join(' '),
+    [run.model, run.effort]
+      .filter(Boolean)
+      .map((value) => plain(value, 40))
+      .join(' '),
     Number.isFinite(started) && Number.isFinite(now) ? elapsed(now - started) : '',
     typeof activity.tokens === 'number' ? `${abbreviated(activity.tokens)} ${labels.tokens}` : '',
     typeof activity.costUsd === 'number' ? `$${activity.costUsd.toFixed(2)}` : '',
     state === 'orphaned' ? labels.orphaned : '',
   ];
-  return { summary: parts.filter(part => part !== '').join(' · '), action: activity.action ?? '' };
+  return { summary: parts.filter((part) => part !== '').join(' · '), action: activity.action ?? '' };
 }

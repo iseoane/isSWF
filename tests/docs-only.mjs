@@ -14,7 +14,8 @@ for (const paths of [
   ['README.md', 'README.es.md', 'GLOSSARY.md', 'GLOSSARY.es.md', 'AGENTS.md'],
   ['.factory/initiatives/I0084/plan.md', '.isswf/initiatives/I0001/jobs/J001/A001.md'],
   ['docs/en/index.md', '.factory/initiatives/I0084/plan.md', 'README.md'],
-]) assert.equal(docsOnly(paths), true, paths.join(', '));
+])
+  assert.equal(docsOnly(paths), true, paths.join(', '));
 
 // Any other path, a generated diagram output or source, or an unknown change set, runs everything.
 for (const paths of [
@@ -40,10 +41,11 @@ for (const paths of [
   ['docs/en/workflow.html'],
   ['docs/workflow-index.html'],
   ['docs/diagrams/flow.json'],
-]) assert.equal(docsOnly(paths), false, paths.join(', '));
+])
+  assert.equal(docsOnly(paths), false, paths.join(', '));
 
 // The CLI reads NUL-separated paths on stdin and prints the answer for the workflow.
-const run = input => spawnSync(process.execPath, [script], { input, encoding: 'utf8' });
+const run = (input) => spawnSync(process.execPath, [script], { input, encoding: 'utf8' });
 const docs = run('docs/en/index.md\0README.md\0');
 assert.equal(docs.status, 0, docs.stderr);
 assert.equal(docs.stdout, 'docs_only=true\n');

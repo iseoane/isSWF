@@ -14,21 +14,35 @@ const git = await realpath(gitPath);
 const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-git-content-')));
 const cli = join(source, 'tools/git-evidence.mjs');
 function gitRun(args, expected = 0) {
-  const result = spawnSync(git, gitFixtureArgs(args), { cwd: root, encoding: 'utf8', timeout: 10000, maxBuffer: 1024 * 1024 });
+  const result = spawnSync(git, gitFixtureArgs(args), {
+    cwd: root,
+    encoding: 'utf8',
+    timeout: 10000,
+    maxBuffer: 1024 * 1024,
+  });
   assert.ifError(result.error);
   assert.equal(result.status, expected, `${args.join(' ')}\n${result.stderr}`);
   return result.stdout.trim();
 }
 async function assertStalledContentInput() {
-  const child = spawn(process.execPath, [cli, 'content', 'candidate', 'known file.txt'], { cwd: source, stdio: ['pipe', 'pipe', 'ignore'] });
-  let stdout = '', forced = false;
-  child.stdout.on('data', chunk => { stdout += chunk; });
+  const child = spawn(process.execPath, [cli, 'content', 'candidate', 'known file.txt'], {
+    cwd: source,
+    stdio: ['pipe', 'pipe', 'ignore'],
+  });
+  let stdout = '',
+    forced = false;
+  child.stdout.on('data', (chunk) => {
+    stdout += chunk;
+  });
   child.stdin.on('error', () => {});
   const closed = new Promise((done, reject) => {
     child.once('error', reject);
     child.once('close', (code, signal) => done({ code, signal }));
   });
-  const guard = setTimeout(() => { forced = true; child.kill('SIGKILL'); }, 5000);
+  const guard = setTimeout(() => {
+    forced = true;
+    child.kill('SIGKILL');
+  }, 5000);
   try {
     child.stdin.write('{"version":1}');
     const result = await closed;
@@ -48,7 +62,13 @@ async function assertStalledContentInput() {
   }
 }
 function invoke(binding, args = ['content']) {
-  const result = spawnSync(process.execPath, [cli, ...args], { cwd: source, input: JSON.stringify(binding), encoding: 'utf8', timeout: 15000, maxBuffer: 263168 });
+  const result = spawnSync(process.execPath, [cli, ...args], {
+    cwd: source,
+    input: JSON.stringify(binding),
+    encoding: 'utf8',
+    timeout: 15000,
+    maxBuffer: 263168,
+  });
   assert.ifError(result.error);
   return { status: result.status, output: JSON.parse(result.stdout) };
 }
@@ -69,33 +89,111 @@ try {
   const unicodeBytes = Buffer.from([0, 0xfe, 0x80, 10]);
   await writeFile(join(root, 'naïve ñ.bin'), unicodeBytes);
   gitRun(['add', '-A']);
-  gitRun(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'base']);
+  gitRun([
+    '-c',
+    'user.name=Fixture',
+    '-c',
+    'user.email=fixture@example.invalid',
+    '-c',
+    'commit.gpgsign=false',
+    'commit',
+    '-qm',
+    'base',
+  ]);
   const baseSha = gitRun(['rev-parse', 'HEAD']);
   await writeFile(join(root, 'known file.txt'), 'candidate\n');
   await rm(join(root, 'empty.bin'));
   await writeFile(join(root, 'added.txt'), 'added\r\n');
   gitRun(['add', '-A']);
-  gitRun(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'candidate']);
+  gitRun([
+    '-c',
+    'user.name=Fixture',
+    '-c',
+    'user.email=fixture@example.invalid',
+    '-c',
+    'commit.gpgsign=false',
+    'commit',
+    '-qm',
+    'candidate',
+  ]);
   let candidateSha = gitRun(['rev-parse', 'HEAD']);
   const linkObject = gitRun(['hash-object', '-w', 'known file.txt']);
   gitRun(['update-index', '--add', '--cacheinfo', `120000,${linkObject},link-entry`]);
   gitRun(['update-index', '--add', '--cacheinfo', `160000,${baseSha},submodule-entry`]);
-  gitRun(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'unsupported entry fixtures']);
+  gitRun([
+    '-c',
+    'user.name=Fixture',
+    '-c',
+    'user.email=fixture@example.invalid',
+    '-c',
+    'commit.gpgsign=false',
+    'commit',
+    '-qm',
+    'unsupported entry fixtures',
+  ]);
   candidateSha = gitRun(['rev-parse', 'HEAD']);
-  const binding = { version: 1, repository: root, baseSha, candidateSha, gitExecutable: git, timeoutMs: 5000, outputBytes: 8192, paths: ['known file.txt', 'empty.bin', 'large.bin', 'naïve ñ.bin', 'added.txt', 'absent.txt', 'dir/f.txt', 'dir', 'limit.bin', 'over-by-one.bin', 'link-entry', 'submodule-entry', 'huge.bin'] };
+  const binding = {
+    version: 1,
+    repository: root,
+    baseSha,
+    candidateSha,
+    gitExecutable: git,
+    timeoutMs: 5000,
+    outputBytes: 8192,
+    paths: [
+      'known file.txt',
+      'empty.bin',
+      'large.bin',
+      'naïve ñ.bin',
+      'added.txt',
+      'absent.txt',
+      'dir/f.txt',
+      'dir',
+      'limit.bin',
+      'over-by-one.bin',
+      'link-entry',
+      'submodule-entry',
+      'huge.bin',
+    ],
+  };
   const protectedFiles = ['known file.txt', 'large.bin', 'naïve ñ.bin', 'added.txt', '.git/index', '.git/config'];
-  const before = await Promise.all(protectedFiles.map(path => readFile(join(root, path))));
+  const before = await Promise.all(protectedFiles.map((path) => readFile(join(root, path))));
 
   const result = invoke(binding, ['content', 'base', 'known file.txt']);
   assert.equal(result.status, 0, 'public content CLI returns a bound regular committed blob');
-  assert.deepEqual({ status: result.output.status, operation: result.output.operation, commitSha: result.output.commitSha, path: result.output.path, contentEncoding: result.output.contentEncoding, contentBytes: result.output.contentBytes, contentSha256: result.output.contentSha256 }, {
-    status: 'ok', operation: 'content', commitSha: baseSha, path: 'known file.txt', contentEncoding: 'base64', contentBytes: bytes.length, contentSha256: createHash('sha256').update(bytes).digest('hex'),
-  });
-  assert.equal(Buffer.from(result.output.content, 'base64').compare(bytes), 0, 'BOM, CRLF, invalid UTF-8 and NUL remain byte-exact');
+  assert.deepEqual(
+    {
+      status: result.output.status,
+      operation: result.output.operation,
+      commitSha: result.output.commitSha,
+      path: result.output.path,
+      contentEncoding: result.output.contentEncoding,
+      contentBytes: result.output.contentBytes,
+      contentSha256: result.output.contentSha256,
+    },
+    {
+      status: 'ok',
+      operation: 'content',
+      commitSha: baseSha,
+      path: 'known file.txt',
+      contentEncoding: 'base64',
+      contentBytes: bytes.length,
+      contentSha256: createHash('sha256').update(bytes).digest('hex'),
+    },
+  );
+  assert.equal(
+    Buffer.from(result.output.content, 'base64').compare(bytes),
+    0,
+    'BOM, CRLF, invalid UTF-8 and NUL remain byte-exact',
+  );
   const unicodePath = invoke(binding, ['content', 'base', 'naïve ñ.bin']);
   assert.equal(unicodePath.status, 0);
   assert.equal(unicodePath.output.path, 'naïve ñ.bin');
-  assert.deepEqual(Buffer.from(unicodePath.output.content, 'base64'), unicodeBytes, 'Unicode and spaces in committed paths resolve exactly');
+  assert.deepEqual(
+    Buffer.from(unicodePath.output.content, 'base64'),
+    unicodeBytes,
+    'Unicode and spaces in committed paths resolve exactly',
+  );
   const empty = invoke(binding, ['content', 'base', 'empty.bin']);
   assert.equal(empty.status, 0);
   assert.equal(empty.output.contentBytes, 0, 'present empty blob is not absence');
@@ -114,7 +212,11 @@ try {
   const nested = invoke(binding, ['content', 'base', 'dir/f.txt']);
   assert.equal(nested.status, 0);
   assert.equal(nested.output.path, 'dir/f.txt');
-  assert.deepEqual(Buffer.from(nested.output.content, 'base64'), nestedBytes, 'a nested committed path returns exact bytes');
+  assert.deepEqual(
+    Buffer.from(nested.output.content, 'base64'),
+    nestedBytes,
+    'a nested committed path returns exact bytes',
+  );
   const directory = invoke(binding, ['content', 'base', 'dir']);
   assert.notEqual(directory.status, 0);
   assert.equal(directory.output.reason, 'content-entry-type-refused', 'a tree entry is not a regular blob');
@@ -136,13 +238,33 @@ try {
   const ranged = invoke(binding, ['content', 'base', 'huge.bin', String(150 * 1024), '4096']);
   assert.equal(ranged.status, 0);
   assert.deepEqual(ranged.output.range, { offset: 150 * 1024, length: 4096 });
-  assert.deepEqual(Buffer.from(ranged.output.content, 'base64'), hugeBytes.subarray(150 * 1024, 150 * 1024 + 4096), 'the range returns the exact committed bytes');
-  assert.equal(ranged.output.contentSha256, createHash('sha256').update(hugeBytes.subarray(150 * 1024, 150 * 1024 + 4096)).digest('hex'));
-  assert.deepEqual([ranged.output.blobBytes, ranged.output.blobSha256], [hugeBytes.length, createHash('sha256').update(hugeBytes).digest('hex')], 'the whole-blob size and digest identify what the range came from');
+  assert.deepEqual(
+    Buffer.from(ranged.output.content, 'base64'),
+    hugeBytes.subarray(150 * 1024, 150 * 1024 + 4096),
+    'the range returns the exact committed bytes',
+  );
+  assert.equal(
+    ranged.output.contentSha256,
+    createHash('sha256')
+      .update(hugeBytes.subarray(150 * 1024, 150 * 1024 + 4096))
+      .digest('hex'),
+  );
+  assert.deepEqual(
+    [ranged.output.blobBytes, ranged.output.blobSha256],
+    [hugeBytes.length, createHash('sha256').update(hugeBytes).digest('hex')],
+    'the whole-blob size and digest identify what the range came from',
+  );
   const tailRange = invoke(binding, ['content', 'base', 'huge.bin', String(hugeBytes.length - 10), '4096']);
   assert.equal(tailRange.output.contentBytes, 10, 'a range past the end is shortened to the blob');
-  assert.equal(invoke(binding, ['content', 'base', 'huge.bin', String(hugeBytes.length), '1']).output.reason, 'content-range-out-of-bounds');
-  assert.equal(invoke(binding, ['content', 'base', 'huge.bin', '0', '8193']).output.reason, 'invalid-content-range', 'a range longer than the output bound is refused');
+  assert.equal(
+    invoke(binding, ['content', 'base', 'huge.bin', String(hugeBytes.length), '1']).output.reason,
+    'content-range-out-of-bounds',
+  );
+  assert.equal(
+    invoke(binding, ['content', 'base', 'huge.bin', '0', '8193']).output.reason,
+    'invalid-content-range',
+    'a range longer than the output bound is refused',
+  );
   for (const path of ['link-entry', 'submodule-entry']) {
     const unsupported = invoke(binding, ['content', 'candidate', path]);
     assert.notEqual(unsupported.status, 0);
@@ -150,22 +272,39 @@ try {
     assert.equal(Object.hasOwn(unsupported.output, 'content'), false, `${path} refusal carries no content`);
   }
   const originalConfig = await readFile(join(root, '.git/config'));
-  await writeFile(join(root, '.git/config'), `${originalConfig}[core]\nfsmonitor = !touch ${join(root, 'helper-ran').replaceAll('\\', '/')}\n`);
+  await writeFile(
+    join(root, '.git/config'),
+    `${originalConfig}[core]\nfsmonitor = !touch ${join(root, 'helper-ran').replaceAll('\\', '/')}\n`,
+  );
   const helperRefusal = invoke(binding, ['content', 'base', 'known file.txt']);
   assert.notEqual(helperRefusal.status, 0);
   assert.equal(helperRefusal.output.reason, 'executable-or-external-git-configuration-refused');
-  assert.deepEqual(await readFile(join(root, '.git/config')), Buffer.from(`${originalConfig}[core]\nfsmonitor = !touch ${join(root, 'helper-ran').replaceAll('\\', '/')}\n`));
+  assert.deepEqual(
+    await readFile(join(root, '.git/config')),
+    Buffer.from(`${originalConfig}[core]\nfsmonitor = !touch ${join(root, 'helper-ran').replaceAll('\\', '/')}\n`),
+  );
   await writeFile(join(root, '.git/config'), originalConfig);
   await assert.rejects(readFile(join(root, 'helper-ran')), { code: 'ENOENT' }, 'configured helper cannot execute');
   const invalidSlot = invoke(binding, ['content', 'HEAD', 'known file.txt']);
   assert.notEqual(invalidSlot.status, 0);
   assert.equal(invalidSlot.output.reason, 'invalid-content-slot');
-  for (const path of ['../known file.txt', '/known file.txt', 'C:/known file.txt', '\\\\server\\share', ':(top)known file.txt', 'known*.txt']) {
+  for (const path of [
+    '../known file.txt',
+    '/known file.txt',
+    'C:/known file.txt',
+    '\\\\server\\share',
+    ':(top)known file.txt',
+    'known*.txt',
+  ]) {
     const refused = invoke(binding, ['content', 'base', path]);
     assert.notEqual(refused.status, 0, `${path} must be refused`);
     assert.equal(refused.output.status, 'error');
     assert.equal(refused.output.operation, 'content');
-    assert.equal(refused.output.reason, 'invalid-content-path', `${path} is refused by path syntax, not by the allowlist`);
+    assert.equal(
+      refused.output.reason,
+      'invalid-content-path',
+      `${path} is refused by path syntax, not by the allowlist`,
+    );
   }
   const notAllowed = invoke(binding, ['content', 'base', 'unknown.txt']);
   assert.notEqual(notAllowed.status, 0);
@@ -176,9 +315,23 @@ try {
   const malformedAllowlist = invoke({ ...binding, paths: ['../escape'] }, ['content', 'base', 'known file.txt']);
   assert.notEqual(malformedAllowlist.status, 0);
   assert.equal(malformedAllowlist.output.reason, 'invalid-content-path-allowlist');
-  assert.deepEqual(await Promise.all(protectedFiles.map(path => readFile(join(root, path)))), before, 'success and refusals do not change worktree, index or config');
-  await assert.rejects(readFile(join(root, 'empty.bin')), { code: 'ENOENT' }, 'content reads do not restore a deleted worktree path');
-  console.log(JSON.stringify({ status: 'PASS', platform: process.platform, cases: ['exact committed bytes', 'empty versus absent', 'unauthorized path refusal'] }));
+  assert.deepEqual(
+    await Promise.all(protectedFiles.map((path) => readFile(join(root, path)))),
+    before,
+    'success and refusals do not change worktree, index or config',
+  );
+  await assert.rejects(
+    readFile(join(root, 'empty.bin')),
+    { code: 'ENOENT' },
+    'content reads do not restore a deleted worktree path',
+  );
+  console.log(
+    JSON.stringify({
+      status: 'PASS',
+      platform: process.platform,
+      cases: ['exact committed bytes', 'empty versus absent', 'unauthorized path refusal'],
+    }),
+  );
 } finally {
   await rm(root, { recursive: true, force: true });
 }

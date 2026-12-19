@@ -12,7 +12,9 @@ export function summarizeRuns(runs) {
     group.minutes += (Date.parse(run.updatedAt) - Date.parse(run.createdAt)) / 60000;
     byKey.set(key, group);
   }
-  const groups = [...byKey.values()].sort((a, b) => a.key.localeCompare(b.key)).map(group => ({ ...group, minutes: round(group.minutes) }));
+  const groups = [...byKey.values()]
+    .sort((a, b) => a.key.localeCompare(b.key))
+    .map((group) => ({ ...group, minutes: round(group.minutes) }));
   const total = { runs: 0, cancelled: 0, minutes: 0 };
   for (const group of groups) {
     total.runs += group.runs;
@@ -22,11 +24,12 @@ export function summarizeRuns(runs) {
   return { groups, total: { ...total, minutes: round(total.minutes) } };
 }
 
-const round = minutes => Math.round(minutes * 10) / 10;
+const round = (minutes) => Math.round(minutes * 10) / 10;
 
 function formatReport({ groups, total }) {
-  const line = (label, row) => `${label.padEnd(40)} ${`${row.runs} runs`.padStart(9)} ${`${row.cancelled} cancelled`.padStart(14)} ${`${row.minutes} min`.padStart(10)}`;
-  return [...groups.map(group => line(group.key, group)), line('total', total)].join('\n');
+  const line = (label, row) =>
+    `${label.padEnd(40)} ${`${row.runs} runs`.padStart(9)} ${`${row.cancelled} cancelled`.padStart(14)} ${`${row.minutes} min`.padStart(10)}`;
+  return [...groups.map((group) => line(group.key, group)), line('total', total)].join('\n');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -34,7 +37,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     console.log(formatReport(summarizeRuns(JSON.parse(readFileSync(file ?? 0, 'utf8')))));
   } catch (error) {
-    console.error(`Usage: gh run list --json event,headBranch,conclusion,createdAt,updatedAt,databaseId | node tooling/maintenance/ci-minutes.mjs [runs.json]\n${error.message}`);
+    console.error(
+      `Usage: gh run list --json event,headBranch,conclusion,createdAt,updatedAt,databaseId | node tooling/maintenance/ci-minutes.mjs [runs.json]\n${error.message}`,
+    );
     process.exit(2);
   }
 }

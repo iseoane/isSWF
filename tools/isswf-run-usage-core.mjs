@@ -2,7 +2,15 @@
 // pane's `$.fs`) load this module. tools/isswf-snapshot.mjs --usage is the Node entry point.
 import { joiner, parseRunLine, roleOfAgent } from './isswf-snapshot-core.mjs';
 import { PRICES } from './isswf-prices.mjs';
-import { LIMITS, USAGE_KEYS, integer, parseTranscript, piUsage, safe, single } from './token-native-transcript-core.mjs';
+import {
+  LIMITS,
+  USAGE_KEYS,
+  integer,
+  parseTranscript,
+  piUsage,
+  safe,
+  single,
+} from './token-native-transcript-core.mjs';
 
 const UNKNOWN = 'unknown';
 // The session ID Pi reports, so it never carries a path; a historical launch trace copy is named after it.
@@ -21,11 +29,27 @@ const ID = {
 };
 const COUNTERS = ['input', 'output', 'cacheRead', 'cacheWrite'];
 
-const unknownUsage = reason => ({ found: false, reason, finished: UNKNOWN, model: UNKNOWN, tokens: UNKNOWN, durationMs: UNKNOWN, skills: UNKNOWN, agentsReads: UNKNOWN, usedSkills: UNKNOWN, usedReferences: UNKNOWN, usedHostGuides: UNKNOWN, costUsd: UNKNOWN, readPaths: UNKNOWN, commands: UNKNOWN, editedPaths: UNKNOWN });
+const unknownUsage = (reason) => ({
+  found: false,
+  reason,
+  finished: UNKNOWN,
+  model: UNKNOWN,
+  tokens: UNKNOWN,
+  durationMs: UNKNOWN,
+  skills: UNKNOWN,
+  agentsReads: UNKNOWN,
+  usedSkills: UNKNOWN,
+  usedReferences: UNKNOWN,
+  usedHostGuides: UNKNOWN,
+  costUsd: UNKNOWN,
+  readPaths: UNKNOWN,
+  commands: UNKNOWN,
+  editedPaths: UNKNOWN,
+});
 
 async function listDirs(fs, dir) {
   try {
-    return (await fs.list(dir)).filter(e => e.kind === 'dir').map(e => e.name);
+    return (await fs.list(dir)).filter((e) => e.kind === 'dir').map((e) => e.name);
   } catch {
     return [];
   }
@@ -54,17 +78,25 @@ async function locateClaude(fs, claudeDir, kind, id) {
 async function locatePi(fs, piDir, project, id) {
   const join = joiner(piDir);
   const sessions = join(piDir, 'sessions');
-  const dirs = (await listDirs(fs, sessions)).map(name => join(sessions, name, 'subagent-artifacts'));
+  const dirs = (await listDirs(fs, sessions)).map((name) => join(sessions, name, 'subagent-artifacts'));
   dirs.push(joiner(project)(project, '.pi', 'subagents', 'artifacts'));
   const found = [];
   for (const dir of dirs) {
     let entries = [];
-    try { entries = await fs.list(dir); } catch { continue; }
+    try {
+      entries = await fs.list(dir);
+    } catch {
+      continue;
+    }
     for (const { name, kind } of entries) {
       if (kind === 'file' && name.startsWith(`${id}_`) && name.endsWith('_transcript.jsonl')) {
         const path = joiner(dir)(dir, name);
         // The agent is what follows the run id, without the parallel index.
-        found.push({ path, meta: path.replace(/_transcript\.jsonl$/u, '_meta.json'), agent: name.slice(id.length + 1).replace(/(?:_\d+)?_transcript\.jsonl$/u, '') });
+        found.push({
+          path,
+          meta: path.replace(/_transcript\.jsonl$/u, '_meta.json'),
+          agent: name.slice(id.length + 1).replace(/(?:_\d+)?_transcript\.jsonl$/u, ''),
+        });
       }
     }
   }
@@ -80,7 +112,7 @@ function pointerPath(base, path) {
   const target = path.replaceAll('\\', '/');
   const full = ABSOLUTE_PATH.test(target) ? target : `${base.replaceAll('\\', '/')}/${target}`;
   const unc = /^\/{2,}[^/]+\/[^/]+/u.exec(full)?.[0];
-  const drive = unc ? '' : /^[A-Za-z]:/u.exec(full)?.[0] ?? '';
+  const drive = unc ? '' : (/^[A-Za-z]:/u.exec(full)?.[0] ?? '');
   const root = unc ?? drive.toLowerCase();
   const parts = [];
   for (const part of full.slice(root.length).split('/')) {
@@ -88,7 +120,7 @@ function pointerPath(base, path) {
     if (part === '..') parts.pop();
     else parts.push(part);
   }
-  return `${root}${parts.map(part => `/${part}`).join('')}`;
+  return `${root}${parts.map((part) => `/${part}`).join('')}`;
 }
 
 // Stats before reading, so neither a whole oversized file nor a directory is read.
@@ -135,7 +167,14 @@ async function mappedPiAcpSession(fs, piAcpMap, id) {
     const { size } = await fs.stat(piAcpMap);
     if (size > MAP_BYTES) return null;
     const map = JSON.parse(await fs.read(piAcpMap));
-    if (!map || map.version !== 1 || typeof map.sessions !== 'object' || map.sessions === null || Array.isArray(map.sessions)) return null;
+    if (
+      !map ||
+      map.version !== 1 ||
+      typeof map.sessions !== 'object' ||
+      map.sessions === null ||
+      Array.isArray(map.sessions)
+    )
+      return null;
     const path = map.sessions[id]?.sessionFile;
     if (typeof path !== 'string' || !MAP_PATH.test(path)) return null;
     return (await fs.exists(path)) ? { path } : null;
@@ -156,7 +195,11 @@ async function locatePiAcpSession(fs, piDir, id, piAcpMap) {
   for (const dir of await listDirs(fs, sessions)) {
     const path = join(sessions, dir);
     let entries = [];
-    try { entries = await fs.list(path); } catch { continue; }
+    try {
+      entries = await fs.list(path);
+    } catch {
+      continue;
+    }
     for (const { name, kind } of entries) {
       if (kind === 'file' && (name === `${id}.jsonl` || name.endsWith(`_${id}.jsonl`))) found.push(join(path, name));
     }
@@ -178,14 +221,34 @@ function projectRelative(path, project) {
   return a.startsWith(`${b}/`) ? normalized.slice(root.length + 1) : normalized;
 }
 
-const BRIEF =/\/jobs\/J\d+\/brief-r\d+\.md$/u;
-const blockText = content => (typeof content === 'string' ? content
-  : Array.isArray(content) ? content.map(b => (typeof b === 'string' ? b : typeof b?.text === 'string' ? b.text : '')).join('\n') : '');
+const BRIEF = /\/jobs\/J\d+\/brief-r\d+\.md$/u;
+const blockText = (content) =>
+  typeof content === 'string'
+    ? content
+    : Array.isArray(content)
+      ? content.map((b) => (typeof b === 'string' ? b : typeof b?.text === 'string' ? b.text : '')).join('\n')
+      : '';
 
 function collector(project) {
-  const state = { observed: { reads: [], commands: [], edits: [], cut: new Set() }, first: null, last: null, models: new Set(), skills: {}, agentsReads: {}, invoked: {}, reads: [], edited: new Set(), assigned: [], briefCalls: new Set(), readCalls: new Map(), contents: new Map() };
-  const count = (map, key) => { map[key] = (map[key] ?? 0) + 1; };
-  const relative = path => {
+  const state = {
+    observed: { reads: [], commands: [], edits: [], cut: new Set() },
+    first: null,
+    last: null,
+    models: new Set(),
+    skills: {},
+    agentsReads: {},
+    invoked: {},
+    reads: [],
+    edited: new Set(),
+    assigned: [],
+    briefCalls: new Set(),
+    readCalls: new Map(),
+    contents: new Map(),
+  };
+  const count = (map, key) => {
+    map[key] = (map[key] ?? 0) + 1;
+  };
+  const relative = (path) => {
     if (typeof path !== 'string') return null;
     const normalized = path.replace(/\\/g, '/');
     const at = normalized.lastIndexOf('.agents/');
@@ -208,12 +271,22 @@ function collector(project) {
       state.last = Math.max(state.last ?? ms, ms);
     },
     // `Skill` calls name a plugin skill `<plugin>:<skill>`; a SKILL.md read gives the bare name.
-    skill: name => { if (safe(name)) count(state.skills, name.replace(/^[^:]*:/u, '')); },
-    invoke(name) { if (safe(name)) { this.skill(name); count(state.invoked, name.replace(/^[^:]*:/u, '')); } },
+    skill: (name) => {
+      if (safe(name)) count(state.skills, name.replace(/^[^:]*:/u, ''));
+    },
+    invoke(name) {
+      if (safe(name)) {
+        this.skill(name);
+        count(state.invoked, name.replace(/^[^:]*:/u, ''));
+      }
+    },
     command(text) {
       const { commands } = state.observed;
       if (typeof text !== 'string') return;
-      if (commands.length >= OBSERVED.commands) { state.observed.cut.add('commands'); return; }
+      if (commands.length >= OBSERVED.commands) {
+        state.observed.cut.add('commands');
+        return;
+      }
       if (text.length > OBSERVED.commandChars) state.observed.cut.add('commands');
       commands.push(text.slice(0, OBSERVED.commandChars));
     },
@@ -229,9 +302,16 @@ function collector(project) {
       const skill = rel.match(/\/([^/]+)\/SKILL\.md$/u);
       if (skill) this.skill(skill[1]);
     },
-    edit(path) { listPath('edits', path); const rel = relative(path); if (rel) state.edited.add(rel); },
+    edit(path) {
+      listPath('edits', path);
+      const rel = relative(path);
+      if (rel) state.edited.add(rel);
+    },
     // The assignment: the run's prompts, its system profile (Pi) and the text of the briefs it read.
-    assign(content) { const text = blockText(content); if (text) state.assigned.push(text); },
+    assign(content) {
+      const text = blockText(content);
+      if (text) state.assigned.push(text);
+    },
     result(callId, content) {
       if (!callId) return;
       if (state.briefCalls.has(callId)) this.assign(content);
@@ -265,7 +345,10 @@ function mentions(text, rel) {
   const parts = rel.split('/');
   if (text.includes(parts.slice(1).join('/')) || text.includes(parts.slice(-2).join('/'))) return true;
   const skill = rel.match(/\/([^/]+)\/SKILL\.md$/u);
-  return Boolean(skill) && new RegExp(`(^|[^\\w-])${skill[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\w-])`, 'u').test(text);
+  return (
+    Boolean(skill) &&
+    new RegExp(`(^|[^\\w-])${skill[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\w-])`, 'u').test(text)
+  );
 }
 
 // What the run used as methodology, not every file it opened: skills it invoked, and the `.agents/`
@@ -275,7 +358,7 @@ function mentions(text, rel) {
 function methodology(state, assigned) {
   const text = state.assigned.join('\n').replace(/\\/g, '/');
   const read = new Set(state.reads);
-  const named = new Set([...read].filter(rel => !assigned || mentions(text, rel)));
+  const named = new Set([...read].filter((rel) => !assigned || mentions(text, rel)));
   // One hop only: a deeper chain soon reaches files a run opens for other reasons.
   for (const rel of [...named]) {
     for (const next of linked(rel, state.contents.get(rel) ?? '')) if (read.has(next)) named.add(next);
@@ -301,7 +384,11 @@ export function countToolUses(toolUses) {
     if (use?.tool === 'Read') collected.read(use.input?.file_path);
     if (use?.tool === 'Edit' || use?.tool === 'Write') collected.edit(use.input?.file_path);
   }
-  return { skills: collected.state.skills, agentsReads: collected.state.agentsReads, ...methodology(collected.state, false) };
+  return {
+    skills: collected.state.skills,
+    agentsReads: collected.state.agentsReads,
+    ...methodology(collected.state, false),
+  };
 }
 
 // A mixed run is unknown because its tokens are not split by model.
@@ -315,8 +402,24 @@ function costUsd(tokens, model) {
 // `invalid` names the first failing check of a found transcript whose valid entries were still summed.
 function finish(collected, counters, model, finished, invalid) {
   const { first, last, skills, agentsReads, observed } = collected.state;
-  const usage = { found: true, finished, model, tokens: counters, durationMs: first === null ? UNKNOWN : last - first, skills, agentsReads, ...methodology(collected.state, true), costUsd: costUsd(counters, model), readPaths: observed.reads, commands: observed.commands, editedPaths: observed.edits, ...Object.fromEntries([...observed.cut].map(list => [`${list}Truncated`, true])) };
-  return invalid ? { ...usage, tokensPartial: true, ...(usage.costUsd !== UNKNOWN && { costPartial: true }), reason: invalid } : usage;
+  const usage = {
+    found: true,
+    finished,
+    model,
+    tokens: counters,
+    durationMs: first === null ? UNKNOWN : last - first,
+    skills,
+    agentsReads,
+    ...methodology(collected.state, true),
+    costUsd: costUsd(counters, model),
+    readPaths: observed.reads,
+    commands: observed.commands,
+    editedPaths: observed.edits,
+    ...Object.fromEntries([...observed.cut].map((list) => [`${list}Truncated`, true])),
+  };
+  return invalid
+    ? { ...usage, tokensPartial: true, ...(usage.costUsd !== UNKNOWN && { costPartial: true }), reason: invalid }
+    : usage;
 }
 
 // `claude -p` writes cost-state when it exits, and a resumed session appends after it, so only a trailing
@@ -326,7 +429,11 @@ function tailFinished(text, kind) {
   const lines = text.split('\n');
   for (let i = lines.length - 1; i >= 0; i--) {
     let entry;
-    try { entry = JSON.parse(lines[i]); } catch { continue; }
+    try {
+      entry = JSON.parse(lines[i]);
+    } catch {
+      continue;
+    }
     if (entry?.type === 'user') return false;
     if (kind === 'session' && entry?.type === 'cost-state') return true;
     if (entry?.type === 'assistant') return kind === 'session' ? false : entry.message?.stop_reason === 'end_turn';
@@ -340,30 +447,39 @@ function claudeUsage(text, kind, invalid, full, project) {
   // A request's top-level usage sums only its `message` iterations; server-side sub-inferences such as
   // `advisor_message` are billed as extra iterations, repeated on every entry of that request.
   const extra = new Map();
-  const parsed = parseTranscript(text, { entries: 0 }, entry => {
-    collected.time(entry.timestamp);
-    if (entry.type === 'user') {
-      const content = entry.message?.content;
-      if (typeof content === 'string') collected.assign(content);
-      for (const block of Array.isArray(content) ? content : []) {
-        if (block?.type === 'text') collected.assign(block.text);
-        if (block?.type === 'tool_result') collected.result(block.tool_use_id, block.content);
+  const parsed = parseTranscript(
+    text,
+    { entries: 0 },
+    (entry) => {
+      collected.time(entry.timestamp);
+      if (entry.type === 'user') {
+        const content = entry.message?.content;
+        if (typeof content === 'string') collected.assign(content);
+        for (const block of Array.isArray(content) ? content : []) {
+          if (block?.type === 'text') collected.assign(block.text);
+          if (block?.type === 'tool_result') collected.result(block.tool_use_id, block.content);
+        }
+        return;
       }
-      return;
-    }
-    if (entry.type !== 'assistant') return;
-    const iterations = entry.message?.usage?.iterations;
-    if (Array.isArray(iterations)) extra.set(entry.requestId, iterations.filter(i => i?.type !== 'message'));
-    for (const block of Array.isArray(entry.message?.content) ? entry.message.content : []) {
-      if (block?.type !== 'tool_use') continue;
-      if (block.name === 'Skill') collected.invoke(block.input?.skill);
-      if (block.name === 'Read') collected.read(block.input?.file_path, block.id);
-      if (block.name === 'Bash' || block.name === 'PowerShell') collected.command(block.input?.command);
-      if (block.name === 'Edit' || block.name === 'Write') collected.edit(block.input?.file_path);
-    }
-  }, true);
+      if (entry.type !== 'assistant') return;
+      const iterations = entry.message?.usage?.iterations;
+      if (Array.isArray(iterations))
+        extra.set(
+          entry.requestId,
+          iterations.filter((i) => i?.type !== 'message'),
+        );
+      for (const block of Array.isArray(entry.message?.content) ? entry.message.content : []) {
+        if (block?.type !== 'tool_use') continue;
+        if (block.name === 'Skill') collected.invoke(block.input?.skill);
+        if (block.name === 'Read') collected.read(block.input?.file_path, block.id);
+        if (block.name === 'Bash' || block.name === 'PowerShell') collected.command(block.input?.command);
+        if (block.name === 'Edit' || block.name === 'Write') collected.edit(block.input?.file_path);
+      }
+    },
+    true,
+  );
   invalid ??= parsed.invalid;
-  const counters = Object.fromEntries(COUNTERS.map(key => [key, 0]));
+  const counters = Object.fromEntries(COUNTERS.map((key) => [key, 0]));
   for (const usage of parsed.requests.values()) for (const key of COUNTERS) counters[key] += usage[key];
   for (const [requestId, iterations] of extra) {
     if (!parsed.requests.has(requestId)) continue;
@@ -381,7 +497,7 @@ function claudeUsage(text, kind, invalid, full, project) {
 
 function piTranscriptUsage(text, finished, invalid, project) {
   const collected = collector(project);
-  const counters = Object.fromEntries(COUNTERS.map(key => [key, 0]));
+  const counters = Object.fromEntries(COUNTERS.map((key) => [key, 0]));
   const lines = text.split('\n');
   const trailing = lines.pop();
   if (lines.length + 1 > LIMITS.entries) {
@@ -391,7 +507,9 @@ function piTranscriptUsage(text, finished, invalid, project) {
   for (const [index, line] of [...lines, trailing].entries()) {
     if (!line) continue;
     let record;
-    try { record = JSON.parse(line); } catch {
+    try {
+      record = JSON.parse(line);
+    } catch {
       if (index !== lines.length) invalid ??= 'malformed-line';
       continue;
     }
@@ -401,7 +519,20 @@ function piTranscriptUsage(text, finished, invalid, project) {
     }
     collected.time(record.ts);
     if (record.recordType !== 'message') continue;
-    invalid = piMessage(collected, counters, { role: record.role, content: record.message?.content, usage: record.usage, model: record.model, sections: record.message?.sections, toolCallId: record.message?.toolCallId }, record.ts, invalid);
+    invalid = piMessage(
+      collected,
+      counters,
+      {
+        role: record.role,
+        content: record.message?.content,
+        usage: record.usage,
+        model: record.model,
+        sections: record.message?.sections,
+        toolCallId: record.message?.toolCallId,
+      },
+      record.ts,
+      invalid,
+    );
   }
   return finish(collected, counters, single(collected.state.models), finished, invalid);
 }
@@ -412,11 +543,20 @@ function piMessage(collected, counters, { role, content, usage, model, sections,
   collected.time(when);
   if (role === 'user') collected.assign(content);
   // pi-subagents redacts the prompt; the agent's profile and its references arrive in the system sections.
-  if (role === 'system') collected.assign(Object.values(sections ?? {}).filter(value => typeof value === 'string').join('\n'));
+  if (role === 'system')
+    collected.assign(
+      Object.values(sections ?? {})
+        .filter((value) => typeof value === 'string')
+        .join('\n'),
+    );
   if (role === 'toolResult') collected.result(toolCallId, content);
   if (role !== 'assistant') return invalid;
   let counted;
-  try { counted = piUsage(usage); } catch { return invalid ?? 'invalid-usage-counter'; }
+  try {
+    counted = piUsage(usage);
+  } catch {
+    return invalid ?? 'invalid-usage-counter';
+  }
   for (const key of COUNTERS) counters[key] += counted[key];
   collected.state.models.add(safe(model) ?? UNKNOWN);
   for (const block of Array.isArray(content) ? content : []) {
@@ -433,7 +573,7 @@ function piMessage(collected, counters, { role, content, usage, model, sections,
 // the same session header and `message` records instead of `message_end`. `message_update` carries deltas only and adds nothing.
 function piEventUsage(text, invalid, project) {
   const collected = collector(project);
-  const counters = Object.fromEntries(COUNTERS.map(key => [key, 0]));
+  const counters = Object.fromEntries(COUNTERS.map((key) => [key, 0]));
   const lines = text.split('\n');
   const trailing = lines.pop();
   if (lines.length + 1 > LIMITS.entries) {
@@ -444,7 +584,9 @@ function piEventUsage(text, invalid, project) {
   for (const [index, line] of [...lines, trailing].entries()) {
     if (!line) continue;
     let event;
-    try { event = JSON.parse(line); } catch {
+    try {
+      event = JSON.parse(line);
+    } catch {
       if (index !== lines.length) invalid ??= 'malformed-line';
       continue;
     }
@@ -453,7 +595,10 @@ function piEventUsage(text, invalid, project) {
       continue;
     }
     // Pi writes the session header before prompting, so its timestamp is the start of the run.
-    if (event.type === 'session') { collected.time(event.timestamp); continue; }
+    if (event.type === 'session') {
+      collected.time(event.timestamp);
+      continue;
+    }
     if (event.type === 'agent_settled') finished = event.aborted === false;
     if (event.type === 'message') {
       const message = event.message;
@@ -500,20 +645,44 @@ async function piFinished(fs, meta) {
 async function resolveDispatchUsage({ id, recordDir }, { fs, claudeDir, piDir, piAcpMap, project }) {
   if (typeof recordDir !== 'string' || recordDir === '') return unknownUsage('invalid-record-dir');
   let read;
-  try { read = await readFile(fs, joiner(recordDir)(recordDir, 'result.json')); } catch { return unknownUsage('result-not-found'); }
+  try {
+    read = await readFile(fs, joiner(recordDir)(recordDir, 'result.json'));
+  } catch {
+    return unknownUsage('result-not-found');
+  }
   let result;
-  try { result = JSON.parse(read.text); } catch { return unknownUsage('result-invalid'); }
-  if (!result || typeof result !== 'object' || Array.isArray(result) || result.kind !== 'isswf.dispatch' || result.dispatchId !== id) return unknownUsage('result-invalid');
+  try {
+    result = JSON.parse(read.text);
+  } catch {
+    return unknownUsage('result-invalid');
+  }
+  if (
+    !result ||
+    typeof result !== 'object' ||
+    Array.isArray(result) ||
+    result.kind !== 'isswf.dispatch' ||
+    result.dispatchId !== id
+  )
+    return unknownUsage('result-invalid');
   if (result.agent === 'claude') {
     const usage = result.usage;
     let tokens;
     let costUsd = UNKNOWN;
-    if (usage && typeof usage === 'object' && !Array.isArray(usage) && COUNTERS.every(key => Number.isSafeInteger(usage[key]) && usage[key] >= 0)) {
-      tokens = Object.fromEntries(COUNTERS.map(key => [key, usage[key]]));
-      if (typeof usage.costUsd === 'number' && Number.isFinite(usage.costUsd) && usage.costUsd >= 0) costUsd = usage.costUsd;
+    if (
+      usage &&
+      typeof usage === 'object' &&
+      !Array.isArray(usage) &&
+      COUNTERS.every((key) => Number.isSafeInteger(usage[key]) && usage[key] >= 0)
+    ) {
+      tokens = Object.fromEntries(COUNTERS.map((key) => [key, usage[key]]));
+      if (typeof usage.costUsd === 'number' && Number.isFinite(usage.costUsd) && usage.costUsd >= 0)
+        costUsd = usage.costUsd;
     }
     // The session transcript Claude wrote carries the reads and commands; the totals acpx reported stay the tokens and cost.
-    const located = typeof result.sessionId === 'string' && ID['claude session'].test(result.sessionId) ? await locateClaude(fs, claudeDir, 'session', result.sessionId) : null;
+    const located =
+      typeof result.sessionId === 'string' && ID['claude session'].test(result.sessionId)
+        ? await locateClaude(fs, claudeDir, 'session', result.sessionId)
+        : null;
     if (located) {
       try {
         const read = await readFile(fs, located.path);
@@ -522,22 +691,41 @@ async function resolveDispatchUsage({ id, recordDir }, { fs, claudeDir, piDir, p
         delete observed.tokensPartial;
         delete observed.costPartial;
         return { ...observed, tokens, costUsd };
-      } catch { /* the totals below still resolve */ }
+      } catch {
+        /* the totals below still resolve */
+      }
     }
     if (!tokens) return unknownUsage('usage-missing');
     return {
-      found: true, finished: result.status === 'finished', model: UNKNOWN, tokens, durationMs: UNKNOWN,
-      skills: UNKNOWN, agentsReads: UNKNOWN, usedSkills: UNKNOWN, usedReferences: UNKNOWN, usedHostGuides: UNKNOWN, costUsd,
-      readPaths: UNKNOWN, commands: UNKNOWN, editedPaths: UNKNOWN, host: 'claude',
+      found: true,
+      finished: result.status === 'finished',
+      model: UNKNOWN,
+      tokens,
+      durationMs: UNKNOWN,
+      skills: UNKNOWN,
+      agentsReads: UNKNOWN,
+      usedSkills: UNKNOWN,
+      usedReferences: UNKNOWN,
+      usedHostGuides: UNKNOWN,
+      costUsd,
+      readPaths: UNKNOWN,
+      commands: UNKNOWN,
+      editedPaths: UNKNOWN,
+      host: 'claude',
     };
   }
   if (result.agent === 'pi') {
-    if (typeof result.sessionId !== 'string' || !PI_SESSION_ID.test(result.sessionId)) return unknownUsage('session-id-missing');
+    if (typeof result.sessionId !== 'string' || !PI_SESSION_ID.test(result.sessionId))
+      return unknownUsage('session-id-missing');
     const located = await locatePiAcpSession(fs, piDir, result.sessionId, piAcpMap);
     if (!located) return unknownUsage('no-transcript');
     if (located.ambiguous) return unknownUsage('ambiguous-transcript');
     let trace;
-    try { trace = await readFile(fs, located.path); } catch { return { ...unknownUsage('unreadable-transcript'), found: true }; }
+    try {
+      trace = await readFile(fs, located.path);
+    } catch {
+      return { ...unknownUsage('unreadable-transcript'), found: true };
+    }
     return { ...piEventUsage(trace.text, trace.invalid, project), host: 'pi' };
   }
   return unknownUsage('result-invalid');
@@ -557,11 +745,18 @@ export async function resolveRunUsage(run, options) {
   const launchTrace = key === 'pi session';
   const cached = cache?.get(`${key} ${id}`);
   if (cached) {
-    try { if ((await fs.stat(cached.path)).size === cached.size) return cached.usage; } catch { /* re-resolve below */ }
+    try {
+      if ((await fs.stat(cached.path)).size === cached.size) return cached.usage;
+    } catch {
+      /* re-resolve below */
+    }
   }
-  const located = host === 'claude' ? await locateClaude(fs, claudeDir, kind, id)
-    : launchTrace ? await locatePiRun(fs, project, id)
-    : await locatePi(fs, piDir, project, id);
+  const located =
+    host === 'claude'
+      ? await locateClaude(fs, claudeDir, kind, id)
+      : launchTrace
+        ? await locatePiRun(fs, project, id)
+        : await locatePi(fs, piDir, project, id);
   // A launch started Pi with --no-session: an absent trace copy is the only evidence there is.
   if (!located) return unknownUsage(launchTrace ? 'no-transcript' : 'transcript-not-found');
   if (located.ambiguous) return unknownUsage('ambiguous-transcript');
@@ -569,9 +764,12 @@ export async function resolveRunUsage(run, options) {
   try {
     read = launchTrace ? await readLaunchTrace(fs, located.path) : await readFile(fs, located.path);
     if (!read) return { ...unknownUsage('file-size-limit'), found: true };
-    usage = host === 'claude' ? claudeUsage(read.text, kind, read.invalid, read.full, project)
-      : launchTrace ? piEventUsage(read.text, read.invalid, project)
-      : piTranscriptUsage(read.text, await piFinished(fs, located.meta), read.invalid, project);
+    usage =
+      host === 'claude'
+        ? claudeUsage(read.text, kind, read.invalid, read.full, project)
+        : launchTrace
+          ? piEventUsage(read.text, read.invalid, project)
+          : piTranscriptUsage(read.text, await piFinished(fs, located.meta), read.invalid, project);
   } catch {
     return { ...unknownUsage('unreadable-transcript'), found: true };
   }
@@ -586,7 +784,8 @@ export async function addRunUsage(snapshot, options) {
     for (const job of initiative.jobs) {
       for (const round of job.rounds) {
         for (const entry of round.entries) {
-          for (const run of entry.runs) run.usage = await resolveRunUsage(run, { ...options, project: snapshot.project });
+          for (const run of entry.runs)
+            run.usage = await resolveRunUsage(run, { ...options, project: snapshot.project });
         }
       }
     }
@@ -594,7 +793,9 @@ export async function addRunUsage(snapshot, options) {
   return snapshot;
 }
 
-const sumInto = (all, map) => { for (const [key, n] of Object.entries(map)) all[key] = (all[key] ?? 0) + n; };
+const sumInto = (all, map) => {
+  for (const [key, n] of Object.entries(map)) all[key] = (all[key] ?? 0) + n;
+};
 
 /**
  * Combines the usage of one agent role's runs. An unresolved run (not found, unreadable) is counted
@@ -602,11 +803,24 @@ const sumInto = (all, map) => { for (const [key, n] of Object.entries(map)) all[
  * `noReads` is set when every resolved run used nothing.
  */
 export function summarizeRuns(usages) {
-  const resolved = usages.filter(u => u?.found && typeof u.usedReferences === 'object');
-  const total = key => (resolved.length ? resolved.reduce((all, u) => { sumInto(all, u[key]); return all; }, {}) : undefined);
+  const resolved = usages.filter((u) => u?.found && typeof u.usedReferences === 'object');
+  const total = (key) =>
+    resolved.length
+      ? resolved.reduce((all, u) => {
+          sumInto(all, u[key]);
+          return all;
+        }, {})
+      : undefined;
   const [skills, references, hostGuides] = [total('usedSkills'), total('usedReferences'), total('usedHostGuides')];
-  const noReads = resolved.length > 0 && [skills, references, hostGuides].every(map => Object.keys(map).length === 0);
-  return { skills, references, hostGuides, resolved: resolved.length, unresolved: usages.length - resolved.length, noReads };
+  const noReads = resolved.length > 0 && [skills, references, hostGuides].every((map) => Object.keys(map).length === 0);
+  return {
+    skills,
+    references,
+    hostGuides,
+    resolved: resolved.length,
+    unresolved: usages.length - resolved.length,
+    noReads,
+  };
 }
 
 // `.agents/` files and top-level `skills/` files a brief names, whatever link or code span names them.
@@ -618,16 +832,25 @@ const BRIEF_NAMES = /\.agents\/[\w./-]+\.md|(?<![\w./-])skills\/[\w./-]+\.md/gu;
  * resolved run the result is undefined, as nothing can be compared.
  */
 export function compareBrief(briefText, usages) {
-  const resolved = usages.filter(u => u?.found && Array.isArray(u.readPaths));
+  const resolved = usages.filter((u) => u?.found && Array.isArray(u.readPaths));
   if (!resolved.length) return undefined;
-  const read = resolved.flatMap(u => [...u.readPaths, ...Object.keys(u.agentsReads ?? {})]);
-  const invoked = new Set(resolved.flatMap(u => Object.keys(u.skills ?? {})));
-  const seen = path => read.some(p => p === path || p.endsWith(`/${path}`)) || invoked.has(path.match(/^(?:\.agents\/)?skills\/([^/]+)\/SKILL\.md$/u)?.[1]);
+  const read = resolved.flatMap((u) => [...u.readPaths, ...Object.keys(u.agentsReads ?? {})]);
+  const invoked = new Set(resolved.flatMap((u) => Object.keys(u.skills ?? {})));
+  const seen = (path) =>
+    read.some((p) => p === path || p.endsWith(`/${path}`)) ||
+    invoked.has(path.match(/^(?:\.agents\/)?skills\/([^/]+)\/SKILL\.md$/u)?.[1]);
   // A file the run wrote is its work, not methodology it skipped; one it also read still counts as read.
   const same = (a, b) => a === b || a.endsWith(`/${b}`) || b.endsWith(`/${a}`);
-  const edited = resolved.flatMap(u => u.editedPaths ?? []);
-  const named = [...new Set(briefText.replace(/\\/g, '/').match(BRIEF_NAMES) ?? [])].filter(path => !edited.some(e => same(path, e)));
-  return { named, unread: named.filter(path => !seen(path)), partial: resolved.length < usages.length || resolved.some(u => u.readsTruncated || u.editsTruncated || u.tokensPartial) };
+  const edited = resolved.flatMap((u) => u.editedPaths ?? []);
+  const named = [...new Set(briefText.replace(/\\/g, '/').match(BRIEF_NAMES) ?? [])].filter(
+    (path) => !edited.some((e) => same(path, e)),
+  );
+  return {
+    named,
+    unread: named.filter((path) => !seen(path)),
+    partial:
+      resolved.length < usages.length || resolved.some((u) => u.readsTruncated || u.editsTruncated || u.tokensPartial),
+  };
 }
 
 /** The non-blocking note for a comparison with something unread, else undefined. */
@@ -639,12 +862,14 @@ export function briefNote(comparison) {
 /** The usage of every run an attempt record's `Run:` lines name; `options` are those of resolveRunUsage. */
 export async function attemptUsages(recordText, options) {
   const usages = [];
-  for (const run of recordText.split('\n').map(parseRunLine).filter(Boolean)) usages.push(await resolveRunUsage(run, options));
+  for (const run of recordText.split('\n').map(parseRunLine).filter(Boolean))
+    usages.push(await resolveRunUsage(run, options));
   return usages;
 }
 
 // A check's script path (`tests/x.mjs`), else its first code span, whichever the record gives; a check with neither is not compared.
-const checkKey = entry => (/[\w.-]+(?:[\\/][\w.-]+)*\.mjs/u.exec(entry)?.[0] ?? /`([^`]+)`/u.exec(entry)?.[1])?.replaceAll('\\', '/');
+const checkKey = (entry) =>
+  (/[\w.-]+(?:[\\/][\w.-]+)*\.mjs/u.exec(entry)?.[0] ?? /`([^`]+)`/u.exec(entry)?.[1])?.replaceAll('\\', '/');
 
 /**
  * Non-blocking notes for the checks an attempt reports as run (`entries`, as reportedChecks of the record check returns them)
@@ -652,16 +877,21 @@ const checkKey = entry => (/[\w.-]+(?:[\\/][\w.-]+)*\.mjs/u.exec(entry)?.[0] ?? 
  */
 export function commandNotes(entries, usages) {
   if (!entries.length) return [];
-  const resolved = usages.filter(u => u?.found && Array.isArray(u.commands));
-  if (!resolved.length) return ['reported checks cannot be compared with observed commands: no run transcript is available'];
-  const commands = resolved.flatMap(u => u.commands).map(command => command.replaceAll('\\', '/'));
-  const incomplete = resolved.length < usages.length || resolved.some(u => u.commandsTruncated) ? ' (run data incomplete)' : '';
+  const resolved = usages.filter((u) => u?.found && Array.isArray(u.commands));
+  if (!resolved.length)
+    return ['reported checks cannot be compared with observed commands: no run transcript is available'];
+  const commands = resolved.flatMap((u) => u.commands).map((command) => command.replaceAll('\\', '/'));
+  const incomplete =
+    resolved.length < usages.length || resolved.some((u) => u.commandsTruncated) ? ' (run data incomplete)' : '';
   return entries
-    .filter(({ entry }) => { const key = checkKey(entry); return key && !commands.some(command => command.includes(key)); })
+    .filter(({ entry }) => {
+      const key = checkKey(entry);
+      return key && !commands.some((command) => command.includes(key));
+    })
     .map(({ entry }) => `reported check not among the run's observed commands: ${entry.slice(0, 160)}${incomplete}`);
 }
 
 /** A run's role: the record's role, else the agent name the host gave the run (`names` holds Claude's, by run id), else unknown. */
 export function fallbackRole(role, run, usage, names) {
-  return role !== UNKNOWN ? role : roleOfAgent(names?.[run.id]) ?? roleOfAgent(usage?.agent) ?? UNKNOWN;
+  return role !== UNKNOWN ? role : (roleOfAgent(names?.[run.id]) ?? roleOfAgent(usage?.agent) ?? UNKNOWN);
 }

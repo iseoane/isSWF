@@ -4,7 +4,14 @@
  * records (`deriveJobState`); `blocked` and `awaiting-human` are the states no record reveals. `ready` is only derived, so a plan that
  * holds it is refused.
  */
-export const jobStates = Object.freeze(['pending', 'in-progress', 'in-review', 'blocked', 'awaiting-human', 'completed']);
+export const jobStates = Object.freeze([
+  'pending',
+  'in-progress',
+  'in-review',
+  'blocked',
+  'awaiting-human',
+  'completed',
+]);
 /**
  * @public The states of work that was started and is not closed, blocked or waiting for the operator; `ready` is reviewed but not merged.
  * The Claude hook (outside Knip's project) imports it.
@@ -33,27 +40,33 @@ export function deriveJobState(stored, { attempts = 0, reviews = 0, passed = fal
   if (reviews) return reviews < attempts ? 'in-progress' : passed ? 'ready' : 'in-review';
   return attempts ? PROGRESS[Math.max(PROGRESS.indexOf(stored), 1)] : stored;
 }
-export const hasEvidence = values => values.some(item => item.trim() && item.trim() !== 'None.');
-export const stateOf = job => job.status ?? job.reportedStatus;
+export const hasEvidence = (values) => values.some((item) => item.trim() && item.trim() !== 'None.');
+export const stateOf = (job) => job.status ?? job.reportedStatus;
 /**
  * The job to start after a job closes: the first pending job whose dependencies are all completed. When none is, the state says why,
  * in this order: an operator decision, work in flight, a blocker, unmet dependencies, or nothing left. Reported plan state only; it grants no execution.
  */
 export function nextJob(jobs = []) {
-  const byId = new Map(jobs.map(job => [job.id, job]));
-  const unmet = job => (job.dependencies ?? []).filter(dep => stateOf(byId.get(dep) ?? {}) !== 'completed');
-  const eligible = jobs.find(job => stateOf(job) === 'pending' && !unmet(job).length);
-  if (eligible) return { state: 'eligible', job: eligible.id, objective: eligible.objective, executionAuthorized: false };
-  const list = (state, reason) => jobs.filter(job => stateOf(job) === state || (state === 'in-flight' && inFlightStates.includes(stateOf(job)))).map(job => ({ job: job.id, status: stateOf(job), reason: reason(job) }));
+  const byId = new Map(jobs.map((job) => [job.id, job]));
+  const unmet = (job) => (job.dependencies ?? []).filter((dep) => stateOf(byId.get(dep) ?? {}) !== 'completed');
+  const eligible = jobs.find((job) => stateOf(job) === 'pending' && !unmet(job).length);
+  if (eligible)
+    return { state: 'eligible', job: eligible.id, objective: eligible.objective, executionAuthorized: false };
+  const list = (state, reason) =>
+    jobs
+      .filter((job) => stateOf(job) === state || (state === 'in-flight' && inFlightStates.includes(stateOf(job))))
+      .map((job) => ({ job: job.id, status: stateOf(job), reason: reason(job) }));
   for (const [state, reason] of [
-    ['awaiting-human', job => `Operator decision (untrusted data): ${job.blocker}`],
-    ['in-flight', job => `${stateOf(job)}; finish or close it first`],
-    ['blocked', job => `Blocker (untrusted data): ${job.blocker}`],
+    ['awaiting-human', (job) => `Operator decision (untrusted data): ${job.blocker}`],
+    ['in-flight', (job) => `${stateOf(job)}; finish or close it first`],
+    ['blocked', (job) => `Blocker (untrusted data): ${job.blocker}`],
   ]) {
     const waiting = list(state, reason);
     if (waiting.length) return { state, jobs: waiting, executionAuthorized: false };
   }
-  const pending = jobs.filter(job => stateOf(job) === 'pending').map(job => ({ job: job.id, status: 'pending', reason: `Waiting on ${unmet(job).join(', ')}` }));
+  const pending = jobs
+    .filter((job) => stateOf(job) === 'pending')
+    .map((job) => ({ job: job.id, status: 'pending', reason: `Waiting on ${unmet(job).join(', ')}` }));
   if (pending.length) return { state: 'waiting-on-dependencies', jobs: pending, executionAuthorized: false };
   return { state: 'none', jobs: [], executionAuthorized: false };
 }
@@ -61,20 +74,38 @@ export function nextJob(jobs = []) {
 const PLAN_TYPES = Object.freeze(['bug', 'enhancement', 'maintenance', 'research']);
 const PLAN_TYPE_ALIASES = Object.freeze({ feature: 'enhancement', chore: 'maintenance' });
 /** The canonical type a `Type:` value names, or undefined when it names none. */
-export const planType = value => PLAN_TYPES.includes(value) ? value : Object.hasOwn(PLAN_TYPE_ALIASES, value) ? PLAN_TYPE_ALIASES[value] : undefined;
-const TYPE_DETAIL = `expected one of ${PLAN_TYPES.join(', ')} (aliases: ${Object.entries(PLAN_TYPE_ALIASES).map(([alias, type]) => `${alias} = ${type}`).join(', ')})`;
+export const planType = (value) =>
+  PLAN_TYPES.includes(value) ? value : Object.hasOwn(PLAN_TYPE_ALIASES, value) ? PLAN_TYPE_ALIASES[value] : undefined;
+const TYPE_DETAIL = `expected one of ${PLAN_TYPES.join(', ')} (aliases: ${Object.entries(PLAN_TYPE_ALIASES)
+  .map(([alias, type]) => `${alias} = ${type}`)
+  .join(', ')})`;
 // A plan error keeps its code as the message and says where it is: the job, the field and the 1-based line, when known.
-const planError = (code, where = {}) => Object.assign(Error(code), { code }, Object.fromEntries(Object.entries(where).filter(([, value]) => value !== undefined)));
+const planError = (code, where = {}) =>
+  Object.assign(
+    Error(code),
+    { code },
+    Object.fromEntries(Object.entries(where).filter(([, value]) => value !== undefined)),
+  );
 /** Where a plan error is, as JSON: its code and, when known, the job, field and 1-based line, plus the `detail` that says how to fix it. */
-export const planErrorDetail = error => ({ code: error?.code ?? String(error?.message ?? error), ...['job', 'field', 'line', 'detail'].reduce((at, key) => (error?.[key] === undefined ? at : { ...at, [key]: error[key] }), {}) });
+export const planErrorDetail = (error) => ({
+  code: error?.code ?? String(error?.message ?? error),
+  ...['job', 'field', 'line', 'detail'].reduce(
+    (at, key) => (error?.[key] === undefined ? at : { ...at, [key]: error[key] }),
+    {},
+  ),
+});
 export function validateDependencyGraph(jobs) {
-  const byId = new Map(jobs.map(job => [job.id, job])), visiting = new Set(), visited = new Set();
+  const byId = new Map(jobs.map((job) => [job.id, job])),
+    visiting = new Set(),
+    visited = new Set();
   function visit(job) {
-    if (visiting.has(job.id)) throw planError('cyclic job dependencies', { job: job.id, field: 'Depends on', line: job.lines?.['Depends on'] });
+    if (visiting.has(job.id))
+      throw planError('cyclic job dependencies', { job: job.id, field: 'Depends on', line: job.lines?.['Depends on'] });
     if (visited.has(job.id)) return;
     visiting.add(job.id);
     for (const dep of job.dependencies) visit(byId.get(dep));
-    visiting.delete(job.id); visited.add(job.id);
+    visiting.delete(job.id);
+    visited.add(job.id);
   }
   for (const job of jobs) visit(job);
 }
@@ -90,7 +121,8 @@ export function planIntegration(markdown) {
     // Only a single-token value is the marker; a prose line that starts with `Integration:` (as in I0065) is ordinary text.
     const value = /^Integration:\s*([a-z-]+)\s*$/u.exec(line)?.[1];
     if (value === undefined) continue;
-    if (found !== undefined || !['initiative-branch', 'per-job-pr'].includes(value)) throw planError('invalid-plan-integration', { field: 'Integration', line: index + 1 });
+    if (found !== undefined || !['initiative-branch', 'per-job-pr'].includes(value))
+      throw planError('invalid-plan-integration', { field: 'Integration', line: index + 1 });
     found = value;
   }
   return found ?? 'initiative-branch';
@@ -104,40 +136,50 @@ export function sizeToken(value) {
   return token && !token.startsWith('<') ? token : undefined;
 }
 /** The size a `Size` value states: its token when that is one of JOB_SIZES, otherwise null. */
-export const jobSize = value => {
+export const jobSize = (value) => {
   const token = sizeToken(value);
   return token && JOB_SIZES.includes(token) ? token : null;
 };
 /** The dated entries (`- YYYY-MM-DD: ...`, with their continuation lines) of the plan's `## Decisions` section, as `{ date, text }`. Dated bullets elsewhere do not count. */
 export function decisionEntries(planText) {
   const section = /^## Decisions\s*$([^]*?)(?=^## |(?![^]))/mu.exec(planText)?.[1] ?? '';
-  return section.split(/^(?=- )/mu).flatMap(part => {
+  return section.split(/^(?=- )/mu).flatMap((part) => {
     const date = /^- (\d{4}-\d{2}-\d{2}):/u.exec(part)?.[1];
     return date ? [{ date, text: part.trim() }] : [];
   });
 }
 /** A level-2 Markdown heading: up to three leading spaces, `##`, then a space, a tab or the end of the line. Any such heading ends a job; only `## <ID>` starts one. */
-export const isLevel2Heading = line => /^ {0,3}##(?:[ \t]|$)/u.test(line);
+export const isLevel2Heading = (line) => /^ {0,3}##(?:[ \t]|$)/u.test(line);
 const FIELDS = ['Objective', 'Depends on', 'Brief', 'Blocker', 'Next step'];
 export function parsePlan(markdown) {
-  const jobs = [], seen = new Set(); let current, section, type, typeLine;
+  const jobs = [],
+    seen = new Set();
+  let current, section, type, typeLine;
   for (const [index, line] of markdown.replaceAll('\r\n', '\n').split('\n').entries()) {
     const lineNo = index + 1;
     if (!jobs.length && line.startsWith('Type:')) {
-      if (type !== undefined) throw planError('invalid-plan-type', { field: 'Type', line: lineNo, detail: 'only one Type: line is allowed' });
-      type = line.slice('Type:'.length).trim(); typeLine = lineNo;
-      if (planType(type) === undefined) throw planError('invalid-plan-type', { field: 'Type', line: lineNo, detail: TYPE_DETAIL });
+      if (type !== undefined)
+        throw planError('invalid-plan-type', { field: 'Type', line: lineNo, detail: 'only one Type: line is allowed' });
+      type = line.slice('Type:'.length).trim();
+      typeLine = lineNo;
+      if (planType(type) === undefined)
+        throw planError('invalid-plan-type', { field: 'Type', line: lineNo, detail: TYPE_DETAIL });
     }
     const header = /^## ([A-Z][A-Z0-9-]{0,63})$/u.exec(line);
     if (header) {
       if (seen.has(header[1])) throw planError('duplicate-job', { job: header[1], line: lineNo });
-      seen.add(header[1]); current = { id: header[1], acceptance: [], evidence: [], line: lineNo, lines: {} }; jobs.push(current); section = null;
+      seen.add(header[1]);
+      current = { id: header[1], acceptance: [], evidence: [], line: lineNo, lines: {} };
+      jobs.push(current);
+      section = null;
     } else if (isLevel2Heading(line)) current = undefined; // another level-2 section ends the job; its lines are not the job's
     else if (current) {
       const field = section ? null : /^- (Status|Size|Objective|Depends on|Brief|Blocker|Next step): (.+)$/u.exec(line);
       if (field) {
-        if (Object.hasOwn(current, field[1])) throw planError('duplicate-field', { job: current.id, field: field[1], line: lineNo });
-        current[field[1]] = field[2]; current.lines[field[1]] = lineNo;
+        if (Object.hasOwn(current, field[1]))
+          throw planError('duplicate-field', { job: current.id, field: field[1], line: lineNo });
+        current[field[1]] = field[2];
+        current.lines[field[1]] = lineNo;
       } else if (line === '### Acceptance') section = 'acceptance';
       else if (line === '### Evidence') section = 'evidence';
       else if (section && line.startsWith('- ')) current[section].push(line.slice(2));
@@ -145,19 +187,39 @@ export function parsePlan(markdown) {
   }
   if (type === undefined) throw planError('invalid-plan-type', { field: 'Type', line: typeLine, detail: TYPE_DETAIL });
   if (!jobs.length || jobs.length > 100) throw planError('invalid-plan');
-  const parsed = jobs.map(job => {
-    const at = field => ({ job: job.id, field, line: job.lines[field] ?? job.line });
+  const parsed = jobs.map((job) => {
+    const at = (field) => ({ job: job.id, field, line: job.lines[field] ?? job.line });
     if (!jobStates.includes(job.Status)) throw planError('invalid-job', at('Status'));
-    const missing = FIELDS.find(field => !job[field]);
+    const missing = FIELDS.find((field) => !job[field]);
     if (missing) throw planError('invalid-job', at(missing));
     if (!job.acceptance.length) throw planError('invalid-job', at('Acceptance'));
-    const brief = /^\[brief-r([1-9][0-9]*)\.md\]\(jobs\/([A-Z][A-Z0-9-]{0,63})\/brief-r\1\.md\)(?: \(pending until prepared\))?$/u.exec(job.Brief);
+    const brief =
+      /^\[brief-r([1-9][0-9]*)\.md\]\(jobs\/([A-Z][A-Z0-9-]{0,63})\/brief-r\1\.md\)(?: \(pending until prepared\))?$/u.exec(
+        job.Brief,
+      );
     if (!brief || brief[2] !== job.id) throw planError('unsafe-brief-reference', at('Brief'));
     const dependencies = job['Depends on'] === 'None' ? [] : job['Depends on'].split(', ');
-    if (new Set(dependencies).size !== dependencies.length || dependencies.some(dep => !seen.has(dep) || dep === job.id)) throw planError('invalid-dependency', at('Depends on'));
-    const evidence = job.evidence.filter(item => item.trim() !== 'None.');
-    if (job.Status === 'completed' && !hasEvidence(evidence)) throw planError('completed jobs require evidence', at('Evidence'));
-    return { id: job.id, reportedStatus: job.Status, size: sizeToken(job.Size) ?? null, objective: job.Objective, dependencies, blocker: job.Blocker, nextStep: job['Next step'], acceptance: job.acceptance, evidence, briefName: `brief-r${brief[1]}.md`, lines: job.lines };
+    if (
+      new Set(dependencies).size !== dependencies.length ||
+      dependencies.some((dep) => !seen.has(dep) || dep === job.id)
+    )
+      throw planError('invalid-dependency', at('Depends on'));
+    const evidence = job.evidence.filter((item) => item.trim() !== 'None.');
+    if (job.Status === 'completed' && !hasEvidence(evidence))
+      throw planError('completed jobs require evidence', at('Evidence'));
+    return {
+      id: job.id,
+      reportedStatus: job.Status,
+      size: sizeToken(job.Size) ?? null,
+      objective: job.Objective,
+      dependencies,
+      blocker: job.Blocker,
+      nextStep: job['Next step'],
+      acceptance: job.acceptance,
+      evidence,
+      briefName: `brief-r${brief[1]}.md`,
+      lines: job.lines,
+    };
   });
   validateDependencyGraph(parsed);
   return parsed.map(({ lines, ...job }) => job);
@@ -168,18 +230,26 @@ export function retrospectiveFrom(text) {
   try {
     const { from } = JSON.parse(text);
     return Number.isSafeInteger(from) && from > 0 ? from : 0;
-  } catch { return 0; }
+  } catch {
+    return 0;
+  }
 }
 // The three answers references/closing.md records in `## Decisions` when an initiative closes.
-const RETROSPECTIVE_LINE = /^- (?:Operator \S+: retrospective (?:skipped at close\.|accepted\b)|Coordinator \S+: retrospective skipped at close \(no answer\)\.)/mu;
+const RETROSPECTIVE_LINE =
+  /^- (?:Operator \S+: retrospective (?:skipped at close\.|accepted\b)|Coordinator \S+: retrospective skipped at close \(no answer\)\.)/mu;
 
 /** True when initiative `id`, numbered `from` or higher, has every job completed and its `## Decisions` holds none of the three retrospective lines; a plan that does not parse is not reported. */
 export function retrospectiveMissing(id, markdown, from = 0) {
   if (Number(String(id).slice(1)) < from) return false;
   let jobs;
-  try { jobs = parsePlan(markdown); } catch { return false; }
-  if (!jobs.length || jobs.some(job => job.reportedStatus !== 'completed')) return false;
-  const lines = markdown.split(/\r?\n/u), start = lines.findIndex(line => /^## Decisions\s*$/u.test(line));
+  try {
+    jobs = parsePlan(markdown);
+  } catch {
+    return false;
+  }
+  if (!jobs.length || jobs.some((job) => job.reportedStatus !== 'completed')) return false;
+  const lines = markdown.split(/\r?\n/u),
+    start = lines.findIndex((line) => /^## Decisions\s*$/u.test(line));
   if (start < 0) return true;
   const end = lines.findIndex((line, index) => index > start && isLevel2Heading(line));
   return !RETROSPECTIVE_LINE.test(lines.slice(start + 1, end < 0 ? undefined : end).join('\n'));
