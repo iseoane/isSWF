@@ -20,7 +20,7 @@
 
 ## Visual summary
 
-`<Use a compact table, accurate flow, or useful Mermaid diagram based on observed behavior. For UI work, link genuine before/after captures if available and safe. For non-UI work, use a small factual diagram/table only if it adds information. Otherwise write “No visual evidence applies to this non-UI change.” Do not invent visuals or require screenshots.>`
+`<Use a compact table, accurate flow, or useful Mermaid diagram based on observed behavior. For UI work, link genuine before/after captures if available and safe; a change to a surface of `<state>/visual-surfaces.json` links the attempt's captures or states them as missing evidence (isswf-pr PR description guidance). For non-UI work, use a small factual diagram/table only if it adds information. Otherwise write “No visual evidence applies to this non-UI change.” Do not invent visuals or require screenshots.>`
 
 | Change or behavior | Why it matters | Evidence or path |
 | --- | --- | --- |

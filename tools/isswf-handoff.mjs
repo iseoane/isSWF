@@ -13,6 +13,8 @@ import { REVIEWER_AGENTS, selectionEntry } from './isswf-dispatch-guard-core.mjs
 import { stampCoverage } from './isswf-integration-gate-core.mjs';
 import { briefChecks } from './isswf-review-checks-core.mjs';
 import { personGlobs } from './isswf-person-paths-core.mjs';
+import { visualCaptures } from './isswf-record-check-core.mjs';
+import { matchVisualSurfaces, parseVisualSurfaces, VISUAL_SURFACES_FILE } from './isswf-visual-surfaces-core.mjs';
 import { planErrorDetail } from './isswf-plan-core.mjs';
 import { floorLine, riskFloors } from './isswf-risk-floor-core.mjs';
 import { recordError } from './isswf-record-new-core.mjs';
@@ -91,7 +93,7 @@ export async function reviewHandoff({ project, initiative, job, brief: briefInpu
   const names = await recordNames(target, git);
   const priorReviews = prior ?? reviewIds(names);
   return writeHandoff({
-    target, git, base, candidate, since, out, host, stem: `${job}-${candidate.slice(0, 12)}`, resourceRevision: checkpoint, selection,
+    target, git, base, candidate, since, out, host, stem: `${job}-${candidate.slice(0, 12)}`, resourceRevision: checkpoint, selection, jobDirectory: target.relative,
     fields: { initiative, job, brief: { path: brief.path, revision: brief.revision, checkpoint, blob: blobAt(git, checkpoint, brief.path) }, round: priorReviews.length + 1, priorReviews },
     checks,
   });
@@ -118,6 +120,42 @@ async function handoffFloors({ target, git, gitExecutable, brief, guideBlob, cha
   const stamp = await stampState({ root: target.root, state: target.state, commit: candidate, gitExecutable });
   const floors = riskFloors({ paths: changedFiles, globs: personGlobs(guide), stamp, briefChecks: briefChecks(briefText), checks: block?.checks ?? [], skipped: block?.skipped ?? [] });
   return { floors, line: floorLine(floors) };
+}
+
+// The job's latest attempt record as the candidate holds it, `{ id, text }`, or undefined when it holds none.
+function candidateAttempt(git, candidate, directory) {
+  const name = git(['ls-tree', '-z', '--name-only', candidate, '--', `${directory}/`]).split('\0').map(path => path.slice(directory.length + 1)).filter(entry => /^A\d{3}\.md$/u.test(entry)).sort().at(-1);
+  return name === undefined ? undefined : { id: name.slice(0, 4), text: git(['show', `${candidate}:${directory}/${name}`]) };
+}
+
+const VISUAL_PATHS_LISTED = 20;
+
+/**
+ * The visual surfaces the candidate changes, read from `<state>/visual-surfaces.json` at the base so a candidate cannot change the record that
+ * judges it, and what the job's latest attempt at the candidate holds in `Visual captures:`. Undefined when the record is absent, records no
+ * surface or no changed path matches one; a malformed record refuses with `visual-surfaces-invalid` and its reason.
+ */
+function visualEvidence({ git, state, base, candidate, changedFiles, jobDirectory }) {
+  const file = `${state}/${VISUAL_SURFACES_FILE}`;
+  const blob = blobAt(git, base, file);
+  let surfaces;
+  try { ({ surfaces } = parseVisualSurfaces(blob ? git(['cat-file', 'blob', blob]) : undefined)); } catch (error) { throw recordError(error.code, { field: file, detail: error.detail }); }
+  const matched = matchVisualSurfaces(surfaces, changedFiles);
+  if (!matched.length) return undefined;
+  const attempt = candidateAttempt(git, candidate, jobDirectory);
+  const { captures, value } = attempt ? visualCaptures(attempt.text) : { captures: 'missing', value: null };
+  return {
+    file, revision: base, surfaces: matched.map(({ name, route, paths }) => ({ name, route, paths: paths.slice(0, VISUAL_PATHS_LISTED), pathCount: paths.length })),
+    attempt: attempt?.id ?? null, captures, capturesValue: value,
+  };
+}
+
+function visualLine({ surfaces, attempt, captures, capturesValue }) {
+  const names = surfaces.map(surface => surface.name).join(', ');
+  const quoted = capturesValue === null ? 'no Visual captures value' : `Visual captures: ${JSON.stringify(capturesValue)}`;
+  if (captures === 'captured') return `visual-surfaces: ${names}; ${attempt} carries before and after captures (${quoted}); the reviewer assesses them under Spec`;
+  const holder = attempt === null ? 'no attempt record carries before and after captures' : `${attempt} carries no before and after captures (${quoted})`;
+  return `visual-surfaces-without-captures: ${names}; ${holder}; the reviewer reports the missing evidence under Spec`;
 }
 
 const MAX_REQUEST_CHARS = 8192;
@@ -225,7 +263,7 @@ export async function findConsumers({ root, git, candidate, changed, diffText, r
   return block.files.length ? block : undefined;
 }
 
-async function writeHandoff({ target, git, base, candidate, since, out, host, stem, resourceRevision, fields, checks, selection }) {
+async function writeHandoff({ target, git, base, candidate, since, out, host, stem, resourceRevision, fields, checks, selection, jobDirectory }) {
   const directory = resolve(out ?? tmpdir());
   if (isInside(await realpath(target.root), await realLocation(directory))) throw recordError('out-inside-project');
 
@@ -257,6 +295,7 @@ async function writeHandoff({ target, git, base, candidate, since, out, host, st
   const consumersPath = consumers === undefined ? undefined : join(directory, `${stem}.consumers.json`);
   const consumersBytes = consumers === undefined ? undefined : Buffer.from(`${JSON.stringify(consumers, null, 2)}\n`, 'utf8');
 
+  const visual = fields.mode === 'code-only' ? undefined : visualEvidence({ git, state: target.state, base, candidate, changedFiles, jobDirectory });
   const riskFloorBlock = fields.mode === 'code-only' ? undefined : await handoffFloors({ target, git, gitExecutable: binding.gitExecutable, brief: fields.brief, guideBlob: blobAt(git, base, 'REVIEW.md'), changedFiles, candidate, block });
   const merges = mergeRemergeDiffs({ git, binding, directory, stem, base, candidate });
 
@@ -281,7 +320,7 @@ async function writeHandoff({ target, git, base, candidate, since, out, host, st
   const guideCopy = guideBlob ? join(directory, `${stem}.REVIEW.md`) : null;
   const guideChanged = guideBlob !== blobAt(git, candidate, 'REVIEW.md');
   const envelope = buildEnvelope({
-    ...fields, base, candidate, riskFloors: riskFloorBlock,
+    ...fields, base, candidate, riskFloors: riskFloorBlock, visualSurfaces: visual,
     diff: { path: diffPath, argv, bytes: patch.length, sha256: createHash('sha256').update(patch).digest('hex') },
     remergeDiffs: merges.map(({ merge, path, bytes, sha256 }) => ({ merge, path, bytes, sha256 })),
     ...(delta && { deltaDiff: delta }),
@@ -308,6 +347,7 @@ async function writeHandoff({ target, git, base, candidate, since, out, host, st
     ...(guideChanged ? ["review-guide-changed: the candidate changes REVIEW.md; it needs a person's approval"] : []),
     ...(checksPath ? [`review-checks: ${checksPath}`] : []),
     ...(consumersPath ? [`consumers: ${consumersPath}`] : []),
+    ...(visual ? [visualLine(visual)] : []),
     ...merges.map(merge => `remerge-diff: ${merge.path} (merge ${merge.merge})`),
     ...(delta ? [`delta-diff: ${delta.path} (since ${delta.since})`] : [])] };
 }

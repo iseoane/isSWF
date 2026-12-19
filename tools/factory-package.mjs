@@ -63,6 +63,7 @@ export const nativePiResources = [
   "tools/isswf-memory-check-core.mjs",
   "tools/isswf-memory-use-core.mjs",
   "tools/isswf-record-check-core.mjs",
+  "tools/isswf-visual-surfaces-core.mjs",
   "tools/isswf-plan-core.mjs",
   "tools/isswf-snapshot-core.mjs",
   ".agents/roles/planner.md",

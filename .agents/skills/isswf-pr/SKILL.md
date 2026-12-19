@@ -39,7 +39,7 @@ This step ends with an evidence-backed assessment or an explicit unresolved asse
 
 Use [the PR description format](references/pr-description.md). Respect the project's template while retaining mandatory risk and testing content, inside existing sections when appropriate. If an enforced template cannot accommodate those requirements, report the conflict instead of silently dropping them. Include required closure or review limits in the body and link supporting details only when recipients can access them safely.
 
-Use the smallest representation that explains the real change. A table, flow, tree, or diff can help; prose is sufficient when clearer. Use genuine UI captures when available and relevant. Label sketches as illustrative, not observed evidence. Keep secrets, private paths, and sensitive logs out of shared text.
+Use the smallest representation that explains the real change. A table, flow, tree, or diff can help; prose is sufficient when clearer. Use genuine UI captures when available and relevant; a change to a recorded visual surface follows the captures rule in [PR description](references/pr-description.md). Label sketches as illustrative, not observed evidence. Keep secrets, private paths, and sensitive logs out of shared text.
 
 This step ends with a title and description supported by the inspected candidate and usable by its reviewers. A partial or blocked candidate can have a draft description without being ready to integrate.
 
