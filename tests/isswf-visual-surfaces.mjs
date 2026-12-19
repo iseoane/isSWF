@@ -3,12 +3,12 @@ import { matchVisualSurfaces, parseVisualSurfaces } from '../tools/isswf-visual-
 
 const record = surfaces => JSON.stringify({ schemaVersion: 1, surfaces });
 const WEB = { name: 'web', globs: ['web/**', 'src/ui/*.css'], route: 'browser driver: npm run capture -- <url>' };
-const PANEL = { name: 'panel', globs: ['hooks\\register.tsx'], route: 'terminal capture of the pane' };
+const PANEL = { name: 'panel', globs: ['panel\\view.rs'], route: 'terminal capture of the pane' };
 
 // A missing record leaves the project unaffected, `surfaces: []` records that it has none, and a valid one returns its surfaces.
 assert.deepEqual(parseVisualSurfaces(undefined), { status: 'absent', surfaces: [] });
 assert.deepEqual(parseVisualSurfaces(record([])), { status: 'none', surfaces: [] });
-assert.deepEqual(parseVisualSurfaces(`﻿${record([WEB, PANEL])}\r\n`), { status: 'recorded', surfaces: [WEB, PANEL] });
+assert.deepEqual(parseVisualSurfaces(`\uFEFF${record([WEB, PANEL])}\r\n`), { status: 'recorded', surfaces: [WEB, PANEL] });
 
 // A malformed record is refused with its own code and the reason, never read as absent or as none.
 const refused = (text, detail) => assert.throws(() => parseVisualSurfaces(text), error => error.code === 'visual-surfaces-invalid' && detail.test(error.detail), text);
@@ -25,11 +25,11 @@ refused(record([WEB, { ...PANEL, name: 'web' }]), /surfaces\[1\]\.name.*repeats/
 
 // Matching returns each surface a changed path matches, with its route and the paths; POSIX and Windows forms match the same way.
 const surfaces = [WEB, PANEL];
-const posix = ['web/index.html', 'src/ui/theme.css', 'src/ui/deep/x.css', 'hooks/register.tsx', 'README.md'];
-const windows = ['web\\index.html', 'src\\ui\\theme.css', 'src\\ui\\deep\\x.css', '.\\hooks\\register.tsx', 'README.md'];
+const posix = ['web/index.html', 'src/ui/theme.css', 'src/ui/deep/x.css', 'panel/view.rs', 'README.md'];
+const windows = ['web\\index.html', 'src\\ui\\theme.css', 'src\\ui\\deep\\x.css', '.\\panel\\view.rs', 'README.md'];
 const expected = [
   { name: 'web', route: WEB.route, paths: ['web/index.html', 'src/ui/theme.css'] },
-  { name: 'panel', route: PANEL.route, paths: ['hooks/register.tsx'] },
+  { name: 'panel', route: PANEL.route, paths: ['panel/view.rs'] },
 ];
 assert.deepEqual(matchVisualSurfaces(surfaces, posix), expected);
 assert.deepEqual(matchVisualSurfaces(surfaces, windows), expected);

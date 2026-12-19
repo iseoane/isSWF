@@ -3,7 +3,7 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "beab5603c1a7a91c83b7f2a155f2ed521302e4f2b4ab1294fd030bcbc832b5d8"
+      "sha256": "81ff5256a8c9c0ad218aad4908a2e44fce0283d7d58326ea83b24468557387ef"
     },
     {
       "path": ".github/workflows/quality.yml",
@@ -1233,6 +1233,25 @@
         "tools/isswf-person-paths-core.mjs",
         "REVIEW.md",
         "tests/isswf-person-paths.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "isswf-visual-surfaces",
+      "argv": [
+        "node",
+        "tests/isswf-visual-surfaces.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/isswf-visual-surfaces-core.mjs",
+        "tools/isswf-person-paths-core.mjs",
+        "tests/isswf-visual-surfaces.mjs"
       ],
       "timeoutSeconds": 120
     },
