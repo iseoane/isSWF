@@ -236,6 +236,8 @@ const testTable = [
   ['verificationGuardResult', 'tests/isswf-verification-guard.mjs'],
   ['undispatchedResult', 'tests/isswf-undispatched.mjs'],
   ['traceReadsResult', 'tests/isswf-trace-reads.mjs'],
+  ['initiativeRetrospectiveResult', 'tests/initiative-retrospective.mjs'],
+  ['recordTemplatesResult', 'tests/isswf-record-templates.mjs'],
   ['fsmonitorOrphansResult', 'tests/fsmonitor-orphans.mjs'],
   ['pathWithinResult', 'tests/path-within.mjs'],
   ['verificationCoversResult', 'tests/verification-covers.mjs'],
