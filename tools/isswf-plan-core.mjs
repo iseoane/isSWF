@@ -23,14 +23,14 @@ export const canTransition = (from, to) => transitions[from]?.includes(to) ?? fa
 const PROGRESS = ['pending', 'in-progress', 'in-review'];
 /**
  * The state a job is in. Its plan value is raised to `in-progress` by an attempt record. With review records, the work is back
- * `in-progress` while a correction attempt has no review; once every attempt has one, it is `ready` (to integrate) when `verdict`, the
- * latest review's verdict, is `passed`, and `in-review` otherwise. Every attempt having a review is how the records say the latest review
- * covers the branch head, read without Git; the job is not merged while its plan value is not `completed`, which `isswf-integrate` writes.
+ * `in-progress` while a correction attempt has no review; once every attempt has one, it is `ready` (to integrate) when `passed` (the
+ * latest review's aggregate verdict is `pass`) and `in-review` otherwise. Every attempt having a review is how the records say the latest
+ * review covers the branch head, read without Git; the job is not merged while its plan value is not `completed`, which `isswf-integrate` writes.
  * Records never change `blocked`, `awaiting-human` or `completed`, which they cannot reveal.
  */
-export function deriveJobState(stored, { attempts = 0, reviews = 0, verdict } = {}) {
+export function deriveJobState(stored, { attempts = 0, reviews = 0, passed = false } = {}) {
   if (!PROGRESS.includes(stored)) return stored;
-  if (reviews) return reviews < attempts ? 'in-progress' : verdict === 'passed' ? 'ready' : 'in-review';
+  if (reviews) return reviews < attempts ? 'in-progress' : passed ? 'ready' : 'in-review';
   return attempts ? PROGRESS[Math.max(PROGRESS.indexOf(stored), 1)] : stored;
 }
 export const hasEvidence = values => values.some(item => item.trim() && item.trim() !== 'None.');

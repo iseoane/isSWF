@@ -271,7 +271,7 @@ try {
     await put(join(linkedProject, '.git', 'worktrees', 'wt1', 'gitdir'), `${linkedWorktree}/.git\n`);
     await put(join(linkedWorktree, '.git'), `gitdir: ${linkedProject}/.git/worktrees/wt1\n`);
     await put(join(linkedWorktree, '.isswf', 'initiatives', 'I0020', 'jobs', 'J001', 'A001.md'), '- Reported status: running\n');
-    await put(join(linkedWorktree, '.isswf', 'initiatives', 'I0020', 'jobs', 'J001', 'V001.md'), '# Review\n\nAggregate PASS\n');
+    await put(join(linkedWorktree, '.isswf', 'initiatives', 'I0020', 'jobs', 'J001', 'V001.md'), "# Review\n\n- Aggregate verdict, copied verbatim from the reviewer's report header: pass\n");
     await put(inventory, JSON.stringify({ schemaVersion: 1, projects: [] }));
     const bare = await repository('bare', '.factory');
     const gone = await repository('gone', '.isswf');
