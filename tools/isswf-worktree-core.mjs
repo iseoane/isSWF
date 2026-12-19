@@ -45,7 +45,8 @@ async function compareWithInitiativeTip(git, initiative, baseSha, allowBase) {
     }
   }
   if (baseSha !== tip && allowBase === undefined) {
-    throw Object.assign(new Error(`base-not-initiative-tip: base ${baseSha} is not the tip ${tip} of ${ref}; fetch the initiative branch and use its tip, or pass --allow-base <reason>`), { code: 'base-not-initiative-tip' });
+    const note = relation.diverged === undefined ? '' : ` (the local ref diverged at ${relation.diverged})`;
+    throw Object.assign(new Error(`base-not-initiative-tip: base ${baseSha} is not the tip ${tip} of ${ref}${note}; fetch the initiative branch and use its tip, or pass --allow-base <reason>`), { code: 'base-not-initiative-tip' });
   }
   return { initiative: { ref, tip, ...relation }, allowBase };
 }
