@@ -29,6 +29,10 @@ Un objetivo autorizado con alcance y criterios de éxito que puede requerir uno 
 Una unidad acotada de ejecución con brief, dependencias, resultado y comprobaciones propios.
 _Avoid_: sesión para nombrar un trabajo.
 
+**Listo para integrar**:
+El estado de un trabajo (`ready`) cuya última revisión aprobó y cubre su último intento, y que aún no está integrado. `isswf-status` y el panel de iniciativas lo derivan de los registros del trabajo; nadie lo escribe en un plan.
+_Avoid_: hecho o completado para un trabajo sin integrar; en curso para trabajo revisado que solo espera la integración.
+
 **Tamaño de trabajo**:
 La clase XS, S, M o L de un trabajo, elegida por el coste de verificar el cambio: XS es un cambio a un archivo de unas 20 líneas que no cambia ningún contrato, permiso ni formato de registro, S un flujo, M dos o tres flujos relacionados o un riesgo especial bien acotado, y L cualquier otro caso. Consulta la [guía de planificación](.agents/roles/references/planning.md#size-units-by-verification-cost), en inglés.
 _Avoid_: esfuerzo o complejidad como nombres del tamaño, que lo fija el coste de verificación.

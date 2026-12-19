@@ -89,6 +89,14 @@ function parseVerdict(text, kind, outcome) {
   return verdicts.includes('fail') ? 'changes-requested' : 'passed';
 }
 
+const AGGREGATE_LINE = /^[-*][ \t]+Aggregate verdict, copied verbatim from the reviewer's report header:(.*)$/gmu;
+/**
+ * Whether a review record passed: the last aggregate line of the review template holds `pass` (in any case, optionally in backticks, as
+ * `isswf-review-from` accepts it). The axis verdicts do not count, so the record `isswf-review-prepare` leaves while the review runs,
+ * an `inconclusive` or `fail` aggregate and a record without the line are not a pass.
+ */
+export const reviewPassed = text => /^`?pass`?$/iu.test([...text.matchAll(AGGREGATE_LINE)].at(-1)?.[1].trim() ?? '');
+
 function isModelToken(token) {
   const name = token.split(':')[0];
   return /^(opus|sonnet|haiku)$/i.test(name) || (MODEL_NAME.test(name) && /\d/.test(name) && /^[\w./-]+$/.test(name) && !/\.(md|json|mjs)$/.test(name));
@@ -189,10 +197,12 @@ async function readJob(fs, job, dirs, initiativeId, skipped) {
   const briefRounds = files.map(f => f.match(/^brief-r(\d+)\.md$/)?.[1]).filter(Boolean).map(Number).sort((a, b) => a - b);
   const latest = briefRounds.at(-1) ?? null;
   const records = [];
+  let latestReviewPassed = false;
   for (const file of files.filter(f => RECORD_NAME.test(f)).sort()) {
     const text = await readBounded(fs, joiner(holder.get(file))(holder.get(file), file), skipped);
     if (text === null) continue;
     const record = parseRecord(file, text, initiativeId, job.id);
+    if (record.kind === 'review') latestReviewPassed = reviewPassed(text);
     records.push({ ...record, round: record.statedRound ?? latest ?? UNKNOWN, roundSource: record.statedRound !== null ? 'stated' : latest === null ? UNKNOWN : 'latest' });
   }
   const known = new Set(briefRounds);
@@ -214,10 +224,11 @@ async function readJob(fs, job, dirs, initiativeId, skipped) {
   // Brief revisions in order, review rounds in order within each, an unknown brief last.
   const rank = r => (r.round === UNKNOWN ? Infinity : r.round);
   rounds.sort((a, b) => rank(a) - rank(b) || a.reviewRound - b.reviewRound);
+  const reviews = records.filter(r => r.kind === 'review');
   const refText = [job.nextStep, ...job.evidence, (await readBounded(fs, join(dir, 'delivery.md'), skipped)) ?? ''].join('\n');
   return {
     id: job.id,
-    status: deriveJobState(job.reportedStatus, { attempts: records.filter(r => r.kind === 'attempt').length, reviews: records.filter(r => r.kind === 'review').length }),
+    status: deriveJobState(job.reportedStatus, { attempts: records.filter(r => r.kind === 'attempt').length, reviews: reviews.length, passed: latestReviewPassed }),
     size: job.size,
     objective: job.objective,
     // Untrusted text, copied as the plan writes it: the director pane shows a non-completed job whose blocker is not `None.`.

@@ -83,6 +83,7 @@ const LABELS = {
     thousands: '.',
     line: 'línea',
     completed: 'completados',
+    ready: 'listo para integrar',
     inactive: 'No activas',
     retrospectiveMissing: 'falta la línea de retrospectiva',
     tabs: { initiatives: 'Iniciativas', agents: 'Agentes', files: 'Archivos' } as Record<string, string>,
@@ -133,6 +134,7 @@ const LABELS = {
     thousands: ',',
     line: 'line',
     completed: 'completed',
+    ready: 'ready to integrate',
     inactive: 'Inactive',
     retrospectiveMissing: 'retrospective line missing',
     tabs: { initiatives: 'Initiatives', agents: 'Agents', files: 'Files' } as Record<string, string>,
@@ -1117,12 +1119,14 @@ export const register: Register = (on, options) => {
     // Plan order is the only completion order the records give, so the last completed jobs in it are the recent ones.
     const recentOf = (initiative: any) => initiative.jobs.filter((j: any) => j.status === 'completed').slice(-RECENT_COMPLETED)
     const isExpanded = (initiative: any, job: any) => expanded.includes(`${initiative.id}-${job.id}`)
-    resolveUsage($, cards.flatMap((i: any) => i.jobs.filter((j: any) => j.status !== 'completed' || isExpanded(i, j)))
+    // Completed and ready jobs are drawn folded to one line until pressed.
+    const isShown = (initiative: any, job: any) => !['completed', 'ready'].includes(job.status) || isExpanded(initiative, job)
+    resolveUsage($, cards.flatMap((i: any) => i.jobs.filter((j: any) => isShown(i, j)))
       .flatMap((j: any) => j.rounds.flatMap((r: any) => r.entries.flatMap((x: any) => x.runs))), snapshot.project)
     const briefPath = (initiative: any, job: any, round: any) => joiner(snapshot.stateDir)(snapshot.stateDir, initiative.id, 'jobs', job.id, `brief-r${round.round}.md`)
-    loadBriefs($, cards.flatMap((i: any) => i.jobs.filter((j: any) => j.status !== 'completed' || isExpanded(i, j)).flatMap((j: any) => j.rounds.filter((r: any) => r.round !== 'unknown').map((r: any) => briefPath(i, j, r)))))
+    loadBriefs($, cards.flatMap((i: any) => i.jobs.filter((j: any) => isShown(i, j)).flatMap((j: any) => j.rounds.filter((r: any) => r.round !== 'unknown').map((r: any) => briefPath(i, j, r)))))
 
-    // One completed job is unfolded at a time: unfolding one folds the other and closes any open record detail.
+    // One folded job is unfolded at a time: unfolding one folds the other and closes any open record detail.
     const toggle = (key: string) => () => update($, EXPANDED, (list: string[] | undefined) => (list ?? []).includes(key) ? (list ?? []).filter(k => k !== key) : [key])
       .then(() => $.ui.invalidate('ui.render'))
     // A pressed pill opens its detail in normal flow below its round, so it pushes later lines down instead of covering them.
@@ -1322,6 +1326,14 @@ export const register: Register = (on, options) => {
               {initiative.jobs.map((job: any) => {
                 if (job.status === 'completed') return null
                 if (job.status === 'pending' && job.recordCount === 0) return <Text dimColor wrap="truncate-end">○ {idOf(job)} {job.objective}</Text>
+                if (job.status === 'ready') return (
+                  <Box flexDirection="column">
+                    <Button key={`${initiative.id}-${job.id}`} plain onPress={toggle(`${initiative.id}-${job.id}`)}>
+                      <Text color="planMode" wrap="truncate-end">◆ {idOf(job)} ({t.ready}) {job.objective}</Text>
+                    </Button>
+                    {isExpanded(initiative, job) && rounds(initiative, job)}
+                  </Box>
+                )
                 return (
                   <Box flexDirection="column">
                     <Text color="suggestion" wrap="truncate-end">▸ {idOf(job)} ({job.status}) {job.objective}</Text>
