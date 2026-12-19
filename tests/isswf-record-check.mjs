@@ -44,11 +44,13 @@ const withFields = fields => fields.map(label => `- ${label} None.\n`).join('');
 const attempt = (runs, fields = [...attemptFields, ...reviewFields]) => `# Attempt report\n\n## Identity and pinned inputs\n\n- Job ID and attempt ID: fixture\n${runs.map(run => `- Run: ${run}\n`).join('')}- Reported status: complete\n\n## Technical result\n\n${withFields(fields)}`;
 const attemptWithPaths = runs => `${attempt(runs)}- Report timestamp and timezone: 2020-01-01T00:00:00Z (UTC)\n- Changed paths:\n`;
 // A new review states its merge-risk level, so review fixtures that vary another field start from this head.
-const reviewHead = () => `${attempt([], reviewFields).replace('# Attempt report', '# Review report')}## Merge risk\n\n- Overall level: low\n`;
+// The four graded dimensions a new review's `## Merge risk` section carries beside its overall level.
+const DIMENSIONS = '- Impact: low: one tool\n- Verification: low: tests run\n- Rollback cost: low: code only\n- Alignment: low: in scope\n';
+const reviewHead = () => `${attempt([], reviewFields).replace('# Attempt report', '# Review report')}## Merge risk\n\n${DIMENSIONS}- Overall level: low\n`;
 
 const roundLabel = 'Review round in this job, and prior review IDs:';
 // A failing review states the defect classes it swept in its Standards section, and every new review its merge-risk level, so fixtures that only vary the round or candidate stay valid.
-const review = (round, candidate, aggregate, base = '1'.repeat(40), sweep = '## Standards\n\n- Defect classes swept: path comparison, siblings checked\n', risk = '## Merge risk\n\n- Overall level: low\n') => `${attempt([], reviewFields).replace('# Attempt report', '# Review report')}- ${roundLabel} ${round}; prior reviews: none\n- Base commit SHA: ${base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Aggregate verdict, copied verbatim from the reviewer's report header: ${aggregate}\n${risk}${sweep}`;
+const review = (round, candidate, aggregate, base = '1'.repeat(40), sweep = '## Standards\n\n- Defect classes swept: path comparison, siblings checked\n', risk = `## Merge risk\n\n${DIMENSIONS}- Overall level: low\n`) => `${attempt([], reviewFields).replace('# Attempt report', '# Review report')}- ${roundLabel} ${round}; prior reviews: none\n- Base commit SHA: ${base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n- Aggregate verdict, copied verbatim from the reviewer's report header: ${aggregate}\n${risk}${sweep}`;
 const correction = (round, candidate) => `${attempt([])}${round ? `- Review round: ${round}\n` : ''}- Candidate commit SHA: ${candidate}\n`;
 const recordPaths = name => paths(`jobs/J001/${name}`).map((path, index) => (index ? path.replaceAll('/', '\\') : path));
 const codes = (path, text) => checkRecord({ path, text }).violations.map(({ code }) => code);
@@ -306,6 +308,26 @@ assert.equal(riskViolations(`${riskDoc(templateLevel)}- Verdict: pass\n`).length
 assert.deepEqual(checkRecord({ path: recordPaths('V001.md')[0], text: riskDoc(undefined) }).violations.filter(({ code }) => code === 'merge-risk-level-unfilled'), [], 'without a base nothing is new');
 assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: `${attemptWithPaths([])}`, newRecord: true }).violations.filter(({ code }) => code === 'merge-risk-level-unfilled'), [], 'an attempt has no merge risk');
 assert.ok(templateLevel?.includes('<'), 'the template carries the level line with a placeholder');
+
+// A new review grades Impact, Verification, Rollback cost and Alignment: a missing line, an empty value, the template placeholder or an ungraded word is refused
+// with `merge-risk-dimension-unfilled` naming the field. Error detection may be N/A, a prepared skeleton and a record at the base are not refused.
+const DIMENSION_LABELS = ['Impact:', 'Verification:', 'Rollback cost:', 'Alignment:'];
+const dimensionDoc = (label, value, eol = '\n') => [`${review(1, 'c'.repeat(40), 'pass', undefined, '', '').trimEnd()}`, '## Merge risk', ...DIMENSION_LABELS.filter(entry => entry !== label || value !== undefined).map(entry => `- ${entry} ${entry === label ? value : 'low: evidence'}`), '- Error detection: N/A: no telemetry', '- Overall level: low', '## Aggregate', ''].join(eol);
+const dimensionViolations = (text, newRecord = true) => checkRecord({ path: recordPaths('V001.md')[0], text, newRecord }).violations.filter(({ code }) => code === 'merge-risk-dimension-unfilled');
+const templateDimension = label => reviewTemplate.split('\n').find(line => line.startsWith(`- ${label}`)).slice(label.length + 3);
+for (const label of DIMENSION_LABELS) {
+  for (const [name, value] of [['missing', undefined], ['empty', ''], ['the template placeholder', templateDimension(label)], ['another word', 'moderate: x'], ['N/A', 'N/A: no telemetry']]) {
+    const found = dimensionViolations(dimensionDoc(label, value));
+    assert.deepEqual(found.map(({ field }) => field), [label], `${label} ${name}`);
+    assert.ok(found[0].message.includes('See rule `merge-risk-dimension-unfilled` in the review template.'), found[0].message);
+  }
+  assert.equal(dimensionViolations(dimensionDoc(label, undefined, '\r\n')).length, 1, `${label} missing with CRLF`);
+  for (const grade of ['low', 'medium: some tests', 'high', '`high`']) assert.deepEqual(dimensionViolations(dimensionDoc(label, grade)), [], `${label} graded ${grade}`);
+  assert.deepEqual(dimensionViolations(dimensionDoc(label, undefined), false), [], `${label}: a record at the base is not refused`);
+}
+assert.deepEqual(dimensionViolations(riskDoc('- Overall level: low')).map(({ field }) => field), ['Verification:', 'Rollback cost:', 'Alignment:'], 'each ungraded dimension is reported');
+assert.deepEqual(dimensionViolations(`${dimensionDoc('Impact:', undefined)}- Verdict: pass, fail, or inconclusive:\n`), [], 'a prepared skeleton is refused only as verdict-unfilled');
+assert.deepEqual(dimensionViolations(dimensionDoc('Impact:', 'low', '\n').replace('- Error detection: N/A: no telemetry\n', '')), [], 'Error detection is not required');
 
 // A review may carry the coordinator's mechanical floor line in its `## Merge risk` section: a level below an overall floor, or a dimension grade
 // below its floor, is refused with `merge-risk-below-floor` naming the field. A record without a floor line, with `none`, or at the base is not.
