@@ -18,24 +18,36 @@ async function step(run, argv, cwd, code, extra = {}) {
 }
 
 /**
- * Reads the initiative tip (remote-tracking ref first, no fetch) and refuses a base other than it unless `allowBase`
- * states why. A local ref that differs from the remote-tracking one is reported as `staleLocal`.
+ * Reads the initiative tip without fetching and refuses a base other than it unless `allowBase` states why. When both
+ * refs exist and one descends from the other the descendant is the tip, and the older one is reported as `staleLocal`
+ * (local behind) or `remoteBehind` (local ahead); when they diverge the remote-tracking ref is the tip and the local
+ * tip is reported as `diverged`.
  */
 async function compareWithInitiativeTip(git, initiative, baseSha, allowBase) {
   const read = async ref => (await git('rev-parse', '--verify', '--quiet', `${ref}^{commit}`).catch(() => '')).trim() || undefined;
+  const isAncestor = async (older, newer) => (await git('merge-base', '--is-ancestor', older, newer).then(() => true, () => false));
   const remoteRef = `refs/remotes/origin/initiative/${initiative}`;
   const localRef = `refs/heads/initiative/${initiative}`;
   const [remoteTip, localTip] = [await read(remoteRef), await read(localRef)];
-  const ref = remoteTip === undefined ? localRef : remoteRef;
-  const tip = remoteTip ?? localTip;
-  if (tip === undefined) {
+  if (remoteTip === undefined && localTip === undefined) {
     throw Object.assign(new Error(`initiative-branch-not-found: neither ${remoteRef} nor ${localRef} exists; fetch the initiative branch first`), { code: 'initiative-branch-not-found' });
+  }
+  let ref = remoteTip === undefined ? localRef : remoteRef;
+  let tip = remoteTip ?? localTip;
+  let relation = {};
+  if (remoteTip !== undefined && localTip !== undefined && remoteTip !== localTip) {
+    if (await isAncestor(remoteTip, localTip)) {
+      [ref, tip, relation] = [localRef, localTip, { remoteBehind: remoteTip }];
+    } else if (await isAncestor(localTip, remoteTip)) {
+      relation = { staleLocal: localTip };
+    } else {
+      relation = { diverged: localTip };
+    }
   }
   if (baseSha !== tip && allowBase === undefined) {
     throw Object.assign(new Error(`base-not-initiative-tip: base ${baseSha} is not the tip ${tip} of ${ref}; fetch the initiative branch and use its tip, or pass --allow-base <reason>`), { code: 'base-not-initiative-tip' });
   }
-  const staleLocal = remoteTip !== undefined && localTip !== undefined && localTip !== remoteTip ? { staleLocal: localTip } : {};
-  return { initiative: { ref, tip, ...staleLocal }, allowBase };
+  return { initiative: { ref, tip, ...relation }, allowBase };
 }
 
 /**
