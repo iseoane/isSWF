@@ -12,6 +12,7 @@ Integration: initiative-branch
 - 2026-12-19: J002 V001 passed. The reviewer's report omitted `Overall level:`, and recording it failed with `template-field-missing`. The coordinator added the level computed with the rubric from the reviewer's own grades (medium, 10 / 6.5 ≈ 1.54) and marked it as computed in the record.
 - 2026-12-19: J002 integration refused with `gate-tamper-flagged` (`check-tool`: `tools/isswf-handoff.mjs`, `tools/isswf-record-check-core.mjs`). Operator: "Apruebo". The coordinator passed `--gate-tamper-approved`, and J002 was merged into `initiative/I0113` and closed.
 - 2026-12-19: J003 V001 passed. The reviewer's report omitted `Overall level:`. The coordinator added medium: the rubric mean of the reviewer's grades is low (≈ 1.23), and the reviewer's stated rollback-cost floor raises it to medium. The record marks the level as computed.
+- 2026-12-19: J003 integration refused with `gate-tamper-flagged` (`quality`: `.factory/verification.json`, `tooling/quality/unrun-tests.mjs`). Operator: "Apruebo". The coordinator passed `--gate-tamper-approved`, and J003 was merged into `initiative/I0113` and closed.
 
 ## J001
 
