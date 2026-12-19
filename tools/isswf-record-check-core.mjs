@@ -2,6 +2,7 @@
 // an injected fs load this module. tools/isswf-record-check.mjs is the Node wrapper.
 import { JOB_SIZES, parsePlan, planErrorDetail, SIZE_LINE, sizeToken } from './isswf-plan-core.mjs';
 import { isInitiativePath, parseRole, parseRunLine, RECORD_NAME, roleOfAgent } from './isswf-snapshot-core.mjs';
+import { pairLines, replayRequests } from './isswf-review-checks-core.mjs';
 import { FLOOR_LABEL, levelRank, parseFloorLine } from './isswf-risk-floor-core.mjs';
 
 export { JOB_SIZES } from './isswf-plan-core.mjs';
@@ -180,6 +181,16 @@ function selectedMethods(brief) {
   const lines = brief.split(/\r?\n/u).map(line => METHOD_SELECTED.exec(line)?.[1].trim()).filter(Boolean);
   const older = briefField(brief, BRIEF_METHODS_LABEL);
   return [...new Set([...lines, ...(/^\W*none\b/iu.test(older.trim()) ? [] : older.match(/isswf-[a-z]+/gu) ?? [])].map(name => name.toLowerCase()))];
+}
+
+// A new attempt of a brief that selects isswf-tdd holds a pair line the handoff replays (read by its own parser) or states why there is none
+// as `none: <reason>`; this covers every role, so a coordinator correction or merge record states its reason instead of being exempt.
+const NO_PAIR_REASON = /^(?:[-*]\s+)?none:\s*\S/iu;
+function tddPairsViolations(text, brief) {
+  if (!brief || !selectedMethods(brief).includes('isswf-tdd')) return [];
+  const lines = pairLines(text);
+  if (replayRequests([{ id: '', text }]).some(entry => !entry.reason) || lines.some(line => NO_PAIR_REASON.test(line))) return [];
+  return [{ code: 'tdd-pairs-missing', field: 'Required red/green commit pairs', message: 'the brief selects isswf-tdd and "Required red/green commit pairs" holds no pair line (`RED <sha> GREEN <sha> \\`<command>\\``) and no stated reason (`none: <reason>`)' }];
 }
 
 // The references a brief lists, each by the file name of its path (a SKILL.md by its directory), without `.md`.
@@ -619,7 +630,7 @@ export function correctionChainRequest({ text, jobRecords }) {
 // The record templates state each rule below on one line that starts with its name; a refusal points the writer to that line.
 // A refusal code maps to the template rule that states it: the checker's `missing-field` is `template-field-missing`, and the round refusals that follow a review are stated by `review-round-without-correction`.
 const TEMPLATE_RULES = new Map([
-  ...['check-without-commit', 'diff-check-unbound', 'trailing-whitespace', 'review-round-without-correction', 'memory-line-missing', 'run-id-unknown', 'role-field-unfilled', 'method-application-missing', 'reference-application-missing', 'method-assessment-missing', 'merge-risk-level-unfilled', 'merge-risk-below-floor', 'visual-captures-missing'].map(rule => [rule, rule]),
+  ...['check-without-commit', 'diff-check-unbound', 'trailing-whitespace', 'review-round-without-correction', 'memory-line-missing', 'run-id-unknown', 'role-field-unfilled', 'method-application-missing', 'reference-application-missing', 'method-assessment-missing', 'merge-risk-level-unfilled', 'merge-risk-below-floor', 'visual-captures-missing', 'tdd-pairs-missing'].map(rule => [rule, rule]),
   ['missing-field', 'template-field-missing'],
   ['review-round-unchained', 'review-round-without-correction'],
   ['review-candidate-mismatch', 'review-round-without-correction'],
@@ -650,7 +661,7 @@ export function checkRecord({ path, text, jobFiles, basePlan, newRecord, launche
   const name = baseName(path);
   let violations = [];
   if (name === 'plan.md') violations = planViolations(text, jobFiles, basePlan, newRecord);
-  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...verdictViolations(text), ...defectClassViolations(text), ...mergeRiskViolations(text), ...mergeRiskFloorViolations(text), ...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true ? trailingWhitespaceViolations(text) : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...stampViolations(text, stamps), ...roleFieldViolations(text), ...changedPathsLabelViolations(text), ...changedPathViolations(text, diffPaths), ...visualCaptureViolations(text, visual)] : []), ...(newRecord === true && name[0] in TIMESTAMP_LABELS ? timestampViolations(name[0], text, now) : []), ...(newRecord === true ? [...identityViolations(path, name, text), ...memoryViolations(text, brief), ...applicationViolations(text, brief, name[0]), ...briefSizeViolations(brief)] : [])];
+  else if (RECORD_NAME.test(name)) violations = [...runViolations(text), ...launchViolations({ path, text, name, launches, siblings }), ...fieldViolations(name[0], text), ...(newRecord === true && name[0] === 'V' ? [...verdictViolations(text), ...defectClassViolations(text), ...mergeRiskViolations(text), ...mergeRiskFloorViolations(text), ...resolutionViolations(text), ...roundViolations({ text, name, jobRecords, chainsFrom })] : []), ...(newRecord === true ? trailingWhitespaceViolations(text) : []), ...(newRecord === true && name[0] === 'A' ? [...checkViolations(text), ...stampViolations(text, stamps), ...roleFieldViolations(text), ...changedPathsLabelViolations(text), ...changedPathViolations(text, diffPaths), ...visualCaptureViolations(text, visual), ...tddPairsViolations(text, brief)] : []), ...(newRecord === true && name[0] in TIMESTAMP_LABELS ? timestampViolations(name[0], text, now) : []), ...(newRecord === true ? [...identityViolations(path, name, text), ...memoryViolations(text, brief), ...applicationViolations(text, brief, name[0]), ...briefSizeViolations(brief)] : [])];
   if (RECORD_NAME.test(name)) violations = withRuleHints(violations, name[0]);
   return { ok: violations.length === 0, violations };
 }

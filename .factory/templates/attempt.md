@@ -14,6 +14,7 @@
 > - `method-application-missing`: when the brief selects a method, `Method application report:` has an entry per selected method that names it and states an outcome (applied, with the observed evidence, or not applicable or not applied, with a reason); nested bullets count.
 > - `reference-application-missing`: when the brief lists required engineering references, `Required-reference application map:` has an entry per listed reference that names it and states an outcome (applied, with a path, line or commit, or not applicable or not applied, with a reason).
 > - `visual-captures-missing`: when `<state>/visual-surfaces.json` at the base names a surface the base..candidate diff changes, fill `Visual captures:`; without that file, or with `"surfaces": []`, the field is not read.
+> - `tdd-pairs-missing`: when the brief selects isswf-tdd, `Required red/green commit pairs` holds at least one pair line in its exact form or states why there is none as `none: <reason>` (coverage-only tests, a records-only correction, no behavior change); every role states one or the other.
 > - `template-field-missing`: keep every label of this template exactly as written.
 
 ## Identity and pinned inputs
@@ -63,7 +64,7 @@
 - Researcher reading map: `<researcher only. The ordered map of what to read, each path or source with the reason it matters>`
 - Checks run and observed results:
   - `<one entry per check, each a command with its observed result and the full 40-hex commit SHA it ran at, separated by a semicolon and a space or written as nested bullets. A SHA named once in this label's own text covers every entry. A check not run or skipped needs no SHA, only its reason, and that reason never uses an outcome word ("pass", "fail", "exit N"). The record check refuses a new attempt whose run check names no SHA and notes a check whose command no observed run command matches>`
-- Required red/green commit pairs (if TDD selected; one nested line per pair, exactly `RED <sha> GREEN <sha> \`<command>\``, the command one the brief lists; the reviewer handoff replays each pair and reports its result):
+- Required red/green commit pairs (if TDD selected; one nested line per pair, or `none: <reason>` when there is no pair; the pair form is exactly `RED <sha> GREEN <sha> \`<command>\``, the command one the brief lists; the reviewer handoff replays each pair and reports its result):
 - Memory and index: `<consulted, saved, unavailable, or not useful with a reason; name the tool (Engram or Codegraph) and what it gave or why it was skipped. Required when the brief says a tool was available>`
 - Deviations from required procedure and consequence: `<your own departures from this assignment's procedure, or None.>`
 - Process deviations observed: `<self-reported, not observed evidence. None., or one entry per deviation: a written rule that was not followed, or mechanical data copied by hand that could have been derived, by another actor (the coordinator's handoff included) or by you. Your own departures from this assignment's procedure belong only in the field above; never list one incident in both fields.>`

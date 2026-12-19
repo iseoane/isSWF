@@ -1049,7 +1049,7 @@ assert.deepEqual(applicationCodes({ name: 'V001.md', body: fullMethods + fullRef
   assert.equal(pairCodes(`${label}\n  - none:\n`).length, 1, 'an empty reason is refused');
   assert.equal(pairCodes('', { name: 'A002.md' }).length, 1, 'any new attempt, whatever its role, states a pair or a reason');
   assert.equal(pairCodes('', { brief: otherBrief }).length, 0, 'a brief that does not select isswf-tdd leaves the field unread');
-  assert.equal(pairCodes('', { brief: undefined }).length, 0, 'no brief to read');
+  assert.equal(pairCodes('', { brief: null }).length, 0, 'no brief to read');
   assert.equal(pairCodes('', { newRecord: false }).length, 0, 'a record present at the base is not refused');
   assert.equal(pairCodes('', { name: 'V001.md' }).length, 0, 'a review is not read');
 }
