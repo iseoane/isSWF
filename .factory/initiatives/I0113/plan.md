@@ -8,6 +8,7 @@ Integration: initiative-branch
 
 - 2026-12-19: From the I0108 retrospective (`.factory/retrospectives/2026-12-19-i0108.md`, proposals P-A to P-D, coordinator decision adopt for each). Operator accepted all four ("P-A Grep/Glob, P-B Rúbrica riesgo, P-C Tests sin registrar, P-D Checkout sucio") and chose "Todas en una nueva I0113". J001 and J002 touch person-only paths (agent profiles, review bindings). This records the initiative; it starts no job.
 - Operator 2026-12-19: started I0113 ("Ok": one job at a time after I0112 merges on green CI). I0112 merged and closed. Its retrospective was declined ("No, empieza I0113"). This start grants J001 to J004 in order, each based on the initiative tip and integrated before the next starts.
+- 2026-12-19: J001 V001 passed. `isswf-integrate` refused with `gate-tamper-flagged` (`test-assertions-removed` in `tests/host-portability.mjs`). Operator: "Apruebo". The coordinator passed `--gate-tamper-approved`, and J001 was merged into `initiative/I0113` and closed.
 
 ## J001
 
