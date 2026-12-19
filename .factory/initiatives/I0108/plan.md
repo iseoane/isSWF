@@ -840,13 +840,13 @@ Integration: initiative-branch
 
 ## J045
 
-- Status: pending
+- Status: in-progress
 - Size: S, record and review tooling
 - Objective: The record check, review recording and review preparation handle the edge cases and cosmetics their reviews left open
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J045/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J045/brief-r1.md)
 - Blocker: None.
-- Next step: Brief when the order reaches it.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
