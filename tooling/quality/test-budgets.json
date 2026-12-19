@@ -85,7 +85,7 @@
   "tests/isswf-record-templates.mjs": 0,
   "tests/isswf-record-new-complete.mjs": 367,
   "tests/isswf-record-new-create.mjs": 212,
-  "tests/isswf-record-new-review.mjs": 78,
+  "tests/isswf-record-new-review.mjs": 104,
   "tests/isswf-record-new.mjs": 120,
   "tests/isswf-records-push-guard.mjs": 786,
   "tests/isswf-review-prepare.mjs": 4308,
