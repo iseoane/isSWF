@@ -8,7 +8,7 @@ import { initRepository } from './support/git-fixture.mjs';
 
 const source = resolve(process.argv[2] || '.');
 const load = file => import(pathToFileURL(join(source, file)));
-const { callsFromTranscript, hookScope, memoryAvailability, memoryUseMode, memoryUseNote, stopOutput, unusedMemoryTools } = await load('tools/isswf-memory-use-core.mjs');
+const { callsFromTranscript, hookScope, memoryAvailability, memoryUseGaps, memoryUseMode, memoryUseNote, stopOutput, unusedMemoryTools } = await load('tools/isswf-memory-use-core.mjs');
 const { default: registerCompaction } = await load('tools/isswf-compaction-pi-extension.mjs');
 
 const both = { engram: true, codegraph: true };
@@ -37,6 +37,49 @@ for (const command of ['cd p && codegraph.exe explore x', String.raw`"C:\Program
 for (const command of ['grep codegraph README.md', 'cat tools/codegraph-notes.md', 'echo not-codegraph']) {
   assert.deepEqual(unusedMemoryTools({ available: { engram: false, codegraph: true }, calls: [{ tool: 'Bash', command }] }), ['Codegraph'], command);
 }
+
+// Ordering: an available tool first called after the session's first plan or brief edit is late, not unused.
+const plan = '/w/p/.factory/initiatives/I0108/plan.md';
+const brief = String.raw`C:\w\p\.isswf\initiatives\I0108\jobs\J005\brief-r1.md`;
+const engram = { tool: 'mcp__engram__mem_search' };
+const codegraph = { tool: 'mcp__codegraph__codegraph_explore' };
+const gaps = list => memoryUseGaps({ available: both, calls: list });
+const planEdits = [
+  { tool: 'Edit', path: plan }, { tool: 'Write', path: brief }, { tool: 'MultiEdit', path: plan }, { tool: 'NotebookEdit', path: brief },
+  { tool: 'edit', path: '/w/p/.isswf/initiatives/I0001/plan.md' }, { tool: 'write', path: String.raw`D:\p\.factory\initiatives\I0002\jobs\J010\brief-r12.md` },
+  { tool: 'Bash', command: 'node /w/isswf/tools/isswf-plan-edit.mjs --project /w/p replace I0108' },
+  { tool: 'bash', command: String.raw`cd p && node.exe "C:\isswf\tools\isswf-plan-edit.mjs" add-job` },
+];
+for (const edit of planEdits) {
+  assert.deepEqual(gaps([edit, engram]), { unused: ['Codegraph'], late: ['Engram'] }, JSON.stringify(edit));
+  assert.deepEqual(gaps([engram, codegraph, edit]), { unused: [], late: [] }, `negative control: ${JSON.stringify(edit)}`);
+  assert.deepEqual(gaps([engram, edit, codegraph]), { unused: [], late: ['Codegraph'] }, JSON.stringify(edit));
+}
+assert.deepEqual(gaps([{ tool: 'Edit', path: plan }, codegraph, engram, { tool: 'Edit', path: plan }]), { unused: [], late: ['Codegraph', 'Engram'] });
+assert.deepEqual(gaps([engram, { tool: 'Write', path: plan }, codegraph, { tool: 'Edit', path: plan }]), { unused: [], late: ['Codegraph'] }, 'only the first plan edit sets the order');
+// No plan or brief edit: any call in the session counts; a tool never called stays unused.
+assert.deepEqual(gaps([{ tool: 'Bash', command: 'ls' }, codegraph]), { unused: ['Engram'], late: [] });
+assert.deepEqual(gaps([codegraph, engram]), { unused: [], late: [] });
+assert.deepEqual(gaps([{ tool: 'Edit', path: plan }, codegraph]), { unused: ['Engram'], late: ['Codegraph'] }, 'a tool never called keeps its own note');
+assert.deepEqual(memoryUseGaps({ available: { engram: false, codegraph: true }, calls: [{ tool: 'Edit', path: plan }, engram, codegraph] }), { unused: [], late: ['Codegraph'] }, 'an unavailable tool is not reported');
+assert.deepEqual(memoryUseGaps({ available: both, calls: [{ tool: 'Edit', path: plan }, engram], ordered: false }), { unused: ['Codegraph'], late: [] }, 'ordered: false is the any-call rule');
+// Other edits are not a plan or brief edit: an attempt record, a source file, a near-miss name or path, a read, or a command that only names the script.
+for (const edit of [
+  { tool: 'Write', path: '/w/p/.factory/initiatives/I0108/jobs/J005/A001.md' }, { tool: 'Edit', path: '/w/p/docs/plan.md' },
+  { tool: 'Edit', path: '/w/p/.factory/initiatives/I0108/plan.md.bak' }, { tool: 'Edit', path: '/w/p/.factory/initiatives/I0108/jobs/J005/brief-rX.md' },
+  { tool: 'Edit', path: '/w/p/.other/initiatives/I0108/plan.md' }, { tool: 'Edit', path: '/w/p/.factory/initiatives/I0108/jobs/brief-r1.md' },
+  { tool: 'Read', path: plan }, { tool: 'Bash', command: 'grep -n x tools/isswf-plan-edit.mjs' }, { tool: 'Bash', command: 'cat tools/isswf-plan-edit.mjs' },
+]) assert.deepEqual(gaps([edit, engram, codegraph]), { unused: [], late: [] }, JSON.stringify(edit));
+
+// The transcript keeps the edited path of the edit tools, whatever the input key.
+const edited = callsFromTranscript(transcript(entry(use('Edit', { file_path: plan, old_string: 'a' }), use('Write', { file_path: brief, content: 'b' }), use('MultiEdit', { file_path: plan, edits: [] }), use('NotebookEdit', { notebook_path: brief }), use('Read', { file_path: plan }))));
+assert.deepEqual(edited, [{ tool: 'Edit', path: plan }, { tool: 'Write', path: brief }, { tool: 'MultiEdit', path: plan }, { tool: 'NotebookEdit', path: brief }, { tool: 'Read' }]);
+assert.deepEqual(gaps(callsFromTranscript(transcript(entry(use('Write', { file_path: brief, content: 'b' })), entry(use('mcp__engram__mem_context'))))), { unused: ['Codegraph'], late: ['Engram'] });
+
+assert.match(memoryUseNote({ scope: 'coordinator', unused: [], late: ['Engram'] }), /coordinator session.*Engram.*only after the first plan or brief edit.*observe mode/su);
+assert.match(memoryUseNote({ scope: 'coordinator', unused: ['Codegraph'], late: ['Engram'] }), /Codegraph.*made no call.*Engram.*only after the first plan or brief edit/su);
+assert.match(memoryUseNote({ scope: 'coordinator', unused: [], late: ['Engram', 'Codegraph'], mode: 'enforce' }), /Engram and Codegraph.*only after.*enforce mode/su);
+assert.equal(memoryUseNote({ scope: 'coordinator', unused: [], late: [] }), undefined);
 
 assert.deepEqual(memoryAvailability({ engram: { installed: true, gaps: [] }, codegraph: { installed: true, index: 'indexed', gaps: [] } }), both);
 assert.deepEqual(memoryAvailability({ engram: { installed: true, gaps: [{ id: 'engram-plugin-not-enabled' }] }, codegraph: { installed: true, index: 'absent', gaps: [] } }), { engram: false, codegraph: false });

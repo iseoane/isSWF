@@ -49,6 +49,11 @@ export function unusedMemoryTools({ available, calls = [], used = [] }) {
   return [['Engram', available?.engram], ['Codegraph', available?.codegraph]].filter(([name, on]) => on && !seen.has(name)).map(([name]) => name);
 }
 
+/** Stub. */
+export function memoryUseGaps() {
+  return { unused: [], late: [] };
+}
+
 /** The clone's `isswf.memoryUseMode`: `enforce` only when it says so, otherwise `observe`. */
 export function memoryUseMode(value) {
   return String(value ?? '').trim() === 'enforce' ? 'enforce' : 'observe';
