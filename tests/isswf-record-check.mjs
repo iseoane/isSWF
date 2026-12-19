@@ -872,6 +872,30 @@ try {
     assert.deepEqual([late.status, late.entry.violations.map(({ code: id }) => id)], [1, ['timestamp-future']], 'the command refuses a future report timestamp');
     const early = await cli(stamped('2020-01-01T00:00:00Z (UTC)'));
     assert.deepEqual([early.status, early.entry.violations], [0, []], 'a past report timestamp is accepted');
+
+    // Visual surfaces: with `<state>/visual-surfaces.json` at the attempt's base naming a surface its diff changes, a new attempt fills `Visual captures:`.
+    // The project above has no such file and its attempts carry no field (`good`): it is unaffected.
+    await mkdir(join(repo, 'web'), { recursive: true });
+    const surfaces = list => commit({ '.factory/visual-surfaces.json': JSON.stringify({ schemaVersion: 1, surfaces: list }) }, 'surfaces');
+    const visualBase = await surfaces([{ name: 'web', globs: ['web\\**'], route: 'browser driver' }]);
+    const visualHead = await commit({ 'web/page.html': '<p>x</p>\n' }, 'web change');
+    const visual = (field = '') => cli(`${record(['web/page.html'], { base: visualBase, candidate: visualHead })}${field}`);
+    const codes = entry => entry.violations.map(({ code: id }) => id);
+    const missing = await visual();
+    assert.deepEqual([missing.status, codes(missing.entry)], [1, ['visual-captures-missing']], 'a matched surface without the field');
+    assert.match(missing.entry.violations[0].message, /web \(web\/page\.html\)/u, 'the refusal names the surface and its path');
+    assert.deepEqual(codes((await visual('- Visual captures: `<before and after capture locations per matched surface>`\n')).entry), ['visual-captures-missing'], 'the template placeholder is unfilled');
+    assert.deepEqual((await visual('- Visual captures:\n  - web: before /tmp/b.png at the base, after /tmp/a.png at the candidate\n')).entry.violations, [], 'captures');
+    assert.deepEqual((await visual('- Visual captures: not applicable: only markup comments changed\n')).entry.violations, [], 'a stated reason passes the check; the handoff flags it for the reviewer');
+    const otherHead = await commit({ 'docs/other.md': 'text\n' }, 'no surface touched');
+    assert.deepEqual((await cli(record(['docs/other.md'], { base: visualHead, candidate: otherHead }))).entry.violations, [], 'a diff that touches no surface');
+    const noneBase = await surfaces([]);
+    const noneHead = await commit({ 'web/page.html': '<p>y</p>\n' }, 'web change, no surfaces');
+    assert.deepEqual((await cli(record(['web/page.html'], { base: noneBase, candidate: noneHead }))).entry.violations, [], 'a project that records none');
+    const brokenBase = await commit({ '.factory/visual-surfaces.json': '{"schemaVersion": 1, "surfaces": "web"}' }, 'broken surfaces');
+    const brokenHead = await commit({ 'web/page.html': '<p>z</p>\n' }, 'web change, broken record');
+    const broken = await cli(record(['web/page.html'], { base: brokenBase, candidate: brokenHead }));
+    assert.deepEqual([broken.status, codes(broken.entry)], [1, ['visual-surfaces-invalid']], 'a malformed record is refused, not read as none');
   } finally { await rm(dir, { recursive: true, force: true }); }
 }
 
