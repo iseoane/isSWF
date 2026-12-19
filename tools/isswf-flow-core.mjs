@@ -1,6 +1,7 @@
 // Pure functions of facts that tools/isswf-flow.mjs reads from the plan, the brief, the records and Git: `flowBlockOf` and `decideFlow` pick the
 // flow (`light` or `full`), `nextStep` the step and its command. No Node imports and no `process` access.
 import { reviewCandidateOf } from './isswf-handoff-core.mjs';
+import { matchPersonPaths, normalizeGlob, personGlobs } from './isswf-person-paths-core.mjs';
 import { aggregateVerdictOf } from './isswf-record-check-core.mjs';
 
 const LIGHT_SIZES = ['XS', 'S'];
@@ -125,9 +126,6 @@ export function parseRawDiff(stdout) {
   return entries;
 }
 
-const globRegex = glob => new RegExp(`^${(glob.endsWith('/') ? `${glob}**` : glob).replace(/[.+^${}()|[\]]/gu, '\\$&').replaceAll('**', '\0').replaceAll('*', '[^/]*').replaceAll('\0', '.*')}$`, 'iu');
-const spansOf = lines => [...lines.join('\n').matchAll(/`([^`\n]+)`/gu)].map(match => match[1].trim().replaceAll('\\', '/').replace(/^\.\//u, ''));
-
 /**
  * The globs whose changes always need a full review: the backticked globs under "Always needs a person" in each source's REVIEW.md and each
  * `fullReviewPaths` of its flow.json, plus the two files that hold the lists. `sources` is `[{ review, flowText }]`, a missing file undefined.
@@ -137,25 +135,19 @@ export function sensitiveGlobs(sources, stateDir) {
   const globs = ['REVIEW.md', `${stateDir}/flow.json`];
   const reasons = [];
   for (const { review, flowText } of sources) {
-    if (typeof review === 'string') globs.push(...spansOf(sectionsOf(review).filter(section => section.heading === 'Always needs a person').flatMap(section => section.prose)));
+    if (typeof review === 'string') globs.push(...personGlobs(review));
     if (flowText === undefined) continue;
     try {
       const listed = JSON.parse(flowText)?.fullReviewPaths;
       if (!Array.isArray(listed) || !listed.every(glob => typeof glob === 'string')) throw Error('fullReviewPaths');
-      globs.push(...listed.map(glob => glob.replaceAll('\\', '/').replace(/^\.\//u, '')));
+      globs.push(...listed.map(normalizeGlob));
     } catch { reasons.push(`${stateDir}/flow.json is not \`{ "fullReviewPaths": [<glob>] }\``); }
   }
   return { globs: [...new Set(globs)], reasons };
 }
 
 /** `path (glob)` for each exact path a glob matches; a trailing `/` in a glob stands for everything below it. */
-function sensitiveHits(paths, globs) {
-  const patterns = globs.map(glob => ({ glob, pattern: globRegex(glob) }));
-  return paths.flatMap(path => {
-    const found = patterns.find(({ pattern }) => pattern.test(path));
-    return found ? [`${path} (${found.glob})`] : [];
-  });
-}
+const sensitiveHits = (paths, globs) => matchPersonPaths(paths, globs).map(({ path, glob }) => `${path} (${glob})`);
 
 /** The review rounds and the correction cycles of a brief's budget line; undefined for the one it does not state. */
 export function budgetOf(brief) {
