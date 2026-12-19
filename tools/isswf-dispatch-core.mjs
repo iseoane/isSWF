@@ -51,8 +51,12 @@ const fail = (code, detail) => Object.assign(Error(detail ?? code), { code });
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 
 const kindOf = info => (info.isDirectory() ? 'dir' : info.isFile() ? 'file' : 'other');
-const git = (argv, cwd) => new Promise((done, reject) => {
-  execFile('git', argv, { cwd, timeout: GIT_TIMEOUT_MS, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }, error => (!error ? done(0) : typeof error.code === 'number' ? done(error.code) : reject(error)));
+const git = (argv, cwd, { output = false } = {}) => new Promise((done, reject) => {
+  execFile('git', argv, { cwd, timeout: GIT_TIMEOUT_MS, windowsHide: true, encoding: 'buffer', env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }, (error, stdout) => {
+    const code = !error ? 0 : error.code;
+    if (typeof code !== 'number') reject(error);
+    else done(output ? { code, stdout } : code);
+  });
 });
 const guardIo = (project, selectionRedirect) => ({
   project: () => project,

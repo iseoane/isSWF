@@ -171,13 +171,13 @@ Integration: initiative-branch
 
 ## J008
 
-- Status: pending
+- Status: in-progress
 - Size: M, dispatch guard change on both hosts
 - Objective: The dispatch guard checks itself what the coordinator checks by hand: initiative status `observed`, the named full SHAs exist, and the brief is unchanged since the document-input checkpoint
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J008/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J008/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when the operator starts this job or the initiative.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
@@ -395,17 +395,21 @@ Integration: initiative-branch
 
 ## J022
 
-- Status: in-progress
+- Status: completed
 - Size: S, retrospective procedure and dispatch input
 - Objective: An initiative retrospective is analyzed by a researcher from the ledger and the usage report, and the coordinator only adopts or rejects its proposals
 - Depends on: J020, J021
 - Brief: [brief-r1.md](jobs/J022/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - The retrospective profile and procedure dispatch a researcher with the committed retrospective record, `isswf-misses ledger` and the J021 report; the coordinator records adopt or reject with reason per proposal; a session-close retrospective may stay coordinator-run with the reason stated; en/es docs; the dispatch guard accepts the retrospective record as the researcher's input as today.
+
+### Evidence
+
+- V002 pass on c7394c9b (delta from dc08abd1); V001 S1 fixed, I1 not-material; job-tier stamp at 1c81d2bb, records-only commit after it
 
 ## J023
 
