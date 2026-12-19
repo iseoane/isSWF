@@ -6,7 +6,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { plan, parsePlan } from './isswf-plan.mjs';
 import { deriveJobState, nextJob, planErrorDetail, retrospectiveFrom, retrospectiveMissing, stateOf } from './isswf-plan-core.mjs';
-import { RECORD_NAME, reviewVerdict } from './isswf-snapshot-core.mjs';
+import { RECORD_NAME, reviewPassed } from './isswf-snapshot-core.mjs';
 import { intake as readIntake } from './isswf-intake.mjs';
 import { readResponses } from './isswf-response.mjs';
 import { openProposals } from './isswf-proposals-core.mjs';
@@ -98,7 +98,7 @@ async function artifacts(root, job) {
         if (Object.hasOwn(declaredMetadata, field[1])) declaredMetadata[field[1]] = 'Unknown: duplicate metadata field';
         else declaredMetadata[field[1]] = field[2].length <= 1024 ? field[2].replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/gu, '\ufffd') : 'Unknown: oversized metadata field';
       }
-      reports.push({ path: report.path, sha256: report.sha256, modifiedAt: report.modifiedAt, reportedStatus, declaredMetadata, ...(entry.startsWith('V') && { verdict: reviewVerdict(report.text) }) });
+      reports.push({ path: report.path, sha256: report.sha256, modifiedAt: report.modifiedAt, reportedStatus, declaredMetadata, ...(entry.startsWith('V') && { passed: reviewPassed(report.text) }) });
     }
     let intake = { status: 'absent' };
     try {
@@ -149,7 +149,7 @@ export async function status({ project, initiative }) {
       const found = await artifacts(dirname(record.path), { ...job, initiative });
       const of = kind => (found.reports ?? []).filter(report => basename(report.path).startsWith(kind));
       const reviews = of('V');
-      jobs.push({ ...fields, status: deriveJobState(job.reportedStatus, { attempts: of('A').length, reviews: reviews.length, verdict: reviews.at(-1)?.verdict }), artifacts: found, processState: 'not-inspected' });
+      jobs.push({ ...fields, status: deriveJobState(job.reportedStatus, { attempts: of('A').length, reviews: reviews.length, passed: reviews.at(-1)?.passed }), artifacts: found, processState: 'not-inspected' });
     }
     return { status: 'observed', observedAt, initiative, title, recommendation: recommendation(jobs), label: `${initiative} · ${title}`, plan: { path: file.path, sha256: file.sha256, modifiedAt: file.modifiedAt }, jobs, retrospectivePending: await pendingRetrospectives(record.path), executionAuthorized: false, processState: 'not-inspected', freshness: 'not-verified', limits };
   } catch (error) {
