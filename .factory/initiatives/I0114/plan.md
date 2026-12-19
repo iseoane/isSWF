@@ -15,17 +15,17 @@ Integration: initiative-branch
 - 2026-12-19: Start J001 under the operator's conditional initiative start. Main baseline before the start record: dfb51bfc3cf778adcdef6ae609e4fbf7ed959286. All I0114 calls, review rounds and correction cycles unspent; no actor launched. Use one Pi worker for J001, up to three review rounds and two correction cycles per unit within the project limits, subscription only. Resolve finite time limits and binding before launch. Pi lists openai-codex/gpt-6.3-astra with thinking support; confirm medium and actual route before dispatch. No global selection change or package installation.
 
 - 2026-12-19: The operator reconfirmed delivery through main with Pi openai-codex/gpt-6.3-astra medium. Published initiative/I0114 from 8c3b52dbe60e275b15db85a73024c8ca18f1dc85. No I0114 PR, attempt or worker at reconciliation. A001 is unused. J001 budget: one initial worker and at most two corrections, 20 minutes each, three independent reviews at most, 15 minutes each, subscription only. No fallback.
-- 2026-12-19: For I0114, use a separate worktree per writer (recommended) or a shared checkout with sequential writers on a dedicated branch? Pending. Project setup lines 12 and 62 settle location only; the setup skill line 100 requires a separate policy choice. The dispatcher supplies checkout via --cwd and process cwd (tools/isswf-dispatch-core.mjs:1424,1459); verify branch and checkout before edits. Separate worktrees protect main and isolate the candidate from coordinator records.
+- 2026-12-19: For I0114, use a separate worktree per writer (recommended) or a shared checkout with sequential writers on a dedicated branch? Answer 2026-12-19: the operator explicitly approved a separate worktree per writer for all I0114 jobs. Project setup lines 12 and 62 settle location only; the setup skill line 100 requires a separate policy choice. The dispatcher supplies checkout via --cwd and process cwd (tools/isswf-dispatch-core.mjs:1424,1459); verify branch and checkout before edits. Separate worktrees protect main and isolate the candidate from coordinator records.
 
 ## J001
 
-- Status: awaiting-human
+- Status: in-progress
 - Size: S, bounded native capability and UX comparison.
 - Objective: Establish which Claude panel interactions and wake-up signals Pi can support on Linux and Windows without private APIs or changing global settings.
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
-- Blocker: For I0114, use a separate worktree per writer (recommended) or a shared checkout with sequential writers on a dedicated branch?
-- Next step: On policy selection, record it, restore in-progress, pin the J001 brief, verify binding and launch A001. Keep the assessment separate from any decision on an alternative layout.
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
+- Blocker: None.
+- Next step: Dispatch A001 in its exclusive worktree and compare the reported capability matrix with native evidence before deciding J002 layout.
 
 ### Acceptance
 
