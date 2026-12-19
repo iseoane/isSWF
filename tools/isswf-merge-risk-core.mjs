@@ -4,14 +4,16 @@ import { decisionEntries } from './isswf-plan-core.mjs';
 import { mergeRiskLevel } from './isswf-record-check-core.mjs';
 
 const MODE_LINE = /^- Merge risk gate:(.*)$/mu;
+// A bulleted line that names the gate in any other form (case, indentation, bullet, colon or spacing) is a gate line written wrong.
+const NEAR_MODE_LINE = /^[ \t]*[-*+][ \t]*merge[ \t]+risk[ \t]+gate\b/imu;
 const MODES = new Set(['off', 'observe', 'enforce']);
 // Callers pass POSIX or Windows paths, so the record name follows either separator.
 const REVIEW = /(?:^|[\\/])(V\d{3})\.md$/u;
 
-/** The mode the `- Merge risk gate:` line of a `project-setup.md` text states: `off`, `observe` or `enforce`, `observe` without the line, undefined for any other value. */
+/** The mode the `- Merge risk gate:` line of a `project-setup.md` text states: `off`, `observe` or `enforce`, `observe` without the line, undefined for any other value and for a line that names the gate without matching the label exactly. */
 export function mergeRiskMode(setupText) {
   const line = MODE_LINE.exec(setupText);
-  if (!line) return 'observe';
+  if (!line) return NEAR_MODE_LINE.test(setupText) ? undefined : 'observe';
   const value = line[1].trim();
   return MODES.has(value) ? value : undefined;
 }
