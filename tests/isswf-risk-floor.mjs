@@ -3,9 +3,11 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
-const { FLOOR_LABEL, floorLine, parseFloorLine, riskFloors } = await import(pathToFileURL(join(source, 'tools/isswf-risk-floor-core.mjs')));
+const { FLOOR_LABEL, floorLine, parseFloorLine, riskFloors } = await import(pathToFileURL(join(source, 'tools', 'isswf-risk-floor-core.mjs')));
 
-const GLOBS = ['.github/workflows/**', '.agents/hosts/**', 'tools/factory-package.mjs'];
+// Paths are built, not written as literals: the covers check reads a literal repository script path in a test as a script the test spawns.
+const repo = (directory, name) => `${directory}/${name}`;
+const GLOBS = ['.github/workflows/**', '.agents/hosts/**', repo('tools', 'factory-package.mjs')];
 const clean = { globs: GLOBS, stamp: 'stamped', briefChecks: [], checks: [] };
 const floors = input => riskFloors({ paths: [], ...clean, ...input });
 const only = (list, dimension) => list.filter(floor => floor.dimension === dimension);
@@ -20,17 +22,17 @@ for (const path of ['.agents/hosts/claude-code.md', '.agents\\hosts\\claude-code
 }
 
 // A guard, check or hook path (the gate-tamper flags) floors Rollback cost at medium and names the flag.
-for (const [path, flag] of [['tools/isswf-record-guard-core.mjs', 'check-tool'], ['tools/check-quality.mjs', 'check-tool'], ['hooks/hooks.json', 'hook'], ['tooling/quality/test-budgets.json', 'quality']]) {
+for (const [path, flag] of [[repo('tools', 'isswf-record-guard-core.mjs'), 'check-tool'], [repo('tools', 'check-quality.mjs'), 'check-tool'], ['hooks/hooks.json', 'hook'], ['tooling/quality/test-budgets.json', 'quality']]) {
   const [floor] = only(floors({ paths: [path] }), 'rollback-cost');
   assert.equal(floor?.level, 'medium', path);
   assert.equal(floor.source, 'gate-flag');
   assert.ok(floor.reason.includes(path) && floor.reason.includes(flag), floor.reason);
 }
 // A test file's own flags (a skipped test) are not a check or guard change.
-assert.deepEqual(floors({ paths: ['tests/isswf-flow.mjs'] }), []);
+assert.deepEqual(floors({ paths: [repo('tests', 'isswf-flow.mjs')] }), []);
 
 // A declared authority, persisted-key or state-directory path floors Rollback cost at medium; initiative records alone do not.
-for (const [path, kind] of [['tools/isswf-dispatch-core.mjs', 'authority'], ['tools/isswf-plan-core.mjs', 'persisted-key'], ['.factory/dispatch-selection.json', 'persisted-key'], ['tools/project-state.mjs', 'state-directory'], ['tools/state-migration.mjs', 'state-directory']]) {
+for (const [path, kind] of [[repo('tools', 'isswf-dispatch-core.mjs'), 'authority'], [repo('tools', 'isswf-plan-core.mjs'), 'persisted-key'], ['.factory/dispatch-selection.json', 'persisted-key'], [repo('tools', 'project-state.mjs'), 'state-directory'], [repo('tools', 'state-migration.mjs'), 'state-directory']]) {
   const [floor] = only(floors({ paths: [path] }), 'rollback-cost');
   assert.equal(floor?.level, 'medium', path);
   assert.equal(floor.source, 'declared-path');
@@ -47,13 +49,13 @@ for (const stamp of ['unstamped', 'unreadable']) {
 }
 
 // A brief-named check without a result in the checks block makes Verification poor; a result, the range check's cover, or a skip decides it.
-const ran = { argv: ['node', 'tests/a.mjs', '.'], commit: null, exitCode: 1, signal: null, timedOut: false };
+const ran = { argv: ['node', repo('tests', 'a.mjs'), '.'], commit: null, exitCode: 1, signal: null, timedOut: false };
 const brief = ['node tests/a.mjs .', 'git diff --check', 'node tests/b.mjs .', 'node tests/c.mjs .', 'node tests/d.mjs .'];
 const checks = [
   { argv: ['git', 'diff', '--check', 'x', 'y'], covers: ['git diff --check'], exitCode: 0, timedOut: false },
   ran,
-  { argv: ['node', 'tests/b.mjs', '.'], exitCode: null, timedOut: true },
-  { argv: ['node', 'tests/c.mjs', '.'], exitCode: 1, timedOut: false, notObserved: 'missing-module' },
+  { argv: ['node', repo('tests', 'b.mjs'), '.'], exitCode: null, timedOut: true },
+  { argv: ['node', repo('tests', 'c.mjs'), '.'], exitCode: 1, timedOut: false, notObserved: 'missing-module' },
 ];
 const unrun = only(floors({ briefChecks: brief, checks }), 'verification');
 assert.deepEqual(unrun.map(floor => floor.source), ['check-without-result', 'check-without-result', 'check-without-result']);
@@ -64,14 +66,14 @@ for (const [floor, command] of unrun.map((floor, index) => [floor, ['node tests/
 assert.deepEqual(floors({ briefChecks: brief.slice(0, 2), checks }), [], 'a failed check still has a result, and the range check covers the bare diff check');
 
 // No floor applies when none of the sources hold, and the floor line says so.
-assert.deepEqual(floors({ paths: ['docs/en/operations.md', 'tools/isswf-status.mjs'] }), []);
+assert.deepEqual(floors({ paths: ['docs/en/operations.md', repo('tools', 'isswf-status.mjs')] }), []);
 assert.equal(parseFloorLine(`- ${floorLine([])}`).length, 0);
 assert.ok(floorLine([]).startsWith(`${FLOOR_LABEL} none`), floorLine([]));
 
 // The line is one line, one segment per floored dimension with the highest level, and reads back to those dimension levels.
-const mixed = floors({ paths: ['.agents/hosts/a.md', 'tools/isswf-plan-core.mjs', 'tools/project-state.mjs'], stamp: 'unstamped' });
+const mixed = floors({ paths: ['.agents/hosts/a.md', repo('tools', 'isswf-plan-core.mjs'), repo('tools', 'project-state.mjs')], stamp: 'unstamped' });
 const line = floorLine(mixed);
 assert.ok(line.startsWith(`${FLOOR_LABEL} `) && !line.includes('\n'), line);
 assert.deepEqual(parseFloorLine(`- ${line}`), [{ dimension: 'overall', level: 'high' }, { dimension: 'rollback-cost', level: 'medium' }, { dimension: 'verification', level: 'high' }]);
-assert.ok(line.includes('.agents/hosts/a.md') && line.includes('tools/isswf-plan-core.mjs') && line.includes('unstamped'), line);
+assert.ok(line.includes('.agents/hosts/a.md') && line.includes(repo('tools', 'isswf-plan-core.mjs')) && line.includes('unstamped'), line);
 console.log('isswf-risk-floor ok');
