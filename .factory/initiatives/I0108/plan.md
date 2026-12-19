@@ -125,13 +125,13 @@ Integration: initiative-branch
 
 ## J005
 
-- Status: pending
+- Status: in-progress
 - Size: S, memory-use hook ordering
 - Objective: The memory-use check requires the Engram or Codegraph call before the session's first plan or brief edit, not only somewhere in the session
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J005/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when the operator starts this job or the initiative.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
@@ -171,17 +171,21 @@ Integration: initiative-branch
 
 ## J008
 
-- Status: in-progress
+- Status: completed
 - Size: M, dispatch guard change on both hosts
 - Objective: The dispatch guard checks itself what the coordinator checks by hand: initiative status `observed`, the named full SHAs exist, and the brief is unchanged since the document-input checkpoint
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J008/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - A dispatch whose plan status is not `observed`, whose checkpoint or base SHA does not exist, or whose brief differs from its checkpoint version is refused with a named code by `isswf dispatch` and the host guards on Linux and Windows; the skill's manual-check paragraph is reduced accordingly; focused tests.
+
+### Evidence
+
+- V001 pass (I1, I2 not-material); worker job-tier verify stamp at d29e910f; review checks all exit 0; 3 TDD pairs replayed
 
 ## J009
 

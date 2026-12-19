@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Claude Code `Stop` and `SubagentStop` settings hook, declared in hooks/hooks.json. It compares the memory tools the host check
-// finds working with the calls in the transcript and prints one `systemMessage` when Engram or Codegraph went unused. With the
+// finds working with the calls in the transcript and prints one `systemMessage` when Engram or Codegraph went unused, or (for the
+// coordinator) was first called after its first plan or brief edit. With the
 // clone's `isswf.memoryUseMode` set to `enforce` it blocks that stop once instead, with the same note as the reason; any fault
 // leaves the stop alone. The coordinator's turn is reported once per session (a marker beside the compaction note); a child ends once.
 import { execFile } from 'node:child_process';
@@ -10,7 +11,7 @@ import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { noteFileName, NOTE_DIR } from './isswf-compaction-core.mjs';
 import { checkMemoryTools } from './isswf-memory-check-core.mjs';
-import { callsFromTranscript, hookScope, memoryAvailability, memoryUseMode, memoryUseNote, stopOutput, unusedMemoryTools } from './isswf-memory-use-core.mjs';
+import { callsFromTranscript, hookScope, memoryAvailability, memoryUseGaps, memoryUseMode, memoryUseNote, stopOutput } from './isswf-memory-use-core.mjs';
 
 const MARKER_DIR = ['isswf', 'memory-use'];
 const exists = file => stat(file).then(() => true, () => false);
@@ -40,9 +41,10 @@ try {
   const marker = scope === 'coordinator' ? join(claudeDir, ...MARKER_DIR, name) : undefined;
   if (scope && typeof transcript === 'string' && typeof input?.cwd === 'string' && !(marker && await exists(marker))) {
     const report = await checkMemoryTools({ host: 'claude-code', project: input.cwd, platform: process.platform, env: process.env, home: home ?? homedir(), io });
-    const unused = unusedMemoryTools({ available: memoryAvailability(report), calls: callsFromTranscript(await readFile(transcript, 'utf8')) });
-    const mode = unused.length ? await readMode(input.cwd) : 'observe';
-    const note = memoryUseNote({ scope, unused, mode });
+    // A child's session is not about plans or briefs, so only the coordinator's calls are ordered against its plan and brief edits.
+    const { unused, late } = memoryUseGaps({ available: memoryAvailability(report), calls: callsFromTranscript(await readFile(transcript, 'utf8')), ordered: scope === 'coordinator' });
+    const mode = unused.length || late.length ? await readMode(input.cwd) : 'observe';
+    const note = memoryUseNote({ scope, unused, late, mode });
     const output = note ? stopOutput({ note, mode, stopHookActive: input.stop_hook_active === true }) : undefined;
     if (output) {
       if (marker) {
