@@ -51,6 +51,7 @@
   "tests/isswf-dispatch-guard.mjs": 128,
   "tests/isswf-flow.mjs": 3881,
   "tests/isswf-gate-tamper.mjs": 0,
+  "tests/isswf-person-paths.mjs": 0,
   "tests/isswf-dogfood.mjs": 48,
   "tests/isswf-handoff-coverage-merges.mjs": 443,
   "tests/isswf-handoff-coverage-ranges.mjs": 571,
