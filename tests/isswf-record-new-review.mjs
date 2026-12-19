@@ -61,6 +61,14 @@ try {
   const onlyQuoted = await inProcess(args('V042', await put('only-quoted.md', 'Use the `# Review report\n> # Review report\n')));
   assert.deepEqual([onlyQuoted.status, onlyQuoted.out.code], [1, 'report-not-found']);
 
+  // A heading after text inside a blockquote, or after an unclosed quote mark earlier on its line, is quoted too; a closed quotation before it is not.
+  const quotedMid = await put('quoted-mid.md', `> as the brief says # Review report\nHe wrote "see # Review report\nShe said \u201cthe # Review report\n${report()}`);
+  assert.equal((await inProcess(args('V043', quotedMid))).status, 0);
+  assert.ok((await written('V043')).startsWith('# Review report\n\n> Link the brief'));
+  const onlyQuotedMid = await inProcess(args('V044', await put('only-quoted-mid.md', '> as the brief says # Review report\nHe wrote "see # Review report\n')));
+  assert.deepEqual([onlyQuotedMid.status, onlyQuotedMid.out.code], [1, 'report-not-found']);
+  assert.equal((await inProcess(args('V045', await put('closed-quote.md', `He wrote "done" and left.${report()}`)))).status, 0, 'a closed quotation before the heading is not a quote of it');
+
   // A filled timestamp stays; a placeholder is replaced.
   await inProcess(args('V002', await put('stamped.md', report({ 'Review timestamp:': '2026-01-02T03:04:05Z (UTC)' }))));
   assert.match(await written('V002'), /^- Review timestamp: 2026-01-02T03:04:05Z \(UTC\)$/mu);
