@@ -357,6 +357,58 @@ try {
     const accented = await findConsumers({ ...common, candidate: git(root, 'rev-parse', 'HEAD') });
     assert.deepEqual([...accented.files].sort(), ['src/use.mjs', 'src/ñandú.mjs', 'tests/lib.test.mjs'], 'a non-ASCII path is a consumer like any other');
   }
+
+  // A project without `.factory/visual-surfaces.json` gets no visual field or line (the exact prompt lines above show it).
+  assert.equal(envelope.visualSurfaces, undefined);
+
+  // Visual surfaces: the record at the base names the surfaces; a candidate that changes one states it, and whether the latest attempt at the candidate carries captures.
+  {
+    const SURFACES = '.factory/visual-surfaces.json';
+    const ATTEMPT = '.factory/initiatives/I0001/jobs/J001/A001.md';
+    const route = 'browser driver: npm run capture';
+    const commit = async (files, message) => {
+      for (const [path, content] of Object.entries(files)) await write(path, content);
+      git(root, 'add', '-A');
+      git(root, 'commit', '-qm', message);
+      return git(root, 'rev-parse', 'HEAD');
+    };
+    const visualReview = (from, to, name) => review([], { '--base': from, '--candidate': to, '--checkpoint': to, '--out': join(temp, `out-visual-${name}`) });
+    const surfacesBase = await commit({ [SURFACES]: JSON.stringify({ schemaVersion: 1, surfaces: [{ name: 'web', globs: ['web/**'], route }, { name: 'panel', globs: ['panel/**'], route: 'terminal capture' }] }) }, 'record surfaces');
+
+    const bare = await commit({ 'web/index.html': '<p>one</p>\n' }, 'web change without an attempt');
+    const withoutAttempt = await visualReview(surfacesBase, bare, 'bare');
+    assert.equal(withoutAttempt.ok, true, JSON.stringify(withoutAttempt));
+    assert.deepEqual(withoutAttempt.envelope.visualSurfaces, { file: SURFACES, revision: surfacesBase, surfaces: [{ name: 'web', route, paths: ['web/index.html'], pathCount: 1 }], attempt: null, captures: 'missing' });
+    assert.ok(withoutAttempt.promptLines.includes('visual-surfaces-without-captures: web; no attempt record carries before and after captures; the reviewer reports the missing evidence under Spec'), JSON.stringify(withoutAttempt.promptLines));
+
+    const notApplicable = await commit({ 'web/index.html': '<p>two</p>\n', [ATTEMPT]: '# Attempt report\n\n- Visual captures: not applicable: only a comment changed\n' }, 'attempt without captures');
+    const unCaptured = await visualReview(surfacesBase, notApplicable, 'not-applicable');
+    assert.deepEqual([unCaptured.envelope.visualSurfaces.attempt, unCaptured.envelope.visualSurfaces.captures], ['A001', 'not-applicable']);
+    assert.ok(unCaptured.promptLines.includes('visual-surfaces-without-captures: web; A001 carries no before and after captures (not applicable); the reviewer reports the missing evidence under Spec'), JSON.stringify(unCaptured.promptLines));
+
+    const captured = await commit({ 'web/index.html': '<p>three</p>\n', [ATTEMPT]: '# Attempt report\n\n- Visual captures:\n  - web: before /tmp/web-before.png at the base, after /tmp/web-after.png at the candidate\n' }, 'attempt with captures');
+    const withCaptures = await visualReview(surfacesBase, captured, 'captured');
+    assert.deepEqual([withCaptures.envelope.visualSurfaces.attempt, withCaptures.envelope.visualSurfaces.captures], ['A001', 'captured']);
+    assert.ok(withCaptures.promptLines.includes('visual-surfaces: web; A001 carries before and after captures; the reviewer assesses them under Spec'), JSON.stringify(withCaptures.promptLines));
+    assert.equal(withCaptures.promptLines.some(line => line.startsWith('visual-surfaces-without-captures')), false);
+
+    // A candidate that touches no surface, and a project that records none, see no visual field or line.
+    const docsOnly = await commit({ 'docs/visual.md': 'text\n' }, 'no surface touched');
+    const untouched = await visualReview(captured, docsOnly, 'untouched');
+    assert.equal(untouched.envelope.visualSurfaces, undefined);
+    assert.equal(untouched.promptLines.some(line => line.startsWith('visual-surfaces')), false);
+    const noneBase = await commit({ [SURFACES]: JSON.stringify({ schemaVersion: 1, surfaces: [] }) }, 'no surfaces');
+    const none = await visualReview(noneBase, await commit({ 'web/index.html': '<p>four</p>\n' }, 'web change, no surfaces'), 'none');
+    assert.equal(none.ok, true, JSON.stringify(none));
+    assert.equal(none.envelope.visualSurfaces, undefined);
+    assert.equal(none.promptLines.some(line => line.startsWith('visual-surfaces')), false);
+
+    // A malformed record at the base is refused, never read as none; the candidate cannot remove its own record to escape it.
+    const brokenBase = await commit({ [SURFACES]: '{"schemaVersion": 1, "surfaces": [{"name": "web"}]}' }, 'broken surfaces');
+    const broken = await visualReview(brokenBase, await commit({ 'web/index.html': '<p>five</p>\n' }, 'web change, broken record'), 'broken');
+    refuses(broken, 'visual-surfaces-invalid');
+    assert.match(broken.detail ?? '', /surfaces\[0\]\.globs/u);
+  }
 } finally {
   await rm(temp, { recursive: true, force: true });
 }
