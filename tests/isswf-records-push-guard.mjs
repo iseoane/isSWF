@@ -7,13 +7,21 @@ import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
-const { checkRecordsPush, GRANT_LINE } = await import(pathToFileURL(join(source, 'tools/isswf-records-push-guard-core.mjs')));
+const { checkRecordsPush, GRANT_LINE } = await import(
+  pathToFileURL(join(source, 'tools/isswf-records-push-guard-core.mjs'))
+);
 
 const temp = realpathSync(mkdtempSync(join(tmpdir(), 'isswf-records-push-')));
 const run = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' });
 const git = async (argv, cwd) => {
-  try { return { exitCode: 0, stdout: execFileSync('git', argv, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }) }; }
-  catch (error) { return { exitCode: error.status ?? 1, stdout: String(error.stdout ?? '') }; }
+  try {
+    return {
+      exitCode: 0,
+      stdout: execFileSync('git', argv, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }),
+    };
+  } catch (error) {
+    return { exitCode: error.status ?? 1, stdout: String(error.stdout ?? '') };
+  }
 };
 const write = (repo, path, text) => {
   mkdirSync(dirname(join(repo, path)), { recursive: true });
@@ -42,7 +50,8 @@ function makeRepo(name, setup) {
   run(repo, 'push', '-q', '-u', 'origin', 'main');
   return repo;
 }
-const checker = repo => command => checkRecordsPush({ command, cwd: repo, git, read: async path => readFileSync(path, 'utf8') });
+const checker = (repo) => (command) =>
+  checkRecordsPush({ command, cwd: repo, git, read: async (path) => readFileSync(path, 'utf8') });
 
 try {
   // A records-only change to main with the grant recorded is allowed, however the destination is spelled.
@@ -50,7 +59,15 @@ try {
   const check = checker(granted);
   write(granted, record, 'b\n');
   commit(granted, 'records');
-  for (const command of ['git push', 'git push origin main', 'git push -u origin main', 'git push origin HEAD:main', 'git push origin main:refs/heads/main', 'git push origin +main', 'git -C . push origin main']) {
+  for (const command of [
+    'git push',
+    'git push origin main',
+    'git push -u origin main',
+    'git push origin HEAD:main',
+    'git push origin main:refs/heads/main',
+    'git push origin +main',
+    'git -C . push origin main',
+  ]) {
     assert.equal((await check(command)).deny, undefined, command);
   }
 
@@ -69,8 +86,24 @@ try {
   assert.ok((await check('git push origin @')).deny);
   assert.ok((await check('git status && git push origin main')).deny, 'a chained push is checked');
   // A trailing ISO grant date still grants; any other suffix, including a note inside parentheses, does not (#466).
-  for (const line of ['- Records-only direct push: granted', '- Records-only direct push: granted (2026-11-30)', '- Records-only direct push: granted (2026-11-30)  \r', '- Records-only direct push: granted\u00a0', '- Records-only direct push: granted (2026-11-30)\u00a0']) assert.ok(GRANT_LINE.test(`# S\n${line}\n`), line);
-  for (const line of ['- Records-only direct push: granted no', '- Records-only direct push: granted (revoked)', '- Records-only direct push: granted (revoked 2026-12-01)', '- Records-only direct push: granted (pending)', '- Records-only direct push: granted (2026-11-30) revoked', '- Records-only direct push: granted (2026-11-30 (x))', '- Records-only direct push: grantedx']) assert.ok(!GRANT_LINE.test(`# S\n${line}\n`), line);
+  for (const line of [
+    '- Records-only direct push: granted',
+    '- Records-only direct push: granted (2026-11-30)',
+    '- Records-only direct push: granted (2026-11-30)  \r',
+    '- Records-only direct push: granted\u00a0',
+    '- Records-only direct push: granted (2026-11-30)\u00a0',
+  ])
+    assert.ok(GRANT_LINE.test(`# S\n${line}\n`), line);
+  for (const line of [
+    '- Records-only direct push: granted no',
+    '- Records-only direct push: granted (revoked)',
+    '- Records-only direct push: granted (revoked 2026-12-01)',
+    '- Records-only direct push: granted (pending)',
+    '- Records-only direct push: granted (2026-11-30) revoked',
+    '- Records-only direct push: granted (2026-11-30 (x))',
+    '- Records-only direct push: grantedx',
+  ])
+    assert.ok(!GRANT_LINE.test(`# S\n${line}\n`), line);
   const dated = makeRepo('dated', '# Setup\n\n- Records-only direct push: granted (2026-11-30)\n');
   write(dated, record, 'dated\n');
   commit(dated, 'records after dated grant');
@@ -78,7 +111,11 @@ try {
   const revoked = makeRepo('revoked', '# Setup\n\n- Records-only direct push: granted (revoked)\n');
   write(revoked, record, 'revoked\n');
   commit(revoked, 'records after revoked note');
-  assert.match((await checker(revoked)('git push origin main')).deny ?? '', /does not record the grant/u, 'a note in parentheses is not a grant');
+  assert.match(
+    (await checker(revoked)('git push origin main')).deny ?? '',
+    /does not record the grant/u,
+    'a note in parentheses is not a grant',
+  );
   // The setup record itself is not a work record, so changing it keeps the PR path.
   run(granted, 'reset', '-q', '--hard', 'origin/main');
   write(granted, '.factory/project-setup.md', `# Setup\n\n${GRANT}more\n`);
@@ -128,10 +165,18 @@ try {
   run(plain, 'push', '-q', '-u', 'origin', 'main');
   write(plain, 'docs/spec.md', 'y\n');
   commit(plain, 'docs');
-  assert.equal((await checker(plain)('git push origin main')).deny, undefined, 'a repository without isSWF state is not guarded');
+  assert.equal(
+    (await checker(plain)('git push origin main')).deny,
+    undefined,
+    'a repository without isSWF state is not guarded',
+  );
   // The grant is read from the base branch on the remote, so a grant only in the working tree is none.
   write(ungranted, '.factory/project-setup.md', `# Setup\n\n${GRANT}`);
-  assert.match((await checker(ungranted)('git push origin main')).deny ?? '', /Records-only direct push: granted/u, 'a working-tree grant is no grant');
+  assert.match(
+    (await checker(ungranted)('git push origin main')).deny ?? '',
+    /Records-only direct push: granted/u,
+    'a working-tree grant is no grant',
+  );
   run(ungranted, 'checkout', '--', '.factory/project-setup.md');
 
   // isswf.baseBranch names the base branch.
@@ -152,7 +197,11 @@ try {
   run(modern, 'push', '-q', 'origin', 'main');
   write(modern, '.isswf/initiatives/I0001/plan.md', 'z\n');
   commit(modern, 'records');
-  assert.match((await checker(modern)('git push origin main')).deny ?? '', /Records-only direct push: granted/u, 'the legacy setup record is ignored once .isswf/ exists');
+  assert.match(
+    (await checker(modern)('git push origin main')).deny ?? '',
+    /Records-only direct push: granted/u,
+    'the legacy setup record is ignored once .isswf/ exists',
+  );
   write(modern, '.isswf/project-setup.md', `# Setup\n\n${GRANT}`);
   assert.ok((await checker(modern)('git push origin main')).deny, 'a grant that is not on the remote yet is none');
   run(modern, 'checkout', '--', '.isswf/project-setup.md');
@@ -173,14 +222,23 @@ try {
     commit(retro, 'change');
     return (await checker(retro)('git push origin main')).deny;
   };
-  for (const paths of [[RETRO], ['.factory/retrospectives/a_b.c-D.9.md'], [RETRO, record]]) assert.equal(await retroDeny(...paths), undefined, paths.join(', '));
-  assert.match((await retroDeny(RETRO, 'README.md')) ?? '', /README\.md is not a work record under \.factory\/initiatives\/, a regular Markdown file directly under \.factory\/retrospectives\/ or docs\/en\|es\/future-actions\.md/u, 'the refusal says what a record is');
+  for (const paths of [[RETRO], ['.factory/retrospectives/a_b.c-D.9.md'], [RETRO, record]])
+    assert.equal(await retroDeny(...paths), undefined, paths.join(', '));
+  assert.match(
+    (await retroDeny(RETRO, 'README.md')) ?? '',
+    /README\.md is not a work record under \.factory\/initiatives\/, a regular Markdown file directly under \.factory\/retrospectives\/ or docs\/en\|es\/future-actions\.md/u,
+    'the refusal says what a record is',
+  );
   // A rename counts as its two paths: from or to another path is refused.
   run(retro, 'reset', '-q', '--hard', 'origin/main');
   mkdirSync(join(retro, '.factory/retrospectives'), { recursive: true });
   run(retro, 'mv', 'README.md', '.factory/retrospectives/readme.md');
   commit(retro, 'rename into retrospectives');
-  assert.match((await checker(retro)('git push origin main')).deny ?? '', /README\.md is not a work record/u, 'a rename from another path');
+  assert.match(
+    (await checker(retro)('git push origin main')).deny ?? '',
+    /README\.md is not a work record/u,
+    'a rename from another path',
+  );
   run(retro, 'reset', '-q', '--hard', 'origin/main');
   write(retro, RETRO, 'r\n');
   commit(retro, 'retrospective');
@@ -188,22 +246,36 @@ try {
   mkdirSync(join(retro, 'docs'), { recursive: true });
   run(retro, 'mv', RETRO, 'docs/r.md');
   commit(retro, 'rename out of retrospectives');
-  assert.ok((await checker(retro)('git push origin main')).deny?.includes('docs/r.md is not a work record'), 'a rename to another path');
+  assert.ok(
+    (await checker(retro)('git push origin main')).deny?.includes('docs/r.md is not a work record'),
+    'a rename to another path',
+  );
   // Without the grant a retrospective push is refused as an initiative record push is.
   const retroUngranted = makeRepo('retro-ungranted', '# Setup\n');
   write(retroUngranted, RETRO, 'r\n');
   commit(retroUngranted, 'retrospective');
-  assert.match((await checker(retroUngranted)('git push origin main')).deny ?? '', /Records-only direct push: granted/u, 'the grant is still needed');
+  assert.match(
+    (await checker(retroUngranted)('git push origin main')).deny ?? '',
+    /Records-only direct push: granted/u,
+    'the grant is still needed',
+  );
   // Only a regular file is a retrospective: the same name as a symlink, a gitlink or an executable file is refused, also when an existing retrospective changes type.
   const blob = run(retro, 'rev-parse', 'origin/main:README.md').trim();
   const commitId = run(retro, 'rev-parse', 'origin/main').trim();
   run(retro, 'config', 'diff.ignoreSubmodules', 'none');
   for (const target of [RETRO, '.factory/retrospectives/new.md']) {
-    for (const [mode, object] of [['120000', blob], ['160000', commitId], ['100755', blob]]) {
+    for (const [mode, object] of [
+      ['120000', blob],
+      ['160000', commitId],
+      ['100755', blob],
+    ]) {
       run(retro, 'reset', '-q', '--hard', 'origin/main');
       run(retro, 'update-index', '--add', '--cacheinfo', `${mode},${object},${target}`);
       run(retro, 'commit', '-qm', 'entry type');
-      assert.ok((await checker(retro)('git push origin main')).deny?.includes(`${target} is not a work record`), `${mode} ${target}`);
+      assert.ok(
+        (await checker(retro)('git push origin main')).deny?.includes(`${target} is not a work record`),
+        `${mode} ${target}`,
+      );
     }
   }
   run(retro, 'reset', '-q', '--hard', 'origin/main');
@@ -218,7 +290,10 @@ try {
   run(retro, 'push', '-q', 'origin', 'main');
   run(retro, 'update-index', '--add', '--cacheinfo', `100644,${blob},${RETRO}`);
   run(retro, 'commit', '-qm', 'regular again');
-  assert.ok((await checker(retro)('git push origin main')).deny?.includes(`${RETRO} is not a work record`), 'a symlink that becomes a regular file');
+  assert.ok(
+    (await checker(retro)('git push origin main')).deny?.includes(`${RETRO} is not a work record`),
+    'a symlink that becomes a regular file',
+  );
   // The listing keeps the repository's submodule setting, so a gitlink it hides is not a listed path, wherever it is, as before.
   run(retro, 'config', 'diff.ignoreSubmodules', 'all');
   for (const path of ['vendor', '.factory/retrospectives/sub/x', '.factory/retrospectives/x.txt']) {
@@ -244,16 +319,31 @@ try {
     run(retro, 'update-ref', 'refs/remotes/origin/main', baseAt);
     run(retro, 'reset', '-q', '--hard', sourceAt);
     let moved = false;
-    const result = await checkRecordsPush({ command: 'git push origin main', cwd: retro, git: async (argv, cwd) => {
-      const answer = await git(argv, cwd);
-      if (argv[0] === 'diff' && !moved) { moved = true; run(retro, 'update-ref', ref, movedTo); }
-      return answer;
-    } });
+    const result = await checkRecordsPush({
+      command: 'git push origin main',
+      cwd: retro,
+      git: async (argv, cwd) => {
+        const answer = await git(argv, cwd);
+        if (argv[0] === 'diff' && !moved) {
+          moved = true;
+          run(retro, 'update-ref', ref, movedTo);
+        }
+        return answer;
+      },
+    });
     assert.ok(moved, 'the branch moved after the listing');
     return result.deny;
   };
-  assert.ok((await moving(start, link, 'refs/heads/main', regularOnly))?.includes('moving.md is not a work record'), 'a source that moves after the listing');
-  assert.ok((await moving(link, regularAfterLink, 'refs/remotes/origin/main', start))?.includes('moving.md is not a work record'), 'a base that moves after the listing');
+  assert.ok(
+    (await moving(start, link, 'refs/heads/main', regularOnly))?.includes('moving.md is not a work record'),
+    'a source that moves after the listing',
+  );
+  assert.ok(
+    (await moving(link, regularAfterLink, 'refs/remotes/origin/main', start))?.includes(
+      'moving.md is not a work record',
+    ),
+    'a base that moves after the listing',
+  );
   // The grant is read from the listed base too.
   run(retro, 'reset', '-q', '--hard', start);
   write(retro, '.factory/project-setup.md', '# Setup\n');
@@ -261,36 +351,86 @@ try {
   const ungrantedBase = run(retro, 'rev-parse', 'HEAD').trim();
   write(retro, '.factory/retrospectives/granted.md', 'r\n');
   commit(retro, 'retrospective');
-  assert.match((await moving(ungrantedBase, run(retro, 'rev-parse', 'HEAD').trim(), 'refs/remotes/origin/main', start)) ?? '', /Records-only direct push: granted/u, 'the grant of the listed base');
+  assert.match(
+    (await moving(ungrantedBase, run(retro, 'rev-parse', 'HEAD').trim(), 'refs/remotes/origin/main', start)) ?? '',
+    /Records-only direct push: granted/u,
+    'the grant of the listed base',
+  );
   run(retro, 'update-ref', 'refs/remotes/origin/main', start);
 
   // Every other shape keeps the pull request path and names the offending path. The listing is the one Git would give, so a name that a Windows checkout cannot hold is covered too.
   const answers = new Map();
-  const listed = async path => (await checkRecordsPush({
-    command: 'git push origin main', cwd: granted,
-    git: async (argv, cwd) => {
-      const key = argv.join('\0');
-      if (argv[0] !== 'diff') return answers.get(key) ?? answers.set(key, await git(argv, cwd)).get(key);
-      return { exitCode: 0, stdout: argv.includes('--raw') ? `:000000 100644 0000000 1111111 A\0${path}\0` : `${path}\0` };
-    },
-  })).deny;
+  const listed = async (path) =>
+    (
+      await checkRecordsPush({
+        command: 'git push origin main',
+        cwd: granted,
+        git: async (argv, cwd) => {
+          const key = argv.join('\0');
+          if (argv[0] !== 'diff') return answers.get(key) ?? answers.set(key, await git(argv, cwd)).get(key);
+          return {
+            exitCode: 0,
+            stdout: argv.includes('--raw') ? `:000000 100644 0000000 1111111 A\0${path}\0` : `${path}\0`,
+          };
+        },
+      })
+    ).deny;
   assert.equal(await listed(RETRO), undefined, 'the listing of a new retrospective');
-  for (const path of ['.factory/retrospectives/sub/x.md', '.factory/retrospectives/x.txt', '.factory/retrospectives/x.MD', '.factory/retrospectives/x.md.txt', '.factory/retrospectives/a b.md', '.factory/retrospectives/.md', '.factory/retrospectives-x/x.md', '.factory/retrospective/x.md', '.isswf/retrospectives/x.md', 'retrospectives/x.md', '.factory\\retrospectives\\x.md', '.factory/retrospectives\\x.md', '.factory/retrospectives/../plan.md', '.factory/retrospectives/x.md/', 'C:/p/.factory/retrospectives/x.md', '.factory/retrospectives/x.md ', '.factory/retrospectives/x.md\n']) {
+  for (const path of [
+    '.factory/retrospectives/sub/x.md',
+    '.factory/retrospectives/x.txt',
+    '.factory/retrospectives/x.MD',
+    '.factory/retrospectives/x.md.txt',
+    '.factory/retrospectives/a b.md',
+    '.factory/retrospectives/.md',
+    '.factory/retrospectives-x/x.md',
+    '.factory/retrospective/x.md',
+    '.isswf/retrospectives/x.md',
+    'retrospectives/x.md',
+    '.factory\\retrospectives\\x.md',
+    '.factory/retrospectives\\x.md',
+    '.factory/retrospectives/../plan.md',
+    '.factory/retrospectives/x.md/',
+    'C:/p/.factory/retrospectives/x.md',
+    '.factory/retrospectives/x.md ',
+    '.factory/retrospectives/x.md\n',
+  ]) {
     assert.ok((await listed(path))?.includes(`${path} is not a work record`), JSON.stringify(path));
   }
   // The entry types of the retrospectives are asked for apart, so a large change elsewhere costs no more output than its path list; when they cannot be read in full, the push is refused.
   const asked = [];
-  const typed = answer => checkRecordsPush({ command: 'git push origin main', cwd: retro, git: async (argv, cwd) => {
-    if (argv[0] === 'diff') asked.push(argv);
-    return argv[0] === 'diff' && argv.includes('--raw') ? answer : git(argv, cwd);
-  } });
+  const typed = (answer) =>
+    checkRecordsPush({
+      command: 'git push origin main',
+      cwd: retro,
+      git: async (argv, cwd) => {
+        if (argv[0] === 'diff') asked.push(argv);
+        return argv[0] === 'diff' && argv.includes('--raw') ? answer : git(argv, cwd);
+      },
+    });
   run(retro, 'reset', '-q', '--hard', 'origin/main');
   write(retro, '.factory/retrospectives/new.md', 'r\n');
   commit(retro, 'another retrospective');
-  for (const answer of [{ exitCode: 1, stdout: '' }, { exitCode: 0, stdout: '' }, { exitCode: 0, stdout: ':000000 100644 0000000 1111111 A\0.factory/retrospectives/ne' }]) {
-    assert.ok((await typed(answer)).deny?.includes('.factory/retrospectives/new.md is not a work record'), JSON.stringify(answer));
+  for (const answer of [
+    { exitCode: 1, stdout: '' },
+    { exitCode: 0, stdout: '' },
+    { exitCode: 0, stdout: ':000000 100644 0000000 1111111 A\0.factory/retrospectives/ne' },
+  ]) {
+    assert.ok(
+      (await typed(answer)).deny?.includes('.factory/retrospectives/new.md is not a work record'),
+      JSON.stringify(answer),
+    );
   }
-  assert.ok(asked.filter(argv => argv.includes('--raw')).every(argv => argv.slice(argv.indexOf('--') + 1).join(' ') === '.factory/retrospectives docs/en/future-actions.md docs/es/future-actions.md'), 'the entry types are read only for the retrospectives and the proposals page');
+  assert.ok(
+    asked
+      .filter((argv) => argv.includes('--raw'))
+      .every(
+        (argv) =>
+          argv.slice(argv.indexOf('--') + 1).join(' ') ===
+          '.factory/retrospectives docs/en/future-actions.md docs/es/future-actions.md',
+      ),
+    'the entry types are read only for the retrospectives and the proposals page',
+  );
 
   // The proposals page and its mirror travel with the records; another docs page, a look-alike or a symlink keeps the PR path.
   run(retro, 'reset', '-q', '--hard', 'origin/main');
@@ -298,17 +438,35 @@ try {
   write(retro, 'docs/es/future-actions.md', 'p\n');
   write(retro, '.factory/initiatives/I0001/plan.md', 'p\n');
   commit(retro, 'proposals decided');
-  assert.equal((await checkRecordsPush({ command: 'git push origin main', cwd: retro, git })).deny, undefined, 'the proposals page and its mirror');
+  assert.equal(
+    (await checkRecordsPush({ command: 'git push origin main', cwd: retro, git })).deny,
+    undefined,
+    'the proposals page and its mirror',
+  );
   for (const path of ['docs/en/future-actions.md', 'docs/es/future-actions.md']) write(retroUngranted, path, 'p\n');
   commit(retroUngranted, 'proposals without the grant');
-  assert.match((await checkRecordsPush({ command: 'git push origin main', cwd: retroUngranted, git })).deny ?? '', /does not record the grant/u, 'the proposals pages without the grant');
+  assert.match(
+    (await checkRecordsPush({ command: 'git push origin main', cwd: retroUngranted, git })).deny ?? '',
+    /does not record the grant/u,
+    'the proposals pages without the grant',
+  );
   run(retro, 'reset', '-q', '--hard', 'origin/main');
   write(retro, 'docs/en/future-actions.md', 'x\n');
   run(retro, 'add', '-A');
   run(retro, 'update-index', '--chmod=+x', 'docs/en/future-actions.md');
   run(retro, 'commit', '-qm', 'executable proposals');
-  assert.ok((await checkRecordsPush({ command: 'git push origin main', cwd: retro, git })).deny?.includes('docs/en/future-actions.md is not a work record'), 'an executable proposals page');
-  for (const path of ['docs/en/operations.md', 'docs/fr/future-actions.md', 'docs/en/future-actions.md.bak', 'future-actions.md']) {
+  assert.ok(
+    (await checkRecordsPush({ command: 'git push origin main', cwd: retro, git })).deny?.includes(
+      'docs/en/future-actions.md is not a work record',
+    ),
+    'an executable proposals page',
+  );
+  for (const path of [
+    'docs/en/operations.md',
+    'docs/fr/future-actions.md',
+    'docs/en/future-actions.md.bak',
+    'future-actions.md',
+  ]) {
     assert.ok((await listed(path))?.includes(`${path} is not a work record`), path);
   }
   run(retro, 'reset', '-q', '--hard', 'origin/main');
@@ -316,11 +474,38 @@ try {
   rmSync(join(retro, 'docs/en/future-actions.md'), { force: true });
   symlinkSync('../../README.md', join(retro, 'docs/en/future-actions.md'));
   commit(retro, 'linked proposals');
-  assert.ok((await checkRecordsPush({ command: 'git push origin main', cwd: retro, git })).deny?.includes('docs/en/future-actions.md is not a work record'), 'a symlinked proposals page');
+  assert.ok(
+    (await checkRecordsPush({ command: 'git push origin main', cwd: retro, git })).deny?.includes(
+      'docs/en/future-actions.md is not a work record',
+    ),
+    'a symlinked proposals page',
+  );
 
   // A git fault allows the command.
-  assert.equal((await checkRecordsPush({ command: 'git push origin main', cwd: granted, git: async () => { throw Error('no git'); }, read: async () => '' })).deny, undefined);
-  assert.equal((await checkRecordsPush({ command: 'git push origin main', cwd: granted, git: async () => ({ exitCode: 128, stdout: '' }), read: async () => '' })).deny, undefined);
+  assert.equal(
+    (
+      await checkRecordsPush({
+        command: 'git push origin main',
+        cwd: granted,
+        git: async () => {
+          throw Error('no git');
+        },
+        read: async () => '',
+      })
+    ).deny,
+    undefined,
+  );
+  assert.equal(
+    (
+      await checkRecordsPush({
+        command: 'git push origin main',
+        cwd: granted,
+        git: async () => ({ exitCode: 128, stdout: '' }),
+        read: async () => '',
+      })
+    ).deny,
+    undefined,
+  );
   console.log('PASS records push guard');
 } finally {
   rmSync(temp, { recursive: true, force: true });

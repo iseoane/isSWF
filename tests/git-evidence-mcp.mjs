@@ -13,17 +13,35 @@ const server = join(source, 'tools/git-evidence-mcp.mjs');
 const envName = 'ISSWF_GIT_EVIDENCE_BINDINGS';
 const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-git-mcp-')));
 const workspace = join(root, 'repo');
-const gitPath = spawnSync(process.platform === 'win32' ? 'where.exe' : 'which', ['git'], { encoding: 'utf8' }).stdout.trim().split(/\r?\n/u)[0];
+const gitPath = spawnSync(process.platform === 'win32' ? 'where.exe' : 'which', ['git'], { encoding: 'utf8' })
+  .stdout.trim()
+  .split(/\r?\n/u)[0];
 assert.ok(gitPath, 'Git executable must be locatable');
 const git = await realpath(gitPath);
-const gitRun = args => {
-  const result = spawnSync(git, gitFixtureArgs(args), { cwd: workspace, encoding: 'utf8', timeout: 10000, maxBuffer: 1024 * 1024 });
+const gitRun = (args) => {
+  const result = spawnSync(git, gitFixtureArgs(args), {
+    cwd: workspace,
+    encoding: 'utf8',
+    timeout: 10000,
+    maxBuffer: 1024 * 1024,
+  });
   assert.ifError(result.error);
   assert.equal(result.status, 0, `${args.join(' ')}\n${result.stderr}`);
   return result.stdout.trim();
 };
-const commit = message => gitRun(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', message]);
-const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+const commit = (message) =>
+  gitRun([
+    '-c',
+    'user.name=Fixture',
+    '-c',
+    'user.email=fixture@example.invalid',
+    '-c',
+    'commit.gpgsign=false',
+    'commit',
+    '-qm',
+    message,
+  ]);
+const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 class Client {
   constructor(entry, bindings, { raw = bindings === undefined ? undefined : JSON.stringify(bindings) } = {}) {
@@ -33,13 +51,15 @@ class Client {
     this.unsolicited = [];
     this.stdout = '';
     this.stderr = '';
-    this.exit = new Promise(done => this.child.once('close', (code, signal) => done({ code, signal })));
+    this.exit = new Promise((done) => this.child.once('close', (code, signal) => done({ code, signal })));
     this.child.stdin.on('error', () => {});
     // Decode across pipe reads: a multi-byte character split between two reads must not turn into replacement characters.
     this.child.stdout.setEncoding('utf8');
     this.child.stderr.setEncoding('utf8');
-    this.child.stderr.on('data', chunk => { this.stderr += chunk; });
-    this.child.stdout.on('data', chunk => {
+    this.child.stderr.on('data', (chunk) => {
+      this.stderr += chunk;
+    });
+    this.child.stdout.on('data', (chunk) => {
       this.stdout += chunk;
       let index;
       while ((index = this.stdout.indexOf('\n')) >= 0) {
@@ -47,17 +67,25 @@ class Client {
         this.stdout = this.stdout.slice(index + 1);
         const message = JSON.parse(line);
         const waiter = this.pending.get(message.id);
-        if (waiter) { this.pending.delete(message.id); waiter(message); } else this.unsolicited.push(message);
+        if (waiter) {
+          this.pending.delete(message.id);
+          waiter(message);
+        } else this.unsolicited.push(message);
       }
     });
     this.nextId = 1;
   }
-  frame(message, eol = '\n') { this.child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + eol); }
+  frame(message, eol = '\n') {
+    this.child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + eol);
+  }
   request(method, params, eol = '\n') {
     const id = this.nextId++;
     const reply = new Promise((done, reject) => {
       const timer = setTimeout(() => reject(new Error(`no response to ${method}`)), 15000);
-      this.pending.set(id, message => { clearTimeout(timer); done(message); });
+      this.pending.set(id, (message) => {
+        clearTimeout(timer);
+        done(message);
+      });
     });
     this.frame({ id, method, ...(params === undefined ? {} : { params }) }, eol);
     return reply;
@@ -68,7 +96,11 @@ class Client {
     return reply.result;
   }
   async start() {
-    const reply = await this.request('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'journey', version: '1' } });
+    const reply = await this.request('initialize', {
+      protocolVersion: '2025-11-25',
+      capabilities: {},
+      clientInfo: { name: 'journey', version: '1' },
+    });
     this.frame({ method: 'notifications/initialized' });
     return reply;
   }
@@ -87,16 +119,32 @@ const passed = [];
 // session file that a bound reviewer's Read allowlist does not cover (Claude Code docs, MCP output limits; 2.1.346 changelog).
 const inlineResultChars = 50000;
 async function check(name, run) {
-  try { await run(); passed.push(name); } catch (error) { failures.push({ name, message: String(error?.message ?? error).split('\n').slice(0, 6).join(' | ') }); }
+  try {
+    await run();
+    passed.push(name);
+  } catch (error) {
+    failures.push({
+      name,
+      message: String(error?.message ?? error)
+        .split('\n')
+        .slice(0, 6)
+        .join(' | '),
+    });
+  }
 }
 const withClient = async (bindings, run, options) => {
   const client = new Client(server, bindings, options);
-  try { await client.start(); await run(client); } finally { await client.close(); }
+  try {
+    await client.start();
+    await run(client);
+  } finally {
+    await client.close();
+  }
 };
-const textOf = result => result.content.map(block => block.text);
-const snapshot = async directory => {
+const textOf = (result) => result.content.map((block) => block.text);
+const snapshot = async (directory) => {
   const entries = new Map();
-  const walk = async current => {
+  const walk = async (current) => {
     for (const entry of await readdir(current, { withFileTypes: true })) {
       const path = join(current, entry.name);
       if (entry.isDirectory()) await walk(path);
@@ -122,11 +170,22 @@ try {
   const candidate = gitRun(['rev-parse', 'HEAD']);
   // The working tree differs from every commit; evidence must come from committed objects only.
   await writeFile(join(workspace, 'tracked.txt'), 'WORKING TREE CANARY\n');
-  const common = { version: 1, repository: workspace, baseSha: base, candidateSha: candidate, gitExecutable: git, timeoutMs: 5000 };
+  const common = {
+    version: 1,
+    repository: workspace,
+    baseSha: base,
+    candidateSha: candidate,
+    gitExecutable: git,
+    timeoutMs: 5000,
+  };
   const bindings = {
     'isswf.git-evidence/1': { ...common, outputBytes: 4096 },
     'isswf.git-evidence.diff/1': { ...common, outputBytes: 22000 },
-    'isswf.git-evidence.content/1': { ...common, outputBytes: 65536, paths: ['tracked.txt', 'binary.dat', 'exact.txt', 'absent.txt'] },
+    'isswf.git-evidence.content/1': {
+      ...common,
+      outputBytes: 65536,
+      paths: ['tracked.txt', 'binary.dat', 'exact.txt', 'absent.txt'],
+    },
   };
 
   await check('initialize negotiates, ignores notifications, refuses unknown methods, answers ping', async () => {
@@ -138,26 +197,49 @@ try {
       assert.deepEqual(reply.result.capabilities, { tools: {} });
       assert.equal(reply.result.serverInfo.name, 'isswf-git-evidence');
       const discover = await client.request('server/discover', { _meta: {} });
-      assert.equal(discover.error.code, -32601, 'the pinned Claude probes server/discover first and falls back on method-not-found');
+      assert.equal(
+        discover.error.code,
+        -32601,
+        'the pinned Claude probes server/discover first and falls back on method-not-found',
+      );
       assert.deepEqual((await client.request('ping')).result, {});
       assert.equal((await client.request('resources/list')).error.code, -32601);
       assert.deepEqual(client.unsolicited, [], 'notifications receive no response');
-    } finally { await client.close(); }
+    } finally {
+      await client.close();
+    }
   });
 
   await check('tools/list exposes exactly identity, diff and content with closed schemas', async () => {
-    await withClient(bindings, async client => {
+    await withClient(bindings, async (client) => {
       const { result } = await client.request('tools/list');
-      assert.deepEqual(result.tools.map(tool => tool.name), ['identity', 'diff', 'content']);
+      assert.deepEqual(
+        result.tools.map((tool) => tool.name),
+        ['identity', 'diff', 'content'],
+      );
       assert.deepEqual(result.tools[0].inputSchema, { type: 'object', properties: {}, additionalProperties: false });
-      assert.deepEqual(result.tools[1].inputSchema, { type: 'object', properties: { chunk: { type: 'integer', minimum: 1 } }, additionalProperties: false });
-      assert.deepEqual(result.tools[2].inputSchema, { type: 'object', properties: { slot: { type: 'string', enum: ['base', 'candidate'] }, path: { type: 'string' }, offset: { type: 'integer', minimum: 0 }, length: { type: 'integer', minimum: 1 } }, required: ['slot', 'path'], additionalProperties: false });
+      assert.deepEqual(result.tools[1].inputSchema, {
+        type: 'object',
+        properties: { chunk: { type: 'integer', minimum: 1 } },
+        additionalProperties: false,
+      });
+      assert.deepEqual(result.tools[2].inputSchema, {
+        type: 'object',
+        properties: {
+          slot: { type: 'string', enum: ['base', 'candidate'] },
+          path: { type: 'string' },
+          offset: { type: 'integer', minimum: 0 },
+          length: { type: 'integer', minimum: 1 },
+        },
+        required: ['slot', 'path'],
+        additionalProperties: false,
+      });
       for (const tool of result.tools) assert.equal(typeof tool.description, 'string');
     });
   });
 
   await check('identity returns the bound repository, commits and observed HEAD', async () => {
-    await withClient(bindings, async client => {
+    await withClient(bindings, async (client) => {
       const result = await client.call('identity', {});
       assert.equal(result.isError, undefined);
       const evidence = JSON.parse(result.content[0].text);
@@ -170,7 +252,7 @@ try {
   });
 
   await check('a small diff is one verified chunk carrying the full-patch digest and a readable view', async () => {
-    await withClient(bindings, async client => {
+    await withClient(bindings, async (client) => {
       const result = await client.call('diff', {});
       assert.equal(result.isError, undefined);
       const evidence = JSON.parse(result.content[0].text);
@@ -183,23 +265,38 @@ try {
       assert.equal(evidence.chunkOffset, 0);
       assert.equal(evidence.patch, undefined, 'the whole-patch field is replaced by the chunk');
       assert.equal(evidence.patchTextEncoding, 'utf8');
-      assert.equal(evidence.chunkBase64, undefined, 'a decodable chunk carries metadata plus its text view, not base64');
+      assert.equal(
+        evidence.chunkBase64,
+        undefined,
+        'a decodable chunk carries metadata plus its text view, not base64',
+      );
       assert.equal(evidence.chunkEncoding, undefined);
       const patch = Buffer.from(result.content[1].text, 'utf8');
       assert.equal(sha256(patch), evidence.chunkSha256, 'the text view re-encodes to the verified chunk digest');
       assert.match(result.content[1].text, /\+review this committed change\n/u);
       assert.doesNotMatch(result.content[1].text, /CANARY/u);
-      assert.ok(result.content.map(block => block.text).join('').length <= inlineResultChars, 'the model-visible result stays inside the inline bound');
+      assert.ok(
+        result.content.map((block) => block.text).join('').length <= inlineResultChars,
+        'the model-visible result stays inside the inline bound',
+      );
       assert.equal((await client.call('diff', { chunk: 1 })).content[1].text, result.content[1].text);
     });
   });
 
   await check('content returns exact committed bytes, base64-only binary, and absent distinct from empty', async () => {
-    await withClient(bindings, async client => {
+    await withClient(bindings, async (client) => {
       const text = await client.call('content', { slot: 'candidate', path: 'tracked.txt' });
       assert.equal(JSON.parse(text.content[0].text).contentIntegrity, 'verified');
-      assert.equal(JSON.parse(text.content[0].text).content, undefined, 'the UTF-8 view replaces the base64 in the model-visible JSON');
-      assert.equal(text.content[1].text, 'review this committed change\n', 'committed bytes, not the working-tree canary');
+      assert.equal(
+        JSON.parse(text.content[0].text).content,
+        undefined,
+        'the UTF-8 view replaces the base64 in the model-visible JSON',
+      );
+      assert.equal(
+        text.content[1].text,
+        'review this committed change\n',
+        'committed bytes, not the working-tree canary',
+      );
       const baseText = await client.call('content', { slot: 'base', path: 'tracked.txt' });
       assert.equal(JSON.parse(baseText.content[0].text).commitSha, base);
       assert.equal(baseText.content[1].text, 'bound MCP identity\n');
@@ -223,14 +320,17 @@ try {
   });
 
   await check('CLI refusals surface as tool errors with their explicit reason', async () => {
-    await withClient(bindings, async client => {
+    await withClient(bindings, async (client) => {
       const refused = await client.call('content', { slot: 'candidate', path: 'unlisted.txt' });
       assert.equal(refused.isError, true);
       assert.match(refused.content[0].text, /^\{"version":1,"status":"error"/u, 'the CLI refusal itself is returned');
       assert.equal(JSON.parse(refused.content[0].text).reason, 'content-path-not-allowed');
     });
-    const wrongRoot = { ...bindings, 'isswf.git-evidence/1': { ...bindings['isswf.git-evidence/1'], repository: root } };
-    await withClient(wrongRoot, async client => {
+    const wrongRoot = {
+      ...bindings,
+      'isswf.git-evidence/1': { ...bindings['isswf.git-evidence/1'], repository: root },
+    };
+    await withClient(wrongRoot, async (client) => {
       const refused = await client.call('identity', {});
       assert.equal(refused.isError, true);
       assert.equal(JSON.parse(refused.content[0].text).status, 'error');
@@ -245,33 +345,49 @@ try {
       ['unexpanded default placeholder', undefined, { raw: '${ISSWF_GIT_EVIDENCE_BINDINGS:-}' }],
       ['malformed JSON', undefined, { raw: '{not json' }],
       ['empty object', {}, {}],
-      ['relative repository', Object.fromEntries(Object.entries(bindings).map(([key, value]) => [key, { ...value, repository: 'repo' }])), {}],
+      [
+        'relative repository',
+        Object.fromEntries(Object.entries(bindings).map(([key, value]) => [key, { ...value, repository: 'repo' }])),
+        {},
+      ],
     ];
     for (const [label, value, options] of variants) {
-      await withClient(value, async client => {
-        const listed = await client.request('tools/list');
-        assert.equal(listed.result.tools.length, 3, `${label}: tools stay listed`);
-        const results = [await client.call('identity', {}), await client.call('diff', {}), await client.call('content', { slot: 'candidate', path: 'tracked.txt' })];
-        for (const result of results) {
-          assert.equal(result.isError, true, label);
-          assert.match(textOf(result).join(' '), /unavailable/u, label);
-        }
-        if (label !== 'relative repository') assert.match(textOf(results[0]).join(' '), /binding is missing|invalid|JSON|not bound/u, label);
-        // An Agent-tool dispatch starts the server with no binding; it must say so, not report a JSON parse error.
-        if (['unset', 'empty', 'unexpanded placeholder', 'unexpanded default placeholder'].includes(label)) {
+      await withClient(
+        value,
+        async (client) => {
+          const listed = await client.request('tools/list');
+          assert.equal(listed.result.tools.length, 3, `${label}: tools stay listed`);
+          const results = [
+            await client.call('identity', {}),
+            await client.call('diff', {}),
+            await client.call('content', { slot: 'candidate', path: 'tracked.txt' }),
+          ];
           for (const result of results) {
-            const text = textOf(result).join(' ');
-            assert.match(text, /not bound for this dispatch.*exact diff supplied in the review handoff/u, label);
-            assert.doesNotMatch(text, /JSON/u, label);
+            assert.equal(result.isError, true, label);
+            assert.match(textOf(result).join(' '), /unavailable/u, label);
           }
-        }
-        // A supplied binding that lacks a namespace is a launch defect, not an unbound Agent-tool dispatch.
-        if (label === 'empty object') for (const result of results) assert.doesNotMatch(textOf(result).join(' '), /Agent-tool reviewer is never bound/u, label);
-        if (label === 'malformed JSON') assert.match(textOf(results[0]).join(' '), /launch binding is not valid JSON/u, label);
-      }, options);
+          if (label !== 'relative repository')
+            assert.match(textOf(results[0]).join(' '), /binding is missing|invalid|JSON|not bound/u, label);
+          // An Agent-tool dispatch starts the server with no binding; it must say so, not report a JSON parse error.
+          if (['unset', 'empty', 'unexpanded placeholder', 'unexpanded default placeholder'].includes(label)) {
+            for (const result of results) {
+              const text = textOf(result).join(' ');
+              assert.match(text, /not bound for this dispatch.*exact diff supplied in the review handoff/u, label);
+              assert.doesNotMatch(text, /JSON/u, label);
+            }
+          }
+          // A supplied binding that lacks a namespace is a launch defect, not an unbound Agent-tool dispatch.
+          if (label === 'empty object')
+            for (const result of results)
+              assert.doesNotMatch(textOf(result).join(' '), /Agent-tool reviewer is never bound/u, label);
+          if (label === 'malformed JSON')
+            assert.match(textOf(results[0]).join(' '), /launch binding is not valid JSON/u, label);
+        },
+        options,
+      );
     }
     // Only the content binding is bound: identity and diff stay unavailable while content works.
-    await withClient({ 'isswf.git-evidence.content/1': bindings['isswf.git-evidence.content/1'] }, async client => {
+    await withClient({ 'isswf.git-evidence.content/1': bindings['isswf.git-evidence.content/1'] }, async (client) => {
       for (const name of ['identity', 'diff']) {
         const result = await client.call(name, {});
         assert.equal(result.isError, true);
@@ -282,42 +398,48 @@ try {
     });
   });
 
-  await check('extra, missing or mistyped arguments and unknown tools are rejected without running the CLI', async () => {
-    await withClient(bindings, async client => {
-      for (const [name, args, pattern] of [
-        ['identity', { repository: workspace }, /accepts no arguments/u],
-        ['diff', { revision: 'HEAD' }, /accepts only/u],
-        ['diff', { chunk: 1, repository: workspace }, /accepts only/u],
-        ['diff', { chunk: 0 }, /positive integer/u],
-        ['diff', { chunk: 1.5 }, /positive integer/u],
-        ['diff', { chunk: '1' }, /positive integer/u],
-        ['content', { slot: 'candidate', path: 'tracked.txt', repository: workspace }, /allowlisted path/u],
-        ['content', { slot: 'candidate' }, /allowlisted path/u],
-        ['content', { slot: 'HEAD', path: 'tracked.txt' }, /allowlisted path/u],
-        ['content', { slot: 'candidate', path: 7 }, /allowlisted path/u],
-        ['identity', [], /arguments/u],
-        ['content', 'tracked.txt', /arguments/u],
-      ]) {
-        const result = await client.call(name, args);
-        assert.equal(result.isError, true, `${name} ${JSON.stringify(args)}`);
-        assert.match(textOf(result).join(' '), pattern);
-      }
-      assert.equal((await client.call('identity')).isError, undefined, 'omitted arguments mean no arguments');
-      const outOfRange = await client.call('diff', { chunk: 2 });
-      assert.equal(outOfRange.isError, true);
-      assert.match(textOf(outOfRange).join(' '), /out of range/u);
-      const unknown = await client.request('tools/call', { name: 'bash', arguments: { command: 'id' } });
-      assert.equal(unknown.error.code, -32602);
-      assert.equal((await client.request('tools/call', {})).error.code, -32602);
-    });
-  });
+  await check(
+    'extra, missing or mistyped arguments and unknown tools are rejected without running the CLI',
+    async () => {
+      await withClient(bindings, async (client) => {
+        for (const [name, args, pattern] of [
+          ['identity', { repository: workspace }, /accepts no arguments/u],
+          ['diff', { revision: 'HEAD' }, /accepts only/u],
+          ['diff', { chunk: 1, repository: workspace }, /accepts only/u],
+          ['diff', { chunk: 0 }, /positive integer/u],
+          ['diff', { chunk: 1.5 }, /positive integer/u],
+          ['diff', { chunk: '1' }, /positive integer/u],
+          ['content', { slot: 'candidate', path: 'tracked.txt', repository: workspace }, /allowlisted path/u],
+          ['content', { slot: 'candidate' }, /allowlisted path/u],
+          ['content', { slot: 'HEAD', path: 'tracked.txt' }, /allowlisted path/u],
+          ['content', { slot: 'candidate', path: 7 }, /allowlisted path/u],
+          ['identity', [], /arguments/u],
+          ['content', 'tracked.txt', /arguments/u],
+        ]) {
+          const result = await client.call(name, args);
+          assert.equal(result.isError, true, `${name} ${JSON.stringify(args)}`);
+          assert.match(textOf(result).join(' '), pattern);
+        }
+        assert.equal((await client.call('identity')).isError, undefined, 'omitted arguments mean no arguments');
+        const outOfRange = await client.call('diff', { chunk: 2 });
+        assert.equal(outOfRange.isError, true);
+        assert.match(textOf(outOfRange).join(' '), /out of range/u);
+        const unknown = await client.request('tools/call', { name: 'bash', arguments: { command: 'id' } });
+        assert.equal(unknown.error.code, -32602);
+        assert.equal((await client.request('tools/call', {})).error.code, -32602);
+      });
+    },
+  );
 
   await check('a substituted CLI with tampered or inconsistent output is rejected by the shared verifier', async () => {
     const sandbox = join(root, 'tampered');
     await mkdir(sandbox);
-    for (const name of ['git-evidence-mcp.mjs', 'git-evidence-invoke.mjs']) await copyFile(join(source, 'tools', name), join(sandbox, name));
+    for (const name of ['git-evidence-mcp.mjs', 'git-evidence-invoke.mjs'])
+      await copyFile(join(source, 'tools', name), join(sandbox, name));
     const realUrl = pathToFileURL(join(source, 'tools/git-evidence.mjs')).href;
-    await writeFile(join(sandbox, 'git-evidence.mjs'), `import { createHash } from 'node:crypto';
+    await writeFile(
+      join(sandbox, 'git-evidence.mjs'),
+      `import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
@@ -354,8 +476,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (mode === 'not-json') { process.stdout.write('not json\\n'); process.exit(0); }
   process.stdout.write(JSON.stringify(evidence) + '\\n');
 }
-`);
-    const setMode = mode => writeFile(join(sandbox, 'mode.txt'), mode);
+`,
+    );
+    const setMode = (mode) => writeFile(join(sandbox, 'mode.txt'), mode);
     const client = new Client(join(sandbox, 'git-evidence-mcp.mjs'), bindings);
     try {
       await client.start();
@@ -368,32 +491,50 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       assert.equal(identityControl.isError, undefined, 'a consistent substituted identity result is accepted');
       assert.equal(JSON.parse(identityControl.content[0].text).repository, workspace);
       const cases = [
-        ['bad-sha', 'content', /integrity check failed/u], ['bad-length', 'content', /integrity check failed/u], ['non-canonical-base64', 'content', /integrity check failed|invalid/u],
-        ['wrong-commit', 'content', /mismatched bound provenance/u], ['wrong-path', 'content', /mismatched bound provenance/u], ['wrong-binding', 'content', /mismatched bound provenance/u],
-        ['wrong-operation', 'content', /invalid result/u], ['not-json', 'content', /invalid bounded output/u],
-        ['bad-sha', 'diff', /integrity check failed/u], ['bad-length', 'diff', /integrity check failed/u], ['non-canonical-base64', 'diff', /integrity check failed/u],
-        ['wrong-operation', 'diff', /invalid result/u], ['not-json', 'diff', /invalid bounded output/u],
-        ...['wrong-repository', 'wrong-base', 'wrong-candidate', 'wrong-binding'].flatMap(mode => ['identity', 'diff', 'content'].map(name => [mode, name, /mismatched bound provenance/u])),
+        ['bad-sha', 'content', /integrity check failed/u],
+        ['bad-length', 'content', /integrity check failed/u],
+        ['non-canonical-base64', 'content', /integrity check failed|invalid/u],
+        ['wrong-commit', 'content', /mismatched bound provenance/u],
+        ['wrong-path', 'content', /mismatched bound provenance/u],
+        ['wrong-binding', 'content', /mismatched bound provenance/u],
+        ['wrong-operation', 'content', /invalid result/u],
+        ['not-json', 'content', /invalid bounded output/u],
+        ['bad-sha', 'diff', /integrity check failed/u],
+        ['bad-length', 'diff', /integrity check failed/u],
+        ['non-canonical-base64', 'diff', /integrity check failed/u],
+        ['wrong-operation', 'diff', /invalid result/u],
+        ['not-json', 'diff', /invalid bounded output/u],
+        ...['wrong-repository', 'wrong-base', 'wrong-candidate', 'wrong-binding'].flatMap((mode) =>
+          ['identity', 'diff', 'content'].map((name) => [mode, name, /mismatched bound provenance/u]),
+        ),
         ['wrong-git', 'identity', /mismatched bound provenance/u],
-        ['error-wrong-binding', 'identity', /mismatched bound provenance/u], ['error-wrong-binding', 'diff', /mismatched bound provenance/u],
+        ['error-wrong-binding', 'identity', /mismatched bound provenance/u],
+        ['error-wrong-binding', 'diff', /mismatched bound provenance/u],
       ];
       for (const [mode, name, pattern] of cases) {
         await setMode(mode);
-        const result = await client.call(name, name === 'diff' || name === 'identity' ? {} : { slot: 'candidate', path: 'tracked.txt' });
+        const result = await client.call(
+          name,
+          name === 'diff' || name === 'identity' ? {} : { slot: 'candidate', path: 'tracked.txt' },
+        );
         assert.equal(result.isError, true, `${mode} ${name}`);
         assert.match(textOf(result).join(' '), pattern, `${mode} ${name}`);
         assert.equal(result.content.length, 1, `${mode} ${name}: no evidence text is passed through`);
       }
-    } finally { await client.close(); }
+    } finally {
+      await client.close();
+    }
   });
 
   await check('calls leave the repository, index, config and working tree byte-identical', async () => {
     const porcelainBefore = gitRun(['status', '--porcelain']);
     const before = await snapshot(workspace);
-    await withClient(bindings, async client => {
+    await withClient(bindings, async (client) => {
       await client.call('identity', {});
       await client.call('diff', {});
-      for (const slot of ['base', 'candidate']) for (const path of ['tracked.txt', 'exact.txt', 'binary.dat', 'absent.txt', 'unlisted.txt']) await client.call('content', { slot, path });
+      for (const slot of ['base', 'candidate'])
+        for (const path of ['tracked.txt', 'exact.txt', 'binary.dat', 'absent.txt', 'unlisted.txt'])
+          await client.call('content', { slot, path });
     });
     const after = await snapshot(workspace);
     assert.equal(gitRun(['status', '--porcelain']), porcelainBefore);
@@ -408,13 +549,15 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     try {
       await split.start();
       const text = JSON.stringify({ jsonrpc: '2.0', id: 900, method: 'tools/list' });
-      const reply = new Promise(done => split.pending.set(900, done));
+      const reply = new Promise((done) => split.pending.set(900, done));
       split.child.stdin.write(text.slice(0, 10));
-      await new Promise(done => setTimeout(done, 400));
+      await new Promise((done) => setTimeout(done, 400));
       assert.deepEqual(split.unsolicited, []);
       split.child.stdin.write(text.slice(10) + '\r\n');
       assert.equal((await reply).result.tools.length, 3, 'CRLF-terminated frames are accepted');
-    } finally { await split.close(); }
+    } finally {
+      await split.close();
+    }
     // A partial frame followed by EOF exits promptly with no output and no hang.
     const partial = new Client(server, bindings);
     await partial.start();
@@ -428,7 +571,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const oversized = new Client(server, bindings);
     await oversized.start();
     oversized.child.stdin.write('x'.repeat(70000));
-    const stopped = await Promise.race([oversized.exit, new Promise(done => setTimeout(() => done('hung'), 5000))]);
+    const stopped = await Promise.race([oversized.exit, new Promise((done) => setTimeout(() => done('hung'), 5000))]);
     oversized.child.kill('SIGKILL');
     assert.notEqual(stopped, 'hung', 'oversized input stops the server');
     assert.notEqual(stopped.code, 0);
@@ -436,22 +579,34 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     // A complete newline-terminated frame beyond the bound is refused before it is handled, not answered.
     const padded = new Client(server, bindings);
     await padded.start();
-    padded.child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 902, method: 'tools/list', params: { pad: 'x'.repeat(70000) } }) + '\n');
-    const refused = await Promise.race([padded.exit, new Promise(done => setTimeout(() => done('hung'), 3000))]);
+    padded.child.stdin.write(
+      JSON.stringify({ jsonrpc: '2.0', id: 902, method: 'tools/list', params: { pad: 'x'.repeat(70000) } }) + '\n',
+    );
+    const refused = await Promise.race([padded.exit, new Promise((done) => setTimeout(() => done('hung'), 3000))]);
     padded.child.kill('SIGKILL');
     assert.notEqual(refused, 'hung', 'an oversized complete frame stops the server');
     assert.notEqual(refused.code, 0);
-    assert.deepEqual(padded.unsolicited.map(message => message.error?.code), [-32600], 'only the size error is sent');
-    assert.equal(padded.unsolicited.some(message => message.result), false, 'the oversized request is never answered');
+    assert.deepEqual(
+      padded.unsolicited.map((message) => message.error?.code),
+      [-32600],
+      'only the size error is sent',
+    );
+    assert.equal(
+      padded.unsolicited.some((message) => message.result),
+      false,
+      'the oversized request is never answered',
+    );
     // Malformed JSON gets a parse error and the server keeps serving.
     const malformed = new Client(server, bindings);
     try {
       await malformed.start();
-      const parse = new Promise(done => malformed.pending.set(null, done));
+      const parse = new Promise((done) => malformed.pending.set(null, done));
       malformed.child.stdin.write('{broken\n');
       assert.equal((await parse).error.code, -32700);
       assert.equal((await malformed.request('tools/list')).result.tools.length, 3);
-    } finally { await malformed.close(); }
+    } finally {
+      await malformed.close();
+    }
     // Closing stdin while idle exits cleanly.
     const idle = new Client(server, bindings);
     await idle.start();
@@ -460,87 +615,135 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
 
   await check('a maximal valid three-namespace binding stays within the Windows environment block budget', async () => {
     const paths = Array.from({ length: 64 }, (_, index) => `${'d'.repeat(120)}${String(index).padStart(3, '0')}.txt`);
-    const maximal = { ...common, repository: 'C:\\' + 'r'.repeat(200), gitExecutable: 'C:\\' + 'g'.repeat(200) + '\\git.exe', baseSha: 'a'.repeat(64), candidateSha: 'b'.repeat(64) };
-    const text = JSON.stringify({ 'isswf.git-evidence/1': { ...maximal, outputBytes: 8192 }, 'isswf.git-evidence.diff/1': { ...maximal, outputBytes: 192000 }, 'isswf.git-evidence.content/1': { ...maximal, outputBytes: 65536, paths } });
+    const maximal = {
+      ...common,
+      repository: 'C:\\' + 'r'.repeat(200),
+      gitExecutable: 'C:\\' + 'g'.repeat(200) + '\\git.exe',
+      baseSha: 'a'.repeat(64),
+      candidateSha: 'b'.repeat(64),
+    };
+    const text = JSON.stringify({
+      'isswf.git-evidence/1': { ...maximal, outputBytes: 8192 },
+      'isswf.git-evidence.diff/1': { ...maximal, outputBytes: 192000 },
+      'isswf.git-evidence.content/1': { ...maximal, outputBytes: 65536, paths },
+    });
     assert.ok(text.length < 16000, `binding environment value is ${text.length} characters`);
   });
 
   // Last: it adds a commit, so HEAD moves away from the identity fixture.
-  await check('a large diff is delivered as numbered chunks whose model-visible metadata and UTF-8 views fit the host inline bound', async () => {
-    const lines = Array.from({ length: 1500 }, (_, index) => `line ${index} \u00e9\u4e2d\u{1f600} ${'x'.repeat(index % 17)}\n`);
-    await writeFile(join(workspace, 'big.txt'), lines.join(''));
-    await writeFile(join(workspace, 'huge.txt'), 'a'.repeat(60000));
-    await writeFile(join(workspace, 'fits.txt'), 'a'.repeat(48000));
-    // A run of invalid UTF-8 bytes longer than one chunk: the chunk it fills must keep its base64 in the metadata.
-    await writeFile(join(workspace, 'raw.dat'), Buffer.from(Array.from({ length: 28000 }, (_, index) => 0x80 + (index % 64))));
-    gitRun(['add', 'big.txt', 'huge.txt', 'fits.txt', 'raw.dat']);
-    commit('large');
-    const large = gitRun(['rev-parse', 'HEAD']);
-    const bigBindings = {
-      'isswf.git-evidence/1': { ...common, candidateSha: large, outputBytes: 4096 },
-      'isswf.git-evidence.diff/1': { ...common, baseSha: candidate, candidateSha: large, outputBytes: 192000 },
-      'isswf.git-evidence.content/1': { ...common, candidateSha: large, outputBytes: 65536, paths: ['huge.txt', 'big.txt', 'fits.txt'] },
-    };
-    await withClient(bigBindings, async client => {
-      const first = await client.call('diff', {});
-      assert.equal(first.isError, undefined);
-      const head = JSON.parse(first.content[0].text);
-      assert.ok(head.chunkCount >= 4, `expected several chunks, got ${head.chunkCount}`);
-      assert.ok(head.patchBytes > 100000);
-      const parts = [];
-      const encodings = new Set();
-      let expectedOffset = 0;
-      for (let number = 1; number <= head.chunkCount; number += 1) {
-        const result = await client.call('diff', { chunk: number });
-        assert.equal(result.isError, undefined, `chunk ${number}`);
-        const meta = JSON.parse(result.content[0].text);
-        assert.equal(meta.chunk, number);
-        assert.equal(meta.chunkCount, head.chunkCount);
-        assert.equal(meta.patchSha256, head.patchSha256, 'every chunk carries the full-patch digest');
-        assert.equal(meta.patchBytes, head.patchBytes, 'every chunk carries the full-patch length');
-        assert.equal(meta.patchIntegrity, 'verified');
-        assert.equal(meta.chunkOffset, expectedOffset, `chunk ${number} states its offset in the patch`);
-        assert.ok(meta.chunkBytes > 0 && meta.chunkBytes <= 24576);
-        encodings.add(meta.patchTextEncoding === 'utf8' ? 'utf8' : 'base64');
-        const bytes = meta.patchTextEncoding === 'utf8'
-          ? Buffer.from(result.content[1].text, 'utf8')
-          : Buffer.from(meta.chunkBase64, 'base64');
-        assert.equal(bytes.length, meta.chunkBytes);
-        assert.equal(sha256(bytes), meta.chunkSha256, `chunk ${number} bytes match its stated digest`);
-        const modelVisible = result.content.map(block => block.text).join('');
-        assert.ok(modelVisible.length <= inlineResultChars, `chunk ${number} renders ${modelVisible.length} characters, over the inline bound`);
-        if (meta.patchTextEncoding === 'utf8') {
-          assert.equal(meta.chunkBase64, undefined, 'a decodable chunk carries no base64 in the model-visible metadata');
-          assert.equal(result.content.length, 2, `chunk ${number} keeps its readable view`);
-          assert.equal(result.content[1].text, bytes.toString('utf8'), 'chunk boundaries never split a UTF-8 character');
-        } else {
-          assert.equal(meta.chunkBase64, bytes.toString('base64'), 'only a non-UTF-8 chunk keeps its base64 in the metadata');
-          assert.equal(result.content.length, 1, `chunk ${number} has no text view to keep`);
+  await check(
+    'a large diff is delivered as numbered chunks whose model-visible metadata and UTF-8 views fit the host inline bound',
+    async () => {
+      const lines = Array.from(
+        { length: 1500 },
+        (_, index) => `line ${index} \u00e9\u4e2d\u{1f600} ${'x'.repeat(index % 17)}\n`,
+      );
+      await writeFile(join(workspace, 'big.txt'), lines.join(''));
+      await writeFile(join(workspace, 'huge.txt'), 'a'.repeat(60000));
+      await writeFile(join(workspace, 'fits.txt'), 'a'.repeat(48000));
+      // A run of invalid UTF-8 bytes longer than one chunk: the chunk it fills must keep its base64 in the metadata.
+      await writeFile(
+        join(workspace, 'raw.dat'),
+        Buffer.from(Array.from({ length: 28000 }, (_, index) => 0x80 + (index % 64))),
+      );
+      gitRun(['add', 'big.txt', 'huge.txt', 'fits.txt', 'raw.dat']);
+      commit('large');
+      const large = gitRun(['rev-parse', 'HEAD']);
+      const bigBindings = {
+        'isswf.git-evidence/1': { ...common, candidateSha: large, outputBytes: 4096 },
+        'isswf.git-evidence.diff/1': { ...common, baseSha: candidate, candidateSha: large, outputBytes: 192000 },
+        'isswf.git-evidence.content/1': {
+          ...common,
+          candidateSha: large,
+          outputBytes: 65536,
+          paths: ['huge.txt', 'big.txt', 'fits.txt'],
+        },
+      };
+      await withClient(bigBindings, async (client) => {
+        const first = await client.call('diff', {});
+        assert.equal(first.isError, undefined);
+        const head = JSON.parse(first.content[0].text);
+        assert.ok(head.chunkCount >= 4, `expected several chunks, got ${head.chunkCount}`);
+        assert.ok(head.patchBytes > 100000);
+        const parts = [];
+        const encodings = new Set();
+        let expectedOffset = 0;
+        for (let number = 1; number <= head.chunkCount; number += 1) {
+          const result = await client.call('diff', { chunk: number });
+          assert.equal(result.isError, undefined, `chunk ${number}`);
+          const meta = JSON.parse(result.content[0].text);
+          assert.equal(meta.chunk, number);
+          assert.equal(meta.chunkCount, head.chunkCount);
+          assert.equal(meta.patchSha256, head.patchSha256, 'every chunk carries the full-patch digest');
+          assert.equal(meta.patchBytes, head.patchBytes, 'every chunk carries the full-patch length');
+          assert.equal(meta.patchIntegrity, 'verified');
+          assert.equal(meta.chunkOffset, expectedOffset, `chunk ${number} states its offset in the patch`);
+          assert.ok(meta.chunkBytes > 0 && meta.chunkBytes <= 24576);
+          encodings.add(meta.patchTextEncoding === 'utf8' ? 'utf8' : 'base64');
+          const bytes =
+            meta.patchTextEncoding === 'utf8'
+              ? Buffer.from(result.content[1].text, 'utf8')
+              : Buffer.from(meta.chunkBase64, 'base64');
+          assert.equal(bytes.length, meta.chunkBytes);
+          assert.equal(sha256(bytes), meta.chunkSha256, `chunk ${number} bytes match its stated digest`);
+          const modelVisible = result.content.map((block) => block.text).join('');
+          assert.ok(
+            modelVisible.length <= inlineResultChars,
+            `chunk ${number} renders ${modelVisible.length} characters, over the inline bound`,
+          );
+          if (meta.patchTextEncoding === 'utf8') {
+            assert.equal(
+              meta.chunkBase64,
+              undefined,
+              'a decodable chunk carries no base64 in the model-visible metadata',
+            );
+            assert.equal(result.content.length, 2, `chunk ${number} keeps its readable view`);
+            assert.equal(
+              result.content[1].text,
+              bytes.toString('utf8'),
+              'chunk boundaries never split a UTF-8 character',
+            );
+          } else {
+            assert.equal(
+              meta.chunkBase64,
+              bytes.toString('base64'),
+              'only a non-UTF-8 chunk keeps its base64 in the metadata',
+            );
+            assert.equal(result.content.length, 1, `chunk ${number} has no text view to keep`);
+          }
+          parts.push(bytes);
+          expectedOffset += meta.chunkBytes;
         }
-        parts.push(bytes);
-        expectedOffset += meta.chunkBytes;
-      }
-      assert.deepEqual(encodings, new Set(['utf8', 'base64']), 'the fixture exercises both the UTF-8 view and the base64-only chunk');
-      assert.equal(expectedOffset, head.patchBytes, 'chunk offsets tile the whole patch');
-      const whole = Buffer.concat(parts);
-      assert.equal(whole.length, head.patchBytes);
-      assert.equal(sha256(whole), head.patchSha256, 'completeness holds only when the concatenation matches the digest');
-      assert.match(whole.toString('utf8'), /\+line 1499 /u);
-      const beyond = await client.call('diff', { chunk: head.chunkCount + 1 });
-      assert.equal(beyond.isError, true);
-      assert.match(textOf(beyond).join(' '), /out of range/u);
-      const refused = await client.call('content', { slot: 'candidate', path: 'huge.txt' });
-      assert.equal(refused.isError, true, 'a content result beyond the host inline bound is refused whole');
-      assert.match(textOf(refused).join(' '), /display bound/u);
-      assert.equal(refused.content.length, 1);
-      assert.doesNotMatch(refused.content[0].text, /aaaa/u, 'no partial bytes accompany the refusal');
-      const inline = await client.call('content', { slot: 'candidate', path: 'fits.txt' });
-      assert.equal(inline.isError, undefined, 'a content result within the inline bound stays in the conversation');
-      assert.equal(JSON.parse(inline.content[0].text).content, undefined);
-      assert.equal(inline.content[1].text, 'a'.repeat(48000));
-      assert.ok(inline.content.map(block => block.text).join('').length <= inlineResultChars);
-    });
-  });
+        assert.deepEqual(
+          encodings,
+          new Set(['utf8', 'base64']),
+          'the fixture exercises both the UTF-8 view and the base64-only chunk',
+        );
+        assert.equal(expectedOffset, head.patchBytes, 'chunk offsets tile the whole patch');
+        const whole = Buffer.concat(parts);
+        assert.equal(whole.length, head.patchBytes);
+        assert.equal(
+          sha256(whole),
+          head.patchSha256,
+          'completeness holds only when the concatenation matches the digest',
+        );
+        assert.match(whole.toString('utf8'), /\+line 1499 /u);
+        const beyond = await client.call('diff', { chunk: head.chunkCount + 1 });
+        assert.equal(beyond.isError, true);
+        assert.match(textOf(beyond).join(' '), /out of range/u);
+        const refused = await client.call('content', { slot: 'candidate', path: 'huge.txt' });
+        assert.equal(refused.isError, true, 'a content result beyond the host inline bound is refused whole');
+        assert.match(textOf(refused).join(' '), /display bound/u);
+        assert.equal(refused.content.length, 1);
+        assert.doesNotMatch(refused.content[0].text, /aaaa/u, 'no partial bytes accompany the refusal');
+        const inline = await client.call('content', { slot: 'candidate', path: 'fits.txt' });
+        assert.equal(inline.isError, undefined, 'a content result within the inline bound stays in the conversation');
+        assert.equal(JSON.parse(inline.content[0].text).content, undefined);
+        assert.equal(inline.content[1].text, 'a'.repeat(48000));
+        assert.ok(inline.content.map((block) => block.text).join('').length <= inlineResultChars);
+      });
+    },
+  );
 } finally {
   await rm(root, { recursive: true, force: true });
 }

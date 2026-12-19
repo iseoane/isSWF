@@ -8,7 +8,11 @@ assert.equal(QUALITY_INSTALL_COMMAND, INSTALL);
 assert.equal(toolsSeparate({}), false, 'unset: this run owns the locked tools');
 assert.equal(toolsSeparate({ ISSWF_QUALITY_TOOLS: '' }), false, 'an empty value counts as unset');
 assert.equal(toolsSeparate({ ISSWF_QUALITY_TOOLS: 'separate' }), true, 'CI runs the locked tools in dedicated steps');
-assert.throws(() => toolsSeparate({ ISSWF_QUALITY_TOOLS: 'ci' }), /ISSWF_QUALITY_TOOLS must be "separate" when set/u, 'an unknown value is a fault, not a silent mode');
+assert.throws(
+  () => toolsSeparate({ ISSWF_QUALITY_TOOLS: 'ci' }),
+  /ISSWF_QUALITY_TOOLS must be "separate" when set/u,
+  'an unknown value is a fault, not a silent mode',
+);
 assert.equal(missingToolMessage('oxfmt'), `oxfmt is not installed; run ${INSTALL}`);
 assert.equal(missingToolMessage('oxlint'), `oxlint is not installed; run ${INSTALL}`);
 assert.equal(missingToolMessage('knip'), `knip is not installed; run ${INSTALL}`);

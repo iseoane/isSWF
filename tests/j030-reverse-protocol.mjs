@@ -31,79 +31,220 @@ const session = { type: 'session', cwd: '/candidate', sessionId: 'synthetic-sess
 const terminal = {
   type: 'message_end',
   message: {
-    role: 'assistant', provider: 'openai-codex', model: 'gpt-6.1-sol', stopReason: 'stop', errorMessage: null,
-    content: [{ type: 'thinking', thinking: 'PRIVATE_SENTINEL' }, { type: 'text', text: report }],
+    role: 'assistant',
+    provider: 'openai-codex',
+    model: 'gpt-6.1-sol',
+    stopReason: 'stop',
+    errorMessage: null,
+    content: [
+      { type: 'thinking', thinking: 'PRIVATE_SENTINEL' },
+      { type: 'text', text: report },
+    ],
   },
 };
 const settled = { type: 'agent_settled', aborted: false, privatePayload: 'do not expose' };
 const goodRecords = [session, terminal, settled];
 const withMessage = (fields) => ({ ...terminal, message: { ...terminal.message, ...fields } });
-const jsonl = (records) => records.map(row => typeof row === 'string' ? row : JSON.stringify(row)).join('\n') + '\n';
-const stopFields = { role: 'assistant', provider: 'openai-codex', model: 'gpt-6.1-sol', stopReason: 'stop', errorMessage: null };
-const compactLines = (rows) => rows.map(row => JSON.stringify(row) + '\n').join('');
-const finalRow = (fields) => ({ type: 'message_end', message: { role: 'assistant', provider: null, model: null, stopReason: null, errorMessage: null, content: [], ...fields } });
-const parseOutput = (output) => output.split('\n').filter(Boolean).map(line => JSON.parse(line));
+const jsonl = (records) =>
+  records.map((row) => (typeof row === 'string' ? row : JSON.stringify(row))).join('\n') + '\n';
+const stopFields = {
+  role: 'assistant',
+  provider: 'openai-codex',
+  model: 'gpt-6.1-sol',
+  stopReason: 'stop',
+  errorMessage: null,
+};
+const compactLines = (rows) => rows.map((row) => JSON.stringify(row) + '\n').join('');
+const finalRow = (fields) => ({
+  type: 'message_end',
+  message: {
+    role: 'assistant',
+    provider: null,
+    model: null,
+    stopReason: null,
+    errorMessage: null,
+    content: [],
+    ...fields,
+  },
+});
+const parseOutput = (output) =>
+  output
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
 
 let inputCounter = 0;
 // The producer reads a file so the input never crosses a command line (Windows limits it), and the paths travel
 // as environment variables so one quoting form works in bash on both platforms.
-const pipeline = (input, { producer = 'cat "$J030_INPUT"', filter = '"$J030_NODE" "$J030_PROJECTION"', pipefail = true, maxBuffer } = {}) => {
+const pipeline = (
+  input,
+  { producer = 'cat "$J030_INPUT"', filter = '"$J030_NODE" "$J030_PROJECTION"', pipefail = true, maxBuffer } = {},
+) => {
   const inputPath = join(workDirectory, `input-${inputCounter++}.jsonl`);
   writeFileSync(inputPath, input);
   const command = `${pipefail ? 'set -o pipefail; ' : ''}${producer} | ${filter}`;
   return spawnSync(bash, ['-c', command], {
-    encoding: 'utf8', maxBuffer,
-    env: { ...process.env, J030_INPUT: shellPath(inputPath), J030_NODE: shellPath(process.execPath), J030_PROJECTION: shellPath(projection) },
+    encoding: 'utf8',
+    maxBuffer,
+    env: {
+      ...process.env,
+      J030_INPUT: shellPath(inputPath),
+      J030_NODE: shellPath(process.execPath),
+      J030_PROJECTION: shellPath(projection),
+    },
   });
 };
 const accepts = (rows) => {
-  const sessions = rows.filter(row => row.type === 'session');
-  const finals = rows.filter(row => row.type === 'message_end');
-  const settledRows = rows.filter(row => row.type === 'agent_settled');
-  const adverse = rows.some(row => /retry|compaction|error/u.test(row.type));
-  if (sessions.length !== 1 || sessions[0].cwd !== '/candidate' || finals.length !== 1 || settledRows.length !== 1 || settledRows[0].aborted !== false || adverse) return false;
+  const sessions = rows.filter((row) => row.type === 'session');
+  const finals = rows.filter((row) => row.type === 'message_end');
+  const settledRows = rows.filter((row) => row.type === 'agent_settled');
+  const adverse = rows.some((row) => /retry|compaction|error/u.test(row.type));
+  if (
+    sessions.length !== 1 ||
+    sessions[0].cwd !== '/candidate' ||
+    finals.length !== 1 ||
+    settledRows.length !== 1 ||
+    settledRows[0].aborted !== false ||
+    adverse
+  )
+    return false;
   const final = finals[0].message;
-  if (!Array.isArray(final.content) || final.content.some(block => !block || typeof block !== 'object' || block.type !== 'text' || typeof block.text !== 'string')) return false;
-  const text = final.content.map(block => block.text).join('');
-  return final.role === 'assistant' && final.provider === 'openai-codex' && final.model === 'gpt-6.1-sol' && final.stopReason === 'stop' && final.errorMessage === null && text === report;
+  if (
+    !Array.isArray(final.content) ||
+    final.content.some(
+      (block) => !block || typeof block !== 'object' || block.type !== 'text' || typeof block.text !== 'string',
+    )
+  )
+    return false;
+  const text = final.content.map((block) => block.text).join('');
+  return (
+    final.role === 'assistant' &&
+    final.provider === 'openai-codex' &&
+    final.model === 'gpt-6.1-sol' &&
+    final.stopReason === 'stop' &&
+    final.errorMessage === null &&
+    text === report
+  );
 };
 
 try {
   // Equivalence: same projected bytes and exit decision as the retired filter on the accepted good input.
   const success = pipeline(jsonl(goodRecords));
   assert.equal(success.status, 0, `projection pipeline succeeds: ${success.stderr}`);
-  assert.equal(success.stdout, compactLines([
-    { type: 'session', cwd: '/candidate' },
-    finalRow({ ...stopFields, content: [{ type: 'text', text: report }] }),
-    { type: 'agent_settled', aborted: false },
-  ]), 'good input projects to exact whitelisted records');
+  assert.equal(
+    success.stdout,
+    compactLines([
+      { type: 'session', cwd: '/candidate' },
+      finalRow({ ...stopFields, content: [{ type: 'text', text: report }] }),
+      { type: 'agent_settled', aborted: false },
+    ]),
+    'good input projects to exact whitelisted records',
+  );
   const projected = parseOutput(success.stdout);
   assert.equal(accepts(projected), true, 'valid session, exact final text and settlement accepted');
   assert.equal(success.stdout.includes('PRIVATE_SENTINEL'), false, 'thinking omitted');
   assert.equal(success.stdout.includes('privatePayload'), false, 'event payloads are whitelisted');
-  assert.equal(projected.find(row => row.type === 'message_end').cwd, undefined, 'final message does not fabricate cwd');
-  const coerciveContent = projected.map(row => row.type === 'message_end' ? { ...row, message: { ...row.message, content: [{ type: 'text', text: [report] }] } } : row);
-  assert.equal(accepts(coerciveContent), false, 'positive acceptance predicate rejects array-valued text without coercion');
+  assert.equal(
+    projected.find((row) => row.type === 'message_end').cwd,
+    undefined,
+    'final message does not fabricate cwd',
+  );
+  const coerciveContent = projected.map((row) =>
+    row.type === 'message_end'
+      ? { ...row, message: { ...row.message, content: [{ type: 'text', text: [report] }] } }
+      : row,
+  );
+  assert.equal(
+    accepts(coerciveContent),
+    false,
+    'positive acceptance predicate rejects array-valued text without coercion',
+  );
 
   const equivalenceCases = [
-    ['absent whitelisted fields become null', jsonl([{ type: 'message_end', message: { role: 'assistant', content: [{ type: 'text', text: report }] } }]),
-      compactLines([finalRow({ content: [{ type: 'text', text: report }] })])],
-    ['session without cwd, settlement without aborted', jsonl([{ type: 'session' }, { type: 'agent_settled' }]),
-      compactLines([{ type: 'session', cwd: null }, { type: 'agent_settled', aborted: null }])],
-    ['aborted settlement is projected, not dropped', jsonl([{ ...settled, aborted: true }]), compactLines([{ type: 'agent_settled', aborted: true }])],
-    ['only text blocks survive, in order', jsonl([withMessage({ content: [{ type: 'text', text: 'a' }, { type: 'thinking', thinking: 'p' }, { type: 'text', text: 'b', extra: 1 }] })]),
-      compactLines([finalRow({ ...stopFields, content: [{ type: 'text', text: 'a' }, { type: 'text', text: 'b' }] })])],
-    ['thinking-only and empty content project an empty array', jsonl([withMessage({ content: [{ type: 'thinking', thinking: 'p' }] }), withMessage({ content: [] })]),
-      compactLines([finalRow(stopFields), finalRow(stopFields)])],
-    ['error message text is kept for the acceptance predicate', jsonl([withMessage({ stopReason: 'error', errorMessage: 'boom', content: [] })]),
-      compactLines([finalRow({ ...stopFields, stopReason: 'error', errorMessage: 'boom' })])],
-    ['non-assistant message_end and unrelated events are dropped', jsonl([
-      { type: 'message_start' }, { type: 'message_update', message: { role: 'assistant', content: 'partial' } }, { type: 'turn_end' },
-      { type: 'message_end', message: { role: 'user', content: 'not even an array' } }, { type: 'message_end' }, { type: 'message_end', message: null },
-      'null', '{}', { type: 5 }, { type: true }, { type: 'Retry' }, { type: 'ERROR' },
-    ]), ''],
-    ['adverse suffixes are retained as type only', jsonl([{ type: 'auto_retry_start', payload: 'private' }, { type: 'auto_compaction_start' }, { type: 'error_event' }, { type: 'error' }, { type: { nested: 'retry' } }]),
-      compactLines([{ type: 'auto_retry_start' }, { type: 'auto_compaction_start' }, { type: 'error_event' }, { type: 'error' }, { type: { nested: 'retry' } }])],
+    [
+      'absent whitelisted fields become null',
+      jsonl([{ type: 'message_end', message: { role: 'assistant', content: [{ type: 'text', text: report }] } }]),
+      compactLines([finalRow({ content: [{ type: 'text', text: report }] })]),
+    ],
+    [
+      'session without cwd, settlement without aborted',
+      jsonl([{ type: 'session' }, { type: 'agent_settled' }]),
+      compactLines([
+        { type: 'session', cwd: null },
+        { type: 'agent_settled', aborted: null },
+      ]),
+    ],
+    [
+      'aborted settlement is projected, not dropped',
+      jsonl([{ ...settled, aborted: true }]),
+      compactLines([{ type: 'agent_settled', aborted: true }]),
+    ],
+    [
+      'only text blocks survive, in order',
+      jsonl([
+        withMessage({
+          content: [
+            { type: 'text', text: 'a' },
+            { type: 'thinking', thinking: 'p' },
+            { type: 'text', text: 'b', extra: 1 },
+          ],
+        }),
+      ]),
+      compactLines([
+        finalRow({
+          ...stopFields,
+          content: [
+            { type: 'text', text: 'a' },
+            { type: 'text', text: 'b' },
+          ],
+        }),
+      ]),
+    ],
+    [
+      'thinking-only and empty content project an empty array',
+      jsonl([withMessage({ content: [{ type: 'thinking', thinking: 'p' }] }), withMessage({ content: [] })]),
+      compactLines([finalRow(stopFields), finalRow(stopFields)]),
+    ],
+    [
+      'error message text is kept for the acceptance predicate',
+      jsonl([withMessage({ stopReason: 'error', errorMessage: 'boom', content: [] })]),
+      compactLines([finalRow({ ...stopFields, stopReason: 'error', errorMessage: 'boom' })]),
+    ],
+    [
+      'non-assistant message_end and unrelated events are dropped',
+      jsonl([
+        { type: 'message_start' },
+        { type: 'message_update', message: { role: 'assistant', content: 'partial' } },
+        { type: 'turn_end' },
+        { type: 'message_end', message: { role: 'user', content: 'not even an array' } },
+        { type: 'message_end' },
+        { type: 'message_end', message: null },
+        'null',
+        '{}',
+        { type: 5 },
+        { type: true },
+        { type: 'Retry' },
+        { type: 'ERROR' },
+      ]),
+      '',
+    ],
+    [
+      'adverse suffixes are retained as type only',
+      jsonl([
+        { type: 'auto_retry_start', payload: 'private' },
+        { type: 'auto_compaction_start' },
+        { type: 'error_event' },
+        { type: 'error' },
+        { type: { nested: 'retry' } },
+      ]),
+      compactLines([
+        { type: 'auto_retry_start' },
+        { type: 'auto_compaction_start' },
+        { type: 'error_event' },
+        { type: 'error' },
+        { type: { nested: 'retry' } },
+      ]),
+    ],
     ['empty input and blank lines produce no output', '\n\n  \n', ''],
     ['CRLF lines and a missing final newline', jsonl(goodRecords).replaceAll('\n', '\r\n').trimEnd(), success.stdout],
   ];
@@ -120,7 +261,14 @@ try {
     ['missing session', [terminal, settled]],
     ['duplicate session', [session, session, terminal, settled]],
     ['wrong session cwd', [{ ...session, cwd: '/elsewhere' }, terminal, settled]],
-    ['malformed final', [session, { type: 'message_end', message: { role: 'assistant', content: [{ type: 'text', text: report }] } }, settled]],
+    [
+      'malformed final',
+      [
+        session,
+        { type: 'message_end', message: { role: 'assistant', content: [{ type: 'text', text: report }] } },
+        settled,
+      ],
+    ],
     ['wrong role', [session, withMessage({ role: 'user' }), settled]],
     ['wrong provider', [session, withMessage({ provider: 'other' }), settled]],
     ['wrong model', [session, withMessage({ model: 'other-model' }), settled]],
@@ -178,7 +326,11 @@ try {
   const failedProducer = pipeline(jsonl(goodRecords), { producer: producerFails });
   assert.equal(failedProducer.status, 7, 'producer failure survives a successful filter stage under pipefail');
   const withoutPipefail = pipeline(jsonl(goodRecords), { producer: producerFails, pipefail: false });
-  assert.equal(withoutPipefail.status, 0, 'negative control demonstrates pipeline success masks producer failure without pipefail');
+  assert.equal(
+    withoutPipefail.status,
+    0,
+    'negative control demonstrates pipeline success masks producer failure without pipefail',
+  );
   const failedFilter = pipeline(jsonl(goodRecords), { filter: '"$J030_NODE" "$J030_PROJECTION.absent"' });
   assert.notEqual(failedFilter.status, 0, 'a filter that cannot start fails the complete pipeline');
   assert.equal(failedFilter.stdout, '', 'a failed filter prints nothing');
@@ -197,30 +349,49 @@ try {
   assert.equal(overBound.stdout, '', 'input past the stated bound leaves no partial success');
 
   // Output bound: the consumer's 16,000-byte capture trips and the truncated bytes can never contain the settlement.
-  const oversizedInput = jsonl([session, withMessage({ content: [{ type: 'text', text: 'x'.repeat(20000) }] }), settled]);
+  const oversizedInput = jsonl([
+    session,
+    withMessage({ content: [{ type: 'text', text: 'x'.repeat(20000) }] }),
+    settled,
+  ]);
   const limited = pipeline(oversizedInput, { maxBuffer: OUTPUT_LIMIT });
   assert.ok(limited.error || limited.status !== 0, 'bounded pipeline stdout capture trips for oversized output');
   const truncatedStdout = (limited.stdout ?? '').slice(0, OUTPUT_LIMIT);
   assert.equal(truncatedStdout.length, OUTPUT_LIMIT, 'consumer retains no more than the documented stdout limit');
   let capturedRows = [];
-  try { capturedRows = parseOutput(truncatedStdout); } catch { capturedRows = []; }
-  assert.equal(capturedRows.some(row => row.type === 'agent_settled'), false, 'bounded capture truncates before the terminal settlement');
+  try {
+    capturedRows = parseOutput(truncatedStdout);
+  } catch {
+    capturedRows = [];
+  }
+  assert.equal(
+    capturedRows.some((row) => row.type === 'agent_settled'),
+    false,
+    'bounded capture truncates before the terminal settlement',
+  );
   assert.equal(accepts(capturedRows), false, 'truncation before settlement cannot accept partial report');
 
   // Cancellation of a real synthetic child: a Node process that prints a partial report and then waits. The close
   // event is the observation; nothing here extrapolates to real Pi or Claude cancellation or descendant cessation.
   const boundedChild = async (records, termination) => {
     const script = 'process.stdout.write(process.env.J030_PAYLOAD); setInterval(() => {}, 1000);';
-    const child = spawn(process.execPath, ['-e', script], { env: { ...process.env, J030_PAYLOAD: jsonl(records) }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, ['-e', script], {
+      env: { ...process.env, J030_PAYLOAD: jsonl(records) },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
     const close = once(child, 'close');
     let stdout = '';
     child.stdout.setEncoding('utf8');
-    child.stdout.on('data', chunk => { stdout += chunk; });
+    child.stdout.on('data', (chunk) => {
+      stdout += chunk;
+    });
     let deadline;
     try {
       await Promise.race([
         once(child.stdout, 'data'),
-        new Promise((_, reject) => { deadline = setTimeout(() => reject(new Error('synthetic child emitted no partial output')), 10000); }),
+        new Promise((_, reject) => {
+          deadline = setTimeout(() => reject(new Error('synthetic child emitted no partial output')), 10000);
+        }),
       ]);
       clearTimeout(deadline);
       if (termination === 'cancel') child.kill('SIGTERM');
@@ -229,7 +400,9 @@ try {
       try {
         const result = await Promise.race([
           close,
-          new Promise((_, reject) => { closeTimer = setTimeout(() => reject(new Error('synthetic child close exceeded 5s')), 5000); }),
+          new Promise((_, reject) => {
+            closeTimer = setTimeout(() => reject(new Error('synthetic child close exceeded 5s')), 5000);
+          }),
         ]);
         return { stdout, code: result[0], signal: result[1], killed: child.killed };
       } finally {
@@ -241,7 +414,12 @@ try {
       if (child.exitCode === null && child.signalCode === null) {
         child.kill('SIGKILL');
         let cleanupTimer;
-        await Promise.race([close, new Promise(resolveCleanup => { cleanupTimer = setTimeout(resolveCleanup, 1000); })]);
+        await Promise.race([
+          close,
+          new Promise((resolveCleanup) => {
+            cleanupTimer = setTimeout(resolveCleanup, 1000);
+          }),
+        ]);
         clearTimeout(cleanupTimer);
       }
     }
@@ -250,13 +428,18 @@ try {
   // is a close after kill() with a nonzero exit code or a reported signal, and no accepted report.
   const observedStop = (result, label) => {
     assert.equal(result.killed, true, `${label}: kill was delivered`);
-    if (process.platform === 'win32') assert.ok(result.code !== 0 || result.signal !== null, `${label}: close observed after forced termination`);
+    if (process.platform === 'win32')
+      assert.ok(result.code !== 0 || result.signal !== null, `${label}: close observed after forced termination`);
     else assert.equal(result.signal, 'SIGTERM', `${label}: terminating signal observed at close`);
   };
   const partialTerminal = withMessage({ content: [{ type: 'text', text: 'partial report' }] });
   const timeout = await boundedChild([session, partialTerminal], 'timeout');
   observedStop(timeout, 'bounded synthetic timeout');
-  assert.equal(accepts(parseOutput(timeout.stdout)), false, 'partial report without settlement is never accepted after timeout');
+  assert.equal(
+    accepts(parseOutput(timeout.stdout)),
+    false,
+    'partial report without settlement is never accepted after timeout',
+  );
   const cancelled = await boundedChild([session, partialTerminal], 'cancel');
   observedStop(cancelled, 'synthetic cancellation');
   assert.equal(accepts(parseOutput(cancelled.stdout)), false, 'cancelled child output cannot be accepted');
