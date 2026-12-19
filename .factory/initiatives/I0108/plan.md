@@ -821,13 +821,13 @@ Integration: initiative-branch
 
 ## J044
 
-- Status: pending
+- Status: in-progress
 - Size: S, worktree preparation
 - Objective: Preparing a job worktree from a base that is behind the initiative branch tip is refused, so a job never starts from a stale base
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J044/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J044/brief-r1.md)
 - Blocker: None.
-- Next step: Brief when the order reaches it.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
