@@ -26,6 +26,7 @@ const RULES = [
   { rule: 'merge-risk-level-unfilled', in: ['review'], words: ['Overall level:', '## Merge risk', '`low`, `medium` or `high`'] },
   { rule: 'merge-risk-below-floor', in: ['review'], words: ['Mechanical floors:', '<dimension>:<level>', 'overall', 'rollback-cost', 'verification', 'never below'] },
   { rule: 'visual-captures-missing', in: ['attempt'], words: ['<state>/visual-surfaces.json', 'Visual captures:', '"surfaces": []'] },
+  { rule: 'tdd-pairs-missing', in: ['attempt'], words: ['Required red/green commit pairs', 'isswf-tdd', 'none: <reason>'] },
   { rule: 'template-field-missing', in: ['attempt', 'review'], words: ['every label of this template exactly as written'] },
   { rule: 'report-not-found', in: ['review'], words: ['starts with `# Review report`', 'own line', 'nothing else'] },
 ];
