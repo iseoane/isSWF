@@ -128,11 +128,20 @@ function fieldLines(text, label) {
 
 const VISUAL_CAPTURES_LABEL = 'Visual captures:';
 
-/** What an attempt's `Visual captures:` field holds: `captured`, `not-applicable` (its first filled line starts with "not applicable") or `missing` (absent or unfilled). */
+const VISUAL_VALUE_CHARS = 120;
+// A first line that opens with one of these words states that no capture was taken.
+const NO_CAPTURE = /^(?:not[\s_-]*applicable|n\/?a|none|nothing|no captures?|skipped|omitted|-+|–|—)(?![\w/])/iu;
+
+/**
+ * What an attempt's `Visual captures:` field holds, as `{ captures, value }`: `captures` is `captured`, `not-applicable` (its first filled line
+ * states no capture: "not applicable", "N/A", "None.", "skipped", "-" and the like) or `missing` (absent or unfilled); `value` is that first
+ * line, trimmed and cut to `VISUAL_VALUE_CHARS` characters, or null.
+ */
 export function visualCaptures(text) {
-  const [first] = fieldLines(text, VISUAL_CAPTURES_LABEL).map(line => bareLine(line).trim().replace(/^`/u, ''));
-  if (first === undefined) return 'missing';
-  return /^not applicable\b/iu.test(first) ? 'not-applicable' : 'captured';
+  const [first] = fieldLines(text, VISUAL_CAPTURES_LABEL).map(line => bareLine(line).trim());
+  if (first === undefined) return { captures: 'missing', value: null };
+  const value = first.length > VISUAL_VALUE_CHARS ? `${first.slice(0, VISUAL_VALUE_CHARS - 1)}…` : first;
+  return { captures: NO_CAPTURE.test(first.replace(/^`/u, '')) ? 'not-applicable' : 'captured', value };
 }
 
 // A field is filled by a value on its own line or by a non-placeholder line nested under it.
@@ -590,7 +599,7 @@ function changedPathViolations(text, diffPaths) {
  */
 function visualCaptureViolations(text, visual) {
   if (visual?.invalid) return [{ code: 'visual-surfaces-invalid', field: 'Visual captures', message: `the visual surfaces record at the attempt's base is refused: ${visual.invalid}` }];
-  if (!visual?.matches?.length || visualCaptures(text) !== 'missing') return [];
+  if (!visual?.matches?.length || visualCaptures(text).captures !== 'missing') return [];
   const line = recordLines(text).findIndex(entry => entry.startsWith(VISUAL_CAPTURES_LABEL)) + 1;
   const surfaces = visual.matches.map(({ name, paths }) => `${name} (${paths.slice(0, 3).join(', ')}${paths.length > 3 ? ` and ${paths.length - 3} more` : ''})`).join(', ');
   return [{ code: 'visual-captures-missing', field: 'Visual captures', ...(line > 0 && { line }), message: `the diff changes the visual surface ${surfaces}: fill "${VISUAL_CAPTURES_LABEL}" with the before and after capture locations per surface, or "not applicable: <reason>"` }];

@@ -143,16 +143,18 @@ function visualEvidence({ git, state, base, candidate, changedFiles, jobDirector
   const matched = matchVisualSurfaces(surfaces, changedFiles);
   if (!matched.length) return undefined;
   const attempt = candidateAttempt(git, candidate, jobDirectory);
+  const { captures, value } = attempt ? visualCaptures(attempt.text) : { captures: 'missing', value: null };
   return {
     file, revision: base, surfaces: matched.map(({ name, route, paths }) => ({ name, route, paths: paths.slice(0, VISUAL_PATHS_LISTED), pathCount: paths.length })),
-    attempt: attempt?.id ?? null, captures: attempt ? visualCaptures(attempt.text) : 'missing',
+    attempt: attempt?.id ?? null, captures, capturesValue: value,
   };
 }
 
-function visualLine({ surfaces, attempt, captures }) {
+function visualLine({ surfaces, attempt, captures, capturesValue }) {
   const names = surfaces.map(surface => surface.name).join(', ');
-  if (captures === 'captured') return `visual-surfaces: ${names}; ${attempt} carries before and after captures; the reviewer assesses them under Spec`;
-  const holder = attempt === null ? 'no attempt record carries before and after captures' : `${attempt} carries no before and after captures (${captures === 'not-applicable' ? 'not applicable' : 'no Visual captures value'})`;
+  const quoted = capturesValue === null ? 'no Visual captures value' : `Visual captures: ${JSON.stringify(capturesValue)}`;
+  if (captures === 'captured') return `visual-surfaces: ${names}; ${attempt} carries before and after captures (${quoted}); the reviewer assesses them under Spec`;
+  const holder = attempt === null ? 'no attempt record carries before and after captures' : `${attempt} carries no before and after captures (${quoted})`;
   return `visual-surfaces-without-captures: ${names}; ${holder}; the reviewer reports the missing evidence under Spec`;
 }
 
