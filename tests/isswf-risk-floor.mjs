@@ -64,7 +64,7 @@ for (const [floor, command] of unrun.map((floor, index) => [floor, ['node tests/
 assert.deepEqual(floors({ briefChecks: brief.slice(0, 2), checks }), [], 'a failed check still has a result, and the range check covers the bare diff check');
 
 // No floor applies when none of the sources hold, and the floor line says so.
-assert.deepEqual(floors({ paths: ['docs/en/operations.md', 'tools/isswf-flow-helper.mjs'] }), []);
+assert.deepEqual(floors({ paths: ['docs/en/operations.md', 'tools/isswf-status.mjs'] }), []);
 assert.equal(parseFloorLine(`- ${floorLine([])}`).length, 0);
 assert.ok(floorLine([]).startsWith(`${FLOOR_LABEL} none`), floorLine([]));
 
