@@ -1033,7 +1033,10 @@ assert.deepEqual(applicationCodes({ name: 'V001.md', body: fullMethods + fullRef
 {
   const tddBrief = '- Methodology considered:\n  - isswf-tdd: selected: first\n';
   const otherBrief = '- Methodology considered:\n  - isswf-tdd: not selected: no behavior change\n';
-  const label = '- Required red/green commit pairs (if TDD selected; one nested line per pair):';
+  // The label of the real attempt template, so a colon inside it cannot hide from the parsers a fixture's shorter label.
+  const label = (await readFile(join(source, '.factory/templates/attempt.md'), 'utf8')).split(/\r?\n/u).find(line => line.startsWith('- Required red/green commit pairs'));
+  assert.ok(label?.endsWith('):'), 'the template label ends with a colon after its closing parenthesis');
+  assert.equal(label.indexOf(':'), label.length - 1, 'the label holds no other colon');
   const pair = `  - RED ${'a'.repeat(40)} GREEN ${'b'.repeat(40)} \`node tests/isswf-record-check.mjs .\``;
   const pairCodes = (field, { brief = tddBrief, newRecord = true, name = 'A001.md' } = {}) => checkRecord({ path: recordPaths(name)[0], text: `${attemptWithPaths([])}${field}`, brief, newRecord }).violations.filter(({ code }) => code === 'tdd-pairs-missing');
   const refused = pairCodes('');
@@ -1047,6 +1050,7 @@ assert.deepEqual(applicationCodes({ name: 'V001.md', body: fullMethods + fullRef
   assert.equal(pairCodes(`${label}\n  - none: coverage-only tests, no behavior change\n`).length, 0, 'a stated reason is accepted');
   assert.equal(pairCodes(`${label} none: records-only correction\n`).length, 0, 'a reason on the label line is accepted');
   assert.equal(pairCodes(`${label}\n  - none:\n`).length, 1, 'an empty reason is refused');
+  assert.equal(pairCodes(`${label}\n  - none: <reason>\n`).length, 1, 'the placeholder copied verbatim is no reason');
   assert.equal(pairCodes('', { name: 'A002.md' }).length, 1, 'any new attempt, whatever its role, states a pair or a reason');
   assert.equal(pairCodes('', { brief: otherBrief }).length, 0, 'a brief that does not select isswf-tdd leaves the field unread');
   assert.equal(pairCodes('', { brief: null }).length, 0, 'no brief to read');
