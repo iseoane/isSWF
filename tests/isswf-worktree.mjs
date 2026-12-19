@@ -66,8 +66,8 @@ const badBase = cliResult('prepare', '--project', project, '--branch', 'worker-f
 assert.equal(badBase.status, 1);
 assert.equal(badBase.out.code, 'base-not-found');
 
-// With --initiative the base must be the tip of the initiative branch: the remote-tracking ref when it exists (where
-// isswf-integrate pushes), else the local one. Git is real here and nothing is fetched.
+// With --initiative the base must be the tip of the initiative branch: the remote-tracking ref (where isswf-integrate
+// pushes), unless the local ref is its descendant, in which case the local ref wins; with no remote-tracking ref, the local one. Git is real here and nothing is fetched.
 await writeFile(join(project, 'source.txt'), 'second\n');
 git('commit', '-qam', 'second');
 const tip = git('rev-parse', 'HEAD');
