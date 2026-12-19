@@ -102,6 +102,14 @@ export const jobSize = value => {
   const token = sizeToken(value);
   return token && JOB_SIZES.includes(token) ? token : null;
 };
+/** The dated entries (`- YYYY-MM-DD: ...`, with their continuation lines) of the plan's `## Decisions` section, as `{ date, text }`. Dated bullets elsewhere do not count. */
+export function decisionEntries(planText) {
+  const section = /^## Decisions\s*$([^]*?)(?=^## |(?![^]))/mu.exec(planText)?.[1] ?? '';
+  return section.split(/^(?=- )/mu).flatMap(part => {
+    const date = /^- (\d{4}-\d{2}-\d{2}):/u.exec(part)?.[1];
+    return date ? [{ date, text: part.trim() }] : [];
+  });
+}
 /** A level-2 Markdown heading: up to three leading spaces, `##`, then a space, a tab or the end of the line. Any such heading ends a job; only `## <ID>` starts one. */
 export const isLevel2Heading = line => /^ {0,3}##(?:[ \t]|$)/u.test(line);
 const FIELDS = ['Objective', 'Depends on', 'Brief', 'Blocker', 'Next step'];
