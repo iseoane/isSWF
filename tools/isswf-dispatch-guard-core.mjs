@@ -177,6 +177,19 @@ function planHeadingOk(markdown, initiative) {
   return title.trim() !== '' && title.length <= 4000 && !/[\x00-\x1f\x7f]/u.test(title);
 }
 
+// Each full SHA the prompt names after `word` resolves to a commit (`^{commit}` refuses a blob or tree) in the checkout's repository.
+async function checkCommits(project, shas, io) {
+  for (const [word, sha] of Object.entries(shas)) {
+    let found;
+    try {
+      found = await io.git(['cat-file', '-e', `${sha}^{commit}`], project);
+    } catch (error) {
+      refuse(3, `Git could not check the ${word} SHA ${sha}: ${error?.message ?? error}`);
+    }
+    if (found !== 0) refuse(3, `the ${word} SHA ${sha} is not a commit in the checkout's repository`);
+  }
+}
+
 async function checkPlan(planPath, initiative, job, io) {
   let markdown;
   try {
@@ -288,17 +301,20 @@ async function checkCall(host, call, io) {
   const notes = await checkSelection(host, call, state, join(project, state, 'dispatch-selection.json'), io);
   const retrospective = READ_ONLY_AGENT.test(call.agent) ? retrospectiveOf(call.prompt) : undefined;
   if (retrospective) {
+    await checkCommits(project, { checkpoint: retrospective.checkpoint }, io);
     await checkBrief(project, `${state}/retrospectives/${retrospective.name}.md`, retrospective.checkpoint, join, io, 'retrospective record');
     return notes;
   }
   const codeOnly = REVIEWER_AGENT.test(call.agent) ? codeOnlyOf(call.prompt) : undefined;
   if (codeOnly) {
+    await checkCommits(project, { base: codeOnly.base }, io);
     const reason = await verifyHandoff({ prompt: call.prompt, host, agent: call.agent, references: codeOnly, io });
     if (reason) refuse(6, reason);
     return notes;
   }
   const references = checkReferences(call.prompt);
-  const { initiative, job, revision, checkpoint } = references;
+  const { initiative, job, revision, checkpoint, base } = references;
+  await checkCommits(project, { checkpoint, base }, io);
   await checkPlan(join(project, state, 'initiatives', initiative, 'plan.md'), initiative, job, io);
   await checkBrief(project, `${state}/initiatives/${initiative}/jobs/${job}/brief-r${revision}.md`, checkpoint, join, io);
   if (REVIEWER_AGENT.test(call.agent)) {
