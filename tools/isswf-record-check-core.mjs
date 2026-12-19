@@ -126,6 +126,15 @@ function fieldLines(text, label) {
   return [bareLine(lines[at]).slice(label.length), ...rest.slice(0, end === -1 ? undefined : end)].filter(line => filledValue(bareLine(line)));
 }
 
+const VISUAL_CAPTURES_LABEL = 'Visual captures:';
+
+/** What an attempt's `Visual captures:` field holds: `captured`, `not-applicable` (its first filled line starts with "not applicable") or `missing` (absent or unfilled). */
+export function visualCaptures(text) {
+  const [first] = fieldLines(text, VISUAL_CAPTURES_LABEL).map(line => bareLine(line).trim().replace(/^`/u, ''));
+  if (first === undefined) return 'missing';
+  return /^not applicable\b/iu.test(first) ? 'not-applicable' : 'captured';
+}
+
 // A field is filled by a value on its own line or by a non-placeholder line nested under it.
 function roleFieldViolations(text) {
   return (ROLE_FIELDS[parseRole(text)] ?? []).filter(label => !fieldLines(text, label).length)
