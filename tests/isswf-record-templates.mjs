@@ -24,6 +24,7 @@ const RULES = [
   { rule: 'reference-application-missing', in: ['attempt'], words: ['Required-reference application map:', 'names it and states an outcome'] },
   { rule: 'method-assessment-missing', in: ['review'], words: ['Selected-method evidence assessment:', 'template placeholder'] },
   { rule: 'merge-risk-level-unfilled', in: ['review'], words: ['Overall level:', '## Merge risk', '`low`, `medium` or `high`'] },
+  { rule: 'merge-risk-below-floor', in: ['review'], words: ['Mechanical floors:', '<dimension>:<level>', 'overall', 'rollback-cost', 'verification', 'never below'] },
   { rule: 'template-field-missing', in: ['attempt', 'review'], words: ['every label of this template exactly as written'] },
   { rule: 'report-not-found', in: ['review'], words: ['starts with `# Review report`', 'own line', 'nothing else'] },
 ];
@@ -49,6 +50,7 @@ const cases = [
   ['attempt', 'reference-application-missing', 'reference-application-missing', '# empty\n', '- Required engineering references: `.agents/roles/references/comments.md`\n'],
   ['review', 'method-assessment-missing', 'method-assessment-missing', '# empty\n', '- Methodology considered:\n  - isswf-tdd: selected: first\n'],
   ['review', 'merge-risk-level-unfilled', 'merge-risk-level-unfilled', '# empty\n'],
+  ['review', 'merge-risk-below-floor', 'merge-risk-below-floor', '## Merge risk\n- Mechanical floors: overall:high (a person-only path)\n- Overall level: low\n'],
   ...['attempt', 'review'].flatMap(kind => [
     [kind, 'trailing-whitespace', 'trailing-whitespace', 'a line \n'],
     [kind, 'run-id-unknown', 'run-id-unknown', '- Run: claude agent=unknown\n'],
