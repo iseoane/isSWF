@@ -77,10 +77,5 @@
     "tooling/maintenance/**/*.mjs",
     "hooks/*.tsx"
   ],
-  "include": [
-    "files",
-    "exports",
-    "duplicates",
-    "unresolved"
-  ]
+  "include": ["files", "exports", "duplicates", "unresolved"]
 }

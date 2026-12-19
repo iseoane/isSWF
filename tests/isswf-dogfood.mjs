@@ -9,11 +9,14 @@ const source = resolve(process.argv[2] ?? '.');
 const runner = join(source, 'tools/isswf-dogfood.mjs');
 const { issueDraft, missingHosts } = await import(pathToFileURL(runner).href);
 const temp = await mkdtemp(join(tmpdir(), 'isswf-dogfood-test-'));
-const run = (args, env = process.env) => spawnSync(process.execPath, [runner, ...args], {
-  encoding: 'utf8', timeout: 180000, env,
-});
-const reportAt = async output => JSON.parse(await readFile(join(output, 'report.json'), 'utf8'));
-const issueFiles = async output => readdir(join(output, 'issues')).catch(() => []);
+const run = (args, env = process.env) =>
+  spawnSync(process.execPath, [runner, ...args], {
+    encoding: 'utf8',
+    timeout: 180000,
+    env,
+  });
+const reportAt = async (output) => JSON.parse(await readFile(join(output, 'report.json'), 'utf8'));
+const issueFiles = async (output) => readdir(join(output, 'issues')).catch(() => []);
 
 try {
   // A draft names the failure, carries the mandatory triage label, and keeps evidence and reproduction separate.
@@ -34,14 +37,23 @@ try {
   assert.match(draft, /^```text\ncommand: node tools\/isswf-dogfood\.mjs$/mu);
   assert.match(draft, /^## Reproduction$/mu);
   assert.match(draft, /^1\. Run the setup journey from a Linux source checkout\.$/mu);
-  assert.deepEqual(missingHosts(['pi', 'claude'], host => host === 'pi'), ['claude']);
+  assert.deepEqual(
+    missingHosts(['pi', 'claude'], (host) => host === 'pi'),
+    ['claude'],
+  );
 
   // The deterministic run builds its own local release, initializes a disposable project, and reads the fixture plan back.
   const deterministic = join(temp, 'deterministic');
   const passed = run(['--source', source, '--output', deterministic]);
   assert.equal(passed.status, 0, `${passed.stdout}\n${passed.stderr}`);
   const report = await reportAt(deterministic);
-  assert.deepEqual(report.journeys.map(journey => [journey.journey, journey.status]), [['setup', 'passed'], ['status', 'passed']]);
+  assert.deepEqual(
+    report.journeys.map((journey) => [journey.journey, journey.status]),
+    [
+      ['setup', 'passed'],
+      ['status', 'passed'],
+    ],
+  );
   assert.deepEqual(await issueFiles(deterministic), [], 'a passing run writes no issue draft');
   assert.equal(report.limits.includes('never calls gh'), true);
 
@@ -96,20 +108,47 @@ process.stdout.write((title ?? marker ?? 'The coordinator skill is not loaded.')
   const emptySource = join(temp, 'empty-source');
   await mkdir(emptySource);
   const wrongOutput = join(temp, 'wrong-skill');
-  const wrong = run(['--source', emptySource, '--output', wrongOutput, '--journeys', 'none', '--host-journeys', 'pi,claude'], fakeEnv);
+  const wrong = run(
+    ['--source', emptySource, '--output', wrongOutput, '--journeys', 'none', '--host-journeys', 'pi,claude'],
+    fakeEnv,
+  );
   assert.equal(wrong.status, 1, `${wrong.stdout}\\n${wrong.stderr}`);
-  assert.deepEqual((await reportAt(wrongOutput)).journeys.map(journey => [journey.journey, journey.status]), [['host-pi', 'failed'], ['host-claude', 'failed']]);
+  assert.deepEqual(
+    (await reportAt(wrongOutput)).journeys.map((journey) => [journey.journey, journey.status]),
+    [
+      ['host-pi', 'failed'],
+      ['host-claude', 'failed'],
+    ],
+  );
   assert.equal((await issueFiles(wrongOutput)).length, 2, 'a failed host journey writes a draft');
 
   const ignoredOutput = join(temp, 'ignored-skill');
-  const ignored = run(['--source', source, '--output', ignoredOutput, '--journeys', 'none', '--host-journeys', 'pi,claude'], { ...fakeEnv, FAKE_HOST_IGNORE_SKILL: '1' });
+  const ignored = run(
+    ['--source', source, '--output', ignoredOutput, '--journeys', 'none', '--host-journeys', 'pi,claude'],
+    { ...fakeEnv, FAKE_HOST_IGNORE_SKILL: '1' },
+  );
   assert.equal(ignored.status, 1, `${ignored.stdout}\\n${ignored.stderr}`);
-  assert.deepEqual((await reportAt(ignoredOutput)).journeys.map(journey => [journey.journey, journey.status]), [['host-pi', 'failed'], ['host-claude', 'failed']]);
+  assert.deepEqual(
+    (await reportAt(ignoredOutput)).journeys.map((journey) => [journey.journey, journey.status]),
+    [
+      ['host-pi', 'failed'],
+      ['host-claude', 'failed'],
+    ],
+  );
 
   const loadedOutput = join(temp, 'loaded-skill');
-  const loaded = run(['--source', source, '--output', loadedOutput, '--journeys', 'none', '--host-journeys', 'pi,claude'], fakeEnv);
+  const loaded = run(
+    ['--source', source, '--output', loadedOutput, '--journeys', 'none', '--host-journeys', 'pi,claude'],
+    fakeEnv,
+  );
   assert.equal(loaded.status, 0, `${loaded.stdout}\\n${loaded.stderr}`);
-  assert.deepEqual((await reportAt(loadedOutput)).journeys.map(journey => [journey.journey, journey.status]), [['host-pi', 'passed'], ['host-claude', 'passed']]);
+  assert.deepEqual(
+    (await reportAt(loadedOutput)).journeys.map((journey) => [journey.journey, journey.status]),
+    [
+      ['host-pi', 'passed'],
+      ['host-claude', 'passed'],
+    ],
+  );
   assert.deepEqual(await issueFiles(loadedOutput), []);
 
   // Host journeys are opt-in; a missing CLI is named as unavailable, not reported as a product failure.
@@ -120,12 +159,17 @@ process.stdout.write((title ?? marker ?? 'The coordinator skill is not loaded.')
   );
   assert.equal(hosts.status, 0, `${hosts.stdout}\n${hosts.stderr}`);
   const hostsReport = await reportAt(hostsOutput);
-  assert.deepEqual(hostsReport.journeys.map(journey => [journey.journey, journey.status, journey.missing]), [
-    ['host-pi', 'unavailable', 'pi'],
-    ['host-claude', 'unavailable', 'claude'],
-  ]);
+  assert.deepEqual(
+    hostsReport.journeys.map((journey) => [journey.journey, journey.status, journey.missing]),
+    [
+      ['host-pi', 'unavailable', 'pi'],
+      ['host-claude', 'unavailable', 'claude'],
+    ],
+  );
   assert.deepEqual(await issueFiles(hostsOutput), [], 'an unavailable host writes no issue draft');
-  console.log('PASS: dogfood drafts, deterministic journeys, skill-dependent host replies, and opt-in missing-host reporting');
+  console.log(
+    'PASS: dogfood drafts, deterministic journeys, skill-dependent host replies, and opt-in missing-host reporting',
+  );
 } finally {
   await rm(temp, { recursive: true, force: true });
 }

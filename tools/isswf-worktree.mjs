@@ -22,11 +22,17 @@ function parseArgs([command, ...parts]) {
     if (![...REQUIRED, ...OPTIONAL].includes(flag) || value === undefined || Object.hasOwn(args, flag)) throw usage();
     args[flag] = value;
   }
-  if (REQUIRED.some(flag => args[flag] === undefined)) throw usage();
+  if (REQUIRED.some((flag) => args[flag] === undefined)) throw usage();
   return args;
 }
 
-const usage = () => Object.assign(new Error("usage: node tools/isswf-worktree.mjs prepare --project <primary checkout> --branch <name> --path <absolute destination> --base <sha> [--initiative <id> [--allow-base <reason>]]"), { code: 'usage' });
+const usage = () =>
+  Object.assign(
+    new Error(
+      'usage: node tools/isswf-worktree.mjs prepare --project <primary checkout> --branch <name> --path <absolute destination> --base <sha> [--initiative <id> [--allow-base <reason>]]',
+    ),
+    { code: 'usage' },
+  );
 
 // npm is npm.cmd on Windows, which Node refuses to spawn without a shell; Node installs carry the CLI script, so
 // npm runs through the current Node there, and as `npm` elsewhere.
@@ -35,20 +41,50 @@ function npmCommand() {
   return existsSync(npmCli) ? [process.execPath, npmCli] : ['npm'];
 }
 
-const run = (argv, cwd) => new Promise(done => {
-  execFile(argv[0], argv.slice(1), { cwd, windowsHide: true, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) => {
-    done({ status: error === null ? 0 : typeof error.code === 'number' ? error.code : 1, stdout: stdout ?? '', stderr: stderr ?? '' });
+const run = (argv, cwd) =>
+  new Promise((done) => {
+    execFile(
+      argv[0],
+      argv.slice(1),
+      { cwd, windowsHide: true, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 },
+      (error, stdout, stderr) => {
+        done({
+          status: error === null ? 0 : typeof error.code === 'number' ? error.code : 1,
+          stdout: stdout ?? '',
+          stderr: stderr ?? '',
+        });
+      },
+    );
   });
-});
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const args = parseArgs(process.argv.slice(2));
-    const params = Object.fromEntries(Object.entries(args).map(([flag, value]) => [flag.slice(2).replace(/-(\w)/gu, (_, letter) => letter.toUpperCase()), value]));
-    console.log(JSON.stringify(await prepareWorktree(params, { path, npmCommand: npmCommand(), exists: p => lstat(p).then(() => true, () => false), run })));
+    const params = Object.fromEntries(
+      Object.entries(args).map(([flag, value]) => [
+        flag.slice(2).replace(/-(\w)/gu, (_, letter) => letter.toUpperCase()),
+        value,
+      ]),
+    );
+    console.log(
+      JSON.stringify(
+        await prepareWorktree(params, {
+          path,
+          npmCommand: npmCommand(),
+          exists: (p) =>
+            lstat(p).then(
+              () => true,
+              () => false,
+            ),
+          run,
+        }),
+      ),
+    );
   } catch (error) {
     if (!error.code) throw error;
-    console.log(JSON.stringify({ ok: false, code: error.code, message: error.message, ...(error.step && { step: error.step }) }));
+    console.log(
+      JSON.stringify({ ok: false, code: error.code, message: error.message, ...(error.step && { step: error.step }) }),
+    );
     process.exitCode = 1;
   }
 }

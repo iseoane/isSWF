@@ -11,14 +11,34 @@ import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { noteFileName, NOTE_DIR } from './isswf-compaction-core.mjs';
 import { checkMemoryTools } from './isswf-memory-check-core.mjs';
-import { callsFromTranscript, hookScope, memoryAvailability, memoryUseGaps, memoryUseMode, memoryUseNote, stopOutput } from './isswf-memory-use-core.mjs';
+import {
+  callsFromTranscript,
+  hookScope,
+  memoryAvailability,
+  memoryUseGaps,
+  memoryUseMode,
+  memoryUseNote,
+  stopOutput,
+} from './isswf-memory-use-core.mjs';
 
 const MARKER_DIR = ['isswf', 'memory-use'];
-const exists = file => stat(file).then(() => true, () => false);
-const io = { read: file => readFile(file, 'utf8').catch(() => null), exists };
+const exists = (file) =>
+  stat(file).then(
+    () => true,
+    () => false,
+  );
+const io = { read: (file) => readFile(file, 'utf8').catch(() => null), exists };
 
 // An unset key makes git exit 1, a missing git or checkout fails too; both read as observe.
-const readMode = cwd => promisify(execFile)('git', ['config', '--local', '--get', 'isswf.memoryUseMode'], { cwd, timeout: 5000, windowsHide: true }).then(({ stdout }) => memoryUseMode(stdout), () => 'observe');
+const readMode = (cwd) =>
+  promisify(execFile)('git', ['config', '--local', '--get', 'isswf.memoryUseMode'], {
+    cwd,
+    timeout: 5000,
+    windowsHide: true,
+  }).then(
+    ({ stdout }) => memoryUseMode(stdout),
+    () => 'observe',
+  );
 
 async function readStdin() {
   const chunks = [];
@@ -35,14 +55,30 @@ try {
   const scope = hookScope({
     event,
     agentType: input?.agent_type,
-    coordinatorNote: Boolean(name && claudeDir && await exists(join(claudeDir, ...NOTE_DIR, name))),
+    coordinatorNote: Boolean(name && claudeDir && (await exists(join(claudeDir, ...NOTE_DIR, name)))),
   });
   const transcript = scope === 'child' ? input?.agent_transcript_path : input?.transcript_path;
   const marker = scope === 'coordinator' ? join(claudeDir, ...MARKER_DIR, name) : undefined;
-  if (scope && typeof transcript === 'string' && typeof input?.cwd === 'string' && !(marker && await exists(marker))) {
-    const report = await checkMemoryTools({ host: 'claude-code', project: input.cwd, platform: process.platform, env: process.env, home: home ?? homedir(), io });
+  if (
+    scope &&
+    typeof transcript === 'string' &&
+    typeof input?.cwd === 'string' &&
+    !(marker && (await exists(marker)))
+  ) {
+    const report = await checkMemoryTools({
+      host: 'claude-code',
+      project: input.cwd,
+      platform: process.platform,
+      env: process.env,
+      home: home ?? homedir(),
+      io,
+    });
     // A child's session is not about plans or briefs, so only the coordinator's calls are ordered against its plan and brief edits.
-    const { unused, late } = memoryUseGaps({ available: memoryAvailability(report), calls: callsFromTranscript(await readFile(transcript, 'utf8')), ordered: scope === 'coordinator' });
+    const { unused, late } = memoryUseGaps({
+      available: memoryAvailability(report),
+      calls: callsFromTranscript(await readFile(transcript, 'utf8')),
+      ordered: scope === 'coordinator',
+    });
     const mode = unused.length || late.length ? await readMode(input.cwd) : 'observe';
     const note = memoryUseNote({ scope, unused, late, mode });
     const output = note ? stopOutput({ note, mode, stopHookActive: input.stop_hook_active === true }) : undefined;

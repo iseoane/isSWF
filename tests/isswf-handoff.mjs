@@ -13,65 +13,173 @@ const { visualCaptures } = await import(pathToFileURL(join(source, 'tools/isswf-
 
 // The pure-JavaScript SHA-256 the dispatch guard uses on both hosts: the published test vectors, then node:crypto on every length around the block edges.
 {
-  const text = value => new TextEncoder().encode(value);
+  const text = (value) => new TextEncoder().encode(value);
   assert.equal(sha256Hex(text('')), 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
   assert.equal(sha256Hex(text('abc')), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
-  assert.equal(sha256Hex(text('abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq')), '248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1');
-  assert.equal(sha256Hex(new Uint8Array(1_000_000).fill(0x61)), 'cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0');
+  assert.equal(
+    sha256Hex(text('abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq')),
+    '248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1',
+  );
+  assert.equal(
+    sha256Hex(new Uint8Array(1_000_000).fill(0x61)),
+    'cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0',
+  );
   for (let length = 0; length <= 200; length += 1) {
     const bytes = randomBytes(length);
     assert.equal(sha256Hex(bytes), createHash('sha256').update(bytes).digest('hex'), `length ${length}`);
   }
   const bigger = randomBytes(5 * 1024 * 1024 + 3);
-  assert.equal(sha256Hex(bigger), createHash('sha256').update(bigger).digest('hex'), 'a diff the size of the hook read limit');
+  assert.equal(
+    sha256Hex(bigger),
+    createHash('sha256').update(bigger).digest('hex'),
+    'a diff the size of the hook read limit',
+  );
 }
 
 // The consumer list: which symbols a diff changes, the callers a Codegraph answer names, and the bounds with their named cuts.
 {
-  const { changedSymbols, codegraphCallers, consumersBlock, isTestPath, CONSUMER_LIMITS } = await import(pathToFileURL(join(source, 'tools/isswf-handoff-core.mjs')));
+  const { changedSymbols, codegraphCallers, consumersBlock, isTestPath, CONSUMER_LIMITS } = await import(
+    pathToFileURL(join(source, 'tools/isswf-handoff-core.mjs'))
+  );
   const diff = [
-    'diff --git a/src/lib.mjs b/src/lib.mjs', '--- a/src/lib.mjs', '+++ b/src/lib.mjs',
-    '@@ -3,2 +3,3 @@ export function compute(value) {', ' const inner = 1;', '+  const local = 2;', '+export async function added(a) {', '-const removed = 1;', ' ',
-    'diff --git a/docs/en/x.md b/docs/en/x.md', '--- a/docs/en/x.md', '+++ b/docs/en/x.md', '@@ -1 +1 @@ function ignoredInDocs() {', '+function ignoredTwice() {',
-    'diff --git a/tools/winpath.mjs b/tools/winpath.mjs', '@@ -1 +1 @@', '+class Tracker {', '+  function nested() {', '+const ab = 1;',
+    'diff --git a/src/lib.mjs b/src/lib.mjs',
+    '--- a/src/lib.mjs',
+    '+++ b/src/lib.mjs',
+    '@@ -3,2 +3,3 @@ export function compute(value) {',
+    ' const inner = 1;',
+    '+  const local = 2;',
+    '+export async function added(a) {',
+    '-const removed = 1;',
+    ' ',
+    'diff --git a/docs/en/x.md b/docs/en/x.md',
+    '--- a/docs/en/x.md',
+    '+++ b/docs/en/x.md',
+    '@@ -1 +1 @@ function ignoredInDocs() {',
+    '+function ignoredTwice() {',
+    'diff --git a/tools/winpath.mjs b/tools/winpath.mjs',
+    '@@ -1 +1 @@',
+    '+class Tracker {',
+    '+  function nested() {',
+    '+const ab = 1;',
   ].join('\n');
-  assert.deepEqual(changedSymbols(diff), { symbols: ['compute', 'added', 'removed', 'Tracker'], truncated: false }, 'top-level declarations and the hunk header symbol, no local, nested, documentation or short names');
+  assert.deepEqual(
+    changedSymbols(diff),
+    { symbols: ['compute', 'added', 'removed', 'Tracker'], truncated: false },
+    'top-level declarations and the hunk header symbol, no local, nested, documentation or short names',
+  );
   assert.deepEqual(changedSymbols(''), { symbols: [], truncated: false });
-  const many = ['diff --git a/a.mjs b/a.mjs', ...Array.from({ length: CONSUMER_LIMITS.symbols + 3 }, (_, i) => `+function symbol${i}() {`)].join('\n');
+  const many = [
+    'diff --git a/a.mjs b/a.mjs',
+    ...Array.from({ length: CONSUMER_LIMITS.symbols + 3 }, (_, i) => `+function symbol${i}() {`),
+  ].join('\n');
   const cut = changedSymbols(many);
   assert.equal(cut.symbols.length, CONSUMER_LIMITS.symbols);
   assert.equal(cut.truncated, true, 'the symbol limit is named');
 
-  assert.deepEqual(codegraphCallers('**x** (function)\n**Calls →** a (src/a.mjs:1)\n**Called by ←** caller.mjs (tests/caller.mjs:1, 1128), run (lib/core.mjs:882)\n'),
-    [{ path: 'tests/caller.mjs', line: 1 }, { path: 'lib/core.mjs', line: 882 }], 'only the Called by line; a repeated place keeps its first line');
+  assert.deepEqual(
+    codegraphCallers(
+      '**x** (function)\n**Calls →** a (src/a.mjs:1)\n**Called by ←** caller.mjs (tests/caller.mjs:1, 1128), run (lib/core.mjs:882)\n',
+    ),
+    [
+      { path: 'tests/caller.mjs', line: 1 },
+      { path: 'lib/core.mjs', line: 882 },
+    ],
+    'only the Called by line; a repeated place keeps its first line',
+  );
   assert.deepEqual(codegraphCallers('**Calls →** a (src/a.mjs:1)\n'), [], 'an answer without callers lists none');
-  assert.deepEqual(codegraphCallers('**Called by ←** C:\\x\\y.mjs (C:\\x\\y.mjs:4)'), [], 'a path that is not repository-relative is not a consumer');
+  assert.deepEqual(
+    codegraphCallers('**Called by ←** C:\\x\\y.mjs (C:\\x\\y.mjs:4)'),
+    [],
+    'a path that is not repository-relative is not a consumer',
+  );
 
   assert.equal(isTestPath('tests/a.mjs'), true);
   assert.equal(isTestPath('src/a.test.ts'), true);
   assert.equal(isTestPath('src/latest.mjs'), false);
 
-  const refs = (prefix, count) => Array.from({ length: count }, (_, i) => ({ path: `${prefix}${i}.mjs`, line: i + 1, text: `  call${i}();` }));
-  const small = consumersBlock({ source: 'git-grep', candidate: 'c'.repeat(40), found: [{ symbol: 'compute', references: [{ path: 'src/use.mjs', line: 2, text: '  compute(1);  ' }, { path: 'tests/use.test.mjs', line: 5, text: 'compute(2)' }] }] });
-  assert.deepEqual(small, { schema: 'isswf.consumers/1', source: 'git-grep', candidate: 'c'.repeat(40), symbols: [{ symbol: 'compute', references: [{ path: 'src/use.mjs', line: 2, kind: 'caller', text: 'compute(1);' }, { path: 'tests/use.test.mjs', line: 5, kind: 'test', text: 'compute(2)' }] }], files: ['src/use.mjs', 'tests/use.test.mjs'], truncated: [] });
+  const refs = (prefix, count) =>
+    Array.from({ length: count }, (_, i) => ({ path: `${prefix}${i}.mjs`, line: i + 1, text: `  call${i}();` }));
+  const small = consumersBlock({
+    source: 'git-grep',
+    candidate: 'c'.repeat(40),
+    found: [
+      {
+        symbol: 'compute',
+        references: [
+          { path: 'src/use.mjs', line: 2, text: '  compute(1);  ' },
+          { path: 'tests/use.test.mjs', line: 5, text: 'compute(2)' },
+        ],
+      },
+    ],
+  });
+  assert.deepEqual(small, {
+    schema: 'isswf.consumers/1',
+    source: 'git-grep',
+    candidate: 'c'.repeat(40),
+    symbols: [
+      {
+        symbol: 'compute',
+        references: [
+          { path: 'src/use.mjs', line: 2, kind: 'caller', text: 'compute(1);' },
+          { path: 'tests/use.test.mjs', line: 5, kind: 'test', text: 'compute(2)' },
+        ],
+      },
+    ],
+    files: ['src/use.mjs', 'tests/use.test.mjs'],
+    truncated: [],
+  });
   // Many callers do not crowd out the tests, and each cut is named.
-  const crowded = consumersBlock({ source: 'codegraph', candidate: 'c'.repeat(40), found: [{ symbol: 'a', references: [...refs('src/c', 12), ...refs('tests/t', 12)] }] });
-  assert.equal(crowded.files.filter(path => path.startsWith('src/')).length, CONSUMER_LIMITS.filesPerKind);
-  assert.equal(crowded.files.filter(path => path.startsWith('tests/')).length, CONSUMER_LIMITS.filesPerKind);
+  const crowded = consumersBlock({
+    source: 'codegraph',
+    candidate: 'c'.repeat(40),
+    found: [{ symbol: 'a', references: [...refs('src/c', 12), ...refs('tests/t', 12)] }],
+  });
+  assert.equal(crowded.files.filter((path) => path.startsWith('src/')).length, CONSUMER_LIMITS.filesPerKind);
+  assert.equal(crowded.files.filter((path) => path.startsWith('tests/')).length, CONSUMER_LIMITS.filesPerKind);
   assert.deepEqual(crowded.truncated, ['files']);
-  const long = consumersBlock({ source: 'git-grep', candidate: 'c'.repeat(40), found: [{ symbol: 'a', references: [{ path: 'src/a.mjs', line: 1, text: 'x'.repeat(1000) }] }] });
+  const long = consumersBlock({
+    source: 'git-grep',
+    candidate: 'c'.repeat(40),
+    found: [{ symbol: 'a', references: [{ path: 'src/a.mjs', line: 1, text: 'x'.repeat(1000) }] }],
+  });
   assert.equal(long.symbols[0].references[0].text.length, CONSUMER_LIMITS.textChars, 'a long line is cut');
-  const wide = consumersBlock({ source: 'git-grep', candidate: 'c'.repeat(40), found: Array.from({ length: 40 }, (_, i) => ({ symbol: `s${i}`, references: Array.from({ length: 7 }, (__, j) => ({ path: `src/f${i % 8}.mjs`, line: j + 1, text: 't' })) })) });
-  assert.equal(wide.symbols.flatMap(entry => entry.references).length, CONSUMER_LIMITS.references);
+  const wide = consumersBlock({
+    source: 'git-grep',
+    candidate: 'c'.repeat(40),
+    found: Array.from({ length: 40 }, (_, i) => ({
+      symbol: `s${i}`,
+      references: Array.from({ length: 7 }, (__, j) => ({ path: `src/f${i % 8}.mjs`, line: j + 1, text: 't' })),
+    })),
+  });
+  assert.equal(wide.symbols.flatMap((entry) => entry.references).length, CONSUMER_LIMITS.references);
   assert.deepEqual(wide.truncated, ['references'], 'the reference limit is named');
-  assert.deepEqual(consumersBlock({ source: 'git-grep', candidate: 'c'.repeat(40), found: [], symbolsTruncated: true }).truncated, ['symbols']);
+  assert.deepEqual(
+    consumersBlock({ source: 'git-grep', candidate: 'c'.repeat(40), found: [], symbolsTruncated: true }).truncated,
+    ['symbols'],
+  );
 }
 
 const temp = await realpath(await mkdtemp(join(tmpdir(), 'isswf-handoff-')));
-const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const BRIEF = '.factory/initiatives/I0001/jobs/J001/brief-r1.md';
-const RESOURCES = ['.agents/roles/reviewer.md', '.agents/skills/isswf-review/SKILL.md', '.agents/roles/references/review.md', '.agents/roles/references/review-convergence.md', '.agents/skills/isswf-pr/references/risk-assessment.md', '.agents/hosts/claude-code-child.md'];
-const selection = { schemaVersion: 1, agents: { claude: { 'isswf:isswf-reviewer': { model: 'opus', effort: 'medium' }, 'isswf-reviewer': { model: 'opus', effort: 'medium' } }, pi: {} } };
+const RESOURCES = [
+  '.agents/roles/reviewer.md',
+  '.agents/skills/isswf-review/SKILL.md',
+  '.agents/roles/references/review.md',
+  '.agents/roles/references/review-convergence.md',
+  '.agents/skills/isswf-pr/references/risk-assessment.md',
+  '.agents/hosts/claude-code-child.md',
+];
+const selection = {
+  schemaVersion: 1,
+  agents: {
+    claude: {
+      'isswf:isswf-reviewer': { model: 'opus', effort: 'medium' },
+      'isswf-reviewer': { model: 'opus', effort: 'medium' },
+    },
+    pi: {},
+  },
+};
 
 try {
   // A project whose base commit holds the records and the review resources, and whose candidate changes text, binary and non-UTF-8 files.
@@ -108,8 +216,22 @@ try {
   const checkpoint = candidate;
   const out = join(temp, 'out');
   const review = (extra = [], overrides = {}, run = tool) => {
-    const flags = { '--project': root, '--initiative': 'I0001', '--job': 'J001', '--brief': BRIEF, '--checkpoint': checkpoint, '--base': base, '--candidate': candidate, '--out': out, ...overrides };
-    return run(['review', ...Object.entries(flags).flatMap(([flag, value]) => (value === undefined ? [] : [flag, value])), ...extra]);
+    const flags = {
+      '--project': root,
+      '--initiative': 'I0001',
+      '--job': 'J001',
+      '--brief': BRIEF,
+      '--checkpoint': checkpoint,
+      '--base': base,
+      '--candidate': candidate,
+      '--out': out,
+      ...overrides,
+    };
+    return run([
+      'review',
+      ...Object.entries(flags).flatMap(([flag, value]) => (value === undefined ? [] : [flag, value])),
+      ...extra,
+    ]);
   };
 
   // The handoff names the diff, its length and digest, and the files hold what the envelope says.
@@ -126,14 +248,30 @@ try {
   const envelope = JSON.parse(handoffBytes.toString('utf8'));
   assert.deepEqual(made.envelope, envelope, 'the command prints the envelope it wrote');
   assert.equal(envelope.schema, 'isswf.handoff/1');
-  assert.deepEqual([envelope.initiative, envelope.job, envelope.base, envelope.candidate], ['I0001', 'J001', base, candidate]);
+  assert.deepEqual(
+    [envelope.initiative, envelope.job, envelope.base, envelope.candidate],
+    ['I0001', 'J001', base, candidate],
+  );
   assert.equal(resolve(envelope.diff.path), resolve(diffFile));
   assert.equal(envelope.diff.bytes, diffBytes.length);
   assert.equal(envelope.diff.sha256, sha256(diffBytes));
-  for (const flag of ['--no-color', '--no-ext-diff', '--no-textconv', '--binary', '--full-index', `--attr-source=${candidate}`]) assert.ok(envelope.diff.argv.includes(flag), flag);
+  for (const flag of [
+    '--no-color',
+    '--no-ext-diff',
+    '--no-textconv',
+    '--binary',
+    '--full-index',
+    `--attr-source=${candidate}`,
+  ])
+    assert.ok(envelope.diff.argv.includes(flag), flag);
   const guideCopy = envelope.reviewGuide.copy;
-  assert.deepEqual(made.promptLines, [`handoff: ${made.handoff.path}`, `handoff-sha256: ${made.handoff.sha256}`, `candidate ${candidate}`,
-    `review-guide: ${guideCopy} (REVIEW.md at base ${base})`, 'review-guide-changed: the candidate changes REVIEW.md; it needs a person\'s approval']);
+  assert.deepEqual(made.promptLines, [
+    `handoff: ${made.handoff.path}`,
+    `handoff-sha256: ${made.handoff.sha256}`,
+    `candidate ${candidate}`,
+    `review-guide: ${guideCopy} (REVIEW.md at base ${base})`,
+    "review-guide-changed: the candidate changes REVIEW.md; it needs a person's approval",
+  ]);
   // A range with no merge gains no remerge diff.
   assert.deepEqual(envelope.remergeDiffs, []);
 
@@ -147,20 +285,46 @@ try {
   }
 
   // The brief, the review guide, the round and the reviewer come from the records, the candidate and the selection file.
-  assert.deepEqual(envelope.brief, { path: BRIEF, revision: '1', checkpoint, blob: git(root, 'rev-parse', `${checkpoint}:${BRIEF}`) });
+  assert.deepEqual(envelope.brief, {
+    path: BRIEF,
+    revision: '1',
+    checkpoint,
+    blob: git(root, 'rev-parse', `${checkpoint}:${BRIEF}`),
+  });
   // The review guide is read at the base, so a candidate cannot change the rules that judge it.
-  assert.deepEqual(envelope.reviewGuide, { path: 'REVIEW.md', revision: base, blob: git(root, 'rev-parse', `${base}:REVIEW.md`), copy: guideCopy, changed: true });
+  assert.deepEqual(envelope.reviewGuide, {
+    path: 'REVIEW.md',
+    revision: base,
+    blob: git(root, 'rev-parse', `${base}:REVIEW.md`),
+    copy: guideCopy,
+    changed: true,
+  });
   assert.equal(await readFile(guideCopy, 'utf8'), '# review guide\n');
   assert.equal(envelope.round, 2);
   assert.deepEqual(envelope.priorReviews, ['V001']);
-  assert.deepEqual(envelope.reviewer, { host: 'claude', agent: 'isswf:isswf-reviewer', model: 'opus', effort: 'medium' });
-  assert.deepEqual(envelope.resources.map(resource => resource.path), RESOURCES);
+  assert.deepEqual(envelope.reviewer, {
+    host: 'claude',
+    agent: 'isswf:isswf-reviewer',
+    model: 'opus',
+    effort: 'medium',
+  });
+  assert.deepEqual(
+    envelope.resources.map((resource) => resource.path),
+    RESOURCES,
+  );
   for (const resource of envelope.resources) {
     assert.equal(resource.blob, git(root, 'rev-parse', `${checkpoint}:${resource.path}`), resource.path);
-    assert.equal(resolve(resource.absolutePath), join(source, ...resource.path.split('/')), 'resolved from the factory root that holds the tool');
+    assert.equal(
+      resolve(resource.absolutePath),
+      join(source, ...resource.path.split('/')),
+      'resolved from the factory root that holds the tool',
+    );
   }
   const elsewhere = join(temp, 'out-prior');
-  assert.deepEqual((await review(['--prior', 'V001', 'V002'], { '--out': elsewhere })).envelope.priorReviews, ['V001', 'V002']);
+  assert.deepEqual((await review(['--prior', 'V001', 'V002'], { '--out': elsewhere })).envelope.priorReviews, [
+    'V001',
+    'V002',
+  ]);
   assert.equal((await review(['--prior', 'V001', 'V002'], { '--out': elsewhere })).envelope.round, 3);
 
   const refuses = (result, code) => {
@@ -184,13 +348,24 @@ try {
   refuses(await review([], { '--base': candidate, '--candidate': base }), 'candidate-not-descendant');
   refuses(await review([], { '--base': candidate, '--candidate': candidate }), 'diff-empty');
   refuses(await review([], { '--brief': '.factory/initiatives/I0001/jobs/J001/brief-r2.md' }), 'brief-not-found');
-  refuses(await review([], { '--job': 'J002', '--brief': '.factory/initiatives/I0001/jobs/J002/brief-r1.md' }), 'job-not-found');
+  refuses(
+    await review([], { '--job': 'J002', '--brief': '.factory/initiatives/I0001/jobs/J002/brief-r1.md' }),
+    'job-not-found',
+  );
   refuses(await review([], { '--out': join(root, 'handoffs') }), 'out-inside-project');
   refuses(await review([], { '--out': join(root, 'src', '..', 'src') }), 'out-inside-project');
   refuses(await review([], { '--out': 'relative' }), 'invalid-out');
   refuses(await review(['--host', 'pi']), 'reviewer-selection-missing');
   // J007 V002 F8: an incomplete entry under the first reviewer spelling is refused; the complete second spelling is not tried instead.
-  await write('.factory/dispatch-selection.json', JSON.stringify({ schemaVersion: 1, agents: { claude: { 'isswf:isswf-reviewer': { model: 'opus' }, 'isswf-reviewer': { model: 'opus', effort: 'medium' } } } }));
+  await write(
+    '.factory/dispatch-selection.json',
+    JSON.stringify({
+      schemaVersion: 1,
+      agents: {
+        claude: { 'isswf:isswf-reviewer': { model: 'opus' }, 'isswf-reviewer': { model: 'opus', effort: 'medium' } },
+      },
+    }),
+  );
   refuses(await review(), 'reviewer-selection-missing');
   await write('.factory/dispatch-selection.json', JSON.stringify(selection));
   refuses(await tool(['review', '--project', root]), 'usage');
@@ -203,7 +378,15 @@ try {
   // A plan that lists the job as pending yields to the checkpoint only when the checkpoint is not in the tree's history; an older checkpoint in that history is refused.
   await write('.factory/initiatives/I0001/plan.md', plan('pending'));
   refuses(await review(), 'job-not-in-progress');
-  const sibling = git(root, 'commit-tree', `${candidate}^{tree}`, '-p', base, '-m', 'checkpoint outside the tree history');
+  const sibling = git(
+    root,
+    'commit-tree',
+    `${candidate}^{tree}`,
+    '-p',
+    base,
+    '-m',
+    'checkpoint outside the tree history',
+  );
   const sideOut = await review([], { '--checkpoint': sibling, '--out': join(temp, 'out-side') });
   assert.equal(sideOut.ok, true, JSON.stringify(sideOut));
   await write('.factory/initiatives/I0001/plan.md', plan('in-progress'));
@@ -212,18 +395,40 @@ try {
   {
     const codeOut = join(temp, 'out-code');
     const code = (overrides = {}) => {
-      const flags = { '--project': root, '--base': base, '--candidate': candidate, '--request': 'Scope the guard.', '--out': codeOut, ...overrides };
-      return tool(['code-only', ...Object.entries(flags).flatMap(([flag, value]) => (value === undefined ? [] : [flag, value]))]);
+      const flags = {
+        '--project': root,
+        '--base': base,
+        '--candidate': candidate,
+        '--request': 'Scope the guard.',
+        '--out': codeOut,
+        ...overrides,
+      };
+      return tool([
+        'code-only',
+        ...Object.entries(flags).flatMap(([flag, value]) => (value === undefined ? [] : [flag, value])),
+      ]);
     };
     const made = await code();
     assert.equal(made.ok, true, JSON.stringify(made));
     const envelope = JSON.parse(await readFile(made.handoff.path, 'utf8'));
-    assert.deepEqual([envelope.mode, envelope.initiative, envelope.job, envelope.brief, envelope.request, envelope.round], ['code-only', null, null, null, 'Scope the guard.', 1]);
+    assert.deepEqual(
+      [envelope.mode, envelope.initiative, envelope.job, envelope.brief, envelope.request, envelope.round],
+      ['code-only', null, null, null, 'Scope the guard.', 1],
+    );
     assert.equal(envelope.diff.sha256, sha256(await readFile(envelope.diff.path)));
-    assert.deepEqual(made.promptLines.slice(0, 5), [`handoff: ${made.handoff.path}`, `handoff-sha256: ${made.handoff.sha256}`, `candidate ${candidate}`, `base ${base}`, 'review-mode: code-only']);
+    assert.deepEqual(made.promptLines.slice(0, 5), [
+      `handoff: ${made.handoff.path}`,
+      `handoff-sha256: ${made.handoff.sha256}`,
+      `candidate ${candidate}`,
+      `base ${base}`,
+      'review-mode: code-only',
+    ]);
     refuses(await code({ '--request': ' ' }), 'invalid-request');
     refuses(await code({ '--out': join(root, 'inside') }), 'out-inside-project');
-    assert.equal((await tool(['code-only', '--project', root, '--base', base, '--candidate', candidate])).code, 'usage');
+    assert.equal(
+      (await tool(['code-only', '--project', root, '--base', base, '--candidate', candidate])).code,
+      'usage',
+    );
     // A range that changes job records is a job's change and is refused.
     await write('.factory/initiatives/I0001/jobs/J001/A001.md', '# attempt\n');
     git(root, 'add', '-A');
@@ -237,7 +442,26 @@ try {
     const scratch = join(temp, 'tmp');
     await mkdir(scratch);
     const env = { TMPDIR: scratch, TMP: scratch, TEMP: scratch };
-    const viaTemp = toolProcess(['review', '--project', root, '--initiative', 'I0001', '--job', 'J001', '--brief', BRIEF, '--checkpoint', checkpoint, '--base', base, '--candidate', candidate], env);
+    const viaTemp = toolProcess(
+      [
+        'review',
+        '--project',
+        root,
+        '--initiative',
+        'I0001',
+        '--job',
+        'J001',
+        '--brief',
+        BRIEF,
+        '--checkpoint',
+        checkpoint,
+        '--base',
+        base,
+        '--candidate',
+        candidate,
+      ],
+      env,
+    );
     assert.equal(viaTemp.ok, true, JSON.stringify(viaTemp));
     assert.ok(isAbsolute(viaTemp.handoff.path) && viaTemp.handoff.path.startsWith(scratch), viaTemp.handoff.path);
     await write('src/huge.txt', randomBytes(3 * 1024 * 1024).toString('hex'));
@@ -249,7 +473,22 @@ try {
 
   // A merge of another branch in the range: the handoff carries one remerge diff per merge, and its file holds what the envelope records.
   {
-    const raw = (...args) => spawnSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd: root, encoding: 'utf8', timeout: 30000 });
+    const raw = (...args) =>
+      spawnSync(
+        'git',
+        [
+          '-c',
+          'user.name=Fixture',
+          '-c',
+          'user.email=fixture@example.invalid',
+          '-c',
+          'commit.gpgsign=false',
+          '-c',
+          'core.autocrlf=false',
+          ...args,
+        ],
+        { cwd: root, encoding: 'utf8', timeout: 30000 },
+      );
     git(root, 'checkout', '-q', '-b', 'side', base);
     await write('src/conflict.txt', 'side\n');
     await write('src/side-only.txt', 'clean side change\n');
@@ -268,7 +507,10 @@ try {
     const madeMerge = await review([], { '--candidate': merged, '--checkpoint': merged, '--out': mergeOut });
     assert.equal(madeMerge.ok, true, JSON.stringify(madeMerge));
     const envelope = JSON.parse(await readFile(madeMerge.handoff.path, 'utf8'));
-    assert.deepEqual(envelope.remergeDiffs.map(entry => entry.merge), [merged]);
+    assert.deepEqual(
+      envelope.remergeDiffs.map((entry) => entry.merge),
+      [merged],
+    );
     const [remerge] = envelope.remergeDiffs;
     const remergePath = join(mergeOut, `J001-${merged.slice(0, 12)}.remerge-${merged.slice(0, 12)}.diff`);
     assert.equal(resolve(remerge.path), resolve(remergePath));
@@ -277,10 +519,17 @@ try {
     assert.equal(remerge.sha256, sha256(remergeBytes));
     // The remerge diff holds the conflict resolution itself, and no already reviewed change of the merged branch.
     assert.match(remergeBytes.toString('utf8'), /^\+resolved$/mu);
-    assert.doesNotMatch(remergeBytes.toString('utf8'), /side-only\.txt/u, 'a clean change of the merged branch is not in the remerge diff');
+    assert.doesNotMatch(
+      remergeBytes.toString('utf8'),
+      /side-only\.txt/u,
+      'a clean change of the merged branch is not in the remerge diff',
+    );
     assert.ok(madeMerge.promptLines.includes(`remerge-diff: ${remergePath} (merge ${merged})`));
     // A second run finds the same files.
-    assert.deepEqual((await review([], { '--candidate': merged, '--checkpoint': merged, '--out': mergeOut })).handoff, madeMerge.handoff);
+    assert.deepEqual(
+      (await review([], { '--candidate': merged, '--checkpoint': merged, '--out': mergeOut })).handoff,
+      madeMerge.handoff,
+    );
   }
 
   // Git before 2.36 has no `show --remerge-diff`, so the handoff refuses instead of writing a file that is not a remerge diff.
@@ -303,67 +552,179 @@ try {
     git(root, 'commit', '-qm', 'change compute');
     const libCandidate = git(root, 'rev-parse', 'HEAD');
     const consumersOut = join(temp, 'out-consumers');
-    const listed = await review([], { '--base': libBase, '--candidate': libCandidate, '--checkpoint': libCandidate, '--out': consumersOut });
+    const listed = await review([], {
+      '--base': libBase,
+      '--candidate': libCandidate,
+      '--checkpoint': libCandidate,
+      '--out': consumersOut,
+    });
     assert.equal(listed.ok, true, JSON.stringify(listed));
     const entry = listed.envelope.consumers;
     const consumersFile = join(consumersOut, `J001-${libCandidate.slice(0, 12)}.consumers.json`);
     assert.equal(resolve(entry.path), resolve(consumersFile));
     const consumersBytes = await readFile(consumersFile);
-    assert.deepEqual([entry.bytes, entry.sha256, entry.source, entry.truncated], [consumersBytes.length, sha256(consumersBytes), 'git-grep', []], 'the envelope names the file, its digest, its source and no cut');
-    assert.deepEqual(entry.files, ['src/use.mjs', 'tests/lib.test.mjs'], 'the exact files the reviewer may read: the caller and the test, not the changed file or the documentation');
+    assert.deepEqual(
+      [entry.bytes, entry.sha256, entry.source, entry.truncated],
+      [consumersBytes.length, sha256(consumersBytes), 'git-grep', []],
+      'the envelope names the file, its digest, its source and no cut',
+    );
+    assert.deepEqual(
+      entry.files,
+      ['src/use.mjs', 'tests/lib.test.mjs'],
+      'the exact files the reviewer may read: the caller and the test, not the changed file or the documentation',
+    );
     const block = JSON.parse(consumersBytes.toString('utf8'));
-    assert.deepEqual([block.schema, block.candidate, block.symbols.map(item => item.symbol)], ['isswf.consumers/1', libCandidate, ['compute']]);
-    assert.deepEqual(block.symbols[0].references.map(ref => [ref.path, ref.kind, ref.line]), [['src/use.mjs', 'caller', 1], ['src/use.mjs', 'caller', 2], ['tests/lib.test.mjs', 'test', 1], ['tests/lib.test.mjs', 'test', 2]]);
-    assert.ok(listed.promptLines.includes(`consumers: ${resolve(entry.path)}`) || listed.promptLines.includes(`consumers: ${entry.path}`), 'the prompt names the consumers file');
+    assert.deepEqual(
+      [block.schema, block.candidate, block.symbols.map((item) => item.symbol)],
+      ['isswf.consumers/1', libCandidate, ['compute']],
+    );
+    assert.deepEqual(
+      block.symbols[0].references.map((ref) => [ref.path, ref.kind, ref.line]),
+      [
+        ['src/use.mjs', 'caller', 1],
+        ['src/use.mjs', 'caller', 2],
+        ['tests/lib.test.mjs', 'test', 1],
+        ['tests/lib.test.mjs', 'test', 2],
+      ],
+    );
+    assert.ok(
+      listed.promptLines.includes(`consumers: ${resolve(entry.path)}`) ||
+        listed.promptLines.includes(`consumers: ${entry.path}`),
+      'the prompt names the consumers file',
+    );
     // The list is read at the candidate: a working-tree edit after the commit changes nothing.
     await write('src/use.mjs', 'export const total = 0;\n');
-    const again = await review([], { '--base': libBase, '--candidate': libCandidate, '--checkpoint': libCandidate, '--out': consumersOut });
+    const again = await review([], {
+      '--base': libBase,
+      '--candidate': libCandidate,
+      '--checkpoint': libCandidate,
+      '--out': consumersOut,
+    });
     assert.deepEqual(again.handoff, listed.handoff, 'a second run finds the same bytes');
     git(root, 'checkout', '--', 'src/use.mjs');
 
     // Codegraph answers when the project is indexed and its answer names files the candidate holds; otherwise the Git search answers and names itself.
     const { findConsumers } = await import(pathToFileURL(join(source, 'tools/isswf-handoff.mjs')));
     const diffText = git(root, 'diff', libBase, libCandidate);
-    const common = { root, git: args => git(root, ...args), candidate: libCandidate, changed: ['src/lib.mjs'], diffText, platform: 'linux', env: {} };
+    const common = {
+      root,
+      git: (args) => git(root, ...args),
+      candidate: libCandidate,
+      changed: ['src/lib.mjs'],
+      diffText,
+      platform: 'linux',
+      env: {},
+    };
     await mkdir(join(root, '.codegraph'), { recursive: true });
     const asked = [];
-    const viaCodegraph = await findConsumers({ ...common, runCodegraph: symbol => { asked.push(symbol); return '**Called by ←** total (src/use.mjs:2), ghost (src/missing.mjs:9), self (src/lib.mjs:1)\n'; } });
-    assert.deepEqual([viaCodegraph.source, viaCodegraph.files, asked], ['codegraph', ['src/use.mjs'], ['compute']], 'a caller the candidate lacks and a changed file are dropped');
-    const failing = await findConsumers({ ...common, runCodegraph: () => { throw new Error('codegraph-unavailable'); } });
-    assert.deepEqual([failing.source, failing.files], ['git-grep', ['src/use.mjs', 'tests/lib.test.mjs']], 'an unavailable Codegraph falls back to the Git search');
+    const viaCodegraph = await findConsumers({
+      ...common,
+      runCodegraph: (symbol) => {
+        asked.push(symbol);
+        return '**Called by ←** total (src/use.mjs:2), ghost (src/missing.mjs:9), self (src/lib.mjs:1)\n';
+      },
+    });
+    assert.deepEqual(
+      [viaCodegraph.source, viaCodegraph.files, asked],
+      ['codegraph', ['src/use.mjs'], ['compute']],
+      'a caller the candidate lacks and a changed file are dropped',
+    );
+    const failing = await findConsumers({
+      ...common,
+      runCodegraph: () => {
+        throw new Error('codegraph-unavailable');
+      },
+    });
+    assert.deepEqual(
+      [failing.source, failing.files],
+      ['git-grep', ['src/use.mjs', 'tests/lib.test.mjs']],
+      'an unavailable Codegraph falls back to the Git search',
+    );
     // The Codegraph command is the one the platform can start without a shell: its `.exe` on Windows, never a `.cmd` shim, which falls back to the Git search.
     {
       const starts = [];
-      const answer = (symbol, directory, start) => { starts.push(start); return '**Called by ←** total (src/use.mjs:2)\n'; };
+      const answer = (symbol, directory, start) => {
+        starts.push(start);
+        return '**Called by ←** total (src/use.mjs:2)\n';
+      };
       const withExe = await mkdtemp(join(temp, 'path-exe-'));
       const withShim = await mkdtemp(join(temp, 'path-cmd-'));
       await writeFile(join(withExe, 'codegraph.exe'), '');
       await writeFile(join(withShim, 'codegraph.cmd'), '');
-      const onWindows = await findConsumers({ ...common, runCodegraph: answer, platform: 'win32', env: { PATH: withExe } });
-      assert.deepEqual([onWindows.source, starts.at(-1)], ['codegraph', { command: join(withExe, 'codegraph.exe'), prefix: [] }], 'Windows starts the real executable');
+      const onWindows = await findConsumers({
+        ...common,
+        runCodegraph: answer,
+        platform: 'win32',
+        env: { PATH: withExe },
+      });
+      assert.deepEqual(
+        [onWindows.source, starts.at(-1)],
+        ['codegraph', { command: join(withExe, 'codegraph.exe'), prefix: [] }],
+        'Windows starts the real executable',
+      );
       starts.length = 0;
-      const shimOnly = await findConsumers({ ...common, runCodegraph: answer, platform: 'win32', env: { PATH: withShim } });
-      assert.deepEqual([shimOnly.source, starts], ['git-grep', []], 'a Windows `.cmd` shim is not started; the Git search answers');
+      const shimOnly = await findConsumers({
+        ...common,
+        runCodegraph: answer,
+        platform: 'win32',
+        env: { PATH: withShim },
+      });
+      assert.deepEqual(
+        [shimOnly.source, starts],
+        ['git-grep', []],
+        'a Windows `.cmd` shim is not started; the Git search answers',
+      );
       // A relative PATH entry resolves outside the project, so a `codegraph.exe` the checkout carries is never started.
       await mkdir(join(root, 'cg-bin'), { recursive: true });
       await writeFile(join(root, 'cg-bin', 'codegraph.exe'), '');
       starts.length = 0;
-      const relativeEntry = await findConsumers({ ...common, runCodegraph: answer, platform: 'win32', env: { PATH: 'cg-bin' } });
-      assert.deepEqual([relativeEntry.source, starts], ['git-grep', []], 'a relative PATH entry does not reach the checkout');
+      const relativeEntry = await findConsumers({
+        ...common,
+        runCodegraph: answer,
+        platform: 'win32',
+        env: { PATH: 'cg-bin' },
+      });
+      assert.deepEqual(
+        [relativeEntry.source, starts],
+        ['git-grep', []],
+        'a relative PATH entry does not reach the checkout',
+      );
       await rm(join(root, 'cg-bin'), { recursive: true });
       const onLinux = await findConsumers({ ...common, runCodegraph: answer, platform: 'linux', env: {} });
-      assert.deepEqual([onLinux.source, starts.at(-1)], ['codegraph', { command: 'codegraph', prefix: [] }], 'other platforms start `codegraph` from the PATH');
+      assert.deepEqual(
+        [onLinux.source, starts.at(-1)],
+        ['codegraph', { command: 'codegraph', prefix: [] }],
+        'other platforms start `codegraph` from the PATH',
+      );
     }
     await rm(join(root, '.codegraph'), { recursive: true });
-    assert.equal((await findConsumers({ ...common, runCodegraph: () => { throw new Error('not asked without an index'); } })).source, 'git-grep');
-    assert.equal(await findConsumers({ ...common, diffText: 'diff --git a/docs/x.md b/docs/x.md\n+function nothing() {\n' }), undefined, 'a diff that changes no code symbol lists no consumers');
+    assert.equal(
+      (
+        await findConsumers({
+          ...common,
+          runCodegraph: () => {
+            throw new Error('not asked without an index');
+          },
+        })
+      ).source,
+      'git-grep',
+    );
+    assert.equal(
+      await findConsumers({ ...common, diffText: 'diff --git a/docs/x.md b/docs/x.md\n+function nothing() {\n' }),
+      undefined,
+      'a diff that changes no code symbol lists no consumers',
+    );
 
     // A caller whose path has non-ASCII characters is listed under its real name, not dropped because Git quotes it.
     await write('src/ñandú.mjs', "import { compute } from './lib.mjs';\ncompute(4);\n");
     git(root, 'add', '-A');
     git(root, 'commit', '-qm', 'non-ascii caller');
     const accented = await findConsumers({ ...common, candidate: git(root, 'rev-parse', 'HEAD') });
-    assert.deepEqual([...accented.files].sort(), ['src/use.mjs', 'src/ñandú.mjs', 'tests/lib.test.mjs'], 'a non-ASCII path is a consumer like any other');
+    assert.deepEqual(
+      [...accented.files].sort(),
+      ['src/use.mjs', 'src/ñandú.mjs', 'tests/lib.test.mjs'],
+      'a non-ASCII path is a consumer like any other',
+    );
   }
 
   // A project without `.factory/visual-surfaces.json` gets no visual field or line (the exact prompt lines above show it).
@@ -380,52 +741,154 @@ try {
       git(root, 'commit', '-qm', message);
       return git(root, 'rev-parse', 'HEAD');
     };
-    const visualReview = (from, to, name) => review([], { '--base': from, '--candidate': to, '--checkpoint': to, '--out': join(temp, `out-visual-${name}`) });
-    const surfacesBase = await commit({ [SURFACES]: JSON.stringify({ schemaVersion: 1, surfaces: [{ name: 'web', globs: ['web/**'], route }, { name: 'panel', globs: ['panel/**'], route: 'terminal capture' }] }) }, 'record surfaces');
+    const visualReview = (from, to, name) =>
+      review([], { '--base': from, '--candidate': to, '--checkpoint': to, '--out': join(temp, `out-visual-${name}`) });
+    const surfacesBase = await commit(
+      {
+        [SURFACES]: JSON.stringify({
+          schemaVersion: 1,
+          surfaces: [
+            { name: 'web', globs: ['web/**'], route },
+            { name: 'panel', globs: ['panel/**'], route: 'terminal capture' },
+          ],
+        }),
+      },
+      'record surfaces',
+    );
 
     const bare = await commit({ 'web/index.html': '<p>one</p>\n' }, 'web change without an attempt');
     const withoutAttempt = await visualReview(surfacesBase, bare, 'bare');
     assert.equal(withoutAttempt.ok, true, JSON.stringify(withoutAttempt));
-    assert.deepEqual(withoutAttempt.envelope.visualSurfaces, { file: SURFACES, revision: surfacesBase, surfaces: [{ name: 'web', route, paths: ['web/index.html'], pathCount: 1 }], attempt: null, captures: 'missing', capturesValue: null });
-    assert.ok(withoutAttempt.promptLines.includes('visual-surfaces-without-captures: web; no attempt record carries before and after captures; the reviewer reports the missing evidence under Spec'), JSON.stringify(withoutAttempt.promptLines));
+    assert.deepEqual(withoutAttempt.envelope.visualSurfaces, {
+      file: SURFACES,
+      revision: surfacesBase,
+      surfaces: [{ name: 'web', route, paths: ['web/index.html'], pathCount: 1 }],
+      attempt: null,
+      captures: 'missing',
+      capturesValue: null,
+    });
+    assert.ok(
+      withoutAttempt.promptLines.includes(
+        'visual-surfaces-without-captures: web; no attempt record carries before and after captures; the reviewer reports the missing evidence under Spec',
+      ),
+      JSON.stringify(withoutAttempt.promptLines),
+    );
 
-    const notApplicable = await commit({ 'web/index.html': '<p>two</p>\n', [ATTEMPT]: '# Attempt report\n\n- Visual captures: not applicable: only a comment changed\n' }, 'attempt without captures');
+    const notApplicable = await commit(
+      {
+        'web/index.html': '<p>two</p>\n',
+        [ATTEMPT]: '# Attempt report\n\n- Visual captures: not applicable: only a comment changed\n',
+      },
+      'attempt without captures',
+    );
     const unCaptured = await visualReview(surfacesBase, notApplicable, 'not-applicable');
-    assert.deepEqual([unCaptured.envelope.visualSurfaces.attempt, unCaptured.envelope.visualSurfaces.captures], ['A001', 'not-applicable']);
-    assert.ok(unCaptured.promptLines.includes('visual-surfaces-without-captures: web; A001 carries no before and after captures (Visual captures: "not applicable: only a comment changed"); the reviewer reports the missing evidence under Spec'), JSON.stringify(unCaptured.promptLines));
+    assert.deepEqual(
+      [unCaptured.envelope.visualSurfaces.attempt, unCaptured.envelope.visualSurfaces.captures],
+      ['A001', 'not-applicable'],
+    );
+    assert.ok(
+      unCaptured.promptLines.includes(
+        'visual-surfaces-without-captures: web; A001 carries no before and after captures (Visual captures: "not applicable: only a comment changed"); the reviewer reports the missing evidence under Spec',
+      ),
+      JSON.stringify(unCaptured.promptLines),
+    );
 
     // An empty value states no capture: the line flags it and quotes what the record says.
-    const noneValue = await commit({ 'web/index.html': '<p>none</p>\n', [ATTEMPT]: '# Attempt report\n\n- Visual captures: None.\n' }, 'attempt with an empty value');
+    const noneValue = await commit(
+      { 'web/index.html': '<p>none</p>\n', [ATTEMPT]: '# Attempt report\n\n- Visual captures: None.\n' },
+      'attempt with an empty value',
+    );
     const noneReview = await visualReview(surfacesBase, noneValue, 'none-value');
-    assert.deepEqual([noneReview.envelope.visualSurfaces.captures, noneReview.envelope.visualSurfaces.capturesValue], ['not-applicable', 'None.']);
-    assert.ok(noneReview.promptLines.includes('visual-surfaces-without-captures: web; A001 carries no before and after captures (Visual captures: "None."); the reviewer reports the missing evidence under Spec'), JSON.stringify(noneReview.promptLines));
-    for (const empty of ['N/A', 'n/a: markup only', 'NA', 'none taken', 'Not-applicable: comment only', 'not_applicable', 'skipped', 'Skipped.', '-', '`none`', 'No captures', 'nothing visible changed']) {
+    assert.deepEqual(
+      [noneReview.envelope.visualSurfaces.captures, noneReview.envelope.visualSurfaces.capturesValue],
+      ['not-applicable', 'None.'],
+    );
+    assert.ok(
+      noneReview.promptLines.includes(
+        'visual-surfaces-without-captures: web; A001 carries no before and after captures (Visual captures: "None."); the reviewer reports the missing evidence under Spec',
+      ),
+      JSON.stringify(noneReview.promptLines),
+    );
+    for (const empty of [
+      'N/A',
+      'n/a: markup only',
+      'NA',
+      'none taken',
+      'Not-applicable: comment only',
+      'not_applicable',
+      'skipped',
+      'Skipped.',
+      '-',
+      '`none`',
+      'No captures',
+      'nothing visible changed',
+    ]) {
       assert.equal(visualCaptures(`- Visual captures: ${empty}\n`).captures, 'not-applicable', empty);
     }
-    for (const value of ['web: before /tmp/b.png, after /tmp/a.png', 'nonexistent-route.png before and after', 'napkin/before.png and napkin/after.png']) assert.equal(visualCaptures(`- Visual captures: ${value}\n`).captures, 'captured', value);
+    for (const value of [
+      'web: before /tmp/b.png, after /tmp/a.png',
+      'nonexistent-route.png before and after',
+      'napkin/before.png and napkin/after.png',
+    ])
+      assert.equal(visualCaptures(`- Visual captures: ${value}\n`).captures, 'captured', value);
     const long = visualCaptures(`- Visual captures: ${'x'.repeat(300)}\n  - second line\n`).value;
     assert.equal(long, `${'x'.repeat(119)}…`, 'the quoted first line is bounded');
 
-    const captured = await commit({ 'web/index.html': '<p>three</p>\n', [ATTEMPT]: '# Attempt report\n\n- Visual captures:\n  - web: before /tmp/web-before.png at the base, after /tmp/web-after.png at the candidate\n' }, 'attempt with captures');
+    const captured = await commit(
+      {
+        'web/index.html': '<p>three</p>\n',
+        [ATTEMPT]:
+          '# Attempt report\n\n- Visual captures:\n  - web: before /tmp/web-before.png at the base, after /tmp/web-after.png at the candidate\n',
+      },
+      'attempt with captures',
+    );
     const withCaptures = await visualReview(surfacesBase, captured, 'captured');
-    assert.deepEqual([withCaptures.envelope.visualSurfaces.attempt, withCaptures.envelope.visualSurfaces.captures], ['A001', 'captured']);
-    assert.ok(withCaptures.promptLines.includes('visual-surfaces: web; A001 carries before and after captures (Visual captures: "web: before /tmp/web-before.png at the base, after /tmp/web-after.png at the candidate"); the reviewer assesses them under Spec'), JSON.stringify(withCaptures.promptLines));
-    assert.equal(withCaptures.promptLines.some(line => line.startsWith('visual-surfaces-without-captures')), false);
+    assert.deepEqual(
+      [withCaptures.envelope.visualSurfaces.attempt, withCaptures.envelope.visualSurfaces.captures],
+      ['A001', 'captured'],
+    );
+    assert.ok(
+      withCaptures.promptLines.includes(
+        'visual-surfaces: web; A001 carries before and after captures (Visual captures: "web: before /tmp/web-before.png at the base, after /tmp/web-after.png at the candidate"); the reviewer assesses them under Spec',
+      ),
+      JSON.stringify(withCaptures.promptLines),
+    );
+    assert.equal(
+      withCaptures.promptLines.some((line) => line.startsWith('visual-surfaces-without-captures')),
+      false,
+    );
 
     // A candidate that touches no surface, and a project that records none, see no visual field or line.
     const docsOnly = await commit({ 'docs/visual.md': 'text\n' }, 'no surface touched');
     const untouched = await visualReview(captured, docsOnly, 'untouched');
     assert.equal(untouched.envelope.visualSurfaces, undefined);
-    assert.equal(untouched.promptLines.some(line => line.startsWith('visual-surfaces')), false);
+    assert.equal(
+      untouched.promptLines.some((line) => line.startsWith('visual-surfaces')),
+      false,
+    );
     const noneBase = await commit({ [SURFACES]: JSON.stringify({ schemaVersion: 1, surfaces: [] }) }, 'no surfaces');
-    const none = await visualReview(noneBase, await commit({ 'web/index.html': '<p>four</p>\n' }, 'web change, no surfaces'), 'none');
+    const none = await visualReview(
+      noneBase,
+      await commit({ 'web/index.html': '<p>four</p>\n' }, 'web change, no surfaces'),
+      'none',
+    );
     assert.equal(none.ok, true, JSON.stringify(none));
     assert.equal(none.envelope.visualSurfaces, undefined);
-    assert.equal(none.promptLines.some(line => line.startsWith('visual-surfaces')), false);
+    assert.equal(
+      none.promptLines.some((line) => line.startsWith('visual-surfaces')),
+      false,
+    );
 
     // A malformed record at the base is refused, never read as none; the candidate cannot remove its own record to escape it.
-    const brokenBase = await commit({ [SURFACES]: '{"schemaVersion": 1, "surfaces": [{"name": "web"}]}' }, 'broken surfaces');
-    const broken = await visualReview(brokenBase, await commit({ 'web/index.html': '<p>five</p>\n' }, 'web change, broken record'), 'broken');
+    const brokenBase = await commit(
+      { [SURFACES]: '{"schemaVersion": 1, "surfaces": [{"name": "web"}]}' },
+      'broken surfaces',
+    );
+    const broken = await visualReview(
+      brokenBase,
+      await commit({ 'web/index.html': '<p>five</p>\n' }, 'web change, broken record'),
+      'broken',
+    );
     refuses(broken, 'visual-surfaces-invalid');
     assert.match(broken.detail ?? '', /surfaces\[0\]\.globs/u);
   }
@@ -436,15 +899,17 @@ try {
 // The coverage core with an injected git: a runner that throws on a probe (a timeout on the ancestor or main-ref check) means "no", as the CLI always judged it, not a failed run.
 {
   const { reviewCoverage } = await import(pathToFileURL(join(source, 'tools/isswf-handoff-coverage-core.mjs')));
-  const from = '1'.repeat(40), tip = '2'.repeat(40);
-  const answers = argv => {
+  const from = '1'.repeat(40),
+    tip = '2'.repeat(40);
+  const answers = (argv) => {
     const cmd = argv.join(' ');
-    if (cmd.startsWith('rev-parse --verify --quiet') || cmd.startsWith('merge-base --is-ancestor')) throw new Error('git-timeout');
+    if (cmd.startsWith('rev-parse --verify --quiet') || cmd.startsWith('merge-base --is-ancestor'))
+      throw new Error('git-timeout');
     if (cmd === `rev-list --reverse --parents ${from}..${tip}`) return { exitCode: 0, stdout: `${tip} ${from}\n` };
     if (cmd.startsWith('diff-tree')) return { exitCode: 0, stdout: 'tools/x.mjs\0' };
     return { exitCode: 0, stdout: '' };
   };
-  const report = await reviewCoverage({ git: async argv => answers(argv), base: from, head: tip });
+  const report = await reviewCoverage({ git: async (argv) => answers(argv), base: from, head: tip });
   assert.deepEqual({ ok: report.ok, jobs: report.jobs, skipped: report.skipped }, { ok: true, jobs: [], skipped: [] });
 }
 

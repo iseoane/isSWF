@@ -7,7 +7,7 @@ import { matchPersonPaths } from './isswf-person-paths-core.mjs';
 export const FLOOR_LABEL = 'Mechanical floors:';
 
 const LEVELS = ['low', 'medium', 'high'];
-export const levelRank = level => LEVELS.indexOf(level);
+export const levelRank = (level) => LEVELS.indexOf(level);
 
 /** The dimensions a floor can name, in the order the floor line lists them. */
 const FLOOR_DIMENSIONS = ['overall', 'rollback-cost', 'verification'];
@@ -20,15 +20,19 @@ const FLOOR_DIMENSIONS = ['overall', 'rollback-cost', 'verification'];
  */
 const DECLARED_PATHS = [
   { kind: 'authority', pattern: /^tools\/isswf-(?:dispatch[^/]*|command-core|host-command)\.mjs$/u },
-  { kind: 'persisted-key', pattern: /^tools\/isswf-(?:plan|record-new|snapshot|ledger|runs|proposals|misses)-core\.mjs$/u },
+  {
+    kind: 'persisted-key',
+    pattern: /^tools\/isswf-(?:plan|record-new|snapshot|ledger|runs|proposals|misses)-core\.mjs$/u,
+  },
   { kind: 'persisted-key', pattern: /^\.(?:isswf|factory)\/(?:dispatch-selection\.json|templates\/)/u },
   { kind: 'state-directory', pattern: /^tools\/(?:project-state|state-migration)\.mjs$/u },
 ];
 
-const normal = path => path.replaceAll('\\', '/').replace(/^\.\//u, '');
+const normal = (path) => path.replaceAll('\\', '/').replace(/^\.\//u, '');
 // Skip reasons of a command the selector never runs: a floor needs a check that could have run.
 const NEVER_RUNS = new Set(['not-eligible', 'not-in-brief']);
-const hasResult = check => check.exitCode !== null && check.exitCode !== undefined && !check.timedOut && !check.error && !check.notObserved;
+const hasResult = (check) =>
+  check.exitCode !== null && check.exitCode !== undefined && !check.timedOut && !check.error && !check.notObserved;
 
 // The brief-named commands the checks block holds a result for: a check's own argument list, and the commands the range check covers.
 function commandsWithResult(checks) {
@@ -49,31 +53,68 @@ function commandsWithResult(checks) {
  */
 export function riskFloors({ paths, globs, stamp, briefChecks, checks, skipped = [] }) {
   const floors = [];
-  for (const { path, glob } of matchPersonPaths(paths, globs)) floors.push({ dimension: 'overall', level: 'high', source: 'person-path', reason: `${path} matches the REVIEW.md "Always needs a person" glob ${glob}` });
-  const flags = gateTamperFlags(paths.map(path => ({ path, deleted: false, added: [], removed: [] })));
-  for (const { flag, path } of flags) floors.push({ dimension: 'rollback-cost', level: 'medium', source: 'gate-flag', reason: `${path} is flagged ${flag} by the gate-tamper rules` });
+  for (const { path, glob } of matchPersonPaths(paths, globs))
+    floors.push({
+      dimension: 'overall',
+      level: 'high',
+      source: 'person-path',
+      reason: `${path} matches the REVIEW.md "Always needs a person" glob ${glob}`,
+    });
+  const flags = gateTamperFlags(paths.map((path) => ({ path, deleted: false, added: [], removed: [] })));
+  for (const { flag, path } of flags)
+    floors.push({
+      dimension: 'rollback-cost',
+      level: 'medium',
+      source: 'gate-flag',
+      reason: `${path} is flagged ${flag} by the gate-tamper rules`,
+    });
   for (const path of paths.map(normal)) {
-    for (const { kind, pattern } of DECLARED_PATHS) if (pattern.test(path.toLowerCase())) floors.push({ dimension: 'rollback-cost', level: 'medium', source: 'declared-path', reason: `${path} is ${kind} code (declared list)` });
+    for (const { kind, pattern } of DECLARED_PATHS)
+      if (pattern.test(path.toLowerCase()))
+        floors.push({
+          dimension: 'rollback-cost',
+          level: 'medium',
+          source: 'declared-path',
+          reason: `${path} is ${kind} code (declared list)`,
+        });
   }
-  if (stamp !== 'stamped') floors.push({ dimension: 'verification', level: 'high', source: 'no-stamp', reason: `no job-tier verification stamp covers the candidate (the stamp store answers ${stamp})` });
+  if (stamp !== 'stamped')
+    floors.push({
+      dimension: 'verification',
+      level: 'high',
+      source: 'no-stamp',
+      reason: `no job-tier verification stamp covers the candidate (the stamp store answers ${stamp})`,
+    });
   const done = commandsWithResult(checks);
-  const neverRuns = new Set(skipped.filter(entry => NEVER_RUNS.has(entry.reason)).map(entry => entry.command));
-  for (const command of briefChecks) if (!done.has(command) && !neverRuns.has(command)) floors.push({ dimension: 'verification', level: 'high', source: 'check-without-result', reason: `the brief check "${command}" has no result in the checks block` });
+  const neverRuns = new Set(skipped.filter((entry) => NEVER_RUNS.has(entry.reason)).map((entry) => entry.command));
+  for (const command of briefChecks)
+    if (!done.has(command) && !neverRuns.has(command))
+      floors.push({
+        dimension: 'verification',
+        level: 'high',
+        source: 'check-without-result',
+        reason: `the brief check "${command}" has no result in the checks block`,
+      });
   return floors;
 }
 
 const MAX_REASONS = 3;
-const NO_FLOOR = 'none (no person-only path, guard, check, authority, persisted-key or state-directory change, missing stamp or unrun brief check applies)';
+const NO_FLOOR =
+  'none (no person-only path, guard, check, authority, persisted-key or state-directory change, missing stamp or unrun brief check applies)';
 
 /** The one-line floor statement: `none (...)`, or one `<dimension>:<level> (<reasons>)` segment per floored dimension, joined with ` | `. */
 export function floorLine(floors) {
-  const segments = FLOOR_DIMENSIONS.flatMap(dimension => {
-    const own = floors.filter(floor => floor.dimension === dimension);
+  const segments = FLOOR_DIMENSIONS.flatMap((dimension) => {
+    const own = floors.filter((floor) => floor.dimension === dimension);
     if (own.length === 0) return [];
     const level = own.reduce((top, floor) => (levelRank(floor.level) > levelRank(top) ? floor.level : top), 'low');
-    const reasons = own.map(floor => floor.reason.replace(/\s+/gu, ' ')).filter((reason, index, all) => all.indexOf(reason) === index);
+    const reasons = own
+      .map((floor) => floor.reason.replace(/\s+/gu, ' '))
+      .filter((reason, index, all) => all.indexOf(reason) === index);
     const shown = reasons.slice(0, MAX_REASONS).join(' and ');
-    return [`${dimension}:${level} (${shown}${reasons.length > MAX_REASONS ? ` and ${reasons.length - MAX_REASONS} more` : ''})`];
+    return [
+      `${dimension}:${level} (${shown}${reasons.length > MAX_REASONS ? ` and ${reasons.length - MAX_REASONS} more` : ''})`,
+    ];
   });
   return `${FLOOR_LABEL} ${segments.length ? segments.join(' | ') : NO_FLOOR}`;
 }
@@ -85,8 +126,12 @@ const SEGMENT = new RegExp(`^(${FLOOR_DIMENSIONS.join('|')}):(${LEVELS.join('|')
 export function parseFloorLine(line) {
   const prefix = `- ${FLOOR_LABEL}`;
   if (!line.startsWith(prefix)) return [];
-  return line.slice(prefix.length).trim().split(SEGMENT_SPLIT).flatMap(segment => {
-    const found = SEGMENT.exec(segment);
-    return found ? [{ dimension: found[1], level: found[2] }] : [];
-  });
+  return line
+    .slice(prefix.length)
+    .trim()
+    .split(SEGMENT_SPLIT)
+    .flatMap((segment) => {
+      const found = SEGMENT.exec(segment);
+      return found ? [{ dimension: found[1], level: found[2] }] : [];
+    });
 }

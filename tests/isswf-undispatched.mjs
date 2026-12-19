@@ -7,33 +7,40 @@ const source = resolve(process.argv[2] || '.');
 const core = await import(pathToFileURL(join(source, 'tools/isswf-undispatched-core.mjs')));
 const { findUndispatched, freshUndispatched, undispatchedWarning } = core;
 
-const job = (id, status, revision = 1) => `## ${id}\n\n- Status: ${status}\n- Objective: Synthetic\n- Depends on: None\n- Brief: [brief-r${revision}.md](jobs/${id}/brief-r${revision}.md)\n- Blocker: None.\n- Next step: None.\n\n### Acceptance\n\n- Observable outcome\n\n### Evidence\n\n- None.\n`;
+const job = (id, status, revision = 1) =>
+  `## ${id}\n\n- Status: ${status}\n- Objective: Synthetic\n- Depends on: None\n- Brief: [brief-r${revision}.md](jobs/${id}/brief-r${revision}.md)\n- Blocker: None.\n- Next step: None.\n\n### Acceptance\n\n- Observable outcome\n\n### Evidence\n\n- None.\n`;
 const plan = (id, ...jobs) => `# ${id}: Synthetic\n\nType: bug\n\n${jobs.join('\n')}`;
 
 // The in-memory io answers like the Claude `$.fs` and `$.process.run`: a missing path rejects, `list` returns `{ name, kind }`, and `git` answers by exit code.
 // `committed` holds the project-relative paths that exist at HEAD; `gitFails` makes Git itself unavailable.
-const memoryIo = ({ gitCalls = [], project = '/work/project', files = {}, committed = Object.keys(files), gitFails = false } = {}) => {
-  const norm = path => path.replaceAll('\\', '/');
+const memoryIo = ({
+  gitCalls = [],
+  project = '/work/project',
+  files = {},
+  committed = Object.keys(files),
+  gitFails = false,
+} = {}) => {
+  const norm = (path) => path.replaceAll('\\', '/');
   const root = `${norm(project)}/`;
   const all = Object.fromEntries(Object.entries(files).map(([path, text]) => [`${root}${path}`, text]));
   const heads = new Set(committed);
   return {
     project: () => project,
-    read: async path => {
+    read: async (path) => {
       if (!(norm(path) in all)) throw Error('ENOENT');
       return all[norm(path)];
     },
-    list: async dir => {
+    list: async (dir) => {
       const prefix = `${norm(dir)}/`;
       const entries = new Map();
-      for (const path of Object.keys(all).filter(candidate => candidate.startsWith(prefix))) {
+      for (const path of Object.keys(all).filter((candidate) => candidate.startsWith(prefix))) {
         const [name, ...rest] = path.slice(prefix.length).split('/');
         entries.set(name, rest.length ? 'dir' : 'file');
       }
       if (!entries.size) throw Error('ENOENT');
       return [...entries].map(([name, kind]) => ({ name, kind }));
     },
-    git: async argv => {
+    git: async (argv) => {
       gitCalls.push(argv);
       if (gitFails) throw Error('git is not installed');
       const [command, ...rest] = argv;
@@ -50,11 +57,19 @@ const PLAN = '.factory/initiatives/I0001/plan.md';
 const base = (extra = {}) => ({ [PLAN]: plan('I0001', job('J001', 'in-progress')), [BRIEF]: 'brief', ...extra });
 
 const expected = [{ initiative: 'I0001', job: 'J001', briefName: 'brief-r1.md', path: BRIEF }];
-assert.deepEqual(await findUndispatched({ io: memoryIo({ files: base() }) }), expected, 'a committed brief of an in-progress job with no attempt is reported');
-assert.deepEqual(await findUndispatched({ io: memoryIo({ project: 'C:\\work\\project', files: base() }) }), expected, 'a Windows-spelled project root works the same');
+assert.deepEqual(
+  await findUndispatched({ io: memoryIo({ files: base() }) }),
+  expected,
+  'a committed brief of an in-progress job with no attempt is reported',
+);
+assert.deepEqual(
+  await findUndispatched({ io: memoryIo({ project: 'C:\\work\\project', files: base() }) }),
+  expected,
+  'a Windows-spelled project root works the same',
+);
 
 // Each condition that makes the job not a gap.
-const none = async options => assert.deepEqual(await findUndispatched({ io: memoryIo(options) }), []);
+const none = async (options) => assert.deepEqual(await findUndispatched({ io: memoryIo(options) }), []);
 await none({ files: base({ '.factory/initiatives/I0001/jobs/J001/A001.md': 'attempt' }) });
 await none({ files: base(), committed: [] });
 await none({ files: { ...base(), [PLAN]: plan('I0001', job('J001', 'pending')) } });
@@ -64,10 +79,18 @@ await none({ files: { ...base(), [PLAN]: 'not a plan' } });
 await none({ files: {} });
 
 // A review record is not an attempt of the worker.
-assert.deepEqual(await findUndispatched({ io: memoryIo({ files: base({ '.factory/initiatives/I0001/jobs/J001/V001.md': 'review' }) }) }), expected);
+assert.deepEqual(
+  await findUndispatched({
+    io: memoryIo({ files: base({ '.factory/initiatives/I0001/jobs/J001/V001.md': 'review' }) }),
+  }),
+  expected,
+);
 
 // A new brief revision is a different gap: it warns again after the first was shown.
-const r2 = base({ [PLAN]: plan('I0001', job('J001', 'in-progress', 2)), '.factory/initiatives/I0001/jobs/J001/brief-r2.md': 'brief' });
+const r2 = base({
+  [PLAN]: plan('I0001', job('J001', 'in-progress', 2)),
+  '.factory/initiatives/I0001/jobs/J001/brief-r2.md': 'brief',
+});
 const warned = new Set();
 assert.equal(freshUndispatched(expected, warned).length, 1, 'the first sight is fresh');
 assert.equal(freshUndispatched(expected, warned).length, 0, 'the same job and revision warns once');
@@ -76,15 +99,27 @@ assert.equal(second[0].briefName, 'brief-r2.md');
 assert.equal(freshUndispatched(second, warned).length, 1, 'a new revision warns again');
 
 // The line names the job and its brief, on one line.
-assert.equal(undispatchedWarning(expected), `isSWF: I0001/J001 is in-progress with a committed brief (${BRIEF}) and no recorded launch or dispatch. Dispatch it, or record why not, before ending the turn.`);
+assert.equal(
+  undispatchedWarning(expected),
+  `isSWF: I0001/J001 is in-progress with a committed brief (${BRIEF}) and no recorded launch or dispatch. Dispatch it, or record why not, before ending the turn.`,
+);
 assert.equal(undispatchedWarning([]), undefined);
 
 // Cheap records are read before Git: a job with an attempt costs no Git call, and an already-warned gap that is still open is reported again without one.
 {
   const gitCalls = [];
-  assert.deepEqual(await findUndispatched({ io: memoryIo({ gitCalls, files: base({ '.factory/initiatives/I0001/jobs/J001/A001.md': 'attempt' }) }) }), []);
+  assert.deepEqual(
+    await findUndispatched({
+      io: memoryIo({ gitCalls, files: base({ '.factory/initiatives/I0001/jobs/J001/A001.md': 'attempt' }) }),
+    }),
+    [],
+  );
   assert.deepEqual(gitCalls, [], 'no Git call for a job that has an attempt');
-  assert.deepEqual(await findUndispatched({ io: memoryIo({ gitCalls, files: base() }), warned: new Set(['I0001/J001/brief-r1.md']) }), expected, 'a warned gap still open is reported');
+  assert.deepEqual(
+    await findUndispatched({ io: memoryIo({ gitCalls, files: base() }), warned: new Set(['I0001/J001/brief-r1.md']) }),
+    expected,
+    'a warned gap still open is reported',
+  );
   assert.deepEqual(gitCalls, [], 'no Git call for an already-warned job');
 }
 
@@ -92,9 +127,34 @@ assert.equal(undispatchedWarning([]), undefined);
 {
   const hooks = await readFile(join(source, 'hooks/register.tsx'), 'utf8');
   const at = hooks.indexOf("on('turn.complete'");
-  assert.ok(at > 0 && at < hooks.indexOf('options?.initiativesPane !== true'), 'registered whatever the pane option is');
+  assert.ok(
+    at > 0 && at < hooks.indexOf('options?.initiativesPane !== true'),
+    'registered whatever the pane option is',
+  );
   const hook = hooks.slice(at, hooks.indexOf('return next(e)', at));
-  for (const part of ['IS_ACTIVATED', 'turn.agentId === undefined', 'turn.aborted !== true', 'turn.error == null', 'turn.isError !== true', 'findUndispatched(', 'warned', '$.ui.status(text)', '$.ui.status(undefined)']) assert.ok(hook.includes(part), part);
+  for (const part of [
+    'IS_ACTIVATED',
+    'turn.agentId === undefined',
+    'turn.aborted !== true',
+    'turn.error == null',
+    'turn.isError !== true',
+    'findUndispatched(',
+    'warned',
+    '$.ui.status(text)',
+    '$.ui.status(undefined)',
+  ])
+    assert.ok(hook.includes(part), part);
 }
-assert.match(undispatchedWarning([...expected, { initiative: 'I0001', job: 'J002', briefName: 'brief-r1.md', path: '.factory/initiatives/I0001/jobs/J002/brief-r1.md' }]), /^isSWF: I0001\/J001, I0001\/J002 are in-progress/);
+assert.match(
+  undispatchedWarning([
+    ...expected,
+    {
+      initiative: 'I0001',
+      job: 'J002',
+      briefName: 'brief-r1.md',
+      path: '.factory/initiatives/I0001/jobs/J002/brief-r1.md',
+    },
+  ]),
+  /^isSWF: I0001\/J001, I0001\/J002 are in-progress/,
+);
 console.log('isswf-undispatched: ok');

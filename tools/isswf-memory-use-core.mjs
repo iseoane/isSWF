@@ -7,10 +7,12 @@ const CODEGRAPH_TOOL = /^mcp__(?:plugin_codegraph_)?codegraph__/u;
 // `codegraph` in command position (start, or after `;`, `&`, `|`, `(`), optionally behind a path and a Windows suffix; `grep codegraph` or `codegraph-notes.md` is not a call.
 const CODEGRAPH_COMMAND = /(?:^|[;&|(])\s*["']?(?:[^;&|"']*[\\/])?codegraph(?:\.(?:exe|cmd|bat))?(?=["']?(?:\s|$))/iu;
 // A plan or brief file under a state directory, in `/` or `\\` form; the edit tools of Claude (`Edit`, `Write`, `MultiEdit`, `NotebookEdit`) and Pi (`edit`, `write`).
-const PLAN_PATH = /(?:^|[\\/])\.(?:factory|isswf)[\\/]initiatives[\\/][^\\/]+[\\/](?:plan\.md|jobs[\\/][^\\/]+[\\/]brief-r\d+\.md)$/u;
+const PLAN_PATH =
+  /(?:^|[\\/])\.(?:factory|isswf)[\\/]initiatives[\\/][^\\/]+[\\/](?:plan\.md|jobs[\\/][^\\/]+[\\/]brief-r\d+\.md)$/u;
 const EDIT_TOOL = /^(?:edit|write|multiedit|notebookedit)$/iu;
 // `node` running the plan-edit script, in command position; other shell edits of a plan are not recognised.
-const PLAN_EDIT_COMMAND = /(?:^|[;&|(])\s*["']?(?:[^;&|"']*[\\/])?node(?:\.exe)?["']?\s+(?:-\S+\s+)*["']?[^;&|"']*isswf-plan-edit\.mjs(?=["']?(?:\s|$))/iu;
+const PLAN_EDIT_COMMAND =
+  /(?:^|[;&|(])\s*["']?(?:[^;&|"']*[\\/])?node(?:\.exe)?["']?\s+(?:-\S+\s+)*["']?[^;&|"']*isswf-plan-edit\.mjs(?=["']?(?:\s|$))/iu;
 // The agent definitions that list the memory tools; the reviewer reads the bound candidate instead.
 const MEMORY_CHILD = /^(?:isswf:)?isswf-(?:worker|researcher|planner)$/u;
 
@@ -34,7 +36,7 @@ export function callsFromTranscript(text) {
     }
     for (const block of Array.isArray(blocks) ? blocks : []) {
       if (block?.type !== 'tool_use' || typeof block.name !== 'string') continue;
-      const path = EDIT_TOOL.test(block.name) ? block.input?.file_path ?? block.input?.notebook_path : undefined;
+      const path = EDIT_TOOL.test(block.name) ? (block.input?.file_path ?? block.input?.notebook_path) : undefined;
       if (typeof block.input?.command === 'string') calls.push({ tool: block.name, command: block.input.command });
       else calls.push(typeof path === 'string' ? { tool: block.name, path } : { tool: block.name });
     }
@@ -45,18 +47,25 @@ export function callsFromTranscript(text) {
 /** The tools, by display name, that at least one of `calls` (`{ tool, command? }`) used. */
 function usedMemoryTools(calls) {
   const used = [];
-  if (calls.some(call => ENGRAM_TOOL.test(call.tool))) used.push('Engram');
-  if (calls.some(call => CODEGRAPH_TOOL.test(call.tool) || CODEGRAPH_COMMAND.test(call.command ?? ''))) used.push('Codegraph');
+  if (calls.some((call) => ENGRAM_TOOL.test(call.tool))) used.push('Engram');
+  if (calls.some((call) => CODEGRAPH_TOOL.test(call.tool) || CODEGRAPH_COMMAND.test(call.command ?? '')))
+    used.push('Codegraph');
   return used;
 }
 
 /** The available tools, by display name, that none of `calls` used. */
 function unusedMemoryTools({ available, calls = [] }) {
   const seen = new Set(usedMemoryTools(calls));
-  return [['Engram', available?.engram], ['Codegraph', available?.codegraph]].filter(([name, on]) => on && !seen.has(name)).map(([name]) => name);
+  return [
+    ['Engram', available?.engram],
+    ['Codegraph', available?.codegraph],
+  ]
+    .filter(([name, on]) => on && !seen.has(name))
+    .map(([name]) => name);
 }
 
-const isPlanEdit = call => (EDIT_TOOL.test(call.tool) && PLAN_PATH.test(call.path ?? '')) || PLAN_EDIT_COMMAND.test(call.command ?? '');
+const isPlanEdit = (call) =>
+  (EDIT_TOOL.test(call.tool) && PLAN_PATH.test(call.path ?? '')) || PLAN_EDIT_COMMAND.test(call.command ?? '');
 
 /** Whether `call` matters to `memoryUseGaps`: a memory tool call or a plan or brief edit. A host that keeps its calls in memory can keep only these. */
 export function isMemoryUseCall(call) {
@@ -72,7 +81,7 @@ export function memoryUseGaps({ available, calls = [], ordered = true }) {
   const edit = ordered ? calls.findIndex(isPlanEdit) : -1;
   if (edit < 0) return { unused, late: [] };
   const early = new Set(usedMemoryTools(calls.slice(0, edit)));
-  return { unused, late: usedMemoryTools(calls).filter(name => !early.has(name) && available?.[name.toLowerCase()]) };
+  return { unused, late: usedMemoryTools(calls).filter((name) => !early.has(name) && available?.[name.toLowerCase()]) };
 }
 
 /** The clone's `isswf.memoryUseMode`: `enforce` only when it says so, otherwise `observe`. */
@@ -84,10 +93,13 @@ export function memoryUseMode(value) {
 export function memoryUseNote({ scope, unused, late = [], mode = 'observe' }) {
   if (!unused.length && !late.length) return undefined;
   const parts = [];
-  if (unused.length) parts.push(`had ${unused.join(' and ')} available and made no call to ${unused.length > 1 ? 'them' : 'it'}`);
+  if (unused.length)
+    parts.push(`had ${unused.join(' and ')} available and made no call to ${unused.length > 1 ? 'them' : 'it'}`);
   if (late.length) parts.push(`called ${late.join(' and ')} only after the first plan or brief edit`);
   const what = parts.join(', and ');
-  const hold = unused.length ? `this stop is held once so you can use ${unused.length > 1 ? 'them' : 'it'} before finishing` : 'this stop is held once';
+  const hold = unused.length
+    ? `this stop is held once so you can use ${unused.length > 1 ? 'them' : 'it'} before finishing`
+    : 'this stop is held once';
   return mode === 'enforce'
     ? `isSWF memory use: this ${scope} session ${what} (enforce mode; ${hold}).`
     : `isSWF memory use: this ${scope} session ${what} (observe mode; nothing was blocked).`;

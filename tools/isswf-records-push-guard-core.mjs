@@ -10,10 +10,12 @@ const VALUE_OPTIONS = new Set(['--repo', '-o', '--push-option', '--receive-pack'
 const SKIPPED_OPTIONS = new Set(['-d', '--delete', '--tags', '--mirror', '--all', '--branches']);
 // The name of a retrospective (`.agents/roles/references/retrospective.md`, "Return"): ASCII letters, digits, `.`, `_` and `-`, so no separator, space or other letter case of the extension.
 const RETROSPECTIVE_NAME = /^[A-Za-z0-9._-]+\.md$/u;
-const PR_PATH = 'open a pull request for this change, or ask the operator to grant records-only direct pushes in the selected state\'s project-setup.md';
+const PR_PATH =
+  "open a pull request for this change, or ask the operator to grant records-only direct pushes in the selected state's project-setup.md";
 
 // Whether a path has the shape of a retrospective of `state`: a direct Markdown child of its `retrospectives/` directory.
-const isRetrospectivePath = (state, path) => path.startsWith(`${state}/retrospectives/`) && RETROSPECTIVE_NAME.test(path.slice(`${state}/retrospectives/`.length));
+const isRetrospectivePath = (state, path) =>
+  path.startsWith(`${state}/retrospectives/`) && RETROSPECTIVE_NAME.test(path.slice(`${state}/retrospectives/`.length));
 // The proposals page and its Spanish mirror (`docs/en/future-actions.md`) record decisions like a plan's `## Proposals`, so they travel with the records.
 const FUTURE_ACTIONS = ['docs/en/future-actions.md', 'docs/es/future-actions.md'];
 // Whether a path outside `initiatives/` is a record whose file type is still checked: a retrospective or the proposals page.
@@ -22,13 +24,16 @@ const isTypedRecordPath = (state, path) => isRetrospectivePath(state, path) || F
 // The changed retrospectives and proposals pages of `range` that are a regular file on each side that exists; a symlink, a gitlink or an executable file is not.
 // A listing that fails or is cut short leaves paths out, and the caller then refuses them.
 async function regularRecords(root, state, range, git) {
-  const listed = await git(['diff', '--raw', '-z', '--no-renames', range, '--', `${state}/retrospectives`, ...FUTURE_ACTIONS], root);
+  const listed = await git(
+    ['diff', '--raw', '-z', '--no-renames', range, '--', `${state}/retrospectives`, ...FUTURE_ACTIONS],
+    root,
+  );
   const fields = listed.exitCode === 0 ? listed.stdout.split('\0') : [];
   const regular = new Set();
   // Each entry is `:<old mode> <new mode> <old id> <new id> <status>`, then the path.
   for (let index = 0; index + 2 < fields.length; index += 2) {
     const modes = fields[index].slice(1).split(' ').slice(0, 2);
-    if (modes.every(mode => mode === '100644' || mode === '000000')) regular.add(fields[index + 1]);
+    if (modes.every((mode) => mode === '100644' || mode === '000000')) regular.add(fields[index + 1]);
   }
   return regular;
 }
@@ -38,9 +43,15 @@ export function parsePush(args) {
   const operands = [];
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
-    if (arg === '--') { operands.push(...args.slice(index + 1)); break; }
+    if (arg === '--') {
+      operands.push(...args.slice(index + 1));
+      break;
+    }
     if (SKIPPED_OPTIONS.has(arg)) return undefined;
-    if (VALUE_OPTIONS.has(arg)) { index += 1; continue; }
+    if (VALUE_OPTIONS.has(arg)) {
+      index += 1;
+      continue;
+    }
     if (!arg.startsWith('-')) operands.push(arg);
   }
   return { remote: operands[0] ?? 'origin', refspecs: operands.slice(1) };
@@ -82,19 +93,31 @@ export async function checkRecordsPush({ command, cwd, git }) {
       const head = await git(['symbolic-ref', '--short', '-q', 'HEAD'], root);
       const sources = sourcesFor(push.refspecs, base, head.exitCode === 0 ? head.stdout.trim() : undefined);
       for (const from of sources) {
-        const ends = await Promise.all([`${push.remote}/${base}`, from].map(ref => git(['rev-parse', '--verify', '-q', `${ref}^{commit}`], root)));
-        if (ends.some(end => end.exitCode !== 0)) continue;
-        const [baseCommit, sourceCommit] = ends.map(end => end.stdout.trim());
+        const ends = await Promise.all(
+          [`${push.remote}/${base}`, from].map((ref) => git(['rev-parse', '--verify', '-q', `${ref}^{commit}`], root)),
+        );
+        if (ends.some((end) => end.exitCode !== 0)) continue;
+        const [baseCommit, sourceCommit] = ends.map((end) => end.stdout.trim());
         const range = `${baseCommit}..${sourceCommit}`;
         const listed = await git(['diff', '--name-only', '-z', '--no-renames', range], root);
         if (listed.exitCode !== 0) continue;
         const setup = await readSetup(root, baseCommit, git);
         if (setup === undefined) continue;
-        const others = listed.stdout.split('\0').filter(path => path && !path.startsWith(`${setup.state}/initiatives/`));
-        const regular = others.some(path => isTypedRecordPath(setup.state, path)) ? await regularRecords(root, setup.state, range, git) : new Set();
-        const offending = others.find(path => !isTypedRecordPath(setup.state, path) || !regular.has(path));
-        if (offending !== undefined) return { deny: `isSWF records push guard: git push to ${base} refused. ${offending} is not a work record under ${setup.state}/initiatives/, a regular Markdown file directly under ${setup.state}/retrospectives/ or docs/en|es/future-actions.md, so the change keeps the pull request path: ${PR_PATH}. This is a process rule, not a retry signal: do not rephrase the command to get past it.` };
-        if (!setup.granted) return { deny: `isSWF records push guard: git push to ${base} refused. ${setup.state}/project-setup.md does not record the grant "- Records-only direct push: granted", so even a records-only change keeps the pull request path: ${PR_PATH}. This is a process rule, not a retry signal: do not rephrase the command to get past it.` };
+        const others = listed.stdout
+          .split('\0')
+          .filter((path) => path && !path.startsWith(`${setup.state}/initiatives/`));
+        const regular = others.some((path) => isTypedRecordPath(setup.state, path))
+          ? await regularRecords(root, setup.state, range, git)
+          : new Set();
+        const offending = others.find((path) => !isTypedRecordPath(setup.state, path) || !regular.has(path));
+        if (offending !== undefined)
+          return {
+            deny: `isSWF records push guard: git push to ${base} refused. ${offending} is not a work record under ${setup.state}/initiatives/, a regular Markdown file directly under ${setup.state}/retrospectives/ or docs/en|es/future-actions.md, so the change keeps the pull request path: ${PR_PATH}. This is a process rule, not a retry signal: do not rephrase the command to get past it.`,
+          };
+        if (!setup.granted)
+          return {
+            deny: `isSWF records push guard: git push to ${base} refused. ${setup.state}/project-setup.md does not record the grant "- Records-only direct push: granted", so even a records-only change keeps the pull request path: ${PR_PATH}. This is a process rule, not a retry signal: do not rephrase the command to get past it.`,
+          };
       }
     }
     return {};
@@ -111,7 +134,7 @@ const readGrant = async (root, ref, state, git) => {
 
 // The selected state and its grant, or undefined when `ref` has no isSWF state directory at all.
 async function readSetup(root, ref, git) {
-  const hasState = async state => (await git(['cat-file', '-e', `${ref}:${state}`], root)).exitCode === 0;
+  const hasState = async (state) => (await git(['cat-file', '-e', `${ref}:${state}`], root)).exitCode === 0;
   if (!(await hasState('.isswf')) && !(await hasState('.factory'))) return undefined;
   const modern = await readGrant(root, ref, '.isswf', git);
   if (modern !== undefined) return { state: '.isswf', granted: modern };

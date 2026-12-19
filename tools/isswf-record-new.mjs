@@ -8,7 +8,22 @@ import { isIdentifier } from './isswf-plan-edit-core.mjs';
 import { checkRecord, launchViolations, ruleHint } from './isswf-record-check-core.mjs';
 import { reviewIds } from './isswf-handoff-coverage-core.mjs';
 import { launchesFor, siblingsOf } from './isswf-launch-notes.mjs';
-import { completeText, extractReport, insertFloorLine, isUnfilledReview, keepFloorLine, keepPreparedResolutions, keepReviewIdentity, nextRecordId, recordBase, recordError, recordPrefix, renderRecord, reviewCandidate, reviewRecordText } from './isswf-record-new-core.mjs';
+import {
+  completeText,
+  extractReport,
+  insertFloorLine,
+  isUnfilledReview,
+  keepFloorLine,
+  keepPreparedResolutions,
+  keepReviewIdentity,
+  nextRecordId,
+  recordBase,
+  recordError,
+  recordPrefix,
+  renderRecord,
+  reviewCandidate,
+  reviewRecordText,
+} from './isswf-record-new-core.mjs';
 import { parseRunLine } from './isswf-snapshot-core.mjs';
 import { stateDirectory } from './project-state.mjs';
 import { locateGit } from './trusted-git.mjs';
@@ -22,30 +37,47 @@ const ROLES = { attempt: ['worker', 'diagnostician', 'researcher', 'planner', 'c
 /** Runs Git in `cwd` through the shared runner with literal pathspecs and returns its stdout as text. */
 export async function gitIn(cwd) {
   const binding = { repository: cwd, gitExecutable: await locateGit(), timeoutMs: GIT_TIMEOUT_MS };
-  return args => runGit(binding, args, Date.now() + GIT_TIMEOUT_MS, GIT_MAX_BUFFER, { GIT_LITERAL_PATHSPECS: '1' }).toString('utf8');
+  return (args) =>
+    runGit(binding, args, Date.now() + GIT_TIMEOUT_MS, GIT_MAX_BUFFER, { GIT_LITERAL_PATHSPECS: '1' }).toString('utf8');
 }
 
 export async function jobTarget({ project, initiative, job }) {
   if (typeof project !== 'string' || !isAbsolute(project)) throw recordError('invalid-project');
   if (!/^I\d+$/u.test(initiative ?? '')) throw recordError('invalid-initiative');
   if (!isIdentifier(job ?? '')) throw recordError('invalid-job');
-  const root = resolve(project), state = stateDirectory(root);
+  const root = resolve(project),
+    state = stateDirectory(root);
   // A mistyped project fails with `state-not-found` instead of passing for a project whose job has no records yet.
   if (!(await lstat(join(root, state)).catch(() => undefined))?.isDirectory()) throw recordError('state-not-found');
   return { root, state, relative: `${state}/initiatives/${initiative}/jobs/${job}` };
 }
 
-const childNames = (output, prefix) => output.split('\0').filter(path => path.startsWith(prefix) && !path.slice(prefix.length).includes('/')).map(path => path.slice(prefix.length));
+const childNames = (output, prefix) =>
+  output
+    .split('\0')
+    .filter((path) => path.startsWith(prefix) && !path.slice(prefix.length).includes('/'))
+    .map((path) => path.slice(prefix.length));
 
 /** Every file name the job directory has in the working tree, the index, HEAD and each local and remote-tracking branch. */
 export async function recordNames({ root, relative: jobRelative }, git) {
   const directory = `${jobRelative}/`;
-  const names = new Set((await readdir(join(root, jobRelative)).catch(() => [])));
+  const names = new Set(await readdir(join(root, jobRelative)).catch(() => []));
   for (const name of childNames(git(['ls-files', '-z', '--', directory]), directory)) names.add(name);
-  const tips = new Set(git(['for-each-ref', '--format=%(objectname)%00', 'refs/heads', 'refs/remotes']).split('\0').map(line => line.trim()).filter(Boolean));
+  const tips = new Set(
+    git(['for-each-ref', '--format=%(objectname)%00', 'refs/heads', 'refs/remotes'])
+      .split('\0')
+      .map((line) => line.trim())
+      .filter(Boolean),
+  );
   // HEAD may be unborn, and a detached HEAD is on no branch.
-  try { tips.add(git(['rev-parse', '--verify', '-q', 'HEAD^{commit}']).trim()); } catch { /* no commit yet */ }
-  for (const tip of tips) for (const name of childNames(git(['ls-tree', '-z', '--name-only', tip, '--', directory]), directory)) names.add(name);
+  try {
+    tips.add(git(['rev-parse', '--verify', '-q', 'HEAD^{commit}']).trim());
+  } catch {
+    /* no commit yet */
+  }
+  for (const tip of tips)
+    for (const name of childNames(git(['ls-tree', '-z', '--name-only', tip, '--', directory]), directory))
+      names.add(name);
   return names;
 }
 
@@ -72,11 +104,18 @@ export function knownRun(run) {
 }
 
 export function assertCommit(git, sha, flag) {
-  try { git(['rev-parse', '--verify', '-q', `${sha}^{commit}`]); } catch { throw recordError('commit-not-found', { field: flag }); }
+  try {
+    git(['rev-parse', '--verify', '-q', `${sha}^{commit}`]);
+  } catch {
+    throw recordError('commit-not-found', { field: flag });
+  }
 }
 
 export function briefOf(brief, { root, relative: jobRelative }) {
-  const path = (typeof brief === 'string' && isAbsolute(brief) ? relative(root, brief) : String(brief)).split(sep).join('/').replaceAll('\\', '/');
+  const path = (typeof brief === 'string' && isAbsolute(brief) ? relative(root, brief) : String(brief))
+    .split(sep)
+    .join('/')
+    .replaceAll('\\', '/');
   const revision = /^brief-r([1-9]\d*)\.md$/u.exec(path.slice(jobRelative.length + 1))?.[1];
   if (!path.startsWith(`${jobRelative}/`) || revision === undefined) throw recordError('invalid-brief');
   return { path, revision };
@@ -84,7 +123,11 @@ export function briefOf(brief, { root, relative: jobRelative }) {
 
 /** The text of `path` in the checkpoint commit, or undefined when that commit does not track it. */
 function showAt(git, checkpoint, path) {
-  try { return git(['show', `${checkpoint}:${path}`]); } catch { return undefined; }
+  try {
+    return git(['show', `${checkpoint}:${path}`]);
+  } catch {
+    return undefined;
+  }
 }
 
 // A worker's checkout may lack the brief the coordinator committed at the checkpoint; only a brief in neither place is refused.
@@ -95,24 +138,39 @@ export async function requireBrief({ root }, brief, git, checkpoint) {
 
 /** Whether `checkpoint` is in the history of the tree's HEAD; an unborn HEAD has no history. */
 function isAncestor(git, checkpoint) {
-  try { git(['merge-base', '--is-ancestor', checkpoint, 'HEAD']); return true; } catch { return false; }
+  try {
+    git(['merge-base', '--is-ancestor', checkpoint, 'HEAD']);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
-const planJob = (text, job) => parsePlan(text).find(candidate => candidate.id === job);
+const planJob = (text, job) => parsePlan(text).find((candidate) => candidate.id === job);
 
 // The job must be in progress in the working tree's plan or in the plan at the checkpoint. When the tree's plan lists the job, the checkpoint counts only if it is outside
 // the tree's history: a checkpoint already in that history is older than the tree's plan, while one on main that the branch has not merged yet is newer.
 export async function requireInProgress({ root, state }, initiative, job, git, checkpoint) {
   const planPath = `${state}/initiatives/${initiative}/plan.md`;
-  const text = await readFile(join(root, planPath), 'utf8').catch(error => { if (error.code !== 'ENOENT') throw recordError('unreadable-plan'); });
+  const text = await readFile(join(root, planPath), 'utf8').catch((error) => {
+    if (error.code !== 'ENOENT') throw recordError('unreadable-plan');
+  });
   let found;
   if (text !== undefined) {
-    try { found = planJob(text, job); } catch (error) { throw recordError('current-plan-invalid', { planError: planErrorDetail(error) }); }
+    try {
+      found = planJob(text, job);
+    } catch (error) {
+      throw recordError('current-plan-invalid', { planError: planErrorDetail(error) });
+    }
     if (found?.reportedStatus === 'in-progress') return;
     if (found && isAncestor(git, checkpoint)) throw recordError('job-not-in-progress', { job });
   }
   const atCheckpoint = showAt(git, checkpoint, planPath);
-  try { if (atCheckpoint !== undefined && planJob(atCheckpoint, job)?.reportedStatus === 'in-progress') return; } catch { /* an unparsable checkpoint plan grants nothing */ }
+  try {
+    if (atCheckpoint !== undefined && planJob(atCheckpoint, job)?.reportedStatus === 'in-progress') return;
+  } catch {
+    /* an unparsable checkpoint plan grants nothing */
+  }
   if (text === undefined) throw recordError('plan-not-found');
   if (!found) throw recordError('job-not-found', { job });
   throw recordError('job-not-in-progress', { job });
@@ -123,7 +181,24 @@ export async function requireInProgress({ root, state }, initiative, job, git, c
  * It does not commit the file. `beforeLink` lets a test act between the checks and the publication.
  */
 export async function createRecord(input) {
-  const { initiative, job, kind, id, role, checkpoint, base, model, effort, run, round, checkout, branch, candidate, floorLine, beforeLink } = input;
+  const {
+    initiative,
+    job,
+    kind,
+    id,
+    role,
+    checkpoint,
+    base,
+    model,
+    effort,
+    run,
+    round,
+    checkout,
+    branch,
+    candidate,
+    floorLine,
+    beforeLink,
+  } = input;
   const target = await jobTarget(input);
   const prefix = recordPrefix(kind);
   if (!new RegExp(`^${prefix}\\d{3}$`, 'u').test(id ?? '')) throw recordError('invalid-id');
@@ -146,7 +221,11 @@ export async function createRecord(input) {
   const names = await recordNames(target, git);
   const expectedId = nextRecordId(kind, names);
   if (id !== expectedId) throw recordError('id-not-next', { expected: expectedId });
-  for (const [sha, flag] of [[base, 'base'], [candidate, 'candidate']]) if (sha !== undefined) assertCommit(git, sha, flag);
+  for (const [sha, flag] of [
+    [base, 'base'],
+    [candidate, 'candidate'],
+  ])
+    if (sha !== undefined) assertCommit(git, sha, flag);
 
   // The coordinator has no role file; an attempt it writes itself names its skill, as the snapshot reader expects.
   const profilePath = role === 'coordinator' ? '.agents/skills/isswf-coordinator/SKILL.md' : `.agents/roles/${role}.md`;
@@ -154,10 +233,25 @@ export async function createRecord(input) {
   const workDir = checkout ?? target.root;
   let currentBranch = branch;
   if (currentBranch === undefined) {
-    try { currentBranch = (await gitIn(workDir))(['symbolic-ref', '-q', '--short', 'HEAD']).trim() || undefined; } catch { /* a detached HEAD has no branch */ }
+    try {
+      currentBranch = (await gitIn(workDir))(['symbolic-ref', '-q', '--short', 'HEAD']).trim() || undefined;
+    } catch {
+      /* a detached HEAD has no branch */
+    }
   }
   const data = {
-    initiative, job, id, kind, run, brief: brief.path, revision: brief.revision, checkpoint, base, candidate, model, effort,
+    initiative,
+    job,
+    id,
+    kind,
+    run,
+    brief: brief.path,
+    revision: brief.revision,
+    checkpoint,
+    base,
+    candidate,
+    model,
+    effort,
     round: round === undefined ? undefined : Number(round),
     plan: `${target.state}/initiatives/${initiative}/plan.md`,
     profile: { path: profilePath, blob: blobAt(git, checkpoint, profilePath) },
@@ -168,7 +262,10 @@ export async function createRecord(input) {
     priorReviews: reviewIds(names),
     timestamp: `${new Date().toISOString().replace(/\.\d+Z$/u, 'Z')} (UTC)`,
   };
-  const template = (await readFile(join(FACTORY_ROOT, '.factory/templates', `${kind}.md`), 'utf8')).replaceAll('\r\n', '\n');
+  const template = (await readFile(join(FACTORY_ROOT, '.factory/templates', `${kind}.md`), 'utf8')).replaceAll(
+    '\r\n',
+    '\n',
+  );
   const rendered = renderRecord({ template, kind, data });
   const text = floorLine === undefined ? rendered : insertFloorLine({ text: rendered, line: floorLine });
   const path = join(target.root, target.relative, `${id}.md`);
@@ -198,15 +295,31 @@ export async function completeRecord(input) {
   const siblings = launches.length ? await siblingsOf(path) : [];
   let filled;
   await editFile({
-    path, what: 'record', beforeRename,
-    edit: text => {
+    path,
+    what: 'record',
+    beforeRename,
+    edit: (text) => {
       const base = recordBase(kind, text);
       assertCommit(git, base, 'base');
-      const paths = git(['-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', '-z', base, candidate]).split('\0').filter(Boolean);
-      const commits = kind === 'attempt' ? git(['rev-list', '--reverse', `${base}..${candidate}`]).split('\n').filter(Boolean) : undefined;
+      const paths = git(['-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', '-z', base, candidate])
+        .split('\0')
+        .filter(Boolean);
+      const commits =
+        kind === 'attempt'
+          ? git(['rev-list', '--reverse', `${base}..${candidate}`])
+              .split('\n')
+              .filter(Boolean)
+          : undefined;
       const completed = completeText({ text, kind, candidate, paths, commits, run });
       ({ filled } = completed);
-      const missing = launchViolations({ path, text: completed.text, name: `${record}.md`, launches, siblings, offerRunFlag: true });
+      const missing = launchViolations({
+        path,
+        text: completed.text,
+        name: `${record}.md`,
+        launches,
+        siblings,
+        offerRunFlag: true,
+      });
       if (missing.length) throw recordError('run-line-missing', { violations: missing });
       return completed.text;
     },
@@ -224,7 +337,8 @@ async function readReportFile(report) {
   const reportPath = isAbsolute(report) ? report : driveRelative ? resolve(report) : `${process.cwd()}${sep}${report}`;
   // `stat` follows a symlink, so a linked report is read when its target is a regular file under the cap.
   const info = await stat(reportPath).catch(() => undefined);
-  if (!info?.isFile() || info.size > MAX_REPORT_BYTES) throw recordError('report-not-found', { detail: ruleHint('report-not-found', 'V') });
+  if (!info?.isFile() || info.size > MAX_REPORT_BYTES)
+    throw recordError('report-not-found', { detail: ruleHint('report-not-found', 'V') });
   return readFile(reportPath, 'utf8');
 }
 
@@ -241,9 +355,18 @@ export async function writeReviewFromReport(input) {
   if (!/^V\d{3}$/u.test(record ?? '')) throw recordError('invalid-record');
   if (run !== undefined && !knownRun(run)) throw recordError('invalid-run');
   if (reportText === undefined && (typeof report !== 'string' || report === '')) throw recordError('invalid-report');
-  const reportSource = reportText ?? await readReportFile(report);
-  const template = (await readFile(join(FACTORY_ROOT, '.factory/templates/review.md'), 'utf8')).replaceAll('\r\n', '\n');
-  const text = reviewRecordText({ report: extractReport(reportSource), template, run, now: new Date().toISOString(), timestamp });
+  const reportSource = reportText ?? (await readReportFile(report));
+  const template = (await readFile(join(FACTORY_ROOT, '.factory/templates/review.md'), 'utf8')).replaceAll(
+    '\r\n',
+    '\n',
+  );
+  const text = reviewRecordText({
+    report: extractReport(reportSource),
+    template,
+    run,
+    now: new Date().toISOString(),
+    timestamp,
+  });
   const path = join(target.root, target.relative, `${record}.md`);
   const { violations } = checkRecord({ path, text });
   if (violations.length) throw recordError('invalid-record', { violations });
@@ -255,10 +378,21 @@ export async function writeReviewFromReport(input) {
     await mkdir(dirname(path), { recursive: true });
     await createExclusive({ path, text, existsCode: 'record-exists', beforeLink });
   } else {
-    await editFile({ path, what: 'record', beforeRename, edit: existing => {
-      if (!isUnfilledReview(existing)) throw recordError('record-exists');
-      return keepPreparedResolutions({ text: keepFloorLine({ text: keepReviewIdentity({ text, existing, keepRound: reportText !== undefined }), existing }), existing });
-    } });
+    await editFile({
+      path,
+      what: 'record',
+      beforeRename,
+      edit: (existing) => {
+        if (!isUnfilledReview(existing)) throw recordError('record-exists');
+        return keepPreparedResolutions({
+          text: keepFloorLine({
+            text: keepReviewIdentity({ text, existing, keepRound: reportText !== undefined }),
+            existing,
+          }),
+          existing,
+        });
+      },
+    });
   }
   return { ok: true, initiative, job, record, path, violations };
 }
@@ -266,7 +400,10 @@ export async function writeReviewFromReport(input) {
 const LOCATION = ['--project', '--initiative', '--job'];
 const commands = {
   next: { required: [...LOCATION, '--kind'], optional: [] },
-  create: { required: [...LOCATION, '--kind', '--id', '--role', '--brief', '--checkpoint', '--base', '--model', '--effort'], optional: ['--run', '--launch-result', '--round', '--checkout', '--branch', '--candidate'] },
+  create: {
+    required: [...LOCATION, '--kind', '--id', '--role', '--brief', '--checkpoint', '--base', '--model', '--effort'],
+    optional: ['--run', '--launch-result', '--round', '--checkout', '--branch', '--candidate'],
+  },
   complete: { required: [...LOCATION, '--record', '--candidate'], optional: ['--run', '--launch-result'] },
   'review-from': { required: [...LOCATION, '--record', '--report'], optional: ['--run', '--launch-result'] },
 };
@@ -278,20 +415,28 @@ function parseArgs([command, ...parts]) {
   const args = {};
   for (let i = 0; i < parts.length; i += 2) {
     const [flag, value] = [parts[i], parts[i + 1]];
-    if (![...flags.required, ...flags.optional].includes(flag) || value === undefined || Object.hasOwn(args, flag)) throw recordError('usage');
+    if (![...flags.required, ...flags.optional].includes(flag) || value === undefined || Object.hasOwn(args, flag))
+      throw recordError('usage');
     args[flag] = value;
   }
-  if (flags.required.some(flag => args[flag] === undefined)) throw recordError('usage');
+  if (flags.required.some((flag) => args[flag] === undefined)) throw recordError('usage');
   return { command, args };
 }
 
 /** The Run value from an isswf-dispatch result file, so the coordinator copies no identity by hand. */
 async function launchRun(file) {
   let result;
-  try { result = JSON.parse(await readFile(file, 'utf8')); } catch { throw recordError('launch-result-invalid', { file }); }
+  try {
+    result = JSON.parse(await readFile(file, 'utf8'));
+  } catch {
+    throw recordError('launch-result-invalid', { file });
+  }
   const id = result?.dispatchId;
   const recordDir = result?.recordDir;
-  const run = typeof id === 'string' && typeof recordDir === 'string' && isAbsolute(recordDir) ? `dispatch id=${id} dir=${recordDir}` : '';
+  const run =
+    typeof id === 'string' && typeof recordDir === 'string' && isAbsolute(recordDir)
+      ? `dispatch id=${id} dir=${recordDir}`
+      : '';
   if (!run || !parseRunLine(`- Run: ${run}`)) throw recordError('launch-result-invalid', { file });
   return run;
 }
@@ -303,13 +448,36 @@ async function run(argv) {
     args['--run'] = await launchRun(args['--launch-result']);
   }
   const location = { project: args['--project'], initiative: args['--initiative'], job: args['--job'] };
-  if (command === 'review-from') return writeReviewFromReport({ ...location, record: args['--record'], report: args['--report'], run: args['--run'] });
-  if (command === 'complete') return completeRecord({ ...location, record: args['--record'], candidate: args['--candidate'], run: args['--run'] });
+  if (command === 'review-from')
+    return writeReviewFromReport({
+      ...location,
+      record: args['--record'],
+      report: args['--report'],
+      run: args['--run'],
+    });
+  if (command === 'complete')
+    return completeRecord({
+      ...location,
+      record: args['--record'],
+      candidate: args['--candidate'],
+      run: args['--run'],
+    });
   const input = { ...location, kind: args['--kind'] };
   if (command === 'next') return { ok: true, ...input, id: await nextId(input) };
   return createRecord({
-    ...input, id: args['--id'], role: args['--role'], brief: args['--brief'], checkpoint: args['--checkpoint'], base: args['--base'],
-    model: args['--model'], effort: args['--effort'], run: args['--run'], round: args['--round'], checkout: args['--checkout'], branch: args['--branch'], candidate: args['--candidate'],
+    ...input,
+    id: args['--id'],
+    role: args['--role'],
+    brief: args['--brief'],
+    checkpoint: args['--checkpoint'],
+    base: args['--base'],
+    model: args['--model'],
+    effort: args['--effort'],
+    run: args['--run'],
+    round: args['--round'],
+    checkout: args['--checkout'],
+    branch: args['--branch'],
+    candidate: args['--candidate'],
   });
 }
 
@@ -319,7 +487,13 @@ export async function cliResult(argv) {
     const out = await run(argv);
     return { exitCode: 0, out, text: JSON.stringify(out) };
   } catch (error) {
-    const out = { ok: false, ...planErrorDetail(error), ...(error.expected && { expected: error.expected }), ...(error.planError && { planError: error.planError }), ...(error.violations && { violations: error.violations }) };
+    const out = {
+      ok: false,
+      ...planErrorDetail(error),
+      ...(error.expected && { expected: error.expected }),
+      ...(error.planError && { planError: error.planError }),
+      ...(error.violations && { violations: error.violations }),
+    };
     return { exitCode: 1, out, text: JSON.stringify(out) };
   }
 }

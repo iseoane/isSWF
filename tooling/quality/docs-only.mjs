@@ -8,7 +8,11 @@ const DOCS_ONLY = /^(?:docs\/|[^/]+\.md$|\.(?:factory|isswf)\/initiatives\/)/u;
 const DIAGRAM = /^docs\/(?:diagrams\/|.*\.(?:svg|html)$)/u;
 
 export function docsOnly(paths) {
-  return paths.length > 0 && paths.every(path => DOCS_ONLY.test(path) && !DIAGRAM.test(path) && !path.split('/').includes('..')) && packagedFileSet(paths).length === 0;
+  return (
+    paths.length > 0 &&
+    paths.every((path) => DOCS_ONLY.test(path) && !DIAGRAM.test(path) && !path.split('/').includes('..')) &&
+    packagedFileSet(paths).length === 0
+  );
 }
 
 async function main() {

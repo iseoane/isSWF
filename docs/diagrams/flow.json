@@ -33,7 +33,10 @@
   },
   "nodes": [
     {
-      "id": "you", "kind": "operator", "x": 380, "y": 55,
+      "id": "you",
+      "kind": "operator",
+      "x": 380,
+      "y": 55,
       "label": { "en": "You ask for something", "es": "Tú pides algo" },
       "sub": { "en": "an improvement, a bug, docs…", "es": "una mejora, un fallo, docs…" },
       "who": {
@@ -42,7 +45,8 @@
       },
       "questions": [
         {
-          "id": "you-decide", "to": "coord",
+          "id": "you-decide",
+          "to": "coord",
           "ask": { "en": "What can only I decide?", "es": "¿Qué cosas solo puedo decidir yo?" },
           "yes": {
             "en": "What the product should do, whether the result is acceptable, and any publishing, merging or extra spending that was not already granted. Everything else is decided inside what you already authorized.",
@@ -57,7 +61,10 @@
       "guards": []
     },
     {
-      "id": "coord", "kind": "coordinator", "x": 380, "y": 200,
+      "id": "coord",
+      "kind": "coordinator",
+      "x": 380,
+      "y": 200,
       "label": { "en": "Coordinator", "es": "Coordinador" },
       "sub": { "en": "organizes and hands out work", "es": "organiza y reparte" },
       "who": {
@@ -73,15 +80,21 @@
             "es": "Busca pruebas en el código antes de proponer hacerlo otra vez."
           },
           "no": { "en": "It moves on to the next question.", "es": "Pasa a la siguiente pregunta." },
-          "cites": [{ "label": "isswf-coordinator planning", "path": ".agents/skills/isswf-coordinator/references/planning.md" }]
+          "cites": [
+            { "label": "isswf-coordinator planning", "path": ".agents/skills/isswf-coordinator/references/planning.md" }
+          ]
         },
         {
-          "id": "coord-interview", "to": "interview",
+          "id": "coord-interview",
+          "to": "interview",
           "ask": {
             "en": "Can I prepare the brief without having to guess anything?",
             "es": "¿Puedo preparar el brief sin tener que suponer nada?"
           },
-          "yes": { "en": "It prepares the brief directly, with no interview.", "es": "Prepara el brief directamente, sin entrevista." },
+          "yes": {
+            "en": "It prepares the brief directly, with no interview.",
+            "es": "Prepara el brief directamente, sin entrevista."
+          },
           "no": {
             "en": "It offers a short interview in one line. You can accept it or skip it.",
             "es": "Te propone una entrevista corta en una línea. Puedes aceptarla o saltarla."
@@ -92,20 +105,25 @@
           ]
         },
         {
-          "id": "coord-research", "to": "research",
+          "id": "coord-research",
+          "to": "research",
           "ask": {
             "en": "Is a technical fact missing that reading the code will not reveal?",
             "es": "¿Falta un dato técnico que leer el código no va a revelar?"
           },
           "yes": { "en": "It calls the researcher.", "es": "Llama al investigador." },
-          "no": { "en": "Reading the code is enough, so it does that itself.", "es": "Basta con leer el código, así que lo hace él mismo." },
+          "no": {
+            "en": "Reading the code is enough, so it does that itself.",
+            "es": "Basta con leer el código, así que lo hace él mismo."
+          },
           "cites": [
             { "label": "researcher.md", "path": ".agents/roles/researcher.md" },
             { "label": "isswf-coordinator planning", "path": ".agents/skills/isswf-coordinator/references/planning.md" }
           ]
         },
         {
-          "id": "coord-bug", "to": "diag",
+          "id": "coord-bug",
+          "to": "diag",
           "ask": {
             "en": "Is it a bug whose cause is clear and reproducible locally?",
             "es": "¿Es un fallo con causa clara y reproducible en local?"
@@ -124,14 +142,20 @@
           ]
         },
         {
-          "id": "coord-clear", "to": "plan",
+          "id": "coord-clear",
+          "to": "plan",
           "ask": {
             "en": "Are the objective and the acceptance already clear, with nothing to look up?",
             "es": "¿Están ya claros el objetivo y cuándo se da por bueno, sin nada que investigar?"
           },
           "yes": { "en": "It goes straight to preparing the brief.", "es": "Pasa directamente a preparar el brief." },
-          "no": { "en": "It takes the matching detour above first.", "es": "Antes hace el desvío que corresponda de los de arriba." },
-          "cites": [{ "label": "isswf-coordinator planning", "path": ".agents/skills/isswf-coordinator/references/planning.md" }]
+          "no": {
+            "en": "It takes the matching detour above first.",
+            "es": "Antes hace el desvío que corresponda de los de arriba."
+          },
+          "cites": [
+            { "label": "isswf-coordinator planning", "path": ".agents/skills/isswf-coordinator/references/planning.md" }
+          ]
         },
         {
           "id": "coord-human",
@@ -162,7 +186,11 @@
       ]
     },
     {
-      "id": "interview", "kind": "helper", "optional": true, "x": 110, "y": 370,
+      "id": "interview",
+      "kind": "helper",
+      "optional": true,
+      "x": 110,
+      "y": 370,
       "label": { "en": "Interview with you", "es": "Entrevista contigo" },
       "sub": { "en": "only if there are gaps", "es": "solo si hay huecos" },
       "who": {
@@ -171,7 +199,8 @@
       },
       "questions": [
         {
-          "id": "interview-needed", "to": "plan",
+          "id": "interview-needed",
+          "to": "plan",
           "ask": {
             "en": "Is it a new feature, a change users can see, a concept missing from the glossary or acceptance that is not written down?",
             "es": "¿Es una funcionalidad nueva, un cambio que el usuario ve, un concepto que falta en el glosario o un criterio de aceptación sin escribir?"
@@ -190,7 +219,11 @@
       "guards": []
     },
     {
-      "id": "research", "kind": "helper", "optional": true, "x": 300, "y": 370,
+      "id": "research",
+      "kind": "helper",
+      "optional": true,
+      "x": 300,
+      "y": 370,
       "label": { "en": "Researcher", "es": "Investigador" },
       "sub": { "en": "only looks, never edits", "es": "solo mira, no toca" },
       "who": {
@@ -212,7 +245,8 @@
           ]
         },
         {
-          "id": "research-match", "to": "plan",
+          "id": "research-match",
+          "to": "plan",
           "ask": {
             "en": "Do the documents I was given match the code as it is now?",
             "es": "¿Los documentos que me dieron coinciden con el código tal como está ahora?"
@@ -231,7 +265,11 @@
       "guards": []
     },
     {
-      "id": "diag", "kind": "helper", "optional": true, "x": 650, "y": 370,
+      "id": "diag",
+      "kind": "helper",
+      "optional": true,
+      "x": 650,
+      "y": 370,
       "label": { "en": "Diagnostician", "es": "Diagnosticador" },
       "sub": { "en": "for hard bugs", "es": "para fallos difíciles" },
       "who": {
@@ -240,7 +278,8 @@
       },
       "questions": [
         {
-          "id": "diag-reproduce", "to": "plan",
+          "id": "diag-reproduce",
+          "to": "plan",
           "ask": { "en": "Can I reproduce the failure?", "es": "¿Puedo reproducir el fallo?" },
           "yes": {
             "en": "It gathers evidence of the cause and returns a diagnosis with a recommended next step.",
@@ -260,7 +299,10 @@
       "guards": []
     },
     {
-      "id": "plan", "kind": "coordinator", "x": 380, "y": 550,
+      "id": "plan",
+      "kind": "coordinator",
+      "x": 380,
+      "y": 550,
       "label": { "en": "Coordinator prepares the brief", "es": "Coordinador prepara el brief" },
       "sub": { "en": "what, how to check it, which guides", "es": "qué, cómo se comprueba, con qué guías" },
       "who": {
@@ -269,8 +311,12 @@
       },
       "questions": [
         {
-          "id": "plan-reclassify", "to": "coord",
-          "ask": { "en": "Does what was found change what I thought?", "es": "¿Lo investigado cambia lo que yo pensaba?" },
+          "id": "plan-reclassify",
+          "to": "coord",
+          "ask": {
+            "en": "Does what was found change what I thought?",
+            "es": "¿Lo investigado cambia lo que yo pensaba?"
+          },
           "yes": {
             "en": "It re-plans. Several modules, shared contracts or unstable tests are signals, not thresholds, and may lead it to ask for a planner.",
             "es": "Replantea el plan. Varios módulos, contratos compartidos o pruebas inestables son señales, no umbrales, y pueden llevarle a pedir un planificador."
@@ -312,7 +358,9 @@
           },
           "yes": { "en": "It adds the verification guide.", "es": "Añade la guía de verificación." },
           "no": { "en": "It leaves it out.", "es": "No la añade." },
-          "cites": [{ "label": "verification-principles.md", "path": ".agents/roles/references/verification-principles.md" }]
+          "cites": [
+            { "label": "verification-principles.md", "path": ".agents/roles/references/verification-principles.md" }
+          ]
         },
         {
           "id": "plan-tdd",
@@ -357,7 +405,8 @@
           ]
         },
         {
-          "id": "plan-ready", "to": "worker",
+          "id": "plan-ready",
+          "to": "worker",
           "ask": { "en": "Is the brief ready to launch?", "es": "¿Está el brief listo para lanzarlo?" },
           "yes": {
             "en": "It launches the worker, once your explicit start instruction is on record.",
@@ -393,7 +442,10 @@
       ]
     },
     {
-      "id": "worker", "kind": "helper", "x": 380, "y": 720,
+      "id": "worker",
+      "kind": "helper",
+      "x": 380,
+      "y": 720,
       "label": { "en": "Worker", "es": "Implementador" },
       "sub": { "en": "makes the change", "es": "hace el cambio" },
       "who": {
@@ -441,7 +493,8 @@
           "cites": [{ "label": "worker.md", "path": ".agents/roles/worker.md" }]
         },
         {
-          "id": "worker-done", "to": "review",
+          "id": "worker-done",
+          "to": "review",
           "ask": { "en": "Is it finished and checked?", "es": "¿Ha terminado y lo ha comprobado?" },
           "yes": {
             "en": "It writes its report in an attempt record, marked complete, partial or blocked. The coordinator then decides on review.",
@@ -490,7 +543,11 @@
       ]
     },
     {
-      "id": "review", "kind": "helper", "optional": true, "x": 380, "y": 880,
+      "id": "review",
+      "kind": "helper",
+      "optional": true,
+      "x": 380,
+      "y": 880,
       "label": { "en": "Reviewer", "es": "Revisor" },
       "sub": { "en": "independent, when the risk calls for it", "es": "independiente, si el riesgo lo pide" },
       "who": {
@@ -512,7 +569,8 @@
           "cites": [{ "label": "review.md", "path": ".agents/roles/references/review.md" }]
         },
         {
-          "id": "review-spec", "to": "worker",
+          "id": "review-spec",
+          "to": "worker",
           "ask": { "en": "Does the change do what was asked?", "es": "¿El cambio hace lo que se pidió?" },
           "yes": { "en": "The Spec axis passes.", "es": "El eje de lo pedido (Spec) se da por bueno." },
           "no": {
@@ -525,7 +583,8 @@
           ]
         },
         {
-          "id": "review-overall", "to": "pr",
+          "id": "review-overall",
+          "to": "pr",
           "ask": {
             "en": "Do both axes pass, with enough evidence and no open blockers?",
             "es": "¿Pasan los dos ejes, con pruebas suficientes y sin bloqueos abiertos?"
@@ -569,7 +628,10 @@
       ]
     },
     {
-      "id": "pr", "kind": "helper", "x": 380, "y": 1040,
+      "id": "pr",
+      "kind": "helper",
+      "x": 380,
+      "y": 1040,
       "label": { "en": "Delivery", "es": "Entrega" },
       "sub": { "en": "prepares the proposal", "es": "prepara la propuesta" },
       "who": {
@@ -597,7 +659,8 @@
           ]
         },
         {
-          "id": "pr-review-exact", "to": "ok",
+          "id": "pr-review-exact",
+          "to": "ok",
           "ask": {
             "en": "Does the review cover this exact change?",
             "es": "¿La revisión cubre este cambio exacto?"
@@ -644,7 +707,10 @@
       ]
     },
     {
-      "id": "ok", "kind": "operator", "x": 380, "y": 1190,
+      "id": "ok",
+      "kind": "operator",
+      "x": 380,
+      "y": 1190,
       "label": { "en": "You approve", "es": "Tú das el visto bueno" },
       "sub": { "en": "then a look back at what was learned", "es": "y luego, repaso de lo aprendido" },
       "who": {
@@ -680,19 +746,53 @@
   ],
   "edges": [
     { "id": "e-you-coord", "from": "you", "to": "coord" },
-    { "id": "e-coord-interview", "from": "coord", "to": "interview", "label": { "en": "unclear?", "es": "¿falta claridad?" } },
-    { "id": "e-coord-research", "from": "coord", "to": "research", "label": { "en": "fact missing?", "es": "¿falta un dato?" } },
+    {
+      "id": "e-coord-interview",
+      "from": "coord",
+      "to": "interview",
+      "label": { "en": "unclear?", "es": "¿falta claridad?" }
+    },
+    {
+      "id": "e-coord-research",
+      "from": "coord",
+      "to": "research",
+      "label": { "en": "fact missing?", "es": "¿falta un dato?" }
+    },
     { "id": "e-coord-diag", "from": "coord", "to": "diag", "label": { "en": "odd bug?", "es": "¿fallo raro?" } },
-    { "id": "e-coord-plan", "from": "coord", "to": "plan", "shape": "bypass", "label": { "en": "all clear", "es": "todo claro" } },
+    {
+      "id": "e-coord-plan",
+      "from": "coord",
+      "to": "plan",
+      "shape": "bypass",
+      "label": { "en": "all clear", "es": "todo claro" }
+    },
     { "id": "e-interview-plan", "from": "interview", "to": "plan" },
     { "id": "e-research-plan", "from": "research", "to": "plan" },
     { "id": "e-diag-plan", "from": "diag", "to": "plan" },
     { "id": "e-plan-worker", "from": "plan", "to": "worker" },
     { "id": "e-worker-review", "from": "worker", "to": "review" },
-    { "id": "e-worker-pr", "from": "worker", "to": "pr", "shape": "skip", "label": { "en": "no review needed", "es": "sin revisión" } },
-    { "id": "e-review-worker", "from": "review", "to": "worker", "shape": "loop-right", "label": { "en": "fix", "es": "corregir" } },
+    {
+      "id": "e-worker-pr",
+      "from": "worker",
+      "to": "pr",
+      "shape": "skip",
+      "label": { "en": "no review needed", "es": "sin revisión" }
+    },
+    {
+      "id": "e-review-worker",
+      "from": "review",
+      "to": "worker",
+      "shape": "loop-right",
+      "label": { "en": "fix", "es": "corregir" }
+    },
     { "id": "e-review-pr", "from": "review", "to": "pr", "label": { "en": "all good", "es": "todo bien" } },
     { "id": "e-pr-ok", "from": "pr", "to": "ok" },
-    { "id": "e-plan-coord", "from": "plan", "to": "coord", "shape": "loop-left", "label": { "en": "plan changes", "es": "cambia el plan" } }
+    {
+      "id": "e-plan-coord",
+      "from": "plan",
+      "to": "coord",
+      "shape": "loop-left",
+      "label": { "en": "plan changes", "es": "cambia el plan" }
+    }
   ]
 }

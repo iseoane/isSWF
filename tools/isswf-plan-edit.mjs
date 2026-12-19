@@ -7,25 +7,35 @@ import { addJob, appendEvidence, isIdentifier, newPlan, setField } from './isswf
 import { stateDirectory } from './project-state.mjs';
 
 const MAX_BYTES = 1024 * 1024;
-const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
-const fail = code => Object.assign(Error(code), { code });
+const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
+const fail = (code) => Object.assign(Error(code), { code });
 
 async function writeSynced(path, text) {
   const file = await open(path, 'wx');
-  try { await file.writeFile(text); await file.sync(); } finally { await file.close(); }
+  try {
+    await file.writeFile(text);
+    await file.sync();
+  } finally {
+    await file.close();
+  }
 }
 
 async function syncDirectory(path) {
   // Windows rejects directory-handle sync; regular-file sync remains mandatory.
   if (process.platform === 'win32') return;
   const directory = await open(path, 'r');
-  try { await directory.sync(); } finally { await directory.close(); }
+  try {
+    await directory.sync();
+  } finally {
+    await directory.close();
+  }
 }
 
 async function planPath(project, initiative) {
   if (!isAbsolute(project)) throw fail('invalid-project');
   if (!isIdentifier(initiative)) throw fail('invalid-initiative');
-  const root = resolve(project), state = stateDirectory(root);
+  const root = resolve(project),
+    state = stateDirectory(root);
   // A mistyped or uninitialised project fails with `state-not-found` instead of growing a new tree.
   if (!(await lstat(join(root, state)).catch(() => undefined))?.isDirectory()) throw fail('state-not-found');
   return join(root, state, 'initiatives', initiative, 'plan.md');
@@ -38,7 +48,9 @@ async function planPath(project, initiative) {
  * lands between the check and the rename is still not detected, because the filesystem offers no compare-and-rename.
  */
 export async function editFile({ path, what, edit, beforeRename }) {
-  const stat = await lstat(path).catch(error => { throw error.code === 'ENOENT' ? fail(`${what}-not-found`) : error; });
+  const stat = await lstat(path).catch((error) => {
+    throw error.code === 'ENOENT' ? fail(`${what}-not-found`) : error;
+  });
   if (!stat.isFile() || stat.size > MAX_BYTES) throw fail(`unsafe-${what}`);
   const original = await readFile(path);
   const text = original.toString('utf8');
@@ -52,7 +64,10 @@ export async function editFile({ path, what, edit, beforeRename }) {
     const now = await readFile(path).catch(() => undefined);
     if (!now || sha256(now) !== sha256(original)) throw fail(`${what}-changed`);
     await rename(temp, path);
-  } catch (error) { await unlink(temp).catch(() => {}); throw error; }
+  } catch (error) {
+    await unlink(temp).catch(() => {});
+    throw error;
+  }
   await syncDirectory(dirname(path));
 }
 
@@ -67,8 +82,12 @@ export async function createExclusive({ path, text, existsCode, beforeLink }) {
   try {
     await writeSynced(temp, text);
     await beforeLink?.();
-    await link(temp, path).catch(error => { throw error.code === 'EEXIST' ? fail(existsCode) : error; });
-  } finally { await unlink(temp).catch(() => {}); }
+    await link(temp, path).catch((error) => {
+      throw error.code === 'EEXIST' ? fail(existsCode) : error;
+    });
+  } finally {
+    await unlink(temp).catch(() => {});
+  }
   await syncDirectory(dirname(path));
 }
 
@@ -95,22 +114,43 @@ function parseArgs([command, ...parts]) {
   const args = {};
   for (let i = 0; i < parts.length; i += 2) {
     const [flag, value] = [parts[i], parts[i + 1]];
-    if (!flags.includes(flag) || value === undefined || (flag !== '--acceptance' && Object.hasOwn(args, flag))) throw fail('usage');
-    if (flag === '--acceptance') (args[flag] ??= []).push(value); else args[flag] = value;
+    if (!flags.includes(flag) || value === undefined || (flag !== '--acceptance' && Object.hasOwn(args, flag)))
+      throw fail('usage');
+    if (flag === '--acceptance') (args[flag] ??= []).push(value);
+    else args[flag] = value;
   }
-  if (flags.some(flag => args[flag] === undefined)) throw fail('usage');
+  if (flags.some((flag) => args[flag] === undefined)) throw fail('usage');
   return { command, args };
 }
 
-const jobSpec = args => ({ job: args['--job'], objective: args['--objective'], dependsOn: args['--depends-on'] === 'None' ? [] : args['--depends-on'].split(',').map(dep => dep.trim()), size: args['--size'], nextStep: args['--next-step'], acceptance: args['--acceptance'] });
+const jobSpec = (args) => ({
+  job: args['--job'],
+  objective: args['--objective'],
+  dependsOn: args['--depends-on'] === 'None' ? [] : args['--depends-on'].split(',').map((dep) => dep.trim()),
+  size: args['--size'],
+  nextStep: args['--next-step'],
+  acceptance: args['--acceptance'],
+});
 
 async function run(argv) {
   const { command, args } = parseArgs(argv);
   const target = { project: args['--project'], initiative: args['--initiative'] };
-  if (command === 'set') await editPlanFile({ ...target, edit: text => setField(text, { job: args['--job'], field: args['--field'], value: args['--value'] }) });
-  else if (command === 'append-evidence') await editPlanFile({ ...target, edit: text => appendEvidence(text, { job: args['--job'], value: args['--value'] }) });
-  else if (command === 'add-job') await editPlanFile({ ...target, edit: text => addJob(text, jobSpec(args)) });
-  else await createPlanFile({ ...target, text: newPlan({ initiative: target.initiative, title: args['--title'], type: args['--type'], ...jobSpec(args) }) });
+  if (command === 'set')
+    await editPlanFile({
+      ...target,
+      edit: (text) => setField(text, { job: args['--job'], field: args['--field'], value: args['--value'] }),
+    });
+  else if (command === 'append-evidence')
+    await editPlanFile({
+      ...target,
+      edit: (text) => appendEvidence(text, { job: args['--job'], value: args['--value'] }),
+    });
+  else if (command === 'add-job') await editPlanFile({ ...target, edit: (text) => addJob(text, jobSpec(args)) });
+  else
+    await createPlanFile({
+      ...target,
+      text: newPlan({ initiative: target.initiative, title: args['--title'], type: args['--type'], ...jobSpec(args) }),
+    });
   return { ok: true, initiative: target.initiative, job: args['--job'], action: command };
 }
 

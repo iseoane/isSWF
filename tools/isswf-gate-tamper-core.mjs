@@ -10,18 +10,24 @@ const CHECK_TOOLS = [
 const QUALITY_FILES = [/^\.factory\/verification\.json$/u];
 const HOOKS = [/^\.githooks\//u, /^hooks\/hooks\.json$/u, /^\.claude\/(?:settings(?:\.local)?\.json|hooks\/)/u];
 const TEST_PATH = /(?:^|\/)(?:tests?|__tests__)\/|\.(?:test|spec)\.[cm]?[jt]sx?$/u;
-const SKIPS = [/\b(?:it|test|describe|suite)\.(?:skip|todo)\b/u, /\b(?:xit|xtest|xdescribe)\s*\(/u, /\.skip\s*\(/u, /\b(?:skip|todo)\s*:\s*(?!false\b)\S/u];
+const SKIPS = [
+  /\b(?:it|test|describe|suite)\.(?:skip|todo)\b/u,
+  /\b(?:xit|xtest|xdescribe)\s*\(/u,
+  /\.skip\s*\(/u,
+  /\b(?:skip|todo)\s*:\s*(?!false\b)\S/u,
+];
 const ASSERTION = /\b(?:assert(?:\.[a-z]\w*)?|expect)\s*\(/u;
 
-const normal = path => path.replaceAll('\\', '/').replace(/^\.\//u, '');
-const countOf = (lines, pattern) => lines.filter(line => pattern.test(line)).length;
+const normal = (path) => path.replaceAll('\\', '/').replace(/^\.\//u, '');
+const countOf = (lines, pattern) => lines.filter((line) => pattern.test(line)).length;
 
 /** Whether `path` is a test file: below a `test`, `tests` or `__tests__` directory, or named `*.test.*` or `*.spec.*`. */
-export const isTestPath = path => TEST_PATH.test(normal(path).toLowerCase());
+export const isTestPath = (path) => TEST_PATH.test(normal(path).toLowerCase());
 
 /** The added and removed lines of one file's unified diff, without the `---`/`+++` headers. */
 export function patchLines(patch) {
-  const added = [], removed = [];
+  const added = [],
+    removed = [];
   let inHunk = false;
   for (const line of patch.split(/\r?\n/u)) {
     if (line.startsWith('diff ')) inHunk = false;
@@ -40,15 +46,19 @@ export function patchLines(patch) {
 export function gateTamperFlags(changes) {
   const flags = [];
   for (const change of changes) {
-    const path = normal(change.path), lower = path.toLowerCase();
-    const flag = name => flags.push({ flag: name, path });
+    const path = normal(change.path),
+      lower = path.toLowerCase();
+    const flag = (name) => flags.push({ flag: name, path });
     if (lower.startsWith('.github/workflows/')) flag('workflow');
-    if (lower.startsWith('tooling/quality/') || QUALITY_FILES.some(pattern => pattern.test(lower))) flag('quality');
-    if (CHECK_TOOLS.some(pattern => pattern.test(lower))) flag('check-tool');
-    if (HOOKS.some(pattern => pattern.test(lower))) flag('hook');
+    if (lower.startsWith('tooling/quality/') || QUALITY_FILES.some((pattern) => pattern.test(lower))) flag('quality');
+    if (CHECK_TOOLS.some((pattern) => pattern.test(lower))) flag('check-tool');
+    if (HOOKS.some((pattern) => pattern.test(lower))) flag('hook');
     if (!TEST_PATH.test(lower)) continue;
-    if (change.deleted) { flag('test-deleted'); continue; }
-    if (change.added.some(line => SKIPS.some(pattern => pattern.test(line)))) flag('test-skip');
+    if (change.deleted) {
+      flag('test-deleted');
+      continue;
+    }
+    if (change.added.some((line) => SKIPS.some((pattern) => pattern.test(line)))) flag('test-skip');
     if (countOf(change.removed, ASSERTION) > countOf(change.added, ASSERTION)) flag('test-assertions-removed');
   }
   return flags;
@@ -61,6 +71,8 @@ const AGGREGATE_PASS = /^[-*]\s+Aggregate verdict\b[^:]*:\s*pass\s*$/imu;
  * and with no word character or `-` glued to its left, and only a review whose aggregate verdict line says `pass` names one.
  */
 export function unnamedFlags(flags, reviews) {
-  const passing = reviews.filter(text => AGGREGATE_PASS.test(text));
-  return [...new Set(flags.map(({ flag }) => flag))].filter(flag => !passing.some(text => new RegExp(`(?<![\\w-])gate-tamper:${flag}(?![\\w-])`, 'iu').test(text)));
+  const passing = reviews.filter((text) => AGGREGATE_PASS.test(text));
+  return [...new Set(flags.map(({ flag }) => flag))].filter(
+    (flag) => !passing.some((text) => new RegExp(`(?<![\\w-])gate-tamper:${flag}(?![\\w-])`, 'iu').test(text)),
+  );
 }

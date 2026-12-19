@@ -9,16 +9,30 @@ import { readSnapshot as readSnapshotCore } from './isswf-snapshot-core.mjs';
 import { stateDirectory } from './project-state.mjs';
 
 export const nodeFs = {
-  exists: async path => existsSync(path),
-  list: async path => (await readdir(path, { withFileTypes: true })).map(e => ({ name: e.name, kind: e.isFile() ? 'file' : e.isDirectory() ? 'dir' : 'other' })),
+  exists: async (path) => existsSync(path),
+  list: async (path) =>
+    (await readdir(path, { withFileTypes: true })).map((e) => ({
+      name: e.name,
+      kind: e.isFile() ? 'file' : e.isDirectory() ? 'dir' : 'other',
+    })),
   // The link itself decides `kind` and `isLink`; `size` still describes the target, as the bounded reads expect.
-  stat: async path => {
+  stat: async (path) => {
     const info = await lstat(path);
     const isLink = info.isSymbolicLink();
-    const size = isLink ? await stat(path).then(target => target.size, () => info.size) : info.size;
-    return { size, kind: isLink || info.isFile() ? 'file' : info.isDirectory() ? 'dir' : 'other', isLink, mtimeMs: info.mtimeMs };
+    const size = isLink
+      ? await stat(path).then(
+          (target) => target.size,
+          () => info.size,
+        )
+      : info.size;
+    return {
+      size,
+      kind: isLink || info.isFile() ? 'file' : info.isDirectory() ? 'dir' : 'other',
+      isLink,
+      mtimeMs: info.mtimeMs,
+    };
   },
-  read: path => readFile(path, 'utf8'),
+  read: (path) => readFile(path, 'utf8'),
 };
 
 // Node path: adds project-state.mjs's regular-directory (non-symlink) guard, which the core cannot
@@ -27,7 +41,8 @@ export async function readSnapshot(project, fs = nodeFs, options = {}) {
   if (!isAbsolute(project)) throw Error('absolute --project required');
   const expected = stateDirectory(project);
   const snapshot = await readSnapshotCore(project, fs, options);
-  if (basename(dirname(snapshot.stateDir)) !== expected) throw Error(`state directory ${snapshot.stateDir} disagrees with ${expected}`);
+  if (basename(dirname(snapshot.stateDir)) !== expected)
+    throw Error(`state directory ${snapshot.stateDir} disagrees with ${expected}`);
   return snapshot;
 }
 
@@ -57,11 +72,17 @@ function parseArguments(argv) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const options = parseArguments(process.argv.slice(2));
   if (!options) {
-    console.error('Usage: node tools/isswf-snapshot.mjs --project /absolute/project [--usage] [--all] [--initiative I<id> [--job J<id>]]');
+    console.error(
+      'Usage: node tools/isswf-snapshot.mjs --project /absolute/project [--usage] [--all] [--initiative I<id> [--job J<id>]]',
+    );
     process.exitCode = 2;
   } else {
     try {
-      const snapshot = await readSnapshot(options.project, nodeFs, { includeCompleted: options.all === true, initiative: options.initiative, job: options.job });
+      const snapshot = await readSnapshot(options.project, nodeFs, {
+        includeCompleted: options.all === true,
+        initiative: options.initiative,
+        job: options.job,
+      });
       if (options.usage) {
         // Same roots the hosts use: CLAUDE_CONFIG_DIR and PI_CODING_AGENT_DIR.
         const claudeDir = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');

@@ -11,7 +11,11 @@ const UNJUDGED_MERGE = '(merge not judged)';
 const DEFAULT_BASE_REF = baseBranchRef(DEFAULT_BASE_BRANCH);
 
 /** The review record IDs among `names`, sorted. */
-export const reviewIds = names => [...names].filter(name => /^V\d{3}\.md$/u.test(name)).map(name => name.slice(0, 4)).sort();
+export const reviewIds = (names) =>
+  [...names]
+    .filter((name) => /^V\d{3}\.md$/u.test(name))
+    .map((name) => name.slice(0, 4))
+    .sort();
 
 /**
  * The paths `commit` changes by itself, given its `parents`. A merge counts by what it adds beyond the automatic merge of its parents, with the conflicted files counted as changed so that their resolution is
@@ -19,19 +23,42 @@ export const reviewIds = names => [...names].filter(name => /^V\d{3}\.md$/u.test
  * (`--ignore-submodules=none`), so a submodule ignore setting cannot hide a merge's own change or a commit's change behind an unlisted gitlink. A git command that exits nonzero rejects with `git-failed`.
  */
 export async function commitOwnPaths(git, commit, parents) {
-  const out = async argv => {
+  const out = async (argv) => {
     const result = await git(argv);
     if (result.exitCode !== 0) throw new Error('git-failed');
     return result.stdout;
   };
-  if (parents.length < 2) return (await out(['diff-tree', '-r', '--root', '--name-only', '--no-commit-id', '--ignore-submodules=none', '-z', commit])).split('\0').filter(Boolean);
+  if (parents.length < 2)
+    return (
+      await out([
+        'diff-tree',
+        '-r',
+        '--root',
+        '--name-only',
+        '--no-commit-id',
+        '--ignore-submodules=none',
+        '-z',
+        commit,
+      ])
+    )
+      .split('\0')
+      .filter(Boolean);
   if (parents.length > 2) return [UNJUDGED_MERGE];
   try {
     const auto = await git(['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', ...parents]);
     if (auto.exitCode !== 0 && auto.exitCode !== 1) return [UNJUDGED_MERGE];
     const [tree, ...conflicted] = auto.stdout.split('\0').filter(Boolean);
-    return [...new Set([...conflicted, ...(await out(['diff', '--no-renames', '--name-only', '--ignore-submodules=none', '-z', tree, commit])).split('\0').filter(Boolean)])];
-  } catch { return [UNJUDGED_MERGE]; }
+    return [
+      ...new Set([
+        ...conflicted,
+        ...(await out(['diff', '--no-renames', '--name-only', '--ignore-submodules=none', '-z', tree, commit]))
+          .split('\0')
+          .filter(Boolean),
+      ]),
+    ];
+  } catch {
+    return [UNJUDGED_MERGE];
+  }
 }
 
 /**
@@ -45,14 +72,18 @@ export async function correctionChains({ git, text, jobRecords, baseRef }) {
 
 /** The judgments over history that a review chain and a record check share, over `git(argv)`. */
 async function historyJudgments(git, baseRef = DEFAULT_BASE_REF) {
-  const out = async argv => {
+  const out = async (argv) => {
     const result = await git(argv);
     if (result.exitCode !== 0) throw new Error('git-failed');
     return result.stdout;
   };
   // A probe that cannot run answers "no", as a nonzero exit does.
-  const probe = async argv => {
-    try { return (await git(argv)).exitCode === 0; } catch { return false; }
+  const probe = async (argv) => {
+    try {
+      return (await git(argv)).exitCode === 0;
+    } catch {
+      return false;
+    }
   };
   const isAncestor = (ancestor, descendant) => probe(['merge-base', '--is-ancestor', ancestor, descendant]);
 
@@ -66,7 +97,11 @@ async function historyJudgments(git, baseRef = DEFAULT_BASE_REF) {
   const ownPaths = (commit, parents) => commitOwnPaths(git, commit, parents);
   const hasBase = await probe(['rev-parse', '--verify', '--quiet', `${baseRef}^{commit}`]);
   const onlyRecordsOrBaseMerges = async (candidate, laterBase) => {
-    const lines = (await out(['rev-list', '--parents', `${candidate}..${laterBase}`, ...(hasBase ? ['--not', baseRef] : [])])).split('\n').filter(Boolean);
+    const lines = (
+      await out(['rev-list', '--parents', `${candidate}..${laterBase}`, ...(hasBase ? ['--not', baseRef] : [])])
+    )
+      .split('\n')
+      .filter(Boolean);
     for (const line of lines) {
       const [commit, first, ...otherParents] = line.split(' ');
       if (otherParents.length) {
@@ -76,8 +111,11 @@ async function historyJudgments(git, baseRef = DEFAULT_BASE_REF) {
     }
     return true;
   };
-  const chainsTo = async (candidate, laterBase) => candidate !== undefined && laterBase !== undefined && (candidate === laterBase || (await isAncestor(candidate, laterBase)
-    && await onlyRecordsOrBaseMerges(candidate, laterBase)));
+  const chainsTo = async (candidate, laterBase) =>
+    candidate !== undefined &&
+    laterBase !== undefined &&
+    (candidate === laterBase ||
+      ((await isAncestor(candidate, laterBase)) && (await onlyRecordsOrBaseMerges(candidate, laterBase))));
   return { out, isAncestor, ownPaths, chainsTo };
 }
 
@@ -103,11 +141,13 @@ export async function reviewCoverage({ git, base, head, records = head, baseRef 
   // A code-only initiative branch carries no job records, so its initiatives come from `initiative/<ID>` branches in the range: the branch itself when it
   // points at the head, or a remote-tracking branch whose commits the range carries. Their records are read from `baseRef`, the base branch tip.
   const branches = new Set();
-  for (const line of (await out(['for-each-ref', '--format=%(refname) %(objectname)', 'refs/heads', 'refs/remotes'])).split('\n').filter(Boolean)) {
+  for (const line of (await out(['for-each-ref', '--format=%(refname) %(objectname)', 'refs/heads', 'refs/remotes']))
+    .split('\n')
+    .filter(Boolean)) {
     const [ref, sha] = line.split(' ');
     const match = INITIATIVE_BRANCH.exec(ref);
     if (!match || !sha) continue;
-    if (sha === head || (await isAncestor(sha, head) && !(await isAncestor(sha, base)))) branches.add(match[1]);
+    if (sha === head || ((await isAncestor(sha, head)) && !(await isAncestor(sha, base)))) branches.add(match[1]);
   }
   const recordsRef = records === head && branches.size && baseRef !== undefined ? baseRef : records;
 
@@ -116,7 +156,7 @@ export async function reviewCoverage({ git, base, head, records = head, baseRef 
   // directories of the touched initiatives, not only those the diff names. Records read from the base branch can sit outside the range, so the roots of the
   // requested or detected initiatives are added to those the range changes.
   const initiatives = new Map();
-  const addRoot = path => {
+  const addRoot = (path) => {
     const match = INITIATIVE.exec(path);
     if (match) initiatives.set(match[0], { initiative: match[1], root: match[0] });
   };
@@ -133,7 +173,9 @@ export async function reviewCoverage({ git, base, head, records = head, baseRef 
   for (const { initiative, root } of [...initiatives.values()].sort((a, b) => a.root.localeCompare(b.root))) {
     const prefix = `${root}jobs/`;
     for (const ref of readFrom) {
-      for (const path of (await out(['ls-tree', '-d', '--name-only', '-z', ref, '--', prefix])).split('\0').filter(Boolean)) {
+      for (const path of (await out(['ls-tree', '-d', '--name-only', '-z', ref, '--', prefix]))
+        .split('\0')
+        .filter(Boolean)) {
         touched.set(`${path}/`, { initiative, job: path.slice(prefix.length), directory: `${path}/` });
       }
     }
@@ -142,7 +184,12 @@ export async function reviewCoverage({ git, base, head, records = head, baseRef 
   for (const entry of [...touched.values()].sort((a, b) => a.directory.localeCompare(b.directory))) {
     const holder = new Map();
     for (const ref of readFrom) {
-      for (const id of reviewIds((await out(['ls-tree', '--name-only', '-z', ref, '--', entry.directory])).split('\0').filter(Boolean).map(path => path.split('/').at(-1)))) {
+      for (const id of reviewIds(
+        (await out(['ls-tree', '--name-only', '-z', ref, '--', entry.directory]))
+          .split('\0')
+          .filter(Boolean)
+          .map((path) => path.split('/').at(-1)),
+      )) {
         if (!holder.has(id)) holder.set(id, ref);
       }
     }
@@ -152,8 +199,14 @@ export async function reviewCoverage({ git, base, head, records = head, baseRef 
       const text = await out(['show', `${holder.get(id)}:${entry.directory}${id}.md`]);
       const link = { text, candidate: reviewCandidateOf(text), base: reviewBaseOf(text) };
       const later = chain.at(-1);
-      const repeatsRange = later !== undefined && link.base !== undefined && link.candidate !== undefined && link.base === later.base && link.candidate === later.candidate
-        && link.base !== link.candidate && await isAncestor(link.base, link.candidate);
+      const repeatsRange =
+        later !== undefined &&
+        link.base !== undefined &&
+        link.candidate !== undefined &&
+        link.base === later.base &&
+        link.candidate === later.candidate &&
+        link.base !== link.candidate &&
+        (await isAncestor(link.base, link.candidate));
       if (later && !repeatsRange && !(await chainsTo(link.candidate, later.base))) break;
       chain.push(link);
     }
@@ -162,35 +215,61 @@ export async function reviewCoverage({ git, base, head, records = head, baseRef 
   // A commit is covered when it lies in the base..candidate range of a review in some job's chain, so a later job's candidate does not cover an unreviewed
   // commit before its own base. A review whose candidate is outside this history, or whose base cannot be read, reviewed other code and covers nothing here.
   const covered = new Set();
-  for (const { candidate, base: reviewBase } of reviews.flatMap(entry => entry.chain)) {
+  for (const { candidate, base: reviewBase } of reviews.flatMap((entry) => entry.chain)) {
     if (candidate === undefined || reviewBase === undefined || !(await isAncestor(candidate, head))) continue;
     try {
-      for (const commit of (await out(['rev-list', candidate, '--not', reviewBase])).split('\n').filter(Boolean)) covered.add(commit);
-    } catch { /* a base that is not in this repository covers nothing */ }
+      for (const commit of (await out(['rev-list', candidate, '--not', reviewBase])).split('\n').filter(Boolean))
+        covered.add(commit);
+    } catch {
+      /* a base that is not in this repository covers nothing */
+    }
   }
   // The override lines of every review in every chain apply to the one list of commits.
-  const overrides = reviews.flatMap(entry => entry.chain.flatMap(link => overrideCommitsOf(link.text)));
+  const overrides = reviews.flatMap((entry) => entry.chain.flatMap((link) => overrideCommitsOf(link.text)));
   const commits = [];
-  for (const [commit, ...parents] of (await out(['rev-list', '--reverse', '--parents', `${base}..${head}`])).split('\n').filter(Boolean).map(line => line.split(' '))) {
+  for (const [commit, ...parents] of (await out(['rev-list', '--reverse', '--parents', `${base}..${head}`]))
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => line.split(' '))) {
     if (covered.has(commit)) continue;
-    const paths = [...new Set((await ownPaths(commit, parents)).filter(path => !isInitiativePath(path)))].sort();
+    const paths = [...new Set((await ownPaths(commit, parents)).filter((path) => !isInitiativePath(path)))].sort();
     if (paths.length) commits.push({ commit, paths });
   }
-  const jobs = [], skipped = [];
-  for (const entry of reviews.filter(item => (!initiative || item.initiative === initiative) && (!job || item.job === job))) {
+  const jobs = [],
+    skipped = [];
+  for (const entry of reviews.filter(
+    (item) => (!initiative || item.initiative === initiative) && (!job || item.job === job),
+  )) {
     if (!entry.record) skipped.push({ initiative: entry.initiative, job: entry.job, reason: 'no-review' });
-    else jobs.push({ initiative: entry.initiative, job: entry.job, record: entry.record, candidate: entry.candidate, ...uncoveredCommits({ commits, overrides }) });
+    else
+      jobs.push({
+        initiative: entry.initiative,
+        job: entry.job,
+        record: entry.record,
+        candidate: entry.candidate,
+        ...uncoveredCommits({ commits, overrides }),
+      });
   }
   // A range on an initiative branch with code commits must judge a job: an empty jobs list because the base records could not be read is not a pass.
   const unjudged = branches.size > 0 && commits.length > 0 && jobs.length === 0;
-  const failed = unjudged || jobs.some(item => item.uncovered.length);
-  return { ok: !failed, ...(failed && { code: 'unreviewed-commits' }), base, head, jobs, skipped, ...(unjudged && { unjudged: commits.map(item => item.commit) }) };
+  const failed = unjudged || jobs.some((item) => item.uncovered.length);
+  return {
+    ok: !failed,
+    ...(failed && { code: 'unreviewed-commits' }),
+    base,
+    head,
+    jobs,
+    skipped,
+    ...(unjudged && { unjudged: commits.map((item) => item.commit) }),
+  };
 }
 
 /** The coverage function the integration gate takes, over the host's `git(argv, cwd)`: the commit SHAs of `head` above `base` that no recorded review covers. */
-export const gateCoverage = git => async ({ root, head, base, baseRef }) => {
-  const run = argv => git(argv, root);
-  const report = await reviewCoverage({ git: run, base, head, baseRef });
-  // An initiative range with code and no judged job lists its code commits as `unjudged`.
-  return report.unjudged ?? report.jobs.flatMap(job => job.uncovered.map(item => item.commit));
-};
+export const gateCoverage =
+  (git) =>
+  async ({ root, head, base, baseRef }) => {
+    const run = (argv) => git(argv, root);
+    const report = await reviewCoverage({ git: run, base, head, baseRef });
+    // An initiative range with code and no judged job lists its code commits as `unjudged`.
+    return report.unjudged ?? report.jobs.flatMap((job) => job.uncovered.map((item) => item.commit));
+  };

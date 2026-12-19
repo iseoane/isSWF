@@ -10,7 +10,7 @@ const MAX_CHARS = 1024 * 1024;
 // A missing or unreadable directory is no listing, as in the CLI.
 async function names(list, dir, kind) {
   try {
-    return (await list(dir)).filter(entry => entry.kind === kind).map(entry => entry.name);
+    return (await list(dir)).filter((entry) => entry.kind === kind).map((entry) => entry.name);
   } catch {
     return [];
   }
@@ -45,14 +45,20 @@ export async function guardRecord({ path, read, list } = {}) {
     const isPlan = path.endsWith('plan.md');
     const { violations } = checkRecord({ path, text, jobFiles: isPlan ? await jobFilesFor(path, list) : undefined });
     if (!violations.length) return undefined;
-    return [`The isSWF record check found ${violations.length} violation(s) in ${path}. It only reports: nothing was changed.`, ...violations.map(describe)].join('\n');
+    return [
+      `The isSWF record check found ${violations.length} violation(s) in ${path}. It only reports: nothing was changed.`,
+      ...violations.map(describe),
+    ].join('\n');
   } catch {
     return undefined;
   }
 }
 
 // Windows paths (a drive letter) are case-insensitive; other paths compare exactly.
-const within = (path, directory) => (/^[a-z]:/u.test(directory) ? path.toLowerCase().startsWith(`${directory.toLowerCase()}/`) : path.startsWith(`${directory}/`));
+const within = (path, directory) =>
+  /^[a-z]:/u.test(directory)
+    ? path.toLowerCase().startsWith(`${directory.toLowerCase()}/`)
+    : path.startsWith(`${directory}/`);
 
 /**
  * Decides, before a write, whether a child bound to a checkout (`assignment` as `assignmentOf` returns it) writes an attempt or review record
@@ -70,7 +76,9 @@ export function checkRecordLocation({ path, assignment } = {}) {
     const bound = assignment.checkout.replaceAll('\\', '/');
     const checkout = resolveDir(bound, '.');
     if (within(resolveDir(checkout, slashed), checkout)) return {};
-    return { deny: `isSWF record guard: writing ${path} refused. This session is assigned checkout ${bound}, and an attempt or review record belongs inside it. Write the record in the assigned checkout, or ask the coordinator to change the assignment. This is a process rule, not a retry signal: do not rephrase the write to get past it.` };
+    return {
+      deny: `isSWF record guard: writing ${path} refused. This session is assigned checkout ${bound}, and an attempt or review record belongs inside it. Write the record in the assigned checkout, or ask the coordinator to change the assignment. This is a process rule, not a retry signal: do not rephrase the write to get past it.`,
+    };
   } catch {
     return {};
   }
