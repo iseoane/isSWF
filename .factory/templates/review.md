@@ -10,6 +10,7 @@
 > - `run-id-unknown`: omit the `Run:` line when the launch ID is unknown, and never write `unknown` in it.
 > - `method-assessment-missing`: when the brief selects a method, fill `Selected-method evidence assessment:`; an empty value or the template placeholder states nothing.
 > - `merge-risk-level-unfilled`: fill `Overall level:` in `## Merge risk` with `low`, `medium` or `high`, optionally followed by the reason for a raise; a missing line, an empty value, the template placeholder or another word states no level.
+> - `merge-risk-below-floor`: the coordinator writes one `Mechanical floors:` bullet first in `## Merge risk`, computed from the candidate's paths and recorded checks: `none (...)`, or one `<dimension>:<level> (<reasons>)` segment per floored dimension, joined with ` | `, the dimensions being `overall`, `rollback-cost` and `verification`; it is kept from the prepared record, and the `Overall level:` and the dimension grades are never below it.
 > - `template-field-missing`: keep every label of this template exactly as written, in its order.
 
 ## Candidate identity
@@ -49,7 +50,7 @@
 
 ## Merge risk
 
-> Grade each dimension as the Merge risk section of `.agents/skills/isswf-pr/references/risk-assessment.md` defines, with one line of evidence from the candidate; Error detection is `N/A` with a reason when the project has no runtime telemetry. The overall level is the computed one or a higher one with its reason, never a lower one.
+> Grade each dimension as the Merge risk section of `.agents/skills/isswf-pr/references/risk-assessment.md` defines, with one line of evidence from the candidate; Error detection is `N/A` with a reason when the project has no runtime telemetry. The overall level is the computed one or a higher one with its reason, never a lower one. A `Mechanical floors:` bullet the coordinator wrote above is a minimum for the grades it names.
 
 - Impact: `<low, medium or high: evidence>`
 - Verification: `<low, medium or high: evidence>`

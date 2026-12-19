@@ -291,7 +291,7 @@ export function consumersBlock({ source, candidate, found, symbolsTruncated = fa
 }
 
 /** The `isswf.handoff/1` envelope for a review: the one place that fixes its keys and their order. `reviewGuide` is REVIEW.md at the base, its copy, and whether the candidate changes it. */
-export function buildEnvelope({ mode, initiative, job, base, candidate, diff, deltaDiff, brief, request, reviewGuide, remergeDiffs = [], round, priorReviews, reviewer, resources, checks, consumers }) {
+export function buildEnvelope({ mode, initiative, job, base, candidate, diff, deltaDiff, brief, request, reviewGuide, remergeDiffs = [], round, priorReviews, reviewer, resources, checks, consumers, riskFloors }) {
   return {
     schema: HANDOFF_SCHEMA, kind: 'review', ...(mode === 'code-only' && { mode }), initiative, job, base, candidate,
     diff: { path: diff.path, argv: diff.argv, bytes: diff.bytes, sha256: diff.sha256 },
@@ -305,6 +305,8 @@ export function buildEnvelope({ mode, initiative, job, base, candidate, diff, de
     round, priorReviews: [...priorReviews],
     reviewer: { host: reviewer.host, agent: reviewer.agent, model: reviewer.model, effort: reviewer.effort },
     resources: resources.map(({ path, absolutePath, blob }) => ({ path, absolutePath, blob: blob ?? null })),
+    // The mechanical floors the reviewer may not grade below, with the reason of each (see isswf-risk-floor-core.mjs).
+    ...(riskFloors && { riskFloors: { floors: riskFloors.floors.map(({ dimension, level, source, reason }) => ({ dimension, level, source, reason })), line: riskFloors.line } }),
     ...(checks && { checks: { path: checks.path, bytes: checks.bytes, sha256: checks.sha256 } }),
     // The consumer list: its file and the exact repository paths the reviewer may read at the candidate beside the diff.
     ...(consumers && { consumers: { path: consumers.path, bytes: consumers.bytes, sha256: consumers.sha256, source: consumers.source, files: [...consumers.files], truncated: [...consumers.truncated] } }),

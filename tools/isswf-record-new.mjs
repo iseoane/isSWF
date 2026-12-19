@@ -8,7 +8,7 @@ import { isIdentifier } from './isswf-plan-edit-core.mjs';
 import { checkRecord, launchViolations, ruleHint } from './isswf-record-check-core.mjs';
 import { reviewIds } from './isswf-handoff-coverage-core.mjs';
 import { launchesFor, siblingsOf } from './isswf-launch-notes.mjs';
-import { completeText, extractReport, isUnfilledReview, keepPreparedResolutions, keepReviewIdentity, nextRecordId, recordBase, recordError, recordPrefix, renderRecord, reviewCandidate, reviewRecordText } from './isswf-record-new-core.mjs';
+import { completeText, extractReport, insertFloorLine, isUnfilledReview, keepFloorLine, keepPreparedResolutions, keepReviewIdentity, nextRecordId, recordBase, recordError, recordPrefix, renderRecord, reviewCandidate, reviewRecordText } from './isswf-record-new-core.mjs';
 import { parseRunLine } from './isswf-snapshot-core.mjs';
 import { stateDirectory } from './project-state.mjs';
 import { locateGit } from './trusted-git.mjs';
@@ -123,7 +123,7 @@ export async function requireInProgress({ root, state }, initiative, job, git, c
  * It does not commit the file. `beforeLink` lets a test act between the checks and the publication.
  */
 export async function createRecord(input) {
-  const { initiative, job, kind, id, role, checkpoint, base, model, effort, run, round, checkout, branch, candidate, beforeLink } = input;
+  const { initiative, job, kind, id, role, checkpoint, base, model, effort, run, round, checkout, branch, candidate, floorLine, beforeLink } = input;
   const target = await jobTarget(input);
   const prefix = recordPrefix(kind);
   if (!new RegExp(`^${prefix}\\d{3}$`, 'u').test(id ?? '')) throw recordError('invalid-id');
@@ -169,7 +169,8 @@ export async function createRecord(input) {
     timestamp: `${new Date().toISOString().replace(/\.\d+Z$/u, 'Z')} (UTC)`,
   };
   const template = (await readFile(join(FACTORY_ROOT, '.factory/templates', `${kind}.md`), 'utf8')).replaceAll('\r\n', '\n');
-  const text = renderRecord({ template, kind, data });
+  const rendered = renderRecord({ template, kind, data });
+  const text = floorLine === undefined ? rendered : insertFloorLine({ text: rendered, line: floorLine });
   const path = join(target.root, target.relative, `${id}.md`);
   const { violations } = checkRecord({ path, text });
   if (violations.length) throw recordError('invalid-record', { violations });
@@ -256,7 +257,7 @@ export async function writeReviewFromReport(input) {
   } else {
     await editFile({ path, what: 'record', beforeRename, edit: existing => {
       if (!isUnfilledReview(existing)) throw recordError('record-exists');
-      return keepPreparedResolutions({ text: keepReviewIdentity({ text, existing, keepRound: reportText !== undefined }), existing });
+      return keepPreparedResolutions({ text: keepFloorLine({ text: keepReviewIdentity({ text, existing, keepRound: reportText !== undefined }), existing }), existing });
     } });
   }
   return { ok: true, initiative, job, record, path, violations };
