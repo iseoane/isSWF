@@ -1,17 +1,25 @@
 import assert from 'node:assert/strict';
 import { matchVisualSurfaces, parseVisualSurfaces } from '../tools/isswf-visual-surfaces-core.mjs';
 
-const record = surfaces => JSON.stringify({ schemaVersion: 1, surfaces });
+const record = (surfaces) => JSON.stringify({ schemaVersion: 1, surfaces });
 const WEB = { name: 'web', globs: ['web/**', 'src/ui/*.css'], route: 'browser driver: npm run capture -- <url>' };
 const PANEL = { name: 'panel', globs: ['panel\\view.rs'], route: 'terminal capture of the pane' };
 
 // A missing record leaves the project unaffected, `surfaces: []` records that it has none, and a valid one returns its surfaces.
 assert.deepEqual(parseVisualSurfaces(undefined), { status: 'absent', surfaces: [] });
 assert.deepEqual(parseVisualSurfaces(record([])), { status: 'none', surfaces: [] });
-assert.deepEqual(parseVisualSurfaces(`\uFEFF${record([WEB, PANEL])}\r\n`), { status: 'recorded', surfaces: [WEB, PANEL] });
+assert.deepEqual(parseVisualSurfaces(`\uFEFF${record([WEB, PANEL])}\r\n`), {
+  status: 'recorded',
+  surfaces: [WEB, PANEL],
+});
 
 // A malformed record is refused with its own code and the reason, never read as absent or as none.
-const refused = (text, detail) => assert.throws(() => parseVisualSurfaces(text), error => error.code === 'visual-surfaces-invalid' && detail.test(error.detail), text);
+const refused = (text, detail) =>
+  assert.throws(
+    () => parseVisualSurfaces(text),
+    (error) => error.code === 'visual-surfaces-invalid' && detail.test(error.detail),
+    text,
+  );
 refused('', /not valid JSON/u);
 refused('{"schemaVersion": 1, "surfaces": [', /not valid JSON/u);
 refused('[]', /schemaVersion/u);
@@ -34,7 +42,9 @@ const expected = [
 assert.deepEqual(matchVisualSurfaces(surfaces, posix), expected);
 assert.deepEqual(matchVisualSurfaces(surfaces, windows), expected);
 // Case is ignored, as on a case-insensitive file system.
-assert.deepEqual(matchVisualSurfaces(surfaces, ['Web/Index.HTML']), [{ name: 'web', route: WEB.route, paths: ['Web/Index.HTML'] }]);
+assert.deepEqual(matchVisualSurfaces(surfaces, ['Web/Index.HTML']), [
+  { name: 'web', route: WEB.route, paths: ['Web/Index.HTML'] },
+]);
 // No changed path on a surface, or no surface, matches nothing.
 assert.deepEqual(matchVisualSurfaces(surfaces, ['README.md', 'webx/index.html', 'src/ui/theme.css.map']), []);
 assert.deepEqual(matchVisualSurfaces([], posix), []);
