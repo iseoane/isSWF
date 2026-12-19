@@ -108,11 +108,11 @@ for (const subagent_type of ['isswf:isswf-worker', 'isswf-worker']) {
 }
 // Keep-whole (condition 7): a worker whose brief states size L needs a `## Decisions` entry of the plan that names the job and says `keep whole` or `kept whole`.
 {
-  const sized = (size, decisions) => {
+  const sized = (size, decisions, extraFiles = {}) => {
     const base = project();
     const root = '/work/project';
     const planText = `${plan(job('J001', 'in-progress'), job('J002', 'in-progress'))}\n${decisions}`;
-    return memoryIo({ ...base, files: { ...base.files, [`${root}/.factory/initiatives/I0001/plan.md`]: planText, [`${root}/${BRIEF}`]: `# Job brief\n\n## Scope\n\n- Size: ${size}\n` } });
+    return memoryIo({ ...base, files: { ...base.files, [`${root}/.factory/initiatives/I0001/plan.md`]: planText, [`${root}/${BRIEF}`]: `# Job brief\n\n## Scope\n\n- Size: ${size}\n`, ...extraFiles } });
   };
   const DECIDED = '## Decisions\n\n- 2026-12-18: J001 stays one job; the operator decided to keep whole this L job.\n';
   const claudeWorker = io => claude(claudeCall(), io);
@@ -128,8 +128,11 @@ for (const subagent_type of ['isswf:isswf-worker', 'isswf-worker']) {
     refused(await run(sized('L', '')), 'keep-whole', 'J001');
     for (const size of ['XS', 'S', 'M, close to L', '<S|M|L>', '']) assert.deepEqual(await run(sized(size, '')), { allow: true }, `${host}: size ${size} is unaffected`);
   }
-  const reviewer = claudeCall({ subagent_type: 'isswf:isswf-reviewer', model: 'opus', effort: 'medium' });
-  assert.ok(!(await claude(reviewer, sized('L', ''))).deny?.includes('keep-whole'), 'a non-worker role is not checked for a keep-whole decision');
+  // A researcher or planner needs no handoff, so its call reaches the keep-whole check: it passes only because the check is worker-only.
+  for (const subagent_type of ['isswf:isswf-researcher', 'isswf:isswf-planner']) {
+    const selection = selectionFile({ ...claudeAgents, claude: { ...claudeAgents.claude, [subagent_type]: { model: 'opus', effort: 'medium' } } });
+    assert.deepEqual(await claude(claudeCall({ subagent_type, model: 'opus', effort: 'medium' }), sized('L', '', { '/work/project/.factory/dispatch-selection.json': selection })), { allow: true }, `${subagent_type} is not checked for a keep-whole decision`);
+  }
 }
 // Brief notes (advisory, never refusals): a scope path REVIEW.md marks as needing a person, or a HIGH-risk brief with a one-round correction budget, is noted and never refused.
 {
