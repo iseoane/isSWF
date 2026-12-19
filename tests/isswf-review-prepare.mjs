@@ -678,6 +678,20 @@ try {
   assert.equal(faulted.ok, true, JSON.stringify(faulted));
   assert.deepEqual((await blockOf(faulted)).replay.pairs.flatMap(entry => [entry.red.reason, entry.green.reason]).filter(reason => reason !== 'missing-script'), Array(6).fill('worktree-fault'), 'a worktree fault is reported per side');
   await rm(faulted.record);
+  // Two preparations of the same candidate into one output directory, with a replayed pair, both succeed: the replay's elapsed time is not in the written bytes.
+  const onePair = '\n- Checks and expected evidence:\n  - `node tests/replay.mjs`\n  - `git diff --check`\n';
+  await write(BRIEF, briefText(onePair));
+  git(root, 'add', '-A');
+  git(root, 'commit', '-qm', 'one replay pair brief');
+  const timedCandidate = git(root, 'rev-parse', 'HEAD');
+  const timedReplayOut = join(temp, 'out-timed-replay');
+  for (const ms of [0, 7]) {
+    const timed = prepare({ '--checkpoint': timedCandidate, '--candidate': timedCandidate, '--base': undefined, '--out': timedReplayOut }, { allow: false, ...clock(ms) });
+    assert.equal(timed.ok, true, `a repeated preparation with a replay under a ${ms} ms clock tick: ${JSON.stringify(timed)}`);
+    assert.deepEqual((await blockOf(timed)).replay.pairs.map(entry => [entry.red.outcome, entry.green.outcome]), [['assertion-failure', 'passed']], 'the reviewer still reads the replay outcomes');
+    assert.equal(typeof timed.replay.elapsedMs, 'number', 'the time the replay added is still printed');
+    await rm(timed.record);
+  }
   // The coordinator skips the replay: the block says so and each pair is named.
   const skippedReplay = prepare({ '--checkpoint': replayCandidate, '--candidate': replayCandidate, '--base': undefined, '--worktree': replayTree, '--out': join(temp, 'out-replay-skip'), '--replay': 'skip' }, { allow: false });
   assert.equal(skippedReplay.ok, true, JSON.stringify(skippedReplay));
