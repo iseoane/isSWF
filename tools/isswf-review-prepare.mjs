@@ -33,6 +33,22 @@ const gitOr = (git, args) => {
   try { return git(args).trim(); } catch { return undefined; }
 };
 
+const DIRTY_PATH_LIMIT = 20;
+
+/** The dirty paths of a `git status --porcelain -z` output, sorted, capped at DIRTY_PATH_LIMIT with the count left out. */
+function dirtyPaths(status) {
+  const fields = status.split('\0');
+  const paths = [];
+  // A rename or copy entry is followed by its origin as a field of its own.
+  for (let i = 0; i < fields.length; i++) {
+    if (fields[i] === '') continue;
+    paths.push(fields[i].slice(3));
+    if (/^[RC]|^.[RC]/u.test(fields[i])) i++;
+  }
+  paths.sort();
+  return { paths: paths.slice(0, DIRTY_PATH_LIMIT), ...(paths.length > DIRTY_PATH_LIMIT && { pathsOmitted: paths.length - DIRTY_PATH_LIMIT }) };
+}
+
 const realpathOr = path => realpath(path).catch(() => undefined);
 
 /**
@@ -188,10 +204,14 @@ async function namedChecks({ target, git, priorTexts, brief, checkpoint, base, c
   const rangeCheck = covers.length ? { ...range.check, covers } : range.check;
   const gitExecutable = await locateGit();
   const wanted = selected.filter(entry => entry.argv !== undefined);
+  // The output is read untrimmed: its first byte is a status column.
+  let status;
+  try { status = git(['-C', repository, 'status', '--porcelain', '-z', '--untracked-files=all']); } catch { status = undefined; }
   const where = gitOr(git, ['-C', repository, 'rev-parse', '--verify', 'HEAD^{commit}']) !== candidate ? 'checkout-not-at-candidate'
-    : gitOr(git, ['-C', repository, 'status', '--porcelain', '--untracked-files=all']) !== '' ? 'checkout-not-clean' : undefined;
+    : status !== '' ? 'checkout-not-clean' : undefined;
   const runnable = where === undefined ? wanted.slice(0, RUN_LIMIT) : [];
-  for (const entry of wanted) if (!runnable.includes(entry)) skipped.push({ command: entry.command, reason: where ?? 'run-limit' });
+  const dirty = where === 'checkout-not-clean' && status !== undefined ? dirtyPaths(status) : {};
+  for (const entry of wanted) if (!runnable.includes(entry)) skipped.push({ command: entry.command, reason: where ?? 'run-limit', ...(where === 'checkout-not-clean' && dirty) });
   let result = { version: 1, status: 'ok', kind: 'isswf.review-checks', candidateSha: candidate, repository, passed: true, checks: [] };
   if (runnable.length > 0) {
     try {
@@ -207,6 +227,18 @@ async function namedChecks({ target, git, priorTexts, brief, checkpoint, base, c
   skipped.push(...plan.skips);
   const checks = result.checks.map(check => ({ ...check, ...(notObservedReason(check) && { notObserved: notObservedReason(check) }) }));
   return { ...result, passed: result.passed && range.passed, checks: [rangeCheck, ...checks], skipped, replay };
+}
+
+/**
+ * The warning for a reused worktree where the checkout kept every brief check from running, or undefined: the reviewer would otherwise rest
+ * on the worker's reports without a notice. It names the reason and the dirty paths and tells the coordinator how to recover.
+ */
+function checkoutWarning({ block, checkout }) {
+  const skips = block.skipped.filter(entry => entry.reason === 'checkout-not-clean' || entry.reason === 'checkout-not-at-candidate');
+  if (!checkout?.reused || skips.length === 0 || block.checks.length > 1) return undefined;
+  const [{ reason, paths = [], pathsOmitted }] = skips;
+  const named = paths.length ? ` (${paths.join(', ')}${pathsOmitted ? `, and ${pathsOmitted} more` : ''})` : '';
+  return `reused worktree ${checkout.path} kept all ${skips.length} brief checks from running: ${reason}${named}; clean or remove the worktree and prepare the review again`;
 }
 
 /**
@@ -363,11 +395,13 @@ export async function prepareReview({ project, initiative, job, brief, checkpoin
   // The checks run after the handoff's own refusals and before the handoff files are written, so a refusal leaves no record; a retry
   // re-runs them.
   let replaySummary;
+  let warning;
   const checks = async () => {
     const block = await namedChecks({ target, git, priorTexts, brief, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha, checkout: checkout?.path, skipReplay: replay === 'skip' });
     replaySummary = { skippedByCoordinator: block.replay.skippedByCoordinator, pairs: block.replay.pairs.length, elapsedMs: block.replay.elapsedMs, budgetMs: block.replay.budgetMs };
     // The elapsed time differs between preparations, so it is printed here and kept out of the write-once checks file.
     const { elapsedMs, ...replayEvidence } = block.replay;
+    warning = checkoutWarning({ block, checkout });
     return { ...block, replay: replayEvidence };
   };
   const { handoff, envelope, riskFloors, promptLines } = await reviewHandoff({ project, initiative, job, brief, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha, since: sinceSha, prior, out, host, checks, selection });
@@ -386,6 +420,7 @@ export async function prepareReview({ project, initiative, job, brief, checkpoin
     ok: true, initiative, job, id, record, handoff, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha, round: prior.length + 1, priorReviews: prior,
     ...(baseFrom ? { baseFrom } : {}),
     ...(checkout ? { worktree: checkout.path, worktreeReused: checkout.reused } : {}),
+    ...(warning && { warnings: [warning] }),
     promptLines: lines, taskFile, recordDir, replay: replaySummary,
     dispatch: dispatchCommand({ factoryRoot: FACTORY_ROOT, project: target.root, agent: envelope.reviewer.host, taskFile, recordDir, selection }),
   };
@@ -437,7 +472,9 @@ async function run(argv) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    console.log(JSON.stringify(await run(process.argv.slice(2))));
+    const result = await run(process.argv.slice(2));
+    for (const warning of result.warnings ?? []) console.error(`warning: ${warning}`);
+    console.log(JSON.stringify(result));
   } catch (error) {
     console.log(JSON.stringify({ ok: false, ...planErrorDetail(error), ...(error.field && { field: error.field }), ...(error.expected && { expected: error.expected }), ...(error.planError && { planError: error.planError }), ...(error.violations && { violations: error.violations }) }));
     process.exitCode = 1;
