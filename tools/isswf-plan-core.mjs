@@ -1,11 +1,15 @@
 // No Node imports: tools/isswf-snapshot-core.mjs loads this in runtimes without Node built-ins.
 /**
  * Every job state a plan may hold, so an existing plan with any of them parses. `in-progress` and `in-review` are also derived from the job's
- * records (`deriveJobState`); `blocked` and `awaiting-human` are the states no record reveals.
+ * records (`deriveJobState`); `blocked` and `awaiting-human` are the states no record reveals. `ready` is only derived, so a plan that
+ * holds it is refused.
  */
 export const jobStates = Object.freeze(['pending', 'in-progress', 'in-review', 'blocked', 'awaiting-human', 'completed']);
-/** @public The states of work that was started and is not closed, blocked or waiting for the operator; the Claude hook (outside Knip's project) imports it. */
-export const inFlightStates = Object.freeze(['in-progress', 'in-review']);
+/**
+ * @public The states of work that was started and is not closed, blocked or waiting for the operator; `ready` is reviewed but not merged.
+ * The Claude hook (outside Knip's project) imports it.
+ */
+export const inFlightStates = Object.freeze(['in-progress', 'in-review', 'ready']);
 /** The moves a plan edit makes. `in-review` is derived from review records, so only a legacy plan moves out of it; `completed` is final. */
 const transitions = Object.freeze({
   pending: ['in-progress', 'blocked', 'awaiting-human'],
@@ -18,13 +22,15 @@ const transitions = Object.freeze({
 export const canTransition = (from, to) => transitions[from]?.includes(to) ?? false;
 const PROGRESS = ['pending', 'in-progress', 'in-review'];
 /**
- * The state a job is in. Its plan value is raised to `in-progress` by an attempt record. With review records, the work is `in-review` when
- * every attempt has been reviewed and back `in-progress` while a correction attempt has none. Records never change `blocked`,
- * `awaiting-human` or `completed`, which they cannot reveal.
+ * The state a job is in. Its plan value is raised to `in-progress` by an attempt record. With review records, the work is back
+ * `in-progress` while a correction attempt has no review; once every attempt has one, it is `ready` (to integrate) when `passed` (the
+ * latest review's aggregate verdict is `pass`) and `in-review` otherwise. Every attempt having a review is how the records say the latest
+ * review covers the branch head, read without Git; the job is not merged while its plan value is not `completed`, which `isswf-integrate` writes.
+ * Records never change `blocked`, `awaiting-human` or `completed`, which they cannot reveal.
  */
-export function deriveJobState(stored, { attempts = 0, reviews = 0 } = {}) {
+export function deriveJobState(stored, { attempts = 0, reviews = 0, passed = false } = {}) {
   if (!PROGRESS.includes(stored)) return stored;
-  if (reviews) return reviews >= attempts ? 'in-review' : 'in-progress';
+  if (reviews) return reviews < attempts ? 'in-progress' : passed ? 'ready' : 'in-review';
   return attempts ? PROGRESS[Math.max(PROGRESS.indexOf(stored), 1)] : stored;
 }
 export const hasEvidence = values => values.some(item => item.trim() && item.trim() !== 'None.');
@@ -102,6 +108,14 @@ export const jobSize = value => {
   const token = sizeToken(value);
   return token && JOB_SIZES.includes(token) ? token : null;
 };
+/** The dated entries (`- YYYY-MM-DD: ...`, with their continuation lines) of the plan's `## Decisions` section, as `{ date, text }`. Dated bullets elsewhere do not count. */
+export function decisionEntries(planText) {
+  const section = /^## Decisions\s*$([^]*?)(?=^## |(?![^]))/mu.exec(planText)?.[1] ?? '';
+  return section.split(/^(?=- )/mu).flatMap(part => {
+    const date = /^- (\d{4}-\d{2}-\d{2}):/u.exec(part)?.[1];
+    return date ? [{ date, text: part.trim() }] : [];
+  });
+}
 /** A level-2 Markdown heading: up to three leading spaces, `##`, then a space, a tab or the end of the line. Any such heading ends a job; only `## <ID>` starts one. */
 export const isLevel2Heading = line => /^ {0,3}##(?:[ \t]|$)/u.test(line);
 const FIELDS = ['Objective', 'Depends on', 'Brief', 'Blocker', 'Next step'];
@@ -147,4 +161,26 @@ export function parsePlan(markdown) {
   });
   validateDependencyGraph(parsed);
   return parsed.map(({ lines, ...job }) => job);
+}
+
+/** The first initiative number the project's `<state>/retrospective.json` (`{ "schemaVersion": 1, "from": <n> }`) applies the retrospective rule to; 0 (every initiative) when the text is absent or not that shape. */
+export function retrospectiveFrom(text) {
+  try {
+    const { from } = JSON.parse(text);
+    return Number.isSafeInteger(from) && from > 0 ? from : 0;
+  } catch { return 0; }
+}
+// The three answers references/closing.md records in `## Decisions` when an initiative closes.
+const RETROSPECTIVE_LINE = /^- (?:Operator \S+: retrospective (?:skipped at close\.|accepted\b)|Coordinator \S+: retrospective skipped at close \(no answer\)\.)/mu;
+
+/** True when initiative `id`, numbered `from` or higher, has every job completed and its `## Decisions` holds none of the three retrospective lines; a plan that does not parse is not reported. */
+export function retrospectiveMissing(id, markdown, from = 0) {
+  if (Number(String(id).slice(1)) < from) return false;
+  let jobs;
+  try { jobs = parsePlan(markdown); } catch { return false; }
+  if (!jobs.length || jobs.some(job => job.reportedStatus !== 'completed')) return false;
+  const lines = markdown.split(/\r?\n/u), start = lines.findIndex(line => /^## Decisions\s*$/u.test(line));
+  if (start < 0) return true;
+  const end = lines.findIndex((line, index) => index > start && isLevel2Heading(line));
+  return !RETROSPECTIVE_LINE.test(lines.slice(start + 1, end < 0 ? undefined : end).join('\n'));
 }

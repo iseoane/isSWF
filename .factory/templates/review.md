@@ -2,6 +2,17 @@
 
 > Link the brief, plan and earlier reports for scope, authorization, budgets, identities and limits that are unchanged; record here only what this step changed, observed or decided. Restate a fact only when this record must stand alone for an independent reader or a recovery, and then say which source it comes from. Always fill the identity, base/candidate and pinned-input fields below with exact values, never a link in their place. Write each `Run:` line as plain text without backticks, one per host launch, as docs/durable-work.md defines under Record the launch identity, and delete the line when the ID is unknown.
 
+> Rules the record check enforces, one line each; a refusal names the line to follow:
+> - `report-not-found`: the report starts with `# Review report` alone on its own line, with nothing else on that line.
+> - `trailing-whitespace`: no line of the record ends in a space or tab, which `git diff --check` refuses.
+> - `review-round-without-correction`: a round after a failed review follows a correction attempt that states `Review round: <n>`; a round after a pass or an inconclusive result is a delta from the earlier candidate or a re-run.
+> - `memory-line-missing`: fill `Memory and index:` whenever the brief says Engram or Codegraph was available.
+> - `run-id-unknown`: omit the `Run:` line when the launch ID is unknown, and never write `unknown` in it.
+> - `method-assessment-missing`: when the brief selects a method, fill `Selected-method evidence assessment:`; an empty value or the template placeholder states nothing.
+> - `merge-risk-level-unfilled`: fill `Overall level:` in `## Merge risk` with `low`, `medium` or `high`, optionally followed by the reason for a raise; a missing line, an empty value, the template placeholder or another word states no level.
+> - `merge-risk-below-floor`: the coordinator writes one `Mechanical floors:` bullet first in `## Merge risk`, computed from the candidate's paths and recorded checks: `none (...)`, or one `<dimension>:<level> (<reasons>)` segment per floored dimension, joined with ` | `, the dimensions being `overall`, `rollback-cost` and `verification`; it is kept from the prepared record, and the `Overall level:` and the dimension grades are never below it.
+> - `template-field-missing`: keep every label of this template exactly as written, in its order.
+
 ## Candidate identity
 
 - Job ID and review ID:
@@ -36,6 +47,17 @@
 - Verdict: pass, fail, or inconclusive:
 - Findings against the objective and each acceptance criterion:
 - Evidence and checks:
+
+## Merge risk
+
+> Grade each dimension as the Merge risk section of `.agents/skills/isswf-pr/references/risk-assessment.md` defines, with one line of evidence from the candidate; Error detection is `N/A` with a reason when the project has no runtime telemetry. The overall level is the computed one or a higher one with its reason, never a lower one. A `Mechanical floors:` bullet the coordinator wrote above is a minimum for the grades it names.
+
+- Impact: `<low, medium or high: evidence>`
+- Verification: `<low, medium or high: evidence>`
+- Rollback cost: `<low, medium or high: evidence>`
+- Alignment: `<low, medium or high: evidence>`
+- Error detection: `<low, medium, high, or N/A: evidence or reason>`
+- Overall level: `<low, medium or high: the weighted mean, and the reason for any raise>`
 
 ## Aggregate
 

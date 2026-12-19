@@ -18,8 +18,8 @@ const MAX_RUNS = 5;
 const HOSTS = new Set(['claude', 'pi']);
 // A question is `N.` or `N)` then a space, so `1.8.0` is not one.
 const QUESTION = /^(\d+)[.)] /u;
-// The order a job's counts are listed in, from the plan's states.
-const STATUS_ORDER = ['pending', 'in-progress', 'in-review', 'awaiting-human', 'blocked', 'completed'];
+// The order a job's counts are listed in: the plan's states and the derived `ready`.
+const STATUS_ORDER = ['pending', 'in-progress', 'in-review', 'ready', 'awaiting-human', 'blocked', 'completed'];
 const WINDOWS_ABSOLUTE = /^(?:[\\/]|[A-Za-z]:[\\/])/u;
 const fail = code => Object.assign(Error(code), { code });
 
@@ -342,6 +342,7 @@ function projectLines({ projects = [], error } = {}) {
         lines.push(`  ${id} · plan unreadable`);
         continue;
       }
+      if (initiative.retrospectivePending) lines.push(`  ${id} ${clean(initiative.title)} · retrospective line missing`);
       if (!initiative.open) continue;
       const counts = STATUS_ORDER.filter(status => initiative.counts?.[status]).map(status => `${status} ${initiative.counts[status]}`).join(' · ');
       lines.push(`  ${id} ${clean(initiative.title)} · ${counts}${initiative.next?.state === 'eligible' ? ` · next ${clean(initiative.next.job, 16)}` : ''}`);

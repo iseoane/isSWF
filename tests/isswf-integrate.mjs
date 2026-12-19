@@ -4,11 +4,45 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { addBranch, assertClosed, fakeGh, fixture, forgeCommit, git, integrate, originMain, PLAN_PATH, put, request, source, temp, merged } from './support/integrate-fixture.mjs';
+import { addBranch, assertClosed, fakeGh, fixture, forgeCommit, git, integrate, originMain, PER_JOB_PLAN, PLAN_PATH, put, request, SETUP, source, temp, merged } from './support/integrate-fixture.mjs';
 
 const MISSES_PATH = '.factory/initiatives/I0001/misses.md';
 
 const { deriveState, refusalFor } = await import(pathToFileURL(join(source, 'tools', 'isswf-delivery-core.mjs')).href);
+const { lastReview, mergeRiskMode, mergeRiskVerdict } = await import(pathToFileURL(join(source, 'tools', 'isswf-merge-risk-core.mjs')).href);
+const { close } = await import(pathToFileURL(join(source, 'tools', 'isswf-integrate.mjs')).href);
+
+// A review's `## Merge risk` section, as J014's reviewer fills it.
+const RISK = level => `\n## Merge risk\n\n- Overall level: ${level}\n`;
+const setupLine = (f, mode) => forgeCommit(f, { '.factory/project-setup.md': `${SETUP}- Merge risk gate: ${mode}\n` }, 'docs: merge risk gate');
+// The Evidence section of J001 in the plan on origin/main.
+const jobEvidence = f => git(f.origin, 'show', `main:${PLAN_PATH}`).split('## J002')[0].split('### Evidence')[1];
+// A refusal that changes nothing, returned so the caller can read its detail.
+async function riskRefusal(f, fake, code) {
+  const before = originMain(f);
+  const result = await integrate(request(f, fake.gh));
+  assert.equal(result.code, code, JSON.stringify(result));
+  assert.equal(merged(fake), false, `${code} does not merge`);
+  assert.equal(originMain(f), before, `${code} does not push`);
+  assert.equal(existsSync(f.worktree), true, `${code} keeps the worktree`);
+  return result;
+}
+// A stamped job of an initiative-branch plan, its records on the base and the branch, with `initiative/I0001` published at its branch point.
+async function initiativeJob(options) {
+  const f = await fixture({ recordsOnBase: true, ...options });
+  forgeCommit(f, { [PLAN_PATH]: PER_JOB_PLAN().replace('Integration: per-job-pr', 'Integration: initiative-branch') }, 'docs: plan');
+  git(f.project, 'push', '-q', 'origin', `${f.base}:refs/heads/initiative/I0001`);
+  await put(f.project, `.git/isswf/verification-stamps/${f.candidate}.json`, JSON.stringify({ candidate: f.candidate, tier: 'job', base: git(f.project, 'merge-base', f.candidate, 'origin/main'), checks: [] }));
+  return f;
+}
+// A second review of the same candidate, at `level`, on the job branch.
+async function secondReview(f, level) {
+  const records = '.factory/initiatives/I0001/jobs/J001';
+  await put(f.worktree, `${records}/V002.md`, `${readFileSync(join(f.worktree, records, 'V001.md'), 'utf8').replace(/\n## Merge risk[^]*$/u, '')}${RISK(level)}`);
+  git(f.worktree, 'add', '-A'); git(f.worktree, 'commit', '-qm', 'docs: second review');
+  git(f.worktree, 'push', '-q', 'origin', f.branch);
+  return { ...f, head: git(f.worktree, 'rev-parse', 'HEAD') };
+}
 
 // The lifecycle: the state is the furthest step whose earlier steps all hold; a later step alone does not count.
 const all = { brief: true, attempt: true, review: true, covered: true, ciGreen: true, merged: false, closed: false };
@@ -207,6 +241,127 @@ try {
     assert.equal(originMain(f), before);
     assert.equal(readFileSync(join(f.project, PLAN_PATH), 'utf8'), plan, 'the plan is not edited');
     assert.equal(existsSync(f.worktree), true);
+  }
+
+  // The merge risk gate: the `- Merge risk gate:` setup line on origin/main, the `Overall level:` of the job's last review, and a `## Decisions` entry that admits a non-low level.
+  {
+    assert.equal(mergeRiskMode(SETUP), 'observe', 'a setup without the line observes');
+    assert.equal(mergeRiskMode(`${SETUP}- Merge risk gate: off\n`), 'off');
+    assert.equal(mergeRiskMode(`${SETUP}- Merge risk gate: observe\n`), 'observe');
+    assert.equal(mergeRiskMode(`# setup\r\n\r\n- Merge risk gate: enforce \r\n`), 'enforce');
+    for (const value of ['strict', 'Enforce', '', 'enforce now']) assert.equal(mergeRiskMode(`${SETUP}- Merge risk gate: ${value}\n`), undefined, `"${value}" is no mode`);
+    // A line that looks like the gate line but does not match its label exactly is no setup of the gate: it is refused, not read as observe.
+    for (const line of ['- merge risk gate: off', '  - Merge risk gate: off', '* Merge risk gate: off', '- Merge risk gate off', '-  Merge risk gate: off', '- Merge Risk Gate: enforce']) {
+      assert.equal(mergeRiskMode(`${SETUP}${line}\n`), undefined, `"${line}" is a near miss`);
+    }
+    assert.equal(mergeRiskMode(`${SETUP}## Merge risk gate\n\nThe merge risk gate is described in operations.md.\n`), 'observe', 'prose and headings about the gate are no gate line');
+
+    // The highest V record, in POSIX or Windows form; a record without a level, or no record, reads as `none`.
+    const texts = { V001: RISK('low'), V002: RISK('medium (raised: a shared contract)'), V003: '# review\n\n- Aggregate verdict: pass\n' };
+    const read = path => texts[/(V\d{3})\.md$/u.exec(path)[1]];
+    const windows = name => `C:\\Users\\op\\repo\\.factory\\initiatives\\I0001\\jobs\\J001\\${name}`;
+    assert.deepEqual(lastReview(['A001.md', 'V002.md', 'V001.md', 'brief-r1.md'].map(windows), read), { level: 'medium', record: 'V002' });
+    assert.deepEqual(lastReview(['.factory/initiatives/I0001/jobs/J001/V001.md'], read), { level: 'low', record: 'V001' });
+    assert.deepEqual(lastReview(['V001.md', 'V003.md', 'V002.md'].map(windows), read), { level: 'none', record: 'V003' }, 'a review written before the level reads none');
+    assert.deepEqual(lastReview([windows('A001.md'), 'brief-r1.md'], read), { level: 'none' }, 'no review reads none');
+
+    // Only enforce refuses a level other than low; a dated Decisions entry naming the job and "merge risk" admits it.
+    const plan = entry => `${PER_JOB_PLAN()}\n## Decisions\n\n${entry}\n`;
+    assert.deepEqual(mergeRiskVerdict({ mode: 'observe', level: 'high', record: 'V001', planText: plan(''), job: 'J001' }), { evidence: 'merge risk: high (V001)' });
+    assert.deepEqual(mergeRiskVerdict({ mode: 'enforce', level: 'low', record: 'V002', planText: plan(''), job: 'J001' }), { evidence: 'merge risk: low (V002)' });
+    for (const level of ['medium', 'high', 'none']) {
+      const verdict = mergeRiskVerdict({ mode: 'enforce', level, record: 'V001', planText: plan(''), job: 'J001' });
+      assert.equal(verdict.refusal.code, 'merge-risk-not-low', level);
+      assert.equal(verdict.refusal.level, level);
+      assert.equal(verdict.refusal.record, 'V001');
+      assert.match(verdict.refusal.next, /## Decisions.*J001.*merge risk/u, 'the refusal says what entry admits it');
+    }
+    assert.equal(mergeRiskVerdict({ mode: 'enforce', level: 'none', planText: plan(''), job: 'J001' }).refusal.record, null, 'no review record');
+    const admitted = mergeRiskVerdict({ mode: 'enforce', level: 'high', record: 'V001', planText: plan('- 2026-12-18: The operator accepts the Merge Risk of J001 (high).'), job: 'J001' });
+    assert.deepEqual(admitted, { evidence: 'merge risk: high (V001), admitted by the Decisions entry of 2026-12-18', decision: '- 2026-12-18: The operator accepts the Merge Risk of J001 (high).' });
+    for (const entry of ['- 2026-12-18: The operator accepts J001 as it is.', '- 2026-12-18: The operator accepts the merge risk of J0010.', '- The operator accepts the merge risk of J001.']) {
+      assert.equal(mergeRiskVerdict({ mode: 'enforce', level: 'high', record: 'V001', planText: plan(entry), job: 'J001' }).refusal?.code, 'merge-risk-not-low', entry);
+    }
+    assert.equal(mergeRiskVerdict({ mode: 'enforce', level: 'high', record: 'V001', planText: `${PER_JOB_PLAN()}\n- 2026-12-18: merge risk of J001 accepted.\n`, job: 'J001' }).refusal?.code, 'merge-risk-not-low', 'an entry outside ## Decisions');
+  }
+  // Observe, the default: a high-level job integrates as before, and the result and the plan evidence state the level and record.
+  {
+    const f = await fixture({ reviewNote: RISK('high') }), fake = fakeGh(f);
+    const result = await integrate(request(f, fake.gh));
+    assertClosed(f, result);
+    assert.deepEqual(result.mergeRisk, { mode: 'observe', level: 'high', record: 'V001' });
+    assert.match(jobEvidence(f), /^- merge risk: high \(V001\)$/mu);
+  }
+  // Enforce refuses medium, high and none before anything is merged, naming the last review; an earlier low review does not count.
+  for (const [level, options] of [['medium', { reviewNote: RISK('medium') }], ['high', { reviewNote: RISK('high') }], ['none', {}]]) {
+    const f = await fixture(options), fake = fakeGh(f);
+    setupLine(f, 'enforce');
+    const result = await riskRefusal(f, fake, 'merge-risk-not-low');
+    assert.equal(result.level, level);
+    assert.equal(result.record, 'V001');
+  }
+  {
+    const f = await fixture({ reviewNote: RISK('low') });
+    const later = await secondReview(f, 'high');
+    const fake = fakeGh(later);
+    setupLine(later, 'enforce');
+    const result = await riskRefusal(later, fake, 'merge-risk-not-low');
+    assert.deepEqual([result.level, result.record], ['high', 'V002']);
+  }
+  // Enforce integrates a low level, and a non-low level the operator's Decisions entry admits; the result names the entry.
+  {
+    const f = await fixture({ reviewNote: RISK('low') }), fake = fakeGh(f);
+    setupLine(f, 'enforce');
+    const result = await integrate(request(f, fake.gh));
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.deepEqual(result.mergeRisk, { mode: 'enforce', level: 'low', record: 'V001' });
+    assert.match(jobEvidence(f), /^- merge risk: low \(V001\)$/mu);
+  }
+  {
+    const f = await fixture({ reviewNote: RISK('high') }), fake = fakeGh(f);
+    const entry = '- 2026-12-18: J001 goes in at merge risk high (operator).';
+    forgeCommit(f, { [PLAN_PATH]: `${PER_JOB_PLAN()}\n## Decisions\n\n${entry}\n`, '.factory/project-setup.md': `${SETUP}- Merge risk gate: enforce\n` }, 'docs: decision');
+    const result = await integrate(request(f, fake.gh));
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.deepEqual(result.mergeRisk, { mode: 'enforce', level: 'high', record: 'V001', decision: entry });
+    assert.match(jobEvidence(f), /^- merge risk: high \(V001\), admitted by the Decisions entry of 2026-12-18$/mu);
+  }
+  // Off reads nothing and reports nothing: a high-level job integrates without a merge risk line.
+  {
+    const f = await fixture({ reviewNote: RISK('high') }), fake = fakeGh(f);
+    setupLine(f, 'off');
+    const result = await integrate(request(f, fake.gh));
+    assertClosed(f, result);
+    assert.equal(Object.hasOwn(result, 'mergeRisk'), false);
+    assert.doesNotMatch(jobEvidence(f), /merge risk/u);
+  }
+  // A value that is no mode is refused as invalid setup, not read as off.
+  {
+    const f = await fixture({ reviewNote: RISK('high') }), fake = fakeGh(f);
+    setupLine(f, 'strict');
+    await riskRefusal(f, fake, 'merge-risk-gate-invalid');
+  }
+
+  // `close` of an initiative-branch job: observe reports the level of a high job it integrates; enforce lists the refusal in its preflight, before the job tier or any push.
+  {
+    const f = await initiativeJob({ reviewNote: RISK('high') });
+    const result = await close({ project: f.project, initiative: 'I0001', job: 'J001', branch: f.branch, evidence: 'Closed by the close command.', gh: fakeGh(f).gh });
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.deepEqual(result.mergeRisk, { mode: 'observe', level: 'high', record: 'V001' });
+    assert.match(jobEvidence(f), /^- merge risk: high \(V001\)$/mu);
+  }
+  {
+    const f = await initiativeJob({ reviewNote: RISK('medium') });
+    setupLine(f, 'enforce');
+    const before = [originMain(f), git(f.origin, 'rev-parse', 'initiative/I0001')];
+    let ran = false;
+    const result = await close({ project: f.project, initiative: 'I0001', job: 'J001', branch: f.branch, evidence: 'Closed by the close command.', gh: fakeGh(f).gh, verify: () => { ran = true; return { exitCode: 0, stdout: '{}' }; } });
+    assert.equal(result.code, 'close-preflight', JSON.stringify(result));
+    const item = result.missing.find(entry => entry.code === 'merge-risk-not-low');
+    assert.deepEqual([item?.level, item?.record], ['medium', 'V001'], JSON.stringify(result.missing));
+    assert.match(item.next, /## Decisions/u);
+    assert.equal(ran, false, 'the job tier does not run');
+    assert.deepEqual([originMain(f), git(f.origin, 'rev-parse', 'initiative/I0001')], before, 'nothing is pushed');
   }
 
   // The command line refuses an incomplete request in the same JSON shape.

@@ -50,6 +50,25 @@ try {
   assert.ok(stamp, 'a UTC review timestamp');
   assert.ok(Date.parse(stamp[1]) >= before - 1000 && Date.parse(stamp[1]) <= Date.now() + 1000);
 
+  // A joined dispatch `finalText` ends the reviewer's preface on the heading's line (I0103 J008 V001); the report starts at the heading.
+  const joined = await inProcess(args('V040', await put('joined.md', `I have enough to report.${report()}`)));
+  assert.equal(joined.status, 0, JSON.stringify(joined));
+  assert.ok((await written('V040')).startsWith('# Review report\n'));
+  // A heading in a code span or quoted text is not the report; the real heading after it is.
+  const quoted = await put('quoted.md', `Use the \`# Review report\nthen > # Review report\nand "# Review report\n${report()}`);
+  assert.equal((await inProcess(args('V041', quoted))).status, 0);
+  assert.ok((await written('V041')).startsWith('# Review report\n\n> Link the brief'));
+  const onlyQuoted = await inProcess(args('V042', await put('only-quoted.md', 'Use the `# Review report\n> # Review report\n')));
+  assert.deepEqual([onlyQuoted.status, onlyQuoted.out.code], [1, 'report-not-found']);
+
+  // A heading after text inside a blockquote, or after an unclosed quote mark earlier on its line, is quoted too; a closed quotation before it is not.
+  const quotedMid = await put('quoted-mid.md', `> as the brief says # Review report\nHe wrote "see # Review report\nShe said \u201cthe # Review report\n${report()}`);
+  assert.equal((await inProcess(args('V043', quotedMid))).status, 0);
+  assert.ok((await written('V043')).startsWith('# Review report\n\n> Link the brief'));
+  const onlyQuotedMid = await inProcess(args('V044', await put('only-quoted-mid.md', '> as the brief says # Review report\nHe wrote "see # Review report\n')));
+  assert.deepEqual([onlyQuotedMid.status, onlyQuotedMid.out.code], [1, 'report-not-found']);
+  assert.equal((await inProcess(args('V045', await put('closed-quote.md', `He wrote "done" and left.${report()}`)))).status, 0, 'a closed quotation before the heading is not a quote of it');
+
   // A filled timestamp stays; a placeholder is replaced.
   await inProcess(args('V002', await put('stamped.md', report({ 'Review timestamp:': '2026-01-02T03:04:05Z (UTC)' }))));
   assert.match(await written('V002'), /^- Review timestamp: 2026-01-02T03:04:05Z \(UTC\)$/mu);
@@ -158,6 +177,7 @@ try {
   assert.deepEqual([lacking.status, lacking.out.code, lacking.out.field], [1, 'template-field-missing', 'Candidate paths reviewed:']);
   const noReport = await inProcess(args('V004', await put('none.md', 'no heading here\n')));
   assert.deepEqual([noReport.status, noReport.out.code], [1, 'report-not-found']);
+  assert.ok(String(noReport.out.detail).includes('See rule `report-not-found` in the review template.'), `the report refusal names its template rule: ${JSON.stringify(noReport.out)}`);
   const badRun = await inProcess(args('V004', await put('ok.md', report()), { '--run': 'claude agent=unknown' }));
   assert.deepEqual([badRun.status, badRun.out.code], [1, 'invalid-run']);
   const badRecord = await inProcess(args('A004', await put('ok2.md', report())));
@@ -284,6 +304,18 @@ try {
   const missingCandidate = await inProcess(args(missingRecord, await put('missing-candidate.md', withValue(preparedReport, 'Candidate commit SHA, or reproducible snapshot identity:', 'e'.repeat(40)))));
   assert.deepEqual([missingCandidate.status, missingCandidate.out.code, missingCandidate.out.field], [1, 'commit-not-found', 'candidate']);
   assert.ok(!(await names()).includes(`${missingRecord}.md`));
+  // A CRLF report records as LF text, including the prepared record's merge-risk floor line and the aggregate verdict.
+  const floorLine = 'Mechanical floors: overall:high (a changed path needs a person)';
+  const crlfId = await nextId({ project, initiative: 'I0001', job: 'J001', kind: 'review' });
+  await createRecord({ project, initiative: 'I0001', job: 'J001', kind: 'review', id: crlfId, role: 'reviewer', brief: '.factory/initiatives/I0001/jobs/J001/brief-r1.md', checkpoint: sha, base: sha, candidate: other, model: 'haiku', effort: 'high', round: '1', floorLine });
+  const crlfReport = withValue(withValue(await written(crlfId), aggregateLabel, 'pass'), 'Verdict:', 'pass');
+  const crlfDone = await inProcess(args(crlfId, await put('floor-crlf.md', crlfReport.replaceAll('\n', '\r\n'))));
+  assert.equal(crlfDone.status, 0, JSON.stringify(crlfDone));
+  const crlfText = await written(crlfId);
+  assert.equal(crlfText.includes('\r'), false, 'the written record is LF');
+  assert.ok(crlfText.split('\n').includes(`- ${floorLine}`), 'the floor line is kept');
+  assert.equal(valueOf(crlfText, aggregateLabel), 'pass');
+
   console.log('isswf-record-new-review test ok');
 } finally {
   await rm(root, { recursive: true, force: true });

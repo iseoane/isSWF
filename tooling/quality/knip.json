@@ -13,6 +13,7 @@
     "tools/isswf-record-new-core.mjs",
     "tools/isswf-projects.mjs",
     "tools/isswf-director.mjs",
+    "tools/isswf-host-command.mjs",
     "tools/isswf-handoff.mjs",
     "tools/isswf-handoff-core.mjs",
     "tools/isswf-handoff-coverage-core.mjs",
@@ -38,6 +39,7 @@
     "tools/git-evidence.mjs",
     "tools/review-checks.mjs",
     "tools/isswf-dispatch.mjs",
+    "tools/isswf-trace-reads.mjs",
     "tools/git-evidence-pi-extension.mjs",
     "tools/isswf-record-guard-pi-extension.mjs",
     "tools/isswf-dispatch-guard-pi-extension.mjs",
@@ -65,6 +67,7 @@
     "tooling/quality/fsmonitor-daemons.mjs",
     "tooling/quality/fsmonitor-orphans.mjs",
     "tooling/quality/spawn-counter.mjs",
+    "tests/support/tick-clock.mjs",
     "tooling/maintenance/*.mjs"
   ],
   "project": [

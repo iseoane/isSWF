@@ -8,7 +8,8 @@ import { initRepository } from './support/git-fixture.mjs';
 
 const source = resolve(process.argv[2] || '.');
 const load = file => import(pathToFileURL(join(source, file)));
-const { callsFromTranscript, hookScope, memoryAvailability, memoryUseMode, memoryUseNote, stopOutput, unusedMemoryTools } = await load('tools/isswf-memory-use-core.mjs');
+const { callsFromTranscript, hookScope, memoryAvailability, memoryUseGaps, memoryUseMode, memoryUseNote, stopOutput } = await load('tools/isswf-memory-use-core.mjs');
+const unusedMemoryTools = args => memoryUseGaps(args).unused;
 const { default: registerCompaction } = await load('tools/isswf-compaction-pi-extension.mjs');
 
 const both = { engram: true, codegraph: true };
@@ -37,6 +38,49 @@ for (const command of ['cd p && codegraph.exe explore x', String.raw`"C:\Program
 for (const command of ['grep codegraph README.md', 'cat tools/codegraph-notes.md', 'echo not-codegraph']) {
   assert.deepEqual(unusedMemoryTools({ available: { engram: false, codegraph: true }, calls: [{ tool: 'Bash', command }] }), ['Codegraph'], command);
 }
+
+// Ordering: an available tool first called after the session's first plan or brief edit is late, not unused.
+const plan = '/w/p/.factory/initiatives/I0108/plan.md';
+const brief = String.raw`C:\w\p\.isswf\initiatives\I0108\jobs\J005\brief-r1.md`;
+const engram = { tool: 'mcp__engram__mem_search' };
+const codegraph = { tool: 'mcp__codegraph__codegraph_explore' };
+const gaps = list => memoryUseGaps({ available: both, calls: list });
+const planEdits = [
+  { tool: 'Edit', path: plan }, { tool: 'Write', path: brief }, { tool: 'MultiEdit', path: plan }, { tool: 'NotebookEdit', path: brief },
+  { tool: 'edit', path: '/w/p/.isswf/initiatives/I0001/plan.md' }, { tool: 'write', path: String.raw`D:\p\.factory\initiatives\I0002\jobs\J010\brief-r12.md` },
+  { tool: 'Bash', command: 'node /w/isswf/tools/isswf-plan-edit.mjs --project /w/p replace I0108' },
+  { tool: 'bash', command: String.raw`cd p && node.exe "C:\isswf\tools\isswf-plan-edit.mjs" add-job` },
+];
+for (const edit of planEdits) {
+  assert.deepEqual(gaps([edit, engram]), { unused: ['Codegraph'], late: ['Engram'] }, JSON.stringify(edit));
+  assert.deepEqual(gaps([engram, codegraph, edit]), { unused: [], late: [] }, `negative control: ${JSON.stringify(edit)}`);
+  assert.deepEqual(gaps([engram, edit, codegraph]), { unused: [], late: ['Codegraph'] }, JSON.stringify(edit));
+}
+assert.deepEqual(gaps([{ tool: 'Edit', path: plan }, codegraph, engram, { tool: 'Edit', path: plan }]), { unused: [], late: ['Engram', 'Codegraph'] });
+assert.deepEqual(gaps([engram, { tool: 'Write', path: plan }, codegraph, { tool: 'Edit', path: plan }]), { unused: [], late: ['Codegraph'] }, 'only the first plan edit sets the order');
+// No plan or brief edit: any call in the session counts; a tool never called stays unused.
+assert.deepEqual(gaps([{ tool: 'Bash', command: 'ls' }, codegraph]), { unused: ['Engram'], late: [] });
+assert.deepEqual(gaps([codegraph, engram]), { unused: [], late: [] });
+assert.deepEqual(gaps([{ tool: 'Edit', path: plan }, codegraph]), { unused: ['Engram'], late: ['Codegraph'] }, 'a tool never called keeps its own note');
+assert.deepEqual(memoryUseGaps({ available: { engram: false, codegraph: true }, calls: [{ tool: 'Edit', path: plan }, engram, codegraph] }), { unused: [], late: ['Codegraph'] }, 'an unavailable tool is not reported');
+assert.deepEqual(memoryUseGaps({ available: both, calls: [{ tool: 'Edit', path: plan }, engram], ordered: false }), { unused: ['Codegraph'], late: [] }, 'ordered: false is the any-call rule');
+// Other edits are not a plan or brief edit: an attempt record, a source file, a near-miss name or path, a read, or a command that only names the script.
+for (const edit of [
+  { tool: 'Write', path: '/w/p/.factory/initiatives/I0108/jobs/J005/A001.md' }, { tool: 'Edit', path: '/w/p/docs/plan.md' },
+  { tool: 'Edit', path: '/w/p/.factory/initiatives/I0108/plan.md.bak' }, { tool: 'Edit', path: '/w/p/.factory/initiatives/I0108/jobs/J005/brief-rX.md' },
+  { tool: 'Edit', path: '/w/p/.other/initiatives/I0108/plan.md' }, { tool: 'Edit', path: '/w/p/.factory/initiatives/I0108/jobs/brief-r1.md' },
+  { tool: 'Read', path: plan }, { tool: 'Bash', command: 'grep -n x tools/isswf-plan-edit.mjs' }, { tool: 'Bash', command: 'cat tools/isswf-plan-edit.mjs' },
+]) assert.deepEqual(gaps([edit, engram, codegraph]), { unused: [], late: [] }, JSON.stringify(edit));
+
+// The transcript keeps the edited path of the edit tools, whatever the input key.
+const edited = callsFromTranscript(transcript(entry(use('Edit', { file_path: plan, old_string: 'a' }), use('Write', { file_path: brief, content: 'b' }), use('MultiEdit', { file_path: plan, edits: [] }), use('NotebookEdit', { notebook_path: brief }), use('Read', { file_path: plan }))));
+assert.deepEqual(edited, [{ tool: 'Edit', path: plan }, { tool: 'Write', path: brief }, { tool: 'MultiEdit', path: plan }, { tool: 'NotebookEdit', path: brief }, { tool: 'Read' }]);
+assert.deepEqual(gaps(callsFromTranscript(transcript(entry(use('Write', { file_path: brief, content: 'b' })), entry(use('mcp__engram__mem_context'))))), { unused: ['Codegraph'], late: ['Engram'] });
+
+assert.match(memoryUseNote({ scope: 'coordinator', unused: [], late: ['Engram'] }), /coordinator session.*Engram.*only after the first plan or brief edit.*observe mode/su);
+assert.match(memoryUseNote({ scope: 'coordinator', unused: ['Codegraph'], late: ['Engram'] }), /Codegraph.*made no call.*Engram.*only after the first plan or brief edit/su);
+assert.match(memoryUseNote({ scope: 'coordinator', unused: [], late: ['Engram', 'Codegraph'], mode: 'enforce' }), /Engram and Codegraph.*only after.*enforce mode/su);
+assert.equal(memoryUseNote({ scope: 'coordinator', unused: [], late: [] }), undefined);
 
 assert.deepEqual(memoryAvailability({ engram: { installed: true, gaps: [] }, codegraph: { installed: true, index: 'indexed', gaps: [] } }), both);
 assert.deepEqual(memoryAvailability({ engram: { installed: true, gaps: [{ id: 'engram-plugin-not-enabled' }] }, codegraph: { installed: true, index: 'absent', gaps: [] } }), { engram: false, codegraph: false });
@@ -76,8 +120,12 @@ try {
   await writeFile(join(bin, process.platform === 'win32' ? 'codegraph.exe' : 'codegraph'), '');
   const idle = join(root, 'idle.jsonl');
   const used = join(root, 'used.jsonl');
+  const late = join(root, 'late.jsonl');
+  const early = join(root, 'early.jsonl');
   await writeFile(idle, transcript(entry(winRead)));
   await writeFile(used, transcript(entry(winRead), entry(use('Bash', { command: 'codegraph explore "x"' }))));
+  await writeFile(late, transcript(entry(use('Write', { file_path: plan, content: 'p' })), entry(use('Bash', { command: 'codegraph explore "x"' }))));
+  await writeFile(early, transcript(entry(use('Bash', { command: 'codegraph explore "x"' })), entry(use('Write', { file_path: plan, content: 'p' }))));
 
   // The hook's PATH holds the fake codegraph and the directory of git, which it runs to read the mode, and nothing else.
   const locate = spawnSync(process.platform === 'win32' ? 'where' : 'which', ['git'], { encoding: 'utf8' });
@@ -115,7 +163,19 @@ try {
     await mkdir(join(claudeDir, 'isswf', 'compaction'), { recursive: true });
     await writeFile(join(claudeDir, 'isswf', 'compaction', `${id}.json`), '{}');
   };
+  // Ordering through the hook: the coordinator is told about a tool called only after its first plan or brief edit; a child keeps the any-call rule.
+  await noteFor('sess-late');
+  assert.equal(hook({ ...stop, session_id: 'sess-late', transcript_path: early }), '', 'a tool called before the first plan edit is not reported');
+  await noteFor('sess-late2');
+  const lateNote = JSON.parse(hook({ ...stop, session_id: 'sess-late2', transcript_path: late }));
+  assert.match(lateNote.systemMessage, /coordinator session.*Codegraph.*only after the first plan or brief edit.*observe mode/su);
+  assert.equal(hook({ ...child, agent_transcript_path: late }), '', 'the child scope keeps the any-call rule');
   setMode('enforce');
+  await noteFor('sess-late3');
+  const lateBlock = JSON.parse(hook({ ...stop, session_id: 'sess-late3', transcript_path: late }));
+  assert.equal(lateBlock.decision, 'block');
+  assert.match(lateBlock.reason, /Codegraph.*only after the first plan or brief edit.*enforce mode/su);
+  assert.equal(hook({ ...stop, session_id: 'sess-late3', transcript_path: late }), '', 'the late note blocks once');
   const blocked = JSON.parse(hook({ ...child, agent_transcript_path: idle }));
   assert.equal(blocked.decision, 'block');
   assert.match(blocked.reason, /child session.*Codegraph.*enforce mode/su);
@@ -146,7 +206,7 @@ try {
       const ctx = { cwd: project, ui: { setStatus: (key, text) => statuses.push([key, text]) } };
       await handlers.get('input')({ text: '/skill:isswf-coordinator' });
       for (const command of commands) await handlers.get('tool_call')({ toolName: 'bash', input: { command } });
-      return { call: command => handlers.get('tool_call')({ toolName: 'bash', input: { command } }), restart: () => handlers.get('session_start')({}, ctx), settle: event => handlers.get('agent_settled')(event, ctx), memory: () => statuses.filter(([key]) => key === 'isswf-memory-use').map(([, text]) => text) };
+      return { edit: (toolName, path) => handlers.get('tool_call')({ toolName, input: { path } }), call: command => handlers.get('tool_call')({ toolName: 'bash', input: { command } }), restart: () => handlers.get('session_start')({}, ctx), settle: event => handlers.get('agent_settled')(event, ctx), memory: () => statuses.filter(([key]) => key === 'isswf-memory-use').map(([, text]) => text) };
     };
     const idleSession = await session(String.raw`type C:\work\p\README.md`);
     await idleSession.settle({ aborted: true });
@@ -164,6 +224,15 @@ try {
     await stale.settle({ aborted: false });
     await stale.restart();
     assert.deepEqual(stale.memory().slice(1), [undefined], 'a new session clears the previous note');
+    const ordered = await session();
+    await ordered.edit('edit', plan);
+    await ordered.call('codegraph explore "x"');
+    await ordered.settle({ aborted: false });
+    assert.match(ordered.memory()[0], /coordinator session.*Codegraph.*only after the first plan or brief edit.*observe mode/su, 'Pi applies the ordering rule');
+    const orderedFirst = await session('codegraph explore "x"');
+    await orderedFirst.edit('write', brief);
+    await orderedFirst.settle({ aborted: false });
+    assert.deepEqual(orderedFirst.memory(), [], 'a tool called before the plan edit is not reported in Pi');
     const busy = await session('codegraph explore "x"');
     await busy.settle({ aborted: false });
     assert.deepEqual(busy.memory(), [], 'a session that called Codegraph reports nothing');

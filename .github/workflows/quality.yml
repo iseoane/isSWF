@@ -71,8 +71,11 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$EVENT_NAME" = pull_request ]; then
-            # The base's checker and allowlist judge the pull request, so a change to the allowlist or checker alone cannot allow its own pull request; the first one that adds them uses its own.
-            git checkout "$BASE_SHA" -- tools/check-identities.mjs .github/allowed-identities.json 2>/dev/null || true
+            # The base's checker, its state directory lookup and its allowlist judge the pull request, so a change to them alone cannot allow its own pull request; the first one that adds them uses its own.
+            # Each path is restored on its own, because a base before the allowlist moved to .factory/ has only .github/allowed-identities.json, which its checker reads.
+            for path in tools/check-identities.mjs tools/project-state.mjs .factory/allowed-identities.json .github/allowed-identities.json; do
+              git checkout "$BASE_SHA" -- "$path" 2>/dev/null || true
+            done
             node tools/check-identities.mjs "$BASE_SHA..$HEAD_SHA"
             # The opener's login too: GitHub restricts by default, on public repositories, the base-token event that could close such a pull request, and this repository does not enable it, so this required check keeps it from merging.
             node tools/check-identities.mjs --login "$OPENER_LOGIN"
@@ -137,7 +140,7 @@ jobs:
     needs: classify
     if: needs.classify.outputs.docs_only != 'true'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -237,6 +240,12 @@ jobs:
         run: node tests/git-evidence-pi.mjs .
       - name: Verify stdio MCP evidence server for the Claude reviewer
         run: node tests/git-evidence-mcp.mjs .
+      - name: Verify the review handoff, including the Codegraph lookup
+        run: node tests/isswf-handoff.mjs .
+      - name: Verify review preparation
+        run: node tests/isswf-review-prepare.mjs .
+      - name: Verify worktree preparation and its path semantics
+        run: node tests/isswf-worktree.mjs .
       - name: Build and install native package; test CLI, resources and worktrees
         if: github.event_name == 'workflow_dispatch'
         env:

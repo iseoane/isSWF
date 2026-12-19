@@ -135,9 +135,10 @@ try {
   await refused(['set', ...target, '--job', 'J999', '--field', 'Status', '--value', 'in-progress'], 'unknown-job');
   await refused(['set', ...target, '--job', 'J001', '--field', 'Status', '--value', 'invented'], 'invalid-job', { job: 'J001', field: 'Status' });
   await refused(['set', ...target, '--job', 'J001', '--field', 'Status', '--value', 'completed'], 'completed jobs require evidence', { job: 'J001' });
-  // in-review is derived from review records, so an edit never writes it; a move the transition table rejects is refused.
+  // in-review and ready are derived from review records, so an edit never writes them; a move the transition table rejects is refused.
   await refused(['set', ...target, '--job', 'J002', '--field', 'Status', '--value', 'in-review'], 'invalid-transition', { job: 'J002', field: 'Status' });
   await refused(['set', ...target, '--job', 'J001', '--field', 'Status', '--value', 'in-review'], 'invalid-transition', { job: 'J001', field: 'Status' });
+  await refused(['set', ...target, '--job', 'J002', '--field', 'Status', '--value', 'ready'], 'invalid-transition', { job: 'J002', field: 'Status' });
   await writeFile(planPath, plan(block('J001', { evidence: ['ran it'], status: 'completed' }), block('J002', { status: 'blocked' })));
   await refused(['set', ...target, '--job', 'J001', '--field', 'Status', '--value', 'in-progress'], 'invalid-transition', { job: 'J001', field: 'Status' });
   for (const value of ['awaiting-human', 'in-progress']) {

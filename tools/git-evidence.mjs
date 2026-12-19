@@ -104,7 +104,7 @@ async function assertSupportedRepository(binding, deadline) {
   const entries = config.toString('utf8').split('\0').filter(Boolean);
   for (const entry of entries) {
     const key = entry.slice(0, entry.indexOf('\n')).toLowerCase();
-    if (key.startsWith('include.') || key.startsWith('includeif.') || ['core.fsmonitor', 'core.sshcommand', 'core.gitproxy', 'core.askpass', 'core.hookspath', 'core.alternaterefscommand', 'core.attributesfile'].includes(key) || key.startsWith('filter.') || key.startsWith('diff.') || key.startsWith('merge.')) throw Error('executable-or-external-git-configuration-refused');
+    if (key.startsWith('include.') || key.startsWith('includeif.') || ['core.fsmonitor', 'core.sshcommand', 'core.gitproxy', 'core.askpass', 'core.alternaterefscommand', 'core.attributesfile'].includes(key) || key.startsWith('filter.') || key.startsWith('diff.') || key.startsWith('merge.')) throw Error('executable-or-external-git-configuration-refused');
   }
 }
 
@@ -122,7 +122,8 @@ export function validateDiffBinding(value) {
   }
 }
 
-const contentPath = value => {
+/** Whether a value is a path the content allowlist accepts: a repository-relative forward-slash path without pathspec magic. */
+export const contentPath = value => {
   if (typeof value !== 'string' || !value || Buffer.byteLength(value, 'utf8') > 1024 || value.includes('\0') || value.includes('\\') || value.startsWith('/') || /^[A-Za-z]:/u.test(value) || value.startsWith('\\') || value.startsWith(':(') || value.startsWith(':/') || value.startsWith('!') || value.startsWith('^') || /[*?\[\]]/u.test(value)) return false;
   const parts = value.split('/');
   return parts.every(part => part && part !== '.' && part !== '..');

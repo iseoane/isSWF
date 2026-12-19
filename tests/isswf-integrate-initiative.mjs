@@ -76,7 +76,7 @@ try {
 
   // The merge into the initiative branch applies the identity allowlist of the project, as the CI guard does: a disallowed author, committer or merge identity refuses before anything is merged.
   {
-    const ALLOWLIST = '.github/allowed-identities.json';
+    const ALLOWLIST = '.factory/allowed-identities.json', LEGACY = '.github/allowed-identities.json';
     const allow = (emails, committerOnlyEmails = []) => JSON.stringify({ emails, committerOnlyEmails, logins: [] });
     const withEnv = async (env, run) => {
       const saved = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
@@ -85,12 +85,14 @@ try {
       try { return await run(); } finally { apply(saved); }
     };
     const FIXTURE = 'fixture@example.invalid', OTHER = 'other@example.invalid';
-    const attempt = async ({ list, build = {}, call = {}, config = {} }) => {
+    const attempt = async ({ list, legacy, build = {}, call = {}, config = {}, safely = false }) => {
       const f = await withEnv(build, () => optedIn());
-      await put(f.project, ALLOWLIST, list);
+      if (list !== undefined) await put(f.project, ALLOWLIST, list);
+      if (legacy !== undefined) await put(f.project, LEGACY, legacy);
       for (const [key, value] of Object.entries(config)) git(f.project, 'config', key, value);
       const before = { initiative: initiativeTip(f), main: originMain(f) };
-      const result = await withEnv(call, () => integrate({ ...asJob(f), gh: noGh().gh }));
+      const merging = () => withEnv(call, () => integrate({ ...asJob(f), gh: noGh().gh }));
+      const result = safely ? await merging().catch(error => ({ threw: error.message })) : await merging();
       return { f, before, result, commits: git(f.origin, 'rev-list', f.branch, `^${BRANCH}`).split('\n') };
     };
     const assertRefused = ({ f, before, result }, problems) => {
@@ -101,9 +103,32 @@ try {
       assert.equal(existsSync(f.worktree), true, 'the job worktree stays');
     };
 
-    const allowed = await attempt({ list: allow([FIXTURE]) });
+    // The allowlist lives in the state directory: an isSWF-schema .github/allowed-identities.json that would refuse is not read.
+    const allowed = await attempt({ list: allow([FIXTURE]), legacy: allow([OTHER]) });
     assert.equal(allowed.result.ok, true, JSON.stringify(allowed.result));
     assert.equal(git(allowed.f.origin, 'rev-list', '--parents', '-n', '1', BRANCH), `${initiativeTip(allowed.f)} ${allowed.before.initiative} ${allowed.f.head}`, 'an allowed range merges as before');
+
+    // An allowlist of another schema is unreadable, never absent: the refusal names the key, and nothing is merged.
+    const foreign = await attempt({ list: JSON.stringify({ allowed: [FIXTURE] }), safely: true });
+    assert.equal(foreign.result.code, 'identity-allowlist-unreadable', JSON.stringify(foreign.result));
+    assert.equal(foreign.result.key, 'emails');
+    assert.equal(initiativeTip(foreign.f), foreign.before.initiative, 'nothing is pushed to the initiative branch');
+    assert.equal(existsSync(foreign.f.worktree), true, 'the job worktree stays');
+    const notStrings = await attempt({ list: JSON.stringify({ emails: [FIXTURE], committerOnlyEmails: [1], logins: [] }), safely: true });
+    assert.equal(notStrings.result.code, 'identity-allowlist-unreadable', JSON.stringify(notStrings.result));
+    assert.equal(notStrings.result.key, 'committerOnlyEmails');
+
+    // A project's own .github/allowed-identities.json of another schema (issue #79) is ignored; an isSWF allowlist left there refuses until it moves.
+    const projectOwn = await attempt({ legacy: JSON.stringify({ authorEmails: [OTHER], committerEmails: [], accounts: [] }) });
+    assert.equal(projectOwn.result.ok, true, JSON.stringify(projectOwn.result));
+    const damagedLegacy = await attempt({ legacy: '{ not json', safely: true });
+    assert.equal(damagedLegacy.result.code, 'identity-allowlist-unreadable', JSON.stringify(damagedLegacy.result));
+    assert.equal(initiativeTip(damagedLegacy.f), damagedLegacy.before.initiative, 'nothing is pushed to the initiative branch');
+    const migratedOver = await attempt({ list: allow([FIXTURE]), legacy: '{ not json' });
+    assert.equal(migratedOver.result.ok, true, JSON.stringify(migratedOver.result));
+    const unmoved = await attempt({ legacy: allow([FIXTURE]) });
+    assert.deepEqual([unmoved.result.code, unmoved.result.from, unmoved.result.to], ['identity-allowlist-moved', LEGACY, ALLOWLIST], JSON.stringify(unmoved.result));
+    assert.equal(initiativeTip(unmoved.f), unmoved.before.initiative, 'nothing is pushed to the initiative branch');
 
     const author = await attempt({ list: allow([OTHER], [FIXTURE]), call: { GIT_AUTHOR_EMAIL: OTHER } });
     assertRefused(author, author.commits.map(sha => `author email ${FIXTURE} in ${sha} is not allowed`));
@@ -369,13 +394,15 @@ try {
   // The close preflight lists every missing step together, before it runs a check or changes anything: the records that are only on the
   // branch, the commit no review covers, the missing stamp, the records-only grant and the push that the remote would refuse.
   {
-    const f = await optedIn({ stamp: false, recordsOnBase: false, extra: true });
+    const f = await optedIn({ stamp: false, recordsOnBase: false, extra: true, files: { '.github/workflows/quality.yml': 'name: q\n' } });
     forgeCommit(f, { '.factory/project-setup.md': '# setup\n' }, 'docs: no grant');
     git(f.project, 'remote', 'set-url', '--push', 'origin', join(f.dir, 'missing.git'));
     const before = initiativeTip(f), main = originMain(f), local = git(f.project, 'rev-parse', 'HEAD');
     const result = cli(...closeArgs(f));
     assert.equal(result.code, 'close-preflight', JSON.stringify(result));
-    assert.deepEqual(result.missing.map(item => item.code).sort(), ['not-covered', 'not-stamped', 'push-access-failed', 'records-not-on-base', 'records-push-not-granted']);
+    assert.deepEqual(result.missing.map(item => item.code).sort(), ['gate-tamper-flagged', 'not-covered', 'not-stamped', 'push-access-failed', 'records-not-on-base', 'records-push-not-granted']);
+    assert.deepEqual(result.missing.find(item => item.code === 'gate-tamper-flagged'), { code: 'gate-tamper-flagged', flags: ['workflow'], paths: ['.github/workflows/quality.yml (workflow)'] }, 'a workflow change no review names');
+    assert.equal(cli(...closeArgs(f, '--gate-tamper-approved', 'operator 2026-12-18')).missing.some(item => item.code === 'gate-tamper-flagged'), false, 'the operator approval clears only that item');
     const byCode = Object.fromEntries(result.missing.map(item => [item.code, item]));
     assert.deepEqual(byCode['records-not-on-base'].records, [`${JOBS}/J001/A001.md`, `${JOBS}/J001/V001.md`]);
     assert.deepEqual(byCode['not-covered'].uncovered, [f.head]);
@@ -469,6 +496,7 @@ try {
       { argv: ['wsl.exe', '--cd', '/home/u/isSWF', '--exec', 'node', '/home/u/isSWF/tools/isswf-integrate.mjs', ...tail, '--source', '/mnt/c/Users/Ana Li/isSWF'] });
     assert.deepEqual(wslCloseCommand?.({ root: 'd:/work/repo', clone: '/srv/repo/', distro: 'Ubuntu-24.04', factoryRoot: '/opt/isswf', request }),
       { argv: ['wsl.exe', '-d', 'Ubuntu-24.04', '--cd', '/srv/repo', '--exec', 'node', '/opt/isswf/tools/isswf-integrate.mjs', ...tail.map(part => (part === '/home/u/isSWF' ? '/srv/repo' : part)), '--source', '/mnt/d/work/repo'] });
+    assert.deepEqual(wslCloseCommand?.({ root: 'C:\\repo', clone: '/srv/repo', request: { ...request, gateTamperApproval: 'operator ok' } }).argv.slice(-6, -1), ['--evidence', 'Closed "there".', '--gate-tamper-approved', 'operator ok', '--source']);
     for (const [bad, code] of [[{ root: '\\\\server\\share\\repo' }, 'wsl-source-unsupported'], [{ root: '/home/u/repo' }, 'wsl-source-unsupported'], [{ clone: 'C:\\clone' }, 'wsl-clone-invalid'], [{ clone: 'relative/clone' }, 'wsl-clone-invalid'], [{ clone: '/a/../b' }, 'wsl-clone-invalid'], [{ distro: '-x' }, 'wsl-clone-invalid'], [{ factoryRoot: 'opt' }, 'wsl-clone-invalid']]) {
       assert.equal(wslCloseCommand?.({ root: 'C:\\repo', clone: '/home/u/isSWF', request, ...bad })?.code, code, JSON.stringify(bad));
     }

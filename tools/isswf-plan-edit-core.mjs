@@ -40,9 +40,10 @@ function insertAfter(lines, index, added, eol) {
   lines.splice(index + 1, 0, ...added.map((line, at) => (open && at === added.length - 1 ? line : line + eol)));
 }
 
-// The status in-review is derived from review records, so an edit never writes it. A job closes from any state (completed needs evidence, which the parser checks);
+// The statuses in-review and ready are derived from review records, so an edit never writes them. A job closes from any state (completed needs evidence, which the parser checks);
 // every other move follows the transition table, and a completed job stays completed.
 function refuseMove(text, job, to) {
+  if (to === 'ready') throw editError('invalid-transition', { job, field: 'Status' });
   const from = parsePlan(text).find(item => item.id === job).reportedStatus;
   if (jobStates.includes(to) && from !== to && (to === 'in-review' || (to !== 'completed' && !canTransition(from, to)))) throw editError('invalid-transition', { job, field: 'Status' });
 }
