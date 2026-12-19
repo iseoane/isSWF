@@ -117,6 +117,35 @@ const staleLocalBase = prepareInitiative('init-local', tip, '--initiative', 'I1'
 assert.equal(staleLocalBase.out.code, 'base-not-initiative-tip');
 nothingCreated('init-local');
 
+// A local ref ahead of the remote-tracking one is the tip: it is the newer base and is accepted, and the result says
+// the remote-tracking ref is behind.
+await writeFile(join(project, 'source.txt'), 'fourth\n');
+git('commit', '-qam', 'fourth');
+const localTip = git('rev-parse', 'HEAD');
+git('branch', '-f', 'initiative/I1', localTip);
+const localAhead = prepareInitiative('init-ahead', localTip, '--initiative', 'I1');
+assert.equal(localAhead.status, 0, JSON.stringify(localAhead.out));
+assert.deepEqual(localAhead.out.initiative, { ref: 'refs/heads/initiative/I1', tip: localTip, remoteBehind: remoteTip });
+const behindRemoteBase = prepareInitiative('init-behind', remoteTip, '--initiative', 'I1');
+assert.equal(behindRemoteBase.out.code, 'base-not-initiative-tip');
+assert.ok(behindRemoteBase.out.message.includes(localTip) && behindRemoteBase.out.message.includes('refs/heads/initiative/I1'), 'the refusal points at the newer local tip');
+nothingCreated('init-behind');
+
+// Diverged refs: the remote-tracking ref is the tip and the divergence is reported.
+const diverged = git('commit-tree', `${remoteTip}^{tree}`, '-p', remoteTip, '-m', 'diverged');
+git('branch', '-f', 'initiative/I1', diverged);
+const divergedAtRemote = prepareInitiative('init-diverged', remoteTip, '--initiative', 'I1');
+assert.equal(divergedAtRemote.status, 0, JSON.stringify(divergedAtRemote.out));
+assert.deepEqual(divergedAtRemote.out.initiative, { ref: 'refs/remotes/origin/initiative/I1', tip: remoteTip, diverged });
+
+// --allow-base without --initiative and an invalid initiative id are usage refusals.
+for (const [branch, args] of [['init-allow-alone', ['--allow-base', 'why']], ['init-bad-id', ['--initiative', 'I1/../x']]]) {
+  const refused = prepareInitiative(branch, tip, ...args);
+  assert.equal(refused.status, 1);
+  assert.equal(refused.out.code, 'usage', branch);
+  nothingCreated(branch);
+}
+
 // A relative destination is refused: the coordinator passes an absolute path per its worktree procedure.
 const relative = cliResult('prepare', '--project', project, '--branch', 'worker-five', '--path', 'worktrees/worker-five', '--base', base);
 assert.equal(relative.status, 1);
