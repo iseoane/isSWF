@@ -73,13 +73,13 @@ Integration: initiative-branch
 
 ## J004
 
-- Status: pending
+- Status: in-progress
 - Size: S, one tool diagnostic
 - Objective: When review preparation skips checks as checkout-not-clean, it names the dirty paths
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Pending until the operator starts it; one job at a time after I0112.
+- Next step: Worker attempt A001 in `/home/iseoane/Work/isSWF-worktrees/i0113-j004-a001`.
 
 ### Acceptance
 
