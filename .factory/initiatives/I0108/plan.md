@@ -675,13 +675,13 @@ Integration: initiative-branch
 
 ## J036
 
-- Status: pending
-- Size: S, derived job state and pane color
+- Status: in-progress
+- Size: M, derived job state across status, snapshot, pane and director
 - Objective: A job whose latest review passes and covers its branch head, and is not yet merged, shows as ready to integrate (derived from records, like `in-review`), in its own color, instead of looking like work in progress
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J036/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J036/brief-r1.md)
 - Blocker: None.
-- Next step: Brief when the order reaches it.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
