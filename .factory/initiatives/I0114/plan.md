@@ -9,15 +9,17 @@ Integration: initiative-branch
 - 2026-12-19: The operator reported that Pi lacks a sidebar, project identity, AutoWakeUp and visible subagent information. Asked whether to prepare a new initiative for full parity with Claude Code, the operator agreed. Preparation only; no implementation, provider call or change to wake-up policy is authorized.
 - 2026-12-19: Baseline: `tools/isswf-initiatives-pi-extension.mjs` uses `setWidget` below the editor, nine lines and up to three live or orphaned indexed dispatches with their last action. `hooks/register.tsx` provides the Claude pane, project title and optional AutoWakeUp. Pi 1.10.0 documents overlays, not a reserved side column. A floating overlay that obscures the conversation is not a sidebar. Use current host evidence rather than assuming I0047's constraints still apply.
 
+- 2026-12-19: The operator subsequently started I0114 conditional on I0110 reaching main. For each I0114 worker dispatch use Pi with `Override: model=openai-codex/gpt-6.3-astra effort=medium` after checking availability, without altering global settings. No substitution.
+
 ## J001
 
-- Status: pending
+- Status: blocked
 - Size: S, bounded native capability and UX comparison.
 - Objective: Establish which Claude panel interactions and wake-up signals Pi can support on Linux and Windows without private APIs or changing global settings.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
-- Blocker: None.
-- Next step: On operator start, compare the installed Pi extension API and actual native terminal behavior with the current Claude pane. Present any unavoidable differences for decision before implementation.
+- Blocker: I0110 must reach main first.
+- Next step: After confirming I0110 on main, compare the installed Pi extension API and actual native terminal behavior with the current Claude pane. Present any unavoidable differences for decision before implementation.
 
 ### Acceptance
 

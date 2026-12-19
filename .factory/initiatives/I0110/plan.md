@@ -14,13 +14,15 @@ Integration: initiative-branch
 
 - 2026-12-19: The operator answered yes to the split and to preparing I0114. Keep J001 one functional delivery with two consecutive review ranges and two format-only commits. No new worker: the coordinator reconciles the already implemented direct change. The operator requested independent review, documentation and integration into main via the normal protected PR path.
 
+- 2026-12-19: Review preparation refused the explanatory suffix on r2’s target SHA (`base-not-recorded`). Revision 3 keeps r2 scope and the original attempt, pins the bare synchronized base and corrects the reviewer description to the actual approved Opus low selection. No review was launched by the refusal.
+
 ## J001
 
 - Status: in-progress
 - Size: M, one repository-wide reformat plus its check
 - Objective: The repository uses `oxfmt` as its formatter, the whole tree is reformatted in one delivery, and the quality check refuses unformatted files
 - Depends on: None
-- Brief: [brief-r2.md](jobs/J001/brief-r2.md)
+- Brief: [brief-r3.md](jobs/J001/brief-r3.md)
 - Blocker: None.
 - Next step: Reproduce the two formatting commits, verify the candidate and obtain consecutive independent reviews before integration.
 
