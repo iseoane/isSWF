@@ -373,17 +373,21 @@ Integration: initiative-branch
 
 ## J019
 
-- Status: in-progress
+- Status: completed
 - Size: M, setup choice, brief and PR contract, review check, capture route per surface on both hosts
 - Objective: In a target project with a visual surface (web, desktop app, terminal panel), a change with visible or aesthetic effects carries before and after captures as review and PR evidence
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J019/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - Setup records the project's visual surfaces (globs of the paths that render them) and the capture route for each (for example a browser driver for web, a desktop driver for a desktop app, a terminal capture for a panel), or records that the project has none; a brief whose changed paths match those globs requires before and after captures at the base and the candidate; `isswf-review-prepare` and the isswf-pr description flag a match without captures, and the reviewer assesses them under Spec; a project without visual surfaces is unaffected; no tool is installed implicitly; en/es docs; focused tests without model calls on Linux and Windows paths.
+
+### Evidence
+
+- V002 pass on 9e566222 (delta from b8d6579f), V001 B1/S1/S2/S3 fixed by A002, job-tier stamp on head
 
 ## J020
 
@@ -671,13 +675,13 @@ Integration: initiative-branch
 
 ## J036
 
-- Status: pending
-- Size: S, derived job state and pane color
+- Status: in-progress
+- Size: M, derived job state across status, snapshot, pane and director
 - Objective: A job whose latest review passes and covers its branch head, and is not yet merged, shows as ready to integrate (derived from records, like `in-review`), in its own color, instead of looking like work in progress
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J036/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J036/brief-r1.md)
 - Blocker: None.
-- Next step: Brief when the order reaches it.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
