@@ -373,13 +373,13 @@ Integration: initiative-branch
 
 ## J019
 
-- Status: pending
+- Status: in-progress
 - Size: M, setup choice, brief and PR contract, review check, capture route per surface on both hosts
 - Objective: In a target project with a visual surface (web, desktop app, terminal panel), a change with visible or aesthetic effects carries before and after captures as review and PR evidence
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J019/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J019/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when the operator starts this job or the initiative.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
