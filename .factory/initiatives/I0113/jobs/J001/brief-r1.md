@@ -47,7 +47,7 @@
   2. The new test fails on a profile copy that names a tool outside the recorded set, for example a Claude reviewer profile with `Grep` under fix (a). Show this in the test or in the attempt record.
   3. If fix (b) is chosen, the existing dispatch tests still show that writes are refused for read-only roles, and a test shows the added tools in the launch arguments.
   4. `node tools/check-quality.mjs` passes on Linux, with no model calls.
-- Impact map: at base 0df9cec9cc7c2c0c4d3a1a0f6cdfc4c1b1d4b37e.
+- Impact map: at base 0df9cec99a148019b5f966d8905d46e6948a6ad7.
   - Consumers of the change:
     - Claude read-only launches by `tools/isswf-dispatch-core.mjs` `runDispatch` (profile appended to the system prompt).
     - Pi launches (profile delivered in the task, settings from `pi-profile-settings`).
@@ -100,7 +100,7 @@
 ## Inputs and bases
 
 - Document-input checkpoint (full Git SHA): the commit that adds this brief.
-- Target codebase base (full Git SHA): 0df9cec9cc7c2c0c4d3a1a0f6cdfc4c1b1d4b37e
+- Target codebase base (full Git SHA): 0df9cec99a148019b5f966d8905d46e6948a6ad7
 - Referenced input paths: `.factory/initiatives/I0113/plan.md` and `.factory/retrospectives/2026-12-19-i0108.md`.
 - Pending decisions: None.
 
