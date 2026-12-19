@@ -86,7 +86,7 @@ const MENTIONS_PAIR = /\b(?:RED|GREEN)\b/u;
 const REPLAY_COMMAND = /^node tests(?:\/[A-Za-z0-9_-][A-Za-z0-9_.-]*)+\.mjs(?: (?:\.|[A-Za-z0-9_=-][A-Za-z0-9_.=-]*))*$/u;
 
 /** The label's own value and each indented line under it, trimmed. */
-function pairLines(text) {
+export function pairLines(text) {
   const lines = String(text).split(/\r?\n/u);
   const start = lines.findIndex(line => PAIR_LABEL.test(line));
   if (start < 0) return [];
