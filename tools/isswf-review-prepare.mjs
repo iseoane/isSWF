@@ -366,7 +366,9 @@ export async function prepareReview({ project, initiative, job, brief, checkpoin
   const checks = async () => {
     const block = await namedChecks({ target, git, priorTexts, brief, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha, checkout: checkout?.path, skipReplay: replay === 'skip' });
     replaySummary = { skippedByCoordinator: block.replay.skippedByCoordinator, pairs: block.replay.pairs.length, elapsedMs: block.replay.elapsedMs, budgetMs: block.replay.budgetMs };
-    return block;
+    // The elapsed time differs between preparations, so it is printed here and kept out of the write-once checks file.
+    const { elapsedMs, ...replayEvidence } = block.replay;
+    return { ...block, replay: replayEvidence };
   };
   const { handoff, envelope, riskFloors, promptLines } = await reviewHandoff({ project, initiative, job, brief, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha, since: sinceSha, prior, out, host, checks, selection });
   const recordPath = join(target.root, ...target.relative.split('/'), `${id}.md`);
