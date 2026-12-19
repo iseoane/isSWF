@@ -106,6 +106,31 @@ for (const subagent_type of ['isswf:isswf-worker', 'isswf-worker']) {
   assert.deepEqual(briefChecks.map(argv => argv[0]), ['ls-files', 'check-ignore', 'cat-file']);
   assert.equal(briefChecks[2].at(-1), `${CHECKPOINT}:./${BRIEF}`, 'the brief must exist at the named checkpoint');
 }
+// Keep-whole (condition 7): a worker whose brief states size L needs a `## Decisions` entry of the plan that names the job and says `keep whole` or `kept whole`.
+{
+  const sized = (size, decisions) => {
+    const base = project();
+    const root = '/work/project';
+    const planText = `${plan(job('J001', 'in-progress'), job('J002', 'in-progress'))}\n${decisions}`;
+    return memoryIo({ ...base, files: { ...base.files, [`${root}/.factory/initiatives/I0001/plan.md`]: planText, [`${root}/${BRIEF}`]: `# Job brief\n\n## Scope\n\n- Size: ${size}\n` } });
+  };
+  const DECIDED = '## Decisions\n\n- 2026-12-18: J001 stays one job; the operator decided to keep whole this L job.\n';
+  const claudeWorker = io => claude(claudeCall(), io);
+  const piWorker = io => validateDispatch({ host: 'pi', input: { agent: 'isswf-worker', model: `${PI_MODEL}:high`, task: dispatchPrompt() }, io });
+  for (const [host, run] of [['claude', claudeWorker], ['pi', piWorker]]) {
+    refused(await run(sized('L, three flows', '## Decisions\n\n- 2026-12-18: unrelated entry.\n')), 'keep-whole', 'J001', '## Decisions', 'keep-whole decision');
+    assert.deepEqual(await run(sized('L, three flows', DECIDED)), { allow: true }, `${host}: a recorded decision passes`);
+    assert.deepEqual(await run(sized('L', '## Decisions\n\n- 2026-12-18: the operator decided to Kept Whole J001.\n')), { allow: true }, `${host}: any case`);
+    refused(await run(sized('L', '## Decisions\n\n- 2026-12-18: J002 is kept whole.\n')), 'keep-whole', 'J001');
+    refused(await run(sized('L', '## Decisions\n\n- 2026-12-18: J0011 is kept whole.\n')), 'keep-whole', 'J001');
+    refused(await run(sized('L', '## Decisions\n\n- 2026-12-18: J001 is split.\n\n## Notes\n\n- 2026-12-18: J001 kept whole.\n')), 'keep-whole', 'J001');
+    refused(await run(sized('L', '## Decisions\n\nJ001 kept whole, not an entry.\n')), 'keep-whole', 'J001');
+    refused(await run(sized('L', '')), 'keep-whole', 'J001');
+    for (const size of ['XS', 'S', 'M, close to L', '<S|M|L>', '']) assert.deepEqual(await run(sized(size, '')), { allow: true }, `${host}: size ${size} is unaffected`);
+  }
+  const reviewer = claudeCall({ subagent_type: 'isswf:isswf-reviewer', model: 'opus', effort: 'medium' });
+  assert.ok(!(await claude(reviewer, sized('L', ''))).deny?.includes('keep-whole'), 'a non-worker role is not checked for a keep-whole decision');
+}
 // Brief notes (advisory, never refusals): a scope path REVIEW.md marks as needing a person, or a HIGH-risk brief with a one-round correction budget, is noted and never refused.
 {
   const REVIEW = '# Review\n\n## Always needs a person\n\nWhen the candidate touches one of these paths, say so.\n\n- `.github/workflows/**`\n- Host boundaries: `.agents/hosts/**`, `tools/build-release.mjs`\n- Grant code: any change\n\n## Skip unless\n\n- `docs/**`\n';
