@@ -6,12 +6,12 @@ const ENGRAM_TOOL = /^(?:mcp__(?:plugin_engram_)?engram__|mem_)/u;
 const CODEGRAPH_TOOL = /^mcp__(?:plugin_codegraph_)?codegraph__/u;
 // `codegraph` in command position (start, or after `;`, `&`, `|`, `(`), optionally behind a path and a Windows suffix; `grep codegraph` or `codegraph-notes.md` is not a call.
 const CODEGRAPH_COMMAND = /(?:^|[;&|(])\s*["']?(?:[^;&|"']*[\\/])?codegraph(?:\.(?:exe|cmd|bat))?(?=["']?(?:\s|$))/iu;
-// The agent definitions that list the memory tools; the reviewer reads the bound candidate instead.
 // A plan or brief file under a state directory, in `/` or `\\` form; the edit tools of Claude (`Edit`, `Write`, `MultiEdit`, `NotebookEdit`) and Pi (`edit`, `write`).
 const PLAN_PATH = /(?:^|[\\/])\.(?:factory|isswf)[\\/]initiatives[\\/][^\\/]+[\\/](?:plan\.md|jobs[\\/][^\\/]+[\\/]brief-r\d+\.md)$/u;
 const EDIT_TOOL = /^(?:edit|write|multiedit|notebookedit)$/iu;
 // `node` running the plan-edit script, in command position; other shell edits of a plan are not recognised.
 const PLAN_EDIT_COMMAND = /(?:^|[;&|(])\s*["']?(?:[^;&|"']*[\\/])?node(?:\.exe)?["']?\s+(?:-\S+\s+)*["']?[^;&|"']*isswf-plan-edit\.mjs(?=["']?(?:\s|$))/iu;
+// The agent definitions that list the memory tools; the reviewer reads the bound candidate instead.
 const MEMORY_CHILD = /^(?:isswf:)?isswf-(?:worker|researcher|planner)$/u;
 
 /** Which of Engram and Codegraph the host check found working, from `checkMemoryTools`' report. */
