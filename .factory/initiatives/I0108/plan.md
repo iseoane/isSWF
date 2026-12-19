@@ -51,6 +51,7 @@ Integration: initiative-branch
 - 2026-12-18: J040 changes `.agents/roles/worker.md` (REVIEW.md: role profiles need a person). Asked to approve its integration once review passes, operator: "Ok": approved.
 - 2026-12-18: Asked which remaining jobs need the operator's separate approval (J013 changes REVIEW.md, J016 adds an integration refusal gate, J041 refuses integration on a broken legacy identity allowlist), operator: "Tienes todos aprobados": J013, J016 and J041 are approved for integration once their review passes and their job-tier stamp is on the head.
 - 2026-12-19: Asked which open items its "Ok" covered, operator chose: J017 waits until observe-mode data exists; J043 (record check refuses an empty red/green pairs field when isswf-tdd is selected) and J044 (worktree preparation refuses a base behind the initiative tip) are added; the two npx caches are deleted.
+- 2026-12-19: Operator, after trying the initiatives pane: "El j036 ok": J036 (derived `ready` state, its color and fold) accepted.
 
 ## J001
 
@@ -802,27 +803,31 @@ Integration: initiative-branch
 
 ## J043
 
-- Status: in-progress
+- Status: completed
 - Size: S, record check
 - Objective: An attempt record whose brief selects isswf-tdd and whose red/green pairs field is empty is refused when written, instead of leaving the reviewer with nothing to replay
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J043/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - The record checker refuses a new worker attempt record whose brief selects isswf-tdd and whose `Required red/green commit pairs` field holds no pair line, unless the field states a reason (for example coverage-only tests or no behavior change); the refusal names the file, field and brief; records predating the rule are not refused; focused tests cover the refusal, the stated-reason acceptance and a brief without TDD; en/es docs match. Found 2026-12-19 during I0108.
 
+### Evidence
+
+- V002 pass on 48a65be5 (delta from 63f574b5), V001 B1/S1/S2/I1 fixed by A002, job-tier stamp at f2fe3f59, later commits records only
+
 ## J044
 
-- Status: pending
+- Status: in-progress
 - Size: S, worktree preparation
 - Objective: Preparing a job worktree from a base that is behind the initiative branch tip is refused, so a job never starts from a stale base
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J044/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J044/brief-r1.md)
 - Blocker: None.
-- Next step: Brief when the order reaches it.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
