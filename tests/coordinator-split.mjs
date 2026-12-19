@@ -162,14 +162,14 @@ for (const file of files) {
   }
 }
 assert.deepEqual(broken, [], 'every relative link and anchor in the coordinator skill resolves');
-// A paragraph is a run of non-blank lines; one over this length hides its rules from a reader that skims, so a long one is split into short rules.
+// A paragraph is a run of non-blank lines that are not table rows (a table row is not a paragraph); one over this length hides its rules from a reader that skims, so a long one is split into short rules.
 const MAX_PARAGRAPH = 1400;
 const tooLong = [];
 for (const file of files) {
-  const lines = (await readFile(file, 'utf8')).split('\n');
+  const lines = (await readFile(file, 'utf8')).split(/\r?\n/u);
   let start = 0;
   for (let index = 0; index <= lines.length; index += 1) {
-    if (index < lines.length && lines[index].trim() !== '') continue;
+    if (index < lines.length && lines[index].trim() !== '' && !lines[index].startsWith('|')) continue;
     const length = lines.slice(start, index).join('\n').length;
     if (length > MAX_PARAGRAPH) tooLong.push(`${relative(source, file)}:${start + 1} ${length} characters`);
     start = index + 1;

@@ -98,15 +98,9 @@ This table is the single place that says when an optional resource applies. The 
 | [researcher](../../roles/researcher.md) | A technical fact that affects the solution needs research beyond reading the target code. |
 | [planner](../../roles/planner.md) | The work spans several jobs, shared contracts or shared state, or one M-or-larger job across modules. The planner may deliver the impact map. |
 | [design principles](../../roles/references/design-principles.md) | The work changes data shapes, contracts, module boundaries or responsibilities. |
-
-| Resource | Trigger |
-| --- | --- |
 | [execution principles](../../roles/references/execution-principles.md) | The work involves parallel ownership, retries, migrations or repeated operations. |
 | [verification principles](../../roles/references/verification-principles.md) | A defect, regression, intermittent or recovery failure; acceptance that needs evidence beyond existing tests; or a multi-phase change or sweep. |
 | [isswf-debug](../isswf-debug/SKILL.md) / [bug diagnosis](../../roles/references/bug-diagnosis.md) | A bug needs causal investigation, by the worker for a simple bug or the diagnostician when a separate diagnosis is justified. |
-
-| Resource | Trigger |
-| --- | --- |
 | [isswf-tdd](../isswf-tdd/SKILL.md) | TDD is explicitly requested, or a cheap, useful behavioral regression seam exists. Never a universal stage. |
 | [isswf-e2e](../isswf-e2e/SKILL.md) | An explicit E2E assignment or a selected critical user journey: create, run or maintain the suite with a suitable driver. Record it in `Methodology considered` only when this trigger applies; it grants no tool installation or provider calls. |
 | [isswf-security](../isswf-security/SKILL.md) | Trust boundaries, access or sensitive data warrant a scoped threat model, assessment or authorized hardening. It authorizes no active scans and certifies nothing. |
