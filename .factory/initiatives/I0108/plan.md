@@ -269,17 +269,21 @@ Integration: initiative-branch
 
 ## J013
 
-- Status: in-progress
+- Status: completed
 - Size: S, one machine-readable list and its reader
 - Objective: The paths that always need a person are a machine-readable glob list that tools can match a diff against
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J013/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - `REVIEW.md` "Always needs a person" carries (or points to) a glob list a shared core reads; a function returns which changed paths match; Linux and Windows path forms; the prose list and the globs cannot drift (a test compares them); en/es docs; focused tests.
+
+### Evidence
+
+- V001 pass (I1, I2 not-material); worker job-tier verify stamp at a5f383a7; TDD pair replayed by the coordinator (RED exit 1 assertion, GREEN exit 0); operator approval recorded in plan Decisions 2026-12-18
 
 ## J014
 
