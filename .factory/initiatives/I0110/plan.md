@@ -12,19 +12,21 @@ Integration: initiative-branch
 - 2026-12-19: The operator chose code and JSON only, including mechanical formatting of person-only code, and asked Astra to do the implementation directly outside the factory. The operator installed Oxfmt 0.83.0. The operator then activated the coordinator for review, documentation and delivery to main. This is not a retrospective worker dispatch. No change to grant semantics or the release procedure is approved.
 - 2026-12-19: The tracked full-index binary diff alone is 4,921,830 bytes, above the 4,194,304-byte handoff limit. `tools/isswf-handoff.mjs` checks the full diff before the additional `--since` delta, so r1's fallback cannot work. Question: May J001 use two mechanical formatting commits (tests, then the remaining files) and two consecutive independent review ranges instead of one formatting commit, with both SHAs in `.git-blame-ignore-revs`? Recommended: yes. Alternative: retain one formatting commit and leave delivery blocked pending a supported full review route. No limit changes or omitted files.
 
+- 2026-12-19: The operator answered yes to the split and to preparing I0114. Keep J001 one functional delivery with two consecutive review ranges and two format-only commits. No new worker: the coordinator reconciles the already implemented direct change. The operator requested independent review, documentation and integration into main via the normal protected PR path.
+
 ## J001
 
-- Status: awaiting-human
+- Status: in-progress
 - Size: M, one repository-wide reformat plus its check
-- Objective: The repository uses `oxfmt` as its formatter, the whole tree is reformatted in one change, and the quality check refuses unformatted files
+- Objective: The repository uses `oxfmt` as its formatter, the whole tree is reformatted in one delivery, and the quality check refuses unformatted files
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
-- Blocker: May J001 use two mechanical formatting commits (tests, then the remaining files) and two consecutive independent review ranges instead of one formatting commit, with both SHAs in `.git-blame-ignore-revs`?
-- Next step: On approval, revise the brief for coordinator inline reconciliation of Astra's local changes, reproduce each range and verify full review coverage before delivery. No other worktree or open PR was observed.
+- Brief: [brief-r2.md](jobs/J001/brief-r2.md)
+- Blocker: None.
+- Next step: Reproduce the two formatting commits, verify the candidate and obtain consecutive independent reviews before integration.
 
 ### Acceptance
 
-- `oxfmt` is a locked development dependency under `tooling/quality/`, with its configuration; a second run over the formatted tree changes no bytes; output inspected on representative files (`tools/`, `tests/`, Markdown, JSON); the reformat is a commit of its own with no behavior change and the full check passes after it; `node tools/check-quality.mjs` and CI fail on unformatted files; the reformat commit is listed for `git blame --ignore-revs-file`; `docs/en/development.md` and its Spanish mirror explain how to run it; the work runs on Linux and Windows (line endings checked).
+- `oxfmt` is a locked development dependency under `tooling/quality/`, with its configuration; a second run over the formatted tree changes no bytes; output inspected on representative files (`tools/`, `tests/`, Markdown, JSON); the reformat uses two isolated mechanical commits with no behavior change and the full check passes after it; `node tools/check-quality.mjs` and CI fail on unformatted files; both reformat commits are listed for `git blame --ignore-revs-file`; `docs/en/development.md` and its Spanish mirror explain how to run it; the work runs on Linux and Windows (line endings checked).
 
 ### Evidence
 
