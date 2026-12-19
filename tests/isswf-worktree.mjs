@@ -137,6 +137,10 @@ git('branch', '-f', 'initiative/I1', diverged);
 const divergedAtRemote = prepareInitiative('init-diverged', remoteTip, '--initiative', 'I1');
 assert.equal(divergedAtRemote.status, 0, JSON.stringify(divergedAtRemote.out));
 assert.deepEqual(divergedAtRemote.out.initiative, { ref: 'refs/remotes/origin/initiative/I1', tip: remoteTip, diverged });
+const divergedLocalBase = prepareInitiative('init-diverged-local', diverged, '--initiative', 'I1');
+assert.equal(divergedLocalBase.out.code, 'base-not-initiative-tip');
+assert.match(divergedLocalBase.out.message, new RegExp(`local ref diverged at ${diverged}`, 'u'), 'the refusal names the diverged local ref');
+nothingCreated('init-diverged-local');
 
 // --allow-base without --initiative and an invalid initiative id are usage refusals.
 for (const [branch, args] of [['init-allow-alone', ['--allow-base', 'why']], ['init-bad-id', ['--initiative', 'I1/../x']]]) {
