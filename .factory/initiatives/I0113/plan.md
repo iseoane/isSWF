@@ -32,13 +32,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: S, review bindings or handoff and a record check
 - Objective: Reviewers can read the merge risk rubric, and a review record's Merge risk section names its dimensions
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
@@ -46,7 +46,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- Merged into initiative/I0113, V001 pass, job-tier stamp on c912236a
+- merge risk: medium (V001)
 
 ## J003
 
