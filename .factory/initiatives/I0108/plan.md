@@ -323,17 +323,21 @@ Integration: initiative-branch
 
 ## J016
 
-- Status: in-progress
+- Status: completed
 - Size: M, integration gate change with an observe mode
 - Objective: `isswf-integrate` takes the merge risk from the job's last review record instead of the coordinator's judgment, observing first
 - Depends on: J015
 - Brief: [brief-r1.md](jobs/J016/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - A `- Merge risk gate: off|observe|enforce` setup line (missing means observe); in observe the command reports the reviewed level and integrates as today; in enforce it refuses a job whose level is not low unless the plan's `## Decisions` records the operator's decision for that job; the level lands in the job's plan evidence; en/es operations docs; focused tests on Linux and Windows paths.
+
+### Evidence
+
+- V001 pass (S1/I2/I3 not-material, I1 known-limit, no Merge risk section: known limit); replay 2 pairs ok; worker job-tier verify stamp on head; operator approval recorded in plan Decisions 2026-12-18
 
 ## J017
 
