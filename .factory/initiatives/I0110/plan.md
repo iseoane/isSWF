@@ -16,15 +16,17 @@ Integration: initiative-branch
 
 - 2026-12-19: Review preparation refused the explanatory suffix on r2’s target SHA (`base-not-recorded`). Revision 3 keeps r2 scope and the original attempt, pins the bare synchronized base and corrects the reviewer description to the actual approved Opus low selection. No review was launched by the refusal.
 
+- 2026-12-19: The coordinator offered a brief I0110 retrospective. Coordinator 2026-12-19: retrospective skipped at close (no answer).
+
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: M, one repository-wide reformat plus its check
 - Objective: The repository uses `oxfmt` as its formatter, the whole tree is reformatted in one delivery, and the quality check refuses unformatted files
 - Depends on: None
 - Brief: [brief-r3.md](jobs/J001/brief-r3.md)
 - Blocker: None.
-- Next step: Reproduce the two formatting commits, verify the candidate and obtain consecutive independent reviews before integration.
+- Next step: None.
 
 ### Acceptance
 
@@ -33,4 +35,7 @@ Integration: initiative-branch
 ### Evidence
 
 - Direct implementation in the primary checkout at `83e409dd8ad19ba5de3a7dbf41237d2111b1fe39`, not a reviewed commit. Oxfmt 0.83.0, single quotes, two spaces, LF, 120 columns, package sorting off. A second formatting pass fixed two remaining files. A subsequent write left the tracked diff identical. A scratch unformatted module failed the check (0.09 s).
-- Linux working tree: first full check failed (113.86 s) on quote-sensitive package inspection and multiline directory sync handling. Native Claude tests initially failed 4/95 (28.63 s) on JSX spacing. Checks now inspect the resource list and the multiline guard, and JSX uses explicit spaces. Reruns: full check PASS (117.06 s), Claude 95/95 (28.87 s), docs PASS (0.29 s), diff whitespace PASS (0.13 s), Oxfmt PASS (0.16 s, 290 files). These are not candidate-bound checks. Independent review, Windows, CI and merge are pending.
+- Linux working tree: first full check failed (113.86 s) on quote-sensitive package inspection and multiline directory sync handling. Native Claude tests initially failed 4/95 (28.63 s) on JSX spacing. Checks now inspect the resource list and the multiline guard, and JSX uses explicit spaces. Reruns: full check PASS (117.06 s), Claude 95/95 (28.87 s), docs PASS (0.29 s), diff whitespace PASS (0.13 s), Oxfmt PASS (0.16 s, 290 files). These are not candidate-bound checks. Independent review, Windows, CI and merge were pending at that point.
+- A001 and A002: reproduced the two mechanical commits from their parents with no tracked differences. V001 (through 44ccc1383688cce779998a02f4e1cd70309e08dd) and V002 (through 7f98c3dff39010914a7570fc58a560da3a3658d2) each returned Standards pass, Spec pass, aggregate pass. No uncovered commits or overrides. V001’s two parenthetical label qualifiers were moved after the colon for import, with verdicts unchanged. V002-1 resolved by merge commits; both formatting SHAs are ancestors of main and git blame accepts the ignore file.
+- Linux: job stamp 303.56 s, Claude 95/95 in 37.63 s. Scratch negative control at 7f98c3df with extra blank lines in tools/check-quality.mjs: only Oxfmt failed check-quality (115.15 s). Initiative stamp 89/89 (411.98 s) at a5fa236be5878b94535d3f9cd3c18ef4f58f5e35. [CI](https://github.com/iseoane/isSWF/actions/runs/50522607203) passed at that exact head including Linux and Windows; the documentation-only job was skipped as intended.
+- [PR #83](https://github.com/iseoane/isSWF/pull/83) merged into main as 7ae5f95f6d2ba38e9350a5de2ce4193c845484a9. Close verification: 90/90 passed locally in 298.38 s including the new format row. No release or global configuration change. Operator product acceptance is separate.
