@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // Integrates a reviewed job: checks review coverage and exact-head CI, merges with the head pinned, records the close in the plan, pushes that
-// records-only commit and removes the job worktree and branch (docs/en/operations.md, "Job integration"). It never judges risk or acceptance.
+// records-only commit and removes the job worktree and branch (docs/en/operations.md, "Job integration"). It never judges risk or acceptance itself.
 // A job of an initiative in the initiative-branch flow (`Integration: initiative-branch`, or no line) merges into `initiative/<ID>` on its
 // job-tier stamp instead, and `integrateInitiative` merges that branch's one PR. A job the flow tool computes as `light` needs its evidence in
 // place of a review. `close` is the one command for such a job: a preflight that lists every missing step, then the job tier, the records
 // the base lacks, the merge and the close; on Windows it can hand the whole run to a configured WSL clone. A job whose diff touches the checks that
 // judge it or weakens a test (`isswf-gate-tamper-core`) needs a review record that names each flag, or the operator's `--gate-tamper-approved`.
+// The merge risk gate (`isswf-merge-risk-core`) reads the level the job's last review records; in `enforce` a level other than low needs the operator's Decisions entry.
 import { execFile, spawnSync } from 'node:child_process';
 import { readFile, readdir } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
@@ -26,6 +27,7 @@ import { editPlanFile } from './isswf-plan-edit.mjs';
 import { appendEvidence, isIdentifier, setField } from './isswf-plan-edit-core.mjs';
 import { parsePlan, planIntegration } from './isswf-plan-core.mjs';
 import { unstampedCommit } from './isswf-integration-gate-core.mjs';
+import { lastReview, mergeRiskMode, mergeRiskVerdict } from './isswf-merge-risk-core.mjs';
 import { stateDirectory } from './project-state.mjs';
 import { locateGit } from './trusted-git.mjs';
 
@@ -195,6 +197,17 @@ async function lightMissing({ root, initiative, job, branch, remote, planText, u
   return [...facts.recordsMissing.map(path => `${path} on ${upstream}, with the content it has on ${branch}`), ...lightEvidence(facts).missing];
 }
 
+// The merge risk gate for a job: `{ refusal }` for a setup line that names no mode, `{}` in `off`, which reads no record, and otherwise
+// `{ report, evidence, refusal? }` from the last review among `list()`, each read with `read(path)`.
+function mergeRiskOf({ setupText, planText, job, list, read }) {
+  const mode = mergeRiskMode(setupText);
+  if (mode === undefined) return { refusal: { code: 'merge-risk-gate-invalid', next: 'set the "- Merge risk gate:" line of project-setup.md to off, observe or enforce, or remove it for observe' } };
+  if (mode === 'off') return {};
+  const review = lastReview(list(), read);
+  const { evidence, decision, refusal } = mergeRiskVerdict({ mode, ...review, planText, job });
+  return { report: { mode, ...review, ...(decision ? { decision } : {}) }, evidence, ...(refusal ? { refusal } : {}) };
+}
+
 /**
  * Reads the job's lifecycle facts from the records and Git and derives its state. Nothing is written; the remote's refs are fetched.
  * Steps after a missing one are not read, so a refusal names the first thing missing.
@@ -212,7 +225,7 @@ export async function jobState({ project, initiative, job, branch, head, pr, rep
   if (!entry) return { error: refuse('job-not-found') };
   const facts = { closed: entry.reportedStatus === 'completed' };
   // Closing the last open job completes the initiative, which the plan commit guard gates and this command cannot.
-  const found = { root, base, upstream, target, git, stateDir, closesInitiative: jobs.every(item => item.id === job || item.reportedStatus === 'completed') };
+  const found = { root, base, upstream, target, git, stateDir, planText: planText.stdout, closesInitiative: jobs.every(item => item.id === job || item.reportedStatus === 'completed') };
   if (facts.closed) return { ...found, facts: { ...facts, brief: true, attempt: true, review: true, covered: true, ciGreen: true, merged: true }, state: 'closed' };
 
   const tip = git(root, ['rev-parse', '--verify', '-q', `refs/heads/${branch}^{commit}`], { check: false });
@@ -223,15 +236,15 @@ export async function jobState({ project, initiative, job, branch, head, pr, rep
   // The ref a merged job is judged against: the initiative branch for an initiative-branch job, else the base branch.
   // A merge commit puts the head in that ref's history, so the fetched ref answers whether the job merged.
   const into = target?.upstream ?? upstream;
+  // An opted-in job's records are committed to the base branch, where its branch need not merge them; the default flow keeps them on the PR's head.
+  const records = target ? git(root, ['rev-parse', `${upstream}^{commit}`]).stdout : head;
   facts.merged = git(root, ['merge-base', '--is-ancestor', head, into], { check: false }).status === 0;
   if (facts.merged) {
     const localBase = `refs/heads/${base}`;
     const hasLocalBase = git(root, ['rev-parse', '--verify', '-q', localBase], { check: false }).status === 0;
     const detail = hasLocalBase ? localDivergence({ git, root, ref: localBase, upstream, remote, base }) ?? {} : {};
-    return { ...found, facts: { ...facts, brief: true, attempt: true, review: true, covered: true, ciGreen: true }, detail, state: 'merged' };
+    return { ...found, records, facts: { ...facts, brief: true, attempt: true, review: true, covered: true, ciGreen: true }, detail, state: 'merged' };
   }
-  // An opted-in job's records are committed to the base branch, where its branch need not merge them; the default flow keeps them on the PR's head.
-  const records = target ? git(root, ['rev-parse', `${upstream}^{commit}`]).stdout : head;
   const names = git(root, ['ls-tree', '--name-only', records, `${stateDir}/initiatives/${initiative}/jobs/${job}/`]).stdout.split(/\r?\n/u).map(path => path.split('/').pop());
   facts.brief = names.some(name => /^brief-r\d+\.md$/u.test(name));
   facts.attempt = names.some(name => /^A\d{3}\.md$/u.test(name));
@@ -313,6 +326,11 @@ export async function integrate(request) {
     // The push below bypasses the shell guard, so the records-only grant the guard reads is checked here on the remote's base, before anything is merged.
     const setup = git(root, ['show', `${upstream}:${found.stateDir}/project-setup.md`], { check: false });
     if (setup.status !== 0 || !GRANT_LINE.test(setup.stdout)) return refuse('records-push-not-granted');
+    // The level is read on the records ref the lifecycle read; a job already merged is past the refusal and only reports it.
+    const recordsDir = `${found.stateDir}/initiatives/${initiative}/jobs/${job}/`;
+    const risk = mergeRiskOf({ setupText: setup.stdout, planText: found.planText, job,
+      list: () => git(root, ['ls-tree', '--name-only', found.records, recordsDir]).stdout.split(/\r?\n/u), read: path => git(root, ['show', `${found.records}:${path}`]).stdout });
+    if (risk.refusal && !(resuming && risk.refusal.code === 'merge-risk-not-low')) return refuse(risk.refusal.code, { state: found.state, ...risk.refusal });
     const worktree = worktreeOf(git, root, branch);
     if (worktree && resolve(worktree) !== root && git(worktree, ['status', '--porcelain']).stdout) return refuse('worktree-dirty');
 
@@ -358,7 +376,8 @@ export async function integrate(request) {
         step = 'misses'; writeMisses(join(root, missesPath), detectedMisses);
       }
       step = 'plan';
-      await editPlanFile({ project: root, initiative, edit: text => setField(setField(setField(appendEvidence(text, { job, value: evidence }), { job, field: 'Status', value: 'completed' }), { job, field: 'Next step', value: 'None.' }), { job, field: 'Blocker', value: 'None.' }) });
+      const withEvidence = text => [evidence, risk.evidence].filter(Boolean).reduce((plan, value) => appendEvidence(plan, { job, value }), text);
+      await editPlanFile({ project: root, initiative, edit: text => setField(setField(setField(withEvidence(text), { job, field: 'Status', value: 'completed' }), { job, field: 'Next step', value: 'None.' }), { job, field: 'Blocker', value: 'None.' }) });
       step = 'commit';
       const paths = [`${found.stateDir}/initiatives/${initiative}/plan.md`];
       // A rerun after a failed plan finds a misses.md the earlier attempt wrote: the file is committed whenever the detection yields blocks, not only when this run wrote it.
@@ -371,7 +390,7 @@ export async function integrate(request) {
     } catch (error) {
       return refuse('post-merge-failed', { merged: true, step, message: error.code ?? error.message });
     }
-    return { ok: true, state: 'closed', head, close: git(root, ['rev-parse', 'HEAD']).stdout, ...(warning ? { warning } : {}) };
+    return { ok: true, state: 'closed', head, close: git(root, ['rev-parse', 'HEAD']).stdout, ...(risk.report ? { mergeRisk: risk.report } : {}), ...(warning ? { warning } : {}) };
   } catch (error) {
     return refuse(error.code ?? 'integration-failed', { message: error.message });
   }
@@ -537,6 +556,9 @@ export async function close(request) {
     // The pushes below bypass the shell guard, so the records-only grant it reads is checked here, on the remote's base.
     const setup = git(root, ['show', `${upstream}:${stateDir}/project-setup.md`], { check: false });
     if (setup.status !== 0 || !GRANT_LINE.test(setup.stdout)) need('records-push-not-granted');
+    // The records `integrate` reads once this command published them: the branch's and the base's.
+    const risk = mergeRiskOf({ setupText: setup.stdout, planText: plan.stdout, job, list: () => facts.reviews.map(review => review.name), read: name => facts.reviews.find(review => review.name === name).text });
+    if (risk.refusal) need(risk.refusal.code, risk.refusal);
     // A dry run that would push each branch's own remote tip: it changes nothing even if run for real, and fails when the remote cannot be written.
     const tips = [base, target.branch].map(name => `${git(root, ['rev-parse', `refs/remotes/${remote}/${name}^{commit}`]).stdout}:refs/heads/${name}`);
     if (git(root, ['push', '--dry-run', '-q', remote, ...tips], { check: false }).status !== 0) need('push-access-failed', { remote });
