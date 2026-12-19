@@ -52,6 +52,8 @@ Integration: initiative-branch
 - 2026-12-18: Asked which remaining jobs need the operator's separate approval (J013 changes REVIEW.md, J016 adds an integration refusal gate, J041 refuses integration on a broken legacy identity allowlist), operator: "Tienes todos aprobados": J013, J016 and J041 are approved for integration once their review passes and their job-tier stamp is on the head.
 - 2026-12-19: Asked which open items its "Ok" covered, operator chose: J017 waits until observe-mode data exists; J043 (record check refuses an empty red/green pairs field when isswf-tdd is selected) and J044 (worktree preparation refuses a base behind the initiative tip) are added; the two npx caches are deleted.
 - 2026-12-19: Listed the review findings resolved without a code change (cosmetic comments and docs, low-likelihood edge cases, weak tests), operator: "Arregla todos!": J045 and J046 are added to fix them, including J016 S1 in the merge-risk gate and the `loadAllowlist` JSDoc in the identity check; J042 F4 and J011 S1 cannot be fixed (output text cannot tell a typo from a missing install; a RED cannot be produced after the fact), and J010 F4, J016 I1 and J036 I2 stay accepted limits.
+- 2026-12-19: Asked whether J046 also adds `tests/isswf-handoff.mjs`, `tests/isswf-review-prepare.mjs` and `tests/isswf-worktree.mjs` to the Windows CI job, since they run only on Linux today, operator: "Ok": J046 adds them.
+- 2026-12-19: Operator proposed and confirmed ("Correcto") the closing route: after J045 and J046, the code part of J026 (cleanup and slow-start stub test, which runs in the Windows CI job), then a draft pull request `initiative/I0108` to `main` with its CI green on Linux and Windows; only the operator's native Windows check of a real acpx startup timeout stays pending; J017 stays postponed; merge needs that check and the operator's authorization.
 - 2026-12-19: Operator, after trying the initiatives pane: "El j036 ok": J036 (derived `ready` state, its color and fold) accepted.
 
 ## J001
@@ -840,28 +842,32 @@ Integration: initiative-branch
 
 ## J045
 
-- Status: in-progress
+- Status: completed
 - Size: S, record and review tooling
 - Objective: The record check, review recording and review preparation handle the edge cases and cosmetics their reviews left open
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J045/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - J039 F1: `splitEntries` in `tools/isswf-record-check-core.mjs` falls back to the plain `;\s+` split when a line ends with an open parenthesis or backtick, so each check entry still needs its own commit; J015 F2 and J025 F2: a CRLF reviewer report or record is read like an LF one when the review is recorded (headings, `- Impact:`, aggregate line); J025 F1: a report blockquote with text before the heading or an unclosed quote ending in the heading is read or refused with a named code, never misread; J038 S1: a repeated review preparation of the same candidate into the same output directory with replayed pairs does not collide on timing data; J015 F3: the `riskFloors` JSDoc comma; J043 I2: the docs span without its trailing space in en/es operations.md; focused tests; Linux and Windows paths. Found during I0108 reviews, fixed on operator request 2026-12-19.
 
+### Evidence
+
+- V001 pass, merge risk low; A001 job-tier verify exit 0 at 8e80b4e0, later commit records only
+
 ## J046
 
-- Status: pending
+- Status: in-progress
 - Size: S, worktree, guards and tests
 - Objective: Worktree preparation, the merge-risk gate, the handoff and the guard tests handle the edge cases and cosmetics their reviews left open
 - Depends on: J045
-- Brief: [brief-r1.md](jobs/J046/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J046/brief-r1.md)
 - Blocker: None.
-- Next step: Brief when the order reaches it.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
-- J044 S4: the `base-not-initiative-tip` refusal names the divergence when the local initiative ref has diverged, and J044 S3: the test comment says the descendant ref wins; J016 S1: a line that looks like the merge-risk gate line but does not match its label exactly (case, indentation, bullet, missing colon) is refused as `merge-risk-gate-invalid` instead of read as observe; J011 S5: the handoff resolves Codegraph with a working directory outside the project, so a relative PATH entry cannot start a binary from the checkout; J006 S1: the dispatch-guard test that a non-worker role skips keep-whole uses a role call that reaches that check and asserts allow; J002 F1: the plan-commit-guard test comment states the staged plan; J041 F1: the `loadAllowlist` JSDoc names `ALLOWLIST_LEGACY_UNREADABLE`; focused tests; Linux and Windows paths. Found during I0108 reviews, fixed on operator request 2026-12-19.
+- J044 S4: the `base-not-initiative-tip` refusal names the divergence when the local initiative ref has diverged, and J044 S3: the test comment says the descendant ref wins; J016 S1: a line that looks like the merge-risk gate line but does not match its label exactly (case, indentation, bullet, missing colon) is refused as `merge-risk-gate-invalid` instead of read as observe; J011 S5: the handoff resolves Codegraph with a working directory outside the project, so a relative PATH entry cannot start a binary from the checkout; J006 S1: the dispatch-guard test that a non-worker role skips keep-whole uses a role call that reaches that check and asserts allow; J002 F1: the plan-commit-guard test comment states the staged plan; J041 F1: the `loadAllowlist` JSDoc names `ALLOWLIST_LEGACY_UNREADABLE`; J045 V001 S1: `hideDirectory` in `tools/review-checks.mjs` also hides the `realpath` forms of the scratch directory, so a repeated review preparation with a replayed RED does not collide on Windows or macOS; `tests/isswf-handoff.mjs`, `tests/isswf-review-prepare.mjs` and `tests/isswf-worktree.mjs` run in the Windows job of `.github/workflows/quality.yml` and pass there; focused tests; Linux and Windows paths. Found during I0108 reviews, fixed on operator request 2026-12-19.
