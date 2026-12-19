@@ -822,6 +822,23 @@ try {
   git(root, 'switch', '-q', 'main');
   git(root, 'branch', '-q', '-D', 'floors');
 
+  // A candidate that changes a recorded visual surface while the job's latest attempt has no captures: the reviewer task carries the flag line.
+  git(root, 'switch', '-q', '-c', 'visual');
+  await write('.factory/visual-surfaces.json', JSON.stringify({ schemaVersion: 1, surfaces: [{ name: 'web', globs: ['web/**'], route: 'browser driver' }] }));
+  git(root, 'add', '.factory/visual-surfaces.json');
+  git(root, 'commit', '-qm', 'record surfaces');
+  const visualBase = git(root, 'rev-parse', 'HEAD');
+  await write('web/index.html', '<p>x</p>\n');
+  git(root, 'add', 'web');
+  git(root, 'commit', '-qm', 'web change');
+  const visualCandidate = git(root, 'rev-parse', 'HEAD');
+  const visual = prepare({ '--checkpoint': visualCandidate, '--candidate': visualCandidate, '--base': visualBase, '--out': join(temp, 'out-visual') });
+  assert.equal(visual.ok, true, JSON.stringify(visual));
+  assert.ok((await readFile(visual.taskFile, 'utf8')).split('\n').includes('visual-surfaces-without-captures: web; A901 carries no before and after captures (no Visual captures value); the reviewer reports the missing evidence under Spec'), 'the reviewer task states the visual surfaces line');
+  await rm(visual.record);
+  git(root, 'switch', '-q', 'main');
+  git(root, 'branch', '-q', '-D', 'visual');
+
   // The link kind follows the platform: a directory junction on Windows (no privilege needed), a directory symlink elsewhere. The link is made
   // with that kind, between paths joined by the platform path module, and the exclude pattern uses forward slashes on both.
   const { shareLockedInstalls } = await import(pathToFileURL(join(source, 'tools/isswf-review-deps-core.mjs')));
