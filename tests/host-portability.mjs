@@ -31,9 +31,7 @@ for (const [file, role] of [['.agents/hosts/claude/agents/isswf-worker.md','work
   // longer an Agent-tool allowlist, so the file must not read as a subagent definition.
   assert.doesNotMatch(body, /^model: inherit$/mu, `${file} is a dispatch profile, not an Agent-tool subagent definition`);
   assert.doesNotMatch(body, /^description: /mu, `${file} is a dispatch profile, not an Agent-tool subagent definition`);
-  const knowledge = ['mcp__codegraph__codegraph_explore', 'mcp__engram__mem_context', 'mcp__engram__mem_search', 'mcp__engram__mem_save'];
   const toolLine = body.match(/^tools: (.*)$/m)?.[1] ?? '';
-  if (role !== 'reviewer') assert.ok(knowledge.every(tool => toolLine.includes(tool)), `${role} must be able to use installed CodeGraph and Engram`);
   // J008 V004 N2: the planner and researcher write nothing and run no shell, so their records come back in the handoff.
   if (role === 'researcher' || role === 'planner') assert.ok(!toolLine.split(',').some(tool => ['Write', 'Edit', 'MultiEdit', 'Bash', 'PowerShell'].includes(tool.trim())), `${role} lists no Write, Edit or Bash tool`);
   assert.ok(body.length < 1500, `${file} should remain a thin wrapper`);

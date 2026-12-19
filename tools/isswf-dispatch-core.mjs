@@ -414,6 +414,28 @@ async function readProfile(factoryRoot, row, role) {
   return { file, instructions: parsed[2].trim(), tools: list('tools'), extensions: list('subagentOnlyExtensions').map(path => resolve(dirname(file), path)) };
 }
 
+// The tools each host's launch gives a role, which its profile `tools:` line may name. Claude's `acpx-mode-deny` launch names the
+// profile's non-MCP tools in its prompt notice and adds the bound evidence tools itself, and attaches no other MCP server, so a read-only
+// profile names `Read` only; the adapter offers the worker no Grep, Glob or MCP tool beyond the evidence server. Pi's read-only
+// settings enable exactly the profile's tools, so they are Pi's read-only built-ins and the evidence extension's tools.
+const LAUNCH_TOOLS = {
+  claude: { readOnly: ['Read'], worker: ['Read', 'Bash', 'Edit', 'Write'] },
+  pi: { readOnly: ['read', 'grep', 'find', 'ls', ...EVIDENCE_TOOLS.map(tool => `isswf_git_${tool}`)], worker: ['read', 'bash', 'edit', 'write'] },
+};
+
+/** The `tools:` names of every role profile under `factoryRoot` that its host's launch does not give that role. */
+export async function profileToolsOutsideLaunch(factoryRoot) {
+  const outside = [];
+  for (const [host, row] of Object.entries(AGENTS)) {
+    for (const role of ROLES) {
+      const given = LAUNCH_TOOLS[host][READ_ONLY_ROLES.has(role) ? 'readOnly' : 'worker'];
+      const profile = await readProfile(factoryRoot, row, role);
+      for (const tool of profile.tools) if (!given.includes(tool)) outside.push({ host, role, file: profile.file, tool });
+    }
+  }
+  return outside;
+}
+
 /** Creates a launch-scoped Pi agent directory whose settings enable only the profile's tools and extensions. */
 async function createPiReadOnlyAgentDir(baseEnv, profile) {
   const baseDir = baseEnv.PI_CODING_AGENT_DIR ? resolve(baseEnv.PI_CODING_AGENT_DIR) : join(homedir(), '.pi', 'agent');
