@@ -323,13 +323,13 @@ Integration: initiative-branch
 
 ## J016
 
-- Status: pending
+- Status: in-progress
 - Size: M, integration gate change with an observe mode
 - Objective: `isswf-integrate` takes the merge risk from the job's last review record instead of the coordinator's judgment, observing first
 - Depends on: J015
-- Brief: [brief-r1.md](jobs/J016/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J016/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when the operator starts this job or the initiative.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
