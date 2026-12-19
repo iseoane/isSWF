@@ -3,7 +3,7 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "beab5603c1a7a91c83b7f2a155f2ed521302e4f2b4ab1294fd030bcbc832b5d8"
+      "sha256": "81ff5256a8c9c0ad218aad4908a2e44fce0283d7d58326ea83b24468557387ef"
     },
     {
       "path": ".github/workflows/quality.yml",
@@ -680,6 +680,7 @@
         "tools/isswf-compaction-core.mjs",
         "tools/isswf-dispatch-guard-core.mjs",
         "tools/isswf-person-paths-core.mjs",
+        "tools/isswf-visual-surfaces-core.mjs",
         "tools/isswf-handoff-core.mjs",
         "tools/isswf-host-command.mjs",
         "tools/isswf-handoff-coverage-core.mjs",
@@ -727,6 +728,7 @@
         "tools/isswf-compaction-core.mjs",
         "tools/isswf-dispatch-guard-core.mjs",
         "tools/isswf-person-paths-core.mjs",
+        "tools/isswf-visual-surfaces-core.mjs",
         "tools/isswf-handoff-core.mjs",
         "tools/isswf-host-command.mjs",
         "tools/isswf-handoff-coverage-core.mjs",
@@ -774,6 +776,7 @@
         "tools/isswf-compaction-core.mjs",
         "tools/isswf-dispatch-guard-core.mjs",
         "tools/isswf-person-paths-core.mjs",
+        "tools/isswf-visual-surfaces-core.mjs",
         "tools/isswf-handoff-core.mjs",
         "tools/isswf-host-command.mjs",
         "tools/isswf-handoff-coverage-core.mjs",
@@ -820,6 +823,7 @@
         "tools/isswf-compaction-core.mjs",
         "tools/isswf-dispatch-guard-core.mjs",
         "tools/isswf-person-paths-core.mjs",
+        "tools/isswf-visual-surfaces-core.mjs",
         "tools/isswf-handoff-core.mjs",
         "tools/isswf-host-command.mjs",
         "tools/isswf-handoff-coverage-core.mjs",
@@ -867,6 +871,7 @@
         "tools/isswf-compaction-core.mjs",
         "tools/isswf-dispatch-guard-core.mjs",
         "tools/isswf-person-paths-core.mjs",
+        "tools/isswf-visual-surfaces-core.mjs",
         "tools/isswf-handoff-core.mjs",
         "tools/isswf-host-command.mjs",
         "tools/isswf-handoff-coverage-core.mjs",
@@ -913,6 +918,7 @@
         "tools/isswf-compaction-core.mjs",
         "tools/isswf-dispatch-guard-core.mjs",
         "tools/isswf-person-paths-core.mjs",
+        "tools/isswf-visual-surfaces-core.mjs",
         "tools/isswf-handoff-core.mjs",
         "tools/isswf-host-command.mjs",
         "tools/isswf-handoff-coverage-core.mjs",
@@ -1160,6 +1166,7 @@
         "tools/isswf-integration-gate-core.mjs",
         "tools/isswf-launch-notes.mjs",
         "tools/isswf-person-paths-core.mjs",
+        "tools/isswf-visual-surfaces-core.mjs",
         "tools/isswf-plan-core.mjs",
         "tools/isswf-plan-edit-core.mjs",
         "tools/isswf-plan-edit.mjs",
@@ -1233,6 +1240,25 @@
         "tools/isswf-person-paths-core.mjs",
         "REVIEW.md",
         "tests/isswf-person-paths.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "isswf-visual-surfaces",
+      "argv": [
+        "node",
+        "tests/isswf-visual-surfaces.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/isswf-visual-surfaces-core.mjs",
+        "tools/isswf-person-paths-core.mjs",
+        "tests/isswf-visual-surfaces.mjs"
       ],
       "timeoutSeconds": 120
     },
@@ -1814,7 +1840,8 @@
         "tools/isswf-records-push-guard-core.mjs",
         "tools/isswf-gate-tamper-core.mjs",
         "tools/isswf-person-paths-core.mjs",
-        "tools/isswf-risk-floor-core.mjs"
+        "tools/isswf-risk-floor-core.mjs",
+        "tools/isswf-visual-surfaces-core.mjs"
       ],
       "timeoutSeconds": 120
     },
