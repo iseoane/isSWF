@@ -125,13 +125,13 @@ Integration: initiative-branch
 
 ## J005
 
-- Status: pending
+- Status: in-progress
 - Size: S, memory-use hook ordering
 - Objective: The memory-use check requires the Engram or Codegraph call before the session's first plan or brief edit, not only somewhere in the session
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J005/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when the operator starts this job or the initiative.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
