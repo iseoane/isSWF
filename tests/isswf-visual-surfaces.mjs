@@ -33,6 +33,8 @@ const expected = [
 ];
 assert.deepEqual(matchVisualSurfaces(surfaces, posix), expected);
 assert.deepEqual(matchVisualSurfaces(surfaces, windows), expected);
+// Case is ignored, as on a case-insensitive file system.
+assert.deepEqual(matchVisualSurfaces(surfaces, ['Web/Index.HTML']), [{ name: 'web', route: WEB.route, paths: ['Web/Index.HTML'] }]);
 // No changed path on a surface, or no surface, matches nothing.
 assert.deepEqual(matchVisualSurfaces(surfaces, ['README.md', 'webx/index.html', 'src/ui/theme.css.map']), []);
 assert.deepEqual(matchVisualSurfaces([], posix), []);
