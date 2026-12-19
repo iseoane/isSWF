@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 // Every `tests/*.mjs`, and the Claude Code hook test (`claude plugin test`), that the Quality workflow or `tools/check-quality.mjs` runs has a row in `.factory/verification.json`
 // or a written exemption, so a test added to CI cannot stay outside the local checks unnoticed.
-// A test the workflow runs directly in the `platforms` matrix needs a row for every platform of that matrix, because that is where a
+// A test the workflow runs directly in a platform matrix job (`platforms`, `platforms-dispatch` or `platforms-review`) needs a row for every platform of that matrix, because that is where a
 // Windows or Linux failure is caught before CI. A test that only a manual `workflow_dispatch` or only `check-quality` runs (Linux
 // only in CI) may be exempt instead.
 // Only direct runs are read: a test that another test runs (`platform-package` runs `host-portability` and `worktree-location`) is
@@ -139,6 +139,9 @@ function ciCoverageGaps({ workflow, quality, checks, exemptions }) {
     if (rows.has(test)) gaps.push(`${test}: the exemption names a test that has a row`);
     if (matrix.has(test)) gaps.push(`${test}: the workflow runs it on every push, so it needs a row, not an exemption`);
   }
+  for (const test of [...rows.keys()].sort()) {
+    if (!everyRun.has(test)) gaps.push(`${test}: the row names a test that neither the workflow nor check-quality runs`);
+  }
   for (const test of [...everyRun].sort()) {
     if (rows.has(test)) {
       const missing = (matrix.get(test) ?? []).filter(platform => !rows.get(test).includes(platform));
@@ -224,6 +227,27 @@ assert.deepEqual(testsOf(workflowWith({ runsOn: 'ubuntu-latest', matrix: null, s
 assert.deepEqual(testsOf(workflowWith({ steps: ['      - name: step', "        if: runner.os == 'Linux'", '        run: node tests/a.mjs .'] })), ['a:linux']);
 assert.throws(() => workflowTests(workflowWith({ jobIf: ["    if: github.event_name == 'workflow_dispatch'"], steps: stepRun('node tests/a.mjs .') })), /line 3: .*job condition/u, 'a job condition that can change where a test runs fails');
 assert.deepEqual(testsOf(workflowWith({ jobIf: ["    if: needs.classify.outputs.docs_only != 'true'"], steps: stepRun('node tests/a.mjs .') })), ['a:linux+win32']);
+
+// The platform tests are split over several parallel jobs: a test counts on the platforms of the job that runs it, and a step dropped from every job is refused.
+const splitJob = (id, steps, matrix = '[ubuntu-latest, windows-latest]') => [
+  `  ${id}:`, '    runs-on: ${{ matrix.os }}', '    strategy:', '      matrix:', `        os: ${matrix}`, '    steps:', ...steps,
+];
+const splitWorkflow = ({ dispatch = ['node tests/launcher.mjs .'], review = ['node tests/handoff.mjs .', 'node tests/prepare.mjs .'], rest = ['node tests/other.mjs .'], restMatrix } = {}) => ['jobs:',
+  ...splitJob('platforms-dispatch', dispatch.flatMap(command => stepRun(command))),
+  ...splitJob('platforms-review', review.flatMap(command => stepRun(command))),
+  ...splitJob('platforms', rest.flatMap(command => stepRun(command)), restMatrix),
+  ''].join('\n');
+const splitChecks = names => names.map(name => row(name, ['linux', 'win32']));
+const splitNames = ['launcher', 'handoff', 'prepare', 'other'];
+const splitGaps = (workflow, checks = splitChecks(splitNames)) => ciCoverageGaps({ workflow, quality: QUALITY, checks, exemptions: {} })
+  .filter(gap => !/^(both|quality-only):/u.test(gap));
+assert.deepEqual(testsOf(splitWorkflow()), ['launcher:linux+win32', 'handoff:linux+win32', 'prepare:linux+win32', 'other:linux+win32'], 'each job of the split gives its tests the matrix platforms');
+assert.deepEqual(splitGaps(splitWorkflow()), [], 'a test in each of the three jobs, with a row for both platforms, has no gap');
+assert.deepEqual(splitGaps(splitWorkflow({ review: ['node tests/handoff.mjs .'] })), ['prepare: the row names a test that neither the workflow nor check-quality runs'], 'a step dropped from every job is refused');
+assert.deepEqual(splitGaps(splitWorkflow({ dispatch: [], rest: ['node tests/other.mjs .', 'node tests/launcher.mjs .'] })), [], 'a test moved to another job is still run');
+assert.deepEqual(splitGaps(splitWorkflow({ dispatch: [] })), ['launcher: the row names a test that neither the workflow nor check-quality runs'], 'a test removed from its job and added to none is refused');
+assert.deepEqual(splitGaps(splitWorkflow({ restMatrix: '[ubuntu-latest, windows-latest]' }), splitChecks(splitNames).map(check => check.id === 'other' ? row('other', ['linux']) : check)), ['other: the row omits win32, where the workflow runs it'], 'a row that omits a platform of its job in the split');
+assert.deepEqual(splitGaps(splitWorkflow({ restMatrix: '[ubuntu-latest]' }), splitChecks(splitNames).map(check => check.id === 'other' ? row('other', ['linux']) : check)), [], 'a job with a smaller matrix needs only its platforms');
 
 // The Claude Code hook test (`claude plugin test`) is a host test, not a `tests/*.mjs` file: it is read as `claude-plugin-test`.
 const hostRow = platforms => ({ id: 'claude-plugin-test', argv: HOST_RUN.split(' '), platforms });
