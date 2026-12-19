@@ -1550,6 +1550,8 @@
       "covers": [
         "tools/isswf-plan-core.mjs",
         "tools/isswf-status.mjs",
+        "tools/isswf-snapshot.mjs",
+        "tools/isswf-snapshot-core.mjs",
         "tests/job-state.mjs",
         "tests/support/git-fixture.mjs"
       ],

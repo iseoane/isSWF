@@ -47,7 +47,7 @@ An optional `Integration:` line selects the flow (`initiative-branch`, the defau
 
 A plan may also list unrequested scope in a `## Proposals` section, above the first job or after the last (any level-2 heading that is not a job ends the job before it, so the section's lines are not that job's evidence); [planning.md](planning.md#trace-scope-to-the-request) defines what belongs there.
 
-Each job needs `Status`, `Objective`, `Depends on`, `Brief` (exactly one link), `Blocker` and `Next step` fields and a non-empty `### Acceptance` list; `Status` is one of `pending`, `in-progress`, `blocked`, `awaiting-human` or `completed` (a legacy plan may hold `in-review`, which parses but is not written: `isswf-status` derives it from the review records), and `completed` needs non-`None.` `### Evidence`.
+Each job needs `Status`, `Objective`, `Depends on`, `Brief` (exactly one link), `Blocker` and `Next step` fields and a non-empty `### Acceptance` list; `Status` is one of `pending`, `in-progress`, `blocked`, `awaiting-human` or `completed` (a legacy plan may hold `in-review`, which parses but is not written: `isswf-status` derives it from the review records, and `ready` when the latest review passed; a plan that holds `ready` does not parse), and `completed` needs non-`None.` `### Evidence`.
 
 Two status terms differ: the plan job `Status` is the field this plan records, and the status-command result is what `isswf-status` reports after parsing the plan (its own `status` field, such as `observed`, `unknown` or `absent`).
 
