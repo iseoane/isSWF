@@ -53,13 +53,13 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: S, one verification row
 - Objective: A new test file that is not registered fails the job tier, not only the full check at the close
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in `/home/iseoane/Work/isSWF-worktrees/i0113-j003-a001`.
+- Next step: None.
 
 ### Acceptance
 
@@ -67,7 +67,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- Merged into initiative/I0113, V001 pass, job-tier stamp on 69c8fe7a
+- merge risk: medium (V001)
 
 ## J004
 
