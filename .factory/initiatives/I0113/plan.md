@@ -10,6 +10,7 @@ Integration: initiative-branch
 - Operator 2026-12-19: started I0113 ("Ok": one job at a time after I0112 merges on green CI). I0112 merged and closed. Its retrospective was declined ("No, empieza I0113"). This start grants J001 to J004 in order, each based on the initiative tip and integrated before the next starts.
 - 2026-12-19: J001 V001 passed. `isswf-integrate` refused with `gate-tamper-flagged` (`test-assertions-removed` in `tests/host-portability.mjs`). Operator: "Apruebo". The coordinator passed `--gate-tamper-approved`, and J001 was merged into `initiative/I0113` and closed.
 - 2026-12-19: J002 V001 passed. The reviewer's report omitted `Overall level:`, and recording it failed with `template-field-missing`. The coordinator added the level computed with the rubric from the reviewer's own grades (medium, 10 / 6.5 ≈ 1.54) and marked it as computed in the record.
+- 2026-12-19: J002 integration refused with `gate-tamper-flagged` (`check-tool`: `tools/isswf-handoff.mjs`, `tools/isswf-record-check-core.mjs`). Operator: "Apruebo". The coordinator passed `--gate-tamper-approved`, and J002 was merged into `initiative/I0113` and closed.
 
 ## J001
 
