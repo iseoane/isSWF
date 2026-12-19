@@ -277,6 +277,32 @@ sweepAccepted('an indented or fenced fail is not a verdict', reviewDoc({ standar
 assert.deepEqual(sweepCodes(reviewDoc({ aggregate: 'fail' }), false), [], 'a record that existed at the base is not affected');
 assert.ok((await readFile(join(source, '.factory/templates/review.md'), 'utf8')).includes(`- ${sweepLabel}`), 'the template carries the label the check reads');
 
+// A new review states its overall merge risk: the `Overall level:` line of its `## Merge risk` section holds low, medium or high. A missing line,
+// an empty value, the template placeholder or another word is refused, naming the field; a record that existed at the base is not.
+const reviewTemplate = await readFile(join(source, '.factory/templates/review.md'), 'utf8');
+const templateLevel = reviewTemplate.split('\n').find(line => line.startsWith('- Overall level:'));
+const riskDoc = (levelLine, eol = '\n', section = '## Merge risk') => [`${review(1, 'c'.repeat(40), 'pass', undefined, '').trimEnd()}`, section, '- Impact: low: one tool', ...(levelLine === undefined ? [] : [levelLine]), '## Aggregate', ''].join(eol);
+const riskViolations = (text, newRecord = true) => checkRecord({ path: recordPaths('V001.md')[0], text, newRecord }).violations.filter(({ code }) => code === 'merge-risk-level-unfilled');
+const riskRefused = (name, doc, value) => {
+  const found = riskViolations(doc);
+  assert.deepEqual(found.map(({ field }) => field), ['Overall level:'], name);
+  assert.ok(found[0].message.includes('Overall level:') && found[0].message.includes('See rule `merge-risk-level-unfilled` in the review template.'), `${name}: ${found[0].message}`);
+  if (value) assert.ok(found[0].message.includes(`"${value}"`), `${name} names the value: ${found[0].message}`);
+};
+riskRefused('a review without the level line', riskDoc(undefined));
+riskRefused('an empty level', riskDoc('- Overall level:'));
+riskRefused('the template placeholder', riskDoc(templateLevel));
+riskRefused('another word', riskDoc('- Overall level: moderate'), 'moderate');
+riskRefused('N/A is not a level', riskDoc('- Overall level: N/A'), 'N/A');
+riskRefused('a level line outside the Merge risk section', riskDoc('- Overall level: low', '\n', '## Spec'));
+riskRefused('CRLF empty level', riskDoc('- Overall level:', '\r\n'));
+for (const level of ['low', 'medium', 'high', '`high`', 'high: raised from medium because the change touches the push guard']) assert.deepEqual(riskViolations(riskDoc(`- Overall level: ${level}`)), [], `a filled level: ${level}`);
+assert.deepEqual(riskViolations(riskDoc('- Overall level: medium', '\r\n')), [], 'CRLF filled level');
+assert.deepEqual(riskViolations(riskDoc(undefined), false), [], 'a record that existed at the base is not refused');
+assert.deepEqual(checkRecord({ path: recordPaths('V001.md')[0], text: riskDoc(undefined) }).violations.filter(({ code }) => code === 'merge-risk-level-unfilled'), [], 'without a base nothing is new');
+assert.deepEqual(checkRecord({ path: recordPaths('A001.md')[0], text: `${attemptWithPaths([])}`, newRecord: true }).violations.filter(({ code }) => code === 'merge-risk-level-unfilled'), [], 'an attempt has no merge risk');
+assert.ok(templateLevel?.includes('<'), 'the template carries the level line with a placeholder');
+
 // A check an attempt record reports as run names the full commit it ran at; a new record only, and a check reported as not run or skipped needs none.
 const sha = 'a'.repeat(40);
 const checksLabel = 'Checks run and observed results';
