@@ -11,13 +11,30 @@ const SKILL_COMMAND = /^\/skill:(\S+)/u;
 const COORDINATOR_FILE = /(?:^|[\\/])isswf-coordinator[\\/]SKILL\.md$/u;
 const GIT_TIMEOUT_MS = 20_000;
 
-const list = async dir => (await readdir(dir, { withFileTypes: true })).map(entry => ({ name: entry.name, kind: entry.isDirectory() ? 'dir' : entry.isFile() ? 'file' : 'other' }));
+const list = async (dir) =>
+  (await readdir(dir, { withFileTypes: true })).map((entry) => ({
+    name: entry.name,
+    kind: entry.isDirectory() ? 'dir' : entry.isFile() ? 'file' : 'other',
+  }));
 // A Git exit code answers the question; a failure to run Git at all (missing executable, timeout) rejects.
-const git = (argv, cwd) => new Promise((resolve, reject) => {
-  execFile('git', argv, { cwd, timeout: GIT_TIMEOUT_MS, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }, error => (!error ? resolve(0) : typeof error.code === 'number' ? resolve(error.code) : reject(error)));
-});
+const git = (argv, cwd) =>
+  new Promise((resolve, reject) => {
+    execFile(
+      'git',
+      argv,
+      { cwd, timeout: GIT_TIMEOUT_MS, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } },
+      (error) => (!error ? resolve(0) : typeof error.code === 'number' ? resolve(error.code) : reject(error)),
+    );
+  });
 
-const memoryIo = { read: file => readFile(file, 'utf8').catch(() => null), exists: file => stat(file).then(() => true, () => false) };
+const memoryIo = {
+  read: (file) => readFile(file, 'utf8').catch(() => null),
+  exists: (file) =>
+    stat(file).then(
+      () => true,
+      () => false,
+    ),
+};
 
 // After a compaction of a session whose coordinator skill was loaded, the first run gets a message that tells the model to reload the
 // skill and lists the last accepted dispatches. Pi's own summarizer cannot be steered, so that message is all this extension adds.
@@ -33,7 +50,10 @@ export default function (pi) {
 
   pi.on('session_start', (_event, ctx) => {
     // Pi keeps a status line until it is cleared, so a note from the previous session must not carry over.
-    if (memoryNote) try { ctx?.ui?.setStatus('isswf-memory-use', undefined); } catch {}
+    if (memoryNote)
+      try {
+        ctx?.ui?.setStatus('isswf-memory-use', undefined);
+      } catch {}
     active = false;
     remind = false;
     warned = new Set();
@@ -42,18 +62,22 @@ export default function (pi) {
     memoryNote = undefined;
   });
 
-  pi.on('input', event => {
+  pi.on('input', (event) => {
     try {
       if (isCoordinatorSkill(SKILL_COMMAND.exec(event?.text)?.[1])) active = true;
     } catch {}
     return undefined;
   });
 
-  pi.on('tool_call', event => {
+  pi.on('tool_call', (event) => {
     try {
       if (event?.toolName === 'read' && COORDINATOR_FILE.test(event.input?.path)) active = true;
       const { command, path } = event?.input ?? {};
-      const call = { tool: String(event?.toolName), ...(typeof command === 'string' ? { command } : {}), ...(typeof path === 'string' ? { path } : {}) };
+      const call = {
+        tool: String(event?.toolName),
+        ...(typeof command === 'string' ? { command } : {}),
+        ...(typeof path === 'string' ? { path } : {}),
+      };
       // Only the calls the rule looks at are kept, in order.
       if (isMemoryUseCall(call)) memoryCalls.push(call);
     } catch {}
@@ -67,7 +91,8 @@ export default function (pi) {
   pi.on('agent_settled', async (event, ctx) => {
     try {
       // The note is shown at most once per session; while shown it is recomputed at each settle, so it never names a tool called since as unused.
-      const unused = () => memoryUseNote({ scope: 'coordinator', ...memoryUseGaps({ available: memoryAvailable, calls: memoryCalls }) });
+      const unused = () =>
+        memoryUseNote({ scope: 'coordinator', ...memoryUseGaps({ available: memoryAvailable, calls: memoryCalls }) });
       if (memoryNote) {
         const note = unused();
         if (note !== memoryNote) {
@@ -75,14 +100,26 @@ export default function (pi) {
           ctx.ui.setStatus('isswf-memory-use', note);
         }
       } else if (active && memoryAvailable === undefined && event?.aborted !== true && event?.error == null) {
-        memoryAvailable = memoryAvailability(await checkMemoryTools({ host: 'pi', project: ctx.cwd, platform: process.platform, env: process.env, home: homedir(), io: memoryIo }));
+        memoryAvailable = memoryAvailability(
+          await checkMemoryTools({
+            host: 'pi',
+            project: ctx.cwd,
+            platform: process.platform,
+            env: process.env,
+            home: homedir(),
+            io: memoryIo,
+          }),
+        );
         memoryNote = unused();
         if (memoryNote) ctx.ui.setStatus('isswf-memory-use', memoryNote);
       }
     } catch {}
     try {
       if (!active || event?.aborted === true || event?.error != null) return;
-      const found = await findUndispatched({ warned, io: { project: () => ctx.cwd, list, read: file => readFile(file, 'utf8'), git } });
+      const found = await findUndispatched({
+        warned,
+        io: { project: () => ctx.cwd, list, read: (file) => readFile(file, 'utf8'), git },
+      });
       const text = undispatchedWarning(freshUndispatched(found, warned));
       if (text) ctx.ui.setStatus('isswf-undispatched', text);
       else if (!found.length && warned.size) ctx.ui.setStatus('isswf-undispatched', undefined);
@@ -97,7 +134,9 @@ export default function (pi) {
     if (!remind) return undefined;
     remind = false;
     try {
-      return { message: { customType: 'isswf-compaction', content: compactionReminder({ host: 'pi' }), display: true } };
+      return {
+        message: { customType: 'isswf-compaction', content: compactionReminder({ host: 'pi' }), display: true },
+      };
     } catch {
       return undefined;
     }

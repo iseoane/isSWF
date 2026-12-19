@@ -31,7 +31,7 @@ export async function checkVerificationCommit({ command, cwd, git, read }) {
       // A path whose working-tree file matches its index entry is read from the working tree, the bytes `isswf-verify` hashes.
       // Otherwise (unstaged changes) the index text goes through checkout's conversion (line endings, filters).
       // A failed git read throws, so the outer catch fails open instead of counting a deletion.
-      const recorded = async path => {
+      const recorded = async (path) => {
         if (!all) {
           const entry = await git(['ls-files', '--stage', '--', path], root);
           if (entry.exitCode !== 0) throw new Error('git-read-fault');
@@ -50,17 +50,24 @@ export async function checkVerificationCommit({ command, cwd, git, read }) {
         const text = await recorded(manifest);
         if (text === undefined) continue;
         let derivedFrom;
-        try { derivedFrom = JSON.parse(text).derivedFrom; } catch { continue; }
+        try {
+          derivedFrom = JSON.parse(text).derivedFrom;
+        } catch {
+          continue;
+        }
         if (!Array.isArray(derivedFrom)) continue;
         for (const entry of derivedFrom) {
           if (typeof entry?.path !== 'string' || !SHA256.test(entry.sha256)) continue;
           const source = await recorded(entry.path);
-          if (source === undefined || sha256Hex(encoder.encode(source)) !== entry.sha256) problems.push({ manifest, path: entry.path });
+          if (source === undefined || sha256Hex(encoder.encode(source)) !== entry.sha256)
+            problems.push({ manifest, path: entry.path });
         }
       }
     }
     if (!problems.length) return {};
-    return { deny: `isSWF verification commit guard: git commit refused. ${problems.map(({ manifest, path }) => `${manifest} derivedFrom hash of ${path} is stale`).join('; ')}.\nThe verification file derives its checks from ${problems.length === 1 ? 'that file' : 'those files'}. Recompute the hash (\`node tools/isswf-verify.mjs --project <project> --stale\` lists each stale path with its current hash), update the manifest's checks and derivedFrom hashes, stage it, and commit again. This is a process rule, not a retry signal: do not rephrase the command to get past it.` };
+    return {
+      deny: `isSWF verification commit guard: git commit refused. ${problems.map(({ manifest, path }) => `${manifest} derivedFrom hash of ${path} is stale`).join('; ')}.\nThe verification file derives its checks from ${problems.length === 1 ? 'that file' : 'those files'}. Recompute the hash (\`node tools/isswf-verify.mjs --project <project> --stale\` lists each stale path with its current hash), update the manifest's checks and derivedFrom hashes, stage it, and commit again. This is a process rule, not a retry signal: do not rephrase the command to get past it.`,
+    };
   } catch {
     return {};
   }

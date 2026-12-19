@@ -16,12 +16,13 @@ const DEFAULT_CONCURRENCY_CAP = 4;
 export function poolConcurrency(env, available = availableParallelism()) {
   const override = env.ISSWF_CHECK_CONCURRENCY;
   if (override === undefined) return Math.max(1, Math.min(DEFAULT_CONCURRENCY_CAP, available - 1));
-  if (!/^[1-9]\d*$/u.test(override)) throw new Error(`ISSWF_CHECK_CONCURRENCY must be a positive integer, got ${JSON.stringify(override)}`);
+  if (!/^[1-9]\d*$/u.test(override))
+    throw new Error(`ISSWF_CHECK_CONCURRENCY must be a positive integer, got ${JSON.stringify(override)}`);
   return Number(override);
 }
 
 // Runs every task through a pool of `limit` workers. A failed task never stops the others, so one run reports every failure.
-export async function runPool(tasks, limit, summarize = text => text) {
+export async function runPool(tasks, limit, summarize = (text) => text) {
   const results = new Map();
   const failures = [];
   let next = 0;
@@ -54,7 +55,7 @@ export function countingEnvironment(source, logFile, env) {
 }
 
 export async function countSpawns(logFile) {
-  const text = await readFile(logFile, 'utf8').catch(error => {
+  const text = await readFile(logFile, 'utf8').catch((error) => {
     if (error.code === 'ENOENT') return '';
     throw error;
   });
@@ -81,11 +82,16 @@ export function evaluateScripts(measurements, budgets, { enforce = true, platfor
     if (budgeted && budget === null) {
       violations.push(`${script}: ${spawns} spawns and no entry in ${BUDGET_FILE}; add "${script}": ${spawns}`);
     } else if (budgeted && spawns > Math.floor(budget + Math.max(budget * TOLERANCE_RATIO, TOLERANCE_MINIMUM))) {
-      violations.push(`${script}: ${spawns} spawns exceed its budget of ${budget} by more than ${TOLERANCE_RATIO * 100} % or ${TOLERANCE_MINIMUM} spawns, whichever is larger; remove the extra spawns, or raise "${script}" in ${BUDGET_FILE} when the increase is intended`);
+      violations.push(
+        `${script}: ${spawns} spawns exceed its budget of ${budget} by more than ${TOLERANCE_RATIO * 100} % or ${TOLERANCE_MINIMUM} spawns, whichever is larger; remove the extra spawns, or raise "${script}" in ${BUDGET_FILE} when the increase is intended`,
+      );
     }
     const percent = `${Math.round(share * 100)} % of its ${timeoutMs / 1000} s timeout`;
-    if (share > FAIL_SHARE) violations.push(`${script}: took ${percent}, above ${FAIL_SHARE * 100} %; split or speed up the script`);
+    if (share > FAIL_SHARE)
+      violations.push(`${script}: took ${percent}, above ${FAIL_SHARE * 100} %; split or speed up the script`);
     else if (share > WARN_SHARE) warnings.push(`${script}: took ${percent}, above ${WARN_SHARE * 100} %`);
   }
-  return enforce ? { scripts, failures: violations, warnings } : { scripts, failures: [], warnings: [...violations, ...warnings] };
+  return enforce
+    ? { scripts, failures: violations, warnings }
+    : { scripts, failures: [], warnings: [...violations, ...warnings] };
 }

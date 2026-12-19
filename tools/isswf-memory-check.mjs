@@ -5,14 +5,15 @@ import { homedir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { checkMemoryTools, enableEngramPromptCapture, writeEngramConfig } from './isswf-memory-check-core.mjs';
 
-const USAGE = 'Usage: node tools/isswf-memory-check.mjs --host claude-code|pi [--project <dir>] [--write-engram-config <name> | --enable-engram-prompt-capture]';
+const USAGE =
+  'Usage: node tools/isswf-memory-check.mjs --host claude-code|pi [--project <dir>] [--write-engram-config <name> | --enable-engram-prompt-capture]';
 const fail = (message, code = 2) => {
   console.error(message);
   process.exit(code);
 };
 
 const args = process.argv.slice(2);
-const option = name => {
+const option = (name) => {
   const index = args.indexOf(name);
   if (index === -1) return undefined;
   const value = args[index + 1];
@@ -21,8 +22,12 @@ const option = name => {
 };
 
 const io = {
-  read: file => readFile(file, 'utf8').catch(() => null),
-  exists: file => stat(file).then(() => true, () => false),
+  read: (file) => readFile(file, 'utf8').catch(() => null),
+  exists: (file) =>
+    stat(file).then(
+      () => true,
+      () => false,
+    ),
   writeNew: async (file, text) => {
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, text, { flag: 'wx' });
@@ -43,7 +48,13 @@ try {
     console.log(JSON.stringify(await writeEngramConfig({ project, name, platform, io }), null, 2));
   } else {
     const host = option('--host') ?? fail(USAGE);
-    console.log(JSON.stringify(await checkMemoryTools({ host, project, platform, env: process.env, home: homedir(), io }), null, 2));
+    console.log(
+      JSON.stringify(
+        await checkMemoryTools({ host, project, platform, env: process.env, home: homedir(), io }),
+        null,
+        2,
+      ),
+    );
   }
 } catch (error) {
   fail(`isswf-memory-check: ${error.message}`, 1);

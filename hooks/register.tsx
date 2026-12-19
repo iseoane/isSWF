@@ -1,57 +1,85 @@
-import { update } from 'claude-code'
-import type { EngineInterface, Register, Timer } from 'claude-code'
+import { update } from 'claude-code';
+import type { EngineInterface, Register, Timer } from 'claude-code';
 
-import { assignmentOf, checkBranch, observeBranch, refreshBranches } from '../tools/isswf-branch-guard-core.mjs'
-import { checkPinnedInstallInputs, guardCommand, HEREDOC, QUOTED } from '../tools/isswf-command-core.mjs'
-import { compactionInstructions, isCoordinatorSkill, isDirectorSkill, noteFileName, NOTE_DIR, serializeNote } from '../tools/isswf-compaction-core.mjs'
-import { directorRows, directorStateLocation, inventoryLocation, readDirectorRuns, readPortfolio } from '../tools/isswf-director-pane-core.mjs'
-import { callsOf, guardDispatch, isRoleAgent } from '../tools/isswf-dispatch-guard-core.mjs'
-import { acceptedLaunches, checkPlanCommit } from '../tools/isswf-plan-commit-guard-core.mjs'
-import { checkVerificationCommit } from '../tools/isswf-verification-guard-core.mjs'
-import { checkRecordsPush } from '../tools/isswf-records-push-guard-core.mjs'
-import { checkIntegrationGate } from '../tools/isswf-integration-gate-core.mjs'
-import { gateCoverage } from '../tools/isswf-handoff-coverage-core.mjs'
-import { findUndispatched, freshUndispatched, undispatchedWarning } from '../tools/isswf-undispatched-core.mjs'
-import { checkRecordLocation, guardRecord } from '../tools/isswf-record-guard-core.mjs'
-import { checkCodegraphCall, isCodegraphExplore } from '../tools/isswf-codegraph-guard-core.mjs'
-import { inFlightStates } from '../tools/isswf-plan-core.mjs'
-import { initiativeIdsIn, initiativesDir, joiner, readSnapshot } from '../tools/isswf-snapshot-core.mjs'
-import { compareBrief, countToolUses, fallbackRole, resolveRunUsage, summarizeRuns } from '../tools/isswf-run-usage-core.mjs'
-import { limitGroups, readIndexedRuns, readRunsByProject, readStreamTail, readTailWith, runIndexDir, runLine, tailActivity } from '../tools/isswf-runs-view-core.mjs'
+import { assignmentOf, checkBranch, observeBranch, refreshBranches } from '../tools/isswf-branch-guard-core.mjs';
+import { checkPinnedInstallInputs, guardCommand, HEREDOC, QUOTED } from '../tools/isswf-command-core.mjs';
+import {
+  compactionInstructions,
+  isCoordinatorSkill,
+  isDirectorSkill,
+  noteFileName,
+  NOTE_DIR,
+  serializeNote,
+} from '../tools/isswf-compaction-core.mjs';
+import {
+  directorRows,
+  directorStateLocation,
+  inventoryLocation,
+  readDirectorRuns,
+  readPortfolio,
+} from '../tools/isswf-director-pane-core.mjs';
+import { callsOf, guardDispatch, isRoleAgent } from '../tools/isswf-dispatch-guard-core.mjs';
+import { acceptedLaunches, checkPlanCommit } from '../tools/isswf-plan-commit-guard-core.mjs';
+import { checkVerificationCommit } from '../tools/isswf-verification-guard-core.mjs';
+import { checkRecordsPush } from '../tools/isswf-records-push-guard-core.mjs';
+import { checkIntegrationGate } from '../tools/isswf-integration-gate-core.mjs';
+import { gateCoverage } from '../tools/isswf-handoff-coverage-core.mjs';
+import { findUndispatched, freshUndispatched, undispatchedWarning } from '../tools/isswf-undispatched-core.mjs';
+import { checkRecordLocation, guardRecord } from '../tools/isswf-record-guard-core.mjs';
+import { checkCodegraphCall, isCodegraphExplore } from '../tools/isswf-codegraph-guard-core.mjs';
+import { inFlightStates } from '../tools/isswf-plan-core.mjs';
+import { initiativeIdsIn, initiativesDir, joiner, readSnapshot } from '../tools/isswf-snapshot-core.mjs';
+import {
+  compareBrief,
+  countToolUses,
+  fallbackRole,
+  resolveRunUsage,
+  summarizeRuns,
+} from '../tools/isswf-run-usage-core.mjs';
+import {
+  limitGroups,
+  readIndexedRuns,
+  readRunsByProject,
+  readStreamTail,
+  readTailWith,
+  runIndexDir,
+  runLine,
+  tailActivity,
+} from '../tools/isswf-runs-view-core.mjs';
 
-const PANE = 'isswf-initiatives'
-const DIRECTOR_PANE = 'isswf-director'
-const DIRECTOR_RUN_LINES = 12
-const TOUCHED = { plugin: 'isswf', key: 'touched' } as const
-const PINNED = { plugin: 'isswf', key: 'pinned' } as const
-const EXPANDED = { plugin: 'isswf', key: 'expanded' } as const
-const IS_ACTIVATED = { plugin: 'isswf', key: 'isActivated' } as const
-const TAB = { plugin: 'isswf', key: 'tab' } as const
-const RESUME = { plugin: 'isswf', key: 'resumeOnQuota' } as const
-const TREE = { plugin: 'isswf', key: 'tree' } as const
-const BRANCHES = { plugin: 'isswf', key: 'branches' } as const
+const PANE = 'isswf-initiatives';
+const DIRECTOR_PANE = 'isswf-director';
+const DIRECTOR_RUN_LINES = 12;
+const TOUCHED = { plugin: 'isswf', key: 'touched' } as const;
+const PINNED = { plugin: 'isswf', key: 'pinned' } as const;
+const EXPANDED = { plugin: 'isswf', key: 'expanded' } as const;
+const IS_ACTIVATED = { plugin: 'isswf', key: 'isActivated' } as const;
+const TAB = { plugin: 'isswf', key: 'tab' } as const;
+const RESUME = { plugin: 'isswf', key: 'resumeOnQuota' } as const;
+const TREE = { plugin: 'isswf', key: 'tree' } as const;
+const BRANCHES = { plugin: 'isswf', key: 'branches' } as const;
 // A role agent run's assigned checkout and branch, by the agent id the host gave the run; a coordinator call carries no agent id, so it records none.
-const ASSIGNED = { plugin: 'isswf', key: 'assigned' } as const
+const ASSIGNED = { plugin: 'isswf', key: 'assigned' } as const;
 // The job and brief revisions already warned about in this session (isswf-undispatched-core).
-const WARNED = { plugin: 'isswf', key: 'warned' } as const
+const WARNED = { plugin: 'isswf', key: 'warned' } as const;
 // The agent name the host gave each role run, by run id; a record that names no role falls back to it.
-const AGENT_NAMES = { plugin: 'isswf', key: 'agent-names' } as const
+const AGENT_NAMES = { plugin: 'isswf', key: 'agent-names' } as const;
 // A file is shown up to this many characters; one drawing holds 100000 in all.
-const FILE_CHARS = 60_000
-const READ_LIMIT = 4 * 1024 * 1024
-const RESUME_THRESHOLD = 90
-const RESUME_DELAY_MS = 5 * 60_000
+const FILE_CHARS = 60_000;
+const READ_LIMIT = 4 * 1024 * 1024;
+const RESUME_THRESHOLD = 90;
+const RESUME_DELAY_MS = 5 * 60_000;
 // Delegated roles with a shared profile under `.agents/roles/`.
-const PROFILES = new Set(['worker', 'reviewer', 'researcher', 'planner', 'diagnostician'])
+const PROFILES = new Set(['worker', 'reviewer', 'researcher', 'planner', 'diagnostician']);
 // A command that names an initiative, such as isswf-status --initiative I0046, also touches it.
-const INITIATIVE_FLAG = /--initiative(?:=|\s+)["']?(I\d+)\b/g
-const RECENT_COMPLETED = 2
+const INITIATIVE_FLAG = /--initiative(?:=|\s+)["']?(I\d+)\b/g;
+const RECENT_COMPLETED = 2;
 // A job's ID with its plan size when it has one: `J005(S)`.
-const idOf = (job: any) => (job.size ? `${job.id}(${job.size})` : job.id)
+const idOf = (job: any) => (job.size ? `${job.id}(${job.size})` : job.id);
 // A drawing reads the records again once the snapshot is this old, even when no tool call and no timer said they changed.
-const SNAPSHOT_MAX_AGE_MS = 60_000
+const SNAPSHOT_MAX_AGE_MS = 60_000;
 // Tools that cannot change a record: the snapshot stays valid after them.
-const READ_ONLY_TOOLS = new Set(['Read', 'Grep', 'Glob'])
+const READ_ONLY_TOOLS = new Set(['Read', 'Grep', 'Glob']);
 const LABELS = {
   es: {
     notActive: 'El coordinador isSWF no está activo en esta sesión.',
@@ -60,7 +88,13 @@ const LABELS = {
     hostGuides: 'guías de host',
     noReads: 'sin lecturas',
     unresolved: 'sin resolver',
-    verdicts: { passed: 'aprobado', 'changes-requested': 'cambios pedidos', failed: 'fallido', partial: 'parcial', running: 'en curso' } as Record<string, string>,
+    verdicts: {
+      passed: 'aprobado',
+      'changes-requested': 'cambios pedidos',
+      failed: 'fallido',
+      partial: 'parcial',
+      running: 'en curso',
+    } as Record<string, string>,
     blocked: 'bloqueados',
     open: 'sin cerrar',
     usage: 'consumo',
@@ -111,7 +145,13 @@ const LABELS = {
     hostGuides: 'host guides',
     noReads: 'no reads',
     unresolved: 'unresolved',
-    verdicts: { passed: 'passed', 'changes-requested': 'changes requested', failed: 'failed', partial: 'partial', running: 'running' } as Record<string, string>,
+    verdicts: {
+      passed: 'passed',
+      'changes-requested': 'changes requested',
+      failed: 'failed',
+      partial: 'partial',
+      running: 'running',
+    } as Record<string, string>,
     blocked: 'blocked',
     open: 'open',
     usage: 'usage',
@@ -155,17 +195,19 @@ const LABELS = {
     writer: 'writer without roles/worker.md',
     writerOk: 'writer with roles/worker.md',
   },
-}
-type Labels = typeof LABELS.en
+};
+type Labels = typeof LABELS.en;
 
 // Claude Code's `language` setting is free text, so any Spanish spelling selects Spanish; English is the default.
 async function labelsFor($: EngineInterface): Promise<Labels> {
   // If the read fails or returns nothing usable (the built-in guard skips hooks on `settings.read`, not this read), English is the fallback.
-  let language: unknown
+  let language: unknown;
   try {
-    language = await $.settings.read({ key: 'language' })
+    language = await $.settings.read({ key: 'language' });
   } catch {}
-  return typeof language === 'string' && /^(es\b|españ|espan|spanish|castellano)/i.test(language.trim()) ? LABELS.es : LABELS.en
+  return typeof language === 'string' && /^(es\b|españ|espan|spanish|castellano)/i.test(language.trim())
+    ? LABELS.es
+    : LABELS.en;
 }
 const PILL_COLORS: Record<string, string> = {
   passed: 'success',
@@ -173,26 +215,26 @@ const PILL_COLORS: Record<string, string> = {
   failed: 'error',
   partial: 'warning',
   running: 'inactive',
-}
+};
 
 // Timers do not survive a hot reload, so the fallback restarts lazily from the activated state.
-let debounce: Timer | undefined
-let fallback: Timer | undefined
+let debounce: Timer | undefined;
+let fallback: Timer | undefined;
 // The last snapshot read and the records generation it belongs to. A press that changes only the view draws from it; anything that may have
 // changed a record bumps `recordsGeneration`, so a read that began before the bump is never kept as current.
-let recordsGeneration = 0
-let snapshotCache: { cwd: string; snapshot: any; readAt: number; generation: number } | undefined
+let recordsGeneration = 0;
+let snapshotCache: { cwd: string; snapshot: any; readAt: number; generation: number } | undefined;
 // Usage lives in module memory: drawing reads only `usage`, while resolution runs after the draw.
-const usage = new Map<string, any>()
-const finishedRuns = new Map()
-const resolving = new Set<string>()
-let homes: Promise<{ claudeDir?: string; piDir?: string }> | undefined
+const usage = new Map<string, any>();
+const finishedRuns = new Map();
+const resolving = new Set<string>();
+let homes: Promise<{ claudeDir?: string; piDir?: string }> | undefined;
 // The coordinator's own counts, refreshed after each Agents draw so drawing never waits on the transcript.
-let ownCounts: { usedSkills: any; usedReferences: any } | undefined
-let countingOwn = false
+let ownCounts: { usedSkills: any; usedReferences: any } | undefined;
+let countingOwn = false;
 // Brief texts by path, read once after a draw; the job view compares each with its attempt's runs.
-const briefs = new Map<string, string>()
-const briefsLoading = new Set<string>()
+const briefs = new Map<string, string>();
+const briefsLoading = new Set<string>();
 // AutoWakeUp is one state. `off`: the switch is off. `armed`: on, nothing scheduled. `noReset` (armed or fired) is true while the
 // threshold is met but the window gives no reset time. `waiting`: one prompt is scheduled for `atMs`. `fired`: the
 // prompt was sent, and `window` (the window's reset time) keeps the same window from being scheduled again.
@@ -201,177 +243,204 @@ type Resume =
   | { state: 'off' }
   | { state: 'armed'; noReset: boolean }
   | { state: 'waiting'; window: string; atMs: number; timer: Timer }
-  | { state: 'fired'; window: string; noReset: boolean }
-let resume: Resume = { state: 'off' }
+  | { state: 'fired'; window: string; noReset: boolean };
+let resume: Resume = { state: 'off' };
 // The window's reset plus the delay, known even before the threshold, so the switch can say when a resume would come.
-let resumeWouldAtMs: number | undefined
+let resumeWouldAtMs: number | undefined;
 
-const clockTime = (ms: number) => new Date(ms).toTimeString().slice(0, 5)
-const resumeNoReset = () => (resume.state === 'armed' || resume.state === 'fired') && resume.noReset
+const clockTime = (ms: number) => new Date(ms).toTimeString().slice(0, 5);
+const resumeNoReset = () => (resume.state === 'armed' || resume.state === 'fired') && resume.noReset;
 
 function cancelResume() {
-  if (resume.state === 'waiting') resume.timer.cancel()
-  resume = { state: 'off' }
+  if (resume.state === 'waiting') resume.timer.cancel();
+  resume = { state: 'off' };
 }
 
 // Runs after the draw. It keeps the would-be resume time current and, when the switch is on, at 90% or more
 // of the five-hour window with a job in progress, schedules one resume prompt for the window's reset plus
 // five minutes. The prompt asks the coordinator to reconcile, not to act.
 function checkResume($: EngineInterface, cards: any[], isOn: boolean) {
-  if (!isOn) cancelResume()
-  else if (resume.state === 'off') resume = { state: 'armed', noReset: false }
+  if (!isOn) cancelResume();
+  else if (resume.state === 'off') resume = { state: 'armed', noReset: false };
   void (async () => {
-    const window = (await $.session.usage()).rateLimits.find((w: any) => w.kind === 'five_hour')
-    const parsed = window?.resetsAt ? Date.parse(window.resetsAt) + RESUME_DELAY_MS : NaN
-    const at = Number.isFinite(parsed) ? parsed : undefined
-    const work = cards.flatMap((i: any) => i.jobs.filter((j: any) => inFlightStates.includes(j.status)).map((j: any) => `${i.id}/${j.id}`))
-    const due = isOn && window !== undefined && window.percentUsed >= RESUME_THRESHOLD && work.length > 0
-    const noReset = due && at === undefined
-    const wasNoReset = resumeNoReset()
-    if (resume.state === 'armed') resume = { state: 'armed', noReset }
-    else if (resume.state === 'fired') resume = { ...resume, noReset }
+    const window = (await $.session.usage()).rateLimits.find((w: any) => w.kind === 'five_hour');
+    const parsed = window?.resetsAt ? Date.parse(window.resetsAt) + RESUME_DELAY_MS : NaN;
+    const at = Number.isFinite(parsed) ? parsed : undefined;
+    const work = cards.flatMap((i: any) =>
+      i.jobs.filter((j: any) => inFlightStates.includes(j.status)).map((j: any) => `${i.id}/${j.id}`),
+    );
+    const due = isOn && window !== undefined && window.percentUsed >= RESUME_THRESHOLD && work.length > 0;
+    const noReset = due && at === undefined;
+    const wasNoReset = resumeNoReset();
+    if (resume.state === 'armed') resume = { state: 'armed', noReset };
+    else if (resume.state === 'fired') resume = { ...resume, noReset };
     if (at !== resumeWouldAtMs || resumeNoReset() !== wasNoReset) {
-      resumeWouldAtMs = at
-      scheduleRefresh($)
+      resumeWouldAtMs = at;
+      scheduleRefresh($);
     }
-    if (!due || at === undefined || resume.state === 'off' || ('window' in resume && resume.window === window.resetsAt)) return
-    const delay = Math.max(0, at - (await $.clock.now()))
+    if (!due || at === undefined || resume.state === 'off' || ('window' in resume && resume.window === window.resetsAt))
+      return;
+    const delay = Math.max(0, at - (await $.clock.now()));
     // The switch may have gone off while the clock was read; a timer scheduled now would outlive it.
-    if (resume.state === 'off') return
-    if (resume.state === 'waiting') resume.timer.cancel()
+    if (resume.state === 'off') return;
+    if (resume.state === 'waiting') resume.timer.cancel();
     const timer = $.clock.after(delay, () => {
-      resume = { state: 'fired', window: window.resetsAt, noReset: false }
+      resume = { state: 'fired', window: window.resetsAt, noReset: false };
       void $.prompt.submit({
         text: `isSWF: the five-hour usage window has reset. Work was in progress on ${work.join(', ')}. Load the isswf-coordinator skill, reconcile state first (isswf-status, open PRs, running reviews), then continue only the work already authorised; do not start new jobs without the operator's go.`,
-      })
-    })
-    resume = { state: 'waiting', window: window.resetsAt, atMs: at, timer }
-    scheduleRefresh($)
-  })().catch(() => {})
+      });
+    });
+    resume = { state: 'waiting', window: window.resetsAt, atMs: at, timer };
+    scheduleRefresh($);
+  })().catch(() => {});
 }
 
 function loadBriefs($: EngineInterface, paths: string[]) {
-  const pending = paths.filter(path => !briefs.has(path) && !briefsLoading.has(path))
-  for (const path of pending) briefsLoading.add(path)
+  const pending = paths.filter((path) => !briefs.has(path) && !briefsLoading.has(path));
+  for (const path of pending) briefsLoading.add(path);
   void (async () => {
-    for (const path of pending) briefs.set(path, await $.fs.read(path).catch(() => ''))
-    for (const path of pending) briefsLoading.delete(path)
-    if (pending.length) scheduleRefresh($)
-  })().catch(() => {})
+    for (const path of pending) briefs.set(path, await $.fs.read(path).catch(() => ''));
+    for (const path of pending) briefsLoading.delete(path);
+    if (pending.length) scheduleRefresh($);
+  })().catch(() => {});
 }
 
 function scheduleRefresh($: EngineInterface) {
-  debounce?.cancel()
-  debounce = $.clock.after(1000, () => $.ui.invalidate('ui.render'))
+  debounce?.cancel();
+  debounce = $.clock.after(1000, () => $.ui.invalidate('ui.render'));
 }
 
 function ensureFallback($: EngineInterface) {
   fallback ??= $.clock.every(SNAPSHOT_MAX_AGE_MS, () => {
-    recordsGeneration++
-    $.ui.invalidate('ui.render')
-  })
+    recordsGeneration++;
+    $.ui.invalidate('ui.render');
+  });
 }
 
-const adding = (ids: string[]) => (list: string[] | undefined) => [...new Set([...(list ?? []), ...ids])].sort()
-const removing = (id: string) => (list: string[] | undefined) => (list ?? []).filter(x => x !== id)
+const adding = (ids: string[]) => (list: string[] | undefined) => [...new Set([...(list ?? []), ...ids])].sort();
+const removing = (id: string) => (list: string[] | undefined) => (list ?? []).filter((x) => x !== id);
 
 async function readVersion($: EngineInterface) {
   try {
-    const { version } = JSON.parse(await $.fs.read(joiner($.plugin.root)($.plugin.root, '.claude-plugin', 'plugin.json')))
-    return typeof version === 'string' ? version : 'unknown'
+    const { version } = JSON.parse(
+      await $.fs.read(joiner($.plugin.root)($.plugin.root, '.claude-plugin', 'plugin.json')),
+    );
+    return typeof version === 'string' ? version : 'unknown';
   } catch {
-    return 'unknown'
+    return 'unknown';
   }
 }
 
 async function paneSpec($: EngineInterface, name = 'isSWF') {
-  const cwd = await $.session.cwd()
-  const folder = cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || cwd
-  return { id: PANE, title: `${name} v${await readVersion($)} · ${folder}` }
+  const cwd = await $.session.cwd();
+  const folder =
+    cwd
+      .replace(/[\\/]+$/, '')
+      .split(/[\\/]/)
+      .pop() || cwd;
+  return { id: PANE, title: `${name} v${await readVersion($)} · ${folder}` };
 }
 
 // The director pane is its own pane, titled apart from the initiatives one.
-const directorPaneSpec = async ($: EngineInterface) => ({ ...(await paneSpec($, 'isSWF director')), id: DIRECTOR_PANE })
+const directorPaneSpec = async ($: EngineInterface) => ({
+  ...(await paneSpec($, 'isSWF director')),
+  id: DIRECTOR_PANE,
+});
 
 // The portfolio's own location, from the environment names the engine resolves one by one; the hook runtime has no process platform.
 async function inventoryFile($: EngineInterface) {
   // Each variable name is a literal at its call site, as the engine requires; a failed lookup reads as unset.
   const read = async (get: () => Promise<string | undefined>) => {
     try {
-      return await get()
+      return await get();
     } catch {
-      return undefined
+      return undefined;
     }
-  }
-  const { home } = await findHomes($)
+  };
+  const { home } = await findHomes($);
   return inventoryLocation({
     platform: (await read(() => $.env.get('OS'))) === 'Windows_NT' ? 'win32' : 'linux',
-    env: { ISSWF_INVENTORY: await read(() => $.env.get('ISSWF_INVENTORY')), LOCALAPPDATA: await read(() => $.env.get('LOCALAPPDATA')), XDG_STATE_HOME: await read(() => $.env.get('XDG_STATE_HOME')) },
+    env: {
+      ISSWF_INVENTORY: await read(() => $.env.get('ISSWF_INVENTORY')),
+      LOCALAPPDATA: await read(() => $.env.get('LOCALAPPDATA')),
+      XDG_STATE_HOME: await read(() => $.env.get('XDG_STATE_HOME')),
+    },
     home,
-  })
+  });
 }
 
 // The director state's own location, from the environment names the engine resolves one by one.
 async function directorStateDirectory($: EngineInterface, inventory: string) {
-  let value: string | undefined
+  let value: string | undefined;
   try {
-    value = await $.env.get('ISSWF_DIRECTOR_STATE')
+    value = await $.env.get('ISSWF_DIRECTOR_STATE');
   } catch {}
-  const platform = (await $.env.get('OS')) === 'Windows_NT' ? 'win32' : 'linux'
-  return directorStateLocation({ inventory, platform, env: { ISSWF_DIRECTOR_STATE: value } })
+  const platform = (await $.env.get('OS')) === 'Windows_NT' ? 'win32' : 'linux';
+  return directorStateLocation({ inventory, platform, env: { ISSWF_DIRECTOR_STATE: value } });
 }
 
 // Every inventoried project's records are read through the host's fs as `isswf-projects.mjs portfolio` reads them, at most once a
 // minute while the pane is open; a press that only redraws reuses the last read, and a record-changing call invalidates it.
 // The run records are read again on every draw, bounded by the shared reader, so a changed stream is never hidden by that cache.
 // A run's parsed outcome is reused while its stream keeps the same size and mtime.
-let directorCache: { at: number; generation: number; portfolio: any } | undefined
-const directorRunCache = new Map<string, { size: number; mtimeMs: number; host: string; project: string; outcome: any }>()
+let directorCache: { at: number; generation: number; portfolio: any } | undefined;
+const directorRunCache = new Map<
+  string,
+  { size: number; mtimeMs: number; host: string; project: string; outcome: any }
+>();
 
 async function directorView($: EngineInterface) {
-  const now = await $.clock.now()
-  const generation = recordsGeneration
+  const now = await $.clock.now();
+  const generation = recordsGeneration;
   // The engine refuses `$.fs` passed as a value, so each call is spelled out.
   const fs = {
     exists: (path: string) => $.fs.exists(path),
     list: (path: string) => $.fs.list(path),
     stat: (path: string) => $.fs.stat(path),
     read: (path: string) => $.fs.read(path),
-  }
-  let file: string
+  };
+  let file: string;
   try {
-    file = await inventoryFile($)
+    file = await inventoryFile($);
   } catch {
-    return { projects: [], error: 'inventory-unreadable' }
+    return { projects: [], error: 'inventory-unreadable' };
   }
-  const cached = directorCache && directorCache.generation === generation && now - directorCache.at < SNAPSHOT_MAX_AGE_MS ? directorCache.portfolio : undefined
-  const portfolio = cached ?? await readPortfolio(fs, { file })
-  if (!cached) directorCache = { at: now, generation, portfolio }
-  let state: string | undefined
+  const cached =
+    directorCache && directorCache.generation === generation && now - directorCache.at < SNAPSHOT_MAX_AGE_MS
+      ? directorCache.portfolio
+      : undefined;
+  const portfolio = cached ?? (await readPortfolio(fs, { file }));
+  if (!cached) directorCache = { at: now, generation, portfolio };
+  let state: string | undefined;
   try {
-    state = await directorStateDirectory($, file)
+    state = await directorStateDirectory($, file);
   } catch {}
-  const runs = state === undefined ? { runs: [] } : await readDirectorRuns(fs, { state, cache: directorRunCache })
-  let subagents = {}
+  const runs = state === undefined ? { runs: [] } : await readDirectorRuns(fs, { state, cache: directorRunCache });
+  let subagents = {};
   try {
-    subagents = await directorSubagents($, (portfolio.projects ?? []).filter((project: any) => !project.stale && !project.reason).map((project: any) => project.path))
+    subagents = await directorSubagents(
+      $,
+      (portfolio.projects ?? [])
+        .filter((project: any) => !project.stale && !project.reason)
+        .map((project: any) => project.path),
+    );
   } catch {}
-  return { ...portfolio, ...runs, ...subagents }
+  return { ...portfolio, ...runs, ...subagents };
 }
 
 // Each variable name is a literal, as the engine requires; USERPROFILE is the Windows home.
 function findHomes($: EngineInterface) {
   homes ??= (async () => {
-    const home = (await $.env.get('HOME')) || (await $.env.get('USERPROFILE'))
-    const at = (dir: string | undefined, ...parts: string[]) => (dir ? joiner(dir)(dir, ...parts) : undefined)
+    const home = (await $.env.get('HOME')) || (await $.env.get('USERPROFILE'));
+    const at = (dir: string | undefined, ...parts: string[]) => (dir ? joiner(dir)(dir, ...parts) : undefined);
     return {
       home,
       claudeDir: (await $.env.get('CLAUDE_CONFIG_DIR')) || at(home, '.claude'),
       piDir: (await $.env.get('PI_CODING_AGENT_DIR')) || at(home, '.pi', 'agent'),
       piAcpMap: at(home, '.pi', 'pi-acp', 'session-map.json'),
-    }
-  })()
-  return homes
+    };
+  })();
+  return homes;
 }
 
 // The plugin's SessionStart settings hook (tools/isswf-compaction-claude-hook.mjs) prints the post-compaction reminder from this
@@ -379,93 +448,102 @@ function findHomes($: EngineInterface) {
 // so the mod keeps the note in the Claude config directory, one file per session ID, the ID the hook receives as `session_id`
 // (the transcript's file name, as `$.session.id()` documents; not observed live). Its presence means the coordinator was activated.
 async function writeNote($: EngineInterface) {
-  const name = noteFileName(await $.session.id())
-  const { claudeDir } = await findHomes($)
-  if (!name || !claudeDir) return
-  await $.fs.write(joiner(claudeDir)(claudeDir, ...NOTE_DIR, name), serializeNote())
+  const name = noteFileName(await $.session.id());
+  const { claudeDir } = await findHomes($);
+  if (!name || !claudeDir) return;
+  await $.fs.write(joiner(claudeDir)(claudeDir, ...NOTE_DIR, name), serializeNote());
 }
 
 async function activateCoordinator($: EngineInterface) {
   try {
-    await $.state.set(IS_ACTIVATED, true)
-    await writeNote($)
+    await $.state.set(IS_ACTIVATED, true);
+    await writeNote($);
   } catch {}
 }
 
 const openPane = async ($: EngineInterface) => {
-  ensureFallback($)
-  await $.ui.open(await paneSpec($))
-}
+  ensureFallback($);
+  await $.ui.open(await paneSpec($));
+};
 
 const openDirectorPane = async ($: EngineInterface) => {
-  ensureFallback($)
+  ensureFallback($);
   // An explicit open reads the projects again, as `/isswf-initiatives` does for the initiatives pane.
-  directorCache = undefined
-  await $.ui.open(await directorPaneSpec($))
-}
+  directorCache = undefined;
+  await $.ui.open(await directorPaneSpec($));
+};
 
-const runKey = (run: { host: string; kind: string; id: string }) => `${run.host} ${run.kind} ${run.id}`
+const runKey = (run: { host: string; kind: string; id: string }) => `${run.host} ${run.kind} ${run.id}`;
 
 // Resolves after the draw; a changed result redraws through the debounce, so a growing transcript
 // redraws at most once a second rather than looping.
 function resolveUsage($: EngineInterface, runs: any[], project: string) {
-  const pending = runs.filter(run => !resolving.has(runKey(run)))
-  if (!pending.length) return
-  for (const run of pending) resolving.add(runKey(run))
+  const pending = runs.filter((run) => !resolving.has(runKey(run)));
+  if (!pending.length) return;
+  for (const run of pending) resolving.add(runKey(run));
   void (async () => {
-    let changed = false
+    let changed = false;
     try {
-      const { claudeDir, piDir, piAcpMap } = await findHomes($)
+      const { claudeDir, piDir, piAcpMap } = await findHomes($);
       // The engine refuses `$.fs` passed as a value, so each call is spelled out.
       const fs = {
         exists: (path: string) => $.fs.exists(path),
         list: (path: string) => $.fs.list(path),
         stat: (path: string) => $.fs.stat(path),
         read: (path: string) => $.fs.read(path),
-      }
+      };
       for (const run of pending) {
-        const host = run.host === 'claude' ? claudeDir : piDir
-        const found = host ? await resolveRunUsage(run, { fs, claudeDir, piDir, piAcpMap, project, cache: finishedRuns }) : null
+        const host = run.host === 'claude' ? claudeDir : piDir;
+        const found = host
+          ? await resolveRunUsage(run, { fs, claudeDir, piDir, piAcpMap, project, cache: finishedRuns })
+          : null;
         if (found && JSON.stringify(found) !== JSON.stringify(usage.get(runKey(run)))) {
-          usage.set(runKey(run), found)
-          changed = true
+          usage.set(runKey(run), found);
+          changed = true;
         }
       }
     } finally {
-      for (const run of pending) resolving.delete(runKey(run))
+      for (const run of pending) resolving.delete(runKey(run));
     }
-    if (changed) scheduleRefresh($)
-  })().catch(() => {})
+    if (changed) scheduleRefresh($);
+  })().catch(() => {});
 }
 
 function touchedIds(e: { tool: string; file_path?: unknown; command?: unknown }) {
-  const raw = e.tool === 'Bash' ? e.command : ['Read', 'Edit', 'Write'].includes(e.tool) ? e.file_path : undefined
-  if (typeof raw !== 'string') return []
-  const text = e.tool === 'Bash' ? raw.replace(HEREDOC, '$3\n').replace(QUOTED, q => (/\s/.test(q) ? '""' : q)) : raw
-  const ids = initiativeIdsIn(text.replace(/\\/g, '/'))
-  if (e.tool === 'Bash') ids.push(...[...text.matchAll(INITIATIVE_FLAG)].map(m => m[1]))
-  return ids
+  const raw = e.tool === 'Bash' ? e.command : ['Read', 'Edit', 'Write'].includes(e.tool) ? e.file_path : undefined;
+  if (typeof raw !== 'string') return [];
+  const text = e.tool === 'Bash' ? raw.replace(HEREDOC, '$3\n').replace(QUOTED, (q) => (/\s/.test(q) ? '""' : q)) : raw;
+  const ids = initiativeIdsIn(text.replace(/\\/g, '/'));
+  if (e.tool === 'Bash') ids.push(...[...text.matchAll(INITIATIVE_FLAG)].map((m) => m[1]));
+  return ids;
 }
 
 // The running subagents of this project, one line each. The index and every record are read through the host's fs on each draw; a stream's
 // tail is parsed again only when its size or mtime changed. A pid is probed by number (`kill -0`, `tasklist /FI "PID eq n"`), never by name.
-const tailCache = new Map<string, { size: number; mtimeMs: number; activity: any }>()
-let runsTick: Timer | undefined
-let directorTick: Timer | undefined
+const tailCache = new Map<string, { size: number; mtimeMs: number; activity: any }>();
+let runsTick: Timer | undefined;
+let directorTick: Timer | undefined;
 
 // What both panes read the index and the streams with: the index directory, the host's fs with its spawned tail, and the pid probe.
 async function runsHost($: EngineInterface) {
-  const windows = (await $.env.get('OS')) === 'Windows_NT'
-  const { home } = await findHomes($)
+  const windows = (await $.env.get('OS')) === 'Windows_NT';
+  const { home } = await findHomes($);
   // Each variable name is a literal at its call site, as the engine requires; a failed lookup reads as unset.
   const read = async (get: () => Promise<string | undefined>) => {
     try {
-      return await get()
+      return await get();
     } catch {
-      return undefined
+      return undefined;
     }
-  }
-  const indexDir = runIndexDir({ platform: windows ? 'win32' : 'linux', env: { HOME: windows ? undefined : home, XDG_DATA_HOME: await read(() => $.env.get('XDG_DATA_HOME')), LOCALAPPDATA: await read(() => $.env.get('LOCALAPPDATA')) } })
+  };
+  const indexDir = runIndexDir({
+    platform: windows ? 'win32' : 'linux',
+    env: {
+      HOME: windows ? undefined : home,
+      XDG_DATA_HOME: await read(() => $.env.get('XDG_DATA_HOME')),
+      LOCALAPPDATA: await read(() => $.env.get('LOCALAPPDATA')),
+    },
+  });
   // The engine refuses `$.fs` and `$.process` passed as values, so each call is spelled out.
   const fs = {
     exists: (path: string) => $.fs.exists(path),
@@ -473,148 +551,197 @@ async function runsHost($: EngineInterface) {
     stat: (path: string) => $.fs.stat(path),
     read: (path: string) => $.fs.read(path),
     // The host's fs has no ranged read, so the end of a stream comes from a spawned `tail`/PowerShell, never from the whole file.
-    readTail: (path: string, bytes: number) => readTailWith(argv => $.process.run(argv), path, { windows, bytes }),
-  }
+    readTail: (path: string, bytes: number) => readTailWith((argv) => $.process.run(argv), path, { windows, bytes }),
+  };
   const pidAlive = async (pid: number) => {
     try {
-      const { exitCode, stdout, stderr } = await $.process.run(windows ? ['tasklist', '/FI', `PID eq ${pid}`, '/NH', '/FO', 'CSV'] : ['kill', '-0', String(pid)])
-      if (windows) return exitCode === 0 && stdout.includes(`,"${pid}"`)
+      const { exitCode, stdout, stderr } = await $.process.run(
+        windows ? ['tasklist', '/FI', `PID eq ${pid}`, '/NH', '/FO', 'CSV'] : ['kill', '-0', String(pid)],
+      );
+      if (windows) return exitCode === 0 && stdout.includes(`,"${pid}"`);
       // kill -0 on a process of another user fails with "Operation not permitted"; the process exists, as EPERM means in isswf-runs-core.
-      return exitCode === 0 || /not permitted/i.test(stderr ?? '')
+      return exitCode === 0 || /not permitted/i.test(stderr ?? '');
     } catch {
-      return false
+      return false;
     }
-  }
-  return { indexDir, fs, pidAlive }
+  };
+  return { indexDir, fs, pidAlive };
 }
 
 // One `{ summary, action }` per run, in order. A stream's tail is parsed again only when its size or mtime changed; `cache` belongs to one pane and drops the streams the draw no longer shows.
-async function lineOfRuns($: EngineInterface, fs: any, runs: any[], cache: Map<string, { size: number; mtimeMs: number; activity: any }>, labels: { tokens: string; orphaned: string } | undefined, shown: Set<string>) {
-  const now = await $.clock.now()
-  return Promise.all(runs.map(async (item: any) => {
-    const path = `${item.recordDir.replace(/[\\/]+$/, '')}${item.recordDir.includes('\\') ? '\\' : '/'}stream.ndjson`
-    shown.add(path)
-    const info = await $.fs.stat(path).catch(() => undefined)
-    let cached = cache.get(path)
-    if (info && (cached?.size !== info.size || cached.mtimeMs !== info.mtimeMs)) {
-      cached = { size: info.size, mtimeMs: info.mtimeMs, activity: tailActivity(await readStreamTail(fs, path)) }
-      cache.set(path, cached)
-    }
-    return runLine(item, { now, activity: cached?.activity, labels })
-  }))
+async function lineOfRuns(
+  $: EngineInterface,
+  fs: any,
+  runs: any[],
+  cache: Map<string, { size: number; mtimeMs: number; activity: any }>,
+  labels: { tokens: string; orphaned: string } | undefined,
+  shown: Set<string>,
+) {
+  const now = await $.clock.now();
+  return Promise.all(
+    runs.map(async (item: any) => {
+      const path = `${item.recordDir.replace(/[\\/]+$/, '')}${item.recordDir.includes('\\') ? '\\' : '/'}stream.ndjson`;
+      shown.add(path);
+      const info = await $.fs.stat(path).catch(() => undefined);
+      let cached = cache.get(path);
+      if (info && (cached?.size !== info.size || cached.mtimeMs !== info.mtimeMs)) {
+        cached = { size: info.size, mtimeMs: info.mtimeMs, activity: tailActivity(await readStreamTail(fs, path)) };
+        cache.set(path, cached);
+      }
+      return runLine(item, { now, activity: cached?.activity, labels });
+    }),
+  );
 }
 
 async function runLines($: EngineInterface, t: Labels, cwd: string) {
-  const { indexDir, fs, pidAlive } = await runsHost($)
-  if (indexDir === undefined) return []
-  const runs = await readIndexedRuns(fs, { indexDir, project: cwd, pidAlive })
-  const shown = new Set<string>()
-  const lines = await lineOfRuns($, fs, runs, tailCache, { tokens: 'tok', orphaned: t.orphaned }, shown)
-  for (const path of tailCache.keys()) if (!shown.has(path)) tailCache.delete(path)
-  return lines
+  const { indexDir, fs, pidAlive } = await runsHost($);
+  if (indexDir === undefined) return [];
+  const runs = await readIndexedRuns(fs, { indexDir, project: cwd, pidAlive });
+  const shown = new Set<string>();
+  const lines = await lineOfRuns($, fs, runs, tailCache, { tokens: 'tok', orphaned: t.orphaned }, shown);
+  for (const path of tailCache.keys()) if (!shown.has(path)) tailCache.delete(path);
+  return lines;
 }
 
 // The director pane's subagents: the runs of every project it lists, from one index read, at most DIRECTOR_RUN_LINES of them.
-const directorTailCache = new Map<string, { size: number; mtimeMs: number; activity: any }>()
+const directorTailCache = new Map<string, { size: number; mtimeMs: number; activity: any }>();
 async function directorSubagents($: EngineInterface, projects: string[]) {
-  const { indexDir, fs, pidAlive } = await runsHost($)
-  if (indexDir === undefined) return {}
-  const { groups, omitted } = limitGroups(await readRunsByProject(fs, { indexDir, projects, pidAlive }), DIRECTOR_RUN_LINES)
-  const shown = new Set<string>()
-  const subagents = await Promise.all(groups.map(async group => ({ project: group.project, lines: await lineOfRuns($, fs, group.runs, directorTailCache, undefined, shown) })))
-  for (const path of directorTailCache.keys()) if (!shown.has(path)) directorTailCache.delete(path)
-  return { subagents, subagentsOmitted: omitted }
+  const { indexDir, fs, pidAlive } = await runsHost($);
+  if (indexDir === undefined) return {};
+  const { groups, omitted } = limitGroups(
+    await readRunsByProject(fs, { indexDir, projects, pidAlive }),
+    DIRECTOR_RUN_LINES,
+  );
+  const shown = new Set<string>();
+  const subagents = await Promise.all(
+    groups.map(async (group) => ({
+      project: group.project,
+      lines: await lineOfRuns($, fs, group.runs, directorTailCache, undefined, shown),
+    })),
+  );
+  for (const path of directorTailCache.keys()) if (!shown.has(path)) directorTailCache.delete(path);
+  return { subagents, subagentsOmitted: omitted };
 }
 
 function countLabel(jobs: any[], t: Labels) {
-  const blocked = jobs.filter(j => j.status === 'blocked').length
-  const open = jobs.filter(j => j.status !== 'completed' && j.status !== 'blocked').length
-  return [blocked && `${blocked} ${t.blocked}`, open && `${open} ${t.open}`].filter(Boolean).join(' · ')
+  const blocked = jobs.filter((j) => j.status === 'blocked').length;
+  const open = jobs.filter((j) => j.status !== 'completed' && j.status !== 'blocked').length;
+  return [blocked && `${blocked} ${t.blocked}`, open && `${open} ${t.open}`].filter(Boolean).join(' · ');
 }
 
 // 4511679 -> 4.511.679 (es) or 4,511,679 (en).
-const grouped = (n: number, t: Labels) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, t.thousands)
-const sum = (values: any[]) => (values.some(v => typeof v !== 'number') ? undefined : values.reduce((a, b) => a + b, 0))
+const grouped = (n: number, t: Labels) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, t.thousands);
+const sum = (values: any[]) =>
+  values.some((v) => typeof v !== 'number') ? undefined : values.reduce((a, b) => a + b, 0);
 
 // One entry may cite several runs; any unresolved run makes the sum unknown.
 function usageLines(entry: any, t: Labels) {
-  const found = entry.runs.map((run: any) => usage.get(runKey(run)))
-  if (!found.length || found.some((u: any) => !u?.found)) return { model: undefined, lines: [`${t.usage}: ${t.unknown}`] }
-  const tokens = sum(found.map((u: any) => (typeof u.tokens === 'object' ? sum(Object.values(u.tokens)) : u.tokens)))
-  const duration = sum(found.map((u: any) => u.durationMs))
-  const cost = sum(found.map((u: any) => u.costUsd))
-  const partial = found.some((u: any) => u.costPartial || u.tokensPartial)
-  const models = [...new Set(found.map((u: any) => u.model))]
+  const found = entry.runs.map((run: any) => usage.get(runKey(run)));
+  if (!found.length || found.some((u: any) => !u?.found))
+    return { model: undefined, lines: [`${t.usage}: ${t.unknown}`] };
+  const tokens = sum(found.map((u: any) => (typeof u.tokens === 'object' ? sum(Object.values(u.tokens)) : u.tokens)));
+  const duration = sum(found.map((u: any) => u.durationMs));
+  const cost = sum(found.map((u: any) => u.costUsd));
+  const partial = found.some((u: any) => u.costPartial || u.tokensPartial);
+  const models = [...new Set(found.map((u: any) => u.model))];
   return {
     model: models.length === 1 && models[0] !== 'unknown' ? models[0] : undefined,
     lines: [
       `tokens: ${tokens === undefined ? t.unknown : grouped(tokens, t)}${partial ? ` (${t.partial})` : ''} · ${t.cost}: ${cost === undefined ? t.unknown : `$${cost.toFixed(2)}${partial ? ` (${t.partial})` : ''}`}`,
       `${t.duration}: ${duration === undefined ? t.unknown : `${Math.round(duration / 1000)} s`}`,
     ],
-  }
+  };
 }
 
 // `name ×n` pairs, most used first; unknown when the run's transcript could not be read.
 function tally(map: any, t: Labels) {
-  if (!map || typeof map !== 'object') return t.unknown
+  if (!map || typeof map !== 'object') return t.unknown;
   // Show the skill or reference name alone (".agents/roles/references/review.md" -> "review"); same names add up.
-  const short = (path: string) => { const parts = path.split(/[\\/]/).filter(Boolean); const file = parts.pop() ?? path; return (/^skill\.md$/i.test(file) && parts.length ? parts.pop()! : file).replace(/\.md$/i, '') }
-  const named: Record<string, number> = {}
-  for (const [k, n] of Object.entries(map)) named[short(k)] = (named[short(k)] ?? 0) + (n as number)
-  const pairs = Object.entries(named).sort((a: any, b: any) => b[1] - a[1] || a[0].localeCompare(b[0]))
-  return pairs
+  const short = (path: string) => {
+    const parts = path.split(/[\\/]/).filter(Boolean);
+    const file = parts.pop() ?? path;
+    return (/^skill\.md$/i.test(file) && parts.length ? parts.pop()! : file).replace(/\.md$/i, '');
+  };
+  const named: Record<string, number> = {};
+  for (const [k, n] of Object.entries(map)) named[short(k)] = (named[short(k)] ?? 0) + (n as number);
+  const pairs = Object.entries(named).sort((a: any, b: any) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  return pairs;
 }
 
 // One item per line with its count in a dim column, so long lists stay scannable.
 function tallyBlock(ui: any, title: string, map: any, t: Labels) {
-  const { Box, Text } = ui
-  const pairs = tally(map, t)
-  if (typeof pairs === 'string') return <Text><Text dimColor>{title}: </Text>{pairs}</Text>
-  if (pairs.length === 0) return null
-  const width = Math.max(...pairs.map(([name]) => name.length))
+  const { Box, Text } = ui;
+  const pairs = tally(map, t);
+  if (typeof pairs === 'string')
+    return (
+      <Text>
+        <Text dimColor>{title}: </Text>
+        {pairs}
+      </Text>
+    );
+  if (pairs.length === 0) return null;
+  const width = Math.max(...pairs.map(([name]) => name.length));
   return (
     <Box flexDirection="column">
       <Text dimColor>{title}</Text>
-      {pairs.map(([name, n]) => <Text key={name}>{'  '}{name.padEnd(width)}{'  '}<Text dimColor>×{n}</Text></Text>)}
+      {pairs.map(([name, n]) => (
+        <Text key={name}>
+          {'  '}
+          {name.padEnd(width)}
+          {'  '}
+          <Text dimColor>×{n}</Text>
+        </Text>
+      ))}
     </Box>
-  )
+  );
 }
 
 // `plan unreadable: J003 · Brief, line 54 (unsafe-brief-reference)`; only the parts the parser knew.
 function unparsedLabel(error: any, t: Labels) {
-  if (!error?.code) return t.unparsed
-  const where = [error.job, error.field].filter(Boolean).join(' · ')
-  const at = [where, error.line && `${t.line} ${error.line}`].filter(Boolean).join(', ')
-  return `${t.unparsed}: ${at ? `${at} ` : ''}(${error.code})`
+  if (!error?.code) return t.unparsed;
+  const where = [error.job, error.field].filter(Boolean).join(' · ');
+  const at = [where, error.line && `${t.line} ${error.line}`].filter(Boolean).join(', ');
+  return `${t.unparsed}: ${at ? `${at} ` : ''}(${error.code})`;
 }
 
 // Review rounds are numbered within a brief revision; the revision is shown only when the job has several.
 function roundLabel(job: any, round: any) {
-  const briefs = new Set(job.rounds.map((r: any) => r.round))
-  const review = `R${round.reviewRound}`
-  if (round.round === 'unknown') return `r?·${review}`
-  return briefs.size > 1 ? `r${round.round}·${review}` : review
+  const briefs = new Set(job.rounds.map((r: any) => r.round));
+  const review = `R${round.reviewRound}`;
+  if (round.round === 'unknown') return `r?·${review}`;
+  return briefs.size > 1 ? `r${round.round}·${review}` : review;
 }
 
 // Only what the record or its transcript says is listed; a record with nothing beyond its name has no detail.
 function pillView(initiativeId: string, jobId: string, entry: any, t: Labels, brief?: string) {
-  const resolved = entry.runs.length ? usageLines(entry, t) : { model: undefined, lines: [] as string[] }
+  const resolved = entry.runs.length ? usageLines(entry, t) : { model: undefined, lines: [] as string[] };
   const model = resolved.model
     ? `${t.model}: ${resolved.model} (transcript)`
-    : entry.model !== 'unknown' && entry.model ? `${t.model}: ${entry.model}${entry.modelSource === 'unknown' ? '' : ` (${entry.modelSource})`}` : undefined
-  const effort = entry.effort !== 'unknown' && entry.effort ? `${t.effort}: ${entry.effort}` : undefined
-  const compared = brief && entry.kind === 'attempt' ? compareBrief(brief, entry.runs.map((run: any) => usage.get(runKey(run)))) : undefined
+    : entry.model !== 'unknown' && entry.model
+      ? `${t.model}: ${entry.model}${entry.modelSource === 'unknown' ? '' : ` (${entry.modelSource})`}`
+      : undefined;
+  const effort = entry.effort !== 'unknown' && entry.effort ? `${t.effort}: ${entry.effort}` : undefined;
+  const compared =
+    brief && entry.kind === 'attempt'
+      ? compareBrief(
+          brief,
+          entry.runs.map((run: any) => usage.get(runKey(run))),
+        )
+      : undefined;
   const briefLine = compared?.named.length
-    ? compared.unread.length ? `${t.briefUnread}: ${compared.unread.join(', ')}${compared.partial ? ` (${t.partial})` : ''}` : t.briefRead
-    : undefined
+    ? compared.unread.length
+      ? `${t.briefUnread}: ${compared.unread.join(', ')}${compared.partial ? ` (${t.partial})` : ''}`
+      : t.briefRead
+    : undefined;
   // The record's own word, such as blocked or cancelled, is more precise than the colour's group.
-  const verdict = entry.outcome !== 'unknown' && entry.verdict !== 'running' ? entry.outcome : t.verdicts[entry.verdict]
+  const verdict =
+    entry.outcome !== 'unknown' && entry.verdict !== 'running' ? entry.outcome : t.verdicts[entry.verdict];
   const facts = [
     [model, effort].filter(Boolean).join(' · '),
     verdict && `${t.verdict}: ${verdict}`,
     ...resolved.lines,
     briefLine,
-  ].filter(Boolean) as string[]
+  ].filter(Boolean) as string[];
   return {
     key: `${initiativeId}-${jobId}-${entry.id}`,
     label: entry.role === 'unknown' ? entry.id : entry.role,
@@ -622,224 +749,268 @@ function pillView(initiativeId: string, jobId: string, entry: any, t: Labels, br
     isRunning: entry.verdict === 'running',
     hasDetail: facts.length > 0,
     details: [`${entry.id} · ${entry.kind}`, ...facts],
-  }
+  };
 }
 
 async function openTree($: EngineInterface, id: string) {
-  await $.state.set(TREE, { id, open: [] })
-  await $.state.set(TAB, 'files')
-  $.ui.invalidate('ui.render')
+  await $.state.set(TREE, { id, open: [] });
+  await $.state.set(TAB, 'files');
+  $.ui.invalidate('ui.render');
 }
 
 // Only names a listing returned are joined, so a path cannot leave the initiative's folder; links are `other` and skipped.
-const SAFE_NAME = /^(?!\.\.?$)[^\\/]+$/
-const isInside = (rel: string) => rel.split('/').every(part => SAFE_NAME.test(part))
+const SAFE_NAME = /^(?!\.\.?$)[^\\/]+$/;
+const isInside = (rel: string) => rel.split('/').every((part) => SAFE_NAME.test(part));
 
-async function treeRows($: EngineInterface, dir: string, rel: string, open: string[], depth: number): Promise<{ rel: string; name: string; isDir: boolean; size: number; depth: number }[]> {
-  const join = joiner(dir)
-  let entries
+async function treeRows(
+  $: EngineInterface,
+  dir: string,
+  rel: string,
+  open: string[],
+  depth: number,
+): Promise<{ rel: string; name: string; isDir: boolean; size: number; depth: number }[]> {
+  const join = joiner(dir);
+  let entries;
   try {
-    entries = await $.fs.list(rel ? join(dir, ...rel.split('/')) : dir)
+    entries = await $.fs.list(rel ? join(dir, ...rel.split('/')) : dir);
   } catch {
-    return []
+    return [];
   }
-  const kept = entries.filter(e => (e.kind === 'file' || e.kind === 'dir') && SAFE_NAME.test(e.name))
-    .sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === 'file' ? -1 : 1))
-  const rows = []
+  const kept = entries
+    .filter((e) => (e.kind === 'file' || e.kind === 'dir') && SAFE_NAME.test(e.name))
+    .sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === 'file' ? -1 : 1));
+  const rows = [];
   for (const e of kept) {
-    const path = rel ? `${rel}/${e.name}` : e.name
-    rows.push({ rel: path, name: e.name, isDir: e.kind === 'dir', size: e.size, depth })
-    if (e.kind === 'dir' && open.includes(path)) rows.push(...await treeRows($, dir, path, open, depth + 1))
+    const path = rel ? `${rel}/${e.name}` : e.name;
+    rows.push({ rel: path, name: e.name, isDir: e.kind === 'dir', size: e.size, depth });
+    if (e.kind === 'dir' && open.includes(path)) rows.push(...(await treeRows($, dir, path, open, depth + 1)));
   }
-  return rows
+  return rows;
 }
 
 // Engram and CodeGraph availability, read only: tool names in the session and the index folder; nothing is connected, called or run.
-const hasServer = (names: string[], server: string) => names.some(n => new RegExp(`^mcp__(?:plugin_.+_)?${server}__`).test(n))
+const hasServer = (names: string[], server: string) =>
+  names.some((n) => new RegExp(`^mcp__(?:plugin_.+_)?${server}__`).test(n));
 async function connections($: EngineInterface) {
-  let names: string[] = []
+  let names: string[] = [];
   try {
-    names = (await $.tool.list()).map(tool => tool.name)
+    names = (await $.tool.list()).map((tool) => tool.name);
   } catch {}
-  const cwd = await $.session.cwd()
-  const isIndexed = await $.fs.exists(joiner(cwd)(cwd, '.codegraph')).catch(() => false)
-  const hasCodegraph = hasServer(names, 'codegraph')
+  const cwd = await $.session.cwd();
+  const isIndexed = await $.fs.exists(joiner(cwd)(cwd, '.codegraph')).catch(() => false);
+  const hasCodegraph = hasServer(names, 'codegraph');
   return {
     engram: hasServer(names, 'engram') ? 'success' : 'error',
     codegraph: !isIndexed ? 'error' : hasCodegraph ? 'success' : 'warning',
     isIndexed,
-  } as const
+  } as const;
 }
 
 // The Files tab: the selected initiative's folder as a tree, and the open file below it.
 async function filesView($: EngineInterface, ui: any, t: Labels) {
-  const { Box, Button, Markdown, Text } = ui
-  const { value: tree } = await $.state.get(TREE)
-  if (!tree || !/^I\d+$/.test(tree.id)) return null
-  let stateDir
+  const { Box, Button, Markdown, Text } = ui;
+  const { value: tree } = await $.state.get(TREE);
+  if (!tree || !/^I\d+$/.test(tree.id)) return null;
+  let stateDir;
   try {
-    stateDir = (await initiativesDir(await $.session.cwd(), { exists: (p: string) => $.fs.exists(p) })).stateDir
+    stateDir = (await initiativesDir(await $.session.cwd(), { exists: (p: string) => $.fs.exists(p) })).stateDir;
   } catch (error) {
-    return <Text color="error">{String((error as Error).message)}</Text>
+    return <Text color="error">{String((error as Error).message)}</Text>;
   }
-  const dir = joiner(stateDir)(stateDir, tree.id)
-  const rows = await treeRows($, dir, '', tree.open, 0)
-  const set = (next: typeof tree) => $.state.set(TREE, next).then(() => $.ui.invalidate('ui.render'))
-  const press = (row: (typeof rows)[number]) => () => row.isDir
-    ? set(tree.open.includes(row.rel)
-      // Folding a folder also closes a file inside it, which would otherwise stay open with no row to close it.
-      ? { ...tree, open: tree.open.filter(p => p !== row.rel && !p.startsWith(`${row.rel}/`)), file: tree.file?.startsWith(`${row.rel}/`) ? undefined : tree.file }
-      : { ...tree, open: [...tree.open, row.rel] })
-    : set({ ...tree, file: tree.file === row.rel ? undefined : row.rel })
-  let shown: string | undefined
-  let isTruncated = false
-  let isTooLarge = false
-  const listed = tree.file && isInside(tree.file) ? rows.find(r => !r.isDir && r.rel === tree.file) : undefined
+  const dir = joiner(stateDir)(stateDir, tree.id);
+  const rows = await treeRows($, dir, '', tree.open, 0);
+  const set = (next: typeof tree) => $.state.set(TREE, next).then(() => $.ui.invalidate('ui.render'));
+  const press = (row: (typeof rows)[number]) => () =>
+    row.isDir
+      ? set(
+          tree.open.includes(row.rel)
+            ? // Folding a folder also closes a file inside it, which would otherwise stay open with no row to close it.
+              {
+                ...tree,
+                open: tree.open.filter((p) => p !== row.rel && !p.startsWith(`${row.rel}/`)),
+                file: tree.file?.startsWith(`${row.rel}/`) ? undefined : tree.file,
+              }
+            : { ...tree, open: [...tree.open, row.rel] },
+        )
+      : set({ ...tree, file: tree.file === row.rel ? undefined : row.rel });
+  let shown: string | undefined;
+  let isTruncated = false;
+  let isTooLarge = false;
+  const listed = tree.file && isInside(tree.file) ? rows.find((r) => !r.isDir && r.rel === tree.file) : undefined;
   // `$.fs.read` refuses files over 4 MiB.
-  if (listed && listed.size > READ_LIMIT) isTooLarge = true
+  if (listed && listed.size > READ_LIMIT) isTooLarge = true;
   else if (listed) {
     try {
-      const text = (await $.fs.read(joiner(dir)(dir, ...listed.rel.split('/')))).replace(/\r\n?/g, '\n')
-      isTruncated = text.length > FILE_CHARS
-      shown = isTruncated ? text.slice(0, FILE_CHARS) : text
+      const text = (await $.fs.read(joiner(dir)(dir, ...listed.rel.split('/')))).replace(/\r\n?/g, '\n');
+      isTruncated = text.length > FILE_CHARS;
+      shown = isTruncated ? text.slice(0, FILE_CHARS) : text;
     } catch {
-      shown = undefined
+      shown = undefined;
     }
   }
   return (
     <Box flexDirection="column">
-      <Text bold color="claude">{tree.id} · {t.files}</Text>
+      <Text bold color="claude">
+        {tree.id} · {t.files}
+      </Text>
       {rows.length === 0 && <Text dimColor>{t.noFiles}</Text>}
-      {rows.map(row => (
+      {rows.map((row) => (
         <Button key={`file-${row.rel}`} plain onPress={press(row)}>
           <Text color={row.rel === tree.file ? 'claude' : undefined} bold={row.rel === tree.file}>
-            {'  '.repeat(row.depth)}{row.isDir ? `${tree.open.includes(row.rel) ? '▾' : '▸'} ${row.name}/` : `  ${row.name}`}
+            {'  '.repeat(row.depth)}
+            {row.isDir ? `${tree.open.includes(row.rel) ? '▾' : '▸'} ${row.name}/` : `  ${row.name}`}
           </Text>
         </Button>
       ))}
       {tree.file && (
         <Box borderStyle="round" borderColor="claude" flexDirection="column">
           <Text bold>{tree.file}</Text>
-          {isTooLarge ? <Text dimColor>{t.tooLarge}</Text> : shown === undefined ? <Text color="error">{t.unreadable}</Text> : <Markdown key="tree-file" text={shown} />}
+          {isTooLarge ? (
+            <Text dimColor>{t.tooLarge}</Text>
+          ) : shown === undefined ? (
+            <Text color="error">{t.unreadable}</Text>
+          ) : (
+            <Markdown key="tree-file" text={shown} />
+          )}
           {isTruncated && <Text dimColor>… {t.truncated}</Text>}
         </Box>
       )}
     </Box>
-  )
+  );
 }
 
 // Git without the opportunistic index refresh, so a read never takes `index.lock` while the operator or an agent commits. `$.process.run` takes no
 // environment here, so the global option stands in for GIT_OPTIONAL_LOCKS=0.
-const gitRun = ($: EngineInterface, argv: string[], cwd: string) => $.process.run(['git', '--no-optional-locks', ...argv], { cwd })
+const gitRun = ($: EngineInterface, argv: string[], cwd: string) =>
+  $.process.run(['git', '--no-optional-locks', ...argv], { cwd });
 
-const WRITE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit'])
+const WRITE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit']);
 
 // What the branch guard needs from the host, for the loop that made the call: the main loop, or a child by its agent id.
 function branchHost($: EngineInterface, e: { agentId?: string }) {
   return {
     loop: e.agentId ?? 'main',
     // The engine refuses `$.fs` and `$.process` passed as values, so each call is spelled out.
-    observe: (dir: string) => observeBranch(dir, {
-      git: async (argv: string[], cwd: string) => {
-        const { exitCode, stdout } = await gitRun($, argv, cwd)
-        return { exitCode, stdout }
-      },
-      read: (file: string) => $.fs.read(file),
-    }),
+    observe: (dir: string) =>
+      observeBranch(dir, {
+        git: async (argv: string[], cwd: string) => {
+          const { exitCode, stdout } = await gitRun($, argv, cwd);
+          return { exitCode, stdout };
+        },
+        read: (file: string) => $.fs.read(file),
+      }),
     // A checkout uses isSWF when it has a file under a state directory, tracked or not yet committed.
     usesIsswf: async (top: string) => {
-      const { exitCode, stdout } = await gitRun($, ['ls-files', '--cached', '--others', '--', '.isswf', '.factory'], top)
-      return exitCode !== 0 || stdout.trim() !== ''
+      const { exitCode, stdout } = await gitRun(
+        $,
+        ['ls-files', '--cached', '--others', '--', '.isswf', '.factory'],
+        top,
+      );
+      return exitCode !== 0 || stdout.trim() !== '';
     },
     store: {
       read: async () => (await $.state.get(BRANCHES)).value ?? {},
-      set: (key: string, state: { branch: string } | { detached: string }) => update($, BRANCHES, (all: Record<string, unknown> | undefined) => ({ ...all, [key]: state })),
+      set: (key: string, state: { branch: string } | { detached: string }) =>
+        update($, BRANCHES, (all: Record<string, unknown> | undefined) => ({ ...all, [key]: state })),
     },
-  }
+  };
 }
 
 export const register: Register = (on, options) => {
-  snapshotCache = undefined
+  snapshotCache = undefined;
   // The engine accepts one unmatched `tool.call` hook, so this one serves the shell and dispatch guards and the record check,
   // which run whatever the pane option is, and the pane's observation, which runs only with the option on.
   on('tool.call', async ($, e, next) => {
     // The directories the shell call must look at again once it has run.
-    let reobserve: string[] = []
+    let reobserve: string[] = [];
     // The integration gate's observe-mode note, shown as context once the command has run.
-    let gateNote: string | undefined
-    const branches = branchHost($, e)
+    let gateNote: string | undefined;
+    const branches = branchHost($, e);
     // A Codegraph explore call on a linked worktree (which has no index) is refused before it runs; the core fails open.
     if (isCodegraphExplore(e.tool)) {
-      const codegraph = await checkCodegraphCall({ tool: e.tool, input: e, cwd: await $.session.cwd().catch(() => undefined), read: (file: string) => $.fs.read(file) })
-      if (codegraph.deny !== undefined) return { deny: codegraph.deny }
+      const codegraph = await checkCodegraphCall({
+        tool: e.tool,
+        input: e,
+        cwd: await $.session.cwd().catch(() => undefined),
+        read: (file: string) => $.fs.read(file),
+      });
+      if (codegraph.deny !== undefined) return { deny: codegraph.deny };
     }
     // A delegated child's shell calls reach this hook too. Both cores fail open, so a fault in them never blocks a call.
     if (e.tool === 'Bash' || e.tool === 'PowerShell') {
-      const command = (e as { command?: unknown }).command
+      const command = (e as { command?: unknown }).command;
       // Like the branch, push and integration guards, the command guard applies only in a Git checkout that uses isSWF.
       try {
-        const top = await gitRun($, ['rev-parse', '--show-toplevel'], await $.session.cwd())
-        if (top.exitCode === 0 && await branches.usesIsswf(top.stdout.trim())) {
-          const verdict = guardCommand(command)
-          if ('deny' in verdict) return { deny: verdict.deny }
+        const top = await gitRun($, ['rev-parse', '--show-toplevel'], await $.session.cwd());
+        if (top.exitCode === 0 && (await branches.usesIsswf(top.stdout.trim()))) {
+          const verdict = guardCommand(command);
+          if ('deny' in verdict) return { deny: verdict.deny };
           const inputs = await checkPinnedInstallInputs(command, {
             readRelease: (file: string) => $.fs.read(joiner($.plugin.root)($.plugin.root, 'delegation', file)),
             readPrefix: (prefix: string, file: string) => $.fs.read(joiner(prefix)(prefix, file)),
-          })
-          if (inputs !== undefined) return { deny: `isSWF command guard (${inputs.rule}): ${inputs.reason}` }
+          });
+          if (inputs !== undefined) return { deny: `isSWF command guard (${inputs.rule}): ${inputs.reason}` };
         }
       } catch {}
       // The hook runtime has no process platform; Windows sets OS=Windows_NT, and an unknown platform, or a failed lookup, gets the default wording.
       // The lookup has its own try so that a fault in it cannot skip the guards below.
-      let platform: string | undefined
-      try { platform = (await $.env.get('OS')) === 'Windows_NT' ? 'win32' : undefined } catch {}
+      let platform: string | undefined;
       try {
-        const assignment = e.agentId === undefined ? undefined : (await $.state.get(ASSIGNED)).value?.[e.agentId]
-        const branch = await checkBranch({ command, cwd: await $.session.cwd(), assignment, ...branches })
-        if (branch.deny !== undefined) return { deny: branch.deny }
-        reobserve = branch.reobserve
+        platform = (await $.env.get('OS')) === 'Windows_NT' ? 'win32' : undefined;
+      } catch {}
+      try {
+        const assignment = e.agentId === undefined ? undefined : (await $.state.get(ASSIGNED)).value?.[e.agentId];
+        const branch = await checkBranch({ command, cwd: await $.session.cwd(), assignment, ...branches });
+        if (branch.deny !== undefined) return { deny: branch.deny };
+        reobserve = branch.reobserve;
         const plans = await checkPlanCommit({
           command,
           cwd: await $.session.cwd(),
           git: async (argv: string[], cwd: string) => {
-            const { exitCode, stdout } = await gitRun($, argv, cwd)
-            return { exitCode, stdout }
+            const { exitCode, stdout } = await gitRun($, argv, cwd);
+            return { exitCode, stdout };
           },
           read: (file: string) => $.fs.read(file),
           launches: async () => {
-            const { claudeDir } = await findHomes($)
-            return claudeDir === undefined ? [] : acceptedLaunches({ claudeDir, list: async (dir: string) => (await $.fs.list(dir)).map((entry: { name: string }) => entry.name), read: (file: string) => $.fs.read(file) })
+            const { claudeDir } = await findHomes($);
+            return claudeDir === undefined
+              ? []
+              : acceptedLaunches({
+                  claudeDir,
+                  list: async (dir: string) => (await $.fs.list(dir)).map((entry: { name: string }) => entry.name),
+                  read: (file: string) => $.fs.read(file),
+                });
           },
           platform,
-        })
-        if (plans.deny !== undefined) return { deny: plans.deny }
+        });
+        if (plans.deny !== undefined) return { deny: plans.deny };
         const verification = await checkVerificationCommit({
           command,
           cwd: await $.session.cwd(),
           // A truncated blob would hash wrong, so it rejects and the guard fails open.
           git: async (argv: string[], cwd: string) => {
-            const { exitCode, stdout, isStdoutTruncated } = await gitRun($, argv, cwd)
-            if (isStdoutTruncated) throw new Error('git-output-limit')
-            return { exitCode, stdout }
+            const { exitCode, stdout, isStdoutTruncated } = await gitRun($, argv, cwd);
+            if (isStdoutTruncated) throw new Error('git-output-limit');
+            return { exitCode, stdout };
           },
           read: (file: string) => $.fs.read(file),
-        })
-        if (verification.deny !== undefined) return { deny: verification.deny }
+        });
+        if (verification.deny !== undefined) return { deny: verification.deny };
         const pushes = await checkRecordsPush({
           command,
           cwd: await $.session.cwd(),
           git: async (argv: string[], cwd: string) => {
-            const { exitCode, stdout } = await gitRun($, argv, cwd)
-            return { exitCode, stdout }
+            const { exitCode, stdout } = await gitRun($, argv, cwd);
+            return { exitCode, stdout };
           },
-        })
-        if (pushes.deny !== undefined) return { deny: pushes.deny }
+        });
+        if (pushes.deny !== undefined) return { deny: pushes.deny };
         // A truncated answer would be judged as if complete, so it rejects and the gate fails open.
         const gateGit = async (argv: string[], cwd: string) => {
-          const { exitCode, stdout, isStdoutTruncated } = await gitRun($, argv, cwd)
-          if (isStdoutTruncated) throw new Error('git-output-limit')
-          return { exitCode, stdout }
-        }
+          const { exitCode, stdout, isStdoutTruncated } = await gitRun($, argv, cwd);
+          if (isStdoutTruncated) throw new Error('git-output-limit');
+          return { exitCode, stdout };
+        };
         const gate = await checkIntegrationGate({
           command,
           cwd: await $.session.cwd(),
@@ -847,140 +1018,163 @@ export const register: Register = (on, options) => {
           // A body file is read with a size limit: only a regular file within it, so a pipe or a huge file is never read whole.
           read: async (file: string, limit?: number) => {
             if (limit !== undefined) {
-              const info = await $.fs.stat(file)
-              if (info.kind !== 'file' || info.size > limit) throw new Error('body-file-limit')
+              const info = await $.fs.stat(file);
+              if (info.kind !== 'file' || info.size > limit) throw new Error('body-file-limit');
             }
-            return $.fs.read(file)
+            return $.fs.read(file);
           },
           list: async (dir: string) => (await $.fs.list(dir)).map((entry: { name: string }) => entry.name),
           coverage: gateCoverage(gateGit),
           platform,
-        })
-        if (gate.deny !== undefined) return { deny: gate.deny }
-        gateNote = gate.note
+        });
+        if (gate.deny !== undefined) return { deny: gate.deny };
+        gateNote = gate.note;
       } catch {}
     }
     // The guard refuses before the child starts, so it runs ahead of `next(e)`; `$.fs` and `$.process` are spelled out per call.
     if (e.tool === 'Agent') {
-      const verdict = await guardDispatch({ host: 'claude', input: e })
-      if ('deny' in verdict) return { deny: verdict.deny }
+      const verdict = await guardDispatch({ host: 'claude', input: e });
+      if ('deny' in verdict) return { deny: verdict.deny };
     }
     // A child's attempt or review record must land in the checkout its prompt assigned, known under its agent id. A coordinator write carries no agent id.
-    const writePath = (e as { file_path?: unknown }).file_path
+    const writePath = (e as { file_path?: unknown }).file_path;
     if (WRITE_TOOLS.has(e.tool) && e.agentId !== undefined && typeof writePath === 'string') {
       try {
-        const assignment = (await $.state.get(ASSIGNED)).value?.[e.agentId]
-        const location = checkRecordLocation({ path: writePath, assignment })
-        if (location.deny !== undefined) return { deny: location.deny }
+        const assignment = (await $.state.get(ASSIGNED)).value?.[e.agentId];
+        const location = checkRecordLocation({ path: writePath, assignment });
+        if (location.deny !== undefined) return { deny: location.deny };
       } catch {}
     }
-    let ran
+    let ran;
     try {
-      ran = await next(e)
+      ran = await next(e);
     } catch (error) {
-      if (!READ_ONLY_TOOLS.has(e.tool)) recordsGeneration++
-      throw error
+      if (!READ_ONLY_TOOLS.has(e.tool)) recordsGeneration++;
+      throw error;
     }
-    if (!READ_ONLY_TOOLS.has(e.tool)) recordsGeneration++
+    if (!READ_ONLY_TOOLS.has(e.tool)) recordsGeneration++;
     // A role dispatch is always refused, so no accepted dispatch is remembered for compaction; the note below carries only the activation.
     // A role agent's checkout and branch are known under the run id the host gave, which a foreground call gives only once the child has finished.
     if (e.tool === 'Agent' && ran.deny === undefined && !ran.isError) {
       try {
-        const runId = (ran.result as { agentId?: unknown } | undefined)?.agentId
-        const assignment = callsOf('claude', e).filter(call => isRoleAgent(call.agent)).map(call => assignmentOf(call.prompt)).find(Boolean)
-        if (typeof runId === 'string' && assignment) await update($, ASSIGNED, (all: Record<string, unknown> | undefined) => ({ ...all, [runId]: assignment }))
-        const agent = callsOf('claude', e).find(call => isRoleAgent(call.agent))?.agent
-        if (typeof runId === 'string' && agent) await update($, AGENT_NAMES, (all: Record<string, unknown> | undefined) => ({ ...all, [runId]: agent }))
+        const runId = (ran.result as { agentId?: unknown } | undefined)?.agentId;
+        const assignment = callsOf('claude', e)
+          .filter((call) => isRoleAgent(call.agent))
+          .map((call) => assignmentOf(call.prompt))
+          .find(Boolean);
+        if (typeof runId === 'string' && assignment)
+          await update($, ASSIGNED, (all: Record<string, unknown> | undefined) => ({ ...all, [runId]: assignment }));
+        const agent = callsOf('claude', e).find((call) => isRoleAgent(call.agent))?.agent;
+        if (typeof runId === 'string' && agent)
+          await update($, AGENT_NAMES, (all: Record<string, unknown> | undefined) => ({ ...all, [runId]: agent }));
       } catch {}
     }
     // A session's own `git switch` or `git checkout` selects the branch the checkout is on now, whatever the call's outcome.
-    if (reobserve.length) await refreshBranches({ dirs: reobserve, ...branches })
+    if (reobserve.length) await refreshBranches({ dirs: reobserve, ...branches });
     // A failure in either part must never change or repeat the tool's result.
     if (options?.initiativesPane === true) {
       try {
         if ((await $.state.get(IS_ACTIVATED)).value) {
-          ensureFallback($)
-          const ids = touchedIds(e)
+          ensureFallback($);
+          const ids = touchedIds(e);
           if (ids.length) {
-            await update($, TOUCHED, adding(ids))
-            scheduleRefresh($)
+            await update($, TOUCHED, adding(ids));
+            scheduleRefresh($);
           }
         }
       } catch {}
     }
     // The coordinator's activation is recorded whatever the pane option is: compaction reads it. The Skill tool call and a typed command
     // (`command.run` below) are the two entry points; both run where the built-in guard skips `skill.prompt`, so no `skill.prompt` hook is registered.
-    if (e.tool === 'Skill' && isCoordinatorSkill((e as { skill?: unknown }).skill) && ran.deny === undefined && !ran.isError) {
+    if (
+      e.tool === 'Skill' &&
+      isCoordinatorSkill((e as { skill?: unknown }).skill) &&
+      ran.deny === undefined &&
+      !ran.isError
+    ) {
       try {
-        await activateCoordinator($)
-        if (options?.initiativesPane === true) await openPane($)
+        await activateCoordinator($);
+        if (options?.initiativesPane === true) await openPane($);
       } catch {}
     }
-    if (e.tool === 'Skill' && isDirectorSkill((e as { skill?: unknown }).skill) && ran.deny === undefined && !ran.isError) {
+    if (
+      e.tool === 'Skill' &&
+      isDirectorSkill((e as { skill?: unknown }).skill) &&
+      ran.deny === undefined &&
+      !ran.isError
+    ) {
       try {
-        if (options?.directorPane === true) await openDirectorPane($)
+        if (options?.directorPane === true) await openDirectorPane($);
       } catch {}
     }
     try {
       // A denied or failed write changed no record, and `deny` declares no `context`.
-      if (ran.deny !== undefined || ran.isError) return ran
-      const path = (e as { file_path?: unknown }).file_path
+      if (ran.deny !== undefined || ran.isError) return ran;
+      const path = (e as { file_path?: unknown }).file_path;
       // The record check and the integration gate only report, as model-visible context; the tool result stays as it was.
       // The engine refuses `$.fs` passed as a value, so each call is spelled out.
-      const text = WRITE_TOOLS.has(e.tool) && typeof path === 'string'
-        ? await guardRecord({ path, read: (file: string) => $.fs.read(file), list: (dir: string) => $.fs.list(dir) })
-        : undefined
-      const notes = [gateNote, text].filter((note): note is string => Boolean(note))
-      return notes.length ? { ...ran, context: [...(ran.context ?? []), ...notes] } : ran
+      const text =
+        WRITE_TOOLS.has(e.tool) && typeof path === 'string'
+          ? await guardRecord({ path, read: (file: string) => $.fs.read(file), list: (dir: string) => $.fs.list(dir) })
+          : undefined;
+      const notes = [gateNote, text].filter((note): note is string => Boolean(note));
+      return notes.length ? { ...ran, context: [...(ran.context ?? []), ...notes] } : ran;
     } catch {
-      return ran
+      return ran;
     }
-  })
+  });
 
   // A session that activated the coordinator asks its summary to keep the assignment. Only the main conversation is steered,
   // and any fault leaves the compaction as the host would have run it.
   on('session.compact', async ($, e, next) => {
-    let steered = e
+    let steered = e;
     try {
-      if (e.agentId === undefined && (await $.state.get(IS_ACTIVATED)).value) steered = { ...e, instructions: compactionInstructions(e.instructions) }
+      if (e.agentId === undefined && (await $.state.get(IS_ACTIVATED)).value)
+        steered = { ...e, instructions: compactionInstructions(e.instructions) };
     } catch {}
-    return next(steered)
-  })
+    return next(steered);
+  });
 
   // A typed `/isswf:isswf-coordinator` raises `command.run` and no Skill tool call. It runs the
   // command first, then marks the session exactly as the Skill tool call does; a fault never changes the command's output.
   on('command.run', { command: /^(isswf:)?isswf-coordinator$/ }, async ($, e, next) => {
-    const result = await next(e)
+    const result = await next(e);
     if (isCoordinatorSkill(e.command)) {
       try {
-        await activateCoordinator($)
-        if (options?.initiativesPane === true) await openPane($)
+        await activateCoordinator($);
+        if (options?.initiativesPane === true) await openPane($);
       } catch {}
     }
 
-    return result
-  })
+    return result;
+  });
 
   // The same for a typed `/isswf:isswf-director`: the command runs first, then the director pane opens when its option is on.
   on('command.run', { command: /^(isswf:)?isswf-director$/ }, async ($, e, next) => {
-    const result = await next(e)
+    const result = await next(e);
     if (isDirectorSkill(e.command)) {
       try {
-        if (options?.directorPane === true) await openDirectorPane($)
+        if (options?.directorPane === true) await openDirectorPane($);
       } catch {}
     }
 
-    return result
-  })
+    return result;
+  });
 
   // After a turn of the main conversation that was not aborted or failed, a coordinator session is told once about an in-progress job whose
   // committed brief has no attempt record. A dispatch-route launch is not visible to the session, so the warning can also show for a job whose
   // dispatch is already running. The warning is a status line only and a fault never changes the turn.
   on('turn.complete', async ($, e, next) => {
     try {
-      const turn = e as { agentId?: unknown; aborted?: unknown; error?: unknown; isError?: unknown }
-      if (turn.agentId === undefined && turn.aborted !== true && turn.error == null && turn.isError !== true && (await $.state.get(IS_ACTIVATED)).value) {
-        const cwd = await $.session.cwd()
+      const turn = e as { agentId?: unknown; aborted?: unknown; error?: unknown; isError?: unknown };
+      if (
+        turn.agentId === undefined &&
+        turn.aborted !== true &&
+        turn.error == null &&
+        turn.isError !== true &&
+        (await $.state.get(IS_ACTIVATED)).value
+      ) {
+        const cwd = await $.session.cwd();
         const found = await findUndispatched({
           warned: new Set<string>((await $.state.get(WARNED)).value ?? []),
           io: {
@@ -989,214 +1183,280 @@ export const register: Register = (on, options) => {
             read: (file: string) => $.fs.read(file),
             git: async (argv: string[], at: string) => (await gitRun($, argv, at)).exitCode,
           },
-        })
-        const warned = new Set<string>((await $.state.get(WARNED)).value ?? [])
-        const text = undispatchedWarning(freshUndispatched(found, warned))
+        });
+        const warned = new Set<string>((await $.state.get(WARNED)).value ?? []);
+        const text = undispatchedWarning(freshUndispatched(found, warned));
         if (text) {
-          await $.state.set(WARNED, [...warned])
-          $.ui.status(text)
-        } else if (!found.length && warned.size) $.ui.status(undefined)
+          await $.state.set(WARNED, [...warned]);
+          $.ui.status(text);
+        } else if (!found.length && warned.size) $.ui.status(undefined);
       }
     } catch {}
 
-    return next(e)
-  })
+    return next(e);
+  });
 
   // Opt-in, each pane behind its own option: with both off no pane hook is added, so nothing reads, schedules, registers or draws.
-  const initiativesOn = options?.initiativesPane === true
-  const directorOn = options?.directorPane === true
-  if (!initiativesOn && !directorOn) return
+  const initiativesOn = options?.initiativesPane === true;
+  const directorOn = options?.directorPane === true;
+  if (!initiativesOn && !directorOn) return;
 
   on('session.start', async ($, e, next) => {
     if (initiativesOn) {
       await $.command.register({
         name: 'isswf-initiatives',
         description: 'Open or refresh the isSWF initiatives pane; pin or unpin <ID>',
-      })
+      });
     }
     if (directorOn) {
       await $.command.register({
         name: 'isswf-director-pane',
-        description: 'Open the isSWF director pane: every inventoried project, its open initiatives and what awaits the operator',
-      })
+        description:
+          'Open the isSWF director pane: every inventoried project, its open initiatives and what awaits the operator',
+      });
     }
 
-    return next(e)
-  })
+    return next(e);
+  });
 
   if (directorOn) {
     on('command.run', { command: 'isswf-director-pane' }, async ($) => {
-      await openDirectorPane($)
-      return { text: 'Director pane opened.' }
-    })
+      await openDirectorPane($);
+      return { text: 'Director pane opened.' };
+    });
 
     on('ui.render', { component: 'Pane', requestId: DIRECTOR_PANE }, async ($, e) => {
-      const { Box, Text } = $.ui.resolve(e)
-      const { title } = await directorPaneSpec($)
-      let rows: { text: string; dim?: boolean }[]
-      directorTick?.cancel()
-      directorTick = undefined
+      const { Box, Text } = $.ui.resolve(e);
+      const { title } = await directorPaneSpec($);
+      let rows: { text: string; dim?: boolean }[];
+      directorTick?.cancel();
+      directorTick = undefined;
       try {
-        const view = await directorView($)
-        rows = directorRows(view)
+        const view = await directorView($);
+        rows = directorRows(view);
         // A live subagent keeps its elapsed time and last action moving, as the initiatives pane does.
-        if ('subagents' in view && view.subagents?.length) directorTick = $.clock.after(5000, () => $.ui.invalidate('ui.render'))
+        if ('subagents' in view && view.subagents?.length)
+          directorTick = $.clock.after(5000, () => $.ui.invalidate('ui.render'));
       } catch (error) {
-        return <Text color="error">{String((error as Error).message)}</Text>
+        return <Text color="error">{String((error as Error).message)}</Text>;
       }
 
       return (
         <Box flexDirection="column">
-          <Text bold color="merged">{title}</Text>
-          {rows.map(({ text, dim }) => <Text dimColor={dim} wrap="truncate-end">{text}</Text>)}
+          <Text bold color="merged">
+            {title}
+          </Text>
+          {rows.map(({ text, dim }) => (
+            <Text dimColor={dim} wrap="truncate-end">
+              {text}
+            </Text>
+          ))}
         </Box>
-      )
-    })
+      );
+    });
   }
 
   // The initiatives hooks stay behind this same option test, which the guard tests read as the boundary of the unconditional hooks.
-  if (options?.initiativesPane !== true) return
+  if (options?.initiativesPane !== true) return;
 
   on('command.run', { command: 'isswf-initiatives' }, async ($, e) => {
-    const t = await labelsFor($)
-    if (!(await $.state.get(IS_ACTIVATED)).value) return { text: t.notActive }
-    ensureFallback($)
-    const [verb, id] = e.args.trim().split(/\s+/)
+    const t = await labelsFor($);
+    if (!(await $.state.get(IS_ACTIVATED)).value) return { text: t.notActive };
+    ensureFallback($);
+    const [verb, id] = e.args.trim().split(/\s+/);
     if ((verb === 'pin' || verb === 'unpin') && /^I\d+$/.test(id ?? '')) {
-      if (verb === 'pin') await update($, PINNED, adding([id]))
-      else await Promise.all([update($, PINNED, removing(id)), update($, TOUCHED, removing(id))])
+      if (verb === 'pin') await update($, PINNED, adding([id]));
+      else await Promise.all([update($, PINNED, removing(id)), update($, TOUCHED, removing(id))]);
       // Pinning shows the pinned initiative at once; unpinning leaves the pane as it is.
       if (verb === 'pin') {
-        recordsGeneration++
-        await $.ui.open(await paneSpec($))
+        recordsGeneration++;
+        await $.ui.open(await paneSpec($));
       }
-      $.ui.invalidate('ui.render')
-      return { text: `${id} ${verb === 'pin' ? t.pinned : t.unpinned}.` }
+      $.ui.invalidate('ui.render');
+      return { text: `${id} ${verb === 'pin' ? t.pinned : t.unpinned}.` };
     }
-    if (verb) return { text: t.usageHelp }
-    recordsGeneration++
-    await $.ui.open(await paneSpec($))
-    $.ui.invalidate('ui.render')
+    if (verb) return { text: t.usageHelp };
+    recordsGeneration++;
+    await $.ui.open(await paneSpec($));
+    $.ui.invalidate('ui.render');
 
-    return { text: t.opened }
-  })
+    return { text: t.opened };
+  });
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Button, Markdown, Text } = $.ui.resolve(e)
-    const t = await labelsFor($)
-    if (!(await $.state.get(IS_ACTIVATED)).value) return <Text dimColor>{t.notActive}</Text>
-    const { value: touched = [] } = await $.state.get(TOUCHED)
-    const { value: pinned = [] } = await $.state.get(PINNED)
-    const { value: expanded = [] } = await $.state.get(EXPANDED)
+    const { Box, Button, Markdown, Text } = $.ui.resolve(e);
+    const t = await labelsFor($);
+    if (!(await $.state.get(IS_ACTIVATED)).value) return <Text dimColor>{t.notActive}</Text>;
+    const { value: touched = [] } = await $.state.get(TOUCHED);
+    const { value: pinned = [] } = await $.state.get(PINNED);
+    const { value: expanded = [] } = await $.state.get(EXPANDED);
     const fs = {
       exists: (path: string) => $.fs.exists(path),
       list: (path: string) => $.fs.list(path),
       stat: (path: string) => $.fs.stat(path),
       read: (path: string) => $.fs.read(path),
-    }
+    };
     // A press that only changes the view draws from the last snapshot; the records are read again after a tool call that may have changed one
     // and at the latest once the snapshot is a minute old.
-    const cwd = await $.session.cwd()
-    const now = await $.clock.now()
-    let snapshot
-    if (snapshotCache?.cwd === cwd && snapshotCache.generation === recordsGeneration && now - snapshotCache.readAt < SNAPSHOT_MAX_AGE_MS) snapshot = snapshotCache.snapshot
+    const cwd = await $.session.cwd();
+    const now = await $.clock.now();
+    let snapshot;
+    if (
+      snapshotCache?.cwd === cwd &&
+      snapshotCache.generation === recordsGeneration &&
+      now - snapshotCache.readAt < SNAPSHOT_MAX_AGE_MS
+    )
+      snapshot = snapshotCache.snapshot;
     else {
-      const generation = recordsGeneration
+      const generation = recordsGeneration;
       try {
-        snapshot = await readSnapshot(cwd, fs)
+        snapshot = await readSnapshot(cwd, fs);
       } catch (error) {
-        snapshotCache = undefined
-        return <Text color="error">{String((error as Error).message)}</Text>
+        snapshotCache = undefined;
+        return <Text color="error">{String((error as Error).message)}</Text>;
       }
-      snapshotCache = { cwd, snapshot, readAt: now, generation }
+      snapshotCache = { cwd, snapshot, readAt: now, generation };
     }
 
     // An unopened initiative becomes a card only when pinned: touching its plan starts no work.
-    const cards = snapshot.initiatives.filter((i: any) => pinned.includes(i.id) || touched.includes(i.id))
-    const unopenedCards = snapshot.unopened.filter((u: any) => pinned.includes(u.id))
-    const started = snapshot.initiatives.filter((i: any) => !cards.includes(i))
-    const unopened = snapshot.unopened.filter((u: any) => !unopenedCards.includes(u))
+    const cards = snapshot.initiatives.filter((i: any) => pinned.includes(i.id) || touched.includes(i.id));
+    const unopenedCards = snapshot.unopened.filter((u: any) => pinned.includes(u.id));
+    const started = snapshot.initiatives.filter((i: any) => !cards.includes(i));
+    const unopened = snapshot.unopened.filter((u: any) => !unopenedCards.includes(u));
     // Plan order is the only completion order the records give, so the last completed jobs in it are the recent ones.
-    const recentOf = (initiative: any) => initiative.jobs.filter((j: any) => j.status === 'completed').slice(-RECENT_COMPLETED)
-    const isExpanded = (initiative: any, job: any) => expanded.includes(`${initiative.id}-${job.id}`)
+    const recentOf = (initiative: any) =>
+      initiative.jobs.filter((j: any) => j.status === 'completed').slice(-RECENT_COMPLETED);
+    const isExpanded = (initiative: any, job: any) => expanded.includes(`${initiative.id}-${job.id}`);
     // Completed and ready jobs are drawn folded to one line until pressed.
-    const isShown = (initiative: any, job: any) => !['completed', 'ready'].includes(job.status) || isExpanded(initiative, job)
-    resolveUsage($, cards.flatMap((i: any) => i.jobs.filter((j: any) => isShown(i, j)))
-      .flatMap((j: any) => j.rounds.flatMap((r: any) => r.entries.flatMap((x: any) => x.runs))), snapshot.project)
-    const briefPath = (initiative: any, job: any, round: any) => joiner(snapshot.stateDir)(snapshot.stateDir, initiative.id, 'jobs', job.id, `brief-r${round.round}.md`)
-    loadBriefs($, cards.flatMap((i: any) => i.jobs.filter((j: any) => isShown(i, j)).flatMap((j: any) => j.rounds.filter((r: any) => r.round !== 'unknown').map((r: any) => briefPath(i, j, r)))))
+    const isShown = (initiative: any, job: any) =>
+      !['completed', 'ready'].includes(job.status) || isExpanded(initiative, job);
+    resolveUsage(
+      $,
+      cards
+        .flatMap((i: any) => i.jobs.filter((j: any) => isShown(i, j)))
+        .flatMap((j: any) => j.rounds.flatMap((r: any) => r.entries.flatMap((x: any) => x.runs))),
+      snapshot.project,
+    );
+    const briefPath = (initiative: any, job: any, round: any) =>
+      joiner(snapshot.stateDir)(snapshot.stateDir, initiative.id, 'jobs', job.id, `brief-r${round.round}.md`);
+    loadBriefs(
+      $,
+      cards.flatMap((i: any) =>
+        i.jobs
+          .filter((j: any) => isShown(i, j))
+          .flatMap((j: any) => j.rounds.filter((r: any) => r.round !== 'unknown').map((r: any) => briefPath(i, j, r))),
+      ),
+    );
 
     // One folded job is unfolded at a time: unfolding one folds the other and closes any open record detail.
-    const toggle = (key: string) => () => update($, EXPANDED, (list: string[] | undefined) => (list ?? []).includes(key) ? (list ?? []).filter(k => k !== key) : [key])
-      .then(() => $.ui.invalidate('ui.render'))
+    const toggle = (key: string) => () =>
+      update($, EXPANDED, (list: string[] | undefined) =>
+        (list ?? []).includes(key) ? (list ?? []).filter((k) => k !== key) : [key],
+      ).then(() => $.ui.invalidate('ui.render'));
     // A pressed pill opens its detail in normal flow below its round, so it pushes later lines down instead of covering them.
     // One record detail is open at a time: opening one closes the others; the unfolded job stays unfolded.
-    const isPillKey = (key: string) => key.split('-').length === 3
-    const togglePill = (key: string) => () => update($, EXPANDED, (list: string[] | undefined) => (list ?? []).includes(key)
-      ? (list ?? []).filter(k => k !== key)
-      : [...(list ?? []).filter(k => !isPillKey(k)), key].sort()).then(() => $.ui.invalidate('ui.render'))
+    const isPillKey = (key: string) => key.split('-').length === 3;
+    const togglePill = (key: string) => () =>
+      update($, EXPANDED, (list: string[] | undefined) =>
+        (list ?? []).includes(key)
+          ? (list ?? []).filter((k) => k !== key)
+          : [...(list ?? []).filter((k) => !isPillKey(k)), key].sort(),
+      ).then(() => $.ui.invalidate('ui.render'));
     const pill = (p: ReturnType<typeof pillView>) => (
       <Box key={p.key} borderStyle={p.isRunning ? 'dashed' : 'round'} borderColor={p.color} borderDimColor={!p.color}>
-        {p.hasDetail
-          ? (
-            <Button key={p.key} plain onPress={togglePill(p.key)}>
-              <Text color={p.color} dimColor={!p.color}>{p.label}</Text>
-            </Button>
-          )
-          : <Text color={p.color} dimColor={!p.color}>{p.label}</Text>}
+        {p.hasDetail ? (
+          <Button key={p.key} plain onPress={togglePill(p.key)}>
+            <Text color={p.color} dimColor={!p.color}>
+              {p.label}
+            </Text>
+          </Button>
+        ) : (
+          <Text color={p.color} dimColor={!p.color}>
+            {p.label}
+          </Text>
+        )}
       </Box>
-    )
-    const rounds = (initiative: any, job: any) => job.rounds.map((round: any) => {
-      const pills = round.entries.map((entry: any) => pillView(initiative.id, job.id, entry, t, round.round === 'unknown' ? undefined : briefs.get(briefPath(initiative, job, round))))
-      return (
-        <Box flexDirection="column">
-          <Box flexDirection="row" gap={1} alignItems="center">
-            <Text dimColor>{roundLabel(job, round)}</Text>
-            {pills.map(pill)}
-          </Box>
-          {pills.filter((p: ReturnType<typeof pillView>) => p.hasDetail && expanded.includes(p.key)).map((p: ReturnType<typeof pillView>) => (
-            <Box key={`${p.key}-detail`} borderStyle="round" borderColor="claude" flexDirection="column">
-              {p.details.map(line => <Text>{line}</Text>)}
+    );
+    const rounds = (initiative: any, job: any) =>
+      job.rounds.map((round: any) => {
+        const pills = round.entries.map((entry: any) =>
+          pillView(
+            initiative.id,
+            job.id,
+            entry,
+            t,
+            round.round === 'unknown' ? undefined : briefs.get(briefPath(initiative, job, round)),
+          ),
+        );
+        return (
+          <Box flexDirection="column">
+            <Box flexDirection="row" gap={1} alignItems="center">
+              <Text dimColor>{roundLabel(job, round)}</Text>
+              {pills.map(pill)}
             </Box>
-          ))}
-        </Box>
-      )
-    })
+            {pills
+              .filter((p: ReturnType<typeof pillView>) => p.hasDetail && expanded.includes(p.key))
+              .map((p: ReturnType<typeof pillView>) => (
+                <Box key={`${p.key}-detail`} borderStyle="round" borderColor="claude" flexDirection="column">
+                  {p.details.map((line) => (
+                    <Text>{line}</Text>
+                  ))}
+                </Box>
+              ))}
+          </Box>
+        );
+      });
 
-    const { title } = await paneSpec($)
-    const { value: tab = 'initiatives' } = await $.state.get(TAB)
-    const { value: resumeOn = false } = await $.state.get(RESUME)
-    checkResume($, cards, resumeOn)
-    const toggleResume = () => $.state.set(RESUME, !resumeOn).then(() => $.ui.invalidate('ui.render'))
-    const resumeAt = resume.state === 'waiting' ? resume.atMs : resumeWouldAtMs
-    const resumeDetail = resumeOn && resumeNoReset() ? ` (${t.noReset})` : resumeAt !== undefined ? ` (${clockTime(resumeAt)})` : ''
-    const resumeText = `⏰ AutoWakeUp: ${resumeOn ? t.on : t.off}${resumeDetail}`
-    const tools = await connections($)
+    const { title } = await paneSpec($);
+    const { value: tab = 'initiatives' } = await $.state.get(TAB);
+    const { value: resumeOn = false } = await $.state.get(RESUME);
+    checkResume($, cards, resumeOn);
+    const toggleResume = () => $.state.set(RESUME, !resumeOn).then(() => $.ui.invalidate('ui.render'));
+    const resumeAt = resume.state === 'waiting' ? resume.atMs : resumeWouldAtMs;
+    const resumeDetail =
+      resumeOn && resumeNoReset() ? ` (${t.noReset})` : resumeAt !== undefined ? ` (${clockTime(resumeAt)})` : '';
+    const resumeText = `⏰ AutoWakeUp: ${resumeOn ? t.on : t.off}${resumeDetail}`;
+    const tools = await connections($);
     const header = (
       <Box flexDirection="column">
         <Box flexDirection="row" gap={2}>
-          <Text bold color="merged">{title}</Text>
+          <Text bold color="merged">
+            {title}
+          </Text>
           <Button key="resume-toggle" plain onPress={toggleResume}>
-            <Text color={resumeOn ? 'success' : undefined} dimColor={!resumeOn}>{resumeText}</Text>
+            <Text color={resumeOn ? 'success' : undefined} dimColor={!resumeOn}>
+              {resumeText}
+            </Text>
           </Button>
         </Box>
         <Box flexDirection="row" gap={2}>
-          <Text>🧠 engram <Text color={tools.engram}>●</Text></Text>
-          <Text>🗺 codegraph <Text color={tools.codegraph}>●</Text>{!tools.isIndexed && <Text dimColor> {t.noIndex}</Text>}</Text>
+          <Text>
+            🧠 engram <Text color={tools.engram}>●</Text>
+          </Text>
+          <Text>
+            🗺 codegraph <Text color={tools.codegraph}>●</Text>
+            {!tools.isIndexed && <Text dimColor> {t.noIndex}</Text>}
+          </Text>
         </Box>
         <Box flexDirection="row" gap={1}>
-          {['initiatives', 'agents', 'files'].map(name => (
-            <Button key={`tab-${name}`} plain onPress={() => $.state.set(TAB, name).then(() => $.ui.invalidate('ui.render'))}>
-              <Text bold={tab === name} color={tab === name ? 'claude' : undefined} dimColor={tab !== name}>{tab === name ? `[${t.tabs[name]}]` : ` ${t.tabs[name]} `}</Text>
+          {['initiatives', 'agents', 'files'].map((name) => (
+            <Button
+              key={`tab-${name}`}
+              plain
+              onPress={() => $.state.set(TAB, name).then(() => $.ui.invalidate('ui.render'))}
+            >
+              <Text bold={tab === name} color={tab === name ? 'claude' : undefined} dimColor={tab !== name}>
+                {tab === name ? `[${t.tabs[name]}]` : ` ${t.tabs[name]} `}
+              </Text>
             </Button>
           ))}
         </Box>
         <Text color="merged">{'═'.repeat(Math.max(1, e.props.bodyColumns ?? 40))}</Text>
       </Box>
-    )
+    );
     if (tab === 'files') {
-      const tree = await filesView($, { Box, Button, Markdown, Text }, t)
-      const choices = [...cards, ...unopenedCards]
+      const tree = await filesView($, { Box, Button, Markdown, Text }, t);
+      const choices = [...cards, ...unopenedCards];
       return (
         <Box flexDirection="column">
           {header}
@@ -1210,58 +1470,105 @@ export const register: Register = (on, options) => {
           </Box>
           {tree}
         </Box>
-      )
+      );
     }
     if (tab === 'agents') {
       // The coordinator is this session; delegated agents are the runs cited by the visible cards' records.
       if (!countingOwn) {
-        countingOwn = true
-        void $.session.messages()
+        countingOwn = true;
+        void $.session
+          .messages()
           .then((messages: any[]) => {
-            const next = countToolUses(messages.flatMap((m: any) => (m.role === 'assistant' ? m.toolUses : [])))
+            const next = countToolUses(messages.flatMap((m: any) => (m.role === 'assistant' ? m.toolUses : [])));
             if (JSON.stringify(next) !== JSON.stringify(ownCounts)) {
-              ownCounts = next
-              scheduleRefresh($)
+              ownCounts = next;
+              scheduleRefresh($);
             }
           })
           .catch(() => {})
-          .finally(() => { countingOwn = false })
+          .finally(() => {
+            countingOwn = false;
+          });
       }
-      const own: any = ownCounts ?? {}
+      const own: any = ownCounts ?? {};
       // One accumulated row per agent role: every run of that role across the visible cards, each run counted once.
-      const agentNames = (await $.state.get(AGENT_NAMES)).value as Record<string, string> | undefined
-      const byRole = new Map<string, Map<string, any>>()
-      for (const i of cards) for (const j of i.jobs) for (const r of j.rounds) for (const x of r.entries) for (const run of x.runs) {
-        const role = fallbackRole(x.role, run, usage.get(runKey(run)), agentNames)
-        if (!byRole.has(role)) byRole.set(role, new Map())
-        byRole.get(role)!.set(runKey(run), run)
-      }
+      const agentNames = (await $.state.get(AGENT_NAMES)).value as Record<string, string> | undefined;
+      const byRole = new Map<string, Map<string, any>>();
+      for (const i of cards)
+        for (const j of i.jobs)
+          for (const r of j.rounds)
+            for (const x of r.entries)
+              for (const run of x.runs) {
+                const role = fallbackRole(x.role, run, usage.get(runKey(run)), agentNames);
+                if (!byRole.has(role)) byRole.set(role, new Map());
+                byRole.get(role)!.set(runKey(run), run);
+              }
       // A role's profile counts as read in each run that used `.agents/roles/<role>.md`.
       const profileMark = (role: string, found: any[]) => {
-        if (!PROFILES.has(role)) return undefined
+        if (!PROFILES.has(role)) return undefined;
         // Runs whose transcript is unresolved or missing say nothing about the profile, so they are left out.
-        const resolved = found.filter((u: any) => u?.found && typeof u.usedReferences === 'object')
-        if (!resolved.length) return undefined
-        const followed = resolved.filter((u: any) => u.usedReferences[`.agents/roles/${role}.md`]).length
-        return { text: `${t.profile} ${followed}/${resolved.length}`, isOk: followed === resolved.length }
-      }
+        const resolved = found.filter((u: any) => u?.found && typeof u.usedReferences === 'object');
+        if (!resolved.length) return undefined;
+        const followed = resolved.filter((u: any) => u.usedReferences[`.agents/roles/${role}.md`]).length;
+        return { text: `${t.profile} ${followed}/${resolved.length}`, isOk: followed === resolved.length };
+      };
       const agents = [...byRole].map(([role, runs]) => {
-        const found = [...runs.keys()].map(k => usage.get(k))
-        return { key: `role-${role}`, label: `${role === 'unknown' ? t.unknown : role} · ${runs.size} ${runs.size === 1 ? t.run : t.runs}`, mark: profileMark(role, found), runs: [...runs.values()], found }
-      })
+        const found = [...runs.keys()].map((k) => usage.get(k));
+        return {
+          key: `role-${role}`,
+          label: `${role === 'unknown' ? t.unknown : role} · ${runs.size} ${runs.size === 1 ? t.run : t.runs}`,
+          mark: profileMark(role, found),
+          runs: [...runs.values()],
+          found,
+        };
+      });
       // The coordinator writing an in-progress job should follow the worker profile; say whether this session did.
-      const writes = cards.some((i: any) => i.jobs.some((j: any) => j.status === 'in-progress' && j.rounds.some((r: any) => r.entries.some((x: any) => x.role === 'coordinator'))))
-      const ownRefs = own.usedReferences
-      const ownMark = writes && ownRefs && typeof ownRefs === 'object'
-        ? (ownRefs['.agents/roles/worker.md'] ? { text: t.writerOk, isOk: true } : { text: t.writer, isOk: false })
-        : undefined
+      const writes = cards.some((i: any) =>
+        i.jobs.some(
+          (j: any) =>
+            j.status === 'in-progress' &&
+            j.rounds.some((r: any) => r.entries.some((x: any) => x.role === 'coordinator')),
+        ),
+      );
+      const ownRefs = own.usedReferences;
+      const ownMark =
+        writes && ownRefs && typeof ownRefs === 'object'
+          ? ownRefs['.agents/roles/worker.md']
+            ? { text: t.writerOk, isOk: true }
+            : { text: t.writer, isOk: false }
+          : undefined;
       // Every listed run is resolved here, including completed jobs the initiatives tab leaves folded.
-      resolveUsage($, agents.flatMap((a: any) => a.runs), snapshot.project)
+      resolveUsage(
+        $,
+        agents.flatMap((a: any) => a.runs),
+        snapshot.project,
+      );
       // A run that resolved to nothing says so; one that did not resolve stays unknown, and only the role with no resolved run is wholly unknown.
-      const row = (key: string, label: string, sum: ReturnType<typeof summarizeRuns>, mark?: { text: string; isOk: boolean }) => (
+      const row = (
+        key: string,
+        label: string,
+        sum: ReturnType<typeof summarizeRuns>,
+        mark?: { text: string; isOk: boolean },
+      ) => (
         <Box key={key} borderStyle="round" borderColor="subtle" flexDirection="column">
-          <Text bold color="claude">{label}{mark && <Text bold={false} color={mark.isOk ? 'success' : 'warning'}> · {mark.text}</Text>}{sum.unresolved > 0 && sum.resolved > 0 && <Text bold={false} dimColor> · {sum.unresolved} {t.unresolved}</Text>}</Text>
-          {sum.noReads ? <Text dimColor>{t.noReads}</Text> : (
+          <Text bold color="claude">
+            {label}
+            {mark && (
+              <Text bold={false} color={mark.isOk ? 'success' : 'warning'}>
+                {' '}
+                · {mark.text}
+              </Text>
+            )}
+            {sum.unresolved > 0 && sum.resolved > 0 && (
+              <Text bold={false} dimColor>
+                {' '}
+                · {sum.unresolved} {t.unresolved}
+              </Text>
+            )}
+          </Text>
+          {sum.noReads ? (
+            <Text dimColor>{t.noReads}</Text>
+          ) : (
             <>
               {tallyBlock({ Box, Text }, 'skills', sum.skills, t)}
               {tallyBlock({ Box, Text }, t.references, sum.references, t)}
@@ -1269,91 +1576,151 @@ export const register: Register = (on, options) => {
             </>
           )}
         </Box>
-      )
+      );
       const rows = [
-        row('coordinator', t.coordinator, summarizeRuns([own.usedSkills ? { found: true, usedSkills: own.usedSkills, usedReferences: own.usedReferences, usedHostGuides: own.usedHostGuides } : undefined]), ownMark),
+        row(
+          'coordinator',
+          t.coordinator,
+          summarizeRuns([
+            own.usedSkills
+              ? {
+                  found: true,
+                  usedSkills: own.usedSkills,
+                  usedReferences: own.usedReferences,
+                  usedHostGuides: own.usedHostGuides,
+                }
+              : undefined,
+          ]),
+          ownMark,
+        ),
         ...agents.map((a: any) => row(a.key, a.label, summarizeRuns(a.found), a.mark)),
-      ]
+      ];
       return (
         <Box flexDirection="column">
           {header}
           {rows}
         </Box>
-      )
+      );
     }
     // Running subagents are a moving figure: while any lives, the pane draws again every few seconds for its elapsed time and last action.
-    const subagents = await runLines($, t, cwd)
-    runsTick?.cancel()
-    runsTick = subagents.length ? $.clock.after(5000, () => $.ui.invalidate('ui.render')) : undefined
+    const subagents = await runLines($, t, cwd);
+    runsTick?.cancel();
+    runsTick = subagents.length ? $.clock.after(5000, () => $.ui.invalidate('ui.render')) : undefined;
     return (
       <Box flexDirection="column">
         {header}
         {subagents.length > 0 && (
           <Box flexDirection="column">
-            <Text bold>{t.subagents} {subagents.length}</Text>
+            <Text bold>
+              {t.subagents} {subagents.length}
+            </Text>
             {subagents.map(({ summary, action }) => (
               <Box key={summary} flexDirection="column">
                 <Text wrap="truncate-end">{summary}</Text>
-                {action !== '' && <Text dimColor wrap="truncate-end">{'  '}{action}</Text>}
+                {action !== '' && (
+                  <Text dimColor wrap="truncate-end">
+                    {'  '}
+                    {action}
+                  </Text>
+                )}
               </Box>
             ))}
           </Box>
         )}
         {unopenedCards.map((u: any) => (
           <Box borderStyle="round" borderColor="subtle" flexDirection="column">
-            <Text bold color="claude">● {u.id} · {u.title}</Text>
+            <Text bold color="claude">
+              ● {u.id} · {u.title}
+            </Text>
             <Text dimColor>{t.noWork}</Text>
           </Box>
         ))}
         {cards.map((initiative: any) => {
-          const closed = initiative.jobs.filter((j: any) => j.status === 'completed').length
+          const closed = initiative.jobs.filter((j: any) => j.status === 'completed').length;
           return (
             <Box borderStyle="round" borderColor="subtle" flexDirection="column">
               <Button key={`tree-${initiative.id}`} plain onPress={() => openTree($, initiative.id)}>
-                <Text bold color="claude">● {initiative.id} · {initiative.title}</Text>
+                <Text bold color="claude">
+                  ● {initiative.id} · {initiative.title}
+                </Text>
               </Button>
-              {initiative.status === 'unparsed' && <Text color="warning">{unparsedLabel(initiative.planError, t)}</Text>}
-              <Text dimColor>jobs {closed}/{initiative.jobs.length} ✓ · {initiative.jobs.length - closed} {t.open}</Text>
-              {closed > 0 && <Text color="success">✓ {closed} {t.completed}</Text>}
+              {initiative.status === 'unparsed' && (
+                <Text color="warning">{unparsedLabel(initiative.planError, t)}</Text>
+              )}
+              <Text dimColor>
+                jobs {closed}/{initiative.jobs.length} ✓ · {initiative.jobs.length - closed} {t.open}
+              </Text>
+              {closed > 0 && (
+                <Text color="success">
+                  ✓ {closed} {t.completed}
+                </Text>
+              )}
               {recentOf(initiative).map((job: any) => (
                 <Box flexDirection="column">
                   <Button key={`${initiative.id}-${job.id}`} plain onPress={toggle(`${initiative.id}-${job.id}`)}>
-                    <Text color="success" wrap="truncate-end">✓ {idOf(job)} {job.objective}</Text>
+                    <Text color="success" wrap="truncate-end">
+                      ✓ {idOf(job)} {job.objective}
+                    </Text>
                   </Button>
                   {isExpanded(initiative, job) && rounds(initiative, job)}
                 </Box>
               ))}
               {initiative.jobs.map((job: any) => {
-                if (job.status === 'completed') return null
-                if (job.status === 'pending' && job.recordCount === 0) return <Text dimColor wrap="truncate-end">○ {idOf(job)} {job.objective}</Text>
-                if (job.status === 'ready') return (
-                  <Box flexDirection="column">
-                    <Button key={`${initiative.id}-${job.id}`} plain onPress={toggle(`${initiative.id}-${job.id}`)}>
-                      <Text color="planMode" wrap="truncate-end">◆ {idOf(job)} ({t.ready}) {job.objective}</Text>
-                    </Button>
-                    {isExpanded(initiative, job) && rounds(initiative, job)}
-                  </Box>
-                )
+                if (job.status === 'completed') return null;
+                if (job.status === 'pending' && job.recordCount === 0)
+                  return (
+                    <Text dimColor wrap="truncate-end">
+                      ○ {idOf(job)} {job.objective}
+                    </Text>
+                  );
+                if (job.status === 'ready')
+                  return (
+                    <Box flexDirection="column">
+                      <Button key={`${initiative.id}-${job.id}`} plain onPress={toggle(`${initiative.id}-${job.id}`)}>
+                        <Text color="planMode" wrap="truncate-end">
+                          ◆ {idOf(job)} ({t.ready}) {job.objective}
+                        </Text>
+                      </Button>
+                      {isExpanded(initiative, job) && rounds(initiative, job)}
+                    </Box>
+                  );
                 return (
                   <Box flexDirection="column">
-                    <Text color="suggestion" wrap="truncate-end">▸ {idOf(job)} ({job.status}) {job.objective}</Text>
+                    <Text color="suggestion" wrap="truncate-end">
+                      ▸ {idOf(job)} ({job.status}) {job.objective}
+                    </Text>
                     {rounds(initiative, job)}
                   </Box>
-                )
+                );
               })}
             </Box>
-          )
+          );
         })}
         <Box borderStyle="round" borderColor="subtle" flexDirection="column">
-          <Text bold>{t.inactive} {started.length + unopened.length}</Text>
+          <Text bold>
+            {t.inactive} {started.length + unopened.length}
+          </Text>
           {started.map((i: any) => {
-            const count = countLabel(i.jobs, t)
-            return <Text>◐ {i.id} · {i.title}{count && ` · ${count}`}</Text>
+            const count = countLabel(i.jobs, t);
+            return (
+              <Text>
+                ◐ {i.id} · {i.title}
+                {count && ` · ${count}`}
+              </Text>
+            );
           })}
-          {unopened.map((u: any) => <Text dimColor>○ {u.id} · {u.title}</Text>)}
+          {unopened.map((u: any) => (
+            <Text dimColor>
+              ○ {u.id} · {u.title}
+            </Text>
+          ))}
         </Box>
-        {snapshot.retrospectivePending.map((r: any) => <Text color="warning">⚠ {r.id} · {r.title} · {t.retrospectiveMissing}</Text>)}
+        {snapshot.retrospectivePending.map((r: any) => (
+          <Text color="warning">
+            ⚠ {r.id} · {r.title} · {t.retrospectiveMissing}
+          </Text>
+        ))}
       </Box>
-    )
-  })
-}
+    );
+  });
+};

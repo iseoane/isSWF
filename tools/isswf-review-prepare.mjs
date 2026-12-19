@@ -4,14 +4,38 @@ import { fileURLToPath } from 'node:url';
 import { FACTORY_ROOT, reviewHandoff, writeOnce } from './isswf-handoff.mjs';
 import { planErrorDetail } from './isswf-plan-core.mjs';
 import { recordBase, recordError } from './isswf-record-new-core.mjs';
-import { briefOf, createRecord, gitIn, jobTarget, knownRun, nextId, recordNames, requireBrief, requireInProgress, writeReviewFromReport } from './isswf-record-new.mjs';
+import {
+  briefOf,
+  createRecord,
+  gitIn,
+  jobTarget,
+  knownRun,
+  nextId,
+  recordNames,
+  requireBrief,
+  requireInProgress,
+  writeReviewFromReport,
+} from './isswf-record-new.mjs';
 import { chainsFor, checkRecords } from './isswf-record-check.mjs';
-import { mergeRiskFloorViolations, reportedChecks, roundViolations, ruleHint, withRuleHints } from './isswf-record-check-core.mjs';
+import {
+  mergeRiskFloorViolations,
+  reportedChecks,
+  roundViolations,
+  ruleHint,
+  withRuleHints,
+} from './isswf-record-check-core.mjs';
 import { siblingRecordsOf } from './isswf-launch-notes.mjs';
 import { reviewIds } from './isswf-handoff-coverage-core.mjs';
 import { reviewCandidateOf } from './isswf-handoff-core.mjs';
 import { runCommitCheck, runRangeCheck, runReviewChecks } from './review-checks.mjs';
-import { briefChecks, classifyReplay, notObservedReason, replayCommand, replayRequests, selectChecks } from './isswf-review-checks-core.mjs';
+import {
+  briefChecks,
+  classifyReplay,
+  notObservedReason,
+  replayCommand,
+  replayRequests,
+  selectChecks,
+} from './isswf-review-checks-core.mjs';
 import { checkLockedInstalls, shareLockedInstalls } from './isswf-review-deps-core.mjs';
 import { RECORD_NAME } from './isswf-snapshot-core.mjs';
 import { locateGit } from './trusted-git.mjs';
@@ -30,7 +54,11 @@ function resolveCommit(git, value, flag) {
 }
 
 const gitOr = (git, args) => {
-  try { return git(args).trim(); } catch { return undefined; }
+  try {
+    return git(args).trim();
+  } catch {
+    return undefined;
+  }
 };
 
 const DIRTY_PATH_LIMIT = 20;
@@ -46,10 +74,13 @@ function dirtyPaths(status) {
     if (/^[RC]|^.[RC]/u.test(fields[i])) i++;
   }
   paths.sort();
-  return { paths: paths.slice(0, DIRTY_PATH_LIMIT), ...(paths.length > DIRTY_PATH_LIMIT && { pathsOmitted: paths.length - DIRTY_PATH_LIMIT }) };
+  return {
+    paths: paths.slice(0, DIRTY_PATH_LIMIT),
+    ...(paths.length > DIRTY_PATH_LIMIT && { pathsOmitted: paths.length - DIRTY_PATH_LIMIT }),
+  };
 }
 
-const realpathOr = path => realpath(path).catch(() => undefined);
+const realpathOr = (path) => realpath(path).catch(() => undefined);
 
 /**
  * The reviewer's checkout: a worktree of this repository with a detached HEAD at the candidate. An existing one at the
@@ -69,22 +100,28 @@ async function candidateWorktree({ root, git, path, candidate }) {
       top === undefined ? undefined : realpathOr(resolve(tree, top)),
       realpathOr(tree),
     ]);
-    if (head === undefined || worktreeCommon !== projectCommon || worktreeTop !== self) throw recordError('worktree-exists', { field: 'worktree' });
+    if (head === undefined || worktreeCommon !== projectCommon || worktreeTop !== self)
+      throw recordError('worktree-exists', { field: 'worktree' });
     if (head !== candidate) throw recordError('worktree-at-other-commit', { field: 'worktree', expected: candidate });
-    if (gitOr(git, ['-C', tree, 'symbolic-ref', '-q', 'HEAD']) !== undefined) throw recordError('worktree-not-detached', { field: 'worktree' });
-    await shareLockedInstalls({ source: root, checkout: tree, git: args => git(['-C', tree, ...args]) });
+    if (gitOr(git, ['-C', tree, 'symbolic-ref', '-q', 'HEAD']) !== undefined)
+      throw recordError('worktree-not-detached', { field: 'worktree' });
+    await shareLockedInstalls({ source: root, checkout: tree, git: (args) => git(['-C', tree, ...args]) });
     return { path: tree, reused: true };
   }
   await checkLockedInstalls({ source: root, candidate, git, where: tree });
   git(['worktree', 'add', '--detach', tree, candidate]);
-  await shareLockedInstalls({ source: root, checkout: tree, git: args => git(['-C', tree, ...args]) });
+  await shareLockedInstalls({ source: root, checkout: tree, git: (args) => git(['-C', tree, ...args]) });
   return { path: tree, reused: false };
 }
 
 async function recordText(target, git, id) {
   const path = `${target.relative}/${id}.md`;
   return await readFile(join(target.root, ...path.split('/')), 'utf8').catch(() => {
-    try { return git(['show', `HEAD:${path}`]); } catch { return undefined; }
+    try {
+      return git(['show', `HEAD:${path}`]);
+    } catch {
+      return undefined;
+    }
   });
 }
 
@@ -94,7 +131,9 @@ async function recordText(target, git, id) {
  */
 async function briefTargetBase({ target, git, brief, checkpoint }) {
   const { path } = briefOf(brief, target);
-  const text = gitOr(git, ['show', `${checkpoint}:${path}`]) ?? await readFile(join(target.root, ...path.split('/')), 'utf8').catch(() => undefined);
+  const text =
+    gitOr(git, ['show', `${checkpoint}:${path}`]) ??
+    (await readFile(join(target.root, ...path.split('/')), 'utf8').catch(() => undefined));
   if (text === undefined) throw recordError('brief-not-found');
   return resolveCommit(git, recordBase('attempt', text), 'base');
 }
@@ -125,8 +164,13 @@ const RUN_LIMIT = 32;
 async function candidateAttempts({ target, git, candidate }) {
   const directory = `${target.relative}/`;
   const names = gitOr(git, ['ls-tree', '-z', '--name-only', candidate, '--', directory]) ?? '';
-  return names.split('\0').map(path => path.slice(directory.length)).filter(name => /^A\d{3}\.md$/u.test(name)).sort().reverse()
-    .map(name => ({ id: name.slice(0, 4), text: gitOr(git, ['show', `${candidate}:${directory}${name}`]) ?? '' }));
+  return names
+    .split('\0')
+    .map((path) => path.slice(directory.length))
+    .filter((name) => /^A\d{3}\.md$/u.test(name))
+    .sort()
+    .reverse()
+    .map((name) => ({ id: name.slice(0, 4), text: gitOr(git, ['show', `${candidate}:${directory}${name}`]) ?? '' }));
 }
 
 /**
@@ -135,24 +179,40 @@ async function candidateAttempts({ target, git, candidate }) {
  * runs once and names each attempt; the latest attempt's pairs come first, so the limit leaves out older attempts, named in the skips.
  */
 function replayPlan({ git, attempts, allowed, candidate }) {
-  const sha = ref => gitOr(git, ['rev-parse', '--verify', `${ref}^{commit}`]);
+  const sha = (ref) => gitOr(git, ['rev-parse', '--verify', `${ref}^{commit}`]);
   const ancestor = (older, newer) => gitOr(git, ['merge-base', '--is-ancestor', older, newer]) !== undefined;
   const skips = [];
   const groups = new Map();
   for (const entry of replayRequests(attempts)) {
     const { attempt, red, green, command } = entry;
-    if (entry.reason) { skips.push({ attempt, reason: entry.reason, line: entry.line }); continue; }
+    if (entry.reason) {
+      skips.push({ attempt, reason: entry.reason, line: entry.line });
+      continue;
+    }
     const argv = replayCommand(command);
     const [from, to] = [sha(red), sha(green)];
-    const reason = !allowed.has(command) ? 'not-in-brief' : argv === undefined ? 'not-eligible' : (from === undefined || to === undefined) ? 'commit-not-found'
-      : !ancestor(to, candidate) ? 'commit-not-in-candidate' : (from === to || !ancestor(from, to)) ? 'red-not-ancestor-of-green' : undefined;
-    if (reason) { skips.push({ attempt, command, reason }); continue; }
+    const reason = !allowed.has(command)
+      ? 'not-in-brief'
+      : argv === undefined
+        ? 'not-eligible'
+        : from === undefined || to === undefined
+          ? 'commit-not-found'
+          : !ancestor(to, candidate)
+            ? 'commit-not-in-candidate'
+            : from === to || !ancestor(from, to)
+              ? 'red-not-ancestor-of-green'
+              : undefined;
+    if (reason) {
+      skips.push({ attempt, command, reason });
+      continue;
+    }
     const key = `${from} ${to} ${command}`;
     if (groups.has(key)) groups.get(key).attempts.push(attempt);
     else groups.set(key, { attempts: [attempt], command, argv, red: from, green: to });
   }
   const all = [...groups.values()];
-  for (const group of all.slice(REPLAY_LIMIT)) for (const attempt of group.attempts) skips.push({ attempt, command: group.command, reason: 'replay-limit' });
+  for (const group of all.slice(REPLAY_LIMIT))
+    for (const attempt of group.attempts) skips.push({ attempt, command: group.command, reason: 'replay-limit' });
   return { pairs: all.slice(0, REPLAY_LIMIT), skips };
 }
 
@@ -166,13 +226,25 @@ async function runReplays({ git, repository, gitExecutable, pairs }) {
       const commit = pair[role];
       const remaining = REPLAY_BUDGET_MS - (Date.now() - started);
       let result;
-      if (gitOr(git, ['cat-file', '-e', `${commit}:${pair.argv[1]}`]) === undefined) result = { outcome: 'infrastructure', reason: 'missing-script' };
+      if (gitOr(git, ['cat-file', '-e', `${commit}:${pair.argv[1]}`]) === undefined)
+        result = { outcome: 'infrastructure', reason: 'missing-script' };
       else if (remaining < 1000) result = { outcome: 'infrastructure', reason: 'time-budget' };
       else {
-        const check = await runCommitCheck({ repository, gitExecutable, argv: pair.argv, commit, timeoutMs: Math.min(REPLAY_RUN_TIMEOUT_MS, remaining), tailBytes: REPLAY_TAIL_BYTES });
+        const check = await runCommitCheck({
+          repository,
+          gitExecutable,
+          argv: pair.argv,
+          commit,
+          timeoutMs: Math.min(REPLAY_RUN_TIMEOUT_MS, remaining),
+          tailBytes: REPLAY_TAIL_BYTES,
+        });
         result = { ...classifyReplay(check, role), ...(check.cleanup ? { cleanup: check.cleanup } : {}), check };
       }
-      sides[role] = { commit, ...result, matched: result.outcome === (role === 'red' ? 'assertion-failure' : 'passed') };
+      sides[role] = {
+        commit,
+        ...result,
+        matched: result.outcome === (role === 'red' ? 'assertion-failure' : 'passed'),
+      };
     }
     results.push({ attempts: pair.attempts, command: pair.command, ...sides });
   }
@@ -192,8 +264,8 @@ async function namedChecks({ target, git, priorTexts, brief, checkpoint, base, c
   const briefPath = briefOf(brief, target).path;
   const briefText = gitOr(git, ['show', `${checkpoint}:${briefPath}`]) ?? '';
   const selected = selectChecks({ brief: briefText, records: priorTexts });
-  const covers = selected.filter(entry => entry.covers).map(entry => entry.command);
-  const skipped = selected.filter(entry => entry.reason).map(({ command, reason }) => ({ command, reason }));
+  const covers = selected.filter((entry) => entry.covers).map((entry) => entry.command);
+  const skipped = selected.filter((entry) => entry.reason).map(({ command, reason }) => ({ command, reason }));
   const repository = await realpath(checkout ?? target.root);
   let range;
   try {
@@ -203,29 +275,76 @@ async function namedChecks({ target, git, priorTexts, brief, checkpoint, base, c
   }
   const rangeCheck = covers.length ? { ...range.check, covers } : range.check;
   const gitExecutable = await locateGit();
-  const wanted = selected.filter(entry => entry.argv !== undefined);
+  const wanted = selected.filter((entry) => entry.argv !== undefined);
   // The output is read untrimmed: its first byte is a status column.
   let status;
-  try { status = git(['-C', repository, 'status', '--porcelain', '-z', '--untracked-files=all']); } catch { status = undefined; }
-  const where = gitOr(git, ['-C', repository, 'rev-parse', '--verify', 'HEAD^{commit}']) !== candidate ? 'checkout-not-at-candidate'
-    : status !== '' ? 'checkout-not-clean' : undefined;
+  try {
+    status = git(['-C', repository, 'status', '--porcelain', '-z', '--untracked-files=all']);
+  } catch {
+    status = undefined;
+  }
+  const where =
+    gitOr(git, ['-C', repository, 'rev-parse', '--verify', 'HEAD^{commit}']) !== candidate
+      ? 'checkout-not-at-candidate'
+      : status !== ''
+        ? 'checkout-not-clean'
+        : undefined;
   const runnable = where === undefined ? wanted.slice(0, RUN_LIMIT) : [];
   const dirty = where === 'checkout-not-clean' && status !== undefined ? dirtyPaths(status) : {};
-  for (const entry of wanted) if (!runnable.includes(entry)) skipped.push({ command: entry.command, reason: where ?? 'run-limit', ...(where === 'checkout-not-clean' && dirty) });
-  let result = { version: 1, status: 'ok', kind: 'isswf.review-checks', candidateSha: candidate, repository, passed: true, checks: [] };
+  for (const entry of wanted)
+    if (!runnable.includes(entry))
+      skipped.push({
+        command: entry.command,
+        reason: where ?? 'run-limit',
+        ...(where === 'checkout-not-clean' && dirty),
+      });
+  let result = {
+    version: 1,
+    status: 'ok',
+    kind: 'isswf.review-checks',
+    candidateSha: candidate,
+    repository,
+    passed: true,
+    checks: [],
+  };
   if (runnable.length > 0) {
     try {
-      result = await runReviewChecks({ version: 1, repository, gitExecutable, candidateSha: candidate, commands: runnable.map(entry => entry.argv) });
+      result = await runReviewChecks({
+        version: 1,
+        repository,
+        gitExecutable,
+        candidateSha: candidate,
+        commands: runnable.map((entry) => entry.argv),
+      });
     } catch (error) {
       throw recordError(`checks-${error.message}`);
     }
   }
-  const plan = replayPlan({ git, attempts: await candidateAttempts({ target, git, candidate }), allowed: new Set(briefChecks(briefText)), candidate });
-  const replay = { limit: REPLAY_LIMIT, budgetMs: REPLAY_BUDGET_MS, skippedByCoordinator: skipReplay === true, elapsedMs: 0, pairs: [] };
-  if (skipReplay) skipped.push(...plan.pairs.flatMap(pair => pair.attempts.map(attempt => ({ attempt, command: pair.command, reason: 'replay-skipped-by-coordinator' }))));
+  const plan = replayPlan({
+    git,
+    attempts: await candidateAttempts({ target, git, candidate }),
+    allowed: new Set(briefChecks(briefText)),
+    candidate,
+  });
+  const replay = {
+    limit: REPLAY_LIMIT,
+    budgetMs: REPLAY_BUDGET_MS,
+    skippedByCoordinator: skipReplay === true,
+    elapsedMs: 0,
+    pairs: [],
+  };
+  if (skipReplay)
+    skipped.push(
+      ...plan.pairs.flatMap((pair) =>
+        pair.attempts.map((attempt) => ({ attempt, command: pair.command, reason: 'replay-skipped-by-coordinator' })),
+      ),
+    );
   else Object.assign(replay, await runReplays({ git, repository, gitExecutable, pairs: plan.pairs }));
   skipped.push(...plan.skips);
-  const checks = result.checks.map(check => ({ ...check, ...(notObservedReason(check) && { notObserved: notObservedReason(check) }) }));
+  const checks = result.checks.map((check) => ({
+    ...check,
+    ...(notObservedReason(check) && { notObserved: notObservedReason(check) }),
+  }));
   return { ...result, passed: result.passed && range.passed, checks: [rangeCheck, ...checks], skipped, replay };
 }
 
@@ -234,7 +353,9 @@ async function namedChecks({ target, git, priorTexts, brief, checkpoint, base, c
  * on the worker's reports without a notice. It names the reason and the dirty paths and tells the coordinator how to recover.
  */
 function checkoutWarning({ block, checkout }) {
-  const skips = block.skipped.filter(entry => entry.reason === 'checkout-not-clean' || entry.reason === 'checkout-not-at-candidate');
+  const skips = block.skipped.filter(
+    (entry) => entry.reason === 'checkout-not-clean' || entry.reason === 'checkout-not-at-candidate',
+  );
   if (!checkout?.reused || skips.length === 0 || block.checks.length > 1) return undefined;
   const [{ reason, paths = [], pathsOmitted }] = skips;
   const named = paths.length ? ` (${paths.join(', ')}${pathsOmitted ? `, and ${pathsOmitted} more` : ''})` : '';
@@ -248,10 +369,13 @@ function checkoutWarning({ block, checkout }) {
  */
 async function rejectedRecords({ target, base }) {
   const names = await readdir(join(target.root, target.relative)).catch(() => []);
-  const files = names.filter(name => RECORD_NAME.test(name)).sort().map(name => join(target.root, target.relative, name));
+  const files = names
+    .filter((name) => RECORD_NAME.test(name))
+    .sort()
+    .map((name) => join(target.root, target.relative, name));
   if (!files.length) return [];
   const results = await checkRecords({ project: target.root, files, base });
-  return results.flatMap(({ file, violations }) => violations.map(violation => ({ file, ...violation })));
+  return results.flatMap(({ file, violations }) => violations.map((violation) => ({ file, ...violation })));
 }
 
 /**
@@ -263,8 +387,19 @@ async function assertRound({ target, id, round, base, candidate }) {
   const name = `${id}.md`;
   const text = `- Review round in this job, and prior review IDs: ${round}\n- Base commit SHA: ${base}\n- Candidate commit SHA, or reproducible snapshot identity: ${candidate}\n`;
   const jobRecords = await siblingRecordsOf(join(target.root, ...target.relative.split('/'), name));
-  const violations = roundViolations({ text, name, jobRecords, chainsFrom: await chainsFor(target.root, text, jobRecords) });
-  if (violations.length) throw recordError('invalid-record', { violations: withRuleHints(violations, 'V').map(violation => ({ file: join(target.root, ...target.relative.split('/'), name), ...violation })) });
+  const violations = roundViolations({
+    text,
+    name,
+    jobRecords,
+    chainsFrom: await chainsFor(target.root, text, jobRecords),
+  });
+  if (violations.length)
+    throw recordError('invalid-record', {
+      violations: withRuleHints(violations, 'V').map((violation) => ({
+        file: join(target.root, ...target.relative.split('/'), name),
+        ...violation,
+      })),
+    });
 }
 
 // A check an attempt reports names the commit it ran at after the word "at".
@@ -272,7 +407,9 @@ const RAN_AT = /\bat\s+(?:commit\s+)?([0-9a-f]{40})(?![0-9a-f])/giu;
 
 /** The latest attempt record of the job, the one under review, or undefined when the job has none. */
 async function latestAttempt(target) {
-  const names = (await readdir(join(target.root, ...target.relative.split('/'))).catch(() => [])).filter(name => /^A\d{3}\.md$/u.test(name)).sort();
+  const names = (await readdir(join(target.root, ...target.relative.split('/'))).catch(() => []))
+    .filter((name) => /^A\d{3}\.md$/u.test(name))
+    .sort();
   return names.at(-1)?.slice(0, -3);
 }
 
@@ -285,7 +422,9 @@ async function assertRecordedChecks({ target, git, attempt, candidate }) {
   if (attempt === undefined) return;
   const text = await readFile(join(target.root, ...target.relative.split('/'), `${attempt}.md`), 'utf8');
   const ranAt = new Map();
-  for (const { entry } of reportedChecks(text)) for (const match of entry.matchAll(RAN_AT)) if (!ranAt.has(match[1].toLowerCase())) ranAt.set(match[1].toLowerCase(), entry);
+  for (const { entry } of reportedChecks(text))
+    for (const match of entry.matchAll(RAN_AT))
+      if (!ranAt.has(match[1].toLowerCase())) ranAt.set(match[1].toLowerCase(), entry);
   for (const [commit, entry] of ranAt) {
     let changed;
     try {
@@ -293,7 +432,12 @@ async function assertRecordedChecks({ target, git, attempt, candidate }) {
     } catch {
       throw recordError('commit-not-found', { field: attempt });
     }
-    if (changed.some(path => !path.startsWith(`${target.state}/`))) throw recordError('recorded-checks-other-code', { field: attempt, expected: candidate, detail: `${attempt} reports a check "at ${commit}" and the candidate differs from that commit in more than records; entry read: "${entry.slice(0, 160)}". ${ruleHint('recorded-checks-other-code', 'A')}` });
+    if (changed.some((path) => !path.startsWith(`${target.state}/`)))
+      throw recordError('recorded-checks-other-code', {
+        field: attempt,
+        expected: candidate,
+        detail: `${attempt} reports a check "at ${commit}" and the candidate differs from that commit in more than records; entry read: "${entry.slice(0, 160)}". ${ruleHint('recorded-checks-other-code', 'A')}`,
+      });
   }
 }
 
@@ -307,10 +451,32 @@ function shellWord(value, platform) {
 }
 
 /** The `isswf-dispatch` command that launches the prepared reviewer task, quoted for the shell of `platform`. */
-export function dispatchCommand({ factoryRoot, project, agent, taskFile, recordDir, selection, platform = process.platform }) {
+export function dispatchCommand({
+  factoryRoot,
+  project,
+  agent,
+  taskFile,
+  recordDir,
+  selection,
+  platform = process.platform,
+}) {
   const path = platform === 'win32' ? win32 : posix;
-  const words = ['node', path.join(factoryRoot, 'tools', 'isswf-dispatch.mjs'), '--project', project, '--agent', agent, '--role', 'isswf-reviewer', '--task-file', taskFile, '--record-dir', recordDir, ...(selection === undefined ? [] : ['--selection', selection])];
-  return words.map(word => shellWord(word, platform)).join(' ');
+  const words = [
+    'node',
+    path.join(factoryRoot, 'tools', 'isswf-dispatch.mjs'),
+    '--project',
+    project,
+    '--agent',
+    agent,
+    '--role',
+    'isswf-reviewer',
+    '--task-file',
+    taskFile,
+    '--record-dir',
+    recordDir,
+    ...(selection === undefined ? [] : ['--selection', selection]),
+  ];
+  return words.map((word) => shellWord(word, platform)).join(' ');
 }
 
 // The first directory name `<stem>.<id>.dispatch[-n]` no launch has created: the dispatch refuses a record directory that exists.
@@ -326,11 +492,26 @@ async function freshRecordDir(directory, stem, id) {
  * envelope, the round, the prior reviews, the attempt under review, the prompt lines the dispatch guard reads and the rules of the
  * report the record is written from.
  */
-function reviewTask({ initiative, job, id, round, prior, attempt, target, envelope, floorLine, promptLines, base, candidate }) {
-  const absolute = path => envelope.resources.find(resource => resource.path === path).absolutePath;
+function reviewTask({
+  initiative,
+  job,
+  id,
+  round,
+  prior,
+  attempt,
+  target,
+  envelope,
+  floorLine,
+  promptLines,
+  base,
+  candidate,
+}) {
+  const absolute = (path) => envelope.resources.find((resource) => resource.path === path).absolutePath;
   const role = absolute('.agents/roles/reviewer.md');
-  const child = envelope.resources.find(resource => resource.path.startsWith('.agents/hosts/')).absolutePath;
-  const methodology = envelope.resources.map(resource => resource.absolutePath).filter(path => path !== role && path !== child);
+  const child = envelope.resources.find((resource) => resource.path.startsWith('.agents/hosts/')).absolutePath;
+  const methodology = envelope.resources
+    .map((resource) => resource.absolutePath)
+    .filter((path) => path !== role && path !== child);
   return [
     `isSWF reviewer assignment: ${initiative} ${job}, review ${id}.`,
     '',
@@ -338,7 +519,7 @@ function reviewTask({ initiative, job, id, round, prior, attempt, target, envelo
     `Shared role: ${role}`,
     `Child context: ${child}`,
     'Selected methodology. Read each in full before judging and report each as read:',
-    ...methodology.map(path => `- ${path}`),
+    ...methodology.map((path) => `- ${path}`),
     '',
     `Review round: ${round}`,
     `Prior reviews: ${prior.length ? prior.join(', ') : 'none'}`,
@@ -365,7 +546,22 @@ function reviewTask({ initiative, job, id, round, prior, attempt, target, envelo
  * so a retry after a refusal re-runs the candidate-bound checks and may record different output tails.
  * It also writes the reviewer's task file beside the handoff and returns the `isswf-dispatch` command that launches it with a fresh record directory.
  */
-export async function prepareReview({ project, initiative, job, brief, checkpoint, base, candidate, since, out, host, worktree, run, replay, selection }) {
+export async function prepareReview({
+  project,
+  initiative,
+  job,
+  brief,
+  checkpoint,
+  base,
+  candidate,
+  since,
+  out,
+  host,
+  worktree,
+  run,
+  replay,
+  selection,
+}) {
   if (run !== undefined && !knownRun(run)) throw recordError('invalid-run');
   const target = await jobTarget({ project, initiative, job });
   const git = await gitIn(target.root);
@@ -381,7 +577,7 @@ export async function prepareReview({ project, initiative, job, brief, checkpoin
   let baseFrom;
   if (baseSha === undefined) {
     baseFrom = prior.at(-1);
-    baseSha = baseFrom === undefined ? undefined : reviewCandidateOf(await recordText(target, git, baseFrom) ?? '');
+    baseSha = baseFrom === undefined ? undefined : reviewCandidateOf((await recordText(target, git, baseFrom)) ?? '');
     if (baseSha === undefined) throw recordError('usage');
   }
   baseSha = resolveCommit(git, baseSha, 'base');
@@ -389,40 +585,132 @@ export async function prepareReview({ project, initiative, job, brief, checkpoin
   await assertRound({ target, id, round: prior.length + 1, base: baseSha, candidate: candidateSha });
   const attempt = await latestAttempt(target);
   await assertRecordedChecks({ target, git, attempt, candidate: candidateSha });
-  const priorTexts = await Promise.all(prior.map(id => recordText(target, git, id).then(text => text ?? '')));
+  const priorTexts = await Promise.all(prior.map((id) => recordText(target, git, id).then((text) => text ?? '')));
   await assertBriefChecks({ target, git, initiative, job, brief, checkpoint: checkpointSha });
-  const checkout = worktree === undefined ? undefined : await candidateWorktree({ root: target.root, git, path: worktree, candidate: candidateSha });
+  const checkout =
+    worktree === undefined
+      ? undefined
+      : await candidateWorktree({ root: target.root, git, path: worktree, candidate: candidateSha });
   // The checks run after the handoff's own refusals and before the handoff files are written, so a refusal leaves no record; a retry
   // re-runs them.
   let replaySummary;
   let warning;
   const checks = async () => {
-    const block = await namedChecks({ target, git, priorTexts, brief, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha, checkout: checkout?.path, skipReplay: replay === 'skip' });
-    replaySummary = { skippedByCoordinator: block.replay.skippedByCoordinator, pairs: block.replay.pairs.length, elapsedMs: block.replay.elapsedMs, budgetMs: block.replay.budgetMs };
+    const block = await namedChecks({
+      target,
+      git,
+      priorTexts,
+      brief,
+      checkpoint: checkpointSha,
+      base: baseSha,
+      candidate: candidateSha,
+      checkout: checkout?.path,
+      skipReplay: replay === 'skip',
+    });
+    replaySummary = {
+      skippedByCoordinator: block.replay.skippedByCoordinator,
+      pairs: block.replay.pairs.length,
+      elapsedMs: block.replay.elapsedMs,
+      budgetMs: block.replay.budgetMs,
+    };
     // The elapsed time differs between preparations, so it is printed here and kept out of the write-once checks file.
     const { elapsedMs, ...replayEvidence } = block.replay;
     warning = checkoutWarning({ block, checkout });
     return { ...block, replay: replayEvidence };
   };
-  const { handoff, envelope, riskFloors, promptLines } = await reviewHandoff({ project, initiative, job, brief, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha, since: sinceSha, prior, out, host, checks, selection });
+  const { handoff, envelope, riskFloors, promptLines } = await reviewHandoff({
+    project,
+    initiative,
+    job,
+    brief,
+    checkpoint: checkpointSha,
+    base: baseSha,
+    candidate: candidateSha,
+    since: sinceSha,
+    prior,
+    out,
+    host,
+    checks,
+    selection,
+  });
   const recordPath = join(target.root, ...target.relative.split('/'), `${id}.md`);
-  const lines = [`brief: ${briefOf(brief, target).path}`, `checkpoint ${checkpointSha}`, `base ${baseSha}`, ...(baseFrom ? [`base-from: ${baseFrom}`] : []), ...promptLines, ...(checkout ? [`candidate-worktree: ${checkout.path}`] : []), `review-record: ${recordPath}`];
+  const lines = [
+    `brief: ${briefOf(brief, target).path}`,
+    `checkpoint ${checkpointSha}`,
+    `base ${baseSha}`,
+    ...(baseFrom ? [`base-from: ${baseFrom}`] : []),
+    ...promptLines,
+    ...(checkout ? [`candidate-worktree: ${checkout.path}`] : []),
+    `review-record: ${recordPath}`,
+  ];
   const directory = dirname(handoff.path);
   const stem = `${job}-${candidateSha.slice(0, 12)}`;
   const taskFile = join(directory, `${stem}.${id}.task.md`);
   const recordDir = await freshRecordDir(directory, stem, id);
   const { path: record } = await createRecord({
-    project, initiative, job, kind: 'review', id, role: 'reviewer', brief, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha,
-    model: envelope.reviewer.model, effort: envelope.reviewer.effort, run, round: String(prior.length + 1), floorLine: riskFloors.line,
+    project,
+    initiative,
+    job,
+    kind: 'review',
+    id,
+    role: 'reviewer',
+    brief,
+    checkpoint: checkpointSha,
+    base: baseSha,
+    candidate: candidateSha,
+    model: envelope.reviewer.model,
+    effort: envelope.reviewer.effort,
+    run,
+    round: String(prior.length + 1),
+    floorLine: riskFloors.line,
   });
-  await writeOnce(taskFile, Buffer.from(reviewTask({ initiative, job, id, round: prior.length + 1, prior, attempt, target, envelope, floorLine: riskFloors.line, promptLines: lines, base: baseSha, candidate: candidateSha }), 'utf8'));
+  await writeOnce(
+    taskFile,
+    Buffer.from(
+      reviewTask({
+        initiative,
+        job,
+        id,
+        round: prior.length + 1,
+        prior,
+        attempt,
+        target,
+        envelope,
+        floorLine: riskFloors.line,
+        promptLines: lines,
+        base: baseSha,
+        candidate: candidateSha,
+      }),
+      'utf8',
+    ),
+  );
   return {
-    ok: true, initiative, job, id, record, handoff, checkpoint: checkpointSha, base: baseSha, candidate: candidateSha, round: prior.length + 1, priorReviews: prior,
+    ok: true,
+    initiative,
+    job,
+    id,
+    record,
+    handoff,
+    checkpoint: checkpointSha,
+    base: baseSha,
+    candidate: candidateSha,
+    round: prior.length + 1,
+    priorReviews: prior,
     ...(baseFrom ? { baseFrom } : {}),
     ...(checkout ? { worktree: checkout.path, worktreeReused: checkout.reused } : {}),
     ...(warning && { warnings: [warning] }),
-    promptLines: lines, taskFile, recordDir, replay: replaySummary,
-    dispatch: dispatchCommand({ factoryRoot: FACTORY_ROOT, project: target.root, agent: envelope.reviewer.host, taskFile, recordDir, selection }),
+    promptLines: lines,
+    taskFile,
+    recordDir,
+    replay: replaySummary,
+    dispatch: dispatchCommand({
+      factoryRoot: FACTORY_ROOT,
+      project: target.root,
+      agent: envelope.reviewer.host,
+      taskFile,
+      recordDir,
+      selection,
+    }),
   };
 }
 
@@ -434,12 +722,28 @@ export async function prepareReview({ project, initiative, job, brief, checkpoin
  */
 export async function recordReview({ project, initiative, job, record, result }) {
   let dispatch;
-  try { dispatch = JSON.parse(await readFile(result, 'utf8')); } catch { throw recordError('result-invalid', { field: 'result' }); }
-  if (dispatch?.kind !== 'isswf.dispatch' || Number.isNaN(Date.parse(dispatch.startedAt))) throw recordError('result-invalid', { field: 'result' });
-  if (typeof dispatch.finalText !== 'string' || dispatch.finalText.trim() === '') throw recordError('result-no-report', { field: 'finalText' });
-  const run = typeof dispatch.sessionId === 'string' && dispatch.sessionId !== '' ? `${dispatch.agent === 'pi' ? 'pi' : 'claude'} session=${dispatch.sessionId}`
-    : `dispatch id=${dispatch.dispatchId} dir=${dispatch.recordDir}`;
-  const written = await writeReviewFromReport({ project, initiative, job, record, reportText: dispatch.finalText, timestamp: new Date(dispatch.startedAt).toISOString(), run });
+  try {
+    dispatch = JSON.parse(await readFile(result, 'utf8'));
+  } catch {
+    throw recordError('result-invalid', { field: 'result' });
+  }
+  if (dispatch?.kind !== 'isswf.dispatch' || Number.isNaN(Date.parse(dispatch.startedAt)))
+    throw recordError('result-invalid', { field: 'result' });
+  if (typeof dispatch.finalText !== 'string' || dispatch.finalText.trim() === '')
+    throw recordError('result-no-report', { field: 'finalText' });
+  const run =
+    typeof dispatch.sessionId === 'string' && dispatch.sessionId !== ''
+      ? `${dispatch.agent === 'pi' ? 'pi' : 'claude'} session=${dispatch.sessionId}`
+      : `dispatch id=${dispatch.dispatchId} dir=${dispatch.recordDir}`;
+  const written = await writeReviewFromReport({
+    project,
+    initiative,
+    job,
+    record,
+    reportText: dispatch.finalText,
+    timestamp: new Date(dispatch.startedAt).toISOString(),
+    run,
+  });
   // The record is written as the reviewer reported it; a grade below the coordinator's floor is returned so the coordinator sees it before the record check refuses it.
   return { ...written, belowFloor: mergeRiskFloorViolations(await readFile(written.path, 'utf8')) };
 }
@@ -450,24 +754,63 @@ const OPTIONAL = ['--base', '--out', '--host', '--worktree', '--run', '--since',
 
 /** Parses `prepare|record --flag VALUE ...`: every required flag once, each optional flag at most once. */
 function parseArgs([command, ...parts]) {
-  const [required, optional] = command === 'prepare' ? [REQUIRED, OPTIONAL] : command === 'record' ? [RECORD_REQUIRED, []] : [];
+  const [required, optional] =
+    command === 'prepare' ? [REQUIRED, OPTIONAL] : command === 'record' ? [RECORD_REQUIRED, []] : [];
   if (!required) throw recordError('usage');
   const args = {};
   for (let i = 0; i < parts.length; i += 2) {
     const [flag, value] = [parts[i], parts[i + 1]];
-    if (![...required, ...optional].includes(flag) || value === undefined || Object.hasOwn(args, flag)) throw recordError('usage');
+    if (![...required, ...optional].includes(flag) || value === undefined || Object.hasOwn(args, flag))
+      throw recordError('usage');
     args[flag] = value;
   }
-  if (required.some(flag => args[flag] === undefined)) throw recordError('usage');
+  if (required.some((flag) => args[flag] === undefined)) throw recordError('usage');
   return { command, args };
 }
 
 async function run(argv) {
   const { command, args } = parseArgs(argv);
-  if (command === 'record') return recordReview({ project: args['--project'], initiative: args['--initiative'], job: args['--job'], record: args['--record'], result: args['--result'] });
-  const [project, initiative, job, brief, checkpoint, candidate, base, out, host, worktree, launch, since, replay, selection] = [...REQUIRED, ...OPTIONAL].map(flag => args[flag]);
+  if (command === 'record')
+    return recordReview({
+      project: args['--project'],
+      initiative: args['--initiative'],
+      job: args['--job'],
+      record: args['--record'],
+      result: args['--result'],
+    });
+  const [
+    project,
+    initiative,
+    job,
+    brief,
+    checkpoint,
+    candidate,
+    base,
+    out,
+    host,
+    worktree,
+    launch,
+    since,
+    replay,
+    selection,
+  ] = [...REQUIRED, ...OPTIONAL].map((flag) => args[flag]);
   if (replay !== undefined && replay !== 'skip') throw recordError('usage');
-  return prepareReview({ project, initiative, job, brief, checkpoint, base, candidate, since, out, host, worktree, run: launch, replay, selection });
+  return prepareReview({
+    project,
+    initiative,
+    job,
+    brief,
+    checkpoint,
+    base,
+    candidate,
+    since,
+    out,
+    host,
+    worktree,
+    run: launch,
+    replay,
+    selection,
+  });
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -476,7 +819,16 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     for (const warning of result.warnings ?? []) console.error(`warning: ${warning}`);
     console.log(JSON.stringify(result));
   } catch (error) {
-    console.log(JSON.stringify({ ok: false, ...planErrorDetail(error), ...(error.field && { field: error.field }), ...(error.expected && { expected: error.expected }), ...(error.planError && { planError: error.planError }), ...(error.violations && { violations: error.violations }) }));
+    console.log(
+      JSON.stringify({
+        ok: false,
+        ...planErrorDetail(error),
+        ...(error.field && { field: error.field }),
+        ...(error.expected && { expected: error.expected }),
+        ...(error.planError && { planError: error.planError }),
+        ...(error.violations && { violations: error.violations }),
+      }),
+    );
     process.exitCode = 1;
   }
 }

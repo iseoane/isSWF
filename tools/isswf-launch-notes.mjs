@@ -8,7 +8,12 @@ import { RECORD_NAME } from './isswf-snapshot-core.mjs';
 export async function launchesFor() {
   const dir = join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), ...NOTE_DIR);
   const launches = [];
-  try { for (const name of await readdir(dir)) launches.push(...(parseNote(await readFile(join(dir, name), 'utf8').catch(() => '')) ?? [])); } catch { /* no notes */ }
+  try {
+    for (const name of await readdir(dir))
+      launches.push(...(parseNote(await readFile(join(dir, name), 'utf8').catch(() => '')) ?? []));
+  } catch {
+    /* no notes */
+  }
   return launches.filter(({ run }) => run);
 }
 
@@ -16,7 +21,15 @@ export async function launchesFor() {
 export async function siblingRecordsOf(path) {
   const own = basename(path);
   const dir = dirname(path);
-  try { return await Promise.all((await readdir(dir)).filter(name => RECORD_NAME.test(name) && name !== own).map(async name => ({ name, text: await readFile(join(dir, name), 'utf8') }))); } catch { return []; }
+  try {
+    return await Promise.all(
+      (await readdir(dir))
+        .filter((name) => RECORD_NAME.test(name) && name !== own)
+        .map(async (name) => ({ name, text: await readFile(join(dir, name), 'utf8') })),
+    );
+  } catch {
+    return [];
+  }
 }
 
 /** The texts of the other records in the directory of the record at `path`. */

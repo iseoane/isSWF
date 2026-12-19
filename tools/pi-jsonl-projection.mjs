@@ -14,9 +14,10 @@ class Rejection extends Error {}
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 // A whitelisted field that is absent projects as null.
 const field = (object, key) => (Object.hasOwn(object, key) ? object[key] : null);
-const isRecognizedBlock = (block) => isObject(block)
-  && ((field(block, 'type') === 'text' && typeof field(block, 'text') === 'string')
-    || (field(block, 'type') === 'thinking' && typeof field(block, 'thinking') === 'string'));
+const isRecognizedBlock = (block) =>
+  isObject(block) &&
+  ((field(block, 'type') === 'text' && typeof field(block, 'text') === 'string') ||
+    (field(block, 'type') === 'thinking' && typeof field(block, 'thinking') === 'string'));
 
 function projectAssistant(message, lineNumber) {
   const content = field(message, 'content');
@@ -31,7 +32,7 @@ function projectAssistant(message, lineNumber) {
       stopReason: field(message, 'stopReason'),
       errorMessage: field(message, 'errorMessage'),
       // Only text blocks leave this filter; thinking blocks are dropped here.
-      content: content.filter(block => block.type === 'text').map(block => ({ type: 'text', text: block.text })),
+      content: content.filter((block) => block.type === 'text').map((block) => ({ type: 'text', text: block.text })),
     },
   };
 }
@@ -45,8 +46,11 @@ function projectEvent(event, lineNumber) {
   if (type === 'agent_settled') return { type, aborted: field(event, 'aborted') };
   if (type === 'message_end') {
     const message = field(event, 'message');
-    if (message !== null && !isObject(message)) throw new Rejection(`line ${lineNumber}: message_end message is not a JSON object`);
-    return message !== null && field(message, 'role') === 'assistant' ? projectAssistant(message, lineNumber) : undefined;
+    if (message !== null && !isObject(message))
+      throw new Rejection(`line ${lineNumber}: message_end message is not a JSON object`);
+    return message !== null && field(message, 'role') === 'assistant'
+      ? projectAssistant(message, lineNumber)
+      : undefined;
   }
   // Suffixed adverse names such as auto_retry_start match too; non-string types are compared by their JSON text.
   const typeText = typeof type === 'string' ? type : JSON.stringify(type);

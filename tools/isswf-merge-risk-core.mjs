@@ -24,7 +24,10 @@ export function mergeRiskMode(setupText) {
  * review the level is `none` and there is no record.
  */
 export function lastReview(paths, read) {
-  const last = paths.filter(path => REVIEW.test(path)).sort((a, b) => REVIEW.exec(a)[1].localeCompare(REVIEW.exec(b)[1])).at(-1);
+  const last = paths
+    .filter((path) => REVIEW.test(path))
+    .sort((a, b) => REVIEW.exec(a)[1].localeCompare(REVIEW.exec(b)[1]))
+    .at(-1);
   if (last === undefined) return { level: 'none' };
   return { level: mergeRiskLevel(read(last)) ?? 'none', record: REVIEW.exec(last)[1] };
 }
@@ -38,10 +41,18 @@ export function mergeRiskVerdict({ mode, level, record, planText, job }) {
   const evidence = `merge risk: ${level} (${record ?? 'no review record'})`;
   if (mode !== 'enforce' || level === 'low') return { evidence };
   const namesJob = new RegExp(`(?<![\\w-])${job}(?![\\w-])`, 'u');
-  const decision = decisionEntries(planText).find(entry => namesJob.test(entry.text) && /merge risk/iu.test(entry.text));
-  if (decision) return { evidence: `${evidence}, admitted by the Decisions entry of ${decision.date}`, decision: decision.text };
+  const decision = decisionEntries(planText).find(
+    (entry) => namesJob.test(entry.text) && /merge risk/iu.test(entry.text),
+  );
+  if (decision)
+    return { evidence: `${evidence}, admitted by the Decisions entry of ${decision.date}`, decision: decision.text };
   return {
     evidence,
-    refusal: { code: 'merge-risk-not-low', level, record: record ?? null, next: `the operator's decision admits it: a dated entry of the plan's "## Decisions" section that names ${job} and contains "merge risk", for example "- <YYYY-MM-DD>: ${job} merges at merge risk ${level} (operator).", then rerun this command` },
+    refusal: {
+      code: 'merge-risk-not-low',
+      level,
+      record: record ?? null,
+      next: `the operator's decision admits it: a dated entry of the plan's "## Decisions" section that names ${job} and contains "merge risk", for example "- <YYYY-MM-DD>: ${job} merges at merge risk ${level} (operator).", then rerun this command`,
+    },
   };
 }

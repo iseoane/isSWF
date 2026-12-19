@@ -15,20 +15,26 @@ const INCOMPLETE_REASON = 'Projects set up before the inventory existed are not 
 const SWEEP_MS = 14 * 24 * 60 * 60 * 1000;
 const SWEEP_BASIS = 'documented host behavior, not guaranteed';
 const PI_NOTE = 'Pi updates the checkout in place and keeps no previous copy';
-const fail = code => Object.assign(Error(code), { code });
+const fail = (code) => Object.assign(Error(code), { code });
 
 /**
  * The per-user inventory file: `ISSWF_INVENTORY` when set, else the platform's state directory. Windows and Linux share no default.
  * The rule lives in `tools/isswf-director-pane-core.mjs`, which the host panes load without Node built-ins.
  */
 export function inventoryPath({ platform = process.platform, env = process.env, home = homedir() } = {}) {
-  return inventoryLocation({ platform, env, home, join, isAbsolute: (platform === 'win32' ? win32 : posix).isAbsolute });
+  return inventoryLocation({
+    platform,
+    env,
+    home,
+    join,
+    isAbsolute: (platform === 'win32' ? win32 : posix).isAbsolute,
+  });
 }
 
 /** The identity of a project path for matching: Windows paths differ only by case when they name the same directory. */
 export const projectKey = (path, platform = process.platform) => (platform === 'win32' ? path.toLowerCase() : path);
 
-const isDirectory = async path => (await lstat(path).catch(() => undefined))?.isDirectory() === true;
+const isDirectory = async (path) => (await lstat(path).catch(() => undefined))?.isDirectory() === true;
 
 async function readInventory(file) {
   let text;
@@ -41,9 +47,18 @@ async function readInventory(file) {
     throw error.code === 'inventory-unreadable' ? error : fail('inventory-unreadable');
   }
   let data;
-  try { data = JSON.parse(text); } catch { throw fail('inventory-unreadable'); }
-  const wellFormed = entry => typeof entry?.path === 'string' && ['.isswf', '.factory'].includes(entry.stateDir) && entry.hosts !== null && typeof entry.hosts === 'object';
-  if (data?.schemaVersion !== 1 || !Array.isArray(data.projects) || !data.projects.every(wellFormed)) throw fail('inventory-unreadable');
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw fail('inventory-unreadable');
+  }
+  const wellFormed = (entry) =>
+    typeof entry?.path === 'string' &&
+    ['.isswf', '.factory'].includes(entry.stateDir) &&
+    entry.hosts !== null &&
+    typeof entry.hosts === 'object';
+  if (data?.schemaVersion !== 1 || !Array.isArray(data.projects) || !data.projects.every(wellFormed))
+    throw fail('inventory-unreadable');
   return data;
 }
 
@@ -52,30 +67,51 @@ async function writeInventory(file, data) {
   const temp = join(dirname(file), `.${basename(file)}.${randomBytes(6).toString('hex')}.tmp`);
   try {
     const handle = await open(temp, 'wx');
-    try { await handle.writeFile(`${JSON.stringify(data, null, 2)}\n`); await handle.sync(); } finally { await handle.close(); }
+    try {
+      await handle.writeFile(`${JSON.stringify(data, null, 2)}\n`);
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
     await rename(temp, file);
-  } catch (error) { await unlink(temp).catch(() => {}); throw error; }
+  } catch (error) {
+    await unlink(temp).catch(() => {});
+    throw error;
+  }
 }
 
 /**
  * Adds or updates the entry of the Git root `project` with the host's version. Nothing is written for a path that is not a Git root
  * with a state directory, or when the inventory file is unreadable. Two setups racing on the file can lose one update; the next setup of that project restores it.
  */
-export async function recordProject({ project, host, version, file = inventoryPath(), platform = process.platform, now = new Date() }) {
+export async function recordProject({
+  project,
+  host,
+  version,
+  file = inventoryPath(),
+  platform = process.platform,
+  now = new Date(),
+}) {
   if (typeof project !== 'string' || !isAbsolute(project)) throw fail('invalid-project');
   if (!HOSTS.includes(host)) throw fail('invalid-host');
   if (typeof version !== 'string' || !VERSION.test(version)) throw fail('invalid-version');
-  const root = await realpath(resolve(project)).catch(() => { throw fail('project-not-found'); });
+  const root = await realpath(resolve(project)).catch(() => {
+    throw fail('project-not-found');
+  });
   if (!(await lstat(join(root, '.git')).catch(() => undefined))) throw fail('not-a-git-root');
-  if (!(await isDirectory(join(root, '.isswf'))) && !(await isDirectory(join(root, '.factory')))) throw fail('state-not-found');
-  if (await isDirectory(join(root, '.isswf')) && await isDirectory(join(root, '.factory'))) throw fail('state-ambiguous');
+  if (!(await isDirectory(join(root, '.isswf'))) && !(await isDirectory(join(root, '.factory'))))
+    throw fail('state-not-found');
+  if ((await isDirectory(join(root, '.isswf'))) && (await isDirectory(join(root, '.factory'))))
+    throw fail('state-ambiguous');
   const stateDir = stateDirectory(root);
   const data = await readInventory(file);
   const key = projectKey(root, platform);
   const recordedAt = now.toISOString().replace(/\.\d+Z$/u, 'Z');
-  const existing = data.projects.find(entry => projectKey(entry.path, platform) === key);
+  const existing = data.projects.find((entry) => projectKey(entry.path, platform) === key);
   const entry = { path: root, stateDir, hosts: { ...existing?.hosts, [host]: { version, recordedAt } } };
-  data.projects = existing ? data.projects.map(candidate => (candidate === existing ? entry : candidate)) : [...data.projects, entry];
+  data.projects = existing
+    ? data.projects.map((candidate) => (candidate === existing ? entry : candidate))
+    : [...data.projects, entry];
   await writeInventory(file, data);
   return { ok: true, inventory: file, project: entry, updated: existing !== undefined };
 }
@@ -83,10 +119,12 @@ export async function recordProject({ project, host, version, file = inventoryPa
 /** Reads the inventory without changing it; an entry whose path or state directory is gone is reported `stale`, never removed. */
 export async function listProjects({ file = inventoryPath() } = {}) {
   const { projects } = await readInventory(file);
-  const listed = await Promise.all(projects.map(async entry => {
-    const exists = await isDirectory(join(entry.path, entry.stateDir));
-    return { ...entry, exists, stale: !exists };
-  }));
+  const listed = await Promise.all(
+    projects.map(async (entry) => {
+      const exists = await isDirectory(join(entry.path, entry.stateDir));
+      return { ...entry, exists, stale: !exists };
+    }),
+  );
   return { ok: true, inventory: file, complete: false, reason: INCOMPLETE_REASON, projects: listed };
 }
 
@@ -107,20 +145,35 @@ async function readText(file) {
     const info = await lstat(file);
     if (!info.isFile() || info.size > MAX_BYTES) return { status: 'unreadable' };
     return { text: await readFile(file, 'utf8') };
-  } catch (error) { return { status: ['ENOENT', 'ENOTDIR'].includes(error.code) ? 'absent' : 'unreadable' }; }
+  } catch (error) {
+    return { status: ['ENOENT', 'ENOTDIR'].includes(error.code) ? 'absent' : 'unreadable' };
+  }
 }
 
 async function readJson(file) {
   const { text, status } = await readText(file);
   if (text === undefined) return { status };
-  try { return { data: JSON.parse(text) }; } catch { return { status: 'unreadable' }; }
+  try {
+    return { data: JSON.parse(text) };
+  } catch {
+    return { status: 'unreadable' };
+  }
 }
 
-const onlyValue = values => (new Set(values).size === 1 ? values[0] : null);
+const onlyValue = (values) => (new Set(values).size === 1 ? values[0] : null);
 /** A source without its protocol, `user@` prefix and `@ref` suffix; the ref is everything from the first `@` that is not a scope's leading one, so it may contain `/`. */
-const withoutRef = source => source.replace(/^(?:https?|ssh|git):\/\//u, '').replace(/^[^/:@]+@/u, '').replace(/(?!^)@.*$/su, '');
+const withoutRef = (source) =>
+  source
+    .replace(/^(?:https?|ssh|git):\/\//u, '')
+    .replace(/^[^/:@]+@/u, '')
+    .replace(/(?!^)@.*$/su, '');
 /** The package a source names: its last path segment without the ref or a `.git` suffix. */
-const packageName = source => withoutRef(source.replace(/^(?:git|npm):(?!\/\/)/u, '')).replace(/\.git$/u, '').split(/[/\\:]/u).pop().toLowerCase();
+const packageName = (source) =>
+  withoutRef(source.replace(/^(?:git|npm):(?!\/\/)/u, ''))
+    .replace(/\.git$/u, '')
+    .split(/[/\\:]/u)
+    .pop()
+    .toLowerCase();
 
 /** The Claude plugin cache's isSWF versions, from the host's registration file; reads only and never creates a directory. */
 async function claudeVersions(home, platform) {
@@ -128,36 +181,55 @@ async function claudeVersions(home, platform) {
   if (parsed.status) return parsed;
   const { version, plugins } = parsed.data ?? {};
   if (version !== 2 || plugins === null || typeof plugins !== 'object') return { status: 'unreadable' };
-  const entries = Object.entries(plugins).filter(([id]) => id.split('@')[0] === 'isswf').flatMap(([, list]) => (Array.isArray(list) ? list : [null]));
-  if (!entries.every(entry => typeof entry?.installPath === 'string' && isAbsolute(entry.installPath))) return { status: 'unreadable' };
+  const entries = Object.entries(plugins)
+    .filter(([id]) => id.split('@')[0] === 'isswf')
+    .flatMap(([, list]) => (Array.isArray(list) ? list : [null]));
+  if (!entries.every((entry) => typeof entry?.installPath === 'string' && isAbsolute(entry.installPath)))
+    return { status: 'unreadable' };
   if (entries.length === 0) return { status: 'absent' };
-  const registrations = key => entries.filter(entry => projectKey(resolve(entry.installPath), platform) === key);
+  const registrations = (key) => entries.filter((entry) => projectKey(resolve(entry.installPath), platform) === key);
   const versions = [];
-  for (const cache of new Set(entries.map(entry => dirname(resolve(entry.installPath))))) {
+  for (const cache of new Set(entries.map((entry) => dirname(resolve(entry.installPath))))) {
     const children = await readdir(cache, { withFileTypes: true }).catch(() => []);
-    for (const child of children.filter(candidate => candidate.isDirectory()).sort((a, b) => a.name.localeCompare(b.name))) {
+    for (const child of children
+      .filter((candidate) => candidate.isDirectory())
+      .sort((a, b) => a.name.localeCompare(b.name))) {
       const active = registrations(projectKey(join(cache, child.name), platform));
       const marker = (await readText(join(cache, child.name, '.orphaned_at'))).text;
       const orphanedMs = marker === undefined ? undefined : Number(marker.trim());
-      const usable = Number.isSafeInteger(orphanedMs) && orphanedMs > 0 && Number.isFinite(new Date(orphanedMs + SWEEP_MS).getTime());
+      const usable =
+        Number.isSafeInteger(orphanedMs) &&
+        orphanedMs > 0 &&
+        Number.isFinite(new Date(orphanedMs + SWEEP_MS).getTime());
       versions.push({
         version: child.name,
         active: active.length > 0,
-        scopes: [...new Set(active.map(entry => entry.scope).filter(scope => typeof scope === 'string'))].sort(),
-        ...(marker !== undefined && { orphanedAt: usable ? new Date(orphanedMs).toISOString() : null, expectedSweepAt: usable ? new Date(orphanedMs + SWEEP_MS).toISOString() : null }),
+        scopes: [...new Set(active.map((entry) => entry.scope).filter((scope) => typeof scope === 'string'))].sort(),
+        ...(marker !== undefined && {
+          orphanedAt: usable ? new Date(orphanedMs).toISOString() : null,
+          expectedSweepAt: usable ? new Date(orphanedMs + SWEEP_MS).toISOString() : null,
+        }),
         ...(usable && { basis: SWEEP_BASIS }),
       });
     }
   }
-  return { status: 'present', activeVersion: onlyValue(entries.map(entry => entry.version).filter(item => typeof item === 'string')), versions };
+  return {
+    status: 'present',
+    activeVersion: onlyValue(entries.map((entry) => entry.version).filter((item) => typeof item === 'string')),
+    versions,
+  };
 }
 
 /** The managed checkout path segments for a `git:` source such as `git:github.com/owner/repo@ref`, or null when the source is not one. */
 function managedCheckout(source) {
   if (!source.startsWith('git:')) return null;
-  const rest = withoutRef(source.slice(4)).replace(/^([^/:]+):/u, '$1/').replace(/\.git$/u, '');
+  const rest = withoutRef(source.slice(4))
+    .replace(/^([^/:]+):/u, '$1/')
+    .replace(/\.git$/u, '');
   const segments = rest.split('/');
-  return segments.length >= 2 && segments.every(segment => segment && segment !== '.' && segment !== '..') ? segments : null;
+  return segments.length >= 2 && segments.every((segment) => segment && segment !== '.' && segment !== '..')
+    ? segments
+    : null;
 }
 
 /** The commit a checkout's `.git/HEAD` names, read as files so no `git` runs; null when it cannot be resolved that way. */
@@ -171,7 +243,12 @@ async function checkoutCommit(checkout) {
   const loose = (await readText(join(checkout, '.git', ...ref.split('/')))).text?.trim();
   if (loose !== undefined && sha.test(loose)) return loose;
   const packed = (await readText(join(checkout, '.git', 'packed-refs'))).text ?? '';
-  return packed.split(/\r?\n/u).map(line => /^([0-9a-f]{40}) (\S+)$/u.exec(line)).find(match => match?.[2] === ref)?.[1] ?? null;
+  return (
+    packed
+      .split(/\r?\n/u)
+      .map((line) => /^([0-9a-f]{40}) (\S+)$/u.exec(line))
+      .find((match) => match?.[2] === ref)?.[1] ?? null
+  );
 }
 
 async function piPackage(home, source) {
@@ -180,7 +257,15 @@ async function piPackage(home, source) {
   const checkout = join(home, 'agent', 'git', ...location);
   if (!(await isDirectory(checkout))) return { source, checkout, status: 'absent' };
   const version = (await readJson(join(checkout, 'package.json'))).data?.version;
-  return { source, checkout, status: 'present', version: VERSION.test(version) ? version : 'unknown', commit: await checkoutCommit(checkout), previousCopies: 0, note: PI_NOTE };
+  return {
+    source,
+    checkout,
+    status: 'present',
+    version: VERSION.test(version) ? version : 'unknown',
+    commit: await checkoutCommit(checkout),
+    previousCopies: 0,
+    note: PI_NOTE,
+  };
 }
 
 /** Pi's registered isSWF packages and their managed checkouts. */
@@ -189,19 +274,35 @@ async function piVersions(home) {
   if (parsed.status) return parsed;
   const { packages = [] } = parsed.data ?? {};
   if (!Array.isArray(packages)) return { status: 'unreadable' };
-  const sources = packages.map(entry => (typeof entry === 'string' ? entry : entry?.source)).filter(source => typeof source === 'string' && packageName(source) === 'isswf');
+  const sources = packages
+    .map((entry) => (typeof entry === 'string' ? entry : entry?.source))
+    .filter((source) => typeof source === 'string' && packageName(source) === 'isswf');
   if (sources.length === 0) return { status: 'absent' };
-  const found = await Promise.all(sources.map(source => piPackage(home, source)));
-  return { status: 'present', activeVersion: onlyValue(found.map(item => item.version).filter(item => item && item !== 'unknown')), packages: found };
+  const found = await Promise.all(sources.map((source) => piPackage(home, source)));
+  return {
+    status: 'present',
+    activeVersion: onlyValue(found.map((item) => item.version).filter((item) => item && item !== 'unknown')),
+    packages: found,
+  };
 }
 
-const compareVersions = (recorded, installed) => ([recorded, installed].every(version => typeof version === 'string' && version !== 'unknown') ? (recorded === installed ? 'matches' : 'differs') : 'unknown');
+const compareVersions = (recorded, installed) =>
+  [recorded, installed].every((version) => typeof version === 'string' && version !== 'unknown')
+    ? recorded === installed
+      ? 'matches'
+      : 'differs'
+    : 'unknown';
 
 /**
  * Reports the isSWF versions each host has installed and whether each inventoried project recorded the active one. It only reads
  * the named host files and the inventory; it never runs `claude`, `pi` or `git`, and never creates, moves or deletes anything.
  */
-export async function versionReport({ file = inventoryPath(), claudeHome = join(homedir(), '.claude'), piHome = join(homedir(), '.pi'), platform = process.platform } = {}) {
+export async function versionReport({
+  file = inventoryPath(),
+  claudeHome = join(homedir(), '.claude'),
+  piHome = join(homedir(), '.pi'),
+  platform = process.platform,
+} = {}) {
   if (!isAbsolute(claudeHome) || !isAbsolute(piHome)) throw fail('invalid-home-path');
   const { projects } = await readInventory(file);
   const claude = await claudeVersions(claudeHome, platform);
@@ -209,7 +310,16 @@ export async function versionReport({ file = inventoryPath(), claudeHome = join(
   const installed = { claude: claude.activeVersion ?? null, pi: pi.activeVersion ?? null };
   const compared = projects.map(({ path, hosts }) => ({
     path,
-    hosts: Object.fromEntries(HOSTS.filter(host => hosts[host]).map(host => [host, { recorded: hosts[host].version, installed: installed[host], status: compareVersions(hosts[host].version, installed[host]) }])),
+    hosts: Object.fromEntries(
+      HOSTS.filter((host) => hosts[host]).map((host) => [
+        host,
+        {
+          recorded: hosts[host].version,
+          installed: installed[host],
+          status: compareVersions(hosts[host].version, installed[host]),
+        },
+      ]),
+    ),
   }));
   return { ok: true, inventory: file, complete: false, reason: INCOMPLETE_REASON, claude, pi, projects: compared };
 }
@@ -224,7 +334,7 @@ function parseArgs([command, ...parts]) {
     if (![...spec, ...optional].includes(flag) || value === undefined || Object.hasOwn(args, flag)) throw fail('usage');
     args[flag] = value;
   }
-  if (spec.some(flag => args[flag] === undefined)) throw fail('usage');
+  if (spec.some((flag) => args[flag] === undefined)) throw fail('usage');
   return { command, args };
 }
 
@@ -237,6 +347,10 @@ async function run(argv) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try { console.log(JSON.stringify(await run(process.argv.slice(2)))); }
-  catch (error) { console.log(JSON.stringify({ ok: false, ...planErrorDetail(error) })); process.exitCode = 1; }
+  try {
+    console.log(JSON.stringify(await run(process.argv.slice(2))));
+  } catch (error) {
+    console.log(JSON.stringify({ ok: false, ...planErrorDetail(error) }));
+    process.exitCode = 1;
+  }
 }

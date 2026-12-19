@@ -11,8 +11,8 @@ try {
   console.error(`isswf-wait: ${error.message}`);
   process.exit(2);
 }
-const read = path => readFile(path, 'utf8').catch(() => undefined);
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const read = (path) => readFile(path, 'utf8').catch(() => undefined);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const outcome = await waitForRuns(options.targets, { ...options, read, now: Date.now, sleep });
 console.log(JSON.stringify(outcome, null, 2));
 process.exitCode = outcome.ok ? 0 : 1;
