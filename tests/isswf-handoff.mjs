@@ -324,7 +324,7 @@ try {
     // Codegraph answers when the project is indexed and its answer names files the candidate holds; otherwise the Git search answers and names itself.
     const { findConsumers } = await import(pathToFileURL(join(source, 'tools/isswf-handoff.mjs')));
     const diffText = git(root, 'diff', libBase, libCandidate);
-    const common = { root, git: args => git(root, ...args), candidate: libCandidate, changed: ['src/lib.mjs'], diffText };
+    const common = { root, git: args => git(root, ...args), candidate: libCandidate, changed: ['src/lib.mjs'], diffText, platform: 'linux', env: {} };
     await mkdir(join(root, '.codegraph'), { recursive: true });
     const asked = [];
     const viaCodegraph = await findConsumers({ ...common, runCodegraph: symbol => { asked.push(symbol); return '**Called by ←** total (src/use.mjs:2), ghost (src/missing.mjs:9), self (src/lib.mjs:1)\n'; } });

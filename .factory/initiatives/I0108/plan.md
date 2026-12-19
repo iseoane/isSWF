@@ -57,6 +57,7 @@ Integration: initiative-branch
 - 2026-12-19: J026's acceptance is already met by I0104 J017 (a5a46b9c RED, 78c8b19e fix: the Windows stop repeats until a fresh process list holds none of the run; `tests/isswf-dispatch.mjs`, a Windows CI step, checks with real acpx and a stand-in that a timeout during startup leaves `cleanup: confirmed` and no process). Asked what to do with J026, operator chose "Cerrar con evidencia": J026 closes as already met once the draft pull request's Windows CI passes; the native Windows check becomes optional.
 - 2026-12-19: Operator, after trying the initiatives pane: "El j036 ok": J036 (derived `ready` state, its color and fold) accepted.
 - 2026-12-19: The full check before the pull request failed in `unrunTests`: `tests/initiative-retrospective.mjs` (J018) and `tests/isswf-record-templates.mjs` (J013) were registered by no check. Asked how to cover the registration commit, operator chose "Revisión rápida": it rides J046 as round 2 (brief r2, worker A002 with the job-tier stamp, reviewer V002), then the pull request opens.
+- 2026-12-19: Draft pull request #80 failed on windows-latest in `tests/isswf-handoff.mjs` (a `findConsumers` call resolves `codegraph` from the runner's PATH); within the closing route ("Correcto": CI green on Linux and Windows) it rides J046 as round 3 (brief r3, worker A003, reviewer V003), the last round its brief allows.
 
 ## J001
 
@@ -862,13 +863,13 @@ Integration: initiative-branch
 
 ## J046
 
-- Status: completed
+- Status: in-progress
 - Size: S, worktree, guards and tests
 - Objective: Worktree preparation, the merge-risk gate, the handoff and the guard tests handle the edge cases and cosmetics their reviews left open
 - Depends on: J045
-- Brief: [brief-r2.md](jobs/J046/brief-r2.md)
+- Brief: [brief-r3.md](jobs/J046/brief-r3.md)
 - Blocker: None.
-- Next step: None.
+- Next step: Worker attempt A003 in its worktree.
 
 ### Acceptance
 
