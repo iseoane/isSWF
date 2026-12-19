@@ -305,13 +305,13 @@ Integration: initiative-branch
 
 ## J015
 
-- Status: pending
+- Status: in-progress
 - Size: S, facts in the review handoff
 - Objective: The review handoff states the mechanical risk floors, so the reviewer cannot score below them
 - Depends on: J013, J014
-- Brief: [brief-r1.md](jobs/J015/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J015/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when the operator starts this job or the initiative.
+- Next step: Worker attempt A001 in its worktree.
 
 ### Acceptance
 
