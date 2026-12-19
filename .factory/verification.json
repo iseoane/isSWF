@@ -332,6 +332,7 @@
         "tools/isswf-trace-reads.mjs",
         "tools/isswf-trace-reads-core.mjs",
         "tools/isswf-brief-methodology-core.mjs",
+        "tools/isswf-plan-core.mjs",
         "tests/isswf-trace-reads.mjs",
         "tests/fixtures/trace-reads/"
       ],
