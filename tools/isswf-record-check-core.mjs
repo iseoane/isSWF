@@ -299,13 +299,19 @@ const MERGE_RISK_LEVELS = ['low', 'medium', 'high'];
 // which the plan commit guard holds back for a commit that does not touch its job.
 const levelWord = value => (value === undefined || value.startsWith('<') ? undefined : /^\W*(\w+)/u.exec(value)?.[1].toLowerCase());
 const lineValue = (found, label) => found?.line.slice(label.length + 2).trim().replace(/^`([^`]*)`\.?$/u, '$1').trim();
+const levelLine = text => reviewLines(text).find(({ line, section }) => section === 'Merge risk' && line.startsWith(`- ${LEVEL_LABEL}`));
+
+/** The merge risk level a review states on its `Overall level:` line: `low`, `medium` or `high`, or undefined when it states none. */
+export function mergeRiskLevel(text) {
+  const word = levelWord(lineValue(levelLine(text), LEVEL_LABEL));
+  return MERGE_RISK_LEVELS.includes(word) ? word : undefined;
+}
 
 function mergeRiskViolations(text) {
   if (isUnfilledReview(text)) return [];
-  const found = reviewLines(text).find(({ line, section }) => section === 'Merge risk' && line.startsWith(`- ${LEVEL_LABEL}`));
+  const found = levelLine(text);
   const value = lineValue(found, LEVEL_LABEL);
-  const word = levelWord(value);
-  if (MERGE_RISK_LEVELS.includes(word)) return [];
+  if (MERGE_RISK_LEVELS.includes(levelWord(value))) return [];
   const problem = found === undefined ? 'is missing from the "## Merge risk" section' : !value ? 'is empty' : value.startsWith('<') ? 'still holds the template placeholder' : `states "${value.slice(0, 80)}"`;
   return [{ code: 'merge-risk-level-unfilled', field: LEVEL_LABEL, ...(found && { line: found.index + 1 }), message: `the review's "${LEVEL_LABEL}" line ${problem}: state low, medium or high, as the rubric computes it or raised with a reason` }];
 }
