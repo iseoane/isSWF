@@ -52,13 +52,13 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: S, one verification row
 - Objective: A new test file that is not registered fails the job tier, not only the full check at the close
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Pending until the operator starts it; one job at a time after I0112.
+- Next step: Worker attempt A001 in `/home/iseoane/Work/isSWF-worktrees/i0113-j003-a001`.
 
 ### Acceptance
 
