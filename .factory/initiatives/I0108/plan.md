@@ -842,17 +842,21 @@ Integration: initiative-branch
 
 ## J045
 
-- Status: in-progress
+- Status: completed
 - Size: S, record and review tooling
 - Objective: The record check, review recording and review preparation handle the edge cases and cosmetics their reviews left open
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J045/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 in its worktree.
+- Next step: None.
 
 ### Acceptance
 
 - J039 F1: `splitEntries` in `tools/isswf-record-check-core.mjs` falls back to the plain `;\s+` split when a line ends with an open parenthesis or backtick, so each check entry still needs its own commit; J015 F2 and J025 F2: a CRLF reviewer report or record is read like an LF one when the review is recorded (headings, `- Impact:`, aggregate line); J025 F1: a report blockquote with text before the heading or an unclosed quote ending in the heading is read or refused with a named code, never misread; J038 S1: a repeated review preparation of the same candidate into the same output directory with replayed pairs does not collide on timing data; J015 F3: the `riskFloors` JSDoc comma; J043 I2: the docs span without its trailing space in en/es operations.md; focused tests; Linux and Windows paths. Found during I0108 reviews, fixed on operator request 2026-12-19.
+
+### Evidence
+
+- V001 pass, merge risk low; A001 job-tier verify exit 0 at 8e80b4e0, later commit records only
 
 ## J046
 
