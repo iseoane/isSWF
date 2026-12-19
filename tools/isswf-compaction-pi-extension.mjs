@@ -3,7 +3,7 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { compactionReminder, isCoordinatorSkill } from './isswf-compaction-core.mjs';
 import { checkMemoryTools } from './isswf-memory-check-core.mjs';
-import { memoryAvailability, memoryUseNote, unusedMemoryTools, usedMemoryTools } from './isswf-memory-use-core.mjs';
+import { isMemoryUseCall, memoryAvailability, memoryUseGaps, memoryUseNote } from './isswf-memory-use-core.mjs';
 import { findUndispatched, freshUndispatched, undispatchedWarning } from './isswf-undispatched-core.mjs';
 
 // `/skill:name` as typed, before Pi expands it; the model loads a skill by reading its SKILL.md.
@@ -26,7 +26,7 @@ export default function (pi) {
   let active = false;
   let remind = false;
   let warned = new Set();
-  let memoryUsed = new Set();
+  let memoryCalls = [];
   // `memoryAvailable` is set by the one availability check per session; `memoryNote` is the text shown, if any.
   let memoryAvailable;
   let memoryNote;
@@ -37,7 +37,7 @@ export default function (pi) {
     active = false;
     remind = false;
     warned = new Set();
-    memoryUsed = new Set();
+    memoryCalls = [];
     memoryAvailable = undefined;
     memoryNote = undefined;
   });
@@ -52,8 +52,10 @@ export default function (pi) {
   pi.on('tool_call', event => {
     try {
       if (event?.toolName === 'read' && COORDINATOR_FILE.test(event.input?.path)) active = true;
-      const command = event?.input?.command;
-      for (const name of usedMemoryTools([{ tool: String(event?.toolName), ...(typeof command === 'string' ? { command } : {}) }])) memoryUsed.add(name);
+      const { command, path } = event?.input ?? {};
+      const call = { tool: String(event?.toolName), ...(typeof command === 'string' ? { command } : {}), ...(typeof path === 'string' ? { path } : {}) };
+      // Only the calls the rule looks at are kept, in order.
+      if (isMemoryUseCall(call)) memoryCalls.push(call);
     } catch {}
     return undefined;
   });
@@ -64,8 +66,8 @@ export default function (pi) {
   // Only this session's own calls are seen, so a Pi child run is not reported here.
   pi.on('agent_settled', async (event, ctx) => {
     try {
-      // The note is shown at most once per session; while shown it is recomputed at each settle, so it never names a tool called since.
-      const unused = () => memoryUseNote({ scope: 'coordinator', unused: unusedMemoryTools({ available: memoryAvailable, used: [...memoryUsed] }) });
+      // The note is shown at most once per session; while shown it is recomputed at each settle, so it never names a tool called since as unused.
+      const unused = () => memoryUseNote({ scope: 'coordinator', ...memoryUseGaps({ available: memoryAvailable, calls: memoryCalls }) });
       if (memoryNote) {
         const note = unused();
         if (note !== memoryNote) {
