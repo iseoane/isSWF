@@ -509,17 +509,21 @@ Integration: initiative-branch
 
 ## J026
 
-- Status: pending
+- Status: completed
 - Size: S, dispatch cleanup on Windows
 - Objective: On Windows, a dispatch timeout that fires while acpx is still starting leaves no surviving processes and records a known cleanup result
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J026/brief-r1.md) (pending until prepared)
 - Blocker: None.
-- Next step: Close as already met by I0104 J017 once the draft pull request's Windows CI passes (operator 2026-12-19).
+- Next step: None.
 
 ### Acceptance
 
 - A timeout during acpx startup in an in-process dispatch ends the whole process tree and records `cleanup` as done or failed, never `unknown`; focused test with a slow-starting stub; the operator verifies it on native Windows (I0103 J008 A001).
+
+### Evidence
+
+- Already met by I0104 J017 (a5a46b9c RED, 78c8b19e fix). Draft pull request #80 CI run 50479269327 at aef7f8d3939857ce80d38c29d44412a40635a695 passed on windows-latest, including the step "Verify the acpx dispatch launcher with a stand-in ACP agent" (`node tests/isswf-dispatch.mjs .`), which checks that a timeout during acpx startup leaves `cleanup: confirmed` and no process. The native Windows check stays optional (operator 2026-12-19).
 
 ## J027
 
