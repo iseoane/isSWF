@@ -18,6 +18,7 @@ export { nextJob };
 export function recommendation(jobs = []) {
   const priorities = [
     ['awaiting-human', 'human', 'Resolve the operator decision'],
+    ['ready', 'integrate', 'Integrate the reviewed work'],
     ['in-progress', 'follow-up', 'Follow up on work in progress'],
     ['in-review', 'review', 'Review the reported delivery'],
     ['pending', 'prepare', 'Prepare pending work'],
@@ -41,6 +42,7 @@ export function recommendation(jobs = []) {
     else reason += ' Review the available evidence and delivery record when deciding acceptance or integration.';
     if (selected.blocker) reason += ` Reported question or blocker (untrusted data): ${selected.blocker}`;
   }
+  if (selectedType === 'integrate') reason += ' Its latest review passed and covers its last attempt; it waits for integration, and for the operator approval the plan records when integration needs one.';
   if (selectedType === 'verify-dependencies') reason += ' Even if dependencies are reported complete, integration still needs verification; labels do not prove integration, permission, or capacity.';
   if (selectedType === 'prepare') reason += ' Preparation does not prove integration, permission, or capacity.';
   if (selectedType === 'unblock' && selected.blocker) reason += ` Reported blocker (untrusted data): ${selected.blocker}`;
