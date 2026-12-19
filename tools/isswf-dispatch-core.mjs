@@ -2,7 +2,21 @@
 import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { closeSync, constants, openSync } from 'node:fs';
-import { access, chmod, copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, unlink, writeFile } from 'node:fs/promises';
+import {
+  access,
+  chmod,
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  realpath,
+  rm,
+  stat,
+  symlink,
+  unlink,
+  writeFile,
+} from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, win32 } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -21,8 +35,24 @@ import { stateDirectory } from './project-state.mjs';
 
 // One row per target agent: the acpx name, effort option, role-profile location and delivery, guard host, input shape, route handling, reviewer evidence route and proven read-only mechanism.
 const AGENTS = {
-  claude: { acpxAgent: 'claude', effortOption: 'effort', profileDir: '.agents/hosts/claude/agents', profileDelivery: 'append-system-prompt', guard: { host: 'claude', input: 'claude' }, evidence: 'acp-mcp', readOnly: 'acpx-mode-deny' },
-  pi: { acpxAgent: 'pi', effortOption: 'thought_level', profileDir: '.agents/hosts/pi/agents', profileDelivery: 'task', guard: { host: 'pi', input: 'pi' }, evidence: 'pi-extension', readOnly: 'pi-profile-settings' },
+  claude: {
+    acpxAgent: 'claude',
+    effortOption: 'effort',
+    profileDir: '.agents/hosts/claude/agents',
+    profileDelivery: 'append-system-prompt',
+    guard: { host: 'claude', input: 'claude' },
+    evidence: 'acp-mcp',
+    readOnly: 'acpx-mode-deny',
+  },
+  pi: {
+    acpxAgent: 'pi',
+    effortOption: 'thought_level',
+    profileDir: '.agents/hosts/pi/agents',
+    profileDelivery: 'task',
+    guard: { host: 'pi', input: 'pi' },
+    evidence: 'pi-extension',
+    readOnly: 'pi-profile-settings',
+  },
 };
 const GUARD_INPUTS = {
   claude: (entry, task) => ({ subagent_type: entry.agent, model: entry.model, effort: entry.effort, prompt: task }),
@@ -32,13 +62,19 @@ const PROFILE_DELIVERIES = new Set(['append-system-prompt', 'task']);
 const DEFAULT_FACTORY_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const ROLES = ['isswf-worker', 'isswf-reviewer', 'isswf-researcher', 'isswf-planner'];
 const READ_ONLY_ROLES = new Set(['isswf-reviewer', 'isswf-researcher', 'isswf-planner']);
-const ROLE_TIMEOUT_MS = { 'isswf-worker': 30 * 60 * 1000, 'isswf-reviewer': 9 * 60 * 1000, 'isswf-researcher': 9 * 60 * 1000, 'isswf-planner': 9 * 60 * 1000 };
+const ROLE_TIMEOUT_MS = {
+  'isswf-worker': 30 * 60 * 1000,
+  'isswf-reviewer': 9 * 60 * 1000,
+  'isswf-researcher': 9 * 60 * 1000,
+  'isswf-planner': 9 * 60 * 1000,
+};
 // A worker on an M or L brief gets twice the default, as the plan's size says the job is larger.
 const LARGE_WORKER_TIMEOUT_MS = 60 * 60 * 1000;
 const MAX_TASK_BYTES = 16 * 1024;
 const TOOL_REFUSAL = '{"ok":false,"code":';
 // The lines a task uses to name the factory root: dispatch appends its own `Trusted factory root:` line, so a task that names another root would give the child two.
-const FACTORY_ROOT_LINE = /^[ \t]*(?:[-*][ \t]+)?(?:Trusted factory root|Factory root \(trusted\))[ \t]*:[ \t]*(.*?)[ \t]*$/gimu;
+const FACTORY_ROOT_LINE =
+  /^[ \t]*(?:[-*][ \t]+)?(?:Trusted factory root|Factory root \(trusted\))[ \t]*:[ \t]*(.*?)[ \t]*$/gimu;
 const ABSOLUTE_PATH = /^(?:[\\/]|[A-Za-z]:[\\/])/u;
 const DISPATCH_MARKER = 'ISSWF_DISPATCH_ID';
 const MAX_TIMEOUT_MS = 2_147_483_647;
@@ -48,22 +84,35 @@ const KILL_GRACE_MS = 5000;
 const GIT_TIMEOUT_MS = 20_000;
 const PRIVATE_FILE = 0o600;
 const fail = (code, detail) => Object.assign(Error(detail ?? code), { code });
-const sleep = ms => new Promise(done => setTimeout(done, ms));
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
-const kindOf = info => (info.isDirectory() ? 'dir' : info.isFile() ? 'file' : 'other');
-const git = (argv, cwd, { output = false } = {}) => new Promise((done, reject) => {
-  execFile('git', argv, { cwd, timeout: GIT_TIMEOUT_MS, windowsHide: true, encoding: 'buffer', env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }, (error, stdout) => {
-    const code = !error ? 0 : error.code;
-    if (typeof code !== 'number') reject(error);
-    else done(output ? { code, stdout } : code);
+const kindOf = (info) => (info.isDirectory() ? 'dir' : info.isFile() ? 'file' : 'other');
+const git = (argv, cwd, { output = false } = {}) =>
+  new Promise((done, reject) => {
+    execFile(
+      'git',
+      argv,
+      {
+        cwd,
+        timeout: GIT_TIMEOUT_MS,
+        windowsHide: true,
+        encoding: 'buffer',
+        env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
+      },
+      (error, stdout) => {
+        const code = !error ? 0 : error.code;
+        if (typeof code !== 'number') reject(error);
+        else done(output ? { code, stdout } : code);
+      },
+    );
   });
-});
 const guardIo = (project, selectionRedirect) => ({
   project: () => project,
-  read: file => readFile(file === selectionRedirect?.from ? selectionRedirect.to : file, 'utf8'),
-  readBytes: file => readFile(file),
-  list: async dir => (await readdir(dir, { withFileTypes: true })).map(entry => ({ name: entry.name, kind: kindOf(entry) })),
-  stat: async file => ({ kind: kindOf(await stat(file)) }),
+  read: (file) => readFile(file === selectionRedirect?.from ? selectionRedirect.to : file, 'utf8'),
+  readBytes: (file) => readFile(file),
+  list: async (dir) =>
+    (await readdir(dir, { withFileTypes: true })).map((entry) => ({ name: entry.name, kind: kindOf(entry) })),
+  stat: async (file) => ({ kind: kindOf(await stat(file)) }),
   git,
 });
 const MODEL_SELECTION = 'dispatch-selection.json';
@@ -76,19 +125,32 @@ export function primaryRootOf(commonDir, checkout, platform = process.platform) 
   const flavor = platform === 'win32' ? win32 : posix;
   return flavor.basename(commonDir) === '.git' ? flavor.dirname(commonDir) : checkout;
 }
-const primaryCheckout = checkout => new Promise(done => {
-  execFile('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: checkout, timeout: GIT_TIMEOUT_MS, windowsHide: true }, (error, stdout) => (
-    done(error ? checkout : primaryRootOf(stdout.trim(), checkout))));
-});
+const primaryCheckout = (checkout) =>
+  new Promise((done) => {
+    execFile(
+      'git',
+      ['rev-parse', '--path-format=absolute', '--git-common-dir'],
+      { cwd: checkout, timeout: GIT_TIMEOUT_MS, windowsHide: true },
+      (error, stdout) => done(error ? checkout : primaryRootOf(stdout.trim(), checkout)),
+    );
+  });
 const EVIDENCE_EXTENSION = 'tools/git-evidence-pi-extension.mjs';
 const RESERVED_ENV_NAMES = ['PI_SUBAGENT_EXTENSION_BINDINGS', 'ISSWF_GIT_EVIDENCE_BINDINGS', 'PI_ACP_PI_COMMAND'];
-const shellQuote = value => `'${value.replaceAll("'", "'\\''")}'`;
-const batchToken = value => `"${String(value).replaceAll('%', '%%')}"`;
-const pathValue = env => Object.entries(env).find(([key]) => key.toUpperCase() === 'PATH')?.[1] ?? '';
-const withoutReservedEnv = (env, platform) => Object.fromEntries(Object.entries(env).filter(([name]) => !RESERVED_ENV_NAMES.some(expected => (platform === 'win32' ? name.toUpperCase() === expected : name === expected))));
+const shellQuote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
+const batchToken = (value) => `"${String(value).replaceAll('%', '%%')}"`;
+const pathValue = (env) => Object.entries(env).find(([key]) => key.toUpperCase() === 'PATH')?.[1] ?? '';
+const withoutReservedEnv = (env, platform) =>
+  Object.fromEntries(
+    Object.entries(env).filter(
+      ([name]) =>
+        !RESERVED_ENV_NAMES.some((expected) =>
+          platform === 'win32' ? name.toUpperCase() === expected : name === expected,
+        ),
+    ),
+  );
 const withPathPrefix = (env, entry, platform) => {
   if (entry === undefined) return env;
-  const key = Object.keys(env).find(name => name.toUpperCase() === 'PATH') ?? 'PATH';
+  const key = Object.keys(env).find((name) => name.toUpperCase() === 'PATH') ?? 'PATH';
   const separator = platform === 'win32' ? ';' : ':';
   return { ...env, [key]: env[key] ? `${entry}${separator}${env[key]}` : entry };
 };
@@ -99,33 +161,44 @@ async function resolvePiCommand({ platform, env, cwd }) {
     const candidate = resolve(cwd, directory, 'pi');
     const file = await stat(candidate).catch(() => undefined);
     if (file?.isFile() !== true) continue;
-    try { await access(candidate, constants.X_OK); return { command: candidate, prefix: [] }; } catch { /* not executable */ }
+    try {
+      await access(candidate, constants.X_OK);
+      return { command: candidate, prefix: [] };
+    } catch {
+      /* not executable */
+    }
   }
   throw fail('host-executable-not-found', 'the pi executable is not on PATH for the review launch');
 }
 /** Pi drops an extension that fails to load without an error, so a review launch imports it before creating a record or starting acpx. */
 async function requireEvidenceExtension(factoryRoot) {
   const path = join(factoryRoot, EVIDENCE_EXTENSION);
-  if ((await stat(path).catch(() => undefined))?.isFile() !== true) throw fail('extension-not-found', `the evidence extension ${path} does not exist`);
-  const loaded = await import(pathToFileURL(path).href).catch(error => { throw fail('extension-load-failed', `the extension ${path} does not load: ${error.message}`); });
-  if (typeof loaded.default !== 'function') throw fail('extension-load-failed', `the extension ${path} exports no extension function`);
+  if ((await stat(path).catch(() => undefined))?.isFile() !== true)
+    throw fail('extension-not-found', `the evidence extension ${path} does not exist`);
+  const loaded = await import(pathToFileURL(path).href).catch((error) => {
+    throw fail('extension-load-failed', `the extension ${path} does not load: ${error.message}`);
+  });
+  if (typeof loaded.default !== 'function')
+    throw fail('extension-load-failed', `the extension ${path} exports no extension function`);
   return path;
 }
 const EVIDENCE_TOOLS = ['identity', 'diff', 'content'];
-const EVIDENCE_TOOL_TITLES = EVIDENCE_TOOLS.map(tool => `isswf_git_evidence: ${tool}`);
+const EVIDENCE_TOOL_TITLES = EVIDENCE_TOOLS.map((tool) => `isswf_git_evidence: ${tool}`);
 // Claude Code names an MCP tool `mcp__<server>__<tool>`.
-const CLAUDE_EVIDENCE_TOOLS = EVIDENCE_TOOLS.map(tool => `mcp__isswf_git_evidence__${tool}`);
+const CLAUDE_EVIDENCE_TOOLS = EVIDENCE_TOOLS.map((tool) => `mcp__isswf_git_evidence__${tool}`);
 // Reviewer evidence routes: the Claude ACP client receives an MCP server config file; Pi loads the evidence extension through a per-launch command wrapper and reads the bindings from its child environment.
 const EVIDENCE_ROUTES = {
   'acp-mcp': async ({ bindings, factoryRoot, recordDir, handoffReads }) => {
     const configPath = join(recordDir, 'mcp-config.json');
     const config = {
-      mcpServers: [{
-        name: 'isswf_git_evidence',
-        command: process.execPath,
-        args: [join(factoryRoot, 'tools/git-evidence-mcp.mjs')],
-        env: [{ name: 'ISSWF_GIT_EVIDENCE_BINDINGS', value: JSON.stringify(bindings) }],
-      }],
+      mcpServers: [
+        {
+          name: 'isswf_git_evidence',
+          command: process.execPath,
+          args: [join(factoryRoot, 'tools/git-evidence-mcp.mjs')],
+          env: [{ name: 'ISSWF_GIT_EVIDENCE_BINDINGS', value: JSON.stringify(bindings) }],
+        },
+      ],
     };
     await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`, { mode: PRIVATE_FILE });
     // The reviewer's deny-all mode refuses MCP calls too (live probe, J006); acpx matches an approve rule on the permission title, so only the three bound evidence tools are approved and every other request stays denied.
@@ -139,12 +212,17 @@ const EVIDENCE_ROUTES = {
     const commandName = platform === 'win32' ? 'pi-evidence.cmd' : 'pi-evidence.sh';
     const commandPath = join(binDir, commandName);
     const args = [piCommand.command, ...piCommand.prefix, '-e', extensionPath];
-    const wrapper = platform === 'win32'
-      ? `@echo off\r\n${args.map(batchToken).join(' ')} %*\r\n`
-      : `#!/bin/sh\nexec ${args.map(shellQuote).join(' ')} "$@"\n`;
+    const wrapper =
+      platform === 'win32'
+        ? `@echo off\r\n${args.map(batchToken).join(' ')} %*\r\n`
+        : `#!/bin/sh\nexec ${args.map(shellQuote).join(' ')} "$@"\n`;
     await mkdir(binDir, { recursive: true });
     await writeFile(commandPath, wrapper, { mode: 0o700 });
-    return { args: [], env: { PI_SUBAGENT_EXTENSION_BINDINGS: JSON.stringify(bindings), PI_ACP_PI_COMMAND: commandName }, pathEntry: binDir };
+    return {
+      args: [],
+      env: { PI_SUBAGENT_EXTENSION_BINDINGS: JSON.stringify(bindings), PI_ACP_PI_COMMAND: commandName },
+      pathEntry: binDir,
+    };
   },
 };
 
@@ -178,7 +256,10 @@ export function claudeReadRule(path, { platform = process.platform, subtree = fa
   const absolute = platform === 'win32' ? drive !== null : text.startsWith('/');
   const rest = platform === 'win32' ? text.slice(2).replaceAll('\\', '/') : text;
   if (!absolute || RULE_UNSAFE_CHARACTERS.test(rest)) {
-    throw fail('read-rule-path-refused', `the path ${JSON.stringify(path)} cannot be granted as a Read rule: it must be an absolute local path without commas, whitespace other than spaces, parentheses or glob characters${platform === 'win32' ? ', and not a network path' : ' or backslashes'}`);
+    throw fail(
+      'read-rule-path-refused',
+      `the path ${JSON.stringify(path)} cannot be granted as a Read rule: it must be an absolute local path without commas, whitespace other than spaces, parentheses or glob characters${platform === 'win32' ? ', and not a network path' : ' or backslashes'}`,
+    );
   }
   const rule = platform === 'win32' ? `//${drive[1].toLowerCase()}${rest}` : `//${rest}`;
   return subtree ? `${rule}/**` : rule;
@@ -205,18 +286,44 @@ async function factoryAgentsRule(factoryRoot, platform) {
  * Nothing is written: the result carries the acpx arguments and the policy file's path and text (`policy`), so a refusal here
  * leaves no record directory behind and the caller writes the policy once the directory exists.
  */
-export async function handoffReadOptions({ task, recordDir, policyName, factoryRoot, extraApprovals = [], platform = process.platform }) {
+export async function handoffReadOptions({
+  task,
+  recordDir,
+  policyName,
+  factoryRoot,
+  extraApprovals = [],
+  platform = process.platform,
+}) {
   const named = handoffReferences(task);
-  if (named.error) throw fail('handoff-policy-refused', `the reviewer's handoff lines do not resolve for its permission policy: ${named.error}`);
+  if (named.error)
+    throw fail(
+      'handoff-policy-refused',
+      `the reviewer's handoff lines do not resolve for its permission policy: ${named.error}`,
+    );
   let bytes;
-  try { bytes = await readFile(named.path); } catch (error) {
-    throw fail('handoff-policy-refused', `the handoff file ${named.path} cannot be read for the reviewer's permission policy: ${error.message}`);
+  try {
+    bytes = await readFile(named.path);
+  } catch (error) {
+    throw fail(
+      'handoff-policy-refused',
+      `the handoff file ${named.path} cannot be read for the reviewer's permission policy: ${error.message}`,
+    );
   }
-  if (bytes.length > MAX_HANDOFF_BYTES) throw fail('handoff-policy-refused', `the handoff file ${named.path} is over 1 MiB`);
-  if (sha256Hex(bytes) !== named.sha256) throw fail('handoff-policy-refused', `the handoff file ${named.path} does not match the handoff-sha256 in the prompt (it changed after the digest was taken)`);
+  if (bytes.length > MAX_HANDOFF_BYTES)
+    throw fail('handoff-policy-refused', `the handoff file ${named.path} is over 1 MiB`);
+  if (sha256Hex(bytes) !== named.sha256)
+    throw fail(
+      'handoff-policy-refused',
+      `the handoff file ${named.path} does not match the handoff-sha256 in the prompt (it changed after the digest was taken)`,
+    );
   let envelope;
-  try { envelope = JSON.parse(new TextDecoder().decode(bytes)); } catch (error) {
-    throw fail('handoff-policy-refused', `the handoff file ${named.path} is not valid JSON for the reviewer's permission policy: ${error.message}`);
+  try {
+    envelope = JSON.parse(new TextDecoder().decode(bytes));
+  } catch (error) {
+    throw fail(
+      'handoff-policy-refused',
+      `the handoff file ${named.path} is not valid JSON for the reviewer's permission policy: ${error.message}`,
+    );
   }
   const paths = [
     named.path,
@@ -225,60 +332,91 @@ export async function handoffReadOptions({ task, recordDir, policyName, factoryR
     ...(typeof envelope?.checks?.path === 'string' ? [envelope.checks.path] : []),
     ...(typeof envelope?.consumers?.path === 'string' ? [envelope.consumers.path] : []),
     ...(typeof envelope?.deltaDiff?.path === 'string' ? [envelope.deltaDiff.path] : []),
-    ...(Array.isArray(envelope?.remergeDiffs) ? envelope.remergeDiffs.map(entry => (typeof entry?.path === 'string' ? entry.path : undefined)).filter(Boolean) : []),
+    ...(Array.isArray(envelope?.remergeDiffs)
+      ? envelope.remergeDiffs.map((entry) => (typeof entry?.path === 'string' ? entry.path : undefined)).filter(Boolean)
+      : []),
   ];
   const uniquePaths = [...new Set(paths)];
   // One exact rule per verified file keeps the grant inside the handoff files; the one directory rule opens the factory's `.agents/` and nothing else under the root.
   // The rules are built before any file is written, so a path that cannot be expressed safely refuses the launch and issues no policy.
-  const allowTools = [...uniquePaths.map(path => `Read(${claudeReadRule(path, { platform })})`), await factoryAgentsRule(factoryRoot, platform)].join(',');
+  const allowTools = [
+    ...uniquePaths.map((path) => `Read(${claudeReadRule(path, { platform })})`),
+    await factoryAgentsRule(factoryRoot, platform),
+  ].join(',');
   const policyPath = join(recordDir, policyName);
-  const policyText = `${JSON.stringify({ autoApprove: [...extraApprovals, ...uniquePaths.map(path => `Read ${path}`)] }, null, 2)}\n`;
-  return { args: ['--allowed-tools', allowTools, '--permission-policy', policyPath], env: {}, policy: { path: policyPath, text: policyText } };
+  const policyText = `${JSON.stringify({ autoApprove: [...extraApprovals, ...uniquePaths.map((path) => `Read ${path}`)] }, null, 2)}\n`;
+  return {
+    args: ['--allowed-tools', allowTools, '--permission-policy', policyPath],
+    env: {},
+    policy: { path: policyPath, text: policyText },
+  };
 }
 
-const alive = pid => {
-  try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; }
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === 'EPERM';
+  }
 };
-const groupAlive = pid => {
-  try { process.kill(-pid, 0); return true; } catch (error) { return error.code === 'EPERM'; }
+const groupAlive = (pid) => {
+  try {
+    process.kill(-pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === 'EPERM';
+  }
 };
 
 /** The descendants of `pid` from the process table, captured before a kill so children that leave its process group are not missed. */
-const listDescendants = pid => new Promise((done, reject) => {
-  execFile('ps', ['-e', '-o', 'pid=,ppid='], { timeout: KILL_GRACE_MS, windowsHide: true }, (error, stdout) => {
-    if (error) { reject(error); return; }
-    const children = new Map();
-    for (const line of stdout.split(/\r?\n/u)) {
-      const match = /^\s*(\d+)\s+(\d+)\s*$/u.exec(line);
-      if (!match) continue;
-      const child = Number(match[1]);
-      const parent = Number(match[2]);
-      if (!children.has(parent)) children.set(parent, []);
-      children.get(parent).push(child);
-    }
-    const found = new Set();
-    const pending = [pid];
-    while (pending.length > 0) {
-      for (const child of children.get(pending.pop()) ?? []) {
-        if (found.has(child)) continue;
-        found.add(child);
-        pending.push(child);
+const listDescendants = (pid) =>
+  new Promise((done, reject) => {
+    execFile('ps', ['-e', '-o', 'pid=,ppid='], { timeout: KILL_GRACE_MS, windowsHide: true }, (error, stdout) => {
+      if (error) {
+        reject(error);
+        return;
       }
-    }
-    done([...found]);
+      const children = new Map();
+      for (const line of stdout.split(/\r?\n/u)) {
+        const match = /^\s*(\d+)\s+(\d+)\s*$/u.exec(line);
+        if (!match) continue;
+        const child = Number(match[1]);
+        const parent = Number(match[2]);
+        if (!children.has(parent)) children.set(parent, []);
+        children.get(parent).push(child);
+      }
+      const found = new Set();
+      const pending = [pid];
+      while (pending.length > 0) {
+        for (const child of children.get(pending.pop()) ?? []) {
+          if (found.has(child)) continue;
+          found.add(child);
+          pending.push(child);
+        }
+      }
+      done([...found]);
+    });
   });
-});
 
 /** PIDs whose environment carries this dispatch's marker, read from Linux `/proc`; undefined when `/proc` is unavailable. */
 async function listMarkedProcesses(marker) {
   let entries;
-  try { entries = await readdir('/proc'); } catch { return undefined; }
+  try {
+    entries = await readdir('/proc');
+  } catch {
+    return undefined;
+  }
   const expected = `${DISPATCH_MARKER}=${marker}`;
   const found = [];
   for (const entry of entries) {
     if (!/^\d+$/u.test(entry)) continue;
     let environ;
-    try { environ = await readFile(`/proc/${entry}/environ`); } catch { continue; }
+    try {
+      environ = await readFile(`/proc/${entry}/environ`);
+    } catch {
+      continue;
+    }
     if (environ.toString('utf8').split('\0').includes(expected)) found.push(Number(entry));
   }
   return found;
@@ -287,11 +425,19 @@ async function listMarkedProcesses(marker) {
 /** Kills the Linux process group, its pre-kill ancestry snapshot and every marked process; confirms cleanup only when no snapshotted or marked process remains. */
 async function killMarkedTree(child, marker) {
   let descendants;
-  try { descendants = await listDescendants(child.pid); } catch { descendants = undefined; }
+  try {
+    descendants = await listDescendants(child.pid);
+  } catch {
+    descendants = undefined;
+  }
   const marked = await listMarkedProcesses(marker);
   let stopped = true;
-  const sigkill = pid => {
-    try { process.kill(pid, 'SIGKILL'); } catch (error) { if (error.code !== 'ESRCH') stopped = false; }
+  const sigkill = (pid) => {
+    try {
+      process.kill(pid, 'SIGKILL');
+    } catch (error) {
+      if (error.code !== 'ESRCH') stopped = false;
+    }
   };
   const watched = new Set([...(descendants ?? []), ...(marked ?? [])]);
   sigkill(-child.pid);
@@ -312,11 +458,23 @@ async function killMarkedTree(child, marker) {
 /** Snapshots and kills the POSIX process group and its descendants; the snapshot cannot prove a reparented daemon stopped, so cleanup stays unconfirmed. */
 async function killPosixTree(child) {
   let descendants;
-  try { descendants = await listDescendants(child.pid); } catch { descendants = undefined; }
+  try {
+    descendants = await listDescendants(child.pid);
+  } catch {
+    descendants = undefined;
+  }
   let stopped = true;
-  try { process.kill(-child.pid, 'SIGKILL'); } catch (error) { if (error.code !== 'ESRCH') stopped = false; }
+  try {
+    process.kill(-child.pid, 'SIGKILL');
+  } catch (error) {
+    if (error.code !== 'ESRCH') stopped = false;
+  }
   for (const pid of descendants ?? []) {
-    try { process.kill(pid, 'SIGKILL'); } catch (error) { if (error.code !== 'ESRCH') stopped = false; }
+    try {
+      process.kill(pid, 'SIGKILL');
+    } catch (error) {
+      if (error.code !== 'ESRCH') stopped = false;
+    }
   }
   if (descendants === undefined || !stopped) return false;
   const deadline = Date.now() + KILL_GRACE_MS;
@@ -328,9 +486,12 @@ async function killPosixTree(child) {
 }
 
 /** Runs `taskkill` on one Windows process tree and resolves its exit code, or `undefined` when it cannot start or outlives `budgetMs`. */
-const runTaskkill = (pid, budgetMs = KILL_GRACE_MS) => new Promise(done => {
-  execFile('taskkill', ['/pid', String(pid), '/T', '/F'], { timeout: budgetMs, windowsHide: true }, error => done(error ? (typeof error.code === 'number' ? error.code : undefined) : 0));
-});
+const runTaskkill = (pid, budgetMs = KILL_GRACE_MS) =>
+  new Promise((done) => {
+    execFile('taskkill', ['/pid', String(pid), '/T', '/F'], { timeout: budgetMs, windowsHide: true }, (error) =>
+      done(error ? (typeof error.code === 'number' ? error.code : undefined) : 0),
+    );
+  });
 
 /** The Windows process table as pid → `{ ppid, created }` from one listing's outcome, or `undefined` when it cannot be trusted; `created` orders a process after its parent when a recorded parent number was reused. PowerShell exits non-zero when it skips a process, so the lines it printed count; a listing that was killed or printed nothing does not. */
 export function parseWindowsProcessTable(error, stdout) {
@@ -345,9 +506,15 @@ export function parseWindowsProcessTable(error, stdout) {
 
 function listWindowsProcesses(budgetMs = KILL_GRACE_MS) {
   // Some processes, such as System Idle, have no creation date; they cannot belong to the run.
-  const script = "Get-CimInstance Win32_Process | Where-Object { $_.CreationDate } | ForEach-Object { '{0} {1} {2}' -f $_.ProcessId, $_.ParentProcessId, $_.CreationDate.ToFileTimeUtc() }";
-  return new Promise(done => {
-    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { timeout: budgetMs, windowsHide: true }, (error, stdout) => done(parseWindowsProcessTable(error, stdout)));
+  const script =
+    "Get-CimInstance Win32_Process | Where-Object { $_.CreationDate } | ForEach-Object { '{0} {1} {2}' -f $_.ProcessId, $_.ParentProcessId, $_.CreationDate.ToFileTimeUtc() }";
+  return new Promise((done) => {
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-Command', script],
+      { timeout: budgetMs, windowsHide: true },
+      (error, stdout) => done(parseWindowsProcessTable(error, stdout)),
+    );
   });
 }
 
@@ -355,16 +522,26 @@ function listWindowsProcesses(budgetMs = KILL_GRACE_MS) {
  * Stops the Windows process tree of `rootPid` and confirms only when a fresh process table holds none of it.
  * A single `taskkill /T` misses a process created while acpx is starting, so each pass lists the table, adds every process whose recorded parent belongs to the run and was created no earlier than it, stops the survivors and lists again until none remain or `deadlineMs` passes. Each listing and stop gets only the time left, so the whole stop stays within `deadlineMs`.
  */
-export async function killWindowsTree(rootPid, {
-  taskkill = runTaskkill, listProcesses = listWindowsProcesses, deadlineMs = KILL_GRACE_MS, pause = () => sleep(100),
-} = {}) {
+export async function killWindowsTree(
+  rootPid,
+  {
+    taskkill = runTaskkill,
+    listProcesses = listWindowsProcesses,
+    deadlineMs = KILL_GRACE_MS,
+    pause = () => sleep(100),
+  } = {},
+) {
   const deadline = Date.now() + deadlineMs;
   const timeLeft = () => Math.max(1, deadline - Date.now());
   // pid → creation time seen for it; the root's is learned from the first table that lists it.
   const run = new Map([[rootPid, undefined]]);
   while (Date.now() < deadline) {
     let table;
-    try { table = await listProcesses(timeLeft()); } catch { table = undefined; }
+    try {
+      table = await listProcesses(timeLeft());
+    } catch {
+      table = undefined;
+    }
     if (table === undefined) return false;
     for (let grew = true; grew;) {
       grew = false;
@@ -384,7 +561,7 @@ export async function killWindowsTree(rootPid, {
       survivors.push(pid);
     }
     if (survivors.length === 0) return true;
-    await Promise.all(survivors.map(pid => taskkill(pid, timeLeft())));
+    await Promise.all(survivors.map((pid) => taskkill(pid, timeLeft())));
     await pause();
   }
   return false;
@@ -406,12 +583,26 @@ const PI_AGENT_ENV = 'PI_CODING_AGENT_DIR';
 async function readProfile(factoryRoot, row, role) {
   const file = join(factoryRoot, row.profileDir, `${role}.md`);
   let text;
-  try { text = await readFile(file, 'utf8'); } catch { throw fail('profile-not-found', `the ${role} profile ${file} is unreadable`); }
+  try {
+    text = await readFile(file, 'utf8');
+  } catch {
+    throw fail('profile-not-found', `the ${role} profile ${file} is unreadable`);
+  }
   const parsed = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/u.exec(text.replaceAll('\r\n', '\n'));
-  if (!parsed || parsed[2].trim() === '') throw fail('profile-invalid', `${file} needs profile instructions after its frontmatter`);
-  const value = name => new RegExp(`^${name}:[ \\t]*(.+?)[ \\t]*$`, 'mu').exec(parsed[1])?.[1];
-  const list = name => value(name)?.split(',').map(entry => entry.trim()).filter(Boolean) ?? [];
-  return { file, instructions: parsed[2].trim(), tools: list('tools'), extensions: list('subagentOnlyExtensions').map(path => resolve(dirname(file), path)) };
+  if (!parsed || parsed[2].trim() === '')
+    throw fail('profile-invalid', `${file} needs profile instructions after its frontmatter`);
+  const value = (name) => new RegExp(`^${name}:[ \\t]*(.+?)[ \\t]*$`, 'mu').exec(parsed[1])?.[1];
+  const list = (name) =>
+    value(name)
+      ?.split(',')
+      .map((entry) => entry.trim())
+      .filter(Boolean) ?? [];
+  return {
+    file,
+    instructions: parsed[2].trim(),
+    tools: list('tools'),
+    extensions: list('subagentOnlyExtensions').map((path) => resolve(dirname(file), path)),
+  };
 }
 
 // The tools each host's launch gives a role, which its profile `tools:` line may name. Claude's `acpx-mode-deny` launch names the
@@ -420,7 +611,10 @@ async function readProfile(factoryRoot, row, role) {
 // settings enable exactly the profile's tools, so they are Pi's read-only built-ins and the evidence extension's tools.
 const LAUNCH_TOOLS = {
   claude: { readOnly: ['Read'], worker: ['Read', 'Bash', 'Edit', 'Write'] },
-  pi: { readOnly: ['read', 'grep', 'find', 'ls', ...EVIDENCE_TOOLS.map(tool => `isswf_git_${tool}`)], worker: ['read', 'bash', 'edit', 'write'] },
+  pi: {
+    readOnly: ['read', 'grep', 'find', 'ls', ...EVIDENCE_TOOLS.map((tool) => `isswf_git_${tool}`)],
+    worker: ['read', 'bash', 'edit', 'write'],
+  },
 };
 
 /** The `tools:` names of every role profile under `factoryRoot` that its host's launch does not give that role. */
@@ -430,7 +624,8 @@ export async function profileToolsOutsideLaunch(factoryRoot) {
     for (const role of ROLES) {
       const given = LAUNCH_TOOLS[host][READ_ONLY_ROLES.has(role) ? 'readOnly' : 'worker'];
       const profile = await readProfile(factoryRoot, row, role);
-      for (const tool of profile.tools) if (!given.includes(tool)) outside.push({ host, role, file: profile.file, tool });
+      for (const tool of profile.tools)
+        if (!given.includes(tool)) outside.push({ host, role, file: profile.file, tool });
     }
   }
   return outside;
@@ -471,28 +666,37 @@ async function createPiReadOnlyAgentDir(baseEnv, profile) {
 /** Reads an acpx configuration file, treating an absent file as empty; malformed input is refused before a read-only launch. */
 async function readAcpxConfig(file) {
   let text;
-  try { text = await readFile(file, 'utf8'); } catch (error) {
+  try {
+    text = await readFile(file, 'utf8');
+  } catch (error) {
     if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return undefined;
     throw fail('read-only-config-invalid', `the acpx configuration ${file} is unreadable (${error.code ?? 'unknown'})`);
   }
   let config;
-  try { config = JSON.parse(text); } catch { throw fail('read-only-config-invalid', `the acpx configuration ${file} is not valid JSON`); }
-  if (config === null || typeof config !== 'object' || Array.isArray(config)) throw fail('read-only-config-invalid', `the acpx configuration ${file} needs a JSON object`);
+  try {
+    config = JSON.parse(text);
+  } catch {
+    throw fail('read-only-config-invalid', `the acpx configuration ${file} is not valid JSON`);
+  }
+  if (config === null || typeof config !== 'object' || Array.isArray(config))
+    throw fail('read-only-config-invalid', `the acpx configuration ${file} needs a JSON object`);
   return config;
 }
 
 /** The effective acpx agent entry for `agentName`; project configuration replaces global configuration as acpx resolves it. */
 async function acpxAgentConfig(project, env, agentName) {
-  const home = process.platform === 'win32' ? (env.USERPROFILE || homedir()) : (env.HOME || homedir());
+  const home = process.platform === 'win32' ? env.USERPROFILE || homedir() : env.HOME || homedir();
   const normalized = agentName.trim().toLowerCase();
   let effective;
   for (const file of [join(home, '.acpx', 'config.json'), join(project, '.acpxrc.json')]) {
     const config = await readAcpxConfig(file);
     if (config?.agents == null) continue;
-    if (typeof config.agents !== 'object' || Array.isArray(config.agents)) throw fail('read-only-config-invalid', `the acpx configuration ${file} needs an agents object`);
+    if (typeof config.agents !== 'object' || Array.isArray(config.agents))
+      throw fail('read-only-config-invalid', `the acpx configuration ${file} needs an agents object`);
     for (const [name, entry] of Object.entries(config.agents)) {
       if (name.trim().toLowerCase() !== normalized) continue;
-      if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) throw fail('read-only-config-invalid', `the acpx configuration ${file} needs an object for agents.${name}`);
+      if (entry === null || typeof entry !== 'object' || Array.isArray(entry))
+        throw fail('read-only-config-invalid', `the acpx configuration ${file} needs an object for agents.${name}`);
       effective = { file, entry };
     }
   }
@@ -503,27 +707,45 @@ async function acpxAgentConfig(project, env, agentName) {
 function assertPiReadOnlyConfigAllowed(effective, agentName) {
   if (effective === undefined) return;
   const { file, entry } = effective;
-  const fold = name => process.platform === 'win32' ? name.toUpperCase() : name;
+  const fold = (name) => (process.platform === 'win32' ? name.toUpperCase() : name);
   const selector = fold(PI_AGENT_ENV);
-  const keys = values => values.map(fold);
+  const keys = (values) => values.map(fold);
   const field = `agents.${agentName}.`;
-  const invalid = key => fail('read-only-config-invalid', `the acpx configuration ${file} has an invalid ${field}${key}`);
+  const invalid = (key) =>
+    fail('read-only-config-invalid', `the acpx configuration ${file} has an invalid ${field}${key}`);
   if (entry.envAllow !== undefined) {
-    if (!Array.isArray(entry.envAllow) || !entry.envAllow.every(name => typeof name === 'string')) throw invalid('envAllow');
-    if (!keys(entry.envAllow).includes(selector)) throw fail('read-only-config-conflict', `the acpx configuration ${file} sets ${field}envAllow without ${PI_AGENT_ENV}, so the read-only Pi settings cannot reach the adapter`);
+    if (!Array.isArray(entry.envAllow) || !entry.envAllow.every((name) => typeof name === 'string'))
+      throw invalid('envAllow');
+    if (!keys(entry.envAllow).includes(selector))
+      throw fail(
+        'read-only-config-conflict',
+        `the acpx configuration ${file} sets ${field}envAllow without ${PI_AGENT_ENV}, so the read-only Pi settings cannot reach the adapter`,
+      );
   }
   if (entry.envBlock !== undefined) {
-    if (!Array.isArray(entry.envBlock) || !entry.envBlock.every(name => typeof name === 'string')) throw invalid('envBlock');
-    if (keys(entry.envBlock).includes(selector)) throw fail('read-only-config-conflict', `the acpx configuration ${file} sets ${field}envBlock with ${PI_AGENT_ENV}, so the read-only Pi settings cannot reach the adapter`);
+    if (!Array.isArray(entry.envBlock) || !entry.envBlock.every((name) => typeof name === 'string'))
+      throw invalid('envBlock');
+    if (keys(entry.envBlock).includes(selector))
+      throw fail(
+        'read-only-config-conflict',
+        `the acpx configuration ${file} sets ${field}envBlock with ${PI_AGENT_ENV}, so the read-only Pi settings cannot reach the adapter`,
+      );
   }
   if (entry.env !== undefined) {
     if (entry.env === null || typeof entry.env !== 'object' || Array.isArray(entry.env)) throw invalid('env');
     for (const [key, value] of Object.entries(entry.env)) {
       if (typeof value !== 'string') throw invalid('env');
-      if (fold(key) === selector) throw fail('read-only-config-conflict', `the acpx configuration ${file} sets ${field}env to override ${PI_AGENT_ENV}, so the read-only Pi settings would not reach the adapter`);
+      if (fold(key) === selector)
+        throw fail(
+          'read-only-config-conflict',
+          `the acpx configuration ${file} sets ${field}env to override ${PI_AGENT_ENV}, so the read-only Pi settings would not reach the adapter`,
+        );
     }
   }
-  throw fail('read-only-config-conflict', `the acpx configuration ${file} sets ${field}command or ${field}argv, so the effective adapter is not the verified Pi route and the read-only Pi settings are not established to reach it`);
+  throw fail(
+    'read-only-config-conflict',
+    `the acpx configuration ${file} sets ${field}command or ${field}argv, so the effective adapter is not the verified Pi route and the read-only Pi settings are not established to reach it`,
+  );
 }
 
 // Per-agent read-only mechanisms, selected by the `readOnly` field of an AGENTS row. Pi's side of pi-acp spawns `pi --mode rpc --no-themes` with no tool flags and inherits the environment (pi-acp 0.0.33 `PiRpcProcess.spawn`), so PI_CODING_AGENT_DIR selects a generated settings file; Claude requests permission for writes in mode=default, which acpx's deny-all policy refuses.
@@ -532,11 +754,13 @@ const READ_ONLY_MECHANISMS = {
   'acpx-mode-deny': ({ profile, evidenceTools }) => ({
     acpxGlobalArgs: ['--deny-all'],
     acpxExecArgs: ['--config-option', 'mode=default'],
-    promptNotice: `Tools available in this launch: ${[...profile.tools.filter(tool => !tool.startsWith('mcp__')), ...evidenceTools].join(', ')}. Every other tool, including Bash, PowerShell, Agent, Edit and Write, is denied; do not call one.`,
+    promptNotice: `Tools available in this launch: ${[...profile.tools.filter((tool) => !tool.startsWith('mcp__')), ...evidenceTools].join(', ')}. Every other tool, including Bash, PowerShell, Agent, Edit and Write, is denied; do not call one.`,
   }),
   'pi-profile-settings': async ({ profile, env, project, acpxAgent, agentCommand }) => {
-    if (profile.tools.length === 0 || profile.extensions.length === 0) throw fail('profile-invalid', `${profile.file} needs tools and subagentOnlyExtensions for a read-only Pi launch`);
-    if (agentCommand === undefined) assertPiReadOnlyConfigAllowed(await acpxAgentConfig(project, env, acpxAgent), acpxAgent);
+    if (profile.tools.length === 0 || profile.extensions.length === 0)
+      throw fail('profile-invalid', `${profile.file} needs tools and subagentOnlyExtensions for a read-only Pi launch`);
+    if (agentCommand === undefined)
+      assertPiReadOnlyConfigAllowed(await acpxAgentConfig(project, env, acpxAgent), acpxAgent);
     const dir = await createPiReadOnlyAgentDir(env, profile);
     return {
       env: { [PI_AGENT_ENV]: dir },
@@ -553,7 +777,7 @@ function releaseChild(child) {
 
 function streamCounters(usage) {
   if (!usage || typeof usage !== 'object' || Array.isArray(usage)) return null;
-  const counter = keys => {
+  const counter = (keys) => {
     for (const key of keys) if (Number.isSafeInteger(usage[key]) && usage[key] >= 0) return usage[key];
     return null;
   };
@@ -569,7 +793,15 @@ function streamCounters(usage) {
 
 function usdCost(cost) {
   if (typeof cost === 'number' && Number.isFinite(cost) && cost >= 0) return cost;
-  if (cost && typeof cost === 'object' && !Array.isArray(cost) && cost.currency === 'USD' && Number.isFinite(cost.amount) && cost.amount >= 0) return cost.amount;
+  if (
+    cost &&
+    typeof cost === 'object' &&
+    !Array.isArray(cost) &&
+    cost.currency === 'USD' &&
+    Number.isFinite(cost.amount) &&
+    cost.amount >= 0
+  )
+    return cost.amount;
   return undefined;
 }
 
@@ -585,15 +817,25 @@ function readStream(text) {
   for (const line of text.split(/\r?\n/u)) {
     if (!line.trim()) continue;
     let message;
-    try { message = JSON.parse(line); } catch { continue; }
-    if (message?.method === 'initialize' && typeof message.params?.clientInfo?.version === 'string') acpxVersion = message.params.clientInfo.version;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (message?.method === 'initialize' && typeof message.params?.clientInfo?.version === 'string')
+      acpxVersion = message.params.clientInfo.version;
     if (message?.result?.agentInfo !== undefined) {
       adapter = { name: message.result.agentInfo?.name ?? null, version: message.result.agentInfo?.version ?? null };
     }
     if (typeof message?.result?.sessionId === 'string') sessionId = message.result.sessionId;
     if (message?.method === 'session/update') {
       const update = message.params?.update;
-      if (update?.sessionUpdate === 'agent_message_chunk' && update.content?.type === 'text' && typeof update.content.text === 'string') chunks.push(update.content.text);
+      if (
+        update?.sessionUpdate === 'agent_message_chunk' &&
+        update.content?.type === 'text' &&
+        typeof update.content.text === 'string'
+      )
+        chunks.push(update.content.text);
       if (update?.sessionUpdate === 'usage_update') {
         const amount = usdCost(update.cost);
         if (amount !== undefined) costUsd = amount;
@@ -611,12 +853,16 @@ function readStream(text) {
 }
 
 /** Reads the package manifest a pinned installation directory must hold. */
-const readManifest = async root => {
-  try { return JSON.parse(await readFile(join(root, 'package.json'), 'utf8')); } catch { return undefined; }
+const readManifest = async (root) => {
+  try {
+    return JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+  } catch {
+    return undefined;
+  }
 };
 
 // The `node_modules` directory a package file lives in, found without resolving symlinks so a fixture prefix keeps its own adapters.
-const nodeModulesOf = file => {
+const nodeModulesOf = (file) => {
   let directory = dirname(resolve(file));
   while (true) {
     if (basename(directory).toLowerCase() === 'node_modules') return directory;
@@ -633,19 +879,28 @@ const nodeModulesOf = file => {
  */
 export function defaultAcpxPath({ env = process.env, platform = process.platform } = {}) {
   const dataDir = userDataDir({ env, platform });
-  return dataDir === undefined ? undefined : (platform === 'win32' ? win32 : posix).join(dataDir, 'isswf', 'acpx', 'node_modules', 'acpx', 'dist', 'cli.js');
+  return dataDir === undefined
+    ? undefined
+    : (platform === 'win32' ? win32 : posix).join(dataDir, 'isswf', 'acpx', 'node_modules', 'acpx', 'dist', 'cli.js');
 }
 
 /**
  * Registers a run in the per-user index the panes read (`<user data directory>/isswf/runs/index/<dispatchId>.json`) and removes the
  * entries whose record directory no longer exists. The index is a convenience: a failure to write it never stops the dispatch.
  */
-export async function registerRun({ env, platform, dispatchId, project, recordDir }, { unlink: unlinkEntry = unlink } = {}) {
+export async function registerRun(
+  { env, platform, dispatchId, project, recordDir },
+  { unlink: unlinkEntry = unlink } = {},
+) {
   const indexDir = runIndexDir({ env, platform });
   if (indexDir === undefined) return;
   try {
     await mkdir(indexDir, { recursive: true });
-    await writeFile(join(indexDir, `${dispatchId}.json`), `${JSON.stringify(indexEntry({ dispatchId, project, recordDir }))}\n`, { mode: PRIVATE_FILE });
+    await writeFile(
+      join(indexDir, `${dispatchId}.json`),
+      `${JSON.stringify(indexEntry({ dispatchId, project, recordDir }))}\n`,
+      { mode: PRIVATE_FILE },
+    );
     for (const name of await readdir(indexDir)) {
       if (!name.endsWith('.json') || name === `${dispatchId}.json`) continue;
       // Each entry is pruned on its own: one that another dispatch removed first, or a reader holds open, leaves the rest of the sweep intact.
@@ -653,20 +908,40 @@ export async function registerRun({ env, platform, dispatchId, project, recordDi
         const entry = await readFile(join(indexDir, name), 'utf8').then(JSON.parse, () => undefined);
         if (typeof entry?.recordDir !== 'string') continue;
         // A finished run (result.json present) or a deleted record directory no longer belongs in the index.
-        const retained = await stat(join(entry.recordDir, 'result.json')).then(() => false, () => stat(entry.recordDir).then(() => true, () => false));
+        const retained = await stat(join(entry.recordDir, 'result.json')).then(
+          () => false,
+          () =>
+            stat(entry.recordDir).then(
+              () => true,
+              () => false,
+            ),
+        );
         if (!retained) await unlinkEntry(join(indexDir, name));
-      } catch { /* a later registration prunes it */ }
+      } catch {
+        /* a later registration prunes it */
+      }
     }
-  } catch { /* the index is best effort */ }
+  } catch {
+    /* the index is best effort */
+  }
 }
 
-const DEFAULT_ACPX_STEPS = 'create a pinned prefix whose absolute path ends in /isswf/acpx, copy the release\'s delegation/package.json and delegation/package-lock.json into it, install them with `npm ci --prefix <pinned prefix> --ignore-scripts`, and pass <prefix>/node_modules/acpx/dist/cli.js as --acpx (docs/en/installation.md)';
+const DEFAULT_ACPX_STEPS =
+  "create a pinned prefix whose absolute path ends in /isswf/acpx, copy the release's delegation/package.json and delegation/package-lock.json into it, install them with `npm ci --prefix <pinned prefix> --ignore-scripts`, and pass <prefix>/node_modules/acpx/dist/cli.js as --acpx (docs/en/installation.md)";
 
 /** Resolves the acpx CLI for a dispatch that passed no `--acpx`: the standard pinned prefix's CLI, refused with the install steps when it is absent. */
 async function resolveDefaultAcpx({ env, platform }) {
   const standard = defaultAcpxPath({ env, platform });
-  if (standard === undefined) throw fail('default-acpx-missing', `no --acpx path was passed and the user data directory cannot be resolved (${platform === 'win32' ? '%LOCALAPPDATA%' : '$XDG_DATA_HOME or ~/.local/share'}); ${DEFAULT_ACPX_STEPS}`);
-  if ((await stat(standard).catch(() => undefined))?.isFile() !== true) throw fail('default-acpx-missing', `no --acpx path was passed and the standard pinned prefix has no acpx CLI at ${standard}; ${DEFAULT_ACPX_STEPS}`);
+  if (standard === undefined)
+    throw fail(
+      'default-acpx-missing',
+      `no --acpx path was passed and the user data directory cannot be resolved (${platform === 'win32' ? '%LOCALAPPDATA%' : '$XDG_DATA_HOME or ~/.local/share'}); ${DEFAULT_ACPX_STEPS}`,
+    );
+  if ((await stat(standard).catch(() => undefined))?.isFile() !== true)
+    throw fail(
+      'default-acpx-missing',
+      `no --acpx path was passed and the standard pinned prefix has no acpx CLI at ${standard}; ${DEFAULT_ACPX_STEPS}`,
+    );
   return standard;
 }
 
@@ -674,7 +949,7 @@ const manifestBin = (manifest, name) => {
   if (typeof manifest?.bin === 'string') return manifest.bin;
   if (manifest?.bin && typeof manifest.bin === 'object') {
     if (typeof manifest.bin[name] === 'string') return manifest.bin[name];
-    const values = Object.values(manifest.bin).filter(value => typeof value === 'string');
+    const values = Object.values(manifest.bin).filter((value) => typeof value === 'string');
     if (values.length === 1) return values[0];
   }
   return undefined;
@@ -683,53 +958,91 @@ const manifestBin = (manifest, name) => {
 /** Resolves the adapter entry point from the pinned node_modules installation holding `acpx`; missing or mismatched packages are refused before launch. */
 async function resolvePinnedInstall(acpx, agent) {
   const nodeModules = nodeModulesOf(acpx);
-  if (nodeModules === undefined) throw fail('pinned-install-missing', `the acpx CLI ${acpx} is not inside a node_modules installation`);
+  if (nodeModules === undefined)
+    throw fail('pinned-install-missing', `the acpx CLI ${acpx} is not inside a node_modules installation`);
   const acpxRoot = join(nodeModules, ...ACPX_PINS.acpx.name.split('/'));
   const acpxInside = relative(acpxRoot, resolve(acpx));
-  if (acpxInside.startsWith('..') || isAbsolute(acpxInside)) throw fail('pinned-install-missing', `the acpx CLI ${acpx} is outside the pinned ${ACPX_PINS.acpx.name} package`);
+  if (acpxInside.startsWith('..') || isAbsolute(acpxInside))
+    throw fail('pinned-install-missing', `the acpx CLI ${acpx} is outside the pinned ${ACPX_PINS.acpx.name} package`);
   const acpxManifest = await readManifest(acpxRoot);
-  if (acpxManifest?.name !== ACPX_PINS.acpx.name || acpxManifest?.version === undefined) throw fail('pinned-install-missing', `the pinned ${ACPX_PINS.acpx.name} package is not installed in ${nodeModules}`);
-  if (acpxManifest.version !== ACPX_PINS.acpx.version) throw fail('pinned-install-mismatch', `expected ${ACPX_PINS.acpx.name}@${ACPX_PINS.acpx.version}, found ${acpxManifest.version} in ${nodeModules}`);
+  if (acpxManifest?.name !== ACPX_PINS.acpx.name || acpxManifest?.version === undefined)
+    throw fail(
+      'pinned-install-missing',
+      `the pinned ${ACPX_PINS.acpx.name} package is not installed in ${nodeModules}`,
+    );
+  if (acpxManifest.version !== ACPX_PINS.acpx.version)
+    throw fail(
+      'pinned-install-mismatch',
+      `expected ${ACPX_PINS.acpx.name}@${ACPX_PINS.acpx.version}, found ${acpxManifest.version} in ${nodeModules}`,
+    );
   const acpxBinName = ACPX_PINS.acpx.bin;
   const acpxBinEntry = manifestBin(acpxManifest, acpxBinName);
-  if (typeof acpxBinEntry !== 'string' || acpxBinEntry === '') throw fail('pinned-install-missing', `${ACPX_PINS.acpx.name} in ${nodeModules} has no ${acpxBinName} entry point`);
+  if (typeof acpxBinEntry !== 'string' || acpxBinEntry === '')
+    throw fail('pinned-install-missing', `${ACPX_PINS.acpx.name} in ${nodeModules} has no ${acpxBinName} entry point`);
   const acpxBin = resolve(acpxRoot, acpxBinEntry);
   const acpxBinInside = relative(acpxRoot, acpxBin);
-  if (acpxBinInside.startsWith('..') || isAbsolute(acpxBinInside)) throw fail('pinned-install-missing', `${ACPX_PINS.acpx.name} entry point escapes its package`);
-  if ((await stat(acpxBin).catch(() => undefined))?.isFile() !== true) throw fail('pinned-install-missing', `${ACPX_PINS.acpx.name} entry point ${acpxBin} is not a file`);
-  if (!samePath(resolve(acpx), acpxBin)) throw fail('pinned-install-missing', `the acpx CLI ${acpx} is not the ${ACPX_PINS.acpx.name} manifest ${acpxBinName} entry point`);
+  if (acpxBinInside.startsWith('..') || isAbsolute(acpxBinInside))
+    throw fail('pinned-install-missing', `${ACPX_PINS.acpx.name} entry point escapes its package`);
+  if ((await stat(acpxBin).catch(() => undefined))?.isFile() !== true)
+    throw fail('pinned-install-missing', `${ACPX_PINS.acpx.name} entry point ${acpxBin} is not a file`);
+  if (!samePath(resolve(acpx), acpxBin))
+    throw fail(
+      'pinned-install-missing',
+      `the acpx CLI ${acpx} is not the ${ACPX_PINS.acpx.name} manifest ${acpxBinName} entry point`,
+    );
   const pin = ACPX_PINS.adapters[agent];
   if (pin === undefined) throw fail('invalid-agent', `no pinned adapter is defined for ${agent}`);
   const adapterRoot = join(nodeModules, ...pin.name.split('/'));
   const adapterManifest = await readManifest(adapterRoot);
-  if (adapterManifest?.name !== pin.name || adapterManifest?.version === undefined) throw fail('pinned-install-missing', `the pinned adapter ${pin.name}@${pin.version} is not installed in ${nodeModules}`);
-  if (adapterManifest.version !== pin.version) throw fail('pinned-install-mismatch', `expected ${pin.name}@${pin.version}, found ${adapterManifest.version} in ${nodeModules}`);
+  if (adapterManifest?.name !== pin.name || adapterManifest?.version === undefined)
+    throw fail(
+      'pinned-install-missing',
+      `the pinned adapter ${pin.name}@${pin.version} is not installed in ${nodeModules}`,
+    );
+  if (adapterManifest.version !== pin.version)
+    throw fail(
+      'pinned-install-mismatch',
+      `expected ${pin.name}@${pin.version}, found ${adapterManifest.version} in ${nodeModules}`,
+    );
   const bin = manifestBin(adapterManifest, pin.bin);
-  if (typeof bin !== 'string' || bin === '') throw fail('pinned-install-missing', `${pin.name} in ${nodeModules} has no ${pin.bin} entry point`);
+  if (typeof bin !== 'string' || bin === '')
+    throw fail('pinned-install-missing', `${pin.name} in ${nodeModules} has no ${pin.bin} entry point`);
   const adapterBin = resolve(adapterRoot, bin);
   const inside = relative(adapterRoot, adapterBin);
-  if (inside.startsWith('..') || isAbsolute(inside)) throw fail('pinned-install-missing', `${pin.name} entry point escapes its package`);
-  if ((await stat(adapterBin).catch(() => undefined))?.isFile() !== true) throw fail('pinned-install-missing', `${pin.name} entry point ${adapterBin} is not a file`);
+  if (inside.startsWith('..') || isAbsolute(inside))
+    throw fail('pinned-install-missing', `${pin.name} entry point escapes its package`);
+  if ((await stat(adapterBin).catch(() => undefined))?.isFile() !== true)
+    throw fail('pinned-install-missing', `${pin.name} entry point ${adapterBin} is not a file`);
   return { adapterBin };
 }
 
-const quoteCommandArg = value => (/[\s"'\\]/u.test(value) ? `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"` : value);
-const isPlainObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-const agentConfigName = name => name.trim().toLowerCase();
+const quoteCommandArg = (value) =>
+  /[\s"'\\]/u.test(value) ? `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"` : value;
+const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const agentConfigName = (name) => name.trim().toLowerCase();
 
 /** Refuses a project acpx config that overrides the selected agent, since project config wins over the dispatch-owned pinned config. */
 async function assertNoProjectAgentOverride(checkout, acpxAgent) {
   const file = join(checkout, '.acpxrc.json');
   let text;
-  try { text = await readFile(file, 'utf8'); } catch (error) {
+  try {
+    text = await readFile(file, 'utf8');
+  } catch (error) {
     if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return;
     throw fail('acpx-config-unreadable', `the project acpx config ${file} cannot be read: ${error.message}`);
   }
   let config;
-  try { config = JSON.parse(text); } catch (error) { throw fail('acpx-config-invalid', `the project acpx config ${file} is not valid JSON: ${error.message}`); }
+  try {
+    config = JSON.parse(text);
+  } catch (error) {
+    throw fail('acpx-config-invalid', `the project acpx config ${file} is not valid JSON: ${error.message}`);
+  }
   if (!isPlainObject(config) || !isPlainObject(config.agents)) return;
-  if (Object.keys(config.agents).some(name => agentConfigName(name) === acpxAgent)) {
-    throw fail('pinned-adapter-override', `the project acpx config ${file} overrides the ${acpxAgent} agent; dispatch runs only the pinned adapter`);
+  if (Object.keys(config.agents).some((name) => agentConfigName(name) === acpxAgent)) {
+    throw fail(
+      'pinned-adapter-override',
+      `the project acpx config ${file} overrides the ${acpxAgent} agent; dispatch runs only the pinned adapter`,
+    );
   }
 }
 
@@ -739,12 +1052,20 @@ async function prepareWindowsAcpxHome({ env, acpxAgent, adapterBin }) {
   const globalPath = join(userHome, '.acpx', 'config.json');
   let globalConfig = {};
   let text;
-  try { text = await readFile(globalPath, 'utf8'); } catch (error) {
-    if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw fail('acpx-config-unreadable', `the acpx config ${globalPath} cannot be read: ${error.message}`);
+  try {
+    text = await readFile(globalPath, 'utf8');
+  } catch (error) {
+    if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR')
+      throw fail('acpx-config-unreadable', `the acpx config ${globalPath} cannot be read: ${error.message}`);
   }
   if (text !== undefined) {
-    try { globalConfig = JSON.parse(text); } catch (error) { throw fail('acpx-config-invalid', `the acpx config ${globalPath} is not valid JSON: ${error.message}`); }
-    if (!isPlainObject(globalConfig)) throw fail('acpx-config-invalid', `the acpx config ${globalPath} must be a JSON object`);
+    try {
+      globalConfig = JSON.parse(text);
+    } catch (error) {
+      throw fail('acpx-config-invalid', `the acpx config ${globalPath} is not valid JSON: ${error.message}`);
+    }
+    if (!isPlainObject(globalConfig))
+      throw fail('acpx-config-invalid', `the acpx config ${globalPath} must be a JSON object`);
   }
   const agents = {};
   let selected;
@@ -753,7 +1074,11 @@ async function prepareWindowsAcpxHome({ env, acpxAgent, adapterBin }) {
     else agents[name] = value;
   }
   const preserved = isPlainObject(selected) ? selected : {};
-  const restored = { ...(isPlainObject(preserved.env) ? preserved.env : {}), HOME: env.HOME ?? userHome, USERPROFILE: env.USERPROFILE ?? userHome };
+  const restored = {
+    ...(isPlainObject(preserved.env) ? preserved.env : {}),
+    HOME: env.HOME ?? userHome,
+    USERPROFILE: env.USERPROFILE ?? userHome,
+  };
   agents[acpxAgent] = {
     ...(Array.isArray(preserved.envAllow) && { envAllow: preserved.envAllow }),
     ...(Array.isArray(preserved.envBlock) && { envBlock: preserved.envBlock }),
@@ -763,7 +1088,9 @@ async function prepareWindowsAcpxHome({ env, acpxAgent, adapterBin }) {
   const home = await mkdtemp(join(tmpdir(), 'isswf-acpx-home-'));
   try {
     await mkdir(join(home, '.acpx'), { recursive: true });
-    await writeFile(join(home, '.acpx', 'config.json'), `${JSON.stringify({ ...globalConfig, agents }, null, 2)}\n`, { mode: PRIVATE_FILE });
+    await writeFile(join(home, '.acpx', 'config.json'), `${JSON.stringify({ ...globalConfig, agents }, null, 2)}\n`, {
+      mode: PRIVATE_FILE,
+    });
   } catch (error) {
     await rm(home, { recursive: true, force: true, maxRetries: 5 });
     throw error;
@@ -802,7 +1129,9 @@ export async function dispatch(options = {}) {
 async function briefSize(checkout, task) {
   const brief = BRIEF_PATH.exec(task);
   if (brief === null) return undefined;
-  const text = await readFile(join(checkout, stateDirectory(checkout), ...brief[0].split(/[\\/]/u)), 'utf8').catch(() => undefined);
+  const text = await readFile(join(checkout, stateDirectory(checkout), ...brief[0].split(/[\\/]/u)), 'utf8').catch(
+    () => undefined,
+  );
   return jobSize(SIZE_LINE.exec(text ?? '')?.[1]) ?? undefined;
 }
 
@@ -810,34 +1139,89 @@ async function briefSize(checkout, task) {
 async function omittedResources(checkout, task, factoryRoot) {
   const brief = BRIEF_PATH.exec(task);
   if (brief === null) return [];
-  const text = await readFile(join(checkout, stateDirectory(checkout), ...brief[0].split(/[\\/]/u)), 'utf8').catch(() => undefined);
-  if (text === undefined) throw fail('task-resources-unverifiable', `the brief ${brief[0]} cannot be read from the checkout, so its selected resources cannot be checked against the task`);
-  const skill = await readFile(join(factoryRoot, '.agents/skills/isswf-coordinator/SKILL.md'), 'utf8').catch(() => undefined);
-  if (skill === undefined) throw fail('task-resources-unverifiable', `the trigger table at ${join(factoryRoot, '.agents/skills/isswf-coordinator/SKILL.md')} cannot be read, so the brief's selected resources cannot be checked against the task`);
-  return selectedResourcePaths(text, skill).map(({ path }) => `${factoryRoot.replace(/[\\/]+$/u, '')}/${path}`).filter(path => !namesPath(task, path));
+  const text = await readFile(join(checkout, stateDirectory(checkout), ...brief[0].split(/[\\/]/u)), 'utf8').catch(
+    () => undefined,
+  );
+  if (text === undefined)
+    throw fail(
+      'task-resources-unverifiable',
+      `the brief ${brief[0]} cannot be read from the checkout, so its selected resources cannot be checked against the task`,
+    );
+  const skill = await readFile(join(factoryRoot, '.agents/skills/isswf-coordinator/SKILL.md'), 'utf8').catch(
+    () => undefined,
+  );
+  if (skill === undefined)
+    throw fail(
+      'task-resources-unverifiable',
+      `the trigger table at ${join(factoryRoot, '.agents/skills/isswf-coordinator/SKILL.md')} cannot be read, so the brief's selected resources cannot be checked against the task`,
+    );
+  return selectedResourcePaths(text, skill)
+    .map(({ path }) => `${factoryRoot.replace(/[\\/]+$/u, '')}/${path}`)
+    .filter((path) => !namesPath(task, path));
 }
 
-async function runDispatch({
-  project, agent, role, task, taskFile, recordDir, acpx, timeoutMs, selection,
-  env = process.env, platform = process.platform, agentCommand, factoryRoot = DEFAULT_FACTORY_ROOT,
-  agentRows = AGENTS, killProcessTree = killTree,
-} = {}, cleanup) {
-  if (typeof project !== 'string' || !isAbsolute(project) || typeof recordDir !== 'string' || !isAbsolute(recordDir) || !(acpx === undefined || (typeof acpx === 'string' && isAbsolute(acpx))) || !(selection === undefined || (typeof selection === 'string' && isAbsolute(selection)))) {
+async function runDispatch(
+  {
+    project,
+    agent,
+    role,
+    task,
+    taskFile,
+    recordDir,
+    acpx,
+    timeoutMs,
+    selection,
+    env = process.env,
+    platform = process.platform,
+    agentCommand,
+    factoryRoot = DEFAULT_FACTORY_ROOT,
+    agentRows = AGENTS,
+    killProcessTree = killTree,
+  } = {},
+  cleanup,
+) {
+  if (
+    typeof project !== 'string' ||
+    !isAbsolute(project) ||
+    typeof recordDir !== 'string' ||
+    !isAbsolute(recordDir) ||
+    !(acpx === undefined || (typeof acpx === 'string' && isAbsolute(acpx))) ||
+    !(selection === undefined || (typeof selection === 'string' && isAbsolute(selection)))
+  ) {
     throw fail('absolute-paths-required', 'project, recordDir, acpx and selection must be absolute paths');
   }
-  if (timeoutMs !== undefined && (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > MAX_TIMEOUT_MS)) throw fail('invalid-timeout', `the timeout must be a whole number from 1 to ${MAX_TIMEOUT_MS} ms`);
-  if (typeof task !== 'string' || task.trim() === '' || task.includes('\0') || Buffer.byteLength(task) > MAX_TASK_BYTES) {
+  if (timeoutMs !== undefined && (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > MAX_TIMEOUT_MS))
+    throw fail('invalid-timeout', `the timeout must be a whole number from 1 to ${MAX_TIMEOUT_MS} ms`);
+  if (
+    typeof task !== 'string' ||
+    task.trim() === '' ||
+    task.includes('\0') ||
+    Buffer.byteLength(task) > MAX_TASK_BYTES
+  ) {
     throw fail('invalid-task', `the task must be non-empty text of at most ${MAX_TASK_BYTES} bytes`);
   }
-  const refusedAt = task.split('\n').findIndex(line => line.includes(TOOL_REFUSAL)) + 1;
-  if (refusedAt > 0) throw fail('invalid-task', `the task's line ${refusedAt} carries an isSWF tool refusal (${TOOL_REFUSAL}); the task text was probably replaced by a command's output`);
+  const refusedAt = task.split('\n').findIndex((line) => line.includes(TOOL_REFUSAL)) + 1;
+  if (refusedAt > 0)
+    throw fail(
+      'invalid-task',
+      `the task's line ${refusedAt} carries an isSWF tool refusal (${TOOL_REFUSAL}); the task text was probably replaced by a command's output`,
+    );
   const foreignRoot = foreignFactoryRoot(task, factoryRoot);
-  if (foreignRoot !== undefined) throw fail('factory-root-mismatch', `the task names the factory root ${foreignRoot}, but this dispatch trusts ${factoryRoot}; the child would receive two roots. Remove the line or use the trusted root`);
-  if (!Object.hasOwn(agentRows, agent)) throw fail('invalid-agent', `the agent must be one of ${Object.keys(agentRows).join(', ')}`);
+  if (foreignRoot !== undefined)
+    throw fail(
+      'factory-root-mismatch',
+      `the task names the factory root ${foreignRoot}, but this dispatch trusts ${factoryRoot}; the child would receive two roots. Remove the line or use the trusted root`,
+    );
+  if (!Object.hasOwn(agentRows, agent))
+    throw fail('invalid-agent', `the agent must be one of ${Object.keys(agentRows).join(', ')}`);
   const row = agentRows[agent];
   const guardHost = row.guard?.host;
   const guardInput = Object.hasOwn(GUARD_INPUTS, row.guard?.input ?? '') ? GUARD_INPUTS[row.guard.input] : undefined;
-  if (typeof guardHost !== 'string' || typeof guardInput !== 'function' || !PROFILE_DELIVERIES.has(row.profileDelivery)) {
+  if (
+    typeof guardHost !== 'string' ||
+    typeof guardInput !== 'function' ||
+    !PROFILE_DELIVERIES.has(row.profileDelivery)
+  ) {
     throw fail('invalid-agent', `the ${agent} row needs a guard host, input shape and profile delivery`);
   }
   if (!ROLES.includes(role)) throw fail('invalid-role', `the role must be one of ${ROLES.join(', ')}`);
@@ -845,26 +1229,45 @@ async function runDispatch({
   if (role === 'isswf-reviewer' && !Object.hasOwn(EVIDENCE_ROUTES, evidenceRoute ?? '')) {
     throw fail('evidence-route-missing', `the ${agent} row declares no bound-evidence route for reviewers`);
   }
-  if (READ_ONLY_ROLES.has(role) && !(typeof row.readOnly === 'string' && Object.hasOwn(READ_ONLY_MECHANISMS, row.readOnly))) {
+  if (
+    READ_ONLY_ROLES.has(role) &&
+    !(typeof row.readOnly === 'string' && Object.hasOwn(READ_ONLY_MECHANISMS, row.readOnly))
+  ) {
     throw fail('read-only-mechanism-missing', `the ${agent} row declares no proven read-only mechanism for ${role}`);
   }
   // `--acpx` is optional: without it the dispatch uses the standard pinned prefix under the user data directory.
-  const acpxCli = acpx ?? await resolveDefaultAcpx({ env, platform });
-  if ((await stat(acpxCli).catch(() => undefined))?.isFile() !== true) throw fail('invalid-acpx', `the acpx CLI ${acpxCli} is not a file`);
+  const acpxCli = acpx ?? (await resolveDefaultAcpx({ env, platform }));
+  if ((await stat(acpxCli).catch(() => undefined))?.isFile() !== true)
+    throw fail('invalid-acpx', `the acpx CLI ${acpxCli} is not a file`);
   let checkout;
-  try { checkout = await realpath(project); } catch (error) { throw fail('project-not-found', `the project cannot be resolved: ${error.message}`); }
-  timeoutMs ??= role === 'isswf-worker' && ['M', 'L'].includes(await briefSize(checkout, task)) ? LARGE_WORKER_TIMEOUT_MS : ROLE_TIMEOUT_MS[role];
+  try {
+    checkout = await realpath(project);
+  } catch (error) {
+    throw fail('project-not-found', `the project cannot be resolved: ${error.message}`);
+  }
+  timeoutMs ??=
+    role === 'isswf-worker' && ['M', 'L'].includes(await briefSize(checkout, task))
+      ? LARGE_WORKER_TIMEOUT_MS
+      : ROLE_TIMEOUT_MS[role];
   if (role === 'isswf-worker') {
     const assigned = assignmentOf(task);
-    if (assigned === undefined) throw fail('assignment-required', 'a worker task needs `checkout: <absolute path>` and `branch: <name>` lines');
+    if (assigned === undefined)
+      throw fail('assignment-required', 'a worker task needs `checkout: <absolute path>` and `branch: <name>` lines');
     if (!samePath(resolveDir(assigned.checkout, '.'), resolveDir(checkout, '.'))) {
-      throw fail('assignment-mismatch', `the task's checkout line ${assigned.checkout} is not the project's real path ${checkout}`);
+      throw fail(
+        'assignment-mismatch',
+        `the task's checkout line ${assigned.checkout} is not the project's real path ${checkout}`,
+      );
     }
   }
 
   if (role === 'isswf-worker') {
     const omitted = await omittedResources(checkout, task, factoryRoot);
-    if (omitted.length) throw fail('task-resources-missing', `the task does not name the canonical path of each resource its brief selects; add: ${omitted.join(', ')}`);
+    if (omitted.length)
+      throw fail(
+        'task-resources-missing',
+        `the task does not name the canonical path of each resource its brief selects; add: ${omitted.join(', ')}`,
+      );
   }
 
   const state = stateDirectory(checkout);
@@ -873,17 +1276,30 @@ async function runDispatch({
   const selectionPath = selection ?? join(primary, stateDirectory(primary), MODEL_SELECTION);
   let entry;
   try {
-    entry = selectionEntry(JSON.parse(await readFile(selectionPath, 'utf8')), agent, [role, `isswf:${role}`], MODEL_SELECTION);
+    entry = selectionEntry(
+      JSON.parse(await readFile(selectionPath, 'utf8')),
+      agent,
+      [role, `isswf:${role}`],
+      MODEL_SELECTION,
+    );
   } catch (error) {
     throw fail('selection-refused', error.message);
   }
   // The Override line replaces the entry for this call, so the guard, the launch and run.json carry one model and effort. A malformed or repeated line
   // leaves the entry in place and the guard refuses it with its own message.
   let override;
-  try { override = overrideOf(task); } catch { /* refused below by the guard */ }
+  try {
+    override = overrideOf(task);
+  } catch {
+    /* refused below by the guard */
+  }
   const chosen = { ...entry, ...override };
   const input = guardInput(chosen, task);
-  const verdict = await validateDispatch({ host: guardHost, input, io: guardIo(checkout, { from: join(checkout, state, MODEL_SELECTION), to: selectionPath }) });
+  const verdict = await validateDispatch({
+    host: guardHost,
+    input,
+    io: guardIo(checkout, { from: join(checkout, state, MODEL_SELECTION), to: selectionPath }),
+  });
   if (verdict.deny !== undefined) throw fail(`refused-${verdict.condition}`, verdict.deny);
 
   const profile = await readProfile(factoryRoot, row, role);
@@ -891,9 +1307,21 @@ async function runDispatch({
   const review = role === 'isswf-reviewer' ? await reviewerBindings(checkout, task) : {};
   const bindings = review.bindings;
   const unboundReason = review.unboundReason;
-  const evidenceExtension = role === 'isswf-reviewer' && evidenceRoute === 'pi-extension' && bindings !== undefined ? await requireEvidenceExtension(factoryRoot) : undefined;
+  const evidenceExtension =
+    role === 'isswf-reviewer' && evidenceRoute === 'pi-extension' && bindings !== undefined
+      ? await requireEvidenceExtension(factoryRoot)
+      : undefined;
   const { acpxAgent, effortOption, profileDelivery } = row;
-  const readOnly = READ_ONLY_ROLES.has(role) ? await READ_ONLY_MECHANISMS[row.readOnly]({ profile, env, project: checkout, acpxAgent, agentCommand, evidenceTools: bindings === undefined ? [] : CLAUDE_EVIDENCE_TOOLS }) : {};
+  const readOnly = READ_ONLY_ROLES.has(role)
+    ? await READ_ONLY_MECHANISMS[row.readOnly]({
+        profile,
+        env,
+        project: checkout,
+        acpxAgent,
+        agentCommand,
+        evidenceTools: bindings === undefined ? [] : CLAUDE_EVIDENCE_TOOLS,
+      })
+    : {};
   if (typeof readOnly.cleanup === 'function') cleanup.push(readOnly.cleanup);
   // acpx 0.26.0 rejects raw --agent command strings on Windows; there dispatch supplies a private acpx config whose selected agent argv is the pinned adapter.
   let explicitAdapter = agentCommand;
@@ -910,31 +1338,53 @@ async function runDispatch({
     }
   }
   const inheritedEnv = withoutReservedEnv(spawnEnv, platform);
-  const piCommand = role === 'isswf-reviewer' && evidenceRoute === 'pi-extension' && bindings !== undefined ? await resolvePiCommand({ platform, env: inheritedEnv, cwd: checkout }) : undefined;
+  const piCommand =
+    role === 'isswf-reviewer' && evidenceRoute === 'pi-extension' && bindings !== undefined
+      ? await resolvePiCommand({ platform, env: inheritedEnv, cwd: checkout })
+      : undefined;
   const readOnlyGlobalArgs = readOnly.acpxGlobalArgs ?? [];
   const readOnlyExecArgs = readOnly.acpxExecArgs ?? [];
   const readOnlyEnv = readOnly.env ?? {};
-  const profileArgs = profileDelivery === 'append-system-prompt' ? ['--append-system-prompt', profile.instructions] : [];
+  const profileArgs =
+    profileDelivery === 'append-system-prompt' ? ['--append-system-prompt', profile.instructions] : [];
   // The session ID exists only once acpx starts, so a worker's hand-off line carries the dispatch ID, which result.json links to that session.
   const dispatchId = randomUUID();
-  const runLine = role === 'isswf-worker' ? `Run line for your attempt record (copy it as is): - Run: dispatch id=${dispatchId} dir=${recordDir}\n` : '';
+  const runLine =
+    role === 'isswf-worker'
+      ? `Run line for your attempt record (copy it as is): - Run: dispatch id=${dispatchId} dir=${recordDir}\n`
+      : '';
   const prompt = `${task.trimEnd()}\n\nTrusted factory root: ${factoryRoot}\n${readOnly.promptNotice === undefined ? '' : `\n${readOnly.promptNotice}`}${runLine}`;
   const taskText = profileDelivery === 'task' ? `${profile.instructions}\n\n${prompt}` : prompt;
   const streamPath = join(recordDir, 'stream.ndjson');
   const stderrPath = join(recordDir, 'stderr.log');
   const resultPath = join(recordDir, 'result.json');
   // A Claude reviewer's Read rules and policy are derived before the record directory exists, so a handoff path that cannot be granted refuses the launch without leaving a directory behind.
-  const recordDirTaken = () => fail('record-dir-exists', `the record directory ${recordDir} already exists; use a new directory for each launch`);
+  const recordDirTaken = () =>
+    fail('record-dir-exists', `the record directory ${recordDir} already exists; use a new directory for each launch`);
   let handoffReads;
   if (role === 'isswf-reviewer' && evidenceRoute === 'acp-mcp') {
     // An existing directory still refuses first, as it did when the directory was created before the rules were derived.
-    if (await stat(recordDir).then(() => true, () => false)) throw recordDirTaken();
-    handoffReads = await handoffReadOptions({ task, recordDir, policyName: bindings === undefined ? 'handoff-permission-policy.json' : 'permission-policy.json', factoryRoot, platform, extraApprovals: bindings === undefined ? [] : EVIDENCE_TOOL_TITLES });
+    if (
+      await stat(recordDir).then(
+        () => true,
+        () => false,
+      )
+    )
+      throw recordDirTaken();
+    handoffReads = await handoffReadOptions({
+      task,
+      recordDir,
+      policyName: bindings === undefined ? 'handoff-permission-policy.json' : 'permission-policy.json',
+      factoryRoot,
+      platform,
+      extraApprovals: bindings === undefined ? [] : EVIDENCE_TOOL_TITLES,
+    });
   }
   // A Claude researcher or planner reads the factory root's `.agents/` through the reviewer's rule; derived here, before the directory exists, so an ungrantable root refuses the launch without a record.
-  const agentsReads = READ_ONLY_ROLES.has(role) && role !== 'isswf-reviewer' && row.readOnly === 'acpx-mode-deny'
-    ? { args: ['--allowed-tools', await factoryAgentsRule(factoryRoot, platform)], env: {} }
-    : undefined;
+  const agentsReads =
+    READ_ONLY_ROLES.has(role) && role !== 'isswf-reviewer' && row.readOnly === 'acpx-mode-deny'
+      ? { args: ['--allowed-tools', await factoryAgentsRule(factoryRoot, platform)], env: {} }
+      : undefined;
   await mkdir(dirname(recordDir), { recursive: true });
   try {
     await mkdir(recordDir);
@@ -942,25 +1392,77 @@ async function runDispatch({
     if (error.code === 'EEXIST') throw recordDirTaken();
     throw error;
   }
-  if (handoffReads !== undefined) await writeFile(handoffReads.policy.path, handoffReads.policy.text, { mode: PRIVATE_FILE });
-  const evidenceOptions = bindings === undefined
-    ? (handoffReads ?? agentsReads ?? { args: [], env: {} })
-    : await EVIDENCE_ROUTES[evidenceRoute]({ bindings, factoryRoot, recordDir, handoffReads, extensionPath: evidenceExtension, piCommand, platform });
-  const acpxAgentArgs = explicitAdapter === undefined
-    ? [acpxAgent, 'exec', '--config-option', `${effortOption}=${chosen.effort}`, ...readOnlyExecArgs]
-    : ['--agent', explicitAdapter, 'exec', '--config-option', `${effortOption}=${chosen.effort}`, ...readOnlyExecArgs];
-  const acpxArgs = ['--format', 'json', ...readOnlyGlobalArgs, '--cwd', checkout, '--model', chosen.model, ...profileArgs, ...evidenceOptions.args, ...acpxAgentArgs];
+  if (handoffReads !== undefined)
+    await writeFile(handoffReads.policy.path, handoffReads.policy.text, { mode: PRIVATE_FILE });
+  const evidenceOptions =
+    bindings === undefined
+      ? (handoffReads ?? agentsReads ?? { args: [], env: {} })
+      : await EVIDENCE_ROUTES[evidenceRoute]({
+          bindings,
+          factoryRoot,
+          recordDir,
+          handoffReads,
+          extensionPath: evidenceExtension,
+          piCommand,
+          platform,
+        });
+  const acpxAgentArgs =
+    explicitAdapter === undefined
+      ? [acpxAgent, 'exec', '--config-option', `${effortOption}=${chosen.effort}`, ...readOnlyExecArgs]
+      : [
+          '--agent',
+          explicitAdapter,
+          'exec',
+          '--config-option',
+          `${effortOption}=${chosen.effort}`,
+          ...readOnlyExecArgs,
+        ];
+  const acpxArgs = [
+    '--format',
+    'json',
+    ...readOnlyGlobalArgs,
+    '--cwd',
+    checkout,
+    '--model',
+    chosen.model,
+    ...profileArgs,
+    ...evidenceOptions.args,
+    ...acpxAgentArgs,
+  ];
   const argv = [process.execPath, acpxCli, ...acpxArgs];
   const startedAt = new Date().toISOString();
   // The run record exists before the agent launches; the pid is this process, which stays alive until `result.json` is written.
-  const runRecord = { version: 1, kind: 'isswf.dispatch.run', project: checkout, ...briefIdentity(task), role, agent, model: chosen.model, effort: chosen.effort, startedAt, pid: process.pid, ...(taskFile !== undefined && { taskFile }) };
+  const runRecord = {
+    version: 1,
+    kind: 'isswf.dispatch.run',
+    project: checkout,
+    ...briefIdentity(task),
+    role,
+    agent,
+    model: chosen.model,
+    effort: chosen.effort,
+    startedAt,
+    pid: process.pid,
+    ...(taskFile !== undefined && { taskFile }),
+  };
   const fds = [openSync(streamPath, 'w', PRIVATE_FILE), openSync(stderrPath, 'w', PRIVATE_FILE)];
   await writeFile(join(recordDir, 'run.json'), `${JSON.stringify(runRecord, null, 2)}\n`, { mode: PRIVATE_FILE });
   await registerRun({ env, platform, dispatchId, project: checkout, recordDir });
-  const childEnv = withPathPrefix({ ...inheritedEnv, ...readOnlyEnv, [DISPATCH_MARKER]: dispatchId, ...evidenceOptions.env }, evidenceOptions.pathEntry, platform);
+  const childEnv = withPathPrefix(
+    { ...inheritedEnv, ...readOnlyEnv, [DISPATCH_MARKER]: dispatchId, ...evidenceOptions.env },
+    evidenceOptions.pathEntry,
+    platform,
+  );
   let child;
   try {
-    child = spawn(argv[0], argv.slice(1), { cwd: checkout, stdio: ['pipe', ...fds], env: childEnv, detached: platform !== 'win32', windowsHide: true, shell: false });
+    child = spawn(argv[0], argv.slice(1), {
+      cwd: checkout,
+      stdio: ['pipe', ...fds],
+      env: childEnv,
+      detached: platform !== 'win32',
+      windowsHide: true,
+      shell: false,
+    });
   } catch {
     for (const fd of fds) closeSync(fd);
     throw fail('acpx-spawn-failed');
@@ -969,17 +1471,24 @@ async function runDispatch({
   child.stdin.on('error', () => {});
   child.stdin.end(taskText);
 
-  const closed = new Promise(done => { child.once('error', error => done({ error })); child.once('close', code => done({ code })); });
+  const closed = new Promise((done) => {
+    child.once('error', (error) => done({ error }));
+    child.once('close', (code) => done({ code }));
+  });
   let timedOut = false;
   let termination;
   let giveUp;
-  const stuck = new Promise(done => { giveUp = done; });
+  const stuck = new Promise((done) => {
+    giveUp = done;
+  });
   const timer = setTimeout(() => {
     timedOut = true;
     termination = killProcessTree(child, platform, dispatchId);
     setTimeout(() => giveUp({ stuck: true }), KILL_GRACE_MS).unref();
   }, timeoutMs);
-  const interrupt = () => { void killProcessTree(child, platform, dispatchId); };
+  const interrupt = () => {
+    void killProcessTree(child, platform, dispatchId);
+  };
   process.once('SIGINT', interrupt);
   process.once('SIGTERM', interrupt);
   const end = await Promise.race([closed, stuck]);
@@ -999,7 +1508,11 @@ async function runDispatch({
     reason = 'acpx-spawn-failed';
   } else if (end.code === 0 && parsed.stopReason === 'end_turn') {
     status = 'finished';
-  } else if (end.code === ACPX_PERMISSION_DENIED_EXIT && parsed.stopReason === 'end_turn' && parsed.finalText.trim() !== '') {
+  } else if (
+    end.code === ACPX_PERMISSION_DENIED_EXIT &&
+    parsed.stopReason === 'end_turn' &&
+    parsed.finalText.trim() !== ''
+  ) {
     status = 'finished-with-refusal';
     reason = 'permission-denied';
   } else if (end.code !== 0) {
@@ -1013,12 +1526,15 @@ async function runDispatch({
     reason = `stop-reason-${parsed.stopReason}`;
   }
   // Both launch shapes of a Claude reviewer approve the Reads of the same handoff files, so the note names the same list on either shape.
-  const handoffReadNote = 'the reviewer reads the handoff files the dispatch guard verified — the envelope and its diff by digest, plus the review-guide copy, review-checks, delta diff and remerge diffs the envelope names — and its Read of exactly those files is approved (the permission policy and one allowlist rule per verified handoff file), as is the Read of the factory root\'s `.agents/` directory (one `.agents/**` allowlist rule: role profile, host guides, skills and their references), while every other request stays denied';
+  const handoffReadNote =
+    "the reviewer reads the handoff files the dispatch guard verified — the envelope and its diff by digest, plus the review-guide copy, review-checks, delta diff and remerge diffs the envelope names — and its Read of exactly those files is approved (the permission policy and one allowlist rule per verified handoff file), as is the Read of the factory root's `.agents/` directory (one `.agents/**` allowlist rule: role profile, host guides, skills and their references), while every other request stays denied";
   const boundHandoffReads = role === 'isswf-reviewer' && evidenceRoute === 'acp-mcp' && bindings !== undefined;
   const notes = [
     verdict.note,
     unboundReason === undefined
-      ? (boundHandoffReads ? `the review pair is within the bound-evidence limits; the reviewer keeps its bound evidence tools and also ${handoffReadNote}` : undefined)
+      ? boundHandoffReads
+        ? `the review pair is within the bound-evidence limits; the reviewer keeps its bound evidence tools and also ${handoffReadNote}`
+        : undefined
       : `the review pair exceeds the bound-evidence limits (${unboundReason}); the reviewer runs unbound and ${handoffReadNote}`,
   ].filter(Boolean);
   const result = {

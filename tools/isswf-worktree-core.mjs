@@ -5,15 +5,17 @@
 // The locked installs a prepared worktree needs before lint, dead-code and the host hook tests can run.
 export const LOCKED_INSTALLS = ['tooling/quality', 'tooling/host-tests'];
 
-const fail = (code, extra = {}) => () => {
-  throw Object.assign(new Error(extra.message ?? code), { code, ...extra });
-};
+const fail =
+  (code, extra = {}) =>
+  () => {
+    throw Object.assign(new Error(extra.message ?? code), { code, ...extra });
+  };
 
 /** Runs one step of the preparation and reports a nonzero exit as a named refusal carrying the tool's stderr. */
 async function step(run, argv, cwd, code, extra = {}) {
   const result = await run(argv, cwd);
   if (result.status === 0) return result;
-  const detail = [result.stderr, result.stdout].find(text => text?.trim()) ?? '';
+  const detail = [result.stderr, result.stdout].find((text) => text?.trim()) ?? '';
   throw Object.assign(new Error(`${code}: ${argv.join(' ')}${detail ? `\n${detail.trim()}` : ''}`), { code, ...extra });
 }
 
@@ -24,13 +26,23 @@ async function step(run, argv, cwd, code, extra = {}) {
  * tip is reported as `diverged`.
  */
 async function compareWithInitiativeTip(git, initiative, baseSha, allowBase) {
-  const read = async ref => (await git('rev-parse', '--verify', '--quiet', `${ref}^{commit}`).catch(() => '')).trim() || undefined;
-  const isAncestor = async (older, newer) => (await git('merge-base', '--is-ancestor', older, newer).then(() => true, () => false));
+  const read = async (ref) =>
+    (await git('rev-parse', '--verify', '--quiet', `${ref}^{commit}`).catch(() => '')).trim() || undefined;
+  const isAncestor = async (older, newer) =>
+    await git('merge-base', '--is-ancestor', older, newer).then(
+      () => true,
+      () => false,
+    );
   const remoteRef = `refs/remotes/origin/initiative/${initiative}`;
   const localRef = `refs/heads/initiative/${initiative}`;
   const [remoteTip, localTip] = [await read(remoteRef), await read(localRef)];
   if (remoteTip === undefined && localTip === undefined) {
-    throw Object.assign(new Error(`initiative-branch-not-found: neither ${remoteRef} nor ${localRef} exists; fetch the initiative branch first`), { code: 'initiative-branch-not-found' });
+    throw Object.assign(
+      new Error(
+        `initiative-branch-not-found: neither ${remoteRef} nor ${localRef} exists; fetch the initiative branch first`,
+      ),
+      { code: 'initiative-branch-not-found' },
+    );
   }
   let ref = remoteTip === undefined ? localRef : remoteRef;
   let tip = remoteTip ?? localTip;
@@ -46,7 +58,12 @@ async function compareWithInitiativeTip(git, initiative, baseSha, allowBase) {
   }
   if (baseSha !== tip && allowBase === undefined) {
     const note = relation.diverged === undefined ? '' : ` (the local ref diverged at ${relation.diverged})`;
-    throw Object.assign(new Error(`base-not-initiative-tip: base ${baseSha} is not the tip ${tip} of ${ref}${note}; fetch the initiative branch and use its tip, or pass --allow-base <reason>`), { code: 'base-not-initiative-tip' });
+    throw Object.assign(
+      new Error(
+        `base-not-initiative-tip: base ${baseSha} is not the tip ${tip} of ${ref}${note}; fetch the initiative branch and use its tip, or pass --allow-base <reason>`,
+      ),
+      { code: 'base-not-initiative-tip' },
+    );
   }
   return { initiative: { ref, tip, ...relation }, allowBase };
 }
@@ -64,28 +81,48 @@ export async function prepareWorktree({ project, branch, path: destination, base
   const { path: pathApi } = deps;
   const branchName = typeof branch === 'string' ? branch : '';
   if (typeof destination !== 'string' || destination === '' || !pathApi.isAbsolute(destination)) {
-    throw Object.assign(new Error(`invalid-path: ${JSON.stringify(destination ?? null)} is not an absolute path`), { code: 'invalid-path' });
+    throw Object.assign(new Error(`invalid-path: ${JSON.stringify(destination ?? null)} is not an absolute path`), {
+      code: 'invalid-path',
+    });
   }
   const target = pathApi.resolve(destination);
-  if (initiative !== undefined && !/^[\w.-]+$/u.test(initiative)) throw Object.assign(new Error(`usage: --initiative ${JSON.stringify(initiative)} is not an initiative id`), { code: 'usage' });
+  if (initiative !== undefined && !/^[\w.-]+$/u.test(initiative))
+    throw Object.assign(new Error(`usage: --initiative ${JSON.stringify(initiative)} is not an initiative id`), {
+      code: 'usage',
+    });
   if (allowBase !== undefined && (initiative === undefined || allowBase.trim() === '')) {
     throw Object.assign(new Error('usage: --allow-base needs --initiative and a non-empty reason'), { code: 'usage' });
   }
-  if (!/^[^-\s][^\s]*$/u.test(branchName)) throw Object.assign(new Error(`invalid-branch: ${JSON.stringify(branchName)}`), { code: 'invalid-branch' });
+  if (!/^[^-\s][^\s]*$/u.test(branchName))
+    throw Object.assign(new Error(`invalid-branch: ${JSON.stringify(branchName)}`), { code: 'invalid-branch' });
   if (await deps.exists(target)) throw Object.assign(new Error(`path-exists: ${target}`), { code: 'path-exists' });
   const git = async (...args) => (await step(deps.run, ['git', '-C', project, ...args], project, 'git-failed')).stdout;
-  await git('rev-parse', '--git-common-dir').catch(fail('not-a-repository', { message: `not-a-repository: ${JSON.stringify(project)} is not a Git checkout` }));
+  await git('rev-parse', '--git-common-dir').catch(
+    fail('not-a-repository', { message: `not-a-repository: ${JSON.stringify(project)} is not a Git checkout` }),
+  );
   const existing = await git('rev-parse', '--verify', '--quiet', `refs/heads/${branchName}`).catch(() => undefined);
-  if (existing !== undefined) throw Object.assign(new Error(`branch-exists: ${branchName} already exists`), { code: 'branch-exists' });
+  if (existing !== undefined)
+    throw Object.assign(new Error(`branch-exists: ${branchName} already exists`), { code: 'branch-exists' });
   let baseSha;
   try {
     baseSha = (await git('rev-parse', '--verify', `${base}^{commit}`)).trim();
   } catch {
-    throw Object.assign(new Error(`base-not-found: ${JSON.stringify(base)} does not resolve to a commit`), { code: 'base-not-found' });
+    throw Object.assign(new Error(`base-not-found: ${JSON.stringify(base)} does not resolve to a commit`), {
+      code: 'base-not-found',
+    });
   }
-  if (baseSha === '') throw Object.assign(new Error(`base-not-found: ${JSON.stringify(base)} does not resolve to a commit`), { code: 'base-not-found' });
-  const comparison = initiative === undefined ? undefined : await compareWithInitiativeTip(git, initiative, baseSha, allowBase);
-  await step(deps.run, ['git', '-C', project, 'worktree', 'add', '-b', branchName, target, baseSha], project, 'worktree-add-failed');
+  if (baseSha === '')
+    throw Object.assign(new Error(`base-not-found: ${JSON.stringify(base)} does not resolve to a commit`), {
+      code: 'base-not-found',
+    });
+  const comparison =
+    initiative === undefined ? undefined : await compareWithInitiativeTip(git, initiative, baseSha, allowBase);
+  await step(
+    deps.run,
+    ['git', '-C', project, 'worktree', 'add', '-b', branchName, target, baseSha],
+    project,
+    'worktree-add-failed',
+  );
   const installs = [];
   for (const name of LOCKED_INSTALLS) {
     const manifest = pathApi.join(target, name, 'package.json');
@@ -94,12 +131,27 @@ export async function prepareWorktree({ project, branch, path: destination, base
       continue;
     }
     try {
-      await step(deps.run, [...deps.npmCommand, 'ci', '--prefix', name, '--ignore-scripts', '--no-audit', '--no-fund'], target, 'install-failed', { step: name });
+      await step(
+        deps.run,
+        [...deps.npmCommand, 'ci', '--prefix', name, '--ignore-scripts', '--no-audit', '--no-fund'],
+        target,
+        'install-failed',
+        { step: name },
+      );
       installs.push({ name, status: 'installed' });
     } catch (error) {
       installs.push({ name, status: 'failed' });
       throw error;
     }
   }
-  return { ok: true, project, branch: branchName, path: target, base: baseSha, installs, ...(comparison && { initiative: comparison.initiative }), ...(comparison?.allowBase !== undefined && { allowBase: comparison.allowBase }) };
+  return {
+    ok: true,
+    project,
+    branch: branchName,
+    path: target,
+    base: baseSha,
+    installs,
+    ...(comparison && { initiative: comparison.initiative }),
+    ...(comparison?.allowBase !== undefined && { allowBase: comparison.allowBase }),
+  };
 }

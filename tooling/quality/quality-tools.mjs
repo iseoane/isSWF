@@ -11,7 +11,8 @@ export const NOT_RUN_TOOLS = 'NOT RUN: ISSWF_QUALITY_TOOLS=separate (dedicated C
 export function toolsSeparate(env) {
   const value = env.ISSWF_QUALITY_TOOLS;
   if (value === undefined || value === '') return false;
-  if (value !== 'separate') throw new Error(`ISSWF_QUALITY_TOOLS must be "separate" when set, got ${JSON.stringify(value)}`);
+  if (value !== 'separate')
+    throw new Error(`ISSWF_QUALITY_TOOLS must be "separate" when set, got ${JSON.stringify(value)}`);
   return true;
 }
 

@@ -1,6 +1,6 @@
 // No Node imports: the trace is plain text in, report out.
 
-const normalizeSlashes = value => String(value).replace(/[\\/]+/gu, '/');
+const normalizeSlashes = (value) => String(value).replace(/[\\/]+/gu, '/');
 
 /** The canonical comparison form of a path: one separator, no repeated ones, lower case for a drive-letter path (Windows paths ignore case). */
 export function normalizePath(path) {
@@ -19,14 +19,18 @@ export function readPaths(streamText) {
     let update;
     try {
       update = JSON.parse(line)?.params?.update;
-    } catch { continue; }
+    } catch {
+      continue;
+    }
     if (update?.sessionUpdate !== 'tool_call' && update?.sessionUpdate !== 'tool_call_update') continue;
     if (typeof update.toolCallId !== 'string') continue;
     const call = calls.get(update.toolCallId) ?? { paths: new Set(), read: false, completed: false };
     calls.set(update.toolCallId, call);
     if (update.kind === 'read') call.read = true;
     if (update.status === 'completed') call.completed = true;
-    if (Array.isArray(update.locations)) for (const location of update.locations) if (typeof location?.path === 'string') call.paths.add(normalizePath(location.path));
+    if (Array.isArray(update.locations))
+      for (const location of update.locations)
+        if (typeof location?.path === 'string') call.paths.add(normalizePath(location.path));
   }
   const reads = new Set();
   for (const call of calls.values()) if (call.read && call.completed) for (const path of call.paths) reads.add(path);
@@ -39,7 +43,7 @@ export function readPaths(streamText) {
  */
 export function namesPath(text, path) {
   const fold = /^[A-Za-z]:[\\/]/u.test(String(path));
-  const prepare = value => (fold ? normalizeSlashes(value).toLowerCase() : normalizeSlashes(value));
+  const prepare = (value) => (fold ? normalizeSlashes(value).toLowerCase() : normalizeSlashes(value));
   const haystack = prepare(text);
   const needle = prepare(path);
   for (let at = haystack.indexOf(needle); at !== -1; at = haystack.indexOf(needle, at + 1)) {

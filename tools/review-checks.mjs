@@ -13,9 +13,13 @@ const GIT_TIMEOUT_MS = 10000;
 const WORKTREE_TIMEOUT_MS = 60000;
 const DEFAULT_TIMEOUT_MS = 600000;
 const DEFAULT_TAIL_BYTES = 2048;
-const fullSha = value => typeof value === 'string' && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u.test(value);
-const absolute = value => typeof value === 'string' && isAbsolute(value) && !value.includes('\0');
-const validArgv = value => Array.isArray(value) && value.length >= 1 && Boolean(value[0]) && value.every(part => typeof part === 'string' && !part.includes('\0'));
+const fullSha = (value) => typeof value === 'string' && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u.test(value);
+const absolute = (value) => typeof value === 'string' && isAbsolute(value) && !value.includes('\0');
+const validArgv = (value) =>
+  Array.isArray(value) &&
+  value.length >= 1 &&
+  Boolean(value[0]) &&
+  value.every((part) => typeof part === 'string' && !part.includes('\0'));
 
 // A bare argv array runs in the candidate checkout; `{ argv, commit }` runs in a temporary worktree at that commit.
 function commandEntry(value) {
@@ -23,15 +27,25 @@ function commandEntry(value) {
     if (!validArgv(value)) throw Error('invalid-commands');
     return { argv: value, commit: null };
   }
-  if (!value || typeof value !== 'object' || Object.keys(value).sort().join(',') !== 'argv,commit') throw Error('invalid-commands');
+  if (!value || typeof value !== 'object' || Object.keys(value).sort().join(',') !== 'argv,commit')
+    throw Error('invalid-commands');
   if (!validArgv(value.argv) || !fullSha(value.commit)) throw Error('invalid-commands');
   return { argv: value.argv, commit: value.commit };
 }
 
 export function validateSpec(value) {
-  if (!value || typeof value !== 'object' || Array.isArray(value) || value.version !== 1) throw Error('invalid-spec-shape');
-  const allowed = new Set(['version', 'repository', 'gitExecutable', 'candidateSha', 'commands', 'timeoutMs', 'tailBytes']);
-  if (Object.keys(value).some(key => !allowed.has(key))) throw Error('invalid-spec-shape');
+  if (!value || typeof value !== 'object' || Array.isArray(value) || value.version !== 1)
+    throw Error('invalid-spec-shape');
+  const allowed = new Set([
+    'version',
+    'repository',
+    'gitExecutable',
+    'candidateSha',
+    'commands',
+    'timeoutMs',
+    'tailBytes',
+  ]);
+  if (Object.keys(value).some((key) => !allowed.has(key))) throw Error('invalid-spec-shape');
   if (!absolute(value.repository)) throw Error('invalid-repository');
   if (!absolute(value.gitExecutable)) throw Error('absolute-git-executable-required');
   if (!fullSha(value.candidateSha)) throw Error('full-candidate-sha-required');
@@ -42,7 +56,14 @@ export function validateSpec(value) {
   const tailBytes = value.tailBytes ?? DEFAULT_TAIL_BYTES;
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 3600000) throw Error('invalid-timeout');
   if (!Number.isSafeInteger(tailBytes) || tailBytes < 256 || tailBytes > 65536) throw Error('invalid-tail-bytes');
-  return { repository: value.repository, gitExecutable: value.gitExecutable, candidateSha: value.candidateSha, commands: entries, timeoutMs, tailBytes };
+  return {
+    repository: value.repository,
+    gitExecutable: value.gitExecutable,
+    candidateSha: value.candidateSha,
+    commands: entries,
+    timeoutMs,
+    tailBytes,
+  };
 }
 
 function git(spec, args, timeoutMs = GIT_TIMEOUT_MS) {
@@ -52,13 +73,16 @@ function git(spec, args, timeoutMs = GIT_TIMEOUT_MS) {
 
 // An unknown commit must refuse the whole block before any command runs.
 const commitExists = (spec, commit) => {
-  try { return git(spec, ['rev-parse', '--verify', `${commit}^{commit}`]).trim() === commit; }
-  catch { return false; }
+  try {
+    return git(spec, ['rev-parse', '--verify', `${commit}^{commit}`]).trim() === commit;
+  } catch {
+    return false;
+  }
 };
 
-const head = spec => git(spec, ['rev-parse', '--verify', 'HEAD^{commit}']).trim();
+const head = (spec) => git(spec, ['rev-parse', '--verify', 'HEAD^{commit}']).trim();
 // Untracked files count as changes; ignored files (installed tooling) do not.
-const clean = spec => git(spec, ['status', '--porcelain', '--untracked-files=all']).trim() === '';
+const clean = (spec) => git(spec, ['status', '--porcelain', '--untracked-files=all']).trim() === '';
 
 function tail(limit) {
   let bytes = 0;
@@ -79,8 +103,17 @@ function runCommand(spec, entry, cwd) {
   const file = argv[0] === 'node' ? process.execPath : argv[0];
   const out = tail(spec.tailBytes);
   const err = tail(spec.tailBytes);
-  const outcome = (fields) => ({ argv, commit: entry.commit, exitCode: null, signal: null, timedOut: false, ...fields, stdout: out.result(), stderr: err.result() });
-  return new Promise(resolve => {
+  const outcome = (fields) => ({
+    argv,
+    commit: entry.commit,
+    exitCode: null,
+    signal: null,
+    timedOut: false,
+    ...fields,
+    stdout: out.result(),
+    stderr: err.result(),
+  });
+  return new Promise((resolve) => {
     let child;
     try {
       child = spawn(file, argv.slice(1), { cwd, shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -92,24 +125,39 @@ function runCommand(spec, entry, cwd) {
     // A timed-out check may leave grandchildren holding its pipes, so finish on the child's exit instead of waiting for close.
     const timer = setTimeout(() => {
       timedOut = true;
-      child.once('exit', (exitCode, signal) => { child.stdout.destroy(); child.stderr.destroy(); resolve(outcome({ exitCode, signal, timedOut })); });
+      child.once('exit', (exitCode, signal) => {
+        child.stdout.destroy();
+        child.stderr.destroy();
+        resolve(outcome({ exitCode, signal, timedOut }));
+      });
       child.kill();
     }, spec.timeoutMs);
-    child.stdout.on('data', chunk => out.add(chunk));
-    child.stderr.on('data', chunk => err.add(chunk));
-    child.on('error', error => { clearTimeout(timer); resolve(outcome({ timedOut, error: error.code ?? 'spawn-failed' })); });
-    child.on('close', (exitCode, signal) => { clearTimeout(timer); resolve(outcome({ exitCode, signal, timedOut })); });
+    child.stdout.on('data', (chunk) => out.add(chunk));
+    child.stderr.on('data', (chunk) => err.add(chunk));
+    child.on('error', (error) => {
+      clearTimeout(timer);
+      resolve(outcome({ timedOut, error: error.code ?? 'spawn-failed' }));
+    });
+    child.on('close', (exitCode, signal) => {
+      clearTimeout(timer);
+      resolve(outcome({ exitCode, signal, timedOut }));
+    });
   });
 }
 
-const failed = check => check.exitCode !== 0 || check.timedOut || Boolean(check.error);
+const failed = (check) => check.exitCode !== 0 || check.timedOut || Boolean(check.error);
 
 // The scratch worktree's name is random, so it is replaced in the output tails: two runs of the same check then record the same bytes.
 const WORKTREE_PLACEHOLDER = '<replay-worktree>';
 // `real` is the directory's `realpath`: a link in the temp path (a macOS `/private` link, a Windows short name) makes a check report that form.
 function hideDirectory(outcome, directory, real) {
-  const forms = [...new Set([directory, real].flatMap(path => [pathToFileURL(path).href, path, path.replaceAll('\\', '/')]))];
-  const hide = stream => ({ ...stream, tail: forms.reduce((text, form) => text.replaceAll(form, WORKTREE_PLACEHOLDER), stream.tail) });
+  const forms = [
+    ...new Set([directory, real].flatMap((path) => [pathToFileURL(path).href, path, path.replaceAll('\\', '/')])),
+  ];
+  const hide = (stream) => ({
+    ...stream,
+    tail: forms.reduce((text, form) => text.replaceAll(form, WORKTREE_PLACEHOLDER), stream.tail),
+  });
   return { ...outcome, stdout: hide(outcome.stdout), stderr: hide(outcome.stderr) };
 }
 
@@ -135,20 +183,37 @@ async function runAtCommit(spec, entry) {
   } catch {
     // A killed check's descendants can hold the directory on Windows for a moment; retry the removal, then prune the admin entry.
     await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
-    try { git(spec, ['worktree', 'prune'], WORKTREE_TIMEOUT_MS); } catch { /* a later prune drops the entry once the directory is gone */ }
+    try {
+      git(spec, ['worktree', 'prune'], WORKTREE_TIMEOUT_MS);
+    } catch {
+      /* a later prune drops the entry once the directory is gone */
+    }
   }
   await rm(parent, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
-  return await lstat(parent).then(() => ({ ...outcome, cleanup: 'failed' }), () => outcome);
+  return await lstat(parent).then(
+    () => ({ ...outcome, cleanup: 'failed' }),
+    () => outcome,
+  );
 }
 
-const faulted = entry => ({ argv: entry.argv, commit: entry.commit, exitCode: null, signal: null, timedOut: false, error: 'worktree-fault', stdout: tail(0).result(), stderr: tail(0).result() });
+const faulted = (entry) => ({
+  argv: entry.argv,
+  commit: entry.commit,
+  exitCode: null,
+  signal: null,
+  timedOut: false,
+  error: 'worktree-fault',
+  stdout: tail(0).result(),
+  stderr: tail(0).result(),
+});
 
 /** Runs one command in a detached worktree at `commit` of `repository`, for a replay: it needs no clean checkout and never throws for a worktree fault. */
 export function runCommitCheck({ repository, gitExecutable, argv, commit, timeoutMs, tailBytes = DEFAULT_TAIL_BYTES }) {
   return runAtCommit({ repository, gitExecutable, timeoutMs, tailBytes }, { argv, commit });
 }
 
-const runCheck = (spec, entry) => entry.commit === null ? runCommand(spec, entry, spec.repository) : runAtCommit(spec, entry);
+const runCheck = (spec, entry) =>
+  entry.commit === null ? runCommand(spec, entry, spec.repository) : runAtCommit(spec, entry);
 
 /**
  * Runs `git diff --check <base> <candidate>` in `repository` and returns its check entry with the pass result. The range
@@ -157,22 +222,33 @@ const runCheck = (spec, entry) => entry.commit === null ? runCommand(spec, entry
 export async function runRangeCheck({ repository, base, candidate }) {
   if (!absolute(repository)) throw Error('invalid-repository');
   if (!fullSha(base) || !fullSha(candidate)) throw Error('full-range-sha-required');
-  const check = await runCommand({ repository, timeoutMs: DEFAULT_TIMEOUT_MS, tailBytes: DEFAULT_TAIL_BYTES }, { argv: ['git', 'diff', '--check', base, candidate], commit: null }, repository);
+  const check = await runCommand(
+    { repository, timeoutMs: DEFAULT_TIMEOUT_MS, tailBytes: DEFAULT_TAIL_BYTES },
+    { argv: ['git', 'diff', '--check', base, candidate], commit: null },
+    repository,
+  );
   return { check, passed: !failed(check) };
 }
 
 export async function runReviewChecks(input) {
   const spec = validateSpec(input);
-  if (await realpath(spec.repository) !== spec.repository) throw Error('repository-not-canonical');
+  if ((await realpath(spec.repository)) !== spec.repository) throw Error('repository-not-canonical');
   if (head(spec) !== spec.candidateSha) throw Error('checkout-not-at-candidate');
   if (!clean(spec)) throw Error('checkout-not-clean');
-  if (spec.commands.some(entry => entry.commit !== null && !commitExists(spec, entry.commit))) throw Error('unknown-commit');
+  if (spec.commands.some((entry) => entry.commit !== null && !commitExists(spec, entry.commit)))
+    throw Error('unknown-commit');
   const checks = [];
   for (const entry of spec.commands) checks.push(await runCheck(spec, entry));
   if (head(spec) !== spec.candidateSha) throw Error('checkout-moved-during-checks');
   return {
-    version: 1, status: 'ok', kind: KIND, candidateSha: spec.candidateSha, repository: spec.repository,
-    cleanAfterChecks: clean(spec), passed: !checks.some(failed), checks,
+    version: 1,
+    status: 'ok',
+    kind: KIND,
+    candidateSha: spec.candidateSha,
+    repository: spec.repository,
+    cleanAfterChecks: clean(spec),
+    passed: !checks.some(failed),
+    checks,
   };
 }
 
@@ -191,4 +267,5 @@ async function main(args) {
   }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === await realpath(process.argv[1]).catch(() => '')) process.exitCode = await main(process.argv.slice(2));
+if (process.argv[1] && fileURLToPath(import.meta.url) === (await realpath(process.argv[1]).catch(() => '')))
+  process.exitCode = await main(process.argv.slice(2));

@@ -39,7 +39,7 @@ const tryRead = async (read, path) => {
 
 /** Reads HEAD from the files of the checkout that holds `dir`: its `.git` directory, or the directory a linked worktree's `.git` file names. */
 export async function observeFromFiles(dir, read) {
-  for (let at = resolveDir(dir, '.'); ; ) {
+  for (let at = resolveDir(dir, '.'); ;) {
     const dotGit = `${at === '/' ? '' : at}/.git`;
     let head = await tryRead(read, `${dotGit}/HEAD`);
     if (head === undefined) {
@@ -59,12 +59,17 @@ export async function observeFromFiles(dir, read) {
 /** Asks Git (`git(argv, cwd)` gives `{ exitCode, stdout }`) and falls back to the files when Git cannot answer. */
 export async function observeBranch(dir, { git, read }) {
   try {
-    const [top, head] = await Promise.all([git(['rev-parse', '--show-toplevel'], dir), git(['symbolic-ref', '--short', '-q', 'HEAD'], dir)]);
+    const [top, head] = await Promise.all([
+      git(['rev-parse', '--show-toplevel'], dir),
+      git(['symbolic-ref', '--short', '-q', 'HEAD'], dir),
+    ]);
     const topDir = top.stdout.trim();
     if (top.exitCode === 0 && topDir) {
-      if (head.exitCode === 0 && head.stdout.trim()) return { top: resolveDir(topDir, '.'), state: { branch: head.stdout.trim() } };
+      if (head.exitCode === 0 && head.stdout.trim())
+        return { top: resolveDir(topDir, '.'), state: { branch: head.stdout.trim() } };
       const commit = head.exitCode === 1 ? await git(['rev-parse', 'HEAD'], dir) : undefined;
-      if (commit?.exitCode === 0 && commit.stdout.trim()) return { top: resolveDir(topDir, '.'), state: { detached: commit.stdout.trim() } };
+      if (commit?.exitCode === 0 && commit.stdout.trim())
+        return { top: resolveDir(topDir, '.'), state: { detached: commit.stdout.trim() } };
     }
   } catch {
     // Git is missing or failed to start; the files answer instead.
@@ -90,8 +95,9 @@ export function targetDir(cwd, { cd, git }) {
 
 const keyOf = (loop, top) => `${loop}\t${top}`;
 const sameState = (a, b) => (a.branch !== undefined ? a.branch === b.branch : b.detached !== undefined);
-const describe = state => (state.branch !== undefined ? `"${state.branch}"` : `a detached HEAD at ${state.detached.slice(0, 7)}`);
-const adoption = state => (state.branch !== undefined ? `git switch ${state.branch}` : 'git switch --detach');
+const describe = (state) =>
+  state.branch !== undefined ? `"${state.branch}"` : `a detached HEAD at ${state.detached.slice(0, 7)}`;
+const adoption = (state) => (state.branch !== undefined ? `git switch ${state.branch}` : 'git switch --detach');
 
 function refusal(top, current, expected) {
   return `isSWF branch guard: git commit refused in ${top}. The checkout is on ${describe(current)}, but this session selected ${describe(expected)}; another actor may have switched the checkout. The guard switches, stashes or resets nothing. To commit on the selected branch, run your own \`${adoption(expected)}\` first; to continue on the current one on purpose, run \`${adoption(current)}\`, which adopts it. This is a process rule, not a retry signal: do not rephrase the command to get past it.`;
@@ -130,14 +136,16 @@ export async function checkBranch({ command, cwd, loop, store, observe, assignme
   try {
     const assigned = assignment && { top: resolveDir(assignment.checkout, '.'), branch: assignment.branch };
     const calls = tokenize(command)
-      .filter(segment => segment.git && (segment.git.subcommand === 'commit' || SWITCHERS.has(segment.git.subcommand)))
-      .map(segment => ({ commit: segment.git.subcommand === 'commit', dir: targetDir(cwd, segment) }))
-      .filter(call => call.dir !== undefined);
+      .filter(
+        (segment) => segment.git && (segment.git.subcommand === 'commit' || SWITCHERS.has(segment.git.subcommand)),
+      )
+      .map((segment) => ({ commit: segment.git.subcommand === 'commit', dir: targetDir(cwd, segment) }))
+      .filter((call) => call.dir !== undefined);
     const entries = await store.read();
-    const first = !Object.keys(entries).some(key => key.startsWith(`${loop}\t`));
+    const first = !Object.keys(entries).some((key) => key.startsWith(`${loop}\t`));
     const seen = new Map();
     // A repository the loop has not touched yet is expected to stay on the branch it is on now.
-    const look = async dir => {
+    const look = async (dir) => {
       if (!seen.has(dir)) {
         const found = await observe(dir);
         if (found && entries[keyOf(loop, found.top)] === undefined) {
@@ -159,11 +167,17 @@ export async function checkBranch({ command, cwd, loop, store, observe, assignme
         continue;
       }
       const found = await look(dir);
-      if (found && assigned && (!samePath(found.top, assigned.top) || (!switched.has(found.top) && found.state.branch !== assigned.branch))) return { deny: assignmentRefusal(found.top, found.state, assigned), reobserve: [] };
+      if (
+        found &&
+        assigned &&
+        (!samePath(found.top, assigned.top) || (!switched.has(found.top) && found.state.branch !== assigned.branch))
+      )
+        return { deny: assignmentRefusal(found.top, found.state, assigned), reobserve: [] };
       // A switch earlier in the same command re-selects the branch of that repository, so a commit after it is not checked.
       if (found && switched.has(found.top)) continue;
       if (found && !assigned && usesIsswf && !(await usesIsswf(found.top))) continue;
-      if (found && !sameState(entries[keyOf(loop, found.top)], found.state)) return { deny: refusal(found.top, found.state, entries[keyOf(loop, found.top)]), reobserve: [] };
+      if (found && !sameState(entries[keyOf(loop, found.top)], found.state))
+        return { deny: refusal(found.top, found.state, entries[keyOf(loop, found.top)]), reobserve: [] };
     }
     return { reobserve: [...new Set(reobserve)] };
   } catch {

@@ -4,8 +4,22 @@
 const STATES = ['brief', 'attempt', 'review', 'covered', 'ci-green', 'merged', 'closed'];
 
 // The fact each state needs, and the refusal named when the walk stops just before it.
-const FACT = { brief: 'brief', attempt: 'attempt', review: 'review', covered: 'covered', 'ci-green': 'ciGreen', merged: 'merged', closed: 'closed' };
-const MISSING = { brief: 'no-brief', attempt: 'no-attempt', review: 'no-review', covered: 'not-covered', 'ci-green': 'ci-not-green' };
+const FACT = {
+  brief: 'brief',
+  attempt: 'attempt',
+  review: 'review',
+  covered: 'covered',
+  'ci-green': 'ciGreen',
+  merged: 'merged',
+  closed: 'closed',
+};
+const MISSING = {
+  brief: 'no-brief',
+  attempt: 'no-attempt',
+  review: 'no-review',
+  covered: 'not-covered',
+  'ci-green': 'ci-not-green',
+};
 
 // A light job (tools/isswf-flow.mjs) has no independent review: its complete evidence, the `lightEvidence` fact, stands for these two states.
 const LIGHT_STANDS_FOR = ['review', 'covered'];
@@ -25,7 +39,8 @@ export function deriveState(facts) {
  * from an earlier state the reason names the first missing step, from `to` or later it names what already happened.
  */
 export function refusalFor(from, to) {
-  const at = STATES.indexOf(from), target = STATES.indexOf(to);
+  const at = STATES.indexOf(from),
+    target = STATES.indexOf(to);
   if (at >= target) return from === 'closed' ? 'already-closed' : `already-${from}`;
   if (at === target - 1) return undefined;
   return MISSING[STATES[at + 1]];

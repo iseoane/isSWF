@@ -8,10 +8,12 @@ const SAFE_RUN = /^[A-Za-z0-9._:-]{1,100}$/u;
 const RELOAD = { claude: '/isswf:isswf-coordinator', pi: '/skill:isswf-coordinator' };
 
 /** Whether a skill name, with or without a plugin prefix, is the coordinator skill. */
-export const isCoordinatorSkill = name => typeof name === 'string' && (name === COORDINATOR_SKILL || name.endsWith(`:${COORDINATOR_SKILL}`));
+export const isCoordinatorSkill = (name) =>
+  typeof name === 'string' && (name === COORDINATOR_SKILL || name.endsWith(`:${COORDINATOR_SKILL}`));
 
 /** Whether a skill name, with or without a plugin prefix, is the director skill, whose panes show the project portfolio. */
-export const isDirectorSkill = name => typeof name === 'string' && (name === DIRECTOR_SKILL || name.endsWith(`:${DIRECTOR_SKILL}`));
+export const isDirectorSkill = (name) =>
+  typeof name === 'string' && (name === DIRECTOR_SKILL || name.endsWith(`:${DIRECTOR_SKILL}`));
 
 /** The directory under the Claude config directory that holds one note per session. */
 export const NOTE_DIR = ['isswf', 'compaction'];
@@ -24,17 +26,24 @@ const SAFE_PATH = /^[^\u0000-\u001f\u007f]{1,300}$/u;
 const MAX_ASSIGNMENTS = 5;
 
 /** The note's file name for a session, or undefined when the ID is not a plain token (it becomes a path segment). */
-export const noteFileName = sessionId => (typeof sessionId === 'string' && SESSION_ID.test(sessionId) ? `${sessionId}.json` : undefined);
+export const noteFileName = (sessionId) =>
+  typeof sessionId === 'string' && SESSION_ID.test(sessionId) ? `${sessionId}.json` : undefined;
 
 /** The note the Claude mod writes for an activated session: its activation, with no remembered dispatch. */
 export const serializeNote = () => JSON.stringify({ version: 1, assignments: [] });
 
-const validEntry = entry => entry !== null && typeof entry === 'object'
-  && typeof entry.agent === 'string' && SAFE_NAME.test(entry.agent)
-  && /^I\d+$/u.test(entry.initiative) && /^J\d+$/u.test(entry.job)
-  && typeof entry.path === 'string' && SAFE_PATH.test(entry.path)
-  && SHA.test(entry.checkpoint) && SHA.test(entry.base)
-  && (entry.run === undefined || (typeof entry.run === 'string' && SAFE_RUN.test(entry.run)));
+const validEntry = (entry) =>
+  entry !== null &&
+  typeof entry === 'object' &&
+  typeof entry.agent === 'string' &&
+  SAFE_NAME.test(entry.agent) &&
+  /^I\d+$/u.test(entry.initiative) &&
+  /^J\d+$/u.test(entry.job) &&
+  typeof entry.path === 'string' &&
+  SAFE_PATH.test(entry.path) &&
+  SHA.test(entry.checkpoint) &&
+  SHA.test(entry.base) &&
+  (entry.run === undefined || (typeof entry.run === 'string' && SAFE_RUN.test(entry.run)));
 
 /**
  * The assignments of a note, or undefined when the text is not a note (the session never recorded an activation). The note is
@@ -45,7 +54,18 @@ export function parseNote(text) {
   try {
     const note = JSON.parse(text);
     if (note?.version !== 1 || !Array.isArray(note.assignments)) return undefined;
-    return note.assignments.filter(validEntry).map(({ agent, initiative, job, path, checkpoint, base, run }) => ({ agent, initiative, job, path, checkpoint, base, ...(run === undefined ? {} : { run }) })).slice(-MAX_ASSIGNMENTS);
+    return note.assignments
+      .filter(validEntry)
+      .map(({ agent, initiative, job, path, checkpoint, base, run }) => ({
+        agent,
+        initiative,
+        job,
+        path,
+        checkpoint,
+        base,
+        ...(run === undefined ? {} : { run }),
+      }))
+      .slice(-MAX_ASSIGNMENTS);
   } catch {
     return undefined;
   }
@@ -63,7 +83,7 @@ const KEEP = [
 /** The `/compact` instructions of a session whose coordinator was active: the operator's own text, if any, then what the summary must keep. */
 export function compactionInstructions(existing) {
   const own = typeof existing === 'string' ? existing.trim() : '';
-  const keep = `The isSWF coordinator skill was active in this session. Keep these in the summary, with identifiers verbatim:\n${KEEP.map(item => `- ${item};`).join('\n')}`;
+  const keep = `The isSWF coordinator skill was active in this session. Keep these in the summary, with identifiers verbatim:\n${KEEP.map((item) => `- ${item};`).join('\n')}`;
   return own ? `${own}\n${keep}` : keep;
 }
 
@@ -82,6 +102,9 @@ export function compactionReminder({ host, assignments }) {
       ? `Dispatches accepted in this session, oldest first (at most ${MAX_ASSIGNMENTS} are kept; run is the identity the host returned, when it returned one):\n${recent.map(describe).join('\n')}`
       : 'No dispatch was recorded in this session since the coordinator was activated.',
   ];
-  if (host === 'pi') lines.push('Pi does not let a hook steer its summary, so the candidate commit, the remaining budgets and the open operator decisions may be missing from it. Take them from the records or ask the operator.');
+  if (host === 'pi')
+    lines.push(
+      'Pi does not let a hook steer its summary, so the candidate commit, the remaining budgets and the open operator decisions may be missing from it. Take them from the records or ask the operator.',
+    );
   return lines.join('\n');
 }

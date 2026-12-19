@@ -15,8 +15,9 @@ const QUOTED_PATH_START = /^(?:\/|[A-Za-z]:[\\/])/u;
 const QUOTED_PATH_UNSAFE = /[\u0001\u0002`$\n\r\t]/u;
 const ESCAPED_CHAR = /[^\w@./:=+,\\-]/gu;
 const UNESCAPED_CHAR = /\u0002([0-9a-f]+)\u0002/gu;
-const escapeQuoted = text => text.replace(ESCAPED_CHAR, ch => `${QUOTED_ESCAPE}${ch.codePointAt(0).toString(16)}${QUOTED_ESCAPE}`);
-const unescapeQuoted = text => text.replace(UNESCAPED_CHAR, (_, hex) => String.fromCodePoint(parseInt(hex, 16)));
+const escapeQuoted = (text) =>
+  text.replace(ESCAPED_CHAR, (ch) => `${QUOTED_ESCAPE}${ch.codePointAt(0).toString(16)}${QUOTED_ESCAPE}`);
+const unescapeQuoted = (text) => text.replace(UNESCAPED_CHAR, (_, hex) => String.fromCodePoint(parseInt(hex, 16)));
 const ASSIGNMENT = /^[A-Za-z_]\w*\+?=/u;
 // Commands that change the variables they name without an assignment word.
 const VARIABLE_COMMANDS = new Set(['unset', 'read']);
@@ -28,7 +29,7 @@ const BRACE_LOOP_COMMANDS = new Set(['foreach-object', '%']);
 
 // A quoted script path with spaces stays one word that ends in the tool name, so the CI-wait rule still sees it.
 const CI_STATE_QUOTED = /^(["'])[^"']*[\\/]isswf-ci-state\.mjs\1$/u;
-const maskQuoted = quoted => {
+const maskQuoted = (quoted) => {
   if (CI_STATE_QUOTED.test(quoted)) return 'isswf-ci-state.mjs';
   if (SAFE_QUOTED.test(quoted)) return quoted.slice(1, -1);
   const inner = quoted.slice(1, -1);
@@ -37,10 +38,11 @@ const maskQuoted = quoted => {
   return OPAQUE;
 };
 
-const wordsOnly = command => command
-  .replace(/\\\r?\n/gu, ' ')
-  .replace(HEREDOC, '$3\n')
-  .replace(QUOTED, maskQuoted);
+const wordsOnly = (command) =>
+  command
+    .replace(/\\\r?\n/gu, ' ')
+    .replace(HEREDOC, '$3\n')
+    .replace(QUOTED, maskQuoted);
 
 // Splits masked text into words and the operators that end a segment.
 function lex(text) {
@@ -52,7 +54,7 @@ function lex(text) {
     if (word) tokens.push({ word: unescapeQuoted(word) });
     word = '';
   };
-  const operator = op => {
+  const operator = (op) => {
     flush();
     tokens.push({ op });
   };
@@ -92,13 +94,18 @@ function lex(text) {
   return tokens;
 }
 
-export const basename = word => word.split(/[\\/]/u).pop().toLowerCase().replace(/\.(?:cmd|exe|bat|ps1)$/u, '');
+export const basename = (word) =>
+  word
+    .split(/[\\/]/u)
+    .pop()
+    .toLowerCase()
+    .replace(/\.(?:cmd|exe|bat|ps1)$/u, '');
 
 // Drops the leading assignments and the wrapper prefixes (`sudo`, `env`, `command`, `exec`, `timeout <n>`, `nohup`, `nice`,
 // `xargs`, `cmd /c`); `command -v` only looks a name up and `timeout /t` is a sleep, not a prefix.
 export function stripPrefixes(words) {
   let rest = words;
-  const dropFlags = valueFlags => {
+  const dropFlags = (valueFlags) => {
     while (rest[0]?.startsWith('-')) rest = rest.slice(valueFlags.includes(rest[0]) ? 2 : 1);
   };
   for (;;) {
@@ -141,7 +148,9 @@ const VARIABLE = /^\$(?:(\w+)|\{(\w+)\})$/u;
 function literalDir(word, vars) {
   const name = VARIABLE.exec(word ?? '');
   const value = name ? vars[name[1] ?? name[2]] : word;
-  return value === undefined || value === null || value === '' || value === '-' || /[$`~\u0001]/u.test(value) ? null : value;
+  return value === undefined || value === null || value === '' || value === '-' || /[$`~\u0001]/u.test(value)
+    ? null
+    : value;
 }
 
 // The directory a `cd`, `pushd` or `Set-Location` call moves to, as typed; `-P`-style flags, `/d` and `-Path` are skipped.
@@ -156,7 +165,16 @@ function cdTarget(args, vars) {
   return literalDir(rest[0], vars);
 }
 
-const GIT_VALUE_OPTIONS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env', '--attr-source']);
+const GIT_VALUE_OPTIONS = new Set([
+  '-C',
+  '-c',
+  '--git-dir',
+  '--work-tree',
+  '--namespace',
+  '--super-prefix',
+  '--config-env',
+  '--attr-source',
+]);
 
 // The global options of a `git` call, which come before its subcommand, and the subcommand with its arguments.
 function parseGit(args, vars) {
@@ -216,7 +234,7 @@ export function tokenize(command) {
     for (;;) {
       const leading = (rest[0] ?? '').toLowerCase();
       if (leading === 'done') {
-        const open = loops.findLastIndex(loop => loop.style === 'do');
+        const open = loops.findLastIndex((loop) => loop.style === 'do');
         if (open >= 0) loops.length = open;
       } else if (LOOP_KEYWORDS.has(leading)) {
         header = openLoop();
@@ -235,16 +253,26 @@ export function tokenize(command) {
     const words = valueHeader ? [] : stripPrefixes(rest);
     const name = words.length && words[0] !== OPAQUE ? basename(words[0]) : undefined;
     if (BRACE_LOOP_COMMANDS.has(name)) openLoop().awaiting = true;
-    const segment = { words: rest, command: name, args: words.slice(1), depth, loops: loops.map(loop => loop.id), cd: [...cds[depth]] };
+    const segment = {
+      words: rest,
+      command: name,
+      args: words.slice(1),
+      depth,
+      loops: loops.map((loop) => loop.id),
+      cd: [...cds[depth]],
+    };
     if (name === 'git') segment.git = parseGit(segment.args, vars[depth]);
     if (CD_COMMANDS.has(name)) cds[depth].push(cdTarget(segment.args, vars[depth]));
-    if (VARIABLE_COMMANDS.has(name)) changed.push(...segment.args.filter(arg => /^\w+$/u.test(arg)));
+    if (VARIABLE_COMMANDS.has(name)) changed.push(...segment.args.filter((arg) => /^\w+$/u.test(arg)));
     for (const variable of changed) vars[depth][variable] = null;
     const assignments = rest[0] === 'export' ? rest.slice(1) : rest;
-    if (assignments.length && assignments.every(word => ASSIGNMENT.test(word))) {
+    if (assignments.length && assignments.every((word) => ASSIGNMENT.test(word))) {
       for (const word of assignments) {
-        const equals = word.indexOf('='), append = word[equals - 1] === '+';
-        vars[depth][word.slice(0, append ? equals - 1 : equals)] = append ? null : literalDir(word.slice(equals + 1), vars[depth]);
+        const equals = word.indexOf('='),
+          append = word[equals - 1] === '+';
+        vars[depth][word.slice(0, append ? equals - 1 : equals)] = append
+          ? null
+          : literalDir(word.slice(equals + 1), vars[depth]);
       }
     }
     segments.push(segment);
@@ -270,7 +298,7 @@ export function tokenize(command) {
       vars.length = depth + 1;
       for (const loop of loops) if (loop.paren === depth) loop.awaiting = true;
     } else if (token.op === '{') {
-      const pending = loops.findLast(loop => loop.style === undefined);
+      const pending = loops.findLast((loop) => loop.style === undefined);
       if (pending) {
         pending.style = 'brace';
         pending.base = braces;
@@ -286,7 +314,7 @@ export function tokenize(command) {
       cds.length = depth + 1;
       vars.length = depth + 1;
       braces = Math.max(0, braces - 1);
-      const open = loops.findLastIndex(loop => loop.style === 'brace' && loop.base === braces);
+      const open = loops.findLastIndex((loop) => loop.style === 'brace' && loop.base === braces);
       if (open >= 0) loops.length = open;
     }
   }
@@ -301,7 +329,7 @@ const DURATION = /^(\d+(?:\.\d+)?|\.\d+)([smhd]?)$/u;
 // The seconds one `sleep`, `Start-Sleep` or `timeout /t` waits, 0 when it cannot be read, and undefined for any other segment.
 function sleepSeconds({ command, args }) {
   if (command === 'timeout') {
-    const at = args.findIndex(arg => arg.toLowerCase() === '/t');
+    const at = args.findIndex((arg) => arg.toLowerCase() === '/t');
     if (at < 0) return undefined;
     const value = Number(args[at + 1]);
     return value < 0 ? Infinity : Number.isFinite(value) ? value : 0;
@@ -317,13 +345,15 @@ function sleepSeconds({ command, args }) {
   return seconds;
 }
 
-const SHARED_NOTE = 'This is a process rule, not a retry signal: do not rephrase the command to get past it. Use the alternative, or report the blocker.';
+const SHARED_NOTE =
+  'This is a process rule, not a retry signal: do not rephrase the command to get past it. Use the alternative, or report the blocker.';
 const CI_REASON = `Continuous CI waiting is refused. Use a native completion event (\`gh pr checks --watch\` or \`gh run watch\`, in the background where the host supports it), one bounded deferred check (one sleep of at most ${MAX_SLEEP_SECONDS} seconds, then one \`gh pr checks\` or \`node tools/isswf-ci-state.mjs --pr <n>\`), or report CI as pending; see .agents/roles/references/feature-delivery.md. ${SHARED_NOTE}`;
 const PACKAGE_REASON = `Package acquisition is refused. Use the installed local tools: \`node tooling/quality/node_modules/oxlint/bin/oxlint --config tooling/quality/oxlint.config.json tools tests tooling/quality\` and \`node tooling/quality/node_modules/knip/bin/knip.js --config tooling/quality/knip.json --no-progress\` (docs/en/development.md, Quality checks). The only installs allowed are \`npm ci --prefix tooling/quality --ignore-scripts\`, \`npm ci --prefix tooling/host-tests --ignore-scripts\`, and the pinned delegation install \`npm ci --prefix <pinned prefix> --ignore-scripts\` (the pinned prefix is an absolute path ending in /isswf/acpx, with optional --no-audit and --no-fund). ${SHARED_NOTE}`;
 
 // `node <path>/isswf-ci-state.mjs` reads a PR's CI state once, so it is a bounded check like `gh`.
 const CI_STATE_TOOL = /(?:^|[\\/])isswf-ci-state\.mjs$/u;
-const isCiCall = ({ command, args }) => command === 'gh' || (command === 'node' && args.some(arg => CI_STATE_TOOL.test(arg)));
+const isCiCall = ({ command, args }) =>
+  command === 'gh' || (command === 'node' && args.some((arg) => CI_STATE_TOOL.test(arg)));
 
 function ciWaiting(segments) {
   const refusal = { rule: 'ci-waiting', reason: CI_REASON };
@@ -337,37 +367,57 @@ function ciWaiting(segments) {
       if (slept > MAX_SLEEP_SECONDS) return refusal;
       for (const id of loops) ghLoops.add(id);
     }
-    if (command === 'watch' && args.some(arg => basename(arg) === 'gh' || CI_STATE_TOOL.test(arg))) return refusal;
+    if (command === 'watch' && args.some((arg) => basename(arg) === 'gh' || CI_STATE_TOOL.test(arg))) return refusal;
     const seconds = sleepSeconds({ command, args });
     if (seconds !== undefined) {
       slept += seconds;
       for (const id of loops) sleepLoops.add(id);
     }
   }
-  return [...ghLoops].some(id => sleepLoops.has(id)) ? refusal : undefined;
+  return [...ghLoops].some((id) => sleepLoops.has(id)) ? refusal : undefined;
 }
 
 // `pgrep -f` and `pkill -f` match the full command line, which includes the waiting shell's own command, so a loop on them never ends.
 const PROCESS_WAIT_REASON = `A wait that matches process names with \`pgrep -f\` or \`pkill -f\` in a loop is refused: the pattern matches its own shell's command line, so the loop never ends. Wait for the runs' result files with \`node <factory-root>/tools/isswf-wait.mjs --timeout <seconds> <record dir or result file>...\` (it prints each run's status as JSON and exits non-zero on timeout). ${SHARED_NOTE}`;
 const FULL_MATCH_FLAG = /^(?:-[a-z]*f[a-z]*|--full)$/u;
-const isFullMatch = ({ command, args }) => (command === 'pgrep' || command === 'pkill') && args.some(arg => FULL_MATCH_FLAG.test(arg));
-const isWatchedFullMatch = ({ command, args }) => command === 'watch' && args.some(arg => /^(?:pgrep|pkill)$/u.test(basename(arg))) && args.some(arg => FULL_MATCH_FLAG.test(arg));
+const isFullMatch = ({ command, args }) =>
+  (command === 'pgrep' || command === 'pkill') && args.some((arg) => FULL_MATCH_FLAG.test(arg));
+const isWatchedFullMatch = ({ command, args }) =>
+  command === 'watch' &&
+  args.some((arg) => /^(?:pgrep|pkill)$/u.test(basename(arg))) &&
+  args.some((arg) => FULL_MATCH_FLAG.test(arg));
 
-const processWaiting = segments => (segments.some(segment => (isFullMatch(segment) && segment.loops.length > 0) || isWatchedFullMatch(segment)) ? { rule: 'process-waiting', reason: PROCESS_WAIT_REASON } : undefined);
+const processWaiting = (segments) =>
+  segments.some((segment) => (isFullMatch(segment) && segment.loops.length > 0) || isWatchedFullMatch(segment))
+    ? { rule: 'process-waiting', reason: PROCESS_WAIT_REASON }
+    : undefined;
 
 const LOCKED_PREFIXES = ['tooling/quality', 'tooling/host-tests'];
-const normalizedPath = path => (path ?? '').replaceAll('\\', '/').replace(/^(?:\.\/)+/u, '').replace(/\/+$/u, '');
+const normalizedPath = (path) =>
+  (path ?? '')
+    .replaceAll('\\', '/')
+    .replace(/^(?:\.\/)+/u, '')
+    .replace(/\/+$/u, '');
 // A relative locked path, or an absolute one with no `.` or `..` segment that ends in a locked path. The core has no
 // project root, so an absolute path is not checked to be inside the project.
 const isSafePrefix = (path, prefixes) => {
   const n = normalizedPath(path);
-  return prefixes.includes(n) || (/^(?:\/|[A-Za-z]:\/)/u.test(n) && !n.split('/').some(part => part === '.' || part === '..') && prefixes.some(l => n.endsWith(`/${l}`)));
+  return (
+    prefixes.includes(n) ||
+    (/^(?:\/|[A-Za-z]:\/)/u.test(n) &&
+      !n.split('/').some((part) => part === '.' || part === '..') &&
+      prefixes.some((l) => n.endsWith(`/${l}`)))
+  );
 };
-const isLockedPrefix = path => isSafePrefix(path, LOCKED_PREFIXES);
+const isLockedPrefix = (path) => isSafePrefix(path, LOCKED_PREFIXES);
 // An absolute pinned delegation prefix ends in /isswf/acpx and has no `.` or `..` segment; the core does not resolve it.
-const isPinnedInstallPrefix = path => {
+const isPinnedInstallPrefix = (path) => {
   const n = normalizedPath(path);
-  return /^(?:\/|[A-Za-z]:\/)/u.test(n) && !n.split('/').some(part => part === '.' || part === '..') && n.endsWith('/isswf/acpx');
+  return (
+    /^(?:\/|[A-Za-z]:\/)/u.test(n) &&
+    !n.split('/').some((part) => part === '.' || part === '..') &&
+    n.endsWith('/isswf/acpx')
+  );
 };
 // Redirection words are not arguments of the command they follow; a lone operator also consumes its target.
 const REDIRECTION = /^(?:\d*|\*|&)?(?:>>?|<|>&|&>|>\|)/u;
@@ -398,7 +448,20 @@ function lockedInstall(args) {
   return undefined;
 }
 
-const VALUE_FLAGS = new Set(['--prefix', '-c', '--workspace', '-w', '--registry', '--cache', '--userconfig', '--loglevel', '--cwd', '--dir', '-C', '--filter']);
+const VALUE_FLAGS = new Set([
+  '--prefix',
+  '-c',
+  '--workspace',
+  '-w',
+  '--registry',
+  '--cache',
+  '--userconfig',
+  '--loglevel',
+  '--cwd',
+  '--dir',
+  '-C',
+  '--filter',
+]);
 // The first word that is neither a flag nor the value of a flag that takes one.
 function subcommand(args, from = 0) {
   for (let i = from; i < args.length; i++) {
@@ -421,7 +484,7 @@ function acquires({ command, args }) {
   if (ALWAYS.has(command)) return true;
   const { name, next } = subcommand(args);
   if (command === 'npm' && name === 'ci') return lockedInstall(args) === undefined;
-  if (command === 'yarn' && name === undefined) return !args.some(arg => /^(?:-v|--version|-h|--help)$/u.test(arg));
+  if (command === 'yarn' && name === undefined) return !args.some((arg) => /^(?:-v|--version|-h|--help)$/u.test(arg));
   if (command === 'pip' || command === 'pip3') return name === 'install';
   if (command === 'uv') return (name === 'pip' || name === 'tool') && subcommand(args, next).name === 'install';
   if (/^(?:python[\d.]*|py)$/u.test(command)) {
@@ -431,11 +494,15 @@ function acquires({ command, args }) {
   return INSTALLERS[command]?.includes(name) ?? false;
 }
 
-const packageAcquisition = segments => (segments.some(acquires) ? { rule: 'package-acquisition', reason: PACKAGE_REASON } : undefined);
+const packageAcquisition = (segments) =>
+  segments.some(acquires) ? { rule: 'package-acquisition', reason: PACKAGE_REASON } : undefined;
 
 const PINNED_FILES = ['package.json', 'package-lock.json'];
 const LOCK_OVERRIDE = 'npm-shrinkwrap.json';
-const refusePinned = detail => ({ rule: 'package-acquisition', reason: `Package acquisition is refused. ${detail} ${SHARED_NOTE}` });
+const refusePinned = (detail) => ({
+  rule: 'package-acquisition',
+  reason: `Package acquisition is refused. ${detail} ${SHARED_NOTE}`,
+});
 
 /** The normalized prefixes of every syntactically allowed pinned delegation `npm ci` in `command`. */
 export function pinnedInstallPrefixes(command) {
@@ -458,24 +525,49 @@ export async function checkPinnedInstallInputs(command, { readRelease, readPrefi
   const prefixes = pinnedInstallPrefixes(command);
   if (!prefixes.length) return undefined;
   const releaseOverride = await readRelease(LOCK_OVERRIDE).catch(() => undefined);
-  if (typeof releaseOverride === 'string') return refusePinned(`The release delegation directory must not ship ${LOCK_OVERRIDE}; npm would use it instead of delegation/package-lock.json.`);
+  if (typeof releaseOverride === 'string')
+    return refusePinned(
+      `The release delegation directory must not ship ${LOCK_OVERRIDE}; npm would use it instead of delegation/package-lock.json.`,
+    );
   for (const prefix of prefixes) {
     const prefixOverride = await readPrefix(prefix, LOCK_OVERRIDE).catch(() => undefined);
-    if (typeof prefixOverride === 'string') return refusePinned(`The pinned delegation prefix ${prefix} must not contain ${LOCK_OVERRIDE}; npm uses it instead of the checked package-lock.json, so it is missing or differs from the release copy.`);
+    if (typeof prefixOverride === 'string')
+      return refusePinned(
+        `The pinned delegation prefix ${prefix} must not contain ${LOCK_OVERRIDE}; npm uses it instead of the checked package-lock.json, so it is missing or differs from the release copy.`,
+      );
     for (const file of PINNED_FILES) {
       const shipped = await readRelease(file).catch(() => undefined);
       const actual = await readPrefix(prefix, file).catch(() => undefined);
-      if (typeof shipped !== 'string' || actual !== shipped) return refusePinned(`The pinned delegation prefix ${prefix} must hold the release's delegation/package.json and delegation/package-lock.json unchanged; ${file} is missing or differs from the release copy.`);
+      if (typeof shipped !== 'string' || actual !== shipped)
+        return refusePinned(
+          `The pinned delegation prefix ${prefix} must hold the release's delegation/package.json and delegation/package-lock.json unchanged; ${file} is missing or differs from the release copy.`,
+        );
     }
   }
   return undefined;
 }
 
 // Direct host delegation routes bypass isswf dispatch, which owns the pinned adapters, role read-only and evidence guards.
-const SHARED_ROUTE_NOTE = 'This is a process rule, not a retry signal: do not rephrase the command to get past it. Delegate the role through `node <factory-root>/tools/isswf-dispatch.mjs --project <checkout> --agent <claude|pi> --role <role> --task-file <absolute task.md> --record-dir <absolute dir> [--acpx <absolute path to acpx cli.js>]` (`isswf dispatch`) instead.';
+const SHARED_ROUTE_NOTE =
+  'This is a process rule, not a retry signal: do not rephrase the command to get past it. Delegate the role through `node <factory-root>/tools/isswf-dispatch.mjs --project <checkout> --agent <claude|pi> --role <role> --task-file <absolute task.md> --record-dir <absolute dir> [--acpx <absolute path to acpx cli.js>]` (`isswf dispatch`) instead.';
 const RAW_ACPX_REASON = `Direct acpx use is refused (raw-acpx). ${SHARED_ROUTE_NOTE}`;
 const RETIRED_LAUNCHER_REASON = `A retired launcher is refused (retired-launcher). ${SHARED_ROUTE_NOTE}`;
-const NODE_VALUE_FLAGS = new Set(['-e', '--eval', '-p', '--print', '-r', '--require', '--import', '--loader', '--experimental-loader', '--conditions', '-C', '--input-type', '--env-file', '--env-file-if-exists']);
+const NODE_VALUE_FLAGS = new Set([
+  '-e',
+  '--eval',
+  '-p',
+  '--print',
+  '-r',
+  '--require',
+  '--import',
+  '--loader',
+  '--experimental-loader',
+  '--conditions',
+  '-C',
+  '--input-type',
+  '--env-file',
+  '--env-file-if-exists',
+]);
 // Node runs the first operand that is not one of its own flags as the script.
 function nodeScript(args) {
   for (let i = 0; i < args.length; i++) {
@@ -486,10 +578,18 @@ function nodeScript(args) {
   }
   return undefined;
 }
-const slashPath = value => typeof value === 'string' ? value.replaceAll('\\', '/') : '';
-const isAcpxCall = ({ command, args }) => command === 'acpx' || (command === 'node' && /(?:^|\/)node_modules\/acpx\/dist\/cli\.js$|(?:^|\/)acpx\/dist\/cli\.js$/u.test(slashPath(nodeScript(args))));
-const isRetiredLauncher = ({ command, args }) => command === 'isswf-pi-launch' || command === 'isswf-pi-launch.mjs' || command === 'isswf-review-launch' || command === 'isswf-review-launch.mjs' || (command === 'node' && /(?:^|\/)isswf-(?:pi|review)-launch\.mjs$/u.test(slashPath(nodeScript(args))));
-const delegationRoute = segments => {
+const slashPath = (value) => (typeof value === 'string' ? value.replaceAll('\\', '/') : '');
+const isAcpxCall = ({ command, args }) =>
+  command === 'acpx' ||
+  (command === 'node' &&
+    /(?:^|\/)node_modules\/acpx\/dist\/cli\.js$|(?:^|\/)acpx\/dist\/cli\.js$/u.test(slashPath(nodeScript(args))));
+const isRetiredLauncher = ({ command, args }) =>
+  command === 'isswf-pi-launch' ||
+  command === 'isswf-pi-launch.mjs' ||
+  command === 'isswf-review-launch' ||
+  command === 'isswf-review-launch.mjs' ||
+  (command === 'node' && /(?:^|\/)isswf-(?:pi|review)-launch\.mjs$/u.test(slashPath(nodeScript(args))));
+const delegationRoute = (segments) => {
   if (segments.some(isAcpxCall)) return { rule: 'raw-acpx', reason: RAW_ACPX_REASON };
   if (segments.some(isRetiredLauncher)) return { rule: 'retired-launcher', reason: RETIRED_LAUNCHER_REASON };
   return undefined;

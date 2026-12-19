@@ -1,7 +1,5 @@
 {
   "name": "isswf",
   "owner": { "name": "iseoane" },
-  "plugins": [
-    { "name": "isswf", "source": "./" }
-  ]
+  "plugins": [{ "name": "isswf", "source": "./" }]
 }

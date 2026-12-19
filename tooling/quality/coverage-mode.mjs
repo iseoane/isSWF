@@ -17,6 +17,8 @@ export function coverageRefusal(enforce, error) {
     throw error;
   }
   if (report?.code !== 'unreviewed-commits') throw error;
-  const jobs = (report.jobs ?? []).map(job => `${job.initiative}/${job.job}: ${(job.uncovered ?? []).map(entry => entry.commit).join(', ')}`).join('; ');
+  const jobs = (report.jobs ?? [])
+    .map((job) => `${job.initiative}/${job.job}: ${(job.uncovered ?? []).map((entry) => entry.commit).join(', ')}`)
+    .join('; ');
   return `WARNING: unreviewed-commits (not enforced locally; CI enforces it on ready pull requests and main): ${jobs}`;
 }

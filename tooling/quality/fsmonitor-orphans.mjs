@@ -17,7 +17,7 @@ export function gitDirOfPipe(name) {
 
 /** The daemons in `process ID<TAB>pipe name` lines. The ID is null when the pipe's server could not be read. */
 export function parseWindowsDaemons(text) {
-  return text.split(/\r?\n/u).flatMap(line => {
+  return text.split(/\r?\n/u).flatMap((line) => {
     const [pid, name = ''] = line.split('\t');
     const path = gitDirOfPipe(name);
     return path === null ? [] : [{ pid: /^\d+$/u.test(pid) ? Number(pid) : null, path }];
@@ -32,7 +32,8 @@ export function parseUnixSockets(text) {
   for (const line of text.split('\n')) {
     const [, , , , , , inode, ...rest] = line.trim().split(/\s+/u);
     const path = rest.join(' ');
-    if (/^\d+$/u.test(inode ?? '') && path.endsWith(SOCKET_SUFFIX)) sockets.set(inode, path.slice(0, -SOCKET_SUFFIX.length));
+    if (/^\d+$/u.test(inode ?? '') && path.endsWith(SOCKET_SUFFIX))
+      sockets.set(inode, path.slice(0, -SOCKET_SUFFIX.length));
   }
   return sockets;
 }
@@ -43,8 +44,11 @@ export function parseUnixSockets(text) {
  */
 export function parseLinuxDaemon(pid, cmdline, fdTargets, sockets) {
   const [program, ...args] = cmdline.split('\0');
-  if (!/^git(?:\.exe)?$/u.test(program.split('/').pop()) || args[0] !== 'fsmonitor--daemon' || args[1] !== 'run') return null;
-  const inode = fdTargets.map(target => /^socket:\[(\d+)\]$/u.exec(target)?.[1]).find(candidate => sockets.has(candidate));
+  if (!/^git(?:\.exe)?$/u.test(program.split('/').pop()) || args[0] !== 'fsmonitor--daemon' || args[1] !== 'run')
+    return null;
+  const inode = fdTargets
+    .map((target) => /^socket:\[(\d+)\]$/u.exec(target)?.[1])
+    .find((candidate) => sockets.has(candidate));
   return { pid, path: inode === undefined ? null : sockets.get(inode) };
 }
 
@@ -89,8 +93,13 @@ public static class PipeServer {
 
 function windowsDaemons() {
   const encoded = Buffer.from(WINDOWS_SCRIPT, 'utf16le').toString('base64');
-  const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], { encoding: 'utf8', timeout: 60000, windowsHide: true });
-  if (result.error || result.status !== 0) throw new Error(`cannot list daemons: ${result.error?.message ?? result.stderr}`);
+  const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], {
+    encoding: 'utf8',
+    timeout: 60000,
+    windowsHide: true,
+  });
+  if (result.error || result.status !== 0)
+    throw new Error(`cannot list daemons: ${result.error?.message ?? result.stderr}`);
   return parseWindowsDaemons(result.stdout);
 }
 
@@ -104,7 +113,7 @@ function linuxDaemons() {
       if (!cmdline.includes('fsmonitor--daemon')) continue;
       let fdTargets = [];
       try {
-        fdTargets = readdirSync(`/proc/${name}/fd`).map(fd => readlinkSync(`/proc/${name}/fd/${fd}`));
+        fdTargets = readdirSync(`/proc/${name}/fd`).map((fd) => readlinkSync(`/proc/${name}/fd/${fd}`));
       } catch {
         // A daemon whose descriptors cannot be read is reported as unknown.
       }
@@ -119,14 +128,18 @@ function linuxDaemons() {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   if (process.platform !== 'win32' && process.platform !== 'linux') {
-    console.log(JSON.stringify({ status: 'not-applicable', reason: 'fsmonitor daemons are checked on Windows and Linux only' }));
+    console.log(
+      JSON.stringify({ status: 'not-applicable', reason: 'fsmonitor daemons are checked on Windows and Linux only' }),
+    );
     process.exit(0);
   }
   try {
     const windows = process.platform === 'win32';
     const daemons = windows ? windowsDaemons() : linuxDaemons();
     const { orphans, unknown } = orphanReport(daemons, gitDirLive);
-    console.log(JSON.stringify({ status: orphans.length === 0 ? 'clean' : 'orphans', daemons: daemons.length, orphans, unknown }));
+    console.log(
+      JSON.stringify({ status: orphans.length === 0 ? 'clean' : 'orphans', daemons: daemons.length, orphans, unknown }),
+    );
     process.exit(orphans.length > 0 ? 1 : 0);
   } catch (error) {
     console.error(error.message);

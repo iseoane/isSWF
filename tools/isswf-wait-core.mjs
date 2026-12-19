@@ -11,7 +11,8 @@ export function parseArgs(argv) {
   const targets = [];
   const seconds = (flag, value) => {
     const n = Number(value);
-    if (value === undefined || value === '' || !Number.isFinite(n) || n <= 0) throw new Error(`${flag} needs a positive number of seconds`);
+    if (value === undefined || value === '' || !Number.isFinite(n) || n <= 0)
+      throw new Error(`${flag} needs a positive number of seconds`);
     return n;
   };
   for (let i = 0; i < argv.length; i++) {
@@ -45,10 +46,16 @@ function classify(text) {
   }
   if (value === null || typeof value !== 'object') return undefined;
   const exitCode = Number.isInteger(value.exitCode) ? { exitCode: value.exitCode } : {};
-  if (typeof value.status === 'string') return { status: value.status === 'finished' || value.status === 'timeout' ? value.status : 'failed', result: value.status, ...exitCode };
+  if (typeof value.status === 'string')
+    return {
+      status: value.status === 'finished' || value.status === 'timeout' ? value.status : 'failed',
+      result: value.status,
+      ...exitCode,
+    };
   if (exitCode.exitCode !== undefined) return { status: exitCode.exitCode === 0 ? 'finished' : 'failed', ...exitCode };
   if (value.ok === false) return { status: 'failed' };
-  if (Array.isArray(value.results)) return { status: value.results.some(check => TIER_FAILURES.has(check?.status)) ? 'failed' : 'finished' };
+  if (Array.isArray(value.results))
+    return { status: value.results.some((check) => TIER_FAILURES.has(check?.status)) ? 'failed' : 'finished' };
   return undefined;
 }
 
@@ -58,7 +65,7 @@ function classify(text) {
  */
 export async function waitForRuns(targets, { timeoutMs, intervalMs, read, now, sleep }) {
   const deadline = now() + timeoutMs;
-  const runs = targets.map(target => ({ target, path: resultPath(target) }));
+  const runs = targets.map((target) => ({ target, path: resultPath(target) }));
   const pending = new Set(runs);
   for (;;) {
     for (const run of pending) {
@@ -77,5 +84,5 @@ export async function waitForRuns(targets, { timeoutMs, intervalMs, read, now, s
     }
     await sleep(Math.min(intervalMs, remaining));
   }
-  return { ok: runs.every(run => run.status === 'finished'), runs };
+  return { ok: runs.every((run) => run.status === 'finished'), runs };
 }

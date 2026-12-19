@@ -1,6 +1,14 @@
 // No Node imports and no `process` access: hook runtimes that only offer an injected fs (the Claude
 // Code pane's `$.fs`) load this module. tools/isswf-snapshot.mjs is the Node wrapper.
-import { deriveJobState, nextJob, parsePlan, planErrorDetail, planType, retrospectiveFrom, retrospectiveMissing } from './isswf-plan-core.mjs';
+import {
+  deriveJobState,
+  nextJob,
+  parsePlan,
+  planErrorDetail,
+  planType,
+  retrospectiveFrom,
+  retrospectiveMissing,
+} from './isswf-plan-core.mjs';
 
 export const SCHEMA_VERSION = 1;
 
@@ -20,14 +28,14 @@ const INITIATIVES_PREFIX = new RegExp(`^${INITIATIVES}`, 'u');
 const RECORD_PATH = new RegExp(`^(?:.*/)?${INITIATIVES}I\\d+/(?:plan\\.md|jobs/J\\d+/([^/]+))$`, 'u');
 const INITIATIVE_ID = new RegExp(`${INITIATIVES}(I\\d+)\\b`, 'gu');
 /** True for a Git-relative path under a state directory's initiatives folder. */
-export const isInitiativePath = path => INITIATIVES_PREFIX.test(path);
+export const isInitiativePath = (path) => INITIATIVES_PREFIX.test(path);
 /** True for a plan or an attempt or review record, under any prefix; `path` uses forward slashes. */
-export const isRecordPath = path => {
+export const isRecordPath = (path) => {
   const match = RECORD_PATH.exec(path);
   return match !== null && (match[1] === undefined || RECORD_NAME.test(match[1]));
 };
 /** The initiative IDs of every initiative folder named in forward-slash `text`. */
-export const initiativeIdsIn = text => [...text.matchAll(INITIATIVE_ID)].map(match => match[1]);
+export const initiativeIdsIn = (text) => [...text.matchAll(INITIATIVE_ID)].map((match) => match[1]);
 const UNKNOWN = 'unknown';
 const EFFORTS = /\b(minimal|low|medium|high|xhigh|max)\b/i;
 const MODEL_NAME = /(gpt|claude|opus|sonnet|haiku|gemini|glm|kimi|qwen|deepseek)/i;
@@ -51,7 +59,8 @@ async function readBounded(fs, path, skipped, { regular = false } = {}) {
     return null;
   }
   try {
-    if (info.size > MAX_BYTES || (regular && (info.isLink === true || (info.kind && info.kind !== 'file')))) throw Error('unreadable');
+    if (info.size > MAX_BYTES || (regular && (info.isLink === true || (info.kind && info.kind !== 'file'))))
+      throw Error('unreadable');
     return (await fs.read(path)).replace(/\r\n/g, '\n');
   } catch {
     skipped.push(path);
@@ -71,7 +80,9 @@ function issueRefs(text) {
 // Review records are written in English or Spanish; labels are matched in both.
 // A filled value ends its line or clause; the unfilled template line, which lists every value, does not.
 function parseOutcome(text) {
-  const match = text.match(/^\W*(?:reported status|status|outcome|estado|resultado)\W{0,4}(complete|completed|passed|partial|blocked|failed|cancell?ed)\W{0,2}(?:$|[.;(])/im);
+  const match = text.match(
+    /^\W*(?:reported status|status|outcome|estado|resultado)\W{0,4}(complete|completed|passed|partial|blocked|failed|cancell?ed)\W{0,2}(?:$|[.;(])/im,
+  );
   return match ? match[1].toLowerCase() : UNKNOWN;
 }
 
@@ -84,7 +95,7 @@ function parseVerdict(text, kind, outcome) {
   const aggregate = text.match(/\b(?:aggregate|agregado)\W{0,4}(pass|fail)/i);
   if (aggregate) return aggregate[1].toLowerCase() === 'pass' ? 'passed' : 'changes-requested';
   if (/\bchanges[ -]requested\b|\bcambios (?:pedidos|solicitados)\b/i.test(text)) return 'changes-requested';
-  const verdicts = [...text.matchAll(/^\W*(?:verdict|veredicto)\W{0,4}(pass|fail)/gim)].map(m => m[1].toLowerCase());
+  const verdicts = [...text.matchAll(/^\W*(?:verdict|veredicto)\W{0,4}(pass|fail)/gim)].map((m) => m[1].toLowerCase());
   if (verdicts.length === 0) return UNKNOWN;
   return verdicts.includes('fail') ? 'changes-requested' : 'passed';
 }
@@ -95,11 +106,14 @@ const AGGREGATE_LINE = /^[-*][ \t]+Aggregate verdict, copied verbatim from the r
  * `isswf-review-from` accepts it). The axis verdicts do not count, so the record `isswf-review-prepare` leaves while the review runs,
  * an `inconclusive` or `fail` aggregate and a record without the line are not a pass.
  */
-export const reviewPassed = text => /^`?pass`?$/iu.test([...text.matchAll(AGGREGATE_LINE)].at(-1)?.[1].trim() ?? '');
+export const reviewPassed = (text) => /^`?pass`?$/iu.test([...text.matchAll(AGGREGATE_LINE)].at(-1)?.[1].trim() ?? '');
 
 function isModelToken(token) {
   const name = token.split(':')[0];
-  return /^(opus|sonnet|haiku)$/i.test(name) || (MODEL_NAME.test(name) && /\d/.test(name) && /^[\w./-]+$/.test(name) && !/\.(md|json|mjs)$/.test(name));
+  return (
+    /^(opus|sonnet|haiku)$/i.test(name) ||
+    (MODEL_NAME.test(name) && /\d/.test(name) && /^[\w./-]+$/.test(name) && !/\.(md|json|mjs)$/.test(name))
+  );
 }
 
 function parseModel(text) {
@@ -108,14 +122,21 @@ function parseModel(text) {
     const label = line.match(/^[\s*|>-]*([A-Za-z][\w ,/-]*):/)?.[1];
     if (!label || !/model|observer|profile|selection/i.test(label)) continue;
     for (const clause of line.split(/;|\.\s/)) {
-      const token = [...clause.matchAll(/`([^`\s]+)`/g)].map(m => m[1]).find(isModelToken);
+      const token = [...clause.matchAll(/`([^`\s]+)`/g)].map((m) => m[1]).find(isModelToken);
       if (!token) continue;
       const before = clause.slice(0, clause.indexOf(token));
-      const source = /actual|observed|effective/i.test(before) ? 'actual' : /request/i.test(before) ? 'requested' : /approv/i.test(before) ? 'approved' : 'stated';
+      const source = /actual|observed|effective/i.test(before)
+        ? 'actual'
+        : /request/i.test(before)
+          ? 'requested'
+          : /approv/i.test(before)
+            ? 'approved'
+            : 'stated';
       const [model, inlineEffort] = token.split(':');
       const after = clause.slice(clause.indexOf(token) + token.length);
       const effort = inlineEffort && EFFORTS.test(inlineEffort) ? inlineEffort : (after.match(EFFORTS)?.[1] ?? UNKNOWN);
-      if (!best || SOURCE_RANK[source] < SOURCE_RANK[best.modelSource]) best = { model, modelSource: source, effort: effort.toLowerCase() };
+      if (!best || SOURCE_RANK[source] < SOURCE_RANK[best.modelSource])
+        best = { model, modelSource: source, effort: effort.toLowerCase() };
     }
   }
   return best ?? { model: UNKNOWN, modelSource: UNKNOWN, effort: UNKNOWN };
@@ -132,7 +153,10 @@ const COORDINATOR = /isswf-coordinator[\\/]SKILL\.md|\bcoordinator acting as wri
 // In the record's identity lines the shared role file wins over the host agent name: a diagnostician runs as
 // the isswf-worker agent. Elsewhere the first mention wins, since reports also cite other roles' files.
 export function parseRole(text) {
-  const identity = text.split('\n').filter(line => IDENTITY_LINE.test(line)).join('\n');
+  const identity = text
+    .split('\n')
+    .filter((line) => IDENTITY_LINE.test(line))
+    .join('\n');
   const match = identity.match(ROLE_FILE) ?? identity.match(ROLE_ANY);
   if (match) return match[1] ?? match[2];
   if (COORDINATOR.test(identity)) return 'coordinator';
@@ -143,10 +167,11 @@ export function parseRole(text) {
 const AGENT_ROLE = new RegExp(`\\bisswf-(${ROLES})\\b`);
 
 /** The role a host agent name (`isswf:isswf-worker`, `isswf-worker`) stands for, or undefined for any other agent. */
-export const roleOfAgent = name => (typeof name === 'string' ? name.match(AGENT_ROLE)?.[1] : undefined);
+export const roleOfAgent = (name) => (typeof name === 'string' ? name.match(AGENT_ROLE)?.[1] : undefined);
 
 const RUN_LINE = /^\s*-\s*Run:\s*(claude (?:agent|session)|pi (?:child|session))=(\S+)\s*$/;
-const DISPATCH_RUN_LINE = /^\s*-\s*Run:\s*dispatch id=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}) dir=(\S(?:.*\S)?)\s*$/u;
+const DISPATCH_RUN_LINE =
+  /^\s*-\s*Run:\s*dispatch id=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}) dir=(\S(?:.*\S)?)\s*$/u;
 
 /** The launch identity a `Run:` line records, or null when the pane would ignore the line. */
 export function parseRunLine(line) {
@@ -166,7 +191,7 @@ function parseRuns(text) {
 function parseRecord(file, text, initiativeId, jobId) {
   // Records written on Windows may cite their brief with backslashes.
   const own = new RegExp(`${initiativeId}[\\\\/]jobs[\\\\/]${jobId}[\\\\/]brief-r(\\d+)\\.md`);
-  const briefLine = text.split('\n').find(line => /^\W*brief\b/i.test(line) && own.test(line));
+  const briefLine = text.split('\n').find((line) => /^\W*brief\b/i.test(line) && own.test(line));
   const kind = file.startsWith('A') ? 'attempt' : 'review';
   const outcome = parseOutcome(text);
   return {
@@ -189,21 +214,30 @@ function parseRecord(file, text, initiativeId, jobId) {
 async function readJob(fs, job, dirs, initiativeId, skipped) {
   const holder = new Map();
   for (const dir of dirs) {
-    for (const entry of await listDir(fs, dir)) if (entry.kind === 'file' && !holder.has(entry.name)) holder.set(entry.name, dir);
+    for (const entry of await listDir(fs, dir))
+      if (entry.kind === 'file' && !holder.has(entry.name)) holder.set(entry.name, dir);
   }
   const files = [...holder.keys()];
   const dir = dirs[0];
   const join = joiner(dir);
-  const briefRounds = files.map(f => f.match(/^brief-r(\d+)\.md$/)?.[1]).filter(Boolean).map(Number).sort((a, b) => a - b);
+  const briefRounds = files
+    .map((f) => f.match(/^brief-r(\d+)\.md$/)?.[1])
+    .filter(Boolean)
+    .map(Number)
+    .sort((a, b) => a - b);
   const latest = briefRounds.at(-1) ?? null;
   const records = [];
   let latestReviewPassed = false;
-  for (const file of files.filter(f => RECORD_NAME.test(f)).sort()) {
+  for (const file of files.filter((f) => RECORD_NAME.test(f)).sort()) {
     const text = await readBounded(fs, joiner(holder.get(file))(holder.get(file), file), skipped);
     if (text === null) continue;
     const record = parseRecord(file, text, initiativeId, job.id);
     if (record.kind === 'review') latestReviewPassed = reviewPassed(text);
-    records.push({ ...record, round: record.statedRound ?? latest ?? UNKNOWN, roundSource: record.statedRound !== null ? 'stated' : latest === null ? UNKNOWN : 'latest' });
+    records.push({
+      ...record,
+      round: record.statedRound ?? latest ?? UNKNOWN,
+      roundSource: record.statedRound !== null ? 'stated' : latest === null ? UNKNOWN : 'latest',
+    });
   }
   const known = new Set(briefRounds);
   const rounds = [];
@@ -217,18 +251,26 @@ async function readJob(fs, job, dirs, initiativeId, skipped) {
       reviewRound = (reviewsSeen.get(round) ?? 0) + 1;
       reviewsSeen.set(round, reviewRound);
     }
-    let bucket = rounds.find(r => r.round === round && r.reviewRound === reviewRound);
+    let bucket = rounds.find((r) => r.round === round && r.reviewRound === reviewRound);
     if (!bucket) rounds.push((bucket = { round, reviewRound, entries: [] }));
     bucket.entries.push(entry);
   }
   // Brief revisions in order, review rounds in order within each, an unknown brief last.
-  const rank = r => (r.round === UNKNOWN ? Infinity : r.round);
+  const rank = (r) => (r.round === UNKNOWN ? Infinity : r.round);
   rounds.sort((a, b) => rank(a) - rank(b) || a.reviewRound - b.reviewRound);
-  const reviews = records.filter(r => r.kind === 'review');
-  const refText = [job.nextStep, ...job.evidence, (await readBounded(fs, join(dir, 'delivery.md'), skipped)) ?? ''].join('\n');
+  const reviews = records.filter((r) => r.kind === 'review');
+  const refText = [
+    job.nextStep,
+    ...job.evidence,
+    (await readBounded(fs, join(dir, 'delivery.md'), skipped)) ?? '',
+  ].join('\n');
   return {
     id: job.id,
-    status: deriveJobState(job.reportedStatus, { attempts: records.filter(r => r.kind === 'attempt').length, reviews: reviews.length, passed: latestReviewPassed }),
+    status: deriveJobState(job.reportedStatus, {
+      attempts: records.filter((r) => r.kind === 'attempt').length,
+      reviews: reviews.length,
+      passed: latestReviewPassed,
+    }),
     size: job.size,
     objective: job.objective,
     // Untrusted text, copied as the plan writes it: the director pane shows a non-completed job whose blocker is not `None.`.
@@ -241,7 +283,14 @@ async function readJob(fs, job, dirs, initiativeId, skipped) {
   };
 }
 
-async function readInitiative(fs, id, dir, worktreeStateDirs, skipped, { includeCompleted = false, job: selectedJob, from } = {}) {
+async function readInitiative(
+  fs,
+  id,
+  dir,
+  worktreeStateDirs,
+  skipped,
+  { includeCompleted = false, job: selectedJob, from } = {},
+) {
   const join = joiner(dir);
   const planPath = join(dir, 'plan.md');
   const plan = await readBounded(fs, planPath, skipped, { regular: true });
@@ -251,15 +300,34 @@ async function readInitiative(fs, id, dir, worktreeStateDirs, skipped, { include
   try {
     jobs = parsePlan(plan ?? '');
   } catch (error) {
-    return { id, title: title ?? UNKNOWN, type: UNKNOWN, status: 'unparsed', planError: planErrorDetail(error), jobs: [], ...(missing && { missing: true }) };
+    return {
+      id,
+      title: title ?? UNKNOWN,
+      type: UNKNOWN,
+      status: 'unparsed',
+      planError: planErrorDetail(error),
+      jobs: [],
+      ...(missing && { missing: true }),
+    };
   }
   if (selectedJob !== undefined) {
-    jobs = jobs.filter(job => job.id === selectedJob);
+    jobs = jobs.filter((job) => job.id === selectedJob);
     if (jobs.length === 0) throw Error(`job not found: ${selectedJob}`);
   }
   // A closed initiative is not drawn by default, so its job folders are never opened; reporting opts in.
-  if (!includeCompleted && jobs.every(job => job.reportedStatus === 'completed')) {
-    return { id, title: title ?? UNKNOWN, status: 'closed', ...(retrospectiveMissing(id, plan, from) && { retrospectiveMissing: true }), jobs: jobs.map(job => ({ id: job.id, status: job.reportedStatus, dependsOn: job.dependencies, blocker: job.blocker })) };
+  if (!includeCompleted && jobs.every((job) => job.reportedStatus === 'completed')) {
+    return {
+      id,
+      title: title ?? UNKNOWN,
+      status: 'closed',
+      ...(retrospectiveMissing(id, plan, from) && { retrospectiveMissing: true }),
+      jobs: jobs.map((job) => ({
+        id: job.id,
+        status: job.reportedStatus,
+        dependsOn: job.dependencies,
+        blocker: job.blocker,
+      })),
+    };
   }
   // Only worktrees that hold this initiative's job folders are listed per job.
   const worktreeBases = [];
@@ -269,10 +337,16 @@ async function readInitiative(fs, id, dir, worktreeStateDirs, skipped, { include
   }
   const parsed = [];
   for (const job of jobs) {
-    const dirs = [dir, ...worktreeBases].map(base => joiner(base)(base, 'jobs', job.id));
+    const dirs = [dir, ...worktreeBases].map((base) => joiner(base)(base, 'jobs', job.id));
     parsed.push(await readJob(fs, job, dirs, id, skipped));
   }
-  return { id, title: title ?? UNKNOWN, type: planType(plan.match(/^Type:\s*(.+)$/m)[1].trim()), status: 'parsed', jobs: parsed };
+  return {
+    id,
+    title: title ?? UNKNOWN,
+    type: planType(plan.match(/^Type:\s*(.+)$/m)[1].trim()),
+    status: 'parsed',
+    jobs: parsed,
+  };
 }
 
 /**
@@ -280,29 +354,47 @@ async function readInitiative(fs, id, dir, worktreeStateDirs, skipped, { include
  * next eligible job and the non-completed jobs whose blocker is not `None.`. An initiative whose plan cannot be parsed keeps its id,
  * status and reason. The snapshot's jobs name dependencies `dependsOn`; `nextJob` reads the portfolio's `dependencies`.
  */
-export function portfolioInitiative({ id, title, status, jobs = [], reason, retrospectiveMissing: retrospectivePending }) {
+export function portfolioInitiative({
+  id,
+  title,
+  status,
+  jobs = [],
+  reason,
+  retrospectiveMissing: retrospectivePending,
+}) {
   if (!['parsed', 'observed', 'closed'].includes(status)) return { id, status: 'unknown', ...(reason && { reason }) };
   const counts = {};
   for (const job of jobs) counts[job.status] = (counts[job.status] ?? 0) + 1;
-  const open = jobs.some(job => job.status !== 'completed');
-  const awaitingOperator = jobs.filter(job => job.status !== 'completed' && job.blocker !== NO_BLOCKER).map(({ id: jobId, status: jobStatus, blocker }) => ({ id: jobId, status: jobStatus, blocker }));
-  const withDependencies = jobs.map(job => ({ ...job, dependencies: job.dependencies ?? job.dependsOn ?? [] }));
-  return { id, title, status: 'observed', open, counts, ...(open && { next: nextJob(withDependencies), awaitingOperator }), ...(!open && retrospectivePending && { retrospectivePending }) };
+  const open = jobs.some((job) => job.status !== 'completed');
+  const awaitingOperator = jobs
+    .filter((job) => job.status !== 'completed' && job.blocker !== NO_BLOCKER)
+    .map(({ id: jobId, status: jobStatus, blocker }) => ({ id: jobId, status: jobStatus, blocker }));
+  const withDependencies = jobs.map((job) => ({ ...job, dependencies: job.dependencies ?? job.dependsOn ?? [] }));
+  return {
+    id,
+    title,
+    status: 'observed',
+    open,
+    counts,
+    ...(open && { next: nextJob(withDependencies), awaitingOperator }),
+    ...(!open && retrospectivePending && { retrospectivePending }),
+  };
 }
 
-const isAbsolute = path => /^(?:[\\/]|[A-Za-z]:[\\/])/.test(path);
+const isAbsolute = (path) => /^(?:[\\/]|[A-Za-z]:[\\/])/.test(path);
 
 // Same selection rules as project-state.mjs stateDirectory, read through the injected fs.
 // The regular-directory (non-symlink) guard needs lstat and stays in the Node wrapper.
 async function selectState(fs, project, join) {
   const current = await fs.exists(join(project, '.isswf'));
   const legacy = await fs.exists(join(project, '.factory'));
-  if (current && legacy) throw Error('Both .isswf and .factory exist; reconcile before selecting an active state directory');
+  if (current && legacy)
+    throw Error('Both .isswf and .factory exist; reconcile before selecting an active state directory');
   if (!current && !legacy) throw Error(`no .isswf or .factory state directory in ${project}`);
   return current ? '.isswf' : '.factory';
 }
 
-const normalized = path => path.replace(/\\/g, '/').replace(/(?<=.)\/+$/, '');
+const normalized = (path) => path.replace(/\\/g, '/').replace(/(?<=.)\/+$/, '');
 const sameDir = (a, b) => (/^[A-Za-z]:/.test(a) ? a.toLowerCase() === b.toLowerCase() : a === b);
 
 // Git's own files tell which checkouts share this repository: `.git/worktrees/<name>/gitdir` names each linked
@@ -312,9 +404,9 @@ const sameDir = (a, b) => (/^[A-Za-z]:/.test(a) ? a.toLowerCase() === b.toLowerC
 async function linkedStateDirs(fs, project, join, stateDir) {
   const stateName = stateDir.slice(project.length + 1).split(/[\\/]/)[0];
   // Git writes forward slashes; paths are read back through `fs` with the separator the project uses.
-  const local = path => (project.includes('\\') ? path.replaceAll('/', '\\') : path);
-  const absolute = path => /^(?:\/|[A-Za-z]:\/)/.test(path);
-  const gitText = async path => {
+  const local = (path) => (project.includes('\\') ? path.replaceAll('/', '\\') : path);
+  const absolute = (path) => /^(?:\/|[A-Za-z]:\/)/.test(path);
+  const gitText = async (path) => {
     try {
       const text = await fs.read(local(path));
       return typeof text === 'string' ? text : null;
@@ -322,7 +414,7 @@ async function linkedStateDirs(fs, project, join, stateDir) {
       return null;
     }
   };
-  const pointerIn = async path => {
+  const pointerIn = async (path) => {
     const target = (await gitText(path))?.match(/^gitdir:\s*(.+?)\s*$/m)?.[1];
     return target && absolute(normalized(target)) ? normalized(target) : null;
   };
@@ -347,7 +439,7 @@ async function linkedStateDirs(fs, project, join, stateDir) {
   const seen = [normalized(project)];
   const stateDirs = [];
   for (const root of roots) {
-    if (seen.some(known => sameDir(known, root))) continue;
+    if (seen.some((known) => sameDir(known, root))) continue;
     seen.push(root);
     const own = joiner(local(root));
     // A checkout on the other state directory (or on both) is not this project's state.
@@ -371,7 +463,8 @@ export async function initiativesDir(project, fs) {
 export async function readInitiatives(project, fs, options = {}) {
   const { initiative: selectedInitiative, job: selectedJob } = options;
   if (selectedJob !== undefined && selectedInitiative === undefined) throw Error('job selection requires initiative');
-  if (selectedInitiative !== undefined && !/^I\d+$/u.test(selectedInitiative)) throw Error(`invalid initiative selector: ${selectedInitiative}`);
+  if (selectedInitiative !== undefined && !/^I\d+$/u.test(selectedInitiative))
+    throw Error(`invalid initiative selector: ${selectedInitiative}`);
   if (selectedJob !== undefined && !/^J\d+$/u.test(selectedJob)) throw Error(`invalid job selector: ${selectedJob}`);
   let join, state, stateDir;
   ({ project, join, state, stateDir } = await initiativesDir(project, fs));
@@ -379,15 +472,21 @@ export async function readInitiatives(project, fs, options = {}) {
   const worktreeStateDirs = await linkedStateDirs(fs, project, join, stateDir);
   const skipped = [];
   const initiatives = [];
-  let ids = (await listDir(fs, stateDir)).filter(e => e.kind === 'dir' && /^I\d+$/.test(e.name)).map(e => e.name).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
+  let ids = (await listDir(fs, stateDir))
+    .filter((e) => e.kind === 'dir' && /^I\d+$/.test(e.name))
+    .map((e) => e.name)
+    .sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
   if (selectedInitiative !== undefined) {
     if (!ids.includes(selectedInitiative)) throw Error(`initiative not found: ${selectedInitiative}`);
     ids = [selectedInitiative];
   }
   // Explicit selection opens the chosen initiative even when every job is completed.
-  const from = retrospectiveFrom(await readBounded(fs, join(state, 'retrospective.json'), skipped, { regular: true }) ?? '');
+  const from = retrospectiveFrom(
+    (await readBounded(fs, join(state, 'retrospective.json'), skipped, { regular: true })) ?? '',
+  );
   const selectedOptions = { ...options, from, ...(selectedInitiative !== undefined && { includeCompleted: true }) };
-  for (const id of ids) initiatives.push(await readInitiative(fs, id, join(stateDir, id), worktreeStateDirs, skipped, selectedOptions));
+  for (const id of ids)
+    initiatives.push(await readInitiative(fs, id, join(stateDir, id), worktreeStateDirs, skipped, selectedOptions));
   return { schemaVersion: SCHEMA_VERSION, project, stateDir, initiatives, skipped };
 }
 
@@ -403,7 +502,7 @@ export async function readSnapshot(project, fs, options = {}) {
       continue;
     }
     const { jobs } = initiative;
-    if (initiative.status === 'parsed' && jobs.every(j => j.status === 'pending' && j.recordCount === 0)) {
+    if (initiative.status === 'parsed' && jobs.every((j) => j.status === 'pending' && j.recordCount === 0)) {
       unopened.push({ id: initiative.id, title: initiative.title });
       continue;
     }
