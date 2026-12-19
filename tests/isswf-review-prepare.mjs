@@ -778,13 +778,49 @@ try {
   }
   const written = writeRecord(await resultFile('result.json', dispatchResult()));
   assert.equal(written.ok, true, JSON.stringify(written));
+  assert.deepEqual(written.belowFloor?.map(({ code, field }) => `${code} ${field}`), ['merge-risk-below-floor Verification:'], 'the result reports a floored dimension the report left ungraded');
   const filled = (await readFile(prepared.record, 'utf8')).split('\n');
   assert.ok(filled.includes('- Run: claude session=sess-7f3a'), 'the Run line names the session');
   assert.ok(filled.includes('- Review timestamp: 2026-12-17T10:20:30Z (UTC)'), 'the timestamp is the dispatch start');
   assert.equal(filled.find(line => line.startsWith('- Review round in this job')), roundLine, 'the prepared round and prior reviews stay');
   assert.equal(filled[0], '# Review report', 'the preface before the heading is dropped');
   assert.equal(writeRecord(await resultFile('again.json', dispatchResult())).code, 'record-exists', 'a filled record is not replaced');
+
+  // The mechanical floors: the candidate has no verification stamp and no checkout ran the brief's check, so both floors are Verification; the handoff JSON,
+  // the reviewer task and the prepared record state it, and `record` keeps the coordinator's line even though the reviewer's report has none.
+  const floorLineOf = lines => lines.find(line => line.startsWith('- Mechanical floors:'));
+  const preparedFloor = floorLineOf(preparedLines);
+  assert.ok(preparedFloor?.includes('verification:high') && !preparedFloor.includes('overall:') && !preparedFloor.includes('rollback-cost:'), `the prepared record states the verification floor: ${preparedFloor}`);
+  assert.equal(preparedLines.indexOf(preparedFloor), preparedLines.findIndex(line => line.startsWith('- Impact:')) - 1, 'the floor line is the first bullet of the Merge risk section');
+  assert.equal(floorLineOf(filled), preparedFloor, 'the recorded report keeps the coordinator-written floor line');
+  const floorEnvelope = JSON.parse(await readFile(prepared.handoff.path, 'utf8'));
+  assert.deepEqual(floorEnvelope.riskFloors.floors.map(({ dimension, level, source }) => `${dimension}:${level}:${source}`), ['verification:high:no-stamp', 'verification:high:check-without-result'], 'the handoff JSON lists each floor with its source');
+  assert.ok(floorEnvelope.riskFloors.floors[0].reason.includes('job-tier') && floorEnvelope.riskFloors.floors[1].reason.includes('node --version') && floorEnvelope.riskFloors.line === preparedFloor.slice(2), 'the handoff JSON gives the reason and the line');
+  assert.ok((await readFile(prepared.taskFile, 'utf8')).includes(preparedFloor.slice(2)), 'the reviewer task states the floor line');
   await rm(prepared.record);
+
+  // A person-only path, a guard or check path and a declared authority path each floor the level they name; REVIEW.md is read at the base.
+  git(root, 'switch', '-q', '-c', 'floors');
+  await write('REVIEW.md', '# review guide\n\n## Always needs a person\n\n- `.agents/hosts/**`\n\n## Skip unless the change targets them\n');
+  git(root, 'add', 'REVIEW.md');
+  git(root, 'commit', '-qm', 'review guide with globs');
+  const floorBase = git(root, 'rev-parse', 'HEAD');
+  await write('.agents/hosts/x.md', 'host\n');
+  await write('tools/isswf-record-guard-core.mjs', '// guard\n');
+  await write('tools/isswf-dispatch-core.mjs', '// authority\n');
+  git(root, 'add', '.agents/hosts/x.md', 'tools');
+  git(root, 'commit', '-qm', 'floored paths');
+  const floorCandidate = git(root, 'rev-parse', 'HEAD');
+  const floored = prepare({ '--checkpoint': floorCandidate, '--candidate': floorCandidate, '--base': floorBase, '--out': join(temp, 'out-floors') });
+  assert.equal(floored.ok, true, JSON.stringify(floored));
+  const flooredEnvelope = JSON.parse(await readFile(floored.handoff.path, 'utf8'));
+  assert.deepEqual([...new Set(flooredEnvelope.riskFloors.floors.map(({ dimension, source }) => `${dimension}:${source}`))], ['overall:person-path', 'rollback-cost:gate-flag', 'rollback-cost:declared-path', 'verification:no-stamp', 'verification:check-without-result']);
+  const flooredLine = floorLineOf((await readFile(floored.record, 'utf8')).split('\n'));
+  assert.ok(flooredLine.includes('overall:high (.agents/hosts/x.md matches') && flooredLine.includes('rollback-cost:medium (') && flooredLine.includes('tools/isswf-dispatch-core.mjs is authority code'), flooredLine);
+  assert.ok((await readFile(floored.taskFile, 'utf8')).includes(flooredLine.slice(2)), 'the reviewer task states the floors');
+  await rm(floored.record);
+  git(root, 'switch', '-q', 'main');
+  git(root, 'branch', '-q', '-D', 'floors');
 
   // The link kind follows the platform: a directory junction on Windows (no privilege needed), a directory symlink elsewhere. The link is made
   // with that kind, between paths joined by the platform path module, and the exclude pattern uses forward slashes on both.
