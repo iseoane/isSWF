@@ -59,13 +59,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: blocked
+- Status: in-progress
 - Size: M, interactive layout and shared project data across two native platforms.
 - Objective: Show the active project, initiative and job cards, status, next step and live subagents in Pi with Claude-equivalent navigation and a usable narrow view.
 - Depends on: J001
 - Brief: [brief-r4.md](jobs/J002/brief-r4.md)
-- Blocker: Interactive Claude Code comparison on Linux remains unavailable; native Windows transferred to I0115. Local isolated Claude stopped at login, and the hosted Windows workflow tests hooks, not interactive geometry. No self-hosted runner registered. Both correction cycles spent.
-- Next step: Obtain native observations for 686a734ee902b90c363ce7a521a5236ef63f3226 including project switching and narrow input, reconcile matrix and review any affected delta before integration. No J003 start while J002 remains blocked.
+- Blocker: None.
+- Next step: Integrate reviewed 686a734e into initiative/I0114 under the initiative grant, before J003. Native Windows moved to I0115.
 
 ### Acceptance
 
@@ -76,6 +76,8 @@ Integration: initiative-branch
 
 - [A002](jobs/J002/A002.md) and [A003](jobs/J002/A003.md) corrected missing evidence and narrow dock allocation. [V002](jobs/J002/V002.md) Standards pass, Spec pass, aggregate pass for the source delta through 686a734ee902b90c363ce7a521a5236ef63f3226. Coordinator job tier passed 35 checks (184.002 s); seven replay checks passed. F2 supplemental RED/GREEN replay 2.521 s. Linux Pi 1.10.0 captures verified by worker; native comparisons still gate acceptance. Full quality deferred to close.
 
+- 2026-12-20 Linux comparison at 686a734e: Claude 2.1.346 in network-isolated native terminals rendered the source plugin with distinct project titles, initiative lists, live reviewer summary and AutoWakeUp off. Editor text survived 160×36, 80×24, 48×9 and return. Pi 1.10.0 preserved its full-width editor and released arrows when short. Native project changes via separate launches with a shared disposable home (alpha → beta → alpha) showed the correct project and no stale cards. Same-session race coverage is synthetic. See tooling/.local/I0114/J002/native-686a734e/. Pi timer refresh and controls were exercised offline (A001, A003); Claude hook tests cover timing and cancellation. Neither host supplied live reset data to this offline comparison and no live wake was requested. Claude availability depends on its session usage window; Pi scheduling is J003. Windows deferred to I0115. V002 medium risk accepted for the reviewed job under operator initiative start, with private interface fallback and a reversible source change.
+
 ## J003
 
 - Status: in-progress
@@ -84,7 +86,7 @@ Integration: initiative-branch
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Implement against reviewed J002 source in an isolated worktree. Integrate only after J002.
+- Next step: V001 failed on S1 and S2. Use first correction for strict current-work evidence, safe settlement and provider provenance; one remaining review call. Integrate only after J002.
 
 ### Acceptance
 
