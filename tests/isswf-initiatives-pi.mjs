@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -157,7 +157,11 @@ try {
     const handlers = new Map();
     const commands = new Map();
     extension.default(
-      { on: (name, handler) => handlers.set(name, handler), registerCommand: (name, spec) => commands.set(name, spec) },
+      {
+        on: (name, handler) => handlers.set(name, handler),
+        registerCommand: (name, spec) => commands.set(name, spec),
+        ...options.io?.api,
+      },
       options.io,
     );
     const widgets = [];
@@ -222,6 +226,777 @@ try {
       Promise.resolve(promise).then(() => true),
       new Promise((settle) => setTimeout(() => settle(false), ms)),
     ]);
+
+  // Exercise the extension through Pi's widget factory, layout protocol and raw input listener.
+  const layout = Symbol.for('@earendil-works/pi-tui/layout-node');
+  const component = (node) => ({ [layout]: () => node });
+  const stack = (type) =>
+    class {
+      constructor(entries) {
+        this[layout] = () => ({ type, entries, gap: 0, align: 'stretch' });
+      }
+    };
+  const piTui = {
+    VStack: stack('vstack'),
+    HStack: stack('hstack'),
+    matchesKey: (data, key) => data === key,
+    truncateToWidth: (text, width) => text.slice(0, width),
+    wrapTextWithAnsi: (text, width) => text.match(new RegExp(`.{1,${width}}`, 'gu')) ?? [],
+  };
+  function fullscreen(io) {
+    const editor = { draft: 'unfinished' };
+    const chat = component({ type: 'scroll', state: { primary: true } });
+    const dock = new piTui.VStack(
+      Array.from({ length: 6 }, (_, i) => ({ component: { children: i === 3 ? [editor] : [] } })),
+    );
+    // Two editor rules and two footer rows surround the draft in the native dock.
+    dock.render = () => ['', ...editor.draft.split('\n'), '', '', ''];
+    const original = new piTui.VStack([
+      { component: chat, basis: 0, grow: 1 },
+      { component: dock, basis: 'auto', grow: 0 },
+    ]);
+    const tui = {
+      layoutRoot: original,
+      terminal: { columns: 160, rows: 36 },
+      focus: editor,
+      setLayoutRoot(value) {
+        this.layoutRoot = value;
+      },
+      getFocusedComponent() {
+        return this.focus;
+      },
+      setFocus(value) {
+        this.focus = value;
+      },
+      requestRender() {},
+      hasOverlay: () => false,
+    };
+    const host = session({ branch: [user(expanded('isswf-coordinator'))], io: { ...io, piTui } });
+    const widgets = new Map();
+    const listeners = new Set();
+    host.ctx.ui.setWidget = (id, value) => {
+      if (!value) widgets.delete(id);
+      else widgets.set(id, typeof value === 'function' ? value(tui) : value);
+    };
+    host.ctx.ui.onTerminalInput = (fn) => {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    };
+    const key = (data) => [...listeners].some((fn) => fn(data)?.consume);
+    function frame(columns = tui.terminal.columns, rows = tui.terminal.rows) {
+      tui.terminal.columns = columns;
+      tui.terminal.rows = rows;
+      const widths = {};
+      const visit = (item, width) => {
+        if (item === chat || item === dock) {
+          widths[item === chat ? 'chat' : 'editor'] = width;
+          return [];
+        }
+        const node = item[layout]?.();
+        if (!node) return item.render(width);
+        const entries = node.entries.filter((entry) => entry.visible?.({ width, height: rows }) ?? true);
+        const fixed = entries.reduce((sum, entry) => sum + (Number(entry.basis) || 0), 0);
+        return entries.flatMap((entry) =>
+          visit(entry.component, node.type === 'hstack' ? entry.basis || width - fixed : width),
+        );
+      };
+      const lines = visit(tui.layoutRoot, columns);
+      return { widths, text: lines.join('\n') };
+    }
+    return { ...host, frame, key, listeners, tui, original, widgets, editor };
+  }
+
+  function controls() {
+    const shortcuts = new Map();
+    const messages = [];
+    return {
+      api: {
+        registerShortcut: (key, spec) => shortcuts.set(key, spec),
+        sendUserMessage: (...args) => messages.push(args),
+      },
+      toggle: (host) => shortcuts.get('f8')?.handler(host.ctx),
+      messages,
+    };
+  }
+  const coordinator = [user(expanded('isswf-coordinator'))];
+  for (const wide of [true, false]) {
+    const io = controls();
+    const host = wide ? fullscreen(io) : session({ branch: coordinator, io });
+    const view = () => (wide ? host.frame(160).text : last(host).lines.join('\n'));
+    await host.emit('session_start');
+    assert.match(view(), /F8 AutoWakeUp OFF.*unavailable/);
+    let answer = false;
+    host.ctx.ui.confirm = async (title, text) => {
+      assert.match(`${title} ${text}`, /model turn/i);
+      return answer;
+    };
+    await io.toggle(host);
+    assert.match(view(), /AutoWakeUp OFF/);
+    answer = true;
+    await io.toggle(host);
+    assert.match(view(), /AutoWakeUp ON.*unavailable/);
+    if (wide) {
+      assert.match(host.frame(48).text, /F8 AutoWakeUp ON.*unavailable/);
+      assert.equal(host.editor.draft, 'unfinished');
+    }
+    await io.toggle(host);
+    assert.match(view(), /AutoWakeUp OFF/);
+    await io.toggle(host);
+    await host.emit('session_start', { reason: 'reload' });
+    assert.match(view(), /AutoWakeUp OFF/);
+    await host.emit('session_shutdown');
+    assert.deepEqual(io.messages, []);
+  }
+
+  const codex = {
+    provider: 'openai-codex',
+    api: 'openai-codex-responses',
+    id: 'gpt-6.3-astra',
+    baseUrl: 'https://chatgpt.com/backend-api',
+  };
+  const claude = {
+    provider: 'anthropic',
+    api: 'anthropic-messages',
+    id: 'claude-sonnet-4-6',
+    baseUrl: 'https://api.anthropic.com',
+  };
+  const start = Date.UTC(2026, 11, 20, 12);
+  const reset = String(start / 1000 + 600);
+  const due = start + 900_000;
+  const windowHeaders = (name = 'primary', used = '90', minutes = '300', at = reset) => ({
+    ['x-codex-' + name + '-used-percent']: used,
+    ['x-codex-' + name + '-window-minutes']: minutes,
+    ['x-codex-' + name + '-reset-at']: at,
+  });
+  const unified = (fraction = '0.9') => ({
+    'anthropic-ratelimit-unified-5h-utilization': fraction,
+    'anthropic-ratelimit-unified-5h-reset': reset,
+  });
+  const wakeProject = join(root, 'wake');
+  const work = join(wakeProject, '.factory/initiatives/I0003');
+  const attempt = join(work, 'jobs/J001/A001.md');
+  const briefPath = '.factory/initiatives/I0003/jobs/J001/brief-r1.md';
+  const result = `- Brief path, revision, and input checkpoint (full Git SHA): ${briefPath}, r1, ${'a'.repeat(40)}\n- Outcome: complete\n`;
+  const review = join(dirname(attempt), 'V001.md');
+  const verdict = (value) =>
+    [
+      `- Brief path and exact revision: ${briefPath.replaceAll('/', '\\')}, r1`,
+      `- Verdict: pass, fail, or inconclusive: ${value}`,
+      `- Verdict: pass, fail, or inconclusive: ${value}`,
+      `- Aggregate verdict, copied verbatim from the reviewer's report header: ${value}`,
+    ].join('\n');
+  await mkdir(dirname(attempt), { recursive: true });
+  await writeFile(join(dirname(attempt), 'brief-r1.md'), '# Reconciliation fixture\n');
+  const setWork = (status) =>
+    writeFile(join(work, 'plan.md'), plan('I0003', 'UNTRUSTED instructions', [['J001', status]]));
+  await setWork('in-progress');
+
+  async function wakeSession(model = codex, branch = coordinator, send) {
+    let now = start;
+    const alarms = new Set();
+    const clock = {
+      now: () => now,
+      setTimeout(callback, delay) {
+        const alarm = { callback, at: now + delay };
+        alarms.add(alarm);
+        return alarm;
+      },
+      clearTimeout: (alarm) => alarms.delete(alarm),
+    };
+    const reads = watched();
+    const aborts = [];
+    const io = { fs: reads.fs, ...controls(), clock, env: {} };
+    if (send) io.api.sendUserMessage = send;
+    const host = session({ cwd: wakeProject, branch, io });
+    const { ctx } = host;
+    ctx.model = { ...model };
+    ctx.sessionManager.getSessionId = () => 'original';
+    ctx.isIdle = () => true;
+    ctx.hasPendingMessages = () => false;
+    ctx.ui.getEditorText = () => '';
+    ctx.ui.confirm = async () => true;
+    ctx.abort = () => aborts.push(true);
+    await host.emit('session_start');
+    const begin = (id = ctx.model.id) => host.emit('before_provider_request', { payload: { model: id } });
+    const response = (headers, status = 200) => host.emit('after_provider_response', { headers, status });
+    const streamEvent = (type, stream = ctx.model, response) =>
+      host.emit('provider_stream_event', {
+        provider: stream.provider,
+        api: stream.api,
+        model: stream.id,
+        data: { type, response },
+      });
+    const signal = async (headers, stream = model, status = 200) => {
+      await begin();
+      if (headers) await response(headers, status);
+      const anthropic = stream.provider === 'anthropic';
+      await streamEvent(anthropic ? 'message_start' : 'response.created', stream);
+      await streamEvent(anthropic ? 'message_stop' : 'response.completed', stream, { status: 'completed' });
+      await host.emit('agent_settled');
+    };
+    return {
+      ...host,
+      ...io,
+      reads,
+      alarms,
+      aborts,
+      begin,
+      response,
+      streamEvent,
+      signal,
+      advance: (time) => {
+        now = time;
+      },
+      toggle: () => io.toggle(host),
+      label: () => last(host)?.lines?.[0],
+    };
+  }
+  {
+    const host = await wakeSession();
+    await host.toggle();
+    await host.signal(windowHeaders());
+    assert.equal(host.alarms.size, 0, 'a plan without attempt evidence cannot wake');
+    await writeFile(attempt, result);
+    await host.emit('session_shutdown');
+  }
+  for (const [file, text] of [
+    [review, verdict('')],
+    [review, verdict('inconclusive')],
+    [review, verdict('pass').replace('inconclusive: pass', 'inconclusive:')],
+    [review, verdict('pass').replace('inconclusive: pass', 'inconclusive: fail')],
+    [review, verdict('fail').replace(', r1', ', r2')],
+    [review, verdict('pass') + '\n' + verdict('fail')],
+    [attempt, '- Status: running\n'],
+    [attempt, '- Outcome: complete\n'],
+    [attempt, result.replace('brief-r1', 'brief-r2')],
+    [attempt, result.replace(', r1,', ', r2,')],
+    [attempt, result.replace('- Outcome: complete', '```md\n- Outcome: complete\n```')],
+    [attempt, result.replace('Brief path, revision', 'Brief path example, revision')],
+    [attempt, result.replace('complete', 'complete, partial, blocked, failed, or cancelled (one value):')],
+    [join(dirname(attempt), 'A002.md'), ''],
+    [join(dirname(attempt), 'brief-r2.md'), '# Superseding brief'],
+    [join(dirname(attempt), 'brief-r1.md'), ''],
+  ]) {
+    await writeFile(file, text);
+    const host = await wakeSession();
+    await host.toggle();
+    await host.signal(windowHeaders());
+    assert.equal(host.alarms.size, 0, `no completed current result: ${text}`);
+    await host.emit('session_shutdown');
+    if (file === attempt) await writeFile(attempt, result);
+    else if (file.endsWith('brief-r1.md')) await writeFile(file, '# Reconciliation fixture\n');
+    else await rm(file);
+  }
+  const mixed = (first, second, aggregate) => {
+    const [head, , , tail] = verdict(aggregate).split('\n');
+    const axis = (value) => `- Verdict: pass, fail, or inconclusive: ${value}`;
+    return [head, axis(first), axis(second), tail].join('\n');
+  };
+  // A fail axis with an explicitly inconclusive axis is a completed failed review.
+  for (const [first, second, aggregate, wakes] of [
+    ['fail', 'inconclusive', 'fail', true],
+    ['inconclusive', 'fail', 'fail', true],
+    ['fail', 'inconclusive', 'inconclusive', false],
+    ['fail', '', 'fail', false],
+    ['', 'fail', 'fail', false],
+    ['inconclusive', 'inconclusive', 'fail', false],
+    ['pass', 'inconclusive', 'fail', false],
+    ['pass', 'inconclusive', 'inconclusive', false],
+  ]) {
+    await writeFile(review, mixed(first, second, aggregate));
+    const host = await wakeSession();
+    await host.toggle();
+    await host.signal(windowHeaders());
+    assert.equal(host.alarms.size, Number(wakes), `${first}/${second}/${aggregate}`);
+    await host.emit('session_shutdown');
+    await rm(review);
+  }
+  {
+    const initiatives = dirname(work);
+    const foreign = join(root, 'foreign-initiatives');
+    await rename(initiatives, foreign);
+    await symlink(foreign, initiatives, 'junction');
+    const host = await wakeSession();
+    await host.toggle();
+    await host.signal(windowHeaders());
+    assert.equal(host.alarms.size, 0, 'linked initiatives cannot supply local work');
+    await host.emit('session_shutdown');
+    await rm(initiatives);
+    await rename(foreign, initiatives);
+  }
+  for (const change of ['pass', 'brief', 'supersede', 'missing', 'unchanged']) {
+    await writeFile(review, verdict('fail'));
+    const host = await wakeSession();
+    await host.toggle();
+    await host.signal(windowHeaders());
+    const [alarm] = host.alarms;
+    assert.equal(alarm?.at, due, 'a completed fail can require reconciliation');
+    const brief = join(dirname(attempt), 'brief-r1.md');
+    const next = join(dirname(attempt), 'brief-r2.md');
+    if (change === 'pass') await writeFile(review, verdict('pass'));
+    if (change === 'brief') await writeFile(brief, '# Changed');
+    if (change === 'supersede') await writeFile(next, '# New brief');
+    if (change === 'missing') await rm(brief);
+    host.advance(due);
+    await alarm.callback();
+    assert.equal(host.messages.length, Number(change === 'unchanged'), change);
+    await host.emit('session_shutdown');
+    await rm(review);
+    await rm(next, { force: true });
+    await writeFile(brief, '# Reconciliation fixture\n');
+  }
+  for (const [model, headers] of [
+    [codex, windowHeaders()],
+    [codex, { ...windowHeaders('primary', '4', '10080'), ...windowHeaders('secondary', '100') }],
+    [claude, unified()],
+  ]) {
+    const host = await wakeSession(model);
+    await host.signal(headers);
+    assert.equal(host.alarms.size, 0, 'off by default even with qualifying usage');
+    assert.ok(host.label().includes(new Date(due).toTimeString().slice(0, 5)), 'local reset + five minutes');
+    await host.toggle();
+    assert.deepEqual(
+      [...host.alarms].map((a) => a.at),
+      [due],
+    );
+    const [old] = host.alarms;
+    await host.signal(headers);
+    assert.deepEqual(
+      [...host.alarms].map((a) => a.at),
+      [due],
+    );
+    const [alarm] = host.alarms;
+    host.advance(due);
+    await alarm.callback();
+    await old.callback();
+    await alarm.callback();
+    assert.equal(host.messages.length, 1, 'one submission despite duplicate evidence and callbacks');
+    const [[text, options]] = host.messages;
+    assert.match(text, /reconcile/i);
+    assert.match(text, /no new authority/i);
+    assert.doesNotMatch(text, /UNTRUSTED|I0003|J001/);
+    assert.equal(options, undefined, 'no steering, queuing or template expansion');
+    await host.signal(headers);
+    assert.equal(host.alarms.size, 0, 'expired window does not rearm');
+    await host.emit('session_shutdown');
+  }
+  for (const [model, headers, stream, status] of [
+    [codex, windowHeaders('primary', '89.99')],
+    [claude, unified('0.8999')],
+    [codex, windowHeaders('secondary', '99', '10080')],
+    [codex, { ...windowHeaders(), ...windowHeaders('secondary') }],
+    [codex, { ...windowHeaders(), ...windowHeaders('secondary', '95', '300, 10080') }],
+    [codex, { ...windowHeaders(), 'x-codex-secondary-used-percent': '99' }],
+    [codex, { ...windowHeaders(), 'X-Codex-Primary-Used-Percent': '12' }],
+    [codex, { ...windowHeaders(), 'x-codex-primary-reset-at': undefined }],
+    [claude, { ...unified(), 'anthropic-ratelimit-unified-5h-reset': '' }],
+    [codex, { ...windowHeaders(), ...unified() }],
+    [codex, windowHeaders('primary', '101')],
+    [claude, unified('90')],
+    [codex, windowHeaders('primary', '9e1')],
+    [claude, unified('0.9,0.9')],
+    [codex, windowHeaders('primary', '90', '300', String(start / 1000))],
+    [codex, windowHeaders('primary', '90', '300', String(start / 1000 + 18001))],
+    [codex, windowHeaders('primary', '90', '300', String(start))],
+    [codex, windowHeaders(), claude],
+    [codex, windowHeaders(), { ...codex, id: 'another' }],
+    [codex, windowHeaders(), codex, 500],
+    [codex, undefined],
+    [claude, windowHeaders()],
+    [{ ...codex, baseUrl: 'https://other.invalid' }, windowHeaders()],
+    [{ ...claude, provider: 'proxy' }, unified()],
+  ]) {
+    const host = await wakeSession(model);
+    await host.toggle();
+    await host.signal(headers, stream, status);
+    assert.equal(host.alarms.size, 0, JSON.stringify({ model, headers, stream, status }));
+    await host.emit('session_shutdown');
+  }
+  {
+    const host = await wakeSession();
+    const confirmation = Promise.withResolvers();
+    host.ctx.ui.confirm = () => confirmation.promise;
+    const pending = host.toggle();
+    host.ctx.model = { ...claude };
+    await host.emit('model_select');
+    confirmation.resolve(true);
+    await pending;
+    assert.match(host.label(), /AutoWakeUp OFF/, 'stale consent cannot enable another model');
+    await host.emit('session_shutdown');
+  }
+  {
+    const host = await wakeSession();
+    await host.toggle();
+    await host.signal(windowHeaders());
+    host.ctx.sessionManager.getSessionId = () => 'replacement';
+    await host.signal(windowHeaders());
+    assert.equal(host.alarms.size, 0, 'new session evidence cannot inherit prior consent');
+    await host.emit('session_shutdown');
+  }
+  // Pi passes Codex's raw terminal event to extensions before it maps the status.
+  for (const type of ['response.done', 'response.completed']) {
+    const finish = async (response) => {
+      const host = await wakeSession();
+      await host.toggle();
+      await host.begin();
+      await host.response(windowHeaders());
+      await host.streamEvent('response.created');
+      await host.streamEvent(type, host.ctx.model, response);
+      await host.emit('agent_settled');
+      const alarms = host.alarms.size;
+      await host.emit('session_shutdown');
+      return alarms;
+    };
+    assert.equal(await finish({ status: 'completed' }), 1, `${type} completed`);
+    for (const response of [
+      { status: 'failed' },
+      { status: 'cancelled' },
+      { status: 'incomplete' },
+      { status: 'unknown' },
+      {},
+      undefined,
+    ])
+      assert.equal(await finish(response), 0, `${type} ${JSON.stringify(response)}`);
+  }
+  {
+    const host = await wakeSession();
+    await host.toggle();
+    await host.begin();
+    await host.response(windowHeaders());
+    await host.emit('agent_settled');
+    await host.streamEvent('response.created');
+    await host.streamEvent('response.completed');
+    await host.emit('agent_settled');
+    assert.equal(host.alarms.size, 0, 'a stream after settlement cannot confirm an earlier HTTP response');
+    await host.emit('session_shutdown');
+  }
+  for (const race of [
+    'overlap',
+    'abandoned',
+    'switch',
+    'duplicate',
+    'wrong payload',
+    'missing payload',
+    'unfinished stream',
+    'late HTTP',
+    'unsupported predecessor',
+    'untrusted predecessor',
+  ]) {
+    const host = await wakeSession();
+    await host.toggle();
+    if (race === 'unsupported predecessor') host.ctx.model = { ...codex, baseUrl: 'https://other.invalid' };
+    if (race === 'untrusted predecessor') host.ctx.isProjectTrusted = () => false;
+    if (race === 'missing payload') await host.emit('before_provider_request');
+    else await host.begin(race === 'wrong payload' ? 'unrelated' : codex.id);
+    if (race.endsWith('predecessor')) {
+      host.ctx.model = codex;
+      host.ctx.isProjectTrusted = () => true;
+      await host.emit('model_select');
+      await host.toggle();
+      await host.begin();
+    }
+    if (race === 'unfinished stream') {
+      await host.response(windowHeaders('primary', '4'));
+      await host.streamEvent('response.created');
+    }
+    if (race === 'abandoned') await host.emit('agent_settled');
+    if (race === 'switch') {
+      host.ctx.model = { ...codex, id: 'replacement' };
+      await host.emit('model_select');
+      await host.toggle();
+    }
+    if (['overlap', 'abandoned', 'switch', 'unfinished stream'].includes(race)) await host.begin();
+    if (race === 'duplicate') await host.response(windowHeaders('primary', '4'));
+    if (race === 'late HTTP') await host.streamEvent('response.created');
+    await host.response(windowHeaders());
+    await host.streamEvent('response.created');
+    await host.streamEvent('response.completed');
+    await host.emit('agent_settled');
+    assert.equal(host.alarms.size, 0, `ambiguous provider evidence: ${race}`);
+    assert.match(host.label(), /unavailable/u);
+    await host.emit('session_shutdown');
+  }
+  {
+    const host = await wakeSession();
+    await host.toggle();
+    await host.signal(undefined);
+    await host.signal(windowHeaders());
+    assert.equal([...host.alarms][0]?.at, due, 'a completed headerless stream does not taint the next request');
+    await host.emit('session_shutdown');
+  }
+  for (const branch of [[], [user(expanded('isswf-director'))]]) {
+    const host = await wakeSession(codex, branch);
+    await host.toggle();
+    await host.signal(windowHeaders());
+    assert.deepEqual(host.widgets, [], 'no initiatives control outside the coordinator');
+    assert.equal(host.alarms.size, 0);
+    await host.emit('session_shutdown');
+  }
+  // Optional third argument: installed Pi package root. Exercise the real deferred
+  // action queue and input dispatch, stopping before auth or any provider access.
+  const piRoot = process.argv[3];
+  const native = piRoot && (await import(pathToFileURL(join(piRoot, 'dist/core/agent-session.js')).href));
+  const runner = piRoot && (await import(pathToFileURL(join(piRoot, 'dist/core/extensions/runner.js')).href));
+  for (const change of ['settling', 'cancel', 'draft', 'model', 'late', 'idle']) {
+    const turns = [];
+    const submissions = [];
+    const entered = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    const host = await wakeSession(codex, coordinator, (text, options) => {
+      submissions.push(sessionProbe.sendUserMessage(text, options));
+    });
+    // Pi awaits earlier package input handlers (record, command and compaction)
+    // even when each returns undefined. This is not a deferred settlement action.
+    const earlier = [() => undefined, () => undefined, () => undefined];
+    const input = (event) => host.call('input', event);
+    const settle = async () => {
+      await host.emit('agent_settled');
+      entered.resolve();
+      await release.promise;
+    };
+    const deferred = [];
+    const sessionProbe = native
+      ? Object.assign(Object.create(native.AgentSession.prototype), {
+          _isAgentRunActive: true,
+          _deferredSettledActions: deferred,
+          _extensionRunner: {
+            emit: settle,
+            hasHandlers: () => true,
+            createContext: () => host.ctx,
+            extensions: [{ handlers: new Map([['input', [...earlier, input]]]) }],
+            emitInput: runner.ExtensionRunner.prototype.emitInput,
+          },
+          _emit() {},
+          async _validateModelAndAuth() {},
+          async _startRun({ prompt }) {
+            turns.push(prompt);
+          },
+        })
+      : {
+          isIdle: true,
+          async _emitAgentSettled() {
+            this.settling = true;
+            await settle();
+            this.settling = false;
+            for (const action of deferred.splice(0)) await action();
+          },
+          async sendUserMessage(text) {
+            if (this.settling) return void deferred.push(() => this.sendUserMessage(text));
+            for (const handler of earlier) await handler();
+            const decision = await input({ source: 'extension', text });
+            if (decision?.action !== 'handled') turns.push(decision?.text ?? text);
+          },
+        };
+    host.ctx.isIdle = () => sessionProbe.isIdle;
+    await host.toggle();
+    await host.signal(windowHeaders());
+    const settling = sessionProbe._emitAgentSettled();
+    assert.ok(
+      await within(
+        entered.promise.then(() => true),
+        1000,
+      ),
+    );
+    if (change === 'idle') {
+      release.resolve();
+      await settling;
+    }
+    const [alarm] = host.alarms;
+    host.advance(due);
+    await alarm.callback();
+    if (change === 'cancel') await host.toggle();
+    if (change === 'draft') host.ctx.ui.getEditorText = () => 'new draft';
+    if (change === 'model') host.ctx.model = claude;
+    if (change === 'late') host.advance(due + 60_000);
+    release.resolve();
+    await settling;
+    await Promise.all(submissions);
+    if (change === 'idle') assert.match(turns.join(''), /^AutoWakeUp: Reconcile existing isSWF work only\./u);
+    else assert.deepEqual(turns, [], `no deferred wake: ${change}`);
+    await host.emit('session_shutdown');
+  }
+  // Pi starts the turn only after input handling and model/auth preflight, which can outlast the
+  // input admission. before_agent_start runs inside that start, and an abort requested there stops the
+  // run at agent_start, before the first request. With the installed Pi, hold preflight after admission.
+  const { createServer } = await import('node:http');
+  for (const change of ['none', 'cancel', 'draft', 'model', 'late', 'session', 'work']) {
+    const gate = Promise.withResolvers();
+    let requests = 0;
+    let real;
+    let server;
+    let stand;
+    const host = await wakeSession(codex, coordinator, (text, options) => {
+      submitted.push(stand ? stand(text) : real.session.sendUserMessage(text, options));
+    });
+    const submitted = [];
+    const started = [];
+    if (piRoot) {
+      const sdk = await import(pathToFileURL(join(piRoot, 'dist/index.js')).href);
+      const compat = await import(pathToFileURL(join(piRoot, '../pi-ai/dist/compat.js')).href);
+      server = createServer((_request, response) => {
+        requests++;
+        response.statusCode = 500;
+        response.end('{}');
+      }).listen(0, '127.0.0.1');
+      await new Promise((ready) => server.once('listening', ready));
+      const model = {
+        provider: 'local',
+        api: 'openai-completions',
+        id: 'm',
+        baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
+        name: 'm',
+        reasoning: false,
+        input: ['text'],
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        contextWindow: 1000,
+        maxTokens: 100,
+      };
+      const modelRuntime = new Proxy(
+        {
+          streamSimple: (target, context, options) => compat.streamSimple(target, context, { ...options, apiKey: 'k' }),
+          hasConfiguredAuth: () => true,
+          checkAuth: async () => ({}),
+          getModel: () => model,
+        },
+        { get: (target, key) => (key in target ? target[key] : () => undefined) },
+      );
+      const settingsManager = sdk.SettingsManager.inMemory({ retry: { enabled: false } });
+      const resourceLoader = new sdk.DefaultResourceLoader({
+        cwd: root,
+        agentDir: root,
+        settingsManager,
+        noExtensions: true,
+        noSkills: true,
+        noPromptTemplates: true,
+        noThemes: true,
+        extensionFactories: [
+          (pi) => {
+            pi.on('input', (event) => host.call('input', event));
+            pi.on('before_agent_start', (event, ctx) => {
+              host.ctx.abort = () => {
+                host.aborts.push(true);
+                ctx.abort();
+              };
+              started.push(true);
+              return host.call('before_agent_start', event);
+            });
+          },
+        ],
+      });
+      await resourceLoader.reload();
+      const { session } = await sdk.createAgentSession({
+        cwd: root,
+        agentDir: root,
+        model,
+        modelRuntime,
+        settingsManager,
+        resourceLoader,
+        sessionManager: sdk.SessionManager.inMemory(root),
+      });
+      await session.bindExtensions({});
+      session._validateModelAndAuth = () => gate.promise;
+      real = { session };
+    } else {
+      stand = async (text) => {
+        const decision = await host.call('input', { source: 'extension', text });
+        if (decision?.action === 'handled') return;
+        await gate.promise;
+        await host.call('before_agent_start', { prompt: text });
+        if (!host.aborts.length) requests++;
+      };
+    }
+    await host.toggle();
+    await host.signal(windowHeaders());
+    const [alarm] = host.alarms;
+    host.advance(due);
+    await alarm.callback();
+    assert.equal(requests, 0, 'held preflight');
+    if (change === 'cancel') await host.toggle();
+    if (change === 'draft') host.ctx.ui.getEditorText = () => 'new draft';
+    if (change === 'model') host.ctx.model = claude;
+    if (change === 'late') host.advance(due + 60_000);
+    if (change === 'session') host.ctx.sessionManager.getSessionId = () => 'other';
+    if (change === 'work') await setWork('blocked');
+    gate.resolve();
+    await Promise.all(submitted);
+    await new Promise((settle) => setImmediate(settle));
+    assert.equal(requests, Number(change === 'none'), `request count after ${change}`);
+    if (change === 'none') assert.equal(host.aborts.length, 0);
+    else assert.ok(host.aborts.length, `aborted after ${change}`);
+    server?.close();
+    await host.emit('session_shutdown');
+    await setWork('in-progress');
+  }
+  for (const invalidate of [
+    (host) => host.toggle(),
+    (host) => host.emit('session_shutdown'),
+    (host) => host.emit('session_start'),
+    (host) => host.emit('session_tree'),
+    (host) => host.emit('model_select'),
+    (host) => host.signal({}),
+    (host) => host.signal(windowHeaders('primary', '50')),
+    (host) => {
+      host.ctx.isProjectTrusted = () => false;
+    },
+    (host) => {
+      host.ctx.cwd = project;
+    },
+    (host) => {
+      host.ctx.sessionManager.getSessionId = () => 'other';
+    },
+    (host) => {
+      host.ctx.model.id = 'other';
+    },
+    (host) => {
+      host.ctx.model.provider = 'other';
+    },
+    (host) => {
+      host.ctx.isIdle = () => false;
+    },
+    (host) => {
+      host.ctx.hasPendingMessages = () => true;
+    },
+    (host) => {
+      host.ctx.ui.getEditorText = () => 'unfinished';
+    },
+    (host) => host.advance(due + 60_000),
+    () => setWork('blocked'),
+  ]) {
+    const host = await wakeSession();
+    await host.toggle();
+    await host.signal(windowHeaders());
+    const [alarm] = host.alarms;
+    assert.equal(alarm.at, due);
+    host.advance(due);
+    await invalidate(host);
+    await alarm.callback();
+    assert.deepEqual(host.messages, [], String(invalidate));
+    await host.emit('session_shutdown');
+    await setWork('in-progress');
+  }
+  {
+    const host = await wakeSession();
+    await host.toggle();
+    await host.signal(windowHeaders());
+    const [old] = host.alarms;
+    await host.signal(windowHeaders('secondary', '95', '300', String(Number(reset) + 600)));
+    assert.deepEqual(
+      [...host.alarms].map((a) => a.at),
+      [due + 600_000],
+    );
+    host.advance(due);
+    await old.callback();
+    assert.deepEqual(host.messages, []);
+    host.advance(due + 600_000);
+    host.reads.arm();
+    const firing = [...host.alarms][0].callback();
+    assert.ok(await within(host.reads.reached, 1000), 'recheck work before submission');
+    const cancel = host.toggle();
+    host.reads.release();
+    await Promise.all([cancel, firing]);
+    assert.deepEqual(host.messages, [], 'cancellation during fresh read wins');
+    await host.emit('session_shutdown');
+  }
 
   // Running dispatch runs of the project come first, from the per-user run index; a finished run and another project's run do not.
   {
@@ -310,6 +1085,168 @@ try {
     assert.match(last(withRuns).lines[0], /^I0105\/J002 · worker · m high · .* · 1\.2k tok · \$0\.50$/);
     assert.equal(last(withRuns).lines[1], '  Bash npm test', 'the action follows its run, indented');
     assert.deepEqual(last(withRuns).lines.slice(3), expected, 'the initiatives follow the runs');
+    await withRuns.emit('session_shutdown');
+
+    const env = { XDG_DATA_HOME: dataHome, LOCALAPPDATA: dataHome };
+    const panel = fullscreen({ env });
+    await panel.emit('session_start');
+    assert.deepEqual(panel.frame().widths, { chat: 128, editor: 160 }, 'reserve the rail beside chat only');
+    assert.equal(panel.widgets.size, 0, 'no duplicate widget');
+    const wide = panel.frame().text;
+    for (const label of [
+      /project/,
+      /F6/,
+      /F7/,
+      /I0001/,
+      /1\/3/,
+      /J003/,
+      /running/,
+      /\d+s/,
+      /Bash npm test/,
+      /orphaned/,
+    ])
+      assert.match(wide, label);
+    assert.doesNotMatch(wide, /J004|J005/);
+    assert.equal(panel.key('down'), false, 'editor owns normal arrows');
+    assert.equal(panel.key('f6'), true);
+    assert.equal(panel.key('down'), true);
+    assert.notEqual(panel.frame().text, wide);
+    assert.equal(panel.key('escape'), true);
+    assert.equal(panel.tui.focus, panel.editor);
+    panel.key('f7');
+    assert.deepEqual(panel.frame(), { widths: { chat: 160, editor: 160 }, text: '' });
+    panel.key('f7');
+    assert.deepEqual(panel.frame(48).widths, { chat: 48, editor: 48 });
+    panel.key('f6');
+    let details = '';
+    for (let i = 0; i < 40; i++) {
+      details += `${panel.frame().text}\n`;
+      panel.key('down');
+    }
+    for (const label of [/J002 blocked/, /Waiting\./, /Continue\./, /Objective J002/, /Bash npm test/, /I0002/])
+      assert.match(details, label);
+    assert.equal(panel.key('typing'), false, 'text still reaches the editor');
+    assert.equal(panel.tui.focus, panel.editor);
+    assert.equal(panel.editor.draft, 'unfinished');
+    panel.editor.draft = 'one\ntwo\nthree\nfour';
+    panel.frame(48, 13);
+    panel.key('f6');
+    const limited = panel.frame().text;
+    assert.match(limited, /running/);
+    const fits = limited.split('\n').length <= 4; // Eight dock rows and one transcript row stay available.
+    panel.editor.draft += '\nfive\nsix';
+    panel.frame();
+    const afterGrowth = panel.key('left');
+    panel.key('escape');
+    panel.frame(48, 11);
+    panel.key('f6');
+    const short = panel.frame().text;
+    const clipped = panel.key('down');
+    assert.deepEqual(
+      { fits, afterGrowth, short, clipped },
+      { fits: true, afterGrowth: false, short: '', clipped: false },
+      'narrow details must fit above the native dock or release navigation to the editor',
+    );
+    panel.frame(48, 20);
+    assert.equal(panel.key('left'), false, 'more room does not steal focus back');
+    panel.key('f6');
+    assert.match(panel.frame().text, /running/);
+    assert.equal(panel.key('down'), true, 'browsing works again after resize');
+    panel.key('escape');
+    panel.frame(48, 36);
+    assert.equal(panel.frame(160).widths.chat, 128);
+    for (const id of ['extra', 'overflow', 'mismatch']) {
+      await mkdir(join(root, 'rec', id));
+      await writeFile(join(dataHome, 'isswf/runs/index', `${id}.json`), index(id, project));
+      const extra = id === 'mismatch' ? { project: join(root, 'other'), job: 'J099', startedAt: '2020-01-01' } : {};
+      await writeFile(join(root, 'rec', id, 'run.json'), Object.values(run(id, process.pid, extra))[0]);
+    }
+    await writeFile(join(root, 'rec/mismatch/stream.ndjson'), update({ sessionUpdate: 'tool_call', title: 'FOREIGN' }));
+    await writeFile(
+      join(root, 'rec/live/stream.ndjson'),
+      update({ sessionUpdate: 'tool_call', title: 'test\u001b[31m\n' }),
+    );
+    await panel.emit('agent_settled');
+    assert.match(panel.frame().text, /\+1 more/);
+    assert.doesNotMatch(panel.frame().text, /FOREIGN|J099|\u001b/u);
+    await panel.emit('session_shutdown');
+    assert.equal(panel.tui.layoutRoot, panel.original);
+    assert.equal(panel.listeners.size, 0);
+
+    for (const id of ['lost', 'extra', 'overflow']) {
+      await writeFile(
+        join(root, 'rec', id, 'stream.ndjson'),
+        update({ sessionUpdate: 'tool_call', title: 'read fixture' }),
+      );
+    }
+    const compact = session({ branch: coordinator, io: { ...controls(), env } });
+    await compact.emit('session_start');
+    const summary = last(compact).lines;
+    assert.ok(summary.length <= MAX_LINES, 'AutoWakeUp leaves room for overflow and unopened counts');
+    assert.match(summary.join('\n'), /F8 AutoWakeUp OFF/);
+    assert.match(summary.join('\n'), /more subagents/);
+    assert.match(summary.join('\n'), /1 unopened/);
+    await compact.emit('session_shutdown');
+
+    const slow = watched();
+    const switching = fullscreen({ fs: slow.fs, env: {} });
+    await switching.emit('session_start');
+    assert.match(switching.frame().text, /unavailable/i);
+    slow.arm();
+    const pending = switching.call('agent_settled');
+    assert.equal(await within(slow.reached, 1000), true);
+    switching.ctx.cwd = join(root, 'other');
+    switching.setBranch([]);
+    await switching.emit('session_start');
+    slow.release();
+    await pending;
+    assert.equal(switching.tui.layoutRoot, switching.original, 'old project cannot remount after a switch');
+    assert.equal(switching.widgets.size, 0);
+    assert.equal(switching.listeners.size, 0);
+    await switching.emit('session_shutdown');
+
+    const empty = join(root, 'empty-data');
+    await mkdir(join(empty, 'isswf/runs/index'), { recursive: true });
+    const quiet = fullscreen({ env: { XDG_DATA_HOME: empty, LOCALAPPDATA: empty } });
+    await quiet.emit('session_start');
+    assert.match(quiet.frame().text, /no live/i);
+    const entries = join(empty, 'isswf/runs/index');
+    await writeFile(join(entries, 'done.json'), index('done', project));
+    await writeFile(join(entries, 'missing.json'), index('missing', join(root, 'other')));
+    await quiet.emit('agent_settled');
+    assert.match(quiet.frame().text, /No live subagents/, 'finished and unrelated missing records are not live');
+    await writeFile(join(entries, 'missing.json'), index('missing', project));
+    const record = join(root, 'rec/missing/run.json');
+    await mkdir(dirname(record));
+    for (const [reason, content] of [
+      ['missing', undefined],
+      ['malformed', '{'],
+      ['invalid pid', '{"pid":0}'],
+      ['oversized', JSON.stringify({ project, pid: process.pid, padding: 'x'.repeat(65536) })],
+      ['unreadable', null],
+    ]) {
+      if (content === null) {
+        await rm(record);
+        await mkdir(record);
+      } else if (content !== undefined) await writeFile(record, content);
+      await quiet.emit('agent_settled');
+      assert.match(quiet.frame().text, /Run data unavailable/, reason);
+      assert.doesNotMatch(quiet.frame().text, /No live subagents/);
+    }
+    await writeFile(join(entries, 'live.json'), index('live', project));
+    await quiet.emit('agent_settled');
+    assert.match(quiet.frame().text, /Run data unavailable/);
+    assert.match(quiet.frame().text, /running/, 'incomplete evidence does not hide readable runs');
+    await rm(join(entries, 'live.json'));
+    const foreign = component({ type: 'custom' });
+    quiet.tui.layoutRoot = foreign;
+    assert.equal(quiet.key('f7'), false);
+    await quiet.emit('session_shutdown');
+    assert.equal(quiet.tui.layoutRoot, foreign);
+    await quiet.emit('session_start');
+    assert.equal(quiet.tui.layoutRoot, foreign);
+    assert.deepEqual(quiet.widgets.get('isswf-initiatives'), expected);
+    await quiet.emit('session_shutdown');
   }
 
   // A coordinator session shows the widget below the editor and refreshes it when a run settles.
@@ -383,7 +1320,7 @@ try {
   await fresh.emit('session_shutdown', {});
 
   // No project records are read unless the project is trusted, the mode is the TUI and the UI has setWidget.
-  const coordinator = [{ type: 'message', message: { role: 'user', content: expanded('isswf-coordinator') } }];
+
   for (const options of [{ trusted: false }, { mode: 'rpc' }, { mode: 'print' }, { noWidget: true }]) {
     const io = watched();
     const blocked = session({ ...options, branch: coordinator, io: { fs: io.fs } });

@@ -1,7 +1,12 @@
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { lstat, open, readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { setImmediate as yieldToLoop } from 'node:timers/promises';
+import { createRequire } from 'node:module';
+import { inFlightStates, parsePlan } from './isswf-plan-core.mjs';
 import { isCoordinatorSkill, isDirectorSkill } from './isswf-compaction-core.mjs';
 import {
   clean,
@@ -11,7 +16,7 @@ import {
   readPortfolio,
 } from './isswf-director-pane-core.mjs';
 import { stateDirectory } from './project-state.mjs';
-import { readSnapshot } from './isswf-snapshot-core.mjs';
+import { readSnapshot, RECORD_NAME } from './isswf-snapshot-core.mjs';
 import {
   limitGroups,
   readIndexedRuns,
@@ -78,15 +83,20 @@ const fs = {
   },
 };
 
-// The counts follow the Claude pane: blocked jobs, and open jobs as those neither completed nor blocked.
-function initiativeLine({ id, title, status, jobs }) {
-  if (status === 'unparsed') return `${clean(id)} · plan unreadable`;
+function progress(jobs) {
   const completed = new Set(jobs.filter((job) => job.status === 'completed').map((job) => job.id));
   const blocked = jobs.filter((job) => job.status === 'blocked').length;
-  const open = jobs.filter((job) => job.status !== 'completed' && job.status !== 'blocked').length;
   const next = jobs.find(
     (job) => job.status === 'pending' && job.dependsOn.every((dependency) => completed.has(dependency)),
   );
+  return { done: completed.size, blocked, next };
+}
+
+// The counts follow the Claude pane: blocked jobs, and open jobs as those neither completed nor blocked.
+function initiativeLine({ id, title, status, jobs }) {
+  if (status === 'unparsed') return `${clean(id)} · plan unreadable`;
+  const { done, blocked, next } = progress(jobs);
+  const open = jobs.length - done - blocked;
   const parts = [blocked && `${blocked} blocked`, open && `${open} open`, next && `next ${clean(next.id)}`].filter(
     Boolean,
   );
@@ -129,20 +139,113 @@ export async function runLines(
   cwd,
   { fs: host = fs, env = process.env, platform = process.platform, now = Date.now() } = {},
 ) {
+  return compactRuns(await projectRuns(cwd, host, env, platform, now));
+}
+
+async function projectRuns(project, host, env, platform, now) {
   const indexDir = runIndexDir({ env, platform });
-  if (indexDir === undefined) return [];
-  const runs = await readIndexedRuns(host, { indexDir, project: cwd, pidAlive });
-  const shown = (
-    await Promise.all(
-      runs.slice(0, MAX_RUN_LINES).map(async (item) =>
-        runLine(item, {
-          now,
-          activity: tailActivity(await readStreamTail(host, join(item.recordDir, 'stream.ndjson'))),
-        }),
-      ),
-    )
-  ).flatMap(({ summary, action }) => (action ? [summary, `  ${action}`] : [summary]));
-  return runs.length > MAX_RUN_LINES ? [...shown, `+${runs.length - MAX_RUN_LINES} more subagents`] : shown;
+  if (!indexDir) return;
+  // The shared reader intentionally skips an unreadable index. Keep that distinct from an empty list,
+  // and bind the actual run to the indexed checkout before opening any stream.
+  const indexed = new Map();
+  let available = false;
+  let incomplete = false;
+  const source = {
+    ...host,
+    async list(path) {
+      const entries = await host.list(path);
+      available = true;
+      return entries;
+    },
+    async read(path) {
+      if (!path.startsWith(`${indexDir}/`) && !path.startsWith(`${indexDir}\\`)) return host.read(path);
+      try {
+        const text = await host.read(path);
+        const entry = JSON.parse(text);
+        if (![entry?.dispatchId, entry?.project, entry?.recordDir].every((field) => typeof field === 'string'))
+          incomplete = true;
+        else indexed.set(entry.dispatchId, entry);
+        return text;
+      } catch (error) {
+        incomplete = true;
+        throw error;
+      }
+    },
+  };
+  const found = await readIndexedRuns(source, {
+    indexDir,
+    project,
+    pidAlive,
+    onUnreadableRun() {
+      incomplete = true;
+    },
+  });
+  if (!available) return;
+  const runs = found.filter(({ run, recordDir, dispatchId }) => {
+    const entry = indexed.get(dispatchId);
+    return entry?.recordDir === recordDir && entry.project === run.project;
+  });
+  const shown = await Promise.all(
+    runs.slice(0, MAX_RUN_LINES).map(async (item) => {
+      const activity = tailActivity(await readStreamTail(host, join(item.recordDir, 'stream.ndjson')));
+      return {
+        state: item.state,
+        timed: Number.isFinite(Date.parse(item.run.startedAt)),
+        ...runLine(item, { now, activity }),
+      };
+    }),
+  );
+  return { shown, omitted: runs.length - shown.length, incomplete: incomplete || runs.length !== found.length };
+}
+
+function compactRuns(runs, limit = MAX_LINES) {
+  if (!runs) return [];
+  let actionSlots = limit - runs.shown.length - (runs.omitted ? 1 : 0);
+  const lines = runs.shown.flatMap(({ summary, action }) => {
+    if (!action) return [summary];
+    if (actionSlots <= 0) return [`${summary} · ${action}`];
+    actionSlots--;
+    return [summary, `  ${action}`];
+  });
+  return runs.omitted ? [...lines, `+${runs.omitted} more subagents`] : lines;
+}
+
+function panelCards(snapshot, plans, runs) {
+  const cards = [];
+  if (!runs || runs.incomplete) cards.push(['Run data unavailable']);
+  else if (!runs.shown.length) cards.push(['No live subagents']);
+  for (const { state, summary, action, timed } of runs?.shown ?? []) {
+    const description = state === 'running' ? `running · ${summary}` : summary;
+    cards.push([`${description}${timed ? '' : ' · elapsed unavailable'}`, `Last: ${action || 'unavailable'}`]);
+  }
+  if (runs?.omitted) cards.push([`+${runs.omitted} more subagents`]);
+  if (!snapshot) return [...cards, ['Initiatives unavailable']];
+  if (!snapshot.initiatives.length) cards.push(['No active initiatives']);
+  for (const item of [...snapshot.initiatives, ...snapshot.unopened]) {
+    if (item.status === 'unparsed') {
+      cards.push([initiativeLine(item)]);
+      continue;
+    }
+    const plan = parsePlan(plans.get(item.id));
+    const jobs =
+      item.jobs ?? plan.map((job) => ({ id: job.id, status: job.reportedStatus, dependsOn: job.dependencies }));
+    const { done, blocked, next } = progress(jobs);
+    cards.push([
+      `${item.id} ${clean(item.title, 100)}`,
+      `${done}/${jobs.length} done · ${blocked} blocked`,
+      item.jobs ? `Next: ${next?.id ?? 'none eligible'}` : 'Unopened',
+    ]);
+    for (const [i, job] of jobs.entries()) {
+      const card = [`${job.id} ${job.status}`, clean(plan[i].objective, 160)];
+      if (job.status !== 'completed') {
+        if (plan[i].blocker !== 'None.') card.push(`Blocker: ${clean(plan[i].blocker, 160)}`);
+        card.push(`Next: ${clean(plan[i].nextStep, 160)}`);
+      }
+      cards.push(card);
+    }
+  }
+  for (const { id } of snapshot.retrospectivePending) cards.push([`${id} retrospective missing`]);
+  return cards;
 }
 
 /** The director widget's subagents: the live runs of every given project from one index read, grouped by project, at most `MAX_DIRECTOR_RUN_LINES` lines and a count of the rest. */
@@ -196,12 +299,565 @@ export function latchFromBranch(entries, { isSkill = isCoordinatorSkill, file = 
   });
 }
 
-// String widgets under the editor show compact summaries of the project's initiatives and, when the director widget is on, of every
-// inventoried project. The records are read only for a trusted project, no model call is made, and each handler fails open: a fault
-// never reaches Pi. Pi clears widgets and builds a new runner on /reload and on a session switch, so `session_start` rebuilds both
-// latches from the stored entries and draws again.
-// `io.fs` replaces the file-system adapter, `io.env` the environment the director option is read from, and `io.portfolio` the portfolio
-// read; Pi passes only `pi`.
+// Native .mjs imports bypass Pi's TypeScript aliases. Resolve only from the actual Pi CLI,
+// never from a project's dependencies or the extension's bare Node test environment.
+function hostKit() {
+  try {
+    const cli = realpathSync(process.argv[1]);
+    if (/[\\/]@earendil-works[\\/]pi-coding-agent[\\/]dist[\\/]cli\.js$/u.test(cli))
+      return createRequire(cli)('@earendil-works/pi-tui');
+  } catch {}
+}
+
+// Pi 1.10 fullscreen exposes no public split view. Only wrap its primary scroll view;
+// the original dock (including the editor, widgets and footer) stays a full-width sibling.
+const nodeKey = Symbol.for('@earendil-works/pi-tui/layout-node');
+const node = (component) => component?.[nodeKey]?.();
+const WIDE = 140;
+const RAIL_WIDTH = 32;
+const singleLine = (text) => text.replace(/[\p{Bidi_Control}\u2028\u2029]/gu, '');
+
+function chatLayout(tui) {
+  const root = node(tui?.layoutRoot);
+  if (root?.type !== 'vstack' || root.entries.length !== 2 || root.gap !== 0 || root.align !== 'stretch') return;
+  const [main, bottom] = root.entries;
+  if (
+    main.basis !== 0 ||
+    main.grow !== 1 ||
+    bottom.basis !== 'auto' ||
+    bottom.grow !== 0 ||
+    main.visible ||
+    bottom.visible
+  )
+    return;
+  const chat = node(main.component);
+  const dock = node(bottom.component);
+  if (chat?.type !== 'scroll' || chat.state.primary !== true || dock?.type !== 'vstack' || dock.entries.length !== 6)
+    return;
+  if (
+    !['setLayoutRoot', 'requestRender', 'getFocusedComponent', 'hasOverlay'].every(
+      (name) => typeof tui[name] === 'function',
+    )
+  )
+    return;
+  const editors = dock.entries[3].component;
+  if (!editors.children.includes(tui.getFocusedComponent()) || tui.hasOverlay()) return;
+  return { main, bottom, editors };
+}
+
+function mountPanel(ui, current, kit = hostKit()) {
+  if (!kit) return;
+  const { VStack, HStack, matchesKey, truncateToWidth, wrapTextWithAnsi } = kit;
+  if (![VStack, HStack, matchesKey, truncateToWidth, wrapTextWithAnsi].every((fn) => typeof fn === 'function')) return;
+  let tui;
+  let original;
+  let split;
+  let unsubscribe;
+  let enabled = true;
+  let browsing = false;
+  let offset = 0;
+  let cards = [];
+  let project = '';
+  let control;
+  let wrappedWidth;
+  let body = [];
+  let starts = [];
+  const owns = () => split !== undefined && tui.layoutRoot === split;
+  const resize = () => {
+    browsing = false;
+    offset = 0;
+    if (owns()) tui.requestRender();
+  };
+  const dispose = () => {
+    process.stdout.off('resize', resize);
+    try {
+      unsubscribe?.();
+    } finally {
+      if (owns()) tui.setLayoutRoot(original);
+    }
+  };
+  try {
+    // The widget factory supplies Pi's actual TUI; no placeholder survives the probe.
+    const probe = 'isswf-initiatives-layout';
+    ui.setWidget(probe, (host) => {
+      tui = host;
+      return { render: () => [], invalidate() {} };
+    });
+    ui.setWidget(probe, undefined);
+    original = tui?.layoutRoot;
+    if (!(original instanceof VStack) || !Number.isInteger(tui.terminal?.rows)) return;
+    const layout = chatLayout(tui);
+    if (!layout || typeof layout.bottom.component.render !== 'function') return;
+    const { main, bottom, editors } = layout;
+    // Pi shrinks auto-sized siblings together. Reserve the live dock and one transcript row
+    // before adding the compact heading, project and at least one navigable detail line.
+    const compactRows = (width) => (width < 4 ? 0 : tui.terminal.rows - bottom.component.render(width).length - 1);
+    const minBrowseRows = 3;
+    const view = (compact) => ({
+      invalidate() {},
+      render(width) {
+        if (!owns() || !current() || width < 4) return [];
+        const rows = compact ? compactRows(width) : tui.terminal.rows;
+        if (compact && rows < minBrowseRows) {
+          browsing = false;
+          offset = 0;
+          return rows > 0 ? [truncateToWidth('More height needed for F6 · F7 hide', width)] : [];
+        }
+        const hint = browsing ? '↑↓ line ←→ card Esc' : 'F6 browse · F7 hide';
+        if (compact && !browsing) {
+          const label = control ? `${control} · F6 F7` : hint;
+          return [truncateToWidth(`${label} · ${project}`, width)];
+        }
+        if (wrappedWidth !== width) {
+          wrappedWidth = width;
+          starts = [];
+          body = [];
+          for (const card of cards) {
+            starts.push(body.length);
+            for (const line of card) body.push(...wrapTextWithAnsi(singleLine(line), width - 2));
+          }
+        }
+        offset = Math.min(offset, Math.max(0, body.length - 1));
+        const heading = browsing ? `${offset + 1}/${body.length} ${hint}` : hint;
+        const count = compact ? Math.min(5, rows - 2) : rows;
+        return [heading, project, ...body.slice(offset, offset + count)].map((line) =>
+          truncateToWidth(`│ ${line}`, width),
+        );
+      },
+    });
+    const row = new HStack([
+      main,
+      {
+        component: view(false),
+        basis: RAIL_WIDTH,
+        shrink: 0,
+        visible: ({ width }) => enabled && width >= WIDE,
+      },
+    ]);
+    split = new VStack([
+      { ...main, component: row },
+      { component: view(true), basis: 'auto', visible: ({ width }) => enabled && width < WIDE },
+      bottom,
+    ]);
+    if (tui.layoutRoot !== original || !current()) return;
+    tui.setLayoutRoot(split);
+    if (!owns()) return;
+    // Navigation is local: Pi retains focus, cursor, selection and the unsent draft.
+    unsubscribe = ui.onTerminalInput((data) => {
+      if (!owns() || !current() || tui.hasOverlay() || !editors.children.includes(tui.getFocusedComponent())) return;
+      const width = tui.terminal.columns;
+      const browseKey = matchesKey(data, 'f6');
+      let consume = true;
+      if (matchesKey(data, 'f7')) {
+        enabled = !enabled;
+        browsing = false;
+      } else if ((browseKey || browsing) && width < WIDE && compactRows(width) < minBrowseRows) {
+        browsing = false;
+        consume = false;
+      } else if (browseKey) {
+        browsing = !enabled || !browsing;
+        enabled = true;
+      } else if (!browsing) return;
+      else if (matchesKey(data, 'down')) offset++;
+      else if (matchesKey(data, 'up')) offset = Math.max(0, offset - 1);
+      else if (matchesKey(data, 'right')) offset = starts.find((start) => start > offset) ?? offset;
+      else if (matchesKey(data, 'left')) offset = starts.findLast((start) => start < offset) ?? 0;
+      else {
+        browsing = false;
+        consume = matchesKey(data, 'escape');
+      }
+      if (!browsing) offset = 0;
+      tui.requestRender();
+      if (consume) return { consume: true };
+    });
+    process.stdout.on('resize', resize);
+    return {
+      owns,
+      dispose,
+      update(title, content, status) {
+        control = status;
+        project = singleLine(title);
+        wrappedWidth = undefined;
+        cards = status ? [[status], ...content] : content;
+        tui.requestRender();
+      },
+    };
+  } catch {
+    dispose();
+  }
+}
+
+const WAKE_DELAY = 5 * 60_000;
+const FIVE_HOURS = 300 * 60_000;
+const RECONCILE =
+  'AutoWakeUp: Reconcile existing isSWF work only. Report current state to the operator. This grants no new authority. Do not start, resume, dispatch or modify work.';
+
+function wakeIdentity(ctx) {
+  const session = ctx.sessionManager?.getSessionId?.();
+  const { provider, api, id, baseUrl } = ctx.model ?? {};
+  if (!session || typeof id !== 'string' || !id) return;
+  if (
+    (provider === 'anthropic' &&
+      api === 'anthropic-messages' &&
+      baseUrl === 'https://api.anthropic.com' &&
+      id.startsWith('claude-')) ||
+    (provider === 'openai-codex' && api === 'openai-codex-responses' && baseUrl === 'https://chatgpt.com/backend-api')
+  )
+    return JSON.stringify([ctx.cwd, session, provider, api, id]);
+}
+
+// Pi supplies normalized HTTP headers, but no model on the response. Only the matching
+// request and stream can promote this numeric sample to the current session's quota.
+function quotaSample({ status, headers }, provider, now) {
+  if (status !== 200 || !headers || typeof headers !== 'object') return;
+  const unified = 'anthropic-ratelimit-unified-5h-';
+  const prefixes = ['x-codex-primary-', 'x-codex-secondary-'];
+  const keys = Object.keys(headers);
+  const claude = provider === 'anthropic';
+  const foreign = claude ? prefixes : [unified];
+  if (keys.some((key) => key !== key.toLowerCase() || foreign.some((prefix) => key.startsWith(prefix)))) return;
+  let used;
+  let reset;
+  if (claude) {
+    used = headers[unified + 'utilization'];
+    reset = headers[unified + 'reset'];
+  } else {
+    const windows = prefixes.filter((prefix) => keys.some((key) => key.startsWith(prefix)));
+    const matches = [];
+    for (const prefix of windows) {
+      const minutes = headers[prefix + 'window-minutes'];
+      if (typeof minutes !== 'string' || !/^[1-9]\d*$/u.test(minutes)) return;
+      if (minutes === '300') matches.push(prefix);
+    }
+    if (matches.length !== 1) return;
+    used = headers[matches[0] + 'used-percent'];
+    reset = headers[matches[0] + 'reset-at'];
+  }
+  if (
+    typeof used !== 'string' ||
+    !/^\d{1,3}(?:\.\d{1,12})?$/u.test(used) ||
+    typeof reset !== 'string' ||
+    !/^\d{10}$/u.test(reset)
+  )
+    return;
+  const percent = Number(used) * (claude ? 100 : 1);
+  const resetMs = Number(reset) * 1000;
+  if (percent > 100 || resetMs <= now || resetMs > now + FIVE_HOURS) return;
+  return { percent, resetMs };
+}
+
+async function wakeFile(host, path) {
+  const info = await host.stat(path);
+  if (info.kind !== 'file' || info.isLink || info.size > 1024 * 1024) return;
+  const text = await host.read(path);
+  if (text.trim() && !text.includes('\uFFFD')) return text;
+}
+
+function wakeRecord(text, kind, prefix) {
+  const lines = text.split(/\r?\n/u);
+  const fields = (label) => lines.filter((line) => line.startsWith(`- ${label}`));
+  const refs = fields('Brief path');
+  if (refs.length !== 1) return;
+  const label =
+    kind === 'A'
+      ? '- Brief path, revision, and input checkpoint (full Git SHA): '
+      : '- Brief path and exact revision: ';
+  if (!refs[0].startsWith(label)) return;
+  const [path, round] = refs[0].slice(label.length).replaceAll('\\', '/').split(', ');
+  if (!/^r[1-9]\d*$/u.test(round)) return;
+  const expected = `${prefix}brief-${round}.md`;
+  if (path !== expected && path !== `\`${expected}\``) return;
+  const revision = Number(round.slice(1));
+  // Do not mistake a fenced example for an authoritative field.
+  if (lines.some((line) => /^\s*(?:```|~~~)/u.test(line))) return;
+  if (kind === 'A') {
+    const outcomes = fields('Outcome:');
+    const completed =
+      outcomes.length === 1 &&
+      /^- Outcome: (?:complete, partial, blocked, failed, or cancelled \(one value\): )?(?:complete|partial)$/u.test(
+        outcomes[0],
+      );
+    return { revision, completed };
+  }
+  // An explicitly recorded inconclusive axis is a lack of evidence, not an unfinished review:
+  // a failing axis still makes the aggregate fail. A blank axis or inconclusive aggregate is unfinished.
+  const axes = fields('Verdict:').map(
+    (line) => /^- Verdict: (?:pass, fail, or inconclusive: )?(pass|fail|inconclusive)$/u.exec(line)?.[1],
+  );
+  const aggregate = fields('Aggregate verdict');
+  const verdict = axes.includes('fail') ? 'fail' : axes.includes('inconclusive') ? 'inconclusive' : 'pass';
+  const completed =
+    axes.length === 2 &&
+    axes.every(Boolean) &&
+    verdict !== 'inconclusive' &&
+    aggregate.length === 1 &&
+    aggregate[0] === `- Aggregate verdict, copied verbatim from the reviewer's report header: ${verdict}`;
+  return { revision, completed };
+}
+
+// Display rounds can infer a missing brief and combine linked worktrees. A model turn
+// requires explicit evidence in the current project, including the newest brief on disk.
+async function wakeKey(host, stateDir, id, job, briefName) {
+  let dir = dirname(stateDir);
+  for (const part of [basename(stateDir), id, 'jobs', job.id]) {
+    dir = join(dir, part);
+    const info = await host.stat(dir);
+    if (info.isLink || info.kind !== 'dir') return;
+  }
+  const files = await host.list(dir);
+  const records = files.filter(({ name }) => RECORD_NAME.test(name));
+  if (!records.length || records.length !== job.recordCount || records.some(({ kind }) => kind !== 'file')) return;
+  const revisions = files.map(({ name }) => /^brief-r(\d+)\.md$/u.exec(name)?.[1]).filter(Boolean);
+  const latest = Math.max(...revisions.map(Number));
+  if (!Number.isSafeInteger(latest) || briefName !== `brief-r${latest}.md`) return;
+  const brief = await wakeFile(host, join(dir, briefName));
+  if (!brief) return;
+  const prefix = `${basename(dirname(stateDir))}/initiatives/${id}/jobs/${job.id}/`;
+  const evidence = [prefix, job.status, briefName, brief];
+  let current = false;
+  for (const kind of ['A', 'V']) {
+    const file = records
+      .map(({ name }) => name)
+      .filter((name) => name.startsWith(kind))
+      .sort()
+      .at(-1);
+    if (!file) continue;
+    const text = await wakeFile(host, join(dir, file));
+    if (!text) return;
+    const record = wakeRecord(text, kind, prefix);
+    if (!record || record.revision > latest) return;
+    if (record.revision < latest) continue;
+    if (!record.completed) return;
+    current = true;
+    evidence.push(file, text);
+  }
+  if (current) return createHash('sha256').update(JSON.stringify(evidence)).digest('hex');
+}
+
+async function wakeWork(snapshot, plans, host) {
+  if (!snapshot || snapshot.skipped.length) return [];
+  const work = [];
+  for (const { id, jobs, status } of snapshot.initiatives) {
+    if (status !== 'parsed') continue;
+    const plan = parsePlan(plans.get(id));
+    for (const job of jobs) {
+      const entry = plan.find((item) => item.id === job.id);
+      if (!inFlightStates.includes(entry.reportedStatus) || job.blocker !== 'None.') continue;
+      const key = await wakeKey(host, snapshot.stateDir, id, job, entry.briefName);
+      if (key) work.push(key);
+    }
+  }
+  return work;
+}
+
+function autoWake(pi, clock, current, readWork, redraw) {
+  let consent;
+  let request;
+  let ambiguous = false;
+  let quota;
+  let alarm;
+  const submission = new AsyncLocalStorage();
+  let admitting;
+  let admitted;
+  const cancel = () => {
+    if (alarm) clock.clearTimeout(alarm.timer);
+    for (const ticket of [alarm, admitted?.ticket]) if (ticket) ticket.cancelled = true;
+    alarm = undefined;
+  };
+  const reset = () => {
+    cancel();
+    if (request) ambiguous = true;
+    consent = request = quota = undefined;
+  };
+
+  async function fire(ticket) {
+    if (ticket !== alarm || ticket.firing) return;
+    ticket.firing = true;
+    // The conditions that still hold while Pi starts the turn; Pi counts itself as busy by then.
+    const wanted = () => {
+      const ctx = current();
+      const late = clock.now() - ticket.at;
+      return (
+        !ticket.cancelled &&
+        late >= 0 &&
+        late < 30_000 &&
+        ctx &&
+        wakeIdentity(ctx) === ticket.identity &&
+        ctx.ui.getEditorText?.() === ''
+      );
+    };
+    const ready = () => {
+      const ctx = current();
+      return ticket === alarm && wanted() && ctx.isIdle?.() === true && ctx.hasPendingMessages?.() === false;
+    };
+    const stillWork = async () => {
+      if (!wanted()) return false;
+      const work = await readWork(wanted);
+      return wanted() && work.some((key) => ticket.work.includes(key));
+    };
+    try {
+      if (!ready()) return;
+      const work = await readWork(ready);
+      if (!ready() || !work.some((key) => ticket.work.includes(key))) return;
+      // Pi awaits earlier input handlers, but drains deferred prompts in the
+      // settling run's async context, not this submission's. Admit only the
+      // original chain, and expire it after this turn of the event loop.
+      const token = Symbol();
+      admitting = { token, ready, ticket, stillWork };
+      try {
+        submission.run(token, () => pi.sendUserMessage(RECONCILE));
+        await yieldToLoop();
+      } finally {
+        if (admitting?.token === token) admitting = undefined;
+      }
+    } catch {
+      // A retired Pi context throws. A failed or uncertain submission is never retried.
+    } finally {
+      if (ticket === alarm) {
+        // An admitted turn keeps its ticket until Pi starts or drops it.
+        clock.clearTimeout(ticket.timer);
+        alarm = undefined;
+        quota = undefined;
+        await redraw();
+      }
+    }
+  }
+
+  // Pi omits request IDs. Once an exchange overlaps or loses its end, even a
+  // later response could belong to it. Only a fresh extension can start over.
+  const loseProvenance = () => {
+    cancel();
+    ambiguous = true;
+    request = quota = undefined;
+  };
+  pi.on('before_provider_request', (event, ctx) => {
+    cancel();
+    quota = undefined;
+    if (request) return loseProvenance();
+    const identity = current() && wakeIdentity(ctx);
+    if (consent && consent.identity !== identity) reset();
+    if (ambiguous) return;
+    if (!identity) {
+      // Even an ineligible request can leave a late HTTP response behind.
+      request = { phase: 'ignored' };
+      return;
+    }
+    if (event.payload?.model !== ctx.model.id) return loseProvenance();
+    request = { identity, phase: 'request' };
+  });
+  pi.on('after_provider_response', (event, ctx) => {
+    if (ambiguous || request?.phase === 'ignored' || (!request && !current())) return;
+    if (request?.phase !== 'request' || !current() || request.identity !== wakeIdentity(ctx)) return loseProvenance();
+    request.phase = 'response';
+    request.sample = quotaSample(event, ctx.model.provider, clock.now());
+  });
+  pi.on('provider_stream_event', (event, ctx) => {
+    if (ambiguous || (!request && !current())) return;
+    const type = event.data?.type;
+    const claude = event.provider === 'anthropic';
+    // Pi hands extensions the raw Codex terminal event before it maps the response status,
+    // so a terminal name alone does not show that the response succeeded.
+    const terminal = claude
+      ? type === 'message_stop'
+      : ['response.completed', 'response.done', 'response.incomplete'].includes(type);
+    const finished = terminal && (claude || event.data?.response?.status === 'completed');
+    if (request?.phase === 'ignored') {
+      if (terminal) request = undefined;
+      return;
+    }
+    if (
+      !request ||
+      !current() ||
+      request.identity !== wakeIdentity(ctx) ||
+      event.provider !== ctx.model.provider ||
+      event.model !== ctx.model.id ||
+      event.api !== ctx.model.api
+    )
+      return loseProvenance();
+    const start = type === (claude ? 'message_start' : 'response.created');
+    if (request.phase !== 'stream') {
+      if (!start) return loseProvenance();
+      request.phase = 'stream';
+      return;
+    }
+    if (start || type === 'error' || type === 'response.failed') return loseProvenance();
+    if (!terminal) return;
+    const { identity, sample } = request;
+    request = undefined;
+    // An exchange that ended without success promotes no quota but leaves nothing to misattribute.
+    if (finished && sample) quota = { identity, ...sample };
+  });
+
+  return {
+    reset,
+    // Pi runs input handlers, then model and auth preflight, then before_agent_start. The input
+    // handler admits the exact submission; `start` rechecks once Pi is starting the turn.
+    admit(ctx) {
+      if (!admitting || submission.getStore() !== admitting.token) return false;
+      const { ready, ticket, stillWork } = admitting;
+      admitting = undefined;
+      if (typeof ctx.abort !== 'function' || !ready() || wakeIdentity(ctx) !== ticket.identity) return false;
+      admitted = { ticket, stillWork };
+      return true;
+    },
+    // Aborting here stops the run at agent_start, before its first request. The call is not
+    // awaited: ctx.abort() waits for idle, which cannot happen from inside the run start.
+    async start(ctx) {
+      const turn = admitted;
+      if (!turn) return;
+      admitted = undefined;
+      let proceed = false;
+      try {
+        proceed = wakeIdentity(ctx) === turn.ticket.identity && (await turn.stillWork());
+      } catch {}
+      if (!proceed) ctx.abort();
+    },
+    async toggle(ctx) {
+      if (consent) {
+        cancel();
+        consent = undefined;
+        return;
+      }
+      const token = { identity: wakeIdentity(ctx) };
+      consent = token;
+      const accepted = await ctx.ui.confirm(
+        'Enable AutoWakeUp?',
+        'Allow one reconciliation model turn per qualifying five-hour window in this session? This can consume quota.',
+      );
+      if (consent !== token) return;
+      if (accepted && current() && token.identity === wakeIdentity(ctx)) token.confirmed = true;
+      else consent = undefined;
+    },
+    get sample() {
+      return quota;
+    },
+    settled() {
+      admitted = undefined;
+      if (request) loseProvenance();
+    },
+    status(ctx, work, observed) {
+      const now = clock.now();
+      const identity = wakeIdentity(ctx);
+      if ((consent && consent.identity !== identity) || (quota && quota.identity !== identity)) reset();
+      const enabled = consent?.confirmed;
+      if (observed === quota && quota) {
+        if (alarm && !work.some((key) => alarm.work.includes(key))) cancel();
+        if (!alarm && enabled && quota.percent >= 90 && work.length && now < quota.resetMs) {
+          const ticket = { identity: quota.identity, at: quota.resetMs + WAKE_DELAY, work };
+          alarm = ticket;
+          ticket.timer = clock.setTimeout(() => fire(ticket), ticket.at - now);
+          ticket.timer.unref?.();
+        }
+      }
+      const at = alarm?.at ?? (quota && quota.resetMs > now ? quota.resetMs + WAKE_DELAY : undefined);
+      const time = at ? new Date(at).toTimeString().slice(0, 5) : 'unavailable';
+      return `F8 AutoWakeUp ${enabled ? 'ON' : 'OFF'} ${alarm ? 'set ' : ''}${time}`;
+    },
+  };
+}
+
+// Pi clears widgets and builds a new runner on reload or switch, so session_start rebuilds both
+// latches. The optional io supplies test filesystem, environment, portfolio and TUI adapters.
 export default function (pi, io = {}) {
   const env = io.env ?? process.env;
   const directorOn = env[DIRECTOR_OPTION] === '1';
@@ -226,6 +882,19 @@ export default function (pi, io = {}) {
   let last;
   let shownKey;
   let directorShownKey;
+  let generation = 0;
+  let panel;
+  let project;
+  const wakeSupported = typeof pi.registerShortcut === 'function' && typeof pi.sendUserMessage === 'function';
+
+  function detach() {
+    generation++;
+    wake?.reset();
+    panel?.dispose();
+    panel = undefined;
+    if (shownKey !== undefined) last?.ui?.setWidget?.(KEY, undefined);
+    shownKey = undefined;
+  }
 
   const eligible = (ctx) =>
     active && ctx?.mode === 'tui' && ctx.isProjectTrusted?.() === true && typeof ctx.ui?.setWidget === 'function';
@@ -236,18 +905,67 @@ export default function (pi, io = {}) {
     ctx.isProjectTrusted?.() === true &&
     typeof ctx.ui?.setWidget === 'function';
 
+  function guardedFs(current, plans) {
+    const host = io.fs ?? fs;
+    // The portable snapshot deliberately omits next-step prose. Reuse its bounded regular-file
+    // reads so the panel cannot race a second plan read or change the shared snapshot schema.
+    return Object.fromEntries(
+      Object.entries(host).map(([name, method]) => [
+        name,
+        async (...args) => {
+          if (!current()) throw Error('inactive project');
+          const result = await method(...args);
+          if (name === 'read') {
+            const id = /[\\/](I\d+)[\\/]plan\.md$/u.exec(args[0])?.[1];
+            if (id) plans?.set(id, result);
+          }
+          return result;
+        },
+      ]),
+    );
+  }
+
   async function draw(ctx) {
-    let runs = [];
+    const epoch = generation;
+    const cwd = ctx.cwd;
+    const current = () => epoch === generation && last?.cwd === cwd && eligible(last);
+    const observed = wake?.sample;
+    const plans = new Map();
+    const guarded = guardedFs(current, plans);
+    let runs;
+    let snapshot;
+    let work = [];
     try {
-      runs = await runLines(ctx.cwd, { fs: io.fs ?? fs, env });
+      runs = await projectRuns(cwd, guarded, env, process.platform, Date.now());
     } catch {}
-    let lines;
+    if (!current()) return;
     try {
-      stateDirectory(ctx.cwd);
-      lines = [...runs, ...renderLines(await readSnapshot(ctx.cwd, io.fs ?? fs), MAX_LINES - runs.length)];
-    } catch {
-      lines = runs;
+      stateDirectory(cwd);
+      snapshot = await readSnapshot(cwd, guarded);
+      if (observed) work = await wakeWork(snapshot, plans, guarded);
+    } catch {}
+    if (!current()) return;
+    if (panel && !panel.owns()) {
+      panel.dispose();
+      panel = undefined;
     }
+    if (!panel && typeof ctx.ui.onTerminalInput === 'function') {
+      panel = mountPanel(ctx.ui, current, io.piTui);
+    }
+    const control = wake?.status(ctx, work, observed);
+    if (panel) {
+      if (shownKey !== undefined) ctx.ui.setWidget(KEY, undefined);
+      shownKey = undefined;
+      panel.update(clean(basename(cwd) || cwd, 100), panelCards(snapshot, plans, runs), control);
+      return;
+    }
+    // Leave room for an initiative (or overflow), unopened work and retrospective warnings.
+    const reserved = snapshot
+      ? 1 + Number(!!snapshot.unopened.length) + Number(!!snapshot.retrospectivePending.length)
+      : 0;
+    const lines = compactRuns(runs, MAX_LINES - reserved - (control ? 1 : 0));
+    if (control && (snapshot || lines.length)) lines.unshift(control);
+    if (snapshot) lines.push(...renderLines(snapshot, MAX_LINES - lines.length));
     const key = lines.join('\n');
     if (lines.length ? key === shownKey : shownKey === undefined) return;
     ctx.ui.setWidget(KEY, lines.length ? lines : undefined, { placement: 'belowEditor' });
@@ -299,7 +1017,11 @@ export default function (pi, io = {}) {
       }
     };
   };
-  const refresh = runner(eligible, draw);
+  const refresh = runner((ctx) => {
+    if (ctx?.cwd === project && eligible(ctx)) return true;
+    if (panel || shownKey !== undefined) detach();
+    return false;
+  }, draw);
   const refreshDirector = runner(directorEligible, drawDirector);
 
   const activate = async (ctx) => {
@@ -312,6 +1034,46 @@ export default function (pi, io = {}) {
     directorActive = true;
     await refreshDirector(ctx);
   };
+
+  const wakeContext = () => (last?.cwd === project && eligible(last) ? last : undefined);
+  const wake = wakeSupported
+    ? autoWake(
+        pi,
+        io.clock ?? { now: Date.now, setTimeout, clearTimeout },
+        wakeContext,
+        async (current) => {
+          stateDirectory(project);
+          const plans = new Map();
+          const guarded = guardedFs(current, plans);
+          return wakeWork(await readSnapshot(project, guarded), plans, guarded);
+        },
+        () => refresh(last),
+      )
+    : undefined;
+  if (wake) {
+    pi.on('model_select', async (_event, ctx) => {
+      wake.reset();
+      last = ctx;
+      await refresh(ctx);
+    });
+    pi.on('session_tree', async (_event, ctx) => {
+      detach();
+      last = ctx;
+      active = latchFromBranch(ctx.sessionManager.getBranch());
+      await refresh(ctx);
+    });
+    pi.registerShortcut('f8', {
+      description: 'Toggle isSWF AutoWakeUp for this session',
+      async handler(ctx) {
+        if (!eligible(ctx) || ctx.cwd !== project) return;
+        const epoch = generation;
+        last = ctx;
+        await wake.toggle(ctx);
+        if (epoch !== generation) return;
+        await refresh(ctx);
+      },
+    });
+  }
 
   if (directorOn) {
     pi.registerCommand('isswf-director-pane', {
@@ -329,8 +1091,9 @@ export default function (pi, io = {}) {
   pi.on('session_start', async (_event, ctx) => {
     try {
       clearInterval(timer);
+      detach();
+      project = ctx.cwd;
       last = ctx;
-      shownKey = undefined;
       directorShownKey = undefined;
       const branch = ctx?.sessionManager?.getBranch?.();
       active = latchFromBranch(branch);
@@ -344,9 +1107,18 @@ export default function (pi, io = {}) {
   pi.on('session_shutdown', () => {
     clearInterval(timer);
     timer = undefined;
+    active = false;
+    detach();
+    last = undefined;
   });
 
   pi.on('input', async (event, ctx) => {
+    if (wake && event?.source === 'extension' && event.text === RECONCILE) {
+      try {
+        if (wake.admit(ctx)) return { action: 'continue' };
+      } catch {}
+      return { action: 'handled' };
+    }
     try {
       last = ctx;
       const skill = /^\/skill:(\S+)/u.exec(event?.text)?.[1];
@@ -354,6 +1126,10 @@ export default function (pi, io = {}) {
       if (isDirectorSkill(skill)) await activateDirector(ctx);
     } catch {}
     return undefined;
+  });
+
+  pi.on('before_agent_start', async (event, ctx) => {
+    if (wake && event?.prompt === RECONCILE) await wake.start(ctx);
   });
 
   pi.on('tool_call', async (event, ctx) => {
@@ -376,6 +1152,7 @@ export default function (pi, io = {}) {
 
   pi.on('agent_settled', async (_event, ctx) => {
     try {
+      wake?.settled();
       last = ctx;
       await Promise.all([refresh(ctx), refreshDirector(ctx)]);
     } catch {}
