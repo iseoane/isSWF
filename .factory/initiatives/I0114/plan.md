@@ -54,9 +54,9 @@ Integration: initiative-branch
 - Size: M, interactive layout and shared project data across two native platforms.
 - Objective: Show the active project, initiative and job cards, status, next step and live subagents in Pi with Claude-equivalent navigation and a usable narrow view.
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J002/brief-r2.md)
 - Blocker: None.
-- Next step: Implement and exercise the A003 layout through the shipped Pi extension, then reconcile native comparison gaps and exact-candidate review.
+- Next step: Review A001 candidate 20c067c9 on its exact range. Preserve native comparison gates before accepting J002.
 
 ### Acceptance
 
