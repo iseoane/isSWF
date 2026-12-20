@@ -238,6 +238,15 @@ export function retrospectiveFrom(text) {
 const RETROSPECTIVE_LINE =
   /^- (?:Operator \S+: retrospective (?:skipped at close\.|accepted\b)|Coordinator \S+: retrospective skipped at close \(no answer\)\.)/mu;
 
+/** The lines of the `## Decisions` section of `markdown`, or undefined when it has none. */
+function decisionLines(markdown) {
+  const lines = markdown.split(/\r?\n/u),
+    start = lines.findIndex((line) => /^## Decisions\s*$/u.test(line));
+  if (start < 0) return undefined;
+  const end = lines.findIndex((line, index) => index > start && isLevel2Heading(line));
+  return lines.slice(start + 1, end < 0 ? undefined : end);
+}
+
 /** True when initiative `id`, numbered `from` or higher, has every job completed and its `## Decisions` holds none of the three retrospective lines; a plan that does not parse is not reported. */
 export function retrospectiveMissing(id, markdown, from = 0) {
   if (Number(String(id).slice(1)) < from) return false;
@@ -248,9 +257,14 @@ export function retrospectiveMissing(id, markdown, from = 0) {
     return false;
   }
   if (!jobs.length || jobs.some((job) => job.reportedStatus !== 'completed')) return false;
-  const lines = markdown.split(/\r?\n/u),
-    start = lines.findIndex((line) => /^## Decisions\s*$/u.test(line));
-  if (start < 0) return true;
-  const end = lines.findIndex((line, index) => index > start && isLevel2Heading(line));
-  return !RETROSPECTIVE_LINE.test(lines.slice(start + 1, end < 0 ? undefined : end).join('\n'));
+  const decisions = decisionLines(markdown);
+  return decisions === undefined || !RETROSPECTIVE_LINE.test(decisions.join('\n'));
+}
+
+/** The list items of `## Decisions` that name the retrospective as skipped or accepted, when `retrospectiveMissing` reports the plan: answers in a form `isswf-status` does not read. [] otherwise. */
+export function retrospectiveNearMisses(id, markdown, from = 0) {
+  if (!retrospectiveMissing(id, markdown, from)) return [];
+  return (decisionLines(markdown) ?? []).filter(
+    (line) => /^\s*[-*] /u.test(line) && /retrospective/iu.test(line) && /\b(?:skipped|accepted)\b/iu.test(line),
+  );
 }
