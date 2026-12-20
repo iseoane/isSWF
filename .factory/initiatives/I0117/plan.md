@@ -10,16 +10,17 @@ Integration: initiative-branch
 - 2026-12-20: The coordinator asked "¿Paso las cinco a `ready-for-agent`? ¿Y arranco I0117 por J001?"; the operator answered "Adelante". The coordinator relabeled #84-#88 to `ready-for-agent` and reads the answer as the start of I0117: every job runs in plan order through review and integration into `initiative/I0117`, then one pull request to `main`. Its earlier unrequested comments on #84-#88 linking I0117 were disclosed to the operator.
 - 2026-12-20: The coordinator warned that I0117 jobs change check tools (record check, review checks, dispatch launch), so `isswf-integrate` will likely refuse each with `gate-tamper-flagged`, and asked for one approval for every job. Operator: "Todos pre aprobados!". The coordinator passes `--gate-tamper-approved` for every I0117 job.
 - 2026-12-20: J001 V001 returned inconclusive: Standards pass, Spec AC4 unobserved because `node tools/check-quality.mjs` exits 1 at ec216735 from timeouts (isswf-review-prepare at 60 s) and time-budget failures while another project loads the machine (load 9-12). Run alone at the candidate, tests/isswf-review-prepare.mjs (76 s), tests/isswf-flow.mjs (51 s) and tests/isswf-integrate-initiative.mjs (78 s) exit 0; the candidate does not touch them. The reviewer advises accepting if check-quality passes. Asked the operator: "¿Acepto V001 con esta evidencia, o espero a que la máquina esté libre para repetir check-quality y aceptarlo si pasa?" Operator: "Mejor el. Check quality" (rerun check-quality and accept on a pass).
+- 2026-12-20: A second check-quality run at the candidate code (load 5.9 rising to 14) failed the same three tests. Asked: "1. pausas agent-depot, 2. espero a carga baja, 3. dejo que lo decida la CI del PR de la iniciativa"; operator: "3". The coordinator accepts V001 through its override line and integrates J001; the initiative pull request CI is the check-quality evidence.
 
 ## J001
 
-- Status: awaiting-human
+- Status: in-progress
 - Size: XS, one record-check rule and its tests
 - Objective: Attempt records written by the coordinator with an unfilled <...> placeholder are refused by the record check (#88)
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
-- Blocker: V001 is inconclusive only because node tools/check-quality.mjs times out under machine load (another project's tsc and tests); the three timed-out tests pass alone at the candidate
-- Next step: Rerun node tools/check-quality.mjs at ec216735 when the machine is quiet; on a pass accept V001 and integrate
+- Blocker: None.
+- Next step: Stamp the job head and integrate into initiative/I0117
 
 ### Acceptance
 
