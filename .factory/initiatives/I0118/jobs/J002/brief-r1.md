@@ -69,7 +69,7 @@
   3. With 3 or more pending and no cutoff, each pane's summary names the file. With a cutoff, or with fewer than 3 pending, each pane shows what J001 shows.
   4. The new assertions fail before the change (RED) and pass after it (GREEN).
   5. `node tooling/quality/check-docs.mjs`, the format check, the hook tests and the job tier pass.
-- Impact map: at base 1a45e46e7b6bc072028949bc603ce7ecace67358 (main). The code under change is at the `initiative/I0118` tip in the worktree, which adds J001.
+- Impact map: at base 9974c4c203ef41fd3b4b61db63c1c124d519f043, the merge of J001 into `initiative/I0118`.
   - Consumers of the change:
     - `readSnapshot` callers: the Claude pane, the Pi view, `tools/isswf-snapshot.mjs`.
     - The `isswf-status` portfolio and the director pane core, also used by the Pi director widget.
@@ -126,7 +126,7 @@
 ## Inputs and bases
 
 - Document-input checkpoint (full Git SHA): the commit that adds this brief.
-- Target codebase base (full Git SHA): 1a45e46e7b6bc072028949bc603ce7ecace67358
+- Target codebase base (full Git SHA): 9974c4c203ef41fd3b4b61db63c1c124d519f043
 - Referenced input paths:
   - Records and instructions: `.factory/initiatives/I0118/plan.md`, `.agents/skills/isswf-setup/SKILL.md`.
   - Code: `tools/isswf-plan-core.mjs`, `tools/isswf-snapshot-core.mjs`, `tools/isswf-status.mjs`, `hooks/register.tsx`, `tools/isswf-initiatives-pi-extension.mjs`, `tools/isswf-director-pane-core.mjs`.
@@ -136,7 +136,7 @@
 - Current plan path and revision, if applicable: `.factory/initiatives/I0118/plan.md` at the checkpoint.
 - Grounding or prior evidence:
   - J001 (V001 pass, merged at `initiative/I0118` 9974c4c2).
-  - `retrospectiveFrom` and its readers: `tools/isswf-snapshot-core.mjs` 484 and `tools/isswf-status.mjs` 252, read at main 1a45e46e.
+  - `retrospectiveFrom` and its readers: `tools/isswf-snapshot-core.mjs` 484 and `tools/isswf-status.mjs` 252, read at main 1a45e46e (unchanged by J001).
 - Pending decisions: None.
 - Advisory context, when used: Codegraph on the primary checkout.
 - Context gaps, when relevant: none.
