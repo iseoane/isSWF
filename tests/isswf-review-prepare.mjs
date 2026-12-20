@@ -41,6 +41,9 @@ const tool = (args, env) => {
   assert.ifError(result.error);
   return { ...JSON.parse(result.stdout), exitCode: result.status, stderr: result.stderr };
 };
+// The warnings about a reused worktree; a candidate without a job-tier stamp adds its own, which the stamp scenario near the floors checks.
+const checkoutWarnings = (result) =>
+  (result.warnings ?? []).filter((text) => !text.includes('isswf-verify --tier job'));
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const planText = (status) =>
   `# I0001: Synthetic\n\nType: bug\n\n## J001\n\n- Status: ${status}\n- Objective: Synthetic\n- Depends on: None\n- Brief: [brief-r1.md](jobs/J001/brief-r1.md)\n- Blocker: None.\n- Next step: None.\n\n### Acceptance\n\n- Observable outcome\n\n### Evidence\n\n- None.\n`;
@@ -565,7 +568,7 @@ try {
     Array(4).fill([`${JOB}/A100.md`, `${JOB}/V001.md`, `${JOB}/V002.md`, 'src/a.txt']),
     'each checkout-not-clean skip names the dirty paths, sorted',
   );
-  assert.equal(dirty.warnings, undefined, 'a project checkout without --worktree is not a reused worktree');
+  assert.deepEqual(checkoutWarnings(dirty), [], 'a project checkout without --worktree is not a reused worktree');
   await rm(dirty.record);
   git(root, 'checkout', '--', 'src/a.txt');
   const checked = prepare({
@@ -674,8 +677,8 @@ try {
 
   // A reused worktree with changes skips every brief check: the skips name the paths, sorted, and the result and stderr warn.
   await rm(widened.record);
-  assert.equal(widened.warnings, undefined, 'a clean reused worktree produces no warning');
-  assert.equal(widened.stderr, '', 'a clean reused worktree prints nothing on stderr');
+  assert.deepEqual(checkoutWarnings(widened), [], 'a clean reused worktree produces no warning');
+  assert.ok(!widened.stderr.includes('kept all'), 'a clean reused worktree prints no checkout warning on stderr');
   const namedTree = join(temp, 'named-tree');
   await mkdir(join(namedTree, 'zz dir'));
   await writeFile(join(namedTree, 'zz dir', 'ünï.txt'), 'x\n');
@@ -696,8 +699,8 @@ try {
       ['a-new.txt', 'zz dir/ünï.txt'],
       'the skip names the untracked files, sorted, with spaces and non-ASCII characters intact',
     );
-  assert.equal(reusedDirty.warnings.length, 1, JSON.stringify(reusedDirty.warnings));
-  for (const text of [reusedDirty.warnings[0], reusedDirty.stderr])
+  assert.equal(checkoutWarnings(reusedDirty).length, 1, JSON.stringify(reusedDirty.warnings));
+  for (const text of [checkoutWarnings(reusedDirty)[0], reusedDirty.stderr])
     for (const part of ['checkout-not-clean', 'a-new.txt', 'zz dir/ünï.txt', 'clean or remove the worktree'])
       assert.ok(text.includes(part), `the warning names ${part}: ${text}`);
   await rm(reusedDirty.record);
@@ -1795,7 +1798,37 @@ try {
     (await readFile(prepared.taskFile, 'utf8')).includes(preparedFloor.slice(2)),
     'the reviewer task states the floor line',
   );
+  // A candidate no job-tier stamp covers is prepared all the same, with one warning on the result and on stderr that names the command to run and the
+  // store's answer; a stamp the store accepts for the candidate removes it. The fixture has no origin/main, so the store first answers unreadable.
+  const stampWarnings = (result) => (result.warnings ?? []).filter((text) => text.includes('isswf-verify --tier job'));
+  const warnsAbout = (result, answer) => {
+    assert.equal(stampWarnings(result).length, 1, `stamp warnings: ${JSON.stringify(result.warnings)}`);
+    const [text] = stampWarnings(result);
+    assert.ok(
+      text.includes(candidate) && text.includes(`answers ${answer}`),
+      `the warning names the candidate and ${answer}: ${text}`,
+    );
+    assert.ok(result.stderr.includes(`warning: ${text}`), `stderr repeats the warning: ${result.stderr}`);
+  };
+  warnsAbout(prepared, 'unreadable');
   await rm(prepared.record);
+  git(root, 'update-ref', 'refs/remotes/origin/main', base);
+  const unstamped = prepare({ '--out': join(temp, 'out-unstamped') });
+  assert.equal(unstamped.ok, true, JSON.stringify(unstamped));
+  warnsAbout(unstamped, 'unstamped');
+  await rm(unstamped.record);
+  await mkdir(join(root, '.git/isswf/verification-stamps'), { recursive: true });
+  await writeFile(
+    join(root, '.git/isswf/verification-stamps', `${candidate}.json`),
+    JSON.stringify({ candidate, tier: 'job', base, checks: [] }),
+  );
+  const stamped = prepare({ '--out': join(temp, 'out-stamped') });
+  assert.equal(stamped.ok, true, JSON.stringify(stamped));
+  assert.deepEqual(stampWarnings(stamped), [], 'a stamped candidate gets no stamp warning');
+  assert.ok(!stamped.stderr.includes('isswf-verify'), `stderr is silent about the stamp: ${stamped.stderr}`);
+  await rm(stamped.record);
+  await rm(join(root, '.git/isswf/verification-stamps'), { recursive: true });
+  git(root, 'update-ref', '-d', 'refs/remotes/origin/main');
 
   // A person-only path, a guard or check path and a declared authority path each floor the level they name; REVIEW.md is read at the base.
   git(root, 'switch', '-q', '-c', 'floors');
