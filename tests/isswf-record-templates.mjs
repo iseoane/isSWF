@@ -63,6 +63,11 @@ const RULES = [
     words: ['Mechanical floors:', '<dimension>:<level>', 'overall', 'rollback-cost', 'verification', 'never below'],
   },
   {
+    rule: 'merge-risk-below-computed',
+    in: ['review'],
+    words: ['Overall level:', 'weighted mean', 'never below', '2026-12-20T13:45:00Z'],
+  },
+  {
     rule: 'visual-captures-missing',
     in: ['attempt'],
     words: ['<state>/visual-surfaces.json', 'Visual captures:', '"surfaces": []'],
@@ -143,6 +148,12 @@ const cases = [
     'merge-risk-below-floor',
     'merge-risk-below-floor',
     '## Merge risk\n- Mechanical floors: overall:high (a person-only path)\n- Overall level: low\n',
+  ],
+  [
+    'review',
+    'merge-risk-below-computed',
+    'merge-risk-below-computed',
+    '- Review timestamp: 2026-12-20T13:45:00Z\n## Merge risk\n- Impact: high\n- Verification: high\n- Rollback cost: high\n- Alignment: high\n- Overall level: low\n',
   ],
   ...['attempt', 'review'].flatMap((kind) => [
     [kind, 'trailing-whitespace', 'trailing-whitespace', 'a line \n'],
