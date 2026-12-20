@@ -247,7 +247,7 @@ async function assertReplayablePairs({ target, git, allowed, candidate }) {
 }
 
 /** Replays each pair's RED and GREEN in turn within the time budget, the way `classifyReplay` reads the run; nothing here throws for a faulty run. */
-async function runReplays({ git, repository, gitExecutable, pairs }) {
+async function runReplays({ git, repository, gitExecutable, installSource, pairs }) {
   const started = Date.now();
   const results = [];
   for (const pair of pairs) {
@@ -263,6 +263,7 @@ async function runReplays({ git, repository, gitExecutable, pairs }) {
         const check = await runCommitCheck({
           repository,
           gitExecutable,
+          installSource,
           argv: pair.argv,
           commit,
           timeoutMs: Math.min(REPLAY_RUN_TIMEOUT_MS, remaining),
@@ -369,7 +370,11 @@ async function namedChecks({ target, git, priorTexts, brief, checkpoint, base, c
         pair.attempts.map((attempt) => ({ attempt, command: pair.command, reason: 'replay-skipped-by-coordinator' })),
       ),
     );
-  else Object.assign(replay, await runReplays({ git, repository, gitExecutable, pairs: plan.pairs }));
+  else
+    Object.assign(
+      replay,
+      await runReplays({ git, repository, gitExecutable, installSource: target.root, pairs: plan.pairs }),
+    );
   skipped.push(...plan.skips);
   const checks = result.checks.map((check) => ({
     ...check,
