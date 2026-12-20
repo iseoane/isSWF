@@ -1,0 +1,63 @@
+# I0119: Review evidence fixes from the I0117 and I0114 retrospective
+
+Type: maintenance
+
+Integration: initiative-branch
+
+## Decisions
+
+- 2026-12-20: The joint retrospective `.factory/retrospectives/2026-12-20-i0117-i0114.md` returned proposals R1-R3; the coordinator adopted each after checking its source. Asked whether to accept them and where, the operator answered "1 ok a todas". The coordinator places them in a new initiative rather than I0118, whose topic (retrospective-warning backlog) is unrelated. Preparation only: no job starts without the operator's start. Jobs run serially in plan order.
+
+## J001
+
+- Status: pending
+- Size: S, reviewer launch configuration and a test
+- Objective: A Claude reviewer can call the bound git-evidence tools without ToolSearch, or the dispatch fails loudly when they would load deferred (retrospective R1)
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
+- Blocker: Waits for the operator's start.
+- Next step: Confirm why the tools load deferred in `tools/isswf-dispatch-core.mjs` (acp-mcp route) and the Claude launch, then prepare the brief.
+
+### Acceptance
+
+- The cause of the deferred loading (I0117 J006 V002, I0114 J003 V003) is shown with evidence; a Claude reviewer dispatch exposes the three bound evidence tools as callable, or the launch refuses before the review with a clear code; a test covers it; Linux and Windows paths considered.
+
+### Evidence
+
+- None.
+
+## J002
+
+- Status: pending
+- Size: S, one report in isswf-review-prepare and its test
+- Objective: isswf-review-prepare reports, without refusing, a candidate that has no job-tier stamp (retrospective R2)
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Blocker: Waits for the operator's start.
+- Next step: Prepare the brief from `.agents/skills/isswf-coordinator/references/review-dispatch.md:66` and the stamp reader of `isswf-verify`.
+
+### Acceptance
+
+- Preparing a review for a candidate without a job-tier stamp reports it in the output and the handoff, naming `isswf-verify --tier job`; a candidate with the stamp reports nothing; preparation never refuses for it; tests; docs in both languages where the output is described.
+
+### Evidence
+
+- None.
+
+## J003
+
+- Status: pending
+- Size: S, replay worktree dependencies and a test
+- Objective: The RED/GREEN replay worktree shares the project's locked installs, as the review worktree does (retrospective R3)
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Blocker: Waits for the operator's start.
+- Next step: Prepare the brief from `tools/review-checks.mjs:174-197` (`runCommitCheck`) and `tools/isswf-review-deps-core.mjs` (`shareLockedInstalls`).
+
+### Acceptance
+
+- A replayed test that needs `tooling/host-tests/node_modules` runs in the scratch worktree instead of failing with ENOENT; a lockfile mismatch is reported as an infrastructure outcome, not linked; the scratch worktree is still removed on every path; tests.
+
+### Evidence
+
+- None.
