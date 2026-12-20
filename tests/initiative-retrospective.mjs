@@ -129,6 +129,7 @@ try {
   assert.match(refused.deny ?? '', /I0104/u);
   assert.match(refused.deny, /retrospective/u);
   assert.doesNotMatch(refused.deny, /I0102/u);
+  assert.match(refused.deny, /references\/closing\.md, step 7/u);
   // An edit that starts nothing passes.
   run(repo, 'reset', '-q');
   writeFileSync(join(dir('I0105'), 'plan.md'), plan('I0105', 'pending', '- 2026-12-18: Edited.\n'));
@@ -142,10 +143,62 @@ try {
   writeFileSync(join(dir('I0105'), 'plan.md'), plan('I0105', 'in-progress'));
   run(repo, 'add', '-A');
   assert.equal((await check('git commit -m start')).deny, undefined);
+
+  // A near-miss line is refused when the commit records its plan, with the line and the three forms; the canonical line, an initiative below `from` and a commit that does not record the plan pass.
+  const nearMiss = '- Operator 2026-12-20: retrospective skipped at close ("1 no").\n';
+  mkdirSync(dir('I0106'), { recursive: true });
+  writeFileSync(join(dir('I0106'), 'plan.md'), plan('I0106', 'completed', noAnswer));
+  run(repo, 'add', '-A');
+  run(repo, 'commit', '-qm', 'closed');
+  writeFileSync(join(dir('I0106'), 'plan.md'), plan('I0106', 'completed', nearMiss));
+  writeFileSync(join(repo, 'other.txt'), 'x\n');
+  run(repo, 'add', '.factory/initiatives/I0106/plan.md');
+  const near = await check('git commit -m fix');
+  assert.ok(near.deny?.includes(nearMiss.trim()), near.deny);
+  assert.match(near.deny, /I0106/u);
+  for (const form of [
+    'Operator <date>: retrospective skipped at close.',
+    'Operator <date>: retrospective accepted.',
+    'Coordinator <date>: retrospective skipped at close (no answer).',
+  ])
+    assert.ok(near.deny.includes(form), form);
+  assert.match(near.deny, /after the closing period/u);
+  assert.match(near.deny, /process rule/u);
+  run(repo, 'reset', '-q');
+  run(repo, 'add', 'other.txt');
+  assert.equal((await check('git commit -m other')).deny, undefined, 'the commit does not record the plan');
+  run(repo, 'reset', '-q');
+  writeFileSync(join(dir('I0106'), 'plan.md'), plan('I0106', 'completed', `${skipped}${nearMiss}`));
+  run(repo, 'add', '.factory/initiatives/I0106/plan.md');
+  assert.equal((await check('git commit -m ok')).deny, undefined, 'a canonical line settles the plan');
+  run(repo, 'reset', '-q');
+  writeFileSync(join(dir('I0106'), 'plan.md'), plan('I0106', 'completed', nearMiss));
+  writeFileSync(join(repo, '.factory/retrospective.json'), '{ "schemaVersion": 1, "from": 107 }\n');
+  run(repo, 'add', '-A');
+  assert.equal((await check('git commit -m below')).deny, undefined, 'below from');
   console.log('PASS retrospective line reading, status, pane, director and plan commit guard');
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }
+
+// The near-miss reader returns the Decisions lines that answer the retrospective in a form the status reader does not read, only for a plan that reports missing.
+const { retrospectiveNearMisses } = await load('tools/isswf-plan-core.mjs');
+const issue = '- Operator 2026-12-20: retrospective skipped at close ("1 no").';
+const acceptedText = '- Operator 2026-12-20: retrospective was accepted at close.';
+const dateFirst = '- 2026-12-20: Operator: retrospective skipped at close.';
+const near = (state, decisions, id = 'I0104', from = 0) =>
+  retrospectiveNearMisses(id, plan(id, state, decisions), from);
+assert.deepEqual(near('completed', `${issue}\n${acceptedText}\n${dateFirst}\n`), [issue, acceptedText, dateFirst]);
+assert.deepEqual(near('completed', `${skipped}${issue}\n`), [], 'a canonical line settles the plan');
+assert.deepEqual(near('completed', `${skipped.trim()} Answer: "1 no".\n`), [], 'a note after the period');
+assert.deepEqual(near('in-progress', `${issue}\n`), [], 'a job not completed');
+assert.deepEqual(near('completed', '- Operator 2026-12-20: retrospective to be decided later.\n'), []);
+assert.deepEqual(near('completed', `${issue}\n`, 'I0102', 103), [], 'below from');
+assert.deepEqual(
+  retrospectiveNearMisses('I0104', plan('I0104', 'completed').replace(/## Decisions\n\n[^\n]*\n/u, '')),
+  [],
+  'no Decisions section',
+);
 
 // The Pi initiatives widget names them on one line.
 const { renderLines } = await load('tools/isswf-initiatives-pi-extension.mjs');
