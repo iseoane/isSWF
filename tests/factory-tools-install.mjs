@@ -23,6 +23,7 @@ const names = [
   'project-state.mjs',
   'isswf-base-branch.mjs',
   'isswf-verify.mjs',
+  'first-failure.mjs',
 ];
 const run = (command, args, ok = true) => {
   const result = spawnSync(command, args, { encoding: 'utf8', timeout: 15000 });
@@ -189,5 +190,5 @@ assert.deepEqual(
 assert.equal((await readdir(tools)).includes('isswf-job.mjs'), false);
 assert.equal((await readdir(tools)).includes('check-quality.mjs'), false);
 console.log(
-  'PASS committed fifteen-tool installation, source/target CLIs, coherent imports, reuse, tamper and symlink refusal; no runtime or audit payload',
+  'PASS committed sixteen-tool installation, source/target CLIs, coherent imports, reuse, tamper and symlink refusal; no runtime or audit payload',
 );
