@@ -7,16 +7,17 @@ Integration: initiative-branch
 ## Decisions
 
 - 2026-12-20: The joint retrospective `.factory/retrospectives/2026-12-20-i0117-i0114.md` returned proposals R1-R3; the coordinator adopted each after checking its source. Asked whether to accept them and where, the operator answered "1 ok a todas". The coordinator places them in a new initiative rather than I0118, whose topic (retrospective-warning backlog) is unrelated. Preparation only: no job starts without the operator's start. Jobs run serially in plan order.
+- 2026-12-20: Asked "¿Arranco I0119 por J001, o prefieres antes preparar I0118?", the operator answered "Ok 119". The coordinator reads this as the start of I0119: every job runs in plan order through review and integration into `initiative/I0119`, then one pull request to `main`. J001's cause was established from four review streams before its brief (brief-r1 Objective).
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Size: S, reviewer launch configuration and a test
 - Objective: A Claude reviewer can call the bound git-evidence tools without ToolSearch, or the dispatch fails loudly when they would load deferred (retrospective R1)
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
-- Blocker: Waits for the operator's start.
-- Next step: Confirm why the tools load deferred in `tools/isswf-dispatch-core.mjs` (acp-mcp route) and the Claude launch, then prepare the brief.
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
+- Blocker: None.
+- Next step: Dispatch the A001 worker in `i0119-j001-a001`.
 
 ### Acceptance
 
