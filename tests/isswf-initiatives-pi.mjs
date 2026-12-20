@@ -470,6 +470,34 @@ try {
     const quiet = fullscreen({ env: { XDG_DATA_HOME: empty, LOCALAPPDATA: empty } });
     await quiet.emit('session_start');
     assert.match(quiet.frame().text, /no live/i);
+    const entries = join(empty, 'isswf/runs/index');
+    await writeFile(join(entries, 'done.json'), index('done', project));
+    await writeFile(join(entries, 'missing.json'), index('missing', join(root, 'other')));
+    await quiet.emit('agent_settled');
+    assert.match(quiet.frame().text, /No live subagents/, 'finished and unrelated missing records are not live');
+    await writeFile(join(entries, 'missing.json'), index('missing', project));
+    const record = join(root, 'rec/missing/run.json');
+    await mkdir(dirname(record));
+    for (const [reason, content] of [
+      ['missing', undefined],
+      ['malformed', '{'],
+      ['invalid pid', '{"pid":0}'],
+      ['oversized', JSON.stringify({ project, pid: process.pid, padding: 'x'.repeat(65536) })],
+      ['unreadable', null],
+    ]) {
+      if (content === null) {
+        await rm(record);
+        await mkdir(record);
+      } else if (content !== undefined) await writeFile(record, content);
+      await quiet.emit('agent_settled');
+      assert.match(quiet.frame().text, /Run data unavailable/, reason);
+      assert.doesNotMatch(quiet.frame().text, /No live subagents/);
+    }
+    await writeFile(join(entries, 'live.json'), index('live', project));
+    await quiet.emit('agent_settled');
+    assert.match(quiet.frame().text, /Run data unavailable/);
+    assert.match(quiet.frame().text, /running/, 'incomplete evidence does not hide readable runs');
+    await rm(join(entries, 'live.json'));
     const foreign = component({ type: 'custom' });
     quiet.tui.layoutRoot = foreign;
     assert.equal(quiet.key('f7'), false);
