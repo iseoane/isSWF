@@ -493,6 +493,35 @@ try {
     assert.equal(host.alarms.size, 0, JSON.stringify({ model, headers, stream, status }));
     await host.emit('session_shutdown');
   }
+  {
+    const host = await wakeSession();
+    const confirmation = Promise.withResolvers();
+    host.ctx.ui.confirm = () => confirmation.promise;
+    const pending = host.toggle();
+    host.ctx.model = { ...claude };
+    await host.emit('model_select');
+    confirmation.resolve(true);
+    await pending;
+    assert.match(host.label(), /AutoWakeUp OFF/, 'stale consent cannot enable another model');
+    await host.emit('session_shutdown');
+  }
+  {
+    const host = await wakeSession();
+    await host.toggle();
+    await host.signal(windowHeaders());
+    host.ctx.sessionManager.getSessionId = () => 'replacement';
+    await host.signal(windowHeaders());
+    assert.equal(host.alarms.size, 0, 'new session evidence cannot inherit prior consent');
+    await host.emit('session_shutdown');
+  }
+  for (const branch of [[], [user(expanded('isswf-director'))]]) {
+    const host = await wakeSession(codex, branch);
+    await host.toggle();
+    await host.signal(windowHeaders());
+    assert.deepEqual(host.widgets, [], 'no initiatives control outside the coordinator');
+    assert.equal(host.alarms.size, 0);
+    await host.emit('session_shutdown');
+  }
   for (const invalidate of [
     (host) => host.toggle(),
     (host) => host.emit('session_shutdown'),
