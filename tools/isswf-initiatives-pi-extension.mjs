@@ -3,6 +3,8 @@ import { lstat, open, readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { createHash } from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { setImmediate as yieldToLoop } from 'node:timers/promises';
 import { createRequire } from 'node:module';
 import { inFlightStates, parsePlan } from './isswf-plan-core.mjs';
 import { isCoordinatorSkill, isDirectorSkill } from './isswf-compaction-core.mjs';
@@ -633,6 +635,7 @@ function autoWake(pi, clock, current, readWork, redraw) {
   let ambiguous = false;
   let quota;
   let alarm;
+  const submission = new AsyncLocalStorage();
   let admitting;
   const cancel = () => {
     if (alarm) clock.clearTimeout(alarm.timer);
@@ -665,13 +668,16 @@ function autoWake(pi, clock, current, readWork, redraw) {
       if (!ready()) return;
       const work = await readWork(ready);
       if (!ready() || !work.some((key) => ticket.work.includes(key))) return;
-      // Pi reports idle inside agent_settled, but defers prompt() until all handlers
-      // return. Only an input hook reached on this stack may admit the turn.
-      admitting = ready;
+      // Pi awaits earlier input handlers, but drains deferred prompts in the
+      // settling run's async context, not this submission's. Admit only the
+      // original chain, and expire it after this turn of the event loop.
+      const token = Symbol();
+      admitting = { token, ready };
       try {
-        pi.sendUserMessage(RECONCILE);
+        submission.run(token, () => pi.sendUserMessage(RECONCILE));
+        await yieldToLoop();
       } finally {
-        admitting = undefined;
+        if (admitting?.token === token) admitting = undefined;
       }
     } catch {
       // A retired Pi context throws. A failed or uncertain submission is never retried.
@@ -736,9 +742,10 @@ function autoWake(pi, clock, current, readWork, redraw) {
   return {
     reset,
     admit(ctx) {
-      const check = admitting;
+      if (!admitting || submission.getStore() !== admitting.token) return false;
+      const { ready } = admitting;
       admitting = undefined;
-      return check?.() && wakeIdentity(ctx) === alarm.identity;
+      return ready() && wakeIdentity(ctx) === alarm.identity;
     },
     async toggle(ctx) {
       if (consent) {
