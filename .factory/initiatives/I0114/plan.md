@@ -6,6 +6,8 @@ Integration: initiative-branch
 
 ## Decisions
 
+- 2026-12-20: Do you authorize the remaining J003 correction and one additional independent Pi review (15 minutes, same model and subscription)? Operator, to the Claude Code coordinator that took over I0114 from Pi: "si! y te amplio ese turno si es necesario" (yes, and the review round may be extended if needed). Grants A003 and V003; before A003 the coordinator reassesses whether Pi offers a safe turn-start boundary, and disables unsupported delivery if not. The quota stop, V001 and V002 consumed all three calls. V002 failed on mixed verdicts, a late turn-start race and failed Codex events. Recommend correcting all three and requiring a safe turn boundary; otherwise leave J003 unmerged. No automatic retry.
+
 - 2026-12-19: The operator reported that Pi lacks a sidebar, project identity, AutoWakeUp and visible subagent information. Asked whether to prepare a new initiative for full parity with Claude Code, the operator agreed. Preparation only; no implementation, provider call or change to wake-up policy is authorized.
 - 2026-12-19: Baseline: `tools/isswf-initiatives-pi-extension.mjs` uses `setWidget` below the editor, nine lines and up to three live or orphaned indexed dispatches with their last action. `hooks/register.tsx` provides the Claude pane, project title and optional AutoWakeUp. Pi 1.10.0 documents overlays, not a reserved side column. A floating overlay that obscures the conversation is not a sidebar. Use current host evidence rather than assuming I0047's constraints still apply.
 
@@ -90,7 +92,9 @@ Integration: initiative-branch
 - Depends on: J001
 - Brief: [brief-r2.md](jobs/J003/brief-r2.md)
 - Blocker: None.
-- Next step: V001 failed on S1 and S2. Use first correction for strict current-work evidence, safe settlement and provider provenance; one remaining review call. Integrate only after J002.
+- Next step: Reassess the turn-start boundary, then A003 for V002 S1-S3 and review V003.
+
+- [A002](jobs/J003/A002.md) at 3426b5da: job tier 35 passed, 55 outside selection. Review preparation 14.699 s; supplemental replay of seven correction pairs in Git archives 31.984 s, each assertion failed then passed. [V002](jobs/J003/V002.md) failed Standards and Spec, S1–S3 blocking. Review budget 3/3 spent.
 
 ### Acceptance
 
