@@ -51,13 +51,13 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: S, replay worktree dependencies and a test
 - Objective: The RED/GREEN replay worktree shares the project's locked installs, as the review worktree does (retrospective R3)
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the A001 worker in `i0119-j003-a001` from the initiative tip.
+- Next step: None.
 
 ### Acceptance
 
@@ -65,4 +65,5 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- A001 RED 8596badf GREEN 1ae97c41 (handoff replay: RED assertion-failure, GREEN passed). V001 pass (Claude opus), F1 not-material (disclosed `verification.json` covers addition); `tests/review-checks.mjs` spawn budget 77 -> 93 (Linux observed). Job tier at bbe99954 passed (232 s). Initiative tier at c5da2917 passed (90 checks, 392 s); PR #93 merged at 5f3c9307 on green CI (Linux and Windows); close verification at 5f3c9307 passed (90 checks, 295 s).
+- merge risk: medium (V001)
