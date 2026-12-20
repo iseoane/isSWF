@@ -375,6 +375,15 @@ try {
   const wakeProject = join(root, 'wake');
   const work = join(wakeProject, '.factory/initiatives/I0003');
   const attempt = join(work, 'jobs/J001/A001.md');
+  const briefPath = '.factory/initiatives/I0003/jobs/J001/brief-r1.md';
+  const result = `- Brief path, revision, and input checkpoint (full Git SHA): ${briefPath}, r1, ${'a'.repeat(40)}\n- Outcome: complete\n`;
+  const review = join(dirname(attempt), 'V001.md');
+  const verdict = (value) => [
+    `- Brief path and exact revision: ${briefPath.replaceAll('/', '\\')}, r1`,
+    `- Verdict: pass, fail, or inconclusive: ${value}`,
+    `- Verdict: pass, fail, or inconclusive: ${value}`,
+    `- Aggregate verdict, copied verbatim from the reviewer's report header: ${value}`,
+  ].join('\n');
   await mkdir(dirname(attempt), { recursive: true });
   await writeFile(join(dirname(attempt), 'brief-r1.md'), '# Reconciliation fixture\n');
   const setWork = (status) =>
@@ -428,8 +437,51 @@ try {
     await host.toggle();
     await host.signal(windowHeaders());
     assert.equal(host.alarms.size, 0, 'a plan without attempt evidence cannot wake');
-    await writeFile(attempt, '- Status: running\n');
+    await writeFile(attempt, result);
     await host.emit('session_shutdown');
+  }
+  for (const [file, text] of [
+    [review, verdict('')],
+    [review, verdict('inconclusive')],
+    [review, verdict('pass') + '\n' + verdict('fail')],
+    [attempt, '- Status: running\n'],
+    [attempt, '- Outcome: complete\n'],
+    [attempt, result.replace('brief-r1', 'brief-r2')],
+    [attempt, result.replace('complete', 'complete, partial, blocked, failed, or cancelled (one value):')],
+    [join(dirname(attempt), 'A002.md'), ''],
+    [join(dirname(attempt), 'brief-r2.md'), '# Superseding brief'],
+    [join(dirname(attempt), 'brief-r1.md'), ''],
+  ]) {
+    await writeFile(file, text);
+    const host = await wakeSession();
+    await host.toggle();
+    await host.signal(windowHeaders());
+    assert.equal(host.alarms.size, 0, `no completed current result: ${text}`);
+    await host.emit('session_shutdown');
+    if (file === attempt) await writeFile(attempt, result);
+    else if (file.endsWith('brief-r1.md')) await writeFile(file, '# Reconciliation fixture\n');
+    else await rm(file);
+  }
+  for (const change of ['pass', 'brief', 'supersede', 'missing', 'unchanged']) {
+    await writeFile(review, verdict('fail'));
+    const host = await wakeSession();
+    await host.toggle();
+    await host.signal(windowHeaders());
+    const [alarm] = host.alarms;
+    assert.equal(alarm?.at, due, 'a completed fail can require reconciliation');
+    const brief = join(dirname(attempt), 'brief-r1.md');
+    const next = join(dirname(attempt), 'brief-r2.md');
+    if (change === 'pass') await writeFile(review, verdict('pass'));
+    if (change === 'brief') await writeFile(brief, '# Changed');
+    if (change === 'supersede') await writeFile(next, '# New brief');
+    if (change === 'missing') await rm(brief);
+    host.advance(due);
+    await alarm.callback();
+    assert.equal(host.messages.length, Number(change === 'unchanged'), change);
+    await host.emit('session_shutdown');
+    await rm(review);
+    await rm(next, { force: true });
+    await writeFile(brief, '# Reconciliation fixture\n');
   }
   for (const [model, headers] of [
     [codex, windowHeaders()],
