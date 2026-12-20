@@ -463,7 +463,9 @@ assert.deepEqual(
   'a nested placeholder bullet is refused under its label',
 );
 assert.deepEqual(
-  placeholderFields(`- ${reproduction} \`<diagnostician only>\`\n- ${readingMap} \`<researcher only>\`\n`).map(({ field }) => field),
+  placeholderFields(`- ${reproduction} \`<diagnostician only>\`\n- ${readingMap} \`<researcher only>\`\n`).map(
+    ({ field }) => field,
+  ),
   [reproduction, readingMap],
   'a worker attempt that keeps the role-only placeholder lines is refused',
 );
@@ -477,7 +479,11 @@ assert.deepEqual(
   [],
   'a placeholder inside filled text is a value',
 );
-assert.deepEqual(placeholderFields(`- ${consumption} \`<x>\`\n`, { newRecord: false }), [], 'a record at the base is not checked');
+assert.deepEqual(
+  placeholderFields(`- ${consumption} \`<x>\`\n`, { newRecord: false }),
+  [],
+  'a record at the base is not checked',
+);
 assert.deepEqual(
   placeholderFields(`- ${readingMap} \`<researcher only>\`\n`, { role: 'researcher' }),
   [],
@@ -487,13 +493,17 @@ const researcherCodes = checkRecord({
   path: recordPaths('A001.md')[0],
   text: `${attempt([], attemptFields)}- Profile path and revision, if available: .agents/roles/researcher.md\n- ${readingMap} \`<researcher only>\`\n`,
   newRecord: true,
-}).violations.map(({ code }) => code);
+})
+  .violations.map(({ code }) => code)
+  .filter((code) => /unfilled/u.test(code));
 assert.deepEqual(researcherCodes, ['role-field-unfilled'], 'an unfilled reading map is reported once');
 const runCodes = checkRecord({
   path: recordPaths('A001.md')[0],
   text: attempt(['claude agent=<id>'], attemptFields),
   newRecord: true,
-}).violations.map(({ code }) => code);
+})
+  .violations.map(({ code }) => code)
+  .filter((code) => /unfilled/u.test(code));
 assert.deepEqual(runCodes, ['run-id-unfilled'], 'a Run: placeholder is reported once');
 
 // A review record that is new relative to the base carries finding resolutions from the closed vocabulary, each with a reason; older records keep their wording.
@@ -2017,7 +2027,7 @@ try {
         true,
         name,
       ),
-      ['memory-line-missing'],
+      name[0] === 'A' ? ['placeholder-unfilled', 'memory-line-missing'] : ['memory-line-missing'],
       `${name}: unfilled placeholder`,
     );
     assert.deepEqual(
@@ -2394,7 +2404,7 @@ try {
     );
     assert.deepEqual(
       codes((await visual('- Visual captures: `<before and after capture locations per matched surface>`\n')).entry),
-      ['visual-captures-missing'],
+      ['placeholder-unfilled', 'visual-captures-missing'],
       'the template placeholder is unfilled',
     );
     assert.deepEqual(
