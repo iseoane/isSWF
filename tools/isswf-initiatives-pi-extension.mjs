@@ -195,9 +195,15 @@ async function projectRuns(project, host, env, platform, now) {
   return { shown, omitted: runs.length - shown.length, incomplete: incomplete || runs.length !== found.length };
 }
 
-function compactRuns(runs) {
+function compactRuns(runs, limit = MAX_LINES) {
   if (!runs) return [];
-  const lines = runs.shown.flatMap(({ summary, action }) => (action ? [summary, `  ${action}`] : [summary]));
+  let actionSlots = limit - runs.shown.length - (runs.omitted ? 1 : 0);
+  const lines = runs.shown.flatMap(({ summary, action }) => {
+    if (!action) return [summary];
+    if (actionSlots <= 0) return [`${summary} · ${action}`];
+    actionSlots--;
+    return [summary, `  ${action}`];
+  });
   return runs.omitted ? [...lines, `+${runs.omitted} more subagents`] : lines;
 }
 
@@ -773,7 +779,11 @@ export default function (pi, io = {}) {
       panel.update(clean(basename(cwd) || cwd, 100), panelCards(snapshot, plans, runs), control);
       return;
     }
-    const lines = compactRuns(runs);
+    // Leave room for an initiative (or overflow), unopened work and retrospective warnings.
+    const reserved = snapshot
+      ? 1 + Number(!!snapshot.unopened.length) + Number(!!snapshot.retrospectivePending.length)
+      : 0;
+    const lines = compactRuns(runs, MAX_LINES - reserved - (control ? 1 : 0));
     if (control && (snapshot || lines.length)) lines.unshift(control);
     if (snapshot) lines.push(...renderLines(snapshot, MAX_LINES - lines.length));
     const key = lines.join('\n');
