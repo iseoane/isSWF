@@ -126,10 +126,11 @@ export const replayCommand = (command) => (REPLAY_COMMAND.test(command) ? comman
 
 /**
  * The outcome of one replay run. Only a process that ends with a failed assertion is an `assertion-failure`; a timeout, a signal, a spawn
- * or worktree error, and any other failure of a RED run is `infrastructure` with its reason, because none of them shows the test's assertion.
+ * or worktree error, a locked install that is missing or whose lockfile differs, and any other failure of a RED run is `infrastructure` with its reason, because none of them shows the test's assertion.
  */
 export function classifyReplay(check, role) {
-  if (check.error === 'worktree-fault') return { outcome: 'infrastructure', reason: 'worktree-fault' };
+  if (['worktree-fault', 'deps-missing', 'deps-lock-differs'].includes(check.error))
+    return { outcome: 'infrastructure', reason: check.error };
   if (check.error) return { outcome: 'infrastructure', reason: 'spawn-error' };
   if (check.timedOut) return { outcome: 'infrastructure', reason: 'timeout' };
   if (check.signal) return { outcome: 'infrastructure', reason: 'signal' };
