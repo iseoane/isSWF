@@ -92,13 +92,13 @@ Integration: initiative-branch
 
 ## J005
 
-- Status: pending
-- Size: S, content allowlist derivation and tests
+- Status: in-progress
+- Size: S, content allowlist source, tests and docs
 - Objective: The reviewer's content evidence tool can read the brief's Inputs to read (#86)
 - Depends on: J004
-- Brief: [brief-r1.md](jobs/J005/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare brief-r1 after J004 is integrated
+- Next step: Dispatch the worker for A001 on i0117-j005-a001
 
 ### Acceptance
 
