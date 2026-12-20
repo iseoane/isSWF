@@ -1,7 +1,8 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { lstat, open, readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { inFlightStates, parsePlan } from './isswf-plan-core.mjs';
 import { isCoordinatorSkill, isDirectorSkill } from './isswf-compaction-core.mjs';
@@ -13,7 +14,7 @@ import {
   readPortfolio,
 } from './isswf-director-pane-core.mjs';
 import { stateDirectory } from './project-state.mjs';
-import { readSnapshot } from './isswf-snapshot-core.mjs';
+import { readSnapshot, RECORD_NAME } from './isswf-snapshot-core.mjs';
 import {
   limitGroups,
   readIndexedRuns,
@@ -543,21 +544,84 @@ function quotaSample({ status, headers }, provider, now) {
   return { percent, resetMs };
 }
 
-function wakeWork(snapshot) {
+async function wakeFile(host, path) {
+  const info = await host.stat(path);
+  if (info.kind !== 'file' || info.isLink || info.size > 1024 * 1024) return;
+  const text = await host.read(path);
+  if (text.trim() && !text.includes('\uFFFD')) return text;
+}
+
+// Display rounds can infer a missing brief and combine linked worktrees. A model turn
+// requires explicit evidence in the current project, including the newest brief on disk.
+async function wakeKey(host, stateDir, id, job, briefName) {
+  let dir = stateDir;
+  for (const part of [id, 'jobs', job.id]) {
+    dir = join(dir, part);
+    const info = await host.stat(dir);
+    if (info.isLink || info.kind !== 'dir') return;
+  }
+  const files = await host.list(dir);
+  const records = files.filter(({ name }) => RECORD_NAME.test(name));
+  if (!records.length || records.length !== job.recordCount || records.some(({ kind }) => kind !== 'file')) return;
+  const revisions = files.map(({ name }) => /^brief-r(\d+)\.md$/u.exec(name)?.[1]).filter(Boolean);
+  const latest = Math.max(...revisions.map(Number));
+  if (!Number.isSafeInteger(latest) || briefName !== `brief-r${latest}.md`) return;
+  const brief = await wakeFile(host, join(dir, briefName));
+  if (!brief) return;
+  const prefix = `${basename(dirname(stateDir))}/initiatives/${id}/jobs/${job.id}/`;
+  const evidence = [prefix, job.status, briefName, brief];
+  let current = false;
+  for (const kind of ['A', 'V']) {
+    const file = records
+      .map(({ name }) => name)
+      .filter((name) => name.startsWith(kind))
+      .sort()
+      .at(-1);
+    if (!file) continue;
+    const text = await wakeFile(host, join(dir, file));
+    if (!text) return;
+    const lines = text.replaceAll('\\', '/').split(/\r?\n/u);
+    const refs = lines.filter((line) => line.startsWith('- Brief path'));
+    if (refs.length !== 1) return;
+    const path = refs[0].split(': ')[1]?.split(',')[0].replace(/^`|`$/gu, '');
+    if (!path?.startsWith(prefix)) return;
+    const revision = /^brief-r([1-9]\d*)\.md$/u.exec(path.slice(prefix.length))?.[1];
+    if (!revision || Number(revision) > latest) return;
+    if (Number(revision) < latest) continue;
+    if (kind === 'A') {
+      const outcomes = lines.filter((line) => line.startsWith('- Outcome:'));
+      if (
+        outcomes.length !== 1 ||
+        !/^- Outcome: (?:complete, partial, blocked, failed, or cancelled \(one value\): )?(?:complete|partial)$/u.test(
+          outcomes[0],
+        )
+      )
+        return;
+    } else {
+      const aggregate = lines.filter((line) => line.startsWith('- Aggregate verdict'));
+      if (
+        aggregate.length !== 1 ||
+        !/^- Aggregate verdict, copied verbatim from the reviewer's report header: (?:pass|fail)$/u.test(aggregate[0])
+      )
+        return;
+    }
+    current = true;
+    evidence.push(file, text);
+  }
+  if (current) return createHash('sha256').update(JSON.stringify(evidence)).digest('hex');
+}
+
+async function wakeWork(snapshot, plans, host) {
   if (!snapshot || snapshot.skipped.length) return [];
   const work = [];
-  for (const initiative of snapshot.initiatives) {
-    for (const job of initiative.jobs) {
-      if (!inFlightStates.includes(job.status) || job.blocker !== 'None.') continue;
-      const round = job.rounds.at(-1);
-      const record = round?.entries.at(-1);
-      if (
-        !record ||
-        round.round === 'unknown' ||
-        !['running', 'partial', 'passed', 'changes-requested'].includes(record.verdict)
-      )
-        continue;
-      work.push(`${initiative.id}/${job.id}/${job.status}/${round.round}/${record.id}/${record.verdict}`);
+  for (const { id, jobs, status } of snapshot.initiatives) {
+    if (status !== 'parsed') continue;
+    const plan = parsePlan(plans.get(id));
+    for (const job of jobs) {
+      const entry = plan.find((item) => item.id === job.id);
+      if (!inFlightStates.includes(entry.reportedStatus) || job.blocker !== 'None.') continue;
+      const key = await wakeKey(host, snapshot.stateDir, id, job, entry.briefName);
+      if (key) work.push(key);
     }
   }
   return work;
@@ -665,13 +729,12 @@ function autoWake(pi, clock, current, readWork, redraw) {
     settled() {
       request = undefined;
     },
-    status(ctx, snapshot, observed) {
+    status(ctx, work, observed) {
       const now = clock.now();
       const identity = wakeIdentity(ctx);
       if ((consent && consent.identity !== identity) || (quota && quota.identity !== identity)) reset();
       const enabled = consent?.confirmed;
       if (observed === quota && quota) {
-        const work = wakeWork(snapshot);
         if (alarm && !work.some((key) => alarm.work.includes(key))) cancel();
         if (!alarm && enabled && quota.percent >= 90 && work.length && now < quota.resetMs) {
           const ticket = { identity: quota.identity, at: quota.resetMs + WAKE_DELAY, work };
@@ -765,6 +828,7 @@ export default function (pi, io = {}) {
     const guarded = guardedFs(current, plans);
     let runs;
     let snapshot;
+    let work = [];
     try {
       runs = await projectRuns(cwd, guarded, env, process.platform, Date.now());
     } catch {}
@@ -772,6 +836,7 @@ export default function (pi, io = {}) {
     try {
       stateDirectory(cwd);
       snapshot = await readSnapshot(cwd, guarded);
+      if (observed) work = await wakeWork(snapshot, plans, guarded);
     } catch {}
     if (!current()) return;
     if (panel && !panel.owns()) {
@@ -781,7 +846,7 @@ export default function (pi, io = {}) {
     if (!panel && typeof ctx.ui.onTerminalInput === 'function') {
       panel = mountPanel(ctx.ui, current, io.piTui);
     }
-    const control = wake?.status(ctx, snapshot, observed);
+    const control = wake?.status(ctx, work, observed);
     if (panel) {
       if (shownKey !== undefined) ctx.ui.setWidget(KEY, undefined);
       shownKey = undefined;
@@ -872,7 +937,9 @@ export default function (pi, io = {}) {
         wakeContext,
         async (current) => {
           stateDirectory(project);
-          return wakeWork(await readSnapshot(project, guardedFs(current)));
+          const plans = new Map();
+          const guarded = guardedFs(current, plans);
+          return wakeWork(await readSnapshot(project, guarded), plans, guarded);
         },
         () => refresh(last),
       )
