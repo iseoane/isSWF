@@ -595,8 +595,8 @@ function wakeRecord(text, kind, prefix) {
 // Display rounds can infer a missing brief and combine linked worktrees. A model turn
 // requires explicit evidence in the current project, including the newest brief on disk.
 async function wakeKey(host, stateDir, id, job, briefName) {
-  let dir = stateDir;
-  for (const part of [id, 'jobs', job.id]) {
+  let dir = dirname(stateDir);
+  for (const part of [basename(stateDir), id, 'jobs', job.id]) {
     dir = join(dir, part);
     const info = await host.stat(dir);
     if (info.isLink || info.kind !== 'dir') return;
