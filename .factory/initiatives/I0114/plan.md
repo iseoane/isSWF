@@ -21,15 +21,17 @@ Integration: initiative-branch
 
 - 2026-12-20: The operator requested and confirmed a full-width message editor below the conversation and right sidebar. Material revision 2: only the transcript shares its width with the rail. A002 proved a reserved column but narrowed the editor to 128 of 160 columns. A003 uses the second and final correction cycle, not a budget reset. No production edits or alternative layout approved by this experiment.
 
+- 2026-12-20: Isolated Claude Code 2.1.311 from the locked host tests, Linux tmux 160×36 with disposable HOME and the source plugin, stopped at login before the pane could open. No account used. The repository has zero self-hosted GitHub runners. The hosted Windows quality matrix runs plugin checks, not interactive captures. May J002 start on the verified Linux Pi layout while keeping native Windows and interactive Claude comparisons mandatory before J002 acceptance and integration? Pending. Recommended: move the comparison gate to the working implementation, preserving it before integration. Alternative: retain J001 gate and supply native test sessions first. No additional J001 correction cycles.
+
 ## J001
 
-- Status: blocked
+- Status: awaiting-human
 - Size: S, bounded native capability and UX comparison.
 - Objective: Establish which Claude panel interactions and wake-up signals Pi can support on Linux and Windows with an isolated, compatibility-checked private fullscreen adapter and no global changes.
 - Depends on: None
 - Brief: [brief-r3.md](jobs/J001/brief-r3.md)
-- Blocker: Missing native Windows Pi and interactive Claude Code terminal evidence. A003 verified Linux Pi only. Both J001 correction cycles consumed.
-- Next step: Obtain isolated interactive Windows Pi and Claude Code comparisons and Linux Claude Code captures before accepting J001. No further worker calls within this job budget. Preserve A003 full-width dock as the J002 target.
+- Blocker: May J002 start on the verified Linux Pi layout while keeping native Windows and interactive Claude comparisons mandatory before J002 acceptance and integration?
+- Next step: If approved, replan the gate without dropping native acceptance and prepare J002; otherwise obtain native captures before closing J001.
 
 ### Acceptance
 
