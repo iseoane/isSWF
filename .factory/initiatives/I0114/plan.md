@@ -29,6 +29,8 @@ Integration: initiative-branch
 
 - 2026-12-20: Native access request: can the operator provide native Windows Pi and authenticated Claude Code sessions on Linux and Windows, or equivalent sanitized observations on the exact candidate? Local disposable Claude stopped at login; existing Windows CI has no interactive pane exercise. No credentials requested. Pending; keep the agreed J002 gate.
 
+- 2026-12-20: Operator requested Claude and Codex AutoWakeUp in Pi and moved all Windows-specific comparisons to [I0115](../I0115/plan.md). This supersedes earlier Windows gates, not shared portability or required CI. No Windows parity claim. Replan before revision 4: J002 source is reviewed, frozen at 686a734ee902b90c363ce7a521a5236ef63f3226; its Linux Claude comparison still gates integration. J003 needs this source, not a closed J002. Develop from the reviewed candidate plus records, separately, then integrate in order. New provider parsing and lifecycle logic stay in the Pi extension, not authority code. No new J002 calls or reset of budgets. J003: one Pi Astra medium worker, two correction cycles at most, 30 min each including the initial worker per call, up to three independent 15 min reviews, subscription only. No live Anthropic use in Pi, credential access, settings change or real wake test. Only opt-in reconciliation, never execution authority.
+
 ## J001
 
 - Status: completed
@@ -59,13 +61,13 @@ Integration: initiative-branch
 - Objective: Show the active project, initiative and job cards, status, next step and live subagents in Pi with Claude-equivalent navigation and a usable narrow view.
 - Depends on: J001
 - Brief: [brief-r4.md](jobs/J002/brief-r4.md)
-- Blocker: Native Windows Pi and interactive Claude Code comparisons on Windows and Linux remain unavailable. Local isolated Claude stopped at login, and the hosted Windows workflow tests hooks, not interactive geometry. No self-hosted runner registered. Both correction cycles spent.
+- Blocker: Interactive Claude Code comparison on Linux remains unavailable; native Windows transferred to I0115. Local isolated Claude stopped at login, and the hosted Windows workflow tests hooks, not interactive geometry. No self-hosted runner registered. Both correction cycles spent.
 - Next step: Obtain native observations for 686a734ee902b90c363ce7a521a5236ef63f3226 including project switching and narrow input, reconcile matrix and review any affected delta before integration. No J003 start while J002 remains blocked.
 
 ### Acceptance
 
 - Reserve the right column beside the transcript only. Keep the editor at full terminal width. Keep chat and editor usable during input, scrolling, resize and panel toggling. Show current project identity, meaningful progress and blockers, subagent state, elapsed time and last action. Distinguish no live runs, unavailable evidence and overflow; never show another project's runs.
-- Before accepting or integrating J002, complete the J001 capability matrix with native Pi and interactive Claude Code comparisons including geometry, focus, usage/reset availability, timers and safe resumption. Compare captures and native checks on Linux and Windows with Claude Code, including project switching and narrow screens. Preserve trusted-project gating and the separate director view. Update both language guides.
+- Before accepting or integrating J002, complete the J001 Linux capability matrix with native Pi and interactive Claude Code comparisons including geometry, focus, usage/reset availability, timers and safe resumption. Compare captures and native checks on Linux with Claude Code, including project switching and narrow screens. Preserve trusted-project gating and the separate director view. Update both language guides.
 
 ### Evidence
 
@@ -75,16 +77,16 @@ Integration: initiative-branch
 
 - Status: pending
 - Size: M, opt-in scheduling with provider-specific state and recovery checks.
-- Objective: Provide the Claude AutoWakeUp experience in Pi where reliable usage and reset data and a supported wake-up mechanism exist.
-- Depends on: J001, J002
+- Objective: Provide opt-in AutoWakeUp in Pi for Claude (Anthropic) and OpenAI Codex including Astra using trustworthy five-hour quota signals, at reset plus five minutes.
+- Depends on: J001
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
 - Blocker: None.
-- Next step: Establish provider support and explicit activation semantics from J001; resolve any parity gap with the operator.
+- Next step: Implement against reviewed J002 source in an isolated worktree. Integrate only after J002.
 
 ### Acceptance
 
 - Default off. Show switch state, expected local wake time and missing data explicitly. Use Claude's threshold and reset delay as the reference. Never infer authorization from a timer, memory or a plan. Do not schedule from unknown data or without eligible work.
-- Exercise cancellation, session or project changes, stale data, duplicate notifications and one-shot behavior on Linux and Windows. Verify no regression in Claude Code and document supported providers and limitations in both languages.
+- Exercise cancellation, session or project changes, stale data, duplicate notifications and one-shot behavior on Linux. Windows-specific checks belong to I0115. Verify no regression in Claude Code and document supported providers and limitations in both languages.
 
 ## Proposals
 
