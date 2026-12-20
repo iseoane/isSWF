@@ -33,7 +33,7 @@
   "tests/initiative-dependencies.mjs": 4,
   "tests/initiative-next-action.mjs": 7,
   "tests/initiative-plan.mjs": 40,
-  "tests/initiative-retrospective.mjs": 48,
+  "tests/initiative-retrospective.mjs": 78,
   "tests/initiative-snapshot.mjs": 8,
   "tests/initiative-status.mjs": 41,
   "tests/issue-intake.mjs": 83,
