@@ -663,6 +663,9 @@ try {
     const host = await wakeSession(codex, coordinator, (text, options) => {
       submissions.push(sessionProbe.sendUserMessage(text, options));
     });
+    // Pi awaits earlier package input handlers (record, command and compaction)
+    // even when each returns undefined. This is not a deferred settlement action.
+    const earlier = [() => undefined, () => undefined, () => undefined];
     const input = (event) => host.call('input', event);
     const settle = async () => {
       await host.emit('agent_settled');
@@ -678,7 +681,7 @@ try {
             emit: settle,
             hasHandlers: () => true,
             createContext: () => host.ctx,
-            extensions: [{ handlers: new Map([['input', [input]]]) }],
+            extensions: [{ handlers: new Map([['input', [...earlier, input]]]) }],
             emitInput: runner.ExtensionRunner.prototype.emitInput,
           },
           _emit() {},
@@ -697,6 +700,7 @@ try {
           },
           async sendUserMessage(text) {
             if (this.settling) return void deferred.push(() => this.sendUserMessage(text));
+            for (const handler of earlier) await handler();
             const decision = await input({ source: 'extension', text });
             if (decision?.action !== 'handled') turns.push(decision?.text ?? text);
           },
