@@ -743,9 +743,14 @@ function autoWake(pi, clock, current, readWork, redraw) {
     if (ambiguous || (!request && !current())) return;
     const type = event.data?.type;
     const claude = event.provider === 'anthropic';
-    const finished = claude ? type === 'message_stop' : ['response.completed', 'response.done'].includes(type);
+    // Pi hands extensions the raw Codex terminal event before it maps the response status,
+    // so a terminal name alone does not show that the response succeeded.
+    const terminal = claude
+      ? type === 'message_stop'
+      : ['response.completed', 'response.done', 'response.incomplete'].includes(type);
+    const finished = terminal && (claude || event.data?.response?.status === 'completed');
     if (request?.phase === 'ignored') {
-      if (finished) request = undefined;
+      if (terminal) request = undefined;
       return;
     }
     if (
@@ -764,10 +769,11 @@ function autoWake(pi, clock, current, readWork, redraw) {
       return;
     }
     if (start || type === 'error' || type === 'response.failed') return loseProvenance();
-    if (!finished) return;
+    if (!terminal) return;
     const { identity, sample } = request;
     request = undefined;
-    if (sample) quota = { identity, ...sample };
+    // An exchange that ended without success promotes no quota but leaves nothing to misattribute.
+    if (finished && sample) quota = { identity, ...sample };
   });
 
   return {
