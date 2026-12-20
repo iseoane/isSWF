@@ -768,6 +768,21 @@ try {
     assert.equal(panel.tui.layoutRoot, panel.original);
     assert.equal(panel.listeners.size, 0);
 
+    for (const id of ['lost', 'extra', 'overflow']) {
+      await writeFile(
+        join(root, 'rec', id, 'stream.ndjson'),
+        update({ sessionUpdate: 'tool_call', title: 'read fixture' }),
+      );
+    }
+    const compact = session({ branch: coordinator, io: { ...controls(), env } });
+    await compact.emit('session_start');
+    const summary = last(compact).lines;
+    assert.ok(summary.length <= MAX_LINES, 'AutoWakeUp leaves room for overflow and unopened counts');
+    assert.match(summary.join('\n'), /F8 AutoWakeUp OFF/);
+    assert.match(summary.join('\n'), /more subagents/);
+    assert.match(summary.join('\n'), /1 unopened/);
+    await compact.emit('session_shutdown');
+
     const slow = watched();
     const switching = fullscreen({ fs: slow.fs, env: {} });
     await switching.emit('session_start');
