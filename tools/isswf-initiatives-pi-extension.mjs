@@ -377,12 +377,22 @@ function mountPanel(ui, current, kit = hostKit()) {
     original = tui?.layoutRoot;
     if (!(original instanceof VStack) || !Number.isInteger(tui.terminal?.rows)) return;
     const layout = chatLayout(tui);
-    if (!layout) return;
+    if (!layout || typeof layout.bottom.component.render !== 'function') return;
     const { main, bottom, editors } = layout;
+    // Pi shrinks auto-sized siblings together. Reserve the live dock and one transcript row
+    // before adding the compact heading, project and at least one navigable detail line.
+    const compactRows = (width) => (width < 4 ? 0 : tui.terminal.rows - bottom.component.render(width).length - 1);
+    const minBrowseRows = 3;
     const view = (compact) => ({
       invalidate() {},
       render(width) {
         if (!owns() || !current() || width < 4) return [];
+        const rows = compact ? compactRows(width) : tui.terminal.rows;
+        if (compact && rows < minBrowseRows) {
+          browsing = false;
+          offset = 0;
+          return rows > 0 ? [truncateToWidth('More height needed for F6 · F7 hide', width)] : [];
+        }
         const hint = browsing ? '↑↓ line ←→ card Esc' : 'F6 browse · F7 hide';
         if (compact && !browsing) return [truncateToWidth(`${hint} · ${project}`, width)];
         if (wrappedWidth !== width) {
@@ -396,7 +406,8 @@ function mountPanel(ui, current, kit = hostKit()) {
         }
         offset = Math.min(offset, Math.max(0, body.length - 1));
         const heading = browsing ? `${offset + 1}/${body.length} ${hint}` : hint;
-        return [heading, project, ...body.slice(offset, offset + (compact ? 5 : tui.terminal.rows))].map((line) =>
+        const count = compact ? Math.min(5, rows - 2) : rows;
+        return [heading, project, ...body.slice(offset, offset + count)].map((line) =>
           truncateToWidth(`│ ${line}`, width),
         );
       },
@@ -421,11 +432,16 @@ function mountPanel(ui, current, kit = hostKit()) {
     // Navigation is local: Pi retains focus, cursor, selection and the unsent draft.
     unsubscribe = ui.onTerminalInput((data) => {
       if (!owns() || !current() || tui.hasOverlay() || !editors.children.includes(tui.getFocusedComponent())) return;
+      const width = tui.terminal.columns;
+      const browseKey = matchesKey(data, 'f6');
       let consume = true;
       if (matchesKey(data, 'f7')) {
         enabled = !enabled;
         browsing = false;
-      } else if (matchesKey(data, 'f6')) {
+      } else if ((browseKey || browsing) && width < WIDE && compactRows(width) < minBrowseRows) {
+        browsing = false;
+        consume = false;
+      } else if (browseKey) {
         browsing = !enabled || !browsing;
         enabled = true;
       } else if (!browsing) return;
