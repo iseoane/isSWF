@@ -19,15 +19,17 @@ Integration: initiative-branch
 
 - 2026-12-19: The operator requires a reserved right sidebar, not the bottom widget, and identified Gentle Shell. [Gentle Shell layout](https://github.com/Gentleman-Programming/gentle-shell/blob/30d2d0c2587b887bcd3315e550af127abf0fa7a7/lib/shell-sidebar-layout.ts#L9-L22) uses fullscreen internals and a 140-column breakpoint. Pi 1.10.0 pi-tui/dist/tui-alt-screen.d.ts:44 declares layoutRoot private; layout-node.js:1 still defines the symbol. This is a feasibility lead, not verified compatibility. May I0114 prototype a right sidebar using private Pi fullscreen layout APIs, isolated behind compatibility checks, rather than keep the public-API-only constraint? Answer 2026-12-19: approved for I0114. Material revision 1: a reversible experiment, no global changes or silent fallback. Public-only retains the original boundary but no equivalent sidebar has been demonstrated.
 
+- 2026-12-20: The operator requested and confirmed a full-width message editor below the conversation and right sidebar. Material revision 2: only the transcript shares its width with the rail. A002 proved a reserved column but narrowed the editor to 128 of 160 columns. A003 uses the second and final correction cycle, not a budget reset. No production edits or alternative layout approved by this experiment.
+
 ## J001
 
 - Status: in-progress
 - Size: S, bounded native capability and UX comparison.
 - Objective: Establish which Claude panel interactions and wake-up signals Pi can support on Linux and Windows with an isolated, compatibility-checked private fullscreen adapter and no global changes.
 - Depends on: None
-- Brief: [brief-r2.md](jobs/J001/brief-r2.md)
+- Brief: [brief-r3.md](jobs/J001/brief-r3.md)
 - Blocker: None.
-- Next step: A002, first correction within existing limits, to test the right sidebar in isolated Pi sessions. Preserve A001 partial evidence and collect missing native comparisons before accepting J001.
+- Next step: A003: verify the full-width input dock independently of the transcript split. Preserve A001 partial evidence and collect missing native comparisons before accepting J001.
 
 ### Acceptance
 
@@ -50,7 +52,7 @@ Integration: initiative-branch
 
 ### Acceptance
 
-- Keep chat and editor usable during input, scrolling, resize and panel toggling. Show current project identity, meaningful progress and blockers, subagent state, elapsed time and last action. Distinguish no live runs, unavailable evidence and overflow; never show another project's runs.
+- Reserve the right column beside the transcript only. Keep the editor at full terminal width. Keep chat and editor usable during input, scrolling, resize and panel toggling. Show current project identity, meaningful progress and blockers, subagent state, elapsed time and last action. Distinguish no live runs, unavailable evidence and overflow; never show another project's runs.
 - Compare captures and native checks on Linux and Windows with Claude Code, including project switching and narrow screens. Preserve trusted-project gating and the separate director view. Update both language guides.
 
 ## J003
