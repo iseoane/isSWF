@@ -579,14 +579,17 @@ function wakeRecord(text, kind, prefix) {
       );
     return { revision, completed };
   }
+  // An explicitly recorded inconclusive axis is a lack of evidence, not an unfinished review:
+  // a failing axis still makes the aggregate fail. A blank axis or inconclusive aggregate is unfinished.
   const axes = fields('Verdict:').map(
-    (line) => /^- Verdict: (?:pass, fail, or inconclusive: )?(pass|fail)$/u.exec(line)?.[1],
+    (line) => /^- Verdict: (?:pass, fail, or inconclusive: )?(pass|fail|inconclusive)$/u.exec(line)?.[1],
   );
   const aggregate = fields('Aggregate verdict');
-  const verdict = axes.includes('fail') ? 'fail' : 'pass';
+  const verdict = axes.includes('fail') ? 'fail' : axes.includes('inconclusive') ? 'inconclusive' : 'pass';
   const completed =
     axes.length === 2 &&
     axes.every(Boolean) &&
+    verdict !== 'inconclusive' &&
     aggregate.length === 1 &&
     aggregate[0] === `- Aggregate verdict, copied verbatim from the reviewer's report header: ${verdict}`;
   return { revision, completed };
