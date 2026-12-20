@@ -7,16 +7,17 @@ Integration: initiative-branch
 ## Decisions
 
 - 2026-12-20: Issues #84-#88, opened from agent-depot I0038, were triaged against the code. Operator choices: #85 option (b), refuse a non-replayable pair at review prepare; #87 and #88 accepted. On the coordinator's recommendations the operator answered "ok a la iniciativa": #84 adds a read rule for the factory templates rather than copying them into the handoff, because the researcher launch has no handoff; #86 adds only the brief's Inputs to read to the content allowlist, not imported modules, because import parsing is per-language and would crowd the 64-path cap. The initiative is prepared only; jobs run serially in plan order.
+- 2026-12-20: The coordinator asked "¿Paso las cinco a `ready-for-agent`? ¿Y arranco I0117 por J001?"; the operator answered "Adelante". The coordinator relabeled #84-#88 to `ready-for-agent` and reads the answer as the start of I0117: every job runs in plan order through review and integration into `initiative/I0117`, then one pull request to `main`. Its earlier unrequested comments on #84-#88 linking I0117 were disclosed to the operator.
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Size: XS, one record-check rule and its tests
 - Objective: Attempt records written by the coordinator with an unfilled <...> placeholder are refused by the record check (#88)
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare brief-r1 when the operator starts the initiative
+- Next step: Dispatch the worker for A001 on i0117-j001-a001
 
 ### Acceptance
 
