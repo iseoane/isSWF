@@ -226,13 +226,15 @@ try {
   // Exercise the extension through Pi's widget factory, layout protocol and raw input listener.
   const layout = Symbol.for('@earendil-works/pi-tui/layout-node');
   const component = (node) => ({ [layout]: () => node });
-  const stack = (type) => class {
-    constructor(entries) {
-      this[layout] = () => ({ type, entries, gap: 0, align: 'stretch' });
-    }
-  };
+  const stack = (type) =>
+    class {
+      constructor(entries) {
+        this[layout] = () => ({ type, entries, gap: 0, align: 'stretch' });
+      }
+    };
   const piTui = {
-    VStack: stack('vstack'), HStack: stack('hstack'),
+    VStack: stack('vstack'),
+    HStack: stack('hstack'),
     matchesKey: (data, key) => data === key,
     truncateToWidth: (text, width) => text.slice(0, width),
     wrapTextWithAnsi: (text, width) => text.match(new RegExp(`.{1,${width}}`, 'gu')) ?? [],
@@ -240,14 +242,28 @@ try {
   function fullscreen(io) {
     const editor = { draft: 'unfinished' };
     const chat = component({ type: 'scroll', state: { primary: true } });
-    const dock = new piTui.VStack(Array.from({ length: 6 }, (_, i) => ({ component: { children: i === 3 ? [editor] : [] } })));
-    const original = new piTui.VStack([{ component: chat, basis: 0, grow: 1 }, { component: dock, basis: 'auto', grow: 0 }]);
+    const dock = new piTui.VStack(
+      Array.from({ length: 6 }, (_, i) => ({ component: { children: i === 3 ? [editor] : [] } })),
+    );
+    const original = new piTui.VStack([
+      { component: chat, basis: 0, grow: 1 },
+      { component: dock, basis: 'auto', grow: 0 },
+    ]);
     const tui = {
-      layoutRoot: original, terminal: { columns: 160, rows: 36 }, focus: editor,
-      setLayoutRoot(value) { this.layoutRoot = value; },
-      getFocusedComponent() { return this.focus; },
-      setFocus(value) { this.focus = value; },
-      requestRender() {}, hasOverlay: () => false,
+      layoutRoot: original,
+      terminal: { columns: 160, rows: 36 },
+      focus: editor,
+      setLayoutRoot(value) {
+        this.layoutRoot = value;
+      },
+      getFocusedComponent() {
+        return this.focus;
+      },
+      setFocus(value) {
+        this.focus = value;
+      },
+      requestRender() {},
+      hasOverlay: () => false,
     };
     const host = session({ branch: [user(expanded('isswf-coordinator'))], io: { ...io, piTui } });
     const widgets = new Map();
@@ -273,7 +289,9 @@ try {
         if (!node) return item.render(width);
         const entries = node.entries.filter((entry) => entry.visible?.({ width, height: 36 }) ?? true);
         const fixed = entries.reduce((sum, entry) => sum + (Number(entry.basis) || 0), 0);
-        return entries.flatMap((entry) => visit(entry.component, node.type === 'hstack' ? entry.basis || width - fixed : width));
+        return entries.flatMap((entry) =>
+          visit(entry.component, node.type === 'hstack' ? entry.basis || width - fixed : width),
+        );
       };
       const lines = visit(tui.layoutRoot, columns);
       return { widths, text: lines.join('\n') };
@@ -376,7 +394,18 @@ try {
     assert.deepEqual(panel.frame().widths, { chat: 128, editor: 160 }, 'reserve the rail beside chat only');
     assert.equal(panel.widgets.size, 0, 'no duplicate widget');
     const wide = panel.frame().text;
-    for (const label of [/project/, /F6/, /F7/, /I0001/, /1\/3/, /J003/, /running/, /\d+s/, /Bash npm test/, /orphaned/])
+    for (const label of [
+      /project/,
+      /F6/,
+      /F7/,
+      /I0001/,
+      /1\/3/,
+      /J003/,
+      /running/,
+      /\d+s/,
+      /Bash npm test/,
+      /orphaned/,
+    ])
       assert.match(wide, label);
     assert.doesNotMatch(wide, /J004|J005/);
     assert.equal(panel.key('down'), false, 'editor owns normal arrows');
@@ -408,7 +437,10 @@ try {
       await writeFile(join(root, 'rec', id, 'run.json'), Object.values(run(id, process.pid, extra))[0]);
     }
     await writeFile(join(root, 'rec/mismatch/stream.ndjson'), update({ sessionUpdate: 'tool_call', title: 'FOREIGN' }));
-    await writeFile(join(root, 'rec/live/stream.ndjson'), update({ sessionUpdate: 'tool_call', title: 'test\u001b[31m\n' }));
+    await writeFile(
+      join(root, 'rec/live/stream.ndjson'),
+      update({ sessionUpdate: 'tool_call', title: 'test\u001b[31m\n' }),
+    );
     await panel.emit('agent_settled');
     assert.match(panel.frame().text, /\+1 more/);
     assert.doesNotMatch(panel.frame().text, /FOREIGN|J099|\u001b/u);
