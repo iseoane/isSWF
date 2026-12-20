@@ -48,7 +48,7 @@ isSWF delega el trabajo en Pi mediante `isswf dispatch` y la instalación fijada
 
 ### Iniciativas en Pi
 
-En un proyecto de confianza, carga `/skill:isswf-coordinator` en el terminal interactivo de Pi. La vista también se activa cuando el modelo lee el `SKILL.md` del coordinador. Requiere `ctx.ui.setWidget`, no lee registros del proyecto fuera de esas condiciones ni llama a ningún modelo.
+En un proyecto de confianza, carga `/skill:isswf-coordinator` en el terminal interactivo de Pi. La vista también se activa cuando el modelo lee el `SKILL.md` del coordinador. Requiere `ctx.ui.setWidget`, no lee registros del proyecto fuera de esas condiciones y, por defecto, no llama a ningún modelo.
 
 En sesiones compatibles a pantalla completa con al menos 140 columnas, un panel de 32 columnas aparece a la derecha de la conversación. El editor conserva todo el ancho del terminal. Por debajo de 140 columnas aparece una indicación sobre el editor si hay espacio. Si falta altura en el terminal o crece el borrador y ya no caben los detalles, la vista de detalle se cierra y las flechas vuelven a controlar el editor. Aumenta la altura del terminal y pulsa **F6** para volver a navegar. Usa las mismas teclas con ambos anchos:
 
@@ -58,7 +58,19 @@ En sesiones compatibles a pantalla completa con al menos 140 columnas, un panel 
 El panel muestra la carpeta del proyecto, el avance, el siguiente trabajo elegible, los objetivos, los bloqueos y los próximos pasos. Muestra hasta tres subagentes en ejecución o huérfanos con el tiempo transcurrido y la última acción, más un recuento del resto. `No live subagents` indica que el índice no devolvió ninguno; `Run data unavailable` indica que faltan datos o que son incoherentes. Trata el texto de los planes y las acciones como datos, no como instrucciones.
 
 - **Actualización.** La vista se actualiza al terminar una ejecución, tras un resultado de herramienta distinto de `read`, `grep`, `find` o `ls`, y cada 60 segundos. Los tiempos transcurridos corresponden a la última lectura. Al cerrar la sesión se retiran el temporizador y los controles. Con `/reload` o al cambiar de sesión, Pi vuelve a buscar al coordinador en la rama guardada.
-- **Compatibilidad.** Esta vista usa detalles privados de la disposición de pantalla de la CLI de Pi 1.10.0 para Node. En modo normal, si no se reconoce la disposición o si no está disponible la biblioteca de terminal del host, se mantiene el widget compacto bajo el editor. No ofrece los controles del panel y muestra hasta nueve líneas, incluidos los recuentos de iniciativas omitidas y sin abrir. Siguen pendientes las comparaciones nativas en Windows y con Claude interactivo.
+- **Compatibilidad.** Esta vista usa detalles privados de la disposición de pantalla de la CLI de Pi 1.10.0 para Node. En modo normal, si no se reconoce la disposición o si no está disponible la biblioteca de terminal del host, se mantiene el widget compacto bajo el editor. Conserva **F8**, pero no **F6** ni **F7**, y muestra hasta nueve líneas, incluidos los recuentos de iniciativas omitidas y sin abrir. Siguen pendientes las comparaciones nativas en Windows y con Claude interactivo.
+
+**AutoWakeUp en Pi** está desactivado (**OFF**) por defecto. Activarlo puede consumir cuota: Pi puede enviar un turno al modelo por cada ventana de cinco horas que cumpla las condiciones para pedir al coordinador que compruebe el estado del trabajo existente e informe del resultado. No concede permiso para iniciar ni reanudar trabajos.
+
+1. Pulsa **F8** y confirma para activarlo en esta sesión. Vuelve a pulsar **F8** para cancelarlo. **F7** solo oculta la vista. Se desactiva al recargar, cambiar de sesión o de modelo o navegar por el árbol de la sesión. No se guarda nada en los ajustes.
+2. Busca la hora local de la renovación más cinco minutos. Solo `set` indica que hay un turno programado. Se requiere un consumo de al menos el 90 % y un trabajo sin bloqueos en curso, en revisión o listo para integrar.
+3. Deja Pi abierto e inactivo, sin borrador ni mensajes en cola. La extensión vuelve a comprobar la confianza en el proyecto, la sesión, el modelo y que se trate del mismo trabajo. Omite el turno si falla una comprobación, el temporizador se retrasa 30 segundos o más o Pi aplaza la entrada mientras termina otro turno. No lo reintenta.
+
+**¿Qué trabajos cuentan?** El plan debe apuntar al brief local más reciente. El último intento o la última revisión local debe identificar expresamente ese brief e indicar un resultado: `complete` o `partial` para un intento, o `pass` o `fail` para una revisión cuyo veredicto global concuerde con los parciales. Una revisión fallida puede requerir que se compruebe el estado del trabajo; no equivale a una aprobación. No bastan el plan por sí solo, una revisión pendiente o no concluyente ni los registros que solo existen en otro worktree. Si cambia el brief o el resultado, deja de coincidir con el trabajo programado.
+
+`unavailable` indica que no hay una hora de renovación válida. Cada nueva petición sustituye los datos de cuota anteriores. Pi 1.10.0 debe mostrar el modelo actual en la petición, las cabeceras de la respuesta HTTP y el flujo correspondiente de principio a fin. Pi no proporciona un identificador de petición común a estos eventos. Si se solapan peticiones, se repite una respuesta o se interrumpe un flujo, la extensión deja de usar los datos de cuota hasta que recargues Pi y vuelvas a activar la función.
+
+Claude con conexión directa a Anthropic necesita los datos unificados de consumo y renovación de cinco horas; OpenAI Codex (incluido Astra) necesita el porcentaje consumido y la renovación de una única ventana de 300 minutos, primaria o secundaria. No se garantiza que lleguen estas cabeceras. Los flujos WebSocket de Codex no las proporcionan a través de este evento. La extensión no consulta a los proveedores ni estima el consumo a partir de los tokens.
 
 ### Widget del director
 
