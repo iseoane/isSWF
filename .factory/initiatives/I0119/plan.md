@@ -31,13 +31,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: S, one report in isswf-review-prepare and its test
 - Objective: isswf-review-prepare reports, without refusing, a candidate that has no job-tier stamp (retrospective R2)
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the A001 worker in `i0119-j002-a001` from the initiative tip.
+- Next step: None.
 
 ### Acceptance
 
@@ -45,7 +45,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- A001 RED 8d7376c6 GREEN d14ac660 (handoff replay: RED assertion-failure, GREEN passed). V001 pass (Claude opus, dispatched from a factory root on initiative/I0119 holding J001; the reviewer called the bound evidence tools directly, no ToolSearch, confirming J001 F1 live), F1 not-material. Job tier at 404d730b passed (143 s).
+- merge risk: low (V001)
 
 ## J003
 
