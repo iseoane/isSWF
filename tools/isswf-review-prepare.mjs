@@ -247,7 +247,7 @@ async function assertReplayablePairs({ target, git, allowed, candidate }) {
 }
 
 /** Replays each pair's RED and GREEN in turn within the time budget, the way `classifyReplay` reads the run; nothing here throws for a faulty run. */
-async function runReplays({ git, repository, gitExecutable, pairs }) {
+async function runReplays({ git, repository, gitExecutable, installSource, pairs }) {
   const started = Date.now();
   const results = [];
   for (const pair of pairs) {
@@ -263,6 +263,7 @@ async function runReplays({ git, repository, gitExecutable, pairs }) {
         const check = await runCommitCheck({
           repository,
           gitExecutable,
+          installSource,
           argv: pair.argv,
           commit,
           timeoutMs: Math.min(REPLAY_RUN_TIMEOUT_MS, remaining),
@@ -369,7 +370,11 @@ async function namedChecks({ target, git, priorTexts, brief, checkpoint, base, c
         pair.attempts.map((attempt) => ({ attempt, command: pair.command, reason: 'replay-skipped-by-coordinator' })),
       ),
     );
-  else Object.assign(replay, await runReplays({ git, repository, gitExecutable, pairs: plan.pairs }));
+  else
+    Object.assign(
+      replay,
+      await runReplays({ git, repository, gitExecutable, installSource: target.root, pairs: plan.pairs }),
+    );
   skipped.push(...plan.skips);
   const checks = result.checks.map((check) => ({
     ...check,
@@ -390,6 +395,18 @@ function checkoutWarning({ block, checkout }) {
   const [{ reason, paths = [], pathsOmitted }] = skips;
   const named = paths.length ? ` (${paths.join(', ')}${pathsOmitted ? `, and ${pathsOmitted} more` : ''})` : '';
   return `reused worktree ${checkout.path} kept all ${skips.length} brief checks from running: ${reason}${named}; clean or remove the worktree and prepare the review again`;
+}
+
+/**
+ * The warning for a candidate no job-tier verification stamp covers, or undefined: read from the `no-stamp` floor the handoff already holds, so the
+ * stamp store is not read twice. Preparation goes on; the job tier is run before the last review round so a fix it forces lands inside the reviewed range.
+ */
+function stampWarning({ floors, candidate }) {
+  const floor = floors.find(({ source }) => source === 'no-stamp');
+  return (
+    floor &&
+    `candidate ${candidate}: ${floor.reason}; run \`isswf-verify --tier job\` on it before the last review round, so a fix the job tier forces lands inside the reviewed range`
+  );
 }
 
 /**
@@ -664,6 +681,7 @@ export async function prepareReview({
     checks,
     selection,
   });
+  const warnings = [warning, stampWarning({ floors: riskFloors.floors, candidate: candidateSha })].filter(Boolean);
   const recordPath = join(target.root, ...target.relative.split('/'), `${id}.md`);
   const lines = [
     `brief: ${briefOf(brief, target).path}`,
@@ -729,7 +747,7 @@ export async function prepareReview({
     priorReviews: prior,
     ...(baseFrom ? { baseFrom } : {}),
     ...(checkout ? { worktree: checkout.path, worktreeReused: checkout.reused } : {}),
-    ...(warning && { warnings: [warning] }),
+    ...(warnings.length > 0 && { warnings }),
     promptLines: lines,
     taskFile,
     recordDir,
