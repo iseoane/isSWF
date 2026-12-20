@@ -50,13 +50,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: in-progress
+- Status: blocked
 - Size: M, interactive layout and shared project data across two native platforms.
 - Objective: Show the active project, initiative and job cards, status, next step and live subagents in Pi with Claude-equivalent navigation and a usable narrow view.
 - Depends on: J001
 - Brief: [brief-r3.md](jobs/J002/brief-r3.md)
-- Blocker: None.
-- Next step: A002 correction 1 of 2 for V001 fail on 20c067c9: distinguish unreadable run evidence and protect the dock on short terminals. Preserve native comparison gates before accepting J002.
+- Blocker: A002 stopped at the Codex usage limit after F1. No final report. F2 and native comparisons remain open. No automatic retry or substitution.
+- Next step: Once Astra capacity is confirmed, use the remaining correction cycle on the preserved 991a57d9 candidate for F2 with its own behavioral RED/GREEN pair, verify both fixes and obtain delta review. Keep native comparisons mandatory before acceptance.
 
 ### Acceptance
 
@@ -77,3 +77,7 @@ Integration: initiative-branch
 
 - Default off. Show switch state, expected local wake time and missing data explicitly. Use Claude's threshold and reset delay as the reference. Never infer authorization from a timer, memory or a plan. Do not schedule from unknown data or without eligible work.
 - Exercise cancellation, session or project changes, stale data, duplicate notifications and one-shot behavior on Linux and Windows. Verify no regression in Claude Code and document supported providers and limitations in both languages.
+
+## Proposals
+
+- 2026-12-20, operator report: review historical retrospective warnings in Claude Code and prevent the same backlog from filling Pi. The screenshot shows 16 consecutive closed-initiative warnings. Both use `tools/isswf-snapshot-core.mjs:484-511`; `tools/isswf-plan-core.mjs:228-242` treats an absent or malformed cutoff as applying to all initiatives. Check the adopting project's first applicable initiative and existing `<state>/retrospective.json` (`schemaVersion: 1`, numeric `from`) before considering any migration. Test both panels with many older closures, an actual missing decision after the cutoff, and explicit declines. Keep current omissions visible; do not infer historical refusals or edit other projects. Consider a collapsed summary for remaining warnings. Tracking only; no implementation or migration grant.
