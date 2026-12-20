@@ -6,8 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 // The Read allowlist rules a dispatched Claude reviewer receives: the per-platform rule form (live Claude Code on Windows
-// honors `Read(//c/Users/...)` and ignores both drive-letter forms), the grant of the factory root's `.agents/` directory
-// and nothing wider, and the refusal of paths whose characters would widen or split a rule. No model is called.
+// honors `Read(//c/Users/...)` and ignores both drive-letter forms), the grant of the factory root's `.agents/` and
+// `.factory/templates/` directories and nothing wider, and the refusal of paths whose characters would widen or split
+// a rule. No model is called.
 const refused = (action, code) =>
   assert.throws(action, (error) => {
     assert.equal(error.code, code, error.message);
@@ -88,6 +89,7 @@ try {
   };
   const factoryRoot = join(scratch, 'factory');
   await mkdir(join(factoryRoot, '.agents'), { recursive: true });
+  await mkdir(join(factoryRoot, '.factory', 'templates'), { recursive: true });
   const project = join(scratch, 'project');
   const diff = join(project, 'out', 'review.diff');
   const handoffPath = join(project, 'out', 'handoff.json');
@@ -106,25 +108,41 @@ try {
       call: () => handoffReadOptions({ task, recordDir, policyName: 'permission-policy.json', factoryRoot, ...extra }),
     };
   };
+  const directoryRules = [
+    `Read(${nativeRule(join(factoryRoot, '.agents'), true)})`,
+    `Read(${nativeRule(join(factoryRoot, '.factory', 'templates'), true)})`,
+  ];
   const allowedOf = (options) => options.args[options.args.indexOf('--allowed-tools') + 1].split(',');
 
   const granted = await (await optionsFor({ diff: { path: diff } })).call();
   const rules = allowedOf(granted);
   assert.deepEqual(
     rules,
-    [handoffPath, diff]
-      .map((path) => `Read(${nativeRule(path)})`)
-      .concat(`Read(${nativeRule(join(factoryRoot, '.agents'), true)})`),
-    'the allowlist is the handoff files plus the factory root .agents directory, in the platform rule form',
+    [handoffPath, diff].map((path) => `Read(${nativeRule(path)})`).concat(directoryRules),
+    'the allowlist is the handoff files plus the .agents and .factory/templates directories of the factory root, in the platform rule form',
   );
-  for (const covered of [factoryRoot, join(factoryRoot, '.factory'), join(factoryRoot, 'tools'), scratch]) {
+  for (const covered of [
+    factoryRoot,
+    join(factoryRoot, '.factory'),
+    join(factoryRoot, '.factory', 'initiatives'),
+    join(factoryRoot, 'tools'),
+    scratch,
+  ]) {
     assert.ok(
       !rules.some((entry) => [`Read(${nativeRule(covered)})`, `Read(${nativeRule(covered, true)})`].includes(entry)),
       `no rule covers ${covered}`,
     );
   }
-  assert.equal(rules.filter((entry) => entry.includes('*')).length, 1, 'exactly one glob rule, the .agents directory');
-  assert.ok(rules.at(-1).endsWith('/.agents/**)'), 'the one glob rule ends at the .agents directory');
+  assert.deepEqual(
+    rules.filter((entry) => entry.includes('*')),
+    directoryRules,
+    'exactly two glob rules: the .agents directory and the .factory/templates directory',
+  );
+  assert.ok(rules.at(-2).endsWith('/.agents/**)'), 'the first glob rule ends at the .agents directory');
+  assert.ok(
+    rules.at(-1).endsWith('/.factory/templates/**)'),
+    'the second glob rule ends at the .factory/templates directory',
+  );
   const policy = JSON.parse(granted.policy.text);
   assert.equal(
     granted.args[granted.args.indexOf('--permission-policy') + 1],
@@ -142,7 +160,7 @@ try {
   assert.deepEqual(
     policy.autoApprove,
     [handoffPath, diff].map((path) => `Read ${path}`),
-    'the permission policy keeps the native path titles and adds no .agents entry',
+    'the permission policy keeps the native path titles and adds no directory entry',
   );
 
   // The consumers file the envelope names is one more exact Read rule; its repository files are read through the bound content tool, so no rule covers them.
@@ -152,9 +170,7 @@ try {
   ).call();
   assert.deepEqual(
     allowedOf(withConsumers),
-    [handoffPath, diff, consumers]
-      .map((path) => `Read(${nativeRule(path)})`)
-      .concat(`Read(${nativeRule(join(factoryRoot, '.agents'), true)})`),
+    [handoffPath, diff, consumers].map((path) => `Read(${nativeRule(path)})`).concat(directoryRules),
     'the consumers file joins the exact handoff files',
   );
   assert.deepEqual(
@@ -191,9 +207,9 @@ try {
   if (linkMade) {
     const viaLink = await (await optionsFor({ diff: { path: diff } }, { factoryRoot: linked })).call();
     assert.equal(
-      allowedOf(viaLink).at(-1),
-      `Read(${nativeRule(join(factoryRoot, '.agents'), true)})`,
-      'a linked factory root grants its real .agents directory',
+      allowedOf(viaLink).slice(-2),
+      directoryRules,
+      'a linked factory root grants its real .agents and .factory/templates directories',
     );
   }
 
