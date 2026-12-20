@@ -1779,6 +1779,100 @@ try {
       );
     }
 
+    // The brief's `Referenced input paths` join the content allowlist after the changed paths, `REVIEW.md` and the brief and before the consumers, so a bound reviewer reads the files the brief names; only existing files count, and they fill only the room under the limit.
+    {
+      const { reviewBindings } = await import(pathToFileURL(join(source, 'tools/git-evidence-bindings.mjs')));
+      const briefAt = (revision) => `.factory/initiatives/I0001/jobs/J001/brief-r${revision}.md`;
+      const withField = (field) =>
+        `# brief\n\n## Inputs and bases\n\n${field}\n- Grounding or prior evidence: \`src/other.mjs\` read at the base.\n`;
+      const manyInputs = Array.from({ length: 70 }, (_, i) => `inputs/f${i}.md`);
+      for (const name of ['docs/in-a.md', 'src/in-b.mjs', 'docs/dir/inside.md', 'src/other.mjs', ...manyInputs])
+        await put(join(project, name), `${name}\n`);
+      await put(
+        join(project, briefAt(6)),
+        withField(
+          '- Referenced input paths: `docs/in-a.md:12-30`, `src/in-b.mjs`, `docs/dir`, `docs/missing.md`, `src\\win.mjs`, `docs/in-a.md`.',
+        ),
+      );
+      await put(
+        join(project, briefAt(7)),
+        withField('- Referenced input paths:\n  - `docs/in-a.md:12-30`\n  - `src/in-b.mjs:3`\n  - `docs/dir`'),
+      );
+      await put(
+        join(project, briefAt(8)),
+        withField(`- Referenced input paths: ${manyInputs.map((name) => `\`${name}\``).join(', ')}.`),
+      );
+      const commit = (message) => {
+        git('add', '-A');
+        git(
+          '-c',
+          'user.name=Fixture',
+          '-c',
+          'user.email=fixture@example.invalid',
+          '-c',
+          'commit.gpgsign=false',
+          'commit',
+          '-qm',
+          message,
+        );
+        return git('rev-parse', 'HEAD');
+      };
+      const inputsBase = commit('briefs with referenced inputs');
+      await put(join(project, 'reviewed.txt'), 'second candidate change\n');
+      const inputsCandidate = commit('inputs candidate');
+      const contentPaths = async (briefPath, consumers = []) => {
+        const made = await reviewHandoff({
+          project,
+          initiative: 'I0001',
+          job: 'J001',
+          brief: BRIEF,
+          checkpoint: inputsBase,
+          base: inputsBase,
+          candidate: inputsCandidate,
+          out: join(root, `handoff-inputs-${briefPath.slice(-5, -3)}`),
+          host: 'claude',
+        });
+        const envelope = JSON.parse(await readFile(made.handoff.path, 'utf8'));
+        const path = join(root, `handoff-inputs-${briefPath.slice(-5, -3)}.json`);
+        await writeFile(
+          path,
+          `${JSON.stringify({ ...envelope, consumers: { path: join(root, 'x.consumers.json'), bytes: 1, sha256: '0'.repeat(64), source: 'git-grep', files: consumers, truncated: [] } })}\n`,
+        );
+        const lines = made.promptLines.map((line) => (line.startsWith('handoff: ') ? `handoff: ${path}` : line));
+        const task = `Review the candidate.\nbrief: ${briefPath}\ncheckpoint ${inputsBase}\nbase ${inputsBase}\n${lines.join('\n')}\n`;
+        return (await reviewBindings({ project, task }))['isswf.git-evidence.content/1'].paths;
+      };
+      const head = (revision) => ['reviewed.txt', 'REVIEW.md', briefAt(revision)];
+      assert.deepEqual(
+        await contentPaths(briefAt(6), ['src/user.mjs', 'docs/in-a.md']),
+        [...head(6), 'docs/in-a.md', 'src/in-b.mjs', 'src/user.mjs'],
+        'the two existing input files join once, after the brief and before the consumers; the line suffix is dropped and the directory, missing, malformed and other-field paths are skipped',
+      );
+      assert.deepEqual(
+        await contentPaths(briefAt(7)),
+        [...head(7), 'docs/in-a.md', 'src/in-b.mjs'],
+        'nested bullets under the label are read too',
+      );
+      const crowded = await contentPaths(briefAt(8), ['src/user.mjs']);
+      assert.deepEqual(
+        crowded,
+        [...head(8), ...manyInputs.slice(0, 61)],
+        'the inputs fill the room under the limit, never refuse the review, and leave the consumers out',
+      );
+      assert.deepEqual(
+        await contentPaths(BRIEF, ['src/user.mjs']),
+        ['reviewed.txt', 'REVIEW.md', BRIEF, 'src/user.mjs'],
+        'a brief without the field gives the allowlist without inputs',
+      );
+      assert.deepEqual(
+        await contentPaths(briefAt(9), ['src/user.mjs']),
+        ['reviewed.txt', 'REVIEW.md', briefAt(9), 'src/user.mjs'],
+        'a brief that cannot be read at the checkpoint adds nothing and does not refuse the launch',
+      );
+      // Later cases diff from the shared checkpoint, so this block's files and commits leave with it.
+      git('reset', '--hard', candidate);
+    }
+
     const piTask = taskFor((await handoff('pi')).promptLines);
     const piResult = await run('reviewer-pi', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask });
     assert.equal(piResult.status, 'finished');
