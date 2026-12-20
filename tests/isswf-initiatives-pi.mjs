@@ -223,6 +223,64 @@ try {
       new Promise((settle) => setTimeout(() => settle(false), ms)),
     ]);
 
+  // Exercise the extension through Pi's widget factory, layout protocol and raw input listener.
+  const layout = Symbol.for('@earendil-works/pi-tui/layout-node');
+  const component = (node) => ({ [layout]: () => node });
+  const stack = (type) => class {
+    constructor(entries) {
+      this[layout] = () => ({ type, entries, gap: 0, align: 'stretch' });
+    }
+  };
+  const piTui = {
+    VStack: stack('vstack'), HStack: stack('hstack'),
+    matchesKey: (data, key) => data === key,
+    truncateToWidth: (text, width) => text.slice(0, width),
+    wrapTextWithAnsi: (text, width) => text.match(new RegExp(`.{1,${width}}`, 'gu')) ?? [],
+  };
+  function fullscreen(io) {
+    const editor = { draft: 'unfinished' };
+    const chat = component({ type: 'scroll', state: { primary: true } });
+    const dock = new piTui.VStack(Array.from({ length: 6 }, (_, i) => ({ component: { children: i === 3 ? [editor] : [] } })));
+    const original = new piTui.VStack([{ component: chat, basis: 0, grow: 1 }, { component: dock, basis: 'auto', grow: 0 }]);
+    const tui = {
+      layoutRoot: original, terminal: { columns: 160, rows: 36 }, focus: editor,
+      setLayoutRoot(value) { this.layoutRoot = value; },
+      getFocusedComponent() { return this.focus; },
+      setFocus(value) { this.focus = value; },
+      requestRender() {}, hasOverlay: () => false,
+    };
+    const host = session({ branch: [user(expanded('isswf-coordinator'))], io: { ...io, piTui } });
+    const widgets = new Map();
+    const listeners = new Set();
+    host.ctx.ui.setWidget = (id, value) => {
+      if (!value) widgets.delete(id);
+      else widgets.set(id, typeof value === 'function' ? value(tui) : value);
+    };
+    host.ctx.ui.onTerminalInput = (fn) => {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    };
+    const key = (data) => [...listeners].some((fn) => fn(data)?.consume);
+    function frame(columns = tui.terminal.columns) {
+      tui.terminal.columns = columns;
+      const widths = {};
+      const visit = (item, width) => {
+        if (item === chat || item === dock) {
+          widths[item === chat ? 'chat' : 'editor'] = width;
+          return [];
+        }
+        const node = item[layout]?.();
+        if (!node) return item.render(width);
+        const entries = node.entries.filter((entry) => entry.visible?.({ width, height: 36 }) ?? true);
+        const fixed = entries.reduce((sum, entry) => sum + (Number(entry.basis) || 0), 0);
+        return entries.flatMap((entry) => visit(entry.component, node.type === 'hstack' ? entry.basis || width - fixed : width));
+      };
+      const lines = visit(tui.layoutRoot, columns);
+      return { widths, text: lines.join('\n') };
+    }
+    return { ...host, frame, key, listeners, tui, original, widgets, editor };
+  }
+
   // Running dispatch runs of the project come first, from the per-user run index; a finished run and another project's run do not.
   {
     const dataHome = join(root, 'data');
@@ -310,6 +368,85 @@ try {
     assert.match(last(withRuns).lines[0], /^I0105\/J002 · worker · m high · .* · 1\.2k tok · \$0\.50$/);
     assert.equal(last(withRuns).lines[1], '  Bash npm test', 'the action follows its run, indented');
     assert.deepEqual(last(withRuns).lines.slice(3), expected, 'the initiatives follow the runs');
+    await withRuns.emit('session_shutdown');
+
+    const env = { XDG_DATA_HOME: dataHome, LOCALAPPDATA: dataHome };
+    const panel = fullscreen({ env });
+    await panel.emit('session_start');
+    assert.deepEqual(panel.frame().widths, { chat: 128, editor: 160 }, 'reserve the rail beside chat only');
+    assert.equal(panel.widgets.size, 0, 'no duplicate widget');
+    const wide = panel.frame().text;
+    for (const label of [/project/, /F6/, /F7/, /I0001/, /1\/3/, /J003/, /running/, /\d+s/, /Bash npm test/, /orphaned/])
+      assert.match(wide, label);
+    assert.doesNotMatch(wide, /J004|J005/);
+    assert.equal(panel.key('down'), false, 'editor owns normal arrows');
+    assert.equal(panel.key('f6'), true);
+    assert.equal(panel.key('down'), true);
+    assert.notEqual(panel.frame().text, wide);
+    assert.equal(panel.key('escape'), true);
+    assert.equal(panel.tui.focus, panel.editor);
+    panel.key('f7');
+    assert.deepEqual(panel.frame(), { widths: { chat: 160, editor: 160 }, text: '' });
+    panel.key('f7');
+    assert.deepEqual(panel.frame(48).widths, { chat: 48, editor: 48 });
+    panel.key('f6');
+    let details = '';
+    for (let i = 0; i < 40; i++) {
+      details += `${panel.frame().text}\n`;
+      panel.key('down');
+    }
+    for (const label of [/J002 blocked/, /Waiting\./, /Continue\./, /Objective J002/, /Bash npm test/, /I0002/])
+      assert.match(details, label);
+    assert.equal(panel.key('typing'), false, 'text still reaches the editor');
+    assert.equal(panel.tui.focus, panel.editor);
+    assert.equal(panel.editor.draft, 'unfinished');
+    assert.equal(panel.frame(160).widths.chat, 128);
+    for (const id of ['extra', 'overflow', 'mismatch']) {
+      await mkdir(join(root, 'rec', id));
+      await writeFile(join(dataHome, 'isswf/runs/index', `${id}.json`), index(id, project));
+      const extra = id === 'mismatch' ? { project: join(root, 'other'), job: 'J099', startedAt: '2020-01-01' } : {};
+      await writeFile(join(root, 'rec', id, 'run.json'), Object.values(run(id, process.pid, extra))[0]);
+    }
+    await writeFile(join(root, 'rec/mismatch/stream.ndjson'), update({ sessionUpdate: 'tool_call', title: 'FOREIGN' }));
+    await writeFile(join(root, 'rec/live/stream.ndjson'), update({ sessionUpdate: 'tool_call', title: 'test\u001b[31m\n' }));
+    await panel.emit('agent_settled');
+    assert.match(panel.frame().text, /\+1 more/);
+    assert.doesNotMatch(panel.frame().text, /FOREIGN|J099|\u001b/u);
+    await panel.emit('session_shutdown');
+    assert.equal(panel.tui.layoutRoot, panel.original);
+    assert.equal(panel.listeners.size, 0);
+
+    const slow = watched();
+    const switching = fullscreen({ fs: slow.fs, env: {} });
+    await switching.emit('session_start');
+    assert.match(switching.frame().text, /unavailable/i);
+    slow.arm();
+    const pending = switching.call('agent_settled');
+    assert.equal(await within(slow.reached, 1000), true);
+    switching.ctx.cwd = join(root, 'other');
+    switching.setBranch([]);
+    await switching.emit('session_start');
+    slow.release();
+    await pending;
+    assert.equal(switching.tui.layoutRoot, switching.original, 'old project cannot remount after a switch');
+    assert.equal(switching.widgets.size, 0);
+    assert.equal(switching.listeners.size, 0);
+    await switching.emit('session_shutdown');
+
+    const empty = join(root, 'empty-data');
+    await mkdir(join(empty, 'isswf/runs/index'), { recursive: true });
+    const quiet = fullscreen({ env: { XDG_DATA_HOME: empty, LOCALAPPDATA: empty } });
+    await quiet.emit('session_start');
+    assert.match(quiet.frame().text, /no live/i);
+    const foreign = component({ type: 'custom' });
+    quiet.tui.layoutRoot = foreign;
+    assert.equal(quiet.key('f7'), false);
+    await quiet.emit('session_shutdown');
+    assert.equal(quiet.tui.layoutRoot, foreign);
+    await quiet.emit('session_start');
+    assert.equal(quiet.tui.layoutRoot, foreign);
+    assert.deepEqual(quiet.widgets.get('isswf-initiatives'), expected);
+    await quiet.emit('session_shutdown');
   }
 
   // A coordinator session shows the widget below the editor and refreshes it when a run settles.
