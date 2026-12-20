@@ -50,13 +50,13 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: S, replay worktree dependencies and a test
 - Objective: The RED/GREEN replay worktree shares the project's locked installs, as the review worktree does (retrospective R3)
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
-- Blocker: Waits for the operator's start.
-- Next step: Prepare the brief from `tools/review-checks.mjs:174-197` (`runCommitCheck`) and `tools/isswf-review-deps-core.mjs` (`shareLockedInstalls`).
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
+- Blocker: None.
+- Next step: Dispatch the A001 worker in `i0119-j003-a001` from the initiative tip.
 
 ### Acceptance
 
