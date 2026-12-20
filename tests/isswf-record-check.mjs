@@ -439,6 +439,63 @@ const roleRefusal = checkRecord({
 }).violations.find(({ code }) => code === 'role-field-unfilled');
 assert.match(roleRefusal.message, /Researcher reading map:/u);
 
+// A new attempt of any role keeps no template placeholder in a field: a label line or a nested bullet whose value is still the template's `<...>`.
+// The role fields of the record's own role and the `Run:` line have their own rules and are not reported twice.
+const placeholderFields = (fields, { newRecord = true, role = 'worker' } = {}) =>
+  checkRecord({
+    path: recordPaths('A001.md')[0],
+    text: `${attempt([], attemptFields)}- Profile path and revision, if available: .agents/roles/${role}.md, blob ${'a'.repeat(40)}\n${fields}`,
+    newRecord,
+  }).violations.filter(({ code }) => code === 'placeholder-unfilled');
+const consumption = 'Required-resource consumption:';
+const placeholderChecks = 'Checks run and observed results:';
+const lineFound = placeholderFields(`- ${consumption} \`<resource → consumed/missing>\`\n`);
+assert.deepEqual(
+  lineFound.map(({ field }) => field),
+  [consumption],
+  'a placeholder on a label line is refused',
+);
+assert.match(lineFound[0].message, /Required-resource consumption:.*line \d+.*fill/su);
+assert.match(lineFound[0].message, /See rule `placeholder-unfilled` in the attempt template\./u);
+assert.deepEqual(
+  placeholderFields(`- ${placeholderChecks}\n  - \`<one entry per check>\`\n`).map(({ field }) => field),
+  [placeholderChecks],
+  'a nested placeholder bullet is refused under its label',
+);
+assert.deepEqual(
+  placeholderFields(`- ${reproduction} \`<diagnostician only>\`\n- ${readingMap} \`<researcher only>\`\n`).map(({ field }) => field),
+  [reproduction, readingMap],
+  'a worker attempt that keeps the role-only placeholder lines is refused',
+);
+assert.deepEqual(
+  placeholderFields(`- ${consumption} \`<x>\`\n`, { role: 'coordinator' }).map(({ field }) => field),
+  [consumption],
+  'a coordinator attempt is held to the rule',
+);
+assert.deepEqual(
+  placeholderFields(`- ${consumption} read; \`<sha>\` is the base\n- ${placeholderChecks}\n  - ran x at <base>\n`),
+  [],
+  'a placeholder inside filled text is a value',
+);
+assert.deepEqual(placeholderFields(`- ${consumption} \`<x>\`\n`, { newRecord: false }), [], 'a record at the base is not checked');
+assert.deepEqual(
+  placeholderFields(`- ${readingMap} \`<researcher only>\`\n`, { role: 'researcher' }),
+  [],
+  'the own-role field is left to role-field-unfilled',
+);
+const researcherCodes = checkRecord({
+  path: recordPaths('A001.md')[0],
+  text: `${attempt([], attemptFields)}- Profile path and revision, if available: .agents/roles/researcher.md\n- ${readingMap} \`<researcher only>\`\n`,
+  newRecord: true,
+}).violations.map(({ code }) => code);
+assert.deepEqual(researcherCodes, ['role-field-unfilled'], 'an unfilled reading map is reported once');
+const runCodes = checkRecord({
+  path: recordPaths('A001.md')[0],
+  text: attempt(['claude agent=<id>'], attemptFields),
+  newRecord: true,
+}).violations.map(({ code }) => code);
+assert.deepEqual(runCodes, ['run-id-unfilled'], 'a Run: placeholder is reported once');
+
 // A review record that is new relative to the base carries finding resolutions from the closed vocabulary, each with a reason; older records keep their wording.
 const resolutionLabel = 'Finding resolutions, recorded afterwards by the coordinator:';
 const reviewWith = (resolutions) =>

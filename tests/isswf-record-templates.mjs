@@ -33,6 +33,11 @@ const RULES = [
     words: ['Diagnostician reproduction:', 'Researcher reading map:', 'placeholder'],
   },
   {
+    rule: 'placeholder-unfilled',
+    in: ['attempt'],
+    words: ['`<...>`', 'not applicable: <reason>', 'delete the line'],
+  },
+  {
     rule: 'method-application-missing',
     in: ['attempt'],
     words: ['Method application report:', 'names it and states an outcome'],
@@ -110,6 +115,12 @@ const cases = [
     'role-field-unfilled',
     'role-field-unfilled',
     '- Profile path and revision, if available: .agents/roles/researcher.md\n',
+  ],
+  [
+    'attempt',
+    'placeholder-unfilled',
+    'placeholder-unfilled',
+    '- Required-resource consumption: `<resource → consumed>`\n',
   ],
   ['attempt', 'diff-check-unbound', 'diff-check-unbound', checks(`git diff --check clean at ${sha}`)],
   [
