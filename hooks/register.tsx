@@ -27,7 +27,7 @@ import { gateCoverage } from '../tools/isswf-handoff-coverage-core.mjs';
 import { findUndispatched, freshUndispatched, undispatchedWarning } from '../tools/isswf-undispatched-core.mjs';
 import { checkRecordLocation, guardRecord } from '../tools/isswf-record-guard-core.mjs';
 import { checkCodegraphCall, isCodegraphExplore } from '../tools/isswf-codegraph-guard-core.mjs';
-import { inFlightStates, retrospectiveSummary } from '../tools/isswf-plan-core.mjs';
+import { inFlightStates, retrospectiveFile, retrospectiveSummary } from '../tools/isswf-plan-core.mjs';
 import { initiativeIdsIn, initiativesDir, joiner, readSnapshot } from '../tools/isswf-snapshot-core.mjs';
 import {
   compareBrief,
@@ -121,6 +121,7 @@ const LABELS = {
     inactive: 'No activas',
     retrospectiveMissing: 'falta la línea de retrospectiva',
     retrospectivesMissing: (count: number) => `faltan ${count} líneas de retrospectiva`,
+    retrospectiveHint: (file: string) => `define "from" en ${file}`,
     tabs: { initiatives: 'Iniciativas', agents: 'Agentes', files: 'Archivos' } as Record<string, string>,
     on: 'sí',
     off: 'no',
@@ -179,6 +180,7 @@ const LABELS = {
     inactive: 'Inactive',
     retrospectiveMissing: 'retrospective line missing',
     retrospectivesMissing: (count: number) => `${count} retrospective lines missing`,
+    retrospectiveHint: (file: string) => `set "from" in ${file}`,
     tabs: { initiatives: 'Initiatives', agents: 'Agents', files: 'Files' } as Record<string, string>,
     on: 'yes',
     off: 'no',
@@ -1720,7 +1722,7 @@ export const register: Register = (on, options) => {
         </Box>
         {retrospective ? (
           <Text color="warning">
-            {`⚠ ${t.retrospectivesMissing(retrospective.count)}: ${retrospective.shown.join(' ')}${retrospective.rest ? ` +${retrospective.rest}` : ''}`}
+            {`⚠ ${t.retrospectivesMissing(retrospective.count)}: ${retrospective.shown.join(' ')}${retrospective.rest ? ` +${retrospective.rest}` : ''}${snapshot.retrospectiveCutoff === null ? ` · ${t.retrospectiveHint(retrospectiveFile(snapshot.stateDir))}` : ''}`}
           </Text>
         ) : (
           snapshot.retrospectivePending.map((r: any) => (
