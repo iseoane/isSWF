@@ -52,13 +52,13 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: S, one Read rule beside the .agents rule, Claude and Pi
 - Objective: Reviewer and researcher launches can read the factory's record templates (#84)
 - Depends on: J002
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare brief-r1 after J002 is integrated
+- Next step: Dispatch the worker for A001 on i0117-j003-a001
 
 ### Acceptance
 
