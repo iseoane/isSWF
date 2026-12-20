@@ -8,16 +8,17 @@ Integration: initiative-branch
 
 - 2026-12-20: The joint retrospective `.factory/retrospectives/2026-12-20-i0117-i0114.md` returned proposals R1-R3; the coordinator adopted each after checking its source. Asked whether to accept them and where, the operator answered "1 ok a todas". The coordinator places them in a new initiative rather than I0118, whose topic (retrospective-warning backlog) is unrelated. Preparation only: no job starts without the operator's start. Jobs run serially in plan order.
 - 2026-12-20: Asked "¿Arranco I0119 por J001, o prefieres antes preparar I0118?", the operator answered "Ok 119". The coordinator reads this as the start of I0119: every job runs in plan order through review and integration into `initiative/I0119`, then one pull request to `main`. J001's cause was established from four review streams before its brief (brief-r1 Objective).
+- 2026-12-20: J001 changes the launch of a read-only Claude reviewer (`tools/isswf-dispatch-core.mjs`), which `REVIEW.md` reserves for the operator, and J002 and J003 change check tools (`isswf-review-prepare`, `review-checks.mjs`), so `isswf-integrate` will likely refuse each with `gate-tamper-flagged`. Asked "¿Apruebas integrar J001, J002 y J003 con `--gate-tamper-approved`, incluido el cambio de lanzamiento del revisor de J001?", the operator answered "Aprobado". The coordinator passes `--gate-tamper-approved` for every I0119 job once its review passes.
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: S, reviewer launch configuration and a test
 - Objective: A Claude reviewer can call the bound git-evidence tools without ToolSearch, or the dispatch fails loudly when they would load deferred (retrospective R1)
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the A001 worker in `i0119-j001-a001`.
+- Next step: None.
 
 ### Acceptance
 
@@ -25,17 +26,18 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- A001 RED 3ddc66d1 GREEN 89e73359 (hand replay: RED assertion failure 31 s, GREEN pass 60 s; handoff replay hit the host-tests ENOENT that J003 fixes). V001 pass (Claude opus), F1 known-limit (live check at J002 V001), F2 not-material. Job tier at 5f6efb75 passed (105 s).
+- merge risk: medium (V001)
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: S, one report in isswf-review-prepare and its test
 - Objective: isswf-review-prepare reports, without refusing, a candidate that has no job-tier stamp (retrospective R2)
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
-- Blocker: Waits for the operator's start.
-- Next step: Prepare the brief from `.agents/skills/isswf-coordinator/references/review-dispatch.md:66` and the stamp reader of `isswf-verify`.
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
+- Blocker: None.
+- Next step: Dispatch the A001 worker in `i0119-j002-a001` from the initiative tip.
 
 ### Acceptance
 
