@@ -100,6 +100,9 @@ try {
     (await readSnapshot(repo)).retrospectivePending.map((r) => r.id),
     ['I0102', 'I0104'],
   );
+  // No file: no cutoff, in the snapshot and the status output.
+  assert.equal((await readSnapshot(repo)).retrospectiveCutoff, null);
+  assert.equal((await status({ project: repo, initiative: 'I0105' })).retrospectiveCutoff, null);
   writeFileSync(join(dir('I0105'), 'plan.md'), plan('I0105', 'in-progress'));
   run(repo, 'add', '-A');
   assert.match((await check('git commit -m start')).deny ?? '', /I0102/u);
@@ -121,6 +124,17 @@ try {
     ),
   );
   assert.deepEqual(cli.retrospectivePending, ['I0104']);
+  assert.equal(cli.retrospectiveCutoff, 103);
+  // The cutoff is the file's `from` value, in the snapshot and the status output.
+  assert.equal((await readSnapshot(repo)).retrospectiveCutoff, 103);
+  assert.equal((await status({ project: repo, initiative: 'I0105' })).retrospectiveCutoff, 103);
+  // A file that sets no valid cutoff leaves it null, as it leaves every closure counted.
+  for (const text of ['not json', '{ "schemaVersion": 1, "from": -3 }', '{ "schemaVersion": 1, "from": "103" }']) {
+    writeFileSync(join(repo, '.factory/retrospective.json'), text);
+    assert.equal((await readSnapshot(repo)).retrospectiveCutoff, null, text);
+    assert.equal((await status({ project: repo, initiative: 'I0105' })).retrospectiveCutoff, null, text);
+  }
+  writeFileSync(join(repo, '.factory/retrospective.json'), '{ "schemaVersion": 1, "from": 103 }\n');
 
   // The guard refuses starting another initiative's first job while the line is missing, and names it.
   writeFileSync(join(dir('I0105'), 'plan.md'), plan('I0105', 'in-progress'));
@@ -224,4 +238,48 @@ assert.deepEqual(
     );
   assert.deepEqual(cards(pending), [['5 retrospective lines missing: I0045 I0046 I0047 +2']]);
   assert.deepEqual(cards(pending.slice(0, 2)), [['I0045 retrospective missing'], ['I0046 retrospective missing']]);
+}
+
+// With three or more pending and no cutoff, each pane's summary names the file that sets it; a cutoff or fewer pending shows what it showed before.
+{
+  const hint = 'set "from" in .factory/retrospective.json';
+  const pending = ['I0045', 'I0046', 'I0047', 'I0048', 'I0049'].map((id) => ({ id, title: `Closed ${id}` }));
+  const stateDir = join(source, '.factory', 'initiatives');
+  const piWith = (list, retrospectiveCutoff) => ({
+    initiatives: [],
+    unopened: [],
+    retrospectivePending: list,
+    retrospectiveCutoff,
+    stateDir,
+  });
+  assert.deepEqual(renderLines(piWith(pending, null)), [
+    `⚠ 5 retrospective lines missing: I0045 I0046 I0047 +2 · ${hint}`,
+  ]);
+  assert.deepEqual(renderLines(piWith(pending, 40)), ['⚠ 5 retrospective lines missing: I0045 I0046 I0047 +2']);
+  assert.deepEqual(renderLines(piWith(pending.slice(0, 2), null)), ['⚠ retrospective line missing: I0045 I0046']);
+  const { panelCards } = await load('tools/isswf-initiatives-pi-extension.mjs');
+  const card = (snapshot) =>
+    panelCards(snapshot, new Map(), { shown: [], omitted: 0 }).filter((c) => /retrospective/u.test(c.join(' ')));
+  assert.deepEqual(card(piWith(pending, null)), [[`5 retrospective lines missing: I0045 I0046 I0047 +2 · ${hint}`]]);
+  assert.deepEqual(card(piWith(pending, 40)), [['5 retrospective lines missing: I0045 I0046 I0047 +2']]);
+
+  const ids = pending.map(({ id }) => id);
+  const director = (project) =>
+    directorLines({
+      projects: [
+        {
+          path: '/work/a',
+          initiatives: ids.map((id) => ({ id, title: `Closed ${id}`, open: false, retrospectivePending: true })),
+          ...project,
+        },
+      ],
+    }).slice(-2);
+  assert.deepEqual(director({ stateDir: '.isswf', retrospectiveCutoff: null }), [
+    '/work/a · 0 open',
+    '  ⚠ 5 retrospective lines missing: I0045 I0046 I0047 +2 · set "from" in .isswf/retrospective.json',
+  ]);
+  assert.deepEqual(director({ stateDir: '.isswf', retrospectiveCutoff: 40 }), [
+    '/work/a · 0 open',
+    '  ⚠ 5 retrospective lines missing: I0045 I0046 I0047 +2',
+  ]);
 }
