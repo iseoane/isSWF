@@ -17,13 +17,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Size: S, recognize the managed bundle launcher
 - Objective: The Pi side panel mounts when Pi 1.10.0 runs through its managed launcher (`dist/bundle/cli.js`), as it does through `dist/cli.js`, and still falls back to the compact widget for any unrecognized layout
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief after I0118 J001 is integrated.
+- Next step: Dispatch the A001 worker in `i0120-j001-a001` from the initiative tip.
 
 ### Acceptance
 

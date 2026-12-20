@@ -30,13 +30,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: S, setup guidance and a status hint
 - Objective: Adopting isSWF in a project with existing initiatives sets the retrospective cutoff explicitly instead of warning for every historical closure
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief from `.agents/skills/isswf-setup/SKILL.md`, `docs/installation.md` and `retrospectiveFrom`.
+- Next step: Dispatch the A001 worker in `i0118-j002-a001` from the initiative tip.
 
 ### Acceptance
 
