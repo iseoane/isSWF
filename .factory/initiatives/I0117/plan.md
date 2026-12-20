@@ -93,13 +93,13 @@ Integration: initiative-branch
 
 ## J005
 
-- Status: in-progress
+- Status: completed
 - Size: S, content allowlist source, tests and docs
 - Objective: The reviewer's content evidence tool can read the brief's Inputs to read (#86)
 - Depends on: J004
 - Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker for A001 on i0117-j005-a001
+- Next step: None.
 
 ### Acceptance
 
@@ -107,7 +107,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V001 pass; job-tier stamp at a4bdc3a1; coordinator replayed RED/GREEN by hand with dependencies linked (RED assertion failure, GREEN pass); operator approved the evidence-access change (plan Decisions)
+- merge risk: medium (V001)
 
 ## J006
 
