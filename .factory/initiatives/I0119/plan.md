@@ -31,13 +31,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: S, one report in isswf-review-prepare and its test
 - Objective: isswf-review-prepare reports, without refusing, a candidate that has no job-tier stamp (retrospective R2)
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
-- Blocker: Waits for the operator's start.
-- Next step: Prepare the brief from `.agents/skills/isswf-coordinator/references/review-dispatch.md:66` and the stamp reader of `isswf-verify`.
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
+- Blocker: None.
+- Next step: Dispatch the A001 worker in `i0119-j002-a001` from the initiative tip.
 
 ### Acceptance
 
