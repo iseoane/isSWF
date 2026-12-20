@@ -33,13 +33,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: S, first failure line in review-checks and isswf-verify results, tests and docs
 - Objective: A failed check's retained log keeps the first failing test line, not only the last 2048 bytes (#87)
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker for A001 on i0117-j002-a001
+- Next step: None.
 
 ### Acceptance
 
@@ -47,17 +47,18 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V001 pass; job-tier stamp at e8d0c873
+- merge risk: high (V001)
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: S, one Read rule beside the .agents rule, Claude and Pi
 - Objective: Reviewer and researcher launches can read the factory's record templates (#84)
 - Depends on: J002
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare brief-r1 after J002 is integrated
+- Next step: Dispatch the worker for A001 on i0117-j003-a001
 
 ### Acceptance
 
