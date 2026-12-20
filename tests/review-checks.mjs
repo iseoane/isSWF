@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { access, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gitFixtureArgs, initRepository } from './support/git-fixture.mjs';
 
 const source = resolve(process.argv[2] ?? '.');
-const { runReviewChecks } = await import(pathToFileURL(join(source, 'tools/review-checks.mjs')).href);
+const { runCommitCheck, runReviewChecks } = await import(pathToFileURL(join(source, 'tools/review-checks.mjs')).href);
+const { classifyReplay } = await import(pathToFileURL(join(source, 'tools/isswf-review-checks-core.mjs')).href);
 const locator = process.platform === 'win32' ? 'where.exe' : 'which';
 const gitPath = spawnSync(locator, ['git'], { encoding: 'utf8' }).stdout.trim().split(/\r?\n/u)[0];
 assert.ok(gitPath);
@@ -202,6 +203,72 @@ try {
       JSON.stringify(bad),
     );
     await assert.rejects(access(marker), { code: 'ENOENT' });
+  }
+
+  // Risk: a replay whose test loads a locked install (issue: J001's replay ended `infrastructure` with ENOENT) must run against the project's
+  // installed copy, a lockfile the project's copy does not match must be `infrastructure` naming it, and no path may remove the installed copy.
+  {
+    const host = join(root, 'tooling', 'host-tests');
+    const installed = join(host, 'node_modules', 'fakepkg');
+    await mkdir(installed, { recursive: true });
+    await writeFile(join(installed, 'package.json'), '{"name":"fakepkg","type":"module","main":"index.mjs"}');
+    await writeFile(join(installed, 'index.mjs'), 'export const value = "from-installed-copy";\n');
+    await writeFile(join(host, 'package.json'), '{"name":"host-tests","private":true}');
+    await writeFile(join(host, 'probe.mjs'), 'import { value } from "fakepkg";\nprocess.stdout.write(value);\n');
+    await writeFile(join(host, 'package-lock.json'), '{"lock":"a"}\n');
+    gitRun([
+      'add',
+      'tooling/host-tests/package.json',
+      'tooling/host-tests/probe.mjs',
+      'tooling/host-tests/package-lock.json',
+    ]);
+    gitRun(['commit', '-q', '-m', 'host tests, lock a']);
+    const lockA = gitRun(['rev-parse', 'HEAD']);
+    await writeFile(join(host, 'package-lock.json'), '{"lock":"b"}\n');
+    gitRun(['commit', '-q', '-am', 'lock b']);
+    const lockB = gitRun(['rev-parse', 'HEAD']);
+    const argv = ['node', 'tooling/host-tests/probe.mjs'];
+    const replay = (commit, installSource = root) =>
+      runCommitCheck({ repository: root, gitExecutable: git, argv, commit, timeoutMs: 20000, installSource });
+
+    const scratch = await realpath(await mkdtemp(join(tmpdir(), 'isswf-review-scratch-')));
+    const saved = { TMPDIR: process.env.TMPDIR, TEMP: process.env.TEMP, TMP: process.env.TMP };
+    Object.assign(process.env, { TMPDIR: scratch, TEMP: scratch, TMP: scratch });
+    try {
+      const shared = await replay(lockB);
+      assert.deepEqual([shared.exitCode, shared.stdout.tail, shared.cleanup], [0, 'from-installed-copy', undefined]);
+      assert.deepEqual(classifyReplay(shared, 'green'), { outcome: 'passed' });
+
+      const differs = await replay(lockA);
+      assert.deepEqual([differs.error, differs.exitCode], ['deps-lock-differs', null]);
+      assert.deepEqual(classifyReplay(differs, 'red'), { outcome: 'infrastructure', reason: 'deps-lock-differs' });
+
+      const absent = await replay(lockB, join(root, 'tooling'));
+      assert.equal(absent.error, 'deps-missing');
+      assert.deepEqual(classifyReplay(absent, 'green'), { outcome: 'infrastructure', reason: 'deps-missing' });
+
+      // Without an install source the replay keeps today's behavior: the package is not found.
+      const unshared = await runCommitCheck({
+        repository: root,
+        gitExecutable: git,
+        argv,
+        commit: lockB,
+        timeoutMs: 20000,
+      });
+      assert.equal(unshared.exitCode, 1);
+
+      assert.deepEqual(await readdir(scratch), [], 'every scratch parent is gone');
+      assert.equal(
+        await readFile(join(installed, 'index.mjs'), 'utf8'),
+        'export const value = "from-installed-copy";\n',
+      );
+    } finally {
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+      await rm(scratch, { recursive: true, force: true });
+    }
   }
 
   console.log(

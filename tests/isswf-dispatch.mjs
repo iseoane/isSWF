@@ -154,7 +154,7 @@ const record = {
   script: process.argv[1],
   home: process.env.HOME ?? null,
   userProfile: process.env.USERPROFILE ?? null,
-  env: { PI_SUBAGENT_EXTENSION_BINDINGS: process.env.PI_SUBAGENT_EXTENSION_BINDINGS, ISSWF_GIT_EVIDENCE_BINDINGS: process.env.ISSWF_GIT_EVIDENCE_BINDINGS, PI_ACP_PI_COMMAND: process.env.PI_ACP_PI_COMMAND },
+  env: { PI_SUBAGENT_EXTENSION_BINDINGS: process.env.PI_SUBAGENT_EXTENSION_BINDINGS, ISSWF_GIT_EVIDENCE_BINDINGS: process.env.ISSWF_GIT_EVIDENCE_BINDINGS, PI_ACP_PI_COMMAND: process.env.PI_ACP_PI_COMMAND, ENABLE_TOOL_SEARCH: process.env.ENABLE_TOOL_SEARCH },
   bindingEnvKeys: Object.keys(process.env).filter(key => ['PI_SUBAGENT_EXTENSION_BINDINGS', 'ISSWF_GIT_EVIDENCE_BINDINGS'].includes(key.toUpperCase())).sort(),
   path: Object.entries(process.env).find(([key]) => key.toUpperCase() === 'PATH')?.[1] ?? '',
   piAgentDir: piAgentDir ?? null,
@@ -255,7 +255,9 @@ if (marker) writeFileSync(marker, JSON.stringify({ argv: args, tools, errors, bi
 `;
 // PowerShell spells the variable `Path`; a copy of the environment that kept it beside `PATH` would hide the stand-in Pi directory.
 const envFor = (name, mode) => ({
-  ...Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toUpperCase() !== 'PATH')),
+  ...Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => !['PATH', 'ENABLE_TOOL_SEARCH'].includes(key.toUpperCase())),
+  ),
   PATH: `${fakePiBin}${delimiter}${process.env.PATH ?? ''}`,
   PI_SUBAGENT_EXTENSION_BINDINGS: 'inherited-coordinator-binding',
   ISSWF_GIT_EVIDENCE_BINDINGS: 'inherited-claude-binding',
@@ -1898,6 +1900,11 @@ try {
       'the inherited Pi binding is replaced',
     );
     assertBindings(JSON.parse(piRecorded.env.PI_SUBAGENT_EXTENSION_BINDINGS));
+    assert.equal(
+      piRecorded.env.ENABLE_TOOL_SEARCH,
+      undefined,
+      'the Pi route does not set the Claude tool-search switch',
+    );
     const manifest = JSON.parse(await readFile(join(source, 'package.json'), 'utf8'));
     assert.ok(
       manifest.pi.extensions.includes('./tools/git-evidence-pi-extension.mjs'),
@@ -2222,6 +2229,7 @@ try {
       agent: 'claude',
       role: 'isswf-reviewer',
       task: claudeTask,
+      env: { ...envFor('reviewer-claude', 'ok'), ENABLE_TOOL_SEARCH: 'true' },
     });
     assert.equal(claudeResult.status, 'finished');
     assert.ok(
@@ -2304,6 +2312,12 @@ try {
       claudeRecorded.env.PI_SUBAGENT_EXTENSION_BINDINGS,
       undefined,
       'an inherited Pi binding does not reach the Claude child',
+    );
+    // Deferred tool loading hides the bound evidence tools behind ToolSearch, which the reviewer's notice denies, so the launch loads them up front.
+    assert.equal(
+      claudeRecorded.env.ENABLE_TOOL_SEARCH,
+      'false',
+      'a bound Claude reviewer launches with deferred tool loading off, whatever the parent env sets',
     );
 
     // The permission policy and Read allowlist derive only from envelope bytes that hash to the prompt's handoff-sha256 —
@@ -2560,6 +2574,14 @@ try {
       unboundClaude.argv.includes('--mcp-config'),
       false,
       'an unbound Claude review attaches no evidence server',
+    );
+    const unboundClaudeRecorded = JSON.parse(
+      await readFile(envFor('reviewer-over-paths-unbound-claude', 'ok').STANDIN_RECORD, 'utf8'),
+    );
+    assert.equal(
+      unboundClaudeRecorded.env.ENABLE_TOOL_SEARCH,
+      undefined,
+      'an unbound Claude review leaves tool-search loading to the inherited env',
     );
     // The unbound reviewer reads its evidence from the handoff files under deny-all, so the launch carries a handoff
     // permission policy that approves the Read of exactly those files — here the envelope and its diff — and nothing else.

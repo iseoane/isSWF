@@ -63,7 +63,7 @@ With an approved `verification.json`, run the checks of the `isswf-verify --tabl
 
 Never report it as left to CI when no CI runs it.
 
-With that file, run `isswf-verify --tier job` on the candidate before preparing the last review round you expect, not after it: a budget, lint or similar fix it forces then lands inside the reviewed range instead of adding an unreviewed commit after the last round.
+With that file, run `isswf-verify --tier job` on the candidate before preparing the last review round you expect, not after it: a budget, lint or similar fix it forces then lands inside the reviewed range instead of adding an unreviewed commit after the last round; `isswf-review-prepare` warns when the candidate has no stamp.
 
 Do not demand a transcript of every internal model action unless the accepted objective specifically requires it. A successful model response, a tool allowlist or a separate session is not proof of outcome, OS containment, durable recovery or human acceptance.
 
