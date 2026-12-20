@@ -349,6 +349,7 @@ function mountPanel(ui, current, kit = hostKit()) {
   let offset = 0;
   let cards = [];
   let project = '';
+  let control;
   let wrappedWidth;
   let body = [];
   let starts = [];
@@ -394,7 +395,10 @@ function mountPanel(ui, current, kit = hostKit()) {
           return rows > 0 ? [truncateToWidth('More height needed for F6 · F7 hide', width)] : [];
         }
         const hint = browsing ? '↑↓ line ←→ card Esc' : 'F6 browse · F7 hide';
-        if (compact && !browsing) return [truncateToWidth(`${hint} · ${project}`, width)];
+        if (compact && !browsing) {
+          const label = control ? `${control} · F6 F7` : hint;
+          return [truncateToWidth(`${label} · ${project}`, width)];
+        }
         if (wrappedWidth !== width) {
           wrappedWidth = width;
           starts = [];
@@ -461,10 +465,11 @@ function mountPanel(ui, current, kit = hostKit()) {
     return {
       owns,
       dispose,
-      update(title, content) {
+      update(title, content, status) {
+        control = status;
         project = singleLine(title);
         wrappedWidth = undefined;
-        cards = content;
+        cards = status ? [[status], ...content] : content;
         tui.requestRender();
       },
     };
@@ -502,9 +507,12 @@ export default function (pi, io = {}) {
   let generation = 0;
   let panel;
   let project;
+  let wakeEnabled = false;
+  const wakeSupported = typeof pi.registerShortcut === 'function' && typeof pi.sendUserMessage === 'function';
 
   function detach() {
     generation++;
+    wakeEnabled = false;
     panel?.dispose();
     panel = undefined;
     if (shownKey !== undefined) last?.ui?.setWidget?.(KEY, undefined);
@@ -560,13 +568,15 @@ export default function (pi, io = {}) {
     if (!panel && typeof ctx.ui.onTerminalInput === 'function') {
       panel = mountPanel(ctx.ui, current, io.piTui);
     }
+    const control = wakeSupported ? `F8 AutoWakeUp ${wakeEnabled ? 'ON' : 'OFF'} unavailable` : undefined;
     if (panel) {
       if (shownKey !== undefined) ctx.ui.setWidget(KEY, undefined);
       shownKey = undefined;
-      panel.update(clean(basename(cwd) || cwd, 100), panelCards(snapshot, plans, runs));
+      panel.update(clean(basename(cwd) || cwd, 100), panelCards(snapshot, plans, runs), control);
       return;
     }
     const lines = compactRuns(runs);
+    if (control && (snapshot || lines.length)) lines.unshift(control);
     if (snapshot) lines.push(...renderLines(snapshot, MAX_LINES - lines.length));
     const key = lines.join('\n');
     if (lines.length ? key === shownKey : shownKey === undefined) return;
@@ -636,6 +646,25 @@ export default function (pi, io = {}) {
     directorActive = true;
     await refreshDirector(ctx);
   };
+
+  if (wakeSupported) {
+    pi.registerShortcut('f8', {
+      description: 'Toggle isSWF AutoWakeUp for this session',
+      async handler(ctx) {
+        if (!eligible(ctx) || ctx.cwd !== project) return;
+        const epoch = generation;
+        if (wakeEnabled) wakeEnabled = false;
+        else {
+          const consent = await ctx.ui.confirm('Enable AutoWakeUp?',
+            'Allow one reconciliation model turn per qualifying five-hour window in this session? This can consume quota.');
+          if (!consent || epoch !== generation || !eligible(ctx) || ctx.cwd !== project) return;
+          wakeEnabled = true;
+        }
+        last = ctx;
+        await refresh(ctx);
+      },
+    });
+  }
 
   if (directorOn) {
     pi.registerCommand('isswf-director-pane', {
