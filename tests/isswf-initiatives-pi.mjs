@@ -471,6 +471,11 @@ try {
     [claude, unified('0.8999')],
     [codex, windowHeaders('secondary', '99', '10080')],
     [codex, { ...windowHeaders(), ...windowHeaders('secondary') }],
+    [codex, { ...windowHeaders(), ...windowHeaders('secondary', '95', '300, 10080') }],
+    [codex, { ...windowHeaders(), 'x-codex-secondary-used-percent': '99' }],
+    [codex, { ...windowHeaders(), 'X-Codex-Primary-Used-Percent': '12' }],
+    [codex, { ...windowHeaders(), 'x-codex-primary-reset-at': undefined }],
+    [claude, { ...unified(), 'anthropic-ratelimit-unified-5h-reset': '' }],
     [codex, { ...windowHeaders(), ...unified() }],
     [codex, windowHeaders('primary', '101')],
     [claude, unified('90')],
@@ -512,6 +517,17 @@ try {
     host.ctx.sessionManager.getSessionId = () => 'replacement';
     await host.signal(windowHeaders());
     assert.equal(host.alarms.size, 0, 'new session evidence cannot inherit prior consent');
+    await host.emit('session_shutdown');
+  }
+  {
+    const host = await wakeSession();
+    await host.toggle();
+    await host.emit('before_provider_request');
+    await host.emit('after_provider_response', { status: 200, headers: windowHeaders() });
+    await host.emit('agent_settled');
+    await host.emit('provider_stream_event', { provider: codex.provider, api: codex.api, model: codex.id });
+    await host.emit('agent_settled');
+    assert.equal(host.alarms.size, 0, 'a stream after settlement cannot confirm an earlier HTTP response');
     await host.emit('session_shutdown');
   }
   for (const branch of [[], [user(expanded('isswf-director'))]]) {
