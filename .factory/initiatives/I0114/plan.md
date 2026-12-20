@@ -25,6 +25,8 @@ Integration: initiative-branch
 
 - 2026-12-20: Start J002 under the current initiative authorization through main, with the approved private fullscreen approach and full-width dock. J001 handoff: A003 proved layout in isolated Linux Pi 1.10.0, not parity; retain native comparisons before acceptance. One exclusive Pi worker, up to two corrections and three independent review rounds, 30 min per writer and 15 min per review, subscription only. No global setting changes. Coordinator owns delivery.
 
+- 2026-12-20: Operator explicitly resumed I0114 after the quota stop. A002 ceased with F1 retained at 991a57d9; no concurrent writer. A003 uses the remaining correction cycle (2/2), Pi openai-codex/gpt-6.3-astra medium, subscription and model readiness confirmed, remaining quota unknown. No substitution, retry or budget reset. Review V002 pending.
+
 ## J001
 
 - Status: completed
@@ -50,13 +52,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: blocked
+- Status: in-progress
 - Size: M, interactive layout and shared project data across two native platforms.
 - Objective: Show the active project, initiative and job cards, status, next step and live subagents in Pi with Claude-equivalent navigation and a usable narrow view.
 - Depends on: J001
-- Brief: [brief-r3.md](jobs/J002/brief-r3.md)
-- Blocker: A002 stopped at the Codex usage limit after F1. No final report. F2 and native comparisons remain open. No automatic retry or substitution.
-- Next step: Once Astra capacity is confirmed, use the remaining correction cycle on the preserved 991a57d9 candidate for F2 with its own behavioral RED/GREEN pair, verify both fixes and obtain delta review. Keep native comparisons mandatory before acceptance.
+- Brief: [brief-r4.md](jobs/J002/brief-r4.md)
+- Blocker: None.
+- Next step: A003 final correction for narrow dock height on top of A002; verify both fixes and obtain delta review. Keep native comparisons mandatory before acceptance.
 
 ### Acceptance
 
