@@ -93,8 +93,9 @@ async function sameProject(fs, project, candidate, commonDirs) {
  * a group is `{ project, runs }`, in the order of `projects`, absent when the project has no live run. Runs are oldest first, each with its `dispatchId`, and only the newest `MAX_INDEX_ENTRIES` per project are kept, so retained finished runs never crowd out a live one.
  * `isswf dispatch` also prunes finished runs, which keeps the entries read here few.
  * An entry whose record directory is gone, a finished run and an unreadable entry are skipped; `isswf dispatch` prunes the stale files.
+ * `onUnreadableRun` signals missing evidence only for records indexed to a requested project.
  */
-export async function readRunsByProject(fs, { indexDir, projects, pidAlive }) {
+export async function readRunsByProject(fs, { indexDir, projects, pidAlive, onUnreadableRun }) {
   let names;
   try {
     names = (await fs.list(indexDir))
@@ -120,10 +121,14 @@ export async function readRunsByProject(fs, { indexDir, projects, pidAlive }) {
     )
       return undefined;
     const classified = await classifyRecord(fs, entry.recordDir, pidAlive);
-    if (classified === undefined || classified.state === 'finished') return undefined;
+    if (classified?.state === 'finished' || (!classified && !onUnreadableRun)) return undefined;
     for (const project of projects) {
-      if (await sameProject(fs, project, entry.project, commonDirs))
-        return { project, run: { ...classified, dispatchId: entry.dispatchId } };
+      if (!(await sameProject(fs, project, entry.project, commonDirs))) continue;
+      if (!classified) {
+        onUnreadableRun(project);
+        return undefined;
+      }
+      return { project, run: { ...classified, dispatchId: entry.dispatchId } };
     }
     return undefined;
   };
@@ -151,8 +156,9 @@ export function limitGroups(groups, max) {
 }
 
 /** The live runs of one project; the single-project case of `readRunsByProject`. */
-export async function readIndexedRuns(fs, { indexDir, project, pidAlive }) {
-  return (await readRunsByProject(fs, { indexDir, projects: [project], pidAlive }))[0]?.runs ?? [];
+export async function readIndexedRuns(fs, { indexDir, project, pidAlive, onUnreadableRun }) {
+  const groups = await readRunsByProject(fs, { indexDir, projects: [project], pidAlive, onUnreadableRun });
+  return groups[0]?.runs ?? [];
 }
 
 /** The stream's last usage and last action: `{ tokens, costUsd, action }`, each present only when the tail holds it. A cut or half-written line is skipped. */
