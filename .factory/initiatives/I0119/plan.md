@@ -12,13 +12,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: S, reviewer launch configuration and a test
 - Objective: A Claude reviewer can call the bound git-evidence tools without ToolSearch, or the dispatch fails loudly when they would load deferred (retrospective R1)
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the A001 worker in `i0119-j001-a001`.
+- Next step: None.
 
 ### Acceptance
 
@@ -26,7 +26,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- A001 RED 3ddc66d1 GREEN 89e73359 (hand replay: RED assertion failure 31 s, GREEN pass 60 s; handoff replay hit the host-tests ENOENT that J003 fixes). V001 pass (Claude opus), F1 known-limit (live check at J002 V001), F2 not-material. Job tier at 5f6efb75 passed (105 s).
+- merge risk: medium (V001)
 
 ## J002
 
