@@ -2,12 +2,13 @@
 // Runs coordinator-supplied check commands on the exact candidate checkout and
 // prints a checks block bound to that commit, for a bound reviewer's handoff.
 import { spawn } from 'node:child_process';
-import { lstat, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
+import { lstat, mkdtemp, readFile, realpath, rm, symlink, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { failureScanner } from './first-failure.mjs';
 import { runGit } from './git-evidence.mjs';
+import { shareLockedInstalls } from './isswf-review-deps-core.mjs';
 
 const KIND = 'isswf.review-checks';
 const GIT_TIMEOUT_MS = 10000;
@@ -173,6 +174,9 @@ function hideDirectory(outcome, directory, real) {
 
 // Runs the check in a detached worktree at `commit`. A worktree that cannot be made is a `worktree-fault` outcome, not a throw, and the
 // worktree and its admin entry go away on every exit path; a directory that survives the cleanup is reported as `cleanup: 'failed'`.
+// With `spec.installSource` the locked installs are linked in from that checkout; a refusal (`review-deps-missing`, `review-deps-lock-differs`)
+// is an outcome whose `error` is `deps-missing` or `deps-lock-differs`, and the command does not run. Each created link is unlinked before any
+// recursive removal, so no removal can reach the installed copy it points to; a link that cannot be unlinked skips them and is `cleanup: 'failed'`.
 async function runAtCommit(spec, entry) {
   let parent;
   try {
@@ -181,13 +185,34 @@ async function runAtCommit(spec, entry) {
     return faulted(entry);
   }
   const directory = join(parent, 'worktree');
+  const links = [];
+  const recordLink = async (target, path, type) => {
+    await symlink(target, path, type);
+    links.push(path);
+  };
   let outcome;
   try {
     git(spec, ['worktree', 'add', '--detach', '--quiet', directory, entry.commit], WORKTREE_TIMEOUT_MS);
+    if (spec.installSource !== undefined)
+      await shareLockedInstalls({
+        source: spec.installSource,
+        checkout: directory,
+        git: (args) => git(spec, ['-C', directory, ...args], WORKTREE_TIMEOUT_MS),
+        link: recordLink,
+      });
     outcome = hideDirectory(await runCommand(spec, entry, directory), directory, await realpath(directory));
-  } catch {
-    outcome = faulted(entry);
+  } catch (error) {
+    outcome = faulted(entry, SHARE_REFUSALS[error?.code]);
   }
+  const unlinked = await Promise.all(
+    links.map((link) =>
+      unlink(link).then(
+        () => true,
+        (error) => error.code === 'ENOENT',
+      ),
+    ),
+  );
+  if (!unlinked.every(Boolean)) return { ...outcome, cleanup: 'failed' };
   try {
     git(spec, ['worktree', 'remove', '--force', directory], WORKTREE_TIMEOUT_MS);
   } catch {
@@ -206,20 +231,33 @@ async function runAtCommit(spec, entry) {
   );
 }
 
-const faulted = (entry) => ({
+const SHARE_REFUSALS = { 'review-deps-missing': 'deps-missing', 'review-deps-lock-differs': 'deps-lock-differs' };
+
+const faulted = (entry, error = 'worktree-fault') => ({
   argv: entry.argv,
   commit: entry.commit,
   exitCode: null,
   signal: null,
   timedOut: false,
-  error: 'worktree-fault',
+  error,
   stdout: tail(0).result(),
   stderr: tail(0).result(),
 });
 
-/** Runs one command in a detached worktree at `commit` of `repository`, for a replay: it needs no clean checkout and never throws for a worktree fault. */
-export function runCommitCheck({ repository, gitExecutable, argv, commit, timeoutMs, tailBytes = DEFAULT_TAIL_BYTES }) {
-  return runAtCommit({ repository, gitExecutable, timeoutMs, tailBytes }, { argv, commit });
+/**
+ * Runs one command in a detached worktree at `commit` of `repository`, for a replay: it needs no clean checkout and never throws for a worktree
+ * fault. `installSource`, when given, is the checkout whose installed `node_modules` the worktree links in, as a review worktree does.
+ */
+export function runCommitCheck({
+  repository,
+  gitExecutable,
+  argv,
+  commit,
+  timeoutMs,
+  tailBytes = DEFAULT_TAIL_BYTES,
+  installSource,
+}) {
+  return runAtCommit({ repository, gitExecutable, timeoutMs, tailBytes, installSource }, { argv, commit });
 }
 
 const runCheck = (spec, entry) =>
