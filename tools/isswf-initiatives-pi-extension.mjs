@@ -553,6 +553,45 @@ async function wakeFile(host, path) {
   if (text.trim() && !text.includes('\uFFFD')) return text;
 }
 
+function wakeRecord(text, kind, prefix) {
+  const lines = text.split(/\r?\n/u);
+  const fields = (label) => lines.filter((line) => line.startsWith(`- ${label}`));
+  const refs = fields('Brief path');
+  if (refs.length !== 1) return;
+  const label =
+    kind === 'A'
+      ? '- Brief path, revision, and input checkpoint (full Git SHA): '
+      : '- Brief path and exact revision: ';
+  if (!refs[0].startsWith(label)) return;
+  const [path, round] = refs[0].slice(label.length).replaceAll('\\', '/').split(', ');
+  if (!/^r[1-9]\d*$/u.test(round)) return;
+  const expected = `${prefix}brief-${round}.md`;
+  if (path !== expected && path !== `\`${expected}\``) return;
+  const revision = Number(round.slice(1));
+  // Do not mistake a fenced example for an authoritative field.
+  if (lines.some((line) => /^\s*(?:```|~~~)/u.test(line))) return;
+  if (kind === 'A') {
+    const outcomes = fields('Outcome:');
+    const completed =
+      outcomes.length === 1 &&
+      /^- Outcome: (?:complete, partial, blocked, failed, or cancelled \(one value\): )?(?:complete|partial)$/u.test(
+        outcomes[0],
+      );
+    return { revision, completed };
+  }
+  const axes = fields('Verdict:').map(
+    (line) => /^- Verdict: (?:pass, fail, or inconclusive: )?(pass|fail)$/u.exec(line)?.[1],
+  );
+  const aggregate = fields('Aggregate verdict');
+  const verdict = axes.includes('fail') ? 'fail' : 'pass';
+  const completed =
+    axes.length === 2 &&
+    axes.every(Boolean) &&
+    aggregate.length === 1 &&
+    aggregate[0] === `- Aggregate verdict, copied verbatim from the reviewer's report header: ${verdict}`;
+  return { revision, completed };
+}
+
 // Display rounds can infer a missing brief and combine linked worktrees. A model turn
 // requires explicit evidence in the current project, including the newest brief on disk.
 async function wakeKey(host, stateDir, id, job, briefName) {
@@ -582,31 +621,10 @@ async function wakeKey(host, stateDir, id, job, briefName) {
     if (!file) continue;
     const text = await wakeFile(host, join(dir, file));
     if (!text) return;
-    const lines = text.replaceAll('\\', '/').split(/\r?\n/u);
-    const refs = lines.filter((line) => line.startsWith('- Brief path'));
-    if (refs.length !== 1) return;
-    const path = refs[0].split(': ')[1]?.split(',')[0].replace(/^`|`$/gu, '');
-    if (!path?.startsWith(prefix)) return;
-    const revision = /^brief-r([1-9]\d*)\.md$/u.exec(path.slice(prefix.length))?.[1];
-    if (!revision || Number(revision) > latest) return;
-    if (Number(revision) < latest) continue;
-    if (kind === 'A') {
-      const outcomes = lines.filter((line) => line.startsWith('- Outcome:'));
-      if (
-        outcomes.length !== 1 ||
-        !/^- Outcome: (?:complete, partial, blocked, failed, or cancelled \(one value\): )?(?:complete|partial)$/u.test(
-          outcomes[0],
-        )
-      )
-        return;
-    } else {
-      const aggregate = lines.filter((line) => line.startsWith('- Aggregate verdict'));
-      if (
-        aggregate.length !== 1 ||
-        !/^- Aggregate verdict, copied verbatim from the reviewer's report header: (?:pass|fail)$/u.test(aggregate[0])
-      )
-        return;
-    }
+    const record = wakeRecord(text, kind, prefix);
+    if (!record || record.revision > latest) return;
+    if (record.revision < latest) continue;
+    if (!record.completed) return;
     current = true;
     evidence.push(file, text);
   }
