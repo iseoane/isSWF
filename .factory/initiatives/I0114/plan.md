@@ -75,11 +75,11 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: M, opt-in scheduling with provider-specific state and recovery checks.
 - Objective: Provide opt-in AutoWakeUp in Pi for Claude (Anthropic) and OpenAI Codex including Astra using trustworthy five-hour quota signals, at reset plus five minutes.
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
 - Next step: Implement against reviewed J002 source in an isolated worktree. Integrate only after J002.
 
