@@ -2369,3 +2369,30 @@ test(
     }
   },
 );
+
+test(
+  'the initiatives pane summarises three or more closed initiatives without a retrospective line as one warning',
+  ON,
+  async ($, on) => {
+    const { clock, settings } = engine(on, '/p', {
+      ...RECORDS,
+      ...Object.fromEntries(
+        ['I0045', 'I0046', 'I0047', 'I0048'].map((id) => [
+          `${id}/plan.md`,
+          plan(id, `Old ${id}`, [['J001', 'completed', 'done']]),
+        ]),
+      ),
+    });
+    await activate($);
+    await clock.advance(1000);
+    for (const [language, warning] of [
+      ['es', '⚠ faltan 4 líneas de retrospectiva: I0045 I0046 I0047 +1'],
+      [undefined, '⚠ 4 retrospective lines missing: I0045 I0046 I0047 +1'],
+    ] as const) {
+      settings.language = language;
+      const ui = await $.ui.mount({ ...PANE, surface: 'desktop' });
+      expect(await text(ui, /^⚠/)).toBe(warning);
+      await ui.unmount();
+    }
+  },
+);
