@@ -33,17 +33,17 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: pending
-- Size: XS, review-checks log retention and tests
+- Status: in-progress
+- Size: S, first failure line in review-checks and isswf-verify results, tests and docs
 - Objective: A failed check's retained log keeps the first failing test line, not only the last 2048 bytes (#87)
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare brief-r1 after J001 is integrated
+- Next step: Dispatch the worker for A001 on i0117-j002-a001
 
 ### Acceptance
 
-- When a named check fails, the review-checks record keeps the first failure line (for example a TAP not ok line) together with the tail, within a bounded size; tests
+- When a named check fails, the review-checks record and the isswf-verify result keep the first failure line (for example a TAP not ok line) together with the tail, within a bounded size; tests
 
 ### Evidence
 
