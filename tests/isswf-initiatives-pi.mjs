@@ -614,11 +614,22 @@ try {
     'missing payload',
     'unfinished stream',
     'late HTTP',
+    'unsupported predecessor',
+    'untrusted predecessor',
   ]) {
     const host = await wakeSession();
     await host.toggle();
+    if (race === 'unsupported predecessor') host.ctx.model = { ...codex, baseUrl: 'https://other.invalid' };
+    if (race === 'untrusted predecessor') host.ctx.isProjectTrusted = () => false;
     if (race === 'missing payload') await host.emit('before_provider_request');
     else await host.begin(race === 'wrong payload' ? 'unrelated' : codex.id);
+    if (race.endsWith('predecessor')) {
+      host.ctx.model = codex;
+      host.ctx.isProjectTrusted = () => true;
+      await host.emit('model_select');
+      await host.toggle();
+      await host.begin();
+    }
     if (race === 'unfinished stream') {
       await host.response(windowHeaders('primary', '4'));
       await host.streamEvent('response.created');
