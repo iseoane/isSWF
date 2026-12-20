@@ -25,7 +25,10 @@ try {
     check('bad', node('-e', 'process.stderr.write("broken thing"); process.exit(3)')),
     check(
       'lost',
-      node('-e', 'console.log("ok 1 - fine"); console.log("not ok 2 - lost test"); console.log("y".repeat(6000)); process.exit(1)'),
+      node(
+        '-e',
+        'console.log("ok 1 - fine"); console.log("not ok 2 - lost test"); console.log("y".repeat(6000)); process.exit(1)',
+      ),
     ),
     check('slow', node('-e', 'setInterval(() => {}, 1000)'), { timeoutSeconds: 1 }),
     check('launcher', ['npm', 'test']),
