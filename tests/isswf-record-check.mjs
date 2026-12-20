@@ -997,6 +997,91 @@ assert.deepEqual(
   'a prepared skeleton is left to verdict-unfilled',
 );
 
+// A new review dated at or after the rule's cutoff records an `Overall level:` no lower than the rubric computes from its own grades (weighted mean:
+// Impact 2, Verification 2, Rollback cost 1.5, Alignment 1, Error detection 1 when graded; below 1.5 low, below 2.25 medium, else high). A higher level,
+// a skeleton, an ungraded dimension, a missing timestamp, a record before the cutoff and a record at the base are not refused for it.
+const computedDoc = ({ grades, overall, timestamp = '2026-12-20T13:45:00Z', eol = '\n' }) =>
+  [
+    `${review(1, 'c'.repeat(40), 'pass', undefined, '', '').trimEnd()}`,
+    ...(timestamp === undefined ? [] : [`- Review timestamp: ${timestamp}`]),
+    '## Merge risk',
+    `- Impact: ${grades[0]}`,
+    `- Verification: ${grades[1]}`,
+    `- Rollback cost: ${grades[2]}`,
+    `- Alignment: ${grades[3]}`,
+    `- Error detection: ${grades[4] ?? 'N/A: no telemetry'}`,
+    `- Overall level: ${overall}`,
+    '## Aggregate',
+    '',
+  ].join(eol);
+const computedViolations = (text, newRecord = true) =>
+  checkRecord({ path: recordPaths('V001.md')[0], text, newRecord }).violations.filter(
+    ({ code }) => code === 'merge-risk-below-computed',
+  );
+// I0114 J002 V001 graded medium, high, medium, medium and N/A (mean 2.31) and recorded medium.
+const V001_GRADES = ['medium: a', 'high: b', 'medium: c', 'medium: d'];
+const lowered = computedViolations(computedDoc({ grades: V001_GRADES, overall: 'medium' }));
+assert.deepEqual(
+  lowered.map(({ field }) => field),
+  ['Overall level:'],
+  'the I0114 J002 V001 grades with medium are refused',
+);
+assert.ok(
+  lowered[0].message.includes('2.31') &&
+    lowered[0].message.includes('high') &&
+    lowered[0].message.includes('medium') &&
+    lowered[0].message.includes('See rule `merge-risk-below-computed` in the review template.'),
+  lowered[0].message,
+);
+assert.equal(computedViolations(computedDoc({ grades: V001_GRADES, overall: 'medium', eol: '\r\n' })).length, 1, 'CRLF');
+assert.deepEqual(
+  computedViolations(computedDoc({ grades: V001_GRADES, overall: 'low: small' })).map(({ field }) => field),
+  ['Overall level:'],
+  'the lowest level is refused too',
+);
+for (const [name, doc] of [
+  ['the computed level', computedDoc({ grades: V001_GRADES, overall: 'high' })],
+  ['a raised level with a reason', computedDoc({ grades: V001_GRADES, overall: '`high`: guard' })],
+  // Grades are Impact, Verification, Rollback cost, Alignment, Error detection. No grades give exactly 1.5 or 2.25, so the pairs straddle each cutoff.
+  ['mean 1.47 recorded low', computedDoc({ grades: ['medium', 'low', 'medium', 'low', 'low'], overall: 'low' })],
+  ['mean 1.53 recorded medium', computedDoc({ grades: ['medium', 'medium', 'low', 'low', 'low'], overall: 'medium' })],
+  ['mean 2.2 recorded medium', computedDoc({ grades: ['high', 'high', 'low', 'medium', 'low'], overall: 'medium' })],
+  ['mean 2.27 recorded high', computedDoc({ grades: ['high', 'high', 'medium', 'low', 'low'], overall: 'high' })],
+  [
+    'a graded Error detection that lowers the computed level',
+    computedDoc({ grades: ['medium', 'low', 'medium', 'low', 'low: quiet'], overall: 'low' }),
+  ],
+  ['the same lowered record before the cutoff', computedDoc({ grades: V001_GRADES, overall: 'medium', timestamp: '2026-12-20T13:44:59Z' })],
+  ['an offset before the cutoff', computedDoc({ grades: V001_GRADES, overall: 'medium', timestamp: '2026-12-20T14:45:00+02:00' })],
+  ['no timestamp', computedDoc({ grades: V001_GRADES, overall: 'medium', timestamp: undefined })],
+  ['an unparseable timestamp', computedDoc({ grades: V001_GRADES, overall: 'medium', timestamp: 'yesterday' })],
+  ['an ungraded dimension', computedDoc({ grades: ['medium', 'moderate: x', 'medium', 'medium'], overall: 'low' })],
+  ['an ungraded overall level', computedDoc({ grades: V001_GRADES, overall: 'moderate' })],
+  ['a skeleton', `${computedDoc({ grades: V001_GRADES, overall: 'medium' })}- Verdict: pass, fail, or inconclusive:\n`],
+]) {
+  assert.deepEqual(computedViolations(doc), [], name);
+}
+assert.equal(
+  computedViolations(computedDoc({ grades: ['medium', 'medium', 'low', 'low', 'low'], overall: 'low' })).length,
+  1,
+  'a mean of 1.53 is medium, not low',
+);
+assert.equal(
+  computedViolations(computedDoc({ grades: ['high', 'high', 'medium', 'low', 'low'], overall: 'medium' })).length,
+  1,
+  'a mean of 2.27 is high, not medium',
+);
+assert.equal(
+  computedViolations(computedDoc({ grades: ['medium', 'low', 'medium', 'low'], overall: 'low' })).length,
+  1,
+  'without a graded Error detection the same grades compute medium',
+);
+assert.deepEqual(
+  computedViolations(computedDoc({ grades: V001_GRADES, overall: 'medium' }), false),
+  [],
+  'a record that existed at the base is not refused',
+);
+
 // A check an attempt record reports as run names the full commit it ran at; a new record only, and a check reported as not run or skipped needs none.
 const sha = 'a'.repeat(40);
 const checksLabel = 'Checks run and observed results';
