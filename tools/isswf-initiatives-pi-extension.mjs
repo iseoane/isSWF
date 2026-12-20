@@ -512,14 +512,20 @@ function quotaSample({ status, headers }, provider, now) {
   const keys = Object.keys(headers);
   const claude = provider === 'anthropic';
   const foreign = claude ? prefixes : [unified];
-  if (keys.some((key) => foreign.some((prefix) => key.startsWith(prefix)))) return;
+  if (keys.some((key) => key !== key.toLowerCase() || foreign.some((prefix) => key.startsWith(prefix)))) return;
   let used;
   let reset;
   if (claude) {
     used = headers[unified + 'utilization'];
     reset = headers[unified + 'reset'];
   } else {
-    const matches = prefixes.filter((prefix) => headers[prefix + 'window-minutes'] === '300');
+    const windows = prefixes.filter((prefix) => keys.some((key) => key.startsWith(prefix)));
+    const matches = [];
+    for (const prefix of windows) {
+      const minutes = headers[prefix + 'window-minutes'];
+      if (typeof minutes !== 'string' || !/^[1-9]\d*$/u.test(minutes)) return;
+      if (minutes === '300') matches.push(prefix);
+    }
     if (matches.length !== 1) return;
     used = headers[matches[0] + 'used-percent'];
     reset = headers[matches[0] + 'reset-at'];
@@ -655,6 +661,9 @@ function autoWake(pi, clock, current, readWork, redraw) {
     },
     get sample() {
       return quota;
+    },
+    settled() {
+      request = undefined;
     },
     status(ctx, snapshot, observed) {
       const now = clock.now();
@@ -960,6 +969,7 @@ export default function (pi, io = {}) {
 
   pi.on('agent_settled', async (_event, ctx) => {
     try {
+      wake?.settled();
       last = ctx;
       await Promise.all([refresh(ctx), refreshDirector(ctx)]);
     } catch {}
