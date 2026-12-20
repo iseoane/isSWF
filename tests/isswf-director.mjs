@@ -1001,11 +1001,14 @@ try {
       '/work/a · 0 open',
       '  ⚠ 5 retrospective lines missing: I0045 I0046 I0047 +2',
     ]);
-    assert.deepEqual(directorLines({ projects: [{ path: '/work/a', initiatives: ids.slice(0, 2).map(pending) }] }).slice(-3), [
-      '/work/a · 0 open',
-      '  I0045 Closed I0045 · retrospective line missing',
-      '  I0046 Closed I0046 · retrospective line missing',
-    ]);
+    assert.deepEqual(
+      directorLines({ projects: [{ path: '/work/a', initiatives: ids.slice(0, 2).map(pending) }] }).slice(-3),
+      [
+        '/work/a · 0 open',
+        '  I0045 Closed I0045 · retrospective line missing',
+        '  I0046 Closed I0046 · retrospective line missing',
+      ],
+    );
   }
 
   // The running subagents of each listed project show as one section, grouped under the project; with none live there is no section.
