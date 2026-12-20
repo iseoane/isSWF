@@ -40,6 +40,8 @@ Integration: initiative-branch
 
 - 2026-12-20: Do you approve the J002 quality change adding two superseded sidebar statements to tooling/quality/stale-statements.json for integration? Operator approved J002 integration on 2026-12-20 for 686a734e, including both inventory additions. Integration previously refused before any merge: V002 passed but did not name the quality flag. The only quality delta adds the old English and Spanish no-side-pane claims to the detection inventory. Recommend approval, otherwise leave unmerged.
 
+- 2026-12-20: Do you approve the J003 quality change adding four superseded AutoWakeUp statements (English and Spanish) to tooling/quality/stale-statements.json for integration? Operator approved J003 integration on 2026-12-20 for c003ffb376489b0d653d8293b7b4e1492ace6af6: "Ok integra". The only quality delta adds the old no-model-call and no-panel-controls claims to the detection inventory; V003 and V004 passed.
+
 ## J001
 
 - Status: completed
