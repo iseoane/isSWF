@@ -72,13 +72,13 @@ Integration: initiative-branch
 
 ## J004
 
-- Status: pending
-- Size: S, review-prepare refusal, message and tests
+- Status: in-progress
+- Size: S, review-prepare refusal, message, template clause, tests and docs
 - Objective: isswf-review-prepare refuses, before dispatch, a RED/GREEN pair whose command the replay cannot run (#85)
 - Depends on: J003
-- Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare brief-r1 after J003 is integrated
+- Next step: Dispatch the worker for A001 on i0117-j004-a001
 
 ### Acceptance
 
