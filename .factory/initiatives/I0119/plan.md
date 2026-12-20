@@ -31,13 +31,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: S, one report in isswf-review-prepare and its test
 - Objective: isswf-review-prepare reports, without refusing, a candidate that has no job-tier stamp (retrospective R2)
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the A001 worker in `i0119-j002-a001` from the initiative tip.
+- Next step: None.
 
 ### Acceptance
 
@@ -45,17 +45,18 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- A001 RED 8d7376c6 GREEN d14ac660 (handoff replay: RED assertion-failure, GREEN passed). V001 pass (Claude opus, dispatched from a factory root on initiative/I0119 holding J001; the reviewer called the bound evidence tools directly, no ToolSearch, confirming J001 F1 live), F1 not-material. Job tier at 404d730b passed (143 s).
+- merge risk: low (V001)
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: S, replay worktree dependencies and a test
 - Objective: The RED/GREEN replay worktree shares the project's locked installs, as the review worktree does (retrospective R3)
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
-- Blocker: Waits for the operator's start.
-- Next step: Prepare the brief from `tools/review-checks.mjs:174-197` (`runCommitCheck`) and `tools/isswf-review-deps-core.mjs` (`shareLockedInstalls`).
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
+- Blocker: None.
+- Next step: Dispatch the A001 worker in `i0119-j003-a001` from the initiative tip.
 
 ### Acceptance
 
