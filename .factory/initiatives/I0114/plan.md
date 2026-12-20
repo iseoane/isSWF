@@ -23,13 +23,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: in-progress
+- Status: blocked
 - Size: S, bounded native capability and UX comparison.
 - Objective: Establish which Claude panel interactions and wake-up signals Pi can support on Linux and Windows with an isolated, compatibility-checked private fullscreen adapter and no global changes.
 - Depends on: None
 - Brief: [brief-r3.md](jobs/J001/brief-r3.md)
-- Blocker: None.
-- Next step: A003: verify the full-width input dock independently of the transcript split. Preserve A001 partial evidence and collect missing native comparisons before accepting J001.
+- Blocker: Missing native Windows Pi and interactive Claude Code terminal evidence. A003 verified Linux Pi only. Both J001 correction cycles consumed.
+- Next step: Obtain isolated interactive Windows Pi and Claude Code comparisons and Linux Claude Code captures before accepting J001. No further worker calls within this job budget. Preserve A003 full-width dock as the J002 target.
 
 ### Acceptance
 
@@ -39,6 +39,10 @@ Integration: initiative-branch
 
 - Linux, Pi 1.10.0 and Claude Code 2.1.346. Pi extensions.md:2960-2964 documents above/below-editor widgets; tui.md:142-150 describes overlays drawn above content and focus handling, not reserved columns. Compare tools/isswf-initiatives-pi-extension.mjs:29-31,125-145,231-253 with hooks/register.tsx:238,1418. Native width, Windows and wake-up evidence still pending.
 - Baseline `node tests/isswf-initiatives-pi.mjs .` passed (1.4 s), including trust and mode gates, refresh and timers. Not a real terminal comparison. Verification manifest current; tools/check-quality.mjs:334-348,475 identifies oxlint, Knip and conditional Bun build; inspect duplication manually for this assessment. Full check deferred to close.
+
+### Evidence
+
+- [A003](jobs/J001/A003.md): Linux Pi 1.10.0 fullscreen reserved a right column without narrowing the editor. Coordinator remeasured both editor rules from the PTY snapshots. No production changes. Native host and platform parity not established.
 
 ## J002
 
