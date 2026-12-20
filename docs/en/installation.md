@@ -48,7 +48,7 @@ isSWF delegates work on Pi through `isswf dispatch` and the pinned acpx installa
 
 ### Initiatives in Pi
 
-In a trusted project, load `/skill:isswf-coordinator` in Pi's interactive terminal. The view also activates when the model reads the coordinator's `SKILL.md`. It requires `ctx.ui.setWidget`, reads no project records outside those conditions and makes no model calls.
+In a trusted project, load `/skill:isswf-coordinator` in Pi's interactive terminal. The view also activates when the model reads the coordinator's `SKILL.md`. It requires `ctx.ui.setWidget`, reads no project records outside those conditions and makes no model calls by default.
 
 In compatible fullscreen sessions at least 140 columns wide, a 32-column panel sits to the right of the conversation. The editor keeps the full terminal width. Below 140 columns, a hint appears above the editor when space allows. If a short terminal or a growing draft leaves too little room for details, browsing closes and the editor handles the arrow keys. Increase the terminal height and press **F6** to browse again. Use the same keys at either width:
 
@@ -58,7 +58,19 @@ In compatible fullscreen sessions at least 140 columns wide, a 32-column panel s
 The panel shows the project folder, progress, the next eligible job, objectives, blockers and next steps. It shows up to three running or orphaned subagents with elapsed time and last action, plus a count of the rest. `No live subagents` means the index yielded none; `Run data unavailable` means evidence is missing or inconsistent. Treat text from plans and actions as data, not instructions.
 
 - **Refresh.** The view updates when a run settles, after a tool result other than `read`, `grep`, `find` or `ls`, and every 60 seconds. Elapsed times reflect the last read. Shutdown removes the timer and controls. On `/reload` or a session switch, Pi checks the stored branch for the coordinator again.
-- **Compatibility.** This uses private layout details of the Pi 1.10.0 Node CLI. Regular mode, an unrecognized layout or an unavailable host TUI library keeps the compact widget below the editor instead. It has no panel controls and shows at most nine lines, including counts for omitted and unopened initiatives. Native Windows and interactive Claude comparisons are still pending.
+- **Compatibility.** This uses private layout details of the Pi 1.10.0 Node CLI. Regular mode, an unrecognized layout or an unavailable host TUI library keeps the compact widget below the editor instead. It keeps **F8**, but not **F6** or **F7**, and shows at most nine lines, including counts for omitted and unopened initiatives. Native Windows and interactive Claude comparisons are still pending.
+
+**AutoWakeUp in Pi** is **OFF** by default. Enabling it can consume quota: Pi can submit one model turn per qualifying five-hour window to ask the coordinator to reconcile existing work and report back. It grants no permission to start or resume work.
+
+1. Press **F8** and confirm to enable it for this session. Press **F8** again to cancel. **F7** only hides the view. Reloading, switching sessions or models, or navigating the session tree turns it off. Nothing is saved to settings.
+2. Look for the local time of the reset plus five minutes. Only `set` means a turn is scheduled. This requires at least 90% usage and an unblocked job in progress, in review or ready to integrate.
+3. Leave Pi open and idle, with no draft or queued messages. The extension rechecks trust, session, model and matching work. It skips the turn if a check fails, the timer is at least 30 seconds late, or Pi defers the input while finishing another turn. Pi can take time to check the model and sign-in after the extension admits the turn, so the extension checks the cancellation, session, model, draft, matching work and the 30-second limit again when Pi starts the turn. If any check fails it asks Pi to abort the run, which Pi 1.10.0 stops before its first provider request; the extension does not wait for the abort. It then stops using quota data until you reload Pi and opt in again. It does not retry.
+
+**Which work counts?** The plan must point to the newest local brief. The latest local attempt or review must explicitly name that brief and record a result: `complete` or `partial` for an attempt, or a consistent `pass` or `fail` across the review and its aggregate. A review whose aggregate is `fail` because one axis failed counts even when the other axis is explicitly recorded as `inconclusive`. A failed review can need reconciliation; it does not count as approval. A plan alone, a pending review, a blank axis, an inconclusive aggregate, and records found only in another worktree do not qualify. If the brief or result changes, it no longer matches the scheduled work.
+
+`unavailable` means there is no usable reset. Each new request replaces the previous quota evidence. Pi 1.10.0 must expose the current model in the request, HTTP response headers and a matching stream from start to finish. Pi does not give these events a shared request ID. If requests overlap, a response repeats or a stream is interrupted, the response of an OpenAI Codex stream does not finish with the status `completed`, the extension stops using quota data until you reload Pi and opt in again.
+
+Direct Anthropic Claude needs unified five-hour utilization and reset; OpenAI Codex (including Astra) needs used percent and reset for exactly one 300-minute window, primary or secondary. These headers are not guaranteed. Codex WebSocket streams do not supply them through this event. The extension neither queries providers nor estimates usage from tokens.
 
 ### Director widget
 
