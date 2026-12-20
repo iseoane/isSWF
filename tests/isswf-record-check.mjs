@@ -1033,7 +1033,11 @@ assert.ok(
     lowered[0].message.includes('See rule `merge-risk-below-computed` in the review template.'),
   lowered[0].message,
 );
-assert.equal(computedViolations(computedDoc({ grades: V001_GRADES, overall: 'medium', eol: '\r\n' })).length, 1, 'CRLF');
+assert.equal(
+  computedViolations(computedDoc({ grades: V001_GRADES, overall: 'medium', eol: '\r\n' })).length,
+  1,
+  'CRLF',
+);
 assert.deepEqual(
   computedViolations(computedDoc({ grades: V001_GRADES, overall: 'low: small' })).map(({ field }) => field),
   ['Overall level:'],
@@ -1051,8 +1055,14 @@ for (const [name, doc] of [
     'a graded Error detection that lowers the computed level',
     computedDoc({ grades: ['medium', 'low', 'medium', 'low', 'low: quiet'], overall: 'low' }),
   ],
-  ['the same lowered record before the cutoff', computedDoc({ grades: V001_GRADES, overall: 'medium', timestamp: '2026-12-20T13:44:59Z' })],
-  ['an offset before the cutoff', computedDoc({ grades: V001_GRADES, overall: 'medium', timestamp: '2026-12-20T14:45:00+02:00' })],
+  [
+    'the same lowered record before the cutoff',
+    computedDoc({ grades: V001_GRADES, overall: 'medium', timestamp: '2026-12-20T13:44:59Z' }),
+  ],
+  [
+    'an offset before the cutoff',
+    computedDoc({ grades: V001_GRADES, overall: 'medium', timestamp: '2026-12-20T14:45:00+02:00' }),
+  ],
   ['no timestamp', computedDoc({ grades: V001_GRADES, overall: 'medium', timestamp: null })],
   ['an unparseable timestamp', computedDoc({ grades: V001_GRADES, overall: 'medium', timestamp: 'yesterday' })],
   ['an ungraded dimension', computedDoc({ grades: ['medium', 'moderate: x', 'medium', 'medium'], overall: 'low' })],
