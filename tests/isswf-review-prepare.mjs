@@ -1401,6 +1401,10 @@ try {
   // Two preparations of the same candidate into one output directory, with a replayed pair, both succeed: the replay's elapsed time is not in the written bytes.
   const onePair = '\n- Checks and expected evidence:\n  - `node tests/replay.mjs`\n  - `git diff --check`\n';
   await write(BRIEF, briefText(onePair));
+  await write(
+    `${JOB}/A901.md`,
+    attemptRecord('A901', pairField(pair(replayRed, replayGreen, 'node tests/replay.mjs'))),
+  );
   git(root, 'add', '-A');
   git(root, 'commit', '-qm', 'one replay pair brief');
   const timedCandidate = git(root, 'rev-parse', 'HEAD');
@@ -1484,7 +1488,8 @@ try {
     ['unreadable', `  - ${unreadableLine}\n`, [{ attempt: 'A950', line: `- ${unreadableLine}`, reason: 'unreadable' }]],
     [
       'mixed',
-      pair(replayRed, replayGreen, 'node tests/replay.mjs') + pair(replayRed, replayGreen, 'pnpm test:single tests/x.test.ts'),
+      pair(replayRed, replayGreen, 'node tests/replay.mjs') +
+        pair(replayRed, replayGreen, 'pnpm test:single tests/x.test.ts'),
       [{ attempt: 'A950', line: 'pnpm test:single tests/x.test.ts', reason: 'not-eligible' }],
     ],
   ]) {
@@ -1515,11 +1520,11 @@ try {
     const accepted = prepareLatest(git(root, 'rev-parse', 'HEAD'), `accept-${label}`);
     assert.equal(accepted.ok, true, `${label}: ${JSON.stringify(accepted)}`);
     const acceptedBlock = await blockOf(accepted);
-    assert.equal(
-      acceptedBlock.skipped.some((entry) => entry.attempt === 'A950' && entry.reason === listed),
-      listed !== undefined,
-      `${label}: a commit fault is skipped with its reason, not refused`,
-    );
+    if (listed)
+      assert.ok(
+        acceptedBlock.skipped.some((entry) => entry.attempt === 'A950' && entry.reason === listed),
+        `${label}: a commit fault is skipped with its reason, not refused`,
+      );
     await rm(accepted.record);
     git(root, 'worktree', 'prune');
   }

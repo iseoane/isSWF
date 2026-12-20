@@ -300,7 +300,7 @@ function selectedMethods(brief) {
 // A new attempt of a brief that selects isswf-tdd holds a pair line the handoff replays (read by its own parser) or states why there is none
 // as `none: <reason>`; this covers every role, so a coordinator correction or merge record states its reason instead of being exempt.
 const NO_PAIR_REASON = /^(?:[-*]\s+)?none:\s*(\S.*)$/iu;
-const statesNoPairReason = (line) => filledValue(NO_PAIR_REASON.exec(line)?.[1]);
+export const statesNoPairReason = (line) => filledValue(NO_PAIR_REASON.exec(line)?.[1]);
 function tddPairsViolations(text, brief) {
   if (!brief || !selectedMethods(brief).includes('isswf-tdd')) return [];
   const lines = pairLines(text);
