@@ -217,6 +217,8 @@ async function retrospectiveProblems({ state, initiative, path, plan, all, root,
  * The cutoff is read as `retrospectiveProblems` reads it.
  */
 async function retrospectiveNearMissLines({ state, initiative, plan, all, root, git, read }) {
+  // Most plans have none, so the cutoff is read only for a plan that has some.
+  if (!retrospectiveNearMisses(initiative, plan).length) return [];
   const settings = `${state}/retrospective.json`;
   const setting = all
     ? await read(`${root}/${settings}`).catch(() => '')
