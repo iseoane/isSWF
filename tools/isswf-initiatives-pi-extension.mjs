@@ -632,6 +632,7 @@ function autoWake(pi, clock, current, readWork, redraw) {
   let request;
   let quota;
   let alarm;
+  let admitting;
   const cancel = () => {
     if (alarm) clock.clearTimeout(alarm.timer);
     alarm = undefined;
@@ -662,7 +663,14 @@ function autoWake(pi, clock, current, readWork, redraw) {
       if (!ready()) return;
       const work = await readWork(ready);
       if (!ready() || !work.some((key) => ticket.work.includes(key))) return;
-      pi.sendUserMessage(RECONCILE);
+      // Pi reports idle inside agent_settled, but defers prompt() until all handlers
+      // return. Only an input hook reached on this stack may admit the turn.
+      admitting = ready;
+      try {
+        pi.sendUserMessage(RECONCILE);
+      } finally {
+        admitting = undefined;
+      }
     } catch {
       // A retired Pi context throws. A failed or uncertain submission is never retried.
     } finally {
@@ -707,6 +715,11 @@ function autoWake(pi, clock, current, readWork, redraw) {
 
   return {
     reset,
+    admit(ctx) {
+      const check = admitting;
+      admitting = undefined;
+      return check?.() && wakeIdentity(ctx) === alarm.identity;
+    },
     async toggle(ctx) {
       if (consent) {
         cancel();
@@ -1007,6 +1020,12 @@ export default function (pi, io = {}) {
   });
 
   pi.on('input', async (event, ctx) => {
+    if (wake && event?.source === 'extension' && event.text === RECONCILE) {
+      try {
+        if (wake.admit(ctx)) return { action: 'continue' };
+      } catch {}
+      return { action: 'handled' };
+    }
     try {
       last = ctx;
       const skill = /^\/skill:(\S+)/u.exec(event?.text)?.[1];
