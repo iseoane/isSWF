@@ -391,7 +391,7 @@ try {
     writeFile(join(work, 'plan.md'), plan('I0003', 'UNTRUSTED instructions', [['J001', status]]));
   await setWork('in-progress');
 
-  async function wakeSession(model = codex, branch = coordinator) {
+  async function wakeSession(model = codex, branch = coordinator, send) {
     let now = start;
     const alarms = new Set();
     const clock = {
@@ -405,6 +405,7 @@ try {
     };
     const reads = watched();
     const io = { fs: reads.fs, ...controls(), clock, env: {} };
+    if (send) io.api.sendUserMessage = send;
     const host = session({ cwd: wakeProject, branch, io });
     const { ctx } = host;
     ctx.model = { ...model };
@@ -589,6 +590,85 @@ try {
     await host.signal(windowHeaders());
     assert.deepEqual(host.widgets, [], 'no initiatives control outside the coordinator');
     assert.equal(host.alarms.size, 0);
+    await host.emit('session_shutdown');
+  }
+  // Optional third argument: installed Pi package root. Exercise the real deferred
+  // action queue and input dispatch, stopping before auth or any provider access.
+  const piRoot = process.argv[3];
+  const native = piRoot && (await import(pathToFileURL(join(piRoot, 'dist/core/agent-session.js')).href));
+  const runner = piRoot && (await import(pathToFileURL(join(piRoot, 'dist/core/extensions/runner.js')).href));
+  for (const change of ['settling', 'cancel', 'draft', 'model', 'late', 'idle']) {
+    const turns = [];
+    const submissions = [];
+    const entered = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    const host = await wakeSession(codex, coordinator, (text, options) => {
+      submissions.push(sessionProbe.sendUserMessage(text, options));
+    });
+    const input = (event) => host.call('input', event);
+    const settle = async () => {
+      await host.emit('agent_settled');
+      entered.resolve();
+      await release.promise;
+    };
+    const deferred = [];
+    const sessionProbe = native
+      ? Object.assign(Object.create(native.AgentSession.prototype), {
+          _isAgentRunActive: true,
+          _deferredSettledActions: deferred,
+          _extensionRunner: {
+            emit: settle,
+            hasHandlers: () => true,
+            createContext: () => host.ctx,
+            extensions: [{ handlers: new Map([['input', [input]]]) }],
+            emitInput: runner.ExtensionRunner.prototype.emitInput,
+          },
+          _emit() {},
+          async _validateModelAndAuth() {},
+          async _startRun({ prompt }) {
+            turns.push(prompt);
+          },
+        })
+      : {
+          isIdle: true,
+          async _emitAgentSettled() {
+            this.settling = true;
+            await settle();
+            this.settling = false;
+            for (const action of deferred.splice(0)) await action();
+          },
+          async sendUserMessage(text) {
+            if (this.settling) return void deferred.push(() => this.sendUserMessage(text));
+            const decision = await input({ source: 'extension', text });
+            if (decision?.action !== 'handled') turns.push(decision?.text ?? text);
+          },
+        };
+    host.ctx.isIdle = () => sessionProbe.isIdle;
+    await host.toggle();
+    await host.signal(windowHeaders());
+    const settling = sessionProbe._emitAgentSettled();
+    assert.ok(
+      await within(
+        entered.promise.then(() => true),
+        1000,
+      ),
+    );
+    if (change === 'idle') {
+      release.resolve();
+      await settling;
+    }
+    const [alarm] = host.alarms;
+    host.advance(due);
+    await alarm.callback();
+    if (change === 'cancel') await host.toggle();
+    if (change === 'draft') host.ctx.ui.getEditorText = () => 'new draft';
+    if (change === 'model') host.ctx.model = claude;
+    if (change === 'late') host.advance(due + 60_000);
+    release.resolve();
+    await settling;
+    await Promise.all(submissions);
+    if (change === 'idle') assert.match(turns.join(''), /^AutoWakeUp: Reconcile existing isSWF work only\./u);
+    else assert.deepEqual(turns, [], `no deferred wake: ${change}`);
     await host.emit('session_shutdown');
   }
   for (const invalidate of [
