@@ -655,7 +655,7 @@ try {
   await fresh.emit('session_shutdown', {});
 
   // No project records are read unless the project is trusted, the mode is the TUI and the UI has setWidget.
-  const coordinator = [{ type: 'message', message: { role: 'user', content: expanded('isswf-coordinator') } }];
+
   for (const options of [{ trusted: false }, { mode: 'rpc' }, { mode: 'print' }, { noWidget: true }]) {
     const io = watched();
     const blocked = session({ ...options, branch: coordinator, io: { fs: io.fs } });
