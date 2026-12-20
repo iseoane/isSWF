@@ -1,9 +1,12 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { lstat, open, readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { setImmediate as yieldToLoop } from 'node:timers/promises';
 import { createRequire } from 'node:module';
-import { parsePlan } from './isswf-plan-core.mjs';
+import { inFlightStates, parsePlan } from './isswf-plan-core.mjs';
 import { isCoordinatorSkill, isDirectorSkill } from './isswf-compaction-core.mjs';
 import {
   clean,
@@ -13,7 +16,7 @@ import {
   readPortfolio,
 } from './isswf-director-pane-core.mjs';
 import { stateDirectory } from './project-state.mjs';
-import { readSnapshot } from './isswf-snapshot-core.mjs';
+import { readSnapshot, RECORD_NAME } from './isswf-snapshot-core.mjs';
 import {
   limitGroups,
   readIndexedRuns,
@@ -195,9 +198,15 @@ async function projectRuns(project, host, env, platform, now) {
   return { shown, omitted: runs.length - shown.length, incomplete: incomplete || runs.length !== found.length };
 }
 
-function compactRuns(runs) {
+function compactRuns(runs, limit = MAX_LINES) {
   if (!runs) return [];
-  const lines = runs.shown.flatMap(({ summary, action }) => (action ? [summary, `  ${action}`] : [summary]));
+  let actionSlots = limit - runs.shown.length - (runs.omitted ? 1 : 0);
+  const lines = runs.shown.flatMap(({ summary, action }) => {
+    if (!action) return [summary];
+    if (actionSlots <= 0) return [`${summary} · ${action}`];
+    actionSlots--;
+    return [summary, `  ${action}`];
+  });
   return runs.omitted ? [...lines, `+${runs.omitted} more subagents`] : lines;
 }
 
@@ -349,6 +358,7 @@ function mountPanel(ui, current, kit = hostKit()) {
   let offset = 0;
   let cards = [];
   let project = '';
+  let control;
   let wrappedWidth;
   let body = [];
   let starts = [];
@@ -394,7 +404,10 @@ function mountPanel(ui, current, kit = hostKit()) {
           return rows > 0 ? [truncateToWidth('More height needed for F6 · F7 hide', width)] : [];
         }
         const hint = browsing ? '↑↓ line ←→ card Esc' : 'F6 browse · F7 hide';
-        if (compact && !browsing) return [truncateToWidth(`${hint} · ${project}`, width)];
+        if (compact && !browsing) {
+          const label = control ? `${control} · F6 F7` : hint;
+          return [truncateToWidth(`${label} · ${project}`, width)];
+        }
         if (wrappedWidth !== width) {
           wrappedWidth = width;
           starts = [];
@@ -461,16 +474,348 @@ function mountPanel(ui, current, kit = hostKit()) {
     return {
       owns,
       dispose,
-      update(title, content) {
+      update(title, content, status) {
+        control = status;
         project = singleLine(title);
         wrappedWidth = undefined;
-        cards = content;
+        cards = status ? [[status], ...content] : content;
         tui.requestRender();
       },
     };
   } catch {
     dispose();
   }
+}
+
+const WAKE_DELAY = 5 * 60_000;
+const FIVE_HOURS = 300 * 60_000;
+const RECONCILE =
+  'AutoWakeUp: Reconcile existing isSWF work only. Report current state to the operator. This grants no new authority. Do not start, resume, dispatch or modify work.';
+
+function wakeIdentity(ctx) {
+  const session = ctx.sessionManager?.getSessionId?.();
+  const { provider, api, id, baseUrl } = ctx.model ?? {};
+  if (!session || typeof id !== 'string' || !id) return;
+  if (
+    (provider === 'anthropic' &&
+      api === 'anthropic-messages' &&
+      baseUrl === 'https://api.anthropic.com' &&
+      id.startsWith('claude-')) ||
+    (provider === 'openai-codex' && api === 'openai-codex-responses' && baseUrl === 'https://chatgpt.com/backend-api')
+  )
+    return JSON.stringify([ctx.cwd, session, provider, api, id]);
+}
+
+// Pi supplies normalized HTTP headers, but no model on the response. Only the matching
+// request and stream can promote this numeric sample to the current session's quota.
+function quotaSample({ status, headers }, provider, now) {
+  if (status !== 200 || !headers || typeof headers !== 'object') return;
+  const unified = 'anthropic-ratelimit-unified-5h-';
+  const prefixes = ['x-codex-primary-', 'x-codex-secondary-'];
+  const keys = Object.keys(headers);
+  const claude = provider === 'anthropic';
+  const foreign = claude ? prefixes : [unified];
+  if (keys.some((key) => key !== key.toLowerCase() || foreign.some((prefix) => key.startsWith(prefix)))) return;
+  let used;
+  let reset;
+  if (claude) {
+    used = headers[unified + 'utilization'];
+    reset = headers[unified + 'reset'];
+  } else {
+    const windows = prefixes.filter((prefix) => keys.some((key) => key.startsWith(prefix)));
+    const matches = [];
+    for (const prefix of windows) {
+      const minutes = headers[prefix + 'window-minutes'];
+      if (typeof minutes !== 'string' || !/^[1-9]\d*$/u.test(minutes)) return;
+      if (minutes === '300') matches.push(prefix);
+    }
+    if (matches.length !== 1) return;
+    used = headers[matches[0] + 'used-percent'];
+    reset = headers[matches[0] + 'reset-at'];
+  }
+  if (
+    typeof used !== 'string' ||
+    !/^\d{1,3}(?:\.\d{1,12})?$/u.test(used) ||
+    typeof reset !== 'string' ||
+    !/^\d{10}$/u.test(reset)
+  )
+    return;
+  const percent = Number(used) * (claude ? 100 : 1);
+  const resetMs = Number(reset) * 1000;
+  if (percent > 100 || resetMs <= now || resetMs > now + FIVE_HOURS) return;
+  return { percent, resetMs };
+}
+
+async function wakeFile(host, path) {
+  const info = await host.stat(path);
+  if (info.kind !== 'file' || info.isLink || info.size > 1024 * 1024) return;
+  const text = await host.read(path);
+  if (text.trim() && !text.includes('\uFFFD')) return text;
+}
+
+function wakeRecord(text, kind, prefix) {
+  const lines = text.split(/\r?\n/u);
+  const fields = (label) => lines.filter((line) => line.startsWith(`- ${label}`));
+  const refs = fields('Brief path');
+  if (refs.length !== 1) return;
+  const label =
+    kind === 'A'
+      ? '- Brief path, revision, and input checkpoint (full Git SHA): '
+      : '- Brief path and exact revision: ';
+  if (!refs[0].startsWith(label)) return;
+  const [path, round] = refs[0].slice(label.length).replaceAll('\\', '/').split(', ');
+  if (!/^r[1-9]\d*$/u.test(round)) return;
+  const expected = `${prefix}brief-${round}.md`;
+  if (path !== expected && path !== `\`${expected}\``) return;
+  const revision = Number(round.slice(1));
+  // Do not mistake a fenced example for an authoritative field.
+  if (lines.some((line) => /^\s*(?:```|~~~)/u.test(line))) return;
+  if (kind === 'A') {
+    const outcomes = fields('Outcome:');
+    const completed =
+      outcomes.length === 1 &&
+      /^- Outcome: (?:complete, partial, blocked, failed, or cancelled \(one value\): )?(?:complete|partial)$/u.test(
+        outcomes[0],
+      );
+    return { revision, completed };
+  }
+  const axes = fields('Verdict:').map(
+    (line) => /^- Verdict: (?:pass, fail, or inconclusive: )?(pass|fail)$/u.exec(line)?.[1],
+  );
+  const aggregate = fields('Aggregate verdict');
+  const verdict = axes.includes('fail') ? 'fail' : 'pass';
+  const completed =
+    axes.length === 2 &&
+    axes.every(Boolean) &&
+    aggregate.length === 1 &&
+    aggregate[0] === `- Aggregate verdict, copied verbatim from the reviewer's report header: ${verdict}`;
+  return { revision, completed };
+}
+
+// Display rounds can infer a missing brief and combine linked worktrees. A model turn
+// requires explicit evidence in the current project, including the newest brief on disk.
+async function wakeKey(host, stateDir, id, job, briefName) {
+  let dir = dirname(stateDir);
+  for (const part of [basename(stateDir), id, 'jobs', job.id]) {
+    dir = join(dir, part);
+    const info = await host.stat(dir);
+    if (info.isLink || info.kind !== 'dir') return;
+  }
+  const files = await host.list(dir);
+  const records = files.filter(({ name }) => RECORD_NAME.test(name));
+  if (!records.length || records.length !== job.recordCount || records.some(({ kind }) => kind !== 'file')) return;
+  const revisions = files.map(({ name }) => /^brief-r(\d+)\.md$/u.exec(name)?.[1]).filter(Boolean);
+  const latest = Math.max(...revisions.map(Number));
+  if (!Number.isSafeInteger(latest) || briefName !== `brief-r${latest}.md`) return;
+  const brief = await wakeFile(host, join(dir, briefName));
+  if (!brief) return;
+  const prefix = `${basename(dirname(stateDir))}/initiatives/${id}/jobs/${job.id}/`;
+  const evidence = [prefix, job.status, briefName, brief];
+  let current = false;
+  for (const kind of ['A', 'V']) {
+    const file = records
+      .map(({ name }) => name)
+      .filter((name) => name.startsWith(kind))
+      .sort()
+      .at(-1);
+    if (!file) continue;
+    const text = await wakeFile(host, join(dir, file));
+    if (!text) return;
+    const record = wakeRecord(text, kind, prefix);
+    if (!record || record.revision > latest) return;
+    if (record.revision < latest) continue;
+    if (!record.completed) return;
+    current = true;
+    evidence.push(file, text);
+  }
+  if (current) return createHash('sha256').update(JSON.stringify(evidence)).digest('hex');
+}
+
+async function wakeWork(snapshot, plans, host) {
+  if (!snapshot || snapshot.skipped.length) return [];
+  const work = [];
+  for (const { id, jobs, status } of snapshot.initiatives) {
+    if (status !== 'parsed') continue;
+    const plan = parsePlan(plans.get(id));
+    for (const job of jobs) {
+      const entry = plan.find((item) => item.id === job.id);
+      if (!inFlightStates.includes(entry.reportedStatus) || job.blocker !== 'None.') continue;
+      const key = await wakeKey(host, snapshot.stateDir, id, job, entry.briefName);
+      if (key) work.push(key);
+    }
+  }
+  return work;
+}
+
+function autoWake(pi, clock, current, readWork, redraw) {
+  let consent;
+  let request;
+  let ambiguous = false;
+  let quota;
+  let alarm;
+  const submission = new AsyncLocalStorage();
+  let admitting;
+  const cancel = () => {
+    if (alarm) clock.clearTimeout(alarm.timer);
+    alarm = undefined;
+  };
+  const reset = () => {
+    cancel();
+    if (request) ambiguous = true;
+    consent = request = quota = undefined;
+  };
+
+  async function fire(ticket) {
+    if (ticket !== alarm || ticket.firing) return;
+    ticket.firing = true;
+    const ready = () => {
+      const ctx = current();
+      const late = clock.now() - ticket.at;
+      return (
+        ticket === alarm &&
+        late >= 0 &&
+        late < 30_000 &&
+        ctx &&
+        wakeIdentity(ctx) === ticket.identity &&
+        ctx.isIdle?.() === true &&
+        ctx.hasPendingMessages?.() === false &&
+        ctx.ui.getEditorText?.() === ''
+      );
+    };
+    try {
+      if (!ready()) return;
+      const work = await readWork(ready);
+      if (!ready() || !work.some((key) => ticket.work.includes(key))) return;
+      // Pi awaits earlier input handlers, but drains deferred prompts in the
+      // settling run's async context, not this submission's. Admit only the
+      // original chain, and expire it after this turn of the event loop.
+      const token = Symbol();
+      admitting = { token, ready };
+      try {
+        submission.run(token, () => pi.sendUserMessage(RECONCILE));
+        await yieldToLoop();
+      } finally {
+        if (admitting?.token === token) admitting = undefined;
+      }
+    } catch {
+      // A retired Pi context throws. A failed or uncertain submission is never retried.
+    } finally {
+      if (ticket === alarm) {
+        cancel();
+        quota = undefined;
+        await redraw();
+      }
+    }
+  }
+
+  // Pi omits request IDs. Once an exchange overlaps or loses its end, even a
+  // later response could belong to it. Only a fresh extension can start over.
+  const loseProvenance = () => {
+    cancel();
+    ambiguous = true;
+    request = quota = undefined;
+  };
+  pi.on('before_provider_request', (event, ctx) => {
+    cancel();
+    quota = undefined;
+    if (request) return loseProvenance();
+    const identity = current() && wakeIdentity(ctx);
+    if (consent && consent.identity !== identity) reset();
+    if (ambiguous) return;
+    if (!identity) {
+      // Even an ineligible request can leave a late HTTP response behind.
+      request = { phase: 'ignored' };
+      return;
+    }
+    if (event.payload?.model !== ctx.model.id) return loseProvenance();
+    request = { identity, phase: 'request' };
+  });
+  pi.on('after_provider_response', (event, ctx) => {
+    if (ambiguous || request?.phase === 'ignored' || (!request && !current())) return;
+    if (request?.phase !== 'request' || !current() || request.identity !== wakeIdentity(ctx)) return loseProvenance();
+    request.phase = 'response';
+    request.sample = quotaSample(event, ctx.model.provider, clock.now());
+  });
+  pi.on('provider_stream_event', (event, ctx) => {
+    if (ambiguous || (!request && !current())) return;
+    const type = event.data?.type;
+    const claude = event.provider === 'anthropic';
+    const finished = claude ? type === 'message_stop' : ['response.completed', 'response.done'].includes(type);
+    if (request?.phase === 'ignored') {
+      if (finished) request = undefined;
+      return;
+    }
+    if (
+      !request ||
+      !current() ||
+      request.identity !== wakeIdentity(ctx) ||
+      event.provider !== ctx.model.provider ||
+      event.model !== ctx.model.id ||
+      event.api !== ctx.model.api
+    )
+      return loseProvenance();
+    const start = type === (claude ? 'message_start' : 'response.created');
+    if (request.phase !== 'stream') {
+      if (!start) return loseProvenance();
+      request.phase = 'stream';
+      return;
+    }
+    if (start || type === 'error' || type === 'response.failed') return loseProvenance();
+    if (!finished) return;
+    const { identity, sample } = request;
+    request = undefined;
+    if (sample) quota = { identity, ...sample };
+  });
+
+  return {
+    reset,
+    admit(ctx) {
+      if (!admitting || submission.getStore() !== admitting.token) return false;
+      const { ready } = admitting;
+      admitting = undefined;
+      return ready() && wakeIdentity(ctx) === alarm.identity;
+    },
+    async toggle(ctx) {
+      if (consent) {
+        cancel();
+        consent = undefined;
+        return;
+      }
+      const token = { identity: wakeIdentity(ctx) };
+      consent = token;
+      const accepted = await ctx.ui.confirm(
+        'Enable AutoWakeUp?',
+        'Allow one reconciliation model turn per qualifying five-hour window in this session? This can consume quota.',
+      );
+      if (consent !== token) return;
+      if (accepted && current() && token.identity === wakeIdentity(ctx)) token.confirmed = true;
+      else consent = undefined;
+    },
+    get sample() {
+      return quota;
+    },
+    settled() {
+      if (request) loseProvenance();
+    },
+    status(ctx, work, observed) {
+      const now = clock.now();
+      const identity = wakeIdentity(ctx);
+      if ((consent && consent.identity !== identity) || (quota && quota.identity !== identity)) reset();
+      const enabled = consent?.confirmed;
+      if (observed === quota && quota) {
+        if (alarm && !work.some((key) => alarm.work.includes(key))) cancel();
+        if (!alarm && enabled && quota.percent >= 90 && work.length && now < quota.resetMs) {
+          const ticket = { identity: quota.identity, at: quota.resetMs + WAKE_DELAY, work };
+          alarm = ticket;
+          ticket.timer = clock.setTimeout(() => fire(ticket), ticket.at - now);
+          ticket.timer.unref?.();
+        }
+      }
+      const at = alarm?.at ?? (quota && quota.resetMs > now ? quota.resetMs + WAKE_DELAY : undefined);
+      const time = at ? new Date(at).toTimeString().slice(0, 5) : 'unavailable';
+      return `F8 AutoWakeUp ${enabled ? 'ON' : 'OFF'} ${alarm ? 'set ' : ''}${time}`;
+    },
+  };
 }
 
 // Pi clears widgets and builds a new runner on reload or switch, so session_start rebuilds both
@@ -502,9 +847,11 @@ export default function (pi, io = {}) {
   let generation = 0;
   let panel;
   let project;
+  const wakeSupported = typeof pi.registerShortcut === 'function' && typeof pi.sendUserMessage === 'function';
 
   function detach() {
     generation++;
+    wake?.reset();
     panel?.dispose();
     panel = undefined;
     if (shownKey !== undefined) last?.ui?.setWidget?.(KEY, undefined);
@@ -520,15 +867,11 @@ export default function (pi, io = {}) {
     ctx.isProjectTrusted?.() === true &&
     typeof ctx.ui?.setWidget === 'function';
 
-  async function draw(ctx) {
-    const epoch = generation;
-    const cwd = ctx.cwd;
-    const current = () => epoch === generation && last?.cwd === cwd && eligible(last);
+  function guardedFs(current, plans) {
     const host = io.fs ?? fs;
-    const plans = new Map();
     // The portable snapshot deliberately omits next-step prose. Reuse its bounded regular-file
     // reads so the panel cannot race a second plan read or change the shared snapshot schema.
-    const guarded = Object.fromEntries(
+    return Object.fromEntries(
       Object.entries(host).map(([name, method]) => [
         name,
         async (...args) => {
@@ -536,14 +879,24 @@ export default function (pi, io = {}) {
           const result = await method(...args);
           if (name === 'read') {
             const id = /[\\/](I\d+)[\\/]plan\.md$/u.exec(args[0])?.[1];
-            if (id) plans.set(id, result);
+            if (id) plans?.set(id, result);
           }
           return result;
         },
       ]),
     );
+  }
+
+  async function draw(ctx) {
+    const epoch = generation;
+    const cwd = ctx.cwd;
+    const current = () => epoch === generation && last?.cwd === cwd && eligible(last);
+    const observed = wake?.sample;
+    const plans = new Map();
+    const guarded = guardedFs(current, plans);
     let runs;
     let snapshot;
+    let work = [];
     try {
       runs = await projectRuns(cwd, guarded, env, process.platform, Date.now());
     } catch {}
@@ -551,6 +904,7 @@ export default function (pi, io = {}) {
     try {
       stateDirectory(cwd);
       snapshot = await readSnapshot(cwd, guarded);
+      if (observed) work = await wakeWork(snapshot, plans, guarded);
     } catch {}
     if (!current()) return;
     if (panel && !panel.owns()) {
@@ -560,13 +914,19 @@ export default function (pi, io = {}) {
     if (!panel && typeof ctx.ui.onTerminalInput === 'function') {
       panel = mountPanel(ctx.ui, current, io.piTui);
     }
+    const control = wake?.status(ctx, work, observed);
     if (panel) {
       if (shownKey !== undefined) ctx.ui.setWidget(KEY, undefined);
       shownKey = undefined;
-      panel.update(clean(basename(cwd) || cwd, 100), panelCards(snapshot, plans, runs));
+      panel.update(clean(basename(cwd) || cwd, 100), panelCards(snapshot, plans, runs), control);
       return;
     }
-    const lines = compactRuns(runs);
+    // Leave room for an initiative (or overflow), unopened work and retrospective warnings.
+    const reserved = snapshot
+      ? 1 + Number(!!snapshot.unopened.length) + Number(!!snapshot.retrospectivePending.length)
+      : 0;
+    const lines = compactRuns(runs, MAX_LINES - reserved - (control ? 1 : 0));
+    if (control && (snapshot || lines.length)) lines.unshift(control);
     if (snapshot) lines.push(...renderLines(snapshot, MAX_LINES - lines.length));
     const key = lines.join('\n');
     if (lines.length ? key === shownKey : shownKey === undefined) return;
@@ -637,6 +997,46 @@ export default function (pi, io = {}) {
     await refreshDirector(ctx);
   };
 
+  const wakeContext = () => (last?.cwd === project && eligible(last) ? last : undefined);
+  const wake = wakeSupported
+    ? autoWake(
+        pi,
+        io.clock ?? { now: Date.now, setTimeout, clearTimeout },
+        wakeContext,
+        async (current) => {
+          stateDirectory(project);
+          const plans = new Map();
+          const guarded = guardedFs(current, plans);
+          return wakeWork(await readSnapshot(project, guarded), plans, guarded);
+        },
+        () => refresh(last),
+      )
+    : undefined;
+  if (wake) {
+    pi.on('model_select', async (_event, ctx) => {
+      wake.reset();
+      last = ctx;
+      await refresh(ctx);
+    });
+    pi.on('session_tree', async (_event, ctx) => {
+      detach();
+      last = ctx;
+      active = latchFromBranch(ctx.sessionManager.getBranch());
+      await refresh(ctx);
+    });
+    pi.registerShortcut('f8', {
+      description: 'Toggle isSWF AutoWakeUp for this session',
+      async handler(ctx) {
+        if (!eligible(ctx) || ctx.cwd !== project) return;
+        const epoch = generation;
+        last = ctx;
+        await wake.toggle(ctx);
+        if (epoch !== generation) return;
+        await refresh(ctx);
+      },
+    });
+  }
+
   if (directorOn) {
     pi.registerCommand('isswf-director-pane', {
       description:
@@ -675,6 +1075,12 @@ export default function (pi, io = {}) {
   });
 
   pi.on('input', async (event, ctx) => {
+    if (wake && event?.source === 'extension' && event.text === RECONCILE) {
+      try {
+        if (wake.admit(ctx)) return { action: 'continue' };
+      } catch {}
+      return { action: 'handled' };
+    }
     try {
       last = ctx;
       const skill = /^\/skill:(\S+)/u.exec(event?.text)?.[1];
@@ -704,6 +1110,7 @@ export default function (pi, io = {}) {
 
   pi.on('agent_settled', async (_event, ctx) => {
     try {
+      wake?.settled();
       last = ctx;
       await Promise.all([refresh(ctx), refreshDirector(ctx)]);
     } catch {}

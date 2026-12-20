@@ -732,6 +732,26 @@
       "phrase": "`set Status` rechaza `in-review` (se deriva de los registros de revisión)",
       "reason": "set Status refuses ready as well as in-review (refuseMove in tools/isswf-plan-edit-core.mjs)",
       "since": "I0108/J036"
+    },
+    {
+      "phrase": "reads no project records outside those conditions and makes no model calls.",
+      "reason": "Pi AutoWakeUp can submit a reconciliation turn after explicit consent",
+      "since": "I0114/J003"
+    },
+    {
+      "phrase": "no lee registros del proyecto fuera de esas condiciones ni llama a ningún modelo.",
+      "reason": "Pi AutoWakeUp can submit a reconciliation turn after explicit consent",
+      "since": "I0114/J003"
+    },
+    {
+      "phrase": "It has no panel controls and shows at most nine lines",
+      "reason": "Pi's compact widget retains the F8 AutoWakeUp shortcut",
+      "since": "I0114/J003"
+    },
+    {
+      "phrase": "No ofrece los controles del panel y muestra hasta nueve líneas",
+      "reason": "Pi's compact widget retains the F8 AutoWakeUp shortcut",
+      "since": "I0114/J003"
     }
   ]
 }
