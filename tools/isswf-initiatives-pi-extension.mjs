@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { setImmediate as yieldToLoop } from 'node:timers/promises';
 import { createRequire } from 'node:module';
-import { inFlightStates, parsePlan } from './isswf-plan-core.mjs';
+import { inFlightStates, parsePlan, retrospectiveSummary, retrospectiveSummaryText } from './isswf-plan-core.mjs';
 import { isCoordinatorSkill, isDirectorSkill } from './isswf-compaction-core.mjs';
 import {
   clean,
@@ -116,7 +116,9 @@ export function renderLines({ initiatives, unopened, retrospectivePending = [] }
         .map((item) => clean(item.id))
         .join(' ')}${unopened.length > UNOPENED_IDS ? ` +${unopened.length - UNOPENED_IDS}` : ''}`,
     );
-  if (retrospectivePending.length)
+  const summary = retrospectiveSummary(retrospectivePending.map((item) => clean(item.id)));
+  if (summary) lines.push(`⚠ ${retrospectiveSummaryText(summary)}`);
+  else if (retrospectivePending.length)
     lines.push(`⚠ retrospective line missing: ${retrospectivePending.map((item) => clean(item.id)).join(' ')}`);
   return lines;
 }
@@ -210,7 +212,7 @@ function compactRuns(runs, limit = MAX_LINES) {
   return runs.omitted ? [...lines, `+${runs.omitted} more subagents`] : lines;
 }
 
-function panelCards(snapshot, plans, runs) {
+export function panelCards(snapshot, plans, runs) {
   const cards = [];
   if (!runs || runs.incomplete) cards.push(['Run data unavailable']);
   else if (!runs.shown.length) cards.push(['No live subagents']);
@@ -244,7 +246,9 @@ function panelCards(snapshot, plans, runs) {
       cards.push(card);
     }
   }
-  for (const { id } of snapshot.retrospectivePending) cards.push([`${id} retrospective missing`]);
+  const summary = retrospectiveSummary(snapshot.retrospectivePending.map((item) => clean(item.id)));
+  if (summary) cards.push([retrospectiveSummaryText(summary)]);
+  else for (const { id } of snapshot.retrospectivePending) cards.push([`${id} retrospective missing`]);
   return cards;
 }
 
