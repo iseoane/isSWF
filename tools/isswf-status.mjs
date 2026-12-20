@@ -9,6 +9,7 @@ import {
   deriveJobState,
   nextJob,
   planErrorDetail,
+  retrospectiveCutoff,
   retrospectiveFrom,
   retrospectiveMissing,
   stateOf,
@@ -245,7 +246,7 @@ async function artifacts(root, job) {
     };
   }
 }
-/** The initiatives beside the plan at `planPath` that closed without their retrospective decision line; an unreadable plan is left out. */
+/** The project's retrospective cutoff and the initiatives beside the plan at `planPath` that closed without their retrospective decision line; an unreadable plan is left out. */
 async function pendingRetrospectives(planPath) {
   const initiatives = dirname(dirname(planPath)),
     pending = [];
@@ -259,7 +260,7 @@ async function pendingRetrospectives(planPath) {
       /* not a readable plan */
     }
   }
-  return pending;
+  return { pending, cutoff: retrospectiveCutoff(from) };
 }
 export async function status({ project, initiative }) {
   const observedAt = new Date().toISOString();
@@ -319,6 +320,7 @@ export async function status({ project, initiative }) {
         processState: 'not-inspected',
       });
     }
+    const retrospective = await pendingRetrospectives(record.path);
     return {
       status: 'observed',
       observedAt,
@@ -328,7 +330,8 @@ export async function status({ project, initiative }) {
       label: `${initiative} · ${title}`,
       plan: { path: file.path, sha256: file.sha256, modifiedAt: file.modifiedAt },
       jobs,
-      retrospectivePending: await pendingRetrospectives(record.path),
+      retrospectivePending: retrospective.pending,
+      retrospectiveCutoff: retrospective.cutoff,
       executionAuthorized: false,
       processState: 'not-inspected',
       freshness: 'not-verified',
@@ -411,6 +414,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
                 initiative: result.initiative,
                 next: nextJob(result.jobs),
                 retrospectivePending: result.retrospectivePending,
+                retrospectiveCutoff: result.retrospectiveCutoff,
               }
             : result,
           null,

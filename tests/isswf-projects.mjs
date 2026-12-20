@@ -516,6 +516,10 @@ try {
     // The pane reads the same portfolio: unopened and closed initiatives too, and no directory without a plan.
     const pane = await readPortfolio(nodeFs, { file: inventory });
     assert.deepEqual(pane.projects, (await portfolio({ file: inventory })).projects);
+    // The portfolio carries each project's retrospective cutoff: the file's value, or null without one.
+    const cutoff = (name) => pane.projects.find((p) => p.path.endsWith(name)).retrospectiveCutoff;
+    assert.equal(cutoff('portfolio'), 10);
+    assert.equal(cutoff('linked-project'), null);
     // The director counts a job ready to integrate apart from work in progress: I0020's J001 has a passing review of its only attempt.
     assert.ok(
       directorLines(pane).includes('  I0020 Title of I0020 · pending 1 · ready 1 · next J002'),
