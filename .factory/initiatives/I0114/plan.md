@@ -34,6 +34,8 @@ Integration: initiative-branch
 - 2026-12-20: Operator explicitly authorized using the signed-in Claude Code session on Linux. On 686a734e the coordinator observed Claude 2.1.346 in a separate network-isolated terminal, source plugin enabled: right pane and full-width draft at 160×36, responsive pane at 80×24 and 48×9, draft intact on return, AutoWakeUp off. The source plugin showed distinct titles and initiative lists in a second project context. No real model turn or wake. Sanitized observations in tooling/.local/I0114/J002/native-686a734e/.
 - 2026-12-20: J003 review dispatch a9c877c1-2092-4296-9aa9-f367ad0b13ba stopped at Codex quota, no report or verdict. The operator instructed continuation after cessation. Use second of three allowed review calls for the same unfilled V001, unchanged review range, same selected Pi reviewer and effort. No reset. The primary checkout advanced with other initiatives, without changing this assignment, role selection or reviewed pair.
 
+- 2026-12-20: Do you approve the J002 quality change adding two superseded sidebar statements to tooling/quality/stale-statements.json for integration? Pending. Integration refused before any merge: V002 passed but did not name the quality flag. The only quality delta adds the old English and Spanish no-side-pane claims to the detection inventory. Recommend approval, otherwise leave unmerged.
+
 ## J001
 
 - Status: completed
@@ -59,13 +61,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: in-progress
+- Status: awaiting-human
 - Size: M, interactive layout and shared project data across two native platforms.
 - Objective: Show the active project, initiative and job cards, status, next step and live subagents in Pi with Claude-equivalent navigation and a usable narrow view.
 - Depends on: J001
 - Brief: [brief-r4.md](jobs/J002/brief-r4.md)
-- Blocker: None.
-- Next step: Integrate reviewed 686a734e into initiative/I0114 under the initiative grant, before J003. Native Windows moved to I0115.
+- Blocker: Do you approve the J002 quality change adding two superseded sidebar statements to tooling/quality/stale-statements.json for integration?
+- Next step: After explicit approval of the flagged path, integrate 686a734e with that approval. No source change or review override.
 
 ### Acceptance
 
@@ -84,7 +86,7 @@ Integration: initiative-branch
 - Size: M, opt-in scheduling with provider-specific state and recovery checks.
 - Objective: Provide opt-in AutoWakeUp in Pi for Claude (Anthropic) and OpenAI Codex including Astra using trustworthy five-hour quota signals, at reset plus five minutes.
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J003/brief-r2.md)
 - Blocker: None.
 - Next step: V001 failed on S1 and S2. Use first correction for strict current-work evidence, safe settlement and provider provenance; one remaining review call. Integrate only after J002.
 
