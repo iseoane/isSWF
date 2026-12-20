@@ -12,13 +12,13 @@ Integration: per-job-pr
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: S, one record-check rule, its tests, template note and docs
 - Objective: A new review record whose Overall level is below the level its own grades compute is refused by the record check
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the A001 worker in i0116-j001-a001
+- Next step: None.
 
 ### Acceptance
 
@@ -26,7 +26,8 @@ Integration: per-job-pr
 
 ### Evidence
 
-- None.
+- PR #89 CI green at 42d52f24; V001 pass (medium)
+- merge risk: medium (V001)
 
 ## J002
 
