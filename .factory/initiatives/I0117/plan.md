@@ -14,13 +14,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: XS, one record-check rule and its tests
 - Objective: Attempt records written by the coordinator with an unfilled <...> placeholder are refused by the record check (#88)
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Stamp the job head and integrate into initiative/I0117
+- Next step: None.
 
 ### Acceptance
 
@@ -28,7 +28,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V001 inconclusive accepted by operator (initiative CI decides check-quality); job-tier stamp at 3cc60e2a
+- merge risk: medium (V001)
 
 ## J002
 
