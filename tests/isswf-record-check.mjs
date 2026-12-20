@@ -1003,7 +1003,7 @@ assert.deepEqual(
 const computedDoc = ({ grades, overall, timestamp = '2026-12-20T13:45:00Z', eol = '\n' }) =>
   [
     `${review(1, 'c'.repeat(40), 'pass', undefined, '', '').trimEnd()}`,
-    ...(timestamp === undefined ? [] : [`- Review timestamp: ${timestamp}`]),
+    ...(timestamp === null ? [] : [`- Review timestamp: ${timestamp}`]),
     '## Merge risk',
     `- Impact: ${grades[0]}`,
     `- Verification: ${grades[1]}`,
@@ -1053,7 +1053,7 @@ for (const [name, doc] of [
   ],
   ['the same lowered record before the cutoff', computedDoc({ grades: V001_GRADES, overall: 'medium', timestamp: '2026-12-20T13:44:59Z' })],
   ['an offset before the cutoff', computedDoc({ grades: V001_GRADES, overall: 'medium', timestamp: '2026-12-20T14:45:00+02:00' })],
-  ['no timestamp', computedDoc({ grades: V001_GRADES, overall: 'medium', timestamp: undefined })],
+  ['no timestamp', computedDoc({ grades: V001_GRADES, overall: 'medium', timestamp: null })],
   ['an unparseable timestamp', computedDoc({ grades: V001_GRADES, overall: 'medium', timestamp: 'yesterday' })],
   ['an ungraded dimension', computedDoc({ grades: ['medium', 'moderate: x', 'medium', 'medium'], overall: 'low' })],
   ['an ungraded overall level', computedDoc({ grades: V001_GRADES, overall: 'moderate' })],

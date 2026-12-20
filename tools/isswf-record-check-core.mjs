@@ -590,6 +590,49 @@ export function mergeRiskFloorViolations(text) {
   });
 }
 
+// The rubric's weights (Impact 2, Verification 2, Rollback cost 1.5, Alignment 1, Error detection 1) doubled, so the mean's cutoffs compare exactly in integers.
+const COMPUTED_WEIGHTS = [
+  ['Impact:', 4],
+  ['Verification:', 4],
+  ['Rollback cost:', 3],
+  ['Alignment:', 2],
+  ['Error detection:', 2],
+];
+// Reviews written before the rule keep their wording; the rule holds a review stamped at or after this instant.
+const COMPUTED_RULE_FROM_MS = Date.UTC(2026, 11, 20, 13, 45);
+
+// The rubric computes the overall level from the grades, and the recorded `Overall level:` is never below it. Error detection joins the mean only when graded.
+// A review the other merge-risk rules already refuse (a skeleton, an ungraded level or dimension) is not repeated; a timestamp that does not parse is left to `timestamp-unparsable`.
+function mergeRiskComputedViolations(text) {
+  if (isUnfilledReview(text)) return [];
+  const timestamp = recordLines(text).find((line) => line.startsWith(TIMESTAMP_LABELS.V));
+  if (!(parseTimestamp(timestamp?.slice(TIMESTAMP_LABELS.V.length) ?? '') >= COMPUTED_RULE_FROM_MS)) return [];
+  const lines = reviewLines(text).filter(({ section }) => section === 'Merge risk');
+  const gradeOf = (label) => levelWord(lineValue(lines.find(({ line }) => line.startsWith(`- ${label}`)), label));
+  const recorded = gradeOf(LEVEL_LABEL);
+  if (!MERGE_RISK_LEVELS.includes(recorded)) return [];
+  let sum = 0;
+  let weights = 0;
+  for (const [label, weight] of COMPUTED_WEIGHTS) {
+    const grade = gradeOf(label);
+    if (MERGE_RISK_LEVELS.includes(grade)) {
+      sum += weight * (MERGE_RISK_LEVELS.indexOf(grade) + 1);
+      weights += weight;
+    } else if (label !== 'Error detection:') return [];
+  }
+  const computed = 4 * sum < 6 * weights ? 'low' : 4 * sum < 9 * weights ? 'medium' : 'high';
+  if (levelRank(recorded) >= levelRank(computed)) return [];
+  const found = levelLine(text);
+  return [
+    {
+      code: 'merge-risk-below-computed',
+      field: LEVEL_LABEL,
+      line: found.index + 1,
+      message: `the review's "${LEVEL_LABEL}" line states ${recorded}, below ${computed}, the level its grades compute (weighted mean ${(sum / weights).toFixed(2)}): state ${computed} or higher with a reason for a raise`,
+    },
+  ];
+}
+
 const CHECKS_LABEL = /^\s*(?:[-*]\s+)?Checks run and observed results\b[^:]*:/u;
 const COMMIT = /(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])/u;
 // An entry reports a check as run when it states an outcome; "not run" or "skipped" beside an outcome does not exempt it.
@@ -1042,6 +1085,7 @@ const TEMPLATE_RULES = new Map([
     'merge-risk-level-unfilled',
     'merge-risk-dimension-unfilled',
     'merge-risk-below-floor',
+    'merge-risk-below-computed',
     'visual-captures-missing',
     'tdd-pairs-missing',
   ].map((rule) => [rule, rule]),
@@ -1107,6 +1151,7 @@ export function checkRecord({
             ...mergeRiskViolations(text),
             ...mergeRiskDimensionViolations(text),
             ...mergeRiskFloorViolations(text),
+            ...mergeRiskComputedViolations(text),
             ...resolutionViolations(text),
             ...roundViolations({ text, name, jobRecords, chainsFrom }),
           ]
