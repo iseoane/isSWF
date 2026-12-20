@@ -608,7 +608,13 @@ function mergeRiskComputedViolations(text) {
   const timestamp = recordLines(text).find((line) => line.startsWith(TIMESTAMP_LABELS.V));
   if (!(parseTimestamp(timestamp?.slice(TIMESTAMP_LABELS.V.length) ?? '') >= COMPUTED_RULE_FROM_MS)) return [];
   const lines = reviewLines(text).filter(({ section }) => section === 'Merge risk');
-  const gradeOf = (label) => levelWord(lineValue(lines.find(({ line }) => line.startsWith(`- ${label}`)), label));
+  const gradeOf = (label) =>
+    levelWord(
+      lineValue(
+        lines.find(({ line }) => line.startsWith(`- ${label}`)),
+        label,
+      ),
+    );
   const recorded = gradeOf(LEVEL_LABEL);
   if (!MERGE_RISK_LEVELS.includes(recorded)) return [];
   let sum = 0;
