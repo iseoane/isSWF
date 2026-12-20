@@ -25,6 +25,8 @@ Integration: initiative-branch
 
 - 2026-12-20: Start J002 under the current initiative authorization through main, with the approved private fullscreen approach and full-width dock. J001 handoff: A003 proved layout in isolated Linux Pi 1.10.0, not parity; retain native comparisons before acceptance. One exclusive Pi worker, up to two corrections and three independent review rounds, 30 min per writer and 15 min per review, subscription only. No global setting changes. Coordinator owns delivery.
 
+- 2026-12-20: Operator explicitly resumed I0114 after the quota stop. A002 ceased with F1 retained at 991a57d9; no concurrent writer. A003 uses the remaining correction cycle (2/2), Pi openai-codex/gpt-6.3-astra medium, subscription and model readiness confirmed, remaining quota unknown. No substitution, retry or budget reset. Review V002 pending.
+
 ## J001
 
 - Status: completed
@@ -54,9 +56,9 @@ Integration: initiative-branch
 - Size: M, interactive layout and shared project data across two native platforms.
 - Objective: Show the active project, initiative and job cards, status, next step and live subagents in Pi with Claude-equivalent navigation and a usable narrow view.
 - Depends on: J001
-- Brief: [brief-r3.md](jobs/J002/brief-r3.md)
+- Brief: [brief-r4.md](jobs/J002/brief-r4.md)
 - Blocker: None.
-- Next step: A002 correction 1 of 2 for V001 fail on 20c067c9: distinguish unreadable run evidence and protect the dock on short terminals. Preserve native comparison gates before accepting J002.
+- Next step: A003 final correction for narrow dock height on top of A002; verify both fixes and obtain delta review. Keep native comparisons mandatory before acceptance.
 
 ### Acceptance
 
@@ -77,3 +79,7 @@ Integration: initiative-branch
 
 - Default off. Show switch state, expected local wake time and missing data explicitly. Use Claude's threshold and reset delay as the reference. Never infer authorization from a timer, memory or a plan. Do not schedule from unknown data or without eligible work.
 - Exercise cancellation, session or project changes, stale data, duplicate notifications and one-shot behavior on Linux and Windows. Verify no regression in Claude Code and document supported providers and limitations in both languages.
+
+## Proposals
+
+- 2026-12-20, operator report: review historical retrospective warnings in Claude Code and prevent the same backlog from filling Pi. The screenshot shows 16 consecutive closed-initiative warnings. Both use `tools/isswf-snapshot-core.mjs:484-511`; `tools/isswf-plan-core.mjs:228-242` treats an absent or malformed cutoff as applying to all initiatives. Check the adopting project's first applicable initiative and existing `<state>/retrospective.json` (`schemaVersion: 1`, numeric `from`) before considering any migration. Test both panels with many older closures, an actual missing decision after the cutoff, and explicit declines. Keep current omissions visible; do not infer historical refusals or edit other projects. Consider a collapsed summary for remaining warnings. Tracking only; no implementation or migration grant.
