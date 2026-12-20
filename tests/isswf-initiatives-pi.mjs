@@ -417,19 +417,19 @@ try {
     await host.emit('session_start');
     const begin = (id = ctx.model.id) => host.emit('before_provider_request', { payload: { model: id } });
     const response = (headers, status = 200) => host.emit('after_provider_response', { headers, status });
-    const streamEvent = (type, stream = ctx.model) =>
+    const streamEvent = (type, stream = ctx.model, response) =>
       host.emit('provider_stream_event', {
         provider: stream.provider,
         api: stream.api,
         model: stream.id,
-        data: { type },
+        data: { type, response },
       });
     const signal = async (headers, stream = model, status = 200) => {
       await begin();
       if (headers) await response(headers, status);
       const anthropic = stream.provider === 'anthropic';
       await streamEvent(anthropic ? 'message_start' : 'response.created', stream);
-      await streamEvent(anthropic ? 'message_stop' : 'response.completed', stream);
+      await streamEvent(anthropic ? 'message_stop' : 'response.completed', stream, { status: 'completed' });
       await host.emit('agent_settled');
     };
     return {
@@ -629,6 +629,31 @@ try {
     await host.signal(windowHeaders());
     assert.equal(host.alarms.size, 0, 'new session evidence cannot inherit prior consent');
     await host.emit('session_shutdown');
+  }
+  // Pi passes Codex's raw terminal event to extensions before it maps the status.
+  for (const type of ['response.done', 'response.completed']) {
+    const finish = async (response) => {
+      const host = await wakeSession();
+      await host.toggle();
+      await host.begin();
+      await host.response(windowHeaders());
+      await host.streamEvent('response.created');
+      await host.streamEvent(type, host.ctx.model, response);
+      await host.emit('agent_settled');
+      const alarms = host.alarms.size;
+      await host.emit('session_shutdown');
+      return alarms;
+    };
+    assert.equal(await finish({ status: 'completed' }), 1, `${type} completed`);
+    for (const response of [
+      { status: 'failed' },
+      { status: 'cancelled' },
+      { status: 'incomplete' },
+      { status: 'unknown' },
+      {},
+      undefined,
+    ])
+      assert.equal(await finish(response), 0, `${type} ${JSON.stringify(response)}`);
   }
   {
     const host = await wakeSession();
