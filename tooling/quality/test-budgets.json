@@ -18,7 +18,7 @@
   "tests/docs-only.mjs": 3,
   "tests/documentation.mjs": 4,
   "tests/factory-root-invocations.mjs": 0,
-  "tests/factory-tools-install.mjs": 261,
+  "tests/factory-tools-install.mjs": 291,
   "tests/first-session.mjs": 29,
   "tests/fixture-repositories.mjs": 0,
   "tests/fsmonitor-orphans.mjs": 0,
