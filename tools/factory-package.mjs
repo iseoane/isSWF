@@ -168,6 +168,7 @@ const installedToolNames = [
   'project-state.mjs',
   'isswf-base-branch.mjs',
   'isswf-verify.mjs',
+  'first-failure.mjs',
 ];
 const toolsReceiptName = '.isswf-tools-receipt.json';
 const expectedSkills = ['./.agents/skills/isswf-coordinator', './.agents/skills/isswf-setup'];

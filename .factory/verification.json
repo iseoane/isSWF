@@ -152,6 +152,7 @@
       ],
       "cost": "job",
       "covers": [
+        "tools/first-failure.mjs",
         "tools/isswf-verify.mjs",
         "tools/isswf-base-branch.mjs",
         "tests/isswf-verify.mjs",
@@ -176,6 +177,7 @@
       ],
       "cost": "job",
       "covers": [
+        "tools/first-failure.mjs",
         "tools/isswf-verify.mjs",
         "tools/isswf-base-branch.mjs",
         "tests/isswf-verify-stale.mjs",
@@ -198,6 +200,7 @@
       ],
       "cost": "job",
       "covers": [
+        "tools/first-failure.mjs",
         "tools/isswf-verify.mjs",
         "tools/isswf-base-branch.mjs",
         "tests/isswf-verify-records.mjs",
@@ -932,6 +935,7 @@
         "tests/isswf-review-prepare.mjs",
         "tests/support/git-fixture.mjs",
         "tests/support/tick-clock.mjs",
+        "tools/first-failure.mjs",
         "tools/git-evidence.mjs",
         "tools/isswf-base-branch.mjs",
         "tools/isswf-branch-guard-core.mjs",
@@ -2155,6 +2159,7 @@
       "cost": "job",
       "covers": [
         "tests/support/git-fixture.mjs",
+        "tools/first-failure.mjs",
         "tools/git-evidence.mjs",
         "tools/isswf-handoff-core.mjs",
         "tools/review-checks.mjs",
