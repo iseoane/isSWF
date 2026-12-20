@@ -1,0 +1,88 @@
+# I0120: Pi side panel under the managed launcher, with parity with the Claude pane
+
+Type: maintenance
+
+Integration: initiative-branch
+
+## Decisions
+
+- 2026-12-20: Created and started at the operator's request. The operator reported that the Pi side panel did not show ("sigue sin salirme el panel en el sidebar"). Once it showed through the unbundled CLI, the operator said: "no hay colores, es demasiado estrecho y no tiene iniciaticas, Agentes y Archivos, como el de claude". Offered a job in I0115 or a new I0120, the operator answered "Ok y adelante con la 118 y 120". Every job runs in plan order through review and integration into `initiative/I0120`, then one pull request to `main`. Jobs start after I0118 J001 is integrated, one agent-heavy job at a time.
+- 2026-12-20: Grounding.
+  - The managed Pi 1.10.0 launcher `~/.pi/agent/bin/pi` runs `dist/bundle/cli.js`. That bundle embeds its own pi-tui in `dist/bundle/chunks/`.
+  - `hostKit` in `tools/isswf-initiatives-pi-extension.mjs` (around 304-310) accepts only `dist/cli.js`. `mountPanel` checks `instanceof VStack`, which also fails against a different copy of the class. Under the managed launcher only the compact widget shows.
+  - Both copies use the global `Symbol.for("@earendil-works/pi-tui/layout-node")`, so a structural check can work across them.
+  - The release installs `@earendil-works/pi-tui` 1.10.0 beside `pi-coding-agent`.
+  - The panel is `RAIL_WIDTH = 32` columns at 140 or more terminal columns. It renders plain text cards without theme colors.
+  - The Claude pane (`hooks/register.tsx`) has Initiatives, Agents and Files tabs, described in `docs/en/installation.md` under "Initiatives pane".
+
+## J001
+
+- Status: in-progress
+- Size: S, recognize the managed bundle launcher
+- Objective: The Pi side panel mounts when Pi 1.10.0 runs through its managed launcher (`dist/bundle/cli.js`), as it does through `dist/cli.js`, and still falls back to the compact widget for any unrecognized layout
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
+- Blocker: None.
+- Next step: Dispatch the A001 worker in `i0120-j001-a001` from the initiative tip.
+
+### Acceptance
+
+- Under the managed launcher's `dist/bundle/cli.js` the panel mounts at 140 or more columns, with F6 and F7 working. Under `dist/cli.js` nothing changes. An unrecognized CLI path or layout keeps the compact widget. Tests cover both CLI paths and a foreign layout. The compatibility paragraph in both languages names the managed launcher. A native interactive run through `~/.pi/agent/bin/pi` is recorded as evidence.
+
+### Evidence
+
+- None.
+
+## J002
+
+- Status: pending
+- Size: S, theme colors and a wider panel
+- Objective: The Pi side panel uses the active Pi theme's colors for states and warnings, as the Claude pane does, and is wide enough to read
+- Depends on: J001
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief. The coordinator proposes the width rule to the operator before dispatch.
+
+### Acceptance
+
+- States, blockers, warnings and running subagents use the theme's `success`, `warning`, `error`, `accent` and `dim` colors. The cut-to-width logic counts visible width, not escape codes. The panel width follows a rule the operator approved. Tests and docs in both languages.
+
+### Evidence
+
+- None.
+
+## J003
+
+- Status: pending
+- Size: M, Initiatives and Agents tabs
+- Objective: The Pi side panel has Initiatives and Agents tabs that show the same information as the Claude pane's tabs, from the same shared cores
+- Depends on: J002
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief from the Claude pane's tab descriptions and the shared usage core.
+
+### Acceptance
+
+- A key switches tabs in browsing mode. The Agents tab lists the coordinator and one row per delegated role with runs, skills and references, as `tools/isswf-run-usage-core.mjs` reports them. No logic is copied from `hooks/register.tsx` that a shared core can supply. Tests and docs in both languages.
+
+### Evidence
+
+- None.
+
+## J004
+
+- Status: pending
+- Size: M, Files tab
+- Objective: The Pi side panel has a Files tab that browses an initiative's plan, briefs and records and shows a selected file, as the Claude pane does
+- Depends on: J003
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief from the Claude pane's Files tab.
+
+### Acceptance
+
+- Only files inside the selected initiative's folder are listed and read. The selected file shows below the tree within the panel's width and height. File text is shown as data. Tests and docs in both languages.
+
+### Evidence
+
+- None.
