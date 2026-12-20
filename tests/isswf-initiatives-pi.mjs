@@ -378,12 +378,13 @@ try {
   const briefPath = '.factory/initiatives/I0003/jobs/J001/brief-r1.md';
   const result = `- Brief path, revision, and input checkpoint (full Git SHA): ${briefPath}, r1, ${'a'.repeat(40)}\n- Outcome: complete\n`;
   const review = join(dirname(attempt), 'V001.md');
-  const verdict = (value) => [
-    `- Brief path and exact revision: ${briefPath.replaceAll('/', '\\')}, r1`,
-    `- Verdict: pass, fail, or inconclusive: ${value}`,
-    `- Verdict: pass, fail, or inconclusive: ${value}`,
-    `- Aggregate verdict, copied verbatim from the reviewer's report header: ${value}`,
-  ].join('\n');
+  const verdict = (value) =>
+    [
+      `- Brief path and exact revision: ${briefPath.replaceAll('/', '\\')}, r1`,
+      `- Verdict: pass, fail, or inconclusive: ${value}`,
+      `- Verdict: pass, fail, or inconclusive: ${value}`,
+      `- Aggregate verdict, copied verbatim from the reviewer's report header: ${value}`,
+    ].join('\n');
   await mkdir(dirname(attempt), { recursive: true });
   await writeFile(join(dirname(attempt), 'brief-r1.md'), '# Reconciliation fixture\n');
   const setWork = (status) =>
