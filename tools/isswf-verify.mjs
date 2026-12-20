@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'no
 import { availableParallelism } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { firstFailure } from './first-failure.mjs';
 import { baseBranchRef, configuredBaseBranch } from './isswf-base-branch.mjs';
 import { stateDirectory } from './project-state.mjs';
 
@@ -252,6 +253,8 @@ function execute(check, project) {
       durationMs: 0,
       stdoutTail: '',
       stderrTail: '',
+      stdoutFirstFailure: null,
+      stderrFirstFailure: null,
       message: `${subject} is not installed; run npm ci --prefix tooling/quality --ignore-scripts --no-audit --no-fund`,
     });
   }
@@ -275,6 +278,8 @@ function execute(check, project) {
           durationMs: Date.now() - started,
           stdoutTail: tail(stdout),
           stderrTail: tail(stderr),
+          stdoutFirstFailure: firstFailure(stdout),
+          stderrFirstFailure: firstFailure(stderr),
         };
         if (error === null) return done({ ...outcome, status: 'passed' });
         if (error.code === 'ENOENT')
@@ -603,6 +608,8 @@ async function verify(options, warn) {
           durationMs: 0,
           stdoutTail: '',
           stderrTail: '',
+          stdoutFirstFailure: null,
+          stderrFirstFailure: null,
           message: failed.get(check.id),
         };
       const applies = willRun(check);

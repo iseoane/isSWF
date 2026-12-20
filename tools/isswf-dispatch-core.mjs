@@ -266,18 +266,22 @@ export function claudeReadRule(path, { platform = process.platform, subtree = fa
 }
 
 /**
- * The one `Read(...)` allowlist rule for the factory root's real `.agents/` directory (role profile, host guides, skills and their
- * references), which a project outside the factory root does not hold. No rule covers the rest of the root.
+ * The two `Read(...)` allowlist rules for the factory root's real directories that a project outside the factory root does not hold:
+ * `.agents/` (role profile, host guides, skills and their references) and `.factory/templates/` (the record templates).
+ * No rule covers the rest of the root, its other `.factory/` content or `tools/`.
  */
-async function factoryAgentsRule(factoryRoot, platform) {
-  return `Read(${claudeReadRule(join(await realpath(factoryRoot), '.agents'), { platform, subtree: true })})`;
+async function factoryDirectoryRules(factoryRoot, platform) {
+  const root = await realpath(factoryRoot);
+  return [join(root, '.agents'), join(root, '.factory', 'templates')].map(
+    (directory) => `Read(${claudeReadRule(directory, { platform, subtree: true })})`,
+  );
 }
 
 /**
  * The Read approvals for a Claude reviewer's handoff files, shared by the bound and unbound launch shapes: the Read of exactly
  * the handoff files — the envelope, its diff and the review-guide copy, review-checks, consumers list, delta diff and remerge diffs the
- * envelope names — and, through one more allowlist rule, of the factory root's `.agents/` directory (role profile, host guides,
- * skills and their references); no rule covers the rest of the factory root. acpx matches a permission-policy rule on the whole
+ * envelope names — and, through two more allowlist rules, of the factory root's `.agents/` directory (role profile, host guides,
+ * skills and their references) and `.factory/templates/` directory (record templates); no rule covers the rest of the factory root. acpx matches a permission-policy rule on the whole
  * permission title, and the Claude adapter titles a ranged Read `Read <path> (start - end)`, so the policy alone cannot cover a ranged read; the allowlist rules are matched on the
  * Read tool's file path instead, so one exact rule per verified file covers its whole-file and ranged reads while nothing
  * else in its directory matches. Deny-all keeps refusing every other request. The derivation verifies the envelope bytes
@@ -337,11 +341,11 @@ export async function handoffReadOptions({
       : []),
   ];
   const uniquePaths = [...new Set(paths)];
-  // One exact rule per verified file keeps the grant inside the handoff files; the one directory rule opens the factory's `.agents/` and nothing else under the root.
+  // One exact rule per verified file keeps the grant inside the handoff files; the two directory rules open the factory's `.agents/` and `.factory/templates/` and nothing else under the root.
   // The rules are built before any file is written, so a path that cannot be expressed safely refuses the launch and issues no policy.
   const allowTools = [
     ...uniquePaths.map((path) => `Read(${claudeReadRule(path, { platform })})`),
-    await factoryAgentsRule(factoryRoot, platform),
+    ...(await factoryDirectoryRules(factoryRoot, platform)),
   ].join(',');
   const policyPath = join(recordDir, policyName);
   const policyText = `${JSON.stringify({ autoApprove: [...extraApprovals, ...uniquePaths.map((path) => `Read ${path}`)] }, null, 2)}\n`;
@@ -1380,10 +1384,10 @@ async function runDispatch(
       extraApprovals: bindings === undefined ? [] : EVIDENCE_TOOL_TITLES,
     });
   }
-  // A Claude researcher or planner reads the factory root's `.agents/` through the reviewer's rule; derived here, before the directory exists, so an ungrantable root refuses the launch without a record.
+  // A Claude researcher or planner reads the factory root's `.agents/` and `.factory/templates/` through the reviewer's rules; derived here, before the directory exists, so an ungrantable root refuses the launch without a record.
   const agentsReads =
     READ_ONLY_ROLES.has(role) && role !== 'isswf-reviewer' && row.readOnly === 'acpx-mode-deny'
-      ? { args: ['--allowed-tools', await factoryAgentsRule(factoryRoot, platform)], env: {} }
+      ? { args: ['--allowed-tools', (await factoryDirectoryRules(factoryRoot, platform)).join(',')], env: {} }
       : undefined;
   await mkdir(dirname(recordDir), { recursive: true });
   try {
@@ -1527,7 +1531,7 @@ async function runDispatch(
   }
   // Both launch shapes of a Claude reviewer approve the Reads of the same handoff files, so the note names the same list on either shape.
   const handoffReadNote =
-    "the reviewer reads the handoff files the dispatch guard verified — the envelope and its diff by digest, plus the review-guide copy, review-checks, delta diff and remerge diffs the envelope names — and its Read of exactly those files is approved (the permission policy and one allowlist rule per verified handoff file), as is the Read of the factory root's `.agents/` directory (one `.agents/**` allowlist rule: role profile, host guides, skills and their references), while every other request stays denied";
+    "the reviewer reads the handoff files the dispatch guard verified — the envelope and its diff by digest, plus the review-guide copy, review-checks, delta diff and remerge diffs the envelope names — and its Read of exactly those files is approved (the permission policy and one allowlist rule per verified handoff file), as is the Read of the factory root's `.agents/` directory (one `.agents/**` allowlist rule: role profile, host guides, skills and their references) and its `.factory/templates/` directory (one `.factory/templates/**` allowlist rule: the record templates), while every other request stays denied";
   const boundHandoffReads = role === 'isswf-reviewer' && evidenceRoute === 'acp-mcp' && bindings !== undefined;
   const notes = [
     verdict.note,
