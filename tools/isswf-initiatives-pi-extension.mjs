@@ -721,18 +721,30 @@ function autoWake(pi, clock, current, readWork, redraw) {
     if (request) return loseProvenance();
     const identity = current() && wakeIdentity(ctx);
     if (consent && consent.identity !== identity) reset();
-    if (ambiguous || !identity) return;
+    if (ambiguous) return;
+    if (!identity) {
+      // Even an ineligible request can leave a late HTTP response behind.
+      request = { phase: 'ignored' };
+      return;
+    }
     if (event.payload?.model !== ctx.model.id) return loseProvenance();
     request = { identity, phase: 'request' };
   });
   pi.on('after_provider_response', (event, ctx) => {
-    if (ambiguous || (!request && !current())) return;
+    if (ambiguous || request?.phase === 'ignored' || (!request && !current())) return;
     if (request?.phase !== 'request' || !current() || request.identity !== wakeIdentity(ctx)) return loseProvenance();
     request.phase = 'response';
     request.sample = quotaSample(event, ctx.model.provider, clock.now());
   });
   pi.on('provider_stream_event', (event, ctx) => {
     if (ambiguous || (!request && !current())) return;
+    const type = event.data?.type;
+    const claude = event.provider === 'anthropic';
+    const finished = claude ? type === 'message_stop' : ['response.completed', 'response.done'].includes(type);
+    if (request?.phase === 'ignored') {
+      if (finished) request = undefined;
+      return;
+    }
     if (
       !request ||
       !current() ||
@@ -742,8 +754,6 @@ function autoWake(pi, clock, current, readWork, redraw) {
       event.api !== ctx.model.api
     )
       return loseProvenance();
-    const claude = event.provider === 'anthropic';
-    const type = event.data?.type;
     const start = type === (claude ? 'message_start' : 'response.created');
     if (request.phase !== 'stream') {
       if (!start) return loseProvenance();
@@ -751,7 +761,7 @@ function autoWake(pi, clock, current, readWork, redraw) {
       return;
     }
     if (start || type === 'error' || type === 'response.failed') return loseProvenance();
-    if (claude ? type !== 'message_stop' : !['response.completed', 'response.done'].includes(type)) return;
+    if (!finished) return;
     const { identity, sample } = request;
     request = undefined;
     if (sample) quota = { identity, ...sample };
