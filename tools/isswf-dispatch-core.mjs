@@ -204,7 +204,9 @@ const EVIDENCE_ROUTES = {
     // The reviewer's deny-all mode refuses MCP calls too (live probe, J006); acpx matches an approve rule on the permission title, so only the three bound evidence tools are approved and every other request stays denied.
     // A bound reviewer also reads the handoff files the guard verified, so their Read approvals are in the one policy with the evidence tools,
     // and the Read allowlist covers the ranged reads no exact policy rule titles.
-    return { args: ['--mcp-config', configPath, ...handoffReads.args], env: {} };
+    // Claude Code defers MCP tools behind ToolSearch, and the read-only notice denies ToolSearch, so a reviewer read the missing tools as denied and skipped the bound diff (I0117 J006 V002, I0114 J003 V003).
+    // The launch's value follows the inherited env in the child env, so a parent value does not override it.
+    return { args: ['--mcp-config', configPath, ...handoffReads.args], env: { ENABLE_TOOL_SEARCH: 'false' } };
   },
   'pi-extension': async ({ bindings, recordDir, platform, extensionPath, piCommand }) => {
     // pi-acp spawns PI_ACP_PI_COMMAND through PATH (and cmd.exe on Windows), so the wrapper is a bare command name and the resolved Pi path stays quoted inside it.
