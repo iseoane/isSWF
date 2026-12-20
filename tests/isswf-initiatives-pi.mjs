@@ -415,10 +415,21 @@ try {
     ctx.ui.getEditorText = () => '';
     ctx.ui.confirm = async () => true;
     await host.emit('session_start');
+    const begin = (id = ctx.model.id) => host.emit('before_provider_request', { payload: { model: id } });
+    const response = (headers, status = 200) => host.emit('after_provider_response', { headers, status });
+    const streamEvent = (type, stream = ctx.model) =>
+      host.emit('provider_stream_event', {
+        provider: stream.provider,
+        api: stream.api,
+        model: stream.id,
+        data: { type },
+      });
     const signal = async (headers, stream = model, status = 200) => {
-      await host.emit('before_provider_request');
-      if (headers) await host.emit('after_provider_response', { headers, status });
-      await host.emit('provider_stream_event', { provider: stream.provider, api: stream.api, model: stream.id });
+      await begin();
+      if (headers) await response(headers, status);
+      const anthropic = stream.provider === 'anthropic';
+      await streamEvent(anthropic ? 'message_start' : 'response.created', stream);
+      await streamEvent(anthropic ? 'message_stop' : 'response.completed', stream);
       await host.emit('agent_settled');
     };
     return {
@@ -426,6 +437,9 @@ try {
       ...io,
       reads,
       alarms,
+      begin,
+      response,
+      streamEvent,
       signal,
       advance: (time) => {
         now = time;
@@ -576,12 +590,56 @@ try {
   {
     const host = await wakeSession();
     await host.toggle();
-    await host.emit('before_provider_request');
-    await host.emit('after_provider_response', { status: 200, headers: windowHeaders() });
+    await host.begin();
+    await host.response(windowHeaders());
     await host.emit('agent_settled');
-    await host.emit('provider_stream_event', { provider: codex.provider, api: codex.api, model: codex.id });
+    await host.streamEvent('response.created');
+    await host.streamEvent('response.completed');
     await host.emit('agent_settled');
     assert.equal(host.alarms.size, 0, 'a stream after settlement cannot confirm an earlier HTTP response');
+    await host.emit('session_shutdown');
+  }
+  for (const race of [
+    'overlap',
+    'abandoned',
+    'switch',
+    'duplicate',
+    'wrong payload',
+    'missing payload',
+    'unfinished stream',
+    'late HTTP',
+  ]) {
+    const host = await wakeSession();
+    await host.toggle();
+    if (race === 'missing payload') await host.emit('before_provider_request');
+    else await host.begin(race === 'wrong payload' ? 'unrelated' : codex.id);
+    if (race === 'unfinished stream') {
+      await host.response(windowHeaders('primary', '4'));
+      await host.streamEvent('response.created');
+    }
+    if (race === 'abandoned') await host.emit('agent_settled');
+    if (race === 'switch') {
+      host.ctx.model = { ...codex, id: 'replacement' };
+      await host.emit('model_select');
+      await host.toggle();
+    }
+    if (['overlap', 'abandoned', 'switch', 'unfinished stream'].includes(race)) await host.begin();
+    if (race === 'duplicate') await host.response(windowHeaders('primary', '4'));
+    if (race === 'late HTTP') await host.streamEvent('response.created');
+    await host.response(windowHeaders());
+    await host.streamEvent('response.created');
+    await host.streamEvent('response.completed');
+    await host.emit('agent_settled');
+    assert.equal(host.alarms.size, 0, `ambiguous provider evidence: ${race}`);
+    assert.match(host.label(), /unavailable/u);
+    await host.emit('session_shutdown');
+  }
+  {
+    const host = await wakeSession();
+    await host.toggle();
+    await host.signal(undefined);
+    await host.signal(windowHeaders());
+    assert.equal([...host.alarms][0]?.at, due, 'a completed headerless stream does not taint the next request');
     await host.emit('session_shutdown');
   }
   for (const branch of [[], [user(expanded('isswf-director'))]]) {
