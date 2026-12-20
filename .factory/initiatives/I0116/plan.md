@@ -31,13 +31,13 @@ Integration: per-job-pr
 
 ## J002
 
-- Status: pending
+- Status: completed
 - Size: XS, read-only check of committed review records
 - Objective: After I0114 closes, check every I0114 review's Overall level against the level its grades compute, and the merge risk evidence lines its integrations wrote
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
-- Blocker: Waits for I0114 to close; the Pi coordinator is working on it.
-- Next step: Once I0114 is closed, run the J001 rule over the I0114 records and report each deviation.
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
+- Blocker: None.
+- Next step: None.
 
 ### Acceptance
 
@@ -45,4 +45,13 @@ Integration: per-job-pr
 
 ### Evidence
 
-- None.
+- Rule of J001 (weights Impact 2, Verification 2, Rollback cost 1.5, Alignment 1, Error detection 1 when graded) applied on main at d7ca7473 to every I0114 review record; cutoff 2026-12-20T13:45:00Z. No I0114 record was edited.
+  - J002 V001 (08:52:05Z, exempt by the cutoff): recorded medium, computed high (mean 2.31). Below the computed level: the known case that started I0116.
+  - J002 V002 (12:58:59Z, exempt by the cutoff): recorded medium, computed medium (1.92).
+  - J003 V001 (17:46:54Z, held): recorded medium, computed medium (2.00).
+  - J003 V002 (18:53:20Z, held): recorded high, computed high (2.27).
+  - J003 V003 (20:13:09Z, held): recorded medium, computed medium (2.13).
+  - J003 V004 (20:17:23Z, held): recorded medium, computed medium (1.53).
+- Integration evidence lines in the I0114 plan (Merge risk gate: observe, no setup line): J002 "merge risk: medium (V002)", written by the J002 close 4ee592fd, matches the gate's last review (V002, medium). J003 "merge risk: medium (V003)", written by hand in the close commit 804d9991, names V003 while the gate reads the last review V004; both state medium, so the level is right and only the record name differs. J001 had no review and no line.
+- No held record falls below its computed level; the only record below it is J002 V001, which the cutoff exempts.
+- Close verification: initiative tier at f4ed6efe999a646b4ca441d3f12a5d6110956339, exit 0 (285 s, 90 checks passed), [close-verification.json](close-verification.json). Records-only job on main; no PR.
