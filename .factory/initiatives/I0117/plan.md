@@ -53,13 +53,13 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: S, one Read rule beside the .agents rule, Claude and Pi
 - Objective: Reviewer and researcher launches can read the factory's record templates (#84)
 - Depends on: J002
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker for A001 on i0117-j003-a001
+- Next step: None.
 
 ### Acceptance
 
@@ -67,7 +67,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V002 pass; job-tier stamp at e04ce761; operator approved the grant change (plan Decisions)
+- merge risk: high (V002)
 
 ## J004
 
