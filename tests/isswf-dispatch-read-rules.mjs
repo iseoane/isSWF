@@ -206,7 +206,7 @@ try {
   }
   if (linkMade) {
     const viaLink = await (await optionsFor({ diff: { path: diff } }, { factoryRoot: linked })).call();
-    assert.equal(
+    assert.deepEqual(
       allowedOf(viaLink).slice(-2),
       directoryRules,
       'a linked factory root grants its real .agents and .factory/templates directories',
