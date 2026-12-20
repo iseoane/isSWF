@@ -112,17 +112,17 @@ Integration: initiative-branch
 
 ## J006
 
-- Status: pending
+- Status: in-progress
 - Size: S, near-miss refusal in the plan commit guard, tests and docs
 - Objective: A plan commit whose `## Decisions` holds a retrospective line that is almost but not exactly canonical is refused with the canonical forms (#90)
 - Depends on: J005
-- Brief: [brief-r1.md](jobs/J006/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J006/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare brief-r1 after J005 is integrated
+- Next step: Dispatch the worker for A001 on i0117-j006-a001
 
 ### Acceptance
 
-- The plan commit guard refuses a commit whose staged plan `## Decisions` holds a line that names the retrospective as skipped or accepted but does not match `RETROSPECTIVE_LINE`, with a message listing the three canonical forms; canonical lines, notes after the canonical text and unrelated mentions of "retrospective" commit as before; Claude Code and Pi guard paths; tests and docs in both languages
+- The plan commit guard refuses a commit whose staged plan `## Decisions` holds a line that names the retrospective as skipped or accepted but does not match `RETROSPECTIVE_LINE`, when every job is completed and no canonical line is present, with a message listing the three canonical forms; canonical lines, notes after the canonical text and unrelated mentions of "retrospective" commit as before; Claude Code and Pi guard paths; tests and docs in both languages
 
 ### Evidence
 
