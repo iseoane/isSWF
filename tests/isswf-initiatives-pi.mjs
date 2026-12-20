@@ -10,7 +10,7 @@ const extension = await import(pathToFileURL(join(source, 'tools/isswf-initiativ
   (error) => ({ loadError: error.code ?? String(error) }),
 );
 assert.equal(extension.loadError, undefined, 'tools/isswf-initiatives-pi-extension.mjs loads');
-const { renderLines, latchFromBranch, MAX_LINES } = extension;
+const { renderLines, latchFromBranch, isPiCliPath, MAX_LINES } = extension;
 
 const initiative = (id, title, jobs) => ({ id, title, type: 'enhancement', status: 'parsed', jobs });
 const job = (id, status, dependsOn = []) => ({ id, status, dependsOn });
@@ -1092,6 +1092,16 @@ try {
     await panel.emit('session_start');
     assert.deepEqual(panel.frame().widths, { chat: 128, editor: 160 }, 'reserve the rail beside chat only');
     assert.equal(panel.widgets.size, 0, 'no duplicate widget');
+    // The managed launcher's bundle builds its layout root from its own copy of VStack: the
+    // layout-node protocol, not the kit's class, identifies it.
+    const bundled = fullscreen({ env });
+    const rootEntries = bundled.original[layout]().entries;
+    bundled.tui.layoutRoot = new (stack('vstack'))(rootEntries);
+    assert.notEqual(bundled.tui.layoutRoot.constructor, piTui.VStack);
+    await bundled.emit('session_start');
+    assert.deepEqual(bundled.frame().widths, { chat: 128, editor: 160 }, 'another class copy still gets the rail');
+    assert.equal(bundled.widgets.size, 0, 'no compact widget beside the mounted panel');
+    await bundled.emit('session_shutdown');
     const wide = panel.frame().text;
     for (const label of [
       /project/,
@@ -1248,6 +1258,23 @@ try {
     assert.deepEqual(quiet.widgets.get('isswf-initiatives'), expected);
     await quiet.emit('session_shutdown');
   }
+
+  // Only Pi's own CLI files supply the TUI kit: the Node CLI and the managed launcher's bundle.
+  for (const accepted of [
+    '/r/node_modules/@earendil-works/pi-coding-agent/dist/cli.js',
+    '/r/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js',
+    'C:\\r\\node_modules\\@earendil-works\\pi-coding-agent\\dist\\cli.js',
+    'C:\\r\\node_modules\\@earendil-works\\pi-coding-agent\\dist\\bundle\\cli.js',
+  ])
+    assert.equal(isPiCliPath(accepted), true, accepted);
+  for (const refused of [
+    '/r/node_modules/@earendil-works/pi-coding-agent/dist/bundle/rpc-entry.js',
+    '/r/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli-runtime.js',
+    '/p/node_modules/other/dist/bundle/cli.js',
+    '/p/node_modules/@earendil-works/pi-coding-agent/dist/bundle/chunks/cli.js',
+    '/p/dist/bundle/cli.js',
+  ])
+    assert.equal(isPiCliPath(refused), false, refused);
 
   // A coordinator session shows the widget below the editor and refreshes it when a run settles.
   const pi = session();
