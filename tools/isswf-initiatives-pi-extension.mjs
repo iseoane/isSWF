@@ -658,8 +658,10 @@ function autoWake(pi, clock, current, readWork, redraw) {
   let alarm;
   const submission = new AsyncLocalStorage();
   let admitting;
+  let admitted;
   const cancel = () => {
     if (alarm) clock.clearTimeout(alarm.timer);
+    for (const ticket of [alarm, admitted?.ticket]) if (ticket) ticket.cancelled = true;
     alarm = undefined;
   };
   const reset = () => {
@@ -671,19 +673,27 @@ function autoWake(pi, clock, current, readWork, redraw) {
   async function fire(ticket) {
     if (ticket !== alarm || ticket.firing) return;
     ticket.firing = true;
-    const ready = () => {
+    // The conditions that still hold while Pi starts the turn; Pi counts itself as busy by then.
+    const wanted = () => {
       const ctx = current();
       const late = clock.now() - ticket.at;
       return (
-        ticket === alarm &&
+        !ticket.cancelled &&
         late >= 0 &&
         late < 30_000 &&
         ctx &&
         wakeIdentity(ctx) === ticket.identity &&
-        ctx.isIdle?.() === true &&
-        ctx.hasPendingMessages?.() === false &&
         ctx.ui.getEditorText?.() === ''
       );
+    };
+    const ready = () => {
+      const ctx = current();
+      return ticket === alarm && wanted() && ctx.isIdle?.() === true && ctx.hasPendingMessages?.() === false;
+    };
+    const stillWork = async () => {
+      if (!wanted()) return false;
+      const work = await readWork(wanted);
+      return wanted() && work.some((key) => ticket.work.includes(key));
     };
     try {
       if (!ready()) return;
@@ -693,7 +703,7 @@ function autoWake(pi, clock, current, readWork, redraw) {
       // settling run's async context, not this submission's. Admit only the
       // original chain, and expire it after this turn of the event loop.
       const token = Symbol();
-      admitting = { token, ready };
+      admitting = { token, ready, ticket, stillWork };
       try {
         submission.run(token, () => pi.sendUserMessage(RECONCILE));
         await yieldToLoop();
@@ -704,7 +714,9 @@ function autoWake(pi, clock, current, readWork, redraw) {
       // A retired Pi context throws. A failed or uncertain submission is never retried.
     } finally {
       if (ticket === alarm) {
-        cancel();
+        // An admitted turn keeps its ticket until Pi starts or drops it.
+        clock.clearTimeout(ticket.timer);
+        alarm = undefined;
         quota = undefined;
         await redraw();
       }
@@ -778,11 +790,27 @@ function autoWake(pi, clock, current, readWork, redraw) {
 
   return {
     reset,
+    // Pi runs input handlers, then model and auth preflight, then before_agent_start. The input
+    // handler admits the exact submission; `start` rechecks once Pi is starting the turn.
     admit(ctx) {
       if (!admitting || submission.getStore() !== admitting.token) return false;
-      const { ready } = admitting;
+      const { ready, ticket, stillWork } = admitting;
       admitting = undefined;
-      return ready() && wakeIdentity(ctx) === alarm.identity;
+      if (typeof ctx.abort !== 'function' || !ready() || wakeIdentity(ctx) !== ticket.identity) return false;
+      admitted = { ticket, stillWork };
+      return true;
+    },
+    // Aborting here stops the run at agent_start, before its first request. The call is not
+    // awaited: ctx.abort() waits for idle, which cannot happen from inside the run start.
+    async start(ctx) {
+      const turn = admitted;
+      if (!turn) return;
+      admitted = undefined;
+      let proceed = false;
+      try {
+        proceed = wakeIdentity(ctx) === turn.ticket.identity && (await turn.stillWork());
+      } catch {}
+      if (!proceed) ctx.abort();
     },
     async toggle(ctx) {
       if (consent) {
@@ -804,6 +832,7 @@ function autoWake(pi, clock, current, readWork, redraw) {
       return quota;
     },
     settled() {
+      admitted = undefined;
       if (request) loseProvenance();
     },
     status(ctx, work, observed) {
@@ -1097,6 +1126,10 @@ export default function (pi, io = {}) {
       if (isDirectorSkill(skill)) await activateDirector(ctx);
     } catch {}
     return undefined;
+  });
+
+  pi.on('before_agent_start', async (event, ctx) => {
+    if (wake && event?.prompt === RECONCILE) await wake.start(ctx);
   });
 
   pi.on('tool_call', async (event, ctx) => {
