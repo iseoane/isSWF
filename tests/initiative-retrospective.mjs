@@ -206,3 +206,22 @@ assert.deepEqual(
   renderLines({ initiatives: [], unopened: [], retrospectivePending: [{ id: 'I0104', title: 'Closed' }] }),
   ['⚠ retrospective line missing: I0104'],
 );
+
+// With three or more pending, the widget keeps one bounded line and the fullscreen view one card.
+{
+  const pending = ['I0045', 'I0046', 'I0047', 'I0048', 'I0049'].map((id) => ({ id, title: `Closed ${id}` }));
+  assert.deepEqual(renderLines({ initiatives: [], unopened: [], retrospectivePending: pending }), [
+    '⚠ 5 retrospective lines missing: I0045 I0046 I0047 +2',
+  ]);
+  assert.deepEqual(renderLines({ initiatives: [], unopened: [], retrospectivePending: pending.slice(0, 2) }), [
+    '⚠ retrospective line missing: I0045 I0046',
+  ]);
+  const { panelCards } = await load('tools/isswf-initiatives-pi-extension.mjs');
+  const snapshot = (retrospectivePending) => ({ initiatives: [], unopened: [], retrospectivePending });
+  const cards = (retrospectivePending) =>
+    panelCards(snapshot(retrospectivePending), new Map(), { shown: [], omitted: 0 }).filter((card) =>
+      /retrospective/u.test(card.join(' ')),
+    );
+  assert.deepEqual(cards(pending), [['5 retrospective lines missing: I0045 I0046 I0047 +2']]);
+  assert.deepEqual(cards(pending.slice(0, 2)), [['I0045 retrospective missing'], ['I0046 retrospective missing']]);
+}

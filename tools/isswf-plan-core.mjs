@@ -261,6 +261,19 @@ export function retrospectiveMissing(id, markdown, from = 0) {
   return decisions === undefined || !RETROSPECTIVE_LINE.test(decisions.join('\n'));
 }
 
+const RETROSPECTIVE_SUMMARY_FROM = 3;
+
+/** The one warning that replaces a line per initiative when `ids` (the closed initiatives without their retrospective line, in snapshot order) holds three or more: the count, the first three and how many remain. Undefined for fewer, which each pane lists as before. */
+export function retrospectiveSummary(ids) {
+  if (ids.length < RETROSPECTIVE_SUMMARY_FROM) return undefined;
+  return { count: ids.length, shown: ids.slice(0, 3), rest: ids.length - 3 };
+}
+
+/** The English text of a `retrospectiveSummary` result, in the form of the unopened line: `5 retrospective lines missing: I0045 I0046 I0047 +2`. */
+export function retrospectiveSummaryText({ count, shown, rest }) {
+  return `${count} retrospective lines missing: ${shown.join(' ')}${rest ? ` +${rest}` : ''}`;
+}
+
 /** The list items of `## Decisions` that name the retrospective as skipped or accepted, when `retrospectiveMissing` reports the plan: answers in a form `isswf-status` does not read. [] otherwise. */
 export function retrospectiveNearMisses(id, markdown, from = 0) {
   if (!retrospectiveMissing(id, markdown, from)) return [];
