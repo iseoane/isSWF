@@ -27,6 +27,8 @@ Integration: initiative-branch
 
 - 2026-12-20: Operator explicitly resumed I0114 after the quota stop. A002 ceased with F1 retained at 991a57d9; no concurrent writer. A003 uses the remaining correction cycle (2/2), Pi openai-codex/gpt-6.3-astra medium, subscription and model readiness confirmed, remaining quota unknown. No substitution, retry or budget reset. Review V002 pending.
 
+- 2026-12-20: Native access request: can the operator provide native Windows Pi and authenticated Claude Code sessions on Linux and Windows, or equivalent sanitized observations on the exact candidate? Local disposable Claude stopped at login; existing Windows CI has no interactive pane exercise. No credentials requested. Pending; keep the agreed J002 gate.
+
 ## J001
 
 - Status: completed
@@ -52,18 +54,22 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: in-progress
+- Status: blocked
 - Size: M, interactive layout and shared project data across two native platforms.
 - Objective: Show the active project, initiative and job cards, status, next step and live subagents in Pi with Claude-equivalent navigation and a usable narrow view.
 - Depends on: J001
 - Brief: [brief-r4.md](jobs/J002/brief-r4.md)
-- Blocker: None.
-- Next step: A003 final correction for narrow dock height on top of A002; verify both fixes and obtain delta review. Keep native comparisons mandatory before acceptance.
+- Blocker: Native Windows Pi and interactive Claude Code comparisons on Windows and Linux remain unavailable. Local isolated Claude stopped at login, and the hosted Windows workflow tests hooks, not interactive geometry. No self-hosted runner registered. Both correction cycles spent.
+- Next step: Obtain native observations for 686a734ee902b90c363ce7a521a5236ef63f3226 including project switching and narrow input, reconcile matrix and review any affected delta before integration. No J003 start while J002 remains blocked.
 
 ### Acceptance
 
 - Reserve the right column beside the transcript only. Keep the editor at full terminal width. Keep chat and editor usable during input, scrolling, resize and panel toggling. Show current project identity, meaningful progress and blockers, subagent state, elapsed time and last action. Distinguish no live runs, unavailable evidence and overflow; never show another project's runs.
 - Before accepting or integrating J002, complete the J001 capability matrix with native Pi and interactive Claude Code comparisons including geometry, focus, usage/reset availability, timers and safe resumption. Compare captures and native checks on Linux and Windows with Claude Code, including project switching and narrow screens. Preserve trusted-project gating and the separate director view. Update both language guides.
+
+### Evidence
+
+- [A002](jobs/J002/A002.md) and [A003](jobs/J002/A003.md) corrected missing evidence and narrow dock allocation. [V002](jobs/J002/V002.md) Standards pass, Spec pass, aggregate pass for the source delta through 686a734ee902b90c363ce7a521a5236ef63f3226. Coordinator job tier passed 35 checks (184.002 s); seven replay checks passed. F2 supplemental RED/GREEN replay 2.521 s. Linux Pi 1.10.0 captures verified by worker; native comparisons still gate acceptance. Full quality deferred to close.
 
 ## J003
 
