@@ -23,6 +23,13 @@ try {
   const all = makeRepo('statuses', [
     check('ok', node('-e', 'process.stdout.write("fine")')),
     check('bad', node('-e', 'process.stderr.write("broken thing"); process.exit(3)')),
+    check(
+      'lost',
+      node(
+        '-e',
+        'console.log("ok 1 - fine"); console.log("not ok 2 - lost test"); console.log("y".repeat(6000)); process.exit(1)',
+      ),
+    ),
     check('slow', node('-e', 'setInterval(() => {}, 1000)'), { timeoutSeconds: 1 }),
     check('launcher', ['npm', 'test']),
     check('unix-npm', ['/usr/bin/npm', 'test']),
@@ -36,11 +43,12 @@ try {
   assert.equal(ran.out.ok, true);
   assert.deepEqual(
     ran.out.results.map((result) => result.checkId),
-    ['ok', 'bad', 'slow', 'launcher', 'unix-npm', 'win-npx', 'exe-npm', 'batch', 'missing', 'elsewhere'],
+    ['ok', 'bad', 'lost', 'slow', 'launcher', 'unix-npm', 'win-npx', 'exe-npm', 'batch', 'missing', 'elsewhere'],
   );
   assert.deepEqual(statusOf(ran.out), {
     ok: 'passed',
     bad: 'failed',
+    lost: 'failed',
     slow: 'timeout',
     launcher: 'refused',
     'unix-npm': 'refused',
@@ -54,6 +62,11 @@ try {
   assert.equal(byId.ok.exitCode, 0);
   assert.equal(byId.bad.exitCode, 3);
   assert.match(byId.bad.stderrTail, /broken thing/u);
+  // Risk: the failing test's line lies before the kept tail (issue #87).
+  assert.equal(byId.lost.stdoutFirstFailure, 'not ok 2 - lost test');
+  assert.equal(byId.lost.stdoutTail.includes('lost test'), false);
+  assert.equal(byId.lost.stderrFirstFailure, null);
+  assert.equal(byId.ok.stdoutFirstFailure, null);
   assert.equal(byId.elsewhere.exitCode, null);
   assert.match(byId.launcher.message, /node <cli\.js>/u);
   assert.match(byId.batch.message, /node <cli\.js>/u);

@@ -14,6 +14,8 @@ Integration: initiative-branch
 - 2026-12-20: J003 changes how a read-only child's Read grant is enforced (`tools/isswf-dispatch-core.mjs`), which `REVIEW.md` reserves for the operator's separate approval. The coordinator asked whether to integrate J003 once its review passes; the operator answered "Si".
 - 2026-12-20: The operator asked to triage issue #90 (a malformed retrospective line in plan `## Decisions` commits silently and leaves the initiative in `retrospectivePending`) and add it to I0117. Triage against the code: `RETROSPECTIVE_LINE` (`tools/isswf-plan-core.mjs`) needs the canonical text, and the plan commit guard checks it only when another initiative starts. The coordinator chose the issue's option 1, the guard refuses a near-miss line and prints the canonical forms, because the rule is mechanically checkable (AGENTS.md) and a command that writes the line (option 2) adds machinery without a demonstrated need; the operator can change this before J006 starts. Added as J006 after J005; #90 relabeled `ready-for-agent`.
 - 2026-12-20: J005 widens what a read-only reviewer can read with the bound `content` tool, which `REVIEW.md` reserves for the operator's separate approval. The coordinator asked "¿integro J005 cuando pase su revisión?"; the operator answered "si dale!".
+- 2026-12-20: PR #91 (`initiative/I0117` to `main`) passed CI at 981795627b8e61b95b04a77cbb020e05e0d9bb33, which also settles J001's check-quality. The coordinator asked "¿Fusiono el PR #91 en main con `isswf-integrate initiative`?"; the operator answered "ok, revisa el estado de main por posibles conflictos". Main had only two I0114 records commits, and the PR was `MERGEABLE`/`CLEAN`; merged with `isswf-integrate initiative`.
+- Operator 2026-12-20: retrospective accepted. It runs jointly with the I0114 retrospective when I0114 closes ("dejemos la retrospectiva de I0117 y la hacemos conjunta con la de la I0114"); the record path is added once written.
 
 ## J001
 
@@ -112,13 +114,13 @@ Integration: initiative-branch
 
 ## J006
 
-- Status: in-progress
+- Status: completed
 - Size: S, near-miss refusal in the plan commit guard, tests and docs
 - Objective: A plan commit whose `## Decisions` holds a retrospective line that is almost but not exactly canonical is refused with the canonical forms (#90)
 - Depends on: J005
 - Brief: [brief-r1.md](jobs/J006/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker for A001 on i0117-j006-a001
+- Next step: None.
 
 ### Acceptance
 
@@ -126,4 +128,6 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V001 fail on records only (F1 Pi evidence, F2 measured budget), fixed by records-only A002; V002 pass; job-tier stamp at 24a38a1c; RED/GREEN replayed by review-prepare (matched)
+- merge risk: medium (V002)
+- Initiative: PR #91 merged at head 981795627b8e61b95b04a77cbb020e05e0d9bb33 on green CI (run https://github.com/iseoane/isSWF/actions/runs/50662890476), merge commit 77aeaef2

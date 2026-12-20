@@ -210,6 +210,39 @@ function roleFieldViolations(text) {
     }));
 }
 
+const BULLET = /^\s*[-*]\s+/u;
+const LABELLED = /^([^:`<][^:]*:)(.*)$/u;
+const isPlaceholder = (value) => Boolean(value.trim()) && !filledValue(value);
+
+// A field of a new attempt is not left as the template's placeholder: on its label line, or as a bullet nested under it. The `Run:` line and the
+// record's own role fields have their own rules (`run-id-unfilled`, `role-field-unfilled`) and are left to them.
+function placeholderViolations(text) {
+  const lines = text.split(/\r?\n/u);
+  const own = ROLE_FIELDS[parseRole(text)] ?? [];
+  const violations = [];
+  for (const [index, line] of lines.entries()) {
+    if (!BULLET.test(line)) continue;
+    const bare = bareLine(line);
+    const labelled = LABELLED.exec(bare);
+    let field;
+    if (labelled) {
+      if (!isPlaceholder(labelled[2])) continue;
+      field = labelled[1];
+    } else if (indentOf(line) > 0 && isPlaceholder(bare)) {
+      const parent = lines.slice(0, index).findLast((above) => BULLET.test(above) && indentOf(above) < indentOf(line));
+      field = LABELLED.exec(bareLine(parent ?? ''))?.[1];
+    }
+    if (!field || field === 'Run:' || own.includes(field)) continue;
+    violations.push({
+      code: 'placeholder-unfilled',
+      field,
+      line: index + 1,
+      message: `"${field}" (line ${index + 1}) still holds the template placeholder: fill the value, delete the line where the template says to (a role-only line of another role, or Visual captures: without a matched surface), or write "not applicable: <reason>" or "None." when the field does not apply`,
+    });
+  }
+  return violations;
+}
+
 // A new record states its memory and index use when the brief it cites says a tool was available. An empty value or the
 // template's unfilled placeholder states nothing, in the brief as in the record.
 function memoryViolations(text, brief) {
@@ -267,7 +300,7 @@ function selectedMethods(brief) {
 // A new attempt of a brief that selects isswf-tdd holds a pair line the handoff replays (read by its own parser) or states why there is none
 // as `none: <reason>`; this covers every role, so a coordinator correction or merge record states its reason instead of being exempt.
 const NO_PAIR_REASON = /^(?:[-*]\s+)?none:\s*(\S.*)$/iu;
-const statesNoPairReason = (line) => filledValue(NO_PAIR_REASON.exec(line)?.[1]);
+export const statesNoPairReason = (line) => filledValue(NO_PAIR_REASON.exec(line)?.[1]);
 function tddPairsViolations(text, brief) {
   if (!brief || !selectedMethods(brief).includes('isswf-tdd')) return [];
   const lines = pairLines(text);
@@ -1085,6 +1118,7 @@ const TEMPLATE_RULES = new Map([
     'memory-line-missing',
     'run-id-unknown',
     'role-field-unfilled',
+    'placeholder-unfilled',
     'method-application-missing',
     'reference-application-missing',
     'method-assessment-missing',
@@ -1168,6 +1202,7 @@ export function checkRecord({
             ...checkViolations(text),
             ...stampViolations(text, stamps),
             ...roleFieldViolations(text),
+            ...placeholderViolations(text),
             ...changedPathsLabelViolations(text),
             ...changedPathViolations(text, diffPaths),
             ...visualCaptureViolations(text, visual),
