@@ -22,6 +22,7 @@ import {
   reportedChecks,
   roundViolations,
   ruleHint,
+  statesNoPairReason,
   withRuleHints,
 } from './isswf-record-check-core.mjs';
 import { siblingRecordsOf } from './isswf-launch-notes.mjs';
@@ -141,7 +142,7 @@ async function briefTargetBase({ target, git, brief, checkpoint }) {
 /**
  * Refuses a brief that lists no check: the handoff replays the commands the brief at `checkpoint` names (the same text `namedChecks`
  * reads), so without one a reviewer receives only the range check. Whether the listed checks cover the affected behavior is the
- * reviewer's judgment; the tool requires at least one.
+ * reviewer's judgment; the tool requires at least one. Returns the commands the brief lists.
  */
 async function assertBriefChecks({ target, git, initiative, job, brief, checkpoint }) {
   // The handoff's own, more specific refusals (job not in progress, brief absent) come first, as in the handoff.
@@ -149,7 +150,9 @@ async function assertBriefChecks({ target, git, initiative, job, brief, checkpoi
   await requireBrief(target, briefOf(brief, target), git, checkpoint);
   const text = gitOr(git, ['show', `${checkpoint}:${briefOf(brief, target).path}`]);
   if (text === undefined) throw recordError('brief-not-found');
-  if (briefChecks(text).length === 0) throw recordError('brief-no-checks', { field: 'brief' });
+  const allowed = new Set(briefChecks(text));
+  if (allowed.size === 0) throw recordError('brief-no-checks', { field: 'brief' });
+  return allowed;
 }
 
 // The most pairs one review replays, each at its RED and GREEN commit; the time one run may take and the time the whole replay may take.
@@ -173,6 +176,10 @@ async function candidateAttempts({ target, git, candidate }) {
     .map((name) => ({ id: name.slice(0, 4), text: gitOr(git, ['show', `${candidate}:${directory}${name}`]) ?? '' }));
 }
 
+/** Why a pair's command can never replay whatever its commits are, or undefined: the brief at the checkpoint must list it and it must be a `node tests/<file>.mjs` command. */
+const commandDefect = (command, allowed) =>
+  !allowed.has(command) ? 'not-in-brief' : replayCommand(command) === undefined ? 'not-eligible' : undefined;
+
 /**
  * The pairs to replay and what is left out, each with its reason. A pair runs only when the brief at the checkpoint lists its command; the
  * attempt supplies the commits. RED must be a strict ancestor of GREEN and GREEN an ancestor of the candidate. A pair several attempts record
@@ -191,17 +198,15 @@ function replayPlan({ git, attempts, allowed, candidate }) {
     }
     const argv = replayCommand(command);
     const [from, to] = [sha(red), sha(green)];
-    const reason = !allowed.has(command)
-      ? 'not-in-brief'
-      : argv === undefined
-        ? 'not-eligible'
-        : from === undefined || to === undefined
-          ? 'commit-not-found'
-          : !ancestor(to, candidate)
-            ? 'commit-not-in-candidate'
-            : from === to || !ancestor(from, to)
-              ? 'red-not-ancestor-of-green'
-              : undefined;
+    const reason =
+      commandDefect(command, allowed) ??
+      (from === undefined || to === undefined
+        ? 'commit-not-found'
+        : !ancestor(to, candidate)
+          ? 'commit-not-in-candidate'
+          : from === to || !ancestor(from, to)
+            ? 'red-not-ancestor-of-green'
+            : undefined);
     if (reason) {
       skips.push({ attempt, command, reason });
       continue;
@@ -214,6 +219,31 @@ function replayPlan({ git, attempts, allowed, candidate }) {
   for (const group of all.slice(REPLAY_LIMIT))
     for (const attempt of group.attempts) skips.push({ attempt, command: group.command, reason: 'replay-limit' });
   return { pairs: all.slice(0, REPLAY_LIMIT), skips };
+}
+
+const PAIR_FIX =
+  'The replay runs a pair written as `RED <sha> GREEN <sha> `node tests/<file>.mjs [plain arguments]``, a command the brief lists under "Checks and expected evidence:". When the project\'s tests cannot run as `node tests/<file>.mjs`, write `none: <reason>` in the field and report the RED and GREEN commits with their observed output in the Method application report, for the reviewer to judge.';
+
+/**
+ * Refuses a candidate whose latest attempt declares a RED/GREEN pair line the replay cannot run (`unreadable`, `not-in-brief` or
+ * `not-eligible`, classified as `replayPlan` does), so the worker corrects its record while its context is fresh. A `none: <reason>`
+ * line is not a pair. Older attempts and commit faults are not refused; they stay skips of the replay.
+ */
+async function assertReplayablePairs({ target, git, allowed, candidate }) {
+  const [latest] = await candidateAttempts({ target, git, candidate });
+  if (latest === undefined) return;
+  const violations = replayRequests([latest]).flatMap((entry) => {
+    const reason = entry.reason ?? commandDefect(entry.command, allowed);
+    return reason && !statesNoPairReason(entry.line ?? '')
+      ? [{ attempt: entry.attempt, line: entry.line ?? entry.command, reason }]
+      : [];
+  });
+  if (violations.length === 0) return;
+  throw recordError('replay-pair-not-replayable', {
+    field: latest.id,
+    violations,
+    detail: `${latest.id} declares a RED/GREEN pair the review replay cannot run: ${violations.map((entry) => `${entry.line} (${entry.reason})`).join('; ')}. ${PAIR_FIX}`,
+  });
 }
 
 /** Replays each pair's RED and GREEN in turn within the time budget, the way `classifyReplay` reads the run; nothing here throws for a faulty run. */
@@ -586,7 +616,8 @@ export async function prepareReview({
   const attempt = await latestAttempt(target);
   await assertRecordedChecks({ target, git, attempt, candidate: candidateSha });
   const priorTexts = await Promise.all(prior.map((id) => recordText(target, git, id).then((text) => text ?? '')));
-  await assertBriefChecks({ target, git, initiative, job, brief, checkpoint: checkpointSha });
+  const allowed = await assertBriefChecks({ target, git, initiative, job, brief, checkpoint: checkpointSha });
+  await assertReplayablePairs({ target, git, allowed, candidate: candidateSha });
   const checkout =
     worktree === undefined
       ? undefined

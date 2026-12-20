@@ -61,7 +61,12 @@ const nativeReadRule = (path, subtree = false) => {
     process.platform === 'win32' ? `//${path[0].toLowerCase()}${path.slice(2).replaceAll('\\', '/')}` : `//${path}`;
   return subtree ? `${text}/**` : text;
 };
-const factoryAgentsRule = `Read(${nativeReadRule(join(realSource, '.agents'), true)})`;
+// The two directory rules of a Claude reviewer, researcher and planner: the factory root's `.agents/` and
+// `.factory/templates/`.
+const factoryDirectoryRules = [
+  `Read(${nativeReadRule(join(realSource, '.agents'), true)})`,
+  `Read(${nativeReadRule(join(realSource, '.factory', 'templates'), true)})`,
+];
 const RUN_LINE_SUFFIX = /\nRun line for your attempt record \(copy it as is\): - Run: dispatch id=\S+ dir=.*$/u;
 const BRIEF = '.factory/initiatives/I0001/jobs/J001/brief-r1.md';
 const MEDIUM_BRIEF = '.factory/initiatives/I0001/jobs/J001/brief-r3.md';
@@ -1774,6 +1779,100 @@ try {
       );
     }
 
+    // The brief's `Referenced input paths` join the content allowlist after the changed paths, `REVIEW.md` and the brief and before the consumers, so a bound reviewer reads the files the brief names; only existing files count, and they fill only the room under the limit.
+    {
+      const { reviewBindings } = await import(pathToFileURL(join(source, 'tools/git-evidence-bindings.mjs')));
+      const briefAt = (revision) => `.factory/initiatives/I0001/jobs/J001/brief-r${revision}.md`;
+      const withField = (field) =>
+        `# brief\n\n## Inputs and bases\n\n${field}\n- Grounding or prior evidence: \`src/other.mjs\` read at the base.\n`;
+      const manyInputs = Array.from({ length: 70 }, (_, i) => `inputs/f${i}.md`);
+      for (const name of ['docs/in-a.md', 'src/in-b.mjs', 'docs/dir/inside.md', 'src/other.mjs', ...manyInputs])
+        await put(join(project, name), `${name}\n`);
+      await put(
+        join(project, briefAt(6)),
+        withField(
+          '- Referenced input paths: `docs/in-a.md:12-30`, `src/in-b.mjs`, `docs/dir`, `docs/missing.md`, `src\\win.mjs`, `docs/in-a.md`.',
+        ),
+      );
+      await put(
+        join(project, briefAt(7)),
+        withField('- Referenced input paths:\n  - `docs/in-a.md:12-30`\n  - `src/in-b.mjs:3`\n  - `docs/dir`'),
+      );
+      await put(
+        join(project, briefAt(8)),
+        withField(`- Referenced input paths: ${manyInputs.map((name) => `\`${name}\``).join(', ')}.`),
+      );
+      const commit = (message) => {
+        git('add', '-A');
+        git(
+          '-c',
+          'user.name=Fixture',
+          '-c',
+          'user.email=fixture@example.invalid',
+          '-c',
+          'commit.gpgsign=false',
+          'commit',
+          '-qm',
+          message,
+        );
+        return git('rev-parse', 'HEAD');
+      };
+      const inputsBase = commit('briefs with referenced inputs');
+      await put(join(project, 'reviewed.txt'), 'second candidate change\n');
+      const inputsCandidate = commit('inputs candidate');
+      const contentPaths = async (briefPath, consumers = []) => {
+        const made = await reviewHandoff({
+          project,
+          initiative: 'I0001',
+          job: 'J001',
+          brief: BRIEF,
+          checkpoint: inputsBase,
+          base: inputsBase,
+          candidate: inputsCandidate,
+          out: join(root, `handoff-inputs-${briefPath.slice(-5, -3)}`),
+          host: 'claude',
+        });
+        const envelope = JSON.parse(await readFile(made.handoff.path, 'utf8'));
+        const path = join(root, `handoff-inputs-${briefPath.slice(-5, -3)}.json`);
+        await writeFile(
+          path,
+          `${JSON.stringify({ ...envelope, consumers: { path: join(root, 'x.consumers.json'), bytes: 1, sha256: '0'.repeat(64), source: 'git-grep', files: consumers, truncated: [] } })}\n`,
+        );
+        const lines = made.promptLines.map((line) => (line.startsWith('handoff: ') ? `handoff: ${path}` : line));
+        const task = `Review the candidate.\nbrief: ${briefPath}\ncheckpoint ${inputsBase}\nbase ${inputsBase}\n${lines.join('\n')}\n`;
+        return (await reviewBindings({ project, task }))['isswf.git-evidence.content/1'].paths;
+      };
+      const head = (revision) => ['reviewed.txt', 'REVIEW.md', briefAt(revision)];
+      assert.deepEqual(
+        await contentPaths(briefAt(6), ['src/user.mjs', 'docs/in-a.md']),
+        [...head(6), 'docs/in-a.md', 'src/in-b.mjs', 'src/user.mjs'],
+        'the two existing input files join once, after the brief and before the consumers; the line suffix is dropped and the directory, missing, malformed and other-field paths are skipped',
+      );
+      assert.deepEqual(
+        await contentPaths(briefAt(7)),
+        [...head(7), 'docs/in-a.md', 'src/in-b.mjs'],
+        'nested bullets under the label are read too',
+      );
+      const crowded = await contentPaths(briefAt(8), ['src/user.mjs']);
+      assert.deepEqual(
+        crowded,
+        [...head(8), ...manyInputs.slice(0, 61)],
+        'the inputs fill the room under the limit, never refuse the review, and leave the consumers out',
+      );
+      assert.deepEqual(
+        await contentPaths(BRIEF, ['src/user.mjs']),
+        ['reviewed.txt', 'REVIEW.md', BRIEF, 'src/user.mjs'],
+        'a brief without the field gives the allowlist without inputs',
+      );
+      assert.deepEqual(
+        await contentPaths(briefAt(9), ['src/user.mjs']),
+        ['reviewed.txt', 'REVIEW.md', briefAt(9), 'src/user.mjs'],
+        'a brief that cannot be read at the checkpoint adds nothing and does not refuse the launch',
+      );
+      // Later cases diff from the shared checkpoint, so this block's files and commits leave with it.
+      git('reset', '--hard', candidate);
+    }
+
     const piTask = taskFor((await handoff('pi')).promptLines);
     const piResult = await run('reviewer-pi', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask });
     assert.equal(piResult.status, 'finished');
@@ -2164,13 +2263,13 @@ try {
     assert.ok(claudeAllowedAt > 0, 'a bound Claude review grants the handoff files in the Read allowlist');
     assert.deepEqual(
       claudeResult.argv[claudeAllowedAt + 1].split(','),
-      claudeHandoffFiles.map((path) => `Read(${nativeReadRule(path)})`).concat(factoryAgentsRule),
+      claudeHandoffFiles.map((path) => `Read(${nativeReadRule(path)})`).concat(factoryDirectoryRules),
       'the bound allowlist grants exactly the verified handoff files, one rule per file',
     );
     assert.equal(
       claudeResult.argv[claudeAllowedAt + 1].split(',').filter((entry) => entry.includes('*')).length,
-      1,
-      'the bound allowlist emits no glob rule except the factory .agents directory',
+      2,
+      'the bound allowlist emits no glob rule except the factory .agents and .factory/templates directories',
     );
     assert.match(
       claudeResult.note ?? '',
@@ -2181,6 +2280,11 @@ try {
       claudeResult.note ?? '',
       /`\.agents\/\*\*` allowlist rule/u,
       'claudeResult: the note names the factory root .agents/ grant beside the handoff-file reads',
+    );
+    assert.match(
+      claudeResult.note ?? '',
+      /`\.factory\/templates\/\*\*` allowlist rule/u,
+      'claudeResult: the note names the factory root .factory/templates/ grant beside the .agents/ grant',
     );
     const claudeBindings = JSON.parse(bindingEntry.value);
     assertBindings(claudeBindings);
@@ -2447,6 +2551,11 @@ try {
       /`\.agents\/\*\*` allowlist rule/u,
       'unboundClaude: the note names the factory root .agents/ grant beside the handoff-file reads',
     );
+    assert.match(
+      unboundClaude.note ?? '',
+      /`\.factory\/templates\/\*\*` allowlist rule/u,
+      'unboundClaude: the note names the factory root .factory/templates/ grant beside the .agents/ grant',
+    );
     assert.equal(
       unboundClaude.argv.includes('--mcp-config'),
       false,
@@ -2469,13 +2578,13 @@ try {
       unboundClaude.argv[wideAllowedAt + 1].split(','),
       [wideHandoff.handoff.path, wideHandoff.envelope.diff.path]
         .map((path) => `Read(${nativeReadRule(path)})`)
-        .concat(factoryAgentsRule),
+        .concat(factoryDirectoryRules),
       'the allowlist grants exactly the verified handoff files, one rule per file',
     );
     assert.equal(
       unboundClaude.argv[wideAllowedAt + 1].split(',').filter((entry) => entry.includes('*')).length,
-      1,
-      'the allowlist emits no glob rule except the factory .agents directory',
+      2,
+      'the allowlist emits no glob rule except the factory .agents and .factory/templates directories',
     );
 
     // A handoff whose envelope also names a review-guide copy and a remerge diff names those files in the policy too.
@@ -2578,13 +2687,13 @@ try {
         mergeHandoff.envelope.remergeDiffs[0].path,
       ]
         .map((path) => `Read(${nativeReadRule(path)})`)
-        .concat(factoryAgentsRule),
+        .concat(factoryDirectoryRules),
       'the merge review grants exactly the verified handoff files, one rule per file',
     );
     assert.equal(
       unboundMerge.argv[mergeAllowedAt + 1].split(',').filter((entry) => entry.includes('*')).length,
-      1,
-      'the merge review emits no glob rule except the factory .agents directory',
+      2,
+      'the merge review emits no glob rule except the factory .agents and .factory/templates directories',
     );
 
     // A handoff prepared with `--since` also names its delta diff in the policy and the Read allowlist — one more envelope
@@ -2668,13 +2777,13 @@ try {
     assert.ok(deltaAllowedAt > 0, 'the delta review grants the handoff files in the Read allowlist');
     assert.deepEqual(
       unboundDelta.argv[deltaAllowedAt + 1].split(','),
-      deltaFiles.map((path) => `Read(${nativeReadRule(path)})`).concat(factoryAgentsRule),
+      deltaFiles.map((path) => `Read(${nativeReadRule(path)})`).concat(factoryDirectoryRules),
       'the delta review grants exactly the verified handoff files, one rule per file',
     );
     assert.equal(
       unboundDelta.argv[deltaAllowedAt + 1].split(',').filter((entry) => entry.includes('*')).length,
-      1,
-      'the delta review emits no glob rule except the factory .agents directory',
+      2,
+      'the delta review emits no glob rule except the factory .agents and .factory/templates directories',
     );
     assert.match(
       unboundDelta.note ?? '',
@@ -2748,13 +2857,13 @@ try {
     assert.ok(boundDeltaAllowedAt > 0, 'the bound delta review grants the handoff files in the Read allowlist');
     assert.deepEqual(
       boundDelta.argv[boundDeltaAllowedAt + 1].split(','),
-      boundDeltaFiles.map((path) => `Read(${nativeReadRule(path)})`).concat(factoryAgentsRule),
+      boundDeltaFiles.map((path) => `Read(${nativeReadRule(path)})`).concat(factoryDirectoryRules),
       'the bound delta allowlist grants exactly the verified handoff files, one rule per file',
     );
     assert.equal(
       boundDelta.argv[boundDeltaAllowedAt + 1].split(',').filter((entry) => entry.includes('*')).length,
-      1,
-      'the bound delta allowlist emits no glob rule except the factory .agents directory',
+      2,
+      'the bound delta allowlist emits no glob rule except the factory .agents and .factory/templates directories',
     );
     assert.match(
       boundDelta.note ?? '',
@@ -2765,6 +2874,11 @@ try {
       boundDelta.note ?? '',
       /`\.agents\/\*\*` allowlist rule/u,
       'boundDelta: the note names the factory root .agents/ grant beside the handoff-file reads',
+    );
+    assert.match(
+      boundDelta.note ?? '',
+      /`\.factory\/templates\/\*\*` allowlist rule/u,
+      'boundDelta: the note names the factory root .factory/templates/ grant beside the .agents/ grant',
     );
 
     // A handoff prepared without `--out` lives in the system temp directory, so the grant there must still name files and never that directory.
@@ -2805,13 +2919,13 @@ try {
     ];
     assert.deepEqual(
       unboundTemp.argv[tempAllowedAt + 1].split(','),
-      tempFiles.map((path) => `Read(${nativeReadRule(path)})`).concat(factoryAgentsRule),
+      tempFiles.map((path) => `Read(${nativeReadRule(path)})`).concat(factoryDirectoryRules),
       'a default-out review grants exactly the verified handoff files and never a rule over the temp directory',
     );
     assert.equal(
       unboundTemp.argv[tempAllowedAt + 1].split(',').filter((entry) => entry.includes('*')).length,
-      1,
-      'a default-out review emits no glob rule except the factory .agents directory',
+      2,
+      'a default-out review emits no glob rule except the factory .agents and .factory/templates directories',
     );
     await Promise.all(tempFiles.map((path) => rm(path, { force: true })));
 
@@ -2926,8 +3040,8 @@ try {
         assert.ok(at > 0, `a Claude ${role} grants the factory .agents directory`);
         assert.deepEqual(
           result.argv[at + 1].split(','),
-          [factoryAgentsRule],
-          `a Claude ${role} allowlist is the one .agents rule and nothing wider`,
+          factoryDirectoryRules,
+          `a Claude ${role} allowlist is the .agents and .factory/templates rules and nothing wider`,
         );
         assert.equal(result.argv.indexOf('--allowed-tools', at + 1), -1, 'one allowlist argument');
         assert.equal(result.argv.includes('--permission-policy'), false, `a Claude ${role} adds no permission policy`);

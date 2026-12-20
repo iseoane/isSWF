@@ -1239,7 +1239,10 @@ try {
     attemptRecord(
       'A800',
       pairField(
-        pair(replayRed, replayGreen, 'node tests/replay.mjs') + pair(replayRed, replayGreen, 'node tests/extra.mjs'),
+        pair(replayRed, replayGreen, 'node tests/replay.mjs') +
+          pair(replayRed, replayGreen, 'node tests/extra.mjs') +
+          pair(replayRed, replayGreen, 'node tests/other.mjs') +
+          `  - RED ${replayRed} and GREEN ${replayGreen} \`node tests/replay.mjs\`\n`,
       ),
     ),
   );
@@ -1252,9 +1255,7 @@ try {
           pair(replayRed, replayGreen, 'node tests/crash.mjs') +
           pair(replayRed, replayGreen, 'node tests/absent.mjs') +
           pair(replayRed, replayGreen, 'node tests/locked.mjs') +
-          pair(replayGreen, replayRed, 'node tests/replay.mjs') +
-          pair(replayRed, replayGreen, 'node tests/other.mjs') +
-          `  - RED ${replayRed} and GREEN ${replayGreen} \`node tests/replay.mjs\`\n`,
+          pair(replayGreen, replayRed, 'node tests/replay.mjs'),
       ),
     ),
   );
@@ -1330,11 +1331,11 @@ try {
       .map(({ attempt, command, reason }) => ({ attempt, command, reason })),
     [
       { attempt: 'A901', command: 'node tests/replay.mjs', reason: 'red-not-ancestor-of-green' },
-      { attempt: 'A901', command: 'node tests/other.mjs', reason: 'not-in-brief' },
-      { attempt: 'A901', command: undefined, reason: 'unreadable' },
+      { attempt: 'A800', command: 'node tests/other.mjs', reason: 'not-in-brief' },
+      { attempt: 'A800', command: undefined, reason: 'unreadable' },
       { attempt: 'A800', command: 'node tests/extra.mjs', reason: 'replay-limit' },
     ],
-    'a reversed pair, an unlisted command, an unreadable line and the older attempt past the limit are each named with a reason',
+    'a reversed pair, and in an older attempt an unlisted command, an unreadable line and a pair past the limit, are each named with a reason',
   );
   assert.ok(
     replayBlock.skipped.some(
@@ -1400,6 +1401,10 @@ try {
   // Two preparations of the same candidate into one output directory, with a replayed pair, both succeed: the replay's elapsed time is not in the written bytes.
   const onePair = '\n- Checks and expected evidence:\n  - `node tests/replay.mjs`\n  - `git diff --check`\n';
   await write(BRIEF, briefText(onePair));
+  await write(
+    `${JOB}/A901.md`,
+    attemptRecord('A901', pairField(pair(replayRed, replayGreen, 'node tests/replay.mjs'))),
+  );
   git(root, 'add', '-A');
   git(root, 'commit', '-qm', 'one replay pair brief');
   const timedCandidate = git(root, 'rev-parse', 'HEAD');
@@ -1445,6 +1450,85 @@ try {
     'each pair is named with the skip reason',
   );
   await rm(skippedReplay.record);
+  // The latest attempt's pair lines the replay cannot run are refused before any worktree, record or handoff file exists; each line is
+  // named with its reason. What is not a pair, a pair of an older attempt and a commit fault prepare as before.
+  const pairBrief =
+    '\n- Checks and expected evidence:\n  - `node tests/replay.mjs`, `pnpm test:single tests/x.test.ts`\n  - `git diff --check`\n';
+  const latestCandidate = async (name, lines) => {
+    await write(BRIEF, briefText(pairBrief));
+    await write(`${JOB}/A950.md`, attemptRecord('A950', lines === undefined ? '' : pairField(lines)));
+    git(root, 'add', '-A');
+    git(root, 'commit', '-qm', name);
+    return git(root, 'rev-parse', 'HEAD');
+  };
+  const prepareLatest = (commit, label, extra = {}) =>
+    prepare(
+      {
+        '--checkpoint': commit,
+        '--candidate': commit,
+        '--base': undefined,
+        '--worktree': join(temp, `tree-${label}`),
+        '--out': join(temp, `out-${label}`),
+        ...extra,
+      },
+      { allow: false },
+    );
+  const unreadableLine = `RED ${replayRed} and GREEN ${replayGreen} \`node tests/replay.mjs\``;
+  for (const [label, lines, expected] of [
+    [
+      'not-eligible',
+      pair(replayRed, replayGreen, 'pnpm test:single tests/x.test.ts'),
+      [{ attempt: 'A950', line: 'pnpm test:single tests/x.test.ts', reason: 'not-eligible' }],
+    ],
+    [
+      'not-in-brief',
+      pair(replayRed, replayGreen, 'node tests/unlisted.mjs'),
+      [{ attempt: 'A950', line: 'node tests/unlisted.mjs', reason: 'not-in-brief' }],
+    ],
+    ['unreadable', `  - ${unreadableLine}\n`, [{ attempt: 'A950', line: `- ${unreadableLine}`, reason: 'unreadable' }]],
+    [
+      'mixed',
+      pair(replayRed, replayGreen, 'node tests/replay.mjs') +
+        pair(replayRed, replayGreen, 'pnpm test:single tests/x.test.ts'),
+      [{ attempt: 'A950', line: 'pnpm test:single tests/x.test.ts', reason: 'not-eligible' }],
+    ],
+  ]) {
+    const refusedCandidate = await latestCandidate(`latest ${label}`, lines);
+    for (const flags of [{}, { '--replay': 'skip' }]) {
+      const tag = `${label}${flags['--replay'] ?? ''}`;
+      const refused = prepareLatest(refusedCandidate, tag, flags);
+      await refuses(refused, 'replay-pair-not-replayable', tag);
+      assert.deepEqual(refused.violations, expected, `${tag}: each refused line is named with its reason`);
+      assert.match(refused.detail, /RED <sha> GREEN <sha> `node tests\/<file>\.mjs/u, `${tag}: the replayable form`);
+      assert.match(refused.detail, /none: <reason>/u, `${tag}: the fallback for a project that cannot run it`);
+      assert.match(refused.detail, /Method application report/u, `${tag}: where the commits are reported instead`);
+      assert.deepEqual(await readdir(join(temp, `out-${tag}`)).catch(() => []), [], `${tag}: no handoff file`);
+      assert.equal(existsSync(join(temp, `tree-${tag}`)), false, `${tag}: no review worktree`);
+    }
+  }
+  const noneReason = `- Required red/green commit pairs (if TDD selected): none: tests run as pnpm scripts; RED ${replayRed} and GREEN ${replayGreen} are in the Method application report\n`;
+  for (const [label, record, listed] of [
+    ['replayable', pairField(pair(replayRed, replayGreen, 'node tests/replay.mjs')), undefined],
+    ['none-reason', noneReason, undefined],
+    ['no-field', '', undefined],
+    ['commit-fault', pairField(pair('deadbeef', 'cafebabe', 'node tests/replay.mjs')), 'commit-not-found'],
+  ]) {
+    await write(BRIEF, briefText(pairBrief));
+    await write(`${JOB}/A950.md`, attemptRecord('A950', record));
+    git(root, 'add', '-A');
+    git(root, 'commit', '-qm', `latest ${label}`);
+    const accepted = prepareLatest(git(root, 'rev-parse', 'HEAD'), `accept-${label}`);
+    assert.equal(accepted.ok, true, `${label}: ${JSON.stringify(accepted)}`);
+    const acceptedBlock = await blockOf(accepted);
+    if (listed)
+      assert.ok(
+        acceptedBlock.skipped.some((entry) => entry.attempt === 'A950' && entry.reason === listed),
+        `${label}: a commit fault is skipped with its reason, not refused`,
+      );
+    await rm(accepted.record);
+    git(root, 'worktree', 'prune');
+  }
+  git(root, 'reset', '-q', '--hard', replayCandidate);
   git(root, 'worktree', 'remove', '--force', replayTree);
   git(root, 'checkout', '--', `${JOB}/A901.md`);
 

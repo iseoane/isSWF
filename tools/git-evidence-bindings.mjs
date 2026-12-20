@@ -35,6 +35,22 @@ const reviewPair = (task) => {
   return { base, candidate };
 };
 
+// The backticked values of the brief's `Referenced input paths` field, on its own line or in the bullets nested under it, without a trailing `:<line>` or `:<line>-<line>`.
+const referencedInputs = (text) => {
+  const lines = text.split('\n');
+  const start = lines.findIndex((line) => /^\s*[-*]\s+Referenced input paths\b/u.test(line));
+  if (start < 0) return [];
+  let end = start + 1;
+  while (end < lines.length && /^\s+\S/u.test(lines[end])) end += 1;
+  const values = [
+    ...lines
+      .slice(start, end)
+      .join('\n')
+      .matchAll(/`([^`\n]+)`/gu),
+  ].map((match) => match[1].replace(/:\d+(?:-\d+)?$/u, ''));
+  return values.filter(contentPath);
+};
+
 /**
  * The three evidence bindings for a review task: exactly the pair its prompt names, the project's primary clone, and the changed paths plus the review policy files.
  * A candidate worktree has a `.git` file, which the evidence tools refuse, so the repository is the primary clone that owns it and shares its commits.
@@ -69,6 +85,11 @@ export async function reviewBindings({ project, task }) {
   } catch (error) {
     throw fail('binding-refused', `the review evidence binding is refused: ${error.message}`);
   }
+  // A literal pathspec in the tree listing names one file at the commit; a directory, a submodule or a missing path is not a blob.
+  const isBlobAt = (commit, path) =>
+    / blob /u.test(
+      run(repository, ['ls-tree', '-z', '--full-tree', commit, '--', `:(literal)${path}`], 8192).toString('utf8'),
+    );
   const changed = run(
     repository,
     ['-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', '-z', base, candidate],
@@ -103,6 +124,22 @@ export async function reviewBindings({ project, task }) {
   // The brief path is the guard's: its own parser decides whether the task names one, and its reader resolves the path the same prompt wrote.
   const brief = BRIEF_PATH.test(task) ? checkReferences(task).path : undefined;
   const paths = [...new Set([...changed, 'REVIEW.md', ...(brief ? [brief] : [])])];
+  // The files the brief lists as referenced inputs, read at its checkpoint, are readable too, in the same spare room and before the consumers.
+  if (brief && contentPath(brief)) {
+    const text = (() => {
+      try {
+        return run(repository, ['cat-file', 'blob', `${checkReferences(task).checkpoint}:${brief}`], 1 << 20).toString(
+          'utf8',
+        );
+      } catch {
+        return '';
+      }
+    })();
+    for (const path of referencedInputs(text)) {
+      if (paths.length >= MAX_CONTENT_PATHS) break;
+      if (!paths.includes(path) && [base, candidate].some((commit) => isBlobAt(commit, path))) paths.push(path);
+    }
+  }
   // The consumers the handoff lists are readable at the candidate too, in the room the changed paths leave: a long list never turns a bound review unbound.
   const envelope = await readFile(handoffReferences(task).path, 'utf8').then(JSON.parse, () => undefined);
   const consumers = Array.isArray(envelope?.consumers?.files) ? envelope.consumers.files.filter(contentPath) : [];
@@ -123,7 +160,11 @@ export async function reviewBindings({ project, task }) {
   const bindings = {
     'isswf.git-evidence/1': { ...common, outputBytes: REVIEW_LIMITS.identity },
     'isswf.git-evidence.diff/1': { ...common, outputBytes: REVIEW_LIMITS.diff },
-    'isswf.git-evidence.content/1': { ...common, outputBytes: REVIEW_LIMITS.content, paths },
+    'isswf.git-evidence.content/1': {
+      ...common,
+      outputBytes: REVIEW_LIMITS.content,
+      paths,
+    },
   };
   // Each evidence call validates its own binding, so a value it rejects would fail every call inside the child while the launch reported `finished`.
   try {
