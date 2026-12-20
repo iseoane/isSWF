@@ -484,6 +484,30 @@ try {
     else if (file.endsWith('brief-r1.md')) await writeFile(file, '# Reconciliation fixture\n');
     else await rm(file);
   }
+  const mixed = (first, second, aggregate) => {
+    const [head, , , tail] = verdict(aggregate).split('\n');
+    const axis = (value) => `- Verdict: pass, fail, or inconclusive: ${value}`;
+    return [head, axis(first), axis(second), tail].join('\n');
+  };
+  // A fail axis with an explicitly inconclusive axis is a completed failed review.
+  for (const [first, second, aggregate, wakes] of [
+    ['fail', 'inconclusive', 'fail', true],
+    ['inconclusive', 'fail', 'fail', true],
+    ['fail', 'inconclusive', 'inconclusive', false],
+    ['fail', '', 'fail', false],
+    ['', 'fail', 'fail', false],
+    ['inconclusive', 'inconclusive', 'fail', false],
+    ['pass', 'inconclusive', 'fail', false],
+    ['pass', 'inconclusive', 'inconclusive', false],
+  ]) {
+    await writeFile(review, mixed(first, second, aggregate));
+    const host = await wakeSession();
+    await host.toggle();
+    await host.signal(windowHeaders());
+    assert.equal(host.alarms.size, Number(wakes), `${first}/${second}/${aggregate}`);
+    await host.emit('session_shutdown');
+    await rm(review);
+  }
   {
     const initiatives = dirname(work);
     const foreign = join(root, 'foreign-initiatives');
