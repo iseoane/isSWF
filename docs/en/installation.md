@@ -63,10 +63,14 @@ The panel shows the project folder, progress, the next eligible job, objectives,
 **AutoWakeUp in Pi** is **OFF** by default. Enabling it can consume quota: Pi can submit one model turn per qualifying five-hour window to ask the coordinator to reconcile existing work and report back. It grants no permission to start or resume work.
 
 1. Press **F8** and confirm to enable it for this session. Press **F8** again to cancel. **F7** only hides the view. Reloading, switching sessions or models, or navigating the session tree turns it off. Nothing is saved to settings.
-2. Look for the local time of the reset plus five minutes. Only `set` means a turn is scheduled. This requires at least 90% usage and an unblocked job in progress, in review or ready to integrate with a readable attempt or review result for a known brief. A plan alone is not enough.
-3. Leave Pi open and idle, with no draft or queued messages. Pi rechecks trust, session, model and matching work at delivery. New provider requests replace the quota evidence. Missing evidence, a failed recheck or a delay of 30 seconds or more skips the turn. Pi does not queue a retry.
+2. Look for the local time of the reset plus five minutes. Only `set` means a turn is scheduled. This requires at least 90% usage and an unblocked job in progress, in review or ready to integrate.
+3. Leave Pi open and idle, with no draft or queued messages. The extension rechecks trust, session, model and matching work. It skips the turn if a check fails, the timer is at least 30 seconds late, or Pi defers the input while finishing another turn. It does not retry.
 
-`unavailable` means there is no usable reset. Pi 1.10.0 must expose HTTP response headers and a matching stream for the current model. Direct Anthropic Claude needs unified five-hour utilization and reset; OpenAI Codex (including Astra) needs used percent and reset for exactly one 300-minute window, primary or secondary. These headers are not guaranteed. Codex WebSocket streams do not supply them through this event. The extension neither queries providers nor estimates usage from tokens.
+**Which work counts?** The plan must point to the newest local brief. The latest local attempt or review must explicitly name that brief and record a result: `complete` or `partial` for an attempt, or a consistent `pass` or `fail` across the review and its aggregate. A failed review can need reconciliation; it does not count as approval. A plan alone, a pending or inconclusive review, and records found only in another worktree do not qualify. If the brief or result changes, it no longer matches the scheduled work.
+
+`unavailable` means there is no usable reset. Each new request replaces the previous quota evidence. Pi 1.10.0 must expose the current model in the request, HTTP response headers and a matching stream from start to finish. Pi does not give these events a shared request ID. If requests overlap, a response repeats or a stream is interrupted, the extension stops using quota data until you reload Pi and opt in again.
+
+Direct Anthropic Claude needs unified five-hour utilization and reset; OpenAI Codex (including Astra) needs used percent and reset for exactly one 300-minute window, primary or secondary. These headers are not guaranteed. Codex WebSocket streams do not supply them through this event. The extension neither queries providers nor estimates usage from tokens.
 
 ### Director widget
 
