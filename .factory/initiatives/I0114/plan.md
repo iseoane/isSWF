@@ -90,15 +90,21 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: M, opt-in scheduling with provider-specific state and recovery checks.
 - Objective: Provide opt-in AutoWakeUp in Pi for Claude (Anthropic) and OpenAI Codex including Astra using trustworthy five-hour quota signals, at reset plus five minutes.
 - Depends on: J001
 - Brief: [brief-r2.md](jobs/J003/brief-r2.md)
 - Blocker: None.
-- Next step: Reassess the turn-start boundary, then A003 for V002 S1-S3 and review V003.
+- Next step: None.
 
 - [A002](jobs/J003/A002.md) at 3426b5da: job tier 35 passed, 55 outside selection. Review preparation 14.699 s; supplemental replay of seven correction pairs in Git archives 31.984 s, each assertion failed then passed. [V002](jobs/J003/V002.md) failed Standards and Spec, S1–S3 blocking. Review budget 3/3 spent.
+
+### Evidence
+
+- [A003](jobs/J003/A003.md) (Claude sonnet worker after the Codex quota stop) corrected V002 S1-S3 with three RED/GREEN pairs, replayed at review preparation (each RED an assertion failure, each GREEN passed). Installed Pi 1.10.0 S2 test: unchanged wake 1 provider request, each changed condition 0. [V003](jobs/J003/V003.md) (Claude opus) pass at 69b3affb49113eddef75b6ca6916797ec7d82bbf; [V004](jobs/J003/V004.md) delta pass at 22551a9880933d7eb5939b872e4f2e1be9bad2fa (oxfmt-only). Job tier stamp at c003ffb376489b0d653d8293b7b4e1492ace6af6 (110 s).
+- [PR #92](https://github.com/iseoane/isSWF/pull/92) merged at head 2d6fdd72ac3ba446a32ae68822a8c09e3177c2f6 on green CI (run 50677073580, ubuntu and windows); merge 8ef1d089fb38369d99a294f9db37e5c8ae35bebb. Close verification 90/90 passed at 8ef1d089 (282 s), [close-verification.json](close-verification.json).
+- merge risk: medium (V003)
 
 ### Acceptance
 
@@ -107,4 +113,4 @@ Integration: initiative-branch
 
 ## Proposals
 
-- 2026-12-20, operator report: review historical retrospective warnings in Claude Code and prevent the same backlog from filling Pi. The screenshot shows 16 consecutive closed-initiative warnings. Both use `tools/isswf-snapshot-core.mjs:484-511`; `tools/isswf-plan-core.mjs:228-242` treats an absent or malformed cutoff as applying to all initiatives. Check the adopting project's first applicable initiative and existing `<state>/retrospective.json` (`schemaVersion: 1`, numeric `from`) before considering any migration. Test both panels with many older closures, an actual missing decision after the cutoff, and explicit declines. Keep current omissions visible; do not infer historical refusals or edit other projects. Consider a collapsed summary for remaining warnings. Tracking only; no implementation or migration grant.
+- 2026-12-20, operator report: review historical retrospective warnings in Claude Code and prevent the same backlog from filling Pi. The screenshot shows 16 consecutive closed-initiative warnings. Both use `tools/isswf-snapshot-core.mjs:484-511`; `tools/isswf-plan-core.mjs:228-242` treats an absent or malformed cutoff as applying to all initiatives. Check the adopting project's first applicable initiative and existing `<state>/retrospective.json` (`schemaVersion: 1`, numeric `from`) before considering any migration. Test both panels with many older closures, an actual missing decision after the cutoff, and explicit declines. Keep current omissions visible; do not infer historical refusals or edit other projects. Consider a collapsed summary for remaining warnings. Tracking only; no implementation or migration grant. Accepted 2026-12-20 by the operator; I0118 (new initiative, preparation only), operator answer "1".
