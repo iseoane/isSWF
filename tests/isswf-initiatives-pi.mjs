@@ -245,6 +245,8 @@ try {
     const dock = new piTui.VStack(
       Array.from({ length: 6 }, (_, i) => ({ component: { children: i === 3 ? [editor] : [] } })),
     );
+    // Two editor rules and two footer rows surround the draft in the native dock.
+    dock.render = () => ['', ...editor.draft.split('\n'), '', '', ''];
     const original = new piTui.VStack([
       { component: chat, basis: 0, grow: 1 },
       { component: dock, basis: 'auto', grow: 0 },
@@ -277,8 +279,9 @@ try {
       return () => listeners.delete(fn);
     };
     const key = (data) => [...listeners].some((fn) => fn(data)?.consume);
-    function frame(columns = tui.terminal.columns) {
+    function frame(columns = tui.terminal.columns, rows = tui.terminal.rows) {
       tui.terminal.columns = columns;
+      tui.terminal.rows = rows;
       const widths = {};
       const visit = (item, width) => {
         if (item === chat || item === dock) {
@@ -287,7 +290,7 @@ try {
         }
         const node = item[layout]?.();
         if (!node) return item.render(width);
-        const entries = node.entries.filter((entry) => entry.visible?.({ width, height: 36 }) ?? true);
+        const entries = node.entries.filter((entry) => entry.visible?.({ width, height: rows }) ?? true);
         const fixed = entries.reduce((sum, entry) => sum + (Number(entry.basis) || 0), 0);
         return entries.flatMap((entry) =>
           visit(entry.component, node.type === 'hstack' ? entry.basis || width - fixed : width),
@@ -429,6 +432,32 @@ try {
     assert.equal(panel.key('typing'), false, 'text still reaches the editor');
     assert.equal(panel.tui.focus, panel.editor);
     assert.equal(panel.editor.draft, 'unfinished');
+    panel.editor.draft = 'one\ntwo\nthree\nfour';
+    panel.frame(48, 13);
+    panel.key('f6');
+    const limited = panel.frame().text;
+    assert.match(limited, /running/);
+    const fits = limited.split('\n').length <= 4; // Eight dock rows and one transcript row stay available.
+    panel.editor.draft += '\nfive\nsix';
+    panel.frame();
+    const afterGrowth = panel.key('left');
+    panel.key('escape');
+    panel.frame(48, 11);
+    panel.key('f6');
+    const short = panel.frame().text;
+    const clipped = panel.key('down');
+    assert.deepEqual(
+      { fits, afterGrowth, short, clipped },
+      { fits: true, afterGrowth: false, short: '', clipped: false },
+      'narrow details must fit above the native dock or release navigation to the editor',
+    );
+    panel.frame(48, 20);
+    assert.equal(panel.key('left'), false, 'more room does not steal focus back');
+    panel.key('f6');
+    assert.match(panel.frame().text, /running/);
+    assert.equal(panel.key('down'), true, 'browsing works again after resize');
+    panel.key('escape');
+    panel.frame(48, 36);
     assert.equal(panel.frame(160).widths.chat, 128);
     for (const id of ['extra', 'overflow', 'mismatch']) {
       await mkdir(join(root, 'rec', id));
