@@ -6,6 +6,7 @@ import { lstat, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { failureScanner } from './first-failure.mjs';
 import { runGit } from './git-evidence.mjs';
 
 const KIND = 'isswf.review-checks';
@@ -87,13 +88,20 @@ const clean = (spec) => git(spec, ['status', '--porcelain', '--untracked-files=a
 function tail(limit) {
   let bytes = 0;
   let kept = Buffer.alloc(0);
+  const scanner = failureScanner();
   return {
     add(chunk) {
+      scanner.add(chunk);
       bytes += chunk.length;
       kept = Buffer.concat([kept, chunk]);
       if (kept.length > limit) kept = kept.subarray(kept.length - limit);
     },
-    result: () => ({ bytes, truncated: bytes > kept.length, tail: kept.toString('utf8') }),
+    result: () => ({
+      bytes,
+      truncated: bytes > kept.length,
+      tail: kept.toString('utf8'),
+      firstFailure: scanner.result(),
+    }),
   };
 }
 
@@ -154,9 +162,11 @@ function hideDirectory(outcome, directory, real) {
   const forms = [
     ...new Set([directory, real].flatMap((path) => [pathToFileURL(path).href, path, path.replaceAll('\\', '/')])),
   ];
+  const replace = (text) => forms.reduce((value, form) => value.replaceAll(form, WORKTREE_PLACEHOLDER), text);
   const hide = (stream) => ({
     ...stream,
-    tail: forms.reduce((text, form) => text.replaceAll(form, WORKTREE_PLACEHOLDER), stream.tail),
+    tail: replace(stream.tail),
+    firstFailure: stream.firstFailure === null ? null : replace(stream.firstFailure),
   });
   return { ...outcome, stdout: hide(outcome.stdout), stderr: hide(outcome.stderr) };
 }

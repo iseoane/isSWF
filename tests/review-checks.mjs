@@ -64,10 +64,34 @@ try {
   assert.equal(block.cleanAfterChecks, true);
   assert.equal(block.passed, false);
   const [passing, noisy, missing] = block.checks;
-  assert.deepEqual([passing.exitCode, passing.stdout.tail], [0, 'ok']);
+  assert.deepEqual([passing.exitCode, passing.stdout.tail, passing.stdout.firstFailure], [0, 'ok', null]);
   assert.equal(noisy.exitCode, 3);
   assert.deepEqual([noisy.stderr.bytes, noisy.stderr.truncated, noisy.stderr.tail.length], [1 << 20, true, 256]);
   assert.equal(missing.error, 'ENOENT');
+
+  // Risk: the failing test's line lies before the kept tail, so a reviewer cannot name it (issue #87).
+  const script = (body) => ['node', '-e', body];
+  const split = 'process.stdout.write("a\\nnot "); setTimeout(() => process.stdout.write("ok 2 - split line\\n"), 100)';
+  const [lost, halves, long, named] = (
+    await runReviewChecks({
+      ...spec([
+        script(
+          'console.log("ok 1 - fine"); console.log("not ok 2 - lost test"); console.log("y".repeat(1000)); process.exitCode = 1',
+        ),
+        script(split),
+        script('console.log("not ok 3 " + "z".repeat(2000) + "é")'),
+        // Risk: the scratch worktree's name in the line would make a repeated run write other bytes.
+        { argv: script('console.log("not ok 1 - " + process.cwd())'), commit: first },
+      ]),
+      tailBytes: 256,
+    })
+  ).checks;
+  assert.equal(lost.stdout.firstFailure, 'not ok 2 - lost test');
+  assert.equal(lost.stdout.tail.includes('lost test'), false, 'the tail no longer holds the failing line');
+  assert.equal(lost.stderr.firstFailure, null);
+  assert.equal(halves.stdout.firstFailure, 'not ok 2 - split line');
+  assert.equal(long.stdout.firstFailure, `not ok 3 ${'z'.repeat(503)}`);
+  assert.equal(named.stdout.firstFailure, 'not ok 1 - <replay-worktree>');
 
   // Risk: a timed-out check whose child keeps the pipes open must not hold the block past its timeout.
   const started = Date.now();
