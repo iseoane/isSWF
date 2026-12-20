@@ -1,7 +1,13 @@
 // No Node imports, like isswf-branch-guard-core.mjs: the Claude hooks module passes `$.process` and `$.fs`, and Pi passes `execFile` and `readFile`.
 import { targetDir } from './isswf-branch-guard-core.mjs';
 import { tokenize } from './isswf-command-core.mjs';
-import { parsePlan, planErrorDetail, retrospectiveFrom, retrospectiveMissing } from './isswf-plan-core.mjs';
+import {
+  parsePlan,
+  planErrorDetail,
+  retrospectiveFrom,
+  retrospectiveMissing,
+  retrospectiveNearMisses,
+} from './isswf-plan-core.mjs';
 import { BASE_BRANCH_CONFIG, baseBranchRef, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
 import { correctionChains } from './isswf-handoff-coverage-core.mjs';
 import {
@@ -207,6 +213,18 @@ async function retrospectiveProblems({ state, initiative, path, plan, all, root,
 }
 
 /**
+ * The `## Decisions` lines of a plan this commit records that answer the retrospective in a form `isswf-status` does not read; [] for an initiative below the `<state>/retrospective.json` cutoff.
+ * The cutoff is read as `retrospectiveProblems` reads it.
+ */
+async function retrospectiveNearMissLines({ state, initiative, plan, all, root, git, read }) {
+  const settings = `${state}/retrospective.json`;
+  const setting = all
+    ? await read(`${root}/${settings}`).catch(() => '')
+    : (await git(['show', `:${settings}`], root)).stdout;
+  return retrospectiveNearMisses(initiative, plan, retrospectiveFrom(setting));
+}
+
+/**
  * The `## Proposals` items a closing plan leaves without the operator's recorded decision, as refusal lines, or [] when the commit is not a close.
  * A close is detected as `closeProblems` detects it: every job completed where HEAD's plan had one that was not.
  */
@@ -408,6 +426,7 @@ function addCovers(earlier, path) {
  * It refuses a commit that would record an attempt or review record (`A###.md`, `V###.md`) that the record check rejects, read the same way.
  * It also refuses the commit that makes every job of an initiative completed unless that initiative's close verification record is passing and current (`closeProblems`).
  * It refuses the commit that starts an initiative while another closed without its retrospective decision line (`retrospectiveProblems`).
+ * It refuses a plan whose \`## Decisions\` answers the retrospective in a form \`isswf-status\` does not read (\`retrospectiveNearMissLines\`).
  * It refuses that closing commit while an item of the plan's `## Proposals` has no recorded operator decision (`undecidedProposals`).
  * It fails open: this guard enforces a process rule, not an authority, so a fault allows the command.
  * `git(argv, cwd)` resolves to `{ exitCode, stdout }`; `read(path)` resolves to a working-tree file's text; `launches()`, when given, resolves to the accepted dispatches the host sessions recorded.
@@ -419,7 +438,8 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
       proposals = [],
       violations = [],
       unresolved = [],
-      retrospectives = [];
+      retrospectives = [],
+      nearMisses = [];
     const segments = tokenize(command);
     for (const [position, segment] of segments.entries()) {
       if (segment.git?.subcommand !== 'commit') continue;
@@ -548,6 +568,20 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
           /* fail open */
         }
         try {
+          const lines = await retrospectiveNearMissLines({
+            state,
+            initiative,
+            plan: content.stdout,
+            all,
+            root,
+            git,
+            read,
+          });
+          if (lines.length) nearMisses.push({ initiative, lines });
+        } catch {
+          /* fail open */
+        }
+        try {
           const items = await undecidedProposals({ path, plan: content.stdout, root, git });
           if (items.length) proposals.push({ initiative, items });
         } catch {
@@ -561,7 +595,8 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
       !proposals.length &&
       !violations.length &&
       !unresolved.length &&
-      !retrospectives.length
+      !retrospectives.length &&
+      !nearMisses.length
     )
       return {};
     const unreadable = problems.length
@@ -589,10 +624,14 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
     );
     const unrecorded = retrospectives.map(
       ({ initiative, missing }) =>
-        `isSWF plan commit guard: git commit refused. This commit starts ${initiative}, and ${missing.join(', ')} closed without the retrospective decision line in its plan's \`## Decisions\` (references/closing.md, step 6): \`Operator <date>: retrospective skipped at close.\`, \`Operator <date>: retrospective accepted.\` or \`Coordinator <date>: retrospective skipped at close (no answer).\`. Record that line as a records-only commit, then commit this plan again.`,
+        `isSWF plan commit guard: git commit refused. This commit starts ${initiative}, and ${missing.join(', ')} closed without the retrospective decision line in its plan's \`## Decisions\` (references/closing.md, step 7): \`Operator <date>: retrospective skipped at close.\`, \`Operator <date>: retrospective accepted.\` or \`Coordinator <date>: retrospective skipped at close (no answer).\`. Record that line as a records-only commit, then commit this plan again.`,
+    );
+    const unreadRetrospective = nearMisses.map(
+      ({ initiative, lines }) =>
+        `isSWF plan commit guard: git commit refused. The \`## Decisions\` of ${initiative} answers the retrospective in a form \`isswf-status\` does not read:\n${lines.map((line) => `  ${line.trim()}`).join('\n')}\nRewrite it as one of \`Operator <date>: retrospective skipped at close.\`, \`Operator <date>: retrospective accepted.\` or \`Coordinator <date>: retrospective skipped at close (no answer).\`; any text, such as the operator's words, goes after the closing period of the form (\`- Operator 2026-12-20: retrospective skipped at close. Answer: "1 no".\`). Then commit the plan again.`,
     );
     return {
-      deny: `${[unreadable, malformed, ...open, ...undecided, ...unrecorded, ...unknownDir].filter(Boolean).join('\n\n').trim()}\nThis is a process rule, not a retry signal: do not rephrase the command to get past it.`,
+      deny: `${[unreadable, malformed, ...open, ...undecided, ...unrecorded, ...unreadRetrospective, ...unknownDir].filter(Boolean).join('\n\n').trim()}\nThis is a process rule, not a retry signal: do not rephrase the command to get past it.`,
     };
   } catch {
     return {};
