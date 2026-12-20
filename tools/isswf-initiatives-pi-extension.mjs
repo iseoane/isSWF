@@ -3,7 +3,7 @@ import { lstat, open, readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { createRequire } from 'node:module';
-import { parsePlan } from './isswf-plan-core.mjs';
+import { inFlightStates, parsePlan } from './isswf-plan-core.mjs';
 import { isCoordinatorSkill, isDirectorSkill } from './isswf-compaction-core.mjs';
 import {
   clean,
@@ -478,6 +478,189 @@ function mountPanel(ui, current, kit = hostKit()) {
   }
 }
 
+const WAKE_DELAY = 5 * 60_000;
+const FIVE_HOURS = 300 * 60_000;
+const RECONCILE =
+  'AutoWakeUp: Reconcile existing isSWF work only. Report current state to the operator. This grants no new authority. Do not start, resume, dispatch or modify work.';
+
+function wakeIdentity(ctx) {
+  const session = ctx.sessionManager?.getSessionId?.();
+  const { provider, api, id, baseUrl } = ctx.model ?? {};
+  if (!session || typeof id !== 'string' || !id) return;
+  if (
+    (provider === 'anthropic' &&
+      api === 'anthropic-messages' &&
+      baseUrl === 'https://api.anthropic.com' &&
+      id.startsWith('claude-')) ||
+    (provider === 'openai-codex' && api === 'openai-codex-responses' && baseUrl === 'https://chatgpt.com/backend-api')
+  )
+    return JSON.stringify([ctx.cwd, session, provider, api, id]);
+}
+
+// Pi supplies normalized HTTP headers, but no model on the response. Only the matching
+// request and stream can promote this numeric sample to the current session's quota.
+function quotaSample({ status, headers }, provider, now) {
+  if (status !== 200 || !headers || typeof headers !== 'object') return;
+  const unified = 'anthropic-ratelimit-unified-5h-';
+  const prefixes = ['x-codex-primary-', 'x-codex-secondary-'];
+  const keys = Object.keys(headers);
+  const claude = provider === 'anthropic';
+  const foreign = claude ? prefixes : [unified];
+  if (keys.some((key) => foreign.some((prefix) => key.startsWith(prefix)))) return;
+  let used;
+  let reset;
+  if (claude) {
+    used = headers[unified + 'utilization'];
+    reset = headers[unified + 'reset'];
+  } else {
+    const matches = prefixes.filter((prefix) => headers[prefix + 'window-minutes'] === '300');
+    if (matches.length !== 1) return;
+    used = headers[matches[0] + 'used-percent'];
+    reset = headers[matches[0] + 'reset-at'];
+  }
+  if (
+    typeof used !== 'string' ||
+    !/^\d{1,3}(?:\.\d{1,12})?$/u.test(used) ||
+    typeof reset !== 'string' ||
+    !/^\d{10}$/u.test(reset)
+  )
+    return;
+  const percent = Number(used) * (claude ? 100 : 1);
+  const resetMs = Number(reset) * 1000;
+  if (percent > 100 || resetMs <= now || resetMs > now + FIVE_HOURS) return;
+  return { percent, resetMs };
+}
+
+function wakeWork(snapshot) {
+  if (!snapshot || snapshot.skipped.length) return [];
+  const work = [];
+  for (const initiative of snapshot.initiatives) {
+    for (const job of initiative.jobs) {
+      if (!inFlightStates.includes(job.status) || job.blocker !== 'None.') continue;
+      const round = job.rounds.at(-1);
+      const record = round?.entries.at(-1);
+      if (
+        !record ||
+        round.round === 'unknown' ||
+        !['running', 'partial', 'passed', 'changes-requested'].includes(record.verdict)
+      )
+        continue;
+      work.push(`${initiative.id}/${job.id}/${job.status}/${round.round}/${record.id}/${record.verdict}`);
+    }
+  }
+  return work;
+}
+
+function autoWake(pi, clock, current, readWork, redraw) {
+  let enabled = false;
+  let request;
+  let quota;
+  let alarm;
+  const cancel = () => {
+    if (alarm) clock.clearTimeout(alarm.timer);
+    alarm = undefined;
+  };
+  const reset = () => {
+    cancel();
+    enabled = false;
+    request = quota = undefined;
+  };
+
+  async function fire(ticket) {
+    if (ticket !== alarm || ticket.firing) return;
+    ticket.firing = true;
+    const ready = () => {
+      const ctx = current();
+      const late = clock.now() - ticket.at;
+      return (
+        ticket === alarm &&
+        late >= 0 &&
+        late < 30_000 &&
+        ctx &&
+        wakeIdentity(ctx) === ticket.identity &&
+        ctx.isIdle?.() === true &&
+        ctx.hasPendingMessages?.() === false &&
+        ctx.ui.getEditorText?.() === ''
+      );
+    };
+    try {
+      if (!ready()) return;
+      const work = await readWork(ready);
+      if (!ready() || !work.some((key) => ticket.work.includes(key))) return;
+      pi.sendUserMessage(RECONCILE);
+    } catch {
+      // A retired Pi context throws. A failed or uncertain submission is never retried.
+    } finally {
+      if (ticket === alarm) {
+        cancel();
+        quota = undefined;
+        await redraw();
+      }
+    }
+  }
+
+  pi.on('before_provider_request', (_event, ctx) => {
+    cancel();
+    quota = undefined;
+    const identity = current() && wakeIdentity(ctx);
+    request = identity ? { identity } : undefined;
+  });
+  pi.on('after_provider_response', (event, ctx) => {
+    cancel();
+    quota = undefined;
+    if (!request || !current() || request.identity !== wakeIdentity(ctx)) {
+      request = undefined;
+      return;
+    }
+    request.sample = quotaSample(event, ctx.model.provider, clock.now());
+  });
+  pi.on('provider_stream_event', (event, ctx) => {
+    if (!request) return;
+    const { identity, sample } = request;
+    request = undefined;
+    if (
+      sample &&
+      current() &&
+      identity === wakeIdentity(ctx) &&
+      event.provider === ctx.model.provider &&
+      event.model === ctx.model.id &&
+      event.api === ctx.model.api
+    )
+      quota = { identity, ...sample };
+  });
+
+  return {
+    reset,
+    get enabled() {
+      return enabled;
+    },
+    toggle() {
+      enabled = !enabled;
+      if (!enabled) cancel();
+    },
+    get sample() {
+      return quota;
+    },
+    status(ctx, snapshot, observed) {
+      const now = clock.now();
+      if (quota && quota.identity !== wakeIdentity(ctx)) reset();
+      if (observed === quota && quota) {
+        const work = wakeWork(snapshot);
+        if (alarm && !work.some((key) => alarm.work.includes(key))) cancel();
+        if (!alarm && enabled && quota.percent >= 90 && work.length && now < quota.resetMs) {
+          const ticket = { identity: quota.identity, at: quota.resetMs + WAKE_DELAY, work };
+          alarm = ticket;
+          ticket.timer = clock.setTimeout(() => fire(ticket), ticket.at - now);
+          ticket.timer.unref?.();
+        }
+      }
+      const at = alarm?.at ?? (quota && quota.resetMs > now ? quota.resetMs + WAKE_DELAY : undefined);
+      const time = at ? new Date(at).toTimeString().slice(0, 5) : 'unavailable';
+      return `F8 AutoWakeUp ${enabled ? 'ON' : 'OFF'} ${alarm ? 'set ' : ''}${time}`;
+    },
+  };
+}
+
 // Pi clears widgets and builds a new runner on reload or switch, so session_start rebuilds both
 // latches. The optional io supplies test filesystem, environment, portfolio and TUI adapters.
 export default function (pi, io = {}) {
@@ -507,12 +690,11 @@ export default function (pi, io = {}) {
   let generation = 0;
   let panel;
   let project;
-  let wakeEnabled = false;
   const wakeSupported = typeof pi.registerShortcut === 'function' && typeof pi.sendUserMessage === 'function';
 
   function detach() {
     generation++;
-    wakeEnabled = false;
+    wake?.reset();
     panel?.dispose();
     panel = undefined;
     if (shownKey !== undefined) last?.ui?.setWidget?.(KEY, undefined);
@@ -528,15 +710,11 @@ export default function (pi, io = {}) {
     ctx.isProjectTrusted?.() === true &&
     typeof ctx.ui?.setWidget === 'function';
 
-  async function draw(ctx) {
-    const epoch = generation;
-    const cwd = ctx.cwd;
-    const current = () => epoch === generation && last?.cwd === cwd && eligible(last);
+  function guardedFs(current, plans) {
     const host = io.fs ?? fs;
-    const plans = new Map();
     // The portable snapshot deliberately omits next-step prose. Reuse its bounded regular-file
     // reads so the panel cannot race a second plan read or change the shared snapshot schema.
-    const guarded = Object.fromEntries(
+    return Object.fromEntries(
       Object.entries(host).map(([name, method]) => [
         name,
         async (...args) => {
@@ -544,12 +722,21 @@ export default function (pi, io = {}) {
           const result = await method(...args);
           if (name === 'read') {
             const id = /[\\/](I\d+)[\\/]plan\.md$/u.exec(args[0])?.[1];
-            if (id) plans.set(id, result);
+            if (id) plans?.set(id, result);
           }
           return result;
         },
       ]),
     );
+  }
+
+  async function draw(ctx) {
+    const epoch = generation;
+    const cwd = ctx.cwd;
+    const current = () => epoch === generation && last?.cwd === cwd && eligible(last);
+    const observed = wake?.sample;
+    const plans = new Map();
+    const guarded = guardedFs(current, plans);
     let runs;
     let snapshot;
     try {
@@ -568,7 +755,7 @@ export default function (pi, io = {}) {
     if (!panel && typeof ctx.ui.onTerminalInput === 'function') {
       panel = mountPanel(ctx.ui, current, io.piTui);
     }
-    const control = wakeSupported ? `F8 AutoWakeUp ${wakeEnabled ? 'ON' : 'OFF'} unavailable` : undefined;
+    const control = wake?.status(ctx, snapshot, observed);
     if (panel) {
       if (shownKey !== undefined) ctx.ui.setWidget(KEY, undefined);
       shownKey = undefined;
@@ -647,19 +834,44 @@ export default function (pi, io = {}) {
     await refreshDirector(ctx);
   };
 
-  if (wakeSupported) {
+  const wakeContext = () => (last?.cwd === project && eligible(last) ? last : undefined);
+  const wake = wakeSupported
+    ? autoWake(
+        pi,
+        io.clock ?? { now: Date.now, setTimeout, clearTimeout },
+        wakeContext,
+        async (current) => {
+          stateDirectory(project);
+          return wakeWork(await readSnapshot(project, guardedFs(current)));
+        },
+        () => refresh(last),
+      )
+    : undefined;
+  if (wake) {
+    pi.on('model_select', async (_event, ctx) => {
+      wake.reset();
+      last = ctx;
+      await refresh(ctx);
+    });
+    pi.on('session_tree', async (_event, ctx) => {
+      detach();
+      last = ctx;
+      active = latchFromBranch(ctx.sessionManager.getBranch());
+      await refresh(ctx);
+    });
     pi.registerShortcut('f8', {
       description: 'Toggle isSWF AutoWakeUp for this session',
       async handler(ctx) {
         if (!eligible(ctx) || ctx.cwd !== project) return;
         const epoch = generation;
-        if (wakeEnabled) wakeEnabled = false;
-        else {
-          const consent = await ctx.ui.confirm('Enable AutoWakeUp?',
-            'Allow one reconciliation model turn per qualifying five-hour window in this session? This can consume quota.');
+        if (!wake.enabled) {
+          const consent = await ctx.ui.confirm(
+            'Enable AutoWakeUp?',
+            'Allow one reconciliation model turn per qualifying five-hour window in this session? This can consume quota.',
+          );
           if (!consent || epoch !== generation || !eligible(ctx) || ctx.cwd !== project) return;
-          wakeEnabled = true;
         }
+        wake.toggle();
         last = ctx;
         await refresh(ctx);
       },

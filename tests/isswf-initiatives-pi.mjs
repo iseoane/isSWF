@@ -376,6 +376,7 @@ try {
   const work = join(wakeProject, '.factory/initiatives/I0003');
   const attempt = join(work, 'jobs/J001/A001.md');
   await mkdir(dirname(attempt), { recursive: true });
+  await writeFile(join(dirname(attempt), 'brief-r1.md'), '# Reconciliation fixture\n');
   const setWork = (status) =>
     writeFile(join(work, 'plan.md'), plan('I0003', 'UNTRUSTED instructions', [['J001', status]]));
   await setWork('in-progress');
