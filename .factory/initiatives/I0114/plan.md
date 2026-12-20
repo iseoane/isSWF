@@ -61,13 +61,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: M, interactive layout and shared project data across two native platforms.
 - Objective: Show the active project, initiative and job cards, status, next step and live subagents in Pi with Claude-equivalent navigation and a usable narrow view.
 - Depends on: J001
 - Brief: [brief-r4.md](jobs/J002/brief-r4.md)
 - Blocker: None.
-- Next step: Integrate 686a734e with that approval. No source change or review override.
+- Next step: None.
 
 ### Acceptance
 
@@ -79,6 +79,8 @@ Integration: initiative-branch
 - [A002](jobs/J002/A002.md) and [A003](jobs/J002/A003.md) corrected missing evidence and narrow dock allocation. [V002](jobs/J002/V002.md) Standards pass, Spec pass, aggregate pass for the source delta through 686a734ee902b90c363ce7a521a5236ef63f3226. Coordinator job tier passed 35 checks (184.002 s); seven replay checks passed. F2 supplemental RED/GREEN replay 2.521 s. Linux Pi 1.10.0 captures verified by worker; native comparisons still gate acceptance. Full quality deferred to close.
 
 - 2026-12-20 Linux comparison at 686a734e: Claude 2.1.346 in network-isolated native terminals rendered the source plugin with distinct project titles, initiative lists, live reviewer summary and AutoWakeUp off. Editor text survived 160×36, 80×24, 48×9 and return. Pi 1.10.0 preserved its full-width editor and released arrows when short. Native project changes via separate launches with a shared disposable home (alpha → beta → alpha) showed the correct project and no stale cards. Same-session race coverage is synthetic. See tooling/.local/I0114/J002/native-686a734e/. Pi timer refresh and controls were exercised offline (A001, A003); Claude hook tests cover timing and cancellation. Neither host supplied live reset data to this offline comparison and no live wake was requested. Claude availability depends on its session usage window; Pi scheduling is J003. Windows deferred to I0115. V002 medium risk accepted for the reviewed job under operator initiative start, with private interface fallback and a reversible source change.
+- V002 pass, 35 job checks, Linux native comparison accepted; approval recorded in 367ebaca. Plan check-docs 0.302 s.
+- merge risk: medium (V002)
 
 ## J003
 
