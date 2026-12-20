@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -483,6 +483,19 @@ try {
     if (file === attempt) await writeFile(attempt, result);
     else if (file.endsWith('brief-r1.md')) await writeFile(file, '# Reconciliation fixture\n');
     else await rm(file);
+  }
+  {
+    const initiatives = dirname(work);
+    const foreign = join(root, 'foreign-initiatives');
+    await rename(initiatives, foreign);
+    await symlink(foreign, initiatives, 'junction');
+    const host = await wakeSession();
+    await host.toggle();
+    await host.signal(windowHeaders());
+    assert.equal(host.alarms.size, 0, 'linked initiatives cannot supply local work');
+    await host.emit('session_shutdown');
+    await rm(initiatives);
+    await rename(foreign, initiatives);
   }
   for (const change of ['pass', 'brief', 'supersede', 'missing', 'unchanged']) {
     await writeFile(review, verdict('fail'));
