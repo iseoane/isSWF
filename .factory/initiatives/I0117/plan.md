@@ -11,6 +11,7 @@ Integration: initiative-branch
 - 2026-12-20: The coordinator warned that I0117 jobs change check tools (record check, review checks, dispatch launch), so `isswf-integrate` will likely refuse each with `gate-tamper-flagged`, and asked for one approval for every job. Operator: "Todos pre aprobados!". The coordinator passes `--gate-tamper-approved` for every I0117 job.
 - 2026-12-20: J001 V001 returned inconclusive: Standards pass, Spec AC4 unobserved because `node tools/check-quality.mjs` exits 1 at ec216735 from timeouts (isswf-review-prepare at 60 s) and time-budget failures while another project loads the machine (load 9-12). Run alone at the candidate, tests/isswf-review-prepare.mjs (76 s), tests/isswf-flow.mjs (51 s) and tests/isswf-integrate-initiative.mjs (78 s) exit 0; the candidate does not touch them. The reviewer advises accepting if check-quality passes. Asked the operator: "¿Acepto V001 con esta evidencia, o espero a que la máquina esté libre para repetir check-quality y aceptarlo si pasa?" Operator: "Mejor el. Check quality" (rerun check-quality and accept on a pass).
 - 2026-12-20: A second check-quality run at the candidate code (load 5.9 rising to 14) failed the same three tests. Asked: "1. pausas agent-depot, 2. espero a carga baja, 3. dejo que lo decida la CI del PR de la iniciativa"; operator: "3". The coordinator accepts V001 through its override line and integrates J001; the initiative pull request CI is the check-quality evidence.
+- 2026-12-20: J003 changes how a read-only child's Read grant is enforced (`tools/isswf-dispatch-core.mjs`), which `REVIEW.md` reserves for the operator's separate approval. The coordinator asked whether to integrate J003 once its review passes; the operator answered "Si".
 
 ## J001
 
@@ -52,13 +53,13 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: S, one Read rule beside the .agents rule, Claude and Pi
 - Objective: Reviewer and researcher launches can read the factory's record templates (#84)
 - Depends on: J002
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker for A001 on i0117-j003-a001
+- Next step: None.
 
 ### Acceptance
 
@@ -66,17 +67,18 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V002 pass; job-tier stamp at e04ce761; operator approved the grant change (plan Decisions)
+- merge risk: high (V002)
 
 ## J004
 
-- Status: pending
-- Size: S, review-prepare refusal, message and tests
+- Status: in-progress
+- Size: S, review-prepare refusal, message, template clause, tests and docs
 - Objective: isswf-review-prepare refuses, before dispatch, a RED/GREEN pair whose command the replay cannot run (#85)
 - Depends on: J003
-- Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare brief-r1 after J003 is integrated
+- Next step: Dispatch the worker for A001 on i0117-j004-a001
 
 ### Acceptance
 
