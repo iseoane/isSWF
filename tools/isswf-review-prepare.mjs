@@ -393,6 +393,18 @@ function checkoutWarning({ block, checkout }) {
 }
 
 /**
+ * The warning for a candidate no job-tier verification stamp covers, or undefined: read from the `no-stamp` floor the handoff already holds, so the
+ * stamp store is not read twice. Preparation goes on; the job tier is run before the last review round so a fix it forces lands inside the reviewed range.
+ */
+function stampWarning({ floors, candidate }) {
+  const floor = floors.find(({ source }) => source === 'no-stamp');
+  return (
+    floor &&
+    `candidate ${candidate}: ${floor.reason}; run \`isswf-verify --tier job\` on it before the last review round, so a fix the job tier forces lands inside the reviewed range`
+  );
+}
+
+/**
  * The violations of the job's existing attempt and review records, as the record check reports them with the target base, each
  * naming its file. The job's records are the ones its directory holds: the check reads files, so a name that exists only in a
  * branch or at `HEAD` is not one of them.
@@ -664,6 +676,7 @@ export async function prepareReview({
     checks,
     selection,
   });
+  const warnings = [warning, stampWarning({ floors: riskFloors.floors, candidate: candidateSha })].filter(Boolean);
   const recordPath = join(target.root, ...target.relative.split('/'), `${id}.md`);
   const lines = [
     `brief: ${briefOf(brief, target).path}`,
@@ -729,7 +742,7 @@ export async function prepareReview({
     priorReviews: prior,
     ...(baseFrom ? { baseFrom } : {}),
     ...(checkout ? { worktree: checkout.path, worktreeReused: checkout.reused } : {}),
-    ...(warning && { warnings: [warning] }),
+    ...(warnings.length > 0 && { warnings }),
     promptLines: lines,
     taskFile,
     recordDir,
