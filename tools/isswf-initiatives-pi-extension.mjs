@@ -630,6 +630,7 @@ async function wakeWork(snapshot, plans, host) {
 function autoWake(pi, clock, current, readWork, redraw) {
   let consent;
   let request;
+  let ambiguous = false;
   let quota;
   let alarm;
   let admitting;
@@ -639,6 +640,7 @@ function autoWake(pi, clock, current, readWork, redraw) {
   };
   const reset = () => {
     cancel();
+    if (request) ambiguous = true;
     consent = request = quota = undefined;
   };
 
@@ -682,35 +684,53 @@ function autoWake(pi, clock, current, readWork, redraw) {
     }
   }
 
-  pi.on('before_provider_request', (_event, ctx) => {
+  // Pi omits request IDs. Once an exchange overlaps or loses its end, even a
+  // later response could belong to it. Only a fresh extension can start over.
+  const loseProvenance = () => {
+    cancel();
+    ambiguous = true;
+    request = quota = undefined;
+  };
+  pi.on('before_provider_request', (event, ctx) => {
     cancel();
     quota = undefined;
+    if (request) return loseProvenance();
     const identity = current() && wakeIdentity(ctx);
     if (consent && consent.identity !== identity) reset();
-    request = identity ? { identity } : undefined;
+    if (ambiguous || !identity) return;
+    if (event.payload?.model !== ctx.model.id) return loseProvenance();
+    request = { identity, phase: 'request' };
   });
   pi.on('after_provider_response', (event, ctx) => {
-    cancel();
-    quota = undefined;
-    if (!request || !current() || request.identity !== wakeIdentity(ctx)) {
-      request = undefined;
-      return;
-    }
+    if (ambiguous || (!request && !current())) return;
+    if (request?.phase !== 'request' || !current() || request.identity !== wakeIdentity(ctx)) return loseProvenance();
+    request.phase = 'response';
     request.sample = quotaSample(event, ctx.model.provider, clock.now());
   });
   pi.on('provider_stream_event', (event, ctx) => {
-    if (!request) return;
+    if (ambiguous || (!request && !current())) return;
+    if (
+      !request ||
+      !current() ||
+      request.identity !== wakeIdentity(ctx) ||
+      event.provider !== ctx.model.provider ||
+      event.model !== ctx.model.id ||
+      event.api !== ctx.model.api
+    )
+      return loseProvenance();
+    const claude = event.provider === 'anthropic';
+    const type = event.data?.type;
+    const start = type === (claude ? 'message_start' : 'response.created');
+    if (request.phase !== 'stream') {
+      if (!start) return loseProvenance();
+      request.phase = 'stream';
+      return;
+    }
+    if (start || type === 'error' || type === 'response.failed') return loseProvenance();
+    if (claude ? type !== 'message_stop' : !['response.completed', 'response.done'].includes(type)) return;
     const { identity, sample } = request;
     request = undefined;
-    if (
-      sample &&
-      current() &&
-      identity === wakeIdentity(ctx) &&
-      event.provider === ctx.model.provider &&
-      event.model === ctx.model.id &&
-      event.api === ctx.model.api
-    )
-      quota = { identity, ...sample };
+    if (sample) quota = { identity, ...sample };
   });
 
   return {
@@ -740,7 +760,7 @@ function autoWake(pi, clock, current, readWork, redraw) {
       return quota;
     },
     settled() {
-      request = undefined;
+      if (request) loseProvenance();
     },
     status(ctx, work, observed) {
       const now = clock.now();
