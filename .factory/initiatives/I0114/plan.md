@@ -23,6 +23,8 @@ Integration: initiative-branch
 
 - 2026-12-20: Isolated Claude Code 2.1.311 from the locked host tests, Linux tmux 160×36 with disposable HOME and the source plugin, stopped at login before the pane could open. No account used. The repository has zero self-hosted GitHub runners. The hosted Windows quality matrix runs plugin checks, not interactive captures. May J002 start on the verified Linux Pi layout while keeping native Windows and interactive Claude comparisons mandatory before J002 acceptance and integration? Answer 2026-12-20: approved. Material revision 3: move the comparison gate to the working implementation, preserving it before integration. Alternative: retain J001 gate and supply native test sessions first. No additional J001 correction cycles.
 
+- 2026-12-20: Start J002 under the current initiative authorization through main, with the approved private fullscreen approach and full-width dock. J001 handoff: A003 proved layout in isolated Linux Pi 1.10.0, not parity; retain native comparisons before acceptance. One exclusive Pi worker, up to two corrections and three independent review rounds, 30 min per writer and 15 min per review, subscription only. No global setting changes. Coordinator owns delivery.
+
 ## J001
 
 - Status: completed
@@ -48,13 +50,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: M, interactive layout and shared project data across two native platforms.
 - Objective: Show the active project, initiative and job cards, status, next step and live subagents in Pi with Claude-equivalent navigation and a usable narrow view.
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Use the verified layout and interaction decisions from J001.
+- Next step: Implement and exercise the A003 layout through the shipped Pi extension, then reconcile native comparison gaps and exact-candidate review.
 
 ### Acceptance
 
