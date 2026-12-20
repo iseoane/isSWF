@@ -832,9 +832,7 @@ try {
     const started = [];
     if (piRoot) {
       const sdk = await import(pathToFileURL(join(piRoot, 'dist/index.js')).href);
-      const compat = await import(
-        pathToFileURL(join(piRoot, '../pi-ai/dist/compat.js')).href
-      );
+      const compat = await import(pathToFileURL(join(piRoot, '../pi-ai/dist/compat.js')).href);
       server = createServer((_request, response) => {
         requests++;
         response.statusCode = 500;
