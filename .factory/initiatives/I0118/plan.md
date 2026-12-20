@@ -11,13 +11,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: S, one bounded warning summary in three panes and their tests
 - Objective: Many closed initiatives without their retrospective line show as one bounded summary in the Claude pane, the Pi view and the director pane, while one or two still show by ID and title
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the A001 worker in `i0118-j001-a001` from the initiative tip.
+- Next step: None.
 
 ### Acceptance
 
@@ -25,7 +25,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V001 pass (low) at candidate 9f79aa2f; job tier passed in 153 s with stamp at 125f3ecf; handoff coverage ok
+- merge risk: low (V001)
 
 ## J002
 
