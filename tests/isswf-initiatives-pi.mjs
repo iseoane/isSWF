@@ -404,6 +404,7 @@ try {
       clearTimeout: (alarm) => alarms.delete(alarm),
     };
     const reads = watched();
+    const aborts = [];
     const io = { fs: reads.fs, ...controls(), clock, env: {} };
     if (send) io.api.sendUserMessage = send;
     const host = session({ cwd: wakeProject, branch, io });
@@ -414,6 +415,7 @@ try {
     ctx.hasPendingMessages = () => false;
     ctx.ui.getEditorText = () => '';
     ctx.ui.confirm = async () => true;
+    ctx.abort = () => aborts.push(true);
     await host.emit('session_start');
     const begin = (id = ctx.model.id) => host.emit('before_provider_request', { payload: { model: id } });
     const response = (headers, status = 200) => host.emit('after_provider_response', { headers, status });
@@ -437,6 +439,7 @@ try {
       ...io,
       reads,
       alarms,
+      aborts,
       begin,
       response,
       streamEvent,
@@ -811,6 +814,120 @@ try {
     if (change === 'idle') assert.match(turns.join(''), /^AutoWakeUp: Reconcile existing isSWF work only\./u);
     else assert.deepEqual(turns, [], `no deferred wake: ${change}`);
     await host.emit('session_shutdown');
+  }
+  // Pi starts the turn only after input handling and model/auth preflight, which can outlast the
+  // input admission. before_agent_start runs inside that start, and an abort requested there stops the
+  // run at agent_start, before the first request. With the installed Pi, hold preflight after admission.
+  const { createServer } = await import('node:http');
+  for (const change of ['none', 'cancel', 'draft', 'model', 'late', 'session', 'work']) {
+    const gate = Promise.withResolvers();
+    let requests = 0;
+    let real;
+    let server;
+    let stand;
+    const host = await wakeSession(codex, coordinator, (text, options) => {
+      submitted.push(stand ? stand(text) : real.session.sendUserMessage(text, options));
+    });
+    const submitted = [];
+    const started = [];
+    if (piRoot) {
+      const sdk = await import(pathToFileURL(join(piRoot, 'dist/index.js')).href);
+      const compat = await import(
+        pathToFileURL(join(piRoot, '../pi-ai/dist/compat.js')).href
+      );
+      server = createServer((_request, response) => {
+        requests++;
+        response.statusCode = 500;
+        response.end('{}');
+      }).listen(0, '127.0.0.1');
+      await new Promise((ready) => server.once('listening', ready));
+      const model = {
+        provider: 'local',
+        api: 'openai-completions',
+        id: 'm',
+        baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
+        name: 'm',
+        reasoning: false,
+        input: ['text'],
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        contextWindow: 1000,
+        maxTokens: 100,
+      };
+      const modelRuntime = new Proxy(
+        {
+          streamSimple: (target, context, options) => compat.streamSimple(target, context, { ...options, apiKey: 'k' }),
+          hasConfiguredAuth: () => true,
+          checkAuth: async () => ({}),
+          getModel: () => model,
+        },
+        { get: (target, key) => (key in target ? target[key] : () => undefined) },
+      );
+      const settingsManager = sdk.SettingsManager.inMemory({ retry: { enabled: false } });
+      const resourceLoader = new sdk.DefaultResourceLoader({
+        cwd: root,
+        agentDir: root,
+        settingsManager,
+        noExtensions: true,
+        noSkills: true,
+        noPromptTemplates: true,
+        noThemes: true,
+        extensionFactories: [
+          (pi) => {
+            pi.on('input', (event) => host.call('input', event));
+            pi.on('before_agent_start', (event, ctx) => {
+              host.ctx.abort = () => {
+                host.aborts.push(true);
+                ctx.abort();
+              };
+              started.push(true);
+              return host.call('before_agent_start', event);
+            });
+          },
+        ],
+      });
+      await resourceLoader.reload();
+      const { session } = await sdk.createAgentSession({
+        cwd: root,
+        agentDir: root,
+        model,
+        modelRuntime,
+        settingsManager,
+        resourceLoader,
+        sessionManager: sdk.SessionManager.inMemory(root),
+      });
+      await session.bindExtensions({});
+      session._validateModelAndAuth = () => gate.promise;
+      real = { session };
+    } else {
+      stand = async (text) => {
+        const decision = await host.call('input', { source: 'extension', text });
+        if (decision?.action === 'handled') return;
+        await gate.promise;
+        await host.call('before_agent_start', { prompt: text });
+        if (!host.aborts.length) requests++;
+      };
+    }
+    await host.toggle();
+    await host.signal(windowHeaders());
+    const [alarm] = host.alarms;
+    host.advance(due);
+    await alarm.callback();
+    assert.equal(requests, 0, 'held preflight');
+    if (change === 'cancel') await host.toggle();
+    if (change === 'draft') host.ctx.ui.getEditorText = () => 'new draft';
+    if (change === 'model') host.ctx.model = claude;
+    if (change === 'late') host.advance(due + 60_000);
+    if (change === 'session') host.ctx.sessionManager.getSessionId = () => 'other';
+    if (change === 'work') await setWork('blocked');
+    gate.resolve();
+    await Promise.all(submitted);
+    await new Promise((settle) => setImmediate(settle));
+    assert.equal(requests, Number(change === 'none'), `request count after ${change}`);
+    if (change === 'none') assert.equal(host.aborts.length, 0);
+    else assert.ok(host.aborts.length, `aborted after ${change}`);
+    server?.close();
+    await host.emit('session_shutdown');
+    await setWork('in-progress');
   }
   for (const invalidate of [
     (host) => host.toggle(),
