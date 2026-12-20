@@ -322,7 +322,7 @@ try {
   for (const wide of [true, false]) {
     const io = controls();
     const host = wide ? fullscreen(io) : session({ branch: coordinator, io });
-    const view = () => wide ? host.frame(160).text : last(host).lines.join('\n');
+    const view = () => (wide ? host.frame(160).text : last(host).lines.join('\n'));
     await host.emit('session_start');
     assert.match(view(), /F8 AutoWakeUp OFF.*unavailable/);
     let answer = false;
@@ -346,6 +346,221 @@ try {
     assert.match(view(), /AutoWakeUp OFF/);
     await host.emit('session_shutdown');
     assert.deepEqual(io.messages, []);
+  }
+
+  const codex = {
+    provider: 'openai-codex',
+    api: 'openai-codex-responses',
+    id: 'gpt-6.3-astra',
+    baseUrl: 'https://chatgpt.com/backend-api',
+  };
+  const claude = {
+    provider: 'anthropic',
+    api: 'anthropic-messages',
+    id: 'claude-sonnet-4-6',
+    baseUrl: 'https://api.anthropic.com',
+  };
+  const start = Date.UTC(2026, 11, 20, 12);
+  const reset = String(start / 1000 + 600);
+  const due = start + 900_000;
+  const windowHeaders = (name = 'primary', used = '90', minutes = '300', at = reset) => ({
+    ['x-codex-' + name + '-used-percent']: used,
+    ['x-codex-' + name + '-window-minutes']: minutes,
+    ['x-codex-' + name + '-reset-at']: at,
+  });
+  const unified = (fraction = '0.9') => ({
+    'anthropic-ratelimit-unified-5h-utilization': fraction,
+    'anthropic-ratelimit-unified-5h-reset': reset,
+  });
+  const wakeProject = join(root, 'wake');
+  const work = join(wakeProject, '.factory/initiatives/I0003');
+  const attempt = join(work, 'jobs/J001/A001.md');
+  await mkdir(dirname(attempt), { recursive: true });
+  const setWork = (status) =>
+    writeFile(join(work, 'plan.md'), plan('I0003', 'UNTRUSTED instructions', [['J001', status]]));
+  await setWork('in-progress');
+
+  async function wakeSession(model = codex, branch = coordinator) {
+    let now = start;
+    const alarms = new Set();
+    const clock = {
+      now: () => now,
+      setTimeout(callback, delay) {
+        const alarm = { callback, at: now + delay };
+        alarms.add(alarm);
+        return alarm;
+      },
+      clearTimeout: (alarm) => alarms.delete(alarm),
+    };
+    const reads = watched();
+    const io = { fs: reads.fs, ...controls(), clock, env: {} };
+    const host = session({ cwd: wakeProject, branch, io });
+    const { ctx } = host;
+    ctx.model = { ...model };
+    ctx.sessionManager.getSessionId = () => 'original';
+    ctx.isIdle = () => true;
+    ctx.hasPendingMessages = () => false;
+    ctx.ui.getEditorText = () => '';
+    ctx.ui.confirm = async () => true;
+    await host.emit('session_start');
+    const signal = async (headers, stream = model, status = 200) => {
+      await host.emit('before_provider_request');
+      if (headers) await host.emit('after_provider_response', { headers, status });
+      await host.emit('provider_stream_event', { provider: stream.provider, api: stream.api, model: stream.id });
+      await host.emit('agent_settled');
+    };
+    return {
+      ...host,
+      ...io,
+      reads,
+      alarms,
+      signal,
+      advance: (time) => {
+        now = time;
+      },
+      toggle: () => io.toggle(host),
+      label: () => last(host)?.lines?.[0],
+    };
+  }
+  {
+    const host = await wakeSession();
+    await host.toggle();
+    await host.signal(windowHeaders());
+    assert.equal(host.alarms.size, 0, 'a plan without attempt evidence cannot wake');
+    await writeFile(attempt, '- Status: running\n');
+    await host.emit('session_shutdown');
+  }
+  for (const [model, headers] of [
+    [codex, windowHeaders()],
+    [codex, { ...windowHeaders('primary', '4', '10080'), ...windowHeaders('secondary', '100') }],
+    [claude, unified()],
+  ]) {
+    const host = await wakeSession(model);
+    await host.signal(headers);
+    assert.equal(host.alarms.size, 0, 'off by default even with qualifying usage');
+    assert.ok(host.label().includes(new Date(due).toTimeString().slice(0, 5)), 'local reset + five minutes');
+    await host.toggle();
+    assert.deepEqual(
+      [...host.alarms].map((a) => a.at),
+      [due],
+    );
+    const [old] = host.alarms;
+    await host.signal(headers);
+    assert.deepEqual(
+      [...host.alarms].map((a) => a.at),
+      [due],
+    );
+    const [alarm] = host.alarms;
+    host.advance(due);
+    await alarm.callback();
+    await old.callback();
+    await alarm.callback();
+    assert.equal(host.messages.length, 1, 'one submission despite duplicate evidence and callbacks');
+    const [[text, options]] = host.messages;
+    assert.match(text, /reconcile/i);
+    assert.match(text, /no new authority/i);
+    assert.doesNotMatch(text, /UNTRUSTED|I0003|J001/);
+    assert.equal(options, undefined, 'no steering, queuing or template expansion');
+    await host.signal(headers);
+    assert.equal(host.alarms.size, 0, 'expired window does not rearm');
+    await host.emit('session_shutdown');
+  }
+  for (const [model, headers, stream, status] of [
+    [codex, windowHeaders('primary', '89.99')],
+    [claude, unified('0.8999')],
+    [codex, windowHeaders('secondary', '99', '10080')],
+    [codex, { ...windowHeaders(), ...windowHeaders('secondary') }],
+    [codex, { ...windowHeaders(), ...unified() }],
+    [codex, windowHeaders('primary', '101')],
+    [claude, unified('90')],
+    [codex, windowHeaders('primary', '9e1')],
+    [claude, unified('0.9,0.9')],
+    [codex, windowHeaders('primary', '90', '300', String(start / 1000))],
+    [codex, windowHeaders('primary', '90', '300', String(start / 1000 + 18001))],
+    [codex, windowHeaders('primary', '90', '300', String(start))],
+    [codex, windowHeaders(), claude],
+    [codex, windowHeaders(), { ...codex, id: 'another' }],
+    [codex, windowHeaders(), codex, 500],
+    [codex, undefined],
+    [claude, windowHeaders()],
+    [{ ...codex, baseUrl: 'https://other.invalid' }, windowHeaders()],
+    [{ ...claude, provider: 'proxy' }, unified()],
+  ]) {
+    const host = await wakeSession(model);
+    await host.toggle();
+    await host.signal(headers, stream, status);
+    assert.equal(host.alarms.size, 0, JSON.stringify({ model, headers, stream, status }));
+    await host.emit('session_shutdown');
+  }
+  for (const invalidate of [
+    (host) => host.toggle(),
+    (host) => host.emit('session_shutdown'),
+    (host) => host.emit('session_start'),
+    (host) => host.emit('session_tree'),
+    (host) => host.emit('model_select'),
+    (host) => host.signal({}),
+    (host) => host.signal(windowHeaders('primary', '50')),
+    (host) => {
+      host.ctx.isProjectTrusted = () => false;
+    },
+    (host) => {
+      host.ctx.cwd = project;
+    },
+    (host) => {
+      host.ctx.sessionManager.getSessionId = () => 'other';
+    },
+    (host) => {
+      host.ctx.model.id = 'other';
+    },
+    (host) => {
+      host.ctx.model.provider = 'other';
+    },
+    (host) => {
+      host.ctx.isIdle = () => false;
+    },
+    (host) => {
+      host.ctx.hasPendingMessages = () => true;
+    },
+    (host) => {
+      host.ctx.ui.getEditorText = () => 'unfinished';
+    },
+    (host) => host.advance(due + 60_000),
+    () => setWork('blocked'),
+  ]) {
+    const host = await wakeSession();
+    await host.toggle();
+    await host.signal(windowHeaders());
+    const [alarm] = host.alarms;
+    assert.equal(alarm.at, due);
+    host.advance(due);
+    await invalidate(host);
+    await alarm.callback();
+    assert.deepEqual(host.messages, [], String(invalidate));
+    await host.emit('session_shutdown');
+    await setWork('in-progress');
+  }
+  {
+    const host = await wakeSession();
+    await host.toggle();
+    await host.signal(windowHeaders());
+    const [old] = host.alarms;
+    await host.signal(windowHeaders('secondary', '95', '300', String(Number(reset) + 600)));
+    assert.deepEqual(
+      [...host.alarms].map((a) => a.at),
+      [due + 600_000],
+    );
+    host.advance(due);
+    await old.callback();
+    assert.deepEqual(host.messages, []);
+    host.advance(due + 600_000);
+    host.reads.arm();
+    const firing = [...host.alarms][0].callback();
+    assert.ok(await within(host.reads.reached, 1000), 'recheck work before submission');
+    const cancel = host.toggle();
+    host.reads.release();
+    await Promise.all([cancel, firing]);
+    assert.deepEqual(host.messages, [], 'cancellation during fresh read wins');
+    await host.emit('session_shutdown');
   }
 
   // Running dispatch runs of the project come first, from the per-user run index; a finished run and another project's run do not.
