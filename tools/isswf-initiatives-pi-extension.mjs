@@ -552,7 +552,7 @@ function wakeWork(snapshot) {
 }
 
 function autoWake(pi, clock, current, readWork, redraw) {
-  let enabled = false;
+  let consent;
   let request;
   let quota;
   let alarm;
@@ -562,8 +562,7 @@ function autoWake(pi, clock, current, readWork, redraw) {
   };
   const reset = () => {
     cancel();
-    enabled = false;
-    request = quota = undefined;
+    consent = request = quota = undefined;
   };
 
   async function fire(ticket) {
@@ -603,6 +602,7 @@ function autoWake(pi, clock, current, readWork, redraw) {
     cancel();
     quota = undefined;
     const identity = current() && wakeIdentity(ctx);
+    if (consent && consent.identity !== identity) reset();
     request = identity ? { identity } : undefined;
   });
   pi.on('after_provider_response', (event, ctx) => {
@@ -631,19 +631,30 @@ function autoWake(pi, clock, current, readWork, redraw) {
 
   return {
     reset,
-    get enabled() {
-      return enabled;
-    },
-    toggle() {
-      enabled = !enabled;
-      if (!enabled) cancel();
+    async toggle(ctx) {
+      if (consent) {
+        cancel();
+        consent = undefined;
+        return;
+      }
+      const token = { identity: wakeIdentity(ctx) };
+      consent = token;
+      const accepted = await ctx.ui.confirm(
+        'Enable AutoWakeUp?',
+        'Allow one reconciliation model turn per qualifying five-hour window in this session? This can consume quota.',
+      );
+      if (consent !== token) return;
+      if (accepted && current() && token.identity === wakeIdentity(ctx)) token.confirmed = true;
+      else consent = undefined;
     },
     get sample() {
       return quota;
     },
     status(ctx, snapshot, observed) {
       const now = clock.now();
-      if (quota && quota.identity !== wakeIdentity(ctx)) reset();
+      const identity = wakeIdentity(ctx);
+      if ((consent && consent.identity !== identity) || (quota && quota.identity !== identity)) reset();
+      const enabled = consent?.confirmed;
       if (observed === quota && quota) {
         const work = wakeWork(snapshot);
         if (alarm && !work.some((key) => alarm.work.includes(key))) cancel();
@@ -864,15 +875,9 @@ export default function (pi, io = {}) {
       async handler(ctx) {
         if (!eligible(ctx) || ctx.cwd !== project) return;
         const epoch = generation;
-        if (!wake.enabled) {
-          const consent = await ctx.ui.confirm(
-            'Enable AutoWakeUp?',
-            'Allow one reconciliation model turn per qualifying five-hour window in this session? This can consume quota.',
-          );
-          if (!consent || epoch !== generation || !eligible(ctx) || ctx.cwd !== project) return;
-        }
-        wake.toggle();
         last = ctx;
+        await wake.toggle(ctx);
+        if (epoch !== generation) return;
         await refresh(ctx);
       },
     });
