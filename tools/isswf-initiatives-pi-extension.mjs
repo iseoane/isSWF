@@ -169,7 +169,14 @@ async function projectRuns(project, host, env, platform, now) {
       }
     },
   };
-  const found = await readIndexedRuns(source, { indexDir, project, pidAlive });
+  const found = await readIndexedRuns(source, {
+    indexDir,
+    project,
+    pidAlive,
+    onUnreadableRun() {
+      incomplete = true;
+    },
+  });
   if (!available) return;
   const runs = found.filter(({ run, recordDir, dispatchId }) => {
     const entry = indexed.get(dispatchId);
