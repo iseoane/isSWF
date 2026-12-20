@@ -157,7 +157,11 @@ try {
     const handlers = new Map();
     const commands = new Map();
     extension.default(
-      { on: (name, handler) => handlers.set(name, handler), registerCommand: (name, spec) => commands.set(name, spec) },
+      {
+        on: (name, handler) => handlers.set(name, handler),
+        registerCommand: (name, spec) => commands.set(name, spec),
+        ...options.io?.api,
+      },
       options.io,
     );
     const widgets = [];
@@ -300,6 +304,48 @@ try {
       return { widths, text: lines.join('\n') };
     }
     return { ...host, frame, key, listeners, tui, original, widgets, editor };
+  }
+
+  function controls() {
+    const shortcuts = new Map();
+    const messages = [];
+    return {
+      api: {
+        registerShortcut: (key, spec) => shortcuts.set(key, spec),
+        sendUserMessage: (...args) => messages.push(args),
+      },
+      toggle: (host) => shortcuts.get('f8')?.handler(host.ctx),
+      messages,
+    };
+  }
+  const coordinator = [user(expanded('isswf-coordinator'))];
+  for (const wide of [true, false]) {
+    const io = controls();
+    const host = wide ? fullscreen(io) : session({ branch: coordinator, io });
+    const view = () => wide ? host.frame(160).text : last(host).lines.join('\n');
+    await host.emit('session_start');
+    assert.match(view(), /F8 AutoWakeUp OFF.*unavailable/);
+    let answer = false;
+    host.ctx.ui.confirm = async (title, text) => {
+      assert.match(`${title} ${text}`, /model turn/i);
+      return answer;
+    };
+    await io.toggle(host);
+    assert.match(view(), /AutoWakeUp OFF/);
+    answer = true;
+    await io.toggle(host);
+    assert.match(view(), /AutoWakeUp ON.*unavailable/);
+    if (wide) {
+      assert.match(host.frame(48).text, /F8 AutoWakeUp ON.*unavailable/);
+      assert.equal(host.editor.draft, 'unfinished');
+    }
+    await io.toggle(host);
+    assert.match(view(), /AutoWakeUp OFF/);
+    await io.toggle(host);
+    await host.emit('session_start', { reason: 'reload' });
+    assert.match(view(), /AutoWakeUp OFF/);
+    await host.emit('session_shutdown');
+    assert.deepEqual(io.messages, []);
   }
 
   // Running dispatch runs of the project come first, from the per-user run index; a finished run and another project's run do not.
