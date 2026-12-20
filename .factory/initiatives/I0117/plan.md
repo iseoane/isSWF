@@ -12,6 +12,7 @@ Integration: initiative-branch
 - 2026-12-20: J001 V001 returned inconclusive: Standards pass, Spec AC4 unobserved because `node tools/check-quality.mjs` exits 1 at ec216735 from timeouts (isswf-review-prepare at 60 s) and time-budget failures while another project loads the machine (load 9-12). Run alone at the candidate, tests/isswf-review-prepare.mjs (76 s), tests/isswf-flow.mjs (51 s) and tests/isswf-integrate-initiative.mjs (78 s) exit 0; the candidate does not touch them. The reviewer advises accepting if check-quality passes. Asked the operator: "¿Acepto V001 con esta evidencia, o espero a que la máquina esté libre para repetir check-quality y aceptarlo si pasa?" Operator: "Mejor el. Check quality" (rerun check-quality and accept on a pass).
 - 2026-12-20: A second check-quality run at the candidate code (load 5.9 rising to 14) failed the same three tests. Asked: "1. pausas agent-depot, 2. espero a carga baja, 3. dejo que lo decida la CI del PR de la iniciativa"; operator: "3". The coordinator accepts V001 through its override line and integrates J001; the initiative pull request CI is the check-quality evidence.
 - 2026-12-20: J003 changes how a read-only child's Read grant is enforced (`tools/isswf-dispatch-core.mjs`), which `REVIEW.md` reserves for the operator's separate approval. The coordinator asked whether to integrate J003 once its review passes; the operator answered "Si".
+- 2026-12-20: The operator asked to triage issue #90 (a malformed retrospective line in plan `## Decisions` commits silently and leaves the initiative in `retrospectivePending`) and add it to I0117. Triage against the code: `RETROSPECTIVE_LINE` (`tools/isswf-plan-core.mjs`) needs the canonical text, and the plan commit guard checks it only when another initiative starts. The coordinator chose the issue's option 1, the guard refuses a near-miss line and prints the canonical forms, because the rule is mechanically checkable (AGENTS.md) and a command that writes the line (option 2) adds machinery without a demonstrated need; the operator can change this before J006 starts. Added as J006 after J005; #90 relabeled `ready-for-agent`.
 
 ## J001
 
@@ -72,13 +73,13 @@ Integration: initiative-branch
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Size: S, review-prepare refusal, message, template clause, tests and docs
 - Objective: isswf-review-prepare refuses, before dispatch, a RED/GREEN pair whose command the replay cannot run (#85)
 - Depends on: J003
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker for A001 on i0117-j004-a001
+- Next step: None.
 
 ### Acceptance
 
@@ -86,21 +87,40 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V001 pass; job-tier stamp at 45942eeb
+- merge risk: medium (V001)
 
 ## J005
 
-- Status: pending
-- Size: S, content allowlist derivation and tests
+- Status: in-progress
+- Size: S, content allowlist source, tests and docs
 - Objective: The reviewer's content evidence tool can read the brief's Inputs to read (#86)
 - Depends on: J004
-- Brief: [brief-r1.md](jobs/J005/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare brief-r1 after J004 is integrated
+- Next step: Dispatch the worker for A001 on i0117-j005-a001
 
 ### Acceptance
 
 - The content allowlist adds the brief's Inputs to read paths that exist in the repository, after the changed paths and the brief and before the consumers, only in the room left below the 64-path cap, so a long list never makes a bound review unbound; imported modules are not added; tests
+
+### Evidence
+
+- None.
+
+## J006
+
+- Status: pending
+- Size: S, near-miss refusal in the plan commit guard, tests and docs
+- Objective: A plan commit whose `## Decisions` holds a retrospective line that is almost but not exactly canonical is refused with the canonical forms (#90)
+- Depends on: J005
+- Brief: [brief-r1.md](jobs/J006/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare brief-r1 after J005 is integrated
+
+### Acceptance
+
+- The plan commit guard refuses a commit whose staged plan `## Decisions` holds a line that names the retrospective as skipped or accepted but does not match `RETROSPECTIVE_LINE`, with a message listing the three canonical forms; canonical lines, notes after the canonical text and unrelated mentions of "retrospective" commit as before; Claude Code and Pi guard paths; tests and docs in both languages
 
 ### Evidence
 
