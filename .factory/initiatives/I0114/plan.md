@@ -21,21 +21,21 @@ Integration: initiative-branch
 
 - 2026-12-20: The operator requested and confirmed a full-width message editor below the conversation and right sidebar. Material revision 2: only the transcript shares its width with the rail. A002 proved a reserved column but narrowed the editor to 128 of 160 columns. A003 uses the second and final correction cycle, not a budget reset. No production edits or alternative layout approved by this experiment.
 
-- 2026-12-20: Isolated Claude Code 2.1.311 from the locked host tests, Linux tmux 160×36 with disposable HOME and the source plugin, stopped at login before the pane could open. No account used. The repository has zero self-hosted GitHub runners. The hosted Windows quality matrix runs plugin checks, not interactive captures. May J002 start on the verified Linux Pi layout while keeping native Windows and interactive Claude comparisons mandatory before J002 acceptance and integration? Pending. Recommended: move the comparison gate to the working implementation, preserving it before integration. Alternative: retain J001 gate and supply native test sessions first. No additional J001 correction cycles.
+- 2026-12-20: Isolated Claude Code 2.1.311 from the locked host tests, Linux tmux 160×36 with disposable HOME and the source plugin, stopped at login before the pane could open. No account used. The repository has zero self-hosted GitHub runners. The hosted Windows quality matrix runs plugin checks, not interactive captures. May J002 start on the verified Linux Pi layout while keeping native Windows and interactive Claude comparisons mandatory before J002 acceptance and integration? Answer 2026-12-20: approved. Material revision 3: move the comparison gate to the working implementation, preserving it before integration. Alternative: retain J001 gate and supply native test sessions first. No additional J001 correction cycles.
 
 ## J001
 
-- Status: awaiting-human
+- Status: completed
 - Size: S, bounded native capability and UX comparison.
 - Objective: Establish which Claude panel interactions and wake-up signals Pi can support on Linux and Windows with an isolated, compatibility-checked private fullscreen adapter and no global changes.
 - Depends on: None
 - Brief: [brief-r3.md](jobs/J001/brief-r3.md)
-- Blocker: May J002 start on the verified Linux Pi layout while keeping native Windows and interactive Claude comparisons mandatory before J002 acceptance and integration?
-- Next step: If approved, replan the gate without dropping native acceptance and prepare J002; otherwise obtain native captures before closing J001.
+- Blocker: None.
+- Next step: Carry native Windows and interactive Claude comparisons into J002 acceptance before integration. No production code was delivered by this assessment.
 
 ### Acceptance
 
-- Provide a capability matrix with native evidence for persistent reserved space, width changes, focus, shortcuts, project and job views, live runs, usage/reset availability, timers and safe resumption. Distinguish unsupported signals from missing permissions. Demonstrate layout on wide and narrow terminals; do not treat an overlay as equivalent without operator acceptance.
+- Provide a capability matrix with Linux Pi native evidence and explicit gaps for Windows and interactive Claude Code (native comparisons deferred to J002 by Decisions 2026-12-20) for persistent reserved space, width changes, focus, shortcuts, project and job views, live runs, usage/reset availability, timers and safe resumption. Distinguish unsupported signals from missing permissions. Demonstrate layout on wide and narrow terminals; do not treat an overlay as equivalent without operator acceptance.
 
 ### Grounding
 
@@ -59,7 +59,7 @@ Integration: initiative-branch
 ### Acceptance
 
 - Reserve the right column beside the transcript only. Keep the editor at full terminal width. Keep chat and editor usable during input, scrolling, resize and panel toggling. Show current project identity, meaningful progress and blockers, subagent state, elapsed time and last action. Distinguish no live runs, unavailable evidence and overflow; never show another project's runs.
-- Compare captures and native checks on Linux and Windows with Claude Code, including project switching and narrow screens. Preserve trusted-project gating and the separate director view. Update both language guides.
+- Before accepting or integrating J002, complete the J001 capability matrix with native Pi and interactive Claude Code comparisons including geometry, focus, usage/reset availability, timers and safe resumption. Compare captures and native checks on Linux and Windows with Claude Code, including project switching and narrow screens. Preserve trusted-project gating and the separate director view. Update both language guides.
 
 ## J003
 
