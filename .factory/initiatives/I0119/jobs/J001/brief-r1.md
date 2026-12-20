@@ -71,7 +71,7 @@
   - isswf-performance: not selected: the trigger does not apply.
   - isswf-observability: not selected: the trigger does not apply.
   - isswf-handoff: not selected: the coordinator prepares the review with isswf-review-prepare.
-- Required engineering references and application evidence: `.agents/roles/references/verification-principles.md` → the SDK reading of the variable and the RED/GREEN pair; `.agents/roles/references/bound-review-evidence.md` → the route stays bound with the same three approved tools.
+- Required engineering references and application evidence: `.agents/roles/references/verification-principles.md` → the SDK reading of the variable and the RED/GREEN pair; `.agents/hosts/bound-review-evidence.md` → the route stays bound with the same three approved tools.
 - Required-resource consumption evidence: the attempt's Required-resource consumption entry for the worker profile, isswf-tdd, isswf-security and verification principles.
 
 ## Independent review
@@ -85,7 +85,7 @@
 
 - Document-input checkpoint (full Git SHA): the commit that adds this brief.
 - Target codebase base (full Git SHA): 54162b39486fffc36f5d01e66828ad2f776a7363
-- Referenced input paths: `.factory/initiatives/I0119/plan.md`, `.factory/retrospectives/2026-12-20-i0117-i0114.md`, `tools/isswf-dispatch-core.mjs`, `tests/isswf-dispatch.mjs`, `docs/en/operations.md`, `docs/es/operations.md`, `.agents/roles/references/bound-review-evidence.md`.
+- Referenced input paths: `.factory/initiatives/I0119/plan.md`, `.factory/retrospectives/2026-12-20-i0117-i0114.md`, `tools/isswf-dispatch-core.mjs`, `tests/isswf-dispatch.mjs`, `docs/en/operations.md`, `docs/es/operations.md`, `.agents/hosts/bound-review-evidence.md`.
 - Initiative spec path and revision, if applicable: none.
 - Current plan path and revision, if applicable: `.factory/initiatives/I0119/plan.md` at the checkpoint.
 - Grounding or prior evidence: `tools/isswf-dispatch-core.mjs:138`, `191-207`, `756-762`, `1401-1412`, `1455-1465`, read at the target base; the four `/tmp/*.dispatch/stream.ndjson` files named in the Objective.
