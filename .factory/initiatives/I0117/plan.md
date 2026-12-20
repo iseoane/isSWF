@@ -1,0 +1,99 @@
+# I0117: Review evidence frictions reported by agent-depot
+
+Type: maintenance
+
+Integration: initiative-branch
+
+## Decisions
+
+- 2026-12-20: Issues #84-#88, opened from agent-depot I0038, were triaged against the code. Operator choices: #85 option (b), refuse a non-replayable pair at review prepare; #87 and #88 accepted. On the coordinator's recommendations the operator answered "ok a la iniciativa": #84 adds a read rule for the factory templates rather than copying them into the handoff, because the researcher launch has no handoff; #86 adds only the brief's Inputs to read to the content allowlist, not imported modules, because import parsing is per-language and would crowd the 64-path cap. The initiative is prepared only; jobs run serially in plan order.
+
+## J001
+
+- Status: pending
+- Size: XS, one record-check rule and its tests
+- Objective: Attempt records written by the coordinator with an unfilled <...> placeholder are refused by the record check (#88)
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare brief-r1 when the operator starts the initiative
+
+### Acceptance
+
+- isswf-record-check refuses an attempt record whose fields keep a template <...> placeholder, as role-field-unfilled does for role fields; filled records and existing committed records stay valid; tests
+
+### Evidence
+
+- None.
+
+## J002
+
+- Status: pending
+- Size: XS, review-checks log retention and tests
+- Objective: A failed check's retained log keeps the first failing test line, not only the last 2048 bytes (#87)
+- Depends on: J001
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare brief-r1 after J001 is integrated
+
+### Acceptance
+
+- When a named check fails, the review-checks record keeps the first failure line (for example a TAP not ok line) together with the tail, within a bounded size; tests
+
+### Evidence
+
+- None.
+
+## J003
+
+- Status: pending
+- Size: S, one Read rule beside the .agents rule, Claude and Pi
+- Objective: Reviewer and researcher launches can read the factory's record templates (#84)
+- Depends on: J002
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare brief-r1 after J002 is integrated
+
+### Acceptance
+
+- Reviewer and researcher launches read <factory-root>/.factory/templates/*.md through one more read-only rule limited to that directory; no other part of the factory root's .factory/ becomes readable; Pi launches have the same access or the gap is named; tests
+
+### Evidence
+
+- None.
+
+## J004
+
+- Status: pending
+- Size: S, review-prepare refusal, message and tests
+- Objective: isswf-review-prepare refuses, before dispatch, a RED/GREEN pair whose command the replay cannot run (#85)
+- Depends on: J003
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare brief-r1 after J003 is integrated
+
+### Acceptance
+
+- A declared pair whose command is not replayable is refused at prepare with a code and a message that names the replayable command form and what the worker does when its project cannot use it; replayable pairs are unaffected; tests and docs in both languages
+
+### Evidence
+
+- None.
+
+## J005
+
+- Status: pending
+- Size: S, content allowlist derivation and tests
+- Objective: The reviewer's content evidence tool can read the brief's Inputs to read (#86)
+- Depends on: J004
+- Brief: [brief-r1.md](jobs/J005/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare brief-r1 after J004 is integrated
+
+### Acceptance
+
+- The content allowlist adds the brief's Inputs to read paths that exist in the repository, after the changed paths and the brief and before the consumers, only in the room left below the 64-path cap, so a long list never makes a bound review unbound; imported modules are not added; tests
+
+### Evidence
+
+- None.
