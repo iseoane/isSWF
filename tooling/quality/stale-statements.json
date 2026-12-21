@@ -772,6 +772,31 @@
       "phrase": "enlaza las instalaciones bloqueadas del checkout del proyecto como hace el worktree de revisión",
       "reason": "the Spanish guide describes the same source order for the replay installs",
       "since": "I0122/J001"
+    },
+    {
+      "phrase": "When a reused `--worktree` kept every brief check from running",
+      "reason": "the warning also covers a project checkout when no `--worktree` was given",
+      "since": "I0122/J002"
+    },
+    {
+      "phrase": "Cuando un `--worktree` reutilizado impidió ejecutar todas las comprobaciones del brief",
+      "reason": "the Spanish guide describes the same wider warning",
+      "since": "I0122/J002"
+    },
+    {
+      "phrase": "`package-lock.json` is byte-identical to the candidate's",
+      "reason": "the lockfile comparison ignores line-ending conversion",
+      "since": "I0122/J002"
+    },
+    {
+      "phrase": "`package-lock.json` del proyecto es idéntico byte a byte al del candidato",
+      "reason": "the Spanish guide describes the same comparison",
+      "since": "I0122/J002"
+    },
+    {
+      "phrase": "refused with `checks-checkout-not-at-candidate` or `checks-checkout-not-clean`",
+      "reason": "the preparation skips the brief checks and warns instead of refusing",
+      "since": "I0122/J002"
     }
   ]
 }
