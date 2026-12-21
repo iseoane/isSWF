@@ -292,7 +292,18 @@ async function runReplays({ git, repository, gitExecutable, installSource, pairs
  * that does not run, and every replay left out, is recorded as skipped with its reason; the job-tier verify command's reason is `stamp`'s answer. `passed` covers the range and the named checks; the
  * replay reports each side's outcome in `replay.pairs` and does not stop the handoff.
  */
-async function namedChecks({ target, git, priorTexts, brief, checkpoint, base, candidate, checkout, skipReplay, stamp }) {
+async function namedChecks({
+  target,
+  git,
+  priorTexts,
+  brief,
+  checkpoint,
+  base,
+  candidate,
+  checkout,
+  skipReplay,
+  stamp,
+}) {
   const briefPath = briefOf(brief, target).path;
   const briefText = gitOr(git, ['show', `${checkpoint}:${briefPath}`]) ?? '';
   const selected = selectChecks({ brief: briefText, records: priorTexts });
