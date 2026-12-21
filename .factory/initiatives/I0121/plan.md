@@ -24,30 +24,38 @@ Integration: initiative-branch
   - Codex home: `omarchy-agent-account-home codex` prints nothing on the operator's machine, so `CODEX_HOME` stays unset and Codex uses `~/.codex`, the account the operator uses.
 - 2026-12-21: J001 A001 stopped blocked at scope item 5: no verified way to give a Codex worker the command and record guards. The operator chose a coordinator probe ("Sondeo y decido"). The probe, with the operator's Codex login: a PreToolUse command hook passed as a Codex session flag is skipped silently while untrusted, and runs and blocks shell (`Bash`) and file-edit (`apply_patch`) calls when its trust is passed as a session flag too (`hooks.state` with the `currentHash` from `codex app-server` `hooks/list`), without changing `~/.codex/config.toml`. So J001 continues under brief r2 with a Codex guard hook adapter (correction cycle 1 of 2, worker A002 on Claude Sonnet).
 - 2026-12-21: J001 A002 finished complete. The coordinator's live Codex worker run (selection `agents.codex["isswf-worker"]` = `gpt-6.2-sol` `high`, committed on main) launched through codex-acp 2.16.1, and the guard hook denied `npm install left-pad`, but the worker could not commit: Codex's `workspace-write` sandbox keeps the linked worktree's Git directory and `.agents/` read-only even when they are granted as writable roots. The operator chose to launch the Codex worker without the OS sandbox (`danger-full-access`), with the guard hook as its boundary, as Claude and Pi workers have ("Sin sandbox + hooks"). Brief r3, correction cycle 2 of 2, implemented inline by the coordinator as A003.
+- 2026-12-21: J001 A003 complete; the second live Codex run committed under `danger-full-access` and the hook denied `npm install`. Review V001 (A002 and A003) failed: the Codex hook lacked the Pi worker guard's branch, plan-commit, verification-commit, records-push and integration-gate checks (F1), and the docs claimed parity (F2). The coordinator skill grants this job three correction cycles (dispatch and guards with a host boundary), not the two r1 to r3 stated. Brief r4, correction cycle 3 of 3, worker A004.
+- 2026-12-21: J001 A004 complete. Third live Codex worker run (dispatch 459352d0-afda-4e6a-9733-5385d5b22da6, `gpt-6.2-sol` `high`, sandbox `danger-full-access`) at 72780322: `apply_patch` and a commit on the assigned branch worked, the hook denied `npm install left-pad`, and a direct hook call refused a commit on a branch off the assignment. A switch and a commit in the same shell call are allowed by the shared `checkBranch`, as for Pi and Claude workers. Review V002 (round 2, delta from f78e284d to 6344884b) passed; the coordinator replayed all seven RED/GREEN pairs with the worktree's own installs.
+- 2026-12-21: J001 integrated and closed. The operator started J002 ("Adelante"). Coordinator probe with Codex 0.178.0 (`codex exec`): with `sandbox_mode = "read-only"` a shell write fails on the read-only file system and an `apply_patch` is not applied (its approval cannot be given); an MCP server in `mcp_servers` starts, but its tool call is cancelled in exec mode unless the server table sets `default_tools_approval_mode = "approve"`, and then it reaches `tools/git-evidence-mcp.mjs`; a session-flag PreToolUse hook sees the call as `mcp__isswf_git_evidence__identity`. codex-acp 2.16.1 passes every `CODEX_CONFIG` key except `hooks` and `projects` as the session config and merges ACP `mcpServers` into its `mcp_servers`. Brief r1: read-only sandbox, acpx `--deny-all` and a read-only hook mode; evidence through a `CODEX_CONFIG` MCP server table. Worker A001 on Claude Sonnet.
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: M, Codex worker dispatch
 - Objective: `isswf-dispatch --agent codex --role isswf-worker` launches Codex through the pinned acpx and the pinned `codex-acp` adapter, with its model and effort from the dispatch selection, and writes the same run record and result as a Claude or Pi worker run
 - Depends on: None
-- Brief: [brief-r3.md](jobs/J001/brief-r3.md)
+- Brief: [brief-r4.md](jobs/J001/brief-r4.md)
 - Blocker: None.
-- Next step: Coordinator A003 on `i0121-j001-a003` (sandbox `danger-full-access`), live Codex check, then review.
+- Next step: None.
 
 ### Acceptance
 
 - An `AGENTS` row and guard input for `codex`, a pinned `codex-acp` version in `tools/isswf-acpx-pins.mjs` and `tooling/host-tests`, Codex role profiles, and install steps in the docs in both languages. A read-only role on `codex` is refused with a clear reason until J002. Stand-in tests for the launch, the record and the refusal. One real worker run on Linux recorded as evidence; Windows launch arguments covered by tests, and the native Windows run is I0115 J003.
 
+### Evidence
+
+- V002 pass (round 2, delta f78e284d..6344884b); job tier at 523fe67c exit 0 in 248 s; live Codex run 459352d0 (danger-full-access, hook denial, commit); coordinator replay of 7 RED/GREEN pairs
+- merge risk: medium (V002)
+
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: M, Codex read-only roles
 - Objective: Codex runs the reviewer, researcher and planner roles under a read-only mechanism proven by a refused write, and a Codex reviewer reaches the bound Git evidence tools
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Operator start.
+- Next step: Dispatch the A001 worker on `i0121-j002-a001`.
 
 ### Acceptance
 
