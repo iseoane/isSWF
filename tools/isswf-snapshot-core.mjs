@@ -6,6 +6,7 @@ import {
   parsePlan,
   planErrorDetail,
   planType,
+  retrospectiveCutoff,
   retrospectiveFrom,
   retrospectiveMissing,
 } from './isswf-plan-core.mjs';
@@ -487,7 +488,14 @@ export async function readInitiatives(project, fs, options = {}) {
   const selectedOptions = { ...options, from, ...(selectedInitiative !== undefined && { includeCompleted: true }) };
   for (const id of ids)
     initiatives.push(await readInitiative(fs, id, join(stateDir, id), worktreeStateDirs, skipped, selectedOptions));
-  return { schemaVersion: SCHEMA_VERSION, project, stateDir, initiatives, skipped };
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    project,
+    stateDir,
+    retrospectiveCutoff: retrospectiveCutoff(from),
+    initiatives,
+    skipped,
+  };
 }
 
 /** The initiatives that started work, plus the unopened ones by id and title, for the initiatives pane. */
