@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
@@ -41,9 +41,27 @@ const tool = (args, env) => {
   assert.ifError(result.error);
   return { ...JSON.parse(result.stdout), exitCode: result.status, stderr: result.stderr };
 };
-// The warnings about a reused worktree; a candidate without a job-tier stamp adds its own, which the stamp scenario near the floors checks.
+// The warnings about a checkout that kept the brief checks from running; a candidate without a job-tier stamp adds its own, which the stamp scenario near the floors checks.
 const checkoutWarnings = (result) =>
   (result.warnings ?? []).filter((text) => !text.includes('isswf-verify --tier job'));
+// Risk: without `--worktree` the checks are skipped with no notice, and the review rests on the worker's reports. The warning must name the
+// project checkout, the reason and the whole remedy, in the result and on stderr: this preparation already wrote its record and files, so a
+// second one is refused until that record is removed and `--out` is new.
+const remedyParts = (result) => [`remove the unfilled review record ${basename(result.record)}`, 'a new `--out`'];
+const assertProjectCheckoutWarning = (result, parts) => {
+  const warnings = checkoutWarnings(result);
+  assert.equal(warnings.length, 1, `one checkout warning without --worktree: ${JSON.stringify(result.warnings)}`);
+  for (const text of [warnings[0], result.stderr])
+    for (const part of [
+      'project checkout',
+      'kept all 4 brief checks from running',
+      '--worktree <path>',
+      ...remedyParts(result),
+      ...parts,
+    ])
+      assert.ok(text.includes(part), `the warning names ${part}: ${text}`);
+  assert.ok(!warnings[0].includes('review worktree'), warnings[0]);
+};
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const planText = (status) =>
   `# I0001: Synthetic\n\nType: bug\n\n## J001\n\n- Status: ${status}\n- Objective: Synthetic\n- Depends on: None\n- Brief: [brief-r1.md](jobs/J001/brief-r1.md)\n- Blocker: None.\n- Next step: None.\n\n### Acceptance\n\n- Observable outcome\n\n### Evidence\n\n- None.\n`;
@@ -663,7 +681,7 @@ try {
     Array(4).fill([`${JOB}/A100.md`, `${JOB}/V001.md`, `${JOB}/V002.md`, 'src/a.txt']),
     'each checkout-not-clean skip names the dirty paths, sorted',
   );
-  assert.deepEqual(checkoutWarnings(dirty), [], 'a project checkout without --worktree is not a reused worktree');
+  assertProjectCheckoutWarning(dirty, ['checkout-not-clean', 'src/a.txt']);
   await rm(dirty.record);
   git(root, 'checkout', '--', 'src/a.txt');
   const checked = prepare({
@@ -796,13 +814,20 @@ try {
     );
   assert.equal(checkoutWarnings(reusedDirty).length, 1, JSON.stringify(reusedDirty.warnings));
   for (const text of [checkoutWarnings(reusedDirty)[0], reusedDirty.stderr])
-    for (const part of ['checkout-not-clean', 'a-new.txt', 'zz dir/ünï.txt', 'clean or remove the worktree'])
+    for (const part of [
+      'review worktree',
+      'checkout-not-clean',
+      'a-new.txt',
+      'zz dir/ünï.txt',
+      'clean or remove the worktree',
+      ...remedyParts(reusedDirty),
+    ])
       assert.ok(text.includes(part), `the warning names ${part}: ${text}`);
   await rm(reusedDirty.record);
   await rm(join(namedTree, 'zz dir'), { recursive: true });
   await rm(join(namedTree, 'a-new.txt'));
 
-  // Without --worktree the project checkout must be at the candidate: a later HEAD refuses before the record.
+  // Without --worktree the checks run in the project checkout: a HEAD past the candidate skips each one and warns.
   git(root, 'add', '-A');
   git(root, 'commit', '-qm', 'candidate-copy brief');
   const ahead = prepare({ '--checkpoint': later, '--candidate': later, '--out': join(temp, 'out-ahead') });
@@ -819,6 +844,7 @@ try {
     ],
     'a checkout at another commit names the reason for each check',
   );
+  assertProjectCheckoutWarning(ahead, ['checkout-not-at-candidate']);
   await rm(ahead.record);
   assert.equal((await records()).includes('V003.md'), false, 'no review record is left');
 
@@ -863,6 +889,11 @@ try {
       { command: 'npm run check', reason: 'not-eligible' },
     ],
     'a listed command with shell syntax or another program is not-eligible, and finding IDs, error codes and paths are ignored',
+  );
+  assert.deepEqual(
+    checkoutWarnings(ineligibleResult),
+    [],
+    'checks skipped for another reason give no checkout warning',
   );
   assert.ok(
     ineligibleResult.promptLines.includes(`review-checks: ${ineligibleEnvelope.checks.path}`),

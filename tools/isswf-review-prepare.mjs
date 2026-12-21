@@ -418,17 +418,25 @@ async function namedChecks({
 }
 
 /**
- * The warning for a reused worktree where the checkout kept every brief check from running, or undefined: the reviewer would otherwise rest
- * on the worker's reports without a notice. It names the reason and the dirty paths and tells the coordinator how to recover.
+ * The warning when the checkout kept every brief check from running, or undefined: the reviewer would otherwise rest on the worker's reports
+ * without a notice. The checkout is the review worktree or, without `--worktree`, the project checkout `root`. It names the reason and the
+ * dirty paths and tells the coordinator how to recover; this preparation leaves the review record `id` unfilled and write-once files in
+ * `--out`, and both refuse a second preparation.
  */
-function checkoutWarning({ block, checkout }) {
+function checkoutWarning({ block, checkout, root, id }) {
   const skips = block.skipped.filter(
     (entry) => entry.reason === 'checkout-not-clean' || entry.reason === 'checkout-not-at-candidate',
   );
-  if (!checkout?.reused || skips.length === 0 || block.checks.length > 1) return undefined;
+  if (skips.length === 0 || block.checks.length > 1) return undefined;
   const [{ reason, paths = [], pathsOmitted }] = skips;
   const named = paths.length ? ` (${paths.join(', ')}${pathsOmitted ? `, and ${pathsOmitted} more` : ''})` : '';
-  return `reused worktree ${checkout.path} kept all ${skips.length} brief checks from running: ${reason}${named}; clean or remove the worktree and prepare the review again`;
+  const [where, remedy] = checkout
+    ? [
+        `review worktree ${checkout.path}`,
+        'clean or remove the worktree and prepare the review again with a new `--out`',
+      ]
+    : [`project checkout ${root}`, 'prepare the review again with `--worktree <path>` and a new `--out`'];
+  return `${where} kept all ${skips.length} brief checks from running: ${reason}${named}; remove the unfilled review record ${id}.md, then ${remedy}`;
 }
 
 /**
@@ -711,7 +719,7 @@ export async function prepareReview({
     };
     // The elapsed time differs between preparations, so it is printed here and kept out of the write-once checks file.
     const { elapsedMs, ...replayEvidence } = block.replay;
-    warning = checkoutWarning({ block, checkout });
+    warning = checkoutWarning({ block, checkout, root: target.root, id });
     return { ...block, replay: replayEvidence };
   };
   const { handoff, envelope, riskFloors, promptLines } = await reviewHandoff({
