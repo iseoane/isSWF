@@ -30,13 +30,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: S, setup guidance and a status hint
 - Objective: Adopting isSWF in a project with existing initiatives sets the retrospective cutoff explicitly instead of warning for every historical closure
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the A001 worker in `i0118-j002-a001` from the initiative tip.
+- Next step: None.
 
 ### Acceptance
 
@@ -44,4 +44,6 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V001 pass (low) at candidate e65446b2; job tier passed in 160 s with stamp at 68236b8c; handoff coverage ok
+- merge risk: low (V001)
+- Initiative tier at 7ad89734 passed (90 checks, 295 s); PR #94 merged at c00dc3a4 on green CI (Linux and Windows); close verification at c00dc3a4 passed (90 checks, 303 s).
