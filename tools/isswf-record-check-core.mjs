@@ -88,7 +88,7 @@ function planViolations(text, jobFiles, basePlan, newRecord) {
 // A line that reads as a launch identity but that the pane's parser rejects is silently dropped from the pane.
 const RUN_CANDIDATE = /^\s*-\s*Run:/;
 const RUN_MESSAGE =
-  'Run: line is ignored by the pane: use "- Run: <claude agent|claude session|pi child|pi session>=<id>" or "- Run: dispatch id=<uuid> dir=<absolute record directory>" alone on the line';
+  'Run: line is ignored by the pane: use "- Run: <claude agent|claude session|pi child|pi session|codex session>=<id>" or "- Run: dispatch id=<uuid> dir=<absolute record directory>" alone on the line';
 
 function runViolations(text) {
   const violations = [];

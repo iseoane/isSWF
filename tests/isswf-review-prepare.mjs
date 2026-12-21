@@ -79,6 +79,7 @@ const selection = {
       'isswf-reviewer': { model: 'opus', effort: 'medium' },
     },
     pi: {},
+    codex: { 'isswf-reviewer': { model: 'gpt-6.2-sol', effort: 'low' } },
   },
 };
 
@@ -1812,6 +1813,48 @@ try {
   };
   warnsAbout(prepared, 'unreadable');
   await rm(prepared.record);
+
+  // A Codex reviewer gets the Codex child guide and agent, and its dispatch result is recorded as `codex session=<id>`.
+  const codexPrepared = prepare({ '--out': join(temp, 'out-codex-record'), '--host': 'codex' });
+  assert.equal(codexPrepared.ok, true, JSON.stringify(codexPrepared));
+  assert.ok(
+    codexPrepared.dispatch.includes(' --agent codex --role isswf-reviewer '),
+    'the command names the Codex agent',
+  );
+  assert.ok(
+    (await readFile(codexPrepared.taskFile, 'utf8'))
+      .split('\n')
+      .includes(`Child context: ${join(factory, '.agents', 'hosts', 'codex-child.md')}`),
+    'the Codex task names the Codex child guide',
+  );
+  const codexWritten = tool([
+    'record',
+    '--project',
+    root,
+    '--initiative',
+    'I0001',
+    '--job',
+    'J001',
+    '--record',
+    codexPrepared.id,
+    '--result',
+    await resultFile(
+      'codex-result.json',
+      dispatchResult({
+        agent: 'codex',
+        sessionId: '0190f9e1-77a2-7c3d-8b4e-5f60718293a4',
+        finalText: reviewerReport.replaceAll(prepared.id, codexPrepared.id),
+      }),
+    ),
+  ]);
+  assert.equal(codexWritten.ok, true, JSON.stringify(codexWritten));
+  assert.ok(
+    (await readFile(codexPrepared.record, 'utf8'))
+      .split('\n')
+      .includes('- Run: codex session=0190f9e1-77a2-7c3d-8b4e-5f60718293a4'),
+    'the Run line names the Codex session',
+  );
+  await rm(codexPrepared.record);
   git(root, 'update-ref', 'refs/remotes/origin/main', base);
   const unstamped = prepare({ '--out': join(temp, 'out-unstamped') });
   assert.equal(unstamped.ok, true, JSON.stringify(unstamped));
