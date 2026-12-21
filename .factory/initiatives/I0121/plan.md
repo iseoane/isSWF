@@ -7,6 +7,7 @@ Integration: initiative-branch
 ## Decisions
 
 - 2026-12-21: Created at the operator's request, during I0120: "por cierto podemos añadir codex y opencode a la delegacion etc.. por acpx? iniciativa nueva." Not started: jobs wait for the operator's start and run after I0120, one job at a time.
+- 2026-12-21: The operator moved the native Windows runs to I0115 ("la parte de windows metelos en 115 para hacerlo todo de una"), as I0115 J003. I0121 covers Windows through launch-argument tests only.
 - 2026-12-21: Grounding.
   - `tools/isswf-dispatch-core.mjs` `AGENTS` (line 37) has rows only for `claude` and `pi`. Each row names the acpx agent, the effort option, the role-profile directory and delivery, the guard host and input shape, the reviewer evidence route (`acp-mcp` or `pi-extension`) and a proven read-only mechanism (`acpx-mode-deny` or `pi-profile-settings`, `READ_ONLY_MECHANISMS` near line 757). `GUARD_INPUTS` and `LAUNCH_TOOLS` (near line 619) are per host. The `tools/isswf-dispatch.mjs` usage line accepts `--agent <claude|pi>`.
   - `tools/isswf-acpx-pins.mjs` pins acpx 0.26.0 and the adapters `@agentclientprotocol/claude-agent-acp` 0.117.1 and `pi-acp` 0.0.36.
@@ -26,7 +27,7 @@ Integration: initiative-branch
 
 ### Acceptance
 
-- An `AGENTS` row and guard input for `codex`, a pinned `codex-acp` version in `tools/isswf-acpx-pins.mjs` and `tooling/host-tests`, Codex role profiles, and install steps in the docs in both languages. A read-only role on `codex` is refused with a clear reason until J002. Stand-in tests for the launch, the record and the refusal. One real worker run on Linux recorded as evidence; Windows launch arguments covered by tests.
+- An `AGENTS` row and guard input for `codex`, a pinned `codex-acp` version in `tools/isswf-acpx-pins.mjs` and `tooling/host-tests`, Codex role profiles, and install steps in the docs in both languages. A read-only role on `codex` is refused with a clear reason until J002. Stand-in tests for the launch, the record and the refusal. One real worker run on Linux recorded as evidence; Windows launch arguments covered by tests, and the native Windows run is I0115 J003.
 
 ## J002
 
@@ -54,7 +55,7 @@ Integration: initiative-branch
 
 ### Acceptance
 
-- An `AGENTS` row and guard input for `opencode`, a required minimum OpenCode version checked before launch, OpenCode role profiles, and install steps in the docs in both languages. A read-only role on `opencode` is refused until J004. Stand-in tests. One real worker run on Linux recorded as evidence; Windows launch arguments covered by tests.
+- An `AGENTS` row and guard input for `opencode`, a required minimum OpenCode version checked before launch, OpenCode role profiles, and install steps in the docs in both languages. A read-only role on `opencode` is refused until J004. Stand-in tests. One real worker run on Linux recorded as evidence; Windows launch arguments covered by tests, and the native Windows run is I0115 J003.
 
 ## J004
 
