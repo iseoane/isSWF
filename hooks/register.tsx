@@ -30,11 +30,15 @@ import { checkCodegraphCall, isCodegraphExplore } from '../tools/isswf-codegraph
 import { inFlightStates, retrospectiveFile, retrospectiveSummary } from '../tools/isswf-plan-core.mjs';
 import { initiativeIdsIn, initiativesDir, joiner, readSnapshot } from '../tools/isswf-snapshot-core.mjs';
 import {
+  agentRoleRows,
   compareBrief,
   countToolUses,
-  fallbackRole,
+  jobIdLabel,
   resolveRunUsage,
+  roundLabel,
+  runKey,
   summarizeRuns,
+  tallyPairs,
 } from '../tools/isswf-run-usage-core.mjs';
 import {
   limitGroups,
@@ -69,13 +73,9 @@ const FILE_CHARS = 60_000;
 const READ_LIMIT = 4 * 1024 * 1024;
 const RESUME_THRESHOLD = 90;
 const RESUME_DELAY_MS = 5 * 60_000;
-// Delegated roles with a shared profile under `.agents/roles/`.
-const PROFILES = new Set(['worker', 'reviewer', 'researcher', 'planner', 'diagnostician']);
 // A command that names an initiative, such as isswf-status --initiative I0046, also touches it.
 const INITIATIVE_FLAG = /--initiative(?:=|\s+)["']?(I\d+)\b/g;
 const RECENT_COMPLETED = 2;
-// A job's ID with its plan size when it has one: `J005(S)`.
-const idOf = (job: any) => (job.size ? `${job.id}(${job.size})` : job.id);
 // A drawing reads the records again once the snapshot is this old, even when no tool call and no timer said they changed.
 const SNAPSHOT_MAX_AGE_MS = 60_000;
 // Tools that cannot change a record: the snapshot stays valid after them.
@@ -477,8 +477,6 @@ const openDirectorPane = async ($: EngineInterface) => {
   await $.ui.open(await directorPaneSpec($));
 };
 
-const runKey = (run: { host: string; kind: string; id: string }) => `${run.host} ${run.kind} ${run.id}`;
-
 // Resolves after the draw; a changed result redraws through the debounce, so a growing transcript
 // redraws at most once a second rather than looping.
 function resolveUsage($: EngineInterface, runs: any[], project: string) {
@@ -657,30 +655,15 @@ function usageLines(entry: any, t: Labels) {
   };
 }
 
-// `name ×n` pairs, most used first; unknown when the run's transcript could not be read.
-function tally(map: any, t: Labels) {
-  if (!map || typeof map !== 'object') return t.unknown;
-  // Show the skill or reference name alone (".agents/roles/references/review.md" -> "review"); same names add up.
-  const short = (path: string) => {
-    const parts = path.split(/[\\/]/).filter(Boolean);
-    const file = parts.pop() ?? path;
-    return (/^skill\.md$/i.test(file) && parts.length ? parts.pop()! : file).replace(/\.md$/i, '');
-  };
-  const named: Record<string, number> = {};
-  for (const [k, n] of Object.entries(map)) named[short(k)] = (named[short(k)] ?? 0) + (n as number);
-  const pairs = Object.entries(named).sort((a: any, b: any) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  return pairs;
-}
-
 // One item per line with its count in a dim column, so long lists stay scannable.
 function tallyBlock(ui: any, title: string, map: any, t: Labels) {
   const { Box, Text } = ui;
-  const pairs = tally(map, t);
-  if (typeof pairs === 'string')
+  const pairs = tallyPairs(map);
+  if (!pairs)
     return (
       <Text>
         <Text dimColor>{title}: </Text>
-        {pairs}
+        {t.unknown}
       </Text>
     );
   if (pairs.length === 0) return null;
@@ -706,14 +689,6 @@ function unparsedLabel(error: any, t: Labels) {
   const where = [error.job, error.field].filter(Boolean).join(' · ');
   const at = [where, error.line && `${t.line} ${error.line}`].filter(Boolean).join(', ');
   return `${t.unparsed}: ${at ? `${at} ` : ''}(${error.code})`;
-}
-
-// Review rounds are numbered within a brief revision; the revision is shown only when the job has several.
-function roundLabel(job: any, round: any) {
-  const briefs = new Set(job.rounds.map((r: any) => r.round));
-  const review = `R${round.reviewRound}`;
-  if (round.round === 'unknown') return `r?·${review}`;
-  return briefs.size > 1 ? `r${round.round}·${review}` : review;
 }
 
 // Only what the record or its transcript says is listed; a record with nothing beyond its name has no detail.
@@ -1498,35 +1473,21 @@ export const register: Register = (on, options) => {
       const own: any = ownCounts ?? {};
       // One accumulated row per agent role: every run of that role across the visible cards, each run counted once.
       const agentNames = (await $.state.get(AGENT_NAMES)).value as Record<string, string> | undefined;
-      const byRole = new Map<string, Map<string, any>>();
-      for (const i of cards)
-        for (const j of i.jobs)
-          for (const r of j.rounds)
-            for (const x of r.entries)
-              for (const run of x.runs) {
-                const role = fallbackRole(x.role, run, usage.get(runKey(run)), agentNames);
-                if (!byRole.has(role)) byRole.set(role, new Map());
-                byRole.get(role)!.set(runKey(run), run);
-              }
-      // A role's profile counts as read in each run that used `.agents/roles/<role>.md`.
-      const profileMark = (role: string, found: any[]) => {
-        if (!PROFILES.has(role)) return undefined;
-        // Runs whose transcript is unresolved or missing say nothing about the profile, so they are left out.
-        const resolved = found.filter((u: any) => u?.found && typeof u.usedReferences === 'object');
-        if (!resolved.length) return undefined;
-        const followed = resolved.filter((u: any) => u.usedReferences[`.agents/roles/${role}.md`]).length;
-        return { text: `${t.profile} ${followed}/${resolved.length}`, isOk: followed === resolved.length };
-      };
-      const agents = [...byRole].map(([role, runs]) => {
-        const found = [...runs.keys()].map((k) => usage.get(k));
-        return {
-          key: `role-${role}`,
-          label: `${role === 'unknown' ? t.unknown : role} · ${runs.size} ${runs.size === 1 ? t.run : t.runs}`,
-          mark: profileMark(role, found),
-          runs: [...runs.values()],
-          found,
-        };
-      });
+      const agents = agentRoleRows(
+        cards.flatMap((i: any) => i.jobs),
+        (run: any) => usage.get(runKey(run)),
+        agentNames,
+      ).map(({ role, runs, summary, profile }) => ({
+        key: `role-${role}`,
+        label: `${role === 'unknown' ? t.unknown : role} · ${runs.length} ${runs.length === 1 ? t.run : t.runs}`,
+        // A role's profile counts as read in each run that used `.agents/roles/<role>.md`.
+        mark: profile && {
+          text: `${t.profile} ${profile.followed}/${profile.total}`,
+          isOk: profile.followed === profile.total,
+        },
+        runs,
+        summary,
+      }));
       // The coordinator writing an in-progress job should follow the worker profile; say whether this session did.
       const writes = cards.some((i: any) =>
         i.jobs.some(
@@ -1598,7 +1559,7 @@ export const register: Register = (on, options) => {
           ]),
           ownMark,
         ),
-        ...agents.map((a: any) => row(a.key, a.label, summarizeRuns(a.found), a.mark)),
+        ...agents.map((a) => row(a.key, a.label, a.summary, a.mark)),
       ];
       return (
         <Box flexDirection="column">
@@ -1664,7 +1625,7 @@ export const register: Register = (on, options) => {
                 <Box flexDirection="column">
                   <Button key={`${initiative.id}-${job.id}`} plain onPress={toggle(`${initiative.id}-${job.id}`)}>
                     <Text color="success" wrap="truncate-end">
-                      ✓ {idOf(job)} {job.objective}
+                      ✓ {jobIdLabel(job)} {job.objective}
                     </Text>
                   </Button>
                   {isExpanded(initiative, job) && rounds(initiative, job)}
@@ -1675,7 +1636,7 @@ export const register: Register = (on, options) => {
                 if (job.status === 'pending' && job.recordCount === 0)
                   return (
                     <Text dimColor wrap="truncate-end">
-                      ○ {idOf(job)} {job.objective}
+                      ○ {jobIdLabel(job)} {job.objective}
                     </Text>
                   );
                 if (job.status === 'ready')
@@ -1683,7 +1644,7 @@ export const register: Register = (on, options) => {
                     <Box flexDirection="column">
                       <Button key={`${initiative.id}-${job.id}`} plain onPress={toggle(`${initiative.id}-${job.id}`)}>
                         <Text color="planMode" wrap="truncate-end">
-                          ◆ {idOf(job)} ({t.ready}) {job.objective}
+                          ◆ {jobIdLabel(job)} ({t.ready}) {job.objective}
                         </Text>
                       </Button>
                       {isExpanded(initiative, job) && rounds(initiative, job)}
@@ -1692,7 +1653,7 @@ export const register: Register = (on, options) => {
                 return (
                   <Box flexDirection="column">
                     <Text color="suggestion" wrap="truncate-end">
-                      ▸ {idOf(job)} ({job.status}) {job.objective}
+                      ▸ {jobIdLabel(job)} ({job.status}) {job.objective}
                     </Text>
                     {rounds(initiative, job)}
                   </Box>
