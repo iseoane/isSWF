@@ -39,6 +39,7 @@ Integration: initiative-branch
 - 2026-12-21: J004 A003 complete (dispatch 28faafda-d1e6-4be5-b600-58996564ddf4, candidate 2842addd, job tier exit 0 in 275 s): `external_directory` allows the factory `.agents/` and `.factory/templates/` and each handoff file. The coordinator's live run (dispatch 421f539c-9a74-4c68-bf13-d9c98b859e44, factory root outside the project) read a factory `.agents/` file and was refused the factory `README.md` and an unrelated outside file, but was also refused the handoff files: OpenCode 2.5.1 asks `external_directory` for a file's directory (`<dir>/*`), so an exact file pattern never matches (confirmed by a probe and in the binary). Correction cycle 2 of 3 (brief r3, worker A004): allow the handoff files' directories in OpenCode and narrow `read`, `glob` and `grep` paths to the exact handoff files in the guard hook, the same scope as a Claude reviewer.
 - 2026-12-21: The I0120 retrospective (`.factory/retrospectives/2026-12-21-i0120.md`) returned P1-P3; the coordinator adopted each after checking its source. Asked whether to accept them, the operator answered "Ok añadelos a 121": jobs J005-J007, run after J004 in plan order through review and integration into `initiative/I0121`, under the existing start.
 - 2026-12-21: The operator: "cambia todos los modelos a su nueva version 5.6, es decir si era sonnet 5.5 medium ahora es sonnet 5.6 medium, etc.." and "Y además esos son los nuevos por defecto!". The coordinator first selected `claude-sonnet-5-6` and `claude-opus-5-6` (790f80ca) after a probe that did not pass an effort. That was wrong: the first dispatch with it (71c49478-ea74-45db-af4f-7cb1a6a6e87d, review V002 of J004) failed before the model ran, with `Unknown config option: effort`, because the pinned adapter 0.117.1 does not advertise the 5.6 models and offers no effort for them. The installed Claude Code executable gave the same error, and `ANTHROPIC_DEFAULT_SONNET_MODEL`/`ANTHROPIC_DEFAULT_OPUS_MODEL` still ran 5.5. The aliases `sonnet` and `opus` (5.5) are therefore selected again until J005 moves the adapter pin and then the selection and the setup preset to 5.6. The failed dispatch consumed no review round.
+- 2026-12-21: J004 A004 and A005 complete; live run 3 (29a46eda-0408-41f3-ab3f-e6b4b8cff00f) met acceptance 9. Review V002 (delta 1a9d7e14..fb523cca, dispatch 2c8f2715-07fa-40c9-80de-49707f26ed38, Claude Opus 5.5) passed with two information findings, neither needing a change. Next: integrate J004.
 
 ## J001
 
@@ -105,7 +106,7 @@ Integration: initiative-branch
 - Depends on: J003
 - Brief: [brief-r3.md](jobs/J004/brief-r3.md)
 - Blocker: None.
-- Next step: Worker A004 (Claude Sonnet) on `i0121-j004-a001` for exact handoff reads, then the coordinator's real run and a delta review V002 of A003 and A004.
+- Next step: Integrate fb523cca into `initiative/I0121` after its job-tier stamp.
 
 ### Acceptance
 
