@@ -2,7 +2,7 @@ import { initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -116,6 +116,12 @@ try {
   await write('src/a.txt', 'one\ntwo\nthree\nfour\n');
   git(root, 'add', 'src/a.txt');
   git(root, 'commit', '-qm', 'candidate');
+  const codeCandidate = git(root, 'rev-parse', 'HEAD');
+  // The candidate holds the job's correction attempt for round 3, which names the code commit it corrects; the record check accepts the records-only commit after it.
+  const roundAttemptPath = `${JOB}/A100.md`;
+  await write(roundAttemptPath, attemptRecord('A100', `- Review round: 3\n- Candidate commit SHA: ${codeCandidate}\n`));
+  git(root, 'add', roundAttemptPath);
+  git(root, 'commit', '-qm', 'correction attempt');
   const candidate = git(root, 'rev-parse', 'HEAD');
   const checkpoint = candidate;
   const blob = (content) => {
@@ -131,19 +137,54 @@ try {
   // Round 3 of the job is legal for a candidate that has a correction attempt stating that round, the way the record check accepts it;
   // every prepare that is not about the round gets one for its candidate, so the scenarios below stay about their own behavior.
   const roundAttempt = join(root, JOB, 'A100.md');
-  // A full SHA names its own commit; an abbreviation or a ref name is resolved, and one that resolves to nothing needs no attempt because the refusal comes first.
-  const allowRound = (candidateName) => {
-    const sha = /^[0-9a-f]{40}$/u.test(candidateName)
-      ? candidateName
-      : spawnSync('git', ['-C', root, 'rev-parse', '--verify', '--quiet', `${candidateName}^{commit}`], {
-          encoding: 'utf8',
-          timeout: 30000,
-        }).stdout.trim();
-    if (sha) writeFileSync(roundAttempt, attemptRecord('A100', `- Review round: 3\n- Candidate commit SHA: ${sha}\n`));
+  // The attempt under review comes from the candidate. A commit of records only, built without moving a branch, is a candidate that holds them.
+  const recordsCommit = (parent, files) => {
+    const index = join(temp, 'records-index');
+    rmSync(index, { force: true });
+    const env = { ...process.env, GIT_INDEX_FILE: index };
+    const plumbing = (args, input) => {
+      const result = spawnSync('git', ['-C', root, ...args], { env, input, encoding: 'utf8', timeout: 30000 });
+      assert.equal(result.status, 0, result.stderr);
+      return result.stdout.trim();
+    };
+    plumbing(['read-tree', parent]);
+    for (const [path, content] of Object.entries(files))
+      plumbing(['update-index', '--add', '--cacheinfo', `100644,${blob(content)},${path}`]);
+    const tree = plumbing(['write-tree']);
+    return git(root, 'commit-tree', tree, '-p', parent, '-m', 'records');
+  };
+  const correction = (id, sha, extra = '') =>
+    attemptRecord(id, `- Review round: 3\n- Candidate commit SHA: ${sha}\n${extra}`);
+  // A name that resolves to nothing needs no attempt because its refusal comes first.
+  // The attempt is committed on top of the candidate, which the record check accepts as an initiative-record commit after the correction; the working copy keeps the round check's source.
+  const roundCandidates = new Map();
+  const allowRound = (candidateName, committed) => {
+    const sha = spawnSync('git', ['-C', root, 'rev-parse', '--verify', '--quiet', `${candidateName}^{commit}`], {
+      encoding: 'utf8',
+      timeout: 30000,
+    }).stdout.trim();
+    if (!sha) return candidateName;
+    writeFileSync(roundAttempt, correction('A100', sha));
+    if (!committed) return candidateName;
+    // The job's attempt records of the working directory go on the candidate, so the scenario keeps judging its own attempt.
+    const files = Object.fromEntries(
+      readdirSync(join(root, JOB))
+        .filter((name) => /^A\d{3}\.md$/u.test(name))
+        .map((name) => [`${JOB}/${name}`, readFileSync(join(root, JOB, name), 'utf8')]),
+    );
+    const missing = Object.keys(files).some(
+      (path) => spawnSync('git', ['-C', root, 'cat-file', '-e', `${sha}:${path}`]).status !== 0,
+    );
+    if (!missing) return candidateName;
+    const key = JSON.stringify([sha, files]);
+    if (!roundCandidates.has(key)) roundCandidates.set(key, recordsCommit(sha, files));
+    return roundCandidates.get(key);
   };
   const dropCorrections = () => rmSync(roundAttempt, { force: true });
   const prepare = (extra = {}, { allow = true, env } = {}) => {
-    if (allow) allowRound(extra['--candidate'] ?? candidate);
+    const named = extra['--candidate'] ?? candidate;
+    // `allow: 'uncommitted'` leaves the correction attempt in the working directory only.
+    const reviewed = allow ? allowRound(named, allow !== 'uncommitted') : named;
     const flags = {
       '--project': root,
       '--initiative': 'I0001',
@@ -151,9 +192,9 @@ try {
       '--brief': BRIEF,
       '--checkpoint': checkpoint,
       '--base': base,
-      '--candidate': candidate,
       '--out': out,
       ...extra,
+      '--candidate': reviewed,
     };
     return tool(
       ['prepare', ...Object.entries(flags).flatMap(([flag, value]) => (value === undefined ? [] : [flag, value]))],
@@ -250,48 +291,53 @@ try {
   await rm(withAttempt.record);
   await rm(join(root, A001));
 
-  // The attempt under review comes from the candidate. A commit of records only, built without moving a branch, is a candidate that holds them.
-  const recordsCommit = (parent, files) => {
-    const index = join(temp, 'records-index');
-    rmSync(index, { force: true });
-    const env = { ...process.env, GIT_INDEX_FILE: index };
-    const plumbing = (args, input) => {
-      const result = spawnSync('git', ['-C', root, ...args], { env, input, encoding: 'utf8', timeout: 30000 });
-      assert.equal(result.status, 0, result.stderr);
-      return result.stdout.trim();
-    };
-    plumbing(['read-tree', parent]);
-    for (const [path, content] of Object.entries(files))
-      plumbing(['update-index', '--add', '--cacheinfo', `100644,${blob(content)},${path}`]);
-    const tree = plumbing(['write-tree']);
-    return git(root, 'commit-tree', tree, '-p', parent, '-m', 'records');
-  };
-  const correction = (id, sha, extra = '') => attemptRecord(id, `- Review round: 3\n- Candidate commit SHA: ${sha}\n${extra}`);
   const missingOut = join(temp, 'out-missing-attempt');
-  const missing = prepare({ '--out': missingOut });
+  const missing = prepare({ '--candidate': secondCandidate, '--out': missingOut }, { allow: 'uncommitted' });
   await refuses(missing, 'candidate-without-attempt', 'candidate with no attempt record');
   assert.equal(missing.field, 'A100', 'the refusal names the missing record');
-  assert.equal(missing.expected, candidate, 'the refusal names the candidate');
-  assert.match(missing.detail, /commit/u, 'the refusal says what to do');
+  assert.equal(missing.expected, secondCandidate, 'the refusal names the candidate');
+  assert.match(missing.detail, /commit A100 on the job branch/u, 'the refusal says what to do');
   assert.deepEqual(await readdir(missingOut).catch(() => []), [], 'the refusal writes no handoff file');
-  const older = recordsCommit(candidate, { [`${JOB}/A050.md`]: attemptRecord('A050') });
-  await refuses(prepare({ '--candidate': older }), 'candidate-without-attempt', 'candidate with an older attempt only');
+  const older = recordsCommit(secondCandidate, { [`${JOB}/A050.md`]: attemptRecord('A050') });
+  await refuses(
+    prepare({ '--candidate': older }, { allow: 'uncommitted' }),
+    'candidate-without-attempt',
+    'candidate with an older attempt only',
+  );
   // A candidate that holds the latest record prepares although the working directory differs: an uncommitted edit of the record is not what is judged.
-  const holding = recordsCommit(candidate, { [`${JOB}/A100.md`]: correction('A100', candidate) });
+  const holding = recordsCommit(secondCandidate, { [`${JOB}/A100.md`]: correction('A100', secondCandidate) });
   await write(
     `${JOB}/A100.md`,
-    correction('A100', candidate, `- Checks run and observed results:\n  - \`node --version\` exit 0 at ${'0'.repeat(40)}\n`),
+    correction(
+      'A100',
+      secondCandidate,
+      `- Checks run and observed results:\n  - \`node --version\` exit 0 at ${'0'.repeat(40)}\n`,
+    ),
   );
-  const holds = prepare({ '--candidate': holding }, { allow: false });
+  const holds = prepare({ '--candidate': holding, '--out': join(temp, 'out-holding') }, { allow: false });
   assert.equal(holds.ok, true, JSON.stringify(holds));
+  assert.match(
+    await readFile(holds.taskFile, 'utf8'),
+    new RegExp(`^Attempt under review: ${JOB}/A100\\.md at candidate ${holding}$`, 'mu'),
+    'the reviewer task names the record in the repository and the candidate',
+  );
   await rm(holds.record);
-  // A job with no attempt record prepares, and the reviewer task says so.
+  // A job with no attempt record anywhere prepares, and the reviewer task says so: the branch steps back to the code commit while it runs.
   dropCorrections();
-  const none = prepare({ '--base': secondCandidate }, { allow: false });
+  const tip = git(root, 'rev-parse', 'HEAD');
+  git(root, 'reset', '-q', '--mixed', codeCandidate);
+  rmSync(join(root, roundAttemptPath), { force: true });
+  const noAttempt = recordsCommit(secondCandidate, { 'src/b.txt': 'b\n' });
+  const none = prepare(
+    { '--candidate': noAttempt, '--base': secondCandidate, '--out': join(temp, 'out-none') },
+    { allow: false },
+  );
   assert.equal(none.ok, true, JSON.stringify(none));
   assert.match(await readFile(none.taskFile, 'utf8'), /^Attempt under review: none$/mu);
   await rm(none.record);
-  const heldV002 =await readFile(join(root, `${JOB}/V002.md`), 'utf8');
+  git(root, 'reset', '-q', '--mixed', tip);
+  git(root, 'checkout', '--', roundAttemptPath);
+  const heldV002 = await readFile(join(root, `${JOB}/V002.md`), 'utf8');
   await write(`${JOB}/V002.md`, '# Review report\n');
   const invalidReview = prepare({ '--out': join(temp, 'out-invalid-review') });
   await refuses(invalidReview, 'invalid-record', 'violating prior review record');
@@ -1022,9 +1068,13 @@ try {
   const recordedOut = join(temp, 'out-recorded-checks');
   const attemptWithCheck = (commit) =>
     attemptRecord('A900', `- Checks run and observed results:\n  - \`node --version\` exit 0 at ${commit}\n`);
-  await write(`${JOB}/A900.md`, attemptWithCheck(base));
+  const staged = async (text) => {
+    await write(`${JOB}/A900.md`, text);
+    return recordsCommit(deltaCandidate, { [`${JOB}/A900.md`]: text });
+  };
+  const stale = await staged(attemptWithCheck(base));
   const staleChecks = prepare(
-    { '--checkpoint': deltaCandidate, '--candidate': deltaCandidate, '--base': undefined, '--out': recordedOut },
+    { '--checkpoint': deltaCandidate, '--candidate': stale, '--base': undefined, '--out': recordedOut },
     { allow: false },
   );
   await refuses(staleChecks, 'recorded-checks-other-code', 'checks recorded at a commit with other code');
@@ -1037,22 +1087,21 @@ try {
     staleChecks.detail.includes('`node --version` exit 0'),
     `the refusal names the entry it read: ${staleChecks.detail}`,
   );
-  assert.equal(staleChecks.expected, deltaCandidate, 'the refusal names the candidate the checks should have run on');
+  assert.equal(staleChecks.expected, stale, 'the refusal names the candidate the checks should have run on');
   assert.deepEqual(
     await readdir(recordedOut).catch(() => []),
     [],
     'the recorded-checks refusal writes no handoff file',
   );
   // An "at <sha>" outside the checks field (a changed-path note, an authorization line) is not a reported check.
-  await write(
-    `${JOB}/A900.md`,
+  const outside = await staged(
     attemptRecord(
       'A900',
       `  - note, decided at ${base}\n- Checks run and observed results:\n  - \`node --version\` exit 0 at ${deltaCandidate} (2 passed; 1 failed on retry)\n`,
     ),
   );
   const outsideField = prepare(
-    { '--checkpoint': deltaCandidate, '--candidate': deltaCandidate, '--base': undefined, '--out': recordedOut },
+    { '--checkpoint': deltaCandidate, '--candidate': outside, '--base': undefined, '--out': recordedOut },
     { allow: false },
   );
   assert.equal(
@@ -1061,9 +1110,9 @@ try {
     `an at-commit outside the checks field and a semicolon inside an entry are accepted: ${JSON.stringify(outsideField)}`,
   );
   await rm(outsideField.record);
-  await write(`${JOB}/A900.md`, attemptWithCheck('0'.repeat(40)));
+  const unknownCommit = await staged(attemptWithCheck('0'.repeat(40)));
   const unknownChecks = prepare(
-    { '--checkpoint': deltaCandidate, '--candidate': deltaCandidate, '--base': undefined, '--out': recordedOut },
+    { '--checkpoint': deltaCandidate, '--candidate': unknownCommit, '--base': undefined, '--out': recordedOut },
     { allow: false },
   );
   await refuses(unknownChecks, 'commit-not-found', 'checks recorded at a commit the repository lacks');
@@ -1128,7 +1177,7 @@ try {
     ].map((path) => `- ${join(factory, '.agents', ...path.split('/'))}`),
     'Review round: 3',
     'Prior reviews: V001, V002',
-    `Attempt under review: ${join(root, JOB, 'A900.md')}`,
+    `Attempt under review: ${JOB}/A900.md at candidate ${recordsOnly}`,
     ...launched.promptLines,
   ])
     assert.ok(taskLines.includes(line), `the task file holds the line: ${line}`);
@@ -1736,6 +1785,11 @@ try {
     '\r\n',
     '\n',
   );
+  // The scenarios below are about the dispatch and the record, not about an attempt: the fixture drops the attempt records the replay scenarios left,
+  // so the default candidate, which predates them, is the one the job's latest attempt names.
+  for (const name of readdirSync(join(root, JOB)).filter((entry) => /^A\d{3}\.md$/u.test(entry) && entry !== 'A100.md'))
+    git(root, 'rm', '-q', '-f', '--ignore-unmatch', `${JOB}/${name}`);
+  git(root, 'commit', '-qm', 'drop the replay scenarios attempts', '--allow-empty');
   const prepared = prepare({ '--out': join(temp, 'out-record') });
   assert.equal(prepared.ok, true, JSON.stringify(prepared));
   const preparedLines = (await readFile(prepared.record, 'utf8')).split('\n');
@@ -2091,7 +2145,7 @@ try {
     (await readFile(visual.taskFile, 'utf8'))
       .split('\n')
       .includes(
-        'visual-surfaces-without-captures: web; A901 carries no before and after captures (no Visual captures value); the reviewer reports the missing evidence under Spec',
+        'visual-surfaces-without-captures: web; A100 carries no before and after captures (no Visual captures value); the reviewer reports the missing evidence under Spec',
       ),
     'the reviewer task states the visual surfaces line',
   );
