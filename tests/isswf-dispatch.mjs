@@ -10,7 +10,6 @@ import {
 import { gitFixtureArgs, initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import {
   chmod,
   cp,
@@ -2022,21 +2021,6 @@ try {
         out: join(root, `handoff-${host}`),
         host,
       });
-    // `isswf-handoff` prepares Claude and Pi reviews only, so a Codex review's envelope is the Claude one with the Codex reviewer named and its digest taken again.
-    const codexPromptLines = async (made, name) => {
-      const envelope = JSON.parse(await readFile(made.handoff.path, 'utf8'));
-      const text = `${JSON.stringify({ ...envelope, reviewer: { host: 'codex', agent: 'isswf-reviewer', model: CODEX_MODEL, effort: 'low' } })}\n`;
-      const path = join(root, `handoff-${name}.json`);
-      await writeFile(path, text);
-      const digest = createHash('sha256').update(text).digest('hex');
-      return made.promptLines.map((line) =>
-        line.startsWith('handoff: ')
-          ? `handoff: ${path}`
-          : line.startsWith('handoff-sha256: ')
-            ? `handoff-sha256: ${digest}`
-            : line,
-      );
-    };
     const taskFor = (promptLines) =>
       `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${checkpoint}\n${promptLines.join('\n')}\n`;
     const assertBindings = (bindings) => {
@@ -2187,7 +2171,7 @@ try {
     // A bound Codex reviewer gets the evidence server in the child's CODEX_CONFIG with the bindings, auto-approval and the three tools only; its hook allows exactly those tools.
     {
       const name = 'reviewer-codex';
-      const codexTask = taskFor(await codexPromptLines(await handoff('claude'), name));
+      const codexTask = taskFor((await handoff('codex')).promptLines);
       const result = await codexLaunch(name, {
         role: 'isswf-reviewer',
         task: codexTask,
@@ -2866,10 +2850,20 @@ try {
     assert.equal(unboundPi.evidence, 'unbound-handoff', 'an over-limit review is recorded as unbound');
     assert.match(unboundPi.note ?? '', /diff-output-limit/u, 'the unbound launch names the limit refusal');
     assert.equal(unboundPi.argv.includes('--mcp-config'), false, 'an unbound review attaches no evidence server');
-    const largeCodexLines = await codexPromptLines(largeHandoff, 'large-codex');
+    const largeCodexHandoff = await reviewHandoff({
+      project,
+      initiative: 'I0001',
+      job: 'J001',
+      brief: BRIEF,
+      checkpoint,
+      base: oddCandidate,
+      candidate: largeCandidate,
+      out: join(root, 'handoff-large-codex'),
+      host: 'codex',
+    });
     const unboundCodex = await codexLaunch('reviewer-over-limit-unbound-codex', {
       role: 'isswf-reviewer',
-      task: `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${oddCandidate}\n${largeCodexLines.join('\n')}\n`,
+      task: `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${oddCandidate}\n${largeCodexHandoff.promptLines.join('\n')}\n`,
     });
     assert.equal(unboundCodex.status, 'finished', `${unboundCodex.code ?? ''} ${unboundCodex.message ?? ''}`);
     assert.equal(unboundCodex.evidence, 'unbound-handoff');
