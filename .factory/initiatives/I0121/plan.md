@@ -28,6 +28,7 @@ Integration: initiative-branch
 - 2026-12-21: J001 A004 complete. Third live Codex worker run (dispatch 459352d0-afda-4e6a-9733-5385d5b22da6, `gpt-6.2-sol` `high`, sandbox `danger-full-access`) at 72780322: `apply_patch` and a commit on the assigned branch worked, the hook denied `npm install left-pad`, and a direct hook call refused a commit on a branch off the assignment. A switch and a commit in the same shell call are allowed by the shared `checkBranch`, as for Pi and Claude workers. Review V002 (round 2, delta from f78e284d to 6344884b) passed; the coordinator replayed all seven RED/GREEN pairs with the worktree's own installs.
 - 2026-12-21: J001 integrated and closed. The operator started J002 ("Adelante"). Coordinator probe with Codex 0.178.0 (`codex exec`): with `sandbox_mode = "read-only"` a shell write fails on the read-only file system and an `apply_patch` is not applied (its approval cannot be given); an MCP server in `mcp_servers` starts, but its tool call is cancelled in exec mode unless the server table sets `default_tools_approval_mode = "approve"`, and then it reaches `tools/git-evidence-mcp.mjs`; a session-flag PreToolUse hook sees the call as `mcp__isswf_git_evidence__identity`. codex-acp 2.16.1 passes every `CODEX_CONFIG` key except `hooks` and `projects` as the session config and merges ACP `mcpServers` into its `mcp_servers`. Brief r1: read-only sandbox, acpx `--deny-all` and a read-only hook mode; evidence through a `CODEX_CONFIG` MCP server table. Worker A001 on Claude Sonnet.
 - 2026-12-21: J002 A001 complete (dispatch 7d0cb6ed-e6c2-40be-bb2f-aa2193243cc6): the codex row has a read-only mechanism and an evidence route, with job tier exit 0 at ef647a2e. It reports that `isswf-handoff` and `isswf-review-prepare` know only the `claude` and `pi` reviewer hosts and that there is no Codex child host guide, so a bound Codex reviewer, which acceptance needs, cannot get a handoff. That is inside J002's acceptance, so it is correction cycle 1 of 3 (brief r2, worker A002), not a new job; one review round then covers A001 and A002.
+- 2026-12-21: J002 A002 complete (dispatch 4902e77d-95d1-4a6b-8358-46e19266b987, candidate 08bc13eb). Live Codex reviewer run ecbe5a77-4288-4625-8eb6-80e523130ee5 at 08bc13eb (`gpt-6.2-sol` `high`, bound handoff for 0f6c6833..08bc13eb, `--acpx` the worktree's pinned acpx because the default isSWF acpx has no codex-acp): the three evidence tools answered `ok`, `touch` failed on the read-only file system, and no file was created; the model did not try `apply_patch`, so its refusal was not observed live. The coordinator replayed the five RED/GREEN pairs by hand (the automatic replay reports deps-lock-differs). Review V001 (A001 and A002, Claude Opus) passed with one docs suggestion, F1, which the coordinator fixed as A003 (466708bd, job tier exit 0 in 260 s); a delta review V002 covers it.
 
 ## J001
 
@@ -56,7 +57,7 @@ Integration: initiative-branch
 - Depends on: J001
 - Brief: [brief-r2.md](jobs/J002/brief-r2.md)
 - Blocker: None.
-- Next step: Dispatch the A002 worker on `i0121-j002-a002`.
+- Next step: Delta review V002 of A003, then integrate.
 
 ### Acceptance
 
