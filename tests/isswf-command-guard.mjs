@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { resolve, join } from 'node:path';
+import { resolve, join, relative as relativePath } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
 const load = (name) => import(pathToFileURL(join(source, name)));
 const { HEREDOC, QUOTED, tokenize, checkCommand, guardCommand } = await load('tools/isswf-command-core.mjs');
-const { initRepository } = await load('tests/support/git-fixture.mjs');
+const { gitFixtureArgs, initRepository } = await load('tests/support/git-fixture.mjs');
 const { default: registerGuard } = await load('tools/isswf-command-guard-pi-extension.mjs');
+const { checkRecordLocation } = await load('tools/isswf-record-guard-core.mjs');
 const fallbackPins = {
   acpx: { name: 'acpx', version: '0.26.0', bin: 'acpx' },
   adapters: {
@@ -815,6 +818,222 @@ assert.match(
       pin.version,
       `${pin.name} is locked at its pinned version in delegation/package-lock.json`,
     );
+  }
+}
+// The Codex PreToolUse hook applies the Pi worker's command and record guards to a Codex worker: it reads the hook's stdin and prints
+// the deny output with the same reason text, or nothing for an allowed call; an unknown tool or unreadable input is denied.
+{
+  const checkout = await mkdtemp(join(tmpdir(), 'isswf-codex-hook-'));
+  const other = await mkdtemp(join(tmpdir(), 'isswf-codex-hook-other-'));
+  try {
+    // The shell chain applies in a Git checkout that uses isSWF, as in the Pi extension; a worker's assigned checkout is one.
+    await initRepository(checkout);
+    await mkdir(join(checkout, '.factory'));
+    const hookPath = join(source, 'tools/isswf-codex-guard-hook.mjs');
+    const hook = (input, args = ['--checkout', checkout, '--branch', 'assigned']) =>
+      spawnSync(process.execPath, [hookPath, ...args], {
+        input: typeof input === 'string' ? input : JSON.stringify(input),
+        encoding: 'utf8',
+        windowsHide: true,
+        timeout: 30000,
+      });
+    const event = (tool_name, tool_input, cwd = checkout) => ({
+      session_id: 's',
+      turn_id: 't',
+      transcript_path: null,
+      cwd,
+      hook_event_name: 'PreToolUse',
+      model: 'gpt-6.2-sol',
+      permission_mode: 'default',
+      tool_name,
+      tool_input,
+      tool_use_id: 'u',
+    });
+    const denial = (reason) =>
+      `${JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } })}\n`;
+    const denies = (result, reason, label) => {
+      assert.equal(result.status, 0, `${label}: ${result.stderr}`);
+      assert.equal(result.stdout, denial(reason), label);
+    };
+    const patch = (...lines) => `*** Begin Patch\n${lines.join('\n')}\n*** End Patch\n`;
+    const recordPath = (root) => join(root, '.factory/initiatives/I0001/jobs/J001/A009.md');
+
+    // A shell call goes through the command guard.
+    const install = 'npm install left-pad';
+    denies(hook(event('Bash', { command: install })), guardCommand(install).deny, 'package install');
+    const waiting = 'sleep 901 && gh pr checks 1';
+    assert.equal(typeof guardCommand(install).deny, 'string');
+    assert.equal(typeof guardCommand(waiting).deny, 'string');
+    denies(hook(event('Bash', { command: waiting })), guardCommand(waiting).deny, 'CI wait');
+    for (const command of ['ls -la', 'git status --short', 'node tests/isswf-dispatch.mjs .']) {
+      const result = hook(event('Bash', { command }));
+      assert.deepEqual([result.status, result.stdout], [0, ''], `a plain command is allowed: ${command}`);
+    }
+    // A pinned delegation install whose prefix does not hold the release's lockfile is refused with the Pi adapter's reason.
+    const pinned = hook(event('Bash', { command: 'npm ci --prefix /tmp/none/isswf/acpx --ignore-scripts' }));
+    assert.equal(pinned.status, 0, pinned.stderr);
+    const pinnedReason = JSON.parse(pinned.stdout).hookSpecificOutput.permissionDecisionReason;
+    assert.ok(
+      pinnedReason.startsWith('isSWF command guard (package-acquisition): Package acquisition is refused.') &&
+        pinnedReason.includes("must hold the release's delegation/package.json"),
+      pinnedReason,
+    );
+
+    // A patch goes through the record guard for each path it touches.
+    const outside = recordPath(other);
+    const refusedWrite = checkRecordLocation({ path: outside, assignment: { checkout } }).deny;
+    assert.equal(typeof refusedWrite, 'string');
+    denies(
+      hook(event('apply_patch', { command: patch(`*** Add File: ${outside}`, '+x') })),
+      refusedWrite,
+      'record outside',
+    );
+    denies(
+      hook(
+        event('apply_patch', {
+          command: patch('*** Add File: src/ok.txt', '+x', `*** Update File: ${outside}`, '@@', '-a', '+b'),
+        }),
+      ),
+      refusedWrite,
+      'a second path outside',
+    );
+    denies(
+      hook(event('apply_patch', { command: patch(`*** Delete File: ${outside}`) })),
+      refusedWrite,
+      'a deleted record',
+    );
+    denies(
+      hook(
+        event('apply_patch', {
+          command: patch('*** Update File: src/a.txt', `*** Move to: ${outside}`, '@@', '-a', '+b'),
+        }),
+      ),
+      refusedWrite,
+      'a moved file',
+    );
+    const relative = hook(
+      event(
+        'apply_patch',
+        { command: patch(`*** Add File: ${relativePath(join(checkout, 'sub'), outside)}`, '+x') },
+        join(checkout, 'sub'),
+      ),
+    );
+    assert.equal(relative.status, 0, relative.stderr);
+    assert.equal(
+      JSON.parse(relative.stdout).hookSpecificOutput.permissionDecision,
+      'deny',
+      'a relative path resolves against the hook cwd',
+    );
+    for (const command of [
+      patch('*** Add File: src/ok.txt', '+x'),
+      patch(`*** Add File: ${recordPath(checkout)}`, '+x'),
+      patch('*** Update File: README.md', '@@', '-a', '+b', '*** Delete File: old.txt'),
+    ]) {
+      const result = hook(event('apply_patch', { command }));
+      assert.deepEqual([result.status, result.stdout], [0, ''], `an edit inside the checkout is allowed: ${command}`);
+    }
+
+    // Anything the hook cannot read or does not know is denied, never allowed silently.
+    for (const [label, input] of [
+      ['an unknown tool', event('web_search', { query: 'x' })],
+      ['an MCP tool', event('mcp__server__tool', {})],
+      ['a Bash call without a command', event('Bash', {})],
+      ['a Bash call with a non-string command', event('Bash', { command: ['ls'] })],
+      ['an apply_patch call without a patch', event('apply_patch', {})],
+      ['an apply_patch call that names no file', event('apply_patch', { command: '*** Begin Patch\n*** End Patch\n' })],
+      ['an event without a tool name', { hook_event_name: 'PreToolUse', cwd: checkout }],
+      ['malformed JSON', '{not json'],
+      ['no input', ''],
+      ['a non-object event', '[1]'],
+    ]) {
+      const result = hook(input);
+      assert.equal(result.status, 0, `${label}: ${result.stderr}`);
+      const output = JSON.parse(result.stdout).hookSpecificOutput;
+      assert.deepEqual(
+        [output.hookEventName, output.permissionDecision, typeof output.permissionDecisionReason],
+        ['PreToolUse', 'deny', 'string'],
+        label,
+      );
+      assert.notEqual(output.permissionDecisionReason, '', label);
+    }
+    // Without the assigned checkout and branch the guards have nothing to compare with, so even a plain call is denied.
+    for (const args of [
+      [],
+      ['--checkout', 'relative/dir', '--branch', 'assigned'],
+      ['--checkout', checkout],
+      ['--checkout', checkout, '--branch'],
+    ]) {
+      const result = hook(event('Bash', { command: 'ls' }), args);
+      assert.match(result.stdout, /"permissionDecision":"deny"/u, `no decision without ${args.join(' ')}`);
+    }
+
+    // A shell call also goes through the rest of the Pi worker's shell chain (branch, plan, verification), with the reasons the Pi extension gives.
+    {
+      const repo = await realpath(await mkdtemp(join(tmpdir(), 'isswf-codex-chain-')));
+      try {
+        const git = (...args) => execFileSync('git', gitFixtureArgs(args), { cwd: repo, encoding: 'utf8' });
+        await initRepository(repo, ['-b', 'assigned']);
+        git('config', 'user.email', 't@example.invalid');
+        git('config', 'user.name', 'T');
+        await mkdir(join(repo, '.factory/initiatives/I0001'), { recursive: true });
+        await mkdir(join(repo, 'tools'));
+        const manifest = (text) =>
+          `${JSON.stringify({ schemaVersion: 1, derivedFrom: [{ path: 'tools/check.mjs', sha256: createHash('sha256').update(text).digest('hex') }], checks: [] })}\n`;
+        await writeFile(join(repo, 'tools/check.mjs'), 'one');
+        await writeFile(join(repo, '.factory/verification.json'), manifest('one'));
+        git('add', '-A');
+        git('commit', '-qm', 'start');
+        const assignedArgs = ['--checkout', repo, '--branch', 'assigned'];
+        const sha = 'a'.repeat(40);
+        const piHandler = async () => {
+          const handlers = [];
+          registerGuard({ on: (name, handler) => handlers.push([name, handler]) });
+          const on = (name) => handlers.find(([found]) => found === name)[1];
+          await on('input')({
+            text: `Brief: .factory/initiatives/I0001/jobs/J001/brief-r1.md\ncheckpoint: ${sha}\nbase: ${sha}\ncheckout: ${repo}\nbranch: assigned\n`,
+          });
+          return (command) => on('tool_call')({ toolName: 'bash', input: { command } }, { cwd: repo });
+        };
+        const sameAsPi = async (command, pattern, label) => {
+          const expected = await (await piHandler())(command);
+          assert.equal(expected?.block, true, `${label}: the Pi extension refuses`);
+          assert.match(expected.reason, pattern, label);
+          const result = hook(event('Bash', { command }, repo), assignedArgs);
+          assert.equal(result.status, 0, `${label}: ${result.stderr}`);
+          assert.equal(result.stdout, denial(expected.reason), label);
+        };
+        const allowedByBoth = async (command, label) => {
+          assert.equal(await (await piHandler())(command), undefined, `${label}: the Pi extension allows`);
+          const result = hook(event('Bash', { command }, repo), assignedArgs);
+          assert.deepEqual([result.status, result.stdout], [0, ''], label);
+        };
+
+        await writeFile(join(repo, 'README.md'), 'x\n');
+        git('add', '-A');
+        await allowedByBoth('git commit -m plain', 'a commit on the assigned branch');
+
+        // A staged derivedFrom source without its manifest refresh, and a plan isswf-status cannot read back, are refused at the commit.
+        await writeFile(join(repo, 'tools/check.mjs'), 'two');
+        git('add', '-A');
+        await sameAsPi('git commit -m stale', /verification commit guard/u, 'a stale verification manifest');
+        await writeFile(join(repo, '.factory/verification.json'), manifest('two'));
+        await writeFile(join(repo, '.factory/initiatives/I0001/plan.md'), 'not a plan\n');
+        git('add', '-A');
+        await sameAsPi('git commit -m plan', /plan commit guard/u, 'a plan that cannot be read back');
+        git('reset', '-q', '--hard');
+
+        // On another branch than the assignment a commit is refused: each hook call is a new process, so the assignment is the reference.
+        git('switch', '-q', '-c', 'main');
+        await writeFile(join(repo, 'README.md'), 'y\n');
+        git('add', '-A');
+        await sameAsPi('git commit -m off-branch', /isSWF branch guard/u, 'a commit off the assigned branch');
+      } finally {
+        await rm(repo, { recursive: true, force: true });
+      }
+    }
+  } finally {
+    await rm(checkout, { recursive: true, force: true });
+    await rm(other, { recursive: true, force: true });
   }
 }
 console.log('PASS command guard');
