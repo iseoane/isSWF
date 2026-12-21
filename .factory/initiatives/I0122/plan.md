@@ -14,13 +14,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: S, install source of the replay
 - Objective: The RED/GREEN replay of `isswf-review-prepare` uses the review worktree's locked install when its lockfile is the candidate's, so an initiative that changes a lock keeps its automatic replay
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Integrate candidate e35478b7b53da2fc9592f15d9600cce913242661, which reviews V001 and V002 passed, into `initiative/I0122`.
+- Next step: None.
 
 ### Acceptance
 
@@ -29,6 +29,8 @@ Integration: initiative-branch
 ### Evidence
 
 - Pending.
+- Merged into initiative/I0122, reviews V001 and V002 passed, job-tier stamp on e35478b7
+- merge risk: low (V002)
 
 ## J002
 
