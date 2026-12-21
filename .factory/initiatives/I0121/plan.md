@@ -23,6 +23,7 @@ Integration: initiative-branch
   - Adapter version: `@agentclientprotocol/codex-acp` 2.16.1. Its ACP protocol version is 1, as in acpx 0.26.0, and it depends on `@openai/codex` ^0.178.0, which ships its native binary through optional dependencies and needs no install script. 1.13.1, inside acpx's registry range `^1.1.5`, depends on `@openai/codex` ^0.156.1, older than the operator's codex-cli 0.177.4. Both read `CODEX_PATH`. Fallback if the real run fails on the protocol: 1.13.1 with `CODEX_PATH` set to the installed Codex.
   - Codex home: `omarchy-agent-account-home codex` prints nothing on the operator's machine, so `CODEX_HOME` stays unset and Codex uses `~/.codex`, the account the operator uses.
 - 2026-12-21: J001 A001 stopped blocked at scope item 5: no verified way to give a Codex worker the command and record guards. The operator chose a coordinator probe ("Sondeo y decido"). The probe, with the operator's Codex login: a PreToolUse command hook passed as a Codex session flag is skipped silently while untrusted, and runs and blocks shell (`Bash`) and file-edit (`apply_patch`) calls when its trust is passed as a session flag too (`hooks.state` with the `currentHash` from `codex app-server` `hooks/list`), without changing `~/.codex/config.toml`. So J001 continues under brief r2 with a Codex guard hook adapter (correction cycle 1 of 2, worker A002 on Claude Sonnet).
+- 2026-12-21: J001 A002 finished complete. The coordinator's live Codex worker run (selection `agents.codex["isswf-worker"]` = `gpt-6.2-sol` `high`, committed on main) launched through codex-acp 2.16.1, and the guard hook denied `npm install left-pad`, but the worker could not commit: Codex's `workspace-write` sandbox keeps the linked worktree's Git directory and `.agents/` read-only even when they are granted as writable roots. The operator chose to launch the Codex worker without the OS sandbox (`danger-full-access`), with the guard hook as its boundary, as Claude and Pi workers have ("Sin sandbox + hooks"). Brief r3, correction cycle 2 of 2, implemented inline by the coordinator as A003.
 
 ## J001
 
@@ -30,9 +31,9 @@ Integration: initiative-branch
 - Size: M, Codex worker dispatch
 - Objective: `isswf-dispatch --agent codex --role isswf-worker` launches Codex through the pinned acpx and the pinned `codex-acp` adapter, with its model and effort from the dispatch selection, and writes the same run record and result as a Claude or Pi worker run
 - Depends on: None
-- Brief: [brief-r2.md](jobs/J001/brief-r2.md)
+- Brief: [brief-r3.md](jobs/J001/brief-r3.md)
 - Blocker: None.
-- Next step: Dispatch the A002 worker on `i0121-j001-a002`.
+- Next step: Coordinator A003 on `i0121-j001-a003` (sandbox `danger-full-access`), live Codex check, then review.
 
 ### Acceptance
 
