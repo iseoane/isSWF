@@ -1,9 +1,8 @@
 // Launches an isSWF role on Claude, Pi, Codex or OpenCode through acpx, after the dispatch guard accepts the task, and records the NDJSON stream and result.
 import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { closeSync, constants, openSync } from 'node:fs';
+import { closeSync, openSync } from 'node:fs';
 import {
-  access,
   chmod,
   copyFile,
   mkdir,
@@ -193,7 +192,6 @@ const EVIDENCE_EXTENSION = 'tools/git-evidence-pi-extension.mjs';
 const RESERVED_ENV_NAMES = ['PI_SUBAGENT_EXTENSION_BINDINGS', 'ISSWF_GIT_EVIDENCE_BINDINGS', 'PI_ACP_PI_COMMAND'];
 const shellQuote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
 const batchToken = (value) => `"${String(value).replaceAll('%', '%%')}"`;
-const pathValue = (env) => Object.entries(env).find(([key]) => key.toUpperCase() === 'PATH')?.[1] ?? '';
 const withoutReservedEnv = (env, platform) =>
   Object.fromEntries(
     Object.entries(env).filter(
