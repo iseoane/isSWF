@@ -13,6 +13,7 @@
     "**/*.md",
     "**/*.yml",
     "**/*.yaml",
+    "**/*.html",
     ".factory/**",
     ".audit/**",
     ".engram/**",
