@@ -22,7 +22,15 @@ import {
   readPortfolio,
 } from './isswf-director-pane-core.mjs';
 import { stateDirectory } from './project-state.mjs';
-import { readSnapshot, RECORD_NAME } from './isswf-snapshot-core.mjs';
+import {
+  fileView,
+  joiner,
+  readSnapshot,
+  RECORD_NAME,
+  toggleFile,
+  toggleFolder,
+  treeRows,
+} from './isswf-snapshot-core.mjs';
 import {
   addRunUsage,
   agentRoleRows,
@@ -259,6 +267,51 @@ function recordLine(job, round, entry) {
 /** The state `isswf-status` derives, as the Claude pane words it. */
 const stateLabel = (status) => (status === 'ready' ? 'ready to integrate' : status);
 
+// File text is data: control characters, including escape sequences, are dropped and tabs become spaces.
+const plainLine = (text) => text.replace(/\t/g, '  ').replace(/[\u0000-\u001f\u007f-\u009f]/gu, '');
+
+/**
+ * The Files tab: a card per initiative the panel lists, folded until opened. An opened initiative lists its folder
+ * through `host`, and the file shown follows its rows. Each row line carries `row`, the entry Enter acts on.
+ * Without `host` nothing is listed or read.
+ */
+export async function filesCards(snapshot, tree, host) {
+  if (!snapshot) return [[tint('warning', 'Files unavailable')]];
+  if (!host) return [[tint('dim', 'listing…')]];
+  const cards = [];
+  const items = [...snapshot.initiatives, ...snapshot.unopened].filter((item) => /^I\d+$/.test(item.id));
+  for (const { id, title } of items) {
+    const isOpen = tree.open.includes(id);
+    const row = (depth, text, rel, isDir) => ({ text: '  '.repeat(depth) + text, row: { rel, isDir } });
+    const card = [row(0, `${isOpen ? '▾' : '▸'} ${id} ${clean(title, 100)}`, id, true)];
+    cards.push(card);
+    if (!isOpen) continue;
+    const rows = await treeRows(host.list, snapshot.stateDir, id, tree.open, 1);
+    if (!rows.length) card.push(tint('dim', '  no files'));
+    for (const r of rows) {
+      const name = clean(r.name, 200);
+      card.push(
+        row(r.depth, r.isDir ? `${tree.open.includes(r.rel) ? '▾' : '▸'} ${name}/` : `  ${name}`, r.rel, r.isDir),
+      );
+    }
+    const listed = tree.file?.startsWith(`${id}/`) && rows.find((r) => !r.isDir && r.rel === tree.file);
+    if (!listed) continue;
+    card.push(tint('accent', `File: ${clean(listed.rel.slice(id.length + 1), 200)}`));
+    // The caller's lstat decides: a link is never read, whatever the listing said.
+    const path = joiner(snapshot.stateDir)(snapshot.stateDir, ...listed.rel.split('/'));
+    const info = await host.stat(path).catch(() => undefined);
+    const view =
+      info && !info.isLink && info.kind === 'file'
+        ? await fileView(info.size, () => host.read(path))
+        : { unreadable: true };
+    if (view.tooLarge) card.push(tint('dim', 'file over 4 MiB: not shown'));
+    else if (view.unreadable) card.push(tint('error', 'cannot be read'));
+    else card.push(...view.text.split('\n').map(plainLine));
+    if (view.truncated) card.push(tint('dim', '… file truncated'));
+  }
+  return cards.length ? cards : [[tint('dim', 'No initiatives')]];
+}
+
 /** The Initiatives tab's cards: arrays of plain strings and `tint` lines, which `mountPanel` colors with the active theme. */
 export function panelCards(snapshot, plans, runs) {
   const cards = [];
@@ -425,8 +478,9 @@ function hostKit() {
 const nodeKey = Symbol.for('@earendil-works/pi-tui/layout-node');
 const node = (component) => component?.[nodeKey]?.();
 const WIDE = 140;
-const TAB_NAMES = ['Initiatives', 'Agents'];
+const TAB_NAMES = ['Initiatives', 'Agents', 'Files'];
 const AGENTS_TAB = TAB_NAMES.indexOf('Agents');
+const FILES_TAB = TAB_NAMES.indexOf('Files');
 // The side panel takes 30 % of the terminal, within these bounds.
 const RAIL_SHARE = 0.3;
 const RAIL_MIN = 40;
@@ -462,7 +516,7 @@ function chatLayout(tui) {
   return { main, bottom, editors };
 }
 
-function mountPanel(ui, current, kit = hostKit(), onAgents = () => {}) {
+function mountPanel(ui, current, kit = hostKit(), onTab = () => {}) {
   if (!kit) return;
   const { VStack, HStack, matchesKey, truncateToWidth, wrapTextWithAnsi } = kit;
   // The theme is read at each render, so a theme switch shows on the next one. Color goes on after
@@ -478,7 +532,9 @@ function mountPanel(ui, current, kit = hostKit(), onAgents = () => {}) {
   let offset = 0;
   // The panel's tabs hold their cards apart; `cards` are the current tab's, behind the control line.
   let tab = 0;
-  let tabs = [[], []];
+  let tabs = [[], [], []];
+  // The Files tab's open initiatives and folders, as `ID/path`, and the file shown.
+  let tree = { open: [] };
   let cards = [];
   let project = '';
   let control;
@@ -542,8 +598,8 @@ function mountPanel(ui, current, kit = hostKit(), onAgents = () => {}) {
           for (const card of cards) {
             starts.push(body.length);
             for (const line of card) {
-              const { text, color } = typeof line === 'string' ? { text: line } : line;
-              for (const part of wrapTextWithAnsi(singleLine(text), width - 2)) body.push({ text: part, color });
+              const { text, color, row } = typeof line === 'string' ? { text: line } : line;
+              for (const part of wrapTextWithAnsi(singleLine(text), width - 2)) body.push({ text: part, color, row });
             }
           }
         }
@@ -569,7 +625,12 @@ function mountPanel(ui, current, kit = hostKit(), onAgents = () => {}) {
           line(heading, 'dim'),
           `│ ${tabLine}`,
           line(project),
-          ...body.slice(offset, offset + count).map(({ text, color }) => line(text, color)),
+          // On the Files tab the row at the scroll position is the one Enter acts on.
+          ...body
+            .slice(offset, offset + count)
+            .map(({ text, color, row }, i) =>
+              line(text, browsing && tab === FILES_TAB && row && !i ? 'accent' : color),
+            ),
         ];
       },
     });
@@ -619,7 +680,13 @@ function mountPanel(ui, current, kit = hostKit(), onAgents = () => {}) {
         tab = (tab + 1) % TAB_NAMES.length;
         offset = 0;
         setCards();
-        if (tab === AGENTS_TAB) onAgents();
+        if (tab === AGENTS_TAB || tab === FILES_TAB) onTab();
+      } else if (tab === FILES_TAB && matchesKey(data, 'enter')) {
+        const row = body[offset]?.row;
+        if (row) {
+          tree = row.isDir ? toggleFolder(tree, row.rel) : toggleFile(tree, row.rel);
+          onTab();
+        }
       } else {
         browsing = false;
         consume = matchesKey(data, 'escape');
@@ -633,6 +700,8 @@ function mountPanel(ui, current, kit = hostKit(), onAgents = () => {}) {
       owns,
       dispose,
       agentsShown: () => tab === AGENTS_TAB,
+      filesShown: () => tab === FILES_TAB,
+      files: () => tree,
       update(title, content, status) {
         control = status;
         project = singleLine(title);
@@ -1136,12 +1205,16 @@ export default function (pi, io = {}) {
       shownKey = undefined;
       const branch = ctx.sessionManager?.getBranch?.();
       const own = Array.isArray(branch) ? countToolUses(piToolUses(branch)) : undefined;
+      // Only the Files tab lists or reads folders, and only while it is current; its reads leave the plan cache alone.
+      const filesTab = await filesCards(snapshot, panel.files(), panel.filesShown() ? guardedFs(current) : undefined);
+      if (!current()) return;
       const paint = () =>
         panel.update(
           clean(basename(cwd) || cwd, 100),
           [
             panelCards(snapshot, plans, runs),
             snapshot ? agentCards(snapshot, own) : [[tint('warning', 'Agents unavailable')]],
+            filesTab,
           ],
           control,
         );
