@@ -125,17 +125,22 @@ Integration: initiative-branch
 
 ## J005
 
-- Status: in-progress
+- Status: completed
 - Size: XS, one ignore pattern and one brief-template rule
 - Objective: A bare `oxfmt --check` passes on the repository, and the job-brief template asks for each check as one complete backticked command with its paths inside (I0120 retrospective P1)
 - Depends on: J004
 - Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: Coordinator inline change on `i0121-j005-a001`, then review V001.
+- Next step: None.
 
 ### Acceptance
 
 - `.oxfmtrc.json` ignores HTML files, the three docs pages stay byte-identical, and `oxfmt --check` with no paths exits 0; the "Checks and expected evidence" field of `.factory/templates/job-brief.md` states the one-span rule, and any test pinning that template is updated.
+
+### Evidence
+
+- V001 pass (round 1, f09822bf); job tier at 1298a3fe exit 0 in 297 s, later commit adds only the record; merge risk: low (V001)
+- merge risk: low (V001)
 
 ## J006
 
