@@ -58,13 +58,13 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: M, Initiatives and Agents tabs
 - Objective: The Pi side panel has Initiatives and Agents tabs that show the same information as the Claude pane's tabs, from the same shared cores
 - Depends on: J002
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief from the Claude pane's tab descriptions and the shared usage core.
+- Next step: Dispatch the A001 worker in `i0120-j003-a001` from the initiative tip.
 
 ### Acceptance
 
