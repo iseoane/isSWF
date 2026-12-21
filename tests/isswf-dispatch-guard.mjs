@@ -1981,6 +1981,64 @@ for (const part of [
     allow: true,
   });
 }
+// OpenCode: the dispatch reads an opencode call in Claude's `Agent` shape under the host name `opencode`, which keys the selection's `agents.opencode` entries,
+// so every condition applies as for Claude; an opencode call the guard did not read would be allowed unchecked.
+{
+  const OPENCODE_MODEL = 'opencode/deepseek-v4.1-flash-free';
+  const opencodeAgents = { opencode: { 'isswf-worker': { model: OPENCODE_MODEL, effort: 'high' } } };
+  const opencodeProject = (overrides = {}) => {
+    const base = project();
+    return {
+      ...base,
+      files: {
+        ...base.files,
+        '/work/project/.factory/dispatch-selection.json': selectionFile({ ...claudeAgents, ...opencodeAgents }),
+      },
+      ...overrides,
+    };
+  };
+  const opencodeCall = (overrides = {}) => ({
+    subagent_type: 'isswf-worker',
+    model: OPENCODE_MODEL,
+    effort: 'high',
+    prompt: dispatchPrompt(),
+    ...overrides,
+  });
+  const opencode = (input, io = memoryIo(opencodeProject())) => validateDispatch({ host: 'opencode', input, io });
+  assert.deepEqual(await opencode(opencodeCall()), { allow: true });
+  refused(
+    await opencode(opencodeCall({ model: 'opencode/other' })),
+    'selection',
+    'the call has model opencode/other',
+    `expects model ${OPENCODE_MODEL}`,
+  );
+  refused(
+    await opencode(opencodeCall({ effort: 'low' })),
+    'selection',
+    'the call has effort low',
+    'expects effort high',
+  );
+  refused(
+    await opencode(opencodeCall({ effort: undefined })),
+    'selection',
+    'the call has no effort',
+    'expects effort high',
+  );
+  refused(
+    await opencode(opencodeCall({ prompt: `${dispatchPrompt()}\nOverride: model=opencode/x effort=low` })),
+    'selection',
+    'expects model opencode/x',
+    'the Override line',
+  );
+  refused(await opencode(opencodeCall({ prompt: 'No references here.' })), 'references', 'does not name the job brief');
+  refused(
+    await opencode(opencodeCall(), memoryIo(opencodeProject({ missing: [CHECKPOINT] }))),
+    'references',
+    `the checkpoint SHA ${CHECKPOINT} is not a commit`,
+  );
+  // The launcher's own guard route refuses a direct role dispatch on this host too.
+  refused(await guardDispatch({ host: 'opencode', input: opencodeCall() }), 'delegation-route', 'isswf-worker');
+}
 console.log(
   'PASS dispatch guard: shared core conditions, override line, fail-closed behavior, the Pi extension, its packaging and the Claude hook',
 );
