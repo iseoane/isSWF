@@ -1,10 +1,12 @@
-// Prepares the Codex launch of an isSWF worker: the PreToolUse guard hook, its trust and the sandbox mode, all passed through CODEX_CONFIG.
+// Prepares the Codex launch of an isSWF role: the PreToolUse guard hook, its trust, the sandbox mode and a reviewer's evidence server, all passed through CODEX_CONFIG.
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 
 const PROBE_TIMEOUT_MS = 30_000;
 const HOOK_SCRIPT = 'tools/isswf-codex-guard-hook.mjs';
+const EVIDENCE_SERVER = 'isswf_git_evidence';
+const EVIDENCE_SCRIPT = 'tools/git-evidence-mcp.mjs';
 const fail = (code, detail) => Object.assign(Error(detail ?? code), { code });
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const quoteCommandArg = (value) =>
@@ -109,12 +111,34 @@ const sessionHook = (hooks) => {
 };
 
 /**
- * Builds the CODEX_CONFIG a Codex worker launches with: the guard hook, its trust (confirmed against the app-server) and no OS sandbox.
- * Codex's workspace-write sandbox keeps `.git` (followed through a linked worktree's gitdir pointer) and `.agents` read-only whatever the
- * writable roots, so a worker could neither commit nor edit factory resources; the hook is its boundary, as the guards are for Claude and Pi.
+ * The evidence server table of a bound reviewer. `default_tools_approval_mode` lets the tool calls through (`codex exec` cannot ask for approval, probed on Codex 0.178.0);
+ * `enabled_tools` names the three evidence tools, a key of Codex's server table that only the bundled binary's strings show (no source states its meaning), so the hook is the boundary.
+ */
+const evidenceServer = ({ bindings, evidenceTools, factoryRoot }) => ({
+  command: process.execPath,
+  args: [join(factoryRoot, EVIDENCE_SCRIPT)],
+  env: { ISSWF_GIT_EVIDENCE_BINDINGS: JSON.stringify(bindings) },
+  default_tools_approval_mode: 'approve',
+  enabled_tools: evidenceTools,
+});
+
+/**
+ * Builds the CODEX_CONFIG a Codex role launches with: the guard hook, its trust (confirmed against the app-server) and the sandbox.
+ * A worker (`checkout`, `branch`) runs without an OS sandbox: Codex's workspace-write sandbox keeps `.git` (followed through a linked worktree's gitdir pointer)
+ * and `.agents` read-only whatever the writable roots, so a worker could neither commit nor edit factory resources; the hook is its boundary, as the guards are for Claude and Pi.
+ * A read-only role (`readOnly`) runs under Codex's `read-only` sandbox and a hook with no assignment; given `bindings` it also gets the evidence server and the hook allows its tools.
  * Refuses `codex-config-invalid`, `codex-config-conflict`, `codex-hook-probe-failed` and `codex-hook-untrusted` before anything is launched.
  */
-export async function prepareCodexHookLaunch({ checkout, branch, factoryRoot, env, adapterBin }) {
+export async function prepareCodexHookLaunch({
+  checkout,
+  branch,
+  factoryRoot,
+  env,
+  adapterBin,
+  readOnly = false,
+  bindings,
+  evidenceTools,
+}) {
   let config = {};
   if (typeof env.CODEX_CONFIG === 'string' && env.CODEX_CONFIG.trim() !== '') {
     try {
@@ -130,7 +154,17 @@ export async function prepareCodexHookLaunch({ checkout, branch, factoryRoot, en
         'codex-config-conflict',
         `CODEX_CONFIG already sets ${key}; the dispatch owns the Codex hook and sandbox configuration`,
       );
-  const command = `${quoteCommandArg(process.execPath)} ${quoteCommandArg(join(factoryRoot, HOOK_SCRIPT))} --checkout ${quoteCommandArg(checkout)} --branch ${quoteCommandArg(branch)}`;
+  if (config.mcp_servers !== undefined && !isPlainObject(config.mcp_servers))
+    throw fail('codex-config-invalid', 'CODEX_CONFIG mcp_servers must be a JSON object');
+  if (Object.hasOwn(config.mcp_servers ?? {}, EVIDENCE_SERVER))
+    throw fail(
+      'codex-config-conflict',
+      `CODEX_CONFIG already defines the MCP server ${EVIDENCE_SERVER}; the dispatch owns the reviewer's evidence server`,
+    );
+  const hookArgs = readOnly
+    ? `--read-only${bindings === undefined ? '' : ' --evidence'}`
+    : `--checkout ${quoteCommandArg(checkout)} --branch ${quoteCommandArg(branch)}`;
+  const command = `${quoteCommandArg(process.execPath)} ${quoteCommandArg(join(factoryRoot, HOOK_SCRIPT))} ${hookArgs}`;
   const hooks = { PreToolUse: [{ matcher: '', hooks: [{ type: 'command', command }] }] };
   const codex = codexCommand(env, adapterBin);
   const probe = (withHooks) => listHooks({ command: codex, hooks: withHooks, checkout, env });
@@ -142,5 +176,15 @@ export async function prepareCodexHookLaunch({ checkout, branch, factoryRoot, en
       'codex-hook-untrusted',
       'the Codex app-server does not trust the isSWF guard hook, so it would be skipped',
     );
-  return { env: { CODEX_CONFIG: JSON.stringify({ ...config, sandbox_mode: 'danger-full-access', hooks: trusted }) } };
+  const mcpServers =
+    bindings === undefined
+      ? {}
+      : {
+          mcp_servers: {
+            ...config.mcp_servers,
+            [EVIDENCE_SERVER]: evidenceServer({ bindings, evidenceTools, factoryRoot }),
+          },
+        };
+  const sandbox_mode = readOnly ? 'read-only' : 'danger-full-access';
+  return { env: { CODEX_CONFIG: JSON.stringify({ ...config, ...mcpServers, sandbox_mode, hooks: trusted }) } };
 }
