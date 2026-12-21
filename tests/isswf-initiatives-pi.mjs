@@ -829,6 +829,67 @@ try {
     assert.equal(host.alarms.size, 0, 'a quota event after an HTTP response is not accepted');
     await host.emit('session_shutdown');
   }
+  // A Codex turn that hits the five-hour limit never completes: Pi throws on the `error` event
+  // (code in `code` or `error.code`) or on `response.failed` (code in `response.error.code`).
+  const limitReached = rateLimits({ used_percent: 100, reset_at: Number(reset) + 60 });
+  limitReached.rate_limits.limit_reached = true;
+  const limitDue = start + 660_000 + 300_000;
+  const limitEnds = {
+    'error with code': (host, code) => host.streamEvent('error', host.ctx.model, undefined, { code }),
+    'error with nested code': (host, code) =>
+      host.streamEvent('error', host.ctx.model, undefined, { error: { code, message: 'limit' } }),
+    'response.failed': (host, code) => host.streamEvent('response.failed', host.ctx.model, { error: { code } }),
+  };
+  for (const [name, end] of Object.entries(limitEnds)) {
+    for (const code of ['usage_limit_reached', 'rate_limit_exceeded']) {
+      const host = await wakeSession();
+      await host.toggle();
+      await host.signal(windowHeaders('primary', '92'));
+      assert.deepEqual(
+        [...host.alarms].map((a) => a.at),
+        [due],
+        'the armed alarm before the limit turn',
+      );
+      await host.begin();
+      assert.equal(host.alarms.size, 0, 'a new request cancels the alarm');
+      await host.streamEvent('codex.rate_limits', host.ctx.model, undefined, limitReached);
+      await host.streamEvent('codex.response.metadata');
+      await end(host, code);
+      await host.emit('agent_settled');
+      assert.deepEqual(
+        [...host.alarms].map((a) => a.at),
+        [limitDue],
+        `a turn that reached the five-hour limit keeps its quota and re-arms the wake (${name}, ${code})`,
+      );
+      assert.match(host.label(), /ON set \d\d:\d\d/u);
+      await host.signal(windowHeaders());
+      assert.deepEqual(
+        [...host.alarms].map((a) => a.at),
+        [due],
+        `a later Codex turn is not ambiguous (${name}, ${code})`,
+      );
+      await host.emit('session_shutdown');
+    }
+    for (const [why, limits, code] of [
+      ['another error code', limitReached, 'server_error'],
+      ['no error code', limitReached, undefined],
+      ['no quota event', undefined, 'usage_limit_reached'],
+      ['a refused sample', rateLimits({ window_minutes: 60 }), 'usage_limit_reached'],
+      ['two quota events', 'twice', 'usage_limit_reached'],
+    ]) {
+      const host = await wakeSession();
+      await host.toggle();
+      await host.begin();
+      for (const event of limits === 'twice' ? [limitReached, limitReached] : limits ? [limits] : [])
+        await host.streamEvent('codex.rate_limits', host.ctx.model, undefined, event);
+      await end(host, code);
+      await host.emit('agent_settled');
+      assert.equal(host.alarms.size, 0, `no sample (${name}, ${why})`);
+      await host.signal(windowHeaders());
+      assert.equal(host.alarms.size, 0, `the failure loses provenance until reload (${name}, ${why})`);
+      await host.emit('session_shutdown');
+    }
+  }
   // An exchange that visibly ended (a non-200 response and no stream) leaves nothing to misattribute.
   const zen = {
     provider: 'opencode',
