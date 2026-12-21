@@ -1270,6 +1270,228 @@ assert.match(
       });
       await assert.rejects(closed({ tool: 'read', input: { path: checkout } }), /isSWF OpenCode guard/u);
     }
+
+    // `--read-only` is the mode of a reviewer, researcher or planner, which has no assigned checkout or branch: it allows the four read tools and, with `--evidence`,
+    // exactly the three tools OpenCode names for the bound evidence server (`isswf_git_evidence_<tool>`); every other tool is denied, a shell, a write and Code Mode's `execute` included.
+    {
+      const readOnly = ['--read-only', '--checkout', checkout];
+      const bound = ['--read-only', '--evidence', '--checkout', checkout];
+      const evidenceTools = ['identity', 'diff', 'content'].map((tool) => `isswf_git_evidence_${tool}`);
+      for (const tool of ['read', 'glob', 'grep', 'skill'])
+        for (const args of [readOnly, bound])
+          allowedCall(hook(call(tool, { path: checkout }), args), `${tool} is allowed (${args.join(' ')})`);
+      for (const tool of evidenceTools) {
+        allowedCall(hook(call(tool, {}), bound), `${tool} is allowed when the launch bound the evidence`);
+        deniedCall(hook(call(tool, {}), readOnly), `${tool} is denied when the launch bound nothing`);
+        deniedCall(hook(call(tool, {}), ['--evidence']), `${tool} is denied without the read-only mode`);
+      }
+      for (const tool of [
+        'shell',
+        'write',
+        'edit',
+        'patch',
+        'execute',
+        'subagent',
+        'websearch',
+        'webfetch',
+        'question',
+        'isswf_git_evidence_other',
+        'other_server_tool',
+        'a_tool_that_does_not_exist',
+      ])
+        for (const args of [readOnly, bound])
+          deniedCall(
+            hook(call(tool, { command: 'touch x', path: join(checkout, 'x'), url: 'https://example.invalid' }), args),
+            `${tool} is denied in read-only mode (${args.join(' ')})`,
+          );
+      deniedCall(
+        hook(call('shell', { command: 'ls' }), readOnly),
+        'a plain shell command is denied too',
+        'isSWF OpenCode guard: the tool shell is not one a read-only role has; it has read, glob, grep and skill',
+      );
+      deniedCall(
+        hook(call('execute', { code: 'tools.isswf_git_evidence.identity({})' }), bound),
+        'Code Mode execute is denied when bound',
+        'isSWF OpenCode guard: the tool execute is not one a read-only role has; it has read, glob, grep, skill and the bound evidence tools',
+      );
+      for (const [label, input] of [
+        ['an event without a tool name', { input: {}, cwd: checkout }],
+        ['malformed JSON', '{not json'],
+        ['a non-object event', '[1]'],
+      ])
+        deniedCall(hook(input, bound), `read-only mode: ${label}`);
+
+      // The worker mode is unchanged: `--read-only` is not implied by a missing assignment.
+      deniedCall(hook(call('read', { path: checkout }), []), 'no mode and no assignment is a denial');
+
+      const base = { nodePath: process.execPath, hookScript: hookPath, readOnly: true, checkout };
+      const unbound = await register({ ...base, evidence: false });
+      const boundGuard = await register({ ...base, evidence: true });
+      assert.equal(await unbound({ tool: 'read', input: { path: checkout } }), undefined);
+      assert.equal(await boundGuard({ tool: 'isswf_git_evidence_diff', input: {} }), undefined);
+      assert.equal(await boundGuard({ tool: 'glob', input: { pattern: '*' } }), undefined);
+      await assert.rejects(unbound({ tool: 'isswf_git_evidence_diff', input: {} }), /not one a read-only role has/u);
+      await assert.rejects(boundGuard({ tool: 'shell', input: { command: 'ls' } }), /not one a read-only role has/u);
+      await assert.rejects(boundGuard({ tool: 'execute', input: { code: '1' } }), /not one a read-only role has/u);
+
+      // Path narrowing: a read-only role reads inside its checkout, under the factory root's `.agents/` and `.factory/templates/`, and (a `read` only) exactly the handoff files.
+      // Paths are compared after normalization, with no filesystem access.
+      const handoffDir = join(other, 'handoff');
+      const envelope = join(handoffDir, 'envelope.json');
+      const guide = join(handoffDir, 'review-guide.md');
+      const scoped = [
+        '--read-only',
+        '--checkout',
+        checkout,
+        '--factory-root',
+        other,
+        '--handoff-file',
+        envelope,
+        '--handoff-file',
+        guide,
+      ];
+      const decide = (tool, input) => hook(call(tool, input), scoped);
+      const placesReason = (result, label) => {
+        deniedCall(result, label);
+        const { deny } = JSON.parse(result.stdout);
+        for (const place of [checkout, join(other, '.agents'), join(other, '.factory', 'templates')])
+          assert.ok(deny.includes(place), `${label}: the denial names ${place}: ${deny}`);
+        return deny;
+      };
+      for (const [label, input] of [
+        ['a file in the checkout (path)', { path: join(checkout, 'src', 'a.js') }],
+        ['a file in the checkout (filePath)', { filePath: join(checkout, 'src', 'a.js') }],
+        ['a relative path from the call directory', { path: 'src/a.js' }],
+        ['the checkout itself', { path: checkout }],
+        ['a factory .agents file', { path: join(other, '.agents', 'roles', 'reviewer.md') }],
+        ['a factory template', { path: join(other, '.factory', 'templates', 'attempt.md') }],
+        ['the handoff envelope', { path: envelope }],
+        ['the review-guide copy (filePath)', { filePath: guide }],
+        ['a path that leaves and re-enters the checkout', { path: join(checkout, 'src', '..', 'a.js') }],
+      ])
+        allowedCall(decide('read', input), `read allows ${label}`);
+      for (const [label, input] of [
+        ['a sibling file of a handoff file', { path: join(handoffDir, 'secret.txt') }],
+        ['a path below a handoff file', { path: join(envelope, 'x') }],
+        ['the factory root README', { path: join(other, 'README.md') }],
+        ['other factory content', { path: join(other, '.factory', 'initiatives', 'I1', 'plan.md') }],
+        ['the factory tools', { path: join(other, 'tools', 'x.mjs') }],
+        ['a ..-escape out of the checkout', { path: join(checkout, '..', 'elsewhere', 'x') }],
+        ['a relative ..-escape', { path: '../elsewhere/x' }],
+        ['a ..-escape out of .agents', { path: join(other, '.agents', '..', 'README.md') }],
+        ['a checkout-prefixed sibling directory', { path: `${checkout}-evil/x` }],
+        ['a .agents-prefixed sibling directory', { path: join(other, '.agentsX', 'x') }],
+        ['an absolute path elsewhere', { path: '/etc/passwd' }],
+        ['a call with no path', {}],
+        ['an empty path', { path: '' }],
+        ['a path that is not a string', { path: 7 }],
+        ['an empty path with a valid filePath', { path: '', filePath: join(checkout, 'a.js') }],
+      ])
+        placesReason(decide('read', input), `read denies ${label}`);
+      // A glob or grep searches the checkout when it names no path, and a named path stays in the checkout or the factory directories; the handoff files are for `read` only.
+      for (const tool of ['glob', 'grep']) {
+        allowedCall(decide(tool, { pattern: 'x' }), `${tool} without a path searches the checkout`);
+        allowedCall(decide(tool, { pattern: 'x', path: join(checkout, 'src') }), `${tool} in the checkout`);
+        allowedCall(decide(tool, { pattern: 'x', path: join(other, '.agents') }), `${tool} in the factory .agents`);
+        allowedCall(decide(tool, { pattern: 'x', path: join(other, '.factory', 'templates') }), `${tool} in templates`);
+        for (const [label, path] of [
+          ['the handoff directory', handoffDir],
+          ['a handoff file', envelope],
+          ['the factory root', other],
+          ['a ..-escape', join(checkout, '..')],
+          ['an empty path', ''],
+        ])
+          placesReason(decide(tool, { pattern: 'x', path }), `${tool} denies ${label}`);
+        placesReason(decide(tool, { pattern: 'x', path: 7 }), `${tool} denies a path that is not a string`);
+      }
+      // A glob pattern that is absolute or climbs out with `..` would search outside whatever path it is given.
+      for (const pattern of ['../*', '/etc/*', 'src/../../*', 'C:\\Windows\\*'])
+        deniedCall(decide('glob', { pattern }), `glob denies the pattern ${pattern}`);
+      allowedCall(decide('glob', { pattern: '**/*.md' }), 'a relative glob pattern is allowed');
+      // The tools without a path and the evidence tools do not depend on the scope.
+      allowedCall(decide('skill', { name: 'x' }), 'skill has no path');
+      allowedCall(
+        hook(call('isswf_git_evidence_diff', {}), [...scoped, '--evidence']),
+        'a bound evidence tool is allowed',
+      );
+      // The scope needs the checkout: without it a path-bearing call is denied, and the factory root and handoff files alone allow nothing else.
+      for (const tool of ['read', 'glob', 'grep'])
+        deniedCall(
+          hook(call(tool, { path: join(other, '.agents', 'x.md') }), ['--read-only', '--factory-root', other]),
+          `${tool} is denied without --checkout`,
+        );
+      deniedCall(
+        hook(call('read', { path: join(other, 'README.md') }), ['--read-only', '--checkout', checkout]),
+        'without --factory-root only the checkout is readable',
+      );
+      allowedCall(
+        hook(call('read', { path: join(checkout, 'a.js') }), ['--read-only', '--checkout', checkout]),
+        'a launch with no factory root and no handoff files still reads the checkout',
+      );
+      // The call directory is the base of a relative path.
+      allowedCall(
+        hook({ tool: 'read', input: { path: 'a.js' }, cwd: join(checkout, 'src') }, scoped),
+        'a relative path resolves against the call directory',
+      );
+      deniedCall(
+        hook({ tool: 'read', input: { path: 'a.js' }, cwd: other }, scoped),
+        'a relative path resolves against the call directory, outside the scope here',
+      );
+
+      // Windows paths are compared with `\` and `/` alike and drive letters and names case-insensitively.
+      const windows = [
+        '--read-only',
+        '--checkout',
+        'C:\\Work\\proj',
+        '--factory-root',
+        'C:\\Factory',
+        '--handoff-file',
+        'C:\\Out\\handoff\\envelope.json',
+      ];
+      const onWindows = (tool, input) => hook({ tool, input, cwd: 'C:\\Work\\proj' }, windows);
+      for (const path of [
+        'C:\\Work\\proj\\src\\a.js',
+        'c:\\work\\PROJ\\src\\a.js',
+        'C:/Work/proj/src/a.js',
+        'src\\a.js',
+        'C:\\Factory\\.agents\\roles\\reviewer.md',
+        'c:/factory/.FACTORY/templates/attempt.md',
+        'c:\\out\\HANDOFF\\envelope.json',
+      ])
+        allowedCall(onWindows('read', { path }), `windows read allows ${path}`);
+      for (const path of [
+        'C:\\Out\\handoff\\other.txt',
+        'C:\\Work\\proj\\..\\other\\x',
+        'D:\\Work\\proj\\x',
+        'C:\\Work\\proj2\\x',
+        'C:\\Factory\\README.md',
+        '\\\\server\\share\\x',
+        '..\\x',
+      ])
+        deniedCall(onWindows('read', { path }), `windows read denies ${path}`);
+      allowedCall(onWindows('glob', { pattern: '*.md', path: 'C:\\Factory\\.agents' }), 'windows glob in .agents');
+      deniedCall(
+        onWindows('grep', { pattern: 'x', path: 'C:\\Out\\handoff' }),
+        'windows grep in the handoff directory',
+      );
+
+      // The plugin hands the scope to the hook: a launch's configuration allows the same places and denies the rest.
+      const scopedGuard = await register({
+        ...base,
+        evidence: false,
+        factoryRoot: other,
+        handoffFiles: [envelope, guide],
+      });
+      assert.equal(await scopedGuard({ tool: 'read', input: { path: guide } }), undefined);
+      assert.equal(await scopedGuard({ tool: 'read', input: { path: join(other, '.agents', 'x.md') } }), undefined);
+      assert.equal(await scopedGuard({ tool: 'grep', input: { pattern: 'x' } }), undefined);
+      await assert.rejects(
+        scopedGuard({ tool: 'read', input: { path: join(handoffDir, 'secret.txt') } }),
+        /read-only/u,
+      );
+      await assert.rejects(scopedGuard({ tool: 'read', input: { path: join(other, 'README.md') } }), /read-only/u);
+      await assert.rejects(scopedGuard({ tool: 'glob', input: { pattern: 'x', path: handoffDir } }), /read-only/u);
+    }
   } finally {
     await rm(checkout, { recursive: true, force: true });
     await rm(other, { recursive: true, force: true });

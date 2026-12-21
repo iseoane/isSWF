@@ -1,18 +1,31 @@
 // The OpenCode V2 plugin of an isSWF worker launch (OpenCode 2.5.1: a default export `{ id, setup(context) }`, `context.tool.hook("execute.before", callback)`; a callback that throws refuses the call).
 // The launch writes `plugins/isswf-guard.js` into the per-run OpenCode configuration directory: it imports this module and exports `createGuardPlugin(config)`.
 // Each call goes to the hook script in a Node process (`nodePath`), so the decision code is the one the other hosts run; a hook that cannot run, times out, exits non-zero
-// or prints anything but an explicit allow refuses the call. The plugin holds no secret: the checkout and branch are the task's assignment.
+// or prints anything but an explicit allow refuses the call. The plugin holds no secret: the checkout and branch are the task's assignment,
+// and a read-only role's configuration (`readOnly`, with `evidence` when the launch bound the review) has no assignment: it carries the checkout, the factory root and the handoff files its reads are narrowed to.
 import { spawn } from 'node:child_process';
 
 const HOOK_TIMEOUT_MS = 30_000;
 const PREFIX = 'isSWF OpenCode guard';
 
-function hookVerdict({ nodePath, hookScript, checkout, branch }, call) {
+const hookArgs = ({ checkout, branch, readOnly, evidence, factoryRoot, handoffFiles = [] }) =>
+  readOnly
+    ? [
+        '--read-only',
+        ...(evidence ? ['--evidence'] : []),
+        ...(checkout === undefined ? [] : ['--checkout', checkout]),
+        ...(factoryRoot === undefined ? [] : ['--factory-root', factoryRoot]),
+        ...handoffFiles.flatMap((file) => ['--handoff-file', file]),
+      ]
+    : ['--checkout', checkout, '--branch', branch];
+
+function hookVerdict(config, call) {
+  const { nodePath, hookScript } = config;
   return new Promise((done) => {
     const refuse = (detail) => done(`${PREFIX}: ${detail}; the call is refused`);
     let child;
     try {
-      child = spawn(nodePath, [hookScript, '--checkout', checkout, '--branch', branch], {
+      child = spawn(nodePath, [hookScript, ...hookArgs(config)], {
         stdio: ['pipe', 'pipe', 'ignore'],
         windowsHide: true,
         shell: false,
@@ -56,7 +69,7 @@ function hookVerdict({ nodePath, hookScript, checkout, branch }, call) {
   });
 }
 
-/** The plugin definition for one worker launch: every tool call is decided by the hook script before it runs. */
+/** The plugin definition for one launch: every tool call is decided by the hook script before it runs. */
 export function createGuardPlugin(config) {
   return {
     id: 'isswf-guard',

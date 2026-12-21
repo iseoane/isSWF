@@ -67,7 +67,7 @@ const AGENTS = {
     readOnly: 'codex-sandbox-deny-all',
   },
   // OpenCode runs the operator's installed `opencode acp` (acpx's registry prefers it and isSWF pins no OpenCode package), located and version-checked by the launch;
-  // its guard is a plugin in a per-run configuration directory. No read-only mechanism or evidence route exists until I0121 J004.
+  // its guard is a plugin in a per-run configuration directory, which also holds a read-only role's denying permissions and a reviewer's evidence server.
   opencode: {
     acpxAgent: 'opencode',
     effortOption: 'effort',
@@ -77,7 +77,8 @@ const AGENTS = {
     executable: 'opencode',
     launchGuard: 'opencode-plugin',
     requiredEnv: ['OPENCODE_CONFIG_DIR', 'OPENCODE_DISABLE_PROJECT_CONFIG', 'OPENCODE_CONFIG_PROJECT_DISABLE'],
-    readOnlyPending: 'I0121 J004',
+    evidence: 'opencode-config',
+    readOnly: 'opencode-permissions-deny-all',
   },
 };
 const claudeGuardInput = (entry, task) => ({
@@ -99,8 +100,8 @@ const LAUNCH_GUARDS = {
       bindings,
       evidenceTools: EVIDENCE_TOOLS,
     }),
-  'opencode-plugin': ({ checkout, branch, factoryRoot, env, platform }) =>
-    prepareOpenCodeLaunch({ checkout, branch, factoryRoot, env, platform }),
+  'opencode-plugin': ({ checkout, branch, factoryRoot, env, platform, readOnly, bindings, readScope }) =>
+    prepareOpenCodeLaunch({ checkout, branch, factoryRoot, env, platform, readOnly, bindings, readScope }),
 };
 // The installed program a row launches instead of a pinned adapter: it is located and checked before launch, then started as `<argv> acp`.
 const EXECUTABLES = {
@@ -228,11 +229,13 @@ async function requireEvidenceExtension(factoryRoot) {
   return path;
 }
 const EVIDENCE_TOOLS = ['identity', 'diff', 'content'];
+// OpenCode names an MCP server's tool `<server>_<tool>`.
+const OPENCODE_EVIDENCE_TOOLS = EVIDENCE_TOOLS.map((tool) => `isswf_git_evidence_${tool}`);
 const EVIDENCE_TOOL_TITLES = EVIDENCE_TOOLS.map((tool) => `isswf_git_evidence: ${tool}`);
 // Claude Code and Codex name an MCP tool `mcp__<server>__<tool>`.
 const MCP_EVIDENCE_TOOLS = EVIDENCE_TOOLS.map((tool) => `mcp__isswf_git_evidence__${tool}`);
 // Reviewer evidence routes: the Claude ACP client receives an MCP server config file; Pi loads the evidence extension through a per-launch command wrapper and reads the bindings from its child environment;
-// Codex receives the server table in CODEX_CONFIG, which its launch guard builds before the record directory exists, so this route adds nothing to the acpx launch.
+// Codex receives the server table in CODEX_CONFIG and OpenCode in its per-run opencode.json, which their launch guards build before the record directory exists, so those routes add nothing to the acpx launch.
 const EVIDENCE_ROUTES = {
   'acp-mcp': async ({ bindings, factoryRoot, recordDir, handoffReads }) => {
     const configPath = join(recordDir, 'mcp-config.json');
@@ -255,6 +258,7 @@ const EVIDENCE_ROUTES = {
     return { args: ['--mcp-config', configPath, ...handoffReads.args], env: { ENABLE_TOOL_SEARCH: 'false' } };
   },
   'codex-config': async () => ({ args: [], env: {} }),
+  'opencode-config': async () => ({ args: [], env: {} }),
   'pi-extension': async ({ bindings, recordDir, platform, extensionPath, piCommand }) => {
     // pi-acp spawns PI_ACP_PI_COMMAND through PATH (and cmd.exe on Windows), so the wrapper is a bare command name and the resolved Pi path stays quoted inside it.
     const binDir = join(recordDir, 'pi-evidence-bin');
@@ -315,38 +319,59 @@ export function claudeReadRule(path, { platform = process.platform, subtree = fa
 }
 
 /**
- * The two `Read(...)` allowlist rules for the factory root's real directories that a project outside the factory root does not hold:
+ * The factory root's real directories that a project outside the factory root does not hold:
  * `.agents/` (role profile, host guides, skills and their references) and `.factory/templates/` (the record templates).
- * No rule covers the rest of the root, its other `.factory/` content or `tools/`.
+ * No grant covers the rest of the root, its other `.factory/` content or `tools/`.
  */
-async function factoryDirectoryRules(factoryRoot, platform) {
+async function factoryDirectories(factoryRoot) {
   const root = await realpath(factoryRoot);
-  return [join(root, '.agents'), join(root, '.factory', 'templates')].map(
+  return [join(root, '.agents'), join(root, '.factory', 'templates')];
+}
+
+/** The two `Read(...)` allowlist rules of a Claude reviewer, researcher and planner for `factoryDirectories`. */
+async function factoryDirectoryRules(factoryRoot, platform) {
+  return (await factoryDirectories(factoryRoot)).map(
     (directory) => `Read(${claudeReadRule(directory, { platform, subtree: true })})`,
   );
 }
 
+// OpenCode's wildcard reads `*` and `?` as patterns and a backslash as a separator, so a path holding one is refused rather than escaped; other whitespace is refused as for Claude.
+const OPENCODE_UNSAFE_CHARACTERS = /[^\S ]|[*?\0]/u;
+
 /**
- * The Read approvals for a Claude reviewer's handoff files, shared by the bound and unbound launch shapes: the Read of exactly
- * the handoff files — the envelope, its diff and the review-guide copy, review-checks, consumers list, delta diff and remerge diffs the
- * envelope names — and, through two more allowlist rules, of the factory root's `.agents/` directory (role profile, host guides,
- * skills and their references) and `.factory/templates/` directory (record templates); no rule covers the rest of the factory root. acpx matches a permission-policy rule on the whole
- * permission title, and the Claude adapter titles a ranged Read `Read <path> (start - end)`, so the policy alone cannot cover a ranged read; the allowlist rules are matched on the
- * Read tool's file path instead, so one exact rule per verified file covers its whole-file and ranged reads while nothing
- * else in its directory matches. Deny-all keeps refusing every other request. The derivation verifies the envelope bytes
- * itself against the prompt's handoff-sha256 — the digest the dispatch guard verified — so a guard pass followed by a
- * changed or unreadable envelope refuses here and issues no policy from unverified bytes.
- * Nothing is written: the result carries the acpx arguments and the policy file's path and text (`policy`), so a refusal here
- * leaves no record directory behind and the caller writes the policy once the directory exists.
+ * The path part of an OpenCode `external_directory` allow pattern for an absolute native path: `/` separators, and `/*` appended for the directory's subtree (`<dir>/*` matched files at any depth below it in the coordinator's probe).
+ * Refuses a relative or network path and any path whose characters OpenCode's wildcard would read as a pattern or a separator, with `read-rule-path-refused`.
  */
-export async function handoffReadOptions({
-  task,
-  recordDir,
-  policyName,
-  factoryRoot,
-  extraApprovals = [],
-  platform = process.platform,
-}) {
+export function openCodeReadPattern(path, { platform = process.platform, subtree = false } = {}) {
+  const text = String(path);
+  const windows = platform === 'win32';
+  const native = windows ? text.replaceAll('\\', '/') : text;
+  const absolute = windows
+    ? /^[A-Za-z]:\//u.test(native) || (native.startsWith('/') && !native.startsWith('//'))
+    : native.startsWith('/');
+  if (!absolute || OPENCODE_UNSAFE_CHARACTERS.test(native) || (!windows && native.includes('\\'))) {
+    throw fail(
+      'read-rule-path-refused',
+      `the path ${JSON.stringify(path)} cannot be granted as an OpenCode read pattern: it must be an absolute local path without \`*\`, \`?\`, whitespace other than spaces${windows ? ' or a network path' : ' or backslashes'}`,
+    );
+  }
+  return subtree ? `${native}/*` : native;
+}
+
+/**
+ * The `external_directory` allow patterns of the directories that hold `paths`, in the order of the paths and each directory once: OpenCode can allow a directory (`<dir>/*`) but not a single file,
+ * so the exact files are the guard hook's scope. Refuses a directory OpenCode's wildcard would read as a pattern with `read-rule-path-refused`.
+ */
+export function openCodeDirectoryPatterns(paths, { platform = process.platform } = {}) {
+  const parent = platform === 'win32' ? win32.dirname : dirname;
+  return [...new Set(paths.map((path) => openCodeReadPattern(parent(path), { platform, subtree: true })))];
+}
+
+/**
+ * The handoff files a reviewer reads, from an envelope whose bytes are verified against the prompt's handoff-sha256 (the digest the dispatch guard verified): the envelope, its diff and the
+ * review-guide copy, review-checks, consumers list, delta diff and remerge diffs it names. A guard pass followed by a changed or unreadable envelope refuses `handoff-policy-refused` here.
+ */
+async function verifiedHandoffPaths(task) {
   const named = handoffReferences(task);
   if (named.error)
     throw fail(
@@ -389,7 +414,31 @@ export async function handoffReadOptions({
       ? envelope.remergeDiffs.map((entry) => (typeof entry?.path === 'string' ? entry.path : undefined)).filter(Boolean)
       : []),
   ];
-  const uniquePaths = [...new Set(paths)];
+  return [...new Set(paths)];
+}
+
+/**
+ * The Read approvals for a Claude reviewer's handoff files, shared by the bound and unbound launch shapes: the Read of exactly
+ * the handoff files — the envelope, its diff and the review-guide copy, review-checks, consumers list, delta diff and remerge diffs the
+ * envelope names — and, through two more allowlist rules, of the factory root's `.agents/` directory (role profile, host guides,
+ * skills and their references) and `.factory/templates/` directory (record templates); no rule covers the rest of the factory root. acpx matches a permission-policy rule on the whole
+ * permission title, and the Claude adapter titles a ranged Read `Read <path> (start - end)`, so the policy alone cannot cover a ranged read; the allowlist rules are matched on the
+ * Read tool's file path instead, so one exact rule per verified file covers its whole-file and ranged reads while nothing
+ * else in its directory matches. Deny-all keeps refusing every other request. The derivation verifies the envelope bytes
+ * itself against the prompt's handoff-sha256 — the digest the dispatch guard verified — so a guard pass followed by a
+ * changed or unreadable envelope refuses here and issues no policy from unverified bytes.
+ * Nothing is written: the result carries the acpx arguments and the policy file's path and text (`policy`), so a refusal here
+ * leaves no record directory behind and the caller writes the policy once the directory exists.
+ */
+export async function handoffReadOptions({
+  task,
+  recordDir,
+  policyName,
+  factoryRoot,
+  extraApprovals = [],
+  platform = process.platform,
+}) {
+  const uniquePaths = await verifiedHandoffPaths(task);
   // One exact rule per verified file keeps the grant inside the handoff files; the two directory rules open the factory's `.agents/` and `.factory/templates/` and nothing else under the root.
   // The rules are built before any file is written, so a path that cannot be expressed safely refuses the launch and issues no policy.
   const allowTools = [
@@ -669,7 +718,10 @@ const LAUNCH_TOOLS = {
     worker: ['read', 'bash', 'edit', 'write'],
   },
   codex: { readOnly: ['Bash'], worker: ['Bash', 'apply_patch'] },
-  opencode: { readOnly: [], worker: ['read', 'shell', 'edit', 'write', 'patch', 'glob', 'grep', 'skill'] },
+  opencode: {
+    readOnly: ['read', 'glob', 'grep', 'skill', ...OPENCODE_EVIDENCE_TOOLS],
+    worker: ['read', 'shell', 'edit', 'write', 'patch', 'glob', 'grep', 'skill'],
+  },
 };
 
 /** The `tools:` names of every role profile under `factoryRoot` that its host's launch does not give that role. */
@@ -815,6 +867,12 @@ const READ_ONLY_MECHANISMS = {
   'codex-sandbox-deny-all': ({ evidenceTools }) => ({
     acpxGlobalArgs: ['--deny-all'],
     promptNotice: `Tools available in this launch: ${['Bash', ...evidenceTools].join(', ')}. Bash runs in a read-only sandbox, so a command that writes fails. Every other tool, including apply_patch, is denied; do not call one.`,
+  }),
+  // OpenCode's per-run opencode.json denies the permissions that grant a write, the shell, web access, subagents and outside directories (probed on 2.5.1 with `opencode run`: the model then has no write or shell tool),
+  // `--deny-all` refuses the approval requests that remain, and the guard plugin's read-only mode decides every call before either.
+  'opencode-permissions-deny-all': ({ evidenceTools }) => ({
+    acpxGlobalArgs: ['--deny-all'],
+    promptNotice: `Tools available in this launch: ${['read', 'glob', 'grep', 'skill', ...(evidenceTools.length === 0 ? [] : OPENCODE_EVIDENCE_TOOLS)].join(', ')}. Every other tool, including the shell, write, edit, patch, execute, subagent, websearch and question, is denied; do not call one.`,
   }),
   'pi-profile-settings': async ({ profile, env, project, acpxAgent, agentCommand }) => {
     if (profile.tools.length === 0 || profile.extensions.length === 0)
@@ -1297,11 +1355,6 @@ async function runDispatch(
     throw fail('invalid-agent', `the ${agent} row needs a guard host, input shape and profile delivery`);
   }
   if (!ROLES.includes(role)) throw fail('invalid-role', `the role must be one of ${ROLES.join(', ')}`);
-  if (READ_ONLY_ROLES.has(role) && typeof row.readOnlyPending === 'string' && row.readOnly === undefined)
-    throw fail(
-      'read-only-mechanism-missing',
-      `the ${agent} row declares no proven read-only mechanism for ${role} (pending ${row.readOnlyPending})`,
-    );
   const evidenceRoute = role === 'isswf-reviewer' ? row.evidence : undefined;
   if (role === 'isswf-reviewer' && !Object.hasOwn(EVIDENCE_ROUTES, evidenceRoute ?? '')) {
     throw fail('evidence-route-missing', `the ${agent} row declares no bound-evidence route for reviewers`);
@@ -1436,6 +1489,22 @@ async function runDispatch(
     }
   }
   const inheritedEnv = withoutReservedEnv(spawnEnv, platform);
+  // An OpenCode read-only role reads outside its checkout through `external_directory` allow patterns: the factory root's `.agents/` and `.factory/templates/` and, for a reviewer, the directory of each verified handoff file.
+  // OpenCode cannot allow a single file, so the launch also hands the exact files, the checkout and the factory root to the guard hook, which narrows each read to them (`readScope`).
+  // Both are derived before the launch writes its configuration, so a path that cannot be expressed safely refuses the launch with nothing written.
+  let readScope;
+  if (row.readOnly === 'opencode-permissions-deny-all' && READ_ONLY_ROLES.has(role)) {
+    const handoffFiles = role === 'isswf-reviewer' ? await verifiedHandoffPaths(task) : [];
+    const directories = await factoryDirectories(factoryRoot);
+    readScope = {
+      externalReads: [
+        ...openCodeDirectoryPatterns(handoffFiles, { platform }),
+        ...directories.map((directory) => openCodeReadPattern(directory, { platform, subtree: true })),
+      ],
+      factoryRoot: await realpath(factoryRoot),
+      handoffFiles,
+    };
+  }
   const launchGuard =
     row.launchGuard === undefined
       ? undefined
@@ -1448,6 +1517,7 @@ async function runDispatch(
           pinned,
           readOnly: READ_ONLY_ROLES.has(role),
           bindings,
+          readScope,
         });
   if (typeof launchGuard?.cleanup === 'function') cleanup.push(launchGuard.cleanup);
   const launchGuardEnv = launchGuard?.env ?? {};
