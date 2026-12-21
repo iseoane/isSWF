@@ -2,10 +2,12 @@
 // Codex PreToolUse hook for an isSWF worker: the command and record guards of the Pi worker, for the two tools a Codex worker has.
 // Codex writes one JSON event to stdin. A refused call gets the deny output on stdout; an allowed call prints nothing. The exit code is always 0
 // and a hook Codex cannot run or read would be skipped, so every fault here is a denial: an unknown tool and input that does not parse are refused with a reason.
-// The launch passes `--checkout <absolute path>`, the checkout the task assigns; it is the record guard's assignment, as the Pi extension's `checkout:` line is.
+// The launch passes `--checkout <absolute path>` and `--branch <name>`, the assignment of the task, as the Pi extension reads it from the `checkout:` and `branch:` lines:
+// the record guard and the branch guard compare against it. Each hook call is a new process, so the expected-branch store starts empty and the assignment decides a commit.
+// The integration gate's observe-mode note cannot reach a Codex result from a PreToolUse hook and is dropped.
 import { isAbsolute, resolve } from 'node:path';
 import { checkRecordLocation } from './isswf-record-guard-core.mjs';
-import { shellCommandDeny } from './isswf-shell-guard.mjs';
+import { shellCallDecision } from './isswf-shell-guard.mjs';
 
 const MAX_EVENT_BYTES = 4 * 1024 * 1024;
 // One line per file a patch adds, updates, deletes or renames to.
@@ -33,26 +35,30 @@ function patchDeny(patch, cwd, checkout) {
   return undefined;
 }
 
-async function decide(event, checkout) {
-  if (checkout === undefined || !isAbsolute(checkout))
-    return 'isSWF Codex guard: the hook needs --checkout <absolute path> for the assigned checkout';
+async function decide(event, checkout, branch) {
+  if (checkout === undefined || !isAbsolute(checkout) || branch === undefined || branch === '')
+    return 'isSWF Codex guard: the hook needs --checkout <absolute path> and --branch <name> for the assigned checkout and branch';
   if (event === null || typeof event !== 'object' || typeof event.tool_name !== 'string')
     return 'isSWF Codex guard: the hook input is not a PreToolUse event with a tool name';
   const input = event.tool_input;
   if (event.tool_name === 'Bash') {
-    return typeof input?.command === 'string'
-      ? shellCommandDeny(input.command)
-      : 'isSWF Codex guard: the Bash call carries no command string';
+    if (typeof input?.command !== 'string') return 'isSWF Codex guard: the Bash call carries no command string';
+    const store = { read: async () => ({}), set: async () => {} };
+    const cwd = typeof event.cwd === 'string' ? event.cwd : checkout;
+    return (await shellCallDecision({ command: input.command, cwd, store, assignment: { checkout, branch } })).deny;
   }
   if (event.tool_name === 'apply_patch')
     return patchDeny(input?.command, typeof event.cwd === 'string' ? event.cwd : checkout, checkout);
   return `isSWF Codex guard: the tool ${event.tool_name} is not one the guard knows; a Codex worker has Bash and apply_patch`;
 }
 
-const at = process.argv.indexOf('--checkout');
+const option = (name) => {
+  const at = process.argv.indexOf(name);
+  return at > 0 ? process.argv[at + 1] : undefined;
+};
 let reason;
 try {
-  reason = await decide(await readEvent(), at > 0 ? process.argv[at + 1] : undefined);
+  reason = await decide(await readEvent(), option('--checkout'), option('--branch'));
 } catch (error) {
   reason = `isSWF Codex guard: the hook input cannot be read (${error.message})`;
 }
