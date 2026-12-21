@@ -572,3 +572,8 @@ export async function readSnapshot(project, fs, options = {}) {
   }
   return { ...snapshot, initiatives, unopened, retrospectivePending };
 }
+
+const RECENT_COMPLETED = 2;
+
+/** The jobs both panes list by name; the other completed jobs fold into a count. Plan order is the only completion order the records give, so the last completed jobs in it are the recent ones. */
+export const recentCompleted = (jobs) => jobs.filter((job) => job.status === 'completed').slice(-RECENT_COMPLETED);

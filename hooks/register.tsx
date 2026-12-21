@@ -35,6 +35,7 @@ import {
   isInside,
   joiner,
   readSnapshot,
+  recentCompleted,
   toggleFile,
   toggleFolder,
   treeRows,
@@ -83,7 +84,6 @@ const RESUME_THRESHOLD = 90;
 const RESUME_DELAY_MS = 5 * 60_000;
 // A command that names an initiative, such as isswf-status --initiative I0046, also touches it.
 const INITIATIVE_FLAG = /--initiative(?:=|\s+)["']?(I\d+)\b/g;
-const RECENT_COMPLETED = 2;
 // A drawing reads the records again once the snapshot is this old, even when no tool call and no timer said they changed.
 const SNAPSHOT_MAX_AGE_MS = 60_000;
 // Tools that cannot change a record: the snapshot stays valid after them.
@@ -1258,9 +1258,6 @@ export const register: Register = (on, options) => {
     const started = snapshot.initiatives.filter((i: any) => !cards.includes(i));
     const unopened = snapshot.unopened.filter((u: any) => !unopenedCards.includes(u));
     const retrospective = retrospectiveSummary(snapshot.retrospectivePending.map((r: any) => r.id));
-    // Plan order is the only completion order the records give, so the last completed jobs in it are the recent ones.
-    const recentOf = (initiative: any) =>
-      initiative.jobs.filter((j: any) => j.status === 'completed').slice(-RECENT_COMPLETED);
     const isExpanded = (initiative: any, job: any) => expanded.includes(`${initiative.id}-${job.id}`);
     // Completed and ready jobs are drawn folded to one line until pressed.
     const isShown = (initiative: any, job: any) =>
@@ -1576,7 +1573,7 @@ export const register: Register = (on, options) => {
                   ✓ {closed} {t.completed}
                 </Text>
               )}
-              {recentOf(initiative).map((job: any) => (
+              {recentCompleted(initiative.jobs).map((job: any) => (
                 <Box flexDirection="column">
                   <Button key={`${initiative.id}-${job.id}`} plain onPress={toggle(`${initiative.id}-${job.id}`)}>
                     <Text color="success" wrap="truncate-end">
