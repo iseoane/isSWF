@@ -170,7 +170,8 @@ const AGENT_ROLE = new RegExp(`\\bisswf-(${ROLES})\\b`);
 /** The role a host agent name (`isswf:isswf-worker`, `isswf-worker`) stands for, or undefined for any other agent. */
 export const roleOfAgent = (name) => (typeof name === 'string' ? name.match(AGENT_ROLE)?.[1] : undefined);
 
-const RUN_LINE = /^\s*-\s*Run:\s*(claude (?:agent|session)|pi (?:child|session)|codex session)=(\S+)\s*$/;
+const RUN_LINE =
+  /^\s*-\s*Run:\s*(claude (?:agent|session)|pi (?:child|session)|codex session|opencode session)=(\S+)\s*$/;
 const DISPATCH_RUN_LINE =
   /^\s*-\s*Run:\s*dispatch id=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}) dir=(\S(?:.*\S)?)\s*$/u;
 

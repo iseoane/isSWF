@@ -55,6 +55,7 @@ const HOST_GUIDES = {
   claude: '.agents/hosts/claude-code-child.md',
   pi: '.agents/hosts/pi.md',
   codex: '.agents/hosts/codex-child.md',
+  opencode: '.agents/hosts/opencode-child.md',
 };
 
 const isInside = (parent, child) => {

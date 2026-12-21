@@ -1,4 +1,5 @@
-// Prepares the OpenCode launch of an isSWF worker: the installed `opencode` (located and version-checked), and a per-run OpenCode configuration directory that holds the guard plugin.
+// Prepares the OpenCode launch of an isSWF role: the installed `opencode` (located and version-checked), and a per-run OpenCode configuration directory that holds the guard plugin
+// and, for a read-only role, the denying permissions and a reviewer's evidence server.
 import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -11,6 +12,16 @@ const MINIMUM_VERSION = '2.5.1';
 const HOOK_SCRIPT = 'tools/isswf-opencode-guard-hook.mjs';
 const PLUGIN_MODULE = 'tools/isswf-opencode-guard-plugin.mjs';
 const PRIVATE_FILE = 0o600;
+const EVIDENCE_SERVER = 'isswf_git_evidence';
+const EVIDENCE_SCRIPT = 'tools/git-evidence-mcp.mjs';
+// Permission keys of OpenCode 2.5.1 that grant a write (`edit`), the shell (`bash`, and `shell` as the bundled source names its action), web access (`webfetch`, `websearch`),
+// a subagent (`subagent`) or a path outside the project (`external_directory`); the config schema takes any key with an allow, ask or deny action. The plugin hook decides every call before them.
+// `external_directory` takes the object form: `*` denies, then each allowed pattern follows (the coordinator's probe on 2.5.1: a blanket deny refused a `read` outside the project, the object form allowed the listed directory and refused a sibling).
+const DENIED_PERMISSION_KEYS = ['edit', 'bash', 'shell', 'webfetch', 'websearch', 'subagent'];
+const readOnlyPermission = (externalReads) => ({
+  ...Object.fromEntries(DENIED_PERMISSION_KEYS.map((key) => [key, 'deny'])),
+  external_directory: { '*': 'deny', ...Object.fromEntries(externalReads.map((pattern) => [pattern, 'allow'])) },
+});
 // OpenCode 2.5.1 reads these three to add configuration beyond its own directory: a directory, inline JSON and a file (`config:{directory, file, content}` in its bundled source).
 const OPERATOR_CONFIG = ['OPENCODE_CONFIG_DIR', 'OPENCODE_CONFIG_CONTENT', 'OPENCODE_CONFIG'];
 // `project` of that source is `!truthy(OPENCODE_CONFIG_PROJECT_DISABLE ?? OPENCODE_DISABLE_PROJECT_CONFIG)`: the first name wins when it is set, so the launch sets both.
@@ -72,16 +83,27 @@ export async function locateOpenCode({ env, platform, cwd }) {
 
 /**
  * Writes the per-run OpenCode configuration directory with the guard plugin and returns the environment the child launches with (`OPENCODE_CONFIG_DIR` and the project-config switches) and its `cleanup`.
- * Refuses `opencode-config-conflict` when the operator's environment already sets a configuration source: the dispatch owns the OpenCode configuration of an isSWF worker.
- * The plugin and the directory carry no secret; the directory is private to the user (`mkdtemp` mode 0700).
+ * A worker (`checkout`, `branch`) gets the plugin with that assignment. A read-only role (`readOnly`) gets the plugin in its read-only mode and an `opencode.json` whose permissions deny writes, the shell, web access,
+ * subagents and outside directories except the `readScope.externalReads` patterns it allows; its plugin also carries the checkout, the factory root and the exact handoff files the hook narrows reads to; given `bindings` it also gets the evidence server, with `codemode` false so OpenCode offers its three tools directly (by default it hides MCP tools behind Code Mode's `execute`).
+ * Refuses `opencode-config-conflict` when the operator's environment already sets a configuration source: the dispatch owns the OpenCode configuration of an isSWF role.
+ * The plugin, the configuration and the directory carry no secret; the directory is private to the user (`mkdtemp` mode 0700).
  */
-export async function prepareOpenCodeLaunch({ checkout, branch, factoryRoot, env, platform }) {
+export async function prepareOpenCodeLaunch({
+  checkout,
+  branch,
+  factoryRoot,
+  env,
+  platform,
+  readOnly = false,
+  bindings,
+  readScope = { externalReads: [], factoryRoot, handoffFiles: [] },
+}) {
   const fold = (name) => (platform === 'win32' ? name.toUpperCase() : name);
   const operator = OPERATOR_CONFIG.find((name) => Object.keys(env).some((key) => fold(key) === name));
   if (operator !== undefined)
     throw fail(
       'opencode-config-conflict',
-      `${operator} is set; the dispatch owns the OpenCode configuration of an isSWF worker`,
+      `${operator} is set; the dispatch owns the OpenCode configuration of an isSWF role`,
     );
   const dir = await mkdtemp(join(tmpdir(), 'isswf-opencode-'));
   const cleanup = () => rm(dir, { recursive: true, force: true, maxRetries: 5 });
@@ -89,9 +111,37 @@ export async function prepareOpenCodeLaunch({ checkout, branch, factoryRoot, env
     const config = {
       nodePath: process.execPath,
       hookScript: join(factoryRoot, HOOK_SCRIPT),
-      checkout,
-      branch,
+      ...(readOnly
+        ? {
+            readOnly: true,
+            evidence: bindings !== undefined,
+            checkout,
+            factoryRoot: readScope.factoryRoot,
+            handoffFiles: readScope.handoffFiles,
+          }
+        : { checkout, branch }),
     };
+    if (readOnly) {
+      const mcp =
+        bindings === undefined
+          ? undefined
+          : {
+              [EVIDENCE_SERVER]: {
+                type: 'local',
+                command: [process.execPath, join(factoryRoot, EVIDENCE_SCRIPT)],
+                environment: { ISSWF_GIT_EVIDENCE_BINDINGS: JSON.stringify(bindings) },
+                enabled: true,
+                codemode: false,
+              },
+            };
+      const opencodeConfig = {
+        permission: readOnlyPermission(readScope.externalReads),
+        ...(mcp !== undefined && { mcp }),
+      };
+      await writeFile(join(dir, 'opencode.json'), `${JSON.stringify(opencodeConfig, null, 2)}\n`, {
+        mode: PRIVATE_FILE,
+      });
+    }
     await mkdir(join(dir, 'plugins'));
     await writeFile(
       join(dir, 'plugins', 'isswf-guard.js'),
