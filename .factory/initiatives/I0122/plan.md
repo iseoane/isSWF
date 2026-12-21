@@ -34,13 +34,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: XS, preparation warning
 - Objective: `isswf-review-prepare` warns the coordinator when the brief checks were skipped because the checkout was not at the candidate or not clean, also when no `--worktree` was given
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief after J001.
+- Next step: Coordinator inline: RED, GREEN, the texts, then the job tier and the review.
 
 ### Acceptance
 
