@@ -598,6 +598,108 @@ try {
   ])
     assert.equal((await recordOf('A001.md', text)).rounds[0].entries[0].role, role, text);
 
+  // The Files tab's tree, shared by the Claude pane and the Pi panel: listing, fold transitions and read limits.
+  assert.equal(typeof core.treeRows, 'function', 'the core owns the Files tab tree');
+  const folders = {
+    '/s/I0001': [
+      { name: 'plan.md', kind: 'file', size: 5 },
+      { name: 'jobs', kind: 'dir' },
+      { name: 'b.md', kind: 'file', size: 1 },
+      { name: 'link', kind: 'other' },
+      { name: '..', kind: 'dir' },
+      { name: 'a\\b', kind: 'file' },
+      { name: 'Zeta', kind: 'dir' },
+    ],
+    '/s/I0001/jobs': [
+      { name: 'J001', kind: 'dir' },
+      { name: 'x.md', kind: 'file', size: 2 },
+    ],
+    '/s/I0001/jobs/J001': [{ name: 'A001.md', kind: 'file', size: 3 }],
+  };
+  const lists = [];
+  const list = async (path) => {
+    lists.push(path);
+    if (!(path in folders)) throw Error('ENOENT');
+    return folders[path];
+  };
+  const shape = (rows) => rows.map((row) => `${row.depth}:${row.rel}${row.isDir ? '/' : ''}`);
+  assert.deepEqual(shape(await core.treeRows(list, '/s/I0001', '', [], 0)), [
+    '0:b.md',
+    '0:plan.md',
+    '0:jobs/',
+    '0:Zeta/',
+  ]);
+  assert.deepEqual(lists, ['/s/I0001'], 'a folded folder is not listed');
+  assert.deepEqual((await core.treeRows(list, '/s/I0001', '', [], 0))[1], {
+    rel: 'plan.md',
+    name: 'plan.md',
+    isDir: false,
+    size: 5,
+    depth: 0,
+  });
+  assert.deepEqual(shape(await core.treeRows(list, '/s/I0001', '', ['jobs', 'jobs/J001'], 0)), [
+    '0:b.md',
+    '0:plan.md',
+    '0:jobs/',
+    '1:jobs/x.md',
+    '1:jobs/J001/',
+    '2:jobs/J001/A001.md',
+    '0:Zeta/',
+  ]);
+  assert.deepEqual(
+    shape(await core.treeRows(list, '/s/I0001', '', ['Zeta'], 0)),
+    ['0:b.md', '0:plan.md', '0:jobs/', '0:Zeta/'],
+    'an unlistable folder has no rows',
+  );
+  assert.deepEqual(shape(await core.treeRows(list, '/s', 'I0001', [], 1)), [
+    '1:I0001/b.md',
+    '1:I0001/plan.md',
+    '1:I0001/jobs/',
+    '1:I0001/Zeta/',
+  ]);
+  assert.equal(core.isInside('jobs/J001/A001.md'), true);
+  for (const unsafe of ['', '../x', 'a/../b', 'a\\b', '/abs', 'a//b'])
+    assert.equal(core.isInside(unsafe), false, `"${unsafe}" leaves the folder`);
+  assert.deepEqual(core.toggleFolder({ open: [] }, 'jobs'), { open: ['jobs'] });
+  assert.deepEqual(
+    core.toggleFolder({ open: ['jobs', 'jobs/J001', 'jobs2'], file: 'jobs/J001/A001.md' }, 'jobs'),
+    { open: ['jobs2'], file: undefined },
+    'folding a folder folds its subfolders and closes a file inside it',
+  );
+  assert.deepEqual(
+    core.toggleFolder({ open: ['jobs', 'jobs2'], file: 'jobs2/x.md' }, 'jobs'),
+    { open: ['jobs2'], file: 'jobs2/x.md' },
+    'a file in a sibling whose name starts the same stays open',
+  );
+  assert.deepEqual(core.toggleFile({ open: ['jobs'] }, 'plan.md'), { open: ['jobs'], file: 'plan.md' });
+  assert.deepEqual(core.toggleFile({ open: [], file: 'plan.md' }, 'plan.md'), { open: [], file: undefined });
+  assert.deepEqual(core.toggleFile({ open: [], file: 'plan.md' }, 'b.md'), { open: [], file: 'b.md' });
+  assert.deepEqual(await core.fileView(3, async () => 'a\r\nb\rc'), { text: 'a\nb\nc', truncated: false });
+  assert.deepEqual(await core.fileView(60_000, async () => 'x'.repeat(60_000)), {
+    text: 'x'.repeat(60_000),
+    truncated: false,
+  });
+  assert.deepEqual(await core.fileView(60_001, async () => 'x'.repeat(60_001)), {
+    text: 'x'.repeat(60_000),
+    truncated: true,
+  });
+  let reads = 0;
+  assert.deepEqual(
+    await core.fileView(4 * 1024 * 1024 + 1, async () => {
+      reads++;
+      return 'never';
+    }),
+    { tooLarge: true },
+  );
+  assert.equal(reads, 0, 'a file over 4 MiB is not read');
+  assert.deepEqual(await core.fileView(4 * 1024 * 1024, async () => 'edge'), { text: 'edge', truncated: false });
+  assert.deepEqual(
+    await core.fileView(1, async () => {
+      throw Error('EACCES');
+    }),
+    { unreadable: true },
+  );
+
   // The Node wrapper keeps project-state.mjs's guard and refuses a core selection that disagrees with it.
   if (process.platform !== 'win32') {
     const linked = join(root, 'linked');

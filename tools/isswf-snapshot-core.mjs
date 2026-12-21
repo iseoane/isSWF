@@ -451,6 +451,60 @@ async function linkedStateDirs(fs, project, join, stateDir) {
   return stateDirs;
 }
 
+// The Files tab's tree, shared by the Claude pane and the Pi panel. Paths are names joined with `/`, relative to a folder.
+// A file is shown up to this many characters, and a file over the read limit is named but not read.
+const FILE_CHARS = 60_000;
+const READ_LIMIT = 4 * 1024 * 1024;
+// Only names a listing returned are joined, so a path cannot leave the folder; links are `other` and skipped.
+const SAFE_NAME = /^(?!\.\.?$)[^\\/]+$/;
+/** True when every part of the relative path is a plain name: no `..`, separator or empty part. */
+export const isInside = (rel) => rel.split('/').every((part) => SAFE_NAME.test(part));
+
+/** The rows of the folder at `rel` inside `dir`: files first, then folders, each by name; a folder lists its rows only when open. */
+export async function treeRows(list, dir, rel, open, depth) {
+  const join = joiner(dir);
+  let entries;
+  try {
+    entries = await list(rel ? join(dir, ...rel.split('/')) : dir);
+  } catch {
+    return [];
+  }
+  const kept = entries
+    .filter((e) => (e.kind === 'file' || e.kind === 'dir') && SAFE_NAME.test(e.name))
+    .sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === 'file' ? -1 : 1));
+  const rows = [];
+  for (const e of kept) {
+    const path = rel ? `${rel}/${e.name}` : e.name;
+    rows.push({ rel: path, name: e.name, isDir: e.kind === 'dir', size: e.size, depth });
+    if (e.kind === 'dir' && open.includes(path)) rows.push(...(await treeRows(list, dir, path, open, depth + 1)));
+  }
+  return rows;
+}
+
+/** Opens a folder, or folds it with its subfolders and the file open inside it, which would otherwise have no row to close it. */
+export const toggleFolder = (tree, rel) =>
+  tree.open.includes(rel)
+    ? {
+        ...tree,
+        open: tree.open.filter((p) => p !== rel && !p.startsWith(`${rel}/`)),
+        file: tree.file?.startsWith(`${rel}/`) ? undefined : tree.file,
+      }
+    : { ...tree, open: [...tree.open, rel] };
+
+/** Shows a file, or hides it when it is the one shown. */
+export const toggleFile = (tree, rel) => ({ ...tree, file: tree.file === rel ? undefined : rel });
+
+/** What to show of a file of `size` bytes that `read()` returns: its text up to the limit, `tooLarge` without reading, or `unreadable`. */
+export async function fileView(size, read) {
+  if (size > READ_LIMIT) return { tooLarge: true };
+  try {
+    const text = (await read()).replace(/\r\n?/g, '\n');
+    return text.length > FILE_CHARS ? { text: text.slice(0, FILE_CHARS), truncated: true } : { text, truncated: false };
+  } catch {
+    return { unreadable: true };
+  }
+}
+
 /** The project's active `initiatives` directory, without reading any initiative. */
 export async function initiativesDir(project, fs) {
   if (!isAbsolute(project)) throw Error('absolute --project required');
@@ -518,3 +572,8 @@ export async function readSnapshot(project, fs, options = {}) {
   }
   return { ...snapshot, initiatives, unopened, retrospectivePending };
 }
+
+const RECENT_COMPLETED = 2;
+
+/** The jobs both panes list by name; the other completed jobs fold into a count. Plan order is the only completion order the records give, so the last completed jobs in it are the recent ones. */
+export const recentCompleted = (jobs) => jobs.filter((job) => job.status === 'completed').slice(-RECENT_COMPLETED);

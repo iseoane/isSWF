@@ -22,7 +22,29 @@ import {
   readPortfolio,
 } from './isswf-director-pane-core.mjs';
 import { stateDirectory } from './project-state.mjs';
-import { readSnapshot, RECORD_NAME } from './isswf-snapshot-core.mjs';
+import {
+  fileView,
+  joiner,
+  readSnapshot,
+  recentCompleted,
+  RECORD_NAME,
+  toggleFile,
+  toggleFolder,
+  treeRows,
+} from './isswf-snapshot-core.mjs';
+import {
+  addRunUsage,
+  agentRoleRows,
+  countToolUses,
+  jobIdLabel,
+  PI_SKILL_BLOCK,
+  piToolUses,
+  recordColor,
+  roundLabel,
+  runKey,
+  summarizeRuns,
+  tallyPairs,
+} from './isswf-run-usage-core.mjs';
 import {
   limitGroups,
   readIndexedRuns,
@@ -43,8 +65,6 @@ const MAX_RUN_LINES = 3;
 const MAX_DIRECTOR_RUN_LINES = 6;
 const COORDINATOR_FILE = /(?:^|[\\/])isswf-coordinator[\\/]SKILL\.md$/u;
 const DIRECTOR_FILE = /(?:^|[\\/])isswf-director[\\/]SKILL\.md$/u;
-// Pi stores a `/skill:name` input as the expanded block `<skill name="..." location="...">`, never as the typed text.
-const SKILL_BLOCK = /^<skill name="([^"]+)" location="/u;
 // A refresh after one of these tool results would read the same records again.
 const READ_ONLY_TOOLS = new Set(['read', 'grep', 'find', 'ls']);
 // The director widget is opt-in, as the Claude pane is: without this variable it registers no command and reads nothing.
@@ -225,44 +245,170 @@ function compactRuns(runs, limit = MAX_LINES) {
   return runs.omitted ? [...lines, `+${runs.omitted} more subagents`] : lines;
 }
 
-export function panelCards(snapshot, plans, runs) {
+/** A panel line with the name of the theme color it takes; a plain string has none. */
+const tint = (color, text) => ({ color, text });
+
+/** The AutoWakeUp control line is plain while ON and a warning otherwise. */
+const controlColor = (status) => (status.startsWith('F8 AutoWakeUp ON') ? undefined : 'warning');
+
+/** The state `isswf-status` derives, as the Claude pane words it. */
+const stateLabel = (status) => (status === 'ready' ? 'ready to integrate' : status);
+
+// File text is data: control characters, including escape sequences, are dropped and tabs become spaces.
+const plainLine = (text) => text.replace(/\t/g, '  ').replace(/[\u0000-\u001f\u007f-\u009f]/gu, '');
+
+/**
+ * The Files tab: a card per initiative the panel lists, folded until opened. An opened initiative lists its folder
+ * through `host`, and the file shown follows its rows. Each row line carries `row`, the entry Enter acts on.
+ * Without `host` nothing is listed or read.
+ */
+export async function filesCards(snapshot, tree, host) {
+  if (!snapshot) return [[tint('warning', 'Files unavailable')]];
+  if (!host) return [[tint('dim', 'listing…')]];
   const cards = [];
-  if (!runs || runs.incomplete) cards.push(['Run data unavailable']);
-  else if (!runs.shown.length) cards.push(['No live subagents']);
-  for (const { state, summary, action, timed } of runs?.shown ?? []) {
-    const description = state === 'running' ? `running · ${summary}` : summary;
-    cards.push([`${description}${timed ? '' : ' · elapsed unavailable'}`, `Last: ${action || 'unavailable'}`]);
+  const items = [...snapshot.initiatives, ...snapshot.unopened].filter((item) => /^I\d+$/.test(item.id));
+  for (const { id, title } of items) {
+    const isOpen = tree.open.includes(id);
+    const row = (depth, text, rel, isDir) => ({ text: '  '.repeat(depth) + text, row: { rel, isDir } });
+    const card = [row(0, `${isOpen ? '▾' : '▸'} ${id} ${clean(title, 100)}`, id, true)];
+    cards.push(card);
+    if (!isOpen) continue;
+    const rows = await treeRows(host.list, snapshot.stateDir, id, tree.open, 1);
+    if (!rows.length) card.push(tint('dim', '  no files'));
+    for (const r of rows) {
+      const name = clean(r.name, 200);
+      card.push(
+        row(r.depth, r.isDir ? `${tree.open.includes(r.rel) ? '▾' : '▸'} ${name}/` : `  ${name}`, r.rel, r.isDir),
+      );
+    }
+    const listed = tree.file?.startsWith(`${id}/`) && rows.find((r) => !r.isDir && r.rel === tree.file);
+    if (!listed) continue;
+    card.push(tint('accent', `File: ${clean(listed.rel.slice(id.length + 1), 200)}`));
+    // The caller's lstat decides: a link is never read, whatever the listing said.
+    const path = joiner(snapshot.stateDir)(snapshot.stateDir, ...listed.rel.split('/'));
+    const info = await host.stat(path).catch(() => undefined);
+    const view =
+      info && !info.isLink && info.kind === 'file'
+        ? await fileView(info.size, () => host.read(path))
+        : { unreadable: true };
+    if (view.tooLarge) card.push(tint('dim', 'file over 4 MiB: not shown'));
+    else if (view.unreadable) card.push(tint('error', 'cannot be read'));
+    else card.push(...view.text.split('\n').map(plainLine));
+    if (view.truncated) card.push(tint('dim', '… file truncated'));
   }
-  if (runs?.omitted) cards.push([`+${runs.omitted} more subagents`]);
-  if (!snapshot) return [...cards, ['Initiatives unavailable']];
-  if (!snapshot.initiatives.length) cards.push(['No active initiatives']);
-  for (const item of [...snapshot.initiatives, ...snapshot.unopened]) {
-    if (item.status === 'unparsed') {
-      cards.push([initiativeLine(item)]);
+  return cards.length ? cards : [[tint('dim', 'No initiatives')]];
+}
+
+/** A card the panel draws with a border, after wrapping: each of its lines is cut to one line. */
+const boxed = (lines) => ({ box: lines });
+
+/** One review round: its label, then one bracketed label per record, colored by result. */
+const roundLine = (job, round) => ({
+  segs: [
+    [roundLabel(job, round), 'dim'],
+    ...round.entries.flatMap((entry) => [[' '], [`[${entry.id}]`, recordColor(entry) ?? 'dim']]),
+  ],
+});
+
+/** An active initiative as the Claude pane draws it: counts, the completed jobs folded to a count and the last two by name, then the jobs still open with their rounds. */
+function initiativeCard({ id, title, jobs }) {
+  const { done, blocked } = progress(jobs);
+  const counts = `jobs ${done}/${jobs.length} ✓ · ${jobs.length - done} open${blocked ? ` · ${blocked} blocked` : ''}`;
+  const objectiveOf = (job) => `${jobIdLabel(job)} ${clean(job.objective ?? '', 160)}`;
+  const card = [tint('accent', `● ${id} · ${clean(title, 100)}`), tint(blocked ? 'error' : 'dim', counts)];
+  if (done) card.push(tint('success', `✓ ${done} completed`));
+  for (const job of recentCompleted(jobs)) card.push(tint('success', `✓ ${objectiveOf(job)}`));
+  for (const job of jobs) {
+    if (job.status === 'completed') continue;
+    if (job.status === 'pending' && job.recordCount === 0) {
+      card.push(tint('dim', `○ ${objectiveOf(job)}`));
       continue;
     }
-    const plan = parsePlan(plans.get(item.id));
-    const jobs =
-      item.jobs ?? plan.map((job) => ({ id: job.id, status: job.reportedStatus, dependsOn: job.dependencies }));
-    const { done, blocked, next } = progress(jobs);
-    cards.push([
-      `${item.id} ${clean(item.title, 100)}`,
-      `${done}/${jobs.length} done · ${blocked} blocked`,
-      item.jobs ? `Next: ${next?.id ?? 'none eligible'}` : 'Unopened',
-    ]);
-    for (const [i, job] of jobs.entries()) {
-      const card = [`${job.id} ${job.status}`, clean(plan[i].objective, 160)];
-      if (job.status !== 'completed') {
-        if (plan[i].blocker !== 'None.') card.push(`Blocker: ${clean(plan[i].blocker, 160)}`);
-        card.push(`Next: ${clean(plan[i].nextStep, 160)}`);
-      }
-      cards.push(card);
-    }
+    const blocker = job.blocker && job.blocker !== 'None.';
+    const state = `${jobIdLabel(job)} (${stateLabel(job.status)}) ${clean(job.objective ?? '', 160)}`;
+    card.push(tint(blocker ? 'error' : undefined, `▸ ${state}`));
+    if (blocker) card.push(tint('error', `  Blocker: ${clean(job.blocker, 160)}`));
+    for (const round of job.rounds ?? []) card.push(roundLine(job, round));
   }
+  return boxed(card);
+}
+
+/** The Initiatives tab's cards: arrays of plain strings and `tint` lines, which `mountPanel` colors with the active theme, and boxed cards. */
+export function panelCards(snapshot, runs) {
+  const cards = [];
+  if (!runs || runs.incomplete) cards.push([tint('warning', 'Run data unavailable')]);
+  else if (!runs.shown.length) cards.push([tint('dim', 'No live subagents')]);
+  for (const { state, summary, action, timed } of runs?.shown ?? []) {
+    const running = state === 'running';
+    const description = running ? `running · ${summary}` : summary;
+    const heading = `${description}${timed ? '' : ' · elapsed unavailable'}`;
+    cards.push([running ? tint('accent', heading) : heading, tint('dim', `Last: ${action || 'unavailable'}`)]);
+  }
+  if (runs?.omitted) cards.push([tint('dim', `+${runs.omitted} more subagents`)]);
+  if (!snapshot) return [...cards, [tint('warning', 'Initiatives unavailable')]];
+  if (!snapshot.initiatives.length) cards.push([tint('dim', 'No active initiatives')]);
+  // The Claude pane's active cards follow the initiatives the session touched or pinned; Pi tracks neither, so the initiatives that started work are the active ones.
+  for (const item of snapshot.initiatives)
+    cards.push(item.status === 'unparsed' ? [tint('warning', initiativeLine(item))] : initiativeCard(item));
+  if (snapshot.unopened.length)
+    cards.push(
+      boxed([
+        `Not active ${snapshot.unopened.length}`,
+        ...snapshot.unopened.map(({ id, title }) => tint('dim', `○ ${id} · ${clean(title, 100)}`)),
+      ]),
+    );
   const summary = retrospectiveSummary(snapshot.retrospectivePending.map((item) => clean(item.id)));
-  if (summary) cards.push([summaryLine(summary, snapshot.retrospectiveCutoff, snapshot.stateDir)]);
-  else for (const { id } of snapshot.retrospectivePending) cards.push([`${id} retrospective missing`]);
+  if (summary) cards.push([tint('warning', summaryLine(summary, snapshot.retrospectiveCutoff, snapshot.stateDir))]);
+  else for (const { id } of snapshot.retrospectivePending) cards.push([tint('warning', `${id} retrospective missing`)]);
   return cards;
+}
+
+/** `skills: name ×n, ...`; unknown when the transcript could not be read and none when the run used nothing of that kind. */
+function tallyLine(title, map) {
+  const pairs = tallyPairs(map);
+  if (!pairs) return `${title}: unknown`;
+  if (pairs.length) return `${title}: ${pairs.map(([name, n]) => `${clean(name, 60)} ×${n}`).join(', ')}`;
+}
+
+function agentRow(heading, summary, profile) {
+  const card = [tint('accent', heading)];
+  if (profile)
+    card.push(
+      tint(profile.followed === profile.total ? 'success' : 'warning', `profile ${profile.followed}/${profile.total}`),
+    );
+  if (summary.unresolved > 0 && summary.resolved > 0) card.push(tint('dim', `${summary.unresolved} unresolved`));
+  if (summary.noReads) card.push(tint('dim', 'no reads'));
+  else
+    card.push(
+      ...[
+        tallyLine('skills', summary.skills),
+        tallyLine('references', summary.references),
+        tallyLine('host guides', summary.hostGuides),
+      ].filter(Boolean),
+    );
+  return card;
+}
+
+/**
+ * The Agents tab's cards: this session as the coordinator (`own`, from `countToolUses`; undefined is unknown), then one row per role over
+ * every run the snapshot's round entries cite, with the `usage` that `addRunUsage` put on each run.
+ */
+export function agentCards(snapshot, own) {
+  const usage = own?.usedSkills ? { found: true, ...own } : undefined;
+  const rows = agentRoleRows(
+    snapshot.initiatives.flatMap((item) => item.jobs ?? []),
+    (run) => run.usage,
+  );
+  const cards = [
+    agentRow('coordinator', summarizeRuns([usage])),
+    ...rows.map(({ role, runs, summary, profile }) =>
+      agentRow(`${clean(role, 40)} · ${runs.length} ${runs.length === 1 ? 'run' : 'runs'}`, summary, profile),
+    ),
+    // A run without usage has not been resolved yet: the Agents tab resolves while it is the current tab.
+    ...(rows.some(({ runs }) => runs.some((run) => !run.usage)) ? [[tint('dim', 'resolving…')]] : []),
+  ];
+  // A blank line ends every card but the last, so the role groups read apart; ←→ still lands on each heading.
+  return cards.map((card, i) => (i < cards.length - 1 ? [...card, ''] : card));
 }
 
 /** The director widget's subagents: the live runs of every given project from one index read, grouped by project, at most `MAX_DIRECTOR_RUN_LINES` lines and a count of the rest. */
@@ -307,7 +453,7 @@ export function latchFromBranch(entries, { isSkill = isCoordinatorSkill, file = 
   if (!Array.isArray(entries)) return false;
   return entries.some((entry) => {
     const message = entry?.type === 'message' ? entry.message : undefined;
-    if (message?.role === 'user') return isSkill(SKILL_BLOCK.exec(textOf(message.content))?.[1]);
+    if (message?.role === 'user') return isSkill(PI_SKILL_BLOCK.exec(textOf(message.content))?.[1]);
     if (message?.role === 'assistant' && Array.isArray(message.content))
       return message.content.some(
         (block) => block?.type === 'toolCall' && block.name === 'read' && file.test(block.arguments?.path),
@@ -318,11 +464,14 @@ export function latchFromBranch(entries, { isSkill = isCoordinatorSkill, file = 
 
 // Native .mjs imports bypass Pi's TypeScript aliases. Resolve only from the actual Pi CLI,
 // never from a project's dependencies or the extension's bare Node test environment.
+// Pi's Node CLI and its managed launcher's bundle both resolve the release's own pi-tui.
+export const isPiCliPath = (file) =>
+  /[\\/]@earendil-works[\\/]pi-coding-agent[\\/]dist[\\/](?:bundle[\\/])?cli\.js$/u.test(file);
+
 function hostKit() {
   try {
     const cli = realpathSync(process.argv[1]);
-    if (/[\\/]@earendil-works[\\/]pi-coding-agent[\\/]dist[\\/]cli\.js$/u.test(cli))
-      return createRequire(cli)('@earendil-works/pi-tui');
+    if (isPiCliPath(cli)) return createRequire(cli)('@earendil-works/pi-tui');
   } catch {}
 }
 
@@ -331,7 +480,16 @@ function hostKit() {
 const nodeKey = Symbol.for('@earendil-works/pi-tui/layout-node');
 const node = (component) => component?.[nodeKey]?.();
 const WIDE = 140;
-const RAIL_WIDTH = 32;
+const TAB_NAMES = ['Initiatives', 'Agents', 'Files'];
+const AGENTS_TAB = TAB_NAMES.indexOf('Agents');
+const FILES_TAB = TAB_NAMES.indexOf('Files');
+// The side panel takes 35 % of the terminal, within these bounds.
+const RAIL_SHARE = 0.35;
+const RAIL_MIN = 40;
+const RAIL_MAX = 90;
+/** Header, tab line and hint: the panel's body starts on the row after them. */
+const HEADER_ROWS = 3;
+export const railWidth = (columns) => Math.min(RAIL_MAX, Math.max(RAIL_MIN, Math.round(columns * RAIL_SHARE)));
 const singleLine = (text) => text.replace(/[\p{Bidi_Control}\u2028\u2029]/gu, '');
 
 function chatLayout(tui) {
@@ -362,10 +520,18 @@ function chatLayout(tui) {
   return { main, bottom, editors };
 }
 
-function mountPanel(ui, current, kit = hostKit()) {
+function mountPanel(ui, current, kit = hostKit(), onTab = () => {}) {
   if (!kit) return;
-  const { VStack, HStack, matchesKey, truncateToWidth, wrapTextWithAnsi } = kit;
-  if (![VStack, HStack, matchesKey, truncateToWidth, wrapTextWithAnsi].every((fn) => typeof fn === 'function')) return;
+  const { VStack, HStack, MouseRegion, matchesKey, truncateToWidth, visibleWidth, wrapTextWithAnsi } = kit;
+  // The theme is read at each render, so a theme switch shows on the next one. Color goes on after
+  // wrapping and truncating, so escape codes never count toward the width and are never cut.
+  const paint = (color, text) => (color && typeof ui.theme?.fg === 'function' ? ui.theme.fg(color, text) : text);
+  if (
+    ![VStack, HStack, matchesKey, truncateToWidth, visibleWidth, wrapTextWithAnsi].every(
+      (fn) => typeof fn === 'function',
+    )
+  )
+    return;
   let tui;
   let original;
   let split;
@@ -373,12 +539,37 @@ function mountPanel(ui, current, kit = hostKit()) {
   let enabled = true;
   let browsing = false;
   let offset = 0;
+  // The panel's tabs hold their cards apart; `cards` are the current tab's, behind the control line.
+  let tab = 0;
+  let tabs = [[], [], []];
+  // The Files tab's open initiatives and folders, as `ID/path`, and the file shown.
+  let tree = { open: [] };
   let cards = [];
   let project = '';
   let control;
-  let wrappedWidth;
+  let wrapped;
   let body = [];
   let starts = [];
+  // What the last drawing of the side panel put on screen, for the mouse: where each tab name is and which body line the first body row shows.
+  let tabSpans = [];
+  let shownOffset = 0;
+  const setCards = () => {
+    wrapped = undefined;
+    cards = tabs[tab];
+  };
+  const selectTab = (next) => {
+    tab = next;
+    offset = 0;
+    setCards();
+    if (tab === AGENTS_TAB || tab === FILES_TAB) onTab();
+  };
+  // On the Files tab Enter and a click act on the row at the scroll position.
+  const toggleRow = () => {
+    const row = body[offset]?.row;
+    if (!row) return;
+    tree = row.isDir ? toggleFolder(tree, row.rel) : toggleFile(tree, row.rel);
+    onTab();
+  };
   const owns = () => split !== undefined && tui.layoutRoot === split;
   const resize = () => {
     browsing = false;
@@ -402,14 +593,24 @@ function mountPanel(ui, current, kit = hostKit()) {
     });
     ui.setWidget(probe, undefined);
     original = tui?.layoutRoot;
-    if (!(original instanceof VStack) || !Number.isInteger(tui.terminal?.rows)) return;
+    if (node(original)?.type !== 'vstack' || !Number.isInteger(tui.terminal?.rows)) return;
     const layout = chatLayout(tui);
     if (!layout || typeof layout.bottom.component.render !== 'function') return;
     const { main, bottom, editors } = layout;
     // Pi shrinks auto-sized siblings together. Reserve the live dock and one transcript row
     // before adding the compact heading, project and at least one navigable detail line.
     const compactRows = (width) => (width < 4 ? 0 : tui.terminal.rows - bottom.component.render(width).length - 1);
-    const minBrowseRows = 3;
+    const minBrowseRows = 4;
+    // Colors go on after cutting, so a cut never spans an escape code; `fit` returns the painted parts and the columns they use.
+    const fit = (parts, room, ellipsis = '') => {
+      let left = room;
+      const out = parts.map(([text, color]) => {
+        const cut = truncateToWidth(text, Math.max(0, left), ellipsis);
+        left -= visibleWidth(cut);
+        return paint(color, cut);
+      });
+      return { text: out.join(''), used: room - left };
+    };
     const view = (compact) => ({
       invalidate() {},
       render(width) {
@@ -423,34 +624,111 @@ function mountPanel(ui, current, kit = hostKit()) {
         const hint = browsing ? '↑↓ line ←→ card Esc' : 'F6 browse · F7 hide';
         if (compact && !browsing) {
           const label = control ? `${control} · F6 F7` : hint;
-          return [truncateToWidth(`${label} · ${project}`, width)];
+          return [paint(control ? controlColor(control) : 'dim', truncateToWidth(`${label} · ${project}`, width))];
         }
-        if (wrappedWidth !== width) {
-          wrappedWidth = width;
+        // The compact form keeps the AutoWakeUp state as its first card; the side panel has it in the header.
+        const shownCards = compact && control ? [[tint(controlColor(control), control)], ...cards] : cards;
+        const key = `${compact}:${width}`;
+        if (wrapped !== key) {
+          wrapped = key;
           starts = [];
           body = [];
-          for (const card of cards) {
+          for (const card of shownCards) {
             starts.push(body.length);
-            for (const line of card) body.push(...wrapTextWithAnsi(singleLine(line), width - 2));
+            const box = !Array.isArray(card);
+            if (box) body.push({ edge: '╭╮' });
+            for (const line of box ? card.box : card) {
+              const { text, color, row, segs } = typeof line === 'string' ? { text: line } : line;
+              if (box) body.push({ parts: (segs ?? [[text, color]]).map(([part, tone]) => [singleLine(part), tone]) });
+              else
+                for (const part of wrapTextWithAnsi(singleLine(text), width - 2)) body.push({ text: part, color, row });
+            }
+            if (box) body.push({ edge: '╰╯' });
           }
         }
         offset = Math.min(offset, Math.max(0, body.length - 1));
         const heading = browsing ? `${offset + 1}/${body.length} ${hint}` : hint;
-        const count = compact ? Math.min(5, rows - 2) : rows;
-        return [heading, project, ...body.slice(offset, offset + count)].map((line) =>
-          truncateToWidth(`│ ${line}`, width),
-        );
+        const count = compact ? Math.min(5, rows - 3) : rows;
+        const line = (text, color) => `│ ${paint(color, truncateToWidth(text, width - 2))}`;
+        // A boxed line fills the panel width less the rule, the border and a space on each side.
+        const inner = width - 6;
+        const drawn = ({ text, color, parts, edge }, selected) => {
+          if (edge) return `│ ${paint('border', `${edge[0]}${'─'.repeat(width - 4)}${edge[1]}`)}`;
+          if (!parts) return line(text, selected ? 'accent' : color);
+          const { text: content, used } = fit(parts, inner, '…');
+          return `│ ${paint('border', '│')} ${content}${' '.repeat(inner - used)} ${paint('border', '│')}`;
+        };
+        const names = TAB_NAMES.flatMap((name, i) => [
+          ...(i ? [[' ']] : []),
+          i === tab ? [`[${name}]`, 'accent'] : [name, 'dim'],
+        ]);
+        if (browsing) names.push([' · Tab', 'dim']);
+        if (!compact) {
+          let column = 2;
+          tabSpans = TAB_NAMES.map((name, i) => {
+            const from = column;
+            column += visibleWidth(i === tab ? `[${name}]` : name) + 1;
+            return [from, column - 1];
+          });
+          shownOffset = offset;
+        }
+        const status = control
+          ? [
+              [' · ', 'dim'],
+              [control, controlColor(control)],
+            ]
+          : [];
+        const top = compact
+          ? [line(heading, 'dim'), `│ ${fit(names, width - 2).text}`, line(project)]
+          : [
+              `│ ${fit([['isSWF', 'accent'], [' · ', 'dim'], [project, 'dim'], ...status], width - 2).text}`,
+              `│ ${fit(names, width - 2).text}`,
+              line(heading, 'dim'),
+            ];
+        return [
+          ...top,
+          // On the Files tab the row at the scroll position is the one Enter acts on.
+          ...body
+            .slice(offset, offset + count)
+            .map((entry, i) => drawn(entry, browsing && tab === FILES_TAB && entry.row && !i)),
+        ];
       },
     });
+    // A click on a tab name or a body row, and the wheel, drive the panel as the keys do. A left press is handled so
+    // the click that follows reaches the panel; no result takes the focus, so the editor keeps it.
+    const onMouse = (event) => {
+      if (!owns() || !current() || tui.hasOverlay()) return;
+      if (event.type === 'wheel') {
+        offset = Math.max(0, offset + (event.wheelDelta ?? 0));
+        return { handled: true };
+      }
+      if (event.button !== 'left') return;
+      if (event.type === 'press') return { handled: true, render: false };
+      if (event.type !== 'click') return;
+      if (event.y === 1) {
+        const hit = tabSpans.findIndex(([from, to]) => event.x >= from && event.x < to);
+        if (hit >= 0) selectTab(hit);
+      } else if (event.y >= HEADER_ROWS && body[shownOffset + event.y - HEADER_ROWS]) {
+        browsing = true;
+        offset = shownOffset + event.y - HEADER_ROWS;
+        if (tab === FILES_TAB) toggleRow();
+      }
+      return { handled: true };
+    };
+    // The kit's `basis` is a number, so the layout pass that asks whether the rail shows also sets its width.
     const row = new HStack([
       main,
       {
-        component: view(false),
-        basis: RAIL_WIDTH,
+        component: typeof MouseRegion === 'function' ? new MouseRegion(view(false), onMouse) : view(false),
+        basis: railWidth(WIDE),
         shrink: 0,
-        visible: ({ width }) => enabled && width >= WIDE,
+        visible: ({ width }) => {
+          rail.basis = railWidth(width);
+          return enabled && width >= WIDE;
+        },
       },
     ]);
+    const rail = node(row).entries[1];
     split = new VStack([
       { ...main, component: row },
       { component: view(true), basis: 'auto', visible: ({ width }) => enabled && width < WIDE },
@@ -479,6 +757,8 @@ function mountPanel(ui, current, kit = hostKit()) {
       else if (matchesKey(data, 'up')) offset = Math.max(0, offset - 1);
       else if (matchesKey(data, 'right')) offset = starts.find((start) => start > offset) ?? offset;
       else if (matchesKey(data, 'left')) offset = starts.findLast((start) => start < offset) ?? 0;
+      else if (matchesKey(data, 'tab')) selectTab((tab + 1) % TAB_NAMES.length);
+      else if (tab === FILES_TAB && matchesKey(data, 'enter')) toggleRow();
       else {
         browsing = false;
         consume = matchesKey(data, 'escape');
@@ -491,11 +771,14 @@ function mountPanel(ui, current, kit = hostKit()) {
     return {
       owns,
       dispose,
+      agentsShown: () => tab === AGENTS_TAB,
+      filesShown: () => tab === FILES_TAB,
+      files: () => tree,
       update(title, content, status) {
         control = status;
         project = singleLine(title);
-        wrappedWidth = undefined;
-        cards = status ? [[status], ...content] : content;
+        tabs = content;
+        setCards();
         tui.requestRender();
       },
     };
@@ -557,10 +840,32 @@ function quotaSample({ status, headers }, provider, now) {
     !/^\d{10}$/u.test(reset)
   )
     return;
-  const percent = Number(used) * (claude ? 100 : 1);
-  const resetMs = Number(reset) * 1000;
-  if (percent > 100 || resetMs <= now || resetMs > now + FIVE_HOURS) return;
+  return fiveHourSample(Number(used) * (claude ? 100 : 1), Number(reset) * 1000, now);
+}
+
+// The range every quota source shares: a percentage, and a reset within the next five hours.
+function fiveHourSample(percent, resetMs, now) {
+  if (!(percent >= 0 && percent <= 100) || resetMs <= now || resetMs > now + FIVE_HOURS) return;
   return { percent, resetMs };
+}
+
+// Codex over WebSocket has no HTTP response; Pi forwards `codex.rate_limits` from the stream instead.
+function codexStreamSample(data, now) {
+  const windows = [data.rate_limits?.primary, data.rate_limits?.secondary].filter(
+    (window) => window?.window_minutes === 300,
+  );
+  if (windows.length !== 1) return;
+  const { used_percent: percent, reset_at: reset } = windows[0];
+  if (typeof percent !== 'number' || !Number.isSafeInteger(reset)) return;
+  return fiveHourSample(percent, reset * 1000, now);
+}
+
+// Pi throws on these Codex events and reads the code where this does: `error` carries it in `code`
+// or `error.code`, `response.failed` in `response.error.code` (openai-codex-responses.js).
+const LIMIT_CODES = new Set(['usage_limit_reached', 'rate_limit_exceeded']);
+function codexLimitEnd(data) {
+  if (data.type === 'error') return LIMIT_CODES.has(data.code ?? data.error?.code);
+  return data.type === 'response.failed' && LIMIT_CODES.has(data.response?.error?.code);
 }
 
 async function wakeFile(host, path) {
@@ -681,9 +986,13 @@ function autoWake(pi, clock, current, readWork, redraw) {
     for (const ticket of [alarm, admitted?.ticket]) if (ticket) ticket.cancelled = true;
     alarm = undefined;
   };
+  // A non-200 response never starts a stream in Pi (openai-codex-responses.js reads the error body,
+  // and the retry helper behind the other providers throws before streaming), so that exchange
+  // has ended. It stays open only until its retry's response or the next request.
+  const failed = (exchange) => exchange.status !== undefined && exchange.status !== 200 && exchange.phase !== 'stream';
   const reset = () => {
     cancel();
-    if (request) ambiguous = true;
+    if (request && !failed(request)) ambiguous = true;
     consent = request = quota = undefined;
   };
 
@@ -750,7 +1059,8 @@ function autoWake(pi, clock, current, readWork, redraw) {
   pi.on('before_provider_request', (event, ctx) => {
     cancel();
     quota = undefined;
-    if (request) return loseProvenance();
+    if (request && !failed(request)) return loseProvenance();
+    request = undefined;
     const identity = current() && wakeIdentity(ctx);
     if (consent && consent.identity !== identity) reset();
     if (ambiguous) return;
@@ -763,9 +1073,17 @@ function autoWake(pi, clock, current, readWork, redraw) {
     request = { identity, phase: 'request' };
   });
   pi.on('after_provider_response', (event, ctx) => {
-    if (ambiguous || request?.phase === 'ignored' || (!request && !current())) return;
-    if (request?.phase !== 'request' || !current() || request.identity !== wakeIdentity(ctx)) return loseProvenance();
+    if (ambiguous || (!request && !current())) return;
+    if (request?.phase === 'ignored') {
+      // Once a 200 arrived, a stream may follow; a later failure cannot end this exchange.
+      request.status = request.status === 200 ? 200 : event.status;
+      return;
+    }
+    const retry = request && failed(request);
+    if ((request?.phase !== 'request' && !retry) || !current() || request.identity !== wakeIdentity(ctx))
+      return loseProvenance();
     request.phase = 'response';
+    request.status = event.status;
     request.sample = quotaSample(event, ctx.model.provider, clock.now());
   });
   pi.on('provider_stream_event', (event, ctx) => {
@@ -792,12 +1110,28 @@ function autoWake(pi, clock, current, readWork, redraw) {
     )
       return loseProvenance();
     const start = type === (claude ? 'message_start' : 'response.created');
+    const prelude = !claude && request.phase === 'request' && /^(?:codex|responsesapi)\./u.test(type);
+    if (prelude && type === 'codex.rate_limits') {
+      // One quota event per request, before its stream starts; a second one may come from another exchange.
+      if (request.quotaEvent) return loseProvenance();
+      request.quotaEvent = true;
+      request.sample = codexStreamSample(event.data, clock.now());
+      return;
+    }
+    if (prelude) return;
+    if (request.quotaEvent && request.sample && codexLimitEnd(event.data)) {
+      // The five-hour limit ends the turn without `response.completed`; its sample is the quota to wake for.
+      quota = { identity: request.identity, ...request.sample };
+      request = undefined;
+      return;
+    }
     if (request.phase !== 'stream') {
       if (!start) return loseProvenance();
       request.phase = 'stream';
       return;
     }
-    if (start || type === 'error' || type === 'response.failed') return loseProvenance();
+    if (start || type === 'error' || type === 'response.failed' || (!claude && type === 'codex.rate_limits'))
+      return loseProvenance();
     if (!terminal) return;
     const { identity, sample } = request;
     request = undefined;
@@ -850,7 +1184,8 @@ function autoWake(pi, clock, current, readWork, redraw) {
     },
     settled() {
       admitted = undefined;
-      if (request) loseProvenance();
+      if (request && !failed(request)) loseProvenance();
+      else request = undefined;
     },
     status(ctx, work, observed) {
       const now = clock.now();
@@ -942,6 +1277,25 @@ export default function (pi, io = {}) {
     );
   }
 
+  // Finished runs are kept across drawings; the homes are those `tools/isswf-snapshot.mjs --usage` reads.
+  const finishedRuns = new Map();
+  const usageHomes = (host) => ({
+    fs: host,
+    claudeDir: env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'),
+    piDir: env.PI_CODING_AGENT_DIR || join(homedir(), '.pi', 'agent'),
+    piAcpMap: join(homedir(), '.pi', 'pi-acp', 'session-map.json'),
+    cache: finishedRuns,
+  });
+
+  // Finished runs resolved earlier fill in without a read; the rest stay unresolved until the Agents tab resolves them.
+  const cachedUsage = (snapshot) => {
+    for (const item of snapshot.initiatives)
+      for (const job of item.jobs)
+        for (const round of job.rounds)
+          for (const entry of round.entries)
+            for (const run of entry.runs) run.usage = finishedRuns.get(runKey(run))?.usage;
+  };
+
   async function draw(ctx) {
     const epoch = generation;
     const cwd = ctx.cwd;
@@ -967,13 +1321,37 @@ export default function (pi, io = {}) {
       panel = undefined;
     }
     if (!panel && typeof ctx.ui.onTerminalInput === 'function') {
-      panel = mountPanel(ctx.ui, current, io.piTui);
+      panel = mountPanel(ctx.ui, current, io.piTui, () => void refresh(last));
     }
     const control = wake?.status(ctx, work, observed);
     if (panel) {
       if (shownKey !== undefined) ctx.ui.setWidget(KEY, undefined);
       shownKey = undefined;
-      panel.update(clean(basename(cwd) || cwd, 100), panelCards(snapshot, plans, runs), control);
+      const branch = ctx.sessionManager?.getBranch?.();
+      const own = Array.isArray(branch) ? countToolUses(piToolUses(branch)) : undefined;
+      // Only the Files tab lists or reads folders, and only while it is current; its reads leave the plan cache alone.
+      const filesTab = await filesCards(snapshot, panel.files(), panel.filesShown() ? guardedFs(current) : undefined);
+      if (!current()) return;
+      const paint = () =>
+        panel.update(
+          clean(basename(cwd) || cwd, 100),
+          [
+            panelCards(snapshot, runs),
+            snapshot ? agentCards(snapshot, own) : [[tint('warning', 'Agents unavailable')]],
+            filesTab,
+          ],
+          control,
+        );
+      // The first paint holds the Initiatives cards and what finished runs already resolved; only the Agents tab reads transcripts.
+      if (snapshot) cachedUsage(snapshot);
+      paint();
+      if (snapshot && panel.agentsShown()) {
+        try {
+          await addRunUsage(snapshot, usageHomes(guarded));
+        } catch {}
+        if (!current()) return;
+        paint();
+      }
       return;
     }
     // Leave room for an initiative (or overflow), unopened work and retrospective warnings.
