@@ -97,13 +97,13 @@ Integration: initiative-branch
 
 ## J005
 
-- Status: pending
+- Status: in-progress
 - Size: M, AutoWakeUp provenance and Codex WebSocket quota
 - Objective: AutoWakeUp in Pi recovers after a turn on a provider it cannot read or a request that fails before its stream, and reads the Codex 5-hour quota that Codex WebSocket streams report in a `codex.rate_limits` event
 - Depends on: J004
-- Brief: [brief-r1.md](jobs/J005/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: Ask the operator for one gpt-6.2-sol turn under the diagnostic extension that logs the `codex.rate_limits` field names, then prepare the brief.
+- Next step: Dispatch the A001 worker in `i0120-j005-a001` from the initiative tip.
 
 ### Acceptance
 
