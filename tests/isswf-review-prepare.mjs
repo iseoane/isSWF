@@ -80,6 +80,7 @@ const selection = {
     },
     pi: {},
     codex: { 'isswf-reviewer': { model: 'gpt-6.2-sol', effort: 'low' } },
+    opencode: { 'isswf-reviewer': { model: 'opencode/deepseek-v4.1-flash-free', effort: 'low' } },
   },
 };
 
@@ -1855,6 +1856,47 @@ try {
     'the Run line names the Codex session',
   );
   await rm(codexPrepared.record);
+  // An OpenCode reviewer gets the OpenCode child guide and agent, and its dispatch result is recorded as `opencode session=<id>`.
+  const opencodePrepared = prepare({ '--out': join(temp, 'out-opencode-record'), '--host': 'opencode' });
+  assert.equal(opencodePrepared.ok, true, JSON.stringify(opencodePrepared));
+  assert.ok(
+    opencodePrepared.dispatch.includes(' --agent opencode --role isswf-reviewer '),
+    'the command names the OpenCode agent',
+  );
+  assert.ok(
+    (await readFile(opencodePrepared.taskFile, 'utf8'))
+      .split('\n')
+      .includes(`Child context: ${join(factory, '.agents', 'hosts', 'opencode-child.md')}`),
+    'the OpenCode task names the OpenCode child guide',
+  );
+  const opencodeWritten = tool([
+    'record',
+    '--project',
+    root,
+    '--initiative',
+    'I0001',
+    '--job',
+    'J001',
+    '--record',
+    opencodePrepared.id,
+    '--result',
+    await resultFile(
+      'opencode-result.json',
+      dispatchResult({
+        agent: 'opencode',
+        sessionId: 'ses_2f5a1c0e3ffeWx9Qb7Lk4Zp8Rv',
+        finalText: reviewerReport.replaceAll(prepared.id, opencodePrepared.id),
+      }),
+    ),
+  ]);
+  assert.equal(opencodeWritten.ok, true, JSON.stringify(opencodeWritten));
+  assert.ok(
+    (await readFile(opencodePrepared.record, 'utf8'))
+      .split('\n')
+      .includes('- Run: opencode session=ses_2f5a1c0e3ffeWx9Qb7Lk4Zp8Rv'),
+    'the Run line names the OpenCode session',
+  );
+  await rm(opencodePrepared.record);
   git(root, 'update-ref', 'refs/remotes/origin/main', base);
   const unstamped = prepare({ '--out': join(temp, 'out-unstamped') });
   assert.equal(unstamped.ok, true, JSON.stringify(unstamped));
