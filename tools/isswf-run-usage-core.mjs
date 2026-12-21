@@ -951,6 +951,17 @@ export function tallyPairs(map) {
   return Object.entries(named).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 }
 
+const RECORD_COLORS = {
+  passed: 'success',
+  'changes-requested': 'warning',
+  failed: 'error',
+  partial: 'warning',
+  running: 'dim',
+};
+
+/** The host-neutral color name (`success`, `warning`, `error`, `dim`) of a record's verdict group; undefined when the group is unknown. */
+export const recordColor = (entry) => RECORD_COLORS[entry.verdict];
+
 /** A job's ID with its plan size when it has one: `J005(S)`. */
 export const jobIdLabel = (job) => (job.size ? `${job.id}(${job.size})` : job.id);
 
