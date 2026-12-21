@@ -2304,6 +2304,37 @@ try {
     'the exclude pattern is anchored and uses forward slashes',
   );
 
+  // Risk: an install that matches must not be linked, nor excluded, when a later one is refused: the checkout would stay half prepared.
+  const [partSource, partCheckout] = [join(temp, 'part source'), join(temp, 'part checkout')];
+  for (const [dir, lastLock] of [
+    [partSource, 'installed'],
+    [partCheckout, 'wanted'],
+  ]) {
+    for (const [name, lock] of [
+      ['quality', 'same'],
+      ['host-tests', lastLock],
+    ]) {
+      await mkdir(join(dir, 'tooling', name), { recursive: true });
+      await writeFile(join(dir, 'tooling', name, 'package.json'), '{}\n');
+      await writeFile(join(dir, 'tooling', name, 'package-lock.json'), `{"lock":"${lock}"}\n`);
+      if (dir === partSource) await mkdir(join(dir, 'tooling', name, 'node_modules'));
+    }
+  }
+  const partLinks = [];
+  await assert.rejects(
+    shareLockedInstalls({
+      sources: [partSource],
+      checkout: partCheckout,
+      git: () => 'exclude-file\n',
+      link: async (...args) => {
+        partLinks.push(args);
+      },
+    }),
+    { code: 'review-deps-lock-differs', field: 'tooling/host-tests' },
+  );
+  assert.deepEqual(partLinks, [], 'a refusal links nothing');
+  await assert.rejects(readFile(join(partCheckout, 'exclude-file')), { code: 'ENOENT' }, 'a refusal excludes nothing');
+
   // The command is quoted for the shell of the platform it is printed on: single quotes on POSIX, double quotes on Windows.
   const { dispatchCommand } = await import(pathToFileURL(join(source, 'tools/isswf-review-prepare.mjs')));
   assert.equal(
