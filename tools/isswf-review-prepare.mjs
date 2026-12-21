@@ -418,17 +418,21 @@ async function namedChecks({
 }
 
 /**
- * The warning for a reused worktree where the checkout kept every brief check from running, or undefined: the reviewer would otherwise rest
- * on the worker's reports without a notice. It names the reason and the dirty paths and tells the coordinator how to recover.
+ * The warning when the checkout kept every brief check from running, or undefined: the reviewer would otherwise rest on the worker's reports
+ * without a notice. The checkout is a reused worktree or, without `--worktree`, the project checkout `root`; a worktree made by this run is
+ * clean at the candidate. It names the reason and the dirty paths and tells the coordinator how to recover.
  */
-function checkoutWarning({ block, checkout }) {
+function checkoutWarning({ block, checkout, root }) {
   const skips = block.skipped.filter(
     (entry) => entry.reason === 'checkout-not-clean' || entry.reason === 'checkout-not-at-candidate',
   );
-  if (!checkout?.reused || skips.length === 0 || block.checks.length > 1) return undefined;
+  if (skips.length === 0 || block.checks.length > 1) return undefined;
   const [{ reason, paths = [], pathsOmitted }] = skips;
   const named = paths.length ? ` (${paths.join(', ')}${pathsOmitted ? `, and ${pathsOmitted} more` : ''})` : '';
-  return `reused worktree ${checkout.path} kept all ${skips.length} brief checks from running: ${reason}${named}; clean or remove the worktree and prepare the review again`;
+  const [where, remedy] = checkout
+    ? [`reused worktree ${checkout.path}`, 'clean or remove the worktree and prepare the review again']
+    : [`project checkout ${root}`, 'prepare the review again with `--worktree <path>`'];
+  return `${where} kept all ${skips.length} brief checks from running: ${reason}${named}; ${remedy}`;
 }
 
 /**
@@ -711,7 +715,7 @@ export async function prepareReview({
     };
     // The elapsed time differs between preparations, so it is printed here and kept out of the write-once checks file.
     const { elapsedMs, ...replayEvidence } = block.replay;
-    warning = checkoutWarning({ block, checkout });
+    warning = checkoutWarning({ block, checkout, root: target.root });
     return { ...block, replay: replayEvidence };
   };
   const { handoff, envelope, riskFloors, promptLines } = await reviewHandoff({
