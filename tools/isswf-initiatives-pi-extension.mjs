@@ -225,43 +225,58 @@ function compactRuns(runs, limit = MAX_LINES) {
   return runs.omitted ? [...lines, `+${runs.omitted} more subagents`] : lines;
 }
 
+/** A panel line with the name of the theme color it takes; a plain string has none. */
+const tint = (color, text) => ({ color, text });
+
+/** The AutoWakeUp control line is plain while ON and a warning otherwise. */
+const controlColor = (status) => (status.startsWith('F8 AutoWakeUp ON') ? undefined : 'warning');
+
+/** The panel's cards: arrays of plain strings and `tint` lines, which `mountPanel` colors with the active theme. */
 export function panelCards(snapshot, plans, runs) {
   const cards = [];
-  if (!runs || runs.incomplete) cards.push(['Run data unavailable']);
-  else if (!runs.shown.length) cards.push(['No live subagents']);
+  if (!runs || runs.incomplete) cards.push([tint('warning', 'Run data unavailable')]);
+  else if (!runs.shown.length) cards.push([tint('dim', 'No live subagents')]);
   for (const { state, summary, action, timed } of runs?.shown ?? []) {
-    const description = state === 'running' ? `running · ${summary}` : summary;
-    cards.push([`${description}${timed ? '' : ' · elapsed unavailable'}`, `Last: ${action || 'unavailable'}`]);
+    const running = state === 'running';
+    const description = running ? `running · ${summary}` : summary;
+    const heading = `${description}${timed ? '' : ' · elapsed unavailable'}`;
+    cards.push([running ? tint('accent', heading) : heading, tint('dim', `Last: ${action || 'unavailable'}`)]);
   }
-  if (runs?.omitted) cards.push([`+${runs.omitted} more subagents`]);
-  if (!snapshot) return [...cards, ['Initiatives unavailable']];
-  if (!snapshot.initiatives.length) cards.push(['No active initiatives']);
+  if (runs?.omitted) cards.push([tint('dim', `+${runs.omitted} more subagents`)]);
+  if (!snapshot) return [...cards, [tint('warning', 'Initiatives unavailable')]];
+  if (!snapshot.initiatives.length) cards.push([tint('dim', 'No active initiatives')]);
   for (const item of [...snapshot.initiatives, ...snapshot.unopened]) {
     if (item.status === 'unparsed') {
-      cards.push([initiativeLine(item)]);
+      cards.push([tint('warning', initiativeLine(item))]);
       continue;
     }
     const plan = parsePlan(plans.get(item.id));
     const jobs =
       item.jobs ?? plan.map((job) => ({ id: job.id, status: job.reportedStatus, dependsOn: job.dependencies }));
     const { done, blocked, next } = progress(jobs);
+    const counts = `${done}/${jobs.length} done · ${blocked} blocked`;
     cards.push([
-      `${item.id} ${clean(item.title, 100)}`,
-      `${done}/${jobs.length} done · ${blocked} blocked`,
-      item.jobs ? `Next: ${next?.id ?? 'none eligible'}` : 'Unopened',
+      tint('accent', `${item.id} ${clean(item.title, 100)}`),
+      blocked ? tint('error', counts) : counts,
+      tint('dim', item.jobs ? `Next: ${next?.id ?? 'none eligible'}` : 'Unopened'),
     ]);
     for (const [i, job] of jobs.entries()) {
-      const card = [`${job.id} ${job.status}`, clean(plan[i].objective, 160)];
+      const blocker = plan[i].blocker !== 'None.';
+      const state = `${job.id} ${job.status}`;
+      const card = [
+        job.status === 'completed' ? tint('success', state) : blocker ? tint('error', state) : state,
+        tint('dim', clean(plan[i].objective, 160)),
+      ];
       if (job.status !== 'completed') {
-        if (plan[i].blocker !== 'None.') card.push(`Blocker: ${clean(plan[i].blocker, 160)}`);
-        card.push(`Next: ${clean(plan[i].nextStep, 160)}`);
+        if (blocker) card.push(tint('error', `Blocker: ${clean(plan[i].blocker, 160)}`));
+        card.push(tint('dim', `Next: ${clean(plan[i].nextStep, 160)}`));
       }
       cards.push(card);
     }
   }
   const summary = retrospectiveSummary(snapshot.retrospectivePending.map((item) => clean(item.id)));
-  if (summary) cards.push([summaryLine(summary, snapshot.retrospectiveCutoff, snapshot.stateDir)]);
-  else for (const { id } of snapshot.retrospectivePending) cards.push([`${id} retrospective missing`]);
+  if (summary) cards.push([tint('warning', summaryLine(summary, snapshot.retrospectiveCutoff, snapshot.stateDir))]);
+  else for (const { id } of snapshot.retrospectivePending) cards.push([tint('warning', `${id} retrospective missing`)]);
   return cards;
 }
 
@@ -334,7 +349,11 @@ function hostKit() {
 const nodeKey = Symbol.for('@earendil-works/pi-tui/layout-node');
 const node = (component) => component?.[nodeKey]?.();
 const WIDE = 140;
-const RAIL_WIDTH = 32;
+// The side panel takes 30 % of the terminal, within these bounds.
+const RAIL_SHARE = 0.3;
+const RAIL_MIN = 40;
+const RAIL_MAX = 64;
+const railWidth = (columns) => Math.min(RAIL_MAX, Math.max(RAIL_MIN, Math.round(columns * RAIL_SHARE)));
 const singleLine = (text) => text.replace(/[\p{Bidi_Control}\u2028\u2029]/gu, '');
 
 function chatLayout(tui) {
@@ -368,6 +387,9 @@ function chatLayout(tui) {
 function mountPanel(ui, current, kit = hostKit()) {
   if (!kit) return;
   const { VStack, HStack, matchesKey, truncateToWidth, wrapTextWithAnsi } = kit;
+  // The theme is read at each render, so a theme switch shows on the next one. Color goes on after
+  // wrapping and truncating, so escape codes never count toward the width and are never cut.
+  const paint = (color, text) => (color && typeof ui.theme?.fg === 'function' ? ui.theme.fg(color, text) : text);
   if (![VStack, HStack, matchesKey, truncateToWidth, wrapTextWithAnsi].every((fn) => typeof fn === 'function')) return;
   let tui;
   let original;
@@ -426,7 +448,7 @@ function mountPanel(ui, current, kit = hostKit()) {
         const hint = browsing ? '↑↓ line ←→ card Esc' : 'F6 browse · F7 hide';
         if (compact && !browsing) {
           const label = control ? `${control} · F6 F7` : hint;
-          return [truncateToWidth(`${label} · ${project}`, width)];
+          return [paint(control ? controlColor(control) : 'dim', truncateToWidth(`${label} · ${project}`, width))];
         }
         if (wrappedWidth !== width) {
           wrappedWidth = width;
@@ -434,26 +456,34 @@ function mountPanel(ui, current, kit = hostKit()) {
           body = [];
           for (const card of cards) {
             starts.push(body.length);
-            for (const line of card) body.push(...wrapTextWithAnsi(singleLine(line), width - 2));
+            for (const line of card) {
+              const { text, color } = typeof line === 'string' ? { text: line } : line;
+              for (const part of wrapTextWithAnsi(singleLine(text), width - 2)) body.push({ text: part, color });
+            }
           }
         }
         offset = Math.min(offset, Math.max(0, body.length - 1));
         const heading = browsing ? `${offset + 1}/${body.length} ${hint}` : hint;
         const count = compact ? Math.min(5, rows - 2) : rows;
-        return [heading, project, ...body.slice(offset, offset + count)].map((line) =>
-          truncateToWidth(`│ ${line}`, width),
+        return [{ text: heading, color: 'dim' }, { text: project }, ...body.slice(offset, offset + count)].map(
+          ({ text, color }) => `│ ${paint(color, truncateToWidth(text, width - 2))}`,
         );
       },
     });
+    // The kit's `basis` is a number, so the layout pass that asks whether the rail shows also sets its width.
     const row = new HStack([
       main,
       {
         component: view(false),
-        basis: RAIL_WIDTH,
+        basis: railWidth(WIDE),
         shrink: 0,
-        visible: ({ width }) => enabled && width >= WIDE,
+        visible: ({ width }) => {
+          rail.basis = railWidth(width);
+          return enabled && width >= WIDE;
+        },
       },
     ]);
+    const rail = node(row).entries[1];
     split = new VStack([
       { ...main, component: row },
       { component: view(true), basis: 'auto', visible: ({ width }) => enabled && width < WIDE },
@@ -498,7 +528,7 @@ function mountPanel(ui, current, kit = hostKit()) {
         control = status;
         project = singleLine(title);
         wrappedWidth = undefined;
-        cards = status ? [[status], ...content] : content;
+        cards = status ? [[tint(controlColor(status), status)], ...content] : content;
         tui.requestRender();
       },
     };
