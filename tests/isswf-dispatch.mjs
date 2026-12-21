@@ -1591,8 +1591,9 @@ try {
       );
       if (code === 'opencode-version-too-old') assert.ok(refusal.message.includes('2.5.1'), refusal.message);
     }
-    for (const version of ['2.5.1', '2.6.0', '10.0.0']) {
-      const name = `opencode-version-ok-${version.replaceAll('.', '-')}`;
+    // OpenCode 2.5.1 prints `opencode v2.5.1`.
+    for (const version of ['2.5.1', '2.6.0', '10.0.0', 'opencode v2.5.1', 'v2.6.0']) {
+      const name = `opencode-version-ok-${version.replaceAll(/[. ]/gu, '-')}`;
       const result = await opencodeLaunch(name, { env: { ...envFor(name, 'ok'), STANDIN_OPENCODE_VERSION: version } });
       assert.equal(result.status, 'finished', `${version}: ${result.code ?? ''} ${result.message ?? ''}`);
       assert.equal(result.adapter.version, '2.5.1', 'the adapter version is the one the ACP agent reports');
