@@ -110,6 +110,7 @@ export const REVIEWER_AGENTS = {
   claude: ['isswf:isswf-reviewer', 'isswf-reviewer'],
   pi: ['isswf-reviewer'],
   codex: ['isswf-reviewer'],
+  opencode: ['isswf-reviewer'],
 };
 
 /**
