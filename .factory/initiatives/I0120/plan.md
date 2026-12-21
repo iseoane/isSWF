@@ -77,13 +77,13 @@ Integration: initiative-branch
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Size: M, Files tab
 - Objective: The Pi side panel has a Files tab that browses an initiative's plan, briefs and records and shows a selected file, as the Claude pane does
 - Depends on: J003
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the A001 worker in `i0120-j004-a001` from the initiative tip.
+- Next step: None.
 
 ### Acceptance
 
@@ -91,7 +91,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V001 pass (medium) at 46263070, S1/S2 not-material; job tier passed in 148 s with stamp at b2c346e2 (53 passed, claude-plugin-test included); handoff coverage ok; operator check deferred to the end of I0120 (Decisions 2026-12-21)
+- merge risk: medium (V001)
 
 ## J005
 
