@@ -67,6 +67,10 @@
       "isswf-worker": {
         "model": "opencode/deepseek-v4.1-flash-free",
         "effort": "high"
+      },
+      "isswf-reviewer": {
+        "model": "opencode/deepseek-v4.1-flash-free",
+        "effort": "high"
       }
     }
   }
