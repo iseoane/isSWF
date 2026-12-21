@@ -1288,7 +1288,7 @@ try {
         plan('I0200', 'Tabs', [
           ['J001', 'completed'],
           ['J002', 'in-review', 'J001'],
-          ['J003', 'ready', 'J002'],
+          ['J003', 'in-review', 'J002'],
         ]),
       ],
     ]);

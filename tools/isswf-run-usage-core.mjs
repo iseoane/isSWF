@@ -895,3 +895,91 @@ export function commandNotes(entries, usages) {
 export function fallbackRole(role, run, usage, names) {
   return role !== UNKNOWN ? role : (roleOfAgent(names?.[run.id]) ?? roleOfAgent(usage?.agent) ?? UNKNOWN);
 }
+
+/** The identity a run is cached and counted under. */
+export const runKey = (run) => `${run.host} ${run.kind} ${run.id}`;
+
+// Delegated roles with a shared profile under `.agents/roles/`.
+const PROFILES = new Set(['worker', 'reviewer', 'researcher', 'planner', 'diagnostician']);
+
+/**
+ * One row per agent role over every run of the jobs' round entries, each run once, in first-seen order. `usageOf` returns a run's
+ * usage; `names` holds the host's agent name by run id for records that give no role. `profile` counts the resolved runs that read
+ * `.agents/roles/<role>.md`; a role without a profile, or with no resolved run, has none.
+ */
+export function agentRoleRows(jobs, usageOf, names) {
+  const byRole = new Map();
+  for (const job of jobs)
+    for (const round of job.rounds)
+      for (const entry of round.entries)
+        for (const run of entry.runs) {
+          const role = fallbackRole(entry.role, run, usageOf(run), names);
+          if (!byRole.has(role)) byRole.set(role, new Map());
+          byRole.get(role).set(runKey(run), run);
+        }
+  return [...byRole].map(([role, found]) => {
+    const runs = [...found.values()];
+    const usages = runs.map(usageOf);
+    const resolved = usages.filter((u) => u?.found && typeof u.usedReferences === 'object');
+    const total = resolved.length;
+    return {
+      role,
+      runs,
+      usages,
+      summary: summarizeRuns(usages),
+      profile:
+        PROFILES.has(role) && total
+          ? { followed: resolved.filter((u) => u.usedReferences[`.agents/roles/${role}.md`]).length, total }
+          : undefined,
+    };
+  });
+}
+
+/**
+ * `[name, count]` pairs, most used first, of a map of skill or `.agents/` paths: a path shows its file or skill name alone
+ * (`.agents/roles/references/review.md` is `review`) and equal names add up. Undefined when the run's transcript could not be read.
+ */
+export function tallyPairs(map) {
+  if (!map || typeof map !== 'object') return undefined;
+  const short = (path) => {
+    const parts = path.split(/[\\/]/).filter(Boolean);
+    const file = parts.pop() ?? path;
+    return (/^skill\.md$/i.test(file) && parts.length ? parts.pop() : file).replace(/\.md$/i, '');
+  };
+  const named = {};
+  for (const [path, n] of Object.entries(map)) named[short(path)] = (named[short(path)] ?? 0) + n;
+  return Object.entries(named).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+}
+
+/** A job's ID with its plan size when it has one: `J005(S)`. */
+export const jobIdLabel = (job) => (job.size ? `${job.id}(${job.size})` : job.id);
+
+/** Review rounds are numbered within a brief revision; the revision shows only when the job has several. */
+export function roundLabel(job, round) {
+  const review = `R${round.reviewRound}`;
+  if (round.round === 'unknown') return `r?·${review}`;
+  return new Set(job.rounds.map((r) => r.round)).size > 1 ? `r${round.round}·${review}` : review;
+}
+
+/** Pi stores a `/skill:name` input as the expanded block `<skill name="..." location="...">`, never as the typed text. */
+export const PI_SKILL_BLOCK = /^<skill name="([^"]+)" location="/u;
+
+const PI_TOOLS = { read: 'Read', edit: 'Edit', write: 'Write' };
+
+/** A Pi session's branch entries as the `{ tool, input }` uses `countToolUses` takes: skill blocks of user messages and `read`, `edit` and `write` calls. */
+export function piToolUses(entries) {
+  const uses = [];
+  for (const entry of Array.isArray(entries) ? entries : []) {
+    const message = entry?.type === 'message' ? entry.message : undefined;
+    if (message?.role === 'user') {
+      const skill = PI_SKILL_BLOCK.exec(blockText(message.content))?.[1];
+      if (skill) uses.push({ tool: 'Skill', input: { skill } });
+    } else if (message?.role === 'assistant' && Array.isArray(message.content)) {
+      for (const block of message.content) {
+        const tool = block?.type === 'toolCall' ? PI_TOOLS[block.name] : undefined;
+        if (tool) uses.push({ tool, input: { file_path: block.arguments?.path } });
+      }
+    }
+  }
+  return uses;
+}
