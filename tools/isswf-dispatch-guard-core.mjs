@@ -56,7 +56,7 @@ function splitPiModel(model) {
  * Exported so the host hooks read a dispatch with the guard's own parser.
  */
 export function callsOf(host, input) {
-  if (host === 'claude' || host === 'codex')
+  if (host === 'claude' || host === 'codex' || host === 'opencode')
     return [{ agent: input?.subagent_type, model: input?.model, effort: input?.effort, prompt: input?.prompt }];
   if (!isObject(input)) return [];
   const children = [input];
@@ -497,7 +497,7 @@ export async function guardDispatch({ host, input } = {}) {
   if (!roles.length) return { allow: true };
   const agents = [...new Set(roles.map((call) => call.agent))];
   return {
-    deny: `isSWF dispatch refused for ${agents.join(', ')}: condition delegation-route: direct Agent and subagent dispatch to an isSWF role is retired; delegate through node <factory-root>/tools/isswf-dispatch.mjs --project <checkout> --agent <claude|pi|codex> --role <role> --task-file <absolute task.md> --record-dir <absolute dir> [--acpx <absolute path to acpx cli.js>] (isswf dispatch) instead.`,
+    deny: `isSWF dispatch refused for ${agents.join(', ')}: condition delegation-route: direct Agent and subagent dispatch to an isSWF role is retired; delegate through node <factory-root>/tools/isswf-dispatch.mjs --project <checkout> --agent <claude|pi|codex|opencode> --role <role> --task-file <absolute task.md> --record-dir <absolute dir> [--acpx <absolute path to acpx cli.js>] (isswf dispatch) instead.`,
     condition: 'delegation-route',
   };
 }

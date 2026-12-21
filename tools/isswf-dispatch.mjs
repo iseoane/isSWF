@@ -9,7 +9,7 @@ import { flowOf } from './isswf-flow.mjs';
 import { planErrorDetail } from './isswf-plan-core.mjs';
 
 const USAGE =
-  'Usage: node tools/isswf-dispatch.mjs --project <absolute checkout> --agent <claude|pi|codex> --role <isswf-worker|isswf-reviewer|isswf-researcher|isswf-planner> --task-file <absolute task.md> --record-dir <absolute dir> [--acpx <absolute path to acpx cli.js>] [--selection <absolute dispatch-selection.json>] [--timeout-ms N]';
+  'Usage: node tools/isswf-dispatch.mjs --project <absolute checkout> --agent <claude|pi|codex|opencode> --role <isswf-worker|isswf-reviewer|isswf-researcher|isswf-planner> --task-file <absolute task.md> --record-dir <absolute dir> [--acpx <absolute path to acpx cli.js>] [--selection <absolute dispatch-selection.json>] [--timeout-ms N]';
 const FLAGS = new Set([
   '--project',
   '--agent',
