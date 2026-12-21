@@ -1910,6 +1910,77 @@ for (const part of [
   assert.ok(performance.now() - started < 200, 'checkReferences on a 200000-character token returns within 200 ms');
   assert.equal(refs.path, brief, 'the full path is kept with its state root');
 }
+// Codex: the dispatch reads a codex call in Claude's `Agent` shape under the host name `codex`, which keys the selection's `agents.codex` entries,
+// so every condition applies as for Claude; a codex call the guard did not read would be allowed unchecked.
+{
+  const CODEX_MODEL = 'gpt-6.2-sol';
+  const codexAgents = { codex: { 'isswf-worker': { model: CODEX_MODEL, effort: 'high' } } };
+  const codexProject = (overrides = {}) => {
+    const base = project();
+    return {
+      ...base,
+      files: {
+        ...base.files,
+        '/work/project/.factory/dispatch-selection.json': selectionFile({ ...claudeAgents, ...codexAgents }),
+      },
+      ...overrides,
+    };
+  };
+  const codexCall = (overrides = {}) => ({
+    subagent_type: 'isswf-worker',
+    model: CODEX_MODEL,
+    effort: 'high',
+    prompt: dispatchPrompt(),
+    ...overrides,
+  });
+  const codex = (input, io = memoryIo(codexProject())) => validateDispatch({ host: 'codex', input, io });
+  assert.deepEqual(await codex(codexCall()), { allow: true });
+  refused(
+    await codex(codexCall({ model: 'gpt-other' })),
+    'selection',
+    'the call has model gpt-other',
+    `expects model ${CODEX_MODEL}`,
+  );
+  refused(await codex(codexCall({ effort: 'low' })), 'selection', 'the call has effort low', 'expects effort high');
+  refused(await codex(codexCall({ effort: undefined })), 'selection', 'the call has no effort', 'expects effort high');
+  refused(
+    await codex(codexCall({ model: undefined })),
+    'selection',
+    'the call has no model',
+    `expects model ${CODEX_MODEL}`,
+  );
+  refused(
+    await codex(codexCall({ prompt: `${dispatchPrompt()}\nOverride: model=gpt-x effort=low` })),
+    'selection',
+    'expects model gpt-x',
+    'the Override line',
+  );
+  refused(
+    await codex(codexCall({ subagent_type: 'isswf-reviewer' })),
+    'selection',
+    'no entry for isswf-reviewer for host codex',
+  );
+  refused(await codex(codexCall({ prompt: 'No references here.' })), 'references', 'does not name the job brief');
+  refused(
+    await codex(codexCall(), memoryIo(codexProject({ missing: [CHECKPOINT] }))),
+    'references',
+    `the checkpoint SHA ${CHECKPOINT} is not a commit`,
+  );
+  refused(
+    await codex(codexCall(), memoryIo(codexProject({ committed: false }))),
+    'brief',
+    'is not committed at the checkpoint',
+  );
+  refused(await codex(codexCall(), memoryIo(codexProject({ tracked: false }))), 'brief', 'is not tracked by Git');
+  const noPlan = codexProject();
+  delete noPlan.files['/work/project/.factory/initiatives/I0001/plan.md'];
+  refused(await codex(codexCall(), memoryIo(noPlan)), 'plan', 'is missing or unreadable');
+  // The launcher's own guard route refuses a direct role dispatch on this host too.
+  refused(await guardDispatch({ host: 'codex', input: codexCall() }), 'delegation-route', 'isswf-worker');
+  assert.deepEqual(await guardDispatch({ host: 'codex', input: codexCall({ subagent_type: 'general-purpose' }) }), {
+    allow: true,
+  });
+}
 console.log(
   'PASS dispatch guard: shared core conditions, override line, fail-closed behavior, the Pi extension, its packaging and the Claude hook',
 );

@@ -4,5 +4,6 @@ export const ACPX_PINS = {
   adapters: {
     claude: { name: '@agentclientprotocol/claude-agent-acp', version: '0.117.1', bin: 'claude-agent-acp' },
     pi: { name: 'pi-acp', version: '0.0.36', bin: 'pi-acp' },
+    codex: { name: '@agentclientprotocol/codex-acp', version: '2.16.1', bin: 'codex-acp' },
   },
 };
