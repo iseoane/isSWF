@@ -7,16 +7,19 @@ Integration: initiative-branch
 ## Decisions
 
 - 2026-12-21: Created from proposals P1 and P2 of the I0121 retrospective (`.factory/retrospectives/2026-12-21-i0121.md`), which the operator accepted ("Ok y ok"). Asked where to put them, with a small initiative before I0111 as the recommendation, the operator answered "Si iniciativa pequeña". It runs before I0111, after the operator restarts and updates Claude Code. The jobs run one at a time, because both change `tools/isswf-review-prepare.mjs` and its test.
+- 2026-12-21: The operator started I0122, then I0111, then a retrospective of both: "coordinador 122 y luego la 111, y finalizamos con retro de ambas ¿ok? tienes todo aprobado para las 3 acciones." This starts every job of I0122 and I0111, their integration included.
+- 2026-12-21: The operator asked "si la recomendacion es hacer un codegraph index, ¿no lo podemos automatizar en lugar de pedirselo al usaurio?". The coordinator proposed to run `codegraph index` at activation when `codegraph status --json` reports `index.reindexRecommended`, to change the rules that forbid it, and to add it here as J003 on a yes. The operator answered "si". Creating a missing index still needs the operator's yes.
+- 2026-12-21: The operator asked whether the 5.6 models can be used now. Probe: the pinned adapter 0.117.1 with `CLAUDE_CODE_EXECUTABLE` set to the installed Claude Code 2.1.354 ran `claude-sonnet-5-6` with effort medium and `claude-opus-5-6` with effort low (`model_usage`); its bundled SDK 0.3.341 predates them. The dispatches of this initiative set that variable and keep the `sonnet` and `opus` aliases of the selection. The defaults do not change here: the proposal in the I0121 plan still waits for an adapter with Claude Agent SDK 0.3.354 or later.
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Size: S, install source of the replay
 - Objective: The RED/GREEN replay of `isswf-review-prepare` uses the review worktree's locked install when its lockfile is the candidate's, so an initiative that changes a lock keeps its automatic replay
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief.
+- Next step: Dispatch the worker of attempt A001.
 
 ### Acceptance
 
@@ -39,6 +42,24 @@ Integration: initiative-branch
 ### Acceptance
 
 - A preparation without `--worktree` whose brief checks were all skipped for the checkout prints a warning, in the result and on stderr, that names the reason and tells the coordinator to use `--worktree`. The existing test that expects no warning without `--worktree` changes with this behavior. A preparation whose checks ran prints no such warning. The guides describe it in both languages where they describe the current warning.
+
+### Evidence
+
+- Pending.
+
+## J003
+
+- Status: pending
+- Size: S, one automatic command at coordinator activation and the rules that forbid it today
+- Objective: The coordinator rebuilds an outdated Codegraph index itself at activation instead of asking the operator to run `codegraph index`
+- Depends on: J002
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief after J002.
+
+### Acceptance
+
+- When `codegraph status --json` of the primary checkout reports `index.reindexRecommended: true` and no rebuild in progress, the coordinator's activation runs `codegraph index` there once and reports it in one line. It runs nothing when the index is current, absent or being rebuilt, or when Codegraph is not installed, and it never runs `codegraph init`. A failure or timeout is reported and does not block the work. The rules in `AGENTS.md`, the records reference and the setup skill allow exactly this case, and the guides describe it in both languages. Tests cover each outcome with a stand-in command on Linux and Windows.
 
 ### Evidence
 
