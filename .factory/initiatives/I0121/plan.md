@@ -34,6 +34,7 @@ Integration: initiative-branch
 - 2026-12-21: J003 A001 complete (dispatch adf40274-8de7-422a-8347-7fffef371ec3, Claude Sonnet, candidate b85e878d, job tier exit 0 in 265 s). The coordinator's first real OpenCode launch was refused with `opencode-version-unreadable`: OpenCode 2.5.1 prints `opencode v2.5.1`. The coordinator fixed the parser as A002 (RED d75a7659, GREEN ba99e0c6, job tier exit 0 in 282 s) and the live run (dispatch 16f088be-9568-438b-b8bc-2d53ff599081, `opencode/deepseek-v4.1-flash-free` `high`, selection f9e818f0 on main) wrote and committed on its branch, while the plugin refused `npm install left-pad` and `webfetch`; a switch and a commit in one shell call ran, as for the other agents, and a direct hook call then refused a commit off the assigned branch. Review V001 (Claude Opus) passed with three suggestions: F1 and F2 (docs) fixed by the coordinator as A003, F3 (RED of pair 3 does not reach the launch assertions) answered with a negative control and the coordinator's replay of all pairs; a delta review V002 covers A003.
 - 2026-12-21: J003 V002 (delta ce840cf9..f0b177a2, Claude Opus) passed with one record suggestion (a start time in A003), left unfixed. Next: integrate J003.
 - 2026-12-21: J003 integrated and closed (7b5d8cbb) after the operator approved the gate-tamper flags and the `.agents/hosts/opencode/agents/` profiles ("Aprobar"). Next: J004, OpenCode read-only roles.
+- 2026-12-21: J004 started (operator: "ya te pedí un plan así que no me pidas ok"). Coordinator probe with OpenCode 2.5.1 (`opencode run --standalone`, per-run `OPENCODE_CONFIG_DIR`): an `opencode.json` `permission` denying `edit`, `bash`, `webfetch` and `external_directory` removed the write, edit, patch and shell tools from the model and no file was created; a local MCP server is reached through the Code Mode `execute` tool by default, and with `"codemode": false` the evidence tools are direct (`isswf_git_evidence_identity`, `_diff`, `_content`) and the plugin hook sees them by those names. Brief r1: permission deny plus acpx `--deny-all` and a read-only guard plugin mode, the evidence route as an `opencode.json` `mcp` entry with Code Mode off, and the `opencode` reviewer host for handoff from the start. Worker A001 on Claude Sonnet.
 
 ## J001
 
@@ -94,13 +95,13 @@ Integration: initiative-branch
 
 ## J004
 
-- Status: pending
+- Status: in-progress
 - Size: M, OpenCode read-only roles
 - Objective: OpenCode runs the reviewer, researcher and planner roles under a read-only mechanism proven by a refused write, and an OpenCode reviewer reaches the bound Git evidence tools
 - Depends on: J003
-- Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Operator start.
+- Next step: Worker A001 (Claude Sonnet) on `i0121-j004-a001`, then the coordinator's real OpenCode reviewer run and review.
 
 ### Acceptance
 
