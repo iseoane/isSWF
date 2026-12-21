@@ -207,7 +207,8 @@
             "es": "El guardián de lanzamientos se niega a arrancar a un ayudante sin ellos."
           },
           "cites": [
-            { "label": "isswf-coordinator records", "path": ".agents/skills/isswf-coordinator/references/records.md" }
+            { "label": "isswf-coordinator records", "path": ".agents/skills/isswf-coordinator/references/records.md" },
+            { "label": "isswf-coordinator §5", "path": ".agents/skills/isswf-coordinator/SKILL.md" }
           ]
         },
         {
