@@ -1924,7 +1924,7 @@ try {
   git(root, 'update-ref', '-d', 'refs/remotes/origin/main');
 
   // A brief that lists the job-tier verify command: its row in the checks block states the stamp store's answer for the candidate, and the
-  // `no-stamp` floor is the only Verification floor of a missing stamp, with the same answer.
+  // `no-stamp` floor is the only Verification floor of a missing stamp, with the same answer. The unreadable answer is covered by the replay scenario's row.
   git(root, 'switch', '-q', '-c', 'jobtier');
   await write(
     BRIEF,
@@ -1956,11 +1956,6 @@ try {
         .map((floor) => floor.source),
     };
   };
-  assert.deepEqual(
-    await tierRow('unreadable'),
-    { reasons: ['job-tier-stamp-unreadable'], floors: ['no-stamp'] },
-    'an unreadable store gives its reason on the row and the one no-stamp floor',
-  );
   git(root, 'update-ref', 'refs/remotes/origin/main', base);
   assert.deepEqual(
     await tierRow('unstamped'),
