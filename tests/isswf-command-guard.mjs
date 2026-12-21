@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { resolve, join } from 'node:path';
+import { resolve, join, relative as relativePath } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
@@ -857,7 +857,9 @@ assert.match(
     // A shell call goes through the command guard.
     const install = 'npm install left-pad';
     denies(hook(event('Bash', { command: install })), guardCommand(install).deny, 'package install');
-    const waiting = 'gh run watch 1';
+    const waiting = 'sleep 901 && gh pr checks 1';
+    assert.equal(typeof guardCommand(install).deny, 'string');
+    assert.equal(typeof guardCommand(waiting).deny, 'string');
     denies(hook(event('Bash', { command: waiting })), guardCommand(waiting).deny, 'CI wait');
     for (const command of ['ls -la', 'git status --short', 'node tests/isswf-dispatch.mjs .']) {
       const result = hook(event('Bash', { command }));
@@ -908,7 +910,7 @@ assert.match(
     const relative = hook(
       event(
         'apply_patch',
-        { command: patch('*** Add File: ../x/.factory/initiatives/I0001/jobs/J001/A009.md', '+x') },
+        { command: patch(`*** Add File: ${relativePath(join(checkout, 'sub'), outside)}`, '+x') },
         join(checkout, 'sub'),
       ),
     );
