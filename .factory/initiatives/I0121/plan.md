@@ -31,6 +31,10 @@ Integration: initiative-branch
 - 2026-12-21: J002 A002 complete (dispatch 4902e77d-95d1-4a6b-8358-46e19266b987, candidate 08bc13eb). Live Codex reviewer run ecbe5a77-4288-4625-8eb6-80e523130ee5 at 08bc13eb (`gpt-6.2-sol` `high`, bound handoff for 0f6c6833..08bc13eb, `--acpx` the worktree's pinned acpx because the default isSWF acpx has no codex-acp): the three evidence tools answered `ok`, `touch` failed on the read-only file system, and no file was created; the model did not try `apply_patch`, so its refusal was not observed live. The coordinator replayed the five RED/GREEN pairs by hand (the automatic replay reports deps-lock-differs). Review V001 (A001 and A002, Claude Opus) passed with one docs suggestion, F1, which the coordinator fixed as A003 (466708bd, job tier exit 0 in 260 s); a delta review V002 covers it.
 - 2026-12-21: J002 integrated (4234661b) and closed after the operator approved the gate-tamper flags (quality budget, the Codex hook and dispatch-guard reviewer additions, the handoff and record-check `codex` host, `.agents/hosts/codex-child.md` and the release allowlist). For J003 the operator chose the OpenCode Zen model `opencode/deepseek-v4.1-flash-free` for the real worker run; the effort follows what the adapter supports.
 - 2026-12-21: J003 started (operator: "ya te pedí un plan así que no me pidas ok"). Coordinator probe with OpenCode 2.5.1 and `opencode/deepseek-v4.1-flash-free`: OpenCode loads only V2 plugins (`{ id, setup }`, `context.tool.hook("execute.before", …)`) from `$OPENCODE_CONFIG_DIR/plugins/`; a throwing hook refused a `shell` `touch` and a `write` under `opencode run --standalone`, and `git log` ran; without `--standalone`, `opencode run` used the operator's background service and ignored the caller's environment; an `opencode acp` session ran the plugin's `setup` with its own environment. Blocking through `opencode acp` is left to the coordinator's real run. Brief r1: a per-run `OPENCODE_CONFIG_DIR` with a guard plugin that hands calls to the shared shell and record guards, minimum OpenCode 2.5.1, read-only roles refused until J004. Worker A001 on Claude Sonnet.
+- 2026-12-21: J003 A001 complete (dispatch adf40274-8de7-422a-8347-7fffef371ec3, Claude Sonnet, candidate b85e878d, job tier exit 0 in 265 s). The coordinator's first real OpenCode launch was refused with `opencode-version-unreadable`: OpenCode 2.5.1 prints `opencode v2.5.1`. The coordinator fixed the parser as A002 (RED d75a7659, GREEN ba99e0c6, job tier exit 0 in 282 s) and the live run (dispatch 16f088be-9568-438b-b8bc-2d53ff599081, `opencode/deepseek-v4.1-flash-free` `high`, selection f9e818f0 on main) wrote and committed on its branch, while the plugin refused `npm install left-pad` and `webfetch`; a switch and a commit in one shell call ran, as for the other agents, and a direct hook call then refused a commit off the assigned branch. Review V001 (Claude Opus) passed with three suggestions: F1 and F2 (docs) fixed by the coordinator as A003, F3 (RED of pair 3 does not reach the launch assertions) answered with a negative control and the coordinator's replay of all pairs; a delta review V002 covers A003.
+- 2026-12-21: J003 V002 (delta ce840cf9..f0b177a2, Claude Opus) passed with one record suggestion (a start time in A003), left unfixed. Next: integrate J003.
+- 2026-12-21: J003 integrated and closed (7b5d8cbb) after the operator approved the gate-tamper flags and the `.agents/hosts/opencode/agents/` profiles ("Aprobar"). Next: J004, OpenCode read-only roles.
+- 2026-12-21: J004 started (operator: "ya te pedí un plan así que no me pidas ok"). Coordinator probe with OpenCode 2.5.1 (`opencode run --standalone`, per-run `OPENCODE_CONFIG_DIR`): an `opencode.json` `permission` denying `edit`, `bash`, `webfetch` and `external_directory` removed the write, edit, patch and shell tools from the model and no file was created; a local MCP server is reached through the Code Mode `execute` tool by default, and with `"codemode": false` the evidence tools are direct (`isswf_git_evidence_identity`, `_diff`, `_content`) and the plugin hook sees them by those names. Brief r1: permission deny plus acpx `--deny-all` and a read-only guard plugin mode, the evidence route as an `opencode.json` `mcp` entry with Code Mode off, and the `opencode` reviewer host for handoff from the start. Worker A001 on Claude Sonnet.
 
 ## J001
 
@@ -72,27 +76,32 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: M, OpenCode worker dispatch
 - Objective: `isswf-dispatch --agent opencode --role isswf-worker` launches the installed `opencode acp` through the pinned acpx, with its model and effort from the dispatch selection, and writes the same run record and result as the other agents
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Worker A001 (Claude Sonnet) on `i0121-j003-a001`, then the coordinator's real OpenCode worker run and review.
+- Next step: None.
 
 ### Acceptance
 
 - An `AGENTS` row and guard input for `opencode`, a required minimum OpenCode version checked before launch, OpenCode role profiles, and install steps in the docs in both languages. A read-only role on `opencode` is refused until J004. Stand-in tests. One real worker run on Linux recorded as evidence; Windows launch arguments covered by tests, and the native Windows run is I0115 J003.
 
+### Evidence
+
+- V002 pass (round 2, delta ce840cf9..f0b177a2) after V001 pass; job tier at c9171272 exit 0 in 286 s; live OpenCode worker run 16f088be (write and commit ok, npm install and webfetch refused by the guard plugin); coordinator replay of 4 RED/GREEN pairs and a negative control
+- merge risk: medium (V002)
+
 ## J004
 
-- Status: pending
+- Status: in-progress
 - Size: M, OpenCode read-only roles
 - Objective: OpenCode runs the reviewer, researcher and planner roles under a read-only mechanism proven by a refused write, and an OpenCode reviewer reaches the bound Git evidence tools
 - Depends on: J003
-- Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Operator start.
+- Next step: Worker A001 (Claude Sonnet) on `i0121-j004-a001`, then the coordinator's real OpenCode reviewer run and review.
 
 ### Acceptance
 

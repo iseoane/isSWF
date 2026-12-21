@@ -62,6 +62,12 @@
         "model": "gpt-6.2-sol",
         "effort": "high"
       }
+    },
+    "opencode": {
+      "isswf-worker": {
+        "model": "opencode/deepseek-v4.1-flash-free",
+        "effort": "high"
+      }
     }
   }
 }
