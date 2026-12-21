@@ -199,6 +199,32 @@ Antes de que se ejecute una llamada de exploración de Codegraph (la herramienta
 
 La lógica está en `tools/isswf-codegraph-guard-core.mjs`; la llaman el hook `tool.call` de Claude Code en `hooks/register.tsx` y `tools/isswf-command-guard-pi-extension.mjs`. Es una regla de proceso, no una autoridad, y falla abierta: un archivo que no puede leer, un repositorio desnudo o cualquier otro fallo permite la llamada. Solo lee archivos y no ejecuta `git`.
 
+## Actualización del índice de Codegraph
+
+Tras actualizar Codegraph, un índice existente conserva la extracción antigua hasta que se reconstruye. Una vez por sesión, al activarse, el coordinador ejecuta:
+
+```bash
+node <factory-root>/tools/isswf-codegraph-refresh.mjs --project <checkout>
+```
+
+El comando trabaja sobre el checkout primario, también cuando `<checkout>` es un worktree enlazado. Lee allí `codegraph status --json` y ejecuta `codegraph index -q` una sola vez y solo cuando el índice está inicializado, no hay una reconstrucción en curso y Codegraph recomienda reindexar. Después vuelve a leer el estado. Nunca ejecuta `codegraph init`, nunca reintenta y no inicia ningún proceso cuando el checkout no tiene directorio `.codegraph/`. Busca `codegraph` desde el directorio temporal del sistema, así que una entrada relativa de `PATH` no puede nombrar un archivo del checkout.
+
+Imprime un objeto JSON con `outcome`, un `message` de una línea y `primary`. El coordinador repite el mensaje salvo que el resultado sea `current`, `absent` o `unavailable`.
+
+| Resultado | Significado |
+| --- | --- |
+| `refreshed` | El índice estaba desactualizado y ahora está al día. |
+| `current` | Codegraph no recomienda reindexar. |
+| `absent` | El checkout primario no tiene un índice inicializado; no se crea ninguno. |
+| `rebuilding` | Ya hay una reconstrucción en curso. |
+| `unavailable` | Codegraph no está instalado o no se puede iniciar. |
+| `failed` | Un comando ha fallado o ha agotado su tiempo, o el estado no se pudo leer. `command`, `exitCode` y `stderr` (los últimos 300 caracteres) indican cuál. |
+| `outdated` | Codegraph sigue recomendando reindexar después de la reconstrucción. |
+
+Todos los resultados salen con 0, así que una actualización nunca bloquea el trabajo; solo un uso incorrecto sale con 2. La consulta de estado tiene un límite de 60 segundos y la reconstrucción, de 10 minutos. Una reconstrucción interrumpida puede dejar un índice parcial: ejecuta `codegraph index` en el checkout primario. La comprobación de reconstrucción en curso y la reconstrucción son dos pasos distintos, así que dos sesiones que se activen en el mismo instante pueden iniciar una cada una.
+
+Es la única reconstrucción de índice que ejecuta isSWF. El setup, los workers, los revisores y cualquier otro caso dejan intacto un índice existente, y crear uno requiere tu aprobación.
+
 ## Compactación
 
 Cuando una sesión en la que se cargó la skill del coordinador compacta su conversación, el host pide que el resumen conserve la asignación y, en el primer turno posterior, recuerda al modelo que vuelva a cargar la skill. El recordatorio es una ayuda de proceso, no una autoridad: no inicia trabajo, no concede nada y no sustituye ningún registro. Una sesión que nunca cargó la skill del coordinador no se ve afectada, en ninguno de los dos hosts.

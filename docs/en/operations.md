@@ -199,6 +199,32 @@ Before a Codegraph explore call runs (the MCP tool `codegraph_explore`, whatever
 
 The logic is in `tools/isswf-codegraph-guard-core.mjs`; the Claude Code `tool.call` hook in `hooks/register.tsx` and `tools/isswf-command-guard-pi-extension.mjs` call it. It is a process rule, not an authority, and it fails open: a file it cannot read, a bare repository or any other fault allows the call. It reads files only and runs no `git`.
 
+## Codegraph index refresh
+
+After a Codegraph update, an existing index keeps the old extraction until it is rebuilt. Once per session, on activation, the coordinator runs:
+
+```bash
+node <factory-root>/tools/isswf-codegraph-refresh.mjs --project <checkout>
+```
+
+The command works on the primary checkout, also when `<checkout>` is a linked worktree. It reads `codegraph status --json` there and runs `codegraph index -q` once only when the index is initialized, no rebuild is in progress and Codegraph recommends reindexing. It then reads the status again. It never runs `codegraph init`, never retries, and starts no process when the checkout has no `.codegraph/` directory. It looks `codegraph` up from the OS temporary directory, so a relative `PATH` entry cannot name a file of the checkout.
+
+It prints one JSON object with `outcome`, a one-line `message` and `primary`. The coordinator repeats the message unless the outcome is `current`, `absent` or `unavailable`.
+
+| Outcome | Meaning |
+| --- | --- |
+| `refreshed` | The index was outdated and is now current. |
+| `current` | Codegraph does not recommend reindexing. |
+| `absent` | The primary checkout has no initialized index; none is created. |
+| `rebuilding` | A rebuild is already in progress. |
+| `unavailable` | Codegraph is not installed or cannot be started. |
+| `failed` | A command failed or timed out, or the status was unreadable. `command`, `exitCode` and `stderr` (the last 300 characters) say which. |
+| `outdated` | Codegraph still recommends reindexing after the rebuild. |
+
+Every outcome exits 0, so a refresh never blocks work; only wrong usage exits 2. The status call is limited to 60 seconds and the rebuild to 10 minutes. A rebuild that is killed can leave a partial index: run `codegraph index` in the primary checkout. The check for a rebuild in progress and the rebuild are two separate steps, so two sessions that activate at the same moment can both start one.
+
+This is the only index rebuild isSWF runs. Setup, workers, reviewers and every other case leave an existing index alone, and creating one needs your agreement.
+
 ## Compaction
 
 When a session whose coordinator skill was loaded compacts its conversation, the host asks the summary to keep the assignment and, on the first turn afterwards, reminds the model to reload the skill. The reminder is a process aid, not an authority: it starts no work, grants nothing and replaces no record. A session that never loaded the coordinator skill is not affected, on either host.
