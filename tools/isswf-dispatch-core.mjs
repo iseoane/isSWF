@@ -100,8 +100,8 @@ const LAUNCH_GUARDS = {
       bindings,
       evidenceTools: EVIDENCE_TOOLS,
     }),
-  'opencode-plugin': ({ checkout, branch, factoryRoot, env, platform, readOnly, bindings, externalReads }) =>
-    prepareOpenCodeLaunch({ checkout, branch, factoryRoot, env, platform, readOnly, bindings, externalReads }),
+  'opencode-plugin': ({ checkout, branch, factoryRoot, env, platform, readOnly, bindings, readScope }) =>
+    prepareOpenCodeLaunch({ checkout, branch, factoryRoot, env, platform, readOnly, bindings, readScope }),
 };
 // The installed program a row launches instead of a pinned adapter: it is located and checked before launch, then started as `<argv> acp`.
 const EXECUTABLES = {
@@ -356,6 +356,15 @@ export function openCodeReadPattern(path, { platform = process.platform, subtree
     );
   }
   return subtree ? `${native}/*` : native;
+}
+
+/**
+ * The `external_directory` allow patterns of the directories that hold `paths`, in the order of the paths and each directory once: OpenCode can allow a directory (`<dir>/*`) but not a single file,
+ * so the exact files are the guard hook's scope. Refuses a directory OpenCode's wildcard would read as a pattern with `read-rule-path-refused`.
+ */
+export function openCodeDirectoryPatterns(paths, { platform = process.platform } = {}) {
+  const parent = platform === 'win32' ? win32.dirname : dirname;
+  return [...new Set(paths.map((path) => openCodeReadPattern(parent(path), { platform, subtree: true })))];
 }
 
 /**
@@ -1480,19 +1489,22 @@ async function runDispatch(
     }
   }
   const inheritedEnv = withoutReservedEnv(spawnEnv, platform);
-  // An OpenCode read-only role reads outside its checkout through `external_directory` allow patterns: the factory root's `.agents/` and `.factory/templates/` and, for a reviewer, the verified handoff files.
-  // They are derived before the launch writes its configuration, so a path that cannot be expressed safely refuses the launch with nothing written.
-  const externalReads =
-    row.readOnly === 'opencode-permissions-deny-all' && READ_ONLY_ROLES.has(role)
-      ? [
-          ...(role === 'isswf-reviewer' ? await verifiedHandoffPaths(task) : []).map((path) =>
-            openCodeReadPattern(path, { platform }),
-          ),
-          ...(await factoryDirectories(factoryRoot)).map((directory) =>
-            openCodeReadPattern(directory, { platform, subtree: true }),
-          ),
-        ]
-      : undefined;
+  // An OpenCode read-only role reads outside its checkout through `external_directory` allow patterns: the factory root's `.agents/` and `.factory/templates/` and, for a reviewer, the directory of each verified handoff file.
+  // OpenCode cannot allow a single file, so the launch also hands the exact files, the checkout and the factory root to the guard hook, which narrows each read to them (`readScope`).
+  // Both are derived before the launch writes its configuration, so a path that cannot be expressed safely refuses the launch with nothing written.
+  let readScope;
+  if (row.readOnly === 'opencode-permissions-deny-all' && READ_ONLY_ROLES.has(role)) {
+    const handoffFiles = role === 'isswf-reviewer' ? await verifiedHandoffPaths(task) : [];
+    const directories = await factoryDirectories(factoryRoot);
+    readScope = {
+      externalReads: [
+        ...openCodeDirectoryPatterns(handoffFiles, { platform }),
+        ...directories.map((directory) => openCodeReadPattern(directory, { platform, subtree: true })),
+      ],
+      factoryRoot: await realpath(factoryRoot),
+      handoffFiles,
+    };
+  }
   const launchGuard =
     row.launchGuard === undefined
       ? undefined
@@ -1505,7 +1517,7 @@ async function runDispatch(
           pinned,
           readOnly: READ_ONLY_ROLES.has(role),
           bindings,
-          externalReads,
+          readScope,
         });
   if (typeof launchGuard?.cleanup === 'function') cleanup.push(launchGuard.cleanup);
   const launchGuardEnv = launchGuard?.env ?? {};
