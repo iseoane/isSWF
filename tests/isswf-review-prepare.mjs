@@ -1730,6 +1730,115 @@ try {
   await rm(join(root, 'tooling'), { recursive: true, force: true });
   git(root, 'checkout', '--', 'tooling');
 
+  // A candidate that changes a lock: the review worktree has its own install of the new lock and the project checkout keeps the old one.
+  // Each replayed commit runs against the install that matches its lockfile, so the RED of the older pair takes the project's.
+  const dependent = (body) =>
+    "import assert from 'node:assert/strict';\nconst { value } = await import('../tooling/host-tests/node_modules/fakepkg/index.mjs');\nprocess.stdout.write(value);\n" +
+    body;
+  const failing = dependent("assert.equal(value, 'never', 'red');\n");
+  const commitAll = (name) => {
+    git(root, 'add', '-A');
+    git(root, 'commit', '-qm', name);
+    return git(root, 'rev-parse', 'HEAD');
+  };
+  const hostLock = 'tooling/host-tests/package-lock.json';
+  const [oldLock, newLock] = ['{"lockfileVersion":3}\n', '{"lockfileVersion":3,"changed":true}\n'];
+  await write('tests/dep-old.mjs', failing);
+  const oldRed = commitAll('dependency RED on the old lock');
+  await write(hostLock, newLock);
+  await write('tests/dep.mjs', failing);
+  const newRed = commitAll('new lock and dependency RED');
+  for (const path of ['tests/dep-old.mjs', 'tests/dep.mjs']) await write(path, dependent(''));
+  const depGreen = commitAll('dependency GREEN');
+  await write(
+    BRIEF,
+    briefText(
+      '\n- Checks and expected evidence:\n  - `node tests/dep.mjs`, `node tests/dep-old.mjs`\n  - `git diff --check`\n',
+    ),
+  );
+  await write(
+    `${JOB}/A990.md`,
+    attemptRecord(
+      'A990',
+      pairField(pair(newRed, depGreen, 'node tests/dep.mjs') + pair(oldRed, depGreen, 'node tests/dep-old.mjs')),
+    ),
+  );
+  const lockCandidate = commitAll('lock change attempt');
+  const install = async (checkout, name, value) => {
+    const directory = join(checkout, ...name.split('/'), 'node_modules', 'fakepkg');
+    await mkdir(directory, { recursive: true });
+    await writeFile(join(directory, 'index.mjs'), `export const value = '${value}';\n`);
+  };
+  await write(hostLock, oldLock);
+  for (const name of lockedPaths) await install(root, name, 'project');
+  const lockTree = join(temp, 'lock tree');
+  git(root, 'worktree', 'add', '--detach', lockTree, lockCandidate);
+  await install(lockTree, 'tooling/host-tests', 'worktree');
+  const prepareLock = (label, extra = {}) =>
+    prepare(
+      {
+        '--checkpoint': lockCandidate,
+        '--candidate': lockCandidate,
+        '--base': undefined,
+        '--out': join(temp, `out-lock-${label}`),
+        ...extra,
+      },
+      { allow: false },
+    );
+  const sides = (block) =>
+    block.replay.pairs.map((entry) =>
+      [entry.red, entry.green].map((side) => [side.outcome, side.reason, side.check.stdout.tail]),
+    );
+  const checkBytes = [];
+  for (const run of ['first', 'second']) {
+    const owned = prepareLock('owned', { '--worktree': lockTree });
+    assert.equal(owned.ok, true, `${run}: ${JSON.stringify(owned)}`);
+    assert.deepEqual(
+      sides(await blockOf(owned)),
+      [
+        [
+          ['assertion-failure', undefined, 'worktree'],
+          ['passed', undefined, 'worktree'],
+        ],
+        [
+          ['assertion-failure', undefined, 'project'],
+          ['passed', undefined, 'worktree'],
+        ],
+      ],
+      `${run}: each replayed commit runs against the install of its own lockfile`,
+    );
+    checkBytes.push(await readFile(JSON.parse(await readFile(owned.handoff.path, 'utf8')).checks.path, 'utf8'));
+    await rm(owned.record);
+  }
+  assert.equal(checkBytes[1], checkBytes[0], 'a repeated preparation writes the same checks bytes');
+  // Without a review worktree only the project checkout serves; the refused sides say which checkout an install would help.
+  const bare = prepareLock('bare');
+  assert.equal(bare.ok, true, JSON.stringify(bare));
+  const bareBlock = await blockOf(bare);
+  assert.deepEqual(sides(bareBlock), [
+    [
+      ['infrastructure', 'deps-lock-differs', ''],
+      ['infrastructure', 'deps-lock-differs', ''],
+    ],
+    [
+      ['assertion-failure', undefined, 'project'],
+      ['infrastructure', 'deps-lock-differs', ''],
+    ],
+  ]);
+  const { detail } = bareBlock.replay.pairs[0].red;
+  assert.ok(detail.includes('`--worktree <path>`'), detail);
+  assert.ok(detail.includes('npm ci --prefix tooling/host-tests --ignore-scripts'), detail);
+  await rm(bare.record);
+  git(root, 'worktree', 'remove', '--force', lockTree);
+  await rm(lockTree, { recursive: true, force: true });
+  // A worktree that does not exist yet: the refusal gives the step that creates it before the install there.
+  const unmade = prepareLock('unmade', { '--worktree': lockTree });
+  assert.equal(unmade.code, 'review-deps-lock-differs', JSON.stringify(unmade));
+  assert.ok(unmade.detail.includes(`git worktree add --detach "${lockTree}" ${lockCandidate}`), unmade.detail);
+  assert.equal(existsSync(lockTree), false, 'the refusal creates no worktree');
+  await rm(join(root, 'tooling'), { recursive: true, force: true });
+  git(root, 'checkout', '--', 'tooling');
+
   // The parser reads one line per pair and never lends one pair's command to another; Windows and POSIX path forms and paths with spaces.
   assert.equal(typeof core.replayRequests, 'function', 'the core parses the pair lines');
   const lines = [
