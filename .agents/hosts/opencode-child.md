@@ -12,7 +12,7 @@ The coordinator supplies, in the task file, the same context a Claude child rece
 
 ## Tools of a read-only role
 
-An OpenCode reviewer, researcher or planner runs with OpenCode permissions that deny edits, the shell, web fetches and subagents, with every approval request refused, and that deny directories outside the project except the factory root's `.agents/` and `.factory/templates/` and, for a reviewer, the handoff's own files. Its tools are:
+An OpenCode reviewer, researcher or planner runs with OpenCode permissions that deny edits, the shell, web fetches and subagents, with every approval request refused, and that deny directories outside the project except the factory root's `.agents/` and `.factory/templates/` and, for a reviewer, the directories of the handoff's own files; the guard hook then narrows each `read`, `glob` and `grep` by path to the checkout, those two factory directories and, for a `read`, exactly the handoff's files, so another file in the handoff directory and the rest of the factory root are refused. Its tools are:
 
 - `read`, `glob`, `grep` and `skill`;
 - when the dispatch bound the review pair, the MCP server `isswf_git_evidence` with exactly `identity`, `diff` and `content`, which OpenCode names `isswf_git_evidence_identity`, `isswf_git_evidence_diff` and `isswf_git_evidence_content` and offers as direct tools, not through Code Mode.
