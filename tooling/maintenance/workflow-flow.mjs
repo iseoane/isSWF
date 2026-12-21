@@ -38,9 +38,31 @@ function repositoryFiles() {
   return new Set(result.stdout.split('\n').filter(Boolean));
 }
 
+// Every agent instruction file is cited at the step that uses it or excluded with a reason. An exclusion path is a file,
+// or a directory ending in "/" that covers every file below it.
+function checkCoverage(files, cited, exclusions) {
+  const agentFiles = [...files].filter((file) => file.startsWith('.agents/') && file.endsWith('.md'));
+  const list = (items) => items.join(', ');
+  const noReason = exclusions.filter((item) => !isText(item.reason)).map((item) => item.path);
+  assert.deepEqual(noReason, [], `Exclusion without a reason: ${list(noReason)}`);
+  const covers = (item, file) => (item.path.endsWith('/') ? file.startsWith(item.path) : file === item.path);
+  const unmatched = exclusions
+    .filter((item) => !agentFiles.some((file) => covers(item, file)))
+    .map((item) => item.path);
+  assert.deepEqual(unmatched, [], `Exclusion matches no file under .agents at HEAD: ${list(unmatched)}`);
+  const both = exclusions.filter((item) => cited.has(item.path)).map((item) => item.path);
+  assert.deepEqual(both, [], `Both cited and excluded: ${list(both)}`);
+  const uncovered = agentFiles.filter((file) => !cited.has(file) && !exclusions.some((item) => covers(item, file)));
+  assert.deepEqual(uncovered, [], `Not cited or excluded: ${list(uncovered)}`);
+}
+
 function validate(data) {
-  const { ui, nodes, edges } = data;
-  assert.ok(ui && Array.isArray(nodes) && Array.isArray(edges), 'The data needs ui, nodes and edges.');
+  const { ui, nodes, edges, exclusions } = data;
+  assert.ok(
+    ui && Array.isArray(nodes) && Array.isArray(edges) && Array.isArray(exclusions),
+    'The data needs ui, nodes, edges and exclusions.',
+  );
+  for (const item of exclusions) assert.ok(isText(item.path), 'Every exclusion needs a path.');
   for (const [key, value] of Object.entries(ui)) requireTranslated(value, `ui.${key}`);
   const ids = new Set();
   const claim = (id, where) => {
@@ -92,6 +114,7 @@ function validate(data) {
     if (edge.label !== undefined) requireTranslated(edge.label, `${edge.id}.label`);
   }
   const files = repositoryFiles();
+  checkCoverage(files, new Set(paths), exclusions);
   for (const path of new Set(paths)) {
     assert.ok(
       isText(path) && !path.startsWith('/') && !path.includes('\\') && !path.split('/').includes('..'),
