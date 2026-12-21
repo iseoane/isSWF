@@ -242,6 +242,20 @@ try {
     matchesKey: (data, key) => data === key,
     truncateToWidth: (text, width) => text.slice(0, width),
     wrapTextWithAnsi: (text, width) => text.match(new RegExp(`.{1,${width}}`, 'gu')) ?? [],
+    // The host's `MouseRegion` forwards a mouse event to its handler; its child has none here.
+    MouseRegion: class {
+      constructor(child, onMouse) {
+        this.child = child;
+        this.onMouse = onMouse;
+      }
+      render(width) {
+        return this.child.render(width);
+      }
+      handleMouse(event) {
+        return this.onMouse(event);
+      }
+      invalidate() {}
+    },
   };
   function fullscreen(io, cwd) {
     const editor = { draft: 'unfinished' };
@@ -271,7 +285,11 @@ try {
       requestRender() {},
       hasOverlay: () => false,
     };
-    const host = session({ branch: [user(expanded('isswf-coordinator'))], io: { ...io, piTui }, cwd });
+    const host = session({
+      branch: [user(expanded('isswf-coordinator'))],
+      io: { ...io, piTui: io.piTui ?? piTui },
+      cwd,
+    });
     const widgets = new Map();
     const listeners = new Set();
     host.ctx.ui.setWidget = (id, value) => {
@@ -303,7 +321,22 @@ try {
       const lines = visit(tui.layoutRoot, columns);
       return { widths, text: lines.join('\n') };
     }
-    return { ...host, frame, key, listeners, tui, original, widgets, editor };
+    // A mouse event as the host's layout delivers it to the side panel: coordinates local to the panel.
+    const mouse = (event) => {
+      const [, rail] = tui.layoutRoot[layout]().entries[0].component[layout]().entries;
+      return rail.component.handleMouse?.({
+        button: 'left',
+        screenX: event.x,
+        screenY: event.y,
+        width: rail.basis,
+        height: tui.terminal.rows,
+        shift: false,
+        alt: false,
+        ctrl: false,
+        ...event,
+      });
+    };
+    return { ...host, frame, key, mouse, listeners, tui, original, widgets, editor };
   }
 
   function controls() {
@@ -1595,6 +1628,130 @@ try {
       /▾ I0007 Files fixture\n {4}big\.md\n {4}long\.md\n {4}notes\.md\n {4}plan\.md$/,
     );
     await compactFiles.emit('session_shutdown');
+
+    // The side panel's width is 35 % of the terminal within 40 and 90 columns, and it shows from 140 columns.
+    assert.deepEqual(
+      [100, 140, 200, 245, 300].map((columns) => extension.railWidth?.(columns)),
+      [40, 49, 70, 86, 90],
+    );
+    const wideId = 'I0120';
+    const wideProject = join(root, 'wide-project');
+    const wideBrief = (n) => `.factory/initiatives/${wideId}/jobs/J005/brief-r${n}.md`;
+    const wideFiles = {
+      [`${wideId}/plan.md`]: plan(wideId, 'Pi panel', [
+        ['J001', 'completed'],
+        ['J002', 'completed'],
+        ['J003', 'completed'],
+        ['J004', 'completed'],
+        ['J005', 'in-progress', 'J004'],
+      ]).replace('Objective J005', `Objective J005 ${'long '.repeat(40)}`),
+      'I0121/plan.md': plan('I0121', 'Second', [['J001', 'pending']]),
+      'I0122/plan.md': plan('I0122', 'Third', [['J001', 'pending']]),
+      [`${wideId}/jobs/J005/A001.md`]: result.replace(briefPath, wideBrief(1)),
+      [`${wideId}/jobs/J005/V001.md`]: verdict('pass').replaceAll(briefPath.replaceAll('/', '\\'), wideBrief(1)),
+      [`${wideId}/jobs/J005/A002.md`]: result.replace(briefPath, wideBrief(2)),
+    };
+    for (const [path, text] of Object.entries(wideFiles)) {
+      await mkdir(dirname(join(wideProject, '.factory/initiatives', path)), { recursive: true });
+      await writeFile(join(wideProject, '.factory/initiatives', path), text);
+    }
+    const layoutHost = fullscreen({ env: filesEnv }, wideProject);
+    await layoutHost.emit('session_start');
+    for (const [columns, width] of [
+      [139, undefined],
+      [200, 70],
+      [245, 86],
+    ]) {
+      const { widths, text } = layoutHost.frame(columns, 60);
+      assert.deepEqual(widths, { chat: columns - (width ?? 0), editor: columns }, `rail of ${columns} columns`);
+      for (const line of width ? text.split('\n') : [])
+        assert.ok(line.length <= width, `${columns}: "${line}" fits ${width}`);
+    }
+    const initiativesTab = rail(layoutHost, 200, 60).split('\n');
+    const inCard = (text) => new RegExp(`^│ ${text} *│$`, 'mu');
+    const cardText = initiativesTab.join('\n');
+    assert.match(initiativesTab[0], /^isSWF · wide-project/, 'the header names the project');
+    assert.match(initiativesTab[1], /^\[Initiatives\] Agents Files/);
+    assert.match(cardText, /^╭─+╮$/mu);
+    assert.match(cardText, /^╰─+╯$/mu);
+    assert.match(cardText, inCard('● I0120 · Pi panel'));
+    assert.match(cardText, inCard('jobs 4/5 ✓ · 1 open'));
+    assert.match(cardText, inCard('✓ 4 completed'));
+    assert.match(cardText, inCard('✓ J003 Objective J003'));
+    assert.match(cardText, inCard('✓ J004 Objective J004'));
+    assert.doesNotMatch(cardText, /✓ J00[12]/, 'only the last two completed jobs are listed');
+    assert.match(cardText, /^│ ▸ J005 \(in-progress\) Objective J005 long long [^│]*…│$/mu, 'one line, cut with …');
+    assert.match(cardText, inCard('r1·R1 \\[A001\\] \\[V001\\]'));
+    assert.match(cardText, inCard('r2·R1 \\[A002\\]'));
+    assert.match(cardText, inCard('Not active 2'));
+    assert.match(cardText, inCard('○ I0121 · Second'));
+    assert.match(cardText, inCard('○ I0122 · Third'));
+    layoutHost.ctx.ui.theme = fakeTheme;
+    const themedCard = layoutHost.frame(200, 60).text;
+    delete layoutHost.ctx.ui.theme;
+    assert.match(themedCard, /<accent>● I0120 · Pi panel<\/accent>/);
+    assert.match(themedCard, /<success>✓ 4 completed<\/success>/);
+    assert.match(themedCard, /<success>\[A001\]<\/success>/);
+    for (const tab of [1, 2]) {
+      layoutHost.key('f6');
+      await press(layoutHost, 'tab', tab);
+      for (const line of layoutHost.frame(245, 60).text.split('\n'))
+        assert.ok(line.length <= 86, `tab ${tab}: ${line}`);
+      assert.match(layoutHost.frame().text.split('\n')[0], /^│ isSWF · wide-project/, 'every tab has the header');
+      layoutHost.key('escape');
+    }
+    await layoutHost.emit('session_shutdown');
+
+    // The mouse, in the host's `MouseRegion`: tabs and rows by left click, the wheel by lines; the editor keeps focus.
+    const mouseHost = fullscreen({ env: filesEnv, fs: recorded().fs }, filesProject);
+    await mouseHost.emit('session_start');
+    const screen = () => mouseHost.frame(160, 36).text.split('\n');
+    const at = (word) => {
+      const lines = screen();
+      const y = lines.findIndex((line) => line.includes(word));
+      return { x: lines[y].indexOf(word), y };
+    };
+    assert.equal(
+      mouseHost.mouse({ type: 'click', ...at('Agents') })?.handled,
+      true,
+      'a click on a tab name is handled',
+    );
+    await settle();
+    assert.match(screen()[1], /Initiatives \[Agents\] Files/);
+    mouseHost.mouse({ type: 'click', ...at('Files') });
+    await settle();
+    assert.match(screen()[1], /Initiatives Agents \[Files\]/);
+    mouseHost.mouse({ type: 'click', ...at('I0007') });
+    await settle();
+    assert.match(screen().join('\n'), /▾ I0007 Files fixture\n(?:│ )? {4}big\.md/, 'a click opens the folder');
+    mouseHost.mouse({ type: 'click', ...at('notes.md') });
+    await settle();
+    assert.match(screen().join('\n'), /File: notes\.md/, 'a click shows the file');
+    const before = screen();
+    assert.equal(mouseHost.mouse({ type: 'wheel', x: 5, y: 10, wheelDelta: 3 })?.handled, true);
+    assert.equal(screen()[3], before[6], 'the wheel scrolls three lines');
+    mouseHost.mouse({ type: 'wheel', x: 5, y: 10, wheelDelta: -3 });
+    assert.equal(screen()[3], before[3], 'and back');
+    assert.equal(
+      mouseHost.mouse({ type: 'click', button: 'right', ...at('Agents') }),
+      undefined,
+      'only the left button',
+    );
+    assert.equal(mouseHost.tui.focus, mouseHost.editor, 'a click does not take the editor focus');
+    assert.equal(mouseHost.key('typing'), false, 'text still reaches the editor');
+    assert.equal(mouseHost.editor.draft, 'unfinished');
+    await mouseHost.emit('session_shutdown');
+
+    const mouseless = fullscreen({ env: filesEnv, piTui: { ...piTui, MouseRegion: undefined } }, filesProject);
+    await mouseless.emit('session_start');
+    assert.deepEqual(
+      mouseless.frame(160, 36).widths,
+      { chat: 104, editor: 160 },
+      'without MouseRegion the panel mounts',
+    );
+    assert.equal(mouseless.key('f6'), true, 'and the keyboard works');
+    assert.equal(mouseless.key('tab'), true);
+    await mouseless.emit('session_shutdown');
 
     const env = { XDG_DATA_HOME: dataHome, LOCALAPPDATA: dataHome };
     const panel = fullscreen({ env });
