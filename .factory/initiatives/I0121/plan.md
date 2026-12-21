@@ -28,6 +28,9 @@ Integration: initiative-branch
 - 2026-12-21: J001 A004 complete. Third live Codex worker run (dispatch 459352d0-afda-4e6a-9733-5385d5b22da6, `gpt-6.2-sol` `high`, sandbox `danger-full-access`) at 72780322: `apply_patch` and a commit on the assigned branch worked, the hook denied `npm install left-pad`, and a direct hook call refused a commit on a branch off the assignment. A switch and a commit in the same shell call are allowed by the shared `checkBranch`, as for Pi and Claude workers. Review V002 (round 2, delta from f78e284d to 6344884b) passed; the coordinator replayed all seven RED/GREEN pairs with the worktree's own installs.
 - 2026-12-21: J001 integrated and closed. The operator started J002 ("Adelante"). Coordinator probe with Codex 0.178.0 (`codex exec`): with `sandbox_mode = "read-only"` a shell write fails on the read-only file system and an `apply_patch` is not applied (its approval cannot be given); an MCP server in `mcp_servers` starts, but its tool call is cancelled in exec mode unless the server table sets `default_tools_approval_mode = "approve"`, and then it reaches `tools/git-evidence-mcp.mjs`; a session-flag PreToolUse hook sees the call as `mcp__isswf_git_evidence__identity`. codex-acp 2.16.1 passes every `CODEX_CONFIG` key except `hooks` and `projects` as the session config and merges ACP `mcpServers` into its `mcp_servers`. Brief r1: read-only sandbox, acpx `--deny-all` and a read-only hook mode; evidence through a `CODEX_CONFIG` MCP server table. Worker A001 on Claude Sonnet.
 - 2026-12-21: J002 A001 complete (dispatch 7d0cb6ed-e6c2-40be-bb2f-aa2193243cc6): the codex row has a read-only mechanism and an evidence route, with job tier exit 0 at ef647a2e. It reports that `isswf-handoff` and `isswf-review-prepare` know only the `claude` and `pi` reviewer hosts and that there is no Codex child host guide, so a bound Codex reviewer, which acceptance needs, cannot get a handoff. That is inside J002's acceptance, so it is correction cycle 1 of 3 (brief r2, worker A002), not a new job; one review round then covers A001 and A002.
+- 2026-12-21: J002 A002 complete (dispatch 4902e77d-95d1-4a6b-8358-46e19266b987, candidate 08bc13eb). Live Codex reviewer run ecbe5a77-4288-4625-8eb6-80e523130ee5 at 08bc13eb (`gpt-6.2-sol` `high`, bound handoff for 0f6c6833..08bc13eb, `--acpx` the worktree's pinned acpx because the default isSWF acpx has no codex-acp): the three evidence tools answered `ok`, `touch` failed on the read-only file system, and no file was created; the model did not try `apply_patch`, so its refusal was not observed live. The coordinator replayed the five RED/GREEN pairs by hand (the automatic replay reports deps-lock-differs). Review V001 (A001 and A002, Claude Opus) passed with one docs suggestion, F1, which the coordinator fixed as A003 (466708bd, job tier exit 0 in 260 s); a delta review V002 covers it.
+- 2026-12-21: J002 integrated (4234661b) and closed after the operator approved the gate-tamper flags (quality budget, the Codex hook and dispatch-guard reviewer additions, the handoff and record-check `codex` host, `.agents/hosts/codex-child.md` and the release allowlist). For J003 the operator chose the OpenCode Zen model `opencode/deepseek-v4.1-flash-free` for the real worker run; the effort follows what the adapter supports.
+- 2026-12-21: J003 started (operator: "ya te pedí un plan así que no me pidas ok"). Coordinator probe with OpenCode 2.5.1 and `opencode/deepseek-v4.1-flash-free`: OpenCode loads only V2 plugins (`{ id, setup }`, `context.tool.hook("execute.before", …)`) from `$OPENCODE_CONFIG_DIR/plugins/`; a throwing hook refused a `shell` `touch` and a `write` under `opencode run --standalone`, and `git log` ran; without `--standalone`, `opencode run` used the operator's background service and ignored the caller's environment; an `opencode acp` session ran the plugin's `setup` with its own environment. Blocking through `opencode acp` is left to the coordinator's real run. Brief r1: a per-run `OPENCODE_CONFIG_DIR` with a guard plugin that hands calls to the shared shell and record guards, minimum OpenCode 2.5.1, read-only roles refused until J004. Worker A001 on Claude Sonnet.
 
 ## J001
 
@@ -50,27 +53,32 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: M, Codex read-only roles
 - Objective: Codex runs the reviewer, researcher and planner roles under a read-only mechanism proven by a refused write, and a Codex reviewer reaches the bound Git evidence tools
 - Depends on: J001
 - Brief: [brief-r2.md](jobs/J002/brief-r2.md)
 - Blocker: None.
-- Next step: Dispatch the A002 worker on `i0121-j002-a002`.
+- Next step: None.
 
 ### Acceptance
 
 - The `readOnly` mechanism and `evidence` route for `codex` are named from the adapter's actual behavior, with the source cited. A real Codex reviewer run shows a refused write and a call to the bound evidence tools. Tests and docs in both languages.
 
+### Evidence
+
+- V002 pass (round 2, delta 08bc13eb..a32c8ae9) after V001 pass; job tier at 466708bd exit 0 in 260 s; live Codex reviewer run ecbe5a77 (read-only write refused, three evidence tools ok); coordinator replay of 5 RED/GREEN pairs
+- merge risk: medium (V002)
+
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: M, OpenCode worker dispatch
 - Objective: `isswf-dispatch --agent opencode --role isswf-worker` launches the installed `opencode acp` through the pinned acpx, with its model and effort from the dispatch selection, and writes the same run record and result as the other agents
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Operator start.
+- Next step: Worker A001 (Claude Sonnet) on `i0121-j003-a001`, then the coordinator's real OpenCode worker run and review.
 
 ### Acceptance
 

@@ -72,6 +72,7 @@
   - Duplicated logic: per-agent differences live in the `AGENTS` row and its tables; the hook's two modes share one decision function.
 - Checks and expected evidence:
   - `node tests/isswf-dispatch.mjs .`, `node tests/isswf-dispatch-guard.mjs .`, `node tests/isswf-dispatch-read-rules.mjs .` and `node tests/isswf-command-guard.mjs .`.
+  - (r2) `node tests/isswf-handoff.mjs .`, `node tests/isswf-review-prepare.mjs .`, `node tests/isswf-record-check.mjs .` and `node tests/release-package.mjs .`.
   - `node tooling/quality/check-docs.mjs`.
   - `node tooling/quality/node_modules/oxfmt/bin/oxfmt --check` on every touched `.mjs` file, by path.
   - `git diff --check <base> <candidate>`.
