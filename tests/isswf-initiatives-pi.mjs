@@ -1169,6 +1169,202 @@ try {
     assert.match(agentRows, /references: worker ×1/);
     await agents.emit('session_shutdown');
 
+    // The Files tab browses one initiative's folder through the panel's guarded file access, in `draw` only.
+    const filesEnv = { XDG_DATA_HOME: dataHome, LOCALAPPDATA: dataHome };
+    const filesProject = join(root, 'files-project');
+    const filesOutside = join(root, 'files-outside');
+    const filesFixture = {
+      'I0007/plan.md': plan('I0007', 'Files fixture', [['J001', 'in-progress']]),
+      'I0007/notes.md': 'line1\u001b[31mred\u0007\nTab\there\n',
+      'I0007/long.md': 'x'.repeat(60_001),
+      'I0007/big.md': 'SHOULD NOT BE READ',
+      'I0007/extra/deep.md': 'deep text\n',
+      'I0007/jobs/J001/brief-r1.md': '# Brief\n',
+      'I0007/jobs/J001/A001.md': '# Attempt\n',
+      'I0008/plan.md': plan('I0008', 'Other', [['J001', 'pending']]),
+      'I0008/private.md': 'PRIVATE',
+    };
+    for (const [path, text] of Object.entries(filesFixture)) {
+      await mkdir(dirname(join(filesProject, '.factory/initiatives', path)), { recursive: true });
+      await writeFile(join(filesProject, '.factory/initiatives', path), text);
+    }
+    await mkdir(join(filesOutside, 'dir'), { recursive: true });
+    await writeFile(join(filesOutside, 'secret.txt'), 'OUTSIDE SECRET');
+    await writeFile(join(filesOutside, 'dir/x.md'), 'OUTSIDE SECRET');
+    if (process.platform !== 'win32') {
+      await symlink(join(filesOutside, 'secret.txt'), join(filesProject, '.factory/initiatives/I0007/link.md'));
+      await symlink(join(filesOutside, 'dir'), join(filesProject, '.factory/initiatives/I0007/linkdir'));
+    }
+    // Every call the panel makes, by name and path. `big.md` reports a size over 4 MiB, and `raced` lists the
+    // link as a regular file, as if it were swapped in after the listing.
+    const recorded = (raced = false) => {
+      const touched = [];
+      const fs = Object.fromEntries(
+        Object.keys(nodeFs).map((name) => [
+          name,
+          async (...args) => {
+            touched.push([name, args[0]]);
+            const result = await nodeFs[name](...args);
+            if (name === 'stat' && /big\.md$/.test(args[0])) return { ...result, size: 4 * 1024 * 1024 + 1 };
+            if (name === 'list' && raced)
+              return result.map((entry) => (entry.name === 'link.md' ? { ...entry, kind: 'file' } : entry));
+            return result;
+          },
+        ]),
+      );
+      return { touched, fs };
+    };
+    const settle = () => new Promise((done) => setTimeout(done, 100));
+    const rail = (host, columns = 160, rows = 60) => host.frame(columns, rows).text.replace(/^│ /gm, '');
+    const press = async (host, key, times = 1) => {
+      for (let i = 0; i < times; i++) assert.equal(host.key(key), true, key);
+      await settle();
+    };
+    const opened = async (host, columns) => {
+      await host.emit('session_start');
+      if (columns) host.frame(columns, 36);
+      host.key('f6');
+      await press(host, 'tab', 2);
+    };
+    const accented = (host) => {
+      host.ctx.ui.theme = fakeTheme;
+      const text = host.frame(160, 60).text;
+      delete host.ctx.ui.theme;
+      return text;
+    };
+    const touchedUnder = (touched, pattern) => touched.filter(([, path]) => pattern.test(path));
+
+    const browse = recorded();
+    const filesPanel = fullscreen({ env: filesEnv, fs: browse.fs }, filesProject);
+    await opened(filesPanel);
+    let view = rail(filesPanel);
+    assert.match(view, /Initiatives Agents \[Files\] · Tab/);
+    assert.match(view, /▸ I0007 Files fixture\n▸ I0008 Other/, 'the initiatives are listed folded');
+    assert.doesNotMatch(view, /plan\.md/);
+    assert.deepEqual(
+      touchedUnder(browse.touched, /I0007[\\/](?:extra|notes|long|big|link)/),
+      [],
+      'nothing under an initiative is listed or read before it is opened',
+    );
+    await press(filesPanel, 'enter');
+    view = rail(filesPanel);
+    assert.match(
+      view,
+      /▾ I0007 Files fixture\n {4}big\.md\n {4}long\.md\n {4}notes\.md\n {4}plan\.md\n {2}▸ extra\/\n {2}▸ jobs\/\n▸ I0008 Other/,
+      'files first, then folders, each by name',
+    );
+    if (process.platform !== 'win32') assert.doesNotMatch(view, /link/, 'a link is not listed');
+    await press(filesPanel, 'down', 4);
+    await press(filesPanel, 'enter');
+    view = rail(filesPanel);
+    assert.match(
+      view,
+      /▸ jobs\/\nFile: plan\.md\n# I0007: Files fixture\nType: enhancement/,
+      'plain text below the tree',
+    );
+    assert.match(accented(filesPanel), /<accent> {4}plan\.md<\/accent>/, 'the selected row is accented');
+    await press(filesPanel, 'enter');
+    assert.doesNotMatch(rail(filesPanel), /File: plan\.md/, 'Enter hides the file again');
+    await press(filesPanel, 'up');
+    await press(filesPanel, 'enter');
+    view = rail(filesPanel);
+    assert.match(view, /File: notes\.md\nline1\[31mred\nTab {2}here/, 'control characters are stripped');
+    assert.doesNotMatch(view, /[\u0000-\u0009\u000b-\u001f\u007f]/);
+    await press(filesPanel, 'enter');
+    await press(filesPanel, 'up');
+    await press(filesPanel, 'enter');
+    view = rail(filesPanel, 160, 4000);
+    assert.match(view, /File: long\.md/);
+    assert.match(view, /… file truncated/);
+    assert.equal(view.match(/x{2,}/g).join('').length, 60_000, 'a long file shows its first 60,000 characters');
+    await press(filesPanel, 'enter');
+    await press(filesPanel, 'up');
+    await press(filesPanel, 'enter');
+    view = rail(filesPanel);
+    assert.match(view, /File: big\.md\nfile over 4 MiB: not shown/);
+    assert.deepEqual(
+      touchedUnder(browse.touched, /big\.md$/).filter(([name]) => name === 'read'),
+      [],
+    );
+    await press(filesPanel, 'enter');
+    // `extra` is listed and read only once opened.
+    await press(filesPanel, 'down', 4);
+    assert.deepEqual(touchedUnder(browse.touched, /extra/), []);
+    await press(filesPanel, 'enter');
+    await press(filesPanel, 'down');
+    await press(filesPanel, 'enter');
+    assert.match(rail(filesPanel), /▾ extra\/\n {6}deep\.md\n/);
+    await press(filesPanel, 'down');
+    await press(filesPanel, 'enter');
+    assert.match(rail(filesPanel), /File: deep\.md\ndeep text/);
+    // Folding a folder closes a file inside it.
+    await press(filesPanel, 'up');
+    await press(filesPanel, 'enter');
+    assert.doesNotMatch(rail(filesPanel), /File: deep\.md|deep\.md/);
+    await press(filesPanel, 'down', 2);
+    await press(filesPanel, 'enter');
+    await press(filesPanel, 'down');
+    await press(filesPanel, 'enter');
+    await press(filesPanel, 'down', 2);
+    await press(filesPanel, 'enter');
+    assert.match(rail(filesPanel), /▾ jobs\/\n {4}▾ J001\/\n {8}A001\.md\n {8}brief-r1\.md\nFile: A001\.md\n# Attempt/);
+    await press(filesPanel, 'up', 3);
+    await press(filesPanel, 'enter');
+    assert.doesNotMatch(rail(filesPanel), /A001\.md/, 'folding jobs folds J001 and closes its file');
+    // Folding the initiative closes a file inside it.
+    await press(filesPanel, 'up', 6);
+    await press(filesPanel, 'down', 3);
+    await press(filesPanel, 'enter');
+    assert.match(rail(filesPanel), /File: notes\.md/);
+    await press(filesPanel, 'up', 3);
+    await press(filesPanel, 'enter');
+    assert.match(rail(filesPanel), /^▸ I0007 Files fixture\n▸ I0008 Other/);
+    await press(filesPanel, 'enter');
+    assert.doesNotMatch(rail(filesPanel), /File: /, 'a reopened initiative has no file open');
+    assert.deepEqual(
+      touchedUnder(browse.touched, /private\.md|files-outside|link/).filter(([name]) => name === 'read'),
+      [],
+      'no read leaves the opened initiative folder',
+    );
+    // Enter acts in browsing mode on the Files tab only.
+    filesPanel.key('escape');
+    assert.equal(filesPanel.key('enter'), false, 'outside browsing Enter reaches the editor');
+    filesPanel.key('f6');
+    await press(filesPanel, 'tab');
+    assert.equal(filesPanel.key('enter'), false, 'on the Initiatives tab Enter is not consumed');
+    assert.equal(filesPanel.key('down'), false, 'and it ended browsing, as any other key does');
+    await filesPanel.emit('session_shutdown');
+
+    if (process.platform !== 'win32') {
+      const swapped = recorded(true);
+      const racing = fullscreen({ env: filesEnv, fs: swapped.fs }, filesProject);
+      await opened(racing);
+      await press(racing, 'enter');
+      await press(racing, 'down', 2);
+      assert.match(rail(racing), /^ {4}link\.md$/m, 'the raced listing names the link as a file');
+      await press(racing, 'enter');
+      view = rail(racing);
+      assert.match(view, /File: link\.md\ncannot be read/);
+      assert.doesNotMatch(view, /OUTSIDE SECRET/);
+      assert.deepEqual(
+        touchedUnder(swapped.touched, /link\.md$/).map(([name]) => name),
+        ['stat'],
+        'only lstat touches the link',
+      );
+      await racing.emit('session_shutdown');
+    }
+
+    // The compact form has the same tab with its smaller line count.
+    const compactFiles = fullscreen({ env: filesEnv, fs: recorded().fs }, filesProject);
+    await opened(compactFiles, 100);
+    assert.match(rail(compactFiles, 100, 36), /\[Files\][^\n]*\n[^\n]*\n▸ I0007 Files fixture\n▸ I0008 Other/);
+    await press(compactFiles, 'enter');
+    assert.match(
+      rail(compactFiles, 100, 36),
+      /▾ I0007 Files fixture\n {4}big\.md\n {4}long\.md\n {4}notes\.md\n {4}plan\.md\n$/,
+    );
+    await compactFiles.emit('session_shutdown');
+
     const env = { XDG_DATA_HOME: dataHome, LOCALAPPDATA: dataHome };
     const panel = fullscreen({ env });
     await panel.emit('session_start');
@@ -1427,23 +1623,25 @@ try {
     assert.notEqual(panel.frame().text, wide);
     assert.equal(panel.key('escape'), true);
     assert.equal(panel.tui.focus, panel.editor);
-    // Tab switches the Initiatives and Agents tabs in browsing mode only; outside it Pi's editor keeps the key.
+    // Tab cycles the Initiatives, Agents and Files tabs in browsing mode only; outside it Pi's editor keeps the key.
     assert.equal(panel.key('tab'), false, 'outside browsing the editor keeps tab');
-    assert.match(panel.frame().text, /\[Initiatives\] Agents/);
-    assert.match(tagged(160, 80), /<accent>\[Initiatives\]<\/accent> <dim>Agents<\/dim>/);
+    assert.match(panel.frame().text, /\[Initiatives\] Agents Files/);
+    assert.match(tagged(160, 80), /<accent>\[Initiatives\]<\/accent> <dim>Agents<\/dim> <dim>Files<\/dim>/);
     panel.key('f6');
     assert.equal(panel.key('tab'), true);
     // Reaching the Agents tab redraws in the background; let it finish before the next event.
     await new Promise((settle) => setTimeout(settle, 100));
     const agentsTab = panel.frame().text;
-    assert.match(agentsTab, /Initiatives \[Agents\] · Tab/);
+    assert.match(agentsTab, /Initiatives \[Agents\] Files · Tab/);
     assert.match(agentsTab, /coordinator/);
     assert.match(agentsTab, /skills: isswf-coordinator ×1/, 'the coordinator row counts this session branch');
     assert.doesNotMatch(agentsTab, /J002 blocked/);
     panel.key('escape');
     assert.equal(panel.key('tab'), false);
-    assert.match(panel.frame().text, /Initiatives \[Agents\]/, 'leaving browsing keeps the tab');
+    assert.match(panel.frame().text, /Initiatives \[Agents\] Files/, 'leaving browsing keeps the tab');
     panel.key('f6');
+    assert.equal(panel.key('tab'), true);
+    assert.match(panel.frame().text, /Initiatives Agents \[Files\] · Tab/, 'the third tab is Files');
     assert.equal(panel.key('tab'), true);
     assert.match(panel.frame().text, /\[Initiatives\] Agents/);
     assert.match(panel.frame().text, /J002 blocked/);
