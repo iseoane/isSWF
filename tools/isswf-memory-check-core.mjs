@@ -70,7 +70,7 @@ async function findGitBash({ platform, env, io, path }) {
 
 // Git keeps metadata at the checkout root; `--project` may be a subdirectory, so walk up to the first `.git` (file or directory).
 // The primary checkout holds the only Codegraph index; a linked worktree's `.git` file points back at it.
-async function locateCheckout({ project, io, path }) {
+export async function locateCheckout({ project, io, path }) {
   let root = project;
   while (!(await io.exists(path.join(root, '.git')))) {
     const parent = path.dirname(root);
