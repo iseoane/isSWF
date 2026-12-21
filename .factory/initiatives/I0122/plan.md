@@ -19,7 +19,7 @@ Integration: initiative-branch
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker of attempt A001.
+- Next step: Integrate candidate e35478b7b53da2fc9592f15d9600cce913242661, which reviews V001 and V002 passed, into `initiative/I0122`.
 
 ### Acceptance
 
