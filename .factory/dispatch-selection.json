@@ -52,6 +52,12 @@
         "model": "nan/glm5.3-flash",
         "effort": "medium"
       }
+    },
+    "codex": {
+      "isswf-worker": {
+        "model": "gpt-6.2-sol",
+        "effort": "high"
+      }
     }
   }
 }
