@@ -318,6 +318,8 @@ try {
       messages,
     };
   }
+  // A theme whose `fg` tags its text with the color name, so a test reads which color each line got.
+  const fakeTheme = { fg: (color, text) => `<${color}>${text}</${color}>` };
   const coordinator = [user(expanded('isswf-coordinator'))];
   for (const wide of [true, false]) {
     const io = controls();
@@ -325,6 +327,11 @@ try {
     const view = () => (wide ? host.frame(160).text : last(host).lines.join('\n'));
     await host.emit('session_start');
     assert.match(view(), /F8 AutoWakeUp OFF.*unavailable/);
+    if (wide) {
+      host.ctx.ui.theme = fakeTheme;
+      assert.match(host.frame(160).text, /<warning>F8 AutoWakeUp OFF/, 'a control that is not ON is a warning');
+      delete host.ctx.ui.theme;
+    }
     let answer = false;
     host.ctx.ui.confirm = async (title, text) => {
       assert.match(`${title} ${text}`, /model turn/i);
@@ -1090,7 +1097,7 @@ try {
     const env = { XDG_DATA_HOME: dataHome, LOCALAPPDATA: dataHome };
     const panel = fullscreen({ env });
     await panel.emit('session_start');
-    assert.deepEqual(panel.frame().widths, { chat: 128, editor: 160 }, 'reserve the rail beside chat only');
+    assert.deepEqual(panel.frame().widths, { chat: 112, editor: 160 }, 'reserve the rail beside chat only');
     assert.equal(panel.widgets.size, 0, 'no duplicate widget');
     // The managed launcher's bundle builds its layout root from its own copy of VStack: the
     // layout-node protocol, not the kit's class, identifies it.
@@ -1099,7 +1106,7 @@ try {
     bundled.tui.layoutRoot = new (stack('vstack'))(rootEntries);
     assert.notEqual(bundled.tui.layoutRoot.constructor, piTui.VStack);
     await bundled.emit('session_start');
-    assert.deepEqual(bundled.frame().widths, { chat: 128, editor: 160 }, 'another class copy still gets the rail');
+    assert.deepEqual(bundled.frame().widths, { chat: 112, editor: 160 }, 'another class copy still gets the rail');
     assert.equal(bundled.widgets.size, 0, 'no compact widget beside the mounted panel');
     await bundled.emit('session_shutdown');
     const wide = panel.frame().text;
@@ -1117,6 +1124,55 @@ try {
     ])
       assert.match(wide, label);
     assert.doesNotMatch(wide, /J004|J005/);
+    assert.doesNotMatch(wide, /<(?:accent|dim|error|success|warning)>/, 'without a theme the lines are plain text');
+    const tagged = (columns, rows) => {
+      panel.ctx.ui.theme = fakeTheme;
+      const text = panel.frame(columns, rows).text;
+      delete panel.ctx.ui.theme;
+      return text;
+    };
+    const themed = tagged(160, 80);
+    for (const label of [
+      /<success>J001 completed<\/success>/,
+      /<error>J002 blocked<\/error>/,
+      /<error>Blocker: Waiting\.<\/error>/,
+      /<accent>I0001 Active work<\/accent>/,
+      /<accent>running · I0105\/J002/,
+      /<dim>Objective J002<\/dim>/,
+      /<dim>Next: Continue\.<\/dim>/,
+    ])
+      assert.match(themed, label);
+    const retro = extension
+      .panelCards(
+        {
+          initiatives: [],
+          unopened: [],
+          retrospectivePending: [{ id: 'I0009' }],
+          retrospectiveCutoff: null,
+          stateDir: '/s',
+        },
+        new Map(),
+        { shown: [], omitted: 0 },
+      )
+      .flat()
+      .find((line) => /I0009/.test(line.text ?? line));
+    assert.equal(retro?.color, 'warning', 'a retrospective warning is a warning');
+    const railWidths = { 139: undefined, 140: 42, 160: 48, 250: 64 };
+    for (const [columns, rail] of Object.entries(railWidths)) {
+      const lines = tagged(Number(columns), 36);
+      const { widths } = panel.frame(Number(columns), 36);
+      assert.deepEqual(
+        widths,
+        { chat: Number(columns) - (rail ?? 0), editor: Number(columns) },
+        `rail of ${columns} columns`,
+      );
+      for (const line of rail ? lines.split('\n').filter(Boolean) : [])
+        assert.ok(line.replace(/<\/?[a-z]+>/g, '').length <= rail, `${columns}: "${line}" fits ${rail}`);
+    }
+    const narrow = tagged(20, 36).split('\n')[0];
+    assert.equal(narrow.replace(/<\/?[a-z]+>/g, '').length, 20, 'an over-long colored line is cut to the width');
+    assert.match(narrow, /<\/dim>$/, 'a cut colored line still closes its color');
+    panel.frame(160, 36);
     assert.equal(panel.key('down'), false, 'editor owns normal arrows');
     assert.equal(panel.key('f6'), true);
     assert.equal(panel.key('down'), true);
@@ -1164,7 +1220,7 @@ try {
     assert.equal(panel.key('down'), true, 'browsing works again after resize');
     panel.key('escape');
     panel.frame(48, 36);
-    assert.equal(panel.frame(160).widths.chat, 128);
+    assert.equal(panel.frame(160).widths.chat, 112);
     for (const id of ['extra', 'overflow', 'mismatch']) {
       await mkdir(join(root, 'rec', id));
       await writeFile(join(dataHome, 'isswf/runs/index', `${id}.json`), index(id, project));
