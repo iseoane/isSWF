@@ -1486,3 +1486,130 @@ console.log('run usage observed tests passed');
   }
 }
 console.log('run usage dispatch tests passed');
+
+// The pieces the Claude pane and the Pi panel share: a session's own tool uses as Pi stores them, the rows per role,
+// the sorted tallies and the job and round labels.
+{
+  const core = await import(pathToFileURL(join(source, 'tools/isswf-run-usage-core.mjs')).href);
+  const { agentRoleRows, countToolUses, jobIdLabel, piToolUses, recordColor, roundLabel, runKey, tallyPairs } = core;
+
+  // Pi keeps `read`/`edit`/`write` calls with `arguments.path` and a skill as an expanded block in the user message.
+  const piBranch = [
+    {
+      type: 'message',
+      message: {
+        role: 'user',
+        content:
+          '<skill name="isswf-coordinator" location="/x/.agents/skills/isswf-coordinator/SKILL.md">\nbody\n</skill>',
+      },
+    },
+    {
+      type: 'message',
+      message: {
+        role: 'assistant',
+        content: [
+          { type: 'text', text: 'reading' },
+          { type: 'toolCall', id: 't1', name: 'read', arguments: { path: '/p/.agents/roles/worker.md' } },
+          { type: 'toolCall', id: 't2', name: 'edit', arguments: { path: '/p/.agents/roles/reviewer.md' } },
+          { type: 'toolCall', id: 't3', name: 'write', arguments: { path: '/p/src/a.mjs' } },
+          { type: 'toolCall', id: 't4', name: 'bash', arguments: { command: 'cat .agents/roles/planner.md' } },
+        ],
+      },
+    },
+    { type: 'message', message: { role: 'toolResult', content: '<skill name="isswf-director" location="/x">' } },
+    { type: 'custom', customType: 'x' },
+    null,
+  ];
+  assert.deepEqual(piToolUses(piBranch), [
+    { tool: 'Skill', input: { skill: 'isswf-coordinator' } },
+    { tool: 'Read', input: { file_path: '/p/.agents/roles/worker.md' } },
+    { tool: 'Edit', input: { file_path: '/p/.agents/roles/reviewer.md' } },
+    { tool: 'Write', input: { file_path: '/p/src/a.mjs' } },
+  ]);
+  assert.deepEqual(piToolUses(undefined), []);
+  assert.deepEqual(countToolUses(piToolUses(piBranch)).usedSkills, { 'isswf-coordinator': 1 });
+  assert.deepEqual(countToolUses(piToolUses(piBranch)).usedReferences, { '.agents/roles/worker.md': 1 });
+
+  // Most used first, then by name; a path shows its file or skill name alone and equal names add up; no map is unknown.
+  assert.deepEqual(
+    tallyPairs({
+      '.agents/roles/references/tdd.md': 1,
+      '.agents/skills/tdd/SKILL.md': 2,
+      '.agents/roles/worker.md': 1,
+      '.agents/roles/references/review.md': 4,
+    }),
+    [
+      ['review', 4],
+      ['tdd', 3],
+      ['worker', 1],
+    ],
+  );
+  assert.deepEqual(tallyPairs({}), []);
+  assert.equal(tallyPairs('unknown'), undefined);
+  assert.equal(tallyPairs(undefined), undefined);
+
+  assert.equal(jobIdLabel({ id: 'J005', size: 'S' }), 'J005(S)');
+  assert.equal(jobIdLabel({ id: 'J006' }), 'J006');
+  // The brief revision shows only when the job has several; a record with no brief is `r?`.
+  const one = { rounds: [{ round: 1, reviewRound: 2 }] };
+  assert.equal(roundLabel(one, one.rounds[0]), 'R2');
+  const two = {
+    rounds: [
+      { round: 1, reviewRound: 1 },
+      { round: 2, reviewRound: 1 },
+      { round: 'unknown', reviewRound: 1 },
+    ],
+  };
+  assert.deepEqual(
+    two.rounds.map((round) => roundLabel(two, round)),
+    ['r1·R1', 'r2·R1', 'r?·R1'],
+  );
+
+  // One color per record verdict group, shared by the Claude pane and the Pi panel; a verdict outside the groups has none.
+  assert.deepEqual(
+    ['passed', 'changes-requested', 'failed', 'partial', 'running', 'unknown'].map((verdict) =>
+      recordColor({ verdict }),
+    ),
+    ['success', 'warning', 'error', 'warning', 'dim', undefined],
+  );
+
+  const found = (usedSkills, usedReferences, usedHostGuides = {}) => ({
+    found: true,
+    usedSkills,
+    usedReferences,
+    usedHostGuides,
+  });
+  const worker = (id) => ({ host: 'claude', kind: 'agent', id });
+  const jobs = [
+    {
+      rounds: [
+        {
+          entries: [
+            { role: 'worker', runs: [worker('a1'), worker('a2')] },
+            { role: 'reviewer', runs: [worker('r1')] },
+            { role: 'unknown', runs: [worker('x1')] },
+            { role: 'worker', runs: [worker('a1')] },
+          ],
+        },
+      ],
+    },
+  ];
+  const usages = new Map([
+    [runKey(worker('a1')), found({ 'isswf-tdd': 1 }, { '.agents/roles/worker.md': 1 })],
+    [runKey(worker('a2')), found({}, {})],
+    [runKey(worker('r1')), found({}, {})],
+  ]);
+  const rows = agentRoleRows(jobs, (run) => usages.get(runKey(run)), { x1: 'isswf:isswf-planner' });
+  assert.deepEqual(
+    rows.map(({ role, runs, profile }) => [role, runs.length, profile]),
+    [
+      ['worker', 2, { followed: 1, total: 2 }],
+      ['reviewer', 1, { followed: 0, total: 1 }],
+      ['planner', 1, undefined],
+    ],
+    'a run cited twice counts once; the planner has no profile mark and an unresolved run says nothing about it',
+  );
+  assert.deepEqual(rows[0].summary.skills, { 'isswf-tdd': 1 });
+  assert.equal(rows[1].summary.noReads, true);
+  assert.equal(rows[2].summary.resolved, 0);
+}
