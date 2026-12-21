@@ -4563,11 +4563,7 @@ console.log(JSON.stringify({ result, descendantAlive, elapsedMs: Date.now() - st
     assert.match(worker, /^tools: Bash, apply_patch$/mu);
     assert.match(worker, /Before task work, Read the shared `\.agents\/roles\/worker\.md`/u);
     for (const role of ['isswf-reviewer', 'isswf-researcher', 'isswf-planner'])
-      assert.match(
-        await readFile(profile(role), 'utf8'),
-        /^tools: read, glob, grep, skill$/mu,
-        `${role} names its read tools`,
-      );
+      assert.doesNotMatch(await readFile(profile(role), 'utf8'), /^tools:/mu, `${role} names no tool`);
     const mutatedCodex = join(root, 'mutated-codex-profiles');
     await cp(join(source, '.agents/hosts'), join(mutatedCodex, '.agents/hosts'), { recursive: true });
     const codexWorker = join(mutatedCodex, '.agents/hosts/codex/agents/isswf-worker.md');
@@ -4593,7 +4589,11 @@ console.log(JSON.stringify({ result, descendantAlive, elapsedMs: Date.now() - st
     assert.match(worker, /^tools: read, shell, edit, write, patch$/mu);
     assert.match(worker, /Before task work, Read the shared `\.agents\/roles\/worker\.md`/u);
     for (const role of ['isswf-reviewer', 'isswf-researcher', 'isswf-planner'])
-      assert.doesNotMatch(await readFile(profile(role), 'utf8'), /^tools:/mu, `${role} names no tool`);
+      assert.match(
+        await readFile(profile(role), 'utf8'),
+        /^tools: read, glob, grep, skill$/mu,
+        `${role} names its read tools`,
+      );
     const mutatedOpencode = join(root, 'mutated-opencode-profiles');
     await cp(join(source, '.agents/hosts'), join(mutatedOpencode, '.agents/hosts'), { recursive: true });
     await writeFile(
