@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
@@ -9,6 +10,7 @@ const load = (name) => import(pathToFileURL(join(source, name)));
 const { HEREDOC, QUOTED, tokenize, checkCommand, guardCommand } = await load('tools/isswf-command-core.mjs');
 const { initRepository } = await load('tests/support/git-fixture.mjs');
 const { default: registerGuard } = await load('tools/isswf-command-guard-pi-extension.mjs');
+const { checkRecordLocation } = await load('tools/isswf-record-guard-core.mjs');
 const fallbackPins = {
   acpx: { name: 'acpx', version: '0.26.0', bin: 'acpx' },
   adapters: {
@@ -815,6 +817,147 @@ assert.match(
       pin.version,
       `${pin.name} is locked at its pinned version in delegation/package-lock.json`,
     );
+  }
+}
+// The Codex PreToolUse hook applies the Pi worker's command and record guards to a Codex worker: it reads the hook's stdin and prints
+// the deny output with the same reason text, or nothing for an allowed call; an unknown tool or unreadable input is denied.
+{
+  const checkout = await mkdtemp(join(tmpdir(), 'isswf-codex-hook-'));
+  const other = await mkdtemp(join(tmpdir(), 'isswf-codex-hook-other-'));
+  try {
+    const hookPath = join(source, 'tools/isswf-codex-guard-hook.mjs');
+    const hook = (input, args = ['--checkout', checkout]) =>
+      spawnSync(process.execPath, [hookPath, ...args], {
+        input: typeof input === 'string' ? input : JSON.stringify(input),
+        encoding: 'utf8',
+        windowsHide: true,
+        timeout: 30000,
+      });
+    const event = (tool_name, tool_input, cwd = checkout) => ({
+      session_id: 's',
+      turn_id: 't',
+      transcript_path: null,
+      cwd,
+      hook_event_name: 'PreToolUse',
+      model: 'gpt-6.2-sol',
+      permission_mode: 'default',
+      tool_name,
+      tool_input,
+      tool_use_id: 'u',
+    });
+    const denial = (reason) =>
+      `${JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } })}\n`;
+    const denies = (result, reason, label) => {
+      assert.equal(result.status, 0, `${label}: ${result.stderr}`);
+      assert.equal(result.stdout, denial(reason), label);
+    };
+    const patch = (...lines) => `*** Begin Patch\n${lines.join('\n')}\n*** End Patch\n`;
+    const recordPath = (root) => join(root, '.factory/initiatives/I0001/jobs/J001/A009.md');
+
+    // A shell call goes through the command guard.
+    const install = 'npm install left-pad';
+    denies(hook(event('Bash', { command: install })), guardCommand(install).deny, 'package install');
+    const waiting = 'gh run watch 1';
+    denies(hook(event('Bash', { command: waiting })), guardCommand(waiting).deny, 'CI wait');
+    for (const command of ['ls -la', 'git status --short', 'node tests/isswf-dispatch.mjs .']) {
+      const result = hook(event('Bash', { command }));
+      assert.deepEqual([result.status, result.stdout], [0, ''], `a plain command is allowed: ${command}`);
+    }
+    // A pinned delegation install whose prefix does not hold the release's lockfile is refused with the Pi adapter's reason.
+    const pinned = hook(event('Bash', { command: 'npm ci --prefix /tmp/none/isswf/acpx --ignore-scripts' }));
+    assert.equal(pinned.status, 0, pinned.stderr);
+    const pinnedReason = JSON.parse(pinned.stdout).hookSpecificOutput.permissionDecisionReason;
+    assert.ok(
+      pinnedReason.startsWith('isSWF command guard (package-acquisition): Package acquisition is refused.') &&
+        pinnedReason.includes("must hold the release's delegation/package.json"),
+      pinnedReason,
+    );
+
+    // A patch goes through the record guard for each path it touches.
+    const outside = recordPath(other);
+    const refusedWrite = checkRecordLocation({ path: outside, assignment: { checkout } }).deny;
+    assert.equal(typeof refusedWrite, 'string');
+    denies(
+      hook(event('apply_patch', { command: patch(`*** Add File: ${outside}`, '+x') })),
+      refusedWrite,
+      'record outside',
+    );
+    denies(
+      hook(
+        event('apply_patch', {
+          command: patch('*** Add File: src/ok.txt', '+x', `*** Update File: ${outside}`, '@@', '-a', '+b'),
+        }),
+      ),
+      refusedWrite,
+      'a second path outside',
+    );
+    denies(
+      hook(event('apply_patch', { command: patch(`*** Delete File: ${outside}`) })),
+      refusedWrite,
+      'a deleted record',
+    );
+    denies(
+      hook(
+        event('apply_patch', {
+          command: patch('*** Update File: src/a.txt', `*** Move to: ${outside}`, '@@', '-a', '+b'),
+        }),
+      ),
+      refusedWrite,
+      'a moved file',
+    );
+    const relative = hook(
+      event(
+        'apply_patch',
+        { command: patch('*** Add File: ../x/.factory/initiatives/I0001/jobs/J001/A009.md', '+x') },
+        join(checkout, 'sub'),
+      ),
+    );
+    assert.equal(relative.status, 0, relative.stderr);
+    assert.equal(
+      JSON.parse(relative.stdout).hookSpecificOutput.permissionDecision,
+      'deny',
+      'a relative path resolves against the hook cwd',
+    );
+    for (const command of [
+      patch('*** Add File: src/ok.txt', '+x'),
+      patch(`*** Add File: ${recordPath(checkout)}`, '+x'),
+      patch('*** Update File: README.md', '@@', '-a', '+b', '*** Delete File: old.txt'),
+    ]) {
+      const result = hook(event('apply_patch', { command }));
+      assert.deepEqual([result.status, result.stdout], [0, ''], `an edit inside the checkout is allowed: ${command}`);
+    }
+
+    // Anything the hook cannot read or does not know is denied, never allowed silently.
+    for (const [label, input] of [
+      ['an unknown tool', event('web_search', { query: 'x' })],
+      ['an MCP tool', event('mcp__server__tool', {})],
+      ['a Bash call without a command', event('Bash', {})],
+      ['a Bash call with a non-string command', event('Bash', { command: ['ls'] })],
+      ['an apply_patch call without a patch', event('apply_patch', {})],
+      ['an apply_patch call that names no file', event('apply_patch', { command: '*** Begin Patch\n*** End Patch\n' })],
+      ['an event without a tool name', { hook_event_name: 'PreToolUse', cwd: checkout }],
+      ['malformed JSON', '{not json'],
+      ['no input', ''],
+      ['a non-object event', '[1]'],
+    ]) {
+      const result = hook(input);
+      assert.equal(result.status, 0, `${label}: ${result.stderr}`);
+      const output = JSON.parse(result.stdout).hookSpecificOutput;
+      assert.deepEqual(
+        [output.hookEventName, output.permissionDecision, typeof output.permissionDecisionReason],
+        ['PreToolUse', 'deny', 'string'],
+        label,
+      );
+      assert.notEqual(output.permissionDecisionReason, '', label);
+    }
+    // Without the assigned checkout the record guard has nothing to compare with, so even a plain call is denied.
+    for (const args of [[], ['--checkout', 'relative/dir']]) {
+      const result = hook(event('Bash', { command: 'ls' }), args);
+      assert.equal(JSON.parse(result.stdout).hookSpecificOutput.permissionDecision, 'deny', args.join(' '));
+    }
+  } finally {
+    await rm(checkout, { recursive: true, force: true });
+    await rm(other, { recursive: true, force: true });
   }
 }
 console.log('PASS command guard');
