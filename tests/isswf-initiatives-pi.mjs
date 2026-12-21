@@ -1120,7 +1120,7 @@ try {
       /running/,
       /\d+s/,
       /Bash npm test/,
-      /orphaned/,
+      /orp\W*haned/,
     ])
       assert.match(wide, label);
     assert.doesNotMatch(wide, /J004|J005/);

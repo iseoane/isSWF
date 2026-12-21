@@ -233,9 +233,9 @@ assert.deepEqual(
   const { panelCards } = await load('tools/isswf-initiatives-pi-extension.mjs');
   const snapshot = (retrospectivePending) => ({ initiatives: [], unopened: [], retrospectivePending });
   const cards = (retrospectivePending) =>
-    panelCards(snapshot(retrospectivePending), new Map(), { shown: [], omitted: 0 }).filter((card) =>
-      /retrospective/u.test(card.join(' ')),
-    );
+    panelCards(snapshot(retrospectivePending), new Map(), { shown: [], omitted: 0 })
+      .map((card) => card.map((line) => line.text ?? line))
+      .filter((card) => /retrospective/u.test(card.join(' ')));
   assert.deepEqual(cards(pending), [['5 retrospective lines missing: I0045 I0046 I0047 +2']]);
   assert.deepEqual(cards(pending.slice(0, 2)), [['I0045 retrospective missing'], ['I0046 retrospective missing']]);
 }
@@ -259,7 +259,9 @@ assert.deepEqual(
   assert.deepEqual(renderLines(piWith(pending.slice(0, 2), null)), ['⚠ retrospective line missing: I0045 I0046']);
   const { panelCards } = await load('tools/isswf-initiatives-pi-extension.mjs');
   const card = (snapshot) =>
-    panelCards(snapshot, new Map(), { shown: [], omitted: 0 }).filter((c) => /retrospective/u.test(c.join(' ')));
+    panelCards(snapshot, new Map(), { shown: [], omitted: 0 })
+      .map((c) => c.map((line) => line.text ?? line))
+      .filter((c) => /retrospective/u.test(c.join(' ')));
   assert.deepEqual(card(piWith(pending, null)), [[`5 retrospective lines missing: I0045 I0046 I0047 +2 · ${hint}`]]);
   assert.deepEqual(card(piWith(pending, 40)), [['5 retrospective lines missing: I0045 I0046 I0047 +2']]);
 
