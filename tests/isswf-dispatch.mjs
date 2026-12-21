@@ -16,6 +16,7 @@ import {
   lstat,
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   realpath,
   rm,
@@ -25,6 +26,7 @@ import {
   unlink,
   writeFile,
 } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, posix, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -36,6 +38,7 @@ const fallbackPins = {
   adapters: {
     claude: { name: '@agentclientprotocol/claude-agent-acp', version: '0.117.1', bin: 'claude-agent-acp' },
     pi: { name: 'pi-acp', version: '0.0.36', bin: 'pi-acp' },
+    codex: { name: '@agentclientprotocol/codex-acp', version: '2.16.1', bin: 'codex-acp' },
   },
 };
 let ACPX_PINS = fallbackPins;
@@ -55,6 +58,9 @@ const adapterPin = (agent) => ACPX_PINS.adapters[agent];
 const adapterBinPath = (agent) =>
   join(pinnedPrefix, 'node_modules', ...adapterPin(agent).name.split('/'), 'dist/index.js');
 const fakePiBin = join(root, 'fake pi bin');
+const fakeOpencodeBin = join(root, 'fake opencode bin');
+const opencodeStandinPath = join(fakeOpencodeBin, 'opencode');
+const opencodeAcp = join(root, 'standin-opencode-acp.mjs');
 const realSource = await realpath(source);
 const nativeReadRule = (path, subtree = false) => {
   const text =
@@ -72,6 +78,12 @@ const BRIEF = '.factory/initiatives/I0001/jobs/J001/brief-r1.md';
 const MEDIUM_BRIEF = '.factory/initiatives/I0001/jobs/J001/brief-r3.md';
 const CLAUDE_MODEL = 'anthropic/test-model';
 const PI_MODEL = 'nan/test-model';
+const CODEX_MODEL = 'gpt-6.2-sol';
+const OPENCODE_MODEL = 'opencode/deepseek-v4.1-flash-free';
+const ADAPTER_NAMES = { claude: 'claude-agent-acp', pi: 'pi-acp', codex: 'codex-acp' };
+// The session-flag hook key and hash the stand-in Codex app-server lists; a real Codex derives both, the launch only passes them on.
+const HOOK_KEY = '/<session-flags>/config.toml:pre_tool_use:0:0';
+const HOOK_HASH = `sha256:${'ab'.repeat(32)}`;
 const TOOL_REFUSAL = '{"ok":false,"code":"unreadable","detail":"the task file is unreadable"}';
 const { reviewHandoff } = await import(pathToFileURL(join(source, 'tools/isswf-handoff.mjs')).href);
 
@@ -85,6 +97,8 @@ const profileBody = async (path) => {
 };
 const claudeWorkerProfile = await profileBody('.agents/hosts/claude/agents/isswf-worker.md');
 const piWorkerProfile = await profileBody('.agents/hosts/pi/agents/isswf-worker.md');
+const codexWorkerProfile = await profileBody('.agents/hosts/codex/agents/isswf-worker.md').catch(() => undefined);
+const opencodeWorkerProfile = await profileBody('.agents/hosts/opencode/agents/isswf-worker.md').catch(() => undefined);
 const exists = (path) =>
   stat(path).then(
     () => true,
@@ -125,6 +139,18 @@ const selection = {
       'isswf-reviewer': { model: PI_MODEL, effort: 'low' },
       'isswf-planner': { model: PI_MODEL, effort: 'low' },
     },
+    codex: {
+      'isswf-worker': { model: CODEX_MODEL, effort: 'high' },
+      'isswf-researcher': { model: CODEX_MODEL, effort: 'low' },
+      'isswf-reviewer': { model: CODEX_MODEL, effort: 'low' },
+      'isswf-planner': { model: CODEX_MODEL, effort: 'low' },
+    },
+    opencode: {
+      'isswf-worker': { model: OPENCODE_MODEL, effort: 'high' },
+      'isswf-researcher': { model: OPENCODE_MODEL, effort: 'low' },
+      'isswf-reviewer': { model: OPENCODE_MODEL, effort: 'low' },
+      'isswf-planner': { model: OPENCODE_MODEL, effort: 'low' },
+    },
     standin: {
       'isswf-researcher': { model: CLAUDE_MODEL, effort: 'low' },
     },
@@ -141,7 +167,7 @@ const acpxConfig = {
 // A stand-in ACP agent reached through acpx: it advertises model and both effort option names and answers one prompt without any model call.
 const standinSource = (adapterName = 'standin-acp', adapterVersion = '9.8.7') => `
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 const mode = process.env.STANDIN_MODE || 'ok';
@@ -154,21 +180,25 @@ const record = {
   script: process.argv[1],
   home: process.env.HOME ?? null,
   userProfile: process.env.USERPROFILE ?? null,
-  env: { PI_SUBAGENT_EXTENSION_BINDINGS: process.env.PI_SUBAGENT_EXTENSION_BINDINGS, ISSWF_GIT_EVIDENCE_BINDINGS: process.env.ISSWF_GIT_EVIDENCE_BINDINGS, PI_ACP_PI_COMMAND: process.env.PI_ACP_PI_COMMAND, ENABLE_TOOL_SEARCH: process.env.ENABLE_TOOL_SEARCH },
+  env: { PI_SUBAGENT_EXTENSION_BINDINGS: process.env.PI_SUBAGENT_EXTENSION_BINDINGS, ISSWF_GIT_EVIDENCE_BINDINGS: process.env.ISSWF_GIT_EVIDENCE_BINDINGS, PI_ACP_PI_COMMAND: process.env.PI_ACP_PI_COMMAND, ENABLE_TOOL_SEARCH: process.env.ENABLE_TOOL_SEARCH, CODEX_CONFIG: process.env.CODEX_CONFIG },
   bindingEnvKeys: Object.keys(process.env).filter(key => ['PI_SUBAGENT_EXTENSION_BINDINGS', 'ISSWF_GIT_EVIDENCE_BINDINGS'].includes(key.toUpperCase())).sort(),
   path: Object.entries(process.env).find(([key]) => key.toUpperCase() === 'PATH')?.[1] ?? '',
   piAgentDir: piAgentDir ?? null,
   piSettings: piSettingsPath && existsSync(piSettingsPath) ? JSON.parse(readFileSync(piSettingsPath, 'utf8')) : null,
 };
+const opencodeDir = process.env.OPENCODE_CONFIG_DIR;
+const opencodePlugin = opencodeDir ? join(opencodeDir, 'plugins', 'isswf-guard.js') : undefined;
+record.opencode = opencodeDir ? { configDir: opencodeDir, projectConfig: process.env.OPENCODE_DISABLE_PROJECT_CONFIG ?? null, projectConfigDisable: process.env.OPENCODE_CONFIG_PROJECT_DISABLE ?? null, plugin: existsSync(opencodePlugin) ? readFileSync(opencodePlugin, 'utf8') : null, config: existsSync(join(opencodeDir, 'opencode.json')) ? JSON.parse(readFileSync(join(opencodeDir, 'opencode.json'), 'utf8')) : null, dirMode: statSync(opencodeDir).mode & 0o777 } : null;
 record.runJsonAtLaunch = process.env.STANDIN_RUN_JSON && existsSync(process.env.STANDIN_RUN_JSON) ? JSON.parse(readFileSync(process.env.STANDIN_RUN_JSON, 'utf8')) : null;
 writeFileSync(process.env.STANDIN_RECORD, JSON.stringify(record));
 if (process.env.STANDIN_SELF_PID) writeFileSync(process.env.STANDIN_SELF_PID, String(process.pid));
 const option = (id, category, values) => ({ id, name: id, type: 'select', ...(category ? { category } : {}), currentValue: values[0], options: values.map(value => ({ value, name: value })) });
 let configOptions = [
-  option('model', 'model', ['default', '${CLAUDE_MODEL}', '${PI_MODEL}']),
+  option('model', 'model', ['default', '${CLAUDE_MODEL}', '${PI_MODEL}', '${CODEX_MODEL}', '${OPENCODE_MODEL}']),
   option('mode', undefined, ['default', 'acceptEdits', 'plan', 'auto', 'bypassPermissions']),
   option('effort', undefined, ['off', 'low', 'medium', 'high']),
   option('thought_level', undefined, ['off', 'low', 'medium', 'high']),
+  option('reasoning_effort', undefined, ['low', 'medium', 'high']),
 ];
 const send = message => process.stdout.write(JSON.stringify(message) + '\\n');
 const rl = createInterface({ input: process.stdin });
@@ -231,6 +261,27 @@ rl.on('line', line => {
 });
 rl.on('close', () => { if (mode !== 'hang') process.exit(0); });
 `;
+// A stand-in for the bundled Codex's `app-server`: it answers `initialize` and `hooks/list` for one session-flag hook, which it reports
+// trusted only when the `-c hooks=<toml>` override carries that hook's key and hash under `state` (STANDIN_CODEX_MODE: trusted, untrusted or fail).
+const standinCodexSource = `
+import { appendFileSync } from 'node:fs';
+import { createInterface } from 'node:readline';
+const mode = process.env.STANDIN_CODEX_MODE || 'trusted';
+const record = entry => process.env.STANDIN_CODEX_RECORD && appendFileSync(process.env.STANDIN_CODEX_RECORD, JSON.stringify(entry) + '\\n');
+const argv = process.argv.slice(2);
+record({ argv, codexConfig: process.env.CODEX_CONFIG ?? null });
+if (mode === 'fail') process.exit(3);
+const override = argv[argv.indexOf('-c') + 1] ?? '';
+const trusted = mode === 'trusted' && override.includes(${JSON.stringify(`${JSON.stringify(HOOK_KEY)} = { "trusted_hash" = ${JSON.stringify(HOOK_HASH)} }`)});
+const send = message => process.stdout.write(JSON.stringify(message) + '\\n');
+createInterface({ input: process.stdin }).on('line', line => {
+  if (!line.trim()) return;
+  const message = JSON.parse(line);
+  record({ message });
+  if (message.method === 'initialize') send({ id: message.id, result: { userAgent: 'standin-codex', codexHome: '/standin' } });
+  else if (message.method === 'hooks/list') send({ id: message.id, result: { data: [{ cwd: message.params.cwds[0], hooks: [{ key: ${JSON.stringify(HOOK_KEY)}, eventName: 'preToolUse', source: 'sessionFlags', trustStatus: trusted ? 'trusted' : 'untrusted', currentHash: ${JSON.stringify(HOOK_HASH)} }], warnings: [], errors: [] }] } });
+});
+`;
 const quoteArg = (value) =>
   /[\s"'\\]/u.test(value) ? `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"` : value;
 const standinCommand = `${quoteArg(process.execPath)} ${quoteArg(standin)}`;
@@ -256,9 +307,14 @@ if (marker) writeFileSync(marker, JSON.stringify({ argv: args, tools, errors, bi
 // PowerShell spells the variable `Path`; a copy of the environment that kept it beside `PATH` would hide the stand-in Pi directory.
 const envFor = (name, mode) => ({
   ...Object.fromEntries(
-    Object.entries(process.env).filter(([key]) => !['PATH', 'ENABLE_TOOL_SEARCH'].includes(key.toUpperCase())),
+    Object.entries(process.env).filter(
+      ([key]) =>
+        !['PATH', 'ENABLE_TOOL_SEARCH', 'CODEX_CONFIG', 'CODEX_PATH'].includes(key.toUpperCase()) &&
+        !key.toUpperCase().startsWith('OPENCODE_'),
+    ),
   ),
   PATH: `${fakePiBin}${delimiter}${process.env.PATH ?? ''}`,
+  OPENCODE_PATH: opencodeStandinPath,
   PI_SUBAGENT_EXTENSION_BINDINGS: 'inherited-coordinator-binding',
   ISSWF_GIT_EVIDENCE_BINDINGS: 'inherited-claude-binding',
   PI_CODING_AGENT_DIR: join(root, 'pi-agent'),
@@ -272,6 +328,7 @@ const envFor = (name, mode) => ({
   STANDIN_RUN_JSON: join(root, `${name}.records`, 'run.json'),
   STANDIN_SELF_PID: join(root, `${name}.standin.pid`),
   FAKE_PI_RECORD: join(root, `${name}.fake-pi.json`),
+  STANDIN_CODEX_RECORD: join(root, `${name}.codex.jsonl`),
 });
 const cli = (name, args, mode = 'ok', env = envFor(name, mode)) =>
   spawnSync(process.execPath, [cliPath, ...args], { encoding: 'utf8', windowsHide: true, env, timeout: 30000 });
@@ -328,6 +385,13 @@ try {
   await put(join(fakePiBin, 'pi'), `#!${process.execPath}\n${fakePiSource}`);
   await chmod(join(fakePiBin, 'pi'), 0o755);
   await put(join(fakePiBin, 'pi-launcher.js'), fakePiSource);
+  // A stand-in `opencode`: `--version` prints STANDIN_OPENCODE_VERSION (`fail` exits 1); any other call is the stand-in ACP agent behind `acp`.
+  await put(opencodeAcp, standinSource('opencode', '2.5.1'));
+  await put(
+    opencodeStandinPath,
+    `#!${process.execPath}\nif (process.argv[2] === '--version') {\n  if (process.env.STANDIN_OPENCODE_VERSION === 'fail') process.exit(1);\n  console.log(process.env.STANDIN_OPENCODE_VERSION ?? '2.5.1');\n} else import(${JSON.stringify(pathToFileURL(opencodeAcp).href)});\n`,
+  );
+  await chmod(opencodeStandinPath, 0o755);
   await put(
     join(fakePiBin, 'pi.cmd'),
     `@echo off\r\n"${process.execPath.replaceAll('%', '%%')}" "%~dp0pi-launcher.js" %*\r\n`,
@@ -336,18 +400,21 @@ try {
   const pinnedModules = join(pinnedPrefix, 'node_modules');
   await mkdir(pinnedModules, { recursive: true });
   await symlink(hostAcpx, join(pinnedModules, 'acpx'), process.platform === 'win32' ? 'junction' : 'dir');
-  for (const agent of ['claude', 'pi']) {
+  for (const agent of ['claude', 'pi', 'codex']) {
     const pin = adapterPin(agent);
     const packageRoot = join(pinnedModules, ...pin.name.split('/'));
     await put(
       join(packageRoot, 'package.json'),
       `${JSON.stringify({ name: pin.name, version: pin.version, bin: { [pin.bin]: 'dist/index.js' } }, null, 2)}\n`,
     );
-    await put(
-      join(packageRoot, 'dist/index.js'),
-      standinSource(agent === 'claude' ? 'claude-agent-acp' : 'pi-acp', pin.version),
-    );
+    await put(join(packageRoot, 'dist/index.js'), standinSource(ADAPTER_NAMES[agent], pin.version));
   }
+  // codex-acp starts the `@openai/codex` package it resolves from its own location; the stand-in sits where that resolution lands.
+  await put(
+    join(pinnedModules, '@openai/codex/package.json'),
+    `${JSON.stringify({ name: '@openai/codex', version: '0.0.0-standin', bin: { codex: 'bin/codex.js' } }, null, 2)}\n`,
+  );
+  await put(join(pinnedModules, '@openai/codex/bin/codex.js'), standinCodexSource);
   assert.notEqual(project, await realpath(source), 'the fixture checkout is separate from the factory');
   await put(join(project, '.factory/dispatch-selection.json'), selectionText);
   await put(join(project, '.factory/initiatives/I0001/plan.md'), plan('in-progress'));
@@ -382,7 +449,7 @@ try {
   {
     const hostManifest = JSON.parse(await readFile(join(source, 'tooling/host-tests/package.json'), 'utf8'));
     const hostLock = JSON.parse(await readFile(join(source, 'tooling/host-tests/package-lock.json'), 'utf8'));
-    for (const pin of [ACPX_PINS.acpx, ACPX_PINS.adapters.pi, ACPX_PINS.adapters.claude]) {
+    for (const pin of [ACPX_PINS.acpx, ...Object.values(ACPX_PINS.adapters)]) {
       assert.equal(
         hostManifest.dependencies[pin.name],
         pin.version,
@@ -1152,8 +1219,613 @@ try {
     assert.ok(parsedOptions(await readFile(join(recordDir, 'stream.ndjson'), 'utf8')).includes('effort=high'));
   }
 
+  // A Codex worker launches through the pinned acpx and the pinned codex adapter with the selection's model and effort, passes the guard, and carries a trusted PreToolUse hook.
+  // No `agentCommand`: the launch runs the pinned codex adapter resolved from the prefix, which the fixture fills with the stand-in.
+  const codexLaunch = (name, options = {}) =>
+    dispatch({
+      project,
+      agent: 'codex',
+      role: 'isswf-worker',
+      task: workerTask(),
+      recordDir: recordDirFor(name),
+      acpx,
+      env: envFor(name, 'ok'),
+      timeoutMs: 20000,
+      ...options,
+    }).then(
+      (result) => result,
+      (error) => error,
+    );
+  const codexRecord = async (name) =>
+    (await readFile(envFor(name, 'ok').STANDIN_CODEX_RECORD, 'utf8'))
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line));
+  {
+    const name = 'codex-ok';
+    const result = await codexLaunch(name);
+    assert.equal(result.status, 'finished', `${result.code ?? ''} ${result.message ?? result.reason ?? ''}`);
+    assert.deepEqual(
+      [result.agent, result.acpxAgent, result.model, result.effort, result.effortOption, result.role],
+      ['codex', 'codex', CODEX_MODEL, 'high', 'reasoning_effort', 'isswf-worker'],
+    );
+    assert.deepEqual(result.adapter, { name: 'codex-acp', version: adapterPin('codex').version });
+    const runJson = JSON.parse(await readFile(join(recordDirFor(name), 'run.json'), 'utf8'));
+    assert.deepEqual(
+      [runJson.agent, runJson.model, runJson.effort, runJson.role],
+      ['codex', CODEX_MODEL, 'high', 'isswf-worker'],
+    );
+    const argv = result.argv;
+    const modelAt = argv.indexOf('--model');
+    assert.equal(argv[modelAt + 1], CODEX_MODEL);
+    assert.deepEqual(argv.slice(-3), ['exec', '--config-option', 'reasoning_effort=high']);
+    assert.ok(
+      parsedOptions(await readFile(join(recordDirFor(name), 'stream.ndjson'), 'utf8')).includes(
+        'reasoning_effort=high',
+      ),
+    );
+    // The profile is delivered in the task text, as for Pi: codex-acp has no system-prompt option.
+    assert.ok((await savedPrompt(name)).startsWith(codexWorkerProfile ?? 'no codex profile'));
+
+    // The adapter receives the guard hook and its trust in CODEX_CONFIG, taken from the Codex app-server's `hooks/list`.
+    const recorded = JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
+    const config = JSON.parse(recorded.env.CODEX_CONFIG);
+    const [matcher] = config.hooks.PreToolUse;
+    assert.equal(matcher.matcher, '');
+    assert.equal(matcher.hooks.length, 1);
+    assert.equal(matcher.hooks[0].type, 'command');
+    assert.equal(
+      matcher.hooks[0].command,
+      `${quoteArg(process.execPath)} ${quoteArg(join(realSource, 'tools/isswf-codex-guard-hook.mjs'))} --checkout ${quoteArg(project)} --branch feature`,
+    );
+    assert.deepEqual(config.hooks.state, { [HOOK_KEY]: { trusted_hash: HOOK_HASH } });
+    // Codex's workspace-write sandbox keeps `.git` and `.agents` read-only, so the worker runs without it and the hook is its boundary.
+    assert.equal(config.sandbox_mode, 'danger-full-access');
+    assert.deepEqual(Object.keys(config).sort(), ['hooks', 'sandbox_mode']);
+
+    // Two app-server runs: the first lists the untrusted hook, the second confirms it trusted; neither writes Codex's configuration.
+    const events = await codexRecord(name);
+    const starts = events.filter((event) => event.argv);
+    assert.equal(starts.length, 2);
+    for (const start of starts) {
+      assert.equal(start.argv[0], 'app-server');
+      assert.equal(start.argv[1], '-c');
+      assert.ok(
+        start.argv[2].startsWith('hooks={ "PreToolUse" = [{ "matcher" = "", "hooks" = [{ "type" = "command"'),
+        start.argv[2],
+      );
+    }
+    assert.equal(starts[0].argv[2].includes('trusted_hash'), false);
+    assert.equal(starts[1].argv[2].includes(`"trusted_hash" = "${HOOK_HASH}"`), true);
+    const methods = events.filter((event) => event.message).map((event) => event.message.method);
+    assert.deepEqual(methods, ['initialize', 'initialized', 'hooks/list', 'initialize', 'initialized', 'hooks/list']);
+    assert.deepEqual(events.find((event) => event.message?.method === 'hooks/list').message.params, {
+      cwds: [project],
+    });
+  }
+
+  // The operator's CODEX_CONFIG stays; a hook of its own is refused, since only the isSWF hook's trust is passed on.
+  {
+    const name = 'codex-operator-config';
+    const operator = JSON.stringify({ model_provider: 'gateway', sandbox_workspace_write: { network_access: true } });
+    const result = await codexLaunch(name, { env: { ...envFor(name, 'ok'), CODEX_CONFIG: operator } });
+    assert.equal(result.status, 'finished', result.code);
+    const config = JSON.parse(JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8')).env.CODEX_CONFIG);
+    assert.equal(config.model_provider, 'gateway');
+    assert.deepEqual(config.sandbox_workspace_write, { network_access: true });
+    assert.deepEqual(Object.keys(config.hooks.state), [HOOK_KEY]);
+
+    const own = 'codex-operator-hooks';
+    const refusal = await codexLaunch(own, {
+      env: { ...envFor(own, 'ok'), CODEX_CONFIG: JSON.stringify({ hooks: { PreToolUse: [] } }) },
+    });
+    assert.equal(refusal.code, 'codex-config-conflict', `${refusal.code}: ${refusal.message}`);
+    const sandboxed = 'codex-operator-sandbox';
+    const sandboxRefusal = await codexLaunch(sandboxed, {
+      env: { ...envFor(sandboxed, 'ok'), CODEX_CONFIG: JSON.stringify({ sandbox_mode: 'workspace-write' }) },
+    });
+    assert.equal(sandboxRefusal.code, 'codex-config-conflict', `${sandboxRefusal.code}: ${sandboxRefusal.message}`);
+    const invalid = 'codex-operator-invalid';
+    const malformed = await codexLaunch(invalid, { env: { ...envFor(invalid, 'ok'), CODEX_CONFIG: '{not json' } });
+    assert.equal(malformed.code, 'codex-config-invalid', `${malformed.code}: ${malformed.message}`);
+    for (const refused of [own, sandboxed, invalid]) {
+      assert.equal(await exists(recordDirFor(refused)), false, `${refused}: a refusal writes no record`);
+      assert.equal(await exists(envFor(refused, 'ok').STANDIN_RECORD), false, `${refused}: no adapter started`);
+    }
+  }
+
+  // The launch refuses before any model call when the hook is not confirmed trusted or the app-server fails.
+  for (const [mode, code] of [
+    ['untrusted', 'codex-hook-untrusted'],
+    ['fail', 'codex-hook-probe-failed'],
+  ]) {
+    const name = `codex-hook-${mode}`;
+    const refusal = await codexLaunch(name, { env: { ...envFor(name, 'ok'), STANDIN_CODEX_MODE: mode } });
+    assert.equal(refusal.code, code, `${mode}: ${refusal.code ?? refusal.status}: ${refusal.message ?? ''}`);
+    assert.equal(await exists(recordDirFor(name)), false, `${mode}: a refusal writes no record`);
+    assert.equal(await exists(envFor(name, 'ok').STANDIN_RECORD), false, `${mode}: no adapter started`);
+  }
+
+  // A worker in a linked worktree can commit: no sandbox stands between it and the repository's Git directory outside the worktree.
+  {
+    const name = 'codex-linked-worktree';
+    const worktree = join(root, `${name}.worktree`);
+    git('worktree', 'add', '-q', '-b', 'codex-linked', worktree);
+    const linked = await realpath(worktree);
+    const result = await codexLaunch(name, {
+      project: linked,
+      task: `${baseTask()}\ncheckout: ${linked}\nbranch: codex-linked\n`,
+    });
+    assert.equal(result.status, 'finished', `${result.code ?? ''} ${result.message ?? ''}`);
+    const config = JSON.parse(JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8')).env.CODEX_CONFIG);
+    assert.equal(config.sandbox_mode, 'danger-full-access');
+    assert.equal(config.sandbox_workspace_write, undefined);
+    assert.ok(
+      config.hooks.PreToolUse[0].hooks[0].command.endsWith(` --checkout ${quoteArg(linked)} --branch codex-linked`),
+    );
+    assert.equal(JSON.parse(await readFile(join(recordDirFor(name), 'run.json'), 'utf8')).project, linked);
+  }
+
+  // The dispatch guard refuses a Codex call for the same faults, with the same code, as a Claude call.
+  {
+    const faults = {
+      'no brief': (task) => task.replace(BRIEF, 'the brief'),
+      'unknown checkpoint': (task) => task.replace(`checkpoint ${checkpoint}`, `checkpoint ${'0'.repeat(40)}`),
+      'untracked brief': (task) => task.replace(BRIEF, BRIEF.replace('brief-r1', 'brief-r2')),
+    };
+    for (const [fault, mutate] of Object.entries(faults)) {
+      const claude = await run(`parity-claude-${fault.replaceAll(' ', '-')}`, 'ok', {
+        agent: 'claude',
+        task: mutate(workerTask()),
+      }).then(
+        () => undefined,
+        (error) => error.code,
+      );
+      assert.match(claude ?? '', /^refused-/u, `claude: ${fault} is refused`);
+      const name = `parity-codex-${fault.replaceAll(' ', '-')}`;
+      const codex = await codexLaunch(name, { task: mutate(workerTask()) });
+      assert.equal(codex.code, claude, `codex: ${fault} is refused as for claude`);
+      assert.equal(await exists(recordDirFor(name)), false, `${fault}: a refusal writes no record`);
+      assert.equal(await exists(envFor(name, 'ok').STANDIN_RECORD), false, `${fault}: no adapter started`);
+    }
+    const missing = await codexLaunch('parity-codex-entry', { selection: join(root, 'no-codex-selection.json') });
+    assert.equal(missing.code, 'selection-refused');
+  }
+
+  // A read-only role on Codex launches under the read-only sandbox with `--deny-all` and the read-only hook; only the worker keeps `danger-full-access`.
+  const readOnlyHookCommand = (flags) =>
+    `${quoteArg(process.execPath)} ${quoteArg(join(realSource, 'tools/isswf-codex-guard-hook.mjs'))} ${flags}`;
+  const evidenceToolNames = ['identity', 'diff', 'content'].map((tool) => `mcp__isswf_git_evidence__${tool}`);
+  const codexNotice = (tools) =>
+    `Tools available in this launch: ${tools.join(', ')}. Bash runs in a read-only sandbox, so a command that writes fails. Every other tool, including apply_patch, is denied; do not call one.`;
+  const codexConfigOf = async (name) =>
+    JSON.parse(JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8')).env.CODEX_CONFIG);
+  for (const role of ['isswf-researcher', 'isswf-planner']) {
+    const name = `codex-read-only-${role}`;
+    const result = await codexLaunch(name, { role, task: baseTask() });
+    assert.equal(result.status, 'finished', `${role}: ${result.code ?? ''} ${result.message ?? result.reason ?? ''}`);
+    assert.ok(result.argv.includes('--deny-all'), `${role}: acpx refuses escalation and file-change requests`);
+    assert.equal(result.argv.includes('--mcp-config'), false, `${role}: no evidence server`);
+    assert.equal(result.evidence, undefined, `${role}: only a reviewer carries an evidence route`);
+    const config = await codexConfigOf(name);
+    assert.equal(config.sandbox_mode, 'read-only', role);
+    assert.deepEqual(Object.keys(config).sort(), ['hooks', 'sandbox_mode'], role);
+    assert.equal(config.hooks.PreToolUse[0].hooks[0].command, readOnlyHookCommand('--read-only'), role);
+    assert.deepEqual(config.hooks.state, { [HOOK_KEY]: { trusted_hash: HOOK_HASH } }, `${role}: the hook is trusted`);
+    const prompt = await savedPrompt(name);
+    assert.ok(prompt.includes(`\n\n${codexNotice(['Bash'])}`), `${role}: the notice names Bash only: ${prompt}`);
+    assert.equal(JSON.parse(await readFile(join(recordDirFor(name), 'run.json'), 'utf8')).role, role);
+  }
+  {
+    const name = 'codex-worker-unchanged';
+    const result = await codexLaunch(name);
+    assert.equal(result.argv.includes('--deny-all'), false, 'a worker launch keeps its argv');
+    const config = await codexConfigOf(name);
+    assert.equal(config.sandbox_mode, 'danger-full-access');
+    assert.ok(config.hooks.PreToolUse[0].hooks[0].command.includes(' --checkout '));
+    assert.equal(config.hooks.PreToolUse[0].hooks[0].command.includes('--read-only'), false);
+  }
+  // On Windows the read-only launch passes the same arguments through the positional agent.
+  {
+    const name = 'codex-read-only-windows';
+    const result = await codexLaunch(name, { role: 'isswf-planner', task: baseTask(), platform: 'win32' });
+    assert.equal(result.status, 'finished', `${result.code ?? ''} ${result.message ?? result.reason ?? ''}`);
+    assert.ok(result.argv.includes('--deny-all'));
+    assert.equal(result.argv.includes('--agent'), false);
+    assert.equal(result.argv[result.argv.indexOf('codex') + 1], 'exec');
+    assert.equal((await codexConfigOf(name)).sandbox_mode, 'read-only');
+  }
+  // An operator entry under the evidence server's name is refused before any record or adapter, for every role.
+  for (const role of ['isswf-researcher', 'isswf-worker']) {
+    const name = `codex-operator-evidence-${role}`;
+    const refusal = await codexLaunch(name, {
+      role,
+      task: role === 'isswf-worker' ? workerTask() : baseTask(),
+      env: {
+        ...envFor(name, 'ok'),
+        CODEX_CONFIG: JSON.stringify({ mcp_servers: { isswf_git_evidence: { command: 'node' } } }),
+      },
+    });
+    assert.equal(refusal.code, 'codex-config-conflict', `${role}: ${refusal.code ?? refusal.status}`);
+    assert.equal(await exists(recordDirFor(name)), false, `${role}: a refusal writes no record`);
+    assert.equal(await exists(envFor(name, 'ok').STANDIN_RECORD), false, `${role}: no adapter started`);
+  }
+  {
+    const name = 'codex-operator-mcp-invalid';
+    const refusal = await codexLaunch(name, {
+      role: 'isswf-researcher',
+      task: baseTask(),
+      env: { ...envFor(name, 'ok'), CODEX_CONFIG: JSON.stringify({ mcp_servers: 'x' }) },
+    });
+    assert.equal(refusal.code, 'codex-config-invalid', `${refusal.code ?? refusal.status}`);
+  }
+  // The hook trust is confirmed for a read-only launch too.
+  {
+    const name = 'codex-read-only-untrusted';
+    const refusal = await codexLaunch(name, {
+      role: 'isswf-researcher',
+      task: baseTask(),
+      env: { ...envFor(name, 'ok'), STANDIN_CODEX_MODE: 'untrusted' },
+    });
+    assert.equal(refusal.code, 'codex-hook-untrusted', `${refusal.code ?? refusal.status}`);
+    assert.equal(await exists(recordDirFor(name)), false, 'a refusal writes no record');
+  }
+
+  // The CLI names codex among the agents it accepts.
+  {
+    const usage = cli('codex-usage', ['--project', project]);
+    assert.ok(JSON.parse(usage.stdout).detail.includes('--agent <claude|pi|codex|opencode>'));
+  }
+
+  // An OpenCode worker launches the installed `opencode acp` through the pinned acpx with the selection's model and effort, passes the guard, and runs under a per-run guard plugin.
+  const opencodeLaunch = (name, options = {}) =>
+    dispatch({
+      project,
+      agent: 'opencode',
+      role: 'isswf-worker',
+      task: workerTask(),
+      recordDir: recordDirFor(name),
+      acpx,
+      env: envFor(name, 'ok'),
+      timeoutMs: 20000,
+      ...options,
+    }).then(
+      (result) => result,
+      (error) => error,
+    );
+  const opencodeRecord = async (name) => JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
+  const withoutOpencode = (env) => {
+    const { OPENCODE_PATH: _executable, ...rest } = env;
+    return {
+      ...rest,
+      PATH: (env.PATH ?? '')
+        .split(delimiter)
+        .filter((dir) => dir !== fakeOpencodeBin && !existsSync(join(dir, 'opencode')))
+        .join(delimiter),
+    };
+  };
+  const OPENCODE_DENIED = {
+    edit: 'deny',
+    bash: 'deny',
+    shell: 'deny',
+    webfetch: 'deny',
+    websearch: 'deny',
+    subagent: 'deny',
+  };
+  // `external_directory` is an object: deny everything, then allow exactly the listed patterns (`*` first: the later match wins).
+  const OPENCODE_FACTORY = [`${realSource}/.agents/*`, `${realSource}/.factory/templates/*`];
+  const opencodeDenied = (...patterns) => ({
+    ...OPENCODE_DENIED,
+    external_directory: {
+      '*': 'deny',
+      ...Object.fromEntries([...patterns, ...OPENCODE_FACTORY].map((pattern) => [pattern, 'allow'])),
+    },
+  });
+  const handoffFiles = ({ handoff, envelope }) => [
+    ...new Set(
+      [
+        handoff.path,
+        envelope.diff.path,
+        envelope.reviewGuide?.copy,
+        envelope.checks?.path,
+        envelope.consumers?.path,
+        envelope.deltaDiff?.path,
+        ...(envelope.remergeDiffs ?? []).map((entry) => entry.path),
+      ].filter(Boolean),
+    ),
+  ];
+  // OpenCode can only allow a directory, so each handoff file is granted through its directory, once: the exact files are the hook's scope (`handoffFiles` of the plugin configuration).
+  const handoffDirectoryPatterns = (made) => [...new Set(handoffFiles(made).map((path) => `${dirname(path)}/*`))];
+  const readOnlyPlugin = (evidence, handoffPaths = []) =>
+    openCodePlugin({
+      readOnly: true,
+      evidence,
+      checkout: project,
+      factoryRoot: realSource,
+      handoffFiles: handoffPaths,
+    });
+  const opencodeTempDirs = async () => (await readdir(tmpdir())).filter((name) => name.startsWith('isswf-opencode-'));
+  const openCodePlugin = (config) =>
+    `import { createGuardPlugin } from ${JSON.stringify(pathToFileURL(join(realSource, 'tools/isswf-opencode-guard-plugin.mjs')).href)};\nexport default createGuardPlugin(${JSON.stringify(
+      {
+        nodePath: process.execPath,
+        hookScript: join(realSource, 'tools/isswf-opencode-guard-hook.mjs'),
+        ...config,
+      },
+    )});\n`;
+  const opencodeEvidenceTools = ['identity', 'diff', 'content'].map((tool) => `isswf_git_evidence_${tool}`);
+  const opencodeNotice = (evidence) =>
+    `Tools available in this launch: ${['read', 'glob', 'grep', 'skill', ...evidence].join(', ')}. Every other tool, including the shell, write, edit, patch, execute, subagent, websearch and question, is denied; do not call one.`;
+  const opencodeRefused = async (name, options, code) => {
+    const refusal = await opencodeLaunch(name, options);
+    assert.equal(refusal.code, code, `${name}: ${refusal.code ?? refusal.status}: ${refusal.message ?? ''}`);
+    assert.equal(await exists(recordDirFor(name)), false, `${name}: a refusal writes no record`);
+    assert.equal(await exists(envFor(name, 'ok').STANDIN_RECORD), false, `${name}: no adapter started`);
+    return refusal;
+  };
+  if (process.platform !== 'win32') {
+    {
+      const name = 'opencode-ok';
+      const result = await opencodeLaunch(name);
+      assert.equal(result.status, 'finished', `${result.code ?? ''} ${result.message ?? result.reason ?? ''}`);
+      assert.deepEqual(
+        [result.agent, result.acpxAgent, result.model, result.effort, result.effortOption, result.role],
+        ['opencode', 'opencode', OPENCODE_MODEL, 'high', 'effort', 'isswf-worker'],
+      );
+      assert.deepEqual(result.adapter, { name: 'opencode', version: '2.5.1' });
+      const runJson = JSON.parse(await readFile(join(recordDirFor(name), 'run.json'), 'utf8'));
+      assert.deepEqual(
+        [runJson.agent, runJson.model, runJson.effort, runJson.role],
+        ['opencode', OPENCODE_MODEL, 'high', 'isswf-worker'],
+      );
+      const argv = result.argv;
+      assert.equal(argv[argv.indexOf('--model') + 1], OPENCODE_MODEL);
+      assert.equal(argv[argv.indexOf('--agent') + 1], `${quoteArg(opencodeStandinPath)} acp`);
+      assert.deepEqual(argv.slice(-3), ['exec', '--config-option', 'effort=high']);
+      assert.ok(
+        parsedOptions(await readFile(join(recordDirFor(name), 'stream.ndjson'), 'utf8')).includes('effort=high'),
+      );
+      // The profile is delivered in the task text: OpenCode has no system-prompt option through acp.
+      assert.ok((await savedPrompt(name)).startsWith(opencodeWorkerProfile ?? 'no opencode profile'));
+
+      const { opencode } = await opencodeRecord(name);
+      assert.ok(opencode, 'the adapter runs under OPENCODE_CONFIG_DIR');
+      assert.equal(opencode.projectConfig, 'true');
+      assert.equal(opencode.projectConfigDisable, 'true');
+      assert.equal(opencode.dirMode, 0o700);
+      assert.equal(opencode.config, null, 'a worker has no permission or MCP configuration');
+      assert.equal(argv.includes('--deny-all'), false, 'a worker launch keeps its argv');
+      assert.equal(opencode.configDir.startsWith(`${project}`), false, 'the plugin directory is outside the checkout');
+      assert.equal(
+        opencode.plugin,
+        `import { createGuardPlugin } from ${JSON.stringify(pathToFileURL(join(realSource, 'tools/isswf-opencode-guard-plugin.mjs')).href)};\nexport default createGuardPlugin(${JSON.stringify(
+          {
+            nodePath: process.execPath,
+            hookScript: join(realSource, 'tools/isswf-opencode-guard-hook.mjs'),
+            checkout: project,
+            branch: 'feature',
+          },
+        )});\n`,
+      );
+      assert.equal(await exists(opencode.configDir), false, 'the plugin directory is removed after the run');
+    }
+
+    // The executable is found on PATH when OPENCODE_PATH is not set.
+    {
+      const name = 'opencode-path-lookup';
+      const { OPENCODE_PATH: _executable, ...base } = envFor(name, 'ok');
+      const result = await opencodeLaunch(name, {
+        env: { ...base, PATH: `${fakeOpencodeBin}${delimiter}${base.PATH}` },
+      });
+      assert.equal(result.status, 'finished', `${result.code ?? ''} ${result.message ?? ''}`);
+      assert.equal((await opencodeRecord(name)).script, opencodeStandinPath);
+    }
+    await opencodeRefused(
+      'opencode-not-found',
+      { env: withoutOpencode(envFor('opencode-not-found', 'ok')) },
+      'opencode-not-found',
+    );
+    await opencodeRefused(
+      'opencode-path-relative',
+      { env: { ...envFor('opencode-path-relative', 'ok'), OPENCODE_PATH: 'opencode' } },
+      'opencode-path-invalid',
+    );
+
+    // The minimum is 2.5.1; an older or unreadable version is refused before any record or adapter.
+    for (const [version, code] of [
+      ['2.5.0', 'opencode-version-too-old'],
+      ['1.9.9', 'opencode-version-too-old'],
+      ['not-a-version', 'opencode-version-unreadable'],
+      ['fail', 'opencode-version-unreadable'],
+    ]) {
+      const name = `opencode-version-${version.replaceAll('.', '-')}`;
+      const refusal = await opencodeRefused(
+        name,
+        { env: { ...envFor(name, 'ok'), STANDIN_OPENCODE_VERSION: version } },
+        code,
+      );
+      if (code === 'opencode-version-too-old') assert.ok(refusal.message.includes('2.5.1'), refusal.message);
+    }
+    // OpenCode 2.5.1 prints `opencode v2.5.1`.
+    for (const version of ['2.5.1', '2.6.0', '10.0.0', 'opencode v2.5.1', 'v2.6.0']) {
+      const name = `opencode-version-ok-${version.replaceAll(/[. ]/gu, '-')}`;
+      const result = await opencodeLaunch(name, { env: { ...envFor(name, 'ok'), STANDIN_OPENCODE_VERSION: version } });
+      assert.equal(result.status, 'finished', `${version}: ${result.code ?? ''} ${result.message ?? ''}`);
+      assert.equal(result.adapter.version, '2.5.1', 'the adapter version is the one the ACP agent reports');
+    }
+
+    // An operator's own configuration directory, inline configuration or configuration file would replace or add to the guard plugin: refused.
+    for (const variable of ['OPENCODE_CONFIG_DIR', 'OPENCODE_CONFIG_CONTENT', 'OPENCODE_CONFIG']) {
+      const name = `opencode-operator-${variable.toLowerCase()}`;
+      const refusal = await opencodeRefused(
+        name,
+        { env: { ...envFor(name, 'ok'), [variable]: join(root, 'operator-opencode') } },
+        'opencode-config-conflict',
+      );
+      assert.ok(refusal.message.includes(variable), refusal.message);
+    }
+
+    // The dispatch guard refuses an OpenCode call for the same faults, with the same code, as a Claude call.
+    {
+      const faults = {
+        'no brief': (task) => task.replace(BRIEF, 'the brief'),
+        'unknown checkpoint': (task) => task.replace(`checkpoint ${checkpoint}`, `checkpoint ${'0'.repeat(40)}`),
+        'untracked brief': (task) => task.replace(BRIEF, BRIEF.replace('brief-r1', 'brief-r2')),
+      };
+      for (const [fault, mutate] of Object.entries(faults)) {
+        const claude = await run(`parity-claude-opencode-${fault.replaceAll(' ', '-')}`, 'ok', {
+          agent: 'claude',
+          task: mutate(workerTask()),
+        }).then(
+          () => undefined,
+          (error) => error.code,
+        );
+        assert.match(claude ?? '', /^refused-/u, `claude: ${fault} is refused`);
+        await opencodeRefused(`parity-opencode-${fault.replaceAll(' ', '-')}`, { task: mutate(workerTask()) }, claude);
+      }
+      await opencodeRefused(
+        'parity-opencode-entry',
+        { selection: join(root, 'no-opencode-selection.json') },
+        'selection-refused',
+      );
+    }
+
+    // A reviewer, researcher or planner runs read-only: OpenCode's permissions deny edits, the shell, web access, subagents and outside directories, acpx refuses every approval request,
+    // and the plugin runs in its read-only mode. An unbound role has no MCP server.
+    for (const role of ['isswf-researcher', 'isswf-planner']) {
+      const name = `opencode-read-only-${role}`;
+      const result = await opencodeLaunch(name, { role, task: baseTask() });
+      assert.equal(result.status, 'finished', `${role}: ${result.code ?? ''} ${result.message ?? result.reason ?? ''}`);
+      assert.ok(result.argv.includes('--deny-all'), `${role}: acpx refuses every approval request`);
+      assert.equal(result.argv.includes('--mcp-config'), false, `${role}: no evidence server`);
+      assert.equal(result.evidence, undefined, `${role}: only a reviewer carries an evidence route`);
+      const { opencode } = await opencodeRecord(name);
+      assert.deepEqual(
+        opencode.config,
+        { permission: opencodeDenied() },
+        `${role}: denying permissions, the two factory directories and no mcp entry`,
+      );
+      assert.equal(opencode.plugin, readOnlyPlugin(false), role);
+      assert.equal(opencode.dirMode, 0o700);
+      assert.equal(await exists(opencode.configDir), false, `${role}: the configuration is removed after the run`);
+      assert.ok(
+        (await savedPrompt(name)).includes(`\n\n${opencodeNotice([])}`),
+        `${role}: the notice names the four read tools`,
+      );
+      assert.equal(JSON.parse(await readFile(join(recordDirFor(name), 'run.json'), 'utf8')).role, role);
+    }
+    // The read-only launch on Windows passes the same arguments through the positional agent.
+    {
+      const name = 'opencode-read-only-windows';
+      const result = await opencodeLaunch(name, { role: 'isswf-planner', task: baseTask(), platform: 'win32' });
+      assert.equal(result.status, 'finished', `${result.code ?? ''} ${result.message ?? result.reason ?? ''}`);
+      assert.ok(result.argv.includes('--deny-all'));
+      assert.equal(result.argv.includes('--agent'), false);
+      assert.equal(result.argv[result.argv.indexOf('opencode') + 1], 'exec');
+      const { opencode } = await opencodeRecord(name);
+      assert.deepEqual(opencode.config, { permission: opencodeDenied() });
+      assert.equal(opencode.plugin, readOnlyPlugin(false));
+    }
+    // A factory root whose path OpenCode's wildcard would read as a pattern refuses a researcher launch before a configuration directory or record exists.
+    for (const [label, character] of [
+      ['star', '*'],
+      ['question', '?'],
+    ]) {
+      const name = `opencode-hostile-root-${label}`;
+      const hostileRoot = join(root, `fac${character}tory`);
+      await cp(join(source, '.agents'), join(hostileRoot, '.agents'), { recursive: true });
+      const before = await opencodeTempDirs();
+      await opencodeRefused(
+        name,
+        { role: 'isswf-researcher', task: baseTask(), factoryRoot: hostileRoot },
+        'read-rule-path-refused',
+      );
+      assert.deepEqual(await opencodeTempDirs(), before, `${name}: no configuration directory is left behind`);
+    }
+    // The `external_directory` allow patterns: the path with `/` separators (OpenCode's wildcard reads a backslash as one), `/*` for a directory's subtree, and the refusal of a path its wildcard
+    // would read as a pattern. The native Windows match is not shown (I0115 J003); this checks the pattern text only, with the platform injected.
+    {
+      const { openCodeReadPattern } = await import('../tools/isswf-dispatch-core.mjs');
+      const pattern = (path, platform, options) => openCodeReadPattern(path, { platform, ...options });
+      assert.equal(pattern('/tmp/out/a b.json', 'linux'), '/tmp/out/a b.json');
+      assert.equal(pattern('/tmp/factory/.agents', 'linux', { subtree: true }), '/tmp/factory/.agents/*');
+      assert.equal(pattern('C:\\Users\\me\\out\\J001.json', 'win32'), 'C:/Users/me/out/J001.json');
+      assert.equal(pattern('d:/x/y', 'win32'), 'd:/x/y');
+      assert.equal(pattern('C:\\Users\\Me\\.agents', 'win32', { subtree: true }), 'C:/Users/Me/.agents/*');
+      const refusedPattern = (path, platform) =>
+        assert.throws(
+          () => pattern(path, platform),
+          (error) => error.code === 'read-rule-path-refused',
+          `${JSON.stringify(path)} on ${platform}`,
+        );
+      for (const platform of ['win32', 'linux']) {
+        const base = platform === 'win32' ? 'C:\\work\\' : '/work/';
+        for (const name of ['a*b', 'a?b', 'with\ttab', 'with\nline', 'a\0b'])
+          refusedPattern(`${base}${name}`, platform);
+      }
+      // A handoff file is granted through its directory, once, in the order the files come.
+      const { openCodeDirectoryPatterns } = await import('../tools/isswf-dispatch-core.mjs');
+      assert.deepEqual(
+        openCodeDirectoryPatterns(['/o/h/a.json', '/o/h/a.diff', '/o/g/guide.md'], { platform: 'linux' }),
+        ['/o/h/*', '/o/g/*'],
+      );
+      assert.deepEqual(
+        openCodeDirectoryPatterns(['C:\\out\\h\\a.json', 'C:\\out\\h\\a.diff', 'C:\\out\\g\\guide.md'], {
+          platform: 'win32',
+        }),
+        ['C:/out/h/*', 'C:/out/g/*'],
+      );
+      assert.throws(
+        () => openCodeDirectoryPatterns(['/o/h*/a.json'], { platform: 'linux' }),
+        (error) => error.code === 'read-rule-path-refused',
+        'a directory OpenCode would read as a pattern is refused',
+      );
+      refusedPattern('relative/path', 'linux');
+      refusedPattern('/tmp/a\\b', 'linux');
+      refusedPattern('\\\\server\\share\\x', 'win32');
+      refusedPattern('C:relative', 'win32');
+    }
+    // A reviewer without a bound handoff is refused by the dispatch guard for the same fault as a Claude reviewer.
+    await opencodeRefused(
+      'opencode-reviewer-no-handoff',
+      { role: 'isswf-reviewer', task: baseTask() },
+      'refused-handoff',
+    );
+  }
+
+  if (process.platform !== 'win32') {
+    // On Windows the launch passes the acpx agent positionally and acpx's own configuration carries the `opencode acp` argv (checked here on a stand-in with the Windows flag).
+    {
+      const name = 'opencode-windows';
+      const result = await opencodeLaunch(name, { platform: 'win32' });
+      assert.equal(result.status, 'finished', `${result.code ?? ''} ${result.message ?? result.reason ?? ''}`);
+      assert.equal(result.argv.includes('--agent'), false, 'acpx 0.26.0 refuses a raw --agent string on Windows');
+      assert.equal(result.argv[result.argv.indexOf('opencode') + 1], 'exec');
+      assert.deepEqual(result.argv.slice(-3), ['exec', '--config-option', 'effort=high']);
+      const recorded = await opencodeRecord(name);
+      assert.deepEqual(recorded.argv, ['acp']);
+      assert.equal(recorded.script, opencodeStandinPath);
+      assert.equal(recorded.opencode.projectConfig, 'true');
+      assert.equal(recorded.opencode.projectConfigDisable, 'true');
+    }
+    // An acpx configuration that filters or blocks a variable the guard plugin depends on is refused on Windows, where acpx applies it.
+    for (const [variant, entry] of [
+      ['envAllow', { envAllow: ['PATH'] }],
+      ['envBlock', { envBlock: ['OPENCODE_CONFIG_DIR'] }],
+    ]) {
+      const name = `opencode-windows-${variant.toLowerCase()}`;
+      const home = join(root, `home-${name}`);
+      await put(join(home, '.acpx', 'config.json'), JSON.stringify({ agents: { opencode: entry } }));
+      await opencodeRefused(
+        name,
+        { platform: 'win32', env: { ...envFor(name, 'ok'), HOME: home, USERPROFILE: home } },
+        'acpx-config-conflict',
+      );
+    }
+  }
+
   // A dispatch with the pinned installation runs the pinned adapter resolved from that prefix, not a cache copy.
-  for (const agent of ['claude', 'pi']) {
+  for (const agent of ['claude', 'pi', 'codex']) {
     const name = `pinned-${agent}`;
     const pin = adapterPin(agent);
     const result = await dispatch({
@@ -1167,10 +1839,7 @@ try {
       timeoutMs: 20000,
     });
     assert.equal(result.status, 'finished', `${agent}: ${result.reason ?? ''}`);
-    assert.deepEqual(result.adapter, {
-      name: agent === 'claude' ? 'claude-agent-acp' : 'pi-acp',
-      version: pin.version,
-    });
+    assert.deepEqual(result.adapter, { name: ADAPTER_NAMES[agent], version: pin.version });
     const recorded = JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
     assert.equal(
       await realpath(recorded.script),
@@ -1348,7 +2017,7 @@ try {
   }
 
   // On Windows the positional agent runs the pinned adapter resolved from the prefix, never an npx or configured copy.
-  for (const agent of ['claude', 'pi']) {
+  for (const agent of ['claude', 'pi', 'codex']) {
     const name = `windows-pinned-${agent}`;
     const pin = adapterPin(agent);
     const result = await dispatch({
@@ -1363,10 +2032,7 @@ try {
       platform: 'win32',
     });
     assert.equal(result.status, 'finished', `${agent}: ${result.reason ?? ''}`);
-    assert.deepEqual(result.adapter, {
-      name: agent === 'claude' ? 'claude-agent-acp' : 'pi-acp',
-      version: pin.version,
-    });
+    assert.deepEqual(result.adapter, { name: ADAPTER_NAMES[agent], version: pin.version });
     const recorded = JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
     assert.equal(
       await realpath(recorded.script),
@@ -1873,6 +2539,141 @@ try {
       );
       // Later cases diff from the shared checkpoint, so this block's files and commits leave with it.
       git('reset', '--hard', candidate);
+    }
+
+    // A bound Codex reviewer gets the evidence server in the child's CODEX_CONFIG with the bindings, auto-approval and the three tools only; its hook allows exactly those tools.
+    {
+      const name = 'reviewer-codex';
+      const codexTask = taskFor((await handoff('codex')).promptLines);
+      const result = await codexLaunch(name, {
+        role: 'isswf-reviewer',
+        task: codexTask,
+        env: { ...envFor(name, 'ok'), CODEX_CONFIG: JSON.stringify({ mcp_servers: { other: { command: 'x' } } }) },
+      });
+      assert.equal(result.status, 'finished', `${result.code ?? ''} ${result.message ?? result.reason ?? ''}`);
+      assert.equal(result.evidence, 'codex-config');
+      assert.equal(result.role, 'isswf-reviewer');
+      assert.ok(result.argv.includes('--deny-all'));
+      assert.equal(result.argv.includes('--mcp-config'), false, 'Codex receives the server through CODEX_CONFIG');
+      const recorded = JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
+      assert.equal(recorded.env.ISSWF_GIT_EVIDENCE_BINDINGS, undefined, 'an inherited binding does not reach Codex');
+      const config = JSON.parse(recorded.env.CODEX_CONFIG);
+      assert.equal(config.sandbox_mode, 'read-only');
+      assert.equal(config.hooks.PreToolUse[0].hooks[0].command, readOnlyHookCommand('--read-only --evidence'));
+      assert.deepEqual(
+        Object.keys(config.mcp_servers).sort(),
+        ['isswf_git_evidence', 'other'],
+        'an operator server stays',
+      );
+      const server = config.mcp_servers.isswf_git_evidence;
+      assert.deepEqual(Object.keys(server).sort(), [
+        'args',
+        'command',
+        'default_tools_approval_mode',
+        'enabled_tools',
+        'env',
+      ]);
+      assert.equal(server.command, process.execPath);
+      assert.deepEqual(server.args, [join(realSource, 'tools/git-evidence-mcp.mjs')]);
+      assert.equal(server.default_tools_approval_mode, 'approve');
+      assert.deepEqual(server.enabled_tools, ['identity', 'diff', 'content']);
+      assert.deepEqual(Object.keys(server.env), ['ISSWF_GIT_EVIDENCE_BINDINGS']);
+      assertBindings(JSON.parse(server.env.ISSWF_GIT_EVIDENCE_BINDINGS));
+      const prompt = await savedPrompt(name);
+      assert.ok(prompt.includes(`\n\n${codexNotice(['Bash', ...evidenceToolNames])}`), prompt);
+      const runJson = JSON.parse(await readFile(join(recordDirFor(name), 'run.json'), 'utf8'));
+      assert.deepEqual([runJson.agent, runJson.role], ['codex', 'isswf-reviewer']);
+
+      const conflict = 'reviewer-codex-conflict';
+      const refusal = await codexLaunch(conflict, {
+        role: 'isswf-reviewer',
+        task: codexTask,
+        env: {
+          ...envFor(conflict, 'ok'),
+          CODEX_CONFIG: JSON.stringify({ mcp_servers: { isswf_git_evidence: { command: 'node' } } }),
+        },
+      });
+      assert.equal(refusal.code, 'codex-config-conflict', `${refusal.code ?? refusal.status}`);
+      assert.equal(await exists(recordDirFor(conflict)), false, 'a refusal writes no record');
+    }
+
+    // The stand-in `opencode` is a POSIX script, so these two cases do not run on native Windows.
+    if (process.platform !== 'win32') {
+      // A bound OpenCode reviewer gets the evidence server in its per-run opencode.json: the Node and script that run it, the bindings, and `codemode: false` so the three tools are direct tools the read-only hook names.
+      {
+        const name = 'reviewer-opencode';
+        const made = await handoff('opencode');
+        const result = await opencodeLaunch(name, {
+          role: 'isswf-reviewer',
+          task: taskFor(made.promptLines),
+        });
+        assert.equal(result.status, 'finished', `${result.code ?? ''} ${result.message ?? result.reason ?? ''}`);
+        assert.equal(result.evidence, 'opencode-config');
+        assert.equal(result.role, 'isswf-reviewer');
+        assert.ok(result.argv.includes('--deny-all'));
+        assert.equal(
+          result.argv.includes('--mcp-config'),
+          false,
+          'OpenCode receives the server through its configuration',
+        );
+        const recorded = await opencodeRecord(name);
+        assert.equal(
+          recorded.env.ISSWF_GIT_EVIDENCE_BINDINGS,
+          undefined,
+          'an inherited binding does not reach OpenCode',
+        );
+        const { config, plugin } = recorded.opencode;
+        assert.deepEqual(Object.keys(config).sort(), ['mcp', 'permission']);
+        const files = handoffFiles(made);
+        assert.ok(files.length >= 2, 'the handoff has its envelope and its diff');
+        const directories = handoffDirectoryPatterns(made);
+        assert.deepEqual(config.permission, opencodeDenied(...directories));
+        assert.deepEqual(
+          Object.keys(config.permission.external_directory),
+          ['*', ...directories, ...OPENCODE_FACTORY],
+          'a bound reviewer is allowed the directory of each handoff file once, and the two factory directories, with the deny first',
+        );
+        assert.ok(directories.length < files.length, 'the handoff files share directories, which are listed once');
+        assert.deepEqual(Object.keys(config.mcp), ['isswf_git_evidence']);
+        const server = config.mcp.isswf_git_evidence;
+        assert.deepEqual(Object.keys(server).sort(), ['codemode', 'command', 'enabled', 'environment', 'type']);
+        assert.equal(server.type, 'local');
+        assert.deepEqual(server.command, [process.execPath, join(realSource, 'tools/git-evidence-mcp.mjs')]);
+        assert.equal(server.enabled, true);
+        assert.equal(server.codemode, false);
+        assert.deepEqual(Object.keys(server.environment), ['ISSWF_GIT_EVIDENCE_BINDINGS']);
+        assertBindings(JSON.parse(server.environment.ISSWF_GIT_EVIDENCE_BINDINGS));
+        assert.equal(plugin, readOnlyPlugin(true, files));
+        assert.ok((await savedPrompt(name)).includes(`\n\n${opencodeNotice(opencodeEvidenceTools)}`));
+        const runJson = JSON.parse(await readFile(join(recordDirFor(name), 'run.json'), 'utf8'));
+        assert.deepEqual([runJson.agent, runJson.role], ['opencode', 'isswf-reviewer']);
+      }
+
+      // A handoff path OpenCode's wildcard would read as a pattern refuses the reviewer launch, as it does a Claude reviewer's, before a configuration directory or record exists.
+      for (const [label, character] of [
+        ['star', '*'],
+        ['question', '?'],
+      ]) {
+        const name = `reviewer-opencode-handoff-${label}`;
+        const hostile = await reviewHandoff({
+          project,
+          initiative: 'I0001',
+          job: 'J001',
+          brief: BRIEF,
+          checkpoint,
+          base: checkpoint,
+          candidate,
+          out: join(root, `handoff${character}opencode`),
+          host: 'opencode',
+        });
+        const before = await opencodeTempDirs();
+        await opencodeRefused(
+          name,
+          { role: 'isswf-reviewer', task: taskFor(hostile.promptLines) },
+          'read-rule-path-refused',
+        );
+        assert.deepEqual(await opencodeTempDirs(), before, `${name}: no configuration directory is left behind`);
+      }
     }
 
     const piTask = taskFor((await handoff('pi')).promptLines);
@@ -2501,6 +3302,59 @@ try {
     assert.equal(unboundPi.evidence, 'unbound-handoff', 'an over-limit review is recorded as unbound');
     assert.match(unboundPi.note ?? '', /diff-output-limit/u, 'the unbound launch names the limit refusal');
     assert.equal(unboundPi.argv.includes('--mcp-config'), false, 'an unbound review attaches no evidence server');
+    const largeCodexHandoff = await reviewHandoff({
+      project,
+      initiative: 'I0001',
+      job: 'J001',
+      brief: BRIEF,
+      checkpoint,
+      base: oddCandidate,
+      candidate: largeCandidate,
+      out: join(root, 'handoff-large-codex'),
+      host: 'codex',
+    });
+    // An over-limit OpenCode review runs unbound: the denying permissions and the read-only plugin, with no evidence server. The stand-in `opencode` is a POSIX script, so it does not run on native Windows.
+    if (process.platform !== 'win32') {
+      const name = 'reviewer-over-limit-unbound-opencode';
+      const largeOpencodeHandoff = await reviewHandoff({
+        project,
+        initiative: 'I0001',
+        job: 'J001',
+        brief: BRIEF,
+        checkpoint,
+        base: oddCandidate,
+        candidate: largeCandidate,
+        out: join(root, 'handoff-large-opencode'),
+        host: 'opencode',
+      });
+      const unbound = await opencodeLaunch(name, {
+        role: 'isswf-reviewer',
+        task: `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${oddCandidate}\n${largeOpencodeHandoff.promptLines.join('\n')}\n`,
+      });
+      assert.equal(unbound.status, 'finished', `${unbound.code ?? ''} ${unbound.message ?? ''}`);
+      assert.equal(unbound.evidence, 'unbound-handoff');
+      const { opencode } = await opencodeRecord(name);
+      assert.deepEqual(
+        opencode.config,
+        { permission: opencodeDenied(...handoffDirectoryPatterns(largeOpencodeHandoff)) },
+        'an unbound review attaches no evidence server and reads the diff file through its handoff allowance',
+      );
+      assert.equal(opencode.plugin, readOnlyPlugin(false, handoffFiles(largeOpencodeHandoff)));
+      assert.ok((await savedPrompt(name)).includes(`\n\n${opencodeNotice([])}`), 'the notice names no evidence tool');
+    }
+    const unboundCodex = await codexLaunch('reviewer-over-limit-unbound-codex', {
+      role: 'isswf-reviewer',
+      task: `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${oddCandidate}\n${largeCodexHandoff.promptLines.join('\n')}\n`,
+    });
+    assert.equal(unboundCodex.status, 'finished', `${unboundCodex.code ?? ''} ${unboundCodex.message ?? ''}`);
+    assert.equal(unboundCodex.evidence, 'unbound-handoff');
+    const unboundConfig = await codexConfigOf('reviewer-over-limit-unbound-codex');
+    assert.equal(unboundConfig.mcp_servers, undefined, 'an unbound review attaches no evidence server');
+    assert.equal(unboundConfig.hooks.PreToolUse[0].hooks[0].command, readOnlyHookCommand('--read-only'));
+    assert.ok(
+      (await savedPrompt('reviewer-over-limit-unbound-codex')).includes(`\n\n${codexNotice(['Bash'])}`),
+      'the notice names no evidence tool',
+    );
     assert.equal(
       unboundPi.argv.includes('--permission-policy'),
       false,
@@ -3831,6 +4685,59 @@ console.log(JSON.stringify({ result, descendantAlive, elapsedMs: Date.now() - st
     assert.deepEqual(
       (await profileToolsOutsideLaunch(mutated)).map(({ host, role, tool }) => `${host}/${role}/${tool}`),
       ['claude/isswf-reviewer/Grep', 'pi/isswf-planner/bash'],
+    );
+  }
+
+  // The Codex profiles: the worker names the tools its launch gives (`Bash`, `apply_patch`) and carries no extension list; the read-only roles name none: their launch gives them Bash under the read-only sandbox and the bound evidence tools, which the launch notice names.
+  {
+    const profile = (role) => join(source, '.agents/hosts/codex/agents', `${role}.md`);
+    for (const role of ['isswf-worker', 'isswf-reviewer', 'isswf-researcher', 'isswf-planner'])
+      assert.equal(await exists(profile(role)), true, `the Codex ${role} profile exists`);
+    const worker = await readFile(profile('isswf-worker'), 'utf8');
+    assert.match(worker, /^name: isswf-worker$/mu);
+    assert.match(worker, /^tools: Bash, apply_patch$/mu);
+    assert.match(worker, /Before task work, Read the shared `\.agents\/roles\/worker\.md`/u);
+    for (const role of ['isswf-reviewer', 'isswf-researcher', 'isswf-planner'])
+      assert.doesNotMatch(await readFile(profile(role), 'utf8'), /^tools:/mu, `${role} names no tool`);
+    const mutatedCodex = join(root, 'mutated-codex-profiles');
+    await cp(join(source, '.agents/hosts'), join(mutatedCodex, '.agents/hosts'), { recursive: true });
+    const codexWorker = join(mutatedCodex, '.agents/hosts/codex/agents/isswf-worker.md');
+    await writeFile(codexWorker, worker.replace(/^tools: .*$/mu, 'tools: Bash, web_search'));
+    const codexReviewer = join(mutatedCodex, '.agents/hosts/codex/agents/isswf-reviewer.md');
+    await writeFile(
+      codexReviewer,
+      (await readFile(profile('isswf-reviewer'), 'utf8')).replace(/^(name: .*)$/mu, '$1\ntools: Bash, apply_patch'),
+    );
+    assert.deepEqual(
+      (await profileToolsOutsideLaunch(mutatedCodex)).map(({ host, role, tool }) => `${host}/${role}/${tool}`),
+      ['codex/isswf-worker/web_search', 'codex/isswf-reviewer/apply_patch'],
+    );
+  }
+
+  // The OpenCode profiles: each role names the tools its launch gives and carries no other.
+  {
+    const profile = (role) => join(source, '.agents/hosts/opencode/agents', `${role}.md`);
+    for (const role of ['isswf-worker', 'isswf-reviewer', 'isswf-researcher', 'isswf-planner'])
+      assert.equal(await exists(profile(role)), true, `the OpenCode ${role} profile exists`);
+    const worker = await readFile(profile('isswf-worker'), 'utf8');
+    assert.match(worker, /^name: isswf-worker$/mu);
+    assert.match(worker, /^tools: read, shell, edit, write, patch$/mu);
+    assert.match(worker, /Before task work, Read the shared `\.agents\/roles\/worker\.md`/u);
+    for (const role of ['isswf-reviewer', 'isswf-researcher', 'isswf-planner'])
+      assert.match(
+        await readFile(profile(role), 'utf8'),
+        /^tools: read, glob, grep, skill$/mu,
+        `${role} names its read tools`,
+      );
+    const mutatedOpencode = join(root, 'mutated-opencode-profiles');
+    await cp(join(source, '.agents/hosts'), join(mutatedOpencode, '.agents/hosts'), { recursive: true });
+    await writeFile(
+      join(mutatedOpencode, '.agents/hosts/opencode/agents/isswf-worker.md'),
+      worker.replace(/^tools: .*$/mu, 'tools: read, shell, webfetch'),
+    );
+    assert.deepEqual(
+      (await profileToolsOutsideLaunch(mutatedOpencode)).map(({ host, role, tool }) => `${host}/${role}/${tool}`),
+      ['opencode/isswf-worker/webfetch'],
     );
   }
 

@@ -42,7 +42,7 @@
     "win32": 3,
     "linux": 9
   },
-  "tests/isswf-command-guard.mjs": 32,
+  "tests/isswf-command-guard.mjs": 370,
   "tests/isswf-wait.mjs": 3,
   "tests/isswf-compaction.mjs": 18,
   "tests/isswf-director.mjs": {
@@ -60,7 +60,7 @@
   "tests/isswf-handoff-coverage-ranges.mjs": 571,
   "tests/isswf-handoff-coverage-resolutions.mjs": 178,
   "tests/isswf-handoff-coverage.mjs": 1500,
-  "tests/isswf-handoff.mjs": 815,
+  "tests/isswf-handoff.mjs": 897,
   "tests/isswf-initiatives-pi.mjs": 0,
   "tests/isswf-integrate-initiative.mjs": 3549,
   "tests/isswf-integrate-recovery.mjs": 252,
@@ -89,7 +89,7 @@
   "tests/isswf-record-new-review.mjs": 104,
   "tests/isswf-record-new.mjs": 120,
   "tests/isswf-records-push-guard.mjs": 786,
-  "tests/isswf-review-prepare.mjs": 5398,
+  "tests/isswf-review-prepare.mjs": 6643,
   "tests/isswf-trace-reads.mjs": 1,
   "tests/isswf-undispatched.mjs": 0,
   "tests/isswf-verification-guard.mjs": 174,
@@ -125,6 +125,6 @@
   "tests/verification-ci-coverage.mjs": 0,
   "tests/verification-covers.mjs": 0,
   "tests/worker-methodology.mjs": 0,
-  "tests/workflow-flow.mjs": 27,
+  "tests/workflow-flow.mjs": 39,
   "tests/worktree-location.mjs": 17
 }

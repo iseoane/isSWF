@@ -178,6 +178,8 @@ const selection = {
       'isswf-reviewer': { model: 'opus', effort: 'medium' },
     },
     pi: {},
+    codex: { 'isswf-reviewer': { model: 'gpt-6.2-sol', effort: 'low' } },
+    opencode: { 'isswf-reviewer': { model: 'opencode/deepseek-v4.1-flash-free', effort: 'low' } },
   },
 };
 
@@ -356,6 +358,43 @@ try {
   refuses(await review([], { '--out': join(root, 'src', '..', 'src') }), 'out-inside-project');
   refuses(await review([], { '--out': 'relative' }), 'invalid-out');
   refuses(await review(['--host', 'pi']), 'reviewer-selection-missing');
+  refuses(await review(['--host', 'frobnicate']), 'invalid-host');
+  // A Codex review names the Codex reviewer with the selection's model and effort, and the Codex child guide as its host resource.
+  const codexMade = await review(['--host', 'codex'], { '--out': join(temp, 'out-codex') });
+  assert.equal(codexMade.ok, true, JSON.stringify(codexMade));
+  assert.deepEqual(codexMade.envelope.reviewer, {
+    host: 'codex',
+    agent: 'isswf-reviewer',
+    model: 'gpt-6.2-sol',
+    effort: 'low',
+  });
+  assert.equal(
+    codexMade.envelope.resources.at(-1).path,
+    '.agents/hosts/codex-child.md',
+    'the Codex child guide is the host resource',
+  );
+  assert.ok(
+    codexMade.envelope.resources.every((resource) => resource.path !== '.agents/hosts/claude-code-child.md'),
+    'the Claude child guide is not a Codex review resource',
+  );
+  // An OpenCode review names the OpenCode reviewer with the selection's model and effort, and the OpenCode child guide as its host resource.
+  const opencodeMade = await review(['--host', 'opencode'], { '--out': join(temp, 'out-opencode') });
+  assert.equal(opencodeMade.ok, true, JSON.stringify(opencodeMade));
+  assert.deepEqual(opencodeMade.envelope.reviewer, {
+    host: 'opencode',
+    agent: 'isswf-reviewer',
+    model: 'opencode/deepseek-v4.1-flash-free',
+    effort: 'low',
+  });
+  assert.equal(
+    opencodeMade.envelope.resources.at(-1).path,
+    '.agents/hosts/opencode-child.md',
+    'the OpenCode child guide is the host resource',
+  );
+  assert.ok(
+    opencodeMade.envelope.resources.every((resource) => resource.path !== '.agents/hosts/codex-child.md'),
+    'the Codex child guide is not an OpenCode review resource',
+  );
   // J007 V002 F8: an incomplete entry under the first reviewer spelling is refused; the complete second spelling is not tried instead.
   await write(
     '.factory/dispatch-selection.json',

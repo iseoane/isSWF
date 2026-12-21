@@ -45,7 +45,7 @@ const baseData = () => ({
       label: tr('A'),
       sub: tr('a'),
       who: tr('who'),
-      guards: [{ id: 'g1', text: tr('guard'), path: 'cited.md' }],
+      guards: [{ id: 'g1', text: tr('guard'), path: '.agents/cited.md' }],
       questions: [
         {
           id: 'q1',
@@ -53,7 +53,7 @@ const baseData = () => ({
           ask: tr('ask'),
           yes: tr('yes'),
           no: tr('no'),
-          cites: [{ label: 'cited.md', path: 'cited.md' }],
+          cites: [{ label: 'cited.md', path: '.agents/cited.md' }],
         },
       ],
     },
@@ -71,6 +71,7 @@ const baseData = () => ({
     },
   ],
   edges: [{ id: 'e1', from: 'a', to: 'b', label: tr('go') }],
+  exclusions: [{ path: '.agents/other/', reason: 'Fixture files outside the flow.' }],
 });
 
 const fixture = await mkdtemp(join(tmpdir(), 'isswf-workflow-flow-'));
@@ -98,7 +99,9 @@ async function mutate(change, pattern) {
 try {
   initRepository(fixture);
   await mkdir(dirname(dataPath), { recursive: true });
-  await writeFile(join(fixture, 'cited.md'), '# Cited\n');
+  await mkdir(join(fixture, '.agents/other'), { recursive: true });
+  await writeFile(join(fixture, '.agents/cited.md'), '# Cited\n');
+  await writeFile(join(fixture, '.agents/other/note.md'), '# Note\n');
   await writeData(baseData());
   const git = (...args) =>
     assert.equal(
@@ -176,11 +179,30 @@ try {
   await mutate((data) => {
     data.nodes[1].id = 'a';
   }, /IDs must be unique/u);
+  await mutate((data) => {
+    data.exclusions = [];
+  }, /Not cited or excluded[^\n]*\.agents\/other\/note\.md/u);
+  await mutate((data) => {
+    data.exclusions[0].reason = ' ';
+  }, /Exclusion without a reason[^\n]*\.agents\/other\//u);
+  await mutate((data) => {
+    data.exclusions.push({ path: '.agents/gone.md', reason: 'Not a file.' });
+  }, /Exclusion matches no file[^\n]*\.agents\/gone\.md/u);
+  await mutate((data) => {
+    data.exclusions.push({ path: '.agents/gone/', reason: 'Not a directory.' });
+  }, /Exclusion matches no file[^\n]*\.agents\/gone\//u);
+  await mutate((data) => {
+    data.exclusions.push({ path: '.agents/cited.md', reason: 'Also cited.' });
+  }, /Both cited and excluded[^\n]*\.agents\/cited\.md/u);
+  const exact = baseData();
+  exact.exclusions = [{ path: '.agents/other/note.md', reason: 'One file outside the flow.' }];
+  await writeData(exact);
+  assert.equal(run('--check').status, 0, 'An exact file exclusion covers that file.');
 
   const real = spawnSync(process.execPath, [generator, '--check'], { encoding: 'utf8', timeout: 30000, cwd: source });
   assert.equal(real.status, 0, real.stderr);
   console.log(
-    'PASS workflow flow: current pages and images, generation, missing translation, unknown edge target and destination, missing cited path, duplicate IDs, stale page, stale image, escaped markup, image without script and page script syntax. No browser or network required.',
+    'PASS workflow flow: current pages and images, generation, missing translation, unknown edge target and destination, missing cited path, duplicate IDs, an uncovered agent file, an exclusion without a reason or matching no file, a file both cited and excluded, stale page, stale image, escaped markup, image without script and page script syntax. No browser or network required.',
   );
 } finally {
   await rm(fixture, { recursive: true, force: true });

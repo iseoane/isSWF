@@ -1,9 +1,8 @@
-// Launches an isSWF role on Claude or Pi through acpx, after the dispatch guard accepts the task, and records the NDJSON stream and result.
+// Launches an isSWF role on Claude, Pi, Codex or OpenCode through acpx, after the dispatch guard accepts the task, and records the NDJSON stream and result.
 import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { closeSync, constants, openSync } from 'node:fs';
+import { closeSync, openSync } from 'node:fs';
 import {
-  access,
   chmod,
   copyFile,
   mkdir,
@@ -20,11 +19,14 @@ import {
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, win32 } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { prepareCodexHookLaunch } from './isswf-codex-launch-core.mjs';
+import { locateOpenCode, prepareOpenCodeLaunch } from './isswf-opencode-launch-core.mjs';
 import { briefIdentity } from './isswf-runs-core.mjs';
 import { indexEntry, runIndexDir, userDataDir } from './isswf-runs-view-core.mjs';
 import { assignmentOf, resolveDir, samePath } from './isswf-branch-guard-core.mjs';
 import { ACPX_PINS } from './isswf-acpx-pins.mjs';
 import { resolveHost } from './isswf-director.mjs';
+import { findExecutable } from './isswf-host-command.mjs';
 import { BRIEF_PATH, validateDispatch, selectionEntry, overrideOf } from './isswf-dispatch-guard-core.mjs';
 import { MAX_HANDOFF_BYTES, handoffReferences, sha256Hex } from './isswf-handoff-core.mjs';
 import { reviewBindings } from './git-evidence-bindings.mjs';
@@ -53,9 +55,62 @@ const AGENTS = {
     evidence: 'pi-extension',
     readOnly: 'pi-profile-settings',
   },
+  // Codex reads no isSWF role profile itself: the profile is the task prefix, and the guard runs as a PreToolUse hook the launch trusts.
+  codex: {
+    acpxAgent: 'codex',
+    effortOption: 'reasoning_effort',
+    profileDir: '.agents/hosts/codex/agents',
+    profileDelivery: 'task',
+    guard: { host: 'codex', input: 'codex' },
+    launchGuard: 'codex-hook',
+    evidence: 'codex-config',
+    readOnly: 'codex-sandbox-deny-all',
+  },
+  // OpenCode runs the operator's installed `opencode acp` (acpx's registry prefers it and isSWF pins no OpenCode package), located and version-checked by the launch;
+  // its guard is a plugin in a per-run configuration directory, which also holds a read-only role's denying permissions and a reviewer's evidence server.
+  opencode: {
+    acpxAgent: 'opencode',
+    effortOption: 'effort',
+    profileDir: '.agents/hosts/opencode/agents',
+    profileDelivery: 'task',
+    guard: { host: 'opencode', input: 'opencode' },
+    executable: 'opencode',
+    launchGuard: 'opencode-plugin',
+    requiredEnv: ['OPENCODE_CONFIG_DIR', 'OPENCODE_DISABLE_PROJECT_CONFIG', 'OPENCODE_CONFIG_PROJECT_DISABLE'],
+    evidence: 'opencode-config',
+    readOnly: 'opencode-permissions-deny-all',
+  },
+};
+const claudeGuardInput = (entry, task) => ({
+  subagent_type: entry.agent,
+  model: entry.model,
+  effort: entry.effort,
+  prompt: task,
+});
+// Launch guards add what a host needs for its own guard to run; each returns the environment the child launches with.
+const LAUNCH_GUARDS = {
+  'codex-hook': ({ checkout, branch, factoryRoot, env, pinned, readOnly, bindings }) =>
+    prepareCodexHookLaunch({
+      checkout,
+      branch,
+      factoryRoot,
+      env,
+      adapterBin: pinned.adapterBin,
+      readOnly,
+      bindings,
+      evidenceTools: EVIDENCE_TOOLS,
+    }),
+  'opencode-plugin': ({ checkout, branch, factoryRoot, env, platform, readOnly, bindings, readScope }) =>
+    prepareOpenCodeLaunch({ checkout, branch, factoryRoot, env, platform, readOnly, bindings, readScope }),
+};
+// The installed program a row launches instead of a pinned adapter: it is located and checked before launch, then started as `<argv> acp`.
+const EXECUTABLES = {
+  opencode: { locate: locateOpenCode, acpArgs: ['acp'] },
 };
 const GUARD_INPUTS = {
-  claude: (entry, task) => ({ subagent_type: entry.agent, model: entry.model, effort: entry.effort, prompt: task }),
+  claude: claudeGuardInput,
+  codex: claudeGuardInput,
+  opencode: claudeGuardInput,
   pi: (entry, task) => ({ agent: entry.agent, model: `${entry.model}:${entry.effort}`, task }),
 };
 const PROFILE_DELIVERIES = new Set(['append-system-prompt', 'task']);
@@ -138,7 +193,6 @@ const EVIDENCE_EXTENSION = 'tools/git-evidence-pi-extension.mjs';
 const RESERVED_ENV_NAMES = ['PI_SUBAGENT_EXTENSION_BINDINGS', 'ISSWF_GIT_EVIDENCE_BINDINGS', 'PI_ACP_PI_COMMAND'];
 const shellQuote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
 const batchToken = (value) => `"${String(value).replaceAll('%', '%%')}"`;
-const pathValue = (env) => Object.entries(env).find(([key]) => key.toUpperCase() === 'PATH')?.[1] ?? '';
 const withoutReservedEnv = (env, platform) =>
   Object.fromEntries(
     Object.entries(env).filter(
@@ -157,18 +211,10 @@ const withPathPrefix = (env, entry, platform) => {
 /** Resolves the Pi executable the review wrapper runs, so a Pi review never starts acpx without one on PATH; relative PATH entries resolve against the child's checkout and the wrapper receives an absolute command. */
 async function resolvePiCommand({ platform, env, cwd }) {
   if (platform === 'win32') return resolveHost('pi', { platform, env, cwd });
-  for (const directory of pathValue(env).split(':').filter(Boolean)) {
-    const candidate = resolve(cwd, directory, 'pi');
-    const file = await stat(candidate).catch(() => undefined);
-    if (file?.isFile() !== true) continue;
-    try {
-      await access(candidate, constants.X_OK);
-      return { command: candidate, prefix: [] };
-    } catch {
-      /* not executable */
-    }
-  }
-  throw fail('host-executable-not-found', 'the pi executable is not on PATH for the review launch');
+  const command = await findExecutable('pi', { env, cwd });
+  if (command === undefined)
+    throw fail('host-executable-not-found', 'the pi executable is not on PATH for the review launch');
+  return { command, prefix: [] };
 }
 /** Pi drops an extension that fails to load without an error, so a review launch imports it before creating a record or starting acpx. */
 async function requireEvidenceExtension(factoryRoot) {
@@ -183,10 +229,13 @@ async function requireEvidenceExtension(factoryRoot) {
   return path;
 }
 const EVIDENCE_TOOLS = ['identity', 'diff', 'content'];
+// OpenCode names an MCP server's tool `<server>_<tool>`.
+const OPENCODE_EVIDENCE_TOOLS = EVIDENCE_TOOLS.map((tool) => `isswf_git_evidence_${tool}`);
 const EVIDENCE_TOOL_TITLES = EVIDENCE_TOOLS.map((tool) => `isswf_git_evidence: ${tool}`);
-// Claude Code names an MCP tool `mcp__<server>__<tool>`.
-const CLAUDE_EVIDENCE_TOOLS = EVIDENCE_TOOLS.map((tool) => `mcp__isswf_git_evidence__${tool}`);
-// Reviewer evidence routes: the Claude ACP client receives an MCP server config file; Pi loads the evidence extension through a per-launch command wrapper and reads the bindings from its child environment.
+// Claude Code and Codex name an MCP tool `mcp__<server>__<tool>`.
+const MCP_EVIDENCE_TOOLS = EVIDENCE_TOOLS.map((tool) => `mcp__isswf_git_evidence__${tool}`);
+// Reviewer evidence routes: the Claude ACP client receives an MCP server config file; Pi loads the evidence extension through a per-launch command wrapper and reads the bindings from its child environment;
+// Codex receives the server table in CODEX_CONFIG and OpenCode in its per-run opencode.json, which their launch guards build before the record directory exists, so those routes add nothing to the acpx launch.
 const EVIDENCE_ROUTES = {
   'acp-mcp': async ({ bindings, factoryRoot, recordDir, handoffReads }) => {
     const configPath = join(recordDir, 'mcp-config.json');
@@ -208,6 +257,8 @@ const EVIDENCE_ROUTES = {
     // The launch's value follows the inherited env in the child env, so a parent value does not override it.
     return { args: ['--mcp-config', configPath, ...handoffReads.args], env: { ENABLE_TOOL_SEARCH: 'false' } };
   },
+  'codex-config': async () => ({ args: [], env: {} }),
+  'opencode-config': async () => ({ args: [], env: {} }),
   'pi-extension': async ({ bindings, recordDir, platform, extensionPath, piCommand }) => {
     // pi-acp spawns PI_ACP_PI_COMMAND through PATH (and cmd.exe on Windows), so the wrapper is a bare command name and the resolved Pi path stays quoted inside it.
     const binDir = join(recordDir, 'pi-evidence-bin');
@@ -268,38 +319,59 @@ export function claudeReadRule(path, { platform = process.platform, subtree = fa
 }
 
 /**
- * The two `Read(...)` allowlist rules for the factory root's real directories that a project outside the factory root does not hold:
+ * The factory root's real directories that a project outside the factory root does not hold:
  * `.agents/` (role profile, host guides, skills and their references) and `.factory/templates/` (the record templates).
- * No rule covers the rest of the root, its other `.factory/` content or `tools/`.
+ * No grant covers the rest of the root, its other `.factory/` content or `tools/`.
  */
-async function factoryDirectoryRules(factoryRoot, platform) {
+async function factoryDirectories(factoryRoot) {
   const root = await realpath(factoryRoot);
-  return [join(root, '.agents'), join(root, '.factory', 'templates')].map(
+  return [join(root, '.agents'), join(root, '.factory', 'templates')];
+}
+
+/** The two `Read(...)` allowlist rules of a Claude reviewer, researcher and planner for `factoryDirectories`. */
+async function factoryDirectoryRules(factoryRoot, platform) {
+  return (await factoryDirectories(factoryRoot)).map(
     (directory) => `Read(${claudeReadRule(directory, { platform, subtree: true })})`,
   );
 }
 
+// OpenCode's wildcard reads `*` and `?` as patterns and a backslash as a separator, so a path holding one is refused rather than escaped; other whitespace is refused as for Claude.
+const OPENCODE_UNSAFE_CHARACTERS = /[^\S ]|[*?\0]/u;
+
 /**
- * The Read approvals for a Claude reviewer's handoff files, shared by the bound and unbound launch shapes: the Read of exactly
- * the handoff files — the envelope, its diff and the review-guide copy, review-checks, consumers list, delta diff and remerge diffs the
- * envelope names — and, through two more allowlist rules, of the factory root's `.agents/` directory (role profile, host guides,
- * skills and their references) and `.factory/templates/` directory (record templates); no rule covers the rest of the factory root. acpx matches a permission-policy rule on the whole
- * permission title, and the Claude adapter titles a ranged Read `Read <path> (start - end)`, so the policy alone cannot cover a ranged read; the allowlist rules are matched on the
- * Read tool's file path instead, so one exact rule per verified file covers its whole-file and ranged reads while nothing
- * else in its directory matches. Deny-all keeps refusing every other request. The derivation verifies the envelope bytes
- * itself against the prompt's handoff-sha256 — the digest the dispatch guard verified — so a guard pass followed by a
- * changed or unreadable envelope refuses here and issues no policy from unverified bytes.
- * Nothing is written: the result carries the acpx arguments and the policy file's path and text (`policy`), so a refusal here
- * leaves no record directory behind and the caller writes the policy once the directory exists.
+ * The path part of an OpenCode `external_directory` allow pattern for an absolute native path: `/` separators, and `/*` appended for the directory's subtree (`<dir>/*` matched files at any depth below it in the coordinator's probe).
+ * Refuses a relative or network path and any path whose characters OpenCode's wildcard would read as a pattern or a separator, with `read-rule-path-refused`.
  */
-export async function handoffReadOptions({
-  task,
-  recordDir,
-  policyName,
-  factoryRoot,
-  extraApprovals = [],
-  platform = process.platform,
-}) {
+export function openCodeReadPattern(path, { platform = process.platform, subtree = false } = {}) {
+  const text = String(path);
+  const windows = platform === 'win32';
+  const native = windows ? text.replaceAll('\\', '/') : text;
+  const absolute = windows
+    ? /^[A-Za-z]:\//u.test(native) || (native.startsWith('/') && !native.startsWith('//'))
+    : native.startsWith('/');
+  if (!absolute || OPENCODE_UNSAFE_CHARACTERS.test(native) || (!windows && native.includes('\\'))) {
+    throw fail(
+      'read-rule-path-refused',
+      `the path ${JSON.stringify(path)} cannot be granted as an OpenCode read pattern: it must be an absolute local path without \`*\`, \`?\`, whitespace other than spaces${windows ? ' or a network path' : ' or backslashes'}`,
+    );
+  }
+  return subtree ? `${native}/*` : native;
+}
+
+/**
+ * The `external_directory` allow patterns of the directories that hold `paths`, in the order of the paths and each directory once: OpenCode can allow a directory (`<dir>/*`) but not a single file,
+ * so the exact files are the guard hook's scope. Refuses a directory OpenCode's wildcard would read as a pattern with `read-rule-path-refused`.
+ */
+export function openCodeDirectoryPatterns(paths, { platform = process.platform } = {}) {
+  const parent = platform === 'win32' ? win32.dirname : dirname;
+  return [...new Set(paths.map((path) => openCodeReadPattern(parent(path), { platform, subtree: true })))];
+}
+
+/**
+ * The handoff files a reviewer reads, from an envelope whose bytes are verified against the prompt's handoff-sha256 (the digest the dispatch guard verified): the envelope, its diff and the
+ * review-guide copy, review-checks, consumers list, delta diff and remerge diffs it names. A guard pass followed by a changed or unreadable envelope refuses `handoff-policy-refused` here.
+ */
+async function verifiedHandoffPaths(task) {
   const named = handoffReferences(task);
   if (named.error)
     throw fail(
@@ -342,7 +414,31 @@ export async function handoffReadOptions({
       ? envelope.remergeDiffs.map((entry) => (typeof entry?.path === 'string' ? entry.path : undefined)).filter(Boolean)
       : []),
   ];
-  const uniquePaths = [...new Set(paths)];
+  return [...new Set(paths)];
+}
+
+/**
+ * The Read approvals for a Claude reviewer's handoff files, shared by the bound and unbound launch shapes: the Read of exactly
+ * the handoff files — the envelope, its diff and the review-guide copy, review-checks, consumers list, delta diff and remerge diffs the
+ * envelope names — and, through two more allowlist rules, of the factory root's `.agents/` directory (role profile, host guides,
+ * skills and their references) and `.factory/templates/` directory (record templates); no rule covers the rest of the factory root. acpx matches a permission-policy rule on the whole
+ * permission title, and the Claude adapter titles a ranged Read `Read <path> (start - end)`, so the policy alone cannot cover a ranged read; the allowlist rules are matched on the
+ * Read tool's file path instead, so one exact rule per verified file covers its whole-file and ranged reads while nothing
+ * else in its directory matches. Deny-all keeps refusing every other request. The derivation verifies the envelope bytes
+ * itself against the prompt's handoff-sha256 — the digest the dispatch guard verified — so a guard pass followed by a
+ * changed or unreadable envelope refuses here and issues no policy from unverified bytes.
+ * Nothing is written: the result carries the acpx arguments and the policy file's path and text (`policy`), so a refusal here
+ * leaves no record directory behind and the caller writes the policy once the directory exists.
+ */
+export async function handoffReadOptions({
+  task,
+  recordDir,
+  policyName,
+  factoryRoot,
+  extraApprovals = [],
+  platform = process.platform,
+}) {
+  const uniquePaths = await verifiedHandoffPaths(task);
   // One exact rule per verified file keeps the grant inside the handoff files; the two directory rules open the factory's `.agents/` and `.factory/templates/` and nothing else under the root.
   // The rules are built before any file is written, so a path that cannot be expressed safely refuses the launch and issues no policy.
   const allowTools = [
@@ -621,6 +717,11 @@ const LAUNCH_TOOLS = {
     readOnly: ['read', 'grep', 'find', 'ls', ...EVIDENCE_TOOLS.map((tool) => `isswf_git_${tool}`)],
     worker: ['read', 'bash', 'edit', 'write'],
   },
+  codex: { readOnly: ['Bash'], worker: ['Bash', 'apply_patch'] },
+  opencode: {
+    readOnly: ['read', 'glob', 'grep', 'skill', ...OPENCODE_EVIDENCE_TOOLS],
+    worker: ['read', 'shell', 'edit', 'write', 'patch', 'glob', 'grep', 'skill'],
+  },
 };
 
 /** The `tools:` names of every role profile under `factoryRoot` that its host's launch does not give that role. */
@@ -761,6 +862,17 @@ const READ_ONLY_MECHANISMS = {
     acpxGlobalArgs: ['--deny-all'],
     acpxExecArgs: ['--config-option', 'mode=default'],
     promptNotice: `Tools available in this launch: ${[...profile.tools.filter((tool) => !tool.startsWith('mcp__')), ...evidenceTools].join(', ')}. Every other tool, including Bash, PowerShell, Agent, Edit and Write, is denied; do not call one.`,
+  }),
+  // Codex's own `read-only` sandbox (set in CODEX_CONFIG by the launch guard) stops a shell write, and `--deny-all` refuses the escalation and file-change approval requests that remain; the hook decides every tool call before either.
+  'codex-sandbox-deny-all': ({ evidenceTools }) => ({
+    acpxGlobalArgs: ['--deny-all'],
+    promptNotice: `Tools available in this launch: ${['Bash', ...evidenceTools].join(', ')}. Bash runs in a read-only sandbox, so a command that writes fails. Every other tool, including apply_patch, is denied; do not call one.`,
+  }),
+  // OpenCode's per-run opencode.json denies the permissions that grant a write, the shell, web access, subagents and outside directories (probed on 2.5.1 with `opencode run`: the model then has no write or shell tool),
+  // `--deny-all` refuses the approval requests that remain, and the guard plugin's read-only mode decides every call before either.
+  'opencode-permissions-deny-all': ({ evidenceTools }) => ({
+    acpxGlobalArgs: ['--deny-all'],
+    promptNotice: `Tools available in this launch: ${['read', 'glob', 'grep', 'skill', ...(evidenceTools.length === 0 ? [] : OPENCODE_EVIDENCE_TOOLS)].join(', ')}. Every other tool, including the shell, write, edit, patch, execute, subagent, websearch and question, is denied; do not call one.`,
   }),
   'pi-profile-settings': async ({ profile, env, project, acpxAgent, agentCommand }) => {
     if (profile.tools.length === 0 || profile.extensions.length === 0)
@@ -1053,7 +1165,7 @@ async function assertNoProjectAgentOverride(checkout, acpxAgent) {
 }
 
 /** Builds a temporary acpx home whose selected agent launches the resolved pinned adapter and restores the adapter's original home. */
-async function prepareWindowsAcpxHome({ env, acpxAgent, adapterBin }) {
+async function prepareWindowsAcpxHome({ env, acpxAgent, argv, requiredEnv = [] }) {
   const userHome = env.USERPROFILE ?? env.HOME ?? homedir();
   const globalPath = join(userHome, '.acpx', 'config.json');
   let globalConfig = {};
@@ -1080,6 +1192,18 @@ async function prepareWindowsAcpxHome({ env, acpxAgent, adapterBin }) {
     else agents[name] = value;
   }
   const preserved = isPlainObject(selected) ? selected : {};
+  // The launch guard reaches the adapter through these variables, so an operator filter that drops one would start it unguarded.
+  const names = (list) => (Array.isArray(list) ? list.map((name) => String(name).toUpperCase()) : undefined);
+  const allowed = names(preserved.envAllow);
+  const blocked = names(preserved.envBlock) ?? [];
+  const dropped = requiredEnv.find(
+    (name) => blocked.includes(name.toUpperCase()) || (allowed !== undefined && !allowed.includes(name.toUpperCase())),
+  );
+  if (dropped !== undefined)
+    throw fail(
+      'acpx-config-conflict',
+      `the acpx config ${globalPath} filters ${dropped} out of the ${acpxAgent} agent's environment, so its guard would not reach the adapter`,
+    );
   const restored = {
     ...(isPlainObject(preserved.env) ? preserved.env : {}),
     HOME: env.HOME ?? userHome,
@@ -1088,7 +1212,7 @@ async function prepareWindowsAcpxHome({ env, acpxAgent, adapterBin }) {
   agents[acpxAgent] = {
     ...(Array.isArray(preserved.envAllow) && { envAllow: preserved.envAllow }),
     ...(Array.isArray(preserved.envBlock) && { envBlock: preserved.envBlock }),
-    argv: [process.execPath, adapterBin],
+    argv,
     env: restored,
   };
   const home = await mkdtemp(join(tmpdir(), 'isswf-acpx-home-'));
@@ -1241,6 +1365,10 @@ async function runDispatch(
   ) {
     throw fail('read-only-mechanism-missing', `the ${agent} row declares no proven read-only mechanism for ${role}`);
   }
+  if (row.launchGuard !== undefined && !Object.hasOwn(LAUNCH_GUARDS, row.launchGuard))
+    throw fail('invalid-agent', `the ${agent} row names the unknown launch guard ${row.launchGuard}`);
+  if (row.executable !== undefined && !Object.hasOwn(EXECUTABLES, row.executable))
+    throw fail('invalid-agent', `the ${agent} row names the unknown executable ${row.executable}`);
   // `--acpx` is optional: without it the dispatch uses the standard pinned prefix under the user data directory.
   const acpxCli = acpx ?? (await resolveDefaultAcpx({ env, platform }));
   if ((await stat(acpxCli).catch(() => undefined))?.isFile() !== true)
@@ -1255,6 +1383,7 @@ async function runDispatch(
     role === 'isswf-worker' && ['M', 'L'].includes(await briefSize(checkout, task))
       ? LARGE_WORKER_TIMEOUT_MS
       : ROLE_TIMEOUT_MS[role];
+  let assignedBranch;
   if (role === 'isswf-worker') {
     const assigned = assignmentOf(task);
     if (assigned === undefined)
@@ -1265,6 +1394,7 @@ async function runDispatch(
         `the task's checkout line ${assigned.checkout} is not the project's real path ${checkout}`,
       );
     }
+    assignedBranch = assigned.branch;
   }
 
   if (role === 'isswf-worker') {
@@ -1310,6 +1440,16 @@ async function runDispatch(
 
   const profile = await readProfile(factoryRoot, row, role);
   const pinned = Object.hasOwn(ACPX_PINS.adapters, agent) ? await resolvePinnedInstall(acpxCli, agent) : undefined;
+  const executable =
+    row.executable === undefined
+      ? undefined
+      : await EXECUTABLES[row.executable].locate({ env, platform, cwd: checkout });
+  const adapterArgv =
+    pinned !== undefined
+      ? [process.execPath, pinned.adapterBin]
+      : executable === undefined
+        ? undefined
+        : [...executable.argv, ...EXECUTABLES[row.executable].acpArgs];
   const review = role === 'isswf-reviewer' ? await reviewerBindings(checkout, task) : {};
   const bindings = review.bindings;
   const unboundReason = review.unboundReason;
@@ -1325,25 +1465,62 @@ async function runDispatch(
         project: checkout,
         acpxAgent,
         agentCommand,
-        evidenceTools: bindings === undefined ? [] : CLAUDE_EVIDENCE_TOOLS,
+        evidenceTools: bindings === undefined ? [] : MCP_EVIDENCE_TOOLS,
       })
     : {};
   if (typeof readOnly.cleanup === 'function') cleanup.push(readOnly.cleanup);
   // acpx 0.26.0 rejects raw --agent command strings on Windows; there dispatch supplies a private acpx config whose selected agent argv is the pinned adapter.
   let explicitAdapter = agentCommand;
   let spawnEnv = env;
-  if (explicitAdapter === undefined && pinned !== undefined) {
+  if (explicitAdapter === undefined && adapterArgv !== undefined) {
     if (platform === 'win32') {
       await assertNoProjectAgentOverride(checkout, acpxAgent);
-      const acpxHome = await prepareWindowsAcpxHome({ env, acpxAgent, adapterBin: pinned.adapterBin });
+      const acpxHome = await prepareWindowsAcpxHome({
+        env,
+        acpxAgent,
+        argv: adapterArgv,
+        requiredEnv: row.requiredEnv,
+      });
       spawnEnv = acpxHome.env;
       // A lingering unconfirmed child can hold the temporary config open on Windows.
       cleanup.push(() => rm(acpxHome.home, { recursive: true, force: true, maxRetries: 5 }).catch(() => {}));
     } else {
-      explicitAdapter = `${quoteCommandArg(process.execPath)} ${quoteCommandArg(pinned.adapterBin)}`;
+      explicitAdapter = adapterArgv.map(quoteCommandArg).join(' ');
     }
   }
   const inheritedEnv = withoutReservedEnv(spawnEnv, platform);
+  // An OpenCode read-only role reads outside its checkout through `external_directory` allow patterns: the factory root's `.agents/` and `.factory/templates/` and, for a reviewer, the directory of each verified handoff file.
+  // OpenCode cannot allow a single file, so the launch also hands the exact files, the checkout and the factory root to the guard hook, which narrows each read to them (`readScope`).
+  // Both are derived before the launch writes its configuration, so a path that cannot be expressed safely refuses the launch with nothing written.
+  let readScope;
+  if (row.readOnly === 'opencode-permissions-deny-all' && READ_ONLY_ROLES.has(role)) {
+    const handoffFiles = role === 'isswf-reviewer' ? await verifiedHandoffPaths(task) : [];
+    const directories = await factoryDirectories(factoryRoot);
+    readScope = {
+      externalReads: [
+        ...openCodeDirectoryPatterns(handoffFiles, { platform }),
+        ...directories.map((directory) => openCodeReadPattern(directory, { platform, subtree: true })),
+      ],
+      factoryRoot: await realpath(factoryRoot),
+      handoffFiles,
+    };
+  }
+  const launchGuard =
+    row.launchGuard === undefined
+      ? undefined
+      : await LAUNCH_GUARDS[row.launchGuard]({
+          checkout,
+          branch: assignedBranch,
+          factoryRoot,
+          env: inheritedEnv,
+          platform,
+          pinned,
+          readOnly: READ_ONLY_ROLES.has(role),
+          bindings,
+          readScope,
+        });
+  if (typeof launchGuard?.cleanup === 'function') cleanup.push(launchGuard.cleanup);
+  const launchGuardEnv = launchGuard?.env ?? {};
   const piCommand =
     role === 'isswf-reviewer' && evidenceRoute === 'pi-extension' && bindings !== undefined
       ? await resolvePiCommand({ platform, env: inheritedEnv, cwd: checkout })
@@ -1455,7 +1632,7 @@ async function runDispatch(
   await writeFile(join(recordDir, 'run.json'), `${JSON.stringify(runRecord, null, 2)}\n`, { mode: PRIVATE_FILE });
   await registerRun({ env, platform, dispatchId, project: checkout, recordDir });
   const childEnv = withPathPrefix(
-    { ...inheritedEnv, ...readOnlyEnv, [DISPATCH_MARKER]: dispatchId, ...evidenceOptions.env },
+    { ...inheritedEnv, ...readOnlyEnv, ...launchGuardEnv, [DISPATCH_MARKER]: dispatchId, ...evidenceOptions.env },
     evidenceOptions.pathEntry,
     platform,
   );
@@ -1554,7 +1731,10 @@ async function runDispatch(
     finalText: parsed.finalText,
     usage: parsed.usage,
     acpxVersion: parsed.acpxVersion,
-    adapter: parsed.adapter,
+    adapter:
+      parsed.adapter.version === null && executable !== undefined
+        ? { name: parsed.adapter.name ?? row.executable, version: executable.version }
+        : parsed.adapter,
     agent,
     role,
     model: chosen.model,
