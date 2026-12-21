@@ -50,7 +50,7 @@ isSWF delegates work on Pi through `isswf dispatch` and the pinned acpx installa
 
 In a trusted project, load `/skill:isswf-coordinator` in Pi's interactive terminal. The view also activates when the model reads the coordinator's `SKILL.md`. It requires `ctx.ui.setWidget`, reads no project records outside those conditions and makes no model calls by default.
 
-In compatible fullscreen sessions at least 140 columns wide, a 32-column panel sits to the right of the conversation. The editor keeps the full terminal width. Below 140 columns, a hint appears above the editor when space allows. If a short terminal or a growing draft leaves too little room for details, browsing closes and the editor handles the arrow keys. Increase the terminal height and press **F6** to browse again. Use the same keys at either width:
+In compatible fullscreen sessions at least 140 columns wide, a panel sits to the right of the conversation, 30 % of the terminal wide and between 40 and 64 columns. It colors states, blockers, warnings and running subagents with the active Pi theme. The editor keeps the full terminal width. Below 140 columns, a hint appears above the editor when space allows. If a short terminal or a growing draft leaves too little room for details, browsing closes and the editor handles the arrow keys. Increase the terminal height and press **F6** to browse again. Use the same keys at either width:
 
 - **F6** opens browsing. **↑/↓** scroll one line; **←/→** jump between subagents, initiatives and jobs. **Esc** or **F6** returns to editing. Typing also returns to the editor without discarding your draft.
 - **F7** hides or shows the view. Resizing leaves browsing mode.
