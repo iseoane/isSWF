@@ -240,7 +240,9 @@ try {
     VStack: stack('vstack'),
     HStack: stack('hstack'),
     matchesKey: (data, key) => data === key,
-    truncateToWidth: (text, width) => text.slice(0, width),
+    truncateToWidth: (text, width, ellipsis = '') =>
+      text.length <= width ? text : text.slice(0, Math.max(0, width - ellipsis.length)) + ellipsis,
+    visibleWidth: (text) => text.length,
     wrapTextWithAnsi: (text, width) => text.match(new RegExp(`.{1,${width}}`, 'gu')) ?? [],
     // The host's `MouseRegion` forwards a mouse event to its handler; its child has none here.
     MouseRegion: class {
@@ -1589,7 +1591,7 @@ try {
     assert.match(rail(filesPanel, 160, 4000), /File: extra\/I0008\/plan\.md\n# I0008: POISONED/);
     await press(filesPanel, 'tab');
     assert.doesNotMatch(rail(filesPanel, 160, 4000), /POISONED/, 'the Initiatives tab keeps the real plan');
-    assert.match(rail(filesPanel, 160, 4000), /I0008 Other/);
+    assert.match(rail(filesPanel, 160, 4000), /○ I0008 · Other/);
     assert.equal(filesPanel.key('enter'), false, 'on the Initiatives tab Enter is not consumed');
     assert.equal(filesPanel.key('down'), false, 'and it ended browsing, as any other key does');
     assert.equal(filesPanel.key('enter'), false, 'outside browsing Enter reaches the editor');
@@ -1631,7 +1633,7 @@ try {
 
     // The side panel's width is 35 % of the terminal within 40 and 90 columns, and it shows from 140 columns.
     assert.deepEqual(
-      [100, 140, 200, 245, 300].map((columns) => extension.railWidth?.(columns)),
+      [100, 140, 200, 245, 300].map((columns) => extension.railWidth(columns)),
       [40, 49, 70, 86, 90],
     );
     const wideId = 'I0120';
@@ -1647,6 +1649,8 @@ try {
       ]).replace('Objective J005', `Objective J005 ${'long '.repeat(40)}`),
       'I0121/plan.md': plan('I0121', 'Second', [['J001', 'pending']]),
       'I0122/plan.md': plan('I0122', 'Third', [['J001', 'pending']]),
+      [`${wideId}/jobs/J005/brief-r1.md`]: '# Brief\n',
+      [`${wideId}/jobs/J005/brief-r2.md`]: '# Brief\n',
       [`${wideId}/jobs/J005/A001.md`]: result.replace(briefPath, wideBrief(1)),
       [`${wideId}/jobs/J005/V001.md`]: verdict('pass').replaceAll(briefPath.replaceAll('/', '\\'), wideBrief(1)),
       [`${wideId}/jobs/J005/A002.md`]: result.replace(briefPath, wideBrief(2)),
@@ -1680,7 +1684,7 @@ try {
     assert.match(cardText, inCard('✓ J003 Objective J003'));
     assert.match(cardText, inCard('✓ J004 Objective J004'));
     assert.doesNotMatch(cardText, /✓ J00[12]/, 'only the last two completed jobs are listed');
-    assert.match(cardText, /^│ ▸ J005 \(in-progress\) Objective J005 long long [^│]*…│$/mu, 'one line, cut with …');
+    assert.match(cardText, /^│ ▸ J005 \(in-progress\) Objective J005 long long [^│]*… │$/mu, 'one line, cut with …');
     assert.match(cardText, inCard('r1·R1 \\[A001\\] \\[V001\\]'));
     assert.match(cardText, inCard('r2·R1 \\[A002\\]'));
     assert.match(cardText, inCard('Not active 2'));
@@ -1756,7 +1760,7 @@ try {
     const env = { XDG_DATA_HOME: dataHome, LOCALAPPDATA: dataHome };
     const panel = fullscreen({ env });
     await panel.emit('session_start');
-    assert.deepEqual(panel.frame().widths, { chat: 112, editor: 160 }, 'reserve the rail beside chat only');
+    assert.deepEqual(panel.frame().widths, { chat: 104, editor: 160 }, 'reserve the rail beside chat only');
     assert.equal(panel.widgets.size, 0, 'no duplicate widget');
     // The managed launcher's bundle builds its layout root from its own copy of VStack: the
     // layout-node protocol, not the kit's class, identifies it.
@@ -1765,7 +1769,7 @@ try {
     bundled.tui.layoutRoot = new (stack('vstack'))(rootEntries);
     assert.notEqual(bundled.tui.layoutRoot.constructor, piTui.VStack);
     await bundled.emit('session_start');
-    assert.deepEqual(bundled.frame().widths, { chat: 112, editor: 160 }, 'another class copy still gets the rail');
+    assert.deepEqual(bundled.frame().widths, { chat: 104, editor: 160 }, 'another class copy still gets the rail');
     assert.equal(bundled.widgets.size, 0, 'no compact widget beside the mounted panel');
     await bundled.emit('session_shutdown');
     const wide = panel.frame().text;
@@ -1792,13 +1796,12 @@ try {
     };
     const themed = tagged(160, 80);
     for (const label of [
-      /<success>J001 completed<\/success>/,
-      /<error>J002 blocked<\/error>/,
-      /<error>Blocker: Waiting\.<\/error>/,
-      /<accent>I0001 Active work<\/accent>/,
+      /<success>✓ J001 Objective J001<\/success>/,
+      /<error>▸ J002 \(blocked\) Objective J002<\/error>/,
+      /<error> {2}Blocker: Waiting\.<\/error>/,
+      /<accent>● I0001 · Active work<\/accent>/,
       /<accent>running · I0105\/J002/,
-      /<dim>Objective J002<\/dim>/,
-      /<dim>Next: Continue\.<\/dim>/,
+      /<dim>○ J003 Objective J003<\/dim>/,
     ])
       assert.match(themed, label);
     const retro = extension
@@ -1810,7 +1813,6 @@ try {
           retrospectiveCutoff: null,
           stateDir: '/s',
         },
-        new Map(),
         { shown: [], omitted: 0 },
       )
       .flat()
@@ -1887,36 +1889,30 @@ try {
       retrospectivePending: [],
       stateDir: '/s',
     };
-    const tabbedPlans = new Map([
-      [
-        'I0200',
-        plan('I0200', 'Tabs', [
-          ['J001', 'completed'],
-          ['J002', 'in-review', 'J001'],
-          ['J003', 'in-review', 'J002'],
-        ]),
-      ],
-    ]);
-    const shown = (cards) => cards.flat().map((line) => (typeof line === 'string' ? { text: line } : line));
-    const initiativeLines = shown(extension.panelCards(tabbed, tabbedPlans, { shown: [], omitted: 0 }));
+    for (const tabbedJob of tabbed.initiatives[0].jobs) tabbedJob.objective = `Objective ${tabbedJob.id}`;
+    const shown = (cards) =>
+      cards
+        .flatMap((card) => (Array.isArray(card) ? card : card.box))
+        .map((line) => (typeof line === 'string' ? { text: line } : line));
+    const initiativeLines = shown(extension.panelCards(tabbed, { shown: [], omitted: 0 }));
+    const dash = (round, ...records) => ({
+      segs: [[round, 'dim'], ...records.flatMap(([id, color]) => [[' '], [`[${id}]`, color]])],
+    });
     for (const expectedLine of [
-      { color: 'success', text: 'J001(S) completed' },
-      { text: 'J002(M) in-review' },
-      { text: 'J003(XS) ready to integrate' },
-      { color: 'success', text: 'r1·R1 A001 complete · sonnet · high' },
-      { color: 'warning', text: 'r1·R1 V001 complete · opus · xhigh · changes-requested' },
-      { color: 'dim', text: 'r2·R1 A002 running' },
-      { color: 'error', text: 'r2·R1 A003 blocked' },
-      { color: 'warning', text: 'r2·R1 A004 partial' },
-      { color: 'dim', text: 'r2·R1 A005 no result' },
+      { color: 'success', text: '✓ J001(S) Objective J001' },
+      { color: undefined, text: '▸ J002(M) (in-review) Objective J002' },
+      { color: undefined, text: '▸ J003(XS) (ready to integrate) Objective J003' },
+      dash('r1·R1', ['A001', 'success'], ['V001', 'warning']),
+      dash('r2·R1', ['A002', 'dim'], ['A003', 'error'], ['A004', 'warning'], ['A005', 'dim']),
     ])
       assert.deepEqual(
-        initiativeLines.find((line) => line.text === expectedLine.text),
+        initiativeLines.find(
+          (line) => (line.text ?? line.segs[0][0]) === (expectedLine.text ?? expectedLine.segs[0][0]),
+        ),
         expectedLine,
-        expectedLine.text,
       );
     assert.equal(
-      initiativeLines.some((line) => /A009/.test(line.text)),
+      initiativeLines.some((line) => /A009/.test(JSON.stringify(line))),
       false,
       'a completed job stays without its rounds',
     );
@@ -1989,7 +1985,7 @@ try {
         { color: 'dim', text: 'no reads' },
       ],
     ]);
-    const railWidths = { 139: undefined, 140: 42, 160: 48, 250: 64 };
+    const railWidths = { 139: undefined, 140: 49, 160: 56, 250: 88 };
     for (const [columns, rail] of Object.entries(railWidths)) {
       const lines = tagged(Number(columns), 36);
       const { widths } = panel.frame(Number(columns), 36);
@@ -2023,7 +2019,7 @@ try {
     assert.match(agentsTab, /Initiatives \[Agents\] Files · Tab/);
     assert.match(agentsTab, /coordinator/);
     assert.match(agentsTab, /skills: isswf-coordinator ×1/, 'the coordinator row counts this session branch');
-    assert.doesNotMatch(agentsTab, /J002 blocked/);
+    assert.doesNotMatch(agentsTab, /J002 \(blocked\)/);
     panel.key('escape');
     assert.equal(panel.key('tab'), false);
     assert.match(panel.frame().text, /Initiatives \[Agents\] Files/, 'leaving browsing keeps the tab');
@@ -2034,7 +2030,7 @@ try {
     await new Promise((settle) => setTimeout(settle, 100));
     assert.equal(panel.key('tab'), true);
     assert.match(panel.frame().text, /\[Initiatives\] Agents/);
-    assert.match(panel.frame().text, /J002 blocked/);
+    assert.match(panel.frame().text, /J002 \(blocked\)/);
     panel.key('escape');
     panel.key('f7');
     assert.deepEqual(panel.frame(), { widths: { chat: 160, editor: 160 }, text: '' });
@@ -2046,7 +2042,7 @@ try {
       details += `${panel.frame().text}\n`;
       panel.key('down');
     }
-    for (const label of [/J002 blocked/, /Waiting\./, /Continue\./, /Objective J002/, /Bash npm test/, /I0002/])
+    for (const label of [/J002 \(blocked\)/, /Waiting\./, /Objective J002/, /Bash npm test/, /I0002/])
       assert.match(details, label);
     assert.equal(panel.key('typing'), false, 'text still reaches the editor');
     assert.equal(panel.tui.focus, panel.editor);
@@ -2077,7 +2073,7 @@ try {
     assert.equal(panel.key('down'), true, 'browsing works again after resize');
     panel.key('escape');
     panel.frame(48, 36);
-    assert.equal(panel.frame(160).widths.chat, 112);
+    assert.equal(panel.frame(160).widths.chat, 104);
     for (const id of ['extra', 'overflow', 'mismatch']) {
       await mkdir(join(root, 'rec', id));
       await writeFile(join(dataHome, 'isswf/runs/index', `${id}.json`), index(id, project));
