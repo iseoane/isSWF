@@ -333,6 +333,10 @@ try {
       assert.equal(absent.error, 'deps-missing');
       const absentOutcome = classifyReplay(absent, 'green');
       assert.deepEqual([absentOutcome.outcome, absentOutcome.reason], ['infrastructure', 'deps-missing']);
+      assert.match(
+        absentOutcome.detail,
+        /no installed copy of tooling\/host-tests in .*: no install of these checkouts serves/u,
+      );
 
       // Without an install source the replay keeps today's behavior: the package is not found.
       const unshared = await runCommitCheck({
