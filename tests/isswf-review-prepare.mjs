@@ -322,6 +322,11 @@ try {
     'the reviewer task names the record in the repository and the candidate',
   );
   await rm(holds.record);
+  // A candidate no branch holds can carry a later record than the job knows elsewhere; it lacks nothing.
+  const unheld = recordsCommit(holding, { [`${JOB}/A101.md`]: correction('A101', secondCandidate) });
+  const newer = prepare({ '--candidate': unheld, '--out': join(temp, 'out-unheld') }, { allow: false });
+  assert.equal(newer.ok, true, `a candidate with a later attempt than the job knows: ${JSON.stringify(newer)}`);
+  await rm(newer.record);
   // A job with no attempt record anywhere prepares, and the reviewer task says so: the branch steps back to the code commit while it runs.
   dropCorrections();
   const tip = git(root, 'rev-parse', 'HEAD');
