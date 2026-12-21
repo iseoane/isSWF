@@ -762,6 +762,16 @@
       "phrase": "como el de verify de nivel job con su marcador, no cuenta",
       "reason": "the job-tier verify command is no longer not-eligible: its skipped entry states the stamp store's answer",
       "since": "I0121/J006"
+    },
+    {
+      "phrase": "links the project checkout's locked installs in as the review worktree does",
+      "reason": "a replay takes each locked install from the first checkout whose lockfile is the replayed commit's, the review worktree first",
+      "since": "I0122/J001"
+    },
+    {
+      "phrase": "enlaza las instalaciones bloqueadas del checkout del proyecto como hace el worktree de revisión",
+      "reason": "the Spanish guide describes the same source order for the replay installs",
+      "since": "I0122/J001"
     }
   ]
 }
