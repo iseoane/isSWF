@@ -4,8 +4,9 @@
   "version": "1.0.0",
   "description": "Controlled manifest for the pinned isSWF delegation prefix.",
   "dependencies": {
+    "@agentclientprotocol/claude-agent-acp": "0.117.1",
+    "@agentclientprotocol/codex-acp": "2.16.1",
     "acpx": "0.26.0",
-    "pi-acp": "0.0.36",
-    "@agentclientprotocol/claude-agent-acp": "0.117.1"
+    "pi-acp": "0.0.36"
   }
 }
