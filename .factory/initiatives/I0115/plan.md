@@ -35,3 +35,17 @@ Integration: initiative-branch
 ### Acceptance
 
 - Verify signal provenance, threshold, local reset plus five minutes, explicit opt-in, absent or stale data, one-shot delivery, cancellation, timer replacement, duplicate events, session/project/provider changes, safe resumption and no authorization from a timer. Separate synthetic fixtures from native observations. Record unresolved Windows gaps and regressions without claiming parity.
+
+## J003
+
+- Status: pending
+- Size: M, native Windows Codex and OpenCode dispatch runs.
+- Objective: Verify on native Windows that `isswf-dispatch` launches Codex and OpenCode through the pinned acpx for the worker role and for the read-only roles delivered by I0121.
+- Depends on: J002
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Blocker: Requires I0121 to be merged and authorized Windows sessions with Codex and OpenCode signed in.
+- Next step: On separate start, after I0121 merges, prepare the Windows runs.
+
+### Acceptance
+
+- On native Windows, one worker run and one reviewer run per agent finish with their run record and result. The reviewer run shows a refused write and a call to the bound Git evidence tools. Record host, acpx, adapter and agent versions. Document every discrepancy from Linux, without inferring a Windows pass from Linux or fixtures.
