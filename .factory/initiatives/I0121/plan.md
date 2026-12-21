@@ -170,7 +170,7 @@ Integration: initiative-branch
 - Depends on: J006
 - Brief: [brief-r1.md](jobs/J007/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 on `i0121-j007-a001`, then review V001.
+- Next step: Review V001 of `i0121-j007-a001` (A001 by the worker, A002 the coordinator's correction).
 
 ### Acceptance
 
