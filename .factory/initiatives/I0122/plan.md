@@ -54,13 +54,13 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: S, one automatic command at coordinator activation and the rules that forbid it today
 - Objective: The coordinator rebuilds an outdated Codegraph index itself at activation instead of asking the operator to run `codegraph index`
 - Depends on: J002
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief after J002.
+- Next step: Dispatch the worker (A001), then the review.
 
 ### Acceptance
 
