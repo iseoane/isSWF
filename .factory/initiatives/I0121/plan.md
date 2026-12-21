@@ -145,17 +145,22 @@ Integration: initiative-branch
 
 ## J006
 
-- Status: in-progress
+- Status: completed
 - Size: S, job-tier row in the review checks block
 - Objective: The review checks block no longer lists the job-tier verify as `not-eligible`; it reports whether a job-tier stamp covers the candidate (I0120 retrospective P2)
 - Depends on: J004
 - Brief: [brief-r1.md](jobs/J006/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 on `i0121-j006-a001`, then review V001.
+- Next step: None.
 
 ### Acceptance
 
 - A brief that lists `isswf-verify ... --tier job` with a `<worktree>` placeholder yields a stamped or not-stamped row instead of `not-eligible` (`tools/isswf-review-checks-core.mjs` `SHELL_SYNTAX` and `selectChecks`); other placeholder commands keep their skip; tests cover both stamp states; Linux and Windows paths considered.
+
+### Evidence
+
+- V001 pass (round 1, 2bea1fbf..62a3efe0); job tier at 394691d1 exit 0 in 325 s; coordinator reproduced the RED at fc200c03 for the three test files
+- merge risk: medium (V001)
 
 ## J007
 
