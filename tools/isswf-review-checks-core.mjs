@@ -63,7 +63,11 @@ function isJobTierVerify(command) {
   const plain = command.replace(PLACEHOLDER, 'x').replaceAll('\\', '/');
   if (SHELL_SYNTAX.test(plain)) return false;
   const [program, script, ...args] = plain.split(' ');
-  return program === 'node' && VERIFY_SCRIPT.test(script ?? '') && (args.includes('--tier=job') || args.some((arg, i) => arg === '--tier' && args[i + 1] === 'job'));
+  return (
+    program === 'node' &&
+    VERIFY_SCRIPT.test(script ?? '') &&
+    (args.includes('--tier=job') || args.some((arg, i) => arg === '--tier' && args[i + 1] === 'job'))
+  );
 }
 
 /** The argument list a command splits into without a shell, or undefined when it holds shell syntax or is not `node` or `git`. */

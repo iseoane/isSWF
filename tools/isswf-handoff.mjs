@@ -512,7 +512,12 @@ async function writeHandoff({
 
   // The candidate-bound checks block is written beside the handoff and named in its envelope, so a reviewer finds the evidence its prompt promises.
   // One read of the stamp store serves the job-tier row of the checks block and the `no-stamp` floor, so the two state the same answer.
-  const stamp = await stampState({ root: target.root, state: target.state, commit: candidate, gitExecutable: binding.gitExecutable });
+  const stamp = await stampState({
+    root: target.root,
+    state: target.state,
+    commit: candidate,
+    gitExecutable: binding.gitExecutable,
+  });
   const block = checks === undefined ? undefined : await checks(stamp);
   const checksPath = block === undefined ? undefined : join(directory, `${stem}.review-checks.json`);
   const checksBytes = checksPath === undefined ? undefined : Buffer.from(`${JSON.stringify(block, null, 2)}\n`, 'utf8');
