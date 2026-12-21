@@ -119,13 +119,13 @@ Integration: initiative-branch
 
 ## J006
 
-- Status: awaiting-human
+- Status: completed
 - Size: M, Claude-pane structure, width and mouse for the Pi side panel
 - Objective: The Pi side panel reads like the Claude Initiatives pane (a compact header, a bordered card for the active initiative with completed jobs folded and the current job's attempts by round, and one bordered "Not active" card), is wider, and takes mouse clicks and the wheel
 - Depends on: J005
 - Brief: [brief-r2.md](jobs/J006/brief-r2.md)
 - Blocker: None.
-- Next step: Operator recheck of the Agents tab spacing in Pi, then close I0120.
+- Next step: None.
 
 ### Acceptance
 
@@ -136,3 +136,4 @@ Integration: initiative-branch
 - A001 RED 76193238, GREEN 73ff9c52, docs c2574462; V001 pass (medium) at 26428720 with S1 not-material and S2, S3 known-limit for the operator Pi check; job tier passed in 153 s with stamp at 5bbb8334; handoff coverage ok
 - A002 (coordinator, Agents spacing after the operator check) RED 85e9608b, GREEN ec5de706; V002 delta pass (medium) at 9ce0f77a with no findings; job tier passed in 173 s with stamp at 169888e3; handoff coverage ok
 - merge risk: medium (V002)
+- Operator recheck in Pi accepted on 2026-12-21 ("120 probado y ok!"). Initiative tier at feed432f passed (90 checks, 308 s); PR #95 merged at 58191e8f on green CI (Linux and Windows); close verification at 58191e8f passed (90 checks, 288 s).
