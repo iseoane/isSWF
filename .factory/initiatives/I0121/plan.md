@@ -48,6 +48,7 @@ Integration: initiative-branch
 - 2026-12-21: The operator: "Si puedes paralelizar adelante". J006 and J008 change different files, so they run at the same time as the end of J005, each in its own worktree, and now depend on J004 only. J007 stays after J006, because both change `tools/isswf-review-prepare.mjs` and its test.
 - 2026-12-21: J008 A001 complete (dispatch 85c2d33a-8762-48d4-8618-ca709ab76afc, Claude Sonnet, candidate 0fa45b5f, job tier exit 0 in 379 s). The coordinator's visual check at 0fa45b5f with headless Chromium captured the coordinator, brief and reviewer steps of both pages at 1400 px, each with its last question open, and viewed each step in one language only: the coordinator step in English, the brief and reviewer steps in Spanish. Those, the Spanish page at 390 px and the top 900 px of both images show no overflow and no wall of text. Two Spanish arrow labels ("corregir", "todo claro") touch a line or a box; the job did not change the arrows or that layout. The J006 A001 worker (dispatch d9ec6b87-0eb1-4b54-8673-4753c3cf1ffd) stopped at the 30-minute limit with its code committed (394691d1) and no attempt record; the coordinator verifies that code and completes the record instead of using another call.
 - 2026-12-21: J007 merged into `initiative/I0121` after V001 passed, and pull request #96 opened. Its CI run 50905216606 failed only on windows-latest: three OpenCode launch cases of `tests/isswf-dispatch.mjs` (J004) start a POSIX stand-in there. The coordinator corrects them in J007, the open last job, as A003 under brief r2 (correction cycle 1 of 2), as I0108 J046 did, instead of adding a job.
+- Operator 2026-12-21: retrospective accepted. Answer: "Haz la retro de 121 antes de parar". Record `.factory/retrospectives/2026-12-21-i0121.md`, analyzed by an `isswf-researcher`.
 
 ## J001
 
@@ -165,17 +166,22 @@ Integration: initiative-branch
 
 ## J007
 
-- Status: in-progress
+- Status: completed
 - Size: S, attempt record in the review candidate
 - Objective: `isswf-review-prepare` refuses a candidate that does not hold the job's latest attempt record, instead of preparing a handoff with "Attempt under review: none" (I0120 retrospective P3)
 - Depends on: J006
 - Brief: [brief-r2.md](jobs/J007/brief-r2.md)
 - Blocker: None.
-- Next step: Review V002 of the A003 correction (CI-only Windows miss of pull request #96), then integrate it and merge the pull request.
+- Next step: None.
 
 ### Acceptance
 
 - The attempt under review is read from the candidate (as `candidateAttempts` does) rather than the working directory (`latestAttempt`, `tools/isswf-review-prepare.mjs`), and a candidate without the latest attempt record known to the job branch is refused with a clear code; a records-only correction path still works; tests cover the refusal and the accepted case.
+
+### Evidence
+
+- V001 pass (medium); V002 pass (round 2, delta 85768bbf..4e24a30a); job tier at 2557e0b8 exit 0 in 279 s; pull request #96 merged as 9ac714c6 with CI run 50910559972 green at 538479f9973c3f00bceeefb072e45b1b7b099d23
+- merge risk: low (V002)
 
 ## J008
 
@@ -198,4 +204,4 @@ Integration: initiative-branch
 
 ## Proposals
 
-- Move the Claude roles to the 5.6 models with unchanged efforts, and make them the defaults (the operator asked for both on 2026-12-21). It needs a `claude-agent-acp` release with Claude Agent SDK 0.3.354 or later, or an updated Claude Code (2.1.354 or later) shown to work through the adapter. Prove it first with a probe that passes both model and effort and reads `model_usage`; then change the `claude` entries of `.factory/dispatch-selection.json`, the Claude column of the preset in `.agents/skills/isswf-setup/SKILL.md` and the test that pins it, `tests/host-portability.mjs`.
+- Move the Claude roles to the 5.6 models with unchanged efforts, and make them the defaults (the operator asked for both on 2026-12-21). It needs a `claude-agent-acp` release with Claude Agent SDK 0.3.354 or later, or an updated Claude Code (2.1.354 or later) shown to work through the adapter. Prove it first with a probe that passes both model and effort and reads `model_usage`; then change the `claude` entries of `.factory/dispatch-selection.json`, the Claude column of the preset in `.agents/skills/isswf-setup/SKILL.md` and the test that pins it, `tests/host-portability.mjs`. Accepted 2026-12-21 by the operator as a future action: "sigamos como estamos a ver si cerramos la 121 y luego si eso actualizo claude code".
