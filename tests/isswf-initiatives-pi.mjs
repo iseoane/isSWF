@@ -426,12 +426,12 @@ try {
     await host.emit('session_start');
     const begin = (id = ctx.model.id) => host.emit('before_provider_request', { payload: { model: id } });
     const response = (headers, status = 200) => host.emit('after_provider_response', { headers, status });
-    const streamEvent = (type, stream = ctx.model, response) =>
+    const streamEvent = (type, stream = ctx.model, response, extra) =>
       host.emit('provider_stream_event', {
         provider: stream.provider,
         api: stream.api,
         model: stream.id,
-        data: { type, response },
+        data: { type, response, ...extra },
       });
     const signal = async (headers, stream = model, status = 200) => {
       await begin();
@@ -729,6 +729,233 @@ try {
     await host.signal(undefined);
     await host.signal(windowHeaders());
     assert.equal([...host.alarms][0]?.at, due, 'a completed headerless stream does not taint the next request');
+    await host.emit('session_shutdown');
+  }
+  // Codex over WebSocket answers no HTTP response: the quota arrives in `codex.rate_limits`,
+  // in the order and with the fields Pi 1.10.0 emitted for a gpt-6.2-sol turn.
+  const rateLimits = (primary, secondary) => ({
+    rate_limits: {
+      allowed: true,
+      limit_reached: false,
+      primary: { used_percent: 90, window_minutes: 300, reset_after_seconds: 600, reset_at: Number(reset), ...primary },
+      secondary: {
+        used_percent: 48,
+        window_minutes: 10080,
+        reset_after_seconds: 90000,
+        reset_at: Number(reset) + 90000,
+        ...secondary,
+      },
+    },
+  });
+  const websocketTurn = async (host, limits, events = []) => {
+    await host.begin();
+    if (limits) await host.streamEvent('codex.rate_limits', host.ctx.model, undefined, limits);
+    await host.streamEvent('codex.response.metadata');
+    for (const event of events) await host.streamEvent(event);
+    await host.streamEvent('response.created');
+    await host.streamEvent('responsesapi.websocket_timing');
+    await host.streamEvent('response.completed', host.ctx.model, { status: 'completed' });
+    await host.emit('agent_settled');
+  };
+  {
+    const host = await wakeSession();
+    await host.toggle();
+    await websocketTurn(host, rateLimits());
+    assert.deepEqual(
+      [...host.alarms].map((a) => a.at),
+      [due],
+      'a WebSocket Codex turn yields the five-hour quota',
+    );
+    await host.emit('session_shutdown');
+  }
+  for (const [name, limits] of [
+    ['no 300-minute window', rateLimits({ window_minutes: 60 })],
+    ['both windows 300', rateLimits({}, { window_minutes: 300 })],
+    ['window minutes as text', rateLimits({ window_minutes: '300' })],
+    ['over 100 percent', rateLimits({ used_percent: 101 })],
+    ['negative percent', rateLimits({ used_percent: -1 })],
+    ['percent as text', rateLimits({ used_percent: '90' })],
+    ['reset in the past', rateLimits({ reset_at: start / 1000 })],
+    ['reset beyond five hours', rateLimits({ reset_at: start / 1000 + 18001 })],
+    ['fractional reset', rateLimits({ reset_at: Number(reset) + 0.5 })],
+    ['reset as text', rateLimits({ reset_at: reset })],
+    ['no rate limits', {}],
+  ]) {
+    const host = await wakeSession();
+    await host.toggle();
+    await websocketTurn(host, limits);
+    assert.equal(host.alarms.size, 0, `no stream sample: ${name}`);
+    await host.signal(windowHeaders());
+    assert.equal(host.alarms.size, 1, `a refused sample keeps the session usable: ${name}`);
+    await host.emit('session_shutdown');
+  }
+  for (const [name, replay] of [
+    ['two rate-limit events', (host) => host.streamEvent('codex.rate_limits', host.ctx.model, undefined, rateLimits())],
+    ['a rate-limit event after the stream starts', null],
+  ]) {
+    const host = await wakeSession();
+    await host.toggle();
+    await host.begin();
+    await host.streamEvent('codex.rate_limits', host.ctx.model, undefined, rateLimits());
+    if (replay) await replay(host);
+    await host.streamEvent('response.created');
+    if (!replay) await host.streamEvent('codex.rate_limits', host.ctx.model, undefined, rateLimits());
+    await host.streamEvent('response.completed', host.ctx.model, { status: 'completed' });
+    await host.emit('agent_settled');
+    assert.equal(host.alarms.size, 0, `a repeated quota event gives no sample: ${name}`);
+    await host.signal(windowHeaders());
+    assert.equal(host.alarms.size, 0, `a repeated quota event loses provenance until reload: ${name}`);
+    await host.emit('session_shutdown');
+  }
+  {
+    const host = await wakeSession();
+    await host.toggle();
+    await host.streamEvent('codex.rate_limits', host.ctx.model, undefined, rateLimits());
+    await host.streamEvent('response.created');
+    await host.streamEvent('response.completed', host.ctx.model, { status: 'completed' });
+    await host.emit('agent_settled');
+    assert.equal(host.alarms.size, 0, 'a quota event without a request is not a sample');
+    await host.emit('session_shutdown');
+  }
+  {
+    const host = await wakeSession();
+    await host.toggle();
+    await host.begin();
+    await host.response(windowHeaders('primary', '4'));
+    await host.streamEvent('codex.rate_limits', host.ctx.model, undefined, rateLimits());
+    await host.streamEvent('response.created');
+    await host.streamEvent('response.completed', host.ctx.model, { status: 'completed' });
+    await host.emit('agent_settled');
+    assert.equal(host.alarms.size, 0, 'a quota event after an HTTP response is not accepted');
+    await host.emit('session_shutdown');
+  }
+  // A Codex turn that hits the five-hour limit never completes: Pi throws on the `error` event
+  // (code in `code` or `error.code`) or on `response.failed` (code in `response.error.code`).
+  const limitReached = rateLimits({ used_percent: 100, reset_at: Number(reset) + 60 });
+  limitReached.rate_limits.limit_reached = true;
+  const limitDue = start + 660_000 + 300_000;
+  const limitEnds = {
+    'error with code': (host, code) => host.streamEvent('error', host.ctx.model, undefined, { code }),
+    'error with nested code': (host, code) =>
+      host.streamEvent('error', host.ctx.model, undefined, { error: { code, message: 'limit' } }),
+    'response.failed': (host, code) => host.streamEvent('response.failed', host.ctx.model, { error: { code } }),
+  };
+  for (const [name, end] of Object.entries(limitEnds)) {
+    for (const code of ['usage_limit_reached', 'rate_limit_exceeded']) {
+      const host = await wakeSession();
+      await host.toggle();
+      await host.signal(windowHeaders('primary', '92'));
+      assert.deepEqual(
+        [...host.alarms].map((a) => a.at),
+        [due],
+        'the armed alarm before the limit turn',
+      );
+      await host.begin();
+      assert.equal(host.alarms.size, 0, 'a new request cancels the alarm');
+      await host.streamEvent('codex.rate_limits', host.ctx.model, undefined, limitReached);
+      await host.streamEvent('codex.response.metadata');
+      await end(host, code);
+      await host.emit('agent_settled');
+      assert.deepEqual(
+        [...host.alarms].map((a) => a.at),
+        [limitDue],
+        `a turn that reached the five-hour limit keeps its quota and re-arms the wake (${name}, ${code})`,
+      );
+      assert.match(host.label(), /ON set \d\d:\d\d/u);
+      await host.signal(windowHeaders());
+      assert.deepEqual(
+        [...host.alarms].map((a) => a.at),
+        [due],
+        `a later Codex turn is not ambiguous (${name}, ${code})`,
+      );
+      await host.emit('session_shutdown');
+    }
+    for (const [why, limits, code] of [
+      ['another error code', limitReached, 'server_error'],
+      ['no error code', limitReached, undefined],
+      ['no quota event', undefined, 'usage_limit_reached'],
+      ['a refused sample', rateLimits({ window_minutes: 60 }), 'usage_limit_reached'],
+      ['two quota events', 'twice', 'usage_limit_reached'],
+    ]) {
+      const host = await wakeSession();
+      await host.toggle();
+      await host.begin();
+      for (const event of limits === 'twice' ? [limitReached, limitReached] : limits ? [limits] : [])
+        await host.streamEvent('codex.rate_limits', host.ctx.model, undefined, event);
+      await end(host, code);
+      await host.emit('agent_settled');
+      assert.equal(host.alarms.size, 0, `no sample (${name}, ${why})`);
+      await host.signal(windowHeaders());
+      assert.equal(host.alarms.size, 0, `the failure loses provenance until reload (${name}, ${why})`);
+      await host.emit('session_shutdown');
+    }
+  }
+  // An exchange that visibly ended (a non-200 response and no stream) leaves nothing to misattribute.
+  const zen = {
+    provider: 'opencode',
+    api: 'openai-completions',
+    id: 'big-pickle',
+    baseUrl: 'https://opencode.ai/zen/v1',
+  };
+  for (const settle of [false, true]) {
+    const host = await wakeSession(zen);
+    await host.toggle();
+    await host.begin();
+    await host.response({}, 402);
+    if (settle) await host.emit('agent_settled');
+    host.ctx.model = { ...codex };
+    await host.emit('model_select');
+    await host.toggle();
+    await websocketTurn(host, rateLimits());
+    assert.equal(host.alarms.size, 1, `a 402 with no stream does not block a later Codex turn (settled ${settle})`);
+    await host.emit('session_shutdown');
+  }
+  for (const [name, model] of [
+    ['codex', codex],
+    ['claude', claude],
+  ]) {
+    const headers = model === codex ? windowHeaders() : unified();
+    for (const retry of ['next request', 'same request']) {
+      const host = await wakeSession(model);
+      await host.toggle();
+      await host.begin();
+      await host.response({}, 429);
+      if (retry === 'next request') await host.begin();
+      await host.response(headers);
+      const anthropic = model === claude;
+      await host.streamEvent(anthropic ? 'message_start' : 'response.created');
+      await host.streamEvent(anthropic ? 'message_stop' : 'response.completed', host.ctx.model, {
+        status: 'completed',
+      });
+      await host.emit('agent_settled');
+      assert.deepEqual(
+        [...host.alarms].map((a) => a.at),
+        [due],
+        `a 429 with no stream, then a retry that completes (${name}, ${retry})`,
+      );
+      await host.emit('session_shutdown');
+    }
+  }
+  for (const [name, setup] of [
+    ['no response and no stream', async () => {}],
+    ['a 200 response and no stream', (host) => host.response({}, 200)],
+    [
+      'an open stream',
+      async (host) => {
+        await host.response({}, 200);
+        await host.streamEvent('response.created');
+      },
+    ],
+  ]) {
+    const host = await wakeSession(zen);
+    await host.begin();
+    await setup(host);
+    host.ctx.model = { ...codex };
+    await host.emit('model_select');
+    await host.toggle();
+    await host.signal(windowHeaders());
+    assert.equal(host.alarms.size, 0, `an exchange that may still deliver events refuses a sample: ${name}`);
+    assert.match(host.label(), /unavailable/u);
     await host.emit('session_shutdown');
   }
   for (const branch of [[], [user(expanded('isswf-director'))]]) {
