@@ -2,14 +2,22 @@
 // The launch writes `plugins/isswf-guard.js` into the per-run OpenCode configuration directory: it imports this module and exports `createGuardPlugin(config)`.
 // Each call goes to the hook script in a Node process (`nodePath`), so the decision code is the one the other hosts run; a hook that cannot run, times out, exits non-zero
 // or prints anything but an explicit allow refuses the call. The plugin holds no secret: the checkout and branch are the task's assignment,
-// and a read-only role's configuration (`readOnly`, with `evidence` when the launch bound the review) has no assignment.
+// and a read-only role's configuration (`readOnly`, with `evidence` when the launch bound the review) has no assignment: it carries the checkout, the factory root and the handoff files its reads are narrowed to.
 import { spawn } from 'node:child_process';
 
 const HOOK_TIMEOUT_MS = 30_000;
 const PREFIX = 'isSWF OpenCode guard';
 
-const hookArgs = ({ checkout, branch, readOnly, evidence }) =>
-  readOnly ? ['--read-only', ...(evidence ? ['--evidence'] : [])] : ['--checkout', checkout, '--branch', branch];
+const hookArgs = ({ checkout, branch, readOnly, evidence, factoryRoot, handoffFiles = [] }) =>
+  readOnly
+    ? [
+        '--read-only',
+        ...(evidence ? ['--evidence'] : []),
+        ...(checkout === undefined ? [] : ['--checkout', checkout]),
+        ...(factoryRoot === undefined ? [] : ['--factory-root', factoryRoot]),
+        ...handoffFiles.flatMap((file) => ['--handoff-file', file]),
+      ]
+    : ['--checkout', checkout, '--branch', branch];
 
 function hookVerdict(config, call) {
   const { nodePath, hookScript } = config;
