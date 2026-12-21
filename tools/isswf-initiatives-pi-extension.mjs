@@ -26,6 +26,7 @@ import {
   fileView,
   joiner,
   readSnapshot,
+  recentCompleted,
   RECORD_NAME,
   toggleFile,
   toggleFolder,
@@ -250,20 +251,6 @@ const tint = (color, text) => ({ color, text });
 /** The AutoWakeUp control line is plain while ON and a warning otherwise. */
 const controlColor = (status) => (status.startsWith('F8 AutoWakeUp ON') ? undefined : 'warning');
 
-const known = (value) => (value && value !== 'unknown' ? clean(value, 60) : undefined);
-
-/** One review-round record: its round, ID and result, then the model and effort and, for a review, the verdict when known. */
-function recordLine(job, round, entry) {
-  const running = entry.verdict === 'running';
-  const result = running ? 'running' : (known(entry.outcome) ?? known(entry.verdict) ?? 'no result');
-  const verdict =
-    entry.kind === 'review' && !running && known(entry.verdict) !== result ? known(entry.verdict) : undefined;
-  const text = [`${roundLabel(job, round)} ${entry.id} ${result}`, known(entry.model), known(entry.effort), verdict]
-    .filter(Boolean)
-    .join(' · ');
-  return tint(recordColor(entry) ?? 'dim', text);
-}
-
 /** The state `isswf-status` derives, as the Claude pane words it. */
 const stateLabel = (status) => (status === 'ready' ? 'ready to integrate' : status);
 
@@ -312,8 +299,42 @@ export async function filesCards(snapshot, tree, host) {
   return cards.length ? cards : [[tint('dim', 'No initiatives')]];
 }
 
-/** The Initiatives tab's cards: arrays of plain strings and `tint` lines, which `mountPanel` colors with the active theme. */
-export function panelCards(snapshot, plans, runs) {
+/** A card the panel draws with a border, after wrapping: each of its lines is cut to one line. */
+const boxed = (lines) => ({ box: lines });
+
+/** One review round: its label, then one bracketed label per record, colored by result. */
+const roundLine = (job, round) => ({
+  segs: [
+    [roundLabel(job, round), 'dim'],
+    ...round.entries.flatMap((entry) => [[' '], [`[${entry.id}]`, recordColor(entry) ?? 'dim']]),
+  ],
+});
+
+/** An active initiative as the Claude pane draws it: counts, the completed jobs folded to a count and the last two by name, then the jobs still open with their rounds. */
+function initiativeCard({ id, title, jobs }) {
+  const { done, blocked } = progress(jobs);
+  const counts = `jobs ${done}/${jobs.length} ✓ · ${jobs.length - done} open${blocked ? ` · ${blocked} blocked` : ''}`;
+  const objectiveOf = (job) => `${jobIdLabel(job)} ${clean(job.objective ?? '', 160)}`;
+  const card = [tint('accent', `● ${id} · ${clean(title, 100)}`), tint(blocked ? 'error' : 'dim', counts)];
+  if (done) card.push(tint('success', `✓ ${done} completed`));
+  for (const job of recentCompleted(jobs)) card.push(tint('success', `✓ ${objectiveOf(job)}`));
+  for (const job of jobs) {
+    if (job.status === 'completed') continue;
+    if (job.status === 'pending' && job.recordCount === 0) {
+      card.push(tint('dim', `○ ${objectiveOf(job)}`));
+      continue;
+    }
+    const blocker = job.blocker && job.blocker !== 'None.';
+    const state = `${jobIdLabel(job)} (${stateLabel(job.status)}) ${clean(job.objective ?? '', 160)}`;
+    card.push(tint(blocker ? 'error' : undefined, `▸ ${state}`));
+    if (blocker) card.push(tint('error', `  Blocker: ${clean(job.blocker, 160)}`));
+    for (const round of job.rounds ?? []) card.push(roundLine(job, round));
+  }
+  return boxed(card);
+}
+
+/** The Initiatives tab's cards: arrays of plain strings and `tint` lines, which `mountPanel` colors with the active theme, and boxed cards. */
+export function panelCards(snapshot, runs) {
   const cards = [];
   if (!runs || runs.incomplete) cards.push([tint('warning', 'Run data unavailable')]);
   else if (!runs.shown.length) cards.push([tint('dim', 'No live subagents')]);
@@ -326,37 +347,16 @@ export function panelCards(snapshot, plans, runs) {
   if (runs?.omitted) cards.push([tint('dim', `+${runs.omitted} more subagents`)]);
   if (!snapshot) return [...cards, [tint('warning', 'Initiatives unavailable')]];
   if (!snapshot.initiatives.length) cards.push([tint('dim', 'No active initiatives')]);
-  for (const item of [...snapshot.initiatives, ...snapshot.unopened]) {
-    if (item.status === 'unparsed') {
-      cards.push([tint('warning', initiativeLine(item))]);
-      continue;
-    }
-    const plan = parsePlan(plans.get(item.id));
-    const jobs =
-      item.jobs ?? plan.map((job) => ({ id: job.id, status: job.reportedStatus, dependsOn: job.dependencies }));
-    const { done, blocked, next } = progress(jobs);
-    const counts = `${done}/${jobs.length} done · ${blocked} blocked`;
-    cards.push([
-      tint('accent', `${item.id} ${clean(item.title, 100)}`),
-      blocked ? tint('error', counts) : counts,
-      tint('dim', item.jobs ? `Next: ${next?.id ?? 'none eligible'}` : 'Unopened'),
-    ]);
-    for (const [i, job] of jobs.entries()) {
-      const blocker = plan[i].blocker !== 'None.';
-      const state = `${jobIdLabel(job)} ${stateLabel(job.status)}`;
-      const card = [
-        job.status === 'completed' ? tint('success', state) : blocker ? tint('error', state) : state,
-        tint('dim', clean(plan[i].objective, 160)),
-      ];
-      if (job.status !== 'completed') {
-        if (blocker) card.push(tint('error', `Blocker: ${clean(plan[i].blocker, 160)}`));
-        card.push(tint('dim', `Next: ${clean(plan[i].nextStep, 160)}`));
-        for (const round of job.rounds ?? [])
-          for (const entry of round.entries) card.push(recordLine(job, round, entry));
-      }
-      cards.push(card);
-    }
-  }
+  // The Claude pane's active cards follow the initiatives the session touched or pinned; Pi tracks neither, so the initiatives that started work are the active ones.
+  for (const item of snapshot.initiatives)
+    cards.push(item.status === 'unparsed' ? [tint('warning', initiativeLine(item))] : initiativeCard(item));
+  if (snapshot.unopened.length)
+    cards.push(
+      boxed([
+        `Not active ${snapshot.unopened.length}`,
+        ...snapshot.unopened.map(({ id, title }) => tint('dim', `○ ${id} · ${clean(title, 100)}`)),
+      ]),
+    );
   const summary = retrospectiveSummary(snapshot.retrospectivePending.map((item) => clean(item.id)));
   if (summary) cards.push([tint('warning', summaryLine(summary, snapshot.retrospectiveCutoff, snapshot.stateDir))]);
   else for (const { id } of snapshot.retrospectivePending) cards.push([tint('warning', `${id} retrospective missing`)]);
@@ -481,11 +481,13 @@ const WIDE = 140;
 const TAB_NAMES = ['Initiatives', 'Agents', 'Files'];
 const AGENTS_TAB = TAB_NAMES.indexOf('Agents');
 const FILES_TAB = TAB_NAMES.indexOf('Files');
-// The side panel takes 30 % of the terminal, within these bounds.
-const RAIL_SHARE = 0.3;
+// The side panel takes 35 % of the terminal, within these bounds.
+const RAIL_SHARE = 0.35;
 const RAIL_MIN = 40;
-const RAIL_MAX = 64;
-const railWidth = (columns) => Math.min(RAIL_MAX, Math.max(RAIL_MIN, Math.round(columns * RAIL_SHARE)));
+const RAIL_MAX = 90;
+/** Header, tab line and hint: the panel's body starts on the row after them. */
+const HEADER_ROWS = 3;
+export const railWidth = (columns) => Math.min(RAIL_MAX, Math.max(RAIL_MIN, Math.round(columns * RAIL_SHARE)));
 const singleLine = (text) => text.replace(/[\p{Bidi_Control}\u2028\u2029]/gu, '');
 
 function chatLayout(tui) {
@@ -518,11 +520,16 @@ function chatLayout(tui) {
 
 function mountPanel(ui, current, kit = hostKit(), onTab = () => {}) {
   if (!kit) return;
-  const { VStack, HStack, matchesKey, truncateToWidth, wrapTextWithAnsi } = kit;
+  const { VStack, HStack, MouseRegion, matchesKey, truncateToWidth, visibleWidth, wrapTextWithAnsi } = kit;
   // The theme is read at each render, so a theme switch shows on the next one. Color goes on after
   // wrapping and truncating, so escape codes never count toward the width and are never cut.
   const paint = (color, text) => (color && typeof ui.theme?.fg === 'function' ? ui.theme.fg(color, text) : text);
-  if (![VStack, HStack, matchesKey, truncateToWidth, wrapTextWithAnsi].every((fn) => typeof fn === 'function')) return;
+  if (
+    ![VStack, HStack, matchesKey, truncateToWidth, visibleWidth, wrapTextWithAnsi].every(
+      (fn) => typeof fn === 'function',
+    )
+  )
+    return;
   let tui;
   let original;
   let split;
@@ -538,12 +545,28 @@ function mountPanel(ui, current, kit = hostKit(), onTab = () => {}) {
   let cards = [];
   let project = '';
   let control;
-  let wrappedWidth;
+  let wrapped;
   let body = [];
   let starts = [];
+  // What the last drawing of the side panel put on screen, for the mouse: where each tab name is and which body line the first body row shows.
+  let tabSpans = [];
+  let shownOffset = 0;
   const setCards = () => {
-    wrappedWidth = undefined;
-    cards = control ? [[tint(controlColor(control), control)], ...tabs[tab]] : tabs[tab];
+    wrapped = undefined;
+    cards = tabs[tab];
+  };
+  const selectTab = (next) => {
+    tab = next;
+    offset = 0;
+    setCards();
+    if (tab === AGENTS_TAB || tab === FILES_TAB) onTab();
+  };
+  // On the Files tab Enter and a click act on the row at the scroll position.
+  const toggleRow = () => {
+    const row = body[offset]?.row;
+    if (!row) return;
+    tree = row.isDir ? toggleFolder(tree, row.rel) : toggleFile(tree, row.rel);
+    onTab();
   };
   const owns = () => split !== undefined && tui.layoutRoot === split;
   const resize = () => {
@@ -576,6 +599,16 @@ function mountPanel(ui, current, kit = hostKit(), onTab = () => {}) {
     // before adding the compact heading, project and at least one navigable detail line.
     const compactRows = (width) => (width < 4 ? 0 : tui.terminal.rows - bottom.component.render(width).length - 1);
     const minBrowseRows = 4;
+    // Colors go on after cutting, so a cut never spans an escape code; `fit` returns the painted parts and the columns they use.
+    const fit = (parts, room, ellipsis = '') => {
+      let left = room;
+      const out = parts.map(([text, color]) => {
+        const cut = truncateToWidth(text, Math.max(0, left), ellipsis);
+        left -= visibleWidth(cut);
+        return paint(color, cut);
+      });
+      return { text: out.join(''), used: room - left };
+    };
     const view = (compact) => ({
       invalidate() {},
       render(width) {
@@ -591,54 +624,100 @@ function mountPanel(ui, current, kit = hostKit(), onTab = () => {}) {
           const label = control ? `${control} · F6 F7` : hint;
           return [paint(control ? controlColor(control) : 'dim', truncateToWidth(`${label} · ${project}`, width))];
         }
-        if (wrappedWidth !== width) {
-          wrappedWidth = width;
+        // The compact form keeps the AutoWakeUp state as its first card; the side panel has it in the header.
+        const shownCards = compact && control ? [[tint(controlColor(control), control)], ...cards] : cards;
+        const key = `${compact}:${width}`;
+        if (wrapped !== key) {
+          wrapped = key;
           starts = [];
           body = [];
-          for (const card of cards) {
+          for (const card of shownCards) {
             starts.push(body.length);
-            for (const line of card) {
-              const { text, color, row } = typeof line === 'string' ? { text: line } : line;
-              for (const part of wrapTextWithAnsi(singleLine(text), width - 2)) body.push({ text: part, color, row });
+            const box = !Array.isArray(card);
+            if (box) body.push({ edge: '╭╮' });
+            for (const line of box ? card.box : card) {
+              const { text, color, row, segs } = typeof line === 'string' ? { text: line } : line;
+              if (box) body.push({ parts: (segs ?? [[text, color]]).map(([part, tone]) => [singleLine(part), tone]) });
+              else
+                for (const part of wrapTextWithAnsi(singleLine(text), width - 2)) body.push({ text: part, color, row });
             }
+            if (box) body.push({ edge: '╰╯' });
           }
         }
         offset = Math.min(offset, Math.max(0, body.length - 1));
         const heading = browsing ? `${offset + 1}/${body.length} ${hint}` : hint;
         const count = compact ? Math.min(5, rows - 3) : rows;
         const line = (text, color) => `│ ${paint(color, truncateToWidth(text, width - 2))}`;
-        // Each name is cut to the room left, so its color never spans a cut.
-        const segments = TAB_NAMES.flatMap((name, i) => [
+        // A boxed line fills the panel width less the rule, the border and a space on each side.
+        const inner = width - 6;
+        const drawn = ({ text, color, parts, edge }, selected) => {
+          if (edge) return `│ ${paint('border', `${edge[0]}${'─'.repeat(width - 4)}${edge[1]}`)}`;
+          if (!parts) return line(text, selected ? 'accent' : color);
+          const { text: content, used } = fit(parts, inner, '…');
+          return `│ ${paint('border', '│')} ${content}${' '.repeat(inner - used)} ${paint('border', '│')}`;
+        };
+        const names = TAB_NAMES.flatMap((name, i) => [
           ...(i ? [[' ']] : []),
           i === tab ? [`[${name}]`, 'accent'] : [name, 'dim'],
         ]);
-        if (browsing) segments.push([' · Tab', 'dim']);
-        let room = width - 2;
-        const tabLine = segments
-          .map(([text, color]) => {
-            const cut = truncateToWidth(text, Math.max(0, room));
-            room -= cut.length;
-            return paint(color, cut);
-          })
-          .join('');
+        if (browsing) names.push([' · Tab', 'dim']);
+        if (!compact) {
+          let column = 2;
+          tabSpans = TAB_NAMES.map((name, i) => {
+            const from = column;
+            column += visibleWidth(i === tab ? `[${name}]` : name) + 1;
+            return [from, column - 1];
+          });
+          shownOffset = offset;
+        }
+        const status = control
+          ? [
+              [' · ', 'dim'],
+              [control, controlColor(control)],
+            ]
+          : [];
+        const top = compact
+          ? [line(heading, 'dim'), `│ ${fit(names, width - 2).text}`, line(project)]
+          : [
+              `│ ${fit([['isSWF', 'accent'], [' · ', 'dim'], [project, 'dim'], ...status], width - 2).text}`,
+              `│ ${fit(names, width - 2).text}`,
+              line(heading, 'dim'),
+            ];
         return [
-          line(heading, 'dim'),
-          `│ ${tabLine}`,
-          line(project),
+          ...top,
           // On the Files tab the row at the scroll position is the one Enter acts on.
           ...body
             .slice(offset, offset + count)
-            .map(({ text, color, row }, i) =>
-              line(text, browsing && tab === FILES_TAB && row && !i ? 'accent' : color),
-            ),
+            .map((entry, i) => drawn(entry, browsing && tab === FILES_TAB && entry.row && !i)),
         ];
       },
     });
+    // A click on a tab name or a body row, and the wheel, drive the panel as the keys do. A left press is handled so
+    // the click that follows reaches the panel; no result takes the focus, so the editor keeps it.
+    const onMouse = (event) => {
+      if (!owns() || !current() || tui.hasOverlay()) return;
+      if (event.type === 'wheel') {
+        offset = Math.max(0, offset + (event.wheelDelta ?? 0));
+        return { handled: true };
+      }
+      if (event.button !== 'left') return;
+      if (event.type === 'press') return { handled: true, render: false };
+      if (event.type !== 'click') return;
+      if (event.y === 1) {
+        const hit = tabSpans.findIndex(([from, to]) => event.x >= from && event.x < to);
+        if (hit >= 0) selectTab(hit);
+      } else if (event.y >= HEADER_ROWS && body[shownOffset + event.y - HEADER_ROWS]) {
+        browsing = true;
+        offset = shownOffset + event.y - HEADER_ROWS;
+        if (tab === FILES_TAB) toggleRow();
+      }
+      return { handled: true };
+    };
     // The kit's `basis` is a number, so the layout pass that asks whether the rail shows also sets its width.
     const row = new HStack([
       main,
       {
-        component: view(false),
+        component: typeof MouseRegion === 'function' ? new MouseRegion(view(false), onMouse) : view(false),
         basis: railWidth(WIDE),
         shrink: 0,
         visible: ({ width }) => {
@@ -676,18 +755,9 @@ function mountPanel(ui, current, kit = hostKit(), onTab = () => {}) {
       else if (matchesKey(data, 'up')) offset = Math.max(0, offset - 1);
       else if (matchesKey(data, 'right')) offset = starts.find((start) => start > offset) ?? offset;
       else if (matchesKey(data, 'left')) offset = starts.findLast((start) => start < offset) ?? 0;
-      else if (matchesKey(data, 'tab')) {
-        tab = (tab + 1) % TAB_NAMES.length;
-        offset = 0;
-        setCards();
-        if (tab === AGENTS_TAB || tab === FILES_TAB) onTab();
-      } else if (tab === FILES_TAB && matchesKey(data, 'enter')) {
-        const row = body[offset]?.row;
-        if (row) {
-          tree = row.isDir ? toggleFolder(tree, row.rel) : toggleFile(tree, row.rel);
-          onTab();
-        }
-      } else {
+      else if (matchesKey(data, 'tab')) selectTab((tab + 1) % TAB_NAMES.length);
+      else if (tab === FILES_TAB && matchesKey(data, 'enter')) toggleRow();
+      else {
         browsing = false;
         consume = matchesKey(data, 'escape');
       }
@@ -1264,7 +1334,7 @@ export default function (pi, io = {}) {
         panel.update(
           clean(basename(cwd) || cwd, 100),
           [
-            panelCards(snapshot, plans, runs),
+            panelCards(snapshot, runs),
             snapshot ? agentCards(snapshot, own) : [[tint('warning', 'Agents unavailable')]],
             filesTab,
           ],
