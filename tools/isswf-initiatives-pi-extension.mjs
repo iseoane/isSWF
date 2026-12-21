@@ -301,11 +301,14 @@ export function latchFromBranch(entries, { isSkill = isCoordinatorSkill, file = 
 
 // Native .mjs imports bypass Pi's TypeScript aliases. Resolve only from the actual Pi CLI,
 // never from a project's dependencies or the extension's bare Node test environment.
+// Pi's Node CLI and its managed launcher's bundle both resolve the release's own pi-tui.
+export const isPiCliPath = (file) =>
+  /[\\/]@earendil-works[\\/]pi-coding-agent[\\/]dist[\\/](?:bundle[\\/])?cli\.js$/u.test(file);
+
 function hostKit() {
   try {
     const cli = realpathSync(process.argv[1]);
-    if (/[\\/]@earendil-works[\\/]pi-coding-agent[\\/]dist[\\/]cli\.js$/u.test(cli))
-      return createRequire(cli)('@earendil-works/pi-tui');
+    if (isPiCliPath(cli)) return createRequire(cli)('@earendil-works/pi-tui');
   } catch {}
 }
 
@@ -385,7 +388,7 @@ function mountPanel(ui, current, kit = hostKit()) {
     });
     ui.setWidget(probe, undefined);
     original = tui?.layoutRoot;
-    if (!(original instanceof VStack) || !Number.isInteger(tui.terminal?.rows)) return;
+    if (node(original)?.type !== 'vstack' || !Number.isInteger(tui.terminal?.rows)) return;
     const layout = chatLayout(tui);
     if (!layout || typeof layout.bottom.component.render !== 'function') return;
     const { main, bottom, editors } = layout;
