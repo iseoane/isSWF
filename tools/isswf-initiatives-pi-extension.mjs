@@ -768,10 +768,24 @@ function quotaSample({ status, headers }, provider, now) {
     !/^\d{10}$/u.test(reset)
   )
     return;
-  const percent = Number(used) * (claude ? 100 : 1);
-  const resetMs = Number(reset) * 1000;
-  if (percent > 100 || resetMs <= now || resetMs > now + FIVE_HOURS) return;
+  return fiveHourSample(Number(used) * (claude ? 100 : 1), Number(reset) * 1000, now);
+}
+
+// The range every quota source shares: a percentage, and a reset within the next five hours.
+function fiveHourSample(percent, resetMs, now) {
+  if (!(percent >= 0 && percent <= 100) || resetMs <= now || resetMs > now + FIVE_HOURS) return;
   return { percent, resetMs };
+}
+
+// Codex over WebSocket has no HTTP response; Pi forwards `codex.rate_limits` from the stream instead.
+function codexStreamSample(data, now) {
+  const windows = [data.rate_limits?.primary, data.rate_limits?.secondary].filter(
+    (window) => window?.window_minutes === 300,
+  );
+  if (windows.length !== 1) return;
+  const { used_percent: percent, reset_at: reset } = windows[0];
+  if (typeof percent !== 'number' || !Number.isSafeInteger(reset)) return;
+  return fiveHourSample(percent, reset * 1000, now);
 }
 
 async function wakeFile(host, path) {
@@ -892,9 +906,13 @@ function autoWake(pi, clock, current, readWork, redraw) {
     for (const ticket of [alarm, admitted?.ticket]) if (ticket) ticket.cancelled = true;
     alarm = undefined;
   };
+  // A non-200 response never starts a stream in Pi (openai-codex-responses.js reads the error body,
+  // and the retry helper behind the other providers throws before streaming), so that exchange
+  // has ended. It stays open only until its retry's response or the next request.
+  const failed = (exchange) => exchange.status !== undefined && exchange.status !== 200 && exchange.phase !== 'stream';
   const reset = () => {
     cancel();
-    if (request) ambiguous = true;
+    if (request && !failed(request)) ambiguous = true;
     consent = request = quota = undefined;
   };
 
@@ -961,7 +979,8 @@ function autoWake(pi, clock, current, readWork, redraw) {
   pi.on('before_provider_request', (event, ctx) => {
     cancel();
     quota = undefined;
-    if (request) return loseProvenance();
+    if (request && !failed(request)) return loseProvenance();
+    request = undefined;
     const identity = current() && wakeIdentity(ctx);
     if (consent && consent.identity !== identity) reset();
     if (ambiguous) return;
@@ -974,9 +993,17 @@ function autoWake(pi, clock, current, readWork, redraw) {
     request = { identity, phase: 'request' };
   });
   pi.on('after_provider_response', (event, ctx) => {
-    if (ambiguous || request?.phase === 'ignored' || (!request && !current())) return;
-    if (request?.phase !== 'request' || !current() || request.identity !== wakeIdentity(ctx)) return loseProvenance();
+    if (ambiguous || (!request && !current())) return;
+    if (request?.phase === 'ignored') {
+      // Once a 200 arrived, a stream may follow; a later failure cannot end this exchange.
+      request.status = request.status === 200 ? 200 : event.status;
+      return;
+    }
+    const retry = request && failed(request);
+    if ((request?.phase !== 'request' && !retry) || !current() || request.identity !== wakeIdentity(ctx))
+      return loseProvenance();
     request.phase = 'response';
+    request.status = event.status;
     request.sample = quotaSample(event, ctx.model.provider, clock.now());
   });
   pi.on('provider_stream_event', (event, ctx) => {
@@ -1003,12 +1030,22 @@ function autoWake(pi, clock, current, readWork, redraw) {
     )
       return loseProvenance();
     const start = type === (claude ? 'message_start' : 'response.created');
+    const prelude = !claude && request.phase === 'request' && /^(?:codex|responsesapi)\./u.test(type);
+    if (prelude && type === 'codex.rate_limits') {
+      // One quota event per request, before its stream starts; a second one may come from another exchange.
+      if (request.quotaEvent) return loseProvenance();
+      request.quotaEvent = true;
+      request.sample = codexStreamSample(event.data, clock.now());
+      return;
+    }
+    if (prelude) return;
     if (request.phase !== 'stream') {
       if (!start) return loseProvenance();
       request.phase = 'stream';
       return;
     }
-    if (start || type === 'error' || type === 'response.failed') return loseProvenance();
+    if (start || type === 'error' || type === 'response.failed' || (!claude && type === 'codex.rate_limits'))
+      return loseProvenance();
     if (!terminal) return;
     const { identity, sample } = request;
     request = undefined;
@@ -1061,7 +1098,8 @@ function autoWake(pi, clock, current, readWork, redraw) {
     },
     settled() {
       admitted = undefined;
-      if (request) loseProvenance();
+      if (request && !failed(request)) loseProvenance();
+      else request = undefined;
     },
     status(ctx, work, observed) {
       const now = clock.now();
