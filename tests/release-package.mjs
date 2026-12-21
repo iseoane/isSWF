@@ -287,6 +287,11 @@ try {
       `The Claude role profile ${path} must ship in the release`,
     );
   }
+  // The handoff names the Codex child guide as a Codex reviewer's host resource, so a release without it refuses every Codex review with `resource-not-found`.
+  assert.ok(
+    existsSync(join(releaseA, '.agents/hosts/codex-child.md')),
+    'The Codex child guide must ship in the release',
+  );
   // The Claude evidence server and everything it launches or imports ship with the release (build-release includes every top-level tools/*.mjs).
   const plugin = await readJSON(join(releaseA, '.claude-plugin/plugin.json'));
   const serverPath = plugin.mcpServers.isswf_git_evidence.args[0].replace('${CLAUDE_PLUGIN_ROOT}', releaseA);
