@@ -249,7 +249,49 @@ try {
   assert.equal(withAttempt.ok, true, JSON.stringify(withAttempt));
   await rm(withAttempt.record);
   await rm(join(root, A001));
-  const heldV002 = await readFile(join(root, `${JOB}/V002.md`), 'utf8');
+
+  // The attempt under review comes from the candidate. A commit of records only, built without moving a branch, is a candidate that holds them.
+  const recordsCommit = (parent, files) => {
+    const index = join(temp, 'records-index');
+    rmSync(index, { force: true });
+    const env = { ...process.env, GIT_INDEX_FILE: index };
+    const plumbing = (args, input) => {
+      const result = spawnSync('git', ['-C', root, ...args], { env, input, encoding: 'utf8', timeout: 30000 });
+      assert.equal(result.status, 0, result.stderr);
+      return result.stdout.trim();
+    };
+    plumbing(['read-tree', parent]);
+    for (const [path, content] of Object.entries(files))
+      plumbing(['update-index', '--add', '--cacheinfo', `100644,${blob(content)},${path}`]);
+    const tree = plumbing(['write-tree']);
+    return git(root, 'commit-tree', tree, '-p', parent, '-m', 'records');
+  };
+  const correction = (id, sha, extra = '') => attemptRecord(id, `- Review round: 3\n- Candidate commit SHA: ${sha}\n${extra}`);
+  const missingOut = join(temp, 'out-missing-attempt');
+  const missing = prepare({ '--out': missingOut });
+  await refuses(missing, 'candidate-without-attempt', 'candidate with no attempt record');
+  assert.equal(missing.field, 'A100', 'the refusal names the missing record');
+  assert.equal(missing.expected, candidate, 'the refusal names the candidate');
+  assert.match(missing.detail, /commit/u, 'the refusal says what to do');
+  assert.deepEqual(await readdir(missingOut).catch(() => []), [], 'the refusal writes no handoff file');
+  const older = recordsCommit(candidate, { [`${JOB}/A050.md`]: attemptRecord('A050') });
+  await refuses(prepare({ '--candidate': older }), 'candidate-without-attempt', 'candidate with an older attempt only');
+  // A candidate that holds the latest record prepares although the working directory differs: an uncommitted edit of the record is not what is judged.
+  const holding = recordsCommit(candidate, { [`${JOB}/A100.md`]: correction('A100', candidate) });
+  await write(
+    `${JOB}/A100.md`,
+    correction('A100', candidate, `- Checks run and observed results:\n  - \`node --version\` exit 0 at ${'0'.repeat(40)}\n`),
+  );
+  const holds = prepare({ '--candidate': holding }, { allow: false });
+  assert.equal(holds.ok, true, JSON.stringify(holds));
+  await rm(holds.record);
+  // A job with no attempt record prepares, and the reviewer task says so.
+  dropCorrections();
+  const none = prepare({ '--base': secondCandidate }, { allow: false });
+  assert.equal(none.ok, true, JSON.stringify(none));
+  assert.match(await readFile(none.taskFile, 'utf8'), /^Attempt under review: none$/mu);
+  await rm(none.record);
+  const heldV002 =await readFile(join(root, `${JOB}/V002.md`), 'utf8');
   await write(`${JOB}/V002.md`, '# Review report\n');
   const invalidReview = prepare({ '--out': join(temp, 'out-invalid-review') });
   await refuses(invalidReview, 'invalid-record', 'violating prior review record');
