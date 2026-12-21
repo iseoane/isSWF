@@ -245,6 +245,8 @@
       "covers": [
         "tools/isswf-integration-gate-core.mjs",
         "tools/isswf-command-guard-pi-extension.mjs",
+        "tools/isswf-shell-guard.mjs",
+        "tools/isswf-codex-guard-hook.mjs",
         "hooks/register.tsx",
         "tests/isswf-integration-gate.mjs",
         "tests/support/git-fixture.mjs",
@@ -268,6 +270,8 @@
       "covers": [
         "tools/isswf-integration-gate-core.mjs",
         "tools/isswf-command-guard-pi-extension.mjs",
+        "tools/isswf-shell-guard.mjs",
+        "tools/isswf-codex-guard-hook.mjs",
         "hooks/register.tsx",
         "tests/isswf-integration-gate-config.mjs",
         "tests/support/git-fixture.mjs",
@@ -291,6 +295,8 @@
       "covers": [
         "tools/isswf-integration-gate-core.mjs",
         "tools/isswf-command-guard-pi-extension.mjs",
+        "tools/isswf-shell-guard.mjs",
+        "tools/isswf-codex-guard-hook.mjs",
         "hooks/register.tsx",
         "tests/isswf-integration-gate-pi.mjs",
         "tests/support/git-fixture.mjs",
@@ -395,6 +401,7 @@
       "covers": [
         "tools/isswf-dispatch.mjs",
         "tools/isswf-dispatch-core.mjs",
+        "tools/isswf-codex-launch-core.mjs",
         "tests/isswf-dispatch.mjs",
         "tests/isswf-dispatch-live-refusal.mjs",
         "tests/isswf-dispatch-read-rules.mjs",
@@ -976,6 +983,7 @@
         "tools/isswf-director-pane-core.mjs",
         "tools/isswf-director.mjs",
         "tools/isswf-dispatch-core.mjs",
+        "tools/isswf-codex-launch-core.mjs",
         "tools/isswf-gate-tamper-core.mjs",
         "tools/isswf-projects.mjs",
         "tools/isswf-record-guard-core.mjs",
@@ -1157,6 +1165,8 @@
       "covers": [
         "tools/isswf-command-core.mjs",
         "tools/isswf-command-guard-pi-extension.mjs",
+        "tools/isswf-shell-guard.mjs",
+        "tools/isswf-codex-guard-hook.mjs",
         "tests/isswf-command-guard.mjs",
         "hooks/register.tsx",
         "tests/support/git-fixture.mjs",
