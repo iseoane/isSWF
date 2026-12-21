@@ -34,6 +34,7 @@ import {
   compareBrief,
   countToolUses,
   jobIdLabel,
+  recordColor,
   resolveRunUsage,
   roundLabel,
   runKey,
@@ -213,12 +214,10 @@ async function labelsFor($: EngineInterface): Promise<Labels> {
     ? LABELS.es
     : LABELS.en;
 }
-const PILL_COLORS: Record<string, string> = {
-  passed: 'success',
-  'changes-requested': 'warning',
-  failed: 'error',
-  partial: 'warning',
-  running: 'inactive',
+// The core's `dim` is this pane's `inactive`.
+const pillColor = (entry: any) => {
+  const color = recordColor(entry);
+  return color === 'dim' ? 'inactive' : color;
 };
 
 // Timers do not survive a hot reload, so the fallback restarts lazily from the activated state.
@@ -724,7 +723,7 @@ function pillView(initiativeId: string, jobId: string, entry: any, t: Labels, br
   return {
     key: `${initiativeId}-${jobId}-${entry.id}`,
     label: entry.role === 'unknown' ? entry.id : entry.role,
-    color: PILL_COLORS[entry.verdict],
+    color: pillColor(entry),
     isRunning: entry.verdict === 'running',
     hasDetail: facts.length > 0,
     details: [`${entry.id} · ${entry.kind}`, ...facts],

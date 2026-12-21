@@ -30,7 +30,9 @@ import {
   jobIdLabel,
   PI_SKILL_BLOCK,
   piToolUses,
+  recordColor,
   roundLabel,
+  runKey,
   summarizeRuns,
   tallyPairs,
 } from './isswf-run-usage-core.mjs';
@@ -240,8 +242,6 @@ const tint = (color, text) => ({ color, text });
 /** The AutoWakeUp control line is plain while ON and a warning otherwise. */
 const controlColor = (status) => (status.startsWith('F8 AutoWakeUp ON') ? undefined : 'warning');
 
-const RESULT_DONE = /^(?:complete|completed|passed)$/u;
-const RESULT_STOPPED = /^(?:blocked|failed|cancell?ed)$/u;
 const known = (value) => (value && value !== 'unknown' ? clean(value, 60) : undefined);
 
 /** One review-round record: its round, ID and result, then the model and effort and, for a review, the verdict when known. */
@@ -250,19 +250,10 @@ function recordLine(job, round, entry) {
   const result = running ? 'running' : (known(entry.outcome) ?? known(entry.verdict) ?? 'no result');
   const verdict =
     entry.kind === 'review' && !running && known(entry.verdict) !== result ? known(entry.verdict) : undefined;
-  const color = running
-    ? 'dim'
-    : RESULT_STOPPED.test(entry.outcome) || entry.verdict === 'failed'
-      ? 'error'
-      : entry.verdict === 'changes-requested' || entry.verdict === 'partial'
-        ? 'warning'
-        : entry.verdict === 'passed' || RESULT_DONE.test(entry.outcome)
-          ? 'success'
-          : 'dim';
   const text = [`${roundLabel(job, round)} ${entry.id} ${result}`, known(entry.model), known(entry.effort), verdict]
     .filter(Boolean)
     .join(' · ');
-  return tint(color, text);
+  return tint(recordColor(entry) ?? 'dim', text);
 }
 
 /** The state `isswf-status` derives, as the Claude pane words it. */
@@ -351,14 +342,17 @@ function agentRow(heading, summary, profile) {
  */
 export function agentCards(snapshot, own) {
   const usage = own?.usedSkills ? { found: true, ...own } : undefined;
+  const rows = agentRoleRows(
+    snapshot.initiatives.flatMap((item) => item.jobs ?? []),
+    (run) => run.usage,
+  );
   return [
     agentRow('coordinator', summarizeRuns([usage])),
-    ...agentRoleRows(
-      snapshot.initiatives.flatMap((item) => item.jobs ?? []),
-      (run) => run.usage,
-    ).map(({ role, runs, summary, profile }) =>
+    ...rows.map(({ role, runs, summary, profile }) =>
       agentRow(`${clean(role, 40)} · ${runs.length} ${runs.length === 1 ? 'run' : 'runs'}`, summary, profile),
     ),
+    // A run without usage has not been resolved yet: the Agents tab resolves while it is the current tab.
+    ...(rows.some(({ runs }) => runs.some((run) => !run.usage)) ? [[tint('dim', 'resolving…')]] : []),
   ];
 }
 
@@ -432,6 +426,7 @@ const nodeKey = Symbol.for('@earendil-works/pi-tui/layout-node');
 const node = (component) => component?.[nodeKey]?.();
 const WIDE = 140;
 const TAB_NAMES = ['Initiatives', 'Agents'];
+const AGENTS_TAB = TAB_NAMES.indexOf('Agents');
 // The side panel takes 30 % of the terminal, within these bounds.
 const RAIL_SHARE = 0.3;
 const RAIL_MIN = 40;
@@ -467,7 +462,7 @@ function chatLayout(tui) {
   return { main, bottom, editors };
 }
 
-function mountPanel(ui, current, kit = hostKit()) {
+function mountPanel(ui, current, kit = hostKit(), onAgents = () => {}) {
   if (!kit) return;
   const { VStack, HStack, matchesKey, truncateToWidth, wrapTextWithAnsi } = kit;
   // The theme is read at each render, so a theme switch shows on the next one. Color goes on after
@@ -624,6 +619,7 @@ function mountPanel(ui, current, kit = hostKit()) {
         tab = (tab + 1) % TAB_NAMES.length;
         offset = 0;
         setCards();
+        if (tab === AGENTS_TAB) onAgents();
       } else {
         browsing = false;
         consume = matchesKey(data, 'escape');
@@ -636,6 +632,7 @@ function mountPanel(ui, current, kit = hostKit()) {
     return {
       owns,
       dispose,
+      agentsShown: () => tab === AGENTS_TAB,
       update(title, content, status) {
         control = status;
         project = singleLine(title);
@@ -1097,6 +1094,15 @@ export default function (pi, io = {}) {
     cache: finishedRuns,
   });
 
+  // Finished runs resolved earlier fill in without a read; the rest stay unresolved until the Agents tab resolves them.
+  const cachedUsage = (snapshot) => {
+    for (const item of snapshot.initiatives)
+      for (const job of item.jobs)
+        for (const round of job.rounds)
+          for (const entry of round.entries)
+            for (const run of entry.runs) run.usage = finishedRuns.get(runKey(run))?.usage;
+  };
+
   async function draw(ctx) {
     const epoch = generation;
     const cwd = ctx.cwd;
@@ -1122,29 +1128,33 @@ export default function (pi, io = {}) {
       panel = undefined;
     }
     if (!panel && typeof ctx.ui.onTerminalInput === 'function') {
-      panel = mountPanel(ctx.ui, current, io.piTui);
+      panel = mountPanel(ctx.ui, current, io.piTui, () => void refresh(last));
     }
     const control = wake?.status(ctx, work, observed);
     if (panel) {
       if (shownKey !== undefined) ctx.ui.setWidget(KEY, undefined);
       shownKey = undefined;
-      // The runs the records cite resolve here, finished ones from the cache; `render` only lays out the cards this produced.
-      if (snapshot) {
+      const branch = ctx.sessionManager?.getBranch?.();
+      const own = Array.isArray(branch) ? countToolUses(piToolUses(branch)) : undefined;
+      const paint = () =>
+        panel.update(
+          clean(basename(cwd) || cwd, 100),
+          [
+            panelCards(snapshot, plans, runs),
+            snapshot ? agentCards(snapshot, own) : [[tint('warning', 'Agents unavailable')]],
+          ],
+          control,
+        );
+      // The first paint holds the Initiatives cards and what finished runs already resolved; only the Agents tab reads transcripts.
+      if (snapshot) cachedUsage(snapshot);
+      paint();
+      if (snapshot && panel.agentsShown()) {
         try {
           await addRunUsage(snapshot, usageHomes(guarded));
         } catch {}
         if (!current()) return;
+        paint();
       }
-      const branch = ctx.sessionManager?.getBranch?.();
-      const own = Array.isArray(branch) ? countToolUses(piToolUses(branch)) : undefined;
-      panel.update(
-        clean(basename(cwd) || cwd, 100),
-        [
-          panelCards(snapshot, plans, runs),
-          snapshot ? agentCards(snapshot, own) : [[tint('warning', 'Agents unavailable')]],
-        ],
-        control,
-      );
       return;
     }
     // Leave room for an initiative (or overflow), unopened work and retrospective warnings.

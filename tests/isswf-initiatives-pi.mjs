@@ -1433,6 +1433,8 @@ try {
     assert.match(tagged(160, 80), /<accent>\[Initiatives\]<\/accent> <dim>Agents<\/dim>/);
     panel.key('f6');
     assert.equal(panel.key('tab'), true);
+    // Reaching the Agents tab redraws in the background; let it finish before the next event.
+    await new Promise((settle) => setTimeout(settle, 100));
     const agentsTab = panel.frame().text;
     assert.match(agentsTab, /Initiatives \[Agents\] · Tab/);
     assert.match(agentsTab, /coordinator/);
