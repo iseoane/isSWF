@@ -1253,12 +1253,9 @@ try {
       `${quoteArg(process.execPath)} ${quoteArg(join(realSource, 'tools/isswf-codex-guard-hook.mjs'))} --checkout ${quoteArg(project)}`,
     );
     assert.deepEqual(config.hooks.state, { [HOOK_KEY]: { trusted_hash: HOOK_HASH } });
-    assert.equal(
-      config.sandbox_workspace_write,
-      undefined,
-      'a checkout that holds its Git directory gains no writable root',
-    );
-    assert.deepEqual(Object.keys(config).sort(), ['hooks']);
+    // Codex's workspace-write sandbox keeps `.git` and `.agents` read-only, so the worker runs without it and the hook is its boundary.
+    assert.equal(config.sandbox_mode, 'danger-full-access');
+    assert.deepEqual(Object.keys(config).sort(), ['hooks', 'sandbox_mode']);
 
     // Two app-server runs: the first lists the untrusted hook, the second confirms it trusted; neither writes Codex's configuration.
     const events = await codexRecord(name);
@@ -1297,10 +1294,15 @@ try {
       env: { ...envFor(own, 'ok'), CODEX_CONFIG: JSON.stringify({ hooks: { PreToolUse: [] } }) },
     });
     assert.equal(refusal.code, 'codex-config-conflict', `${refusal.code}: ${refusal.message}`);
+    const sandboxed = 'codex-operator-sandbox';
+    const sandboxRefusal = await codexLaunch(sandboxed, {
+      env: { ...envFor(sandboxed, 'ok'), CODEX_CONFIG: JSON.stringify({ sandbox_mode: 'workspace-write' }) },
+    });
+    assert.equal(sandboxRefusal.code, 'codex-config-conflict', `${sandboxRefusal.code}: ${sandboxRefusal.message}`);
     const invalid = 'codex-operator-invalid';
     const malformed = await codexLaunch(invalid, { env: { ...envFor(invalid, 'ok'), CODEX_CONFIG: '{not json' } });
     assert.equal(malformed.code, 'codex-config-invalid', `${malformed.code}: ${malformed.message}`);
-    for (const refused of [own, invalid]) {
+    for (const refused of [own, sandboxed, invalid]) {
       assert.equal(await exists(recordDirFor(refused)), false, `${refused}: a refusal writes no record`);
       assert.equal(await exists(envFor(refused, 'ok').STANDIN_RECORD), false, `${refused}: no adapter started`);
     }
@@ -1318,7 +1320,7 @@ try {
     assert.equal(await exists(envFor(name, 'ok').STANDIN_RECORD), false, `${mode}: no adapter started`);
   }
 
-  // A worker in a linked worktree can commit: the repository's Git directory, which lies outside the worktree, is its one extra writable root.
+  // A worker in a linked worktree can commit: no sandbox stands between it and the repository's Git directory outside the worktree.
   {
     const name = 'codex-linked-worktree';
     const worktree = join(root, `${name}.worktree`);
@@ -1330,7 +1332,8 @@ try {
     });
     assert.equal(result.status, 'finished', `${result.code ?? ''} ${result.message ?? ''}`);
     const config = JSON.parse(JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8')).env.CODEX_CONFIG);
-    assert.deepEqual(config.sandbox_workspace_write, { writable_roots: [join(project, '.git')] });
+    assert.equal(config.sandbox_mode, 'danger-full-access');
+    assert.equal(config.sandbox_workspace_write, undefined);
     assert.equal(JSON.parse(await readFile(join(recordDirFor(name), 'run.json'), 'utf8')).project, linked);
   }
 
