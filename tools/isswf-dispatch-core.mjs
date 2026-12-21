@@ -20,6 +20,7 @@ import {
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, win32 } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { prepareCodexHookLaunch } from './isswf-codex-launch-core.mjs';
 import { briefIdentity } from './isswf-runs-core.mjs';
 import { indexEntry, runIndexDir, userDataDir } from './isswf-runs-view-core.mjs';
 import { assignmentOf, resolveDir, samePath } from './isswf-branch-guard-core.mjs';
@@ -53,9 +54,31 @@ const AGENTS = {
     evidence: 'pi-extension',
     readOnly: 'pi-profile-settings',
   },
+  // Codex reads no isSWF role profile itself: the profile is the task prefix, and the guard runs as a PreToolUse hook the launch trusts. Read-only roles wait for I0121 J002.
+  codex: {
+    acpxAgent: 'codex',
+    effortOption: 'reasoning_effort',
+    profileDir: '.agents/hosts/codex/agents',
+    profileDelivery: 'task',
+    guard: { host: 'codex', input: 'codex' },
+    launchGuard: 'codex-hook',
+    readOnlyPending: 'I0121 J002',
+  },
+};
+const claudeGuardInput = (entry, task) => ({
+  subagent_type: entry.agent,
+  model: entry.model,
+  effort: entry.effort,
+  prompt: task,
+});
+// Launch guards add what a host needs for its own guard to run; each returns the environment the child launches with.
+const LAUNCH_GUARDS = {
+  'codex-hook': ({ checkout, factoryRoot, env, pinned }) =>
+    prepareCodexHookLaunch({ checkout, factoryRoot, env, adapterBin: pinned.adapterBin }),
 };
 const GUARD_INPUTS = {
-  claude: (entry, task) => ({ subagent_type: entry.agent, model: entry.model, effort: entry.effort, prompt: task }),
+  claude: claudeGuardInput,
+  codex: claudeGuardInput,
   pi: (entry, task) => ({ agent: entry.agent, model: `${entry.model}:${entry.effort}`, task }),
 };
 const PROFILE_DELIVERIES = new Set(['append-system-prompt', 'task']);
@@ -621,6 +644,7 @@ const LAUNCH_TOOLS = {
     readOnly: ['read', 'grep', 'find', 'ls', ...EVIDENCE_TOOLS.map((tool) => `isswf_git_${tool}`)],
     worker: ['read', 'bash', 'edit', 'write'],
   },
+  codex: { readOnly: [], worker: ['Bash', 'apply_patch'] },
 };
 
 /** The `tools:` names of every role profile under `factoryRoot` that its host's launch does not give that role. */
@@ -1231,6 +1255,11 @@ async function runDispatch(
     throw fail('invalid-agent', `the ${agent} row needs a guard host, input shape and profile delivery`);
   }
   if (!ROLES.includes(role)) throw fail('invalid-role', `the role must be one of ${ROLES.join(', ')}`);
+  if (READ_ONLY_ROLES.has(role) && typeof row.readOnlyPending === 'string' && row.readOnly === undefined)
+    throw fail(
+      'read-only-mechanism-missing',
+      `the ${agent} row declares no proven read-only mechanism for ${role} (pending ${row.readOnlyPending})`,
+    );
   const evidenceRoute = role === 'isswf-reviewer' ? row.evidence : undefined;
   if (role === 'isswf-reviewer' && !Object.hasOwn(EVIDENCE_ROUTES, evidenceRoute ?? '')) {
     throw fail('evidence-route-missing', `the ${agent} row declares no bound-evidence route for reviewers`);
@@ -1241,6 +1270,8 @@ async function runDispatch(
   ) {
     throw fail('read-only-mechanism-missing', `the ${agent} row declares no proven read-only mechanism for ${role}`);
   }
+  if (row.launchGuard !== undefined && !Object.hasOwn(LAUNCH_GUARDS, row.launchGuard))
+    throw fail('invalid-agent', `the ${agent} row names the unknown launch guard ${row.launchGuard}`);
   // `--acpx` is optional: without it the dispatch uses the standard pinned prefix under the user data directory.
   const acpxCli = acpx ?? (await resolveDefaultAcpx({ env, platform }));
   if ((await stat(acpxCli).catch(() => undefined))?.isFile() !== true)
@@ -1344,6 +1375,10 @@ async function runDispatch(
     }
   }
   const inheritedEnv = withoutReservedEnv(spawnEnv, platform);
+  const launchGuardEnv =
+    role === 'isswf-worker' && row.launchGuard !== undefined && pinned !== undefined
+      ? (await LAUNCH_GUARDS[row.launchGuard]({ checkout, factoryRoot, env: inheritedEnv, pinned })).env
+      : {};
   const piCommand =
     role === 'isswf-reviewer' && evidenceRoute === 'pi-extension' && bindings !== undefined
       ? await resolvePiCommand({ platform, env: inheritedEnv, cwd: checkout })
@@ -1455,7 +1490,7 @@ async function runDispatch(
   await writeFile(join(recordDir, 'run.json'), `${JSON.stringify(runRecord, null, 2)}\n`, { mode: PRIVATE_FILE });
   await registerRun({ env, platform, dispatchId, project: checkout, recordDir });
   const childEnv = withPathPrefix(
-    { ...inheritedEnv, ...readOnlyEnv, [DISPATCH_MARKER]: dispatchId, ...evidenceOptions.env },
+    { ...inheritedEnv, ...readOnlyEnv, ...launchGuardEnv, [DISPATCH_MARKER]: dispatchId, ...evidenceOptions.env },
     evidenceOptions.pathEntry,
     platform,
   );
