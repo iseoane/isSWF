@@ -20,6 +20,7 @@ Integration: initiative-branch
 - 2026-12-21: The operator answered "haz el 120 y reprobamos todo cuando ya este todo hecho": jobs J002-J005 integrate after a passing review without a per-job interactive check; the operator checks the whole panel in Pi once every job is integrated, before the pull request merges.
 - 2026-12-21: J005 brief r2, a coordinator correction within the J005 objective: A001 drops the quota and the wake when a Codex turn hits the 5-hour limit (the turn ends with an `error` or `response.failed` event, which loses provenance). r2 keeps the `codex.rate_limits` sample of such a turn. Correction cycle 1 of 2, attempt A002 on the A001 branch.
 - 2026-12-21: J005 integrated into `initiative/I0120` at 6d01dc5b and PR #95 opened. In the operator's Pi check the side panel showed the AutoWakeUp time after a Codex turn, and the operator asked for a wider panel, then: "es mucho mas facil de leer el de claude.. ¿no podemos hacer algo para que el de pi se ve mas al estilo del de claude?" and "y no puedo clicar ni moverme entre iniciativas/agentes/archivos en pi!", pointing to the Gentle Shell sidebar of the installed `gentle-pi` package, which uses pi-tui 1.10.0's public `MouseRegion` and `ScrollView`. The coordinator proposed J006 (Claude-pane structure, 35 % width up to 90 columns, mouse clicks and wheel) and the operator answered "ok". PR #95 waits for J006; the operator checks once at the end.
+- 2026-12-21: J006 integrated at a3ac7ad7 (V001 pass, medium); the initiative tier passed at that tip in 296 s after a rerun (the first run failed only the `tests/isswf-review-prepare.mjs` time budget, 94 % of 60 s, at load average 6). Operator Pi check: "en agentes algo de separacion [screenshot] po lo demas ok!". The coordinator fixes the Agents spacing inline as correction A002 under brief r2, with a delta review.
 
 ## J001
 
@@ -122,9 +123,9 @@ Integration: initiative-branch
 - Size: M, Claude-pane structure, width and mouse for the Pi side panel
 - Objective: The Pi side panel reads like the Claude Initiatives pane (a compact header, a bordered card for the active initiative with completed jobs folded and the current job's attempts by round, and one bordered "Not active" card), is wider, and takes mouse clicks and the wheel
 - Depends on: J005
-- Brief: [brief-r1.md](jobs/J006/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J006/brief-r2.md)
 - Blocker: None.
-- Next step: Dispatch the A001 worker in `i0120-j006-a001` from the initiative tip.
+- Next step: Coordinator correction A002 (blank line between Agents cards) and delta review V002; operator accepted the rest of the panel on 2026-12-21.
 
 ### Acceptance
 
@@ -132,4 +133,5 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- A001 RED 76193238, GREEN 73ff9c52, docs c2574462; V001 pass (medium) at 26428720 with S1 not-material and S2, S3 known-limit for the operator Pi check; job tier passed in 153 s with stamp at 5bbb8334; handoff coverage ok
+- merge risk: medium (V001)
