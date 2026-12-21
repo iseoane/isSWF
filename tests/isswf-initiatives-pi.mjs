@@ -1961,18 +1961,21 @@ try {
     };
     const own = used({ 'isswf-coordinator': 1 }, { '.agents/roles/worker.md': 1 });
     assert.deepEqual(extension.agentCards(agentSnapshot, own), [
-      [{ color: 'accent', text: 'coordinator' }, 'skills: isswf-coordinator ×1', 'references: worker ×1'],
+      // A blank line ends every card but the last, so the role groups read apart.
+      [{ color: 'accent', text: 'coordinator' }, 'skills: isswf-coordinator ×1', 'references: worker ×1', ''],
       [
         { color: 'accent', text: 'worker · 3 runs' },
         { color: 'warning', text: 'profile 1/2' },
         { color: 'dim', text: '1 unresolved' },
         'skills: isswf-tdd ×2',
         'references: tdd ×1, worker ×1',
+        '',
       ],
       [
         { color: 'accent', text: 'reviewer · 1 run' },
         { color: 'warning', text: 'profile 0/1' },
         { color: 'dim', text: 'no reads' },
+        '',
       ],
       [{ color: 'accent', text: 'unknown · 1 run' }, 'skills: unknown', 'references: unknown', 'host guides: unknown'],
     ]);
