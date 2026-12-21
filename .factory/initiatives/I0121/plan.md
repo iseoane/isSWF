@@ -14,6 +14,7 @@ Integration: initiative-branch
   - The pinned acpx 0.26.0 registry (`dist/agent-registry-*.js`) already defines `codex`, launched through `@agentclientprotocol/codex-acp` (range `^1.1.5`, installed bin `codex-acp`), and `opencode`, launched as `opencode acp` with the installed binary preferred over `npx opencode-ai`.
   - Role profiles exist only under `.agents/hosts/claude/agents` and `.agents/hosts/pi/agents`.
   - On the operator's machine: `codex-cli` 0.177.4 (Codex subscription, used in Pi) and `opencode` 2.5.1 with OpenCode Zen free, with no Go subscription.
+- 2026-12-21: The operator set the order "despues de 120 ponte con el 121, luego el 111 ¿ok?": I0121 starts once I0120 is closed, and I0111 follows I0121.
 
 ## J001
 
