@@ -29,17 +29,22 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: M, Codex worker dispatch
 - Objective: `isswf-dispatch --agent codex --role isswf-worker` launches Codex through the pinned acpx and the pinned `codex-acp` adapter, with its model and effort from the dispatch selection, and writes the same run record and result as a Claude or Pi worker run
 - Depends on: None
 - Brief: [brief-r4.md](jobs/J001/brief-r4.md)
 - Blocker: None.
-- Next step: Coordinator integrates `i0121-j001-a004` into `initiative/I0121`.
+- Next step: None.
 
 ### Acceptance
 
 - An `AGENTS` row and guard input for `codex`, a pinned `codex-acp` version in `tools/isswf-acpx-pins.mjs` and `tooling/host-tests`, Codex role profiles, and install steps in the docs in both languages. A read-only role on `codex` is refused with a clear reason until J002. Stand-in tests for the launch, the record and the refusal. One real worker run on Linux recorded as evidence; Windows launch arguments covered by tests, and the native Windows run is I0115 J003.
+
+### Evidence
+
+- V002 pass (round 2, delta f78e284d..6344884b); job tier at 523fe67c exit 0 in 248 s; live Codex run 459352d0 (danger-full-access, hook denial, commit); coordinator replay of 7 RED/GREEN pairs
+- merge risk: medium (V002)
 
 ## J002
 
