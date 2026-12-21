@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { resolve, join } from 'node:path';
+import { resolve, join, relative as relativePath } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
 const load = (name) => import(pathToFileURL(join(source, name)));
 const { HEREDOC, QUOTED, tokenize, checkCommand, guardCommand } = await load('tools/isswf-command-core.mjs');
-const { initRepository } = await load('tests/support/git-fixture.mjs');
+const { gitFixtureArgs, initRepository } = await load('tests/support/git-fixture.mjs');
 const { default: registerGuard } = await load('tools/isswf-command-guard-pi-extension.mjs');
+const { checkRecordLocation } = await load('tools/isswf-record-guard-core.mjs');
 const fallbackPins = {
   acpx: { name: 'acpx', version: '0.26.0', bin: 'acpx' },
   adapters: {
@@ -815,6 +818,683 @@ assert.match(
       pin.version,
       `${pin.name} is locked at its pinned version in delegation/package-lock.json`,
     );
+  }
+}
+// The Codex PreToolUse hook applies the Pi worker's command and record guards to a Codex worker: it reads the hook's stdin and prints
+// the deny output with the same reason text, or nothing for an allowed call; an unknown tool or unreadable input is denied.
+{
+  const checkout = await mkdtemp(join(tmpdir(), 'isswf-codex-hook-'));
+  const other = await mkdtemp(join(tmpdir(), 'isswf-codex-hook-other-'));
+  try {
+    // The shell chain applies in a Git checkout that uses isSWF, as in the Pi extension; a worker's assigned checkout is one.
+    await initRepository(checkout);
+    await mkdir(join(checkout, '.factory'));
+    const hookPath = join(source, 'tools/isswf-codex-guard-hook.mjs');
+    const hook = (input, args = ['--checkout', checkout, '--branch', 'assigned']) =>
+      spawnSync(process.execPath, [hookPath, ...args], {
+        input: typeof input === 'string' ? input : JSON.stringify(input),
+        encoding: 'utf8',
+        windowsHide: true,
+        timeout: 30000,
+      });
+    const event = (tool_name, tool_input, cwd = checkout) => ({
+      session_id: 's',
+      turn_id: 't',
+      transcript_path: null,
+      cwd,
+      hook_event_name: 'PreToolUse',
+      model: 'gpt-6.2-sol',
+      permission_mode: 'default',
+      tool_name,
+      tool_input,
+      tool_use_id: 'u',
+    });
+    const denial = (reason) =>
+      `${JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } })}\n`;
+    const denies = (result, reason, label) => {
+      assert.equal(result.status, 0, `${label}: ${result.stderr}`);
+      assert.equal(result.stdout, denial(reason), label);
+    };
+    const patch = (...lines) => `*** Begin Patch\n${lines.join('\n')}\n*** End Patch\n`;
+    const recordPath = (root) => join(root, '.factory/initiatives/I0001/jobs/J001/A009.md');
+
+    // A shell call goes through the command guard.
+    const install = 'npm install left-pad';
+    denies(hook(event('Bash', { command: install })), guardCommand(install).deny, 'package install');
+    const waiting = 'sleep 901 && gh pr checks 1';
+    assert.equal(typeof guardCommand(install).deny, 'string');
+    assert.equal(typeof guardCommand(waiting).deny, 'string');
+    denies(hook(event('Bash', { command: waiting })), guardCommand(waiting).deny, 'CI wait');
+    for (const command of ['ls -la', 'git status --short', 'node tests/isswf-dispatch.mjs .']) {
+      const result = hook(event('Bash', { command }));
+      assert.deepEqual([result.status, result.stdout], [0, ''], `a plain command is allowed: ${command}`);
+    }
+    // A pinned delegation install whose prefix does not hold the release's lockfile is refused with the Pi adapter's reason.
+    const pinned = hook(event('Bash', { command: 'npm ci --prefix /tmp/none/isswf/acpx --ignore-scripts' }));
+    assert.equal(pinned.status, 0, pinned.stderr);
+    const pinnedReason = JSON.parse(pinned.stdout).hookSpecificOutput.permissionDecisionReason;
+    assert.ok(
+      pinnedReason.startsWith('isSWF command guard (package-acquisition): Package acquisition is refused.') &&
+        pinnedReason.includes("must hold the release's delegation/package.json"),
+      pinnedReason,
+    );
+
+    // A patch goes through the record guard for each path it touches.
+    const outside = recordPath(other);
+    const refusedWrite = checkRecordLocation({ path: outside, assignment: { checkout } }).deny;
+    assert.equal(typeof refusedWrite, 'string');
+    denies(
+      hook(event('apply_patch', { command: patch(`*** Add File: ${outside}`, '+x') })),
+      refusedWrite,
+      'record outside',
+    );
+    denies(
+      hook(
+        event('apply_patch', {
+          command: patch('*** Add File: src/ok.txt', '+x', `*** Update File: ${outside}`, '@@', '-a', '+b'),
+        }),
+      ),
+      refusedWrite,
+      'a second path outside',
+    );
+    denies(
+      hook(event('apply_patch', { command: patch(`*** Delete File: ${outside}`) })),
+      refusedWrite,
+      'a deleted record',
+    );
+    denies(
+      hook(
+        event('apply_patch', {
+          command: patch('*** Update File: src/a.txt', `*** Move to: ${outside}`, '@@', '-a', '+b'),
+        }),
+      ),
+      refusedWrite,
+      'a moved file',
+    );
+    const relative = hook(
+      event(
+        'apply_patch',
+        { command: patch(`*** Add File: ${relativePath(join(checkout, 'sub'), outside)}`, '+x') },
+        join(checkout, 'sub'),
+      ),
+    );
+    assert.equal(relative.status, 0, relative.stderr);
+    assert.equal(
+      JSON.parse(relative.stdout).hookSpecificOutput.permissionDecision,
+      'deny',
+      'a relative path resolves against the hook cwd',
+    );
+    for (const command of [
+      patch('*** Add File: src/ok.txt', '+x'),
+      patch(`*** Add File: ${recordPath(checkout)}`, '+x'),
+      patch('*** Update File: README.md', '@@', '-a', '+b', '*** Delete File: old.txt'),
+    ]) {
+      const result = hook(event('apply_patch', { command }));
+      assert.deepEqual([result.status, result.stdout], [0, ''], `an edit inside the checkout is allowed: ${command}`);
+    }
+
+    // Anything the hook cannot read or does not know is denied, never allowed silently.
+    for (const [label, input] of [
+      ['an unknown tool', event('web_search', { query: 'x' })],
+      ['an MCP tool', event('mcp__server__tool', {})],
+      ['a Bash call without a command', event('Bash', {})],
+      ['a Bash call with a non-string command', event('Bash', { command: ['ls'] })],
+      ['an apply_patch call without a patch', event('apply_patch', {})],
+      ['an apply_patch call that names no file', event('apply_patch', { command: '*** Begin Patch\n*** End Patch\n' })],
+      ['an event without a tool name', { hook_event_name: 'PreToolUse', cwd: checkout }],
+      ['malformed JSON', '{not json'],
+      ['no input', ''],
+      ['a non-object event', '[1]'],
+    ]) {
+      const result = hook(input);
+      assert.equal(result.status, 0, `${label}: ${result.stderr}`);
+      const output = JSON.parse(result.stdout).hookSpecificOutput;
+      assert.deepEqual(
+        [output.hookEventName, output.permissionDecision, typeof output.permissionDecisionReason],
+        ['PreToolUse', 'deny', 'string'],
+        label,
+      );
+      assert.notEqual(output.permissionDecisionReason, '', label);
+    }
+    // A read-only role's hook (`--read-only`, no assignment): every apply_patch is denied, a shell call goes through the command guard, and the three bound evidence tools
+    // are allowed only when the launch bound them (`--evidence`); any other tool is denied.
+    {
+      const evidenceTools = ['identity', 'diff', 'content'].map((tool) => `mcp__isswf_git_evidence__${tool}`);
+      const readOnly = (input, flags = ['--read-only']) => hook(input, flags);
+      const refused = (result, label) => {
+        assert.equal(result.status, 0, `${label}: ${result.stderr}`);
+        const output = JSON.parse(result.stdout).hookSpecificOutput;
+        assert.deepEqual(
+          [output.permissionDecision, typeof output.permissionDecisionReason],
+          ['deny', 'string'],
+          label,
+        );
+        assert.notEqual(output.permissionDecisionReason, '', label);
+        return output.permissionDecisionReason;
+      };
+      const allowed = (result, label) => assert.deepEqual([result.status, result.stdout], [0, ''], label);
+      for (const flags of [['--read-only'], ['--read-only', '--evidence']]) {
+        const mode = flags.join(' ');
+        const reason = refused(
+          readOnly(event('apply_patch', { command: patch('*** Add File: src/ok.txt', '+x') }), flags),
+          `${mode}: an edit inside the checkout`,
+        );
+        assert.match(reason, /read-only/u, `${mode}: the reason names the read-only role`);
+        refused(readOnly(event('web_search', { query: 'x' }), flags), `${mode}: an unknown tool`);
+        refused(readOnly(event('mcp__other__identity', {}), flags), `${mode}: another server's tool`);
+        refused(readOnly(event('mcp__isswf_git_evidence__other', {}), flags), `${mode}: another tool of the server`);
+        refused(readOnly('{not json', flags), `${mode}: malformed input`);
+        assert.equal(
+          readOnly(event('Bash', { command: install }), flags).stdout,
+          denial(guardCommand(install).deny),
+          mode,
+        );
+        assert.equal(
+          readOnly(event('Bash', { command: waiting }), flags).stdout,
+          denial(guardCommand(waiting).deny),
+          mode,
+        );
+        refused(readOnly(event('Bash', {}), flags), `${mode}: a Bash call without a command`);
+        for (const command of ['ls -la', 'git status --short', 'git diff HEAD~1 -- src']) {
+          allowed(readOnly(event('Bash', { command }), flags), `${mode}: a plain read command is allowed: ${command}`);
+        }
+        allowed(
+          readOnly(event('Bash', { command: 'ls' }, other), flags),
+          `${mode}: no assignment, so a command runs in any directory`,
+        );
+      }
+      for (const tool of evidenceTools) {
+        allowed(readOnly(event(tool, {}), ['--read-only', '--evidence']), `a bound evidence tool is allowed: ${tool}`);
+        refused(readOnly(event(tool, {})), `an unbound launch denies ${tool}`);
+        refused(hook(event(tool, {})), `a worker denies ${tool}`);
+      }
+      // The flag order and an assignment do not turn the mode off or let an unbound launch allow the evidence tools.
+      allowed(readOnly(event(evidenceTools[0], {}), ['--evidence', '--read-only']), 'the flag order does not matter');
+      refused(readOnly(event(evidenceTools[0], {}), ['--evidence']), '--evidence alone is no read-only mode');
+      refused(
+        readOnly(event('apply_patch', { command: patch('*** Add File: src/ok.txt', '+x') }), [
+          '--read-only',
+          '--checkout',
+          checkout,
+          '--branch',
+          'assigned',
+        ]),
+        'an assignment does not allow a patch to a read-only role',
+      );
+    }
+    // Without the assigned checkout and branch the guards have nothing to compare with, so even a plain call is denied.
+    for (const args of [
+      [],
+      ['--checkout', 'relative/dir', '--branch', 'assigned'],
+      ['--checkout', checkout],
+      ['--checkout', checkout, '--branch'],
+    ]) {
+      const result = hook(event('Bash', { command: 'ls' }), args);
+      assert.match(result.stdout, /"permissionDecision":"deny"/u, `no decision without ${args.join(' ')}`);
+    }
+
+    // A shell call also goes through the rest of the Pi worker's shell chain (branch, plan, verification), with the reasons the Pi extension gives.
+    {
+      const repo = await realpath(await mkdtemp(join(tmpdir(), 'isswf-codex-chain-')));
+      try {
+        const git = (...args) => execFileSync('git', gitFixtureArgs(args), { cwd: repo, encoding: 'utf8' });
+        await initRepository(repo, ['-b', 'assigned']);
+        git('config', 'user.email', 't@example.invalid');
+        git('config', 'user.name', 'T');
+        await mkdir(join(repo, '.factory/initiatives/I0001'), { recursive: true });
+        await mkdir(join(repo, 'tools'));
+        const manifest = (text) =>
+          `${JSON.stringify({ schemaVersion: 1, derivedFrom: [{ path: 'tools/check.mjs', sha256: createHash('sha256').update(text).digest('hex') }], checks: [] })}\n`;
+        await writeFile(join(repo, 'tools/check.mjs'), 'one');
+        await writeFile(join(repo, '.factory/verification.json'), manifest('one'));
+        git('add', '-A');
+        git('commit', '-qm', 'start');
+        const assignedArgs = ['--checkout', repo, '--branch', 'assigned'];
+        const sha = 'a'.repeat(40);
+        const piHandler = async () => {
+          const handlers = [];
+          registerGuard({ on: (name, handler) => handlers.push([name, handler]) });
+          const on = (name) => handlers.find(([found]) => found === name)[1];
+          await on('input')({
+            text: `Brief: .factory/initiatives/I0001/jobs/J001/brief-r1.md\ncheckpoint: ${sha}\nbase: ${sha}\ncheckout: ${repo}\nbranch: assigned\n`,
+          });
+          return (command) => on('tool_call')({ toolName: 'bash', input: { command } }, { cwd: repo });
+        };
+        const sameAsPi = async (command, pattern, label) => {
+          const expected = await (await piHandler())(command);
+          assert.equal(expected?.block, true, `${label}: the Pi extension refuses`);
+          assert.match(expected.reason, pattern, label);
+          const result = hook(event('Bash', { command }, repo), assignedArgs);
+          assert.equal(result.status, 0, `${label}: ${result.stderr}`);
+          assert.equal(result.stdout, denial(expected.reason), label);
+        };
+        const allowedByBoth = async (command, label) => {
+          assert.equal(await (await piHandler())(command), undefined, `${label}: the Pi extension allows`);
+          const result = hook(event('Bash', { command }, repo), assignedArgs);
+          assert.deepEqual([result.status, result.stdout], [0, ''], label);
+        };
+
+        await writeFile(join(repo, 'README.md'), 'x\n');
+        git('add', '-A');
+        await allowedByBoth('git commit -m plain', 'a commit on the assigned branch');
+
+        // A staged derivedFrom source without its manifest refresh, and a plan isswf-status cannot read back, are refused at the commit.
+        await writeFile(join(repo, 'tools/check.mjs'), 'two');
+        git('add', '-A');
+        await sameAsPi('git commit -m stale', /verification commit guard/u, 'a stale verification manifest');
+        await writeFile(join(repo, '.factory/verification.json'), manifest('two'));
+        await writeFile(join(repo, '.factory/initiatives/I0001/plan.md'), 'not a plan\n');
+        git('add', '-A');
+        await sameAsPi('git commit -m plan', /plan commit guard/u, 'a plan that cannot be read back');
+        git('reset', '-q', '--hard');
+
+        // On another branch than the assignment a commit is refused: each hook call is a new process, so the assignment is the reference.
+        git('switch', '-q', '-c', 'main');
+        await writeFile(join(repo, 'README.md'), 'y\n');
+        git('add', '-A');
+        await sameAsPi('git commit -m off-branch', /isSWF branch guard/u, 'a commit off the assigned branch');
+      } finally {
+        await rm(repo, { recursive: true, force: true });
+      }
+    }
+  } finally {
+    await rm(checkout, { recursive: true, force: true });
+    await rm(other, { recursive: true, force: true });
+  }
+}
+// The OpenCode guard: a plugin in the per-run OpenCode configuration hands each tool call to this hook script, which applies the Pi worker's command and record guards.
+// It reads `{ tool, input, cwd }` from stdin and prints `{"allow":true}` or `{"deny":"<reason>"}`; a call it cannot read, an unknown tool and a fault are denials.
+{
+  const checkout = await mkdtemp(join(tmpdir(), 'isswf-opencode-hook-'));
+  const other = await mkdtemp(join(tmpdir(), 'isswf-opencode-hook-other-'));
+  try {
+    await initRepository(checkout);
+    await mkdir(join(checkout, '.factory'));
+    const hookPath = join(source, 'tools/isswf-opencode-guard-hook.mjs');
+    const hook = (input, args = ['--checkout', checkout, '--branch', 'assigned']) =>
+      spawnSync(process.execPath, [hookPath, ...args], {
+        input: typeof input === 'string' ? input : JSON.stringify(input),
+        encoding: 'utf8',
+        windowsHide: true,
+        timeout: 30000,
+      });
+    const call = (tool, input) => ({ tool, input, cwd: checkout });
+    const allowedCall = (result, label) =>
+      assert.deepEqual([result.status, result.stdout], [0, '{"allow":true}\n'], label);
+    const deniedCall = (result, label, reason) => {
+      assert.equal(result.status, 0, `${label}: ${result.stderr}`);
+      const verdict = JSON.parse(result.stdout);
+      assert.deepEqual(Object.keys(verdict), ['deny'], label);
+      assert.equal(typeof verdict.deny, 'string', label);
+      assert.notEqual(verdict.deny, '', label);
+      if (reason !== undefined) assert.equal(verdict.deny, reason, label);
+    };
+    const recordPath = (root) => join(root, '.factory/initiatives/I0001/jobs/J001/A009.md');
+    const patch = (...lines) => `*** Begin Patch\n${lines.join('\n')}\n*** End Patch\n`;
+
+    // `shell` goes through the shared shell-call decision: a guarded command is denied with the guard's reason, a plain one allowed.
+    const install = 'npm install left-pad';
+    assert.equal(typeof guardCommand(install).deny, 'string');
+    deniedCall(hook(call('shell', { command: install })), 'package install', guardCommand(install).deny);
+    for (const command of ['ls -la', 'git status --short', 'node tests/isswf-dispatch.mjs .'])
+      allowedCall(hook(call('shell', { command })), `a plain command is allowed: ${command}`);
+
+    // `write`, `edit` and `patch` go through the record-location guard for every path they write.
+    const outside = recordPath(other);
+    const refusedWrite = checkRecordLocation({ path: outside, assignment: { checkout } }).deny;
+    assert.equal(typeof refusedWrite, 'string');
+    deniedCall(hook(call('write', { path: outside, content: 'x' })), 'a record written outside', refusedWrite);
+    deniedCall(
+      hook(call('edit', { path: outside, oldString: 'a', newString: 'b' })),
+      'a record edited outside',
+      refusedWrite,
+    );
+    deniedCall(
+      hook(
+        call('patch', {
+          patchText: patch('*** Add File: src/ok.txt', '+x', `*** Update File: ${outside}`, '@@', '-a', '+b'),
+        }),
+      ),
+      'a second path of a patch outside',
+      refusedWrite,
+    );
+    deniedCall(
+      hook(call('patch', { patchText: patch(`*** Delete File: ${outside}`) })),
+      'a deleted record',
+      refusedWrite,
+    );
+    deniedCall(
+      hook(
+        call('patch', { patchText: patch('*** Update File: src/a.txt', `*** Move to: ${outside}`, '@@', '-a', '+b') }),
+      ),
+      'a moved file',
+      refusedWrite,
+    );
+    allowedCall(hook(call('write', { path: recordPath(checkout), content: 'x' })), 'a record inside the checkout');
+    allowedCall(
+      hook(call('write', { path: join(checkout, 'src/ok.txt'), content: 'x' })),
+      'a file inside the checkout',
+    );
+    allowedCall(
+      hook(call('edit', { path: 'README.md', oldString: 'a', newString: 'b' })),
+      'a relative path resolves against the checkout',
+    );
+    allowedCall(
+      hook(
+        call('patch', {
+          patchText: patch('*** Add File: src/ok.txt', '+x', '*** Update File: README.md', '@@', '-a', '+b'),
+        }),
+      ),
+      'a patch inside the checkout',
+    );
+
+    // The read tools are allowed.
+    for (const tool of ['read', 'glob', 'grep', 'skill'])
+      allowedCall(hook(call(tool, { path: checkout })), `${tool} is allowed`);
+
+    // Every other tool is denied: web, subagent, session, worktree, automation, MCP, generation, question and a tool the guard does not know.
+    for (const tool of [
+      'webfetch',
+      'websearch',
+      'subagent',
+      'opencode_session_move',
+      'opencode_worktree_create',
+      'automation_create',
+      'opencode_read_mcp_resource',
+      'generate_image',
+      'question',
+      'classify',
+      'a_tool_that_does_not_exist',
+    ])
+      deniedCall(hook(call(tool, { url: 'https://example.invalid' })), `${tool} is denied`);
+
+    // A call whose command or paths the hook cannot read is denied, never allowed silently.
+    for (const [label, input] of [
+      ['a shell call without a command', call('shell', {})],
+      ['a shell call with a non-string command', call('shell', { command: ['ls'] })],
+      ['a write without a path', call('write', { content: 'x' })],
+      ['a write with a non-string path', call('write', { path: 7, content: 'x' })],
+      ['a write with an empty path', call('write', { path: '', content: 'x' })],
+      ['an edit without a path', call('edit', { oldString: 'a', newString: 'b' })],
+      ['a patch without patch text', call('patch', {})],
+      ['a patch that names no file', call('patch', { patchText: '*** Begin Patch\n*** End Patch\n' })],
+      ['an event without a tool name', { input: {}, cwd: checkout }],
+      ['an event without input', { tool: 'shell', cwd: checkout }],
+      ['malformed JSON', '{not json'],
+      ['no input', ''],
+      ['a non-object event', '[1]'],
+    ])
+      deniedCall(hook(input), label);
+
+    // Without the assigned checkout and branch the guards have nothing to compare with, so even a plain call is denied.
+    for (const args of [
+      [],
+      ['--checkout', 'relative/dir', '--branch', 'assigned'],
+      ['--checkout', checkout],
+      ['--checkout', checkout, '--branch'],
+    ])
+      deniedCall(hook(call('shell', { command: 'ls' }), args), `no decision without ${args.join(' ')}`);
+
+    // The plugin the launch writes into the OpenCode configuration registers an `execute.before` hook that hands each call to the hook script and throws the denial.
+    const { createGuardPlugin } = await import(
+      pathToFileURL(join(source, 'tools/isswf-opencode-guard-plugin.mjs')).href
+    ).catch(() => ({}));
+    assert.equal(typeof createGuardPlugin, 'function', 'the plugin module exports createGuardPlugin');
+    const register = async (config) => {
+      const plugin = createGuardPlugin(config);
+      assert.deepEqual(Object.keys(plugin).sort(), ['id', 'setup']);
+      assert.equal(plugin.id, 'isswf-guard');
+      const hooks = [];
+      await plugin.setup({ tool: { hook: (name, callback) => hooks.push([name, callback]) } });
+      assert.deepEqual(
+        hooks.map(([name]) => name),
+        ['execute.before'],
+      );
+      return hooks[0][1];
+    };
+    const guard = await register({ nodePath: process.execPath, hookScript: hookPath, checkout, branch: 'assigned' });
+    assert.equal(await guard({ tool: 'shell', input: { command: 'ls -la' } }), undefined, 'an allowed call returns');
+    await assert.rejects(guard({ tool: 'shell', input: { command: install } }), {
+      message: guardCommand(install).deny,
+    });
+    await assert.rejects(guard({ tool: 'write', input: { path: outside, content: 'x' } }), { message: refusedWrite });
+    await assert.rejects(guard({ tool: 'webfetch', input: { url: 'https://example.invalid' } }), /webfetch/u);
+    // A hook script the plugin cannot run is a denial, not a pass.
+    for (const broken of [{ hookScript: join(other, 'missing-hook.mjs') }, { nodePath: join(other, 'missing-node') }]) {
+      const closed = await register({
+        nodePath: process.execPath,
+        hookScript: hookPath,
+        checkout,
+        branch: 'assigned',
+        ...broken,
+      });
+      await assert.rejects(closed({ tool: 'read', input: { path: checkout } }), /isSWF OpenCode guard/u);
+    }
+
+    // `--read-only` is the mode of a reviewer, researcher or planner, which has no assigned checkout or branch: it allows the four read tools and, with `--evidence`,
+    // exactly the three tools OpenCode names for the bound evidence server (`isswf_git_evidence_<tool>`); every other tool is denied, a shell, a write and Code Mode's `execute` included.
+    {
+      const readOnly = ['--read-only', '--checkout', checkout];
+      const bound = ['--read-only', '--evidence', '--checkout', checkout];
+      const evidenceTools = ['identity', 'diff', 'content'].map((tool) => `isswf_git_evidence_${tool}`);
+      for (const tool of ['read', 'glob', 'grep', 'skill'])
+        for (const args of [readOnly, bound])
+          allowedCall(hook(call(tool, { path: checkout }), args), `${tool} is allowed (${args.join(' ')})`);
+      for (const tool of evidenceTools) {
+        allowedCall(hook(call(tool, {}), bound), `${tool} is allowed when the launch bound the evidence`);
+        deniedCall(hook(call(tool, {}), readOnly), `${tool} is denied when the launch bound nothing`);
+        deniedCall(hook(call(tool, {}), ['--evidence']), `${tool} is denied without the read-only mode`);
+      }
+      for (const tool of [
+        'shell',
+        'write',
+        'edit',
+        'patch',
+        'execute',
+        'subagent',
+        'websearch',
+        'webfetch',
+        'question',
+        'isswf_git_evidence_other',
+        'other_server_tool',
+        'a_tool_that_does_not_exist',
+      ])
+        for (const args of [readOnly, bound])
+          deniedCall(
+            hook(call(tool, { command: 'touch x', path: join(checkout, 'x'), url: 'https://example.invalid' }), args),
+            `${tool} is denied in read-only mode (${args.join(' ')})`,
+          );
+      deniedCall(
+        hook(call('shell', { command: 'ls' }), readOnly),
+        'a plain shell command is denied too',
+        'isSWF OpenCode guard: the tool shell is not one a read-only role has; it has read, glob, grep and skill',
+      );
+      deniedCall(
+        hook(call('execute', { code: 'tools.isswf_git_evidence.identity({})' }), bound),
+        'Code Mode execute is denied when bound',
+        'isSWF OpenCode guard: the tool execute is not one a read-only role has; it has read, glob, grep, skill and the bound evidence tools',
+      );
+      for (const [label, input] of [
+        ['an event without a tool name', { input: {}, cwd: checkout }],
+        ['malformed JSON', '{not json'],
+        ['a non-object event', '[1]'],
+      ])
+        deniedCall(hook(input, bound), `read-only mode: ${label}`);
+
+      // The worker mode is unchanged: `--read-only` is not implied by a missing assignment.
+      deniedCall(hook(call('read', { path: checkout }), []), 'no mode and no assignment is a denial');
+
+      const base = { nodePath: process.execPath, hookScript: hookPath, readOnly: true, checkout };
+      const unbound = await register({ ...base, evidence: false });
+      const boundGuard = await register({ ...base, evidence: true });
+      assert.equal(await unbound({ tool: 'read', input: { path: checkout } }), undefined);
+      assert.equal(await boundGuard({ tool: 'isswf_git_evidence_diff', input: {} }), undefined);
+      assert.equal(await boundGuard({ tool: 'glob', input: { pattern: '*' } }), undefined);
+      await assert.rejects(unbound({ tool: 'isswf_git_evidence_diff', input: {} }), /not one a read-only role has/u);
+      await assert.rejects(boundGuard({ tool: 'shell', input: { command: 'ls' } }), /not one a read-only role has/u);
+      await assert.rejects(boundGuard({ tool: 'execute', input: { code: '1' } }), /not one a read-only role has/u);
+
+      // Path narrowing: a read-only role reads inside its checkout, under the factory root's `.agents/` and `.factory/templates/`, and (a `read` only) exactly the handoff files.
+      // Paths are compared after normalization, with no filesystem access.
+      const handoffDir = join(other, 'handoff');
+      const envelope = join(handoffDir, 'envelope.json');
+      const guide = join(handoffDir, 'review-guide.md');
+      const scoped = [
+        '--read-only',
+        '--checkout',
+        checkout,
+        '--factory-root',
+        other,
+        '--handoff-file',
+        envelope,
+        '--handoff-file',
+        guide,
+      ];
+      const decide = (tool, input) => hook(call(tool, input), scoped);
+      const placesReason = (result, label) => {
+        deniedCall(result, label);
+        const { deny } = JSON.parse(result.stdout);
+        for (const place of [checkout, join(other, '.agents'), join(other, '.factory', 'templates')])
+          assert.ok(deny.includes(place), `${label}: the denial names ${place}: ${deny}`);
+        return deny;
+      };
+      for (const [label, input] of [
+        ['a file in the checkout (path)', { path: join(checkout, 'src', 'a.js') }],
+        ['a file in the checkout (filePath)', { filePath: join(checkout, 'src', 'a.js') }],
+        ['a relative path from the call directory', { path: 'src/a.js' }],
+        ['the checkout itself', { path: checkout }],
+        ['a factory .agents file', { path: join(other, '.agents', 'roles', 'reviewer.md') }],
+        ['a factory template', { path: join(other, '.factory', 'templates', 'attempt.md') }],
+        ['the handoff envelope', { path: envelope }],
+        ['the review-guide copy (filePath)', { filePath: guide }],
+        ['a path that leaves and re-enters the checkout', { path: join(checkout, 'src', '..', 'a.js') }],
+      ])
+        allowedCall(decide('read', input), `read allows ${label}`);
+      for (const [label, input] of [
+        ['a sibling file of a handoff file', { path: join(handoffDir, 'secret.txt') }],
+        ['a path below a handoff file', { path: join(envelope, 'x') }],
+        ['the factory root README', { path: join(other, 'README.md') }],
+        ['other factory content', { path: join(other, '.factory', 'initiatives', 'I1', 'plan.md') }],
+        ['the factory tools', { path: join(other, 'tools', 'x.mjs') }],
+        ['a ..-escape out of the checkout', { path: join(checkout, '..', 'elsewhere', 'x') }],
+        ['a relative ..-escape', { path: '../elsewhere/x' }],
+        ['a ..-escape out of .agents', { path: join(other, '.agents', '..', 'README.md') }],
+        ['a checkout-prefixed sibling directory', { path: `${checkout}-evil/x` }],
+        ['a .agents-prefixed sibling directory', { path: join(other, '.agentsX', 'x') }],
+        ['an absolute path elsewhere', { path: '/etc/passwd' }],
+        ['a call with no path', {}],
+        ['an empty path', { path: '' }],
+        ['a path that is not a string', { path: 7 }],
+        ['an empty path with a valid filePath', { path: '', filePath: join(checkout, 'a.js') }],
+      ])
+        placesReason(decide('read', input), `read denies ${label}`);
+      // A glob or grep searches the checkout when it names no path, and a named path stays in the checkout or the factory directories; the handoff files are for `read` only.
+      for (const tool of ['glob', 'grep']) {
+        allowedCall(decide(tool, { pattern: 'x' }), `${tool} without a path searches the checkout`);
+        allowedCall(decide(tool, { pattern: 'x', path: join(checkout, 'src') }), `${tool} in the checkout`);
+        allowedCall(decide(tool, { pattern: 'x', path: join(other, '.agents') }), `${tool} in the factory .agents`);
+        allowedCall(decide(tool, { pattern: 'x', path: join(other, '.factory', 'templates') }), `${tool} in templates`);
+        for (const [label, path] of [
+          ['the handoff directory', handoffDir],
+          ['a handoff file', envelope],
+          ['the factory root', other],
+          ['a ..-escape', join(checkout, '..')],
+          ['an empty path', ''],
+        ])
+          placesReason(decide(tool, { pattern: 'x', path }), `${tool} denies ${label}`);
+        placesReason(decide(tool, { pattern: 'x', path: 7 }), `${tool} denies a path that is not a string`);
+      }
+      // A glob pattern that is absolute or climbs out with `..` would search outside whatever path it is given.
+      for (const pattern of ['../*', '/etc/*', 'src/../../*', 'C:\\Windows\\*'])
+        deniedCall(decide('glob', { pattern }), `glob denies the pattern ${pattern}`);
+      allowedCall(decide('glob', { pattern: '**/*.md' }), 'a relative glob pattern is allowed');
+      // The tools without a path and the evidence tools do not depend on the scope.
+      allowedCall(decide('skill', { name: 'x' }), 'skill has no path');
+      allowedCall(
+        hook(call('isswf_git_evidence_diff', {}), [...scoped, '--evidence']),
+        'a bound evidence tool is allowed',
+      );
+      // The scope needs the checkout: without it a path-bearing call is denied, and the factory root and handoff files alone allow nothing else.
+      for (const tool of ['read', 'glob', 'grep'])
+        deniedCall(
+          hook(call(tool, { path: join(other, '.agents', 'x.md') }), ['--read-only', '--factory-root', other]),
+          `${tool} is denied without --checkout`,
+        );
+      deniedCall(
+        hook(call('read', { path: join(other, 'README.md') }), ['--read-only', '--checkout', checkout]),
+        'without --factory-root only the checkout is readable',
+      );
+      allowedCall(
+        hook(call('read', { path: join(checkout, 'a.js') }), ['--read-only', '--checkout', checkout]),
+        'a launch with no factory root and no handoff files still reads the checkout',
+      );
+      // The call directory is the base of a relative path.
+      allowedCall(
+        hook({ tool: 'read', input: { path: 'a.js' }, cwd: join(checkout, 'src') }, scoped),
+        'a relative path resolves against the call directory',
+      );
+      deniedCall(
+        hook({ tool: 'read', input: { path: 'a.js' }, cwd: other }, scoped),
+        'a relative path resolves against the call directory, outside the scope here',
+      );
+
+      // Windows paths are compared with `\` and `/` alike and drive letters and names case-insensitively.
+      const windows = [
+        '--read-only',
+        '--checkout',
+        'C:\\Work\\proj',
+        '--factory-root',
+        'C:\\Factory',
+        '--handoff-file',
+        'C:\\Out\\handoff\\envelope.json',
+      ];
+      const onWindows = (tool, input) => hook({ tool, input, cwd: 'C:\\Work\\proj' }, windows);
+      for (const path of [
+        'C:\\Work\\proj\\src\\a.js',
+        'c:\\work\\PROJ\\src\\a.js',
+        'C:/Work/proj/src/a.js',
+        'src\\a.js',
+        'C:\\Factory\\.agents\\roles\\reviewer.md',
+        'c:/factory/.FACTORY/templates/attempt.md',
+        'c:\\out\\HANDOFF\\envelope.json',
+      ])
+        allowedCall(onWindows('read', { path }), `windows read allows ${path}`);
+      for (const path of [
+        'C:\\Out\\handoff\\other.txt',
+        'C:\\Work\\proj\\..\\other\\x',
+        'D:\\Work\\proj\\x',
+        'C:\\Work\\proj2\\x',
+        'C:\\Factory\\README.md',
+        '\\\\server\\share\\x',
+        '..\\x',
+      ])
+        deniedCall(onWindows('read', { path }), `windows read denies ${path}`);
+      allowedCall(onWindows('glob', { pattern: '*.md', path: 'C:\\Factory\\.agents' }), 'windows glob in .agents');
+      deniedCall(
+        onWindows('grep', { pattern: 'x', path: 'C:\\Out\\handoff' }),
+        'windows grep in the handoff directory',
+      );
+
+      // The plugin hands the scope to the hook: a launch's configuration allows the same places and denies the rest.
+      const scopedGuard = await register({
+        ...base,
+        evidence: false,
+        factoryRoot: other,
+        handoffFiles: [envelope, guide],
+      });
+      assert.equal(await scopedGuard({ tool: 'read', input: { path: guide } }), undefined);
+      assert.equal(await scopedGuard({ tool: 'read', input: { path: join(other, '.agents', 'x.md') } }), undefined);
+      assert.equal(await scopedGuard({ tool: 'grep', input: { pattern: 'x' } }), undefined);
+      await assert.rejects(
+        scopedGuard({ tool: 'read', input: { path: join(handoffDir, 'secret.txt') } }),
+        /read-only/u,
+      );
+      await assert.rejects(scopedGuard({ tool: 'read', input: { path: join(other, 'README.md') } }), /read-only/u);
+      await assert.rejects(scopedGuard({ tool: 'glob', input: { pattern: 'x', path: handoffDir } }), /read-only/u);
+    }
+  } finally {
+    await rm(checkout, { recursive: true, force: true });
+    await rm(other, { recursive: true, force: true });
   }
 }
 console.log('PASS command guard');

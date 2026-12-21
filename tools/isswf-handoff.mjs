@@ -51,7 +51,12 @@ const REVIEW_RESOURCES = [
   '.agents/roles/references/review-convergence.md',
   '.agents/skills/isswf-pr/references/risk-assessment.md',
 ];
-const HOST_GUIDES = { claude: '.agents/hosts/claude-code-child.md', pi: '.agents/hosts/pi.md' };
+const HOST_GUIDES = {
+  claude: '.agents/hosts/claude-code-child.md',
+  pi: '.agents/hosts/pi.md',
+  codex: '.agents/hosts/codex-child.md',
+  opencode: '.agents/hosts/opencode-child.md',
+};
 
 const isInside = (parent, child) => {
   const path = relative(parent, child);
@@ -188,7 +193,7 @@ async function stampState({ root, state, commit, gitExecutable }) {
  * The mechanical merge-risk floors of a review's candidate: the changed paths against the `REVIEW.md` globs at the base, the gate-tamper flags,
  * the stamp store's answer for the candidate, and the brief's named checks against the checks block. `{ floors, line }`.
  */
-async function handoffFloors({ target, git, gitExecutable, brief, guideBlob, changedFiles, candidate, block }) {
+async function handoffFloors({ git, brief, guideBlob, changedFiles, stamp, block }) {
   const guide = guideBlob ? git(['cat-file', 'blob', guideBlob]) : '';
   let briefText = '';
   try {
@@ -196,7 +201,6 @@ async function handoffFloors({ target, git, gitExecutable, brief, guideBlob, cha
   } catch {
     /* an unreadable brief names no check */
   }
-  const stamp = await stampState({ root: target.root, state: target.state, commit: candidate, gitExecutable });
   const floors = riskFloors({
     paths: changedFiles,
     globs: personGlobs(guide),
@@ -507,7 +511,14 @@ async function writeHandoff({
   if (patch.length > MAX_DIFF_BYTES) throw recordError('diff-too-large');
 
   // The candidate-bound checks block is written beside the handoff and named in its envelope, so a reviewer finds the evidence its prompt promises.
-  const block = checks === undefined ? undefined : await checks();
+  // One read of the stamp store serves the job-tier row of the checks block and the `no-stamp` floor, so the two state the same answer.
+  const stamp = await stampState({
+    root: target.root,
+    state: target.state,
+    commit: candidate,
+    gitExecutable: binding.gitExecutable,
+  });
+  const block = checks === undefined ? undefined : await checks(stamp);
   const checksPath = block === undefined ? undefined : join(directory, `${stem}.review-checks.json`);
   const checksBytes = checksPath === undefined ? undefined : Buffer.from(`${JSON.stringify(block, null, 2)}\n`, 'utf8');
 
@@ -534,13 +545,11 @@ async function writeHandoff({
     fields.mode === 'code-only'
       ? undefined
       : await handoffFloors({
-          target,
           git,
-          gitExecutable: binding.gitExecutable,
           brief: fields.brief,
           guideBlob: blobAt(git, base, 'REVIEW.md'),
           changedFiles,
-          candidate,
+          stamp,
           block,
         });
   const merges = mergeRemergeDiffs({ git, binding, directory, stem, base, candidate });

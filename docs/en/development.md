@@ -260,14 +260,14 @@ Keep the README approachable. Put exact execution, model, and recovery rules in 
 
 ### Maintain the interactive workflow flowchart
 
-[`docs/diagrams/flow.json`](../diagrams/flow.json) is the single source of the two interactive pages `docs/en/workflow.html` and `docs/es/workflow.html` and of the two README images `docs/en/workflow.svg` and `docs/es/workflow.svg`. Each node, question, automatic check and edge has a stable `id` and English and Spanish text, and each question cites the repository files that support its answer. Edit the data, never the generated pages, and keep each answer true to the cited file. Exact role, skill and file names stay the same in both languages.
+[`docs/diagrams/flow.json`](../diagrams/flow.json) is the single source of the two interactive pages `docs/en/workflow.html` and `docs/es/workflow.html` and of the two README images `docs/en/workflow.svg` and `docs/es/workflow.svg`. Each node, question, automatic check and edge has a stable `id` and English and Spanish text, and each question cites the repository files that support its answer. Every `.agents/**/*.md` file is cited at the step that uses it or listed in the data’s `exclusions`, each with a `path` (a file, or a directory ending in `/`) and a short English `reason`; exclusions are maintenance data and never reach the pages or images. Add a question where a new skill, role, reference or host guide is used, or an exclusion with its reason. Edit the data, never the generated pages, and keep each answer true to the cited file. Exact role, skill and file names stay the same in both languages.
 
 ```sh
 node tooling/maintenance/workflow-flow.mjs
 node tooling/maintenance/workflow-flow.mjs --check
 ```
 
-The first command rewrites both pages and both images. The pages are single files with inline CSS and JavaScript that work offline; the images are described below. The second needs only Node.js and git. It writes nothing and fails when a field lacks its English or Spanish text, an ID repeats, an edge or question destination names an unknown node, a cited path does not exist at `HEAD`, or a page or image differs from what the data produces. `node tools/check-quality.mjs` runs it, and `tests/workflow-flow.mjs` tests each failure with disposable fixtures. These checks do not open a browser or verify that a translation or an answer is accurate: read both pages after a change.
+The first command rewrites both pages and both images. The pages are single files with inline CSS and JavaScript that work offline; the images are described below. The second needs only Node.js and git. It writes nothing and fails when a field lacks its English or Spanish text, an ID repeats, an edge or question destination names an unknown node, a cited path does not exist at `HEAD`, an `.agents` file is neither cited nor excluded, an exclusion has no reason or matches no file, a file is both cited and excluded by its exact path, or a page or image differs from what the data produces. `node tools/check-quality.mjs` runs it, and `tests/workflow-flow.mjs` tests each failure with disposable fixtures. These checks do not open a browser or verify that a translation or an answer is accurate: read both pages after a change.
 
 ### Maintain the workflow diagrams
 

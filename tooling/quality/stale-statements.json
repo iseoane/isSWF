@@ -752,6 +752,16 @@
       "phrase": "No ofrece los controles del panel y muestra hasta nueve líneas",
       "reason": "Pi's compact widget retains the F8 AutoWakeUp shortcut",
       "since": "I0114/J003"
+    },
+    {
+      "phrase": "such as the job-tier verify command with its placeholder, does not count",
+      "reason": "the job-tier verify command is no longer not-eligible: its skipped entry states the stamp store's answer",
+      "since": "I0121/J006"
+    },
+    {
+      "phrase": "como el de verify de nivel job con su marcador, no cuenta",
+      "reason": "the job-tier verify command is no longer not-eligible: its skipped entry states the stamp store's answer",
+      "since": "I0121/J006"
     }
   ]
 }
