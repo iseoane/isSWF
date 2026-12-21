@@ -2279,7 +2279,7 @@ try {
   await mkdir(join(fakeSource, 'tooling', 'host-tests', 'node_modules'));
   const links = [];
   await shareLockedInstalls({
-    source: fakeSource,
+    sources: [fakeSource],
     checkout: fakeCheckout,
     git: () => 'exclude-file\n',
     platform: 'win32',

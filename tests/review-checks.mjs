@@ -326,11 +326,13 @@ try {
 
       const differs = await replay(lockA);
       assert.deepEqual([differs.error, differs.exitCode], ['deps-lock-differs', null]);
-      assert.deepEqual(classifyReplay(differs, 'red'), { outcome: 'infrastructure', reason: 'deps-lock-differs' });
+      const differsOutcome = classifyReplay(differs, 'red');
+      assert.deepEqual([differsOutcome.outcome, differsOutcome.reason], ['infrastructure', 'deps-lock-differs']);
 
       const absent = await replay(lockB, [join(root, 'tooling')]);
       assert.equal(absent.error, 'deps-missing');
-      assert.deepEqual(classifyReplay(absent, 'green'), { outcome: 'infrastructure', reason: 'deps-missing' });
+      const absentOutcome = classifyReplay(absent, 'green');
+      assert.deepEqual([absentOutcome.outcome, absentOutcome.reason], ['infrastructure', 'deps-missing']);
 
       // Without an install source the replay keeps today's behavior: the package is not found.
       const unshared = await runCommitCheck({
