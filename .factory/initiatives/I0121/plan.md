@@ -37,6 +37,7 @@ Integration: initiative-branch
 - 2026-12-21: J004 started (operator: "ya te pedí un plan así que no me pidas ok"). Coordinator probe with OpenCode 2.5.1 (`opencode run --standalone`, per-run `OPENCODE_CONFIG_DIR`): an `opencode.json` `permission` denying `edit`, `bash`, `webfetch` and `external_directory` removed the write, edit, patch and shell tools from the model and no file was created; a local MCP server is reached through the Code Mode `execute` tool by default, and with `"codemode": false` the evidence tools are direct (`isswf_git_evidence_identity`, `_diff`, `_content`) and the plugin hook sees them by those names. Brief r1: permission deny plus acpx `--deny-all` and a read-only guard plugin mode, the evidence route as an `opencode.json` `mcp` entry with Code Mode off, and the `opencode` reviewer host for handoff from the start. Worker A001 on Claude Sonnet.
 - 2026-12-21: J004 A001 complete (dispatch b8415153-68a1-4cfc-b5c8-3e3e7da05ce9, Claude Sonnet, candidate 85540c9a, job tier exit 0). Live OpenCode reviewer run e28354e7-d35b-4bba-b33c-06c730872ea3 (`opencode/deepseek-v4.1-flash-free` `high`, bound handoff for 76d83d75..85540c9a, selection 6e72de57 on main): only `read`, `glob`, `grep`, `skill` and the three evidence tools were offered, identity and diff answered `ok`, and nothing was written; direct hook calls denied `write`, `shell` and `execute`. The coordinator fixed a stale agent list in the delegation-route refusal as A002 (cb3be0ed, job tier exit 0 in 273 s). Review V001 (Claude Opus) was inconclusive: F1, the blanket `external_directory: deny` may block reads outside the checkout. A coordinator probe confirmed it (`Permission denied: external_directory`) and showed that the object form `{"*": "deny", "<dir>/*": "allow"}` allows reads under `<dir>` only. That is inside J004's acceptance (a working OpenCode reviewer), so it is correction cycle 1 of 3 (brief r2, worker A003) with V001 F2 and F3, not a new job.
 - 2026-12-21: J004 A003 complete (dispatch 28faafda-d1e6-4be5-b600-58996564ddf4, candidate 2842addd, job tier exit 0 in 275 s): `external_directory` allows the factory `.agents/` and `.factory/templates/` and each handoff file. The coordinator's live run (dispatch 421f539c-9a74-4c68-bf13-d9c98b859e44, factory root outside the project) read a factory `.agents/` file and was refused the factory `README.md` and an unrelated outside file, but was also refused the handoff files: OpenCode 2.5.1 asks `external_directory` for a file's directory (`<dir>/*`), so an exact file pattern never matches (confirmed by a probe and in the binary). Correction cycle 2 of 3 (brief r3, worker A004): allow the handoff files' directories in OpenCode and narrow `read`, `glob` and `grep` paths to the exact handoff files in the guard hook, the same scope as a Claude reviewer.
+- 2026-12-21: The I0120 retrospective (`.factory/retrospectives/2026-12-21-i0120.md`) returned P1-P3; the coordinator adopted each after checking its source. Asked whether to accept them, the operator answered "Ok añadelos a 121": jobs J005-J007, run after J004 in plan order through review and integration into `initiative/I0121`, under the existing start.
 
 ## J001
 
@@ -108,3 +109,45 @@ Integration: initiative-branch
 ### Acceptance
 
 - The `readOnly` mechanism and `evidence` route for `opencode` are named from OpenCode's actual behavior, with the source cited. A real OpenCode reviewer run shows a refused write and a call to the bound evidence tools. Tests and docs in both languages.
+
+## J005
+
+- Status: pending
+- Size: XS, format three docs HTML files and one brief-template rule
+- Objective: A bare `oxfmt --check` passes on the repository, and the job-brief template asks for each check as one complete backticked command with its paths inside (I0120 retrospective P1)
+- Depends on: J004
+- Brief: [brief-r1.md](jobs/J005/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Write brief r1 after J004 integrates.
+
+### Acceptance
+
+- `docs/en/workflow.html`, `docs/es/workflow.html` and `docs/workflow-index.html` are formatted with the project's oxfmt settings and render the same; `oxfmt --check` with no paths exits 0; the "Checks and expected evidence" field of `.factory/templates/job-brief.md` states the one-span rule, and any test pinning that template is updated.
+
+## J006
+
+- Status: pending
+- Size: S, job-tier row in the review checks block
+- Objective: The review checks block no longer lists the job-tier verify as `not-eligible`; it reports whether a job-tier stamp covers the candidate (I0120 retrospective P2)
+- Depends on: J005
+- Brief: [brief-r1.md](jobs/J006/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Write brief r1 after J005 integrates.
+
+### Acceptance
+
+- A brief that lists `isswf-verify ... --tier job` with a `<worktree>` placeholder yields a stamped or not-stamped row instead of `not-eligible` (`tools/isswf-review-checks-core.mjs` `SHELL_SYNTAX` and `selectChecks`); other placeholder commands keep their skip; tests cover both stamp states; Linux and Windows paths considered.
+
+## J007
+
+- Status: pending
+- Size: S, attempt record in the review candidate
+- Objective: `isswf-review-prepare` refuses a candidate that does not hold the job's latest attempt record, instead of preparing a handoff with "Attempt under review: none" (I0120 retrospective P3)
+- Depends on: J006
+- Brief: [brief-r1.md](jobs/J007/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Write brief r1 after J006 integrates.
+
+### Acceptance
+
+- The attempt under review is read from the candidate (as `candidateAttempts` does) rather than the working directory (`latestAttempt`, `tools/isswf-review-prepare.mjs`), and a candidate without the latest attempt record known to the job branch is refused with a clear code; a records-only correction path still works; tests cover the refusal and the accepted case.
