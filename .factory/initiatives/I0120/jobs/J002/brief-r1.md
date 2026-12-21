@@ -57,7 +57,7 @@
   5. The attempt reports the theme color names read from the installed release and the color mapping applied, with any difference from the Claude pane.
   6. `node tooling/quality/check-docs.mjs`, the format check and the job tier pass.
   7. The operator looks at the panel in an interactive `pi` session after review; the coordinator records it. The worker does not run Pi.
-- Impact map: at base 68c68bce07134deaae80152a7b363b68726048fc.
+- Impact map: at base c85da40030e3b6753ea035cd4ad066d10bfa078b.
   - Consumers of the change: `panelCards` and `mountPanel` in `tools/isswf-initiatives-pi-extension.mjs`, called from `draw` (`panel.update(..., panelCards(snapshot, plans, runs), control)`); `panelCards` is exported for tests.
   - Existing guards and checks: `tests/isswf-initiatives-pi.mjs`, `tests/initiative-retrospective.mjs`, `.factory/verification.json` check `isswf-initiatives-pi`, and `tooling/quality/test-budgets.json`.
   - Reusable helpers and contracts: the kit's `truncateToWidth` and `wrapTextWithAnsi`; `singleLine`; the Claude pane's color choices in `hooks/register.tsx`.
@@ -104,7 +104,7 @@
 ## Inputs and bases
 
 - Document-input checkpoint (full Git SHA): the commit that adds this brief.
-- Target codebase base (full Git SHA): 68c68bce07134deaae80152a7b363b68726048fc
+- Target codebase base (full Git SHA): c85da40030e3b6753ea035cd4ad066d10bfa078b
 - Referenced input paths:
   - Records: `.factory/initiatives/I0120/plan.md`.
   - Code and tests: `tools/isswf-initiatives-pi-extension.mjs`, `tests/isswf-initiatives-pi.mjs`, `hooks/register.tsx` (read only).
@@ -121,7 +121,7 @@
 
 ## Dependencies and ownership
 
-- Dependencies: J001, integrated into `initiative/I0120` at 68c68bce.
+- Dependencies: J001, integrated into `initiative/I0120` at 68c68bce; the target base c85da400 also merges main with I0118 (PR #94).
 - Unblock condition for each dependency: met.
 - Exclusive writable checkout or worktree: `/home/iseoane/Work/isSWF-worktrees/i0120-j002-a001`, created with `tools/isswf-worktree.mjs prepare`.
 - The coordinator owns the plan and this brief revision. The worker owns its attempt artifact at `.factory/initiatives/I0120/jobs/J002/A001.md`.
