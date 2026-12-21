@@ -107,12 +107,12 @@ async function candidateWorktree({ root, git, path, candidate }) {
     if (head !== candidate) throw recordError('worktree-at-other-commit', { field: 'worktree', expected: candidate });
     if (gitOr(git, ['-C', tree, 'symbolic-ref', '-q', 'HEAD']) !== undefined)
       throw recordError('worktree-not-detached', { field: 'worktree' });
-    await shareLockedInstalls({ source: root, checkout: tree, git: (args) => git(['-C', tree, ...args]) });
+    await shareLockedInstalls({ sources: [root], checkout: tree, git: (args) => git(['-C', tree, ...args]) });
     return { path: tree, reused: true };
   }
   await checkLockedInstalls({ source: root, candidate, git, where: tree });
   git(['worktree', 'add', '--detach', tree, candidate]);
-  await shareLockedInstalls({ source: root, checkout: tree, git: (args) => git(['-C', tree, ...args]) });
+  await shareLockedInstalls({ sources: [root], checkout: tree, git: (args) => git(['-C', tree, ...args]) });
   return { path: tree, reused: false };
 }
 
@@ -247,8 +247,21 @@ async function assertReplayablePairs({ target, git, allowed, candidate }) {
   });
 }
 
+/**
+ * The checkouts whose installs serve a replay, the review worktree first when there is one. Without it, a refusal that no install there
+ * answers points at preparing with one.
+ */
+function replayInstalls({ root, reviewTree }) {
+  if (reviewTree !== undefined) return { installSources: [reviewTree, root] };
+  return {
+    installSources: [root],
+    unmatched: (command) =>
+      `prepare the review with \`--worktree <path>\` and run \`${command}\` there; a review worktree serves this commit when its lockfile is the commit's`,
+  };
+}
+
 /** Replays each pair's RED and GREEN in turn within the time budget, the way `classifyReplay` reads the run; nothing here throws for a faulty run. */
-async function runReplays({ git, repository, gitExecutable, installSource, pairs }) {
+async function runReplays({ git, repository, gitExecutable, installSources, unmatched, pairs }) {
   const started = Date.now();
   const results = [];
   for (const pair of pairs) {
@@ -264,7 +277,8 @@ async function runReplays({ git, repository, gitExecutable, installSource, pairs
         const check = await runCommitCheck({
           repository,
           gitExecutable,
-          installSource,
+          installSources,
+          unmatched,
           argv: pair.argv,
           commit,
           timeoutMs: Math.min(REPLAY_RUN_TIMEOUT_MS, remaining),
@@ -387,7 +401,13 @@ async function namedChecks({
   else
     Object.assign(
       replay,
-      await runReplays({ git, repository, gitExecutable, installSource: target.root, pairs: plan.pairs }),
+      await runReplays({
+        git,
+        repository,
+        gitExecutable,
+        ...replayInstalls({ root: target.root, reviewTree: checkout === undefined ? undefined : repository }),
+        pairs: plan.pairs,
+      }),
     );
   skipped.push(...plan.skips);
   const checks = result.checks.map((check) => ({
