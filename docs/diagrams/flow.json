@@ -172,6 +172,99 @@
             "es": "No te molesta con confirmaciones de rutina para lo que ya está concedido."
           },
           "cites": [{ "label": "awaiting-human", "path": ".agents/skills/isswf-coordinator/SKILL.md" }]
+        },
+        {
+          "id": "coord-version",
+          "ask": {
+            "en": "Is this the first time the coordinator loads in this session?",
+            "es": "¿Es la primera vez que se carga el coordinador en esta sesión?"
+          },
+          "yes": {
+            "en": "It compares the running version with the installed ones once. It says so in one line when a newer one is installed (pointing you to isswf-setup) or when it cannot tell. It changes nothing.",
+            "es": "Compara una sola vez la versión en uso con las instaladas. Lo dice en una línea si hay una más nueva (y te remite a isswf-setup) o si no puede saberlo. No cambia nada."
+          },
+          "no": { "en": "It skips the check.", "es": "Se salta la comprobación." },
+          "cites": [
+            {
+              "label": "version-advisory.md",
+              "path": ".agents/skills/isswf-coordinator/references/version-advisory.md"
+            },
+            { "label": "isswf-setup", "path": ".agents/skills/isswf-setup/SKILL.md" }
+          ]
+        },
+        {
+          "id": "coord-records",
+          "ask": {
+            "en": "Are the plan and the brief on record before any work starts?",
+            "es": "¿Están el plan y el brief por escrito antes de empezar el trabajo?"
+          },
+          "yes": {
+            "en": "It reads the records guide, writes both in the project's state directory and, when they are available, recovers what Engram and Codegraph know. Each attempt and each review gets its own record.",
+            "es": "Lee la guía de registros, escribe ambos en el directorio de estado del proyecto y, si están disponibles, recupera lo que saben Engram y Codegraph. Cada intento y cada revisión tienen su propio registro."
+          },
+          "no": {
+            "en": "The dispatch guard refuses to launch a helper without them.",
+            "es": "El guardián de lanzamientos se niega a arrancar a un ayudante sin ellos."
+          },
+          "cites": [
+            { "label": "isswf-coordinator records", "path": ".agents/skills/isswf-coordinator/references/records.md" }
+          ]
+        },
+        {
+          "id": "coord-issue",
+          "ask": {
+            "en": "Is the request an existing issue, or did it turn up a problem outside the job?",
+            "es": "¿El encargo es una incidencia que ya existe, o ha aparecido un problema ajeno al trabajo?"
+          },
+          "yes": {
+            "en": "For an existing issue it uses isswf-triage to decide whether it is ready for an agent, needs information or is a duplicate. For a new finding it uses isswf-issue to prepare the report and decide whether it belongs to the project or to the factory. Every new issue carries needs-triage, and nothing is published without a grant.",
+            "es": "Para una incidencia que ya existe usa isswf-triage y decide si está lista para un agente, necesita información o está duplicada. Para un hallazgo nuevo usa isswf-issue: prepara el informe y decide si corresponde al proyecto o a la factoría. Toda incidencia nueva lleva needs-triage, y no se publica nada sin un permiso."
+          },
+          "no": { "en": "It carries on with the normal flow.", "es": "Sigue con el flujo normal." },
+          "cites": [
+            { "label": "isswf-coordinator issues", "path": ".agents/skills/isswf-coordinator/references/issues.md" },
+            { "label": "isswf-triage", "path": ".agents/skills/isswf-triage/SKILL.md" },
+            { "label": "isswf-issue", "path": ".agents/skills/isswf-issue/SKILL.md" },
+            {
+              "label": "routing-and-publication.md",
+              "path": ".agents/skills/isswf-issue/references/routing-and-publication.md"
+            },
+            { "label": "report-content.md", "path": ".agents/skills/isswf-issue/references/report-content.md" }
+          ]
+        },
+        {
+          "id": "coord-recover",
+          "ask": {
+            "en": "Was the work interrupted, compacted or handed to someone else?",
+            "es": "¿Se ha interrumpido el trabajo, compactado la conversación o cambiado de persona?"
+          },
+          "yes": {
+            "en": "Before it resumes it reconciles the assignment, the helper, the candidate, the permissions, the evidence and the budgets. A saved status is not proof that a helper is alive or finished, and it never retries on its own.",
+            "es": "Antes de reanudar concilia el encargo, el ayudante, el candidato, los permisos, las pruebas y los presupuestos. Un estado guardado no demuestra que un ayudante siga vivo ni que haya terminado, y nunca reintenta por su cuenta."
+          },
+          "no": { "en": "It carries on from the current state.", "es": "Sigue desde el estado actual." },
+          "cites": [
+            {
+              "label": "isswf-coordinator recovery",
+              "path": ".agents/skills/isswf-coordinator/references/recovery.md"
+            },
+            { "label": "isswf-coordinator §1", "path": ".agents/skills/isswf-coordinator/SKILL.md" }
+          ]
+        },
+        {
+          "id": "coord-hosts",
+          "ask": { "en": "Which agent runs the helper?", "es": "¿Qué agente ejecuta al ayudante?" },
+          "yes": {
+            "en": "Claude Code, Pi, Codex or OpenCode. The coordinator always starts it with isswf dispatch, and on Claude Code and Pi a direct call to an isSWF role is refused. Each agent has a guide: the coordinator’s for Claude Code and Pi, and the helper’s for Claude Code, Codex and OpenCode, which says what the helper receives and reports first.",
+            "es": "Claude Code, Pi, Codex u OpenCode. El coordinador siempre lo arranca con isswf dispatch, y en Claude Code y Pi se rechaza la llamada directa a un rol de isSWF. Cada agente tiene su guía: la del coordinador para Claude Code y Pi, y la del ayudante para Claude Code, Codex y OpenCode, que dice qué recibe el ayudante y qué informa primero."
+          },
+          "cites": [
+            { "label": "Claude Code (coordinator)", "path": ".agents/hosts/claude-code.md" },
+            { "label": "Claude Code (helper)", "path": ".agents/hosts/claude-code-child.md" },
+            { "label": "Pi (coordinator)", "path": ".agents/hosts/pi.md" },
+            { "label": "Codex (helper)", "path": ".agents/hosts/codex-child.md" },
+            { "label": "OpenCode (helper)", "path": ".agents/hosts/opencode-child.md" }
+          ]
         }
       ],
       "guards": [
@@ -260,6 +353,24 @@
             "es": "Se para y avisa al coordinador de la diferencia en lugar de adivinar."
           },
           "cites": [{ "label": "researcher.md", "path": ".agents/roles/researcher.md" }]
+        },
+        {
+          "id": "research-agent",
+          "ask": {
+            "en": "How does the researcher learn its role on each agent?",
+            "es": "¿Cómo conoce el investigador su rol en cada agente?"
+          },
+          "yes": {
+            "en": "Claude Code, Pi, Codex and OpenCode each have a short researcher profile. It tells the researcher to read the shared researcher file and the research guide first; on Claude Code it also reads the helper guide. A missing file blocks the work.",
+            "es": "Claude Code, Pi, Codex y OpenCode tienen cada uno un perfil breve de investigador. Le indica que lea primero el archivo común del investigador y la guía de investigación; en Claude Code lee además la guía del ayudante. Si falta un archivo, el trabajo queda bloqueado."
+          },
+          "cites": [
+            { "label": "Claude Code researcher", "path": ".agents/hosts/claude/agents/isswf-researcher.md" },
+            { "label": "Pi researcher", "path": ".agents/hosts/pi/agents/isswf-researcher.md" },
+            { "label": "Codex researcher", "path": ".agents/hosts/codex/agents/isswf-researcher.md" },
+            { "label": "OpenCode researcher", "path": ".agents/hosts/opencode/agents/isswf-researcher.md" },
+            { "label": "research.md", "path": ".agents/roles/references/research.md" }
+          ]
         }
       ],
       "guards": []
@@ -318,8 +429,8 @@
             "es": "¿Lo investigado cambia lo que yo pensaba?"
           },
           "yes": {
-            "en": "It re-plans. Several modules, shared contracts or unstable tests are signals, not thresholds, and may lead it to ask for a planner.",
-            "es": "Replantea el plan. Varios módulos, contratos compartidos o pruebas inestables son señales, no umbrales, y pueden llevarle a pedir un planificador."
+            "en": "It re-plans. Several modules, shared contracts or unstable tests are signals, not thresholds, and may lead it to ask for a planner, who sizes each unit by the cost of checking it.",
+            "es": "Replanifica. Varios módulos, contratos compartidos o pruebas inestables son señales, no umbrales, y pueden llevarle a pedir un planificador, que mide cada unidad por lo que cuesta comprobarla."
           },
           "no": {
             "en": "A small, clear change goes straight to the worker.",
@@ -327,7 +438,8 @@
           },
           "cites": [
             { "label": "Reclassify after research", "path": ".agents/skills/isswf-coordinator/references/planning.md" },
-            { "label": "planner.md", "path": ".agents/roles/planner.md" }
+            { "label": "planner.md", "path": ".agents/roles/planner.md" },
+            { "label": "planning.md (planner)", "path": ".agents/roles/references/planning.md" }
           ]
         },
         {
@@ -370,24 +482,90 @@
           },
           "yes": { "en": "It asks for it (TDD).", "es": "Pide hacerlo así (TDD)." },
           "no": { "en": "It does not ask. TDD is never mandatory.", "es": "No lo pide: nunca es obligatorio." },
-          "cites": [{ "label": "isswf-tdd", "path": ".agents/skills/isswf-tdd/SKILL.md" }]
+          "cites": [
+            { "label": "isswf-tdd", "path": ".agents/skills/isswf-tdd/SKILL.md" },
+            { "label": "tdd.md", "path": ".agents/roles/references/tdd.md" }
+          ]
         },
         {
           "id": "plan-topics",
           "ask": {
-            "en": "Does it involve trust boundaries or sensitive data, observed slowness or a performance budget, or documentation?",
-            "es": "¿Hay fronteras de confianza o datos sensibles, lentitud observada o un presupuesto de rendimiento, o documentación?"
+            "en": "Does it involve trust boundaries or sensitive data, or observed slowness or a performance budget?",
+            "es": "¿Interviene una frontera de confianza o datos sensibles, o una lentitud observada o un presupuesto de rendimiento?"
           },
           "yes": {
-            "en": "It adds the matching guide: security, performance or writing.",
-            "es": "Añade la guía que corresponda: seguridad, rendimiento o redacción."
+            "en": "It adds the matching guide: security or performance.",
+            "es": "Añade la guía que corresponda: seguridad o rendimiento."
           },
           "no": { "en": "It adds none of them.", "es": "No añade ninguna." },
           "cites": [
             { "label": "isswf-security", "path": ".agents/skills/isswf-security/SKILL.md" },
-            { "label": "isswf-performance", "path": ".agents/skills/isswf-performance/SKILL.md" },
-            { "label": "isswf-writing", "path": ".agents/skills/isswf-writing/SKILL.md" }
+            { "label": "isswf-performance", "path": ".agents/skills/isswf-performance/SKILL.md" }
           ]
+        },
+        {
+          "id": "plan-writing",
+          "ask": {
+            "en": "Does the work create or change documentation?",
+            "es": "¿El trabajo crea o cambia documentación?"
+          },
+          "yes": {
+            "en": "It adds the writing guide. The guide first decides whether people or agents will read the text, and asks you when that is unclear. Then it applies the matching reference: documents for people or documents for agents.",
+            "es": "Añade la guía de escritura. Esta decide primero si leerán el texto personas o agentes, y te pregunta si no está claro. Después aplica la referencia que corresponda: documentos para personas o documentos para agentes."
+          },
+          "no": { "en": "It leaves it out.", "es": "La deja fuera." },
+          "cites": [
+            { "label": "isswf-writing", "path": ".agents/skills/isswf-writing/SKILL.md" },
+            { "label": "human-documents.md", "path": ".agents/skills/isswf-writing/references/human-documents.md" },
+            { "label": "agent-documents.md", "path": ".agents/skills/isswf-writing/references/agent-documents.md" }
+          ]
+        },
+        {
+          "id": "plan-e2e",
+          "ask": {
+            "en": "Is an end-to-end test requested, or is there a critical user journey to protect?",
+            "es": "¿Se pide una prueba de extremo a extremo, o hay un recorrido de usuario crítico que proteger?"
+          },
+          "yes": {
+            "en": "It adds the E2E guide. The result is a runnable test suite that goes through the interface people really use: a browser, a terminal or an API. The guide installs nothing and calls no provider.",
+            "es": "Añade la guía de E2E. El resultado es un conjunto de pruebas ejecutable que pasa por la interfaz que la gente usa de verdad: un navegador, un terminal o una API. La guía no instala nada ni llama a ningún proveedor."
+          },
+          "no": {
+            "en": "It adds none. Ordinary unit tests do not need it.",
+            "es": "No añade ninguna. Las pruebas unitarias normales no la necesitan."
+          },
+          "cites": [
+            { "label": "isswf-e2e", "path": ".agents/skills/isswf-e2e/SKILL.md" },
+            { "label": "browser.md", "path": ".agents/skills/isswf-e2e/references/browser.md" },
+            { "label": "cli-and-api.md", "path": ".agents/skills/isswf-e2e/references/cli-and-api.md" },
+            { "label": "test-quality.md", "path": ".agents/skills/isswf-e2e/references/test-quality.md" }
+          ]
+        },
+        {
+          "id": "plan-observability",
+          "ask": {
+            "en": "Is the question about logs, metrics, traces or alerts?",
+            "es": "¿La cuestión trata de registros, métricas, trazas o alertas?"
+          },
+          "yes": {
+            "en": "It adds the observability guide: a few clear questions, only the signals that answer them, and care with privacy and cost. It does not install a monitoring stack.",
+            "es": "Añade la guía de observabilidad: pocas preguntas claras, solo las señales que las responden y cuidado con la privacidad y el coste. No instala ninguna pila de monitorización."
+          },
+          "no": { "en": "It adds none.", "es": "No añade ninguna." },
+          "cites": [{ "label": "isswf-observability", "path": ".agents/skills/isswf-observability/SKILL.md" }]
+        },
+        {
+          "id": "plan-handoff",
+          "ask": {
+            "en": "Will a reviewer need the exact diff, or is a pull request or a merge near?",
+            "es": "¿Un revisor necesitará el diff exacto, o se acerca una pull request o una fusión?"
+          },
+          "yes": {
+            "en": "It adds the handoff guide: a tool writes the diff, its digest and the review envelope, and a check shows whether any commit escaped review. The guide grants no dispatch, push or merge.",
+            "es": "Añade la guía de handoff: una herramienta escribe el diff, su huella y el sobre de la revisión, y una comprobación muestra si algún commit se escapó de la revisión. La guía no concede lanzar, hacer push ni fusionar."
+          },
+          "no": { "en": "It adds nothing.", "es": "No añade nada." },
+          "cites": [{ "label": "isswf-handoff", "path": ".agents/skills/isswf-handoff/SKILL.md" }]
         },
         {
           "id": "plan-comments",
@@ -409,8 +587,8 @@
           "to": "worker",
           "ask": { "en": "Is the brief ready to launch?", "es": "¿Está el brief listo para lanzarlo?" },
           "yes": {
-            "en": "It launches the worker, once your explicit start instruction is on record.",
-            "es": "Lanza al worker, una vez registrada tu instrucción explícita de empezar."
+            "en": "It launches the worker in the background with isswf dispatch, once your explicit start instruction is on record. The worker gets its own checkout or the shared one, as the writing policy settled in setup says.",
+            "es": "Lanza al worker en segundo plano con isswf dispatch, cuando tu instrucción expresa de empezar ya consta. El worker recibe su propia copia o la compartida, según la política de escritura fijada en la configuración."
           },
           "no": {
             "en": "It keeps preparing and records what is missing.",
@@ -418,7 +596,31 @@
           },
           "cites": [
             { "label": "isswf-coordinator brief", "path": ".agents/skills/isswf-coordinator/references/brief.md" },
-            { "label": "isswf-coordinator §5", "path": ".agents/skills/isswf-coordinator/SKILL.md" }
+            { "label": "isswf-coordinator §5", "path": ".agents/skills/isswf-coordinator/SKILL.md" },
+            {
+              "label": "isswf-coordinator dispatch",
+              "path": ".agents/skills/isswf-coordinator/references/dispatch.md"
+            },
+            { "label": "worktrees.md", "path": ".agents/roles/references/worktrees.md" },
+            { "label": "isswf-setup", "path": ".agents/skills/isswf-setup/SKILL.md" }
+          ]
+        },
+        {
+          "id": "plan-agent",
+          "ask": {
+            "en": "How does the planner learn its role on each agent?",
+            "es": "¿Cómo conoce el planificador su rol en cada agente?"
+          },
+          "yes": {
+            "en": "Claude Code, Pi, Codex and OpenCode each have a short planner profile. It tells the planner to read the shared planner file and the planning guide first; on Claude Code it also reads the helper guide. A missing file blocks the work.",
+            "es": "Claude Code, Pi, Codex y OpenCode tienen cada uno un perfil breve de planificador. Le indica que lea primero el archivo común del planificador y la guía de planificación; en Claude Code lee además la guía del ayudante. Si falta un archivo, el trabajo queda bloqueado."
+          },
+          "cites": [
+            { "label": "Claude Code planner", "path": ".agents/hosts/claude/agents/isswf-planner.md" },
+            { "label": "Pi planner", "path": ".agents/hosts/pi/agents/isswf-planner.md" },
+            { "label": "Codex planner", "path": ".agents/hosts/codex/agents/isswf-planner.md" },
+            { "label": "OpenCode planner", "path": ".agents/hosts/opencode/agents/isswf-planner.md" },
+            { "label": "planner.md", "path": ".agents/roles/planner.md" }
           ]
         }
       ],
@@ -453,6 +655,26 @@
         "es": "Trabaja en su propia copia del repositorio, hace el cambio más pequeño que cumpla el brief y aporta pruebas de que funciona."
       },
       "questions": [
+        {
+          "id": "worker-checkout",
+          "ask": {
+            "en": "Is it in the checkout and on the branch the brief names?",
+            "es": "¿Está en la copia de trabajo y en la rama que indica el brief?"
+          },
+          "yes": {
+            "en": "Before it edits anything it confirms the folder, the branch, the starting commit and that it is the only writer there. On Claude Code a commit outside its branch is refused; that guard was observed with background workers on Windows.",
+            "es": "Antes de editar nada confirma la carpeta, la rama, el commit de partida y que es el único que escribe allí. En Claude Code se rechaza un commit fuera de su rama; esa protección se observó con workers en segundo plano en Windows."
+          },
+          "no": {
+            "en": "It does not edit. A missing binding blocks the work, with no fallback to another checkout.",
+            "es": "No edita. Si falta la vinculación, el trabajo queda bloqueado, sin recurrir a otra copia."
+          },
+          "cites": [
+            { "label": "worker.md", "path": ".agents/roles/worker.md" },
+            { "label": "worktrees.md", "path": ".agents/roles/references/worktrees.md" },
+            { "label": "claude-code-evidence.md", "path": ".agents/hosts/claude-code-evidence.md" }
+          ]
+        },
         {
           "id": "worker-code",
           "ask": {
@@ -491,6 +713,41 @@
           },
           "no": { "en": "It carries on.", "es": "Sigue." },
           "cites": [{ "label": "worker.md", "path": ".agents/roles/worker.md" }]
+        },
+        {
+          "id": "worker-tdd",
+          "ask": { "en": "Did the brief ask for TDD?", "es": "¿El brief pide TDD?" },
+          "yes": {
+            "en": "It commits the failing test alone first, then the fix in a separate commit, and records both results. It adds no test just for ritual.",
+            "es": "Primero hace commit solo de la prueba que falla, después de la corrección en otro commit aparte, y registra ambos resultados. No añade ninguna prueba solo por ritual."
+          },
+          "no": {
+            "en": "It does not do TDD: a worker never decides that on its own.",
+            "es": "No hace TDD: un worker nunca lo decide por su cuenta."
+          },
+          "cites": [
+            { "label": "isswf-tdd", "path": ".agents/skills/isswf-tdd/SKILL.md" },
+            { "label": "tdd.md", "path": ".agents/roles/references/tdd.md" },
+            { "label": "worker.md", "path": ".agents/roles/worker.md" }
+          ]
+        },
+        {
+          "id": "worker-agent",
+          "ask": {
+            "en": "How does the worker learn its role on each agent?",
+            "es": "¿Cómo conoce el worker su rol en cada agente?"
+          },
+          "yes": {
+            "en": "Claude Code, Pi, Codex and OpenCode each have a short worker profile. It tells the worker to read the shared worker file first, and the comments and code-quality guides before it edits code; on Claude Code it also reads the helper guide. A missing file blocks the work.",
+            "es": "Claude Code, Pi, Codex y OpenCode tienen cada uno un perfil breve de worker. Le indica que lea primero el archivo común del worker y, antes de editar código, las guías de comentarios y de calidad del código; en Claude Code lee además la guía del ayudante. Si falta un archivo, el trabajo queda bloqueado."
+          },
+          "cites": [
+            { "label": "Claude Code worker", "path": ".agents/hosts/claude/agents/isswf-worker.md" },
+            { "label": "Pi worker", "path": ".agents/hosts/pi/agents/isswf-worker.md" },
+            { "label": "Codex worker", "path": ".agents/hosts/codex/agents/isswf-worker.md" },
+            { "label": "OpenCode worker", "path": ".agents/hosts/opencode/agents/isswf-worker.md" },
+            { "label": "claude-code-child.md", "path": ".agents/hosts/claude-code-child.md" }
+          ]
         },
         {
           "id": "worker-done",
@@ -556,6 +813,46 @@
       },
       "questions": [
         {
+          "id": "review-prepare",
+          "ask": { "en": "How does the reviewer receive the change?", "es": "¿Cómo recibe el revisor el cambio?" },
+          "yes": {
+            "en": "The coordinator prepares it with isswf-review-prepare: a file with the exact diff, its digest, an envelope and the review record. The reviewer reads that diff, not a summary, and the coordinator rejects a pass that does not say which diff it read.",
+            "es": "El coordinador lo prepara con isswf-review-prepare: un archivo con el diff exacto, su huella, un sobre y el registro de la revisión. El revisor lee ese diff, no un resumen, y el coordinador rechaza un aprobado que no diga qué diff leyó."
+          },
+          "cites": [
+            {
+              "label": "isswf-coordinator review-dispatch",
+              "path": ".agents/skills/isswf-coordinator/references/review-dispatch.md"
+            },
+            { "label": "isswf-handoff", "path": ".agents/skills/isswf-handoff/SKILL.md" },
+            { "label": "reviewer.md", "path": ".agents/roles/reviewer.md" }
+          ]
+        },
+        {
+          "id": "review-evidence",
+          "ask": {
+            "en": "Does the reviewer read the diff through bound evidence tools?",
+            "es": "¿El revisor lee el diff con herramientas de evidencia vinculadas?"
+          },
+          "yes": {
+            "en": "When the patch is within the limits (192,000 bytes and 64 content paths), the dispatch binds the review to its exact base and candidate commits. The reviewer reads identity, diff and file content through three tools that refuse anything else, and cannot write.",
+            "es": "Si el parche está dentro de los límites (192 000 bytes y 64 rutas de contenido), el lanzamiento vincula la revisión a sus commits exactos de base y candidato. El revisor lee identidad, diff y contenido de archivos con tres herramientas que rechazan cualquier otra cosa, y no puede escribir."
+          },
+          "no": {
+            "en": "A larger change is dispatched unbound: the reviewer reads the handoff files instead.",
+            "es": "Un cambio mayor se lanza sin vinculación: el revisor lee en su lugar los archivos del handoff."
+          },
+          "cites": [
+            { "label": "bound-review-evidence.md", "path": ".agents/hosts/bound-review-evidence.md" },
+            { "label": "Codex (helper)", "path": ".agents/hosts/codex-child.md" },
+            { "label": "OpenCode (helper)", "path": ".agents/hosts/opencode-child.md" },
+            {
+              "label": "isswf-coordinator review-dispatch",
+              "path": ".agents/skills/isswf-coordinator/references/review-dispatch.md"
+            }
+          ]
+        },
+        {
           "id": "review-standards",
           "ask": {
             "en": "Does the change follow the project's standards?",
@@ -614,6 +911,23 @@
             "es": "Otra ronda normal, limitada a lo que ha cambiado."
           },
           "cites": [{ "label": "review-convergence.md", "path": ".agents/roles/references/review-convergence.md" }]
+        },
+        {
+          "id": "review-agent",
+          "ask": {
+            "en": "How does the reviewer learn its role on each agent?",
+            "es": "¿Cómo conoce el revisor su rol en cada agente?"
+          },
+          "yes": {
+            "en": "Claude Code, Pi, Codex and OpenCode each have a short reviewer profile. It tells the reviewer to read the shared reviewer file, the review skill, the review guide and the review-convergence guide first; on Claude Code it also reads the helper guide. A missing file blocks the work.",
+            "es": "Claude Code, Pi, Codex y OpenCode tienen cada uno un perfil breve de revisor. Le indica que lea primero el archivo común del revisor, la skill de revisión, la guía de revisión y la de convergencia de revisiones; en Claude Code lee además la guía del ayudante. Si falta un archivo, el trabajo queda bloqueado."
+          },
+          "cites": [
+            { "label": "Claude Code reviewer", "path": ".agents/hosts/claude/agents/isswf-reviewer.md" },
+            { "label": "Pi reviewer", "path": ".agents/hosts/pi/agents/isswf-reviewer.md" },
+            { "label": "Codex reviewer", "path": ".agents/hosts/codex/agents/isswf-reviewer.md" },
+            { "label": "OpenCode reviewer", "path": ".agents/hosts/opencode/agents/isswf-reviewer.md" }
+          ]
         }
       ],
       "guards": [
@@ -655,16 +969,14 @@
           },
           "cites": [
             { "label": "How changes reach main", "path": "docs/en/reference.md" },
-            { "label": "delivery.md", "path": ".agents/roles/references/delivery.md" }
+            { "label": "delivery.md", "path": ".agents/roles/references/delivery.md" },
+            { "label": "Delivery role", "path": ".agents/roles/delivery.md" }
           ]
         },
         {
           "id": "pr-review-exact",
           "to": "ok",
-          "ask": {
-            "en": "Does the review cover this exact change?",
-            "es": "¿La revisión cubre este cambio exacto?"
-          },
+          "ask": { "en": "Does the review cover this exact change?", "es": "¿La revisión cubre este cambio exacto?" },
           "yes": {
             "en": "It presents the change for your approval with the review attached.",
             "es": "Te presenta el cambio para tu visto bueno con la revisión adjunta."
@@ -676,6 +988,41 @@
           "cites": [
             { "label": "isswf-pr", "path": ".agents/skills/isswf-pr/SKILL.md" },
             { "label": "delivery.md", "path": ".agents/roles/references/delivery.md" }
+          ]
+        },
+        {
+          "id": "pr-description",
+          "ask": {
+            "en": "What does the pull request description hold?",
+            "es": "¿Qué contiene la descripción de la pull request?"
+          },
+          "yes": {
+            "en": "A briefing for a reviewer, not a list of files: why the change, an outline, what to watch for, the risk assessment and the checks actually run. The risk assessment is mandatory in every PR, even a documentation-only one. The delivery helper only prepares the draft; it publishes nothing.",
+            "es": "Un resumen para el revisor, no una lista de archivos: por qué el cambio, un esquema, qué vigilar, la evaluación de riesgo y las comprobaciones realmente ejecutadas. La evaluación de riesgo es obligatoria en toda PR, incluso en una que solo toca documentación. El ayudante de entrega solo prepara el borrador: no publica nada."
+          },
+          "cites": [
+            { "label": "isswf-pr", "path": ".agents/skills/isswf-pr/SKILL.md" },
+            { "label": "pr-description.md", "path": ".agents/skills/isswf-pr/references/pr-description.md" },
+            { "label": "risk-assessment.md", "path": ".agents/skills/isswf-pr/references/risk-assessment.md" },
+            { "label": "Delivery role", "path": ".agents/roles/delivery.md" }
+          ]
+        },
+        {
+          "id": "pr-integration",
+          "ask": {
+            "en": "How does a reviewed job reach the base branch?",
+            "es": "¿Cómo llega a la rama base un trabajo revisado?"
+          },
+          "yes": {
+            "en": "By default each reviewed job merges into the initiative's own branch, and CI runs once, on the initiative's single pull request. A plan can choose one pull request per job instead. Before a job merges, its head needs the stamp of a clean verification run.",
+            "es": "Por defecto cada trabajo revisado se fusiona en la rama propia de la iniciativa, y la integración continua corre una vez, en la única pull request de la iniciativa. Un plan puede elegir en su lugar una pull request por trabajo. Antes de fusionar un trabajo, su cabeza necesita el sello de una verificación limpia."
+          },
+          "cites": [
+            {
+              "label": "isswf-coordinator integration",
+              "path": ".agents/skills/isswf-coordinator/references/integration.md"
+            },
+            { "label": "feature-delivery.md", "path": ".agents/roles/references/feature-delivery.md" }
           ]
         }
       ],
@@ -719,17 +1066,43 @@
       },
       "questions": [
         {
+          "id": "ok-close",
+          "ask": {
+            "en": "Is this the last job of the initiative?",
+            "es": "¿Es este el último trabajo de la iniciativa?"
+          },
+          "yes": {
+            "en": "The coordinator closes it by hand, in order: merge the code (by default through the initiative’s pull request, on green CI), record the close verification, bring each open proposal to you for a decision, mark the job completed and push that records-only commit. It ends with a one-line offer of a retrospective.",
+            "es": "El coordinador lo cierra a mano, por orden: fusiona el código (por defecto mediante la pull request de la iniciativa, con la integración continua en verde), registra la verificación de cierre, te presenta cada propuesta abierta para que decidas, marca el trabajo como completado y sube ese commit de solo registros. Termina con una línea que ofrece una retrospectiva."
+          },
+          "no": {
+            "en": "The job is integrated and the coordinator moves to the next eligible one.",
+            "es": "El trabajo se integra y el coordinador pasa al siguiente que pueda empezar."
+          },
+          "cites": [
+            { "label": "isswf-coordinator closing", "path": ".agents/skills/isswf-coordinator/references/closing.md" },
+            {
+              "label": "isswf-coordinator integration",
+              "path": ".agents/skills/isswf-coordinator/references/integration.md"
+            }
+          ]
+        },
+        {
           "id": "ok-retro",
           "ask": { "en": "Do we hold a retrospective?", "es": "¿Hacemos repaso?" },
           "yes": {
-            "en": "Proposed in one line when an initiative closes and held only if you accept; also when you explicitly close the session or ask for one.",
-            "es": "Se propone en una línea al cerrar una iniciativa y solo se hace si aceptas; también cuando cierras la sesión de forma explícita o lo pides."
+            "en": "Proposed in one line when an initiative closes and held only if you accept; also when you explicitly close the session or ask for one. A researcher analyzes an initiative’s retrospective, and the coordinator only adopts or rejects its proposals.",
+            "es": "Se propone en una línea al cerrar una iniciativa y solo se hace si aceptas; también cuando cierras la sesión de forma expresa o la pides. Un investigador analiza la retrospectiva de una iniciativa, y el coordinador solo adopta o rechaza sus propuestas."
           },
           "no": {
             "en": "Ending the chat alone does not count as closing the session.",
             "es": "Cerrar el chat sin más no cuenta como cerrar la sesión."
           },
-          "cites": [{ "label": "isswf-retrospective", "path": ".agents/skills/isswf-retrospective/SKILL.md" }]
+          "cites": [
+            { "label": "isswf-retrospective", "path": ".agents/skills/isswf-retrospective/SKILL.md" },
+            { "label": "Retrospective role", "path": ".agents/roles/retrospective.md" },
+            { "label": "retrospective.md", "path": ".agents/roles/references/retrospective.md" }
+          ]
         }
       ],
       "guards": [
@@ -758,7 +1131,12 @@
       "to": "research",
       "label": { "en": "fact missing?", "es": "¿falta un dato?" }
     },
-    { "id": "e-coord-diag", "from": "coord", "to": "diag", "label": { "en": "odd bug?", "es": "¿fallo raro?" } },
+    {
+      "id": "e-coord-diag",
+      "from": "coord",
+      "to": "diag",
+      "label": { "en": "odd bug?", "es": "¿fallo raro?" }
+    },
     {
       "id": "e-coord-plan",
       "from": "coord",
@@ -793,6 +1171,20 @@
       "to": "coord",
       "shape": "loop-left",
       "label": { "en": "plan changes", "es": "cambia el plan" }
+    }
+  ],
+  "exclusions": [
+    {
+      "path": ".agents/skills/isswf-howto/SKILL.md",
+      "reason": "Answers an operator's \"how do I use isSWF\" question and starts no work, so it is no step of a job."
+    },
+    {
+      "path": ".agents/skills/isswf-director/",
+      "reason": "Shows every project on the machine or hands one task to another project's coordinator: it works across projects, outside one project's job flow."
+    },
+    {
+      "path": ".agents/skills/isswf-understanding/",
+      "reason": "Explains a topic to a person or helps them learn it; it is not a step of a job."
     }
   ]
 }
