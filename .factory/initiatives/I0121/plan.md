@@ -47,6 +47,7 @@ Integration: initiative-branch
 - 2026-12-21: The operator: "Los workflows por cierto hay que revisarlos porque creo que no están reflejando todas las referencias, skills, principios de las que hacen uso". The coordinator compared `docs/diagrams/flow.json` with the tracked `.agents/**/*.md` files: no stale link, but the diagram does not cite the skills isswf-e2e, isswf-observability and isswf-handoff, the coordinator references dispatch, review-dispatch, records, integration, closing, recovery and issues, the references tdd, worktrees and retrospective, or any host guide. Asked where to fix it, the operator chose "J008 en la I0121".
 - 2026-12-21: The operator: "Si puedes paralelizar adelante". J006 and J008 change different files, so they run at the same time as the end of J005, each in its own worktree, and now depend on J004 only. J007 stays after J006, because both change `tools/isswf-review-prepare.mjs` and its test.
 - 2026-12-21: J008 A001 complete (dispatch 85c2d33a-8762-48d4-8618-ca709ab76afc, Claude Sonnet, candidate 0fa45b5f, job tier exit 0 in 379 s). The coordinator's visual check at 0fa45b5f with headless Chromium captured the coordinator, brief and reviewer steps of both pages at 1400 px, each with its last question open, and viewed each step in one language only: the coordinator step in English, the brief and reviewer steps in Spanish. Those, the Spanish page at 390 px and the top 900 px of both images show no overflow and no wall of text. Two Spanish arrow labels ("corregir", "todo claro") touch a line or a box; the job did not change the arrows or that layout. The J006 A001 worker (dispatch d9ec6b87-0eb1-4b54-8673-4753c3cf1ffd) stopped at the 30-minute limit with its code committed (394691d1) and no attempt record; the coordinator verifies that code and completes the record instead of using another call.
+- 2026-12-21: J007 merged into `initiative/I0121` after V001 passed, and pull request #96 opened. Its CI run 50905216606 failed only on windows-latest: three OpenCode launch cases of `tests/isswf-dispatch.mjs` (J004) start a POSIX stand-in there. The coordinator corrects them in J007, the open last job, as A003 under brief r2 (correction cycle 1 of 2), as I0108 J046 did, instead of adding a job.
 
 ## J001
 
@@ -168,9 +169,9 @@ Integration: initiative-branch
 - Size: S, attempt record in the review candidate
 - Objective: `isswf-review-prepare` refuses a candidate that does not hold the job's latest attempt record, instead of preparing a handoff with "Attempt under review: none" (I0120 retrospective P3)
 - Depends on: J006
-- Brief: [brief-r1.md](jobs/J007/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J007/brief-r2.md)
 - Blocker: None.
-- Next step: Review V001 of `i0121-j007-a001` (A001 by the worker, A002 the coordinator's correction).
+- Next step: Review V002 of the A003 correction (CI-only Windows miss of pull request #96), then integrate it and merge the pull request.
 
 ### Acceptance
 
