@@ -12,12 +12,12 @@ The coordinator supplies, in the task file, the same context a Claude child rece
 
 ## Tools of a read-only role
 
-An OpenCode reviewer, researcher or planner runs with OpenCode permissions that deny edits, the shell, web fetches and directories outside the project, with every approval request refused. Its tools are:
+An OpenCode reviewer, researcher or planner runs with OpenCode permissions that deny edits, the shell, web fetches and subagents, with every approval request refused, and that deny directories outside the project except the factory root's `.agents/` and `.factory/templates/` and, for a reviewer, the handoff's own files. Its tools are:
 
 - `read`, `glob`, `grep` and `skill`;
 - when the dispatch bound the review pair, the MCP server `isswf_git_evidence` with exactly `identity`, `diff` and `content`, which OpenCode names `isswf_git_evidence_identity`, `isswf_git_evidence_diff` and `isswf_git_evidence_content` and offers as direct tools, not through Code Mode.
 
-Every other tool is denied, the shell, `write`, `edit`, `patch`, Code Mode's `execute`, `subagent`, `websearch`, `question` and any other MCP tool included. A review whose pair is over the evidence limits is dispatched unbound: it has no evidence server and reads the handoff's diff file with `read`.
+Every other tool is denied, the shell, `write`, `edit`, `patch`, Code Mode's `execute`, `subagent`, `websearch`, `question` and any other MCP tool included. A review whose pair is over the evidence limits is dispatched unbound: it has no evidence server and reads the handoff's diff file with `read`, which the launch allows.
 
 ## Bound review evidence
 
