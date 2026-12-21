@@ -56,7 +56,7 @@ export async function locateOpenCode({ env, platform, cwd }) {
           : done(stdout),
     );
   });
-  const found = /\b(\d+\.\d+\.\d+)/u.exec(output)?.[1];
+  const found = /(?<![\d.])v?(\d+\.\d+\.\d+)/u.exec(output)?.[1];
   if (found === undefined)
     throw fail(
       'opencode-version-unreadable',
