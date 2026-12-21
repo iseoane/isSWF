@@ -1932,7 +1932,10 @@ try {
       '\n- Checks and expected evidence:\n  - `git diff --check`\n  - `node tools/isswf-verify.mjs --project <worktree> --tier job`\n',
     ),
   );
-  git(root, 'add', BRIEF);
+  // The earlier scenarios' attempts declare replay pairs this brief does not list; the job-tier row is judged without them.
+  for (const name of (await readdir(join(root, JOB))).filter((entry) => /^A\d{3}\.md$/u.test(entry)))
+    await rm(join(root, JOB, name));
+  git(root, 'add', '-A');
   git(root, 'commit', '-qm', 'brief with the job-tier command');
   const tierCandidate = git(root, 'rev-parse', 'HEAD');
   const verifyCommand = 'node tools/isswf-verify.mjs --project <worktree> --tier job';
@@ -1948,7 +1951,9 @@ try {
     await rm(result.record);
     return {
       reasons: block.skipped.filter((entry) => entry.command === verifyCommand).map((entry) => entry.reason),
-      floors: envelope.riskFloors.floors.map((floor) => floor.source),
+      floors: envelope.riskFloors.floors
+        .filter((floor) => floor.dimension === 'verification')
+        .map((floor) => floor.source),
     };
   };
   assert.deepEqual(

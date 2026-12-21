@@ -32,6 +32,7 @@ import { runCommitCheck, runRangeCheck, runReviewChecks } from './review-checks.
 import {
   briefChecks,
   classifyReplay,
+  JOB_TIER_REASONS,
   notObservedReason,
   replayCommand,
   replayRequests,
@@ -288,15 +289,17 @@ async function runReplays({ git, repository, gitExecutable, installSource, pairs
  * attempts' recorded RED and GREEN. The range check always runs, so every review records the whitespace evidence for its `base..candidate`;
  * the bare `git diff --check` the brief lists takes that result. The allowlist is the brief at `checkpoint`, never the working tree. Eligible
  * commands run in `checkout` when it is at the candidate and clean; otherwise each is recorded as skipped with that reason. Every command
- * that does not run, and every replay left out, is recorded as skipped with its reason. `passed` covers the range and the named checks; the
+ * that does not run, and every replay left out, is recorded as skipped with its reason; the job-tier verify command's reason is `stamp`'s answer. `passed` covers the range and the named checks; the
  * replay reports each side's outcome in `replay.pairs` and does not stop the handoff.
  */
-async function namedChecks({ target, git, priorTexts, brief, checkpoint, base, candidate, checkout, skipReplay }) {
+async function namedChecks({ target, git, priorTexts, brief, checkpoint, base, candidate, checkout, skipReplay, stamp }) {
   const briefPath = briefOf(brief, target).path;
   const briefText = gitOr(git, ['show', `${checkpoint}:${briefPath}`]) ?? '';
   const selected = selectChecks({ brief: briefText, records: priorTexts });
   const covers = selected.filter((entry) => entry.covers).map((entry) => entry.command);
-  const skipped = selected.filter((entry) => entry.reason).map(({ command, reason }) => ({ command, reason }));
+  const skipped = selected
+    .filter((entry) => entry.reason || entry.jobTier)
+    .map(({ command, reason }) => ({ command, reason: reason ?? JOB_TIER_REASONS[stamp] }));
   const repository = await realpath(checkout ?? target.root);
   let range;
   try {
@@ -643,8 +646,9 @@ export async function prepareReview({
   // re-runs them.
   let replaySummary;
   let warning;
-  const checks = async () => {
+  const checks = async (stamp) => {
     const block = await namedChecks({
+      stamp,
       target,
       git,
       priorTexts,

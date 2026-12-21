@@ -13,6 +13,14 @@ const ELIGIBLE = new Set(['node', 'git']);
 // A span's first word is a bare program name (`node`, `git`, `npm`). Finding IDs (`F1`), error codes (`not-in-brief`) and paths (`tools/x.mjs`) fall outside it.
 const PROGRAM = /^[a-z][a-z0-9]*$/u;
 const RANGE_CHECK = 'git diff --check';
+// The stamp store's answer for the candidate, as the skip reason of the job-tier verify command: it never runs from the preparation.
+export const JOB_TIER_REASONS = {
+  stamped: 'job-tier-stamped',
+  unstamped: 'job-tier-not-stamped',
+  unreadable: 'job-tier-stamp-unreadable',
+};
+const PLACEHOLDER = /<[A-Za-z][A-Za-z0-9-]*>/gu;
+const VERIFY_SCRIPT = /(?:^|\/)tools\/isswf-verify\.mjs$/u;
 
 const normalize = (value) => value.trim().replace(/\s+/gu, ' ');
 
@@ -50,6 +58,14 @@ export function briefChecks(text) {
   return commands;
 }
 
+/** Whether a command is `node <path>/tools/isswf-verify.mjs ... --tier job`, with `/` or `\\` separators and `<placeholder>` words, and no other shell syntax. */
+function isJobTierVerify(command) {
+  const plain = command.replace(PLACEHOLDER, 'x').replaceAll('\\', '/');
+  if (SHELL_SYNTAX.test(plain)) return false;
+  const [program, script, ...args] = plain.split(' ');
+  return program === 'node' && VERIFY_SCRIPT.test(script ?? '') && (args.includes('--tier=job') || args.some((arg, i) => arg === '--tier' && args[i + 1] === 'job'));
+}
+
 /** The argument list a command splits into without a shell, or undefined when it holds shell syntax or is not `node` or `git`. */
 function commandArgv(command) {
   if (SHELL_SYNTAX.test(command)) return undefined;
@@ -59,7 +75,8 @@ function commandArgv(command) {
 
 /**
  * The checks to run: every command the brief lists, then the prior records' commands the brief does not list. Each has its argument
- * list when it is listed and eligible, `covers: 'range'` for the bare `git diff --check` (the range check's result stands for it), or a
+ * list when it is listed and eligible, `covers: 'range'` for the bare `git diff --check` (the range check's result stands for it),
+ * `jobTier: true` for the job-tier verify command (the caller states the stamp store's answer as its skip reason), or a
  * skip reason (`not-in-brief` or `not-eligible`, which includes a placeholder such as `<worktree>`). A command repeated appears once, in the order first named.
  */
 export function selectChecks({ brief, records }) {
@@ -76,6 +93,10 @@ export function selectChecks({ brief, records }) {
     }
     if (command === RANGE_CHECK) {
       selected.push({ command, covers: 'range' });
+      continue;
+    }
+    if (isJobTierVerify(command)) {
+      selected.push({ command, jobTier: true });
       continue;
     }
     const argv = commandArgv(command);
