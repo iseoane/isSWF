@@ -10,16 +10,17 @@ Integration: initiative-branch
 - 2026-12-21: The operator started I0122, then I0111, then a retrospective of both: "coordinador 122 y luego la 111, y finalizamos con retro de ambas ¿ok? tienes todo aprobado para las 3 acciones." This starts every job of I0122 and I0111, their integration included.
 - 2026-12-21: The operator asked "si la recomendacion es hacer un codegraph index, ¿no lo podemos automatizar en lugar de pedirselo al usaurio?". The coordinator proposed to run `codegraph index` at activation when `codegraph status --json` reports `index.reindexRecommended`, to change the rules that forbid it, and to add it here as J003 on a yes. The operator answered "si". Creating a missing index still needs the operator's yes.
 - 2026-12-21: The operator asked whether the 5.6 models can be used now. Probe: the pinned adapter 0.117.1 with `CLAUDE_CODE_EXECUTABLE` set to the installed Claude Code 2.1.354 ran `claude-sonnet-5-6` with effort medium and `claude-opus-5-6` with effort low (`model_usage`); its bundled SDK 0.3.341 predates them. The dispatches of this initiative set that variable and keep the `sonnet` and `opus` aliases of the selection. The defaults do not change here: the proposal in the I0121 plan still waits for an adapter with Claude Agent SDK 0.3.354 or later.
+- 2026-12-22: Gate-tamper flags of J001: `tooling/quality/stale-statements.json` and `tooling/quality/test-budgets.json` (quality) and `tools/isswf-review-checks-core.mjs` (check-tool). The coordinator applies the operator's start of 2026-12-21 ("tienes todo aprobado para las 3 acciones") as the approval, as the general approvals of I0117 and I0121 were applied, for the flagged paths that each brief of I0122 and I0111 lists. Reviews V001 and V002 read these diffs and passed. The operator was not asked again about these paths.
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: S, install source of the replay
 - Objective: The RED/GREEN replay of `isswf-review-prepare` uses the review worktree's locked install when its lockfile is the candidate's, so an initiative that changes a lock keeps its automatic replay
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker of attempt A001.
+- Next step: None.
 
 ### Acceptance
 
@@ -28,16 +29,18 @@ Integration: initiative-branch
 ### Evidence
 
 - Pending.
+- Merged into initiative/I0122, reviews V001 and V002 passed, job-tier stamp on e35478b7
+- merge risk: low (V002)
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: XS, preparation warning
 - Objective: `isswf-review-prepare` warns the coordinator when the brief checks were skipped because the checkout was not at the candidate or not clean, also when no `--worktree` was given
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief after J001.
+- Next step: Coordinator inline: RED, GREEN, the texts, then the job tier and the review.
 
 ### Acceptance
 
