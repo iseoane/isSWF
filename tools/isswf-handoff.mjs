@@ -193,7 +193,7 @@ async function stampState({ root, state, commit, gitExecutable }) {
  * The mechanical merge-risk floors of a review's candidate: the changed paths against the `REVIEW.md` globs at the base, the gate-tamper flags,
  * the stamp store's answer for the candidate, and the brief's named checks against the checks block. `{ floors, line }`.
  */
-async function handoffFloors({ target, git, brief, guideBlob, changedFiles, stamp, block }) {
+async function handoffFloors({ git, brief, guideBlob, changedFiles, stamp, block }) {
   const guide = guideBlob ? git(['cat-file', 'blob', guideBlob]) : '';
   let briefText = '';
   try {
@@ -545,7 +545,6 @@ async function writeHandoff({
     fields.mode === 'code-only'
       ? undefined
       : await handoffFloors({
-          target,
           git,
           brief: fields.brief,
           guideBlob: blobAt(git, base, 'REVIEW.md'),
