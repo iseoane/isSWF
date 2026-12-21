@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, join, relative as relativePath } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -8,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 const source = resolve(process.argv[2] || '.');
 const load = (name) => import(pathToFileURL(join(source, name)));
 const { HEREDOC, QUOTED, tokenize, checkCommand, guardCommand } = await load('tools/isswf-command-core.mjs');
-const { initRepository } = await load('tests/support/git-fixture.mjs');
+const { gitFixtureArgs, initRepository } = await load('tests/support/git-fixture.mjs');
 const { default: registerGuard } = await load('tools/isswf-command-guard-pi-extension.mjs');
 const { checkRecordLocation } = await load('tools/isswf-record-guard-core.mjs');
 const fallbackPins = {
@@ -826,7 +827,7 @@ assert.match(
   const other = await mkdtemp(join(tmpdir(), 'isswf-codex-hook-other-'));
   try {
     const hookPath = join(source, 'tools/isswf-codex-guard-hook.mjs');
-    const hook = (input, args = ['--checkout', checkout]) =>
+    const hook = (input, args = ['--checkout', checkout, '--branch', 'assigned']) =>
       spawnSync(process.execPath, [hookPath, ...args], {
         input: typeof input === 'string' ? input : JSON.stringify(input),
         encoding: 'utf8',
@@ -952,10 +953,80 @@ assert.match(
       );
       assert.notEqual(output.permissionDecisionReason, '', label);
     }
-    // Without the assigned checkout the record guard has nothing to compare with, so even a plain call is denied.
-    for (const args of [[], ['--checkout', 'relative/dir']]) {
+    // Without the assigned checkout and branch the guards have nothing to compare with, so even a plain call is denied.
+    for (const args of [
+      [],
+      ['--checkout', 'relative/dir', '--branch', 'assigned'],
+      ['--checkout', checkout],
+      ['--checkout', checkout, '--branch'],
+    ]) {
       const result = hook(event('Bash', { command: 'ls' }), args);
-      assert.equal(JSON.parse(result.stdout).hookSpecificOutput.permissionDecision, 'deny', args.join(' '));
+      assert.match(result.stdout, /"permissionDecision":"deny"/u, `no decision without ${args.join(' ')}`);
+    }
+
+    // A shell call also goes through the rest of the Pi worker's shell chain (branch, plan, verification), with the reasons the Pi extension gives.
+    {
+      const repo = await realpath(await mkdtemp(join(tmpdir(), 'isswf-codex-chain-')));
+      try {
+        const git = (...args) => execFileSync('git', gitFixtureArgs(args), { cwd: repo, encoding: 'utf8' });
+        await initRepository(repo, ['-b', 'assigned']);
+        git('config', 'user.email', 't@example.invalid');
+        git('config', 'user.name', 'T');
+        await mkdir(join(repo, '.factory/initiatives/I0001'), { recursive: true });
+        await mkdir(join(repo, 'tools'));
+        const manifest = (text) =>
+          `${JSON.stringify({ schemaVersion: 1, derivedFrom: [{ path: 'tools/check.mjs', sha256: createHash('sha256').update(text).digest('hex') }], checks: [] })}\n`;
+        await writeFile(join(repo, 'tools/check.mjs'), 'one');
+        await writeFile(join(repo, '.factory/verification.json'), manifest('one'));
+        git('add', '-A');
+        git('commit', '-qm', 'start');
+        const assignedArgs = ['--checkout', repo, '--branch', 'assigned'];
+        const sha = 'a'.repeat(40);
+        const piHandler = async () => {
+          const handlers = [];
+          registerGuard({ on: (name, handler) => handlers.push([name, handler]) });
+          const on = (name) => handlers.find(([found]) => found === name)[1];
+          await on('input')({
+            text: `Brief: .factory/initiatives/I0001/jobs/J001/brief-r1.md\ncheckpoint: ${sha}\nbase: ${sha}\ncheckout: ${repo}\nbranch: assigned\n`,
+          });
+          return (command) => on('tool_call')({ toolName: 'bash', input: { command } }, { cwd: repo });
+        };
+        const sameAsPi = async (command, pattern, label) => {
+          const expected = await (await piHandler())(command);
+          assert.equal(expected?.block, true, `${label}: the Pi extension refuses`);
+          assert.match(expected.reason, pattern, label);
+          const result = hook(event('Bash', { command }, repo), assignedArgs);
+          assert.equal(result.status, 0, `${label}: ${result.stderr}`);
+          assert.equal(result.stdout, denial(expected.reason), label);
+        };
+        const allowedByBoth = async (command, label) => {
+          assert.equal(await (await piHandler())(command), undefined, `${label}: the Pi extension allows`);
+          const result = hook(event('Bash', { command }, repo), assignedArgs);
+          assert.deepEqual([result.status, result.stdout], [0, ''], label);
+        };
+
+        await writeFile(join(repo, 'README.md'), 'x\n');
+        git('add', '-A');
+        await allowedByBoth('git commit -m plain', 'a commit on the assigned branch');
+
+        // A staged derivedFrom source without its manifest refresh, and a plan isswf-status cannot read back, are refused at the commit.
+        await writeFile(join(repo, 'tools/check.mjs'), 'two');
+        git('add', '-A');
+        await sameAsPi('git commit -m stale', /verification commit guard/u, 'a stale verification manifest');
+        await writeFile(join(repo, '.factory/verification.json'), manifest('two'));
+        await writeFile(join(repo, '.factory/initiatives/I0001/plan.md'), 'not a plan\n');
+        git('add', '-A');
+        await sameAsPi('git commit -m plan', /plan commit guard/u, 'a plan that cannot be read back');
+        git('reset', '-q', '--hard');
+
+        // On another branch than the assignment a commit is refused: each hook call is a new process, so the assignment is the reference.
+        git('switch', '-q', '-c', 'main');
+        await writeFile(join(repo, 'README.md'), 'y\n');
+        git('add', '-A');
+        await sameAsPi('git commit -m off-branch', /isSWF branch guard/u, 'a commit off the assigned branch');
+      } finally {
+        await rm(repo, { recursive: true, force: true });
+      }
     }
   } finally {
     await rm(checkout, { recursive: true, force: true });

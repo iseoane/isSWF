@@ -1250,7 +1250,7 @@ try {
     assert.equal(matcher.hooks[0].type, 'command');
     assert.equal(
       matcher.hooks[0].command,
-      `${quoteArg(process.execPath)} ${quoteArg(join(realSource, 'tools/isswf-codex-guard-hook.mjs'))} --checkout ${quoteArg(project)}`,
+      `${quoteArg(process.execPath)} ${quoteArg(join(realSource, 'tools/isswf-codex-guard-hook.mjs'))} --checkout ${quoteArg(project)} --branch feature`,
     );
     assert.deepEqual(config.hooks.state, { [HOOK_KEY]: { trusted_hash: HOOK_HASH } });
     // Codex's workspace-write sandbox keeps `.git` and `.agents` read-only, so the worker runs without it and the hook is its boundary.
@@ -1334,6 +1334,9 @@ try {
     const config = JSON.parse(JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8')).env.CODEX_CONFIG);
     assert.equal(config.sandbox_mode, 'danger-full-access');
     assert.equal(config.sandbox_workspace_write, undefined);
+    assert.ok(
+      config.hooks.PreToolUse[0].hooks[0].command.endsWith(` --checkout ${quoteArg(linked)} --branch codex-linked`),
+    );
     assert.equal(JSON.parse(await readFile(join(recordDirFor(name), 'run.json'), 'utf8')).project, linked);
   }
 
