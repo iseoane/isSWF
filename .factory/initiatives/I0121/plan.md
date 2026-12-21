@@ -102,17 +102,22 @@ Integration: initiative-branch
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Size: M, OpenCode read-only roles
 - Objective: OpenCode runs the reviewer, researcher and planner roles under a read-only mechanism proven by a refused write, and an OpenCode reviewer reaches the bound Git evidence tools
 - Depends on: J003
 - Brief: [brief-r3.md](jobs/J004/brief-r3.md)
 - Blocker: None.
-- Next step: Integrate fb523cca into `initiative/I0121` after its job-tier stamp.
+- Next step: None.
 
 ### Acceptance
 
 - The `readOnly` mechanism and `evidence` route for `opencode` are named from OpenCode's actual behavior, with the source cited. A real OpenCode reviewer run shows a refused write and a call to the bound evidence tools. Tests and docs in both languages.
+
+### Evidence
+
+- V002 pass (round 2, delta 1a9d7e14..fb523cca); job tier at fb523cca exit 0 in 292 s; live OpenCode reviewer run 29a46eda (outside reads and writes refused, evidence identity ok); coordinator replay of 3 RED/GREEN pairs
+- merge risk: high (V002)
 
 ## J005
 
