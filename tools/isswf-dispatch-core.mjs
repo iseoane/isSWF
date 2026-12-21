@@ -54,7 +54,7 @@ const AGENTS = {
     evidence: 'pi-extension',
     readOnly: 'pi-profile-settings',
   },
-  // Codex reads no isSWF role profile itself: the profile is the task prefix, and the guard runs as a PreToolUse hook the launch trusts. Read-only roles wait for I0121 J002.
+  // Codex reads no isSWF role profile itself: the profile is the task prefix, and the guard runs as a PreToolUse hook the launch trusts.
   codex: {
     acpxAgent: 'codex',
     effortOption: 'reasoning_effort',
@@ -62,7 +62,8 @@ const AGENTS = {
     profileDelivery: 'task',
     guard: { host: 'codex', input: 'codex' },
     launchGuard: 'codex-hook',
-    readOnlyPending: 'I0121 J002',
+    evidence: 'codex-config',
+    readOnly: 'codex-sandbox-deny-all',
   },
 };
 const claudeGuardInput = (entry, task) => ({
@@ -73,8 +74,17 @@ const claudeGuardInput = (entry, task) => ({
 });
 // Launch guards add what a host needs for its own guard to run; each returns the environment the child launches with.
 const LAUNCH_GUARDS = {
-  'codex-hook': ({ checkout, branch, factoryRoot, env, pinned }) =>
-    prepareCodexHookLaunch({ checkout, branch, factoryRoot, env, adapterBin: pinned.adapterBin }),
+  'codex-hook': ({ checkout, branch, factoryRoot, env, pinned, readOnly, bindings }) =>
+    prepareCodexHookLaunch({
+      checkout,
+      branch,
+      factoryRoot,
+      env,
+      adapterBin: pinned.adapterBin,
+      readOnly,
+      bindings,
+      evidenceTools: EVIDENCE_TOOLS,
+    }),
 };
 const GUARD_INPUTS = {
   claude: claudeGuardInput,
@@ -207,9 +217,10 @@ async function requireEvidenceExtension(factoryRoot) {
 }
 const EVIDENCE_TOOLS = ['identity', 'diff', 'content'];
 const EVIDENCE_TOOL_TITLES = EVIDENCE_TOOLS.map((tool) => `isswf_git_evidence: ${tool}`);
-// Claude Code names an MCP tool `mcp__<server>__<tool>`.
-const CLAUDE_EVIDENCE_TOOLS = EVIDENCE_TOOLS.map((tool) => `mcp__isswf_git_evidence__${tool}`);
-// Reviewer evidence routes: the Claude ACP client receives an MCP server config file; Pi loads the evidence extension through a per-launch command wrapper and reads the bindings from its child environment.
+// Claude Code and Codex name an MCP tool `mcp__<server>__<tool>`.
+const MCP_EVIDENCE_TOOLS = EVIDENCE_TOOLS.map((tool) => `mcp__isswf_git_evidence__${tool}`);
+// Reviewer evidence routes: the Claude ACP client receives an MCP server config file; Pi loads the evidence extension through a per-launch command wrapper and reads the bindings from its child environment;
+// Codex receives the server table in CODEX_CONFIG, which its launch guard builds before the record directory exists, so this route adds nothing to the acpx launch.
 const EVIDENCE_ROUTES = {
   'acp-mcp': async ({ bindings, factoryRoot, recordDir, handoffReads }) => {
     const configPath = join(recordDir, 'mcp-config.json');
@@ -231,6 +242,7 @@ const EVIDENCE_ROUTES = {
     // The launch's value follows the inherited env in the child env, so a parent value does not override it.
     return { args: ['--mcp-config', configPath, ...handoffReads.args], env: { ENABLE_TOOL_SEARCH: 'false' } };
   },
+  'codex-config': async () => ({ args: [], env: {} }),
   'pi-extension': async ({ bindings, recordDir, platform, extensionPath, piCommand }) => {
     // pi-acp spawns PI_ACP_PI_COMMAND through PATH (and cmd.exe on Windows), so the wrapper is a bare command name and the resolved Pi path stays quoted inside it.
     const binDir = join(recordDir, 'pi-evidence-bin');
@@ -644,7 +656,7 @@ const LAUNCH_TOOLS = {
     readOnly: ['read', 'grep', 'find', 'ls', ...EVIDENCE_TOOLS.map((tool) => `isswf_git_${tool}`)],
     worker: ['read', 'bash', 'edit', 'write'],
   },
-  codex: { readOnly: [], worker: ['Bash', 'apply_patch'] },
+  codex: { readOnly: ['Bash'], worker: ['Bash', 'apply_patch'] },
 };
 
 /** The `tools:` names of every role profile under `factoryRoot` that its host's launch does not give that role. */
@@ -785,6 +797,11 @@ const READ_ONLY_MECHANISMS = {
     acpxGlobalArgs: ['--deny-all'],
     acpxExecArgs: ['--config-option', 'mode=default'],
     promptNotice: `Tools available in this launch: ${[...profile.tools.filter((tool) => !tool.startsWith('mcp__')), ...evidenceTools].join(', ')}. Every other tool, including Bash, PowerShell, Agent, Edit and Write, is denied; do not call one.`,
+  }),
+  // Codex's own `read-only` sandbox (set in CODEX_CONFIG by the launch guard) stops a shell write, and `--deny-all` refuses the escalation and file-change approval requests that remain; the hook decides every tool call before either.
+  'codex-sandbox-deny-all': ({ evidenceTools }) => ({
+    acpxGlobalArgs: ['--deny-all'],
+    promptNotice: `Tools available in this launch: ${['Bash', ...evidenceTools].join(', ')}. Bash runs in a read-only sandbox, so a command that writes fails. Every other tool, including apply_patch, is denied; do not call one.`,
   }),
   'pi-profile-settings': async ({ profile, env, project, acpxAgent, agentCommand }) => {
     if (profile.tools.length === 0 || profile.extensions.length === 0)
@@ -1255,11 +1272,6 @@ async function runDispatch(
     throw fail('invalid-agent', `the ${agent} row needs a guard host, input shape and profile delivery`);
   }
   if (!ROLES.includes(role)) throw fail('invalid-role', `the role must be one of ${ROLES.join(', ')}`);
-  if (READ_ONLY_ROLES.has(role) && typeof row.readOnlyPending === 'string' && row.readOnly === undefined)
-    throw fail(
-      'read-only-mechanism-missing',
-      `the ${agent} row declares no proven read-only mechanism for ${role} (pending ${row.readOnlyPending})`,
-    );
   const evidenceRoute = role === 'isswf-reviewer' ? row.evidence : undefined;
   if (role === 'isswf-reviewer' && !Object.hasOwn(EVIDENCE_ROUTES, evidenceRoute ?? '')) {
     throw fail('evidence-route-missing', `the ${agent} row declares no bound-evidence route for reviewers`);
@@ -1358,7 +1370,7 @@ async function runDispatch(
         project: checkout,
         acpxAgent,
         agentCommand,
-        evidenceTools: bindings === undefined ? [] : CLAUDE_EVIDENCE_TOOLS,
+        evidenceTools: bindings === undefined ? [] : MCP_EVIDENCE_TOOLS,
       })
     : {};
   if (typeof readOnly.cleanup === 'function') cleanup.push(readOnly.cleanup);
@@ -1378,7 +1390,7 @@ async function runDispatch(
   }
   const inheritedEnv = withoutReservedEnv(spawnEnv, platform);
   const launchGuardEnv =
-    role === 'isswf-worker' && row.launchGuard !== undefined && pinned !== undefined
+    row.launchGuard !== undefined && pinned !== undefined
       ? (
           await LAUNCH_GUARDS[row.launchGuard]({
             checkout,
@@ -1386,6 +1398,8 @@ async function runDispatch(
             factoryRoot,
             env: inheritedEnv,
             pinned,
+            readOnly: READ_ONLY_ROLES.has(role),
+            bindings,
           })
         ).env
       : {};
