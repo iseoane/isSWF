@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
@@ -45,14 +45,22 @@ const tool = (args, env) => {
 const checkoutWarnings = (result) =>
   (result.warnings ?? []).filter((text) => !text.includes('isswf-verify --tier job'));
 // Risk: without `--worktree` the checks are skipped with no notice, and the review rests on the worker's reports. The warning must name the
-// project checkout, the reason and the remedy, in the result and on stderr.
+// project checkout, the reason and the whole remedy, in the result and on stderr: this preparation already wrote its record and files, so a
+// second one is refused until that record is removed and `--out` is new.
+const remedyParts = (result) => [`remove the unfilled review record ${basename(result.record)}`, 'a new `--out`'];
 const assertProjectCheckoutWarning = (result, parts) => {
   const warnings = checkoutWarnings(result);
   assert.equal(warnings.length, 1, `one checkout warning without --worktree: ${JSON.stringify(result.warnings)}`);
   for (const text of [warnings[0], result.stderr])
-    for (const part of ['project checkout', 'kept all 4 brief checks from running', '--worktree <path>', ...parts])
+    for (const part of [
+      'project checkout',
+      'kept all 4 brief checks from running',
+      '--worktree <path>',
+      ...remedyParts(result),
+      ...parts,
+    ])
       assert.ok(text.includes(part), `the warning names ${part}: ${text}`);
-  assert.ok(!warnings[0].includes('reused worktree'), warnings[0]);
+  assert.ok(!warnings[0].includes('review worktree'), warnings[0]);
 };
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const planText = (status) =>
@@ -806,7 +814,14 @@ try {
     );
   assert.equal(checkoutWarnings(reusedDirty).length, 1, JSON.stringify(reusedDirty.warnings));
   for (const text of [checkoutWarnings(reusedDirty)[0], reusedDirty.stderr])
-    for (const part of ['checkout-not-clean', 'a-new.txt', 'zz dir/ünï.txt', 'clean or remove the worktree'])
+    for (const part of [
+      'review worktree',
+      'checkout-not-clean',
+      'a-new.txt',
+      'zz dir/ünï.txt',
+      'clean or remove the worktree',
+      ...remedyParts(reusedDirty),
+    ])
       assert.ok(text.includes(part), `the warning names ${part}: ${text}`);
   await rm(reusedDirty.record);
   await rm(join(namedTree, 'zz dir'), { recursive: true });
