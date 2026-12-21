@@ -788,6 +788,14 @@ function codexStreamSample(data, now) {
   return fiveHourSample(percent, reset * 1000, now);
 }
 
+// Pi throws on these Codex events and reads the code where this does: `error` carries it in `code`
+// or `error.code`, `response.failed` in `response.error.code` (openai-codex-responses.js).
+const LIMIT_CODES = new Set(['usage_limit_reached', 'rate_limit_exceeded']);
+function codexLimitEnd(data) {
+  if (data.type === 'error') return LIMIT_CODES.has(data.code ?? data.error?.code);
+  return data.type === 'response.failed' && LIMIT_CODES.has(data.response?.error?.code);
+}
+
 async function wakeFile(host, path) {
   const info = await host.stat(path);
   if (info.kind !== 'file' || info.isLink || info.size > 1024 * 1024) return;
@@ -1039,6 +1047,12 @@ function autoWake(pi, clock, current, readWork, redraw) {
       return;
     }
     if (prelude) return;
+    if (request.quotaEvent && request.sample && codexLimitEnd(event.data)) {
+      // The five-hour limit ends the turn without `response.completed`; its sample is the quota to wake for.
+      quota = { identity: request.identity, ...request.sample };
+      request = undefined;
+      return;
+    }
     if (request.phase !== 'stream') {
       if (!start) return loseProvenance();
       request.phase = 'stream';
