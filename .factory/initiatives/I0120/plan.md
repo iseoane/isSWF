@@ -19,6 +19,7 @@ Integration: initiative-branch
 - 2026-12-21: A diagnostic Pi extension (not committed) logged one session: an `opencode` (Zen) turn answered HTTP 402 with no quota header, and an `openai-codex` gpt-6.2-sol turn streamed over WebSocket with no `after_provider_response` event at all; its quota arrived as a `codex.rate_limits` stream event, which `autoWake` does not read, so the request stays pending and the session turns ambiguous. The operator then said: "no tengo suscripcion de go, tengo codex que uso en Pi y opencode zen (gratuidoto) en opencode". OpenCode Zen has no 5-hour window, so under the earlier decision it stays "unavailable" and J005 reads no OpenCode quota. J005 instead reads the Codex quota from the `codex.rate_limits` stream event, with field names taken from a logged real event, and keeps the recovery after unreadable providers and failed requests.
 - 2026-12-21: The operator answered "haz el 120 y reprobamos todo cuando ya este todo hecho": jobs J002-J005 integrate after a passing review without a per-job interactive check; the operator checks the whole panel in Pi once every job is integrated, before the pull request merges.
 - 2026-12-21: J005 brief r2, a coordinator correction within the J005 objective: A001 drops the quota and the wake when a Codex turn hits the 5-hour limit (the turn ends with an `error` or `response.failed` event, which loses provenance). r2 keeps the `codex.rate_limits` sample of such a turn. Correction cycle 1 of 2, attempt A002 on the A001 branch.
+- 2026-12-21: J005 integrated into `initiative/I0120` at 6d01dc5b and PR #95 opened. In the operator's Pi check the side panel showed the AutoWakeUp time after a Codex turn, and the operator asked for a wider panel, then: "es mucho mas facil de leer el de claude.. ¿no podemos hacer algo para que el de pi se ve mas al estilo del de claude?" and "y no puedo clicar ni moverme entre iniciativas/agentes/archivos en pi!", pointing to the Gentle Shell sidebar of the installed `gentle-pi` package, which uses pi-tui 1.10.0's public `MouseRegion` and `ScrollView`. The coordinator proposed J006 (Claude-pane structure, 35 % width up to 90 columns, mouse clicks and wheel) and the operator answered "ok". PR #95 waits for J006; the operator checks once at the end.
 
 ## J001
 
@@ -98,17 +99,36 @@ Integration: initiative-branch
 
 ## J005
 
-- Status: in-progress
+- Status: completed
 - Size: M, AutoWakeUp provenance and Codex WebSocket quota
 - Objective: AutoWakeUp in Pi recovers after a turn on a provider it cannot read or a request that fails before its stream, and reads the Codex 5-hour quota that Codex WebSocket streams report in a `codex.rate_limits` event
 - Depends on: J004
 - Brief: [brief-r2.md](jobs/J005/brief-r2.md)
 - Blocker: None.
-- Next step: Dispatch the A001 worker in `i0120-j005-a001` from the initiative tip.
+- Next step: None.
 
 ### Acceptance
 
 - A turn on an unrecognized provider, or a request that ends without a stream, no longer leaves AutoWakeUp unavailable for later Anthropic or Codex turns; overlapping or interrupted exchanges still refuse a sample. A Codex turn over WebSocket yields its 5-hour quota from the `codex.rate_limits` stream event, read only from field names observed in a real event. A quota that is not a 5-hour window, OpenCode Zen included, shows as unavailable. NaN is out of scope. Tests and docs in both languages.
+
+### Evidence
+
+- V001 fail at a35234a9 on a coordinator preparation error (S1 fixed by records-only A003; S2, S3 not-material); V002 pass (medium) at fb2e555b; job tier passed in 149 s with stamp at 01369946; handoff coverage ok; merged at 6d01dc5b; operator Pi check 2026-12-21 shows the AutoWakeUp time after a Codex turn
+- merge risk: medium (V002)
+
+## J006
+
+- Status: in-progress
+- Size: M, Claude-pane structure, width and mouse for the Pi side panel
+- Objective: The Pi side panel reads like the Claude Initiatives pane (a compact header, a bordered card for the active initiative with completed jobs folded and the current job's attempts by round, and one bordered "Not active" card), is wider, and takes mouse clicks and the wheel
+- Depends on: J005
+- Brief: [brief-r1.md](jobs/J006/brief-r1.md)
+- Blocker: None.
+- Next step: Dispatch the A001 worker in `i0120-j006-a001` from the initiative tip.
+
+### Acceptance
+
+- The Initiatives tab follows the Claude pane's structure from the same shared cores. The panel takes 35 % of the columns, from 40 to 90, at 140 columns or more. In fullscreen a click on a tab switches to it, a click on a row selects it (and opens a folder or file on the Files tab), and the wheel scrolls; the keyboard keeps working as before. Behavior with Gentle Shell's sidebar loaded at the same time is checked and documented. Tests and docs in both languages.
 
 ### Evidence
 
