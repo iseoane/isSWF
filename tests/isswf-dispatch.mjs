@@ -187,7 +187,7 @@ const record = {
 };
 const opencodeDir = process.env.OPENCODE_CONFIG_DIR;
 const opencodePlugin = opencodeDir ? join(opencodeDir, 'plugins', 'isswf-guard.js') : undefined;
-record.opencode = opencodeDir ? { configDir: opencodeDir, projectConfig: process.env.OPENCODE_DISABLE_PROJECT_CONFIG ?? null, projectConfigDisable: process.env.OPENCODE_CONFIG_PROJECT_DISABLE ?? null, plugin: existsSync(opencodePlugin) ? readFileSync(opencodePlugin, 'utf8') : null, dirMode: statSync(opencodeDir).mode & 0o777 } : null;
+record.opencode = opencodeDir ? { configDir: opencodeDir, projectConfig: process.env.OPENCODE_DISABLE_PROJECT_CONFIG ?? null, projectConfigDisable: process.env.OPENCODE_CONFIG_PROJECT_DISABLE ?? null, plugin: existsSync(opencodePlugin) ? readFileSync(opencodePlugin, 'utf8') : null, config: existsSync(join(opencodeDir, 'opencode.json')) ? JSON.parse(readFileSync(join(opencodeDir, 'opencode.json'), 'utf8')) : null, dirMode: statSync(opencodeDir).mode & 0o777 } : null;
 record.runJsonAtLaunch = process.env.STANDIN_RUN_JSON && existsSync(process.env.STANDIN_RUN_JSON) ? JSON.parse(readFileSync(process.env.STANDIN_RUN_JSON, 'utf8')) : null;
 writeFileSync(process.env.STANDIN_RECORD, JSON.stringify(record));
 if (process.env.STANDIN_SELF_PID) writeFileSync(process.env.STANDIN_SELF_PID, String(process.pid));
@@ -1503,6 +1503,26 @@ try {
         .join(delimiter),
     };
   };
+  const OPENCODE_DENIED = {
+    edit: 'deny',
+    bash: 'deny',
+    shell: 'deny',
+    webfetch: 'deny',
+    websearch: 'deny',
+    subagent: 'deny',
+    external_directory: 'deny',
+  };
+  const openCodePlugin = (config) =>
+    `import { createGuardPlugin } from ${JSON.stringify(pathToFileURL(join(realSource, 'tools/isswf-opencode-guard-plugin.mjs')).href)};\nexport default createGuardPlugin(${JSON.stringify(
+      {
+        nodePath: process.execPath,
+        hookScript: join(realSource, 'tools/isswf-opencode-guard-hook.mjs'),
+        ...config,
+      },
+    )});\n`;
+  const opencodeEvidenceTools = ['identity', 'diff', 'content'].map((tool) => `isswf_git_evidence_${tool}`);
+  const opencodeNotice = (evidence) =>
+    `Tools available in this launch: ${['read', 'glob', 'grep', 'skill', ...evidence].join(', ')}. Every other tool, including the shell, write, edit, patch, execute, subagent, websearch and question, is denied; do not call one.`;
   const opencodeRefused = async (name, options, code) => {
     const refusal = await opencodeLaunch(name, options);
     assert.equal(refusal.code, code, `${name}: ${refusal.code ?? refusal.status}: ${refusal.message ?? ''}`);
@@ -1540,6 +1560,8 @@ try {
       assert.equal(opencode.projectConfig, 'true');
       assert.equal(opencode.projectConfigDisable, 'true');
       assert.equal(opencode.dirMode, 0o700);
+      assert.equal(opencode.config, null, 'a worker has no permission or MCP configuration');
+      assert.equal(argv.includes('--deny-all'), false, 'a worker launch keeps its argv');
       assert.equal(opencode.configDir.startsWith(`${project}`), false, 'the plugin directory is outside the checkout');
       assert.equal(
         opencode.plugin,
@@ -1635,15 +1657,48 @@ try {
       );
     }
 
-    // A read-only role is refused before launch until its mechanism exists (I0121 J004).
-    for (const role of ['isswf-reviewer', 'isswf-researcher', 'isswf-planner']) {
-      const refusal = await opencodeRefused(
-        `opencode-read-only-${role}`,
-        { role, task: baseTask() },
-        'read-only-mechanism-missing',
+    // A reviewer, researcher or planner runs read-only: OpenCode's permissions deny edits, the shell, web access, subagents and outside directories, acpx refuses every approval request,
+    // and the plugin runs in its read-only mode. An unbound role has no MCP server.
+    for (const role of ['isswf-researcher', 'isswf-planner']) {
+      const name = `opencode-read-only-${role}`;
+      const result = await opencodeLaunch(name, { role, task: baseTask() });
+      assert.equal(result.status, 'finished', `${role}: ${result.code ?? ''} ${result.message ?? result.reason ?? ''}`);
+      assert.ok(result.argv.includes('--deny-all'), `${role}: acpx refuses every approval request`);
+      assert.equal(result.argv.includes('--mcp-config'), false, `${role}: no evidence server`);
+      assert.equal(result.evidence, undefined, `${role}: only a reviewer carries an evidence route`);
+      const { opencode } = await opencodeRecord(name);
+      assert.deepEqual(
+        opencode.config,
+        { permission: OPENCODE_DENIED },
+        `${role}: denying permissions and no mcp entry`,
       );
-      assert.ok(refusal.message.includes('I0121 J004'), refusal.message);
+      assert.equal(opencode.plugin, openCodePlugin({ readOnly: true, evidence: false }), role);
+      assert.equal(opencode.dirMode, 0o700);
+      assert.equal(await exists(opencode.configDir), false, `${role}: the configuration is removed after the run`);
+      assert.ok(
+        (await savedPrompt(name)).includes(`\n\n${opencodeNotice([])}`),
+        `${role}: the notice names the four read tools`,
+      );
+      assert.equal(JSON.parse(await readFile(join(recordDirFor(name), 'run.json'), 'utf8')).role, role);
     }
+    // The read-only launch on Windows passes the same arguments through the positional agent.
+    {
+      const name = 'opencode-read-only-windows';
+      const result = await opencodeLaunch(name, { role: 'isswf-planner', task: baseTask(), platform: 'win32' });
+      assert.equal(result.status, 'finished', `${result.code ?? ''} ${result.message ?? result.reason ?? ''}`);
+      assert.ok(result.argv.includes('--deny-all'));
+      assert.equal(result.argv.includes('--agent'), false);
+      assert.equal(result.argv[result.argv.indexOf('opencode') + 1], 'exec');
+      const { opencode } = await opencodeRecord(name);
+      assert.deepEqual(opencode.config, { permission: OPENCODE_DENIED });
+      assert.equal(opencode.plugin, openCodePlugin({ readOnly: true, evidence: false }));
+    }
+    // A reviewer without a bound handoff is refused by the dispatch guard for the same fault as a Claude reviewer.
+    await opencodeRefused(
+      'opencode-reviewer-no-handoff',
+      { role: 'isswf-reviewer', task: baseTask() },
+      'refused-handoff',
+    );
   }
 
   if (process.platform !== 'win32') {
@@ -2450,6 +2505,42 @@ try {
       assert.equal(await exists(recordDirFor(conflict)), false, 'a refusal writes no record');
     }
 
+    // A bound OpenCode reviewer gets the evidence server in its per-run opencode.json: the Node and script that run it, the bindings, and `codemode: false` so the three tools are direct tools the read-only hook names.
+    {
+      const name = 'reviewer-opencode';
+      const result = await opencodeLaunch(name, {
+        role: 'isswf-reviewer',
+        task: taskFor((await handoff('opencode')).promptLines),
+      });
+      assert.equal(result.status, 'finished', `${result.code ?? ''} ${result.message ?? result.reason ?? ''}`);
+      assert.equal(result.evidence, 'opencode-config');
+      assert.equal(result.role, 'isswf-reviewer');
+      assert.ok(result.argv.includes('--deny-all'));
+      assert.equal(
+        result.argv.includes('--mcp-config'),
+        false,
+        'OpenCode receives the server through its configuration',
+      );
+      const recorded = await opencodeRecord(name);
+      assert.equal(recorded.env.ISSWF_GIT_EVIDENCE_BINDINGS, undefined, 'an inherited binding does not reach OpenCode');
+      const { config, plugin } = recorded.opencode;
+      assert.deepEqual(Object.keys(config).sort(), ['mcp', 'permission']);
+      assert.deepEqual(config.permission, OPENCODE_DENIED);
+      assert.deepEqual(Object.keys(config.mcp), ['isswf_git_evidence']);
+      const server = config.mcp.isswf_git_evidence;
+      assert.deepEqual(Object.keys(server).sort(), ['codemode', 'command', 'enabled', 'environment', 'type']);
+      assert.equal(server.type, 'local');
+      assert.deepEqual(server.command, [process.execPath, join(realSource, 'tools/git-evidence-mcp.mjs')]);
+      assert.equal(server.enabled, true);
+      assert.equal(server.codemode, false);
+      assert.deepEqual(Object.keys(server.environment), ['ISSWF_GIT_EVIDENCE_BINDINGS']);
+      assertBindings(JSON.parse(server.environment.ISSWF_GIT_EVIDENCE_BINDINGS));
+      assert.equal(plugin, openCodePlugin({ readOnly: true, evidence: true }));
+      assert.ok((await savedPrompt(name)).includes(`\n\n${opencodeNotice(opencodeEvidenceTools)}`));
+      const runJson = JSON.parse(await readFile(join(recordDirFor(name), 'run.json'), 'utf8'));
+      assert.deepEqual([runJson.agent, runJson.role], ['opencode', 'isswf-reviewer']);
+    }
+
     const piTask = taskFor((await handoff('pi')).promptLines);
     const piResult = await run('reviewer-pi', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask });
     assert.equal(piResult.status, 'finished');
@@ -3087,6 +3178,35 @@ try {
       out: join(root, 'handoff-large-codex'),
       host: 'codex',
     });
+    // An over-limit OpenCode review runs unbound: the denying permissions and the read-only plugin, with no evidence server.
+    {
+      const name = 'reviewer-over-limit-unbound-opencode';
+      const largeOpencodeHandoff = await reviewHandoff({
+        project,
+        initiative: 'I0001',
+        job: 'J001',
+        brief: BRIEF,
+        checkpoint,
+        base: oddCandidate,
+        candidate: largeCandidate,
+        out: join(root, 'handoff-large-opencode'),
+        host: 'opencode',
+      });
+      const unbound = await opencodeLaunch(name, {
+        role: 'isswf-reviewer',
+        task: `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${oddCandidate}\n${largeOpencodeHandoff.promptLines.join('\n')}\n`,
+      });
+      assert.equal(unbound.status, 'finished', `${unbound.code ?? ''} ${unbound.message ?? ''}`);
+      assert.equal(unbound.evidence, 'unbound-handoff');
+      const { opencode } = await opencodeRecord(name);
+      assert.deepEqual(
+        opencode.config,
+        { permission: OPENCODE_DENIED },
+        'an unbound review attaches no evidence server',
+      );
+      assert.equal(opencode.plugin, openCodePlugin({ readOnly: true, evidence: false }));
+      assert.ok((await savedPrompt(name)).includes(`\n\n${opencodeNotice([])}`), 'the notice names no evidence tool');
+    }
     const unboundCodex = await codexLaunch('reviewer-over-limit-unbound-codex', {
       role: 'isswf-reviewer',
       task: `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${oddCandidate}\n${largeCodexHandoff.promptLines.join('\n')}\n`,
@@ -4443,7 +4563,11 @@ console.log(JSON.stringify({ result, descendantAlive, elapsedMs: Date.now() - st
     assert.match(worker, /^tools: Bash, apply_patch$/mu);
     assert.match(worker, /Before task work, Read the shared `\.agents\/roles\/worker\.md`/u);
     for (const role of ['isswf-reviewer', 'isswf-researcher', 'isswf-planner'])
-      assert.doesNotMatch(await readFile(profile(role), 'utf8'), /^tools:/mu, `${role} names no tool`);
+      assert.match(
+        await readFile(profile(role), 'utf8'),
+        /^tools: read, glob, grep, skill$/mu,
+        `${role} names its read tools`,
+      );
     const mutatedCodex = join(root, 'mutated-codex-profiles');
     await cp(join(source, '.agents/hosts'), join(mutatedCodex, '.agents/hosts'), { recursive: true });
     const codexWorker = join(mutatedCodex, '.agents/hosts/codex/agents/isswf-worker.md');
@@ -4459,7 +4583,7 @@ console.log(JSON.stringify({ result, descendantAlive, elapsedMs: Date.now() - st
     );
   }
 
-  // The OpenCode profiles: the worker names the tools its launch gives and carries no other; the read-only roles name none (their launch is I0121 J004).
+  // The OpenCode profiles: each role names the tools its launch gives and carries no other.
   {
     const profile = (role) => join(source, '.agents/hosts/opencode/agents', `${role}.md`);
     for (const role of ['isswf-worker', 'isswf-reviewer', 'isswf-researcher', 'isswf-planner'])
