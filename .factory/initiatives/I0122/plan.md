@@ -34,13 +34,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: XS, preparation warning
 - Objective: `isswf-review-prepare` warns the coordinator when the brief checks were skipped because the checkout was not at the candidate or not clean, also when no `--worktree` was given
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Coordinator inline: RED, GREEN, the texts, then the job tier and the review.
+- Next step: None.
 
 ### Acceptance
 
@@ -49,16 +49,18 @@ Integration: initiative-branch
 ### Evidence
 
 - Pending.
+- V002 pass (low) at 34d22b87 after V001 fail corrected in A002; job tier passed in 275 s with stamp at b3219e24
+- merge risk: low (V002)
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: S, one automatic command at coordinator activation and the rules that forbid it today
 - Objective: The coordinator rebuilds an outdated Codegraph index itself at activation instead of asking the operator to run `codegraph index`
 - Depends on: J002
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief after J002.
+- Next step: Dispatch the worker (A001), then the review.
 
 ### Acceptance
 
