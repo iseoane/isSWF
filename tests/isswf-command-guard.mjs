@@ -1270,6 +1270,70 @@ assert.match(
       });
       await assert.rejects(closed({ tool: 'read', input: { path: checkout } }), /isSWF OpenCode guard/u);
     }
+
+    // `--read-only` is the mode of a reviewer, researcher or planner, which has no assigned checkout or branch: it allows the four read tools and, with `--evidence`,
+    // exactly the three tools OpenCode names for the bound evidence server (`isswf_git_evidence_<tool>`); every other tool is denied, a shell, a write and Code Mode's `execute` included.
+    {
+      const readOnly = ['--read-only'];
+      const bound = ['--read-only', '--evidence'];
+      const evidenceTools = ['identity', 'diff', 'content'].map((tool) => `isswf_git_evidence_${tool}`);
+      for (const tool of ['read', 'glob', 'grep', 'skill'])
+        for (const args of [readOnly, bound])
+          allowedCall(hook(call(tool, { path: checkout }), args), `${tool} is allowed (${args.join(' ')})`);
+      for (const tool of evidenceTools) {
+        allowedCall(hook(call(tool, {}), bound), `${tool} is allowed when the launch bound the evidence`);
+        deniedCall(hook(call(tool, {}), readOnly), `${tool} is denied when the launch bound nothing`);
+        deniedCall(hook(call(tool, {}), ['--evidence']), `${tool} is denied without the read-only mode`);
+      }
+      for (const tool of [
+        'shell',
+        'write',
+        'edit',
+        'patch',
+        'execute',
+        'subagent',
+        'websearch',
+        'webfetch',
+        'question',
+        'isswf_git_evidence_other',
+        'other_server_tool',
+        'a_tool_that_does_not_exist',
+      ])
+        for (const args of [readOnly, bound])
+          deniedCall(
+            hook(call(tool, { command: 'touch x', path: join(checkout, 'x'), url: 'https://example.invalid' }), args),
+            `${tool} is denied in read-only mode (${args.join(' ')})`,
+          );
+      deniedCall(
+        hook(call('shell', { command: 'ls' }), readOnly),
+        'a plain shell command is denied too',
+        'isSWF OpenCode guard: the tool shell is not one a read-only role has; it has read, glob, grep and skill',
+      );
+      deniedCall(
+        hook(call('execute', { code: 'tools.isswf_git_evidence.identity({})' }), bound),
+        'Code Mode execute is denied when bound',
+        'isSWF OpenCode guard: the tool execute is not one a read-only role has; it has read, glob, grep, skill and the bound evidence tools',
+      );
+      for (const [label, input] of [
+        ['an event without a tool name', { input: {}, cwd: checkout }],
+        ['malformed JSON', '{not json'],
+        ['a non-object event', '[1]'],
+      ])
+        deniedCall(hook(input, bound), `read-only mode: ${label}`);
+
+      // The worker mode is unchanged: `--read-only` is not implied by a missing assignment.
+      deniedCall(hook(call('read', { path: checkout }), []), 'no mode and no assignment is a denial');
+
+      const base = { nodePath: process.execPath, hookScript: hookPath, readOnly: true };
+      const unbound = await register({ ...base, evidence: false });
+      const boundGuard = await register({ ...base, evidence: true });
+      assert.equal(await unbound({ tool: 'read', input: { path: checkout } }), undefined);
+      assert.equal(await boundGuard({ tool: 'isswf_git_evidence_diff', input: {} }), undefined);
+      assert.equal(await boundGuard({ tool: 'glob', input: { pattern: '*' } }), undefined);
+      await assert.rejects(unbound({ tool: 'isswf_git_evidence_diff', input: {} }), /not one a read-only role has/u);
+      await assert.rejects(boundGuard({ tool: 'shell', input: { command: 'ls' } }), /not one a read-only role has/u);
+      await assert.rejects(boundGuard({ tool: 'execute', input: { code: '1' } }), /not one a read-only role has/u);
+    }
   } finally {
     await rm(checkout, { recursive: true, force: true });
     await rm(other, { recursive: true, force: true });
