@@ -77,13 +77,13 @@ Integration: initiative-branch
 
 ## J004
 
-- Status: pending
+- Status: in-progress
 - Size: M, Files tab
 - Objective: The Pi side panel has a Files tab that browses an initiative's plan, briefs and records and shows a selected file, as the Claude pane does
 - Depends on: J003
-- Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief from the Claude pane's Files tab.
+- Next step: Dispatch the A001 worker in `i0120-j004-a001` from the initiative tip.
 
 ### Acceptance
 
