@@ -41,6 +41,7 @@ Integration: initiative-branch
 - 2026-12-21: The operator: "cambia todos los modelos a su nueva version 5.6, es decir si era sonnet 5.5 medium ahora es sonnet 5.6 medium, etc.." and "Y además esos son los nuevos por defecto!". The coordinator first selected `claude-sonnet-5-6` and `claude-opus-5-6` (790f80ca) after a probe that did not pass an effort. That was wrong: the first dispatch with it (71c49478-ea74-45db-af4f-7cb1a6a6e87d, review V002 of J004) failed before the model ran, with `Unknown config option: effort`, because the pinned adapter 0.117.1 does not advertise the 5.6 models and offers no effort for them. The installed Claude Code executable gave the same error, and `ANTHROPIC_DEFAULT_SONNET_MODEL`/`ANTHROPIC_DEFAULT_OPUS_MODEL` still ran 5.5. The aliases `sonnet` and `opus` (5.5) are therefore selected again until J005 moves the adapter pin and then the selection and the setup preset to 5.6. The failed dispatch consumed no review round.
 - 2026-12-21: J004 A004 and A005 complete; live run 3 (29a46eda-0408-41f3-ab3f-e6b4b8cff00f) met acceptance 9. Review V002 (delta 1a9d7e14..fb523cca, dispatch 2c8f2715-07fa-40c9-80de-49707f26ed38, Claude Opus 5.5) passed with two information findings, neither needing a change. Next: integrate J004.
 - 2026-12-21: Published sources checked for J005. The 5.6 models arrive with Claude Code 2.1.354 (its changelog), which the Claude Agent SDK 0.3.354 matches (published 18:19Z). The latest adapter, 0.119.0 (14:36Z), pins SDK 0.3.353 exactly, so it predates them; J005 needs an adapter release with SDK 0.3.354 or later. The earlier try with the installed Claude Code used 2.1.346, which predates them too.
+- 2026-12-21: Told that no published adapter supports the 5.6 models yet, the operator answered "sigamos como estamos a ver si cerramos la 121 y luego si eso actualizo claude code". The Claude roles stay on 5.5 for this initiative, and the 5.6 part leaves J005 for the proposal below.
 
 ## J001
 
@@ -116,8 +117,8 @@ Integration: initiative-branch
 ## J005
 
 - Status: pending
-- Size: S, Claude adapter pin, 5.6 selection and preset, three docs HTML files and one brief-template rule
-- Objective: A bare `oxfmt --check` passes on the repository, and the job-brief template asks for each check as one complete backticked command with its paths inside (I0120 retrospective P1); Claude roles run on the 5.6 models with their efforts, by selection and by setup preset
+- Size: S, three docs HTML files and one brief-template rule
+- Objective: A bare `oxfmt --check` passes on the repository, and the job-brief template asks for each check as one complete backticked command with its paths inside (I0120 retrospective P1)
 - Depends on: J004
 - Brief: [brief-r1.md](jobs/J005/brief-r1.md) (pending until prepared)
 - Blocker: None.
@@ -125,7 +126,7 @@ Integration: initiative-branch
 
 ### Acceptance
 
-- `docs/en/workflow.html`, `docs/es/workflow.html` and `docs/workflow-index.html` are formatted with the project's oxfmt settings and render the same; `oxfmt --check` with no paths exits 0; the "Checks and expected evidence" field of `.factory/templates/job-brief.md` states the one-span rule, and any test pinning that template is updated. The pinned `claude-agent-acp` version offers the 5.6 models with an effort option, shown by a probe that passes both and reads `model_usage`, before anything else names them; if no published version does, the 5.6 part is reported as blocked. Then the `claude` entries of `.factory/dispatch-selection.json` name the 5.6 models with unchanged efforts, and the Claude column of the preset in `.agents/skills/isswf-setup/SKILL.md` names `claude-opus-5-6` and `claude-sonnet-5-6` with the same efforts, and `tests/host-portability.mjs` pins it.
+- `docs/en/workflow.html`, `docs/es/workflow.html` and `docs/workflow-index.html` are formatted with the project's oxfmt settings and render the same; `oxfmt --check` with no paths exits 0; the "Checks and expected evidence" field of `.factory/templates/job-brief.md` states the one-span rule, and any test pinning that template is updated.
 
 ## J006
 
@@ -154,3 +155,7 @@ Integration: initiative-branch
 ### Acceptance
 
 - The attempt under review is read from the candidate (as `candidateAttempts` does) rather than the working directory (`latestAttempt`, `tools/isswf-review-prepare.mjs`), and a candidate without the latest attempt record known to the job branch is refused with a clear code; a records-only correction path still works; tests cover the refusal and the accepted case.
+
+## Proposals
+
+- Move the Claude roles to the 5.6 models with unchanged efforts, and make them the defaults (the operator asked for both on 2026-12-21). It needs a `claude-agent-acp` release with Claude Agent SDK 0.3.354 or later, or an updated Claude Code (2.1.354 or later) shown to work through the adapter. Prove it first with a probe that passes both model and effort and reads `model_usage`; then change the `claude` entries of `.factory/dispatch-selection.json`, the Claude column of the preset in `.agents/skills/isswf-setup/SKILL.md` and the test that pins it, `tests/host-portability.mjs`.
