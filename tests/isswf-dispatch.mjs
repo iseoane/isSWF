@@ -2597,76 +2597,83 @@ try {
       assert.equal(await exists(recordDirFor(conflict)), false, 'a refusal writes no record');
     }
 
-    // A bound OpenCode reviewer gets the evidence server in its per-run opencode.json: the Node and script that run it, the bindings, and `codemode: false` so the three tools are direct tools the read-only hook names.
-    {
-      const name = 'reviewer-opencode';
-      const made = await handoff('opencode');
-      const result = await opencodeLaunch(name, {
-        role: 'isswf-reviewer',
-        task: taskFor(made.promptLines),
-      });
-      assert.equal(result.status, 'finished', `${result.code ?? ''} ${result.message ?? result.reason ?? ''}`);
-      assert.equal(result.evidence, 'opencode-config');
-      assert.equal(result.role, 'isswf-reviewer');
-      assert.ok(result.argv.includes('--deny-all'));
-      assert.equal(
-        result.argv.includes('--mcp-config'),
-        false,
-        'OpenCode receives the server through its configuration',
-      );
-      const recorded = await opencodeRecord(name);
-      assert.equal(recorded.env.ISSWF_GIT_EVIDENCE_BINDINGS, undefined, 'an inherited binding does not reach OpenCode');
-      const { config, plugin } = recorded.opencode;
-      assert.deepEqual(Object.keys(config).sort(), ['mcp', 'permission']);
-      const files = handoffFiles(made);
-      assert.ok(files.length >= 2, 'the handoff has its envelope and its diff');
-      const directories = handoffDirectoryPatterns(made);
-      assert.deepEqual(config.permission, opencodeDenied(...directories));
-      assert.deepEqual(
-        Object.keys(config.permission.external_directory),
-        ['*', ...directories, ...OPENCODE_FACTORY],
-        'a bound reviewer is allowed the directory of each handoff file once, and the two factory directories, with the deny first',
-      );
-      assert.ok(directories.length < files.length, 'the handoff files share directories, which are listed once');
-      assert.deepEqual(Object.keys(config.mcp), ['isswf_git_evidence']);
-      const server = config.mcp.isswf_git_evidence;
-      assert.deepEqual(Object.keys(server).sort(), ['codemode', 'command', 'enabled', 'environment', 'type']);
-      assert.equal(server.type, 'local');
-      assert.deepEqual(server.command, [process.execPath, join(realSource, 'tools/git-evidence-mcp.mjs')]);
-      assert.equal(server.enabled, true);
-      assert.equal(server.codemode, false);
-      assert.deepEqual(Object.keys(server.environment), ['ISSWF_GIT_EVIDENCE_BINDINGS']);
-      assertBindings(JSON.parse(server.environment.ISSWF_GIT_EVIDENCE_BINDINGS));
-      assert.equal(plugin, readOnlyPlugin(true, files));
-      assert.ok((await savedPrompt(name)).includes(`\n\n${opencodeNotice(opencodeEvidenceTools)}`));
-      const runJson = JSON.parse(await readFile(join(recordDirFor(name), 'run.json'), 'utf8'));
-      assert.deepEqual([runJson.agent, runJson.role], ['opencode', 'isswf-reviewer']);
-    }
+    // The stand-in `opencode` is a POSIX script, so these two cases do not run on native Windows.
+    if (process.platform !== 'win32') {
+      // A bound OpenCode reviewer gets the evidence server in its per-run opencode.json: the Node and script that run it, the bindings, and `codemode: false` so the three tools are direct tools the read-only hook names.
+      {
+        const name = 'reviewer-opencode';
+        const made = await handoff('opencode');
+        const result = await opencodeLaunch(name, {
+          role: 'isswf-reviewer',
+          task: taskFor(made.promptLines),
+        });
+        assert.equal(result.status, 'finished', `${result.code ?? ''} ${result.message ?? result.reason ?? ''}`);
+        assert.equal(result.evidence, 'opencode-config');
+        assert.equal(result.role, 'isswf-reviewer');
+        assert.ok(result.argv.includes('--deny-all'));
+        assert.equal(
+          result.argv.includes('--mcp-config'),
+          false,
+          'OpenCode receives the server through its configuration',
+        );
+        const recorded = await opencodeRecord(name);
+        assert.equal(
+          recorded.env.ISSWF_GIT_EVIDENCE_BINDINGS,
+          undefined,
+          'an inherited binding does not reach OpenCode',
+        );
+        const { config, plugin } = recorded.opencode;
+        assert.deepEqual(Object.keys(config).sort(), ['mcp', 'permission']);
+        const files = handoffFiles(made);
+        assert.ok(files.length >= 2, 'the handoff has its envelope and its diff');
+        const directories = handoffDirectoryPatterns(made);
+        assert.deepEqual(config.permission, opencodeDenied(...directories));
+        assert.deepEqual(
+          Object.keys(config.permission.external_directory),
+          ['*', ...directories, ...OPENCODE_FACTORY],
+          'a bound reviewer is allowed the directory of each handoff file once, and the two factory directories, with the deny first',
+        );
+        assert.ok(directories.length < files.length, 'the handoff files share directories, which are listed once');
+        assert.deepEqual(Object.keys(config.mcp), ['isswf_git_evidence']);
+        const server = config.mcp.isswf_git_evidence;
+        assert.deepEqual(Object.keys(server).sort(), ['codemode', 'command', 'enabled', 'environment', 'type']);
+        assert.equal(server.type, 'local');
+        assert.deepEqual(server.command, [process.execPath, join(realSource, 'tools/git-evidence-mcp.mjs')]);
+        assert.equal(server.enabled, true);
+        assert.equal(server.codemode, false);
+        assert.deepEqual(Object.keys(server.environment), ['ISSWF_GIT_EVIDENCE_BINDINGS']);
+        assertBindings(JSON.parse(server.environment.ISSWF_GIT_EVIDENCE_BINDINGS));
+        assert.equal(plugin, readOnlyPlugin(true, files));
+        assert.ok((await savedPrompt(name)).includes(`\n\n${opencodeNotice(opencodeEvidenceTools)}`));
+        const runJson = JSON.parse(await readFile(join(recordDirFor(name), 'run.json'), 'utf8'));
+        assert.deepEqual([runJson.agent, runJson.role], ['opencode', 'isswf-reviewer']);
+      }
 
-    // A handoff path OpenCode's wildcard would read as a pattern refuses the reviewer launch, as it does a Claude reviewer's, before a configuration directory or record exists.
-    for (const [label, character] of [
-      ['star', '*'],
-      ['question', '?'],
-    ]) {
-      const name = `reviewer-opencode-handoff-${label}`;
-      const hostile = await reviewHandoff({
-        project,
-        initiative: 'I0001',
-        job: 'J001',
-        brief: BRIEF,
-        checkpoint,
-        base: checkpoint,
-        candidate,
-        out: join(root, `handoff${character}opencode`),
-        host: 'opencode',
-      });
-      const before = await opencodeTempDirs();
-      await opencodeRefused(
-        name,
-        { role: 'isswf-reviewer', task: taskFor(hostile.promptLines) },
-        'read-rule-path-refused',
-      );
-      assert.deepEqual(await opencodeTempDirs(), before, `${name}: no configuration directory is left behind`);
+      // A handoff path OpenCode's wildcard would read as a pattern refuses the reviewer launch, as it does a Claude reviewer's, before a configuration directory or record exists.
+      for (const [label, character] of [
+        ['star', '*'],
+        ['question', '?'],
+      ]) {
+        const name = `reviewer-opencode-handoff-${label}`;
+        const hostile = await reviewHandoff({
+          project,
+          initiative: 'I0001',
+          job: 'J001',
+          brief: BRIEF,
+          checkpoint,
+          base: checkpoint,
+          candidate,
+          out: join(root, `handoff${character}opencode`),
+          host: 'opencode',
+        });
+        const before = await opencodeTempDirs();
+        await opencodeRefused(
+          name,
+          { role: 'isswf-reviewer', task: taskFor(hostile.promptLines) },
+          'read-rule-path-refused',
+        );
+        assert.deepEqual(await opencodeTempDirs(), before, `${name}: no configuration directory is left behind`);
+      }
     }
 
     const piTask = taskFor((await handoff('pi')).promptLines);
@@ -3306,8 +3313,8 @@ try {
       out: join(root, 'handoff-large-codex'),
       host: 'codex',
     });
-    // An over-limit OpenCode review runs unbound: the denying permissions and the read-only plugin, with no evidence server.
-    {
+    // An over-limit OpenCode review runs unbound: the denying permissions and the read-only plugin, with no evidence server. The stand-in `opencode` is a POSIX script, so it does not run on native Windows.
+    if (process.platform !== 'win32') {
       const name = 'reviewer-over-limit-unbound-opencode';
       const largeOpencodeHandoff = await reviewHandoff({
         project,
