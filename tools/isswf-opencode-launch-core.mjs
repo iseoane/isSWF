@@ -84,7 +84,7 @@ export async function locateOpenCode({ env, platform, cwd }) {
 /**
  * Writes the per-run OpenCode configuration directory with the guard plugin and returns the environment the child launches with (`OPENCODE_CONFIG_DIR` and the project-config switches) and its `cleanup`.
  * A worker (`checkout`, `branch`) gets the plugin with that assignment. A read-only role (`readOnly`) gets the plugin in its read-only mode and an `opencode.json` whose permissions deny writes, the shell, web access,
- * subagents and outside directories except the `externalReads` patterns it allows; given `bindings` it also gets the evidence server, with `codemode` false so OpenCode offers its three tools directly (by default it hides MCP tools behind Code Mode's `execute`).
+ * subagents and outside directories except the `readScope.externalReads` patterns it allows; its plugin also carries the checkout, the factory root and the exact handoff files the hook narrows reads to; given `bindings` it also gets the evidence server, with `codemode` false so OpenCode offers its three tools directly (by default it hides MCP tools behind Code Mode's `execute`).
  * Refuses `opencode-config-conflict` when the operator's environment already sets a configuration source: the dispatch owns the OpenCode configuration of an isSWF role.
  * The plugin, the configuration and the directory carry no secret; the directory is private to the user (`mkdtemp` mode 0700).
  */
@@ -96,7 +96,7 @@ export async function prepareOpenCodeLaunch({
   platform,
   readOnly = false,
   bindings,
-  externalReads = [],
+  readScope = { externalReads: [], factoryRoot, handoffFiles: [] },
 }) {
   const fold = (name) => (platform === 'win32' ? name.toUpperCase() : name);
   const operator = OPERATOR_CONFIG.find((name) => Object.keys(env).some((key) => fold(key) === name));
@@ -111,7 +111,15 @@ export async function prepareOpenCodeLaunch({
     const config = {
       nodePath: process.execPath,
       hookScript: join(factoryRoot, HOOK_SCRIPT),
-      ...(readOnly ? { readOnly: true, evidence: bindings !== undefined } : { checkout, branch }),
+      ...(readOnly
+        ? {
+            readOnly: true,
+            evidence: bindings !== undefined,
+            checkout,
+            factoryRoot: readScope.factoryRoot,
+            handoffFiles: readScope.handoffFiles,
+          }
+        : { checkout, branch }),
     };
     if (readOnly) {
       const mcp =
@@ -126,7 +134,10 @@ export async function prepareOpenCodeLaunch({
                 codemode: false,
               },
             };
-      const opencodeConfig = { permission: readOnlyPermission(externalReads), ...(mcp !== undefined && { mcp }) };
+      const opencodeConfig = {
+        permission: readOnlyPermission(readScope.externalReads),
+        ...(mcp !== undefined && { mcp }),
+      };
       await writeFile(join(dir, 'opencode.json'), `${JSON.stringify(opencodeConfig, null, 2)}\n`, {
         mode: PRIVATE_FILE,
       });
