@@ -118,13 +118,13 @@ Integration: initiative-branch
 
 ## J006
 
-- Status: in-progress
+- Status: awaiting-human
 - Size: M, Claude-pane structure, width and mouse for the Pi side panel
 - Objective: The Pi side panel reads like the Claude Initiatives pane (a compact header, a bordered card for the active initiative with completed jobs folded and the current job's attempts by round, and one bordered "Not active" card), is wider, and takes mouse clicks and the wheel
 - Depends on: J005
 - Brief: [brief-r1.md](jobs/J006/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the A001 worker in `i0120-j006-a001` from the initiative tip.
+- Next step: Operator check of the panel in Pi (criterion 7): width, cards, clicks, wheel, the `border` color and keys after a row click (V001 S2, S3).
 
 ### Acceptance
 
@@ -132,4 +132,5 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- A001 RED 76193238, GREEN 73ff9c52, docs c2574462; V001 pass (medium) at 26428720 with S1 not-material and S2, S3 known-limit for the operator Pi check; job tier passed in 153 s with stamp at 5bbb8334; handoff coverage ok
+- merge risk: medium (V001)
