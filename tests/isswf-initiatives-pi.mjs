@@ -243,7 +243,7 @@ try {
     truncateToWidth: (text, width) => text.slice(0, width),
     wrapTextWithAnsi: (text, width) => text.match(new RegExp(`.{1,${width}}`, 'gu')) ?? [],
   };
-  function fullscreen(io) {
+  function fullscreen(io, cwd) {
     const editor = { draft: 'unfinished' };
     const chat = component({ type: 'scroll', state: { primary: true } });
     const dock = new piTui.VStack(
@@ -271,7 +271,7 @@ try {
       requestRender() {},
       hasOverlay: () => false,
     };
-    const host = session({ branch: [user(expanded('isswf-coordinator'))], io: { ...io, piTui } });
+    const host = session({ branch: [user(expanded('isswf-coordinator'))], io: { ...io, piTui }, cwd });
     const widgets = new Map();
     const listeners = new Set();
     host.ctx.ui.setWidget = (id, value) => {
@@ -1094,6 +1094,81 @@ try {
     assert.deepEqual(last(withRuns).lines.slice(3), expected, 'the initiatives follow the runs');
     await withRuns.emit('session_shutdown');
 
+    // The Agents tab resolves the runs a record cites through the shared usage core, from the host's transcript folder.
+    const claudeDir = join(root, 'claude-home');
+    const agentProject = join(root, 'agent-project');
+    const agentSession = '11111111-2222-4333-8444-555555555555';
+    const transcript = [
+      {
+        type: 'user',
+        timestamp: '2026-01-01T00:00:00.000Z',
+        message: { role: 'user', content: 'Apply /repo/.agents/roles/worker.md' },
+      },
+      {
+        type: 'assistant',
+        requestId: 'req_1',
+        timestamp: '2026-01-01T00:00:01.000Z',
+        message: {
+          model: 'claude-test-1',
+          usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+          content: [
+            { type: 'tool_use', id: 'w1', name: 'Read', input: { file_path: '/repo/.agents/roles/worker.md' } },
+          ],
+          stop_reason: 'end_turn',
+        },
+      },
+    ];
+    const agentFiles = {
+      [join(agentProject, '.factory/initiatives/I0001/plan.md')]: plan('I0001', 'Agents', [['J001', 'in-progress']]),
+      [join(agentProject, '.factory/initiatives/I0001/jobs/J001/A001.md')]: [
+        '# Attempt',
+        '- Brief path, revision, and input checkpoint (full Git SHA): .factory/initiatives/I0001/jobs/J001/brief-r1.md, r1, abc',
+        '- Shared role: .agents/roles/worker.md',
+        '- Outcome: complete',
+        `- Run: claude session=${agentSession}`,
+        '',
+      ].join('\n'),
+      [join(claudeDir, `projects/-agent/${agentSession}.jsonl`)]:
+        `${transcript.map((entry) => JSON.stringify(entry)).join('\n')}\n`,
+    };
+    for (const [path, text] of Object.entries(agentFiles)) {
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, text);
+    }
+    const touched = [];
+    const touching = Object.fromEntries(
+      Object.entries(nodeFs).map(([name, method]) => [
+        name,
+        (...args) => {
+          touched.push(String(args[0]));
+          return method(...args);
+        },
+      ]),
+    );
+    const agents = fullscreen(
+      { env: { CLAUDE_CONFIG_DIR: claudeDir, PI_CODING_AGENT_DIR: join(root, 'pi-home') }, fs: touching },
+      agentProject,
+    );
+    await agents.emit('session_start');
+    agents.key('f6');
+    assert.match(agents.frame().text, /I0001/, 'the Initiatives tab is drawn first');
+    assert.equal(
+      touched.some((path) => path.startsWith(claudeDir)),
+      false,
+      'the Initiatives tab never reads a transcript',
+    );
+    assert.equal(agents.key('tab'), true);
+    assert.match(agents.frame().text, /resolving…/, 'the Agents tab shows resolving… until the runs resolve');
+    let agentRows = agents.frame().text;
+    for (let wait = 0; wait < 100 && !/profile 1\/1/.test(agentRows); wait++) {
+      await new Promise((settle) => setTimeout(settle, 20));
+      agentRows = agents.frame().text;
+    }
+    assert.match(agentRows, /worker · 1 run/);
+    assert.match(agentRows, /profile 1\/1/);
+    assert.match(agentRows, /references: worker ×1/);
+    await agents.emit('session_shutdown');
+
     const env = { XDG_DATA_HOME: dataHome, LOCALAPPDATA: dataHome };
     const panel = fullscreen({ env });
     await panel.emit('session_start');
@@ -1157,6 +1232,179 @@ try {
       .flat()
       .find((line) => /I0009/.test(line.text ?? line));
     assert.equal(retro?.color, 'warning', 'a retrospective warning is a warning');
+    // The Initiatives tab: sizes, the derived state and, for jobs that are not completed, their rounds with one line per record.
+    const entryOf = (id, kind, fields = {}) => ({
+      id,
+      kind,
+      role: kind === 'attempt' ? 'worker' : 'reviewer',
+      model: 'unknown',
+      modelSource: 'unknown',
+      effort: 'unknown',
+      runs: [],
+      verdict: 'unknown',
+      outcome: 'unknown',
+      ...fields,
+    });
+    const tabbed = {
+      initiatives: [
+        {
+          id: 'I0200',
+          title: 'Tabs',
+          status: 'parsed',
+          jobs: [
+            {
+              id: 'J001',
+              status: 'completed',
+              size: 'S',
+              dependsOn: [],
+              rounds: [{ round: 1, reviewRound: 1, entries: [entryOf('A009', 'attempt', { outcome: 'complete' })] }],
+            },
+            {
+              id: 'J002',
+              status: 'in-review',
+              size: 'M',
+              dependsOn: ['J001'],
+              rounds: [
+                {
+                  round: 1,
+                  reviewRound: 1,
+                  entries: [
+                    entryOf('A001', 'attempt', {
+                      outcome: 'complete',
+                      verdict: 'passed',
+                      model: 'sonnet',
+                      effort: 'high',
+                    }),
+                    entryOf('V001', 'review', {
+                      outcome: 'complete',
+                      verdict: 'changes-requested',
+                      model: 'opus',
+                      effort: 'xhigh',
+                    }),
+                  ],
+                },
+                {
+                  round: 2,
+                  reviewRound: 1,
+                  entries: [
+                    entryOf('A002', 'attempt', { verdict: 'running' }),
+                    entryOf('A003', 'attempt', { outcome: 'blocked', verdict: 'failed' }),
+                    entryOf('A004', 'attempt', { outcome: 'partial', verdict: 'partial' }),
+                    entryOf('A005', 'attempt'),
+                  ],
+                },
+              ],
+            },
+            { id: 'J003', status: 'ready', size: 'XS', dependsOn: ['J002'], rounds: [] },
+          ],
+        },
+      ],
+      unopened: [],
+      retrospectivePending: [],
+      stateDir: '/s',
+    };
+    const tabbedPlans = new Map([
+      [
+        'I0200',
+        plan('I0200', 'Tabs', [
+          ['J001', 'completed'],
+          ['J002', 'in-review', 'J001'],
+          ['J003', 'in-review', 'J002'],
+        ]),
+      ],
+    ]);
+    const shown = (cards) => cards.flat().map((line) => (typeof line === 'string' ? { text: line } : line));
+    const initiativeLines = shown(extension.panelCards(tabbed, tabbedPlans, { shown: [], omitted: 0 }));
+    for (const expectedLine of [
+      { color: 'success', text: 'J001(S) completed' },
+      { text: 'J002(M) in-review' },
+      { text: 'J003(XS) ready to integrate' },
+      { color: 'success', text: 'r1·R1 A001 complete · sonnet · high' },
+      { color: 'warning', text: 'r1·R1 V001 complete · opus · xhigh · changes-requested' },
+      { color: 'dim', text: 'r2·R1 A002 running' },
+      { color: 'error', text: 'r2·R1 A003 blocked' },
+      { color: 'warning', text: 'r2·R1 A004 partial' },
+      { color: 'dim', text: 'r2·R1 A005 no result' },
+    ])
+      assert.deepEqual(
+        initiativeLines.find((line) => line.text === expectedLine.text),
+        expectedLine,
+        expectedLine.text,
+      );
+    assert.equal(
+      initiativeLines.some((line) => /A009/.test(line.text)),
+      false,
+      'a completed job stays without its rounds',
+    );
+
+    // The Agents tab: the coordinator, then one row per role with its run count, profile mark and what the runs used.
+    const used = (usedSkills, usedReferences, usedHostGuides = {}) => ({
+      found: true,
+      usedSkills,
+      usedReferences,
+      usedHostGuides,
+    });
+    const lost = { found: false, usedSkills: 'unknown', usedReferences: 'unknown', usedHostGuides: 'unknown' };
+    const usedRun = (id, usage) => ({ host: 'claude', kind: 'agent', id, usage });
+    const agentSnapshot = {
+      initiatives: [
+        {
+          id: 'I0200',
+          jobs: [
+            {
+              rounds: [
+                {
+                  entries: [
+                    {
+                      role: 'worker',
+                      runs: [
+                        usedRun(
+                          'a1',
+                          used(
+                            { 'isswf-tdd': 1 },
+                            { '.agents/roles/worker.md': 1, '.agents/roles/references/tdd.md': 1 },
+                          ),
+                        ),
+                        usedRun('a2', used({ 'isswf-tdd': 1 }, {})),
+                        usedRun('a3', lost),
+                      ],
+                    },
+                    { role: 'reviewer', runs: [usedRun('r1', used({}, {}))] },
+                    { role: 'unknown', runs: [usedRun('u1', lost)] },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const own = used({ 'isswf-coordinator': 1 }, { '.agents/roles/worker.md': 1 });
+    assert.deepEqual(extension.agentCards(agentSnapshot, own), [
+      [{ color: 'accent', text: 'coordinator' }, 'skills: isswf-coordinator ×1', 'references: worker ×1'],
+      [
+        { color: 'accent', text: 'worker · 3 runs' },
+        { color: 'warning', text: 'profile 1/2' },
+        { color: 'dim', text: '1 unresolved' },
+        'skills: isswf-tdd ×2',
+        'references: tdd ×1, worker ×1',
+      ],
+      [
+        { color: 'accent', text: 'reviewer · 1 run' },
+        { color: 'warning', text: 'profile 0/1' },
+        { color: 'dim', text: 'no reads' },
+      ],
+      [{ color: 'accent', text: 'unknown · 1 run' }, 'skills: unknown', 'references: unknown', 'host guides: unknown'],
+    ]);
+    assert.deepEqual(extension.agentCards({ initiatives: [] }, undefined), [
+      [{ color: 'accent', text: 'coordinator' }, 'skills: unknown', 'references: unknown', 'host guides: unknown'],
+    ]);
+    assert.deepEqual(extension.agentCards({ initiatives: [] }, used({}, {})), [
+      [
+        { color: 'accent', text: 'coordinator' },
+        { color: 'dim', text: 'no reads' },
+      ],
+    ]);
     const railWidths = { 139: undefined, 140: 42, 160: 48, 250: 64 };
     for (const [columns, rail] of Object.entries(railWidths)) {
       const lines = tagged(Number(columns), 36);
@@ -1179,6 +1427,27 @@ try {
     assert.notEqual(panel.frame().text, wide);
     assert.equal(panel.key('escape'), true);
     assert.equal(panel.tui.focus, panel.editor);
+    // Tab switches the Initiatives and Agents tabs in browsing mode only; outside it Pi's editor keeps the key.
+    assert.equal(panel.key('tab'), false, 'outside browsing the editor keeps tab');
+    assert.match(panel.frame().text, /\[Initiatives\] Agents/);
+    assert.match(tagged(160, 80), /<accent>\[Initiatives\]<\/accent> <dim>Agents<\/dim>/);
+    panel.key('f6');
+    assert.equal(panel.key('tab'), true);
+    // Reaching the Agents tab redraws in the background; let it finish before the next event.
+    await new Promise((settle) => setTimeout(settle, 100));
+    const agentsTab = panel.frame().text;
+    assert.match(agentsTab, /Initiatives \[Agents\] · Tab/);
+    assert.match(agentsTab, /coordinator/);
+    assert.match(agentsTab, /skills: isswf-coordinator ×1/, 'the coordinator row counts this session branch');
+    assert.doesNotMatch(agentsTab, /J002 blocked/);
+    panel.key('escape');
+    assert.equal(panel.key('tab'), false);
+    assert.match(panel.frame().text, /Initiatives \[Agents\]/, 'leaving browsing keeps the tab');
+    panel.key('f6');
+    assert.equal(panel.key('tab'), true);
+    assert.match(panel.frame().text, /\[Initiatives\] Agents/);
+    assert.match(panel.frame().text, /J002 blocked/);
+    panel.key('escape');
     panel.key('f7');
     assert.deepEqual(panel.frame(), { widths: { chat: 160, editor: 160 }, text: '' });
     panel.key('f7');
