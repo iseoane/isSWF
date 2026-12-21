@@ -956,6 +956,72 @@ assert.match(
       );
       assert.notEqual(output.permissionDecisionReason, '', label);
     }
+    // A read-only role's hook (`--read-only`, no assignment): every apply_patch is denied, a shell call goes through the command guard, and the three bound evidence tools
+    // are allowed only when the launch bound them (`--evidence`); any other tool is denied.
+    {
+      const evidenceTools = ['identity', 'diff', 'content'].map((tool) => `mcp__isswf_git_evidence__${tool}`);
+      const readOnly = (input, flags = ['--read-only']) => hook(input, flags);
+      const refused = (result, label) => {
+        assert.equal(result.status, 0, `${label}: ${result.stderr}`);
+        const output = JSON.parse(result.stdout).hookSpecificOutput;
+        assert.deepEqual(
+          [output.permissionDecision, typeof output.permissionDecisionReason],
+          ['deny', 'string'],
+          label,
+        );
+        assert.notEqual(output.permissionDecisionReason, '', label);
+        return output.permissionDecisionReason;
+      };
+      const allowed = (result, label) => assert.deepEqual([result.status, result.stdout], [0, ''], label);
+      for (const flags of [['--read-only'], ['--read-only', '--evidence']]) {
+        const mode = flags.join(' ');
+        const reason = refused(
+          readOnly(event('apply_patch', { command: patch('*** Add File: src/ok.txt', '+x') }), flags),
+          `${mode}: an edit inside the checkout`,
+        );
+        assert.match(reason, /read-only/u, `${mode}: the reason names the read-only role`);
+        refused(readOnly(event('web_search', { query: 'x' }), flags), `${mode}: an unknown tool`);
+        refused(readOnly(event('mcp__other__identity', {}), flags), `${mode}: another server's tool`);
+        refused(readOnly(event('mcp__isswf_git_evidence__other', {}), flags), `${mode}: another tool of the server`);
+        refused(readOnly('{not json', flags), `${mode}: malformed input`);
+        assert.equal(
+          readOnly(event('Bash', { command: install }), flags).stdout,
+          denial(guardCommand(install).deny),
+          mode,
+        );
+        assert.equal(
+          readOnly(event('Bash', { command: waiting }), flags).stdout,
+          denial(guardCommand(waiting).deny),
+          mode,
+        );
+        refused(readOnly(event('Bash', {}), flags), `${mode}: a Bash call without a command`);
+        for (const command of ['ls -la', 'git status --short', 'git diff HEAD~1 -- src']) {
+          allowed(readOnly(event('Bash', { command }), flags), `${mode}: a plain read command is allowed: ${command}`);
+        }
+        allowed(
+          readOnly(event('Bash', { command: 'ls' }, other), flags),
+          `${mode}: no assignment, so a command runs in any directory`,
+        );
+      }
+      for (const tool of evidenceTools) {
+        allowed(readOnly(event(tool, {}), ['--read-only', '--evidence']), `a bound evidence tool is allowed: ${tool}`);
+        refused(readOnly(event(tool, {})), `an unbound launch denies ${tool}`);
+        refused(hook(event(tool, {})), `a worker denies ${tool}`);
+      }
+      // The flag order and an assignment do not turn the mode off or let an unbound launch allow the evidence tools.
+      allowed(readOnly(event(evidenceTools[0], {}), ['--evidence', '--read-only']), 'the flag order does not matter');
+      refused(readOnly(event(evidenceTools[0], {}), ['--evidence']), '--evidence alone is no read-only mode');
+      refused(
+        readOnly(event('apply_patch', { command: patch('*** Add File: src/ok.txt', '+x') }), [
+          '--read-only',
+          '--checkout',
+          checkout,
+          '--branch',
+          'assigned',
+        ]),
+        'an assignment does not allow a patch to a read-only role',
+      );
+    }
     // Without the assigned checkout and branch the guards have nothing to compare with, so even a plain call is denied.
     for (const args of [
       [],

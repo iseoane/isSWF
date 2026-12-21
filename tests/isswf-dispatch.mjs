@@ -1366,14 +1366,83 @@ try {
     assert.equal(missing.code, 'selection-refused');
   }
 
-  // A read-only role on Codex is refused before launch until I0121 J002 adds a mechanism for it.
-  for (const role of ['isswf-reviewer', 'isswf-researcher', 'isswf-planner']) {
+  // A read-only role on Codex launches under the read-only sandbox with `--deny-all` and the read-only hook; only the worker keeps `danger-full-access`.
+  const readOnlyHookCommand = (flags) =>
+    `${quoteArg(process.execPath)} ${quoteArg(join(realSource, 'tools/isswf-codex-guard-hook.mjs'))} ${flags}`;
+  const evidenceToolNames = ['identity', 'diff', 'content'].map((tool) => `mcp__isswf_git_evidence__${tool}`);
+  const codexNotice = (tools) =>
+    `Tools available in this launch: ${tools.join(', ')}. Bash runs in a read-only sandbox, so a command that writes fails. Every other tool, including apply_patch, is denied; do not call one.`;
+  const codexConfigOf = async (name) =>
+    JSON.parse(JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8')).env.CODEX_CONFIG);
+  for (const role of ['isswf-researcher', 'isswf-planner']) {
     const name = `codex-read-only-${role}`;
-    const refusal = await codexLaunch(name, { role });
-    assert.equal(refusal.code, 'read-only-mechanism-missing', `${role}: ${refusal.code ?? refusal.status}`);
-    assert.ok(refusal.message.includes('I0121 J002'), refusal.message);
+    const result = await codexLaunch(name, { role, task: baseTask() });
+    assert.equal(result.status, 'finished', `${role}: ${result.code ?? ''} ${result.message ?? result.reason ?? ''}`);
+    assert.ok(result.argv.includes('--deny-all'), `${role}: acpx refuses escalation and file-change requests`);
+    assert.equal(result.argv.includes('--mcp-config'), false, `${role}: no evidence server`);
+    assert.equal(result.evidence, undefined, `${role}: only a reviewer carries an evidence route`);
+    const config = await codexConfigOf(name);
+    assert.equal(config.sandbox_mode, 'read-only', role);
+    assert.deepEqual(Object.keys(config).sort(), ['hooks', 'sandbox_mode'], role);
+    assert.equal(config.hooks.PreToolUse[0].hooks[0].command, readOnlyHookCommand('--read-only'), role);
+    assert.deepEqual(config.hooks.state, { [HOOK_KEY]: { trusted_hash: HOOK_HASH } }, `${role}: the hook is trusted`);
+    const prompt = await savedPrompt(name);
+    assert.ok(prompt.includes(`\n\n${codexNotice(['Bash'])}`), `${role}: the notice names Bash only: ${prompt}`);
+    assert.equal(JSON.parse(await readFile(join(recordDirFor(name), 'run.json'), 'utf8')).role, role);
+  }
+  {
+    const name = 'codex-worker-unchanged';
+    const result = await codexLaunch(name);
+    assert.equal(result.argv.includes('--deny-all'), false, 'a worker launch keeps its argv');
+    const config = await codexConfigOf(name);
+    assert.equal(config.sandbox_mode, 'danger-full-access');
+    assert.ok(config.hooks.PreToolUse[0].hooks[0].command.includes(' --checkout '));
+    assert.equal(config.hooks.PreToolUse[0].hooks[0].command.includes('--read-only'), false);
+  }
+  // On Windows the read-only launch passes the same arguments through the positional agent.
+  {
+    const name = 'codex-read-only-windows';
+    const result = await codexLaunch(name, { role: 'isswf-planner', task: baseTask(), platform: 'win32' });
+    assert.equal(result.status, 'finished', `${result.code ?? ''} ${result.message ?? result.reason ?? ''}`);
+    assert.ok(result.argv.includes('--deny-all'));
+    assert.equal(result.argv.includes('--agent'), false);
+    assert.equal(result.argv[result.argv.indexOf('codex') + 1], 'exec');
+    assert.equal((await codexConfigOf(name)).sandbox_mode, 'read-only');
+  }
+  // An operator entry under the evidence server's name is refused before any record or adapter, for every role.
+  for (const role of ['isswf-researcher', 'isswf-worker']) {
+    const name = `codex-operator-evidence-${role}`;
+    const refusal = await codexLaunch(name, {
+      role,
+      task: role === 'isswf-worker' ? workerTask() : baseTask(),
+      env: {
+        ...envFor(name, 'ok'),
+        CODEX_CONFIG: JSON.stringify({ mcp_servers: { isswf_git_evidence: { command: 'node' } } }),
+      },
+    });
+    assert.equal(refusal.code, 'codex-config-conflict', `${role}: ${refusal.code ?? refusal.status}`);
     assert.equal(await exists(recordDirFor(name)), false, `${role}: a refusal writes no record`);
     assert.equal(await exists(envFor(name, 'ok').STANDIN_RECORD), false, `${role}: no adapter started`);
+  }
+  {
+    const name = 'codex-operator-mcp-invalid';
+    const refusal = await codexLaunch(name, {
+      role: 'isswf-researcher',
+      task: baseTask(),
+      env: { ...envFor(name, 'ok'), CODEX_CONFIG: JSON.stringify({ mcp_servers: 'x' }) },
+    });
+    assert.equal(refusal.code, 'codex-config-invalid', `${refusal.code ?? refusal.status}`);
+  }
+  // The hook trust is confirmed for a read-only launch too.
+  {
+    const name = 'codex-read-only-untrusted';
+    const refusal = await codexLaunch(name, {
+      role: 'isswf-researcher',
+      task: baseTask(),
+      env: { ...envFor(name, 'ok'), STANDIN_CODEX_MODE: 'untrusted' },
+    });
+    assert.equal(refusal.code, 'codex-hook-untrusted', `${refusal.code ?? refusal.status}`);
+    assert.equal(await exists(recordDirFor(name)), false, 'a refusal writes no record');
   }
 
   // The CLI names codex among the agents it accepts.
@@ -2099,6 +2168,62 @@ try {
       git('reset', '--hard', candidate);
     }
 
+    // A bound Codex reviewer gets the evidence server in the child's CODEX_CONFIG with the bindings, auto-approval and the three tools only; its hook allows exactly those tools.
+    {
+      const name = 'reviewer-codex';
+      const codexTask = taskFor((await handoff('codex')).promptLines);
+      const result = await codexLaunch(name, {
+        role: 'isswf-reviewer',
+        task: codexTask,
+        env: { ...envFor(name, 'ok'), CODEX_CONFIG: JSON.stringify({ mcp_servers: { other: { command: 'x' } } }) },
+      });
+      assert.equal(result.status, 'finished', `${result.code ?? ''} ${result.message ?? result.reason ?? ''}`);
+      assert.equal(result.evidence, 'codex-config');
+      assert.equal(result.role, 'isswf-reviewer');
+      assert.ok(result.argv.includes('--deny-all'));
+      assert.equal(result.argv.includes('--mcp-config'), false, 'Codex receives the server through CODEX_CONFIG');
+      const recorded = JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
+      assert.equal(recorded.env.ISSWF_GIT_EVIDENCE_BINDINGS, undefined, 'an inherited binding does not reach Codex');
+      const config = JSON.parse(recorded.env.CODEX_CONFIG);
+      assert.equal(config.sandbox_mode, 'read-only');
+      assert.equal(config.hooks.PreToolUse[0].hooks[0].command, readOnlyHookCommand('--read-only --evidence'));
+      assert.deepEqual(
+        Object.keys(config.mcp_servers).sort(),
+        ['isswf_git_evidence', 'other'],
+        'an operator server stays',
+      );
+      const server = config.mcp_servers.isswf_git_evidence;
+      assert.deepEqual(Object.keys(server).sort(), [
+        'args',
+        'command',
+        'default_tools_approval_mode',
+        'enabled_tools',
+        'env',
+      ]);
+      assert.equal(server.command, process.execPath);
+      assert.deepEqual(server.args, [join(realSource, 'tools/git-evidence-mcp.mjs')]);
+      assert.equal(server.default_tools_approval_mode, 'approve');
+      assert.deepEqual(server.enabled_tools, ['identity', 'diff', 'content']);
+      assert.deepEqual(Object.keys(server.env), ['ISSWF_GIT_EVIDENCE_BINDINGS']);
+      assertBindings(JSON.parse(server.env.ISSWF_GIT_EVIDENCE_BINDINGS));
+      const prompt = await savedPrompt(name);
+      assert.ok(prompt.includes(`\n\n${codexNotice(['Bash', ...evidenceToolNames])}`), prompt);
+      const runJson = JSON.parse(await readFile(join(recordDirFor(name), 'run.json'), 'utf8'));
+      assert.deepEqual([runJson.agent, runJson.role], ['codex', 'isswf-reviewer']);
+
+      const conflict = 'reviewer-codex-conflict';
+      const refusal = await codexLaunch(conflict, {
+        role: 'isswf-reviewer',
+        task: codexTask,
+        env: {
+          ...envFor(conflict, 'ok'),
+          CODEX_CONFIG: JSON.stringify({ mcp_servers: { isswf_git_evidence: { command: 'node' } } }),
+        },
+      });
+      assert.equal(refusal.code, 'codex-config-conflict', `${refusal.code ?? refusal.status}`);
+      assert.equal(await exists(recordDirFor(conflict)), false, 'a refusal writes no record');
+    }
+
     const piTask = taskFor((await handoff('pi')).promptLines);
     const piResult = await run('reviewer-pi', 'ok', { agent: 'pi', role: 'isswf-reviewer', task: piTask });
     assert.equal(piResult.status, 'finished');
@@ -2725,6 +2850,30 @@ try {
     assert.equal(unboundPi.evidence, 'unbound-handoff', 'an over-limit review is recorded as unbound');
     assert.match(unboundPi.note ?? '', /diff-output-limit/u, 'the unbound launch names the limit refusal');
     assert.equal(unboundPi.argv.includes('--mcp-config'), false, 'an unbound review attaches no evidence server');
+    const largeCodexHandoff = await reviewHandoff({
+      project,
+      initiative: 'I0001',
+      job: 'J001',
+      brief: BRIEF,
+      checkpoint,
+      base: oddCandidate,
+      candidate: largeCandidate,
+      out: join(root, 'handoff-large-codex'),
+      host: 'codex',
+    });
+    const unboundCodex = await codexLaunch('reviewer-over-limit-unbound-codex', {
+      role: 'isswf-reviewer',
+      task: `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${oddCandidate}\n${largeCodexHandoff.promptLines.join('\n')}\n`,
+    });
+    assert.equal(unboundCodex.status, 'finished', `${unboundCodex.code ?? ''} ${unboundCodex.message ?? ''}`);
+    assert.equal(unboundCodex.evidence, 'unbound-handoff');
+    const unboundConfig = await codexConfigOf('reviewer-over-limit-unbound-codex');
+    assert.equal(unboundConfig.mcp_servers, undefined, 'an unbound review attaches no evidence server');
+    assert.equal(unboundConfig.hooks.PreToolUse[0].hooks[0].command, readOnlyHookCommand('--read-only'));
+    assert.ok(
+      (await savedPrompt('reviewer-over-limit-unbound-codex')).includes(`\n\n${codexNotice(['Bash'])}`),
+      'the notice names no evidence tool',
+    );
     assert.equal(
       unboundPi.argv.includes('--permission-policy'),
       false,
@@ -4058,7 +4207,7 @@ console.log(JSON.stringify({ result, descendantAlive, elapsedMs: Date.now() - st
     );
   }
 
-  // The Codex profiles: the worker names the tools its launch gives (`Bash`, `apply_patch`) and carries no extension list; the read-only roles name none until I0121 J002.
+  // The Codex profiles: the worker names the tools its launch gives (`Bash`, `apply_patch`) and carries no extension list; the read-only roles name none: their launch gives them Bash under the read-only sandbox and the bound evidence tools, which the launch notice names.
   {
     const profile = (role) => join(source, '.agents/hosts/codex/agents', `${role}.md`);
     for (const role of ['isswf-worker', 'isswf-reviewer', 'isswf-researcher', 'isswf-planner'])
@@ -4068,7 +4217,7 @@ console.log(JSON.stringify({ result, descendantAlive, elapsedMs: Date.now() - st
     assert.match(worker, /^tools: Bash, apply_patch$/mu);
     assert.match(worker, /Before task work, Read the shared `\.agents\/roles\/worker\.md`/u);
     for (const role of ['isswf-reviewer', 'isswf-researcher', 'isswf-planner'])
-      assert.doesNotMatch(await readFile(profile(role), 'utf8'), /^tools:/mu, `${role} names no tool before J002`);
+      assert.doesNotMatch(await readFile(profile(role), 'utf8'), /^tools:/mu, `${role} names no tool`);
     const mutatedCodex = join(root, 'mutated-codex-profiles');
     await cp(join(source, '.agents/hosts'), join(mutatedCodex, '.agents/hosts'), { recursive: true });
     const codexWorker = join(mutatedCodex, '.agents/hosts/codex/agents/isswf-worker.md');
@@ -4076,11 +4225,11 @@ console.log(JSON.stringify({ result, descendantAlive, elapsedMs: Date.now() - st
     const codexReviewer = join(mutatedCodex, '.agents/hosts/codex/agents/isswf-reviewer.md');
     await writeFile(
       codexReviewer,
-      (await readFile(profile('isswf-reviewer'), 'utf8')).replace(/^(name: .*)$/mu, '$1\ntools: Bash'),
+      (await readFile(profile('isswf-reviewer'), 'utf8')).replace(/^(name: .*)$/mu, '$1\ntools: Bash, apply_patch'),
     );
     assert.deepEqual(
       (await profileToolsOutsideLaunch(mutatedCodex)).map(({ host, role, tool }) => `${host}/${role}/${tool}`),
-      ['codex/isswf-worker/web_search', 'codex/isswf-reviewer/Bash'],
+      ['codex/isswf-worker/web_search', 'codex/isswf-reviewer/apply_patch'],
     );
   }
 
