@@ -6,7 +6,13 @@ import { createHash } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { setImmediate as yieldToLoop } from 'node:timers/promises';
 import { createRequire } from 'node:module';
-import { inFlightStates, parsePlan } from './isswf-plan-core.mjs';
+import {
+  inFlightStates,
+  parsePlan,
+  retrospectiveHintText,
+  retrospectiveSummary,
+  retrospectiveSummaryText,
+} from './isswf-plan-core.mjs';
 import { isCoordinatorSkill, isDirectorSkill } from './isswf-compaction-core.mjs';
 import {
   clean,
@@ -103,8 +109,15 @@ function initiativeLine({ id, title, status, jobs }) {
   return [`${clean(id)} ${clean(title)}`, ...parts].join(' · ');
 }
 
+/** The retrospective summary, ending with the hint to the file that sets the cutoff when the project sets none. */
+const summaryLine = (summary, cutoff, stateDir) =>
+  `${retrospectiveSummaryText(summary)}${cutoff === null ? ` · ${retrospectiveHintText(stateDir)}` : ''}`;
+
 /** The widget's lines for a snapshot: one per initiative, a count of the ones left out, one for the unopened and one for the closed initiatives without their retrospective line. */
-export function renderLines({ initiatives, unopened, retrospectivePending = [] }, max = MAX_LINES) {
+export function renderLines(
+  { initiatives, unopened, retrospectivePending = [], retrospectiveCutoff, stateDir },
+  max = MAX_LINES,
+) {
   const slots = max - (unopened.length ? 1 : 0) - (retrospectivePending.length ? 1 : 0);
   const shown = initiatives.length > slots ? initiatives.slice(0, slots - 1) : initiatives;
   const lines = shown.map(initiativeLine);
@@ -116,7 +129,9 @@ export function renderLines({ initiatives, unopened, retrospectivePending = [] }
         .map((item) => clean(item.id))
         .join(' ')}${unopened.length > UNOPENED_IDS ? ` +${unopened.length - UNOPENED_IDS}` : ''}`,
     );
-  if (retrospectivePending.length)
+  const summary = retrospectiveSummary(retrospectivePending.map((item) => clean(item.id)));
+  if (summary) lines.push(`⚠ ${summaryLine(summary, retrospectiveCutoff, stateDir)}`);
+  else if (retrospectivePending.length)
     lines.push(`⚠ retrospective line missing: ${retrospectivePending.map((item) => clean(item.id)).join(' ')}`);
   return lines;
 }
@@ -210,7 +225,7 @@ function compactRuns(runs, limit = MAX_LINES) {
   return runs.omitted ? [...lines, `+${runs.omitted} more subagents`] : lines;
 }
 
-function panelCards(snapshot, plans, runs) {
+export function panelCards(snapshot, plans, runs) {
   const cards = [];
   if (!runs || runs.incomplete) cards.push(['Run data unavailable']);
   else if (!runs.shown.length) cards.push(['No live subagents']);
@@ -244,7 +259,9 @@ function panelCards(snapshot, plans, runs) {
       cards.push(card);
     }
   }
-  for (const { id } of snapshot.retrospectivePending) cards.push([`${id} retrospective missing`]);
+  const summary = retrospectiveSummary(snapshot.retrospectivePending.map((item) => clean(item.id)));
+  if (summary) cards.push([summaryLine(summary, snapshot.retrospectiveCutoff, snapshot.stateDir)]);
+  else for (const { id } of snapshot.retrospectivePending) cards.push([`${id} retrospective missing`]);
   return cards;
 }
 

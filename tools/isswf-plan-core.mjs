@@ -234,6 +234,9 @@ export function retrospectiveFrom(text) {
     return 0;
   }
 }
+
+/** The `from` value of a `retrospectiveFrom` result that the file sets, null when it sets none. */
+export const retrospectiveCutoff = (from) => (from > 0 ? from : null);
 // The three answers references/closing.md records in `## Decisions` when an initiative closes.
 const RETROSPECTIVE_LINE =
   /^- (?:Operator \S+: retrospective (?:skipped at close\.|accepted\b)|Coordinator \S+: retrospective skipped at close \(no answer\)\.)/mu;
@@ -259,6 +262,30 @@ export function retrospectiveMissing(id, markdown, from = 0) {
   if (!jobs.length || jobs.some((job) => job.reportedStatus !== 'completed')) return false;
   const decisions = decisionLines(markdown);
   return decisions === undefined || !RETROSPECTIVE_LINE.test(decisions.join('\n'));
+}
+
+const RETROSPECTIVE_SUMMARY_FROM = 3;
+
+/** The one warning that replaces a line per initiative when `ids` (the closed initiatives without their retrospective line, in snapshot order) holds three or more: the count, the first three and how many remain. Undefined for fewer, which each pane lists as before. */
+export function retrospectiveSummary(ids) {
+  if (ids.length < RETROSPECTIVE_SUMMARY_FROM) return undefined;
+  return { count: ids.length, shown: ids.slice(0, 3), rest: ids.length - 3 };
+}
+
+/** The English text of a `retrospectiveSummary` result, in the form of the unopened line: `5 retrospective lines missing: I0045 I0046 I0047 +2`. */
+export function retrospectiveSummaryText({ count, shown, rest }) {
+  return `${count} retrospective lines missing: ${shown.join(' ')}${rest ? ` +${rest}` : ''}`;
+}
+
+/** The file that sets the cutoff, as `<state>/retrospective.json`, for a state directory name (`.isswf`, `.factory`) or the project's `initiatives` path. */
+export function retrospectiveFile(stateDir) {
+  const parts = stateDir.split(/[\\/]/u).filter(Boolean);
+  return `${parts.at(-1) === 'initiatives' ? parts.at(-2) : parts.at(-1)}/retrospective.json`;
+}
+
+/** The hint that ends a `retrospectiveSummaryText` line when the project sets no cutoff: `set "from" in .factory/retrospective.json`. */
+export function retrospectiveHintText(stateDir) {
+  return `set "from" in ${retrospectiveFile(stateDir)}`;
 }
 
 /** The list items of `## Decisions` that name the retrospective as skipped or accepted, when `retrospectiveMissing` reports the plan: answers in a form `isswf-status` does not read. [] otherwise. */

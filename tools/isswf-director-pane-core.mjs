@@ -1,5 +1,6 @@
 // No Node imports: the Claude hooks runtime loads this module with only its injected fs, and the Pi pane
 // extension shares it so both hosts draw the director pane from the same reads and the same lines.
+import { retrospectiveHintText, retrospectiveSummary, retrospectiveSummaryText } from './isswf-plan-core.mjs';
 import { joiner, portfolioInitiative, readInitiatives } from './isswf-snapshot-core.mjs';
 
 const MAX_BYTES = 1024 * 1024;
@@ -404,9 +405,10 @@ export async function readPortfolio(fs, { file, state } = {}) {
       continue;
     }
     try {
-      const { initiatives } = await readInitiatives(entry.path, fs);
+      const { initiatives, retrospectiveCutoff } = await readInitiatives(entry.path, fs);
       projects.push({
         ...project,
+        retrospectiveCutoff,
         initiatives: initiatives
           .filter((initiative) => !initiative.missing)
           .map((initiative) =>
@@ -480,13 +482,22 @@ function projectLines({ projects = [], error } = {}) {
     }
     const open = project.initiatives.filter((initiative) => initiative.open).length;
     lines.push(`${path} · ${open} open`);
+    const retrospective = retrospectiveSummary(
+      project.initiatives
+        .filter((initiative) => initiative.retrospectivePending)
+        .map((initiative) => clean(initiative.id, 16)),
+    );
+    if (retrospective) {
+      const hint = project.retrospectiveCutoff === null ? ` · ${retrospectiveHintText(project.stateDir)}` : '';
+      lines.push(`  ⚠ ${retrospectiveSummaryText(retrospective)}${hint}`);
+    }
     for (const initiative of project.initiatives) {
       const id = clean(initiative.id, 16);
       if (initiative.status === 'unknown') {
         lines.push(`  ${id} · plan unreadable`);
         continue;
       }
-      if (initiative.retrospectivePending)
+      if (initiative.retrospectivePending && !retrospective)
         lines.push(`  ${id} ${clean(initiative.title)} · retrospective line missing`);
       if (!initiative.open) continue;
       const counts = STATUS_ORDER.filter((status) => initiative.counts?.[status])

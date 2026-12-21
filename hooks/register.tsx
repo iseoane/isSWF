@@ -27,7 +27,7 @@ import { gateCoverage } from '../tools/isswf-handoff-coverage-core.mjs';
 import { findUndispatched, freshUndispatched, undispatchedWarning } from '../tools/isswf-undispatched-core.mjs';
 import { checkRecordLocation, guardRecord } from '../tools/isswf-record-guard-core.mjs';
 import { checkCodegraphCall, isCodegraphExplore } from '../tools/isswf-codegraph-guard-core.mjs';
-import { inFlightStates } from '../tools/isswf-plan-core.mjs';
+import { inFlightStates, retrospectiveFile, retrospectiveSummary } from '../tools/isswf-plan-core.mjs';
 import { initiativeIdsIn, initiativesDir, joiner, readSnapshot } from '../tools/isswf-snapshot-core.mjs';
 import {
   compareBrief,
@@ -120,6 +120,8 @@ const LABELS = {
     ready: 'listo para integrar',
     inactive: 'No activas',
     retrospectiveMissing: 'falta la línea de retrospectiva',
+    retrospectivesMissing: (count: number) => `faltan ${count} líneas de retrospectiva`,
+    retrospectiveHint: (file: string) => `define "from" en ${file}`,
     tabs: { initiatives: 'Iniciativas', agents: 'Agentes', files: 'Archivos' } as Record<string, string>,
     on: 'sí',
     off: 'no',
@@ -177,6 +179,8 @@ const LABELS = {
     ready: 'ready to integrate',
     inactive: 'Inactive',
     retrospectiveMissing: 'retrospective line missing',
+    retrospectivesMissing: (count: number) => `${count} retrospective lines missing`,
+    retrospectiveHint: (file: string) => `set "from" in ${file}`,
     tabs: { initiatives: 'Initiatives', agents: 'Agents', files: 'Files' } as Record<string, string>,
     on: 'yes',
     off: 'no',
@@ -1323,6 +1327,7 @@ export const register: Register = (on, options) => {
     const unopenedCards = snapshot.unopened.filter((u: any) => pinned.includes(u.id));
     const started = snapshot.initiatives.filter((i: any) => !cards.includes(i));
     const unopened = snapshot.unopened.filter((u: any) => !unopenedCards.includes(u));
+    const retrospective = retrospectiveSummary(snapshot.retrospectivePending.map((r: any) => r.id));
     // Plan order is the only completion order the records give, so the last completed jobs in it are the recent ones.
     const recentOf = (initiative: any) =>
       initiative.jobs.filter((j: any) => j.status === 'completed').slice(-RECENT_COMPLETED);
@@ -1715,11 +1720,17 @@ export const register: Register = (on, options) => {
             </Text>
           ))}
         </Box>
-        {snapshot.retrospectivePending.map((r: any) => (
+        {retrospective ? (
           <Text color="warning">
-            ⚠ {r.id} · {r.title} · {t.retrospectiveMissing}
+            {`⚠ ${t.retrospectivesMissing(retrospective.count)}: ${retrospective.shown.join(' ')}${retrospective.rest ? ` +${retrospective.rest}` : ''}${snapshot.retrospectiveCutoff === null ? ` · ${t.retrospectiveHint(retrospectiveFile(snapshot.stateDir))}` : ''}`}
           </Text>
-        ))}
+        ) : (
+          snapshot.retrospectivePending.map((r: any) => (
+            <Text color="warning">
+              ⚠ {r.id} · {r.title} · {t.retrospectiveMissing}
+            </Text>
+          ))
+        )}
       </Box>
     );
   });

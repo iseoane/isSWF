@@ -14,16 +14,17 @@ Integration: initiative-branch
   - The release installs `@earendil-works/pi-tui` 1.10.0 beside `pi-coding-agent`.
   - The panel is `RAIL_WIDTH = 32` columns at 140 or more terminal columns. It renders plain text cards without theme colors.
   - The Claude pane (`hooks/register.tsx`) has Initiatives, Agents and Files tabs, described in `docs/en/installation.md` under "Initiatives pane".
+- 2026-12-21: J001 confirmed by the operator's screenshot of the side panel under the managed launcher. Width rule for J002, proposed by the coordinator and approved by the operator ("ok a tu propuesta"): the side panel takes 30 % of the terminal columns, rounded, at least 40 and at most 64; it still shows only at 140 columns or more, and the compact panel below the editor stays as it is.
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: S, recognize the managed bundle launcher
 - Objective: The Pi side panel mounts when Pi 1.10.0 runs through its managed launcher (`dist/bundle/cli.js`), as it does through `dist/cli.js`, and still falls back to the compact widget for any unrecognized layout
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the A001 worker in `i0120-j001-a001` from the initiative tip.
+- Next step: None.
 
 ### Acceptance
 
@@ -31,17 +32,18 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V001 pass (medium) at candidate c1b3bc20; job tier passed in 126 s with stamp at c04b37af; handoff coverage ok; operator screenshot 2026-12-21 shows the side panel under the managed launcher (criterion 5)
+- merge risk: medium (V001)
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: S, theme colors and a wider panel
 - Objective: The Pi side panel uses the active Pi theme's colors for states and warnings, as the Claude pane does, and is wide enough to read
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief. The coordinator proposes the width rule to the operator before dispatch.
+- Next step: Dispatch the A001 worker in `i0120-j002-a001` from the initiative tip.
 
 ### Acceptance
 
