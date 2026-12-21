@@ -74,17 +74,22 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: M, OpenCode worker dispatch
 - Objective: `isswf-dispatch --agent opencode --role isswf-worker` launches the installed `opencode acp` through the pinned acpx, with its model and effort from the dispatch selection, and writes the same run record and result as the other agents
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Integrate.
+- Next step: None.
 
 ### Acceptance
 
 - An `AGENTS` row and guard input for `opencode`, a required minimum OpenCode version checked before launch, OpenCode role profiles, and install steps in the docs in both languages. A read-only role on `opencode` is refused until J004. Stand-in tests. One real worker run on Linux recorded as evidence; Windows launch arguments covered by tests, and the native Windows run is I0115 J003.
+
+### Evidence
+
+- V002 pass (round 2, delta ce840cf9..f0b177a2) after V001 pass; job tier at c9171272 exit 0 in 286 s; live OpenCode worker run 16f088be (write and commit ok, npm install and webfetch refused by the guard plugin); coordinator replay of 4 RED/GREEN pairs and a negative control
+- merge risk: medium (V002)
 
 ## J004
 
