@@ -57,7 +57,7 @@ Integration: initiative-branch
 - Depends on: J001
 - Brief: [brief-r2.md](jobs/J002/brief-r2.md)
 - Blocker: None.
-- Next step: Delta review V002 of A003, then integrate.
+- Next step: Integrate J002 into `initiative/I0121`.
 
 ### Acceptance
 
