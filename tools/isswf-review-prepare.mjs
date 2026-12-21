@@ -466,12 +466,24 @@ async function assertRound({ target, id, round, base, candidate }) {
 // A check an attempt reports names the commit it ran at after the word "at".
 const RAN_AT = /\bat\s+(?:commit\s+)?([0-9a-f]{40})(?![0-9a-f])/giu;
 
-/** The latest attempt record of the job, the one under review, or undefined when the job has none. */
-async function latestAttempt(target) {
-  const names = (await readdir(join(target.root, ...target.relative.split('/'))).catch(() => []))
+/**
+ * The latest attempt record the candidate holds, the one under review, or undefined when the job has none anywhere. The job's records
+ * known anywhere (working directory, index, `HEAD`, branches) decide whether the candidate lacks one: a candidate without the latest
+ * record is refused, so a handoff never reviews an attempt the reviewer cannot read in the candidate.
+ */
+async function attemptUnderReview({ target, git, names, candidate }) {
+  const latestKnown = [...names]
     .filter((name) => /^A\d{3}\.md$/u.test(name))
-    .sort();
-  return names.at(-1)?.slice(0, -3);
+    .sort()
+    .at(-1)
+    ?.slice(0, -3);
+  const [held] = await candidateAttempts({ target, git, candidate });
+  if (latestKnown === undefined || held?.id >= latestKnown) return held;
+  throw recordError('candidate-without-attempt', {
+    field: latestKnown,
+    expected: candidate,
+    detail: `candidate ${candidate} ${held ? `holds ${held.id} as its latest attempt record` : 'holds no attempt record'}, and the job's latest is ${latestKnown}; commit ${latestKnown} on the job branch and prepare that commit.`,
+  });
 }
 
 /**
@@ -481,7 +493,7 @@ async function latestAttempt(target) {
  */
 async function assertRecordedChecks({ target, git, attempt, candidate }) {
   if (attempt === undefined) return;
-  const text = await readFile(join(target.root, ...target.relative.split('/'), `${attempt}.md`), 'utf8');
+  const { id, text } = attempt;
   const ranAt = new Map();
   for (const { entry } of reportedChecks(text))
     for (const match of entry.matchAll(RAN_AT))
@@ -491,13 +503,13 @@ async function assertRecordedChecks({ target, git, attempt, candidate }) {
     try {
       changed = git(['diff', '--name-only', '-z', commit, candidate]).split('\0').filter(Boolean);
     } catch {
-      throw recordError('commit-not-found', { field: attempt });
+      throw recordError('commit-not-found', { field: id });
     }
     if (changed.some((path) => !path.startsWith(`${target.state}/`)))
       throw recordError('recorded-checks-other-code', {
-        field: attempt,
+        field: id,
         expected: candidate,
-        detail: `${attempt} reports a check "at ${commit}" and the candidate differs from that commit in more than records; entry read: "${entry.slice(0, 160)}". ${ruleHint('recorded-checks-other-code', 'A')}`,
+        detail: `${id} reports a check "at ${commit}" and the candidate differs from that commit in more than records; entry read: "${entry.slice(0, 160)}". ${ruleHint('recorded-checks-other-code', 'A')}`,
       });
   }
 }
@@ -584,7 +596,7 @@ function reviewTask({
     '',
     `Review round: ${round}`,
     `Prior reviews: ${prior.length ? prior.join(', ') : 'none'}`,
-    `Attempt under review: ${attempt === undefined ? 'none' : join(target.root, ...target.relative.split('/'), `${attempt}.md`)}`,
+    `Attempt under review: ${attempt === undefined ? 'none' : `${target.relative}/${attempt.id}.md at candidate ${candidate}`}`,
     '',
     ...promptLines,
     '',
@@ -626,7 +638,8 @@ export async function prepareReview({
   if (run !== undefined && !knownRun(run)) throw recordError('invalid-run');
   const target = await jobTarget({ project, initiative, job });
   const git = await gitIn(target.root);
-  const prior = reviewIds(await recordNames(target, git));
+  const names = await recordNames(target, git);
+  const prior = reviewIds(names);
   const checkpointSha = resolveCommit(git, checkpoint, 'checkpoint');
   const candidateSha = resolveCommit(git, candidate, 'candidate');
   const sinceSha = since === undefined ? undefined : resolveCommit(git, since, 'since');
@@ -644,7 +657,7 @@ export async function prepareReview({
   baseSha = resolveCommit(git, baseSha, 'base');
   const id = await nextId({ project, initiative, job, kind: 'review' });
   await assertRound({ target, id, round: prior.length + 1, base: baseSha, candidate: candidateSha });
-  const attempt = await latestAttempt(target);
+  const attempt = await attemptUnderReview({ target, git, names, candidate: candidateSha });
   await assertRecordedChecks({ target, git, attempt, candidate: candidateSha });
   const priorTexts = await Promise.all(prior.map((id) => recordText(target, git, id).then((text) => text ?? '')));
   const allowed = await assertBriefChecks({ target, git, initiative, job, brief, checkpoint: checkpointSha });
