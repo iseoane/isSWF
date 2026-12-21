@@ -1,0 +1,70 @@
+// The OpenCode V2 plugin of an isSWF worker launch (OpenCode 2.5.1: a default export `{ id, setup(context) }`, `context.tool.hook("execute.before", callback)`; a callback that throws refuses the call).
+// The launch writes `plugins/isswf-guard.js` into the per-run OpenCode configuration directory: it imports this module and exports `createGuardPlugin(config)`.
+// Each call goes to the hook script in a Node process (`nodePath`), so the decision code is the one the other hosts run; a hook that cannot run, times out, exits non-zero
+// or prints anything but an explicit allow refuses the call. The plugin holds no secret: the checkout and branch are the task's assignment.
+import { spawn } from 'node:child_process';
+
+const HOOK_TIMEOUT_MS = 30_000;
+const PREFIX = 'isSWF OpenCode guard';
+
+function hookVerdict({ nodePath, hookScript, checkout, branch }, call) {
+  return new Promise((done) => {
+    const refuse = (detail) => done(`${PREFIX}: ${detail}; the call is refused`);
+    let child;
+    try {
+      child = spawn(nodePath, [hookScript, '--checkout', checkout, '--branch', branch], {
+        stdio: ['pipe', 'pipe', 'ignore'],
+        windowsHide: true,
+        shell: false,
+      });
+    } catch {
+      refuse('the hook script cannot be started');
+      return;
+    }
+    let output = '';
+    const timer = setTimeout(() => {
+      child.kill();
+      refuse('the hook script did not answer in time');
+    }, HOOK_TIMEOUT_MS);
+    child.on('error', () => {
+      clearTimeout(timer);
+      refuse('the hook script cannot be started');
+    });
+    child.stdin.on('error', () => {});
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', (chunk) => {
+      output += chunk;
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      let verdict;
+      try {
+        verdict = JSON.parse(output);
+      } catch {
+        refuse('the hook script printed no verdict');
+        return;
+      }
+      if (code === 0 && verdict?.allow === true) done(undefined);
+      else
+        done(
+          typeof verdict?.deny === 'string' && verdict.deny !== ''
+            ? verdict.deny
+            : `${PREFIX}: the hook script gave no allow; the call is refused`,
+        );
+    });
+    child.stdin.end(JSON.stringify(call));
+  });
+}
+
+/** The plugin definition for one worker launch: every tool call is decided by the hook script before it runs. */
+export function createGuardPlugin(config) {
+  return {
+    id: 'isswf-guard',
+    async setup(context) {
+      context.tool.hook('execute.before', async ({ tool, input }) => {
+        const denied = await hookVerdict(config, { tool, input, cwd: config.checkout });
+        if (denied !== undefined) throw new Error(denied);
+      });
+    },
+  };
+}
