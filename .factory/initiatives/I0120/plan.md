@@ -16,6 +16,7 @@ Integration: initiative-branch
   - The Claude pane (`hooks/register.tsx`) has Initiatives, Agents and Files tabs, described in `docs/en/installation.md` under "Initiatives pane".
 - 2026-12-21: J001 confirmed by the operator's screenshot of the side panel under the managed launcher. Width rule for J002, proposed by the coordinator and approved by the operator ("ok a tu propuesta"): the side panel takes 30 % of the terminal columns, rounded, at least 40 and at most 64; it still shows only at 140 columns or more, and the compact panel below the editor stays as it is.
 - 2026-12-21: AutoWakeUp stayed "unavailable" in the operator's Pi session after a DeepSeek turn on NaN failed with HTTP 402 and later turns ran on openai-codex. The coordinator read the cause in `autoWake`: a turn on a provider other than Anthropic or Codex, or a request that fails before its stream, marks the session ambiguous until the extension reloads. Asked "¿podemos incluir el que reconozca la cuota de NaN y OpenCode?", the coordinator proposed a job; the operator answered "1 ok, 2 sigue en unavailable, 3 olvidate de NaN": J005 in I0120, a quota that is not a 5-hour window stays "unavailable", and NaN is out of scope. OpenCode quota is recognized only from header names observed in a real OpenCode turn.
+- 2026-12-21: A diagnostic Pi extension (not committed) logged one session: an `opencode` (Zen) turn answered HTTP 402 with no quota header, and an `openai-codex` gpt-6.2-sol turn streamed over WebSocket with no `after_provider_response` event at all; its quota arrived as a `codex.rate_limits` stream event, which `autoWake` does not read, so the request stays pending and the session turns ambiguous. The operator then said: "no tengo suscripcion de go, tengo codex que uso en Pi y opencode zen (gratuidoto) en opencode". OpenCode Zen has no 5-hour window, so under the earlier decision it stays "unavailable" and J005 reads no OpenCode quota. J005 instead reads the Codex quota from the `codex.rate_limits` stream event, with field names taken from a logged real event, and keeps the recovery after unreadable providers and failed requests.
 - 2026-12-21: The operator answered "haz el 120 y reprobamos todo cuando ya este todo hecho": jobs J002-J005 integrate after a passing review without a per-job interactive check; the operator checks the whole panel in Pi once every job is integrated, before the pull request merges.
 
 ## J001
@@ -97,16 +98,16 @@ Integration: initiative-branch
 ## J005
 
 - Status: pending
-- Size: M, AutoWakeUp provenance and OpenCode quota
-- Objective: AutoWakeUp in Pi recovers after a turn on a provider it cannot read or a request that fails before its stream, and reads the 5-hour quota of OpenCode when OpenCode reports one
+- Size: M, AutoWakeUp provenance and Codex WebSocket quota
+- Objective: AutoWakeUp in Pi recovers after a turn on a provider it cannot read or a request that fails before its stream, and reads the Codex 5-hour quota that Codex WebSocket streams report in a `codex.rate_limits` event
 - Depends on: J004
 - Brief: [brief-r1.md](jobs/J005/brief-r1.md) (pending until prepared)
 - Blocker: None.
-- Next step: Ask the operator for one OpenCode turn that records the quota header names, then prepare the brief.
+- Next step: Ask the operator for one gpt-6.2-sol turn under the diagnostic extension that logs the `codex.rate_limits` field names, then prepare the brief.
 
 ### Acceptance
 
-- A turn on an unrecognized provider, or a request that ends without a stream, no longer leaves AutoWakeUp unavailable for later Anthropic, Codex or OpenCode turns; overlapping or interrupted exchanges still refuse a sample. A quota that is not a 5-hour window shows as unavailable. OpenCode is read only from header names observed in a real turn, recorded by name without values or credentials. NaN is out of scope. Tests and docs in both languages.
+- A turn on an unrecognized provider, or a request that ends without a stream, no longer leaves AutoWakeUp unavailable for later Anthropic or Codex turns; overlapping or interrupted exchanges still refuse a sample. A Codex turn over WebSocket yields its 5-hour quota from the `codex.rate_limits` stream event, read only from field names observed in a real event. A quota that is not a 5-hour window, OpenCode Zen included, shows as unavailable. NaN is out of scope. Tests and docs in both languages.
 
 ### Evidence
 
