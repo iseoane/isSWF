@@ -1,10 +1,9 @@
-// Prepares the Codex launch of an isSWF worker: the PreToolUse guard hook, its trust and the sandbox roots, all passed through CODEX_CONFIG.
-import { execFile, spawn } from 'node:child_process';
+// Prepares the Codex launch of an isSWF worker: the PreToolUse guard hook, its trust and the sandbox mode, all passed through CODEX_CONFIG.
+import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { join } from 'node:path';
 
 const PROBE_TIMEOUT_MS = 30_000;
-const GIT_TIMEOUT_MS = 20_000;
 const HOOK_SCRIPT = 'tools/isswf-codex-guard-hook.mjs';
 const fail = (code, detail) => Object.assign(Error(detail ?? code), { code });
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -20,16 +19,6 @@ function toToml(value) {
       .join(', ')} }`;
   return JSON.stringify(value);
 }
-
-const gitCommonDir = (checkout) =>
-  new Promise((done) => {
-    execFile(
-      'git',
-      ['rev-parse', '--path-format=absolute', '--git-common-dir'],
-      { cwd: checkout, timeout: GIT_TIMEOUT_MS, windowsHide: true, encoding: 'utf8' },
-      (error, stdout) => done(error ? undefined : stdout.trim()),
-    );
-  });
 
 /** The command that starts Codex's app-server: `CODEX_PATH` as given, else the `@openai/codex` the adapter resolves. */
 function codexCommand(env, adapterBin) {
@@ -120,7 +109,9 @@ const sessionHook = (hooks) => {
 };
 
 /**
- * Builds the CODEX_CONFIG a Codex worker launches with: the guard hook, its trust (confirmed against the app-server) and, in a linked worktree, the Git common directory as a writable root.
+ * Builds the CODEX_CONFIG a Codex worker launches with: the guard hook, its trust (confirmed against the app-server) and no OS sandbox.
+ * Codex's workspace-write sandbox keeps `.git` (followed through a linked worktree's gitdir pointer) and `.agents` read-only whatever the
+ * writable roots, so a worker could neither commit nor edit factory resources; the hook is its boundary, as the guards are for Claude and Pi.
  * Refuses `codex-config-invalid`, `codex-config-conflict`, `codex-hook-probe-failed` and `codex-hook-untrusted` before anything is launched.
  */
 export async function prepareCodexHookLaunch({ checkout, factoryRoot, env, adapterBin }) {
@@ -133,11 +124,12 @@ export async function prepareCodexHookLaunch({ checkout, factoryRoot, env, adapt
     }
     if (!isPlainObject(config)) throw fail('codex-config-invalid', 'CODEX_CONFIG must be a JSON object');
   }
-  if (Object.hasOwn(config, 'hooks'))
-    throw fail(
-      'codex-config-conflict',
-      'CODEX_CONFIG already sets hooks; the dispatch owns the Codex hook configuration',
-    );
+  for (const key of ['hooks', 'sandbox_mode'])
+    if (Object.hasOwn(config, key))
+      throw fail(
+        'codex-config-conflict',
+        `CODEX_CONFIG already sets ${key}; the dispatch owns the Codex hook and sandbox configuration`,
+      );
   const command = `${quoteCommandArg(process.execPath)} ${quoteCommandArg(join(factoryRoot, HOOK_SCRIPT))} --checkout ${quoteCommandArg(checkout)}`;
   const hooks = { PreToolUse: [{ matcher: '', hooks: [{ type: 'command', command }] }] };
   const codex = codexCommand(env, adapterBin);
@@ -150,18 +142,5 @@ export async function prepareCodexHookLaunch({ checkout, factoryRoot, env, adapt
       'codex-hook-untrusted',
       'the Codex app-server does not trust the isSWF guard hook, so it would be skipped',
     );
-  const common = await gitCommonDir(checkout);
-  const outside =
-    common !== undefined && isAbsolute(common) && relative(resolve(checkout), resolve(common)).startsWith('..');
-  const workspace = isPlainObject(config.sandbox_workspace_write) ? config.sandbox_workspace_write : {};
-  const roots = Array.isArray(workspace.writable_roots) ? workspace.writable_roots : [];
-  const sandbox = outside
-    ? {
-        sandbox_workspace_write: {
-          ...workspace,
-          writable_roots: [...roots, ...(roots.includes(common) ? [] : [common])],
-        },
-      }
-    : {};
-  return { env: { CODEX_CONFIG: JSON.stringify({ ...config, ...sandbox, hooks: trusted }) } };
+  return { env: { CODEX_CONFIG: JSON.stringify({ ...config, sandbox_mode: 'danger-full-access', hooks: trusted }) } };
 }
