@@ -1102,4 +1102,177 @@ assert.match(
     await rm(other, { recursive: true, force: true });
   }
 }
+// The OpenCode guard: a plugin in the per-run OpenCode configuration hands each tool call to this hook script, which applies the Pi worker's command and record guards.
+// It reads `{ tool, input, cwd }` from stdin and prints `{"allow":true}` or `{"deny":"<reason>"}`; a call it cannot read, an unknown tool and a fault are denials.
+{
+  const checkout = await mkdtemp(join(tmpdir(), 'isswf-opencode-hook-'));
+  const other = await mkdtemp(join(tmpdir(), 'isswf-opencode-hook-other-'));
+  try {
+    await initRepository(checkout);
+    await mkdir(join(checkout, '.factory'));
+    const hookPath = join(source, 'tools/isswf-opencode-guard-hook.mjs');
+    const hook = (input, args = ['--checkout', checkout, '--branch', 'assigned']) =>
+      spawnSync(process.execPath, [hookPath, ...args], {
+        input: typeof input === 'string' ? input : JSON.stringify(input),
+        encoding: 'utf8',
+        windowsHide: true,
+        timeout: 30000,
+      });
+    const call = (tool, input) => ({ tool, input, cwd: checkout });
+    const allowedCall = (result, label) =>
+      assert.deepEqual([result.status, result.stdout], [0, '{"allow":true}\n'], label);
+    const deniedCall = (result, label, reason) => {
+      assert.equal(result.status, 0, `${label}: ${result.stderr}`);
+      const verdict = JSON.parse(result.stdout);
+      assert.deepEqual(Object.keys(verdict), ['deny'], label);
+      assert.equal(typeof verdict.deny, 'string', label);
+      assert.notEqual(verdict.deny, '', label);
+      if (reason !== undefined) assert.equal(verdict.deny, reason, label);
+    };
+    const recordPath = (root) => join(root, '.factory/initiatives/I0001/jobs/J001/A009.md');
+    const patch = (...lines) => `*** Begin Patch\n${lines.join('\n')}\n*** End Patch\n`;
+
+    // `shell` goes through the shared shell-call decision: a guarded command is denied with the guard's reason, a plain one allowed.
+    const install = 'npm install left-pad';
+    assert.equal(typeof guardCommand(install).deny, 'string');
+    deniedCall(hook(call('shell', { command: install })), 'package install', guardCommand(install).deny);
+    for (const command of ['ls -la', 'git status --short', 'node tests/isswf-dispatch.mjs .'])
+      allowedCall(hook(call('shell', { command })), `a plain command is allowed: ${command}`);
+
+    // `write`, `edit` and `patch` go through the record-location guard for every path they write.
+    const outside = recordPath(other);
+    const refusedWrite = checkRecordLocation({ path: outside, assignment: { checkout } }).deny;
+    assert.equal(typeof refusedWrite, 'string');
+    deniedCall(hook(call('write', { path: outside, content: 'x' })), 'a record written outside', refusedWrite);
+    deniedCall(
+      hook(call('edit', { path: outside, oldString: 'a', newString: 'b' })),
+      'a record edited outside',
+      refusedWrite,
+    );
+    deniedCall(
+      hook(
+        call('patch', {
+          patchText: patch('*** Add File: src/ok.txt', '+x', `*** Update File: ${outside}`, '@@', '-a', '+b'),
+        }),
+      ),
+      'a second path of a patch outside',
+      refusedWrite,
+    );
+    deniedCall(
+      hook(call('patch', { patchText: patch(`*** Delete File: ${outside}`) })),
+      'a deleted record',
+      refusedWrite,
+    );
+    deniedCall(
+      hook(
+        call('patch', { patchText: patch('*** Update File: src/a.txt', `*** Move to: ${outside}`, '@@', '-a', '+b') }),
+      ),
+      'a moved file',
+      refusedWrite,
+    );
+    allowedCall(hook(call('write', { path: recordPath(checkout), content: 'x' })), 'a record inside the checkout');
+    allowedCall(
+      hook(call('write', { path: join(checkout, 'src/ok.txt'), content: 'x' })),
+      'a file inside the checkout',
+    );
+    allowedCall(
+      hook(call('edit', { path: 'README.md', oldString: 'a', newString: 'b' })),
+      'a relative path resolves against the checkout',
+    );
+    allowedCall(
+      hook(
+        call('patch', {
+          patchText: patch('*** Add File: src/ok.txt', '+x', '*** Update File: README.md', '@@', '-a', '+b'),
+        }),
+      ),
+      'a patch inside the checkout',
+    );
+
+    // The read tools are allowed.
+    for (const tool of ['read', 'glob', 'grep', 'skill'])
+      allowedCall(hook(call(tool, { path: checkout })), `${tool} is allowed`);
+
+    // Every other tool is denied: web, subagent, session, worktree, automation, MCP, generation, question and a tool the guard does not know.
+    for (const tool of [
+      'webfetch',
+      'websearch',
+      'subagent',
+      'opencode_session_move',
+      'opencode_worktree_create',
+      'automation_create',
+      'opencode_read_mcp_resource',
+      'generate_image',
+      'question',
+      'classify',
+      'a_tool_that_does_not_exist',
+    ])
+      deniedCall(hook(call(tool, { url: 'https://example.invalid' })), `${tool} is denied`);
+
+    // A call whose command or paths the hook cannot read is denied, never allowed silently.
+    for (const [label, input] of [
+      ['a shell call without a command', call('shell', {})],
+      ['a shell call with a non-string command', call('shell', { command: ['ls'] })],
+      ['a write without a path', call('write', { content: 'x' })],
+      ['a write with a non-string path', call('write', { path: 7, content: 'x' })],
+      ['a write with an empty path', call('write', { path: '', content: 'x' })],
+      ['an edit without a path', call('edit', { oldString: 'a', newString: 'b' })],
+      ['a patch without patch text', call('patch', {})],
+      ['a patch that names no file', call('patch', { patchText: '*** Begin Patch\n*** End Patch\n' })],
+      ['an event without a tool name', { input: {}, cwd: checkout }],
+      ['an event without input', { tool: 'shell', cwd: checkout }],
+      ['malformed JSON', '{not json'],
+      ['no input', ''],
+      ['a non-object event', '[1]'],
+    ])
+      deniedCall(hook(input), label);
+
+    // Without the assigned checkout and branch the guards have nothing to compare with, so even a plain call is denied.
+    for (const args of [
+      [],
+      ['--checkout', 'relative/dir', '--branch', 'assigned'],
+      ['--checkout', checkout],
+      ['--checkout', checkout, '--branch'],
+    ])
+      deniedCall(hook(call('shell', { command: 'ls' }), args), `no decision without ${args.join(' ')}`);
+
+    // The plugin the launch writes into the OpenCode configuration registers an `execute.before` hook that hands each call to the hook script and throws the denial.
+    const { createGuardPlugin } = await import(
+      pathToFileURL(join(source, 'tools/isswf-opencode-guard-plugin.mjs')).href
+    ).catch(() => ({}));
+    assert.equal(typeof createGuardPlugin, 'function', 'the plugin module exports createGuardPlugin');
+    const register = async (config) => {
+      const plugin = createGuardPlugin(config);
+      assert.deepEqual(Object.keys(plugin).sort(), ['id', 'setup']);
+      assert.equal(plugin.id, 'isswf-guard');
+      const hooks = [];
+      await plugin.setup({ tool: { hook: (name, callback) => hooks.push([name, callback]) } });
+      assert.deepEqual(
+        hooks.map(([name]) => name),
+        ['execute.before'],
+      );
+      return hooks[0][1];
+    };
+    const guard = await register({ nodePath: process.execPath, hookScript: hookPath, checkout, branch: 'assigned' });
+    assert.equal(await guard({ tool: 'shell', input: { command: 'ls -la' } }), undefined, 'an allowed call returns');
+    await assert.rejects(guard({ tool: 'shell', input: { command: install } }), {
+      message: guardCommand(install).deny,
+    });
+    await assert.rejects(guard({ tool: 'write', input: { path: outside, content: 'x' } }), { message: refusedWrite });
+    await assert.rejects(guard({ tool: 'webfetch', input: { url: 'https://example.invalid' } }), /webfetch/u);
+    // A hook script the plugin cannot run is a denial, not a pass.
+    for (const broken of [{ hookScript: join(other, 'missing-hook.mjs') }, { nodePath: join(other, 'missing-node') }]) {
+      const closed = await register({
+        nodePath: process.execPath,
+        hookScript: hookPath,
+        checkout,
+        branch: 'assigned',
+        ...broken,
+      });
+      await assert.rejects(closed({ tool: 'read', input: { path: checkout } }), /isSWF OpenCode guard/u);
+    }
+  } finally {
+    await rm(checkout, { recursive: true, force: true });
+    await rm(other, { recursive: true, force: true });
+  }
+}
 console.log('PASS command guard');

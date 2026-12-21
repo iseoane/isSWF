@@ -7,14 +7,12 @@
 // `--read-only` replaces the assignment for a role that has none: the sandbox is read-only, so every `apply_patch` is denied and the shell goes through the same command guard with no assignment;
 // `--evidence` (read-only only) also allows the three tools of the bound evidence server, which Codex names `mcp__<server>__<tool>`. Any other tool is denied.
 // The integration gate's observe-mode note cannot reach a Codex result from a PreToolUse hook and is dropped.
-import { isAbsolute, resolve } from 'node:path';
-import { checkRecordLocation } from './isswf-record-guard-core.mjs';
+import { isAbsolute } from 'node:path';
+import { patchDeny } from './isswf-patch-guard-core.mjs';
 import { shellCallDecision } from './isswf-shell-guard.mjs';
 
 const EVIDENCE_TOOLS = ['identity', 'diff', 'content'].map((tool) => `mcp__isswf_git_evidence__${tool}`);
 const MAX_EVENT_BYTES = 4 * 1024 * 1024;
-// One line per file a patch adds, updates, deletes or renames to.
-const PATCH_PATH = /^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$/gmu;
 
 async function readEvent() {
   const chunks = [];
@@ -25,17 +23,6 @@ async function readEvent() {
     chunks.push(chunk);
   }
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
-}
-
-function patchDeny(patch, cwd, checkout) {
-  if (typeof patch !== 'string') return 'the apply_patch call carries no patch text';
-  const paths = [...patch.matchAll(PATCH_PATH)].map((match) => match[1].trim());
-  if (paths.length === 0) return 'the apply_patch call names no file the guard can read';
-  for (const path of paths) {
-    const { deny } = checkRecordLocation({ path: resolve(cwd, path), assignment: { checkout } });
-    if (deny !== undefined) return deny;
-  }
-  return undefined;
 }
 
 async function decide(event, { checkout, branch, readOnly, evidence }) {
@@ -54,7 +41,7 @@ async function decide(event, { checkout, branch, readOnly, evidence }) {
   if (event.tool_name === 'apply_patch')
     return readOnly
       ? 'isSWF Codex guard: a read-only role has no apply_patch; its sandbox is read-only'
-      : patchDeny(input?.command, cwd, checkout);
+      : patchDeny({ patch: input?.command, tool: 'apply_patch', cwd, checkout });
   if (readOnly && evidence && EVIDENCE_TOOLS.includes(event.tool_name)) return undefined;
   return readOnly
     ? `isSWF Codex guard: the tool ${event.tool_name} is not one a read-only role has; it has Bash${evidence ? ' and the bound evidence tools' : ''}`

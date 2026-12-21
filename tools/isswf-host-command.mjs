@@ -1,4 +1,4 @@
-import { stat } from 'node:fs/promises';
+import { access, constants, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 const fail = (code) => Object.assign(Error(code), { code });
@@ -17,4 +17,20 @@ export async function resolveHost(host, { platform = process.platform, env = pro
       return { command: process.execPath, prefix: [launcher] };
   }
   throw fail('host-executable-not-found');
+}
+
+/** The absolute path of the executable file `name` on a POSIX `PATH` (relative entries resolve against `cwd`), or undefined when none is executable. */
+export async function findExecutable(name, { env = process.env, cwd = process.cwd() } = {}) {
+  const path = Object.entries(env).find(([key]) => key.toUpperCase() === 'PATH')?.[1] ?? '';
+  for (const directory of path.split(':').filter(Boolean)) {
+    const candidate = resolve(cwd, directory, name);
+    if ((await stat(candidate).catch(() => undefined))?.isFile() !== true) continue;
+    try {
+      await access(candidate, constants.X_OK);
+      return candidate;
+    } catch {
+      /* not executable */
+    }
+  }
+  return undefined;
 }

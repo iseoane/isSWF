@@ -25,6 +25,7 @@ import {
   unlink,
   writeFile,
 } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, posix, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -56,6 +57,9 @@ const adapterPin = (agent) => ACPX_PINS.adapters[agent];
 const adapterBinPath = (agent) =>
   join(pinnedPrefix, 'node_modules', ...adapterPin(agent).name.split('/'), 'dist/index.js');
 const fakePiBin = join(root, 'fake pi bin');
+const fakeOpencodeBin = join(root, 'fake opencode bin');
+const opencodeStandinPath = join(fakeOpencodeBin, 'opencode');
+const opencodeAcp = join(root, 'standin-opencode-acp.mjs');
 const realSource = await realpath(source);
 const nativeReadRule = (path, subtree = false) => {
   const text =
@@ -74,6 +78,7 @@ const MEDIUM_BRIEF = '.factory/initiatives/I0001/jobs/J001/brief-r3.md';
 const CLAUDE_MODEL = 'anthropic/test-model';
 const PI_MODEL = 'nan/test-model';
 const CODEX_MODEL = 'gpt-6.2-sol';
+const OPENCODE_MODEL = 'opencode/deepseek-v4.1-flash-free';
 const ADAPTER_NAMES = { claude: 'claude-agent-acp', pi: 'pi-acp', codex: 'codex-acp' };
 // The session-flag hook key and hash the stand-in Codex app-server lists; a real Codex derives both, the launch only passes them on.
 const HOOK_KEY = '/<session-flags>/config.toml:pre_tool_use:0:0';
@@ -92,6 +97,7 @@ const profileBody = async (path) => {
 const claudeWorkerProfile = await profileBody('.agents/hosts/claude/agents/isswf-worker.md');
 const piWorkerProfile = await profileBody('.agents/hosts/pi/agents/isswf-worker.md');
 const codexWorkerProfile = await profileBody('.agents/hosts/codex/agents/isswf-worker.md').catch(() => undefined);
+const opencodeWorkerProfile = await profileBody('.agents/hosts/opencode/agents/isswf-worker.md').catch(() => undefined);
 const exists = (path) =>
   stat(path).then(
     () => true,
@@ -138,6 +144,12 @@ const selection = {
       'isswf-reviewer': { model: CODEX_MODEL, effort: 'low' },
       'isswf-planner': { model: CODEX_MODEL, effort: 'low' },
     },
+    opencode: {
+      'isswf-worker': { model: OPENCODE_MODEL, effort: 'high' },
+      'isswf-researcher': { model: OPENCODE_MODEL, effort: 'low' },
+      'isswf-reviewer': { model: OPENCODE_MODEL, effort: 'low' },
+      'isswf-planner': { model: OPENCODE_MODEL, effort: 'low' },
+    },
     standin: {
       'isswf-researcher': { model: CLAUDE_MODEL, effort: 'low' },
     },
@@ -154,7 +166,7 @@ const acpxConfig = {
 // A stand-in ACP agent reached through acpx: it advertises model and both effort option names and answers one prompt without any model call.
 const standinSource = (adapterName = 'standin-acp', adapterVersion = '9.8.7') => `
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 const mode = process.env.STANDIN_MODE || 'ok';
@@ -173,12 +185,15 @@ const record = {
   piAgentDir: piAgentDir ?? null,
   piSettings: piSettingsPath && existsSync(piSettingsPath) ? JSON.parse(readFileSync(piSettingsPath, 'utf8')) : null,
 };
+const opencodeDir = process.env.OPENCODE_CONFIG_DIR;
+const opencodePlugin = opencodeDir ? join(opencodeDir, 'plugins', 'isswf-guard.js') : undefined;
+record.opencode = opencodeDir ? { configDir: opencodeDir, projectConfig: process.env.OPENCODE_DISABLE_PROJECT_CONFIG ?? null, projectConfigDisable: process.env.OPENCODE_CONFIG_PROJECT_DISABLE ?? null, plugin: existsSync(opencodePlugin) ? readFileSync(opencodePlugin, 'utf8') : null, dirMode: statSync(opencodeDir).mode & 0o777 } : null;
 record.runJsonAtLaunch = process.env.STANDIN_RUN_JSON && existsSync(process.env.STANDIN_RUN_JSON) ? JSON.parse(readFileSync(process.env.STANDIN_RUN_JSON, 'utf8')) : null;
 writeFileSync(process.env.STANDIN_RECORD, JSON.stringify(record));
 if (process.env.STANDIN_SELF_PID) writeFileSync(process.env.STANDIN_SELF_PID, String(process.pid));
 const option = (id, category, values) => ({ id, name: id, type: 'select', ...(category ? { category } : {}), currentValue: values[0], options: values.map(value => ({ value, name: value })) });
 let configOptions = [
-  option('model', 'model', ['default', '${CLAUDE_MODEL}', '${PI_MODEL}', '${CODEX_MODEL}']),
+  option('model', 'model', ['default', '${CLAUDE_MODEL}', '${PI_MODEL}', '${CODEX_MODEL}', '${OPENCODE_MODEL}']),
   option('mode', undefined, ['default', 'acceptEdits', 'plan', 'auto', 'bypassPermissions']),
   option('effort', undefined, ['off', 'low', 'medium', 'high']),
   option('thought_level', undefined, ['off', 'low', 'medium', 'high']),
@@ -292,10 +307,13 @@ if (marker) writeFileSync(marker, JSON.stringify({ argv: args, tools, errors, bi
 const envFor = (name, mode) => ({
   ...Object.fromEntries(
     Object.entries(process.env).filter(
-      ([key]) => !['PATH', 'ENABLE_TOOL_SEARCH', 'CODEX_CONFIG', 'CODEX_PATH'].includes(key.toUpperCase()),
+      ([key]) =>
+        !['PATH', 'ENABLE_TOOL_SEARCH', 'CODEX_CONFIG', 'CODEX_PATH'].includes(key.toUpperCase()) &&
+        !key.toUpperCase().startsWith('OPENCODE_'),
     ),
   ),
   PATH: `${fakePiBin}${delimiter}${process.env.PATH ?? ''}`,
+  OPENCODE_PATH: opencodeStandinPath,
   PI_SUBAGENT_EXTENSION_BINDINGS: 'inherited-coordinator-binding',
   ISSWF_GIT_EVIDENCE_BINDINGS: 'inherited-claude-binding',
   PI_CODING_AGENT_DIR: join(root, 'pi-agent'),
@@ -366,6 +384,13 @@ try {
   await put(join(fakePiBin, 'pi'), `#!${process.execPath}\n${fakePiSource}`);
   await chmod(join(fakePiBin, 'pi'), 0o755);
   await put(join(fakePiBin, 'pi-launcher.js'), fakePiSource);
+  // A stand-in `opencode`: `--version` prints STANDIN_OPENCODE_VERSION (`fail` exits 1); any other call is the stand-in ACP agent behind `acp`.
+  await put(opencodeAcp, standinSource('opencode', '2.5.1'));
+  await put(
+    opencodeStandinPath,
+    `#!${process.execPath}\nif (process.argv[2] === '--version') {\n  if (process.env.STANDIN_OPENCODE_VERSION === 'fail') process.exit(1);\n  console.log(process.env.STANDIN_OPENCODE_VERSION ?? '2.5.1');\n} else import(${JSON.stringify(pathToFileURL(opencodeAcp).href)});\n`,
+  );
+  await chmod(opencodeStandinPath, 0o755);
   await put(
     join(fakePiBin, 'pi.cmd'),
     `@echo off\r\n"${process.execPath.replaceAll('%', '%%')}" "%~dp0pi-launcher.js" %*\r\n`,
@@ -1448,7 +1473,208 @@ try {
   // The CLI names codex among the agents it accepts.
   {
     const usage = cli('codex-usage', ['--project', project]);
-    assert.ok(JSON.parse(usage.stdout).detail.includes('--agent <claude|pi|codex>'));
+    assert.ok(JSON.parse(usage.stdout).detail.includes('--agent <claude|pi|codex|opencode>'));
+  }
+
+  // An OpenCode worker launches the installed `opencode acp` through the pinned acpx with the selection's model and effort, passes the guard, and runs under a per-run guard plugin.
+  const opencodeLaunch = (name, options = {}) =>
+    dispatch({
+      project,
+      agent: 'opencode',
+      role: 'isswf-worker',
+      task: workerTask(),
+      recordDir: recordDirFor(name),
+      acpx,
+      env: envFor(name, 'ok'),
+      timeoutMs: 20000,
+      ...options,
+    }).then(
+      (result) => result,
+      (error) => error,
+    );
+  const opencodeRecord = async (name) => JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
+  const withoutOpencode = (env) => {
+    const { OPENCODE_PATH: _executable, ...rest } = env;
+    return {
+      ...rest,
+      PATH: (env.PATH ?? '')
+        .split(delimiter)
+        .filter((dir) => dir !== fakeOpencodeBin && !existsSync(join(dir, 'opencode')))
+        .join(delimiter),
+    };
+  };
+  const opencodeRefused = async (name, options, code) => {
+    const refusal = await opencodeLaunch(name, options);
+    assert.equal(refusal.code, code, `${name}: ${refusal.code ?? refusal.status}: ${refusal.message ?? ''}`);
+    assert.equal(await exists(recordDirFor(name)), false, `${name}: a refusal writes no record`);
+    assert.equal(await exists(envFor(name, 'ok').STANDIN_RECORD), false, `${name}: no adapter started`);
+    return refusal;
+  };
+  if (process.platform !== 'win32') {
+    {
+      const name = 'opencode-ok';
+      const result = await opencodeLaunch(name);
+      assert.equal(result.status, 'finished', `${result.code ?? ''} ${result.message ?? result.reason ?? ''}`);
+      assert.deepEqual(
+        [result.agent, result.acpxAgent, result.model, result.effort, result.effortOption, result.role],
+        ['opencode', 'opencode', OPENCODE_MODEL, 'high', 'effort', 'isswf-worker'],
+      );
+      assert.deepEqual(result.adapter, { name: 'opencode', version: '2.5.1' });
+      const runJson = JSON.parse(await readFile(join(recordDirFor(name), 'run.json'), 'utf8'));
+      assert.deepEqual(
+        [runJson.agent, runJson.model, runJson.effort, runJson.role],
+        ['opencode', OPENCODE_MODEL, 'high', 'isswf-worker'],
+      );
+      const argv = result.argv;
+      assert.equal(argv[argv.indexOf('--model') + 1], OPENCODE_MODEL);
+      assert.equal(argv[argv.indexOf('--agent') + 1], `${quoteArg(opencodeStandinPath)} acp`);
+      assert.deepEqual(argv.slice(-3), ['exec', '--config-option', 'effort=high']);
+      assert.ok(
+        parsedOptions(await readFile(join(recordDirFor(name), 'stream.ndjson'), 'utf8')).includes('effort=high'),
+      );
+      // The profile is delivered in the task text: OpenCode has no system-prompt option through acp.
+      assert.ok((await savedPrompt(name)).startsWith(opencodeWorkerProfile ?? 'no opencode profile'));
+
+      const { opencode } = await opencodeRecord(name);
+      assert.ok(opencode, 'the adapter runs under OPENCODE_CONFIG_DIR');
+      assert.equal(opencode.projectConfig, 'true');
+      assert.equal(opencode.projectConfigDisable, 'true');
+      assert.equal(opencode.dirMode, 0o700);
+      assert.equal(opencode.configDir.startsWith(`${project}`), false, 'the plugin directory is outside the checkout');
+      assert.equal(
+        opencode.plugin,
+        `import { createGuardPlugin } from ${JSON.stringify(pathToFileURL(join(realSource, 'tools/isswf-opencode-guard-plugin.mjs')).href)};\nexport default createGuardPlugin(${JSON.stringify(
+          {
+            nodePath: process.execPath,
+            hookScript: join(realSource, 'tools/isswf-opencode-guard-hook.mjs'),
+            checkout: project,
+            branch: 'feature',
+          },
+        )});\n`,
+      );
+      assert.equal(await exists(opencode.configDir), false, 'the plugin directory is removed after the run');
+    }
+
+    // The executable is found on PATH when OPENCODE_PATH is not set.
+    {
+      const name = 'opencode-path-lookup';
+      const { OPENCODE_PATH: _executable, ...base } = envFor(name, 'ok');
+      const result = await opencodeLaunch(name, {
+        env: { ...base, PATH: `${fakeOpencodeBin}${delimiter}${base.PATH}` },
+      });
+      assert.equal(result.status, 'finished', `${result.code ?? ''} ${result.message ?? ''}`);
+      assert.equal((await opencodeRecord(name)).script, opencodeStandinPath);
+    }
+    await opencodeRefused(
+      'opencode-not-found',
+      { env: withoutOpencode(envFor('opencode-not-found', 'ok')) },
+      'opencode-not-found',
+    );
+    await opencodeRefused(
+      'opencode-path-relative',
+      { env: { ...envFor('opencode-path-relative', 'ok'), OPENCODE_PATH: 'opencode' } },
+      'opencode-path-invalid',
+    );
+
+    // The minimum is 2.5.1; an older or unreadable version is refused before any record or adapter.
+    for (const [version, code] of [
+      ['2.5.0', 'opencode-version-too-old'],
+      ['1.9.9', 'opencode-version-too-old'],
+      ['not-a-version', 'opencode-version-unreadable'],
+      ['fail', 'opencode-version-unreadable'],
+    ]) {
+      const name = `opencode-version-${version.replaceAll('.', '-')}`;
+      const refusal = await opencodeRefused(
+        name,
+        { env: { ...envFor(name, 'ok'), STANDIN_OPENCODE_VERSION: version } },
+        code,
+      );
+      if (code === 'opencode-version-too-old') assert.ok(refusal.message.includes('2.5.1'), refusal.message);
+    }
+    // OpenCode 2.5.1 prints `opencode v2.5.1`.
+    for (const version of ['2.5.1', '2.6.0', '10.0.0', 'opencode v2.5.1', 'v2.6.0']) {
+      const name = `opencode-version-ok-${version.replaceAll(/[. ]/gu, '-')}`;
+      const result = await opencodeLaunch(name, { env: { ...envFor(name, 'ok'), STANDIN_OPENCODE_VERSION: version } });
+      assert.equal(result.status, 'finished', `${version}: ${result.code ?? ''} ${result.message ?? ''}`);
+      assert.equal(result.adapter.version, '2.5.1', 'the adapter version is the one the ACP agent reports');
+    }
+
+    // An operator's own configuration directory, inline configuration or configuration file would replace or add to the guard plugin: refused.
+    for (const variable of ['OPENCODE_CONFIG_DIR', 'OPENCODE_CONFIG_CONTENT', 'OPENCODE_CONFIG']) {
+      const name = `opencode-operator-${variable.toLowerCase()}`;
+      const refusal = await opencodeRefused(
+        name,
+        { env: { ...envFor(name, 'ok'), [variable]: join(root, 'operator-opencode') } },
+        'opencode-config-conflict',
+      );
+      assert.ok(refusal.message.includes(variable), refusal.message);
+    }
+
+    // The dispatch guard refuses an OpenCode call for the same faults, with the same code, as a Claude call.
+    {
+      const faults = {
+        'no brief': (task) => task.replace(BRIEF, 'the brief'),
+        'unknown checkpoint': (task) => task.replace(`checkpoint ${checkpoint}`, `checkpoint ${'0'.repeat(40)}`),
+        'untracked brief': (task) => task.replace(BRIEF, BRIEF.replace('brief-r1', 'brief-r2')),
+      };
+      for (const [fault, mutate] of Object.entries(faults)) {
+        const claude = await run(`parity-claude-opencode-${fault.replaceAll(' ', '-')}`, 'ok', {
+          agent: 'claude',
+          task: mutate(workerTask()),
+        }).then(
+          () => undefined,
+          (error) => error.code,
+        );
+        assert.match(claude ?? '', /^refused-/u, `claude: ${fault} is refused`);
+        await opencodeRefused(`parity-opencode-${fault.replaceAll(' ', '-')}`, { task: mutate(workerTask()) }, claude);
+      }
+      await opencodeRefused(
+        'parity-opencode-entry',
+        { selection: join(root, 'no-opencode-selection.json') },
+        'selection-refused',
+      );
+    }
+
+    // A read-only role is refused before launch until its mechanism exists (I0121 J004).
+    for (const role of ['isswf-reviewer', 'isswf-researcher', 'isswf-planner']) {
+      const refusal = await opencodeRefused(
+        `opencode-read-only-${role}`,
+        { role, task: baseTask() },
+        'read-only-mechanism-missing',
+      );
+      assert.ok(refusal.message.includes('I0121 J004'), refusal.message);
+    }
+  }
+
+  if (process.platform !== 'win32') {
+    // On Windows the launch passes the acpx agent positionally and acpx's own configuration carries the `opencode acp` argv (checked here on a stand-in with the Windows flag).
+    {
+      const name = 'opencode-windows';
+      const result = await opencodeLaunch(name, { platform: 'win32' });
+      assert.equal(result.status, 'finished', `${result.code ?? ''} ${result.message ?? result.reason ?? ''}`);
+      assert.equal(result.argv.includes('--agent'), false, 'acpx 0.26.0 refuses a raw --agent string on Windows');
+      assert.equal(result.argv[result.argv.indexOf('opencode') + 1], 'exec');
+      assert.deepEqual(result.argv.slice(-3), ['exec', '--config-option', 'effort=high']);
+      const recorded = await opencodeRecord(name);
+      assert.deepEqual(recorded.argv, ['acp']);
+      assert.equal(recorded.script, opencodeStandinPath);
+      assert.equal(recorded.opencode.projectConfig, 'true');
+      assert.equal(recorded.opencode.projectConfigDisable, 'true');
+    }
+    // An acpx configuration that filters or blocks a variable the guard plugin depends on is refused on Windows, where acpx applies it.
+    for (const [variant, entry] of [
+      ['envAllow', { envAllow: ['PATH'] }],
+      ['envBlock', { envBlock: ['OPENCODE_CONFIG_DIR'] }],
+    ]) {
+      const name = `opencode-windows-${variant.toLowerCase()}`;
+      const home = join(root, `home-${name}`);
+      await put(join(home, '.acpx', 'config.json'), JSON.stringify({ agents: { opencode: entry } }));
+      await opencodeRefused(
+        name,
+        { platform: 'win32', env: { ...envFor(name, 'ok'), HOME: home, USERPROFILE: home } },
+        'acpx-config-conflict',
+      );
+    }
   }
 
   // A dispatch with the pinned installation runs the pinned adapter resolved from that prefix, not a cache copy.
@@ -4230,6 +4456,29 @@ console.log(JSON.stringify({ result, descendantAlive, elapsedMs: Date.now() - st
     assert.deepEqual(
       (await profileToolsOutsideLaunch(mutatedCodex)).map(({ host, role, tool }) => `${host}/${role}/${tool}`),
       ['codex/isswf-worker/web_search', 'codex/isswf-reviewer/apply_patch'],
+    );
+  }
+
+  // The OpenCode profiles: the worker names the tools its launch gives and carries no other; the read-only roles name none (their launch is I0121 J004).
+  {
+    const profile = (role) => join(source, '.agents/hosts/opencode/agents', `${role}.md`);
+    for (const role of ['isswf-worker', 'isswf-reviewer', 'isswf-researcher', 'isswf-planner'])
+      assert.equal(await exists(profile(role)), true, `the OpenCode ${role} profile exists`);
+    const worker = await readFile(profile('isswf-worker'), 'utf8');
+    assert.match(worker, /^name: isswf-worker$/mu);
+    assert.match(worker, /^tools: read, shell, edit, write, patch$/mu);
+    assert.match(worker, /Before task work, Read the shared `\.agents\/roles\/worker\.md`/u);
+    for (const role of ['isswf-reviewer', 'isswf-researcher', 'isswf-planner'])
+      assert.doesNotMatch(await readFile(profile(role), 'utf8'), /^tools:/mu, `${role} names no tool`);
+    const mutatedOpencode = join(root, 'mutated-opencode-profiles');
+    await cp(join(source, '.agents/hosts'), join(mutatedOpencode, '.agents/hosts'), { recursive: true });
+    await writeFile(
+      join(mutatedOpencode, '.agents/hosts/opencode/agents/isswf-worker.md'),
+      worker.replace(/^tools: .*$/mu, 'tools: read, shell, webfetch'),
+    );
+    assert.deepEqual(
+      (await profileToolsOutsideLaunch(mutatedOpencode)).map(({ host, role, tool }) => `${host}/${role}/${tool}`),
+      ['opencode/isswf-worker/webfetch'],
     );
   }
 

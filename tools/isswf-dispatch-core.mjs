@@ -1,9 +1,8 @@
-// Launches an isSWF role on Claude or Pi through acpx, after the dispatch guard accepts the task, and records the NDJSON stream and result.
+// Launches an isSWF role on Claude, Pi, Codex or OpenCode through acpx, after the dispatch guard accepts the task, and records the NDJSON stream and result.
 import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { closeSync, constants, openSync } from 'node:fs';
+import { closeSync, openSync } from 'node:fs';
 import {
-  access,
   chmod,
   copyFile,
   mkdir,
@@ -21,11 +20,13 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, win32 } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { prepareCodexHookLaunch } from './isswf-codex-launch-core.mjs';
+import { locateOpenCode, prepareOpenCodeLaunch } from './isswf-opencode-launch-core.mjs';
 import { briefIdentity } from './isswf-runs-core.mjs';
 import { indexEntry, runIndexDir, userDataDir } from './isswf-runs-view-core.mjs';
 import { assignmentOf, resolveDir, samePath } from './isswf-branch-guard-core.mjs';
 import { ACPX_PINS } from './isswf-acpx-pins.mjs';
 import { resolveHost } from './isswf-director.mjs';
+import { findExecutable } from './isswf-host-command.mjs';
 import { BRIEF_PATH, validateDispatch, selectionEntry, overrideOf } from './isswf-dispatch-guard-core.mjs';
 import { MAX_HANDOFF_BYTES, handoffReferences, sha256Hex } from './isswf-handoff-core.mjs';
 import { reviewBindings } from './git-evidence-bindings.mjs';
@@ -65,6 +66,19 @@ const AGENTS = {
     evidence: 'codex-config',
     readOnly: 'codex-sandbox-deny-all',
   },
+  // OpenCode runs the operator's installed `opencode acp` (acpx's registry prefers it and isSWF pins no OpenCode package), located and version-checked by the launch;
+  // its guard is a plugin in a per-run configuration directory. No read-only mechanism or evidence route exists until I0121 J004.
+  opencode: {
+    acpxAgent: 'opencode',
+    effortOption: 'effort',
+    profileDir: '.agents/hosts/opencode/agents',
+    profileDelivery: 'task',
+    guard: { host: 'opencode', input: 'opencode' },
+    executable: 'opencode',
+    launchGuard: 'opencode-plugin',
+    requiredEnv: ['OPENCODE_CONFIG_DIR', 'OPENCODE_DISABLE_PROJECT_CONFIG', 'OPENCODE_CONFIG_PROJECT_DISABLE'],
+    readOnlyPending: 'I0121 J004',
+  },
 };
 const claudeGuardInput = (entry, task) => ({
   subagent_type: entry.agent,
@@ -85,10 +99,17 @@ const LAUNCH_GUARDS = {
       bindings,
       evidenceTools: EVIDENCE_TOOLS,
     }),
+  'opencode-plugin': ({ checkout, branch, factoryRoot, env, platform }) =>
+    prepareOpenCodeLaunch({ checkout, branch, factoryRoot, env, platform }),
+};
+// The installed program a row launches instead of a pinned adapter: it is located and checked before launch, then started as `<argv> acp`.
+const EXECUTABLES = {
+  opencode: { locate: locateOpenCode, acpArgs: ['acp'] },
 };
 const GUARD_INPUTS = {
   claude: claudeGuardInput,
   codex: claudeGuardInput,
+  opencode: claudeGuardInput,
   pi: (entry, task) => ({ agent: entry.agent, model: `${entry.model}:${entry.effort}`, task }),
 };
 const PROFILE_DELIVERIES = new Set(['append-system-prompt', 'task']);
@@ -171,7 +192,6 @@ const EVIDENCE_EXTENSION = 'tools/git-evidence-pi-extension.mjs';
 const RESERVED_ENV_NAMES = ['PI_SUBAGENT_EXTENSION_BINDINGS', 'ISSWF_GIT_EVIDENCE_BINDINGS', 'PI_ACP_PI_COMMAND'];
 const shellQuote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
 const batchToken = (value) => `"${String(value).replaceAll('%', '%%')}"`;
-const pathValue = (env) => Object.entries(env).find(([key]) => key.toUpperCase() === 'PATH')?.[1] ?? '';
 const withoutReservedEnv = (env, platform) =>
   Object.fromEntries(
     Object.entries(env).filter(
@@ -190,18 +210,10 @@ const withPathPrefix = (env, entry, platform) => {
 /** Resolves the Pi executable the review wrapper runs, so a Pi review never starts acpx without one on PATH; relative PATH entries resolve against the child's checkout and the wrapper receives an absolute command. */
 async function resolvePiCommand({ platform, env, cwd }) {
   if (platform === 'win32') return resolveHost('pi', { platform, env, cwd });
-  for (const directory of pathValue(env).split(':').filter(Boolean)) {
-    const candidate = resolve(cwd, directory, 'pi');
-    const file = await stat(candidate).catch(() => undefined);
-    if (file?.isFile() !== true) continue;
-    try {
-      await access(candidate, constants.X_OK);
-      return { command: candidate, prefix: [] };
-    } catch {
-      /* not executable */
-    }
-  }
-  throw fail('host-executable-not-found', 'the pi executable is not on PATH for the review launch');
+  const command = await findExecutable('pi', { env, cwd });
+  if (command === undefined)
+    throw fail('host-executable-not-found', 'the pi executable is not on PATH for the review launch');
+  return { command, prefix: [] };
 }
 /** Pi drops an extension that fails to load without an error, so a review launch imports it before creating a record or starting acpx. */
 async function requireEvidenceExtension(factoryRoot) {
@@ -657,6 +669,7 @@ const LAUNCH_TOOLS = {
     worker: ['read', 'bash', 'edit', 'write'],
   },
   codex: { readOnly: ['Bash'], worker: ['Bash', 'apply_patch'] },
+  opencode: { readOnly: [], worker: ['read', 'shell', 'edit', 'write', 'patch', 'glob', 'grep', 'skill'] },
 };
 
 /** The `tools:` names of every role profile under `factoryRoot` that its host's launch does not give that role. */
@@ -1094,7 +1107,7 @@ async function assertNoProjectAgentOverride(checkout, acpxAgent) {
 }
 
 /** Builds a temporary acpx home whose selected agent launches the resolved pinned adapter and restores the adapter's original home. */
-async function prepareWindowsAcpxHome({ env, acpxAgent, adapterBin }) {
+async function prepareWindowsAcpxHome({ env, acpxAgent, argv, requiredEnv = [] }) {
   const userHome = env.USERPROFILE ?? env.HOME ?? homedir();
   const globalPath = join(userHome, '.acpx', 'config.json');
   let globalConfig = {};
@@ -1121,6 +1134,18 @@ async function prepareWindowsAcpxHome({ env, acpxAgent, adapterBin }) {
     else agents[name] = value;
   }
   const preserved = isPlainObject(selected) ? selected : {};
+  // The launch guard reaches the adapter through these variables, so an operator filter that drops one would start it unguarded.
+  const names = (list) => (Array.isArray(list) ? list.map((name) => String(name).toUpperCase()) : undefined);
+  const allowed = names(preserved.envAllow);
+  const blocked = names(preserved.envBlock) ?? [];
+  const dropped = requiredEnv.find(
+    (name) => blocked.includes(name.toUpperCase()) || (allowed !== undefined && !allowed.includes(name.toUpperCase())),
+  );
+  if (dropped !== undefined)
+    throw fail(
+      'acpx-config-conflict',
+      `the acpx config ${globalPath} filters ${dropped} out of the ${acpxAgent} agent's environment, so its guard would not reach the adapter`,
+    );
   const restored = {
     ...(isPlainObject(preserved.env) ? preserved.env : {}),
     HOME: env.HOME ?? userHome,
@@ -1129,7 +1154,7 @@ async function prepareWindowsAcpxHome({ env, acpxAgent, adapterBin }) {
   agents[acpxAgent] = {
     ...(Array.isArray(preserved.envAllow) && { envAllow: preserved.envAllow }),
     ...(Array.isArray(preserved.envBlock) && { envBlock: preserved.envBlock }),
-    argv: [process.execPath, adapterBin],
+    argv,
     env: restored,
   };
   const home = await mkdtemp(join(tmpdir(), 'isswf-acpx-home-'));
@@ -1272,6 +1297,11 @@ async function runDispatch(
     throw fail('invalid-agent', `the ${agent} row needs a guard host, input shape and profile delivery`);
   }
   if (!ROLES.includes(role)) throw fail('invalid-role', `the role must be one of ${ROLES.join(', ')}`);
+  if (READ_ONLY_ROLES.has(role) && typeof row.readOnlyPending === 'string' && row.readOnly === undefined)
+    throw fail(
+      'read-only-mechanism-missing',
+      `the ${agent} row declares no proven read-only mechanism for ${role} (pending ${row.readOnlyPending})`,
+    );
   const evidenceRoute = role === 'isswf-reviewer' ? row.evidence : undefined;
   if (role === 'isswf-reviewer' && !Object.hasOwn(EVIDENCE_ROUTES, evidenceRoute ?? '')) {
     throw fail('evidence-route-missing', `the ${agent} row declares no bound-evidence route for reviewers`);
@@ -1284,6 +1314,8 @@ async function runDispatch(
   }
   if (row.launchGuard !== undefined && !Object.hasOwn(LAUNCH_GUARDS, row.launchGuard))
     throw fail('invalid-agent', `the ${agent} row names the unknown launch guard ${row.launchGuard}`);
+  if (row.executable !== undefined && !Object.hasOwn(EXECUTABLES, row.executable))
+    throw fail('invalid-agent', `the ${agent} row names the unknown executable ${row.executable}`);
   // `--acpx` is optional: without it the dispatch uses the standard pinned prefix under the user data directory.
   const acpxCli = acpx ?? (await resolveDefaultAcpx({ env, platform }));
   if ((await stat(acpxCli).catch(() => undefined))?.isFile() !== true)
@@ -1355,6 +1387,16 @@ async function runDispatch(
 
   const profile = await readProfile(factoryRoot, row, role);
   const pinned = Object.hasOwn(ACPX_PINS.adapters, agent) ? await resolvePinnedInstall(acpxCli, agent) : undefined;
+  const executable =
+    row.executable === undefined
+      ? undefined
+      : await EXECUTABLES[row.executable].locate({ env, platform, cwd: checkout });
+  const adapterArgv =
+    pinned !== undefined
+      ? [process.execPath, pinned.adapterBin]
+      : executable === undefined
+        ? undefined
+        : [...executable.argv, ...EXECUTABLES[row.executable].acpArgs];
   const review = role === 'isswf-reviewer' ? await reviewerBindings(checkout, task) : {};
   const bindings = review.bindings;
   const unboundReason = review.unboundReason;
@@ -1377,32 +1419,38 @@ async function runDispatch(
   // acpx 0.26.0 rejects raw --agent command strings on Windows; there dispatch supplies a private acpx config whose selected agent argv is the pinned adapter.
   let explicitAdapter = agentCommand;
   let spawnEnv = env;
-  if (explicitAdapter === undefined && pinned !== undefined) {
+  if (explicitAdapter === undefined && adapterArgv !== undefined) {
     if (platform === 'win32') {
       await assertNoProjectAgentOverride(checkout, acpxAgent);
-      const acpxHome = await prepareWindowsAcpxHome({ env, acpxAgent, adapterBin: pinned.adapterBin });
+      const acpxHome = await prepareWindowsAcpxHome({
+        env,
+        acpxAgent,
+        argv: adapterArgv,
+        requiredEnv: row.requiredEnv,
+      });
       spawnEnv = acpxHome.env;
       // A lingering unconfirmed child can hold the temporary config open on Windows.
       cleanup.push(() => rm(acpxHome.home, { recursive: true, force: true, maxRetries: 5 }).catch(() => {}));
     } else {
-      explicitAdapter = `${quoteCommandArg(process.execPath)} ${quoteCommandArg(pinned.adapterBin)}`;
+      explicitAdapter = adapterArgv.map(quoteCommandArg).join(' ');
     }
   }
   const inheritedEnv = withoutReservedEnv(spawnEnv, platform);
-  const launchGuardEnv =
-    row.launchGuard !== undefined && pinned !== undefined
-      ? (
-          await LAUNCH_GUARDS[row.launchGuard]({
-            checkout,
-            branch: assignedBranch,
-            factoryRoot,
-            env: inheritedEnv,
-            pinned,
-            readOnly: READ_ONLY_ROLES.has(role),
-            bindings,
-          })
-        ).env
-      : {};
+  const launchGuard =
+    row.launchGuard === undefined
+      ? undefined
+      : await LAUNCH_GUARDS[row.launchGuard]({
+          checkout,
+          branch: assignedBranch,
+          factoryRoot,
+          env: inheritedEnv,
+          platform,
+          pinned,
+          readOnly: READ_ONLY_ROLES.has(role),
+          bindings,
+        });
+  if (typeof launchGuard?.cleanup === 'function') cleanup.push(launchGuard.cleanup);
+  const launchGuardEnv = launchGuard?.env ?? {};
   const piCommand =
     role === 'isswf-reviewer' && evidenceRoute === 'pi-extension' && bindings !== undefined
       ? await resolvePiCommand({ platform, env: inheritedEnv, cwd: checkout })
@@ -1613,7 +1661,10 @@ async function runDispatch(
     finalText: parsed.finalText,
     usage: parsed.usage,
     acpxVersion: parsed.acpxVersion,
-    adapter: parsed.adapter,
+    adapter:
+      parsed.adapter.version === null && executable !== undefined
+        ? { name: parsed.adapter.name ?? row.executable, version: executable.version }
+        : parsed.adapter,
     agent,
     role,
     model: chosen.model,
