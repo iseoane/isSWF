@@ -51,7 +51,11 @@ const REVIEW_RESOURCES = [
   '.agents/roles/references/review-convergence.md',
   '.agents/skills/isswf-pr/references/risk-assessment.md',
 ];
-const HOST_GUIDES = { claude: '.agents/hosts/claude-code-child.md', pi: '.agents/hosts/pi.md' };
+const HOST_GUIDES = {
+  claude: '.agents/hosts/claude-code-child.md',
+  pi: '.agents/hosts/pi.md',
+  codex: '.agents/hosts/codex-child.md',
+};
 
 const isInside = (parent, child) => {
   const path = relative(parent, child);

@@ -106,7 +106,11 @@ export function overrideOf(prompt) {
 }
 
 // The agent names a selection file may key the reviewer by, in the order tried: the plugin's and the bare spelling.
-export const REVIEWER_AGENTS = { claude: ['isswf:isswf-reviewer', 'isswf-reviewer'], pi: ['isswf-reviewer'] };
+export const REVIEWER_AGENTS = {
+  claude: ['isswf:isswf-reviewer', 'isswf-reviewer'],
+  pi: ['isswf-reviewer'],
+  codex: ['isswf-reviewer'],
+};
 
 /**
  * The model and effort a parsed dispatch-selection.json holds for the first of `agents` it lists for `host`, or a refusal naming `label`.
