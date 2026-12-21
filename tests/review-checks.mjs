@@ -8,7 +8,49 @@ import { gitFixtureArgs, initRepository } from './support/git-fixture.mjs';
 
 const source = resolve(process.argv[2] ?? '.');
 const { runCommitCheck, runReviewChecks } = await import(pathToFileURL(join(source, 'tools/review-checks.mjs')).href);
-const { classifyReplay } = await import(pathToFileURL(join(source, 'tools/isswf-review-checks-core.mjs')).href);
+const { classifyReplay, selectChecks } = await import(
+  pathToFileURL(join(source, 'tools/isswf-review-checks-core.mjs')).href
+);
+
+// The job-tier verify command never runs from the review preparation, whatever its path separators or placeholder; another tier,
+// another program and another placeholder command keep their result.
+const verifyBrief = (commands) =>
+  `- Checks and expected evidence:\n${commands.map((command) => `  - \`${command}\``).join('\n')}\n`;
+const selected = (commands) => selectChecks({ brief: verifyBrief(commands), records: [] });
+for (const command of [
+  'node tools/isswf-verify.mjs --project <worktree> --tier job',
+  'node tools\\isswf-verify.mjs --project <worktree> --tier job',
+  'node <factory-root>/tools/isswf-verify.mjs --tier job --project <worktree>',
+  'node tools/isswf-verify.mjs --project . --tier job',
+  'node tools/isswf-verify.mjs --tier=job',
+])
+  assert.deepEqual(selected([command]), [{ command, jobTier: true }], command);
+for (const command of [
+  'node tools/isswf-verify.mjs --project <worktree> --tier pr',
+  'node tools/isswf-verify.mjs --project . --tier quick',
+  'node tools/isswf-verify.mjs --tier job | cat',
+  'node tools/other.mjs --project <worktree> --tier job',
+])
+  assert.equal(selected([command])[0].jobTier, undefined, `${command} is not the job-tier verify command`);
+assert.deepEqual(
+  selected(['node tools/isswf-verify.mjs --project <worktree> --tier quick', 'node tests/a.mjs --project <worktree>']),
+  [
+    { command: 'node tools/isswf-verify.mjs --project <worktree> --tier quick', reason: 'not-eligible' },
+    { command: 'node tests/a.mjs --project <worktree>', reason: 'not-eligible' },
+  ],
+  'another tier and another placeholder command stay not-eligible',
+);
+assert.deepEqual(
+  selected(['node tools/isswf-verify.mjs --project . --tier quick']),
+  [
+    {
+      command: 'node tools/isswf-verify.mjs --project . --tier quick',
+      argv: ['node', 'tools/isswf-verify.mjs', '--project', '.', '--tier', 'quick'],
+    },
+  ],
+  'another tier without a placeholder keeps its argument list',
+);
+
 const locator = process.platform === 'win32' ? 'where.exe' : 'which';
 const gitPath = spawnSync(locator, ['git'], { encoding: 'utf8' }).stdout.trim().split(/\r?\n/u)[0];
 assert.ok(gitPath);
