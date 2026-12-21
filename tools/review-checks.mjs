@@ -235,7 +235,7 @@ async function runAtCommit(spec, entry) {
 }
 
 const SHARE_REFUSALS = { 'review-deps-missing': 'deps-missing', 'review-deps-lock-differs': 'deps-lock-differs' };
-// The default names no checkout: the scratch worktree's path is random and its lockfile is the commit's, which no install there can follow.
+// A replay's default when no checkout has the commit's lockfile. It names no path: the scratch worktree's is random and gone after the run.
 const noneServes = () => 'no install of these checkouts serves it';
 
 const faulted = (entry, error = 'worktree-fault') => ({
