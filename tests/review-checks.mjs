@@ -273,24 +273,70 @@ try {
     gitRun(['commit', '-q', '-am', 'lock b']);
     const lockB = gitRun(['rev-parse', 'HEAD']);
     const argv = ['node', 'tooling/host-tests/probe.mjs'];
-    const replay = (commit, installSource = root) =>
-      runCommitCheck({ repository: root, gitExecutable: git, argv, commit, timeoutMs: 20000, installSource });
+    await writeFile(join(host, 'package-lock.json'), '{"lock":"c"}\n');
+    gitRun(['commit', '-q', '-am', 'lock c']);
+    const lockC = gitRun(['rev-parse', 'HEAD']);
+    await writeFile(join(host, 'package-lock.json'), '{"lock":"b"}\n');
+    const replay = (commit, installSources = [root]) =>
+      runCommitCheck({ repository: root, gitExecutable: git, argv, commit, timeoutMs: 20000, installSources });
+
+    // A second checkout with its own install for lock a, and one whose install is only a link to the project's.
+    const other = await realpath(await mkdtemp(join(tmpdir(), 'isswf-review-other-')));
+    const linked = await realpath(await mkdtemp(join(tmpdir(), 'isswf-review-borrowed-')));
+    for (const checkout of [other, linked]) {
+      await mkdir(join(checkout, 'tooling', 'host-tests'), { recursive: true });
+      await writeFile(join(checkout, 'tooling', 'host-tests', 'package-lock.json'), '{"lock":"a"}\n');
+    }
+    const otherInstalled = join(other, 'tooling', 'host-tests', 'node_modules', 'fakepkg');
+    await mkdir(otherInstalled, { recursive: true });
+    await writeFile(join(otherInstalled, 'package.json'), '{"name":"fakepkg","type":"module","main":"index.mjs"}');
+    await writeFile(join(otherInstalled, 'index.mjs'), 'export const value = "from-other-copy";\n');
+    const borrowed = join(linked, 'tooling', 'host-tests', 'node_modules');
+    await symlink(join(host, 'node_modules'), borrowed, 'junction');
 
     const scratch = await realpath(await mkdtemp(join(tmpdir(), 'isswf-review-scratch-')));
     const saved = { TMPDIR: process.env.TMPDIR, TEMP: process.env.TEMP, TMP: process.env.TMP };
     Object.assign(process.env, { TMPDIR: scratch, TEMP: scratch, TMP: scratch });
     try {
+      // Risk: each commit must take the first source whose install matches its own lockfile, not one source for every commit.
+      for (const [commit, value] of [
+        [lockA, 'from-other-copy'],
+        [lockB, 'from-installed-copy'],
+      ]) {
+        const served = await replay(commit, [other, root]);
+        assert.deepEqual([served.exitCode, served.stdout.tail, served.error], [0, value, undefined], value);
+      }
+      // Risk: a lockfile no checkout has must run nothing and say so without naming the scratch worktree, which differs between runs.
+      const unserved = await replay(lockC, [other, root]);
+      assert.deepEqual([unserved.error, unserved.exitCode], ['deps-lock-differs', null]);
+      const { detail } = classifyReplay(unserved, 'red');
+      assert.match(detail, /no install of these checkouts serves/u);
+      assert.ok(!detail.includes(scratch), detail);
+      // Risk: a link to the project's install has the project's packages, whatever lockfile lies beside the link; `npm ci` there would
+      // follow the link and replace the project's install, so the link is removed first.
+      const followed = await replay(lockA, [linked, root]);
+      assert.deepEqual([followed.error, followed.exitCode], ['deps-lock-differs', null]);
+      assert.ok(followed.detail.includes(`remove the link ${borrowed}`), followed.detail);
+      assert.ok(followed.detail.includes(`in ${linked}`), followed.detail);
+      assert.equal((await replay(lockB, [linked, root])).stdout.tail, 'from-installed-copy');
+
       const shared = await replay(lockB);
       assert.deepEqual([shared.exitCode, shared.stdout.tail, shared.cleanup], [0, 'from-installed-copy', undefined]);
       assert.deepEqual(classifyReplay(shared, 'green'), { outcome: 'passed' });
 
       const differs = await replay(lockA);
       assert.deepEqual([differs.error, differs.exitCode], ['deps-lock-differs', null]);
-      assert.deepEqual(classifyReplay(differs, 'red'), { outcome: 'infrastructure', reason: 'deps-lock-differs' });
+      const differsOutcome = classifyReplay(differs, 'red');
+      assert.deepEqual([differsOutcome.outcome, differsOutcome.reason], ['infrastructure', 'deps-lock-differs']);
 
-      const absent = await replay(lockB, join(root, 'tooling'));
+      const absent = await replay(lockB, [join(root, 'tooling')]);
       assert.equal(absent.error, 'deps-missing');
-      assert.deepEqual(classifyReplay(absent, 'green'), { outcome: 'infrastructure', reason: 'deps-missing' });
+      const absentOutcome = classifyReplay(absent, 'green');
+      assert.deepEqual([absentOutcome.outcome, absentOutcome.reason], ['infrastructure', 'deps-missing']);
+      assert.match(
+        absentOutcome.detail,
+        /no installed copy of tooling\/host-tests in .*: no install of these checkouts serves/u,
+      );
 
       // Without an install source the replay keeps today's behavior: the package is not found.
       const unshared = await runCommitCheck({
@@ -312,7 +358,7 @@ try {
         if (value === undefined) delete process.env[key];
         else process.env[key] = value;
       }
-      await rm(scratch, { recursive: true, force: true });
+      for (const directory of [scratch, other, linked]) await rm(directory, { recursive: true, force: true });
     }
   }
 
