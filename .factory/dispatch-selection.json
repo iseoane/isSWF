@@ -57,6 +57,10 @@
       "isswf-worker": {
         "model": "gpt-6.2-sol",
         "effort": "high"
+      },
+      "isswf-reviewer": {
+        "model": "gpt-6.2-sol",
+        "effort": "high"
       }
     }
   }
