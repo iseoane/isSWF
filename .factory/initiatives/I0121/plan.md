@@ -51,17 +51,22 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: M, Codex read-only roles
 - Objective: Codex runs the reviewer, researcher and planner roles under a read-only mechanism proven by a refused write, and a Codex reviewer reaches the bound Git evidence tools
 - Depends on: J001
 - Brief: [brief-r2.md](jobs/J002/brief-r2.md)
 - Blocker: None.
-- Next step: Integrate J002 into `initiative/I0121`.
+- Next step: None.
 
 ### Acceptance
 
 - The `readOnly` mechanism and `evidence` route for `codex` are named from the adapter's actual behavior, with the source cited. A real Codex reviewer run shows a refused write and a call to the bound evidence tools. Tests and docs in both languages.
+
+### Evidence
+
+- V002 pass (round 2, delta 08bc13eb..a32c8ae9) after V001 pass; job tier at 466708bd exit 0 in 260 s; live Codex reviewer run ecbe5a77 (read-only write refused, three evidence tools ok); coordinator replay of 5 RED/GREEN pairs
+- merge risk: medium (V002)
 
 ## J003
 
