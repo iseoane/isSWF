@@ -126,6 +126,7 @@ const accepted = [
   'pi child=run_42',
   'pi session=0190f9e1-77a2-7c3d-8b4e-5f60718293a4',
   'codex session=0190f9e1-77a2-7c3d-8b4e-5f60718293a4',
+  'opencode session=ses_2f5a1c0e3ffeWx9Qb7Lk4Zp8Rv',
   'dispatch id=01234567-89ab-4cde-8f01-23456789abcd dir=/work/run dir',
 ];
 const ignored = [
@@ -133,6 +134,7 @@ const ignored = [
   'claude agent=',
   'claude agent a1b2c3',
   'codex child=x1',
+  'opencode child=x1',
   'claude agent=a1 b2',
   'dispatch id=not-a-uuid dir=/work/run',
   'dispatch id=01234567-89ab-4cde-8f01-23456789abcd',
@@ -160,7 +162,7 @@ assert.deepEqual(trailing, {
   field: 'Run:',
   line: 6,
   message:
-    'Run: line is ignored by the pane: use "- Run: <claude agent|claude session|pi child|pi session|codex session>=<id>" or "- Run: dispatch id=<uuid> dir=<absolute record directory>" alone on the line',
+    'Run: line is ignored by the pane: use "- Run: <claude agent|claude session|pi child|pi session|codex session|opencode session>=<id>" or "- Run: dispatch id=<uuid> dir=<absolute record directory>" alone on the line',
 });
 // A template line whose `<id>` was never replaced names no launch, though the pane's parser accepts it.
 for (const path of recordPaths('A001.md'))

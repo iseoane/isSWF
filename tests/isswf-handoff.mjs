@@ -179,6 +179,7 @@ const selection = {
     },
     pi: {},
     codex: { 'isswf-reviewer': { model: 'gpt-6.2-sol', effort: 'low' } },
+    opencode: { 'isswf-reviewer': { model: 'opencode/deepseek-v4.1-flash-free', effort: 'low' } },
   },
 };
 
@@ -375,6 +376,24 @@ try {
   assert.ok(
     codexMade.envelope.resources.every((resource) => resource.path !== '.agents/hosts/claude-code-child.md'),
     'the Claude child guide is not a Codex review resource',
+  );
+  // An OpenCode review names the OpenCode reviewer with the selection's model and effort, and the OpenCode child guide as its host resource.
+  const opencodeMade = await review(['--host', 'opencode'], { '--out': join(temp, 'out-opencode') });
+  assert.equal(opencodeMade.ok, true, JSON.stringify(opencodeMade));
+  assert.deepEqual(opencodeMade.envelope.reviewer, {
+    host: 'opencode',
+    agent: 'isswf-reviewer',
+    model: 'opencode/deepseek-v4.1-flash-free',
+    effort: 'low',
+  });
+  assert.equal(
+    opencodeMade.envelope.resources.at(-1).path,
+    '.agents/hosts/opencode-child.md',
+    'the OpenCode child guide is the host resource',
+  );
+  assert.ok(
+    opencodeMade.envelope.resources.every((resource) => resource.path !== '.agents/hosts/codex-child.md'),
+    'the Codex child guide is not an OpenCode review resource',
   );
   // J007 V002 F8: an incomplete entry under the first reviewer spelling is refused; the complete second spelling is not tried instead.
   await write(
