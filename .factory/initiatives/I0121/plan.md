@@ -16,15 +16,22 @@ Integration: initiative-branch
   - On the operator's machine: `codex-cli` 0.177.4 (Codex subscription, used in Pi) and `opencode` 2.5.1 with OpenCode Zen free, with no Go subscription.
 - 2026-12-21: The operator set the order "despues de 120 ponte con el 121, luego el 111 ¿ok?": I0121 starts once I0120 is closed, and I0111 follows I0121.
 
+- 2026-12-21: Started J001 in parallel with I0120's closing check (operator: "pues adelante y ya sabe si puedes paralelizar adelante!"), which replaces the wait for I0120's close in the Decision above; I0121 still runs one job at a time.
+- 2026-12-21: Operator answers for J001.
+  - Lockfiles: one-off permission ("Permiso puntual") for the coordinator to run `npm install --package-lock-only --ignore-scripts` in `delegation/` and `tooling/host-tests/` to pin `@agentclientprotocol/codex-acp`, committed on the job branch before the worker starts. If the shell command guard refuses it, the operator runs it.
+  - Codex worker selection for the real run: model `gpt-6.2-sol`, effort `high`.
+  - Adapter version: `@agentclientprotocol/codex-acp` 2.16.1. Its ACP protocol version is 1, as in acpx 0.26.0, and it depends on `@openai/codex` ^0.178.0, which ships its native binary through optional dependencies and needs no install script. 1.13.1, inside acpx's registry range `^1.1.5`, depends on `@openai/codex` ^0.156.1, older than the operator's codex-cli 0.177.4. Both read `CODEX_PATH`. Fallback if the real run fails on the protocol: 1.13.1 with `CODEX_PATH` set to the installed Codex.
+  - Codex home: `omarchy-agent-account-home codex` prints nothing on the operator's machine, so `CODEX_HOME` stays unset and Codex uses `~/.codex`, the account the operator uses.
+
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Size: M, Codex worker dispatch
 - Objective: `isswf-dispatch --agent codex --role isswf-worker` launches Codex through the pinned acpx and the pinned `codex-acp` adapter, with its model and effort from the dispatch selection, and writes the same run record and result as a Claude or Pi worker run
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Operator start.
+- Next step: Coordinator pin commit on `i0121-j001-a001`, then dispatch the A001 worker.
 
 ### Acceptance
 
