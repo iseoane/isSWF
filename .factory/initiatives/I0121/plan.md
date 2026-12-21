@@ -173,17 +173,22 @@ Integration: initiative-branch
 
 ## J008
 
-- Status: in-progress
+- Status: completed
 - Size: M, workflow diagram content in two languages and a coverage check
 - Objective: The workflow diagram names every skill, role, reference and host the flow uses, in English and Spanish, and a check fails when one is missing
 - Depends on: J004
 - Brief: [brief-r1.md](jobs/J008/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 on `i0121-j008-a001`, then review V001.
+- Next step: None.
 
 ### Acceptance
 
 - `docs/diagrams/flow.json` cites, at the step that uses it, each resource of the coordinator's optional methodology trigger table, each coordinator reference, each role and its references, and the four agents (Claude, Pi, Codex, OpenCode); the texts match what the cited files say, in both languages. A check compares the tracked skills, roles and references with the diagram and fails on one that is neither cited nor excluded with a reason, and on a citation of a missing file. The pages and SVG files are regenerated, `workflow-flow.mjs --check` passes, and a visual check of both pages shows no overflow or overlap.
+
+### Evidence
+
+- V001 pass at ff76dbd87a748a294972572fb2b4505551030c47; job tier exit 0 at 0fa45b5f596224b65573694d77eac314fb7324f2 (stamp); RED and GREEN reproduced by the coordinator; visual check of both pages and images
+- merge risk: low (V001)
 
 ## Proposals
 
