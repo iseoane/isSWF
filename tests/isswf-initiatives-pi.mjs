@@ -1135,14 +1135,35 @@ try {
       await mkdir(dirname(path), { recursive: true });
       await writeFile(path, text);
     }
+    const touched = [];
+    const touching = Object.fromEntries(
+      Object.entries(nodeFs).map(([name, method]) => [
+        name,
+        (...args) => {
+          touched.push(String(args[0]));
+          return method(...args);
+        },
+      ]),
+    );
     const agents = fullscreen(
-      { env: { CLAUDE_CONFIG_DIR: claudeDir, PI_CODING_AGENT_DIR: join(root, 'pi-home') } },
+      { env: { CLAUDE_CONFIG_DIR: claudeDir, PI_CODING_AGENT_DIR: join(root, 'pi-home') }, fs: touching },
       agentProject,
     );
     await agents.emit('session_start');
     agents.key('f6');
+    assert.match(agents.frame().text, /I0001/, 'the Initiatives tab is drawn first');
+    assert.equal(
+      touched.some((path) => path.startsWith(claudeDir)),
+      false,
+      'the Initiatives tab never reads a transcript',
+    );
     assert.equal(agents.key('tab'), true);
-    const agentRows = agents.frame().text;
+    assert.match(agents.frame().text, /resolving…/, 'the Agents tab shows resolving… until the runs resolve');
+    let agentRows = agents.frame().text;
+    for (let wait = 0; wait < 100 && !/profile 1\/1/.test(agentRows); wait++) {
+      await new Promise((settle) => setTimeout(settle, 20));
+      agentRows = agents.frame().text;
+    }
     assert.match(agentRows, /worker · 1 run/);
     assert.match(agentRows, /profile 1\/1/);
     assert.match(agentRows, /references: worker ×1/);

@@ -1491,7 +1491,7 @@ console.log('run usage dispatch tests passed');
 // the sorted tallies and the job and round labels.
 {
   const core = await import(pathToFileURL(join(source, 'tools/isswf-run-usage-core.mjs')).href);
-  const { agentRoleRows, countToolUses, jobIdLabel, piToolUses, roundLabel, runKey, tallyPairs } = core;
+  const { agentRoleRows, countToolUses, jobIdLabel, piToolUses, recordColor, roundLabel, runKey, tallyPairs } = core;
 
   // Pi keeps `read`/`edit`/`write` calls with `arguments.path` and a skill as an expanded block in the user message.
   const piBranch = [
@@ -1563,6 +1563,14 @@ console.log('run usage dispatch tests passed');
   assert.deepEqual(
     two.rounds.map((round) => roundLabel(two, round)),
     ['r1·R1', 'r2·R1', 'r?·R1'],
+  );
+
+  // One color per record verdict group, shared by the Claude pane and the Pi panel; a verdict outside the groups has none.
+  assert.deepEqual(
+    ['passed', 'changes-requested', 'failed', 'partial', 'running', 'unknown'].map((verdict) =>
+      recordColor({ verdict }),
+    ),
+    ['success', 'warning', 'error', 'warning', 'dim', undefined],
   );
 
   const found = (usedSkills, usedReferences, usedHostGuides = {}) => ({
