@@ -54,6 +54,7 @@ const fixedInventoryPaths = [
   'types/index.d.ts',
   '.agents/hosts/claude-code.md',
   '.agents/hosts/claude-code-child.md',
+  '.agents/hosts/codex-child.md',
   '.agents/hosts/claude-code-evidence.md',
   '.agents/hosts/bound-review-evidence.md',
   '.agents/hosts/claude/agents/isswf-worker.md',
@@ -187,6 +188,7 @@ function isSourcePath(path) {
     [
       '.agents/hosts/claude-code.md',
       '.agents/hosts/claude-code-child.md',
+      '.agents/hosts/codex-child.md',
       '.agents/hosts/claude-code-evidence.md',
       '.agents/hosts/bound-review-evidence.md',
       '.agents/skills/isswf-coordinator/SKILL.md',

@@ -782,7 +782,7 @@ export async function recordReview({ project, initiative, job, record, result })
     throw recordError('result-no-report', { field: 'finalText' });
   const run =
     typeof dispatch.sessionId === 'string' && dispatch.sessionId !== ''
-      ? `${dispatch.agent === 'pi' ? 'pi' : 'claude'} session=${dispatch.sessionId}`
+      ? `${['pi', 'codex'].includes(dispatch.agent) ? dispatch.agent : 'claude'} session=${dispatch.sessionId}`
       : `dispatch id=${dispatch.dispatchId} dir=${dispatch.recordDir}`;
   const written = await writeReviewFromReport({
     project,
