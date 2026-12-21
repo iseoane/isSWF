@@ -797,6 +797,16 @@
       "phrase": "refused with `checks-checkout-not-at-candidate` or `checks-checkout-not-clean`",
       "reason": "the preparation skips the brief checks and warns instead of refusing",
       "since": "I0122/J002"
+    },
+    {
+      "phrase": "When the job has a prior `V` record, it also runs the backticked commands",
+      "reason": "every round runs the checks the brief lists",
+      "since": "I0122/J002"
+    },
+    {
+      "phrase": "a second run after the record exists is `handoff-exists`",
+      "reason": "an unfilled record refuses a second run with `invalid-record`",
+      "since": "I0122/J002"
     }
   ]
 }
