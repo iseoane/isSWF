@@ -399,7 +399,7 @@ export function agentCards(snapshot, own) {
     snapshot.initiatives.flatMap((item) => item.jobs ?? []),
     (run) => run.usage,
   );
-  return [
+  const cards = [
     agentRow('coordinator', summarizeRuns([usage])),
     ...rows.map(({ role, runs, summary, profile }) =>
       agentRow(`${clean(role, 40)} · ${runs.length} ${runs.length === 1 ? 'run' : 'runs'}`, summary, profile),
@@ -407,6 +407,8 @@ export function agentCards(snapshot, own) {
     // A run without usage has not been resolved yet: the Agents tab resolves while it is the current tab.
     ...(rows.some(({ runs }) => runs.some((run) => !run.usage)) ? [[tint('dim', 'resolving…')]] : []),
   ];
+  // A blank line ends every card but the last, so the role groups read apart; ←→ still lands on each heading.
+  return cards.map((card, i) => (i < cards.length - 1 ? [...card, ''] : card));
 }
 
 /** The director widget's subagents: the live runs of every given project from one index read, grouped by project, at most `MAX_DIRECTOR_RUN_LINES` lines and a count of the rest. */
