@@ -40,7 +40,7 @@ Integration: initiative-branch
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Coordinator inline: RED, GREEN, the texts, then the job tier and the review.
+- Next step: Integrate the reviewed candidate 34d22b87 into `initiative/I0122`.
 
 ### Acceptance
 
