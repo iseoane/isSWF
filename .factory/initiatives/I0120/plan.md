@@ -58,13 +58,13 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: M, Initiatives and Agents tabs
 - Objective: The Pi side panel has Initiatives and Agents tabs that show the same information as the Claude pane's tabs, from the same shared cores
 - Depends on: J002
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the A001 worker in `i0120-j003-a001` from the initiative tip.
+- Next step: None.
 
 ### Acceptance
 
@@ -72,17 +72,18 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V001 pass (low) at da56840c, S1/S2 fixed by A002; V002 delta pass (low) at d404a0ed, S3/I1 not-material; job tier passed in 127 s with stamp at cc376465; handoff coverage ok; operator check deferred to the end of I0120 (Decisions 2026-12-21)
+- merge risk: low (V002)
 
 ## J004
 
-- Status: pending
+- Status: in-progress
 - Size: M, Files tab
 - Objective: The Pi side panel has a Files tab that browses an initiative's plan, briefs and records and shows a selected file, as the Claude pane does
 - Depends on: J003
-- Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief from the Claude pane's Files tab.
+- Next step: Dispatch the A001 worker in `i0120-j004-a001` from the initiative tip.
 
 ### Acceptance
 
