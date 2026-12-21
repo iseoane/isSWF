@@ -8,6 +8,7 @@ Integration: initiative-branch
 
 - 2026-12-20: Created from the I0114 proposal "review historical retrospective warnings in Claude Code and prevent the same backlog from filling Pi", accepted by the operator (answer "1") as a new initiative, preparation only. Asked about it after I0119 closed, the operator answered "ok pues cuando acabes la 119 ponte con la 118" and then "primero arranca el I0118". The coordinator reads this as the start of I0118: every job runs in plan order through review and integration into `initiative/I0118`, then one pull request to `main`.
 - 2026-12-20: Grounding. The 16 warnings of the operator's screenshot came from `agent-depot`, which had no `<state>/retrospective.json`, so every closed initiative counted (`retrospectiveFrom` in `tools/isswf-plan-core.mjs` returns 0). That project's operator set `{ "schemaVersion": 1, "from": 45 }` on 2026-12-20 (agent-depot 0890c27), and this checkout has `from: 103`; neither shows a backlog now. Both panels still render one entry per pending initiative: the Claude pane one line each (`hooks/register.tsx` around 1718), the Pi view one card each and its compact line every ID unbounded (`tools/isswf-initiatives-pi-extension.mjs` 119-120 and 247), the director pane one line each (`tools/isswf-director-pane-core.mjs` 489). No historical refusal is inferred and no other project is edited.
+- Operator 2026-12-21: retrospective skipped at close. Answer: "la retro no la hacemos para I0118".
 
 ## J001
 

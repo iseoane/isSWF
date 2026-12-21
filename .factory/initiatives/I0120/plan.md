@@ -15,6 +15,8 @@ Integration: initiative-branch
   - The panel is `RAIL_WIDTH = 32` columns at 140 or more terminal columns. It renders plain text cards without theme colors.
   - The Claude pane (`hooks/register.tsx`) has Initiatives, Agents and Files tabs, described in `docs/en/installation.md` under "Initiatives pane".
 - 2026-12-21: J001 confirmed by the operator's screenshot of the side panel under the managed launcher. Width rule for J002, proposed by the coordinator and approved by the operator ("ok a tu propuesta"): the side panel takes 30 % of the terminal columns, rounded, at least 40 and at most 64; it still shows only at 140 columns or more, and the compact panel below the editor stays as it is.
+- 2026-12-21: AutoWakeUp stayed "unavailable" in the operator's Pi session after a DeepSeek turn on NaN failed with HTTP 402 and later turns ran on openai-codex. The coordinator read the cause in `autoWake`: a turn on a provider other than Anthropic or Codex, or a request that fails before its stream, marks the session ambiguous until the extension reloads. Asked "¿podemos incluir el que reconozca la cuota de NaN y OpenCode?", the coordinator proposed a job; the operator answered "1 ok, 2 sigue en unavailable, 3 olvidate de NaN": J005 in I0120, a quota that is not a 5-hour window stays "unavailable", and NaN is out of scope. OpenCode quota is recognized only from header names observed in a real OpenCode turn.
+- 2026-12-21: The operator answered "haz el 120 y reprobamos todo cuando ya este todo hecho": jobs J002-J005 integrate after a passing review without a per-job interactive check; the operator checks the whole panel in Pi once every job is integrated, before the pull request merges.
 
 ## J001
 
@@ -37,13 +39,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: S, theme colors and a wider panel
 - Objective: The Pi side panel uses the active Pi theme's colors for states and warnings, as the Claude pane does, and is wide enough to read
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the A001 worker in `i0120-j002-a001` from the initiative tip.
+- Next step: None.
 
 ### Acceptance
 
@@ -51,17 +53,18 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V001 pass (low) at candidate 72addf3d; job tier passed in 100 s with stamp at 9b752027; handoff coverage ok; operator check deferred to the end of I0120 (Decisions 2026-12-21)
+- merge risk: low (V001)
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: M, Initiatives and Agents tabs
 - Objective: The Pi side panel has Initiatives and Agents tabs that show the same information as the Claude pane's tabs, from the same shared cores
 - Depends on: J002
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief from the Claude pane's tab descriptions and the shared usage core.
+- Next step: Dispatch the A001 worker in `i0120-j003-a001` from the initiative tip.
 
 ### Acceptance
 
@@ -84,6 +87,24 @@ Integration: initiative-branch
 ### Acceptance
 
 - Only files inside the selected initiative's folder are listed and read. The selected file shows below the tree within the panel's width and height. File text is shown as data. Tests and docs in both languages.
+
+### Evidence
+
+- None.
+
+## J005
+
+- Status: pending
+- Size: M, AutoWakeUp provenance and OpenCode quota
+- Objective: AutoWakeUp in Pi recovers after a turn on a provider it cannot read or a request that fails before its stream, and reads the 5-hour quota of OpenCode when OpenCode reports one
+- Depends on: J004
+- Brief: [brief-r1.md](jobs/J005/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Ask the operator for one OpenCode turn that records the quota header names, then prepare the brief.
+
+### Acceptance
+
+- A turn on an unrecognized provider, or a request that ends without a stream, no longer leaves AutoWakeUp unavailable for later Anthropic, Codex or OpenCode turns; overlapping or interrupted exchanges still refuse a sample. A quota that is not a 5-hour window shows as unavailable. OpenCode is read only from header names observed in a real turn, recorded by name without values or credentials. NaN is out of scope. Tests and docs in both languages.
 
 ### Evidence
 
