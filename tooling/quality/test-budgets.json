@@ -125,6 +125,6 @@
   "tests/verification-ci-coverage.mjs": 0,
   "tests/verification-covers.mjs": 0,
   "tests/worker-methodology.mjs": 0,
-  "tests/workflow-flow.mjs": 27,
+  "tests/workflow-flow.mjs": 39,
   "tests/worktree-location.mjs": 17
 }
