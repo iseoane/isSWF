@@ -3,6 +3,7 @@
 
 import { gateTamperFlags } from './isswf-gate-tamper-core.mjs';
 import { matchPersonPaths } from './isswf-person-paths-core.mjs';
+import { JOB_TIER_REASONS } from './isswf-review-checks-core.mjs';
 
 export const FLOOR_LABEL = 'Mechanical floors:';
 
@@ -29,8 +30,8 @@ const DECLARED_PATHS = [
 ];
 
 const normal = (path) => path.replaceAll('\\', '/').replace(/^\.\//u, '');
-// Skip reasons of a command the selector never runs: a floor needs a check that could have run.
-const NEVER_RUNS = new Set(['not-eligible', 'not-in-brief']);
+// Skip reasons of a command the selector never runs: a floor needs a check that could have run. The job-tier rows state the stamp answer, which the `no-stamp` floor reports.
+const NEVER_RUNS = new Set(['not-eligible', 'not-in-brief', ...Object.values(JOB_TIER_REASONS)]);
 const hasResult = (check) =>
   check.exitCode !== null && check.exitCode !== undefined && !check.timedOut && !check.error && !check.notObserved;
 
@@ -49,7 +50,7 @@ function commandsWithResult(checks) {
  * The floors of a candidate: `[{ dimension, level, source, reason }]`.
  * `paths` are the changed paths, `globs` the `REVIEW.md` "Always needs a person" globs, `stamp` the verification store's answer for the
  * candidate (`stamped`, `unstamped` or `unreadable`), `briefChecks` the commands the brief names, `checks` the entries of the handoff checks block and `skipped` its skipped commands.
- * A brief check floors Verification only when it was eligible to run and has no result; a `not-eligible` or `not-in-brief` command does not.
+ * A brief check floors Verification only when it was eligible to run and has no result; a `not-eligible`, `not-in-brief` or job-tier command does not.
  */
 export function riskFloors({ paths, globs, stamp, briefChecks, checks, skipped = [] }) {
   const floors = [];
