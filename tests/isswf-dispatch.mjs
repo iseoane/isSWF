@@ -36,6 +36,7 @@ const fallbackPins = {
   adapters: {
     claude: { name: '@agentclientprotocol/claude-agent-acp', version: '0.117.1', bin: 'claude-agent-acp' },
     pi: { name: 'pi-acp', version: '0.0.36', bin: 'pi-acp' },
+    codex: { name: '@agentclientprotocol/codex-acp', version: '2.16.1', bin: 'codex-acp' },
   },
 };
 let ACPX_PINS = fallbackPins;
@@ -72,6 +73,11 @@ const BRIEF = '.factory/initiatives/I0001/jobs/J001/brief-r1.md';
 const MEDIUM_BRIEF = '.factory/initiatives/I0001/jobs/J001/brief-r3.md';
 const CLAUDE_MODEL = 'anthropic/test-model';
 const PI_MODEL = 'nan/test-model';
+const CODEX_MODEL = 'gpt-6.2-sol';
+const ADAPTER_NAMES = { claude: 'claude-agent-acp', pi: 'pi-acp', codex: 'codex-acp' };
+// The session-flag hook key and hash the stand-in Codex app-server lists; a real Codex derives both, the launch only passes them on.
+const HOOK_KEY = '/<session-flags>/config.toml:pre_tool_use:0:0';
+const HOOK_HASH = `sha256:${'ab'.repeat(32)}`;
 const TOOL_REFUSAL = '{"ok":false,"code":"unreadable","detail":"the task file is unreadable"}';
 const { reviewHandoff } = await import(pathToFileURL(join(source, 'tools/isswf-handoff.mjs')).href);
 
@@ -85,6 +91,7 @@ const profileBody = async (path) => {
 };
 const claudeWorkerProfile = await profileBody('.agents/hosts/claude/agents/isswf-worker.md');
 const piWorkerProfile = await profileBody('.agents/hosts/pi/agents/isswf-worker.md');
+const codexWorkerProfile = await profileBody('.agents/hosts/codex/agents/isswf-worker.md').catch(() => undefined);
 const exists = (path) =>
   stat(path).then(
     () => true,
@@ -125,6 +132,12 @@ const selection = {
       'isswf-reviewer': { model: PI_MODEL, effort: 'low' },
       'isswf-planner': { model: PI_MODEL, effort: 'low' },
     },
+    codex: {
+      'isswf-worker': { model: CODEX_MODEL, effort: 'high' },
+      'isswf-researcher': { model: CODEX_MODEL, effort: 'low' },
+      'isswf-reviewer': { model: CODEX_MODEL, effort: 'low' },
+      'isswf-planner': { model: CODEX_MODEL, effort: 'low' },
+    },
     standin: {
       'isswf-researcher': { model: CLAUDE_MODEL, effort: 'low' },
     },
@@ -154,7 +167,7 @@ const record = {
   script: process.argv[1],
   home: process.env.HOME ?? null,
   userProfile: process.env.USERPROFILE ?? null,
-  env: { PI_SUBAGENT_EXTENSION_BINDINGS: process.env.PI_SUBAGENT_EXTENSION_BINDINGS, ISSWF_GIT_EVIDENCE_BINDINGS: process.env.ISSWF_GIT_EVIDENCE_BINDINGS, PI_ACP_PI_COMMAND: process.env.PI_ACP_PI_COMMAND, ENABLE_TOOL_SEARCH: process.env.ENABLE_TOOL_SEARCH },
+  env: { PI_SUBAGENT_EXTENSION_BINDINGS: process.env.PI_SUBAGENT_EXTENSION_BINDINGS, ISSWF_GIT_EVIDENCE_BINDINGS: process.env.ISSWF_GIT_EVIDENCE_BINDINGS, PI_ACP_PI_COMMAND: process.env.PI_ACP_PI_COMMAND, ENABLE_TOOL_SEARCH: process.env.ENABLE_TOOL_SEARCH, CODEX_CONFIG: process.env.CODEX_CONFIG },
   bindingEnvKeys: Object.keys(process.env).filter(key => ['PI_SUBAGENT_EXTENSION_BINDINGS', 'ISSWF_GIT_EVIDENCE_BINDINGS'].includes(key.toUpperCase())).sort(),
   path: Object.entries(process.env).find(([key]) => key.toUpperCase() === 'PATH')?.[1] ?? '',
   piAgentDir: piAgentDir ?? null,
@@ -165,10 +178,11 @@ writeFileSync(process.env.STANDIN_RECORD, JSON.stringify(record));
 if (process.env.STANDIN_SELF_PID) writeFileSync(process.env.STANDIN_SELF_PID, String(process.pid));
 const option = (id, category, values) => ({ id, name: id, type: 'select', ...(category ? { category } : {}), currentValue: values[0], options: values.map(value => ({ value, name: value })) });
 let configOptions = [
-  option('model', 'model', ['default', '${CLAUDE_MODEL}', '${PI_MODEL}']),
+  option('model', 'model', ['default', '${CLAUDE_MODEL}', '${PI_MODEL}', '${CODEX_MODEL}']),
   option('mode', undefined, ['default', 'acceptEdits', 'plan', 'auto', 'bypassPermissions']),
   option('effort', undefined, ['off', 'low', 'medium', 'high']),
   option('thought_level', undefined, ['off', 'low', 'medium', 'high']),
+  option('reasoning_effort', undefined, ['low', 'medium', 'high']),
 ];
 const send = message => process.stdout.write(JSON.stringify(message) + '\\n');
 const rl = createInterface({ input: process.stdin });
@@ -231,6 +245,27 @@ rl.on('line', line => {
 });
 rl.on('close', () => { if (mode !== 'hang') process.exit(0); });
 `;
+// A stand-in for the bundled Codex's `app-server`: it answers `initialize` and `hooks/list` for one session-flag hook, which it reports
+// trusted only when the `-c hooks=<toml>` override carries that hook's key and hash under `state` (STANDIN_CODEX_MODE: trusted, untrusted or fail).
+const standinCodexSource = `
+import { appendFileSync } from 'node:fs';
+import { createInterface } from 'node:readline';
+const mode = process.env.STANDIN_CODEX_MODE || 'trusted';
+const record = entry => process.env.STANDIN_CODEX_RECORD && appendFileSync(process.env.STANDIN_CODEX_RECORD, JSON.stringify(entry) + '\\n');
+const argv = process.argv.slice(2);
+record({ argv, codexConfig: process.env.CODEX_CONFIG ?? null });
+if (mode === 'fail') process.exit(3);
+const override = argv[argv.indexOf('-c') + 1] ?? '';
+const trusted = mode === 'trusted' && override.includes(${JSON.stringify(`${JSON.stringify(HOOK_KEY)} = { "trusted_hash" = ${JSON.stringify(HOOK_HASH)} }`)});
+const send = message => process.stdout.write(JSON.stringify(message) + '\\n');
+createInterface({ input: process.stdin }).on('line', line => {
+  if (!line.trim()) return;
+  const message = JSON.parse(line);
+  record({ message });
+  if (message.method === 'initialize') send({ id: message.id, result: { userAgent: 'standin-codex', codexHome: '/standin' } });
+  else if (message.method === 'hooks/list') send({ id: message.id, result: { data: [{ cwd: message.params.cwds[0], hooks: [{ key: ${JSON.stringify(HOOK_KEY)}, eventName: 'preToolUse', source: 'sessionFlags', trustStatus: trusted ? 'trusted' : 'untrusted', currentHash: ${JSON.stringify(HOOK_HASH)} }], warnings: [], errors: [] }] } });
+});
+`;
 const quoteArg = (value) =>
   /[\s"'\\]/u.test(value) ? `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"` : value;
 const standinCommand = `${quoteArg(process.execPath)} ${quoteArg(standin)}`;
@@ -256,7 +291,9 @@ if (marker) writeFileSync(marker, JSON.stringify({ argv: args, tools, errors, bi
 // PowerShell spells the variable `Path`; a copy of the environment that kept it beside `PATH` would hide the stand-in Pi directory.
 const envFor = (name, mode) => ({
   ...Object.fromEntries(
-    Object.entries(process.env).filter(([key]) => !['PATH', 'ENABLE_TOOL_SEARCH'].includes(key.toUpperCase())),
+    Object.entries(process.env).filter(
+      ([key]) => !['PATH', 'ENABLE_TOOL_SEARCH', 'CODEX_CONFIG', 'CODEX_PATH'].includes(key.toUpperCase()),
+    ),
   ),
   PATH: `${fakePiBin}${delimiter}${process.env.PATH ?? ''}`,
   PI_SUBAGENT_EXTENSION_BINDINGS: 'inherited-coordinator-binding',
@@ -272,6 +309,7 @@ const envFor = (name, mode) => ({
   STANDIN_RUN_JSON: join(root, `${name}.records`, 'run.json'),
   STANDIN_SELF_PID: join(root, `${name}.standin.pid`),
   FAKE_PI_RECORD: join(root, `${name}.fake-pi.json`),
+  STANDIN_CODEX_RECORD: join(root, `${name}.codex.jsonl`),
 });
 const cli = (name, args, mode = 'ok', env = envFor(name, mode)) =>
   spawnSync(process.execPath, [cliPath, ...args], { encoding: 'utf8', windowsHide: true, env, timeout: 30000 });
@@ -336,18 +374,21 @@ try {
   const pinnedModules = join(pinnedPrefix, 'node_modules');
   await mkdir(pinnedModules, { recursive: true });
   await symlink(hostAcpx, join(pinnedModules, 'acpx'), process.platform === 'win32' ? 'junction' : 'dir');
-  for (const agent of ['claude', 'pi']) {
+  for (const agent of ['claude', 'pi', 'codex']) {
     const pin = adapterPin(agent);
     const packageRoot = join(pinnedModules, ...pin.name.split('/'));
     await put(
       join(packageRoot, 'package.json'),
       `${JSON.stringify({ name: pin.name, version: pin.version, bin: { [pin.bin]: 'dist/index.js' } }, null, 2)}\n`,
     );
-    await put(
-      join(packageRoot, 'dist/index.js'),
-      standinSource(agent === 'claude' ? 'claude-agent-acp' : 'pi-acp', pin.version),
-    );
+    await put(join(packageRoot, 'dist/index.js'), standinSource(ADAPTER_NAMES[agent], pin.version));
   }
+  // codex-acp starts the `@openai/codex` package it resolves from its own location; the stand-in sits where that resolution lands.
+  await put(
+    join(pinnedModules, '@openai/codex/package.json'),
+    `${JSON.stringify({ name: '@openai/codex', version: '0.0.0-standin', bin: { codex: 'bin/codex.js' } }, null, 2)}\n`,
+  );
+  await put(join(pinnedModules, '@openai/codex/bin/codex.js'), standinCodexSource);
   assert.notEqual(project, await realpath(source), 'the fixture checkout is separate from the factory');
   await put(join(project, '.factory/dispatch-selection.json'), selectionText);
   await put(join(project, '.factory/initiatives/I0001/plan.md'), plan('in-progress'));
@@ -382,7 +423,7 @@ try {
   {
     const hostManifest = JSON.parse(await readFile(join(source, 'tooling/host-tests/package.json'), 'utf8'));
     const hostLock = JSON.parse(await readFile(join(source, 'tooling/host-tests/package-lock.json'), 'utf8'));
-    for (const pin of [ACPX_PINS.acpx, ACPX_PINS.adapters.pi, ACPX_PINS.adapters.claude]) {
+    for (const pin of [ACPX_PINS.acpx, ...Object.values(ACPX_PINS.adapters)]) {
       assert.equal(
         hostManifest.dependencies[pin.name],
         pin.version,
@@ -1152,8 +1193,191 @@ try {
     assert.ok(parsedOptions(await readFile(join(recordDir, 'stream.ndjson'), 'utf8')).includes('effort=high'));
   }
 
+  // A Codex worker launches through the pinned acpx and the pinned codex adapter with the selection's model and effort, passes the guard, and carries a trusted PreToolUse hook.
+  // No `agentCommand`: the launch runs the pinned codex adapter resolved from the prefix, which the fixture fills with the stand-in.
+  const codexLaunch = (name, options = {}) =>
+    dispatch({
+      project,
+      agent: 'codex',
+      role: 'isswf-worker',
+      task: workerTask(),
+      recordDir: recordDirFor(name),
+      acpx,
+      env: envFor(name, 'ok'),
+      timeoutMs: 20000,
+      ...options,
+    }).then(
+      (result) => result,
+      (error) => error,
+    );
+  const codexRecord = async (name) =>
+    (await readFile(envFor(name, 'ok').STANDIN_CODEX_RECORD, 'utf8'))
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line));
+  {
+    const name = 'codex-ok';
+    const result = await codexLaunch(name);
+    assert.equal(result.status, 'finished', `${result.code ?? ''} ${result.message ?? result.reason ?? ''}`);
+    assert.deepEqual(
+      [result.agent, result.acpxAgent, result.model, result.effort, result.effortOption, result.role],
+      ['codex', 'codex', CODEX_MODEL, 'high', 'reasoning_effort', 'isswf-worker'],
+    );
+    assert.deepEqual(result.adapter, { name: 'codex-acp', version: adapterPin('codex').version });
+    const runJson = JSON.parse(await readFile(join(recordDirFor(name), 'run.json'), 'utf8'));
+    assert.deepEqual(
+      [runJson.agent, runJson.model, runJson.effort, runJson.role],
+      ['codex', CODEX_MODEL, 'high', 'isswf-worker'],
+    );
+    const argv = result.argv;
+    const modelAt = argv.indexOf('--model');
+    assert.equal(argv[modelAt + 1], CODEX_MODEL);
+    assert.deepEqual(argv.slice(-3), ['exec', '--config-option', 'reasoning_effort=high']);
+    assert.ok(
+      parsedOptions(await readFile(join(recordDirFor(name), 'stream.ndjson'), 'utf8')).includes(
+        'reasoning_effort=high',
+      ),
+    );
+    // The profile is delivered in the task text, as for Pi: codex-acp has no system-prompt option.
+    assert.ok((await savedPrompt(name)).startsWith(codexWorkerProfile ?? 'no codex profile'));
+
+    // The adapter receives the guard hook and its trust in CODEX_CONFIG, taken from the Codex app-server's `hooks/list`.
+    const recorded = JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
+    const config = JSON.parse(recorded.env.CODEX_CONFIG);
+    const [matcher] = config.hooks.PreToolUse;
+    assert.equal(matcher.matcher, '');
+    assert.equal(matcher.hooks.length, 1);
+    assert.equal(matcher.hooks[0].type, 'command');
+    assert.equal(
+      matcher.hooks[0].command,
+      `${quoteArg(process.execPath)} ${quoteArg(join(realSource, 'tools/isswf-codex-guard-hook.mjs'))} --checkout ${quoteArg(project)}`,
+    );
+    assert.deepEqual(config.hooks.state, { [HOOK_KEY]: { trusted_hash: HOOK_HASH } });
+    assert.equal(
+      config.sandbox_workspace_write,
+      undefined,
+      'a checkout that holds its Git directory gains no writable root',
+    );
+    assert.deepEqual(Object.keys(config).sort(), ['hooks']);
+
+    // Two app-server runs: the first lists the untrusted hook, the second confirms it trusted; neither writes Codex's configuration.
+    const events = await codexRecord(name);
+    const starts = events.filter((event) => event.argv);
+    assert.equal(starts.length, 2);
+    for (const start of starts) {
+      assert.equal(start.argv[0], 'app-server');
+      assert.equal(start.argv[1], '-c');
+      assert.ok(
+        start.argv[2].startsWith('hooks={ "PreToolUse" = [{ "matcher" = "", "hooks" = [{ "type" = "command"'),
+        start.argv[2],
+      );
+    }
+    assert.equal(starts[0].argv[2].includes('trusted_hash'), false);
+    assert.equal(starts[1].argv[2].includes(`"trusted_hash" = "${HOOK_HASH}"`), true);
+    const methods = events.filter((event) => event.message).map((event) => event.message.method);
+    assert.deepEqual(methods, ['initialize', 'initialized', 'hooks/list', 'initialize', 'initialized', 'hooks/list']);
+    assert.deepEqual(events.find((event) => event.message?.method === 'hooks/list').message.params, {
+      cwds: [project],
+    });
+  }
+
+  // The operator's CODEX_CONFIG stays; a hook of its own is refused, since only the isSWF hook's trust is passed on.
+  {
+    const name = 'codex-operator-config';
+    const operator = JSON.stringify({ model_provider: 'gateway', sandbox_workspace_write: { network_access: true } });
+    const result = await codexLaunch(name, { env: { ...envFor(name, 'ok'), CODEX_CONFIG: operator } });
+    assert.equal(result.status, 'finished', result.code);
+    const config = JSON.parse(JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8')).env.CODEX_CONFIG);
+    assert.equal(config.model_provider, 'gateway');
+    assert.deepEqual(config.sandbox_workspace_write, { network_access: true });
+    assert.deepEqual(Object.keys(config.hooks.state), [HOOK_KEY]);
+
+    const own = 'codex-operator-hooks';
+    const refusal = await codexLaunch(own, {
+      env: { ...envFor(own, 'ok'), CODEX_CONFIG: JSON.stringify({ hooks: { PreToolUse: [] } }) },
+    });
+    assert.equal(refusal.code, 'codex-config-conflict', `${refusal.code}: ${refusal.message}`);
+    const invalid = 'codex-operator-invalid';
+    const malformed = await codexLaunch(invalid, { env: { ...envFor(invalid, 'ok'), CODEX_CONFIG: '{not json' } });
+    assert.equal(malformed.code, 'codex-config-invalid', `${malformed.code}: ${malformed.message}`);
+    for (const refused of [own, invalid]) {
+      assert.equal(await exists(recordDirFor(refused)), false, `${refused}: a refusal writes no record`);
+      assert.equal(await exists(envFor(refused, 'ok').STANDIN_RECORD), false, `${refused}: no adapter started`);
+    }
+  }
+
+  // The launch refuses before any model call when the hook is not confirmed trusted or the app-server fails.
+  for (const [mode, code] of [
+    ['untrusted', 'codex-hook-untrusted'],
+    ['fail', 'codex-hook-probe-failed'],
+  ]) {
+    const name = `codex-hook-${mode}`;
+    const refusal = await codexLaunch(name, { env: { ...envFor(name, 'ok'), STANDIN_CODEX_MODE: mode } });
+    assert.equal(refusal.code, code, `${mode}: ${refusal.code ?? refusal.status}: ${refusal.message ?? ''}`);
+    assert.equal(await exists(recordDirFor(name)), false, `${mode}: a refusal writes no record`);
+    assert.equal(await exists(envFor(name, 'ok').STANDIN_RECORD), false, `${mode}: no adapter started`);
+  }
+
+  // A worker in a linked worktree can commit: the repository's Git directory, which lies outside the worktree, is its one extra writable root.
+  {
+    const name = 'codex-linked-worktree';
+    const worktree = join(root, `${name}.worktree`);
+    git('worktree', 'add', '-q', '-b', 'codex-linked', worktree);
+    const linked = await realpath(worktree);
+    const result = await codexLaunch(name, {
+      project: linked,
+      task: `${baseTask()}\ncheckout: ${linked}\nbranch: codex-linked\n`,
+    });
+    assert.equal(result.status, 'finished', `${result.code ?? ''} ${result.message ?? ''}`);
+    const config = JSON.parse(JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8')).env.CODEX_CONFIG);
+    assert.deepEqual(config.sandbox_workspace_write, { writable_roots: [join(project, '.git')] });
+    assert.equal(JSON.parse(await readFile(join(recordDirFor(name), 'run.json'), 'utf8')).project, linked);
+  }
+
+  // The dispatch guard refuses a Codex call for the same faults, with the same code, as a Claude call.
+  {
+    const faults = {
+      'no brief': (task) => task.replace(BRIEF, 'the brief'),
+      'unknown checkpoint': (task) => task.replace(`checkpoint ${checkpoint}`, `checkpoint ${'0'.repeat(40)}`),
+      'untracked brief': (task) => task.replace(BRIEF, BRIEF.replace('brief-r1', 'brief-r2')),
+    };
+    for (const [fault, mutate] of Object.entries(faults)) {
+      const claude = await run(`parity-claude-${fault.replaceAll(' ', '-')}`, 'ok', {
+        agent: 'claude',
+        task: mutate(workerTask()),
+      }).then(
+        () => undefined,
+        (error) => error.code,
+      );
+      assert.match(claude ?? '', /^refused-/u, `claude: ${fault} is refused`);
+      const name = `parity-codex-${fault.replaceAll(' ', '-')}`;
+      const codex = await codexLaunch(name, { task: mutate(workerTask()) });
+      assert.equal(codex.code, claude, `codex: ${fault} is refused as for claude`);
+      assert.equal(await exists(recordDirFor(name)), false, `${fault}: a refusal writes no record`);
+      assert.equal(await exists(envFor(name, 'ok').STANDIN_RECORD), false, `${fault}: no adapter started`);
+    }
+    const missing = await codexLaunch('parity-codex-entry', { selection: join(root, 'no-codex-selection.json') });
+    assert.equal(missing.code, 'selection-refused');
+  }
+
+  // A read-only role on Codex is refused before launch until I0121 J002 adds a mechanism for it.
+  for (const role of ['isswf-reviewer', 'isswf-researcher', 'isswf-planner']) {
+    const name = `codex-read-only-${role}`;
+    const refusal = await codexLaunch(name, { role });
+    assert.equal(refusal.code, 'read-only-mechanism-missing', `${role}: ${refusal.code ?? refusal.status}`);
+    assert.ok(refusal.message.includes('I0121 J002'), refusal.message);
+    assert.equal(await exists(recordDirFor(name)), false, `${role}: a refusal writes no record`);
+    assert.equal(await exists(envFor(name, 'ok').STANDIN_RECORD), false, `${role}: no adapter started`);
+  }
+
+  // The CLI names codex among the agents it accepts.
+  {
+    const usage = cli('codex-usage', ['--project', project]);
+    assert.ok(JSON.parse(usage.stdout).detail.includes('--agent <claude|pi|codex>'));
+  }
+
   // A dispatch with the pinned installation runs the pinned adapter resolved from that prefix, not a cache copy.
-  for (const agent of ['claude', 'pi']) {
+  for (const agent of ['claude', 'pi', 'codex']) {
     const name = `pinned-${agent}`;
     const pin = adapterPin(agent);
     const result = await dispatch({
@@ -1167,10 +1391,7 @@ try {
       timeoutMs: 20000,
     });
     assert.equal(result.status, 'finished', `${agent}: ${result.reason ?? ''}`);
-    assert.deepEqual(result.adapter, {
-      name: agent === 'claude' ? 'claude-agent-acp' : 'pi-acp',
-      version: pin.version,
-    });
+    assert.deepEqual(result.adapter, { name: ADAPTER_NAMES[agent], version: pin.version });
     const recorded = JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
     assert.equal(
       await realpath(recorded.script),
@@ -1348,7 +1569,7 @@ try {
   }
 
   // On Windows the positional agent runs the pinned adapter resolved from the prefix, never an npx or configured copy.
-  for (const agent of ['claude', 'pi']) {
+  for (const agent of ['claude', 'pi', 'codex']) {
     const name = `windows-pinned-${agent}`;
     const pin = adapterPin(agent);
     const result = await dispatch({
@@ -1363,10 +1584,7 @@ try {
       platform: 'win32',
     });
     assert.equal(result.status, 'finished', `${agent}: ${result.reason ?? ''}`);
-    assert.deepEqual(result.adapter, {
-      name: agent === 'claude' ? 'claude-agent-acp' : 'pi-acp',
-      version: pin.version,
-    });
+    assert.deepEqual(result.adapter, { name: ADAPTER_NAMES[agent], version: pin.version });
     const recorded = JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
     assert.equal(
       await realpath(recorded.script),
@@ -3831,6 +4049,32 @@ console.log(JSON.stringify({ result, descendantAlive, elapsedMs: Date.now() - st
     assert.deepEqual(
       (await profileToolsOutsideLaunch(mutated)).map(({ host, role, tool }) => `${host}/${role}/${tool}`),
       ['claude/isswf-reviewer/Grep', 'pi/isswf-planner/bash'],
+    );
+  }
+
+  // The Codex profiles: the worker names the tools its launch gives (`Bash`, `apply_patch`) and carries no extension list; the read-only roles name none until I0121 J002.
+  {
+    const profile = (role) => join(source, '.agents/hosts/codex/agents', `${role}.md`);
+    for (const role of ['isswf-worker', 'isswf-reviewer', 'isswf-researcher', 'isswf-planner'])
+      assert.equal(await exists(profile(role)), true, `the Codex ${role} profile exists`);
+    const worker = await readFile(profile('isswf-worker'), 'utf8');
+    assert.match(worker, /^name: isswf-worker$/mu);
+    assert.match(worker, /^tools: Bash, apply_patch$/mu);
+    assert.match(worker, /Before task work, Read the shared `\.agents\/roles\/worker\.md`/u);
+    for (const role of ['isswf-reviewer', 'isswf-researcher', 'isswf-planner'])
+      assert.doesNotMatch(await readFile(profile(role), 'utf8'), /^tools:/mu, `${role} names no tool before J002`);
+    const mutatedCodex = join(root, 'mutated-codex-profiles');
+    await cp(join(source, '.agents/hosts'), join(mutatedCodex, '.agents/hosts'), { recursive: true });
+    const codexWorker = join(mutatedCodex, '.agents/hosts/codex/agents/isswf-worker.md');
+    await writeFile(codexWorker, worker.replace(/^tools: .*$/mu, 'tools: Bash, web_search'));
+    const codexReviewer = join(mutatedCodex, '.agents/hosts/codex/agents/isswf-reviewer.md');
+    await writeFile(
+      codexReviewer,
+      (await readFile(profile('isswf-reviewer'), 'utf8')).replace(/^(name: .*)$/mu, '$1\ntools: Bash'),
+    );
+    assert.deepEqual(
+      (await profileToolsOutsideLaunch(mutatedCodex)).map(({ host, role, tool }) => `${host}/${role}/${tool}`),
+      ['codex/isswf-worker/web_search', 'codex/isswf-reviewer/Bash'],
     );
   }
 
