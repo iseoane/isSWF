@@ -164,13 +164,13 @@ Integration: initiative-branch
 
 ## J007
 
-- Status: pending
+- Status: in-progress
 - Size: S, attempt record in the review candidate
 - Objective: `isswf-review-prepare` refuses a candidate that does not hold the job's latest attempt record, instead of preparing a handoff with "Attempt under review: none" (I0120 retrospective P3)
 - Depends on: J006
-- Brief: [brief-r1.md](jobs/J007/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J007/brief-r1.md)
 - Blocker: None.
-- Next step: Write brief r1 after J006 integrates.
+- Next step: Worker attempt A001 on `i0121-j007-a001`, then review V001.
 
 ### Acceptance
 
