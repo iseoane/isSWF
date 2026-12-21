@@ -28,7 +28,17 @@ import { findUndispatched, freshUndispatched, undispatchedWarning } from '../too
 import { checkRecordLocation, guardRecord } from '../tools/isswf-record-guard-core.mjs';
 import { checkCodegraphCall, isCodegraphExplore } from '../tools/isswf-codegraph-guard-core.mjs';
 import { inFlightStates, retrospectiveFile, retrospectiveSummary } from '../tools/isswf-plan-core.mjs';
-import { initiativeIdsIn, initiativesDir, joiner, readSnapshot } from '../tools/isswf-snapshot-core.mjs';
+import {
+  fileView,
+  initiativeIdsIn,
+  initiativesDir,
+  isInside,
+  joiner,
+  readSnapshot,
+  toggleFile,
+  toggleFolder,
+  treeRows,
+} from '../tools/isswf-snapshot-core.mjs';
 import {
   agentRoleRows,
   compareBrief,
@@ -69,9 +79,6 @@ const ASSIGNED = { plugin: 'isswf', key: 'assigned' } as const;
 const WARNED = { plugin: 'isswf', key: 'warned' } as const;
 // The agent name the host gave each role run, by run id; a record that names no role falls back to it.
 const AGENT_NAMES = { plugin: 'isswf', key: 'agent-names' } as const;
-// A file is shown up to this many characters; one drawing holds 100000 in all.
-const FILE_CHARS = 60_000;
-const READ_LIMIT = 4 * 1024 * 1024;
 const RESUME_THRESHOLD = 90;
 const RESUME_DELAY_MS = 5 * 60_000;
 // A command that names an initiative, such as isswf-status --initiative I0046, also touches it.
@@ -736,36 +743,6 @@ async function openTree($: EngineInterface, id: string) {
   $.ui.invalidate('ui.render');
 }
 
-// Only names a listing returned are joined, so a path cannot leave the initiative's folder; links are `other` and skipped.
-const SAFE_NAME = /^(?!\.\.?$)[^\\/]+$/;
-const isInside = (rel: string) => rel.split('/').every((part) => SAFE_NAME.test(part));
-
-async function treeRows(
-  $: EngineInterface,
-  dir: string,
-  rel: string,
-  open: string[],
-  depth: number,
-): Promise<{ rel: string; name: string; isDir: boolean; size: number; depth: number }[]> {
-  const join = joiner(dir);
-  let entries;
-  try {
-    entries = await $.fs.list(rel ? join(dir, ...rel.split('/')) : dir);
-  } catch {
-    return [];
-  }
-  const kept = entries
-    .filter((e) => (e.kind === 'file' || e.kind === 'dir') && SAFE_NAME.test(e.name))
-    .sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === 'file' ? -1 : 1));
-  const rows = [];
-  for (const e of kept) {
-    const path = rel ? `${rel}/${e.name}` : e.name;
-    rows.push({ rel: path, name: e.name, isDir: e.kind === 'dir', size: e.size, depth });
-    if (e.kind === 'dir' && open.includes(path)) rows.push(...(await treeRows($, dir, path, open, depth + 1)));
-  }
-  return rows;
-}
-
 // Engram and CodeGraph availability, read only: tool names in the session and the index folder; nothing is connected, called or run.
 const hasServer = (names: string[], server: string) =>
   names.some((n) => new RegExp(`^mcp__(?:plugin_.+_)?${server}__`).test(n));
@@ -796,36 +773,15 @@ async function filesView($: EngineInterface, ui: any, t: Labels) {
     return <Text color="error">{String((error as Error).message)}</Text>;
   }
   const dir = joiner(stateDir)(stateDir, tree.id);
-  const rows = await treeRows($, dir, '', tree.open, 0);
+  const rows = await treeRows((path: string) => $.fs.list(path), dir, '', tree.open, 0);
   const set = (next: typeof tree) => $.state.set(TREE, next).then(() => $.ui.invalidate('ui.render'));
   const press = (row: (typeof rows)[number]) => () =>
-    row.isDir
-      ? set(
-          tree.open.includes(row.rel)
-            ? // Folding a folder also closes a file inside it, which would otherwise stay open with no row to close it.
-              {
-                ...tree,
-                open: tree.open.filter((p) => p !== row.rel && !p.startsWith(`${row.rel}/`)),
-                file: tree.file?.startsWith(`${row.rel}/`) ? undefined : tree.file,
-              }
-            : { ...tree, open: [...tree.open, row.rel] },
-        )
-      : set({ ...tree, file: tree.file === row.rel ? undefined : row.rel });
-  let shown: string | undefined;
-  let isTruncated = false;
-  let isTooLarge = false;
+    set(row.isDir ? toggleFolder(tree, row.rel) : toggleFile(tree, row.rel));
   const listed = tree.file && isInside(tree.file) ? rows.find((r) => !r.isDir && r.rel === tree.file) : undefined;
   // `$.fs.read` refuses files over 4 MiB.
-  if (listed && listed.size > READ_LIMIT) isTooLarge = true;
-  else if (listed) {
-    try {
-      const text = (await $.fs.read(joiner(dir)(dir, ...listed.rel.split('/')))).replace(/\r\n?/g, '\n');
-      isTruncated = text.length > FILE_CHARS;
-      shown = isTruncated ? text.slice(0, FILE_CHARS) : text;
-    } catch {
-      shown = undefined;
-    }
-  }
+  const view = listed
+    ? await fileView(listed.size, () => $.fs.read(joiner(dir)(dir, ...listed.rel.split('/'))))
+    : { unreadable: true };
   return (
     <Box flexDirection="column">
       <Text bold color="claude">
@@ -843,14 +799,14 @@ async function filesView($: EngineInterface, ui: any, t: Labels) {
       {tree.file && (
         <Box borderStyle="round" borderColor="claude" flexDirection="column">
           <Text bold>{tree.file}</Text>
-          {isTooLarge ? (
+          {view.tooLarge ? (
             <Text dimColor>{t.tooLarge}</Text>
-          ) : shown === undefined ? (
+          ) : view.unreadable ? (
             <Text color="error">{t.unreadable}</Text>
           ) : (
-            <Markdown key="tree-file" text={shown} />
+            <Markdown key="tree-file" text={view.text} />
           )}
-          {isTruncated && <Text dimColor>… {t.truncated}</Text>}
+          {view.truncated && <Text dimColor>… {t.truncated}</Text>}
         </Box>
       )}
     </Box>
