@@ -478,7 +478,7 @@ async function attemptUnderReview({ target, git, names, candidate }) {
     .at(-1)
     ?.slice(0, -3);
   const [held] = await candidateAttempts({ target, git, candidate });
-  if (latestKnown === undefined || latestKnown === held?.id) return held;
+  if (latestKnown === undefined || held?.id >= latestKnown) return held;
   throw recordError('candidate-without-attempt', {
     field: latestKnown,
     expected: candidate,
