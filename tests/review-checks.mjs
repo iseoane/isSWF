@@ -8,7 +8,52 @@ import { gitFixtureArgs, initRepository } from './support/git-fixture.mjs';
 
 const source = resolve(process.argv[2] ?? '.');
 const { runCommitCheck, runReviewChecks } = await import(pathToFileURL(join(source, 'tools/review-checks.mjs')).href);
-const { classifyReplay } = await import(pathToFileURL(join(source, 'tools/isswf-review-checks-core.mjs')).href);
+const { classifyReplay, selectChecks } = await import(
+  pathToFileURL(join(source, 'tools/isswf-review-checks-core.mjs')).href
+);
+
+// The job-tier verify command never runs from the review preparation, whatever its path separators or placeholder; another tier,
+// another program and another placeholder command keep their result.
+// The script paths are built, not written as literals: the covers check reads a literal repository script path in a test as a script the test loads.
+const verify = ['tools', 'isswf-verify.mjs'].join('/');
+const verifyWindows = ['tools', 'isswf-verify.mjs'].join('\\');
+const verifyBrief = (commands) =>
+  `- Checks and expected evidence:\n${commands.map((command) => `  - \`${command}\``).join('\n')}\n`;
+const selected = (commands) => selectChecks({ brief: verifyBrief(commands), records: [] });
+for (const command of [
+  `node ${verify} --project <worktree> --tier job`,
+  `node ${verifyWindows} --project <worktree> --tier job`,
+  `node <factory-root>/${verify} --tier job --project <worktree>`,
+  `node ${verify} --project . --tier job`,
+  `node ${verify} --tier=job`,
+])
+  assert.deepEqual(selected([command]), [{ command, jobTier: true }], command);
+for (const command of [
+  `node ${verify} --project <worktree> --tier pr`,
+  `node ${verify} --project . --tier quick`,
+  `node ${verify} --tier job | cat`,
+  'node tools/other.mjs --project <worktree> --tier job',
+])
+  assert.equal(selected([command])[0].jobTier, undefined, `${command} is not the job-tier verify command`);
+assert.deepEqual(
+  selected([`node ${verify} --project <worktree> --tier quick`, 'node tests/a.mjs --project <worktree>']),
+  [
+    { command: `node ${verify} --project <worktree> --tier quick`, reason: 'not-eligible' },
+    { command: 'node tests/a.mjs --project <worktree>', reason: 'not-eligible' },
+  ],
+  'another tier and another placeholder command stay not-eligible',
+);
+assert.deepEqual(
+  selected([`node ${verify} --project . --tier quick`]),
+  [
+    {
+      command: `node ${verify} --project . --tier quick`,
+      argv: ['node', `${verify}`, '--project', '.', '--tier', 'quick'],
+    },
+  ],
+  'another tier without a placeholder keeps its argument list',
+);
+
 const locator = process.platform === 'win32' ? 'where.exe' : 'which';
 const gitPath = spawnSync(locator, ['git'], { encoding: 'utf8' }).stdout.trim().split(/\r?\n/u)[0];
 assert.ok(gitPath);

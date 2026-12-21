@@ -1265,7 +1265,7 @@ try {
     ),
   );
   const replayBrief =
-    '\n- Checks and expected evidence:\n  - `node tests/replay.mjs`, `node tests/crash.mjs`, `node tests/absent.mjs`, `node tests/locked.mjs`, `node tests/extra.mjs`\n  - `git diff --check`\n  - `node tests/tool.mjs --project <worktree> --tier job`\n';
+    '\n- Checks and expected evidence:\n  - `node tests/replay.mjs`, `node tests/crash.mjs`, `node tests/absent.mjs`, `node tests/locked.mjs`, `node tests/extra.mjs`\n  - `git diff --check`\n  - `node tests/tool.mjs --project <worktree> --tier job`\n  - `node tools/isswf-verify.mjs --project <worktree> --tier job`\n';
   await write(BRIEF, briefText(replayBrief));
   git(root, 'add', '-A');
   git(root, 'commit', '-qm', 'replay attempts and brief');
@@ -1348,6 +1348,14 @@ try {
         entry.command === 'node tests/tool.mjs --project <worktree> --tier job' && entry.reason === 'not-eligible',
     ),
     'a brief command with a placeholder records its reason',
+  );
+  assert.ok(
+    replayBlock.skipped.some(
+      (entry) =>
+        entry.command === 'node tools/isswf-verify.mjs --project <worktree> --tier job' &&
+        entry.reason === 'job-tier-stamp-unreadable',
+    ),
+    'the job-tier verify command records the stamp store answer, unreadable without a remote base',
   );
   assert.equal(
     replayBlock.skipped.some((entry) => /evil/u.test(JSON.stringify(entry))),
@@ -1914,6 +1922,60 @@ try {
   await rm(stamped.record);
   await rm(join(root, '.git/isswf/verification-stamps'), { recursive: true });
   git(root, 'update-ref', '-d', 'refs/remotes/origin/main');
+
+  // A brief that lists the job-tier verify command: its row in the checks block states the stamp store's answer for the candidate, and the
+  // `no-stamp` floor is the only Verification floor of a missing stamp, with the same answer. The unreadable answer is covered by the replay scenario's row.
+  git(root, 'switch', '-q', '-c', 'jobtier');
+  await write(
+    BRIEF,
+    briefText(
+      '\n- Checks and expected evidence:\n  - `git diff --check`\n  - `node tools/isswf-verify.mjs --project <worktree> --tier job`\n',
+    ),
+  );
+  // The earlier scenarios' attempts declare replay pairs this brief does not list; the job-tier row is judged without them.
+  for (const name of (await readdir(join(root, JOB))).filter((entry) => /^A\d{3}\.md$/u.test(entry)))
+    await rm(join(root, JOB, name));
+  git(root, 'add', '-A');
+  git(root, 'commit', '-qm', 'brief with the job-tier command');
+  const tierCandidate = git(root, 'rev-parse', 'HEAD');
+  const verifyCommand = 'node tools/isswf-verify.mjs --project <worktree> --tier job';
+  const tierRow = async (label) => {
+    const result = prepare({
+      '--checkpoint': tierCandidate,
+      '--candidate': tierCandidate,
+      '--out': join(temp, `out-tier-${label}`),
+    });
+    assert.equal(result.ok, true, JSON.stringify(result));
+    const envelope = JSON.parse(await readFile(result.handoff.path, 'utf8'));
+    const block = JSON.parse(await readFile(envelope.checks.path, 'utf8'));
+    await rm(result.record);
+    return {
+      reasons: block.skipped.filter((entry) => entry.command === verifyCommand).map((entry) => entry.reason),
+      floors: envelope.riskFloors.floors
+        .filter((floor) => floor.dimension === 'verification')
+        .map((floor) => floor.source),
+    };
+  };
+  git(root, 'update-ref', 'refs/remotes/origin/main', base);
+  assert.deepEqual(
+    await tierRow('unstamped'),
+    { reasons: ['job-tier-not-stamped'], floors: ['no-stamp'] },
+    'an unstamped candidate gives its reason on the row and the one no-stamp floor',
+  );
+  await mkdir(join(root, '.git/isswf/verification-stamps'), { recursive: true });
+  await writeFile(
+    join(root, '.git/isswf/verification-stamps', `${tierCandidate}.json`),
+    JSON.stringify({ candidate: tierCandidate, tier: 'job', base, checks: [] }),
+  );
+  assert.deepEqual(
+    await tierRow('stamped'),
+    { reasons: ['job-tier-stamped'], floors: [] },
+    'a stamped candidate gives its reason on the row and no floor',
+  );
+  await rm(join(root, '.git/isswf/verification-stamps'), { recursive: true });
+  git(root, 'update-ref', '-d', 'refs/remotes/origin/main');
+  git(root, 'switch', '-q', 'main');
+  git(root, 'branch', '-q', '-D', 'jobtier');
 
   // A person-only path, a guard or check path and a declared authority path each floor the level they name; REVIEW.md is read at the base.
   git(root, 'switch', '-q', '-c', 'floors');

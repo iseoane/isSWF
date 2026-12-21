@@ -124,6 +124,14 @@ assert.deepEqual(
   [],
   'a not-in-brief entry does not floor',
 );
+// The job-tier stamp answer is the row's reason: the `no-stamp` floor alone reports a missing stamp, so no row reason floors a check without a result.
+for (const reason of ['job-tier-stamped', 'job-tier-not-stamped', 'job-tier-stamp-unreadable'])
+  assert.deepEqual(
+    floors({ briefChecks: placeholderBrief, checks: passing, skipped: [{ command: verify, reason }] }),
+    [],
+    `${reason} does not floor`,
+  );
+
 const skippedRun = only(
   floors({
     briefChecks: [...placeholderBrief, 'node tests/e.mjs .'],
