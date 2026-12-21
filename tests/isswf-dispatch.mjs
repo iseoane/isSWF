@@ -1558,9 +1558,9 @@ try {
     // The executable is found on PATH when OPENCODE_PATH is not set.
     {
       const name = 'opencode-path-lookup';
-      const base = envFor(name, 'ok');
+      const { OPENCODE_PATH: _executable, ...base } = envFor(name, 'ok');
       const result = await opencodeLaunch(name, {
-        env: withoutOpencode({ ...base, PATH: `${fakeOpencodeBin}${delimiter}${base.PATH}` }),
+        env: { ...base, PATH: `${fakeOpencodeBin}${delimiter}${base.PATH}` },
       });
       assert.equal(result.status, 'finished', `${result.code ?? ''} ${result.message ?? ''}`);
       assert.equal((await opencodeRecord(name)).script, opencodeStandinPath);
