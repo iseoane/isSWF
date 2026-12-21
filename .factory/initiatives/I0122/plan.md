@@ -34,13 +34,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: XS, preparation warning
 - Objective: `isswf-review-prepare` warns the coordinator when the brief checks were skipped because the checkout was not at the candidate or not clean, also when no `--worktree` was given
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Integrate the reviewed candidate 34d22b87 into `initiative/I0122`.
+- Next step: None.
 
 ### Acceptance
 
@@ -49,6 +49,8 @@ Integration: initiative-branch
 ### Evidence
 
 - Pending.
+- V002 pass (low) at 34d22b87 after V001 fail corrected in A002; job tier passed in 275 s with stamp at b3219e24
+- merge risk: low (V002)
 
 ## J003
 
