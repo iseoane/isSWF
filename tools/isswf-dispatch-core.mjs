@@ -67,7 +67,7 @@ const AGENTS = {
     readOnly: 'codex-sandbox-deny-all',
   },
   // OpenCode runs the operator's installed `opencode acp` (acpx's registry prefers it and isSWF pins no OpenCode package), located and version-checked by the launch;
-  // its guard is a plugin in a per-run configuration directory. No read-only mechanism or evidence route exists until I0121 J004.
+  // its guard is a plugin in a per-run configuration directory, which also holds a read-only role's denying permissions and a reviewer's evidence server.
   opencode: {
     acpxAgent: 'opencode',
     effortOption: 'effort',
@@ -77,7 +77,8 @@ const AGENTS = {
     executable: 'opencode',
     launchGuard: 'opencode-plugin',
     requiredEnv: ['OPENCODE_CONFIG_DIR', 'OPENCODE_DISABLE_PROJECT_CONFIG', 'OPENCODE_CONFIG_PROJECT_DISABLE'],
-    readOnlyPending: 'I0121 J004',
+    evidence: 'opencode-config',
+    readOnly: 'opencode-permissions-deny-all',
   },
 };
 const claudeGuardInput = (entry, task) => ({
@@ -99,8 +100,8 @@ const LAUNCH_GUARDS = {
       bindings,
       evidenceTools: EVIDENCE_TOOLS,
     }),
-  'opencode-plugin': ({ checkout, branch, factoryRoot, env, platform }) =>
-    prepareOpenCodeLaunch({ checkout, branch, factoryRoot, env, platform }),
+  'opencode-plugin': ({ checkout, branch, factoryRoot, env, platform, readOnly, bindings }) =>
+    prepareOpenCodeLaunch({ checkout, branch, factoryRoot, env, platform, readOnly, bindings }),
 };
 // The installed program a row launches instead of a pinned adapter: it is located and checked before launch, then started as `<argv> acp`.
 const EXECUTABLES = {
@@ -228,11 +229,13 @@ async function requireEvidenceExtension(factoryRoot) {
   return path;
 }
 const EVIDENCE_TOOLS = ['identity', 'diff', 'content'];
+// OpenCode names an MCP server's tool `<server>_<tool>`.
+const OPENCODE_EVIDENCE_TOOLS = EVIDENCE_TOOLS.map((tool) => `isswf_git_evidence_${tool}`);
 const EVIDENCE_TOOL_TITLES = EVIDENCE_TOOLS.map((tool) => `isswf_git_evidence: ${tool}`);
 // Claude Code and Codex name an MCP tool `mcp__<server>__<tool>`.
 const MCP_EVIDENCE_TOOLS = EVIDENCE_TOOLS.map((tool) => `mcp__isswf_git_evidence__${tool}`);
 // Reviewer evidence routes: the Claude ACP client receives an MCP server config file; Pi loads the evidence extension through a per-launch command wrapper and reads the bindings from its child environment;
-// Codex receives the server table in CODEX_CONFIG, which its launch guard builds before the record directory exists, so this route adds nothing to the acpx launch.
+// Codex receives the server table in CODEX_CONFIG and OpenCode in its per-run opencode.json, which their launch guards build before the record directory exists, so those routes add nothing to the acpx launch.
 const EVIDENCE_ROUTES = {
   'acp-mcp': async ({ bindings, factoryRoot, recordDir, handoffReads }) => {
     const configPath = join(recordDir, 'mcp-config.json');
@@ -255,6 +258,7 @@ const EVIDENCE_ROUTES = {
     return { args: ['--mcp-config', configPath, ...handoffReads.args], env: { ENABLE_TOOL_SEARCH: 'false' } };
   },
   'codex-config': async () => ({ args: [], env: {} }),
+  'opencode-config': async () => ({ args: [], env: {} }),
   'pi-extension': async ({ bindings, recordDir, platform, extensionPath, piCommand }) => {
     // pi-acp spawns PI_ACP_PI_COMMAND through PATH (and cmd.exe on Windows), so the wrapper is a bare command name and the resolved Pi path stays quoted inside it.
     const binDir = join(recordDir, 'pi-evidence-bin');
@@ -669,7 +673,10 @@ const LAUNCH_TOOLS = {
     worker: ['read', 'bash', 'edit', 'write'],
   },
   codex: { readOnly: ['Bash'], worker: ['Bash', 'apply_patch'] },
-  opencode: { readOnly: [], worker: ['read', 'shell', 'edit', 'write', 'patch', 'glob', 'grep', 'skill'] },
+  opencode: {
+    readOnly: ['read', 'glob', 'grep', 'skill', ...OPENCODE_EVIDENCE_TOOLS],
+    worker: ['read', 'shell', 'edit', 'write', 'patch', 'glob', 'grep', 'skill'],
+  },
 };
 
 /** The `tools:` names of every role profile under `factoryRoot` that its host's launch does not give that role. */
@@ -815,6 +822,12 @@ const READ_ONLY_MECHANISMS = {
   'codex-sandbox-deny-all': ({ evidenceTools }) => ({
     acpxGlobalArgs: ['--deny-all'],
     promptNotice: `Tools available in this launch: ${['Bash', ...evidenceTools].join(', ')}. Bash runs in a read-only sandbox, so a command that writes fails. Every other tool, including apply_patch, is denied; do not call one.`,
+  }),
+  // OpenCode's per-run opencode.json denies the permissions that grant a write, the shell, web access, subagents and outside directories (probed on 2.5.1 with `opencode run`: the model then has no write or shell tool),
+  // `--deny-all` refuses the approval requests that remain, and the guard plugin's read-only mode decides every call before either.
+  'opencode-permissions-deny-all': ({ evidenceTools }) => ({
+    acpxGlobalArgs: ['--deny-all'],
+    promptNotice: `Tools available in this launch: ${['read', 'glob', 'grep', 'skill', ...(evidenceTools.length === 0 ? [] : OPENCODE_EVIDENCE_TOOLS)].join(', ')}. Every other tool, including the shell, write, edit, patch, execute, subagent, websearch and question, is denied; do not call one.`,
   }),
   'pi-profile-settings': async ({ profile, env, project, acpxAgent, agentCommand }) => {
     if (profile.tools.length === 0 || profile.extensions.length === 0)
@@ -1297,11 +1310,6 @@ async function runDispatch(
     throw fail('invalid-agent', `the ${agent} row needs a guard host, input shape and profile delivery`);
   }
   if (!ROLES.includes(role)) throw fail('invalid-role', `the role must be one of ${ROLES.join(', ')}`);
-  if (READ_ONLY_ROLES.has(role) && typeof row.readOnlyPending === 'string' && row.readOnly === undefined)
-    throw fail(
-      'read-only-mechanism-missing',
-      `the ${agent} row declares no proven read-only mechanism for ${role} (pending ${row.readOnlyPending})`,
-    );
   const evidenceRoute = role === 'isswf-reviewer' ? row.evidence : undefined;
   if (role === 'isswf-reviewer' && !Object.hasOwn(EVIDENCE_ROUTES, evidenceRoute ?? '')) {
     throw fail('evidence-route-missing', `the ${agent} row declares no bound-evidence route for reviewers`);
