@@ -114,7 +114,7 @@ const sessionHook = (hooks) => {
  * writable roots, so a worker could neither commit nor edit factory resources; the hook is its boundary, as the guards are for Claude and Pi.
  * Refuses `codex-config-invalid`, `codex-config-conflict`, `codex-hook-probe-failed` and `codex-hook-untrusted` before anything is launched.
  */
-export async function prepareCodexHookLaunch({ checkout, factoryRoot, env, adapterBin }) {
+export async function prepareCodexHookLaunch({ checkout, branch, factoryRoot, env, adapterBin }) {
   let config = {};
   if (typeof env.CODEX_CONFIG === 'string' && env.CODEX_CONFIG.trim() !== '') {
     try {
@@ -130,7 +130,7 @@ export async function prepareCodexHookLaunch({ checkout, factoryRoot, env, adapt
         'codex-config-conflict',
         `CODEX_CONFIG already sets ${key}; the dispatch owns the Codex hook and sandbox configuration`,
       );
-  const command = `${quoteCommandArg(process.execPath)} ${quoteCommandArg(join(factoryRoot, HOOK_SCRIPT))} --checkout ${quoteCommandArg(checkout)}`;
+  const command = `${quoteCommandArg(process.execPath)} ${quoteCommandArg(join(factoryRoot, HOOK_SCRIPT))} --checkout ${quoteCommandArg(checkout)} --branch ${quoteCommandArg(branch)}`;
   const hooks = { PreToolUse: [{ matcher: '', hooks: [{ type: 'command', command }] }] };
   const codex = codexCommand(env, adapterBin);
   const probe = (withHooks) => listHooks({ command: codex, hooks: withHooks, checkout, env });

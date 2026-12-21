@@ -826,6 +826,9 @@ assert.match(
   const checkout = await mkdtemp(join(tmpdir(), 'isswf-codex-hook-'));
   const other = await mkdtemp(join(tmpdir(), 'isswf-codex-hook-other-'));
   try {
+    // The shell chain applies in a Git checkout that uses isSWF, as in the Pi extension; a worker's assigned checkout is one.
+    await initRepository(checkout);
+    await mkdir(join(checkout, '.factory'));
     const hookPath = join(source, 'tools/isswf-codex-guard-hook.mjs');
     const hook = (input, args = ['--checkout', checkout, '--branch', 'assigned']) =>
       spawnSync(process.execPath, [hookPath, ...args], {

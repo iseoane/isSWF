@@ -73,8 +73,8 @@ const claudeGuardInput = (entry, task) => ({
 });
 // Launch guards add what a host needs for its own guard to run; each returns the environment the child launches with.
 const LAUNCH_GUARDS = {
-  'codex-hook': ({ checkout, factoryRoot, env, pinned }) =>
-    prepareCodexHookLaunch({ checkout, factoryRoot, env, adapterBin: pinned.adapterBin }),
+  'codex-hook': ({ checkout, branch, factoryRoot, env, pinned }) =>
+    prepareCodexHookLaunch({ checkout, branch, factoryRoot, env, adapterBin: pinned.adapterBin }),
 };
 const GUARD_INPUTS = {
   claude: claudeGuardInput,
@@ -1286,6 +1286,7 @@ async function runDispatch(
     role === 'isswf-worker' && ['M', 'L'].includes(await briefSize(checkout, task))
       ? LARGE_WORKER_TIMEOUT_MS
       : ROLE_TIMEOUT_MS[role];
+  let assignedBranch;
   if (role === 'isswf-worker') {
     const assigned = assignmentOf(task);
     if (assigned === undefined)
@@ -1296,6 +1297,7 @@ async function runDispatch(
         `the task's checkout line ${assigned.checkout} is not the project's real path ${checkout}`,
       );
     }
+    assignedBranch = assigned.branch;
   }
 
   if (role === 'isswf-worker') {
@@ -1377,7 +1379,15 @@ async function runDispatch(
   const inheritedEnv = withoutReservedEnv(spawnEnv, platform);
   const launchGuardEnv =
     role === 'isswf-worker' && row.launchGuard !== undefined && pinned !== undefined
-      ? (await LAUNCH_GUARDS[row.launchGuard]({ checkout, factoryRoot, env: inheritedEnv, pinned })).env
+      ? (
+          await LAUNCH_GUARDS[row.launchGuard]({
+            checkout,
+            branch: assignedBranch,
+            factoryRoot,
+            env: inheritedEnv,
+            pinned,
+          })
+        ).env
       : {};
   const piCommand =
     role === 'isswf-reviewer' && evidenceRoute === 'pi-extension' && bindings !== undefined

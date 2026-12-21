@@ -1,50 +1,10 @@
-import { execFile } from 'node:child_process';
-import { open, readdir, readFile, stat } from 'node:fs/promises';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
-import { assignmentOf, checkBranch, observeFromFiles, refreshBranches } from './isswf-branch-guard-core.mjs';
-import { shellCommandDeny } from './isswf-shell-guard.mjs';
+import { readFile } from 'node:fs/promises';
+import { assignmentOf } from './isswf-branch-guard-core.mjs';
+import { refreshShellBranches, shellCallDecision } from './isswf-shell-guard.mjs';
 import { checkReferences } from './isswf-dispatch-guard-core.mjs';
-import { acceptedLaunches, checkPlanCommit } from './isswf-plan-commit-guard-core.mjs';
-import { checkVerificationCommit } from './isswf-verification-guard-core.mjs';
-import { checkRecordsPush } from './isswf-records-push-guard-core.mjs';
-import { checkIntegrationGate } from './isswf-integration-gate-core.mjs';
-import { gateCoverage } from './isswf-handoff-coverage-core.mjs';
 import { checkCodegraphCall } from './isswf-codegraph-guard-core.mjs';
 
 const SHELL_TOOLS = new Set(['bash', 'powershell']);
-
-// `git` without a shell, so a path is passed as one argument on Linux and Windows; a missing `git` resolves as a failure and the guard allows the call.
-const git = (argv, cwd) =>
-  new Promise((done) => {
-    execFile(
-      'git',
-      argv,
-      {
-        cwd,
-        encoding: 'utf8',
-        maxBuffer: 8 << 20,
-        windowsHide: true,
-        env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
-      },
-      (error, stdout) =>
-        done({ exitCode: error ? (typeof error.code === 'number' ? error.code : 1) : 0, stdout: stdout ?? '' }),
-    );
-  });
-
-// A file's text for the gate: without a `limit` the whole file; with one, a regular file of at most `limit` bytes, and a rejection for anything else, so a pipe, a device or a huge file is never read whole.
-async function readLimited(path, limit) {
-  if (limit === undefined) return readFile(path, 'utf8');
-  if (!(await stat(path)).isFile()) throw new Error('not-a-regular-file');
-  const handle = await open(path, 'r');
-  try {
-    const { bytesRead, buffer } = await handle.read(Buffer.alloc(limit + 1), 0, limit + 1, 0);
-    if (bytesRead > limit) throw new Error('over-the-limit');
-    return buffer.toString('utf8', 0, bytesRead);
-  } finally {
-    await handle.close();
-  }
-}
 
 // Refuses a Codegraph explore call on a linked worktree, a CI-waiting or package-acquisition shell command, a `git commit` on a branch the session did not select, and one that records a plan
 // isswf-status cannot read back, a `git push` to the base branch that carries more than work records without the recorded grant, or (in enforce mode) an integration
@@ -52,7 +12,6 @@ async function readLimited(path, limit) {
 // Both cores fail open, so a fault never blocks a call. It is registered through the package for the main session and declared by the
 // worker profile for its child; each session is one instance, so one set of expected branches serves one agent loop.
 // A child whose task carries `checkout:` and `branch:` lines may commit only there. A message to the main session assigns only when it also reads as an isSWF dispatch.
-// HEAD is read from the files with `node:fs`: that needs no process per call and no `git` on the path, and `tool_result` runs the same code.
 export default function (pi) {
   let expected = {};
   let assignment;
@@ -62,14 +21,6 @@ export default function (pi) {
       expected[key] = state;
     },
   };
-  const observe = (dir) => observeFromFiles(dir, (path) => readFile(path, 'utf8'));
-  // A checkout uses isSWF when it has a state directory.
-  const isDir = (path) =>
-    stat(path).then(
-      (found) => found.isDirectory(),
-      () => false,
-    );
-  const usesIsswf = async (top) => (await isDir(`${top}/.isswf`)) || isDir(`${top}/.factory`);
   // The directories a call must look at again once it has run, by tool call id.
   const switching = new Map();
   // The gate's observe-mode note for a call, by tool call id, appended to the call's result.
@@ -105,48 +56,11 @@ export default function (pi) {
     if (!SHELL_TOOLS.has(event?.toolName)) return undefined;
     const { command } = event.input ?? {};
     if (typeof ctx?.cwd !== 'string') return undefined;
-    // Like the branch, push and integration guards, the command guard applies only in a Git checkout that uses isSWF.
-    const top = await git(['rev-parse', '--show-toplevel'], ctx.cwd);
-    if (top.exitCode === 0 && (await usesIsswf(top.stdout.trim()))) {
-      const deny = await shellCommandDeny(command);
-      if (deny !== undefined) return { block: true, reason: deny };
-    }
-    const branch = await checkBranch({ command, cwd: ctx.cwd, loop: 'main', store, observe, assignment, usesIsswf });
-    if (branch.deny !== undefined) return { block: true, reason: branch.deny };
-    const plans = await checkPlanCommit({
-      command,
-      cwd: ctx.cwd,
-      git,
-      read: (path) => readFile(path, 'utf8'),
-      launches: () =>
-        acceptedLaunches({
-          claudeDir: process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'),
-          list: (dir) => readdir(dir),
-          read: (path) => readFile(path, 'utf8'),
-        }),
-    });
-    if (plans.deny !== undefined) return { block: true, reason: plans.deny };
-    const verification = await checkVerificationCommit({
-      command,
-      cwd: ctx.cwd,
-      git,
-      read: (path) => readFile(path, 'utf8'),
-    });
-    if (verification.deny !== undefined) return { block: true, reason: verification.deny };
-    const pushes = await checkRecordsPush({ command, cwd: ctx.cwd, git });
-    if (pushes.deny !== undefined) return { block: true, reason: pushes.deny };
-    const gate = await checkIntegrationGate({
-      command,
-      cwd: ctx.cwd,
-      git,
-      read: readLimited,
-      list: (dir) => readdir(dir),
-      coverage: gateCoverage(git),
-      platform: process.platform,
-    });
-    if (gate.deny !== undefined) return { block: true, reason: gate.deny };
-    if (gate.note !== undefined && event.toolCallId !== undefined) notes.set(event.toolCallId, gate.note);
-    if (branch.reobserve.length && event.toolCallId !== undefined) switching.set(event.toolCallId, branch.reobserve);
+    const decision = await shellCallDecision({ command, cwd: ctx.cwd, store, assignment });
+    if (decision.deny !== undefined) return { block: true, reason: decision.deny };
+    if (decision.note !== undefined && event.toolCallId !== undefined) notes.set(event.toolCallId, decision.note);
+    if (decision.reobserve.length && event.toolCallId !== undefined)
+      switching.set(event.toolCallId, decision.reobserve);
     return undefined;
   });
 
@@ -156,7 +70,7 @@ export default function (pi) {
     const dirs = switching.get(event?.toolCallId);
     if (dirs !== undefined) {
       switching.delete(event.toolCallId);
-      await refreshBranches({ dirs, loop: 'main', store, observe });
+      await refreshShellBranches(dirs, store);
     }
     if (note !== undefined && !event.isError)
       return { content: [...(event.content ?? []), { type: 'text', text: note }] };
