@@ -116,7 +116,7 @@
 ## Inputs and bases
 
 - Document-input checkpoint (full Git SHA): the commit that adds this brief.
-- Target codebase base (full Git SHA): a3ac7ad77eaf77487ec1a5203b38f3a40d404ea9 (J006 A001 integrated; A001 was built on 6d01dc5b8fa1cb5d30d69e9953c8492f76b3afe2)
+- Target codebase base (full Git SHA): a3ac7ad77eaf77487ec1a5203b38f3a40d404ea9
 - Referenced input paths:
   - Records: `.factory/initiatives/I0120/plan.md`.
   - Code and tests: `tools/isswf-initiatives-pi-extension.mjs`, `tests/isswf-initiatives-pi.mjs`, `hooks/register.tsx` (reference), `tools/isswf-snapshot-core.mjs`.
@@ -124,7 +124,7 @@
   - Read only: the installed Pi release under `~/.pi/agent/install/releases/1.10.0/node_modules/@earendil-works/` and `~/.pi/agent/npm/node_modules/gentle-pi/` (MIT; use it as a reference for the pi-tui API, do not copy its code).
 - Initiative spec path and revision, if applicable: none.
 - Current plan path and revision, if applicable: `.factory/initiatives/I0120/plan.md` at the checkpoint.
-- Grounding or prior evidence: the I0120 plan Decisions of 2026-12-21 on J006; the operator's screenshots of the Pi panel and the Claude pane, described under Objective.
+- Grounding or prior evidence: J006 A001 integrated at the r2 base (A001 was built on 6d01dc5b8fa1cb5d30d69e9953c8492f76b3afe2); the I0120 plan Decisions of 2026-12-21 on J006; the operator's screenshots of the Pi panel and the Claude pane, described under Objective.
 - Pending decisions: None.
 - Advisory context, when used: Codegraph on the primary checkout.
 - Context gaps, when relevant: native Windows not observed (mouse and box-drawing characters on Windows terminals are covered by CI tests only, and natively in I0115). The live mouse path under the managed launcher is confirmed from source, not run.
