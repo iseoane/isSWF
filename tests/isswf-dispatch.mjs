@@ -2447,14 +2447,22 @@ try {
       );
     }
 
-    // The brief's `Referenced input paths` join the content allowlist after the changed paths, `REVIEW.md` and the brief and before the consumers, so a bound reviewer reads the files the brief names; only existing files count, and they fill only the room under the limit.
+    // The brief's `Referenced input paths` and then its `Impact map` paths join the content allowlist after the changed paths, `REVIEW.md` and the brief and before the consumers, so a bound reviewer reads the files the brief names; only existing files count, and they fill only the room under the limit.
     {
       const { reviewBindings } = await import(pathToFileURL(join(source, 'tools/git-evidence-bindings.mjs')));
       const briefAt = (revision) => `.factory/initiatives/I0001/jobs/J001/brief-r${revision}.md`;
       const withField = (field) =>
         `# brief\n\n## Inputs and bases\n\n${field}\n- Grounding or prior evidence: \`src/other.mjs\` read at the base.\n`;
       const manyInputs = Array.from({ length: 70 }, (_, i) => `inputs/f${i}.md`);
-      for (const name of ['docs/in-a.md', 'src/in-b.mjs', 'docs/dir/inside.md', 'src/other.mjs', ...manyInputs])
+      const mapped = ['src/map-a.mjs', 'src/map-b.mjs'];
+      for (const name of [
+        'docs/in-a.md',
+        'src/in-b.mjs',
+        'docs/dir/inside.md',
+        'src/other.mjs',
+        ...mapped,
+        ...manyInputs,
+      ])
         await put(join(project, name), `${name}\n`);
       await put(
         join(project, briefAt(6)),
@@ -2469,6 +2477,19 @@ try {
       await put(
         join(project, briefAt(8)),
         withField(`- Referenced input paths: ${manyInputs.map((name) => `\`${name}\``).join(', ')}.`),
+      );
+      // The map comes first in the brief, so the list order is the fields' order and not the text's.
+      await put(
+        join(project, briefAt(10)),
+        withField(
+          '- Impact map: read at the target base, `src/map-a.mjs:12`.\n  - Code: `reviewBindings` in `src/map-b.mjs:3-9`.\n  - Also: `docs/dir`, `docs/missing.md`, `src\\win.mjs`, `docs/in-a.md`, `src/map-a.mjs`.\n- Referenced input paths: `docs/in-a.md`',
+        ),
+      );
+      await put(
+        join(project, briefAt(11)),
+        withField(
+          `- Referenced input paths: \`docs/in-a.md\`\n- Impact map:\n  - ${manyInputs.map((name) => `\`${name}\``).join(', ')}`,
+        ),
       );
       const commit = (message) => {
         git('add', '-A');
@@ -2536,6 +2557,16 @@ try {
         await contentPaths(briefAt(9), ['src/user.mjs']),
         ['reviewed.txt', 'REVIEW.md', briefAt(9), 'src/user.mjs'],
         'a brief that cannot be read at the checkpoint adds nothing and does not refuse the launch',
+      );
+      assert.deepEqual(
+        await contentPaths(briefAt(10), ['src/user.mjs', 'src/map-b.mjs']),
+        [...head(10), 'docs/in-a.md', ...mapped, 'src/user.mjs'],
+        'the existing impact map files join once, after the referenced inputs and before the consumers; the line suffix is dropped and the directory, missing, malformed, symbol and other-field values are skipped',
+      );
+      assert.deepEqual(
+        await contentPaths(briefAt(11), ['src/user.mjs']),
+        [...head(11), 'docs/in-a.md', ...manyInputs.slice(0, 60)],
+        'a long impact map fills the room under the limit and does not refuse the review',
       );
       // Later cases diff from the shared checkpoint, so this block's files and commits leave with it.
       git('reset', '--hard', candidate);

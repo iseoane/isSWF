@@ -35,10 +35,10 @@ const reviewPair = (task) => {
   return { base, candidate };
 };
 
-// The backticked values of the brief's `Referenced input paths` field, on its own line or in the bullets nested under it, without a trailing `:<line>` or `:<line>-<line>`.
-const referencedInputs = (text) => {
+// The backticked values of one field of the brief, on its own line or in the bullets nested under it, without a trailing `:<line>` or `:<line>-<line>`.
+const briefFieldPaths = (text, label) => {
   const lines = text.split('\n');
-  const start = lines.findIndex((line) => /^\s*[-*]\s+Referenced input paths\b/u.test(line));
+  const start = lines.findIndex((line) => new RegExp(`^\\s*[-*]\\s+${label}\\b`, 'u').test(line));
   if (start < 0) return [];
   let end = start + 1;
   while (end < lines.length && /^\s+\S/u.test(lines[end])) end += 1;
@@ -124,7 +124,7 @@ export async function reviewBindings({ project, task }) {
   // The brief path is the guard's: its own parser decides whether the task names one, and its reader resolves the path the same prompt wrote.
   const brief = BRIEF_PATH.test(task) ? checkReferences(task).path : undefined;
   const paths = [...new Set([...changed, 'REVIEW.md', ...(brief ? [brief] : [])])];
-  // The files the brief lists as referenced inputs, read at its checkpoint, are readable too, in the same spare room and before the consumers.
+  // The files the brief names as referenced inputs and then in its impact map, read at its checkpoint, are readable too, in the same spare room and before the consumers.
   if (brief && contentPath(brief)) {
     const text = (() => {
       try {
@@ -135,7 +135,7 @@ export async function reviewBindings({ project, task }) {
         return '';
       }
     })();
-    for (const path of referencedInputs(text)) {
+    for (const path of ['Referenced input paths', 'Impact map'].flatMap((label) => briefFieldPaths(text, label))) {
       if (paths.length >= MAX_CONTENT_PATHS) break;
       if (!paths.includes(path) && [base, candidate].some((commit) => isBlobAt(commit, path))) paths.push(path);
     }
