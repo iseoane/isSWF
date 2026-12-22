@@ -12,7 +12,7 @@ const { refreshCodegraphIndex } = await import(pathToFileURL(tool));
 // A stand-in `codegraph` started the way the tool starts the real one: a shebang script on POSIX, and on Windows
 // a `codegraph.cmd` beside `codegraph-launcher.js`. It logs each call and answers from `plan.json`.
 const STAND_IN = `
-const { appendFileSync, readFileSync } = require('node:fs');
+const { appendFileSync, readFileSync, rmSync } = require('node:fs');
 const { join } = require('node:path');
 const args = process.argv.slice(2);
 const log = join(__dirname, 'calls.log');
@@ -20,6 +20,8 @@ appendFileSync(log, JSON.stringify(args) + '\\n');
 const plan = JSON.parse(readFileSync(join(__dirname, 'plan.json'), 'utf8'));
 const nth = readFileSync(log, 'utf8').split('\\n').filter((line) => line.startsWith('["' + args[0] + '"')).length;
 const answer = [plan[args[0]] ?? {}].flat()[nth - 1] ?? {};
+if (answer.vanish)
+  for (const name of ['codegraph', 'codegraph.cmd', 'codegraph-launcher.js']) rmSync(join(__dirname, name));
 if (answer.hang) setInterval(() => {}, 1000);
 else {
   process.stdout.write(typeof answer.stdout === 'string' ? answer.stdout : JSON.stringify(answer.stdout ?? {}));
@@ -149,6 +151,23 @@ try {
     'status',
   ]);
   assert.equal(after.command, 'status');
+
+  const busyAfter = await expect(
+    'another rebuild after ours',
+    { status: [outdated(), status({}, { rebuildInProgress: true })] },
+    'failed',
+    ['status', 'index', 'status'],
+  );
+  assert.match(busyAfter.message, /`rebuilding` after the rebuild/u);
+
+  const vanished = await expect(
+    'codegraph disappears after an outdated status',
+    { status: { ...outdated(), vanish: true } },
+    'failed',
+    ['status'],
+  );
+  assert.equal(vanished.command, 'index');
+  assert.match(vanished.message, /could not start.*run `codegraph index`/u);
 
   const missing = await fixture();
   const none = await refreshCodegraphIndex({ project: missing.primary, env: environment(missing.base) });
