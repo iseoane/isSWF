@@ -17,7 +17,7 @@ Use only for an explicit isSWF repository release request. For preparation-only 
 - Preserve old tags, assets, installed pins, model choices and unique evidence. Never force or overwrite to fix a collision.
 - Do not install compilers, publish npm, deploy Pages or update consumer projects as a release side effect.
 - Require exact-candidate review, CI and inspected actual archives; green badges or platform reports alone are insufficient.
-- Some CI steps (`tests/source-host-isolation.mjs` and `tests/host-prerequisites.mjs`) are not part of `tools/check-quality.mjs`. Run them locally with `node tooling/quality/host-checks.mjs`; a `SKIPPED` line is not a pass, and a green local run does not replace exact-head CI.
+- The CI step `tests/source-host-isolation.mjs` is not part of `tools/check-quality.mjs`. Run it locally with `node tooling/quality/host-checks.mjs`; a `SKIPPED` line is not a pass, and a green local run does not replace exact-head CI.
 
 ## Decision Gates
 
