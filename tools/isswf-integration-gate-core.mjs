@@ -69,6 +69,18 @@ function pushedRefs(refspecs, base, current) {
   return refs;
 }
 
+// The flags of `gh` itself, before its command: the index after them and the repository they name.
+function ghGlobalFlags(args) {
+  let index = 0;
+  let repo;
+  while (args[index]?.startsWith('-')) {
+    if (GH_VALUE_FLAGS.has(args[index])) repo = args[index + 1];
+    else if (args[index].startsWith('--repo=')) repo = args[index].slice('--repo='.length);
+    index += GH_VALUE_FLAGS.has(args[index]) ? 2 : 1;
+  }
+  return { index, repo };
+}
+
 // The options of `gh pr create` that take a value, by name: the value of one is never read as another option.
 const CREATE_VALUE_OPTIONS = new Map([
   ['--assignee', 'a'],
@@ -99,13 +111,8 @@ const CREATE_VALUE_OPTIONS = new Map([
 
 /** The options of a `gh pr create` (after gh's own flags such as `--repo X`), or undefined for another command; `head` is undefined without the flag or for a `owner:branch` fork head, and `body` is the effective one, `{ kind: 'text' | 'file', value }`, or undefined when there is none or the command does not spell it out: two kinds of body option, an expansion, a backslash, a pattern or a standard-input marker in its value. */
 function ghPrCreate(args) {
-  let index = 0;
-  let repo;
-  while (args[index]?.startsWith('-')) {
-    if (GH_VALUE_FLAGS.has(args[index])) repo = args[index + 1];
-    else if (args[index].startsWith('--repo=')) repo = args[index].slice('--repo='.length);
-    index += GH_VALUE_FLAGS.has(args[index]) ? 2 : 1;
-  }
+  const { index, ...flags } = ghGlobalFlags(args);
+  let { repo } = flags;
   if (args[index] !== 'pr' || args[index + 1] !== 'create') return undefined;
   const rest = args.slice(index + 2);
   let head;
@@ -306,6 +313,14 @@ function ghCommands(command) {
   scan(command, []);
   return found;
 }
+
+/** The `gh pr create` and `gh pr merge` commands of `command`, in order, as `{ operation, cd }`; `cd` lists the directories earlier `cd` commands moved to. */
+export const ghPullRequests = (command) =>
+  ghCommands(command).flatMap(({ args, cd }) => {
+    const { index } = ghGlobalFlags(args);
+    const operation = args[index + 1];
+    return args[index] === 'pr' && (operation === 'create' || operation === 'merge') ? [{ operation, cd }] : [];
+  });
 
 /** The `gh pr create` commands of `command`, in order, with their options and `cd`. */
 const ghCreates = (command) =>

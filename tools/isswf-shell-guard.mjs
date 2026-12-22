@@ -4,10 +4,10 @@ import { open, readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkBranch, observeFromFiles, refreshBranches } from './isswf-branch-guard-core.mjs';
-import { checkPinnedInstallInputs, guardCommand } from './isswf-command-core.mjs';
+import { checkBranch, observeFromFiles, refreshBranches, targetDir } from './isswf-branch-guard-core.mjs';
+import { checkPinnedInstallInputs, guardCommand, tokenize } from './isswf-command-core.mjs';
 import { gateCoverage } from './isswf-handoff-coverage-core.mjs';
-import { checkIntegrationGate } from './isswf-integration-gate-core.mjs';
+import { checkIntegrationGate, ghPullRequests } from './isswf-integration-gate-core.mjs';
 import { acceptedLaunches, checkPlanCommit } from './isswf-plan-commit-guard-core.mjs';
 import { checkRecordsPush } from './isswf-records-push-guard-core.mjs';
 import { checkVerificationCommit } from './isswf-verification-guard-core.mjs';
@@ -68,9 +68,29 @@ async function shellCommandDeny(command) {
   return inputs === undefined ? undefined : `isSWF command guard (${inputs.rule}): ${inputs.reason}`;
 }
 
+// The coordinator publishes, so a session with an assignment does not: the first `git push`, `gh pr create` or `gh pr merge` of `command` whose directory is in a checkout that uses isSWF
+// is refused. A directory the command does not spell out is the assigned checkout. A directory outside a checkout, as one that the command itself is about to create, is allowed.
+async function publicationDeny(command, cwd, assignment) {
+  const found = [
+    ...tokenize(command)
+      .filter((segment) => segment.git?.subcommand === 'push')
+      .map((segment) => ({ name: 'git push', dir: targetDir(cwd, segment) })),
+    ...ghPullRequests(command).map(({ operation, cd }) => ({
+      name: `gh pr ${operation}`,
+      dir: targetDir(cwd, { cd, git: { dirs: [] } }),
+    })),
+  ];
+  for (const { name, dir } of found) {
+    const top = await git(['rev-parse', '--show-toplevel'], dir ?? assignment.checkout);
+    if (top.exitCode === 0 && (await usesIsswf(top.stdout.trim())))
+      return `isSWF publication guard: \`${name}\` is refused in a dispatched session, because the coordinator publishes. Leave the commits on your branch and return your report. This is a process rule, not a retry signal: do not rephrase the command to get past it.`;
+  }
+  return undefined;
+}
+
 /**
  * Refuses a worker's shell `command` in `cwd` before it runs: a CI-waiting or package-acquisition command (in a checkout that uses isSWF), a `git commit` on a branch the
- * session did not select, or off its `assignment` (`{ checkout, branch }`), one that records a plan isswf-status cannot read back or a stale `verification.json`, a
+ * session did not select, or off its `assignment` (`{ checkout, branch }`), a push or a pull request command in a session with an `assignment`, one that records a plan isswf-status cannot read back or a stale `verification.json`, a
  * `git push` of more than work records without the recorded grant, or (in enforce mode) an integration command for a head without a verification stamp.
  * Returns `{ deny }`, or `{ note, reobserve }`: the gate's observe-mode note for the result of the call, and the directories whose branch `refreshShellBranches` looks at once it ran.
  * `store` holds the expected branches (`read()` and `set(key, state)`); the branch, plan, verification, push and gate checks fail open, so a fault there never blocks a call.
@@ -80,6 +100,10 @@ export async function shellCallDecision({ command, cwd, store, assignment }) {
   const top = await git(['rev-parse', '--show-toplevel'], cwd);
   if (top.exitCode === 0 && (await usesIsswf(top.stdout.trim()))) {
     const deny = await shellCommandDeny(command);
+    if (deny !== undefined) return { deny };
+  }
+  if (assignment !== undefined) {
+    const deny = await publicationDeny(command, cwd, assignment);
     if (deny !== undefined) return { deny };
   }
   const branch = await checkBranch({ command, cwd, loop: LOOP, store, observe, assignment, usesIsswf });
