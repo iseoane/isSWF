@@ -37,13 +37,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: S, one rule on testing depth in the worker's instructions and the brief guidance
 - Objective: A worker does not repeat a check that already passed on the same code, and knows roughly how long a job of its size takes
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: When the operator starts it, prepare the brief.
+- Next step: Dispatch the worker, then prepare the independent review.
 
 ### Acceptance
 
