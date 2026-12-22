@@ -895,7 +895,8 @@ export const register: Register = (on, options) => {
       } catch {}
       try {
         const assignment = e.agentId === undefined ? undefined : (await $.state.get(ASSIGNED)).value?.[e.agentId];
-        const branch = await checkBranch({ command, cwd: await $.session.cwd(), assignment, ...branches, usesIsswf: branches.knowsIsswf });
+        const assigned = { ...branches, usesIsswf: branches.knowsIsswf };
+        const branch = await checkBranch({ command, cwd: await $.session.cwd(), assignment, ...assigned });
         if (branch.deny !== undefined) return { deny: branch.deny };
         reobserve = branch.reobserve;
         const plans = await checkPlanCommit({

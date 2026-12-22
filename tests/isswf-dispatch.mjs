@@ -2197,7 +2197,9 @@ else process.stdin.on('end', () => process.exit(7));
       assert.equal(added.matcher, 'Bash|PowerShell|Edit|Write|MultiEdit', message.method);
       hooks.pop();
       if (index === 4) {
-        assert.deepEqual(message.params._meta, { claudeCode: { options: { settings: { hooks: { PreToolUse: [] } } } } });
+        assert.deepEqual(message.params._meta, {
+          claudeCode: { options: { settings: { hooks: { PreToolUse: [] } } } },
+        });
       } else assert.deepEqual(message, sessions[index]);
     }
     for (const [fault, params] of [
