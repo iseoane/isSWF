@@ -39,7 +39,7 @@ Integration: initiative-branch
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Coordinator attempt A001, inline.
+- Next step: Integrate `1cbcdf23`, which V001 passed.
 
 ### Acceptance
 
@@ -61,7 +61,7 @@ Integration: initiative-branch
 
 ### Acceptance
 
-- `reviewBindings` in `tools/git-evidence-bindings.mjs` adds the backticked paths of the brief's `Impact map` field, read at the checkpoint, with the parser that `Referenced input paths` already uses. They pass the same path validation, must exist at the base or the candidate, and come after the referenced inputs within the 64-path limit; a long map never makes a bound review unbound. Any other path stays refused. Tests cover both, and the guides that describe the allowlist say it in both languages.
+- `reviewBindings` in `tools/git-evidence-bindings.mjs` adds the backticked paths of the brief's `Impact map` field, read at the checkpoint, with the parser that `Referenced input paths` already uses. They pass the same path validation, must exist at the base or the candidate, and come after the referenced inputs within the 64-path limit; a long map never makes a bound review unbound. Any other path stays refused. Tests cover both, and the guides that describe the allowlist say it in both languages. The merge risk line of `.factory/templates/review.md` allows evidence from an earlier round for unchanged parts, as the rubric does (J002 V001 F1).
 
 ### Evidence
 
