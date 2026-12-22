@@ -72,7 +72,7 @@
   "tests/isswf-integration-gate-pi.mjs": 571,
   "tests/isswf-integration-gate.mjs": 996,
   "tests/isswf-ledger.mjs": 0,
-  "tests/isswf-codegraph-refresh.mjs": 35,
+  "tests/isswf-codegraph-refresh.mjs": 40,
   "tests/isswf-memory-check.mjs": 5,
   "tests/isswf-memory-use.mjs": 37,
   "tests/isswf-misses.mjs": 1496,

@@ -42,7 +42,7 @@ class CommandFailure extends Error {
 class Unavailable extends Error {}
 
 // Runs from the OS temp directory so a relative PATH entry cannot name a file of the checkout.
-// Only a start error of the first command means Codegraph is unavailable: a later one leaves an index known to be outdated.
+// Only a start error of the first command means Codegraph is unavailable: after it, the index was checked.
 async function codegraph(args, { env, timeout, first = false }) {
   const cwd = tmpdir();
   const [command] = args;
