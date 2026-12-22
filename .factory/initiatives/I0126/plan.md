@@ -1,0 +1,49 @@
+# I0126: Review tasks name the control flags and the tier warns about a dirty tree
+
+Type: maintenance
+
+Integration: initiative-branch
+
+## Decisions
+
+- 2026-12-22: Created from proposals P1 and P2 of the I0125 retrospective (`.factory/retrospectives/2026-12-22-i0125.md`). The coordinator asked "¿Aceptas las dos?", saying that a yes plans them in a small initiative without starting it and that they would not be part of v1.13.0. The operator answered "Ok acepto ambas y entrarían en la release?". This accepts both proposals; it starts no job. The coordinator answered that they are not in the release unless the operator asks for it.
+
+## J001
+
+- Status: pending
+- Size: S, one tool that builds the review task, with its test
+- Objective: The review task lists each `gate-tamper` flag of the job's diff and asks the reviewer to assess each one by its token
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief when the operator starts the job.
+
+### Acceptance
+
+- `tools/isswf-review-prepare.mjs` computes the flags over the whole job, test contents included, with the same function `tools/isswf-integrate.mjs` uses, and the prepared task lists every exact token and asks for an assessment of each. A job without flags gets no such text. In a later round the flags still cover the whole job. The integration gate does not change. Tests cover a flagged job, a job without flags and a delta round.
+
+### Evidence
+
+- Pending.
+
+## J002
+
+- Status: pending
+- Size: XS, one earlier message in one tool, with its test
+- Objective: `isswf-verify` says before the first check that a dirty tree will withhold the stamp
+- Depends on: J001
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Prepare the brief when the operator starts the job.
+
+### Acceptance
+
+- When a tier run would write a stamp and the working tree is dirty, `tools/isswf-verify.mjs` prints the warning before the first check starts. The checks that run, the JSON result, the exit code and the stamp rules do not change. Tests cover a dirty tree, a clean tree and a run that writes no stamp.
+
+### Evidence
+
+- Pending.
+
+## Proposals
+
+- None.
