@@ -45,7 +45,7 @@ Integration: initiative-branch
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker for A001 in the worktree `i0125-j002-a001`.
+- Next step: Integrate the reviewed job into the initiative branch, then deliver the initiative.
 
 ### Acceptance
 
