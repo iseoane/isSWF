@@ -2079,7 +2079,7 @@ try {
       assert.equal(result.status, 'finished', `${name}: ${result.reason ?? ''}`);
       return recordedOf(name);
     };
-    for (const platform of [process.platform, 'win32']) {
+    for (const platform of new Set([process.platform, 'win32'])) {
       const recorded = await launch(`claude-hook-${platform}`, { platform });
       const options = recorded.sessionNew._meta.claudeCode.options;
       assert.deepEqual(options.settingSources, ['project', 'local'], platform);
@@ -2252,7 +2252,7 @@ else process.stdin.on('end', () => process.exit(7));
     const declared = ['isswf-record-guard-pi-extension.mjs', 'isswf-command-guard-pi-extension.mjs'].map((file) =>
       join(realSource, 'tools', file),
     );
-    for (const platform of [process.platform, 'win32']) {
+    for (const platform of new Set([process.platform, 'win32'])) {
       const name = `pi-extensions-${platform}`;
       const result = await dispatch({
         project,
