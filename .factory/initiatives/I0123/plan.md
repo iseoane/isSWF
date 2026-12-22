@@ -7,16 +7,18 @@ Integration: initiative-branch
 ## Decisions
 
 - 2026-12-22: Created from proposals P1, P2 and P3 of the joint I0122 and I0111 retrospective (`.factory/retrospectives/2026-12-22-i0122-i0111.md`). The coordinator asked whether the operator accepted the three, to be grouped in a small initiative of three jobs, and said that P3 widens what a reviewer can read. The operator answered "Ok". This accepts the proposals and the wider read access of P3; it is not recorded as a start of the jobs.
+- 2026-12-22: Asked "¿Arranco la I0123 completa, incluida la fusión si las revisiones y CI pasan?", the operator answered "Dale". This starts every job of I0123, their integration and the merge of the initiative's pull request included, and approves the flagged gate files that each brief lists.
+- Operator 2026-12-22: retrospective skipped at close. The operator decided it at the start: "De esta no hagas retro por ser muy pequela".
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Size: S, one test file split in two and its registrations
 - Objective: Split `tests/isswf-review-prepare.mjs` into two scripts so that machine load no longer decides whether a green head passes its time budget
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when the operator starts the initiative.
+- Next step: Dispatch the worker attempt A001.
 
 ### Acceptance
 
