@@ -33,13 +33,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: XS, one rule in the instructions
 - Objective: Every review round, a delta round included, grades merge risk for the whole job, because the merge risk gate reads only the last review
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when J001 is completed.
+- Next step: Coordinator attempt A001, inline.
 
 ### Acceptance
 
