@@ -14,13 +14,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Size: M, a judgment on each rule of four instruction files, with an independent review of what is removed
 - Objective: The standing instructions keep only the rules that still earn their place, each with its reason, and name the ones a guard could enforce
 - Depends on: J002, J003
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: When the operator starts it and J002 and J003 are completed, prepare the brief. The audit report is ready: [prompt-audit.md](prompt-audit.md).
+- Next step: Dispatch the worker, then prepare the independent review.
 
 ### Acceptance
 
@@ -60,13 +60,13 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: S, wording corrections in about ten instruction and guide files, two of them role profiles, and a wider file set for one existing test
 - Objective: The instructions and guides name only directories, tests and delegation routes that exist
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker, then prepare the independent review.
+- Next step: None.
 
 ### Acceptance
 
@@ -80,6 +80,8 @@ Integration: initiative-branch
 ### Evidence
 
 - Pending.
+- V001 passed with no findings. RED 151a55f3 and GREEN c5a32f8b replayed in the review handoff. Job tier stamped at 750eadc0 in 25 s; no check ran twice on the same commit.
+- merge risk: high (V001)
 
 ## Proposals
 
