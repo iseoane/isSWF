@@ -737,8 +737,7 @@ assert.equal(
     checkCodegraphCall({ tool, input: { projectPath: '/w/wt/src' }, cwd: '/w', read, usesIsswf });
   assert.deepEqual(await scoped(async (top) => (asked.push(top), false)), {}, 'a repository without isSWF');
   assert.deepEqual(asked, ['/w/wt', '/w/main']);
-  for (const top of ['/w/wt', '/w/main'])
-    assert.ok((await scoped(async (dir) => dir === top)).deny, `isSWF in ${top}`);
+  for (const top of ['/w/wt', '/w/main']) assert.ok((await scoped(async (dir) => dir === top)).deny, `isSWF in ${top}`);
   assert.deepEqual(
     await scoped(async () => {
       throw new Error('cannot tell');
