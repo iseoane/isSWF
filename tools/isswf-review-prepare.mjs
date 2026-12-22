@@ -1,6 +1,9 @@
 import { lstat, readFile, readdir, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, join, posix, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { configuredBaseBranch } from './isswf-base-branch.mjs';
+import { integrationTarget, jobChanges } from './isswf-gate-tamper-changes.mjs';
+import { gateTamperFlags } from './isswf-gate-tamper-core.mjs';
 import { FACTORY_ROOT, reviewHandoff, writeOnce } from './isswf-handoff.mjs';
 import { planErrorDetail } from './isswf-plan-core.mjs';
 import { recordBase, recordError } from './isswf-record-new-core.mjs';
@@ -580,6 +583,36 @@ export function dispatchCommand({
   return words.map((word) => shellWord(word, platform)).join(' ');
 }
 
+// The gate-tamper flags of the whole job as the integration gate computes them, whatever range this round reviews. The plan and the target
+// are read from `origin`'s refs as last fetched; a project without the target's ref is measured from the brief's target base.
+function jobTamperFlags({ target, git, initiative, candidate, targetBase }) {
+  const base = `origin/${configuredBaseBranch(git)}`;
+  const plan = gitOr(git, ['show', `${base}:${target.state}/initiatives/${initiative}/plan.md`]);
+  const branch = plan === undefined ? undefined : integrationTarget(plan, initiative, 'origin');
+  const ref = `refs/remotes/${branch?.upstream ?? base}^{commit}`;
+  return gateTamperFlags(
+    jobChanges({ git, head: candidate, into: gitOr(git, ['rev-parse', '--verify', ref]) ?? targetBase }),
+  );
+}
+
+// Ten paths a token keep the task file within the size the dispatch accepts.
+const FLAG_PATHS = 10;
+
+// The task lines that ask the reviewer to name each distinct flag; none for a job without flags.
+function tamperLines(flags) {
+  if (!flags.length) return [];
+  const rows = [...new Set(flags.map(({ flag }) => flag))].map((name) => {
+    const paths = flags.filter(({ flag }) => flag === name).map(({ path }) => path);
+    const more = paths.length > FLAG_PATHS ? `, and ${paths.length - FLAG_PATHS} more` : '';
+    return `- gate-tamper:${name}: ${paths.slice(0, FLAG_PATHS).join(', ')}${more}`;
+  });
+  return [
+    'Gate-tamper flags of the whole job, not only of this range. The integration refuses the job until a passing review names each one. Assess each one and write its exact token in your report, with your conclusion:',
+    ...rows,
+    '',
+  ];
+}
+
 // The first directory name `<stem>.<id>.dispatch[-n]` no launch has created: the dispatch refuses a record directory that exists.
 async function freshRecordDir(directory, stem, id) {
   for (let n = 1; ; n += 1) {
@@ -607,6 +640,7 @@ function reviewTask({
   base,
   candidate,
   worktree,
+  tamperFlags,
 }) {
   const absolute = (path) => envelope.resources.find((resource) => resource.path === path).absolutePath;
   const role = absolute('.agents/roles/reviewer.md');
@@ -635,6 +669,7 @@ function reviewTask({
           '',
         ]
       : []),
+    ...tamperLines(tamperFlags),
     'Report rules. Your final message is the review report; the coordinator saves it with isswf-review-prepare record.',
     `- The first line is \`# Review report\`, followed by every label of the review template ${join(FACTORY_ROOT, '.factory', 'templates', 'review.md')}, in its order.`,
     `- \`Job ID and review ID:\` holds \`${initiative}/${job}, ${id}\` and nothing else.`,
@@ -690,6 +725,7 @@ export async function prepareReview({
     if (baseSha === undefined) throw recordError('usage');
   }
   baseSha = resolveCommit(git, baseSha, 'base');
+  const tamperFlags = jobTamperFlags({ target, git, initiative, candidate: candidateSha, targetBase: targetBaseSha });
   const id = await nextId({ project, initiative, job, kind: 'review' });
   await assertRound({ target, id, round: prior.length + 1, base: baseSha, candidate: candidateSha });
   const attempt = await attemptUnderReview({ target, git, names, candidate: candidateSha });
@@ -793,6 +829,7 @@ export async function prepareReview({
         base: baseSha,
         candidate: candidateSha,
         worktree: checkout?.path,
+        tamperFlags,
       }),
       'utf8',
     ),

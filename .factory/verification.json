@@ -1004,7 +1004,9 @@
         "tools/isswf-risk-floor-core.mjs",
         "tools/isswf-runs-core.mjs",
         "tools/isswf-runs-view-core.mjs",
-        "tools/isswf-trace-reads-core.mjs"
+        "tools/isswf-trace-reads-core.mjs",
+        "tools/isswf-flow-core.mjs",
+        "tools/isswf-gate-tamper-changes.mjs"
       ],
       "timeoutSeconds": 600
     },
@@ -1074,7 +1076,9 @@
         "tools/isswf-risk-floor-core.mjs",
         "tools/isswf-runs-core.mjs",
         "tools/isswf-runs-view-core.mjs",
-        "tools/isswf-trace-reads-core.mjs"
+        "tools/isswf-trace-reads-core.mjs",
+        "tools/isswf-flow-core.mjs",
+        "tools/isswf-gate-tamper-changes.mjs"
       ],
       "timeoutSeconds": 600
     },
@@ -1776,7 +1780,8 @@
         "tools/isswf-integration-gate-core.mjs",
         "tools/isswf-handoff.mjs",
         "tests/isswf-integrate-initiative.mjs",
-        "tests/support/"
+        "tests/support/",
+        "tools/isswf-gate-tamper-changes.mjs"
       ],
       "timeoutSeconds": 600
     },
