@@ -7,4 +7,4 @@
 - Missed defect (path:line, class, origin): tests/isswf-dispatch.mjs:2082 and tests/isswf-dispatch.mjs:2255, loops over `[process.platform, 'win32']` launch the same platform twice on Windows and reuse the record directory; origin J002 A001
 - Why not caught: the tests ran only on Linux before the pull request; the local tiers have no Windows run
 - Attribution: check `node tests/isswf-dispatch.mjs .` (Linux only locally)
-- Fix and regression, with status: J002 A003 e43fead5999fab965fc731faf275ab37ff912e56 runs each platform once; Windows result pending in CI
+- Fix and regression, with status: J002 A003 e43fead5999fab965fc731faf275ab37ff912e56 runs each platform once; Windows passed in CI at f1f288a30cd3578194e3a410fd08ad20d269601d
