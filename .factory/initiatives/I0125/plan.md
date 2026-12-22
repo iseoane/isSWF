@@ -41,13 +41,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: M, a guard together with the launch of roles on each host
 - Objective: A worker launched by `isswf dispatch` cannot push, open or merge a pull request by mistake
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Integrate the reviewed job into the initiative branch, then deliver the initiative.
+- Next step: None.
 
 ### Acceptance
 
@@ -61,7 +61,11 @@ Integration: initiative-branch
 
 ### Evidence
 
-- Pending.
+- Review V001, V002 and V003 pass, job tier passed, merged into initiative/I0125
+- merge risk: high (V003)
+- Pull request #100 merged as 8db588cd with green CI on Linux and Windows at f1f288a3. The first CI run, at 81215906, failed on Windows only because of a test ([ci-misses.md](ci-misses.md)); A003 corrected it and the second run passed on Windows.
+- Limit: the refusal was observed live with Claude and Pi on Linux; Codex, OpenCode and Windows are shown by tests only.
+- Known limit (F10 of V002): the integration gate does not recognize `gh pr new`, or a repository flag between `pr` and `create`, in a coordinator session.
 
 ## J003
 
@@ -84,7 +88,6 @@ Integration: initiative-branch
 
 ### Evidence
 
-- Pending.
 - Review V001 pass, job tier passed, merged into initiative/I0125
 - merge risk: medium (V001)
 
