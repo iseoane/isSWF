@@ -9,6 +9,8 @@ Integration: initiative-branch
 - 2026-12-22: Created from two articles the operator supplied: "Getting the most out of Opus 5.6" (`https://claude.dev/blog/getting-the-most-out-of-opus-5-6/`) and "Rethinking Claude Code best practices" (`https://claude.dev/blog/rethinking-claude-code-best-practices/`). The coordinator proposed J001 and J002, with J002 first, and asked "¿Creo la I0124 con estos dos trabajos, planificada y sin arrancar?". The operator answered "Ok creala". This creates the plan; it starts no job.
 - Coordinator 2026-12-22: there is no size target. An earlier proposal of at least 30 % less text was the coordinator's own number, neither article gives one, and it was withdrawn. Cloud sessions, the sandbox and Claude Ship were left out of the proposal.
 - 2026-12-22: Shown the audit report, the operator answered "de la auditoría conviertelos en jobs menos lo que toque la config global de claude". The coordinator grouped the findings about this repository: J003 corrects the outdated statements, and J001 receives the two that need judgment. This adds J003; it starts no job. Findings about personal configuration, memory and third-party plugins are not part of this initiative.
+- 2026-12-22: Asked "¿Arranco la I0124 completa, incluida la fusión si las revisiones y CI pasan?", with the note that J003 touches the reserved release procedure and that a yes covers only those two text corrections, the operator answered "Ok a ambas". This starts every job of I0124, their integration and the merge of the initiative pull request included, and approves the E2 and E3 corrections of the release skill and procedure, nothing else in them.
+- 2026-12-22: Asked "¿Añado al J003 que el test de frases obsoletas revise también las skills propias del proyecto?", with a recommendation to add it, the operator answered "Ok a ambas". P1 is accepted into J003.
 
 ## J001
 
@@ -57,7 +59,7 @@ Integration: initiative-branch
 ## J003
 
 - Status: pending
-- Size: S, wording corrections in about ten instruction and guide files, two of them role profiles
+- Size: S, wording corrections in about ten instruction and guide files, two of them role profiles, and a wider file set for one existing test
 - Objective: The instructions and guides name only directories, tests and delegation routes that exist
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
@@ -70,6 +72,7 @@ Integration: initiative-branch
 - For E3, the procedure names the delegation tests to run. The brief states which tests I0103 J002 to J004 added; the audit only inferred `tests/isswf-dispatch-guard.mjs` and `tests/isswf-dispatch-read-rules.mjs`.
 - Role profiles and the skill entry describe delegation through `isswf dispatch` on both hosts. The exact-diff rule of `reviewer.md` keeps its meaning.
 - Each retired statement in packaged text is added to `tooling/quality/stale-statements.json`.
+- `tests/stale-statements.mjs` also searches the tracked project-only skills under `.claude/skills/` and `.pi/skills/`, and fails on the text of E2 before its correction.
 - No permission, limit, gate or release step changes.
 
 ### Evidence
@@ -78,4 +81,4 @@ Integration: initiative-branch
 
 ## Proposals
 
-- P1: `tests/stale-statements.mjs` searches only packaged text, so it did not see that `.claude/skills/project-release/SKILL.md` still names `tests/host-prerequisites.mjs`, a phrase the list already holds. Extend the search to the tracked project-only skills.
+- P1: `tests/stale-statements.mjs` searches only packaged text, so it did not see that `.claude/skills/project-release/SKILL.md` still names `tests/host-prerequisites.mjs`, a phrase the list already holds. Extend the search to the tracked project-only skills. Accepted into J003 (operator, 2026-12-22: "Ok a ambas").
