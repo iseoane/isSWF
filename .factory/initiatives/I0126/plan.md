@@ -52,13 +52,13 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: XS, one workflow branch and one stale test assertion
 - Objective: A manually started Quality run passes on `main` and keeps the native packages of a release
 - Depends on: J002
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when J002 is integrated.
+- Next step: Integrate the reviewed candidate, then open the initiative's pull request.
 
 ### Acceptance
 
