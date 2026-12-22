@@ -53,13 +53,13 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: S, one more brief field in the reviewer's content allowlist
 - Objective: A bound reviewer can read the files that the brief's "Impact map" names in backticks
 - Depends on: J002
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Integrate the reviewed candidate, then the initiative tier and pull request.
+- Next step: None.
 
 ### Acceptance
 
@@ -68,6 +68,8 @@ Integration: initiative-branch
 ### Evidence
 
 - Pending.
+- V001 pass at 26ac79b9; job tier stamped at 822be47d; PR #98 merged as 7003ea9e with green CI on Linux and Windows; close verification 92 passed at 7003ea9e
+- merge risk: medium (V001)
 
 ## Proposals
 
