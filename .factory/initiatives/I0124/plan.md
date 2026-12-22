@@ -60,13 +60,13 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: S, wording corrections in about ten instruction and guide files, two of them role profiles, and a wider file set for one existing test
 - Objective: The instructions and guides name only directories, tests and delegation routes that exist
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: When the operator starts it, prepare the brief.
+- Next step: Dispatch the worker, then prepare the independent review.
 
 ### Acceptance
 
