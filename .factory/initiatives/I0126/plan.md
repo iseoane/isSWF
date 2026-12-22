@@ -12,13 +12,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: S, one tool that builds the review task, with its test
 - Objective: The review task lists each `gate-tamper` flag of the job's diff and asks the reviewer to assess each one by its token
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker for A001.
+- Next step: None.
 
 ### Acceptance
 
@@ -27,6 +27,8 @@ Integration: initiative-branch
 ### Evidence
 
 - Pending.
+- Review V001 passed Standards and Spec at e6a85faa with no blocking finding; the job tier at 86cdd714 exited 0 and later commits change records only.
+- merge risk: medium (V001)
 
 ## J002
 
