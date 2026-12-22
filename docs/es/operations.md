@@ -216,9 +216,9 @@ Imprime un objeto JSON con `outcome`, un `message` de una línea y `primary`. El
 | `refreshed` | El índice estaba desactualizado y ahora está al día. |
 | `current` | Codegraph no recomienda reindexar. |
 | `absent` | El checkout primario no tiene un índice inicializado; no se crea ninguno. |
-| `rebuilding` | Ya hay una reconstrucción en curso. |
-| `unavailable` | Codegraph no está instalado o no se puede iniciar. |
-| `failed` | Un comando ha fallado o ha agotado su tiempo, o el estado no se pudo leer. `command`, `exitCode` y `stderr` (los últimos 300 caracteres) indican cuál. |
+| `rebuilding` | Ya había una reconstrucción en curso; no se inicia ninguna. |
+| `unavailable` | Codegraph no está instalado o no se puede iniciar, así que el índice no se comprueba. |
+| `failed` | Un comando ha fallado o ha agotado su tiempo, el estado no se pudo leer, o después de la reconstrucción el estado no muestra ningún índice o muestra otra reconstrucción en curso. `command`, `exitCode` y `stderr` (los últimos 300 caracteres) indican cuál. |
 | `outdated` | Codegraph sigue recomendando reindexar después de la reconstrucción. |
 
 Todos los resultados salen con 0, así que una actualización nunca bloquea el trabajo; solo un uso incorrecto sale con 2. La consulta de estado tiene un límite de 60 segundos y la reconstrucción, de 10 minutos. Una reconstrucción interrumpida puede dejar un índice parcial: ejecuta `codegraph index` en el checkout primario. La comprobación de reconstrucción en curso y la reconstrucción son dos pasos distintos, así que dos sesiones que se activen en el mismo instante pueden iniciar una cada una.
