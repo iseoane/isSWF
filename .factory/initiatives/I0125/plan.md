@@ -12,6 +12,8 @@ Integration: initiative-branch
 - 2026-12-22: Offered "arranca la I0125 completa, fusión incluida" or a single job, the operator answered "Dale!". This starts every job of I0125, their integration and the merge of the initiative pull request included.
 - 2026-12-22: Shown the exact old and new wording of three sentences of the release skill and procedure, with the note that no step, permission or gate changes, the operator chose "Aprobar las tres". J001 applies those three and nothing else in those files.
 - 2026-12-22: The operator added: "Recuerda que todas las guards, hooks de isswf solo si isswf esta instalado y configurado en dicho repo". It becomes an acceptance criterion of J002 and J003. A repository uses isSWF when it has a `.isswf/` or `.factory/` state directory, the condition the shell guards already apply. The coordinator read the current guards and found three without it: the refusal of a direct `Agent` or `subagent` call to a role, the refusal of a Codegraph explore call in a linked worktree, and the branch guard when the session has an assignment. J002 covers them.
+- 2026-12-22: Asked whether to approve the changes to the three declared authority-code files (`tools/isswf-dispatch-core.mjs`, `tools/isswf-dispatch-guard-core.mjs`, `tools/isswf-dispatch-guard-pi-extension.mjs`) and the merge of pull request #100 into `main` with green CI, the operator chose "Aprobar y fusionar".
+- 2026-12-22: The operator added "cuando acabes saca release!", and confirmed with "correcto!" the scope the coordinator stated: v1.13.0, the pin refresh, the version pull request, its merge, the tag and the GitHub release; no npm publication and no change to other projects.
 
 ## J001
 
