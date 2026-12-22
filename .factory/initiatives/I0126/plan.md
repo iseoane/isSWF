@@ -26,7 +26,6 @@ Integration: initiative-branch
 
 ### Evidence
 
-- Pending.
 - Review V001 passed Standards and Spec at e6a85faa with no blocking finding; the job tier at 86cdd714 exited 0 and later commits change records only.
 - merge risk: medium (V001)
 
@@ -46,19 +45,18 @@ Integration: initiative-branch
 
 ### Evidence
 
-- Pending.
 - Review V001 passed cdc15509 with no blocking finding and named gate-tamper:check-tool; the job tier passed there and wrote its stamp
 - merge risk: low (V001)
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: XS, one workflow branch and one stale test assertion
 - Objective: A manually started Quality run passes on `main` and keeps the native packages of a release
 - Depends on: J002
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Integrate the reviewed candidate, then open the initiative's pull request.
+- Next step: None.
 
 ### Acceptance
 
@@ -66,7 +64,10 @@ Integration: initiative-branch
 
 ### Evidence
 
-- Pending.
+- Review V001 passed with one suggestion (F1), corrected in 556db360; V002 passed 69e5c634 with no findings and named the three gate-tamper flags. The job tier passed there and wrote its stamp.
+- merge risk: high (V002), because of the workflow path; the operator approved it (Decisions 2026-12-22)
+- Manual Quality run 51185910228 passed every job on Linux and Windows at b1e21026, before the merge.
+- Pull request #103 merged as 7505c50d with green CI (run 51187353328) at b1e21026.
 
 ## Proposals
 
