@@ -79,9 +79,9 @@ export const selection = {
   },
 };
 
-/** Creates the fixture project under `temp` and returns it with the helpers both scripts use on it. */
-export async function createProject() {
-  const root = join(temp, 'project');
+/** Creates a fixture project in the directory `name` under `temp` and returns it with the helpers the scripts use on it. */
+export async function createProject(name = 'project') {
+  const root = join(temp, name);
   const write = async (path, content) => {
     await mkdir(join(root, path, '..'), { recursive: true });
     await writeFile(join(root, path), content);
