@@ -356,6 +356,45 @@ try {
   );
   assert.match(staleAllowed.stderr, /no verification stamp written: verification\.json is stale/u);
 
+  // A stamp that a condition known before the checks withholds is announced before the first check starts, so nobody waits for checks that cannot stamp.
+  const { cliResult } = await import(pathToFileURL(runner));
+  const announced = async (label, { untracked = false, derivedFrom = [], args = ['--tier', 'job'] } = {}) => {
+    const ran = join(temp, `${label}-ran.txt`);
+    const { repo, head } = makeRepo(
+      label,
+      [check('ok', node('-e', `require("node:fs").writeFileSync(${JSON.stringify(ran)}, "")`))],
+      derivedFrom,
+      { 'tools/a.txt': 'two' },
+    );
+    git(repo, 'update-ref', 'refs/remotes/origin/main', head);
+    if (untracked) write(repo, 'untracked.txt', 'x');
+    const early = [];
+    await cliResult(['--project', repo, '--base', head, ...args], {
+      warn: (line) => {
+        if (!existsSync(ran)) early.push(line);
+      },
+    });
+    assert.equal(existsSync(ran), true, `${label}: the check still runs`);
+    return early.join('\n');
+  };
+  assert.match(
+    await announced('early-dirty', { untracked: true }),
+    /will write no verification stamp: the working tree has changes/u,
+  );
+  assert.match(
+    await announced('early-stale', {
+      derivedFrom: [recorded('tools/a.txt')],
+      args: ['--tier', 'job', '--allow-stale'],
+    }),
+    /will write no verification stamp: verification\.json is stale/u,
+  );
+  assert.equal(await announced('early-clean'), '', 'a clean tree gives no early warning');
+  for (const [label, args] of [
+    ['early-no-stamp', ['--tier', 'job', '--no-stamp']],
+    ['early-only', ['--only', 'ok']],
+  ])
+    assert.equal(await announced(label, { untracked: true, args }), '', `${label}: no stamp is wanted`);
+
   // A linked worktree writes to the store of the main repository, so either checkout finds it.
   const linkedDir = join(temp, 'stamp-linked');
   git(stamped.repo, 'worktree', 'add', '-q', '-b', 'w', linkedDir);
