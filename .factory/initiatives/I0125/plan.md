@@ -34,7 +34,6 @@ Integration: initiative-branch
 
 ### Evidence
 
-- Pending.
 - Review V001 and V002 pass, job tier passed, merged into initiative/I0125
 - merge risk: high (V002)
 
@@ -64,13 +63,13 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: S, one more condition in the dispatch check, with its tests and guide text
 - Objective: `isswf dispatch` does not start a review beyond the rounds the job's brief allows
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: When the operator starts it, prepare the brief and settle there the form in which a brief states its budget.
+- Next step: Dispatch the worker for A001 in the worktree `i0125-j003-a001`.
 
 ### Acceptance
 
