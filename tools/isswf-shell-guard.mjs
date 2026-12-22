@@ -55,7 +55,13 @@ const isDir = (path) =>
     (found) => found.isDirectory(),
     () => false,
   );
-const usesIsswf = async (top) => (await isDir(`${top}/.isswf`)) || isDir(`${top}/.factory`);
+export const usesIsswf = async (top) => (await isDir(`${top}/.isswf`)) || isDir(`${top}/.factory`);
+/** Whether the repository that holds `dir` uses isSWF; it rejects when that cannot be told, as outside a checkout or without `git`. */
+export async function repositoryUsesIsswf(dir) {
+  const top = await git(['rev-parse', '--show-toplevel'], dir);
+  if (top.exitCode !== 0) throw Error(`no checkout holds ${dir}`);
+  return usesIsswf(top.stdout.trim());
+}
 
 /** The reason a worker's shell `command` is refused (a guarded command, or a pinned delegation install whose inputs differ from the release's), or undefined when it is allowed. */
 async function shellCommandDeny(command) {
