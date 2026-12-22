@@ -7,16 +7,17 @@ Integration: initiative-branch
 ## Decisions
 
 - 2026-12-19: Moved from I0108 J017 so that I0108 can close with its integration (operator: "el J017 quizás debería pasar a otra iniciativa para poder cerrar esta con la integración"). It needs the merge risk scoring and observe mode of I0108 J013-J016 on `main` and data from jobs integrated in observe mode afterwards. The billed eval-builder was allowed for it on 2026-12-18 (I0108 Decisions). This records the initiative; it starts no job.
+- 2026-12-22: The operator's start of 2026-12-21 ("coordinador 122 y luego la 111, y finalizamos con retro de ambas ¿ok? tienes todo aprobado para las 3 acciones.") lifts the postponement of 2026-12-19 and starts J001. Jobs of I0113 to I0122 have been integrated in observe mode with a graded merge risk since then. No billed call is used.
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Size: S, measurement over existing records, no model calls by default
 - Objective: Measure whether the reviewed merge risk levels would have flagged the recorded misses, to decide when to move the merge risk gate (I0108 J016) from observe to enforce
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Postponed (operator 2026-12-19) until jobs have been integrated in observe mode with graded merge risk.
+- Next step: The coordinator measures and writes the report.
 
 ### Acceptance
 
