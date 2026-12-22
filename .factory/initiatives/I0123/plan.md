@@ -33,13 +33,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: XS, one rule in the instructions
 - Objective: Every review round, a delta round included, grades merge risk for the whole job, because the merge risk gate reads only the last review
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Integrate `1cbcdf23`, which V001 passed.
+- Next step: None.
 
 ### Acceptance
 
@@ -48,6 +48,8 @@ Integration: initiative-branch
 ### Evidence
 
 - Pending.
+- V001 pass at 1cbcdf23; job tier stamped at 5fea91cf; F1 corrected in J003
+- merge risk: medium (V001)
 
 ## J003
 
