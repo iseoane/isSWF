@@ -44,4 +44,4 @@ Return version, tag/source SHA, release URL/state, artifact identities/checksums
 ## References
 
 - [Release procedure and artifact checklist](references/procedure.md): every step from candidate resolution to published-asset readback.
-- [Coordinator](../../../.agents/skills/isswf-coordinator/SKILL.md): recording the brief and grants, and any native delegation in step 2.
+- [Coordinator](../../../.agents/skills/isswf-coordinator/SKILL.md): recording the brief and grants, and any delegation through `isswf dispatch` in step 2.
