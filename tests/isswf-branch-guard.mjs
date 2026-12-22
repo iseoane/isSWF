@@ -684,6 +684,28 @@ for (const [mode, observe] of Object.entries(observers)) {
     undefined,
     'an unreadable checkout fails open',
   );
+  // With an assignment too, a commit in a repository without isSWF is not the guard's to refuse; a host that cannot tell fails open.
+  const repository = (usesIsswf) =>
+    checkBranch({
+      command: 'git commit -m x',
+      cwd: '/p',
+      loop: 'agent-1',
+      store: makeStore(),
+      observe: at('/p'),
+      assignment,
+      usesIsswf,
+    });
+  assert.equal((await repository(async () => false)).deny, undefined, 'a repository without isSWF');
+  label(await repository(async (top) => top === '/p'), '/wt', '/p');
+  assert.equal(
+    (
+      await repository(async () => {
+        throw new Error('cannot tell');
+      })
+    ).deny,
+    undefined,
+    'a host that cannot tell fails open',
+  );
 }
 
 // The assignment is two lines of a dispatch prompt: an absolute checkout path and a branch name.
@@ -720,6 +742,8 @@ for (const [mode, observe] of Object.entries(observers)) {
     mkdirSync(repo);
     initRepository(repo, ['-b', 'main']);
     writeFileSync(join(repo, 'a.txt'), 'a\n');
+    mkdirSync(join(repo, '.factory'));
+    writeFileSync(join(repo, '.factory', 'a.txt'), 'a\n');
     sh(repo, 'add', '.');
     sh(repo, 'commit', '-q', '-m', 'first');
     sh(repo, 'worktree', 'add', '-q', '-b', 'feat/a', tree);
