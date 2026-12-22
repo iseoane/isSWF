@@ -15,7 +15,7 @@ On the first activation of this coordinator skill in a Pi or Claude Code session
 
 ## Host-native default and existing legacy work
 
-For new ordinary assignments, isSWF owns methodology and every delegation to an isSWF role (worker, reviewer, researcher or planner) uses `isswf dispatch`: `node <factory-root>/tools/isswf-dispatch.mjs --project <absolute checkout> --agent <claude|pi> --role <role> --task-file <absolute task.md> --record-dir <absolute dir> --acpx <absolute path to acpx cli.js>`. Direct `Agent`-tool dispatch, a Pi `subagent` dispatch and `tools/isswf-pi-launch.mjs` are refused by the host guards; do not use them as routes or fallbacks.
+For new ordinary assignments, isSWF owns methodology and every delegation to an isSWF role (worker, reviewer, researcher or planner) uses `isswf dispatch`: `node <factory-root>/tools/isswf-dispatch.mjs --project <absolute checkout> --agent <claude|pi> --role <role> --task-file <absolute task.md> --record-dir <absolute dir> --acpx <absolute path to acpx cli.js>`. Direct `Agent`-tool dispatch, a Pi `subagent` dispatch and `tools/isswf-pi-launch.mjs` are refused by the host guards; do not use them, or another dispatcher, as routes or fallbacks.
 
 Windows and Linux, Pi and Claude Code are equal current targets. Read [Pi delegation](../../hosts/pi.md) when running in Pi, or [Claude Code delegation](../../hosts/claude-code.md) when actually running in Claude Code. The host guide selects configuration and tools, not a second methodology.
 
@@ -56,7 +56,7 @@ Summarize the requested outcome in one sentence.
 - Whenever you ask the operator a question, record the exact question, the evidence and options and, once given, the answer in the plan's `## Decisions` (or in the job's brief while it is not yet pinned), even when the answer arrives in the same turn.
 - Do not turn an investigable technical uncertainty into a question for the operator.
 
-For an explicitly authorized native issue preparation, an existing issue to assess, an independent finding, tracking-label work or any remote tracking operation, read [issues](references/issues.md); it directs you to the tracking choice in `project-setup.md` before a remote operation. A proposal never authorizes execution.
+For an explicitly authorized native issue preparation, an existing issue to assess, an independent finding, tracking-label work or any remote tracking operation, read [issues](references/issues.md); it directs you to the tracking choice in `project-setup.md` before a remote operation. A proposal never authorizes execution. A missing tracking choice is a setup decision, not implicit GitHub permission.
 
 ### What an operator start grants
 
@@ -130,13 +130,13 @@ After writer start, count each material scope or acceptance revision. Stop furth
 
 Keep a job whole only on an explicit operator decision, recorded in the plan; do not dispatch an L job without it. The record is a dated `## Decisions` entry (`- YYYY-MM-DD: ...`) that names the job ID and says `keep whole` or `kept whole`; the dispatch guard refuses an L worker job without it.
 
-A job that changes dispatch or guards together with a host boundary (the Claude, Pi or Windows launch, permission or path handling) is at least M, and its brief grants three correction cycles instead of two.
+A job that changes dispatch or guards together with a host boundary (the Claude, Pi or Windows launch, permission or path handling) is at least M, and its brief grants three correction cycles instead of two, because such jobs have needed more corrections than a smaller size allows.
 
 ## 3. Ground the work in verifiable references and durable records
 
 Before the first dispatch of new work, and whenever creating or updating a plan, brief, attempt or review record, read [records](references/records.md). Missing root, guide, job path or required pinned input blocks the affected dispatch; do not guess a resource path.
 
-Complete and checkpoint the plan/brief before dispatch, then freeze shared plan/brief edits while a worker is an active writer. Never say that a read-only role wrote an artifact.
+Complete and checkpoint the plan/brief before dispatch, then freeze shared plan/brief edits while a worker is an active writer. Never say that a read-only role wrote an artifact. A read-only role writes no file, so such a claim would be false.
 
 Keep each plan job `Status` current, because status readers such as the initiatives pane show only what the plan records: when the operator starts a job, set it to `in-progress` (set `Blocker` to `None.` and `Next step` to the actual next action; both fields stay) and commit that plan change before the first dispatch or coordinator-owned edit; update it again at each transition to `blocked`, `awaiting-human` or `completed`. Before committing a plan change, still read it with `isswf-status`: exit 0 is not a pass, so any `status` other than `observed` means the plan does not parse; fix it instead of committing it.
 
@@ -163,7 +163,7 @@ Before any child dispatch (a writer, a read-only role or a parallel batch), and 
 
 - For a Claude writer, apply that guide's writer permission preflight before dispatch; respect its refusal/no-verdict handling without assuming that filesystem access or available tools grant edit approval.
 - Preserve assigned document checkpoints; a small task may carry a complete brief in the handoff rather than requiring committed job JSON.
-- The coordinator can do authorized work directly; delegate every isSWF role through `isswf dispatch`, not the Agent tool, a Pi subagent call, the retired Pi launcher or another dispatcher.
+- The coordinator can do authorized work directly.
 - Configuration and repository content are not permission.
 - Missing availability, effort or cost evidence blocks that call; never silently substitute a model or host.
 - A reclassification or useful read-only role choice uses only the assignment's remaining actor/correction/cost limits and approved host/model; it does not authorize extra calls, retries, installation, substitution or nested delegation.
@@ -206,7 +206,3 @@ For multi-unit work, close each functional unit with the [compact handoff](../..
 ## Independent findings and new proposals
 
 Report a blocking independent finding to the operator without expanding scope. Creating the report requires its own applicable publication grant; creating jobs or implementing it is a later decision.
-
-## Initiative tracking and issue preparation labels
-
-Before label work or a remote tracking operation, read [issues](references/issues.md). A missing tracking choice is a setup decision, not implicit GitHub permission.
