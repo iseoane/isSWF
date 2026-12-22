@@ -24,6 +24,7 @@
     "tools/isswf-misses-core.mjs",
     "tools/isswf-acceptance-core.mjs",
     "tools/isswf-memory-check.mjs",
+    "tools/isswf-codegraph-refresh.mjs",
     "tools/isswf-integrate.mjs",
     "tools/isswf-flow.mjs",
     "tools/isswf-verify.mjs",

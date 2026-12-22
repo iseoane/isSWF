@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
@@ -41,9 +41,27 @@ const tool = (args, env) => {
   assert.ifError(result.error);
   return { ...JSON.parse(result.stdout), exitCode: result.status, stderr: result.stderr };
 };
-// The warnings about a reused worktree; a candidate without a job-tier stamp adds its own, which the stamp scenario near the floors checks.
+// The warnings about a checkout that kept the brief checks from running; a candidate without a job-tier stamp adds its own, which the stamp scenario near the floors checks.
 const checkoutWarnings = (result) =>
   (result.warnings ?? []).filter((text) => !text.includes('isswf-verify --tier job'));
+// Risk: without `--worktree` the checks are skipped with no notice, and the review rests on the worker's reports. The warning must name the
+// project checkout, the reason and the whole remedy, in the result and on stderr: this preparation already wrote its record and files, so a
+// second one is refused until that record is removed and `--out` is new.
+const remedyParts = (result) => [`remove the unfilled review record ${basename(result.record)}`, 'a new `--out`'];
+const assertProjectCheckoutWarning = (result, parts) => {
+  const warnings = checkoutWarnings(result);
+  assert.equal(warnings.length, 1, `one checkout warning without --worktree: ${JSON.stringify(result.warnings)}`);
+  for (const text of [warnings[0], result.stderr])
+    for (const part of [
+      'project checkout',
+      'kept all 4 brief checks from running',
+      '--worktree <path>',
+      ...remedyParts(result),
+      ...parts,
+    ])
+      assert.ok(text.includes(part), `the warning names ${part}: ${text}`);
+  assert.ok(!warnings[0].includes('review worktree'), warnings[0]);
+};
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const planText = (status) =>
   `# I0001: Synthetic\n\nType: bug\n\n## J001\n\n- Status: ${status}\n- Objective: Synthetic\n- Depends on: None\n- Brief: [brief-r1.md](jobs/J001/brief-r1.md)\n- Blocker: None.\n- Next step: None.\n\n### Acceptance\n\n- Observable outcome\n\n### Evidence\n\n- None.\n`;
@@ -663,7 +681,7 @@ try {
     Array(4).fill([`${JOB}/A100.md`, `${JOB}/V001.md`, `${JOB}/V002.md`, 'src/a.txt']),
     'each checkout-not-clean skip names the dirty paths, sorted',
   );
-  assert.deepEqual(checkoutWarnings(dirty), [], 'a project checkout without --worktree is not a reused worktree');
+  assertProjectCheckoutWarning(dirty, ['checkout-not-clean', 'src/a.txt']);
   await rm(dirty.record);
   git(root, 'checkout', '--', 'src/a.txt');
   const checked = prepare({
@@ -796,13 +814,20 @@ try {
     );
   assert.equal(checkoutWarnings(reusedDirty).length, 1, JSON.stringify(reusedDirty.warnings));
   for (const text of [checkoutWarnings(reusedDirty)[0], reusedDirty.stderr])
-    for (const part of ['checkout-not-clean', 'a-new.txt', 'zz dir/ünï.txt', 'clean or remove the worktree'])
+    for (const part of [
+      'review worktree',
+      'checkout-not-clean',
+      'a-new.txt',
+      'zz dir/ünï.txt',
+      'clean or remove the worktree',
+      ...remedyParts(reusedDirty),
+    ])
       assert.ok(text.includes(part), `the warning names ${part}: ${text}`);
   await rm(reusedDirty.record);
   await rm(join(namedTree, 'zz dir'), { recursive: true });
   await rm(join(namedTree, 'a-new.txt'));
 
-  // Without --worktree the project checkout must be at the candidate: a later HEAD refuses before the record.
+  // Without --worktree the checks run in the project checkout: a HEAD past the candidate skips each one and warns.
   git(root, 'add', '-A');
   git(root, 'commit', '-qm', 'candidate-copy brief');
   const ahead = prepare({ '--checkpoint': later, '--candidate': later, '--out': join(temp, 'out-ahead') });
@@ -819,6 +844,7 @@ try {
     ],
     'a checkout at another commit names the reason for each check',
   );
+  assertProjectCheckoutWarning(ahead, ['checkout-not-at-candidate']);
   await rm(ahead.record);
   assert.equal((await records()).includes('V003.md'), false, 'no review record is left');
 
@@ -863,6 +889,11 @@ try {
       { command: 'npm run check', reason: 'not-eligible' },
     ],
     'a listed command with shell syntax or another program is not-eligible, and finding IDs, error codes and paths are ignored',
+  );
+  assert.deepEqual(
+    checkoutWarnings(ineligibleResult),
+    [],
+    'checks skipped for another reason give no checkout warning',
   );
   assert.ok(
     ineligibleResult.promptLines.includes(`review-checks: ${ineligibleEnvelope.checks.path}`),
@@ -1730,6 +1761,115 @@ try {
   await rm(join(root, 'tooling'), { recursive: true, force: true });
   git(root, 'checkout', '--', 'tooling');
 
+  // A candidate that changes a lock: the review worktree has its own install of the new lock and the project checkout keeps the old one.
+  // Each replayed commit runs against the install that matches its lockfile, so the RED of the older pair takes the project's.
+  const dependent = (body) =>
+    "import assert from 'node:assert/strict';\nconst { value } = await import('../tooling/host-tests/node_modules/fakepkg/index.mjs');\nprocess.stdout.write(value);\n" +
+    body;
+  const failing = dependent("assert.equal(value, 'never', 'red');\n");
+  const commitAll = (name) => {
+    git(root, 'add', '-A');
+    git(root, 'commit', '-qm', name);
+    return git(root, 'rev-parse', 'HEAD');
+  };
+  const hostLock = 'tooling/host-tests/package-lock.json';
+  const [oldLock, newLock] = ['{"lockfileVersion":3}\n', '{"lockfileVersion":3,"changed":true}\n'];
+  await write('tests/dep-old.mjs', failing);
+  const oldRed = commitAll('dependency RED on the old lock');
+  await write(hostLock, newLock);
+  await write('tests/dep.mjs', failing);
+  const newRed = commitAll('new lock and dependency RED');
+  for (const path of ['tests/dep-old.mjs', 'tests/dep.mjs']) await write(path, dependent(''));
+  const depGreen = commitAll('dependency GREEN');
+  await write(
+    BRIEF,
+    briefText(
+      '\n- Checks and expected evidence:\n  - `node tests/dep.mjs`, `node tests/dep-old.mjs`\n  - `git diff --check`\n',
+    ),
+  );
+  await write(
+    `${JOB}/A990.md`,
+    attemptRecord(
+      'A990',
+      pairField(pair(newRed, depGreen, 'node tests/dep.mjs') + pair(oldRed, depGreen, 'node tests/dep-old.mjs')),
+    ),
+  );
+  const lockCandidate = commitAll('lock change attempt');
+  const install = async (checkout, name, value) => {
+    const directory = join(checkout, ...name.split('/'), 'node_modules', 'fakepkg');
+    await mkdir(directory, { recursive: true });
+    await writeFile(join(directory, 'index.mjs'), `export const value = '${value}';\n`);
+  };
+  await write(hostLock, oldLock);
+  for (const name of lockedPaths) await install(root, name, 'project');
+  const lockTree = join(temp, 'lock tree');
+  git(root, 'worktree', 'add', '--detach', lockTree, lockCandidate);
+  await install(lockTree, 'tooling/host-tests', 'worktree');
+  const prepareLock = (label, extra = {}) =>
+    prepare(
+      {
+        '--checkpoint': lockCandidate,
+        '--candidate': lockCandidate,
+        '--base': undefined,
+        '--out': join(temp, `out-lock-${label}`),
+        ...extra,
+      },
+      { allow: false },
+    );
+  const sides = (block) =>
+    block.replay.pairs.map((entry) =>
+      [entry.red, entry.green].map((side) => [side.outcome, side.reason, side.check.stdout.tail]),
+    );
+  const checkBytes = [];
+  for (const run of ['first', 'second']) {
+    const owned = prepareLock('owned', { '--worktree': lockTree });
+    assert.equal(owned.ok, true, `${run}: ${JSON.stringify(owned)}`);
+    assert.deepEqual(
+      sides(await blockOf(owned)),
+      [
+        [
+          ['assertion-failure', undefined, 'worktree'],
+          ['passed', undefined, 'worktree'],
+        ],
+        [
+          ['assertion-failure', undefined, 'project'],
+          ['passed', undefined, 'worktree'],
+        ],
+      ],
+      `${run}: each replayed commit runs against the install of its own lockfile`,
+    );
+    checkBytes.push(await readFile(JSON.parse(await readFile(owned.handoff.path, 'utf8')).checks.path, 'utf8'));
+    await rm(owned.record);
+  }
+  assert.equal(checkBytes[1], checkBytes[0], 'a repeated preparation writes the same checks bytes');
+  // Without a review worktree only the project checkout serves; the refused sides say which checkout an install would help.
+  const bare = prepareLock('bare');
+  assert.equal(bare.ok, true, JSON.stringify(bare));
+  const bareBlock = await blockOf(bare);
+  assert.deepEqual(sides(bareBlock), [
+    [
+      ['infrastructure', 'deps-lock-differs', ''],
+      ['infrastructure', 'deps-lock-differs', ''],
+    ],
+    [
+      ['assertion-failure', undefined, 'project'],
+      ['infrastructure', 'deps-lock-differs', ''],
+    ],
+  ]);
+  const { detail } = bareBlock.replay.pairs[0].red;
+  assert.ok(detail.includes('`--worktree <path>`'), detail);
+  assert.ok(detail.includes('npm ci --prefix tooling/host-tests --ignore-scripts'), detail);
+  await rm(bare.record);
+  git(root, 'worktree', 'remove', '--force', lockTree);
+  await rm(lockTree, { recursive: true, force: true });
+  // A worktree that does not exist yet: the refusal gives the step that creates it before the install there.
+  const unmade = prepareLock('unmade', { '--worktree': lockTree });
+  assert.equal(unmade.code, 'review-deps-lock-differs', JSON.stringify(unmade));
+  assert.ok(unmade.detail.includes(`git worktree add --detach "${lockTree}" ${lockCandidate}`), unmade.detail);
+  assert.equal(existsSync(lockTree), false, 'the refusal creates no worktree');
+  await rm(join(root, 'tooling'), { recursive: true, force: true });
+  git(root, 'checkout', '--', 'tooling');
+
   // The parser reads one line per pair and never lends one pair's command to another; Windows and POSIX path forms and paths with spaces.
   assert.equal(typeof core.replayRequests, 'function', 'the core parses the pair lines');
   const lines = [
@@ -2170,7 +2310,7 @@ try {
   await mkdir(join(fakeSource, 'tooling', 'host-tests', 'node_modules'));
   const links = [];
   await shareLockedInstalls({
-    source: fakeSource,
+    sources: [fakeSource],
     checkout: fakeCheckout,
     git: () => 'exclude-file\n',
     platform: 'win32',
@@ -2194,6 +2334,37 @@ try {
     '/tooling/host-tests/node_modules\n',
     'the exclude pattern is anchored and uses forward slashes',
   );
+
+  // Risk: an install that matches must not be linked, nor excluded, when a later one is refused: the checkout would stay half prepared.
+  const [partSource, partCheckout] = [join(temp, 'part source'), join(temp, 'part checkout')];
+  for (const [dir, lastLock] of [
+    [partSource, 'installed'],
+    [partCheckout, 'wanted'],
+  ]) {
+    for (const [name, lock] of [
+      ['quality', 'same'],
+      ['host-tests', lastLock],
+    ]) {
+      await mkdir(join(dir, 'tooling', name), { recursive: true });
+      await writeFile(join(dir, 'tooling', name, 'package.json'), '{}\n');
+      await writeFile(join(dir, 'tooling', name, 'package-lock.json'), `{"lock":"${lock}"}\n`);
+      if (dir === partSource) await mkdir(join(dir, 'tooling', name, 'node_modules'));
+    }
+  }
+  const partLinks = [];
+  await assert.rejects(
+    shareLockedInstalls({
+      sources: [partSource],
+      checkout: partCheckout,
+      git: () => 'exclude-file\n',
+      link: async (...args) => {
+        partLinks.push(args);
+      },
+    }),
+    { code: 'review-deps-lock-differs', field: 'tooling/host-tests' },
+  );
+  assert.deepEqual(partLinks, [], 'a refusal links nothing');
+  await assert.rejects(readFile(join(partCheckout, 'exclude-file')), { code: 'ENOENT' }, 'a refusal excludes nothing');
 
   // The command is quoted for the shell of the platform it is printed on: single quotes on POSIX, double quotes on Windows.
   const { dispatchCommand } = await import(pathToFileURL(join(source, 'tools/isswf-review-prepare.mjs')));

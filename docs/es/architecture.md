@@ -30,6 +30,7 @@ Estas herramientas empaquetan la fábrica, gestionan la instalación de un proye
 | Leer registros | `tools/isswf-status.mjs`, `tools/isswf-proposals-core.mjs`, `tools/isswf-snapshot.mjs`, `tools/isswf-snapshot-core.mjs`, `tools/isswf-record-check.mjs`, `tools/isswf-record-check-core.mjs`, `tools/isswf-record-guard-core.mjs`, `tools/isswf-record-guard-pi-extension.mjs`, `tools/isswf-run-usage-core.mjs`, `tools/isswf-prices.mjs`, `tools/isswf-response.mjs` |
 | Rechazar un despacho directo de rol y validar una tarea de rol despachada | `tools/isswf-dispatch-guard-core.mjs`, `tools/isswf-dispatch-guard-pi-extension.mjs`, `hooks/register.tsx` |
 | Comprobar que Engram y Codegraph instalados están configurados para el host elegido y escribir la identidad de proyecto de Engram | `tools/isswf-memory-check-core.mjs`, `tools/isswf-memory-check.mjs` |
+| Reconstruir un índice de Codegraph desactualizado del checkout primario al activar el coordinador | `tools/isswf-codegraph-refresh.mjs` |
 | Leer una vez el estado del CI de un pull request para su cabeza exacta | `tools/isswf-ci-state-core.mjs`, `tools/isswf-ci-state.mjs` |
 | Esperar a registros de dispatch y archivos de resultado de nivel dentro de un tiempo límite | `tools/isswf-wait-core.mjs`, `tools/isswf-wait.mjs` |
 | Decir qué flujo sigue un trabajo y cuál es su siguiente paso | `tools/isswf-flow.mjs`, `tools/isswf-flow-core.mjs` |
