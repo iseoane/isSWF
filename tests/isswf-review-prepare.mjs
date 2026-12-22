@@ -343,6 +343,7 @@ try {
   assert.equal(made.exitCode, 0);
   assert.equal(made.id, 'V003');
   assert.equal(made.record, join(root, JOB, 'V003.md'));
+  assert.doesNotMatch(await readFile(made.taskFile, 'utf8'), /gate-tamper/u, 'a job without flags');
   const record = await readFile(made.record, 'utf8');
   assert.ok(record.includes('- Run: claude agent=a9\n'), 'the known run identity is recorded');
   assert.ok(
@@ -1177,6 +1178,75 @@ try {
     'invalid-selection',
     'relative selection',
   );
+
+  // The task asks the reviewer to name every gate-tamper flag the integration gate will ask for: those of the whole job, measured
+  // from its merge base with the integration target.
+  const flagged = await createProject('flagged');
+  const commitFiles = async (message, files) => {
+    for (const [path, content] of Object.entries(files)) await flagged.write(path, content);
+    git(flagged.root, 'add', ...Object.keys(files));
+    git(flagged.root, 'commit', '-qm', message);
+    return git(flagged.root, 'rev-parse', 'HEAD');
+  };
+  let preparations = 0;
+  const taskOf = async (extra) => {
+    preparations += 1;
+    const result = flagged.prepare({ '--out': join(temp, `out-flags-${preparations}`), ...extra });
+    assert.equal(result.ok, true, JSON.stringify(result));
+    const task = await readFile(result.taskFile, 'utf8');
+    await rm(result.record);
+    // The preparation's correction attempt is a working-copy edit, which would block the next branch switch.
+    git(flagged.root, 'checkout', '-q', '--', flagged.roundAttemptPath);
+    return task;
+  };
+  const tokenLines = (task) => task.split('\n').filter((line) => line.startsWith('- gate-tamper:'));
+
+  // The integration target holds a check tool and a test the job does not change; the job merges it, then changes its own files.
+  git(flagged.root, 'switch', '-q', '-c', 'target', flagged.base);
+  const targetTip = await commitFiles('target work', {
+    'tools/check-target.mjs': 'export {};\n',
+    'tests/kept.mjs': 'assert.ok(first);\nassert.ok(second);\n',
+  });
+  git(flagged.root, 'switch', '-q', 'main');
+  git(flagged.root, 'merge', '-q', '--no-ff', '-m', 'merge the target', 'target');
+  const flaggedCandidate = await commitFiles('flagged work', {
+    'tools/check-job.mjs': 'export {};\n',
+    'tests/kept.mjs': 'assert.ok(first);\n',
+    'tests/added.mjs': "test.skip('later', () => {});\n",
+  });
+
+  // Without a remote ref of the target the brief's target base is the start, so the target's own check tool counts too.
+  assert.deepEqual(tokenLines(await taskOf({ '--candidate': flaggedCandidate })), [
+    '- gate-tamper:test-skip: tests/added.mjs',
+    '- gate-tamper:check-tool: tools/check-job.mjs, tools/check-target.mjs',
+  ]);
+
+  git(flagged.root, 'update-ref', 'refs/remotes/origin/main', flagged.base);
+  git(flagged.root, 'update-ref', 'refs/remotes/origin/initiative/I0001', targetTip);
+  const jobTokens = [
+    '- gate-tamper:test-skip: tests/added.mjs',
+    '- gate-tamper:test-assertions-removed: tests/kept.mjs',
+    '- gate-tamper:check-tool: tools/check-job.mjs',
+  ];
+  const first = await taskOf({ '--candidate': flaggedCandidate });
+  assert.deepEqual(tokenLines(first), jobTokens, "a change already in the integration target is not the job's");
+  assert.match(first, /Assess each one and write its exact token in your report/u);
+
+  // A later round reviews only its own range, which raises nothing here; the flags stay those of the whole job.
+  const laterRound = await commitFiles('later round', { 'src/a.txt': 'later\n' });
+  for (const since of [undefined, flaggedCandidate])
+    assert.deepEqual(
+      tokenLines(await taskOf({ '--candidate': laterRound, '--base': flaggedCandidate, '--since': since })),
+      jobTokens,
+      `a delta round, since ${since}`,
+    );
+
+  // Many flagged paths stay within the task file the dispatch accepts (16 KiB): each token lists ten and counts the rest.
+  const many = await commitFiles(
+    'many check tools',
+    Object.fromEntries(Array.from({ length: 12 }, (_, n) => [`tools/check-many-${10 + n}.mjs`, 'export {};\n'])),
+  );
+  assert.match(tokenLines(await taskOf({ '--candidate': many })).at(-1), /check-many-18\.mjs, and 3 more$/u);
 } finally {
   await rm(temp, { recursive: true, force: true });
 }
