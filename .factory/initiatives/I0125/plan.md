@@ -9,16 +9,18 @@ Integration: initiative-branch
 - 2026-12-22: Created from what I0124 left out of its scope: the outdated texts its jobs found, and the rules a guard could check ([rules.md](../I0124/jobs/J001/rules.md)). The coordinator asked "¿Creo una iniciativa con esos dos trabajos, planificada y sin arrancar?" about the texts and the worker guard, and the operator answered "Ok, primerq y segúnda idea ok!", which adds the second guard idea, the review budget. This creates the plan with three jobs; it starts none.
 - Coordinator 2026-12-22: both guards are preventive. No recorded violation of either rule is known; the operator was told so before deciding. The other five rules of that list are not part of this initiative.
 - Coordinator 2026-12-22: the release skill and its procedure are reserved. J001 changes them only if the operator approves the exact wording when the job starts; without that approval, J001 completes without those files.
+- 2026-12-22: Offered "arranca la I0125 completa, fusión incluida" or a single job, the operator answered "Dale!". This starts every job of I0125, their integration and the merge of the initiative pull request included.
+- 2026-12-22: Shown the exact old and new wording of three sentences of the release skill and procedure, with the note that no step, permission or gate changes, the operator chose "Aprobar las tres". J001 applies those three and nothing else in those files.
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Size: S, wording corrections in a few files, with focused text checks
 - Objective: The texts that still describe the retired delegation route, or leave out what a reviewer can read, match the code
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: When the operator starts it, show the operator the exact wording proposed for the reserved release files, then prepare the brief.
+- Next step: Dispatch the worker, then prepare the independent review.
 
 ### Acceptance
 
