@@ -74,6 +74,9 @@ async function shellCommandDeny(command) {
   return inputs === undefined ? undefined : `isSWF command guard (${inputs.rule}): ${inputs.reason}`;
 }
 
+// Git Bash on Windows spells `C:/repo` as `/c/repo`, which a process started without a shell cannot open.
+const nativeDir = (dir) => (process.platform === 'win32' ? dir?.replace(/^\/([A-Za-z])(?=\/|$)/u, '$1:') : dir);
+
 // The coordinator publishes, so a session with an assignment does not: the first `git push`, `gh pr create` or `gh pr merge` of `command` whose directory is in a checkout that uses isSWF
 // is refused. A directory the command does not spell out is the assigned checkout. A directory outside a checkout, as one that the command itself is about to create, is allowed.
 async function publicationDeny(command, cwd, assignment) {
@@ -87,7 +90,7 @@ async function publicationDeny(command, cwd, assignment) {
     })),
   ];
   for (const { name, dir } of found) {
-    const top = await git(['rev-parse', '--show-toplevel'], dir ?? assignment.checkout);
+    const top = await git(['rev-parse', '--show-toplevel'], nativeDir(dir) ?? assignment.checkout);
     if (top.exitCode === 0 && (await usesIsswf(top.stdout.trim())))
       return `isSWF publication guard: \`${name}\` is refused in a dispatched session, because the coordinator publishes. Leave the commits on your branch and return your report. This is a process rule, not a retry signal: do not rephrase the command to get past it.`;
   }

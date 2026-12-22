@@ -314,12 +314,15 @@ function ghCommands(command) {
   return found;
 }
 
-/** The `gh pr create` and `gh pr merge` commands of `command`, in order, as `{ operation, cd }`; `cd` lists the directories earlier `cd` commands moved to. */
+/** The `gh pr create` (or its alias `new`) and `gh pr merge` commands of `command`, in order, as `{ operation, cd }`; `cd` lists the directories earlier `cd` commands moved to. */
 export const ghPullRequests = (command) =>
   ghCommands(command).flatMap(({ args, cd }) => {
     const { index } = ghGlobalFlags(args);
-    const operation = args[index + 1];
-    return args[index] === 'pr' && (operation === 'create' || operation === 'merge') ? [{ operation, cd }] : [];
+    if (args[index] !== 'pr') return [];
+    // `gh` also takes its `--repo` flag between `pr` and the operation.
+    const rest = args.slice(index + 1);
+    const operation = rest[ghGlobalFlags(rest).index];
+    return ['create', 'new', 'merge'].includes(operation) ? [{ operation, cd }] : [];
   });
 
 /** The `gh pr create` commands of `command`, in order, with their options and `cd`. */

@@ -22,7 +22,7 @@ function hookCommand(checkout, branch) {
   if (process.platform !== 'win32' && !rest.includes('--windows'))
     return [process.execPath, ...words].map((word) => `'${word.replaceAll("'", "'\\''")}'`).join(' ');
   if (words.some((word) => /["$`]/u.test(word))) throw Error('a path or branch cannot be quoted for the Windows shell');
-  return `node "${HOOK.replaceAll('\\', '/')}" --checkout "${checkout}" --branch "${branch}"`;
+  return `node "${HOOK.replaceAll('\\', '/')}" --checkout "${checkout.replaceAll('\\', '/')}" --branch "${branch}"`;
 }
 
 // The object at `key`, created when absent; anything else there cannot take the hook.
@@ -45,7 +45,8 @@ function withHook(line, command) {
     return line;
   }
   if (!SESSION_REQUESTS.has(message?.method)) return line;
-  if (typeof message.params !== 'object' || message.params === null) throw Error('the request has no params');
+  if (typeof message.params !== 'object' || message.params === null || Array.isArray(message.params))
+    throw Error('the request has no params');
   const options = objectAt(objectAt(objectAt(message.params, '_meta'), 'claudeCode'), 'options');
   const hooks = objectAt(objectAt(options, 'settings'), 'hooks');
   hooks.PreToolUse ??= [];

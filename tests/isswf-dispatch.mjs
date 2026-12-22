@@ -2207,6 +2207,7 @@ else process.stdin.on('end', () => process.exit(7));
       ['options-text', { _meta: { claudeCode: { options: 'none' } } }],
       ['hooks-list', { _meta: { claudeCode: { options: { settings: { hooks: { PreToolUse: {} } } } } } }],
       ['no-params', undefined],
+      ['list-params', []],
     ]) {
       const refused = await send(
         `wrapper-${fault}`,

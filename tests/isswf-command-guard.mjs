@@ -883,6 +883,8 @@ assert.match(
     await mkdir(join(checkout, '.factory'));
     execFileSync('git', ['checkout', '-q', '-b', 'assigned'], { cwd: checkout });
     const assignment = { checkout, branch: 'assigned' };
+    // On Windows, the way Git Bash spells the checkout; elsewhere the same path.
+    const shellSpelling = checkout.replace(/^([A-Za-z]):/u, '/$1').replaceAll('\\', '/');
     const store = { read: async () => ({}), set: async () => {} };
     const decide = (command, cwd = checkout, session = { assignment }) =>
       shellCallDecision({ command, cwd, store, ...session });
@@ -898,6 +900,11 @@ assert.match(
       ['gh pr create --title x --body y'],
       ['gh pr merge 1 --squash'],
       ['ls; gh -R owner/name pr merge 1'],
+      ['gh pr -R owner/name create --fill'],
+      ['gh pr --repo=owner/name merge 1'],
+      ['gh pr new --fill'],
+      [`cd ${shellSpelling} && git push`, plain],
+      [`git -C ${shellSpelling} push`, plain],
       [`cd ${checkout} && gh pr create --fill`, plain],
     ]) {
       const { deny } = await decide(command, cwd);

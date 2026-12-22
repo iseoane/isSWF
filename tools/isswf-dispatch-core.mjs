@@ -210,12 +210,12 @@ const withPathPrefix = (env, entry, platform) => {
   const separator = platform === 'win32' ? ';' : ':';
   return { ...env, [key]: env[key] ? `${entry}${separator}${env[key]}` : entry };
 };
-/** Resolves the Pi executable the review wrapper runs, so a Pi review never starts acpx without one on PATH; relative PATH entries resolve against the child's checkout and the wrapper receives an absolute command. */
+/** Resolves the Pi executable the command wrapper runs, so a Pi launch never starts acpx without one on PATH; relative PATH entries resolve against the child's checkout and the wrapper receives an absolute command. */
 async function resolvePiCommand({ platform, env, cwd }) {
   if (platform === 'win32') return resolveHost('pi', { platform, env, cwd });
   const command = await findExecutable('pi', { env, cwd });
   if (command === undefined)
-    throw fail('host-executable-not-found', 'the pi executable is not on PATH for the review launch');
+    throw fail('host-executable-not-found', 'the pi executable is not on PATH for the Pi launch');
   return { command, prefix: [] };
 }
 /** Pi drops an extension that fails to load without an error, so a launch imports each one it passes before creating a record or starting acpx. */
