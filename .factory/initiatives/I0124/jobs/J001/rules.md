@@ -1,6 +1,6 @@
 # I0124 J001 rule decisions
 
-Candidate `858377507825df714c82fabc7898acb8e92752fd`, compared with base `abd3073e51f86aa1179895babdc014ce7d805b37`. Every rule not listed here is kept as it was.
+Candidate `9dfbbb3030f8607551914e5c169f85f42efa8b25`, compared with base `abd3073e51f86aa1179895babdc014ce7d805b37`. The meaning of every rule not listed here is kept. The coordinator completed this file after V001 (findings F2 and F3).
 
 ## Removed, merged, moved or reworded
 
@@ -13,8 +13,9 @@ Candidate `858377507825df714c82fabc7898acb8e92752fd`, compared with base `abd307
 | coordinator `SKILL.md` | "Never say that a read-only role wrote an artifact" | Reason added | The reason was not stated | `.agents/hosts/opencode-child.md` and `codex-child.md` "Tools of a read-only role" |
 | coordinator `SKILL.md` | Host-boundary jobs are at least M with three correction cycles | Reason added | The reason was not stated | `.factory/retrospectives/2026-12-15-i0103-partial.md` F1 |
 | `worker.md` | "write it in your assigned checkout's state directory, where it travels on your branch" under "Boundaries" | Merged, said elsewhere | "Return" states the same location. "so it travels on your branch" moved there | Same file, last paragraph of "Return", which the writer reads before writing the record |
-| `worker.md` | "Return" report paragraph (P3) | Split into a list | One paragraph held many rules. It now opens with "Fill every field of the attempt template" | `.factory/templates/attempt.md` |
+| `worker.md` | "Return" report paragraph (P3) | Split into a list | One paragraph held many rules. It now opens with "Complete the attempt template as its notes direct" | `.factory/templates/attempt.md` |
 | `worker.md` | Evidence fields "observer, command/action, result and candidate/attempt provenance", the TDD RED/GREEN record, "Retained substitute evidence", "Required-reference application map", "do not map optional references" | Removed, said elsewhere | The template field of each defines it, more fully | `.factory/templates/attempt.md` lines `Method application report`, `Retained substitute evidence`, `Required-reference application map`. The writer fills that template. The record check codes `method-application-missing`, `reference-application-missing` and `tdd-pairs-missing` are listed at its top |
+| `worker.md` | The "Memory and index" line of the return | Reworded | It names the field `Memory and index:`. Each tool still needs its own outcome, under the same condition | `.factory/templates/attempt.md`, field `Memory and index`, and the record check code `memory-line-missing` |
 | `worker.md` | "State when no method was selected" | Removed, said elsewhere | The template says "State explicitly when no method was selected" | Same template, `Method application report` |
 | `reviewer.md` | "Report the requested and observed model and effort, label unknown values `unknown`" under start conditions | Merged, said elsewhere | "Return" says the same with `unknown` | Same file, "Return" |
 | `reviewer.md` | Delta review: run affected checks, reuse evidence only for unchanged scope, a new identity alone needs no fresh call, keep adverse verdicts | Merged, said elsewhere. The pointer stays | `review.md` states all of it, and the reviewer reads it before assessing | `.agents/roles/references/review.md` "Choose sufficient verification". `tests/host-portability.mjs` asserts the link in the role and the rules in `review.md`, with one added assertion for evidence reuse |
@@ -42,13 +43,18 @@ Candidate `858377507825df714c82fabc7898acb8e92752fd`, compared with base `abd307
 Only rules I judged unclear without a reason. This is a judgment from reading, not a sentence-by-sentence inventory.
 
 - `AGENTS.md`: record the wall-clock time of each local check run.
-- coordinator `SKILL.md`: split an L job, and do not dispatch one kept whole without the recorded decision.
+- coordinator `SKILL.md`: split an L job, and do not dispatch one kept whole without the recorded decision. A partial reason is in `.agents/roles/references/planning.md`, "Size units by verification cost": a unit is sized by the cost of verifying it, and one question is whether a reviewer can read the whole change in one pass.
+- coordinator `SKILL.md`: do not run the Codegraph refresh again on resume after a compaction.
+
+Reason found in a record but not written in the file:
+
+- coordinator `SKILL.md`: do not ask the operator to run `codegraph index`. The operator asked for the automatic refresh instead (`.factory/initiatives/I0122/plan.md`, Decisions 2026-12-21).
 
 ## Sizes (lines / words / bytes)
 
 | File | Before | After |
 | --- | --- | --- |
-| `AGENTS.md` | 96 / 1647 / 12059 | 96 / 1669 / 12198 |
+| `AGENTS.md` | 96 / 1647 / 12059 | 96 / 1674 / 12217 |
 | coordinator `SKILL.md` | 212 / 4140 / 29059 | 208 / 4129 / 28943 |
-| `worker.md` | 69 / 2001 / 13613 | 76 / 1950 / 13205 |
+| `worker.md` | 69 / 2001 / 13613 | 76 / 1977 / 13368 |
 | `reviewer.md` | 49 / 1284 / 9005 | 49 / 1227 / 8619 |
