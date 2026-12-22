@@ -174,8 +174,9 @@ function hideDirectory(outcome, directory, real) {
 
 // Runs the check in a detached worktree at `commit`. A worktree that cannot be made is a `worktree-fault` outcome, not a throw, and the
 // worktree and its admin entry go away on every exit path; a directory that survives the cleanup is reported as `cleanup: 'failed'`.
-// With `spec.installSource` the locked installs are linked in from that checkout; a refusal (`review-deps-missing`, `review-deps-lock-differs`)
-// is an outcome whose `error` is `deps-missing` or `deps-lock-differs`, and the command does not run. Each created link is unlinked before any
+// With `spec.installSources` each locked install is linked in from the first of those checkouts that serves the commit's lockfile; a refusal
+// (`review-deps-missing`, `review-deps-lock-differs`) is an outcome whose `error` is `deps-missing` or `deps-lock-differs` and whose `detail`
+// says what to do, and the command does not run. Each created link is unlinked before any
 // recursive removal, so no removal can reach the installed copy it points to; a link that cannot be unlinked skips them and is `cleanup: 'failed'`.
 async function runAtCommit(spec, entry) {
   let parent;
@@ -193,16 +194,18 @@ async function runAtCommit(spec, entry) {
   let outcome;
   try {
     git(spec, ['worktree', 'add', '--detach', '--quiet', directory, entry.commit], WORKTREE_TIMEOUT_MS);
-    if (spec.installSource !== undefined)
+    if (spec.installSources !== undefined)
       await shareLockedInstalls({
-        source: spec.installSource,
+        sources: spec.installSources,
+        unmatched: spec.unmatched ?? noneServes,
         checkout: directory,
         git: (args) => git(spec, ['-C', directory, ...args], WORKTREE_TIMEOUT_MS),
         link: recordLink,
       });
     outcome = hideDirectory(await runCommand(spec, entry, directory), directory, await realpath(directory));
   } catch (error) {
-    outcome = faulted(entry, SHARE_REFUSALS[error?.code]);
+    const refusal = SHARE_REFUSALS[error?.code];
+    outcome = { ...faulted(entry, refusal), ...(refusal && { detail: error.detail }) };
   }
   const unlinked = await Promise.all(
     links.map((link) =>
@@ -232,6 +235,8 @@ async function runAtCommit(spec, entry) {
 }
 
 const SHARE_REFUSALS = { 'review-deps-missing': 'deps-missing', 'review-deps-lock-differs': 'deps-lock-differs' };
+// A replay's default when no checkout has the commit's lockfile. It names no path: the scratch worktree's is random and gone after the run.
+const noneServes = () => 'no install of these checkouts serves it';
 
 const faulted = (entry, error = 'worktree-fault') => ({
   argv: entry.argv,
@@ -246,7 +251,8 @@ const faulted = (entry, error = 'worktree-fault') => ({
 
 /**
  * Runs one command in a detached worktree at `commit` of `repository`, for a replay: it needs no clean checkout and never throws for a worktree
- * fault. `installSource`, when given, is the checkout whose installed `node_modules` the worktree links in, as a review worktree does.
+ * fault. `installSources`, when given, are the checkouts, in order of preference, whose installed `node_modules` the worktree may link in.
+ * `unmatched(command)` words a refusal's `detail` when none of them has the commit's lockfile.
  */
 export function runCommitCheck({
   repository,
@@ -255,9 +261,10 @@ export function runCommitCheck({
   commit,
   timeoutMs,
   tailBytes = DEFAULT_TAIL_BYTES,
-  installSource,
+  installSources,
+  unmatched,
 }) {
-  return runAtCommit({ repository, gitExecutable, timeoutMs, tailBytes, installSource }, { argv, commit });
+  return runAtCommit({ repository, gitExecutable, timeoutMs, tailBytes, installSources, unmatched }, { argv, commit });
 }
 
 const runCheck = (spec, entry) =>

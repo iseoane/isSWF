@@ -155,7 +155,7 @@ export const replayCommand = (command) => (REPLAY_COMMAND.test(command) ? comman
  */
 export function classifyReplay(check, role) {
   if (['worktree-fault', 'deps-missing', 'deps-lock-differs'].includes(check.error))
-    return { outcome: 'infrastructure', reason: check.error };
+    return { outcome: 'infrastructure', reason: check.error, ...(check.detail && { detail: check.detail }) };
   if (check.error) return { outcome: 'infrastructure', reason: 'spawn-error' };
   if (check.timedOut) return { outcome: 'infrastructure', reason: 'timeout' };
   if (check.signal) return { outcome: 'infrastructure', reason: 'signal' };
