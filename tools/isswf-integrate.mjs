@@ -16,8 +16,9 @@ import { checkRevisions, environmentProblems, loadAllowlist } from './check-iden
 import { BASE_BRANCH_CONFIG, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
 import { deriveState, refusalFor } from './isswf-delivery-core.mjs';
 import { flowFacts } from './isswf-flow.mjs';
-import { lightEvidence, parseRawDiff } from './isswf-flow-core.mjs';
-import { gateTamperFlags, isTestPath, patchLines, unnamedFlags } from './isswf-gate-tamper-core.mjs';
+import { lightEvidence } from './isswf-flow-core.mjs';
+import { initiativeTarget, integrationTarget, jobChanges } from './isswf-gate-tamper-changes.mjs';
+import { gateTamperFlags, unnamedFlags } from './isswf-gate-tamper-core.mjs';
 import { coverage } from './isswf-handoff.mjs';
 import { readCiState } from './isswf-ci-state-core.mjs';
 import { detectMisses } from './isswf-misses-core.mjs';
@@ -113,12 +114,6 @@ function cleanupSteps({ git, root, branch, head }) {
   return steps.length ? { next: steps.join(' && ') } : {};
 }
 
-// The branch an initiative-branch initiative's jobs merge into, as `<remote>/<branch>`. It is not under `ci/**`, whose pushes trigger CI.
-const initiativeTarget = (initiative, remote) => ({
-  branch: `initiative/${initiative}`,
-  upstream: `${remote}/initiative/${initiative}`,
-});
-
 // The identity problems of what a merge of `head` into `tip` would add: its commits, and the merge commit under the configured identity.
 // The allowlist is the project's `<state>/allowed-identities.json`, as the CI guard reads it; a project without one has no identity rule. An unreadable one,
 // or one of another schema (it names the key), is a refusal, and so is a legacy `.github/` file that does not parse, or an isSWF allowlist still there (it names both paths).
@@ -185,20 +180,8 @@ function checkRequest({ project, initiative, job, branch, head, pr, repo, remote
 }
 
 // The gate-tamper flags of the job's diff against `into` that no V record of the job at `records` names: `{ flags, paths }`, both empty when nothing is unnamed.
-// Only a test's content is read, one file at a time.
 function unnamedTamper({ git, root, head, into, records, stateDir, initiative, job }) {
-  const from = git(root, ['merge-base', head, into]).stdout;
-  const changes = parseRawDiff(
-    git(root, ['diff', '--raw', '-z', '--no-renames', '--ignore-submodules=none', from, head]).stdout,
-  ).map(({ path, dstMode }) => {
-    const deleted = dstMode === '000000';
-    const lines =
-      isTestPath(path) && !deleted
-        ? patchLines(git(root, ['diff', '-U0', '--no-renames', from, head, '--', path]).stdout)
-        : { added: [], removed: [] };
-    return { path, deleted, ...lines };
-  });
-  const flagged = gateTamperFlags(changes);
+  const flagged = gateTamperFlags(jobChanges({ git: (args) => git(root, args).stdout, head, into }));
   if (!flagged.length) return { flags: [], paths: [] };
   const dir = `${stateDir}/initiatives/${initiative}/jobs/${job}/`;
   const reviews = git(root, ['ls-tree', '--name-only', records, dir])
@@ -325,10 +308,7 @@ export async function jobState({ project, initiative, job, branch, head, pr, rep
   const planText = git(root, ['show', `${upstream}:${stateDir}/initiatives/${initiative}/plan.md`], { check: false });
   const jobs = planText.status === 0 ? parsePlan(planText.stdout) : [];
   // An initiative-branch initiative (the default) merges its jobs into its own branch; the plan and its closes stay on the base branch.
-  const target =
-    planText.status === 0 && planIntegration(planText.stdout) === 'initiative-branch'
-      ? initiativeTarget(initiative, remote)
-      : undefined;
+  const target = planText.status === 0 ? integrationTarget(planText.stdout, initiative, remote) : undefined;
   const entry = jobs.find((item) => item.id === job);
   if (!entry) return { error: refuse('job-not-found') };
   const facts = { closed: entry.reportedStatus === 'completed' };
