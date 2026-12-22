@@ -54,6 +54,7 @@ Integration: initiative-branch
 - For each host that `isswf dispatch` supports, the record says whether the refusal was observed in a real worker session or only in tests. A host where the guard cannot run is named as a limit.
 - Every isSWF guard and hook acts only in a repository where isSWF is configured, the new one and the three named in the decision of 2026-12-22 included. Each has a negative test in a repository without isSWF.
 - Linux and Windows are covered by the tests. The guides in both languages describe the guard and correct the outdated binding text of "Branch guard" and "Record location guard".
+- The two outdated texts of finding F3 in [J001 V001](jobs/J001/V001.md) are corrected: the comment of `reviewBindings` in `tools/git-evidence-bindings.mjs` and "native-delegation readiness" in `.agents/hosts/claude-code.md`.
 
 ### Evidence
 
