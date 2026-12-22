@@ -13,13 +13,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: S, one test file split in two and its registrations
 - Objective: Split `tests/isswf-review-prepare.mjs` into two scripts so that machine load no longer decides whether a green head passes its time budget
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Integrate `be2dd6c6`, which V001 passed.
+- Next step: None.
 
 ### Acceptance
 
@@ -28,6 +28,8 @@ Integration: initiative-branch
 ### Evidence
 
 - Pending.
+- V001 pass at be2dd6c6; job tier stamped; all 315 assertions kept in two scripts of 15 s each
+- merge risk: high (V001)
 
 ## J002
 
