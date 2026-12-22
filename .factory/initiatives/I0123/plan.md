@@ -59,7 +59,7 @@ Integration: initiative-branch
 - Depends on: J002
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker attempt A001.
+- Next step: Integrate the reviewed candidate, then the initiative tier and pull request.
 
 ### Acceptance
 
