@@ -37,13 +37,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: S, one rule on testing depth in the worker's instructions and the brief guidance
 - Objective: A worker does not repeat a check that already passed on the same code, and knows roughly how long a job of its size takes
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker, then prepare the independent review.
+- Next step: None.
 
 ### Acceptance
 
@@ -55,16 +55,18 @@ Integration: initiative-branch
 ### Evidence
 
 - Pending.
+- V001 passed with two suggestions, corrected in f319d26b; V002 passed the correction. Job tier stamped at 45e57541. The J002 worker took 2.4 min and repeated only the whitespace check; I0123 J003 took 9.8 min and repeated every check but one.
+- merge risk: high (V002)
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: S, wording corrections in about ten instruction and guide files, two of them role profiles, and a wider file set for one existing test
 - Objective: The instructions and guides name only directories, tests and delegation routes that exist
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: When the operator starts it, prepare the brief.
+- Next step: Dispatch the worker, then prepare the independent review.
 
 ### Acceptance
 
