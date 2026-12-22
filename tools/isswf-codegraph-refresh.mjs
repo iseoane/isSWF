@@ -42,7 +42,8 @@ class CommandFailure extends Error {
 class Unavailable extends Error {}
 
 // Runs from the OS temp directory so a relative PATH entry cannot name a file of the checkout.
-async function codegraph(args, { env, timeout }) {
+// Only a start error of the first command means Codegraph is unavailable: a later one leaves an index known to be outdated.
+async function codegraph(args, { env, timeout, first = false }) {
   const cwd = tmpdir();
   const [command] = args;
   try {
@@ -59,7 +60,7 @@ async function codegraph(args, { env, timeout }) {
     return stdout;
   } catch (error) {
     if (['host-executable-not-found', 'ENOENT', 'EACCES', 'EPERM'].includes(error.code))
-      throw new Unavailable(error.code);
+      throw first ? new Unavailable(error.code) : new CommandFailure(command, `could not start (${error.code})`);
     const stderr = stderrTail(error.stderr);
     if (error.killed && typeof error.code !== 'string')
       throw new CommandFailure(command, `timed out after ${timeout / 1000} s`, { stderr });
@@ -96,11 +97,13 @@ async function indexState(primary, options) {
 async function refresh(primary, { env, timeouts }) {
   if (!(await isDirectory(path.join(primary, '.codegraph')))) return 'absent';
   const status = { env, timeout: timeouts.status };
-  const before = await indexState(primary, status);
+  const before = await indexState(primary, { ...status, first: true });
   if (before !== 'outdated') return before;
   await codegraph(['index', '-q', primary], { env, timeout: timeouts.index });
   const after = await indexState(primary, status);
-  return after === 'current' ? 'refreshed' : after;
+  if (after === 'current') return 'refreshed';
+  if (after === 'outdated') return after;
+  throw new CommandFailure('status', `reads \`${after}\` after the rebuild`, { exitCode: 0 });
 }
 
 const MESSAGES = {
