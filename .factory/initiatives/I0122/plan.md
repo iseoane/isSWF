@@ -11,6 +11,7 @@ Integration: initiative-branch
 - 2026-12-21: The operator asked "si la recomendacion es hacer un codegraph index, ¿no lo podemos automatizar en lugar de pedirselo al usaurio?". The coordinator proposed to run `codegraph index` at activation when `codegraph status --json` reports `index.reindexRecommended`, to change the rules that forbid it, and to add it here as J003 on a yes. The operator answered "si". Creating a missing index still needs the operator's yes.
 - 2026-12-21: The operator asked whether the 5.6 models can be used now. Probe: the pinned adapter 0.117.1 with `CLAUDE_CODE_EXECUTABLE` set to the installed Claude Code 2.1.354 ran `claude-sonnet-5-6` with effort medium and `claude-opus-5-6` with effort low (`model_usage`); its bundled SDK 0.3.341 predates them. The dispatches of this initiative set that variable and keep the `sonnet` and `opus` aliases of the selection. The defaults do not change here: the proposal in the I0121 plan still waits for an adapter with Claude Agent SDK 0.3.354 or later.
 - 2026-12-22: Gate-tamper flags of J001: `tooling/quality/stale-statements.json` and `tooling/quality/test-budgets.json` (quality) and `tools/isswf-review-checks-core.mjs` (check-tool). The coordinator applies the operator's start of 2026-12-21 ("tienes todo aprobado para las 3 acciones") as the approval, as the general approvals of I0117 and I0121 were applied, for the flagged paths that each brief of I0122 and I0111 lists. Reviews V001 and V002 read these diffs and passed. The operator was not asked again about these paths.
+- Operator 2026-12-21: retrospective accepted. It runs jointly with the I0111 retrospective ("finalizamos con retro de ambas").
 
 ## J001
 
@@ -54,13 +55,13 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: S, one automatic command at coordinator activation and the rules that forbid it today
 - Objective: The coordinator rebuilds an outdated Codegraph index itself at activation instead of asking the operator to run `codegraph index`
 - Depends on: J002
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker (A001), then the review.
+- Next step: None.
 
 ### Acceptance
 
@@ -68,7 +69,9 @@ Integration: initiative-branch
 
 ### Evidence
 
-- Pending.
+- V001 pass at f7fd7b91, V002 delta pass at ab04a60c, V003 delta pass at a9b26357cd1e917cb5ef183ef5a2a0bdec572544; job tier exit 0 at ede439fe (stamp); one live rebuild on Linux at f7fd7b91
+- Merged with the initiative as pull request #97 at 2e7c53a4f84c8601ea9949536c63d968733671e1; CI run 50937733961 green on ubuntu-latest and windows-latest; initiative tier 90 passed at that head
+- merge risk: medium (V003)
 
 ## Proposals
 
