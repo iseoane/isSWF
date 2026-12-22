@@ -842,6 +842,31 @@
       "phrase": "tras las rutas cambiadas y las rutas de entrada referenciadas del brief, en el hueco",
       "reason": "the Spanish guide describes the same order",
       "since": "I0123/J003"
+    },
+    {
+      "phrase": "Run focused tests for what you changed and the project checks",
+      "reason": "the worker runs focused tests while the code changes and the project checks once on the final commit",
+      "since": "I0124/J002"
+    },
+    {
+      "phrase": "`isswf-verify --tier job` and the focused tests of the change",
+      "reason": "after the tier, only the focused tests it did not run",
+      "since": "I0124/J002"
+    },
+    {
+      "phrase": "`isswf-verify --tier job` y las pruebas focalizadas del cambio",
+      "reason": "the Spanish guide says the same",
+      "since": "I0124/J002"
+    },
+    {
+      "phrase": "and the documentation check, plus the job-tier verification",
+      "reason": "the documentation check is not run again after a passed tier row",
+      "since": "I0124/J002"
+    },
+    {
+      "phrase": "y la comprobación de documentación, más la verificación de nivel de trabajo",
+      "reason": "the Spanish reference says the same",
+      "since": "I0124/J002"
     }
   ]
 }
