@@ -14,13 +14,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Size: M, a judgment on each rule of four instruction files, with an independent review of what is removed
 - Objective: The standing instructions keep only the rules that still earn their place, each with its reason, and name the ones a guard could enforce
 - Depends on: J002, J003
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: When the operator starts it and J002 and J003 are completed, prepare the brief. The audit report is ready: [prompt-audit.md](prompt-audit.md).
+- Next step: Dispatch the worker, then prepare the independent review.
 
 ### Acceptance
 
