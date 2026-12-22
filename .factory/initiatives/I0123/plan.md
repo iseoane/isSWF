@@ -53,13 +53,13 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: S, one more brief field in the reviewer's content allowlist
 - Objective: A bound reviewer can read the files that the brief's "Impact map" names in backticks
 - Depends on: J002
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when J002 is completed.
+- Next step: Dispatch the worker attempt A001.
 
 ### Acceptance
 
