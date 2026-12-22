@@ -39,13 +39,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: M, a guard together with the launch of roles on each host
 - Objective: A worker launched by `isswf dispatch` cannot push, open or merge a pull request by mistake
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: When the operator starts it, establish how a session launched by `isswf dispatch` identifies itself as a worker on each host, then prepare the brief with three correction cycles.
+- Next step: Dispatch the worker for A001 in the worktree `i0125-j002-a001`.
 
 ### Acceptance
 
