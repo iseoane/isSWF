@@ -7,7 +7,8 @@ Integration: initiative-branch
 ## Decisions
 
 - 2026-12-22: Created from proposals P1, P2 and P3 of the joint I0122 and I0111 retrospective (`.factory/retrospectives/2026-12-22-i0122-i0111.md`). The coordinator asked whether the operator accepted the three, to be grouped in a small initiative of three jobs, and said that P3 widens what a reviewer can read. The operator answered "Ok". This accepts the proposals and the wider read access of P3; it is not recorded as a start of the jobs.
-- 2026-12-22: Asked "¿Arranco la I0123 completa, incluida la fusión si las revisiones y CI pasan?", the operator answered "Dale". This starts every job of I0123, their integration and the merge of the initiative's pull request included, and approves the flagged gate files that each brief lists.
+- 2026-12-22: Asked "¿Arranco la I0123 completa, incluida la fusión si las revisiones y CI pasan?", the operator answered "Dale". This starts every job of I0123, their integration and the merge of the initiative's pull request included. (Corrected the same day: this entry also said that the start approved the flagged gate files of each brief; the question had not mentioned them. The next entry holds that approval.)
+- 2026-12-22: `isswf-integrate` refused J001 with `gate-tamper-flagged` (`workflow`, `quality`, `check-tool`, `test-assertions-removed`), because the coordinator had not asked the V001 reviewer for the exact tokens. Shown the flagged files, the lower budgets and the unchanged count of 315 assertions, the operator chose "Aprobar toda la I0123": the J001 flags are approved, and those of J002 and J003 too when their review passes and finds no check weakened.
 - Operator 2026-12-22: retrospective skipped at close. The operator decided it at the start: "De esta no hagas retro por ser muy pequela".
 
 ## J001
@@ -18,7 +19,7 @@ Integration: initiative-branch
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker attempt A001.
+- Next step: Integrate `be2dd6c6`, which V001 passed.
 
 ### Acceptance
 
