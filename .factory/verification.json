@@ -3,11 +3,11 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "3a786be499b518f886f0e3858556ea8778791cf6b6972c1d6201cee1bbd3fc2b"
+      "sha256": "419122eff55e87d61b1d54e51d4eb12eb8a5e592035ba6b0f1598cd1b017b360"
     },
     {
       "path": ".github/workflows/quality.yml",
-      "sha256": "25418bbfcbc75b7671807838149a0d3bb92bb6c25ab85c261f26941da2c33d72"
+      "sha256": "9519861c99c15f9b0e7b4792cd6115bd42a4d4ec49f5fec1a1ebfbe11f1be6e5"
     }
   ],
   "checks": [
@@ -951,6 +951,77 @@
       "covers": [
         "tests/isswf-review-prepare.mjs",
         "tests/support/git-fixture.mjs",
+        "tests/support/review-prepare-fixture.mjs",
+        "tests/support/tick-clock.mjs",
+        "tools/first-failure.mjs",
+        "tools/git-evidence.mjs",
+        "tools/isswf-base-branch.mjs",
+        "tools/isswf-branch-guard-core.mjs",
+        "tools/isswf-command-core.mjs",
+        "tools/isswf-acpx-pins.mjs",
+        "tools/isswf-compaction-core.mjs",
+        "tools/isswf-dispatch-guard-core.mjs",
+        "tools/isswf-person-paths-core.mjs",
+        "tools/isswf-visual-surfaces-core.mjs",
+        "tools/isswf-handoff-core.mjs",
+        "tools/isswf-host-command.mjs",
+        "tools/isswf-handoff-coverage-core.mjs",
+        "tools/isswf-handoff.mjs",
+        "tools/isswf-launch-notes.mjs",
+        "tools/isswf-plan-core.mjs",
+        "tools/isswf-plan-edit-core.mjs",
+        "tools/isswf-plan-edit.mjs",
+        "tools/isswf-prices.mjs",
+        "tools/isswf-record-check-core.mjs",
+        "tools/isswf-record-check.mjs",
+        "tools/isswf-record-new-core.mjs",
+        "tools/isswf-record-new.mjs",
+        "tools/isswf-review-checks-core.mjs",
+        "tools/isswf-review-deps-core.mjs",
+        "tools/isswf-review-prepare.mjs",
+        "tools/isswf-run-usage-core.mjs",
+        "tools/isswf-snapshot-core.mjs",
+        "tools/isswf-snapshot.mjs",
+        "tools/isswf-worktree-core.mjs",
+        "tools/project-state.mjs",
+        "tools/review-checks.mjs",
+        "tools/token-native-transcript-core.mjs",
+        "tools/trusted-git.mjs",
+        "tools/isswf-integration-gate-core.mjs",
+        "tools/isswf-records-push-guard-core.mjs",
+        "tools/git-evidence-bindings.mjs",
+        "tools/isswf-brief-methodology-core.mjs",
+        "tools/isswf-director-pane-core.mjs",
+        "tools/isswf-director.mjs",
+        "tools/isswf-dispatch-core.mjs",
+        "tools/isswf-opencode-launch-core.mjs",
+        "tools/isswf-codex-launch-core.mjs",
+        "tools/isswf-gate-tamper-core.mjs",
+        "tools/isswf-projects.mjs",
+        "tools/isswf-record-guard-core.mjs",
+        "tools/isswf-risk-floor-core.mjs",
+        "tools/isswf-runs-core.mjs",
+        "tools/isswf-runs-view-core.mjs",
+        "tools/isswf-trace-reads-core.mjs"
+      ],
+      "timeoutSeconds": 600
+    },
+    {
+      "id": "isswf-review-prepare-replay",
+      "argv": [
+        "node",
+        "tests/isswf-review-prepare-replay.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tests/isswf-review-prepare-replay.mjs",
+        "tests/support/git-fixture.mjs",
+        "tests/support/review-prepare-fixture.mjs",
         "tests/support/tick-clock.mjs",
         "tools/first-failure.mjs",
         "tools/git-evidence.mjs",
