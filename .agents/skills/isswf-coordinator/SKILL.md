@@ -35,6 +35,8 @@ After a compaction, reopen the reference for the current stage as well: the rule
 
 On activation and on resume, before planning or dispatch, apply the [Engram and Codegraph rule](references/records.md#engram-and-codegraph-usage), which holds the project-identity and memory-separation checks: recover the project's context with Engram when it is available, and use Codegraph first for the first structural code question. When either is not available in this session, say so once in your first report instead of skipping it silently; its absence never blocks work.
 
+Once per session, on activation, run `node <factory-root>/tools/isswf-codegraph-refresh.mjs --project <checkout>`, in the background when the host supports it, to rebuild an existing Codegraph index that Codegraph reports as outdated. Do not ask the operator to run `codegraph index` instead, and do not run the command again on resume after a compaction. Repeat its `message` in your first report, or in the next one when the result arrives later, unless its `outcome` is `current`, `absent` or `unavailable`. No outcome blocks work.
+
 Summarize the requested outcome in one sentence.
 
 - Derive edit scope from the explicit request and actions covered by current grants; do not ask again for covered permissions or routine confirmations, and clarify only genuine ambiguities.

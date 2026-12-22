@@ -3,7 +3,7 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "54e18eb75e4f855ded64b907ec3d7375d087c8e480c6d8cf6b8d011b53ad1c73"
+      "sha256": "3a786be499b518f886f0e3858556ea8778791cf6b6972c1d6201cee1bbd3fc2b"
     },
     {
       "path": ".github/workflows/quality.yml",
@@ -1065,6 +1065,26 @@
         "tools/isswf-memory-check-core.mjs",
         "tools/isswf-memory-check.mjs",
         "tests/isswf-memory-check.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "isswf-codegraph-refresh",
+      "argv": [
+        "node",
+        "tests/isswf-codegraph-refresh.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/isswf-codegraph-refresh.mjs",
+        "tools/isswf-host-command.mjs",
+        "tools/isswf-memory-check-core.mjs",
+        "tests/isswf-codegraph-refresh.mjs"
       ],
       "timeoutSeconds": 120
     },
