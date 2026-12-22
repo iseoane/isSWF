@@ -149,7 +149,7 @@ const REWORDED = new Map([
   ],
   [
     'The coordinator can do authorized work directly; delegate through the approved host mechanism, not a new dispatcher or an unapproved third-party launcher.',
-    'delegate every isSWF role through `isswf dispatch`',
+    'every delegation to an isSWF role (worker, reviewer, researcher or planner) uses `isswf dispatch`',
   ],
   [
     'For an unbound Agent-tool review, supply the exact base/candidate diff in the handoff.',
@@ -158,6 +158,10 @@ const REWORDED = new Map([
 ]);
 // Pre-split sentences dropped on purpose, each with its reason, so the removal shows in review.
 const REMOVED = new Map([
+  [
+    'Initiative tracking and issue preparation labels',
+    'I0124 J001: the heading of a two-sentence section whose issues trigger the tracking paragraph already states; its setup-decision rule moved to that paragraph.',
+  ],
   // The quoted path is split so tests/verification-covers.mjs does not read it as a script this test loads.
   [
     'Make these checks yourself, because the guard does not: that the initiative status from `tools' +
@@ -232,7 +236,6 @@ const TRIGGERS = [
   'when the operator asks for a direct change outside a job',
   'at an initiative close, at an explicit operator session close or when the operator asks for a retrospective',
   'tracking-label work or any remote tracking operation, read [issues]',
-  'Before label work or a remote tracking operation, read [issues]',
   'Before closing an initiative, read [closing](references/closing.md)',
   '[Engram and Codegraph rule](references/records.md#engram-and-codegraph-usage)',
 ];
