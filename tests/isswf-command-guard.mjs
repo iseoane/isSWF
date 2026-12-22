@@ -13,9 +13,9 @@ const { gitFixtureArgs, initRepository } = await load('tests/support/git-fixture
 const { default: registerGuard } = await load('tools/isswf-command-guard-pi-extension.mjs');
 const { checkRecordLocation } = await load('tools/isswf-record-guard-core.mjs');
 const fallbackPins = {
-  acpx: { name: 'acpx', version: '0.26.0', bin: 'acpx' },
+  acpx: { name: 'acpx', version: '0.27.1', bin: 'acpx' },
   adapters: {
-    claude: { name: '@agentclientprotocol/claude-agent-acp', version: '0.117.1', bin: 'claude-agent-acp' },
+    claude: { name: '@agentclientprotocol/claude-agent-acp', version: '0.119.1', bin: 'claude-agent-acp' },
     pi: { name: 'pi-acp', version: '0.0.36', bin: 'pi-acp' },
   },
 };
