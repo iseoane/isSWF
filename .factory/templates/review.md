@@ -52,7 +52,7 @@
 
 ## Merge risk
 
-> Grade each dimension as the Merge risk section of `.agents/skills/isswf-pr/references/risk-assessment.md` defines, with one line of evidence from the candidate; Error detection is `N/A` with a reason when the project has no runtime telemetry. The overall level is the computed one or a higher one with its reason, never a lower one. A `Mechanical floors:` bullet the coordinator wrote above is a minimum for the grades it names.
+> Grade each dimension as the Merge risk section of `.agents/skills/isswf-pr/references/risk-assessment.md` defines, with one line of evidence from the candidate or, for unchanged parts, from an earlier round; Error detection is `N/A` with a reason when the project has no runtime telemetry. The overall level is the computed one or a higher one with its reason, never a lower one. A `Mechanical floors:` bullet the coordinator wrote above is a minimum for the grades it names.
 
 - Impact: `<low, medium or high: evidence>`
 - Verification: `<low, medium or high: evidence>`
