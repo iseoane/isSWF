@@ -59,6 +59,8 @@
     "tools/isswf-undispatched-core.mjs",
     "tools/isswf-command-guard-pi-extension.mjs",
     "tools/isswf-codex-guard-hook.mjs",
+    "tools/isswf-claude-guard-hook.mjs",
+    "tools/isswf-claude-acp-wrapper.mjs",
     "tools/isswf-opencode-guard-hook.mjs",
     "tools/isswf-opencode-guard-plugin.mjs",
     "tools/token-native-pi.mjs",

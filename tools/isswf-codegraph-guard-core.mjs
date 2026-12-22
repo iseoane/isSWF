@@ -18,7 +18,7 @@ const tryRead = async (read, path) => {
   }
 };
 
-/** The primary checkout of the linked worktree that holds `dir`, or `undefined` for a primary checkout, a submodule or a path outside Git. */
+/** `{ worktree, primary }`, the checkouts of the linked worktree that holds `dir`, or `undefined` for a primary checkout, a submodule or a path outside Git. */
 async function primaryOf(dir, read) {
   for (let at = dir; ;) {
     const dotGit = `${at === '/' ? '' : at}/.git`;
@@ -28,7 +28,8 @@ async function primaryOf(dir, read) {
       // The checkout is named as the file writes it, with only the separators and a trailing slash normalized.
       const gitdir = pointer.replaceAll('\\', '/');
       const absolute = /^(?:\/|[A-Za-z]:\/)/u.test(gitdir) ? gitdir : resolveDir(at, gitdir);
-      return LINKED.exec(absolute.replace(/\/$/u, ''))?.[1];
+      const primary = LINKED.exec(absolute.replace(/\/$/u, ''))?.[1];
+      return primary === undefined ? undefined : { worktree: at, primary };
     }
     const parent = resolveDir(at, '..');
     if (parent === at) return undefined;
@@ -40,13 +41,16 @@ async function primaryOf(dir, read) {
  * Decides, before a Codegraph explore call, whether its `projectPath` is inside a linked Git worktree, which has no index:
  * `{ deny }` names the primary checkout to use, `{}` allows. A call with no `projectPath`, a primary checkout, a submodule or a path
  * outside Git is allowed, and so is any fault, because this is a process rule and not an authority. `path` may use `\` or `/`.
+ * `usesIsswf(top)`, when the host supplies it, says whether a checkout uses isSWF; a worktree and a primary checkout that both do not are not guarded.
  * @returns {Promise<{ deny?: string }>}
  */
-export async function checkCodegraphCall({ tool, input, cwd, read } = {}) {
+export async function checkCodegraphCall({ tool, input, cwd, read, usesIsswf } = {}) {
   try {
     if (!isCodegraphExplore(tool) || typeof input?.projectPath !== 'string' || typeof cwd !== 'string') return {};
-    const primary = await primaryOf(resolveDir(cwd, input.projectPath), read);
-    if (primary === undefined) return {};
+    const found = await primaryOf(resolveDir(cwd, input.projectPath), read);
+    if (found === undefined) return {};
+    const { worktree, primary } = found;
+    if (usesIsswf && !(await usesIsswf(worktree)) && !(await usesIsswf(primary))) return {};
     return {
       deny: `isSWF Codegraph guard: ${input.projectPath} is inside a linked Git worktree, which has no Codegraph index, so the answer would be empty or misleading. Call again with projectPath at the same place in the primary checkout ${primary}. This is a process rule, not a retry signal: do not rephrase the call to get past it.`,
     };
