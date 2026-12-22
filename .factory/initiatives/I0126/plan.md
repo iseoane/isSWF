@@ -32,13 +32,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: XS, one earlier message in one tool, with its test
 - Objective: `isswf-verify` says before the first check that a dirty tree will withhold the stamp
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Implement inline as A001.
+- Next step: None.
 
 ### Acceptance
 
@@ -47,6 +47,8 @@ Integration: initiative-branch
 ### Evidence
 
 - Pending.
+- Review V001 passed cdc15509 with no blocking finding and named gate-tamper:check-tool; the job tier passed there and wrote its stamp
+- merge risk: low (V001)
 
 ## J003
 
