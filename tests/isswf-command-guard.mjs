@@ -731,6 +731,21 @@ assert.equal(
   ])
     assert.deepEqual(outcome, {}, `${label} passes`);
 
+  // The guard acts only when the repository of `projectPath` uses isSWF: the checkout that holds it or its primary one.
+  const asked = [];
+  const scoped = (usesIsswf) =>
+    checkCodegraphCall({ tool, input: { projectPath: '/w/wt/src' }, cwd: '/w', read, usesIsswf });
+  assert.deepEqual(await scoped(async (top) => (asked.push(top), false)), {}, 'a repository without isSWF');
+  assert.deepEqual(asked, ['/w/wt', '/w/main']);
+  for (const top of ['/w/wt', '/w/main']) assert.ok((await scoped(async (dir) => dir === top)).deny, `isSWF in ${top}`);
+  assert.deepEqual(
+    await scoped(async () => {
+      throw new Error('cannot tell');
+    }),
+    {},
+    'a host that cannot tell allows, as on any fault',
+  );
+
   // Pi: the `tool_call` handler blocks the explore call on real files, with no process and no model.
   const root = await mkdtemp(join(tmpdir(), 'codegraph-guard-'));
   await mkdir(join(root, 'main', '.git', 'worktrees', 'wt'), { recursive: true });
@@ -743,6 +758,13 @@ assert.equal(
   const handlers = [];
   registerGuard({ on: (name, handler) => handlers.push([name, handler]) });
   const handler = handlers.find(([name]) => name === 'tool_call')[1];
+  const explore = () =>
+    handler(
+      { toolName: 'codegraph_explore', input: { query: 'q', projectPath: join(root, 'wt', 'src') } },
+      { cwd: root },
+    );
+  assert.equal(await explore(), undefined, 'a repository without isSWF is not guarded');
+  await mkdir(join(root, 'main', '.factory'));
   const blocked = await handler(
     { toolName: 'codegraph_explore', input: { query: 'q', projectPath: join(root, 'wt', 'src') } },
     { cwd: root },
@@ -761,6 +783,32 @@ assert.equal(
     undefined,
   );
   await rm(root, { recursive: true, force: true });
+}
+
+// The operator's package may load the command guard a second time beside the one a dispatched worker's launch passes: a second copy changes no decision.
+{
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-twice-')));
+  try {
+    await initRepository(root);
+    await mkdir(join(root, '.factory'));
+    const task = `Work on .factory/initiatives/I0001/jobs/J001/brief-r1.md.\ncheckpoint ${'a'.repeat(40)}\nbase ${'b'.repeat(40)}\ncheckout: ${root}\nbranch: assigned\n`;
+    execFileSync('git', ['checkout', '-q', '-b', 'assigned'], { cwd: root });
+    const copies = [0, 1].map(() => {
+      const handlers = new Map();
+      registerGuard({ on: (name, handler) => handlers.set(name, handler) });
+      handlers.get('input')({ text: task });
+      return handlers;
+    });
+    for (const command of ['git push', 'git status', 'git commit -m x']) {
+      const call = { toolName: 'bash', input: { command } };
+      const decisions = [];
+      for (const handlers of copies) decisions.push(await handlers.get('tool_call')(call, { cwd: root }));
+      assert.deepEqual(decisions[1], decisions[0], command);
+      assert.equal(decisions[0]?.block, command === 'git push' ? true : undefined, command);
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 }
 
 // Packaging: the package extension covers the main session; the worker is the only profile with `bash`, so only it declares the guard
@@ -820,6 +868,68 @@ assert.match(
     );
   }
 }
+// The coordinator publishes: a session with an assignment is refused a push and a pull request command whose target repository uses isSWF, and
+// nothing else changes. A disposable repository has no state directory, so it is not an isSWF one.
+{
+  const { shellCallDecision } = await load('tools/isswf-shell-guard.mjs');
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-publish-')));
+  try {
+    const checkout = join(root, 'assigned');
+    const plain = join(root, 'plain');
+    for (const dir of [checkout, plain]) {
+      await mkdir(dir);
+      await initRepository(dir);
+    }
+    await mkdir(join(checkout, '.factory'));
+    execFileSync('git', ['checkout', '-q', '-b', 'assigned'], { cwd: checkout });
+    const assignment = { checkout, branch: 'assigned' };
+    // On Windows, the way Git Bash spells the checkout; elsewhere the same path.
+    const shellSpelling = checkout.replace(/^([A-Za-z]):/u, '/$1').replaceAll('\\', '/');
+    const store = { read: async () => ({}), set: async () => {} };
+    const decide = (command, cwd = checkout, session = { assignment }) =>
+      shellCallDecision({ command, cwd, store, ...session });
+    for (const [command, cwd] of [
+      ['git push'],
+      ['git push -u origin assigned'],
+      [`cd ${checkout} && git push`, plain],
+      [`git -C ${checkout} push`, plain],
+      ['git status && git push origin assigned'],
+      [`Set-Location ${checkout}; git.exe push`, plain],
+      ['git -C "$REPO" push', plain],
+      ['cd $REPO; gh pr create --fill', plain],
+      ['gh pr create --title x --body y'],
+      ['gh pr merge 1 --squash'],
+      ['ls; gh -R owner/name pr merge 1'],
+      ['gh pr -R owner/name create --fill'],
+      ['gh pr --repo=owner/name merge 1'],
+      ['gh pr new --fill'],
+      [`cd ${shellSpelling} && git push`, plain],
+      [`git -C ${shellSpelling} push`, plain],
+      [`cd ${checkout} && gh pr create --fill`, plain],
+    ]) {
+      const { deny } = await decide(command, cwd);
+      assert.match(deny ?? '', /coordinator publishes/u, `refused: ${command}`);
+      assert.match(deny, /leave the commits on your branch and return your report/iu, command);
+      assert.match(deny, /process rule, not a retry signal/u, command);
+    }
+    for (const [command, cwd] of [
+      ['git commit -m "then run git push; gh pr create"'],
+      ['echo "gh pr merge 1" # git push'],
+      ["cat <<'EOF'\ngit push\ngh pr create\nEOF"],
+      ['git status && gh pr view 1'],
+      ['git push', plain],
+      [`git -C ${plain} push`],
+      [`cd ${plain} && git push && gh pr create --fill && gh pr merge 1`],
+    ])
+      assert.equal((await decide(command, cwd)).deny, undefined, `allowed: ${command}`);
+    // A session without an assignment keeps its behavior.
+    for (const command of ['git push', 'gh pr create --fill', 'gh pr merge 1'])
+      assert.equal((await decide(command, checkout, {})).deny, undefined, `no assignment: ${command}`);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
 // The Codex PreToolUse hook applies the Pi worker's command and record guards to a Codex worker: it reads the hook's stdin and prints
 // the deny output with the same reason text, or nothing for an allowed call; an unknown tool or unreadable input is denied.
 {

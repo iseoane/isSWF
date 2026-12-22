@@ -368,7 +368,7 @@ try {
           }
           if (label !== 'relative repository')
             assert.match(textOf(results[0]).join(' '), /binding is missing|invalid|JSON|not bound/u, label);
-          // An Agent-tool dispatch starts the server with no binding; it must say so, not report a JSON parse error.
+          // A launch without bound evidence starts the server with no binding; it must say so, not report a JSON parse error.
           if (['unset', 'empty', 'unexpanded placeholder', 'unexpanded default placeholder'].includes(label)) {
             for (const result of results) {
               const text = textOf(result).join(' ');
@@ -376,10 +376,10 @@ try {
               assert.doesNotMatch(text, /JSON/u, label);
             }
           }
-          // A supplied binding that lacks a namespace is a launch defect, not an unbound Agent-tool dispatch.
+          // A supplied binding that lacks a namespace is a launch defect, not a launch without bound evidence.
           if (label === 'empty object')
             for (const result of results)
-              assert.doesNotMatch(textOf(result).join(' '), /Agent-tool reviewer is never bound/u, label);
+              assert.doesNotMatch(textOf(result).join(' '), /launched without bound evidence/u, label);
           if (label === 'malformed JSON')
             assert.match(textOf(results[0]).join(' '), /launch binding is not valid JSON/u, label);
         },
@@ -392,7 +392,7 @@ try {
         const result = await client.call(name, {});
         assert.equal(result.isError, true);
         assert.match(textOf(result).join(' '), /binding is missing/u, name);
-        assert.doesNotMatch(textOf(result).join(' '), /Agent-tool reviewer is never bound/u, name);
+        assert.doesNotMatch(textOf(result).join(' '), /launched without bound evidence/u, name);
       }
       assert.equal((await client.call('content', { slot: 'candidate', path: 'tracked.txt' })).isError, undefined);
     });

@@ -606,6 +606,7 @@ function reviewTask({
   promptLines,
   base,
   candidate,
+  worktree,
 }) {
   const absolute = (path) => envelope.resources.find((resource) => resource.path === path).absolutePath;
   const role = absolute('.agents/roles/reviewer.md');
@@ -628,6 +629,12 @@ function reviewTask({
     '',
     ...promptLines,
     '',
+    ...(worktree
+      ? [
+          'The preparation ran the checks in the `candidate-worktree` checkout. With bound evidence tools, read candidate files through them; a refused read of that worktree is not a defect of the candidate.',
+          '',
+        ]
+      : []),
     'Report rules. Your final message is the review report; the coordinator saves it with isswf-review-prepare record.',
     `- The first line is \`# Review report\`, followed by every label of the review template ${join(FACTORY_ROOT, '.factory', 'templates', 'review.md')}, in its order.`,
     `- \`Job ID and review ID:\` holds \`${initiative}/${job}, ${id}\` and nothing else.`,
@@ -785,6 +792,7 @@ export async function prepareReview({
         promptLines: lines,
         base: baseSha,
         candidate: candidateSha,
+        worktree: checkout?.path,
       }),
       'utf8',
     ),

@@ -2089,14 +2089,45 @@ test(
   },
 );
 
+test('a commit on a branch the session did not select is refused, also when git cannot say whether the checkout uses isSWF', async ($, on) => {
+  engine(on, '/p');
+  let branch = 'one';
+  let listing = { exitCode: 0, stdout: '.factory/dispatch-selection.json\n' };
+  on('process.run', (_: unknown, e: { argv: string[] }) => {
+    const command = e.argv.slice(2).join(' ');
+    const answer = command.startsWith('ls-files')
+      ? listing
+      : {
+          exitCode: 0,
+          stdout: command.startsWith('rev-parse') ? '/p\n' : command.startsWith('symbolic-ref') ? `${branch}\n` : '',
+        };
+    return { value: { ...answer, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } };
+  });
+  const commit = async () => (await $.tool.call({ tool: 'Bash', command: 'git commit -m x' })).deny;
+  expect(await commit()).toBeUndefined();
+  branch = 'two';
+  expect(await commit()).toContain('"two"');
+  listing = { exitCode: 128, stdout: '' };
+  expect(await commit()).toContain('"two"');
+  listing = { exitCode: 0, stdout: '' };
+  expect(await commit()).toBeUndefined();
+});
+
 test('a Codegraph explore call on a linked worktree is refused with the primary checkout, and one on the primary checkout is not', async ($, on) => {
   const { put } = engine(on, '/p');
   put('/w/main/.git/HEAD', 'ref: refs/heads/main\n');
   put('/w/wt/.git', 'gitdir: /w/main/.git/worktrees/wt\n');
+  // `git ls-files` lists the state files of a checkout that uses isSWF.
+  let listed = '.factory/dispatch-selection.json\n';
+  on('process.run', () => ({
+    value: { exitCode: 0, stdout: listed, stderr: '', isStdoutTruncated: false, isStderrTruncated: false },
+  }));
   const explore = 'mcp__plugin_isswf_codegraph__codegraph_explore';
   const refused = await $.tool.call({ tool: explore, query: 'q', projectPath: '/w/wt/src' });
   expect(refused.deny).toContain('in the primary checkout /w/main.');
   expect((await $.tool.call({ tool: explore, query: 'q', projectPath: '/w/main' })).deny).toBeUndefined();
+  listed = '';
+  expect((await $.tool.call({ tool: explore, query: 'q', projectPath: '/w/wt/src' })).deny).toBeUndefined();
 });
 
 for (const cwd of ['/p', 'C:\\p']) {

@@ -412,6 +412,8 @@
         "tools/isswf-dispatch-core.mjs",
         "tools/isswf-opencode-launch-core.mjs",
         "tools/isswf-codex-launch-core.mjs",
+        "tools/isswf-claude-acp-wrapper.mjs",
+        "tools/isswf-claude-guard-hook.mjs",
         "tests/isswf-dispatch.mjs",
         "tests/isswf-dispatch-live-refusal.mjs",
         "tests/isswf-dispatch-read-rules.mjs",

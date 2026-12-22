@@ -286,6 +286,19 @@ const quoteArg = (value) =>
   /[\s"'\\]/u.test(value) ? `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"` : value;
 const standinCommand = `${quoteArg(process.execPath)} ${quoteArg(standin)}`;
 const adapterCommand = (agent) => `${quoteArg(process.execPath)} ${quoteArg(adapterBinPath(agent))}`;
+// A Claude worker's adapter runs behind the wrapper that adds the guard hook to its session.
+const claudeWorkerCommand = () =>
+  [
+    process.execPath,
+    join(realSource, 'tools/isswf-claude-acp-wrapper.mjs'),
+    adapterBinPath('claude'),
+    '--checkout',
+    project,
+    '--branch',
+    'feature',
+  ]
+    .map(quoteArg)
+    .join(' ');
 const fakePiLoader = pathToFileURL(
   join(source, 'tooling/host-tests/node_modules/@earendil-works/pi-coding-agent/dist/index.js'),
 ).href;
@@ -294,11 +307,11 @@ import { writeFileSync } from 'node:fs';
 import { discoverAndLoadExtensions } from ${JSON.stringify(fakePiLoader)};
 const args = process.argv.slice(2);
 const marker = process.env.FAKE_PI_RECORD;
-const extensionAt = args.indexOf('-e');
+const extensions = args.flatMap((arg, at) => (arg === '-e' ? [args[at + 1]] : []));
 let tools = [];
 let errors = [];
-if (extensionAt >= 0) {
-  const loaded = await discoverAndLoadExtensions([args[extensionAt + 1]], process.cwd(), ${JSON.stringify(join(root, 'empty-agent-dir'))});
+if (extensions.length > 0) {
+  const loaded = await discoverAndLoadExtensions(extensions, process.cwd(), ${JSON.stringify(join(root, 'empty-agent-dir'))});
   tools = loaded.extensions.flatMap(extension => [...extension.tools.keys()]).sort();
   errors = loaded.errors.map(error => error.error);
 }
@@ -330,6 +343,7 @@ const envFor = (name, mode) => ({
   FAKE_PI_RECORD: join(root, `${name}.fake-pi.json`),
   STANDIN_CODEX_RECORD: join(root, `${name}.codex.jsonl`),
 });
+const windowsPiEnv = (name) => ({ ...envFor(name, 'ok'), PATH: fakePiBin });
 const cli = (name, args, mode = 'ok', env = envFor(name, mode)) =>
   spawnSync(process.execPath, [cliPath, ...args], { encoding: 'utf8', windowsHide: true, env, timeout: 30000 });
 const parsedOptions = (stream) =>
@@ -1207,7 +1221,7 @@ try {
     if (process.platform !== 'win32') {
       assert.deepEqual(argv.slice(promptAt + 2), [
         '--agent',
-        adapterCommand('claude'),
+        claudeWorkerCommand(),
         'exec',
         '--config-option',
         'effort=high',
@@ -1851,7 +1865,7 @@ try {
       const at = result.argv.indexOf('--agent');
       assert.equal(
         result.argv[at + 1],
-        adapterCommand(agent),
+        agent === 'claude' ? claudeWorkerCommand() : adapterCommand(agent),
         `${agent}: acpx receives the resolved pinned adapter explicitly`,
       );
       assert.equal(
@@ -2027,7 +2041,7 @@ try {
       task: workerTask(),
       recordDir: recordDirFor(name),
       acpx,
-      env: envFor(name, 'ok'),
+      env: agent === 'pi' && process.platform !== 'win32' ? windowsPiEnv(name) : envFor(name, 'ok'),
       timeoutMs: 20000,
       platform: 'win32',
     });
@@ -2047,6 +2061,248 @@ try {
     assert.equal(result.argv[result.argv.indexOf(agent) + 1], 'exec');
   }
 
+  // A dispatched Claude worker gets the guard hook as a session option of the pinned adapter, on both platforms; every option acpx sends stays.
+  {
+    const recordedOf = async (name) => JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
+    const launch = async (name, options) => {
+      const result = await dispatch({
+        project,
+        agent: 'claude',
+        role: 'isswf-worker',
+        task: workerTask(),
+        recordDir: recordDirFor(name),
+        acpx,
+        env: envFor(name, 'ok'),
+        timeoutMs: 20000,
+        ...options,
+      });
+      assert.equal(result.status, 'finished', `${name}: ${result.reason ?? ''}`);
+      return recordedOf(name);
+    };
+    for (const platform of new Set([process.platform, 'win32'])) {
+      const recorded = await launch(`claude-hook-${platform}`, { platform });
+      const options = recorded.sessionNew._meta.claudeCode.options;
+      assert.deepEqual(options.settingSources, ['project', 'local'], platform);
+      assert.equal(options.model, CLAUDE_MODEL, platform);
+      const [matcher, ...others] = options.settings.hooks.PreToolUse;
+      assert.equal(others.length, 0, platform);
+      assert.equal(matcher.matcher, 'Bash|PowerShell|Edit|Write|MultiEdit', platform);
+      assert.deepEqual([matcher.hooks.length, matcher.hooks[0].type], [1, 'command'], platform);
+      const { command } = matcher.hooks[0];
+      assert.ok(command.includes('isswf-claude-guard-hook.mjs'), command);
+      // The command is the one Claude Code runs through a shell, so running it shows the refusal; on Linux the Windows form is read, not run.
+      if (platform === process.platform) {
+        const hook = spawnSync(command, {
+          shell: true,
+          encoding: 'utf8',
+          windowsHide: true,
+          input: JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'git push' }, cwd: project }),
+        });
+        assert.equal(hook.status, 0, hook.stderr);
+        const { hookSpecificOutput } = JSON.parse(hook.stdout);
+        assert.equal(hookSpecificOutput.permissionDecision, 'deny');
+        assert.match(hookSpecificOutput.permissionDecisionReason, /coordinator publishes/u);
+      } else {
+        assert.match(command, /^node "[^"\\]+isswf-claude-guard-hook\.mjs" --checkout "[^"]+" --branch "feature"$/u);
+      }
+    }
+    for (const role of ['isswf-researcher', 'isswf-planner']) {
+      const recorded = await launch(`claude-no-hook-${role}`, { role, task: baseTask() });
+      assert.equal(recorded.sessionNew._meta?.claudeCode?.options?.settings, undefined, role);
+    }
+  }
+
+  // The hook applies the shell rule to Bash and PowerShell and the record location rule to the edit tools, and lets every other tool pass.
+  {
+    const hook = (event) => {
+      const run = spawnSync(
+        process.execPath,
+        [join(source, 'tools/isswf-claude-guard-hook.mjs'), '--checkout', project, '--branch', 'feature'],
+        { encoding: 'utf8', windowsHide: true, input: typeof event === 'string' ? event : JSON.stringify(event) },
+      );
+      assert.equal(run.status, 0, run.stderr);
+      return run.stdout === '' ? undefined : JSON.parse(run.stdout).hookSpecificOutput.permissionDecisionReason;
+    };
+    const call = (tool_name, tool_input) => hook({ tool_name, tool_input, cwd: project });
+    for (const tool of ['Bash', 'PowerShell'])
+      assert.match(call(tool, { command: 'gh pr merge 1' }) ?? '', /coordinator publishes/u, tool);
+    assert.equal(call('Bash', { command: 'git status' }), undefined);
+    const outside = join(root, 'other-checkout/.factory/initiatives/I0001/jobs/J001/A001.md');
+    const inside = join(project, '.factory/initiatives/I0001/jobs/J001/A001.md');
+    for (const tool of ['Edit', 'Write', 'MultiEdit']) {
+      assert.match(call(tool, { file_path: outside }) ?? '', /refused/u, tool);
+      assert.equal(call(tool, { file_path: inside }), undefined, tool);
+    }
+    assert.equal(call('Read', { file_path: outside }), undefined);
+    assert.equal(call('Task', { prompt: 'git push' }), undefined);
+    assert.match(hook('not json') ?? '', /cannot be read/u);
+  }
+
+  // The wrapper passes the ACP stream on unchanged except for the session options, ends with the adapter and gives its exit code, and does not send a session request it cannot give the hook to.
+  {
+    const wrapper = join(source, 'tools/isswf-claude-acp-wrapper.mjs');
+    const adapter = join(root, 'echo-adapter.mjs');
+    await put(
+      adapter,
+      `import { appendFileSync, writeFileSync } from 'node:fs';
+if (process.env.ECHO_PID) writeFileSync(process.env.ECHO_PID, String(process.pid));
+process.stdin.on('data', (chunk) => appendFileSync(process.env.ECHO_FILE, chunk));
+process.stdout.write('from the adapter\\n');
+if (process.env.ECHO_STUBBORN) setInterval(() => {}, 1000);
+else process.stdin.on('end', () => process.exit(7));
+`,
+    );
+    const args = [wrapper, adapter, '--checkout', project, '--branch', 'feature'];
+    const send = async (name, input) => {
+      const file = join(root, `${name}.echo`);
+      await put(file, '');
+      const run = spawnSync(process.execPath, args, {
+        input,
+        encoding: 'utf8',
+        windowsHide: true,
+        timeout: 20000,
+        env: { ...process.env, ECHO_FILE: file },
+      });
+      return { run, received: await readFile(file, 'utf8') };
+    };
+    const other = '{"jsonrpc":"2.0",  "id":1,"method":"initialize","params":{"a":"é"}}\nnot json\n';
+    const own = { matcher: 'Read', hooks: [{ type: 'command', command: 'true' }] };
+    const sessions = ['new', 'load', 'resume', 'fork'].map((method, id) => ({
+      jsonrpc: '2.0',
+      id,
+      method: `session/${method}`,
+      params: {
+        cwd: project,
+        _meta: {
+          keep: 1,
+          claudeCode: { options: { model: 'm', settings: { env: { A: '1' }, hooks: { PreToolUse: [own] } } } },
+        },
+      },
+    }));
+    const bare = { jsonrpc: '2.0', id: 9, method: 'session/new', params: { cwd: project } };
+    const tail = '{"jsonrpc":"2.0","id":5,"method":"session/prompt"}';
+    const sent = await send(
+      'wrapper-pass',
+      `${other}${[...sessions, bare].map((message) => JSON.stringify(message)).join('\n')}\n${tail}`,
+    );
+    assert.equal(sent.run.status, 7, sent.run.stderr);
+    assert.equal(sent.run.stdout, 'from the adapter\n');
+    assert.ok(sent.received.startsWith(other), sent.received);
+    assert.ok(sent.received.endsWith(`\n${tail}`), sent.received);
+    const messages = sent.received.slice(other.length, -tail.length).split('\n').filter(Boolean).map(JSON.parse);
+    assert.equal(messages.length, 5);
+    for (const [index, message] of messages.entries()) {
+      const hooks = message.params._meta.claudeCode.options.settings.hooks.PreToolUse;
+      const added = hooks.at(-1);
+      assert.equal(added.matcher, 'Bash|PowerShell|Edit|Write|MultiEdit', message.method);
+      hooks.pop();
+      if (index === 4) {
+        assert.deepEqual(message.params._meta, {
+          claudeCode: { options: { settings: { hooks: { PreToolUse: [] } } } },
+        });
+      } else assert.deepEqual(message, sessions[index]);
+    }
+    for (const [fault, params] of [
+      ['settings-path', { _meta: { claudeCode: { options: { settings: '/settings.json' } } } }],
+      ['options-text', { _meta: { claudeCode: { options: 'none' } } }],
+      ['hooks-list', { _meta: { claudeCode: { options: { settings: { hooks: { PreToolUse: {} } } } } } }],
+      ['no-params', undefined],
+      ['list-params', []],
+    ]) {
+      const refused = await send(
+        `wrapper-${fault}`,
+        `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'session/new', params })}\n`,
+      );
+      assert.equal(refused.run.status, 1, fault);
+      assert.match(refused.run.stderr, /cannot add the guard hook/u, fault);
+      assert.equal(refused.received, '', fault);
+    }
+    // Stopping the wrapper stops an adapter that neither ends with its input nor would end by itself. Windows ends a process without a signal to forward.
+    if (process.platform !== 'win32') {
+      const pidFile = join(root, 'wrapper-stop.pid');
+      const child = spawn(process.execPath, args, {
+        stdio: ['pipe', 'ignore', 'ignore'],
+        env: {
+          ...process.env,
+          ECHO_FILE: join(root, 'wrapper-stop.echo'),
+          ECHO_PID: pidFile,
+          ECHO_STUBBORN: '1',
+        },
+      });
+      let adapterPid;
+      try {
+        for (let i = 0; i < 200 && !(adapterPid > 0); i += 1) {
+          adapterPid = Number(await readFile(pidFile, 'utf8').catch(() => ''));
+          await new Promise((done) => setTimeout(done, 25));
+        }
+        assert.ok(adapterPid > 0, 'the wrapper started the adapter');
+        const ended = new Promise((done) => child.once('exit', done));
+        child.kill('SIGTERM');
+        await ended;
+        assert.equal(await gone(adapterPid), true, 'the adapter does not stay alive');
+      } finally {
+        child.kill('SIGKILL');
+        if (adapterPid > 0 && alive(adapterPid)) process.kill(adapterPid, 'SIGKILL');
+      }
+    }
+  }
+
+  // A dispatched Pi worker loads the extensions its profile declares, through a command wrapper on PATH, on both platforms; another role does not.
+  {
+    const declared = ['isswf-record-guard-pi-extension.mjs', 'isswf-command-guard-pi-extension.mjs'].map((file) =>
+      join(realSource, 'tools', file),
+    );
+    for (const platform of new Set([process.platform, 'win32'])) {
+      const name = `pi-extensions-${platform}`;
+      const result = await dispatch({
+        project,
+        agent: 'pi',
+        role: 'isswf-worker',
+        task: workerTask(),
+        recordDir: recordDirFor(name),
+        acpx,
+        env: platform === 'win32' && process.platform !== 'win32' ? windowsPiEnv(name) : envFor(name, 'ok'),
+        timeoutMs: 20000,
+        platform,
+      });
+      assert.equal(result.status, 'finished', `${name}: ${result.reason ?? ''}`);
+      const recorded = JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
+      const command = recorded.env.PI_ACP_PI_COMMAND;
+      assert.ok(command && !/[\\/]/u.test(command), `${name}: a bare command name: ${command}`);
+      assert.equal(recorded.env.PI_SUBAGENT_EXTENSION_BINDINGS, undefined, `${name}: no evidence bindings`);
+      const directory = join(recordDirFor(name), 'pi-worker-bin');
+      assert.ok(recorded.path.startsWith(directory), `${name}: the wrapper comes first on PATH: ${recorded.path}`);
+      const wrapper = await readFile(join(directory, command), 'utf8');
+      for (const extension of declared)
+        assert.ok(wrapper.includes(platform === 'win32' ? extension.replaceAll('%', '%%') : extension), wrapper);
+      if (platform !== process.platform) continue;
+      const run = spawnSync(join(directory, command), ['--mode', 'rpc'], {
+        cwd: project,
+        encoding: 'utf8',
+        env: envFor(name, 'ok'),
+        shell: process.platform === 'win32',
+        windowsHide: true,
+      });
+      assert.equal(run.status, 0, run.stderr);
+      const fakePi = JSON.parse(await readFile(envFor(name, 'ok').FAKE_PI_RECORD, 'utf8'));
+      assert.deepEqual(fakePi.argv, ['-e', declared[0], '-e', declared[1], '--mode', 'rpc']);
+      assert.deepEqual(fakePi.errors, [], 'Pi loads both extensions');
+    }
+    const name = 'pi-no-extensions-planner';
+    await dispatch({
+      project,
+      agent: 'pi',
+      role: 'isswf-planner',
+      task: baseTask(),
+      recordDir: recordDirFor(name),
+      acpx,
+      env: envFor(name, 'ok'),
+      timeoutMs: 20000,
+    });
+    const recorded = JSON.parse(await readFile(envFor(name, 'ok').STANDIN_RECORD, 'utf8'));
+    assert.equal(recorded.env.PI_ACP_PI_COMMAND, undefined);
+  }
+
   // A user-level acpx override for the selected agent is replaced by the dispatch-owned config, and the adapter keeps the user's home.
   {
     const name = 'windows-global-override';
@@ -2062,7 +2318,11 @@ try {
       task: workerTask(),
       recordDir: recordDirFor(name),
       acpx,
-      env: { ...envFor(name, 'ok'), HOME: userHome, USERPROFILE: userHome },
+      env: {
+        ...(process.platform === 'win32' ? envFor(name, 'ok') : windowsPiEnv(name)),
+        HOME: userHome,
+        USERPROFILE: userHome,
+      },
       timeoutMs: 20000,
       platform: 'win32',
     });
@@ -2569,6 +2829,58 @@ try {
         'a long impact map fills the room under the limit and does not refuse the review',
       );
       // Later cases diff from the shared checkpoint, so this block's files and commits leave with it.
+      git('reset', '--hard', candidate);
+    }
+
+    // Both hosts' launches refuse a job review beyond the rounds of the brief's budget line before acpx starts; the record being prepared is not counted.
+    {
+      const briefPath = '.factory/initiatives/I0001/jobs/J001/brief-r12.md';
+      await put(
+        join(project, briefPath),
+        '# brief\n\n- Finite cumulative actor/correction-call and cost limits: 1 review round.\n',
+      );
+      git('add', '--', briefPath);
+      git(
+        '-c',
+        'user.name=Fixture',
+        '-c',
+        'user.email=fixture@example.invalid',
+        '-c',
+        'commit.gpgsign=false',
+        'commit',
+        '-qm',
+        'brief with a review budget',
+      );
+      const budgetCheckpoint = git('rev-parse', 'HEAD');
+      const jobDir = join(project, '.factory/initiatives/I0001/jobs/J001');
+      const [spentRecord, preparedRecord] = ['V001.md', 'V002.md'].map((name) => join(jobDir, name));
+      await put(preparedRecord, '# review\n');
+      for (const agent of ['claude', 'pi']) {
+        const made = await reviewHandoff({
+          project,
+          initiative: 'I0001',
+          job: 'J001',
+          brief: briefPath,
+          checkpoint: budgetCheckpoint,
+          base: checkpoint,
+          candidate,
+          out: join(root, `handoff-budget-${agent}`),
+          host: agent,
+        });
+        const task = `Review the candidate.\nbrief: ${briefPath}\ncheckpoint ${budgetCheckpoint}\nbase ${checkpoint}\n${made.promptLines.join('\n')}\nreview-record: ${preparedRecord}\n`;
+        const options = { agent, role: 'isswf-reviewer', task };
+        assert.equal((await run(`review-within-${agent}`, 'ok', options)).status, 'finished', agent);
+        await put(spentRecord, '# review\n');
+        const name = `review-budget-${agent}`;
+        await assert.rejects(run(name, 'ok', options), (error) => {
+          assert.equal(error.code, 'refused-review-budget', `${name}: ${error.message}`);
+          return true;
+        });
+        assert.equal(await exists(recordDirFor(name)), false, `${name}: record dir`);
+        assert.equal(await exists(envFor(name, 'ok').STANDIN_RECORD), false, `${name}: stand-in started`);
+        await rm(spentRecord);
+      }
+      await rm(preparedRecord);
       git('reset', '--hard', candidate);
     }
 
@@ -3207,7 +3519,9 @@ try {
       );
     }
     const windowsCaseEnv = {
-      ...envFor('windows-inherited-case', 'ok'),
+      ...(process.platform === 'win32'
+        ? envFor('windows-inherited-case', 'ok')
+        : windowsPiEnv('windows-inherited-case')),
       pi_subagent_extension_bindings: 'inherited-lower-pi',
       ISSWF_git_evidence_bindings: 'inherited-mixed-claude',
     };
