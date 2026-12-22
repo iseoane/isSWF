@@ -10,7 +10,7 @@ The shared instructions live in `.agents/skills/` and `.agents/roles/`. Role ref
 
 The normal development workflow delegates every shared isSWF role through `isswf dispatch` (`tools/isswf-dispatch.mjs`) over the pinned acpx installation on Windows and Linux for Pi and Claude Code. Host hooks and guard extensions reinforce that single route by refusing direct `Agent`-tool or `subagent` role dispatch, raw `acpx` and the retired launchers. isSWF supplies methodology, not a process supervisor or equivalent cross-host sandbox. Pi role profiles live in `.agents/hosts/pi/agents/`; Claude profiles live in `.agents/hosts/claude/agents/`. See [host support](../host-portability.md) for configuration and observed verification limits.
 
-Pi discovers the skills declared in `package.json`. The `skills/`, `agents/`, and `.claude-plugin/` directories adapt the shared instructions to Claude Code. They should not grow a separate copy of the methodology. A role file describes responsibilities; it is not a running agent or an execution permission.
+Pi discovers the skills declared in `package.json`. The `skills/` and `.claude-plugin/` directories adapt the shared instructions to Claude Code. They should not grow a separate copy of the methodology. A role file describes responsibilities; it is not a running agent or an execution permission.
 
 ## Executable tools
 

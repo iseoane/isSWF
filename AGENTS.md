@@ -13,7 +13,7 @@
 | `.agents/skills/` | Shared factory procedures and skill entry points. |
 | `.agents/roles/`, `.agents/hosts/` | Role profiles, methodology references and host-specific boundaries. |
 | `tools/` | Executable planning, observation, dispatch, release and recovery code. |
-| `skills/`, `agents/`, `.claude-plugin/` | Thin Claude integration; shared methodology stays under `.agents/`. |
+| `skills/`, `.claude-plugin/` | Thin Claude integration; shared methodology stays under `.agents/`. |
 | `.factory/templates/` | Record templates included through explicit package allowlists. `.factory/models.json` is only this checkout's historical legacy state and is not packaged. |
 | `.factory/initiatives/` | This repository's legacy work records, not installed package contents. New target projects use `.isswf/`. |
 | `tests/` | Portable runtime tests and historical test fixtures. |
@@ -55,7 +55,7 @@ Keep this development checkout separate from any installed release. Follow `docs
 
 ## Execution and delegation
 
-- When the coordinator is active (see "isSWF coordinator" below), it owns delegation: follow its skill and the actual host guide under `.agents/hosts/`. If native dispatch is unavailable or not granted, report that limit; do not substitute advisory agents or another dispatcher.
+- When the coordinator is active (see "isSWF coordinator" below), it owns delegation: follow its skill and the actual host guide under `.agents/hosts/`. Every delegation to an isSWF role goes through `isswf dispatch`, which checks the model selection and, for a job, its brief and plan before the role starts. If `isswf dispatch` is unavailable or not granted, report that limit; do not substitute advisory agents or another dispatcher.
 - The legacy executor is no longer shipped. An existing legacy attempt is reconciled with its original pinned runtime before the project migrates (`docs/installation.md`); its pins, grants and recovery guards remain binding.
 - Continue reversible work within the current grant without routine reconfirmation; ask only for missing product decisions or uncovered actions, costs or access. A remembered grant is not a current grant, and implementation alone does not imply publication, push, merge, deployment, installation or cleanup. For a trusted current feature-to-PR start, apply `.agents/roles/references/feature-delivery.md`.
 

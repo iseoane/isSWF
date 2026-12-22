@@ -42,7 +42,7 @@ Checks are chosen by the risk of the change, not run in bulk. In this repository
 
 | When | What runs |
 | --- | --- |
-| For each job | The focused tests of the changed behavior and the documentation check, plus the job-tier verification. |
+| For each job | The focused tests while the code changes, then the job-tier verification once on the final commit, then only the required checks it did not run, such as a focused test or the documentation check. |
 | At the close of an initiative | The full quality check, once, at the closing commit. Earlier only when the change touches packaging. |
 | On every PR | When the project delivers through GitHub, the full check in continuous integration (CI), which must pass on the exact head before an authorized merge. |
 

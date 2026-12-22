@@ -12,7 +12,13 @@ const { loadStatements, findStale } = await import('../tooling/quality/stale-sta
 
 const tracked = spawnSync('git', ['-C', source, 'ls-files', '-z'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 assert.equal(tracked.status, 0, tracked.stderr);
-const packaged = packaging.packagedFileSet(tracked.stdout.split('\0').filter(Boolean));
+const trackedFiles = tracked.stdout.split('\0').filter(Boolean);
+const packaged = packaging.packagedFileSet(trackedFiles);
+const projectSkills = trackedFiles.filter((name) => /^\.(?:claude|pi)\/skills\//u.test(name));
+assert.ok(
+  projectSkills.includes('.claude/skills/project-release/SKILL.md'),
+  'project-only skills: .claude/skills/project-release/SKILL.md',
+);
 
 // Both packaging routes are covered: Pi payload files, plugin/release directories and the tools glob.
 for (const path of [
@@ -49,11 +55,15 @@ assert.deepEqual(
 const statements = await loadStatements(source);
 assert.ok(statements.length > 0, 'the phrase list is seeded');
 
-// Every packaged text file is free of every listed phrase.
+// Every packaged or project-only skill text is free of every listed phrase.
 const files = new Map();
-for (const path of packaged.filter((name) => /\.(?:md|mjs|json|tsx|ts)$/u.test(name)))
+for (const path of [...packaged, ...projectSkills].filter((name) => /\.(?:md|mjs|json|tsx|ts)$/u.test(name)))
   files.set(path, await readFile(join(source, path), 'utf8'));
-assert.deepEqual(findStale(statements, files), [], 'a packaged text still carries a listed stale statement');
+assert.deepEqual(
+  findStale(statements, files),
+  [],
+  'a packaged or project-only skill text still carries a listed stale statement',
+);
 
 // Sensitivity: the search finds a seeded phrase in a packaged file, with CRLF and scope honored.
 const probe = { phrase: 'exits 0 even for an invalid plan', reason: 'probe', since: 'I0000/J000' };
@@ -116,4 +126,6 @@ try {
   await rm(scratch, { recursive: true, force: true });
 }
 
-console.log(`PASS ${statements.length} stale statements searched in ${files.size} packaged text files`);
+console.log(
+  `PASS ${statements.length} stale statements searched in ${files.size} packaged and project-only skill text files`,
+);
