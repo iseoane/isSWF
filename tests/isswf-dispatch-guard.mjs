@@ -67,7 +67,13 @@ const memoryIo = ({
       const value = files[norm(path)];
       return typeof value === 'string' ? new TextEncoder().encode(value) : value;
     },
-    list: async () => dirs.map((name) => ({ name, kind: 'dir' })),
+    list: async (path) => {
+      if (norm(path) === norm(project)) return dirs.map((name) => ({ name, kind: 'dir' }));
+      const prefix = `${norm(path)}/`;
+      return Object.keys(files)
+        .filter((file) => file.startsWith(prefix) && !file.slice(prefix.length).includes('/'))
+        .map((file) => ({ name: file.slice(prefix.length), kind: 'file' }));
+    },
     stat: async (path) => {
       if (!(norm(path) in files)) throw Error('ENOENT');
       return { kind: 'file', size: files[norm(path)].length };
@@ -990,12 +996,18 @@ const handoffCase = ({
   stored = DIFF,
   drop = [],
   handoffPath = HANDOFF_PATH,
+  extra = {},
   line = (digest) => `handoff: ${handoffPath}\nhandoff-sha256: ${digest}\ncandidate ${CANDIDATE}`,
 } = {}) => {
   const envelope = envelopeOf(DIFF);
   mutate?.(envelope);
   const genuine = bytesOf(JSON.stringify(envelope, null, 2));
-  const files = { ...project().files, [handoffPath]: tamper?.(genuine) ?? genuine, [DIFF_PATH]: stored };
+  const files = {
+    ...project().files,
+    [handoffPath]: tamper?.(genuine) ?? genuine,
+    [DIFF_PATH]: stored,
+    ...extra,
+  };
   for (const path of drop) delete files[path];
   return { io: memoryIo({ ...project(), files }), prompt: dispatchPrompt(line(sha256Hex(genuine))) };
 };
@@ -1004,6 +1016,188 @@ const reviewed = async (options) => {
   return claude(reviewerCall(prompt), io);
 };
 assert.deepEqual(await reviewed(), { allow: true }, 'a verifying handoff');
+
+// Review budget (condition 8): a job review is refused when the job already has as many review records as the budget line of its
+// brief allows, plus one for each extra round the plan's `## Decisions` records for the job.
+{
+  const ROOT = '/work/project';
+  const JOB_DIR = `${ROOT}/.factory/initiatives/I0001/jobs/J001`;
+  const limits = (value) => `- Finite cumulative actor/correction-call and cost limits: ${value}`;
+  const budgetBrief = (value = '1 worker call, 3 review rounds and 2 correction cycles in total.') =>
+    `# Job brief\n\n## Execution and checkpoints\n\n${limits(value)}\n- Commit policy: none.\n`;
+  const recorded = (count) =>
+    Object.fromEntries(Array.from({ length: count }, (_, i) => [`${JOB_DIR}/V00${i + 1}.md`, '# review\n']));
+  // `records` includes the one being prepared, which the preparation writes before the dispatch and names in the task.
+  const budgetCase = ({
+    records,
+    preparing = records,
+    brief = budgetBrief(),
+    decisions = '',
+    files = {},
+    host = 'claude',
+  }) => {
+    const planText = `${plan(job('J001', 'in-progress'))}\n${decisions}`;
+    const extra = {
+      [`${ROOT}/${BRIEF}`]: brief,
+      [`${ROOT}/.factory/initiatives/I0001/plan.md`]: planText,
+      ...recorded(records),
+      ...files,
+    };
+    if (host === 'pi')
+      extra[`${ROOT}/.factory/dispatch-selection.json`] = selectionFile({
+        ...claudeAgents,
+        pi: {
+          ...claudeAgents.pi,
+          'isswf-reviewer': { model: PI_MODEL, effort: 'high' },
+        },
+      });
+    const { io, prompt } = handoffCase({
+      extra,
+      mutate:
+        host === 'pi'
+          ? (envelope) =>
+              (envelope.reviewer = {
+                host: 'pi',
+                agent: 'isswf-reviewer',
+                model: PI_MODEL,
+                effort: 'high',
+              })
+          : undefined,
+    });
+    const task = preparing ? `${prompt}\nreview-record: ${JOB_DIR}/V00${preparing}.md\n` : prompt;
+    return host === 'pi'
+      ? validateDispatch({
+          host,
+          input: { agent: 'isswf-reviewer', model: `${PI_MODEL}:high`, task },
+          io,
+        })
+      : claude(reviewerCall(task), io);
+  };
+  const allowed = async (options, label) => assert.deepEqual(await budgetCase(options), { allow: true }, label);
+  const spent = async (options, ...parts) =>
+    refused(await budgetCase(options), 'review-budget', 'condition 8', 'J001', ...parts);
+
+  for (const host of ['claude', 'pi']) {
+    await allowed({ host, records: 3 }, `${host}: the third review of three, its own record not counted`);
+    await spent(
+      { host, records: 4 },
+      '3 review records',
+      'allows 3 review rounds',
+      '## Decisions',
+      '- YYYY-MM-DD: J001 one extra review round: <reason>',
+    );
+  }
+  // A task that names no record counts every record, and a record named for another job excludes none of this one's.
+  await spent({ records: 3, preparing: 0 });
+  refused(
+    await budgetCase({
+      records: 4,
+      preparing: 0,
+      files: {},
+      brief: budgetBrief('4 review rounds.'),
+    }),
+    'review-budget',
+    '4 review records',
+  );
+  // Only `V<nnn>.md` files are review records.
+  await allowed({
+    records: 3,
+    files: {
+      [`${JOB_DIR}/A001.md`]: '# attempt\n',
+      [`${JOB_DIR}/V001.checks.json`]: '{}',
+      [`${JOB_DIR}/V-notes.md`]: '',
+    },
+  });
+
+  const entry = (body) => `## Decisions\n\n- 2026-12-22: ${body}\n`;
+  const DECIDED = entry('J001 one extra review round: the operator asked for it.');
+  await allowed({ records: 4, decisions: DECIDED }, 'one recorded decision allows one more review');
+  await spent({ records: 5, decisions: DECIDED }, '4 review records', 'plus 1 extra');
+  await allowed(
+    {
+      records: 5,
+      decisions: `${DECIDED}- 2026-12-23: J001 One Extra Review\n  Round, again.\n`,
+    },
+    'each entry allows one round, in any case and over wrapped lines',
+  );
+  for (const decisions of [
+    entry('J002 one extra review round: another job.'),
+    entry('J0011 one extra review round: another job.'),
+    entry('J001 needs two extra review rounds.'),
+    `${entry('J001 is under review.')}\n## Notes\n\n- 2026-12-22: J001 one extra review round: not a decision.\n`,
+    '## Decisions\n\nJ001 one extra review round, not an entry.\n',
+  ])
+    await spent({ records: 4, decisions });
+
+  // Only the budget line states the budget, continuation lines included; without a readable count there is none to enforce.
+  await spent({ records: 2, brief: budgetBrief('1 worker call,\n  1 review round.') }, 'allows 1 review round');
+  await spent({
+    records: 2,
+    brief: budgetBrief('one review round.').replaceAll('\n', '\r\n'),
+  });
+  for (const brief of [
+    '# brief\n',
+    budgetBrief('one worker call and no automatic retry.'),
+    budgetBrief('review round 3 remains.'),
+    `${budgetBrief('one worker call.')}\n## Notes\n\nThe last job had 1 review round.\n`,
+    '# Job brief\n\n- Review round in this job: 1 review round so far.\n',
+  ])
+    await allowed({ records: 5, brief }, brief);
+
+  // A code-only review has no job, and workers, researchers and planners are not checked.
+  const exhausted = {
+    ...project().files,
+    [`${ROOT}/${BRIEF}`]: budgetBrief('1 review round.'),
+    ...recorded(3),
+  };
+  assert.deepEqual(await claude(claudeCall(), memoryIo({ ...project(), files: exhausted })), { allow: true }, 'worker');
+  for (const subagent_type of ['isswf:isswf-researcher', 'isswf:isswf-planner']) {
+    const selection = selectionFile({
+      ...claudeAgents,
+      claude: {
+        ...claudeAgents.claude,
+        [subagent_type]: { model: 'opus', effort: 'medium' },
+      },
+    });
+    assert.deepEqual(
+      await claude(
+        claudeCall({ subagent_type, model: 'opus', effort: 'medium' }),
+        memoryIo({
+          ...project(),
+          files: {
+            ...exhausted,
+            [`${ROOT}/.factory/dispatch-selection.json`]: selection,
+          },
+        }),
+      ),
+      { allow: true },
+      subagent_type,
+    );
+  }
+  {
+    const envelope = envelopeOf(DIFF);
+    Object.assign(envelope, {
+      mode: 'code-only',
+      initiative: null,
+      job: null,
+      brief: null,
+      request: 'A change.',
+    });
+    const genuine = bytesOf(JSON.stringify(envelope, null, 2));
+    const io = memoryIo({
+      ...project(),
+      files: { ...exhausted, [HANDOFF_PATH]: genuine, [DIFF_PATH]: DIFF },
+    });
+    const prompt = `Review the change.\nhandoff: ${HANDOFF_PATH}\nhandoff-sha256: ${sha256Hex(genuine)}\ncandidate ${CANDIDATE}\nbase ${BASE}\nreview-mode: code-only`;
+    assert.deepEqual(await claude(reviewerCall(prompt), io), { allow: true }, 'a code-only review');
+  }
+  // A project with no state directory keeps the refusal it had: nothing of the job is read.
+  {
+    const io = memoryIo({ ...project(), files: exhausted, dirs: [] });
+    refused(await claude(reviewerCall(dispatchPrompt()), io), 'selection', 'no .isswf or .factory state directory');
+    assert.deepEqual(io.calls.read, []);
+  }
+}
 
 // A code-only review: no brief, a `review-mode: code-only` line and the base; the handoff carries the request and no job identity.
 {
