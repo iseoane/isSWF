@@ -33,7 +33,13 @@ Passing tests, a small diff, a documentation-only label, or reversible code alon
 
 The independent reviewer of an isSWF job records this rubric in the review record's `## Merge risk` section in every round. It condenses the reasoning above into one level; it does not replace that reasoning or any gate.
 
-Grade each dimension `low`, `medium` or `high` by the risk it adds to merging the exact candidate, and give one line of evidence from the candidate for the grade:
+Every round grades the whole job, from the brief's base to the candidate, because the merge risk gate reads only the last review. In a delta round:
+
+- Grade the delta from its own evidence, and use the earlier rounds' records for the parts that did not change.
+- Keep a mechanical floor that an earlier round states while its cause remains in the job, even when this round's `Mechanical floors:` line does not repeat it.
+- When an earlier record that you need was not supplied, name it as a limit.
+
+Grade each dimension `low`, `medium` or `high` by the risk that merging the whole job at the exact candidate adds, and give one line of evidence for the grade, from the candidate or, for unchanged parts, from an earlier round:
 
 | Dimension | Weight | Evidence for the grade |
 | --- | --- | --- |
