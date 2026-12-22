@@ -60,9 +60,9 @@ Before ordinary edits, verify the effective writing-workspace policy and actual 
 
 ## Return
 
-Fill every field of the attempt template; each field says what it needs. The report must cover:
+Complete the attempt template as its notes direct, and leave out the lines they tell you to omit. The report must cover:
 
-- **What ran where.** The exact checkout and baseline, changed paths, commit identifiers if authorized, and the `Memory and index:` line.
+- **What ran where.** The exact checkout and baseline, changed paths, commit identifiers if authorized, and the `Memory and index:` line (Engram and Codegraph each consulted, saved, unavailable, or not useful with a reason; required when the brief says a tool was available).
 - **Results.** The outcome against each acceptance criterion; checks with commands and observed results; checks not run (including the full suite) with the reason, which never uses an outcome word ("pass", "fail", "exit N").
 - **Resources.** Identify selected methodology and required references actually consumed (read or supplied in full), and explicitly name any missing/unreadable required resource; selection alone is not evidence of consumption. Record consumption in the `Required-resource consumption` field, which defines observed and self-reported. Optional unused references need not be reported as blockers, and no private reasoning transcript is required. List the references or skills used for this assignment.
 - **Method evidence.** For each selected method, report in `Method application report:` whether it was applied and provide the brief's required observed evidence, or explicitly disclose a deviation, reason and consequence. Reading alone does not establish application; disclosure does not waive an accepted requirement. Do not fabricate missing evidence or claim retrospective red-first proof.
