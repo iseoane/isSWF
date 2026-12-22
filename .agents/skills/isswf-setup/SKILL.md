@@ -127,7 +127,7 @@ When `<selected-state>/initiatives/` holds an initiative whose jobs are all `com
 
 Resolve the stable prerequisites once during setup, using [the feature-to-PR contract](../../roles/references/feature-delivery.md#start-from-a-prepared-setup):
 
-- The actual host and its native delegation capability and prerequisites. For an explicitly selected installed runtime, also its pin and private store locations.
+- The actual host and the prerequisites for delegation through `isswf dispatch`. For an explicitly selected installed runtime, also its pin and private store locations.
 - Approved model/effort choices and subscription/cost boundaries, finite actor/concurrency/correction-call limits, and how the coordinator will materialize current assignment-specific grants. Configuration is not a provider call or permission to exceed those limits.
 - An exclusive workspace/feature-branch policy, existing dirty-work handling and the relevant protected checks. Run only safe readiness checks covered by setup permission; report unrun or unsupported capability rather than assuming it.
 - For GitHub feature delivery, the exact repository/remote, integration base, feature-branch policy and usable forge authentication metadata. Explain that a trusted feature start selects normal branch commits/push/PR and required CI under these limits, but never integration into the base, auto-merge, deployment or release.
