@@ -7,7 +7,7 @@ import { captureBinding, checkArguments, diffChunkParameters, invokeEvidence } f
 // ISSWF_GIT_EVIDENCE_BINDINGS (the three Pi namespaces); it is captured once here and never re-read.
 const cli = join(dirname(fileURLToPath(import.meta.url)), 'git-evidence.mjs');
 const notBound =
-  'not bound for this dispatch (an Agent-tool reviewer is never bound); review the exact diff supplied in the review handoff';
+  'not bound for this dispatch (the review was launched without bound evidence); review the exact diff supplied in the review handoff';
 // With the variable unset, Claude passes an empty value (manifest form `${ISSWF_GIT_EVIDENCE_BINDINGS:-}`). A host that does not
 // expand the placeholder would pass it literally, in either form; every such value means no binding.
 const raw = process.env.ISSWF_GIT_EVIDENCE_BINDINGS;

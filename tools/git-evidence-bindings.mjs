@@ -52,7 +52,7 @@ const briefFieldPaths = (text, label) => {
 };
 
 /**
- * The three evidence bindings for a review task: exactly the pair its prompt names, the project's primary clone, and the changed paths plus the review policy files.
+ * The three evidence bindings for a review task: exactly the pair its prompt names, the project's primary clone, and as content paths the changed paths, `REVIEW.md`, the brief, the files its referenced inputs and impact map name, and the handoff's consumers.
  * A candidate worktree has a `.git` file, which the evidence tools refuse, so the repository is the primary clone that owns it and shares its commits.
  */
 export async function reviewBindings({ project, task }) {

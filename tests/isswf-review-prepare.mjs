@@ -200,6 +200,7 @@ try {
   );
   assert.equal(none.ok, true, JSON.stringify(none));
   assert.match(await readFile(none.taskFile, 'utf8'), /^Attempt under review: none$/mu);
+  assert.doesNotMatch(await readFile(none.taskFile, 'utf8'), /candidate-worktree/u, 'no worktree, no note about one');
   await rm(none.record);
   git(root, 'reset', '-q', '--mixed', tip);
   git(root, 'checkout', '--', roundAttemptPath);
@@ -430,6 +431,8 @@ try {
     'the worktree is detached',
   );
   assert.ok(madeTree.promptLines.includes(`candidate-worktree: ${tree}`), 'the prompt names the reviewer checkout');
+  const worktreeNote = /a refused read of that worktree is not a defect of the candidate/u;
+  assert.match(await readFile(madeTree.taskFile, 'utf8'), worktreeNote, 'the task says what the worktree is for');
 
   // A fresh out directory: the check block records the replay's elapsed time, so a second write to the same handoff path differs and is refused.
   const reusedTree = await prepareFresh({ '--worktree': tree, '--out': join(temp, 'out-tree-reused') });

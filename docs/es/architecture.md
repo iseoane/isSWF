@@ -24,7 +24,7 @@ Estas herramientas empaquetan la fábrica, gestionan la instalación de un proye
 | Crear registros de intento y de revisión | `tools/isswf-record-new.mjs`, `tools/isswf-record-new-core.mjs` |
 | Registrar los proyectos con una configuración de isSWF | `tools/isswf-projects.mjs` |
 | Encargar una tarea concedida al coordinador de un proyecto e informar de sus sesiones | `tools/isswf-director.mjs` |
-| Delegar un rol en Claude o Pi mediante la vía fijada de acpx | `tools/isswf-dispatch.mjs`, `tools/isswf-dispatch-core.mjs`, `tools/isswf-dispatch-guard-core.mjs` |
+| Delegar un rol en Claude o Pi mediante la vía fijada de acpx | `tools/isswf-dispatch.mjs`, `tools/isswf-dispatch-core.mjs`, `tools/isswf-claude-acp-wrapper.mjs`, `tools/isswf-dispatch-guard-core.mjs` |
 | Ejecutar las comprobaciones de verificación aprobadas e imprimir la tabla de comprobaciones | `tools/isswf-verify.mjs` |
 | Dar al revisor el diff exacto y comprobar que todo commit está revisado | `tools/isswf-handoff.mjs`, `tools/isswf-review-prepare.mjs`, `tools/isswf-handoff-core.mjs`, `tools/isswf-dispatch-guard-core.mjs`, `tools/check-quality.mjs` |
 | Leer registros | `tools/isswf-status.mjs`, `tools/isswf-proposals-core.mjs`, `tools/isswf-snapshot.mjs`, `tools/isswf-snapshot-core.mjs`, `tools/isswf-record-check.mjs`, `tools/isswf-record-check-core.mjs`, `tools/isswf-record-guard-core.mjs`, `tools/isswf-record-guard-pi-extension.mjs`, `tools/isswf-run-usage-core.mjs`, `tools/isswf-prices.mjs`, `tools/isswf-response.mjs` |
@@ -35,12 +35,12 @@ Estas herramientas empaquetan la fábrica, gestionan la instalación de un proye
 | Esperar a registros de dispatch y archivos de resultado de nivel dentro de un tiempo límite | `tools/isswf-wait-core.mjs`, `tools/isswf-wait.mjs` |
 | Decir qué flujo sigue un trabajo y cuál es su siguiente paso | `tools/isswf-flow.mjs`, `tools/isswf-flow-core.mjs` |
 | Integrar un trabajo revisado y derivar el estado de su ciclo de entrega | `tools/isswf-delivery-core.mjs`, `tools/isswf-integrate.mjs` |
-| Rechazar un comando de shell que espera al CI, adquiere paquetes o usa una vía de delegación retirada | `tools/isswf-command-core.mjs`, `tools/isswf-command-guard-pi-extension.mjs`, `hooks/register.tsx` |
+| Rechazar un comando de shell que espera al CI, adquiere paquetes o usa una vía de delegación retirada | `tools/isswf-command-core.mjs`, `tools/isswf-command-guard-pi-extension.mjs`, `tools/isswf-claude-guard-hook.mjs`, `hooks/register.tsx` |
 | Conservar la asignación del coordinador durante una compactación | `tools/isswf-compaction-core.mjs`, `tools/isswf-compaction-pi-extension.mjs`, `hooks/register.tsx` |
 | Mostrar un resumen compacto de iniciativas bajo el editor de Pi | `tools/isswf-initiatives-pi-extension.mjs`, `tools/isswf-snapshot-core.mjs` |
 | Mostrar cada proyecto inventariado en un panel del director en ambos hosts | `tools/isswf-director-pane-core.mjs`, `hooks/register.tsx`, `tools/isswf-initiatives-pi-extension.mjs` |
 | Avisar al terminar un turno de un trabajo en curso con brief confirmado y sin lanzamiento | `tools/isswf-undispatched-core.mjs`, `tools/isswf-compaction-pi-extension.mjs`, `hooks/register.tsx` |
-| Rechazar un `git commit` en una rama que la sesión no seleccionó | `tools/isswf-branch-guard-core.mjs`, `tools/isswf-command-core.mjs`, `tools/isswf-command-guard-pi-extension.mjs`, `hooks/register.tsx` |
+| Rechazar un `git commit` en una rama que la sesión no seleccionó | `tools/isswf-branch-guard-core.mjs`, `tools/isswf-command-core.mjs`, `tools/isswf-command-guard-pi-extension.mjs`, `tools/isswf-claude-guard-hook.mjs`, `hooks/register.tsx` |
 | Rechazar una exploración de Codegraph en un worktree enlazado | `tools/isswf-codegraph-guard-core.mjs`, `tools/isswf-command-guard-pi-extension.mjs`, `hooks/register.tsx` |
 
 Estas herramientas tienen contratos distintos. No des por hecho que los comandos, modelos compatibles, recuperación o permisos de un rol se aplican a otro.

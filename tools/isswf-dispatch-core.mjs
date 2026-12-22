@@ -45,6 +45,7 @@ const AGENTS = {
     guard: { host: 'claude', input: 'claude' },
     evidence: 'acp-mcp',
     readOnly: 'acpx-mode-deny',
+    workerGuard: 'claude-hook',
   },
   pi: {
     acpxAgent: 'pi',
@@ -54,6 +55,7 @@ const AGENTS = {
     guard: { host: 'pi', input: 'pi' },
     evidence: 'pi-extension',
     readOnly: 'pi-profile-settings',
+    workerGuard: 'pi-extensions',
   },
   // Codex reads no isSWF role profile itself: the profile is the task prefix, and the guard runs as a PreToolUse hook the launch trusts.
   codex: {
@@ -208,25 +210,47 @@ const withPathPrefix = (env, entry, platform) => {
   const separator = platform === 'win32' ? ';' : ':';
   return { ...env, [key]: env[key] ? `${entry}${separator}${env[key]}` : entry };
 };
-/** Resolves the Pi executable the review wrapper runs, so a Pi review never starts acpx without one on PATH; relative PATH entries resolve against the child's checkout and the wrapper receives an absolute command. */
+/** Resolves the Pi executable the command wrapper runs, so a Pi launch never starts acpx without one on PATH; relative PATH entries resolve against the child's checkout and the wrapper receives an absolute command. */
 async function resolvePiCommand({ platform, env, cwd }) {
   if (platform === 'win32') return resolveHost('pi', { platform, env, cwd });
   const command = await findExecutable('pi', { env, cwd });
   if (command === undefined)
-    throw fail('host-executable-not-found', 'the pi executable is not on PATH for the review launch');
+    throw fail('host-executable-not-found', 'the pi executable is not on PATH for the Pi launch');
   return { command, prefix: [] };
 }
-/** Pi drops an extension that fails to load without an error, so a review launch imports it before creating a record or starting acpx. */
-async function requireEvidenceExtension(factoryRoot) {
-  const path = join(factoryRoot, EVIDENCE_EXTENSION);
+/** Pi drops an extension that fails to load without an error, so a launch imports each one it passes before creating a record or starting acpx. */
+async function requireExtension(path) {
   if ((await stat(path).catch(() => undefined))?.isFile() !== true)
-    throw fail('extension-not-found', `the evidence extension ${path} does not exist`);
+    throw fail('extension-not-found', `the extension ${path} does not exist`);
   const loaded = await import(pathToFileURL(path).href).catch((error) => {
     throw fail('extension-load-failed', `the extension ${path} does not load: ${error.message}`);
   });
   if (typeof loaded.default !== 'function')
     throw fail('extension-load-failed', `the extension ${path} exports no extension function`);
   return path;
+}
+// pi-acp spawns PI_ACP_PI_COMMAND through PATH (and cmd.exe on Windows), so the wrapper is a bare command name and the resolved Pi path stays quoted inside it.
+async function piWrapper({ recordDir, name, platform, piCommand, extensions }) {
+  const binDir = join(recordDir, `${name}-bin`);
+  const commandName = platform === 'win32' ? `${name}.cmd` : `${name}.sh`;
+  const args = [piCommand.command, ...piCommand.prefix, ...extensions.flatMap((path) => ['-e', path])];
+  const wrapper =
+    platform === 'win32'
+      ? `@echo off\r\n${args.map(batchToken).join(' ')} %*\r\n`
+      : `#!/bin/sh\nexec ${args.map(shellQuote).join(' ')} "$@"\n`;
+  await mkdir(binDir, { recursive: true });
+  await writeFile(join(binDir, commandName), wrapper, { mode: 0o700 });
+  return { args: [], env: { PI_ACP_PI_COMMAND: commandName }, pathEntry: binDir };
+}
+// A dispatched worker's session gets the isSWF guards by a route of its host: a wrapper of the Claude adapter that adds a hook, or the profile's extensions of Pi.
+const CLAUDE_WORKER_FILES = ['tools/isswf-claude-acp-wrapper.mjs', 'tools/isswf-claude-guard-hook.mjs'];
+async function claudeWorkerArgv({ factoryRoot, adapterBin, checkout, branch, platform }) {
+  const files = CLAUDE_WORKER_FILES.map((file) => join(factoryRoot, file));
+  for (const file of files)
+    if ((await stat(file).catch(() => undefined))?.isFile() !== true)
+      throw fail('guard-hook-not-found', `the worker guard file ${file} does not exist`);
+  const target = platform === 'win32' ? ['--windows'] : [];
+  return [process.execPath, files[0], adapterBin, '--checkout', checkout, '--branch', branch, ...target];
 }
 const EVIDENCE_TOOLS = ['identity', 'diff', 'content'];
 // OpenCode names an MCP server's tool `<server>_<tool>`.
@@ -260,22 +284,14 @@ const EVIDENCE_ROUTES = {
   'codex-config': async () => ({ args: [], env: {} }),
   'opencode-config': async () => ({ args: [], env: {} }),
   'pi-extension': async ({ bindings, recordDir, platform, extensionPath, piCommand }) => {
-    // pi-acp spawns PI_ACP_PI_COMMAND through PATH (and cmd.exe on Windows), so the wrapper is a bare command name and the resolved Pi path stays quoted inside it.
-    const binDir = join(recordDir, 'pi-evidence-bin');
-    const commandName = platform === 'win32' ? 'pi-evidence.cmd' : 'pi-evidence.sh';
-    const commandPath = join(binDir, commandName);
-    const args = [piCommand.command, ...piCommand.prefix, '-e', extensionPath];
-    const wrapper =
-      platform === 'win32'
-        ? `@echo off\r\n${args.map(batchToken).join(' ')} %*\r\n`
-        : `#!/bin/sh\nexec ${args.map(shellQuote).join(' ')} "$@"\n`;
-    await mkdir(binDir, { recursive: true });
-    await writeFile(commandPath, wrapper, { mode: 0o700 });
-    return {
-      args: [],
-      env: { PI_SUBAGENT_EXTENSION_BINDINGS: JSON.stringify(bindings), PI_ACP_PI_COMMAND: commandName },
-      pathEntry: binDir,
-    };
+    const wrapper = await piWrapper({
+      recordDir,
+      name: 'pi-evidence',
+      platform,
+      piCommand,
+      extensions: [extensionPath],
+    });
+    return { ...wrapper, env: { PI_SUBAGENT_EXTENSION_BINDINGS: JSON.stringify(bindings), ...wrapper.env } };
   },
 };
 
@@ -1446,7 +1462,15 @@ async function runDispatch(
       : await EXECUTABLES[row.executable].locate({ env, platform, cwd: checkout });
   const adapterArgv =
     pinned !== undefined
-      ? [process.execPath, pinned.adapterBin]
+      ? role === 'isswf-worker' && row.workerGuard === 'claude-hook'
+        ? await claudeWorkerArgv({
+            factoryRoot,
+            adapterBin: pinned.adapterBin,
+            checkout,
+            branch: assignedBranch,
+            platform,
+          })
+        : [process.execPath, pinned.adapterBin]
       : executable === undefined
         ? undefined
         : [...executable.argv, ...EXECUTABLES[row.executable].acpArgs];
@@ -1455,8 +1479,10 @@ async function runDispatch(
   const unboundReason = review.unboundReason;
   const evidenceExtension =
     role === 'isswf-reviewer' && evidenceRoute === 'pi-extension' && bindings !== undefined
-      ? await requireEvidenceExtension(factoryRoot)
+      ? await requireExtension(join(factoryRoot, EVIDENCE_EXTENSION))
       : undefined;
+  const workerExtensions = role === 'isswf-worker' && row.workerGuard === 'pi-extensions' ? profile.extensions : [];
+  for (const path of workerExtensions) await requireExtension(path);
   const { acpxAgent, effortOption, profileDelivery } = row;
   const readOnly = READ_ONLY_ROLES.has(role)
     ? await READ_ONLY_MECHANISMS[row.readOnly]({
@@ -1522,7 +1548,8 @@ async function runDispatch(
   if (typeof launchGuard?.cleanup === 'function') cleanup.push(launchGuard.cleanup);
   const launchGuardEnv = launchGuard?.env ?? {};
   const piCommand =
-    role === 'isswf-reviewer' && evidenceRoute === 'pi-extension' && bindings !== undefined
+    workerExtensions.length > 0 ||
+    (role === 'isswf-reviewer' && evidenceRoute === 'pi-extension' && bindings !== undefined)
       ? await resolvePiCommand({ platform, env: inheritedEnv, cwd: checkout })
       : undefined;
   const readOnlyGlobalArgs = readOnly.acpxGlobalArgs ?? [];
@@ -1577,9 +1604,13 @@ async function runDispatch(
   }
   if (handoffReads !== undefined)
     await writeFile(handoffReads.policy.path, handoffReads.policy.text, { mode: PRIVATE_FILE });
+  const workerWrapper =
+    workerExtensions.length === 0
+      ? undefined
+      : await piWrapper({ recordDir, name: 'pi-worker', platform, piCommand, extensions: workerExtensions });
   const evidenceOptions =
     bindings === undefined
-      ? (handoffReads ?? agentsReads ?? { args: [], env: {} })
+      ? (workerWrapper ?? handoffReads ?? agentsReads ?? { args: [], env: {} })
       : await EVIDENCE_ROUTES[evidenceRoute]({
           bindings,
           factoryRoot,
