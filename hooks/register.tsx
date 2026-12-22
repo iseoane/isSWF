@@ -822,7 +822,14 @@ const WRITE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit']);
 
 // What the branch guard needs from the host, for the loop that made the call: the main loop, or a child by its agent id.
 function branchHost($: EngineInterface, e: { agentId?: string }) {
+  // A checkout uses isSWF when it has a file under a state directory, tracked or not yet committed; it rejects when `git` cannot say.
+  const knowsIsswf = async (top: string) => {
+    const { exitCode, stdout } = await gitRun($, ['ls-files', '--cached', '--others', '--', '.isswf', '.factory'], top);
+    if (exitCode !== 0) throw new Error('isSWF use cannot be told');
+    return stdout.trim() !== '';
+  };
   return {
+    knowsIsswf,
     loop: e.agentId ?? 'main',
     // The engine refuses `$.fs` and `$.process` passed as values, so each call is spelled out.
     observe: (dir: string) =>
@@ -833,15 +840,8 @@ function branchHost($: EngineInterface, e: { agentId?: string }) {
         },
         read: (file: string) => $.fs.read(file),
       }),
-    // A checkout uses isSWF when it has a file under a state directory, tracked or not yet committed.
-    usesIsswf: async (top: string) => {
-      const { exitCode, stdout } = await gitRun(
-        $,
-        ['ls-files', '--cached', '--others', '--', '.isswf', '.factory'],
-        top,
-      );
-      return exitCode !== 0 || stdout.trim() !== '';
-    },
+    // The command guard applies where the use cannot be told.
+    usesIsswf: (top: string) => knowsIsswf(top).catch(() => true),
     store: {
       read: async () => (await $.state.get(BRANCHES)).value ?? {},
       set: (key: string, state: { branch: string } | { detached: string }) =>
@@ -867,6 +867,7 @@ export const register: Register = (on, options) => {
         input: e,
         cwd: await $.session.cwd().catch(() => undefined),
         read: (file: string) => $.fs.read(file),
+        usesIsswf: branches.knowsIsswf,
       });
       if (codegraph.deny !== undefined) return { deny: codegraph.deny };
     }
@@ -894,7 +895,7 @@ export const register: Register = (on, options) => {
       } catch {}
       try {
         const assignment = e.agentId === undefined ? undefined : (await $.state.get(ASSIGNED)).value?.[e.agentId];
-        const branch = await checkBranch({ command, cwd: await $.session.cwd(), assignment, ...branches });
+        const branch = await checkBranch({ command, cwd: await $.session.cwd(), assignment, ...branches, usesIsswf: branches.knowsIsswf });
         if (branch.deny !== undefined) return { deny: branch.deny };
         reobserve = branch.reobserve;
         const plans = await checkPlanCommit({
@@ -967,7 +968,15 @@ export const register: Register = (on, options) => {
     }
     // The guard refuses before the child starts, so it runs ahead of `next(e)`; `$.fs` and `$.process` are spelled out per call.
     if (e.tool === 'Agent') {
-      const verdict = await guardDispatch({ host: 'claude', input: e });
+      const verdict = await guardDispatch({
+        host: 'claude',
+        input: e,
+        usesIsswf: async () => {
+          const top = await gitRun($, ['rev-parse', '--show-toplevel'], await $.session.cwd());
+          if (top.exitCode !== 0) throw new Error('isSWF use cannot be told');
+          return branches.knowsIsswf(top.stdout.trim());
+        },
+      });
       if ('deny' in verdict) return { deny: verdict.deny };
     }
     // A child's attempt or review record must land in the checkout its prompt assigned, known under its agent id. A coordinator write carries no agent id.

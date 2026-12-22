@@ -731,6 +731,22 @@ assert.equal(
   ])
     assert.deepEqual(outcome, {}, `${label} passes`);
 
+  // The guard acts only when the repository of `projectPath` uses isSWF: the checkout that holds it or its primary one.
+  const asked = [];
+  const scoped = (usesIsswf) =>
+    checkCodegraphCall({ tool, input: { projectPath: '/w/wt/src' }, cwd: '/w', read, usesIsswf });
+  assert.deepEqual(await scoped(async (top) => (asked.push(top), false)), {}, 'a repository without isSWF');
+  assert.deepEqual(asked, ['/w/wt', '/w/main']);
+  for (const top of ['/w/wt', '/w/main'])
+    assert.ok((await scoped(async (dir) => dir === top)).deny, `isSWF in ${top}`);
+  assert.deepEqual(
+    await scoped(async () => {
+      throw new Error('cannot tell');
+    }),
+    {},
+    'a host that cannot tell allows, as on any fault',
+  );
+
   // Pi: the `tool_call` handler blocks the explore call on real files, with no process and no model.
   const root = await mkdtemp(join(tmpdir(), 'codegraph-guard-'));
   await mkdir(join(root, 'main', '.git', 'worktrees', 'wt'), { recursive: true });
@@ -743,6 +759,13 @@ assert.equal(
   const handlers = [];
   registerGuard({ on: (name, handler) => handlers.push([name, handler]) });
   const handler = handlers.find(([name]) => name === 'tool_call')[1];
+  const explore = () =>
+    handler(
+      { toolName: 'codegraph_explore', input: { query: 'q', projectPath: join(root, 'wt', 'src') } },
+      { cwd: root },
+    );
+  assert.equal(await explore(), undefined, 'a repository without isSWF is not guarded');
+  await mkdir(join(root, 'main', '.factory'));
   const blocked = await handler(
     { toolName: 'codegraph_explore', input: { query: 'q', projectPath: join(root, 'wt', 'src') } },
     { cwd: root },
@@ -761,6 +784,32 @@ assert.equal(
     undefined,
   );
   await rm(root, { recursive: true, force: true });
+}
+
+// The operator's package may load the command guard a second time beside the one a dispatched worker's launch passes: a second copy changes no decision.
+{
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-twice-')));
+  try {
+    await initRepository(root);
+    await mkdir(join(root, '.factory'));
+    const task = `Work on .factory/initiatives/I0001/jobs/J001/brief-r1.md.\ncheckpoint ${'a'.repeat(40)}\nbase ${'b'.repeat(40)}\ncheckout: ${root}\nbranch: assigned\n`;
+    execFileSync('git', ['checkout', '-q', '-b', 'assigned'], { cwd: root });
+    const copies = [0, 1].map(() => {
+      const handlers = new Map();
+      registerGuard({ on: (name, handler) => handlers.set(name, handler) });
+      handlers.get('input')({ text: task });
+      return handlers;
+    });
+    for (const command of ['git push', 'git status', 'git commit -m x']) {
+      const call = { toolName: 'bash', input: { command } };
+      const decisions = [];
+      for (const handlers of copies) decisions.push(await handlers.get('tool_call')(call, { cwd: root }));
+      assert.deepEqual(decisions[1], decisions[0], command);
+      assert.equal(decisions[0]?.block, command === 'git push' ? true : undefined, command);
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 }
 
 // Packaging: the package extension covers the main session; the worker is the only profile with `bash`, so only it declares the guard

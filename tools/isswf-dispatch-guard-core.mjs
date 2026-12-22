@@ -518,11 +518,14 @@ export async function validateDispatch({ host, input, io } = {}) {
 /**
  * The host-facing guard: direct `Agent` and `subagent` dispatch to an isSWF role is retired because every role is
  * delegated through `isswf dispatch`. Non-role agents are allowed unchanged.
+ * `usesIsswf()`, when the host supplies it, says whether the session's repository uses isSWF; a repository that does not is not guarded, and a host that
+ * cannot tell (it throws) keeps the refusal.
  * @returns {Promise<{ allow: true } | { deny: string, condition: string }>}
  */
-export async function guardDispatch({ host, input } = {}) {
+export async function guardDispatch({ host, input, usesIsswf } = {}) {
   const roles = callsOf(host, input).filter((call) => isRoleAgent(call.agent));
   if (!roles.length) return { allow: true };
+  if (usesIsswf !== undefined && !(await usesIsswf().catch(() => true))) return { allow: true };
   const agents = [...new Set(roles.map((call) => call.agent))];
   return {
     deny: `isSWF dispatch refused for ${agents.join(', ')}: condition delegation-route: direct Agent and subagent dispatch to an isSWF role is retired; delegate through node <factory-root>/tools/isswf-dispatch.mjs --project <checkout> --agent <claude|pi|codex|opencode> --role <role> --task-file <absolute task.md> --record-dir <absolute dir> [--acpx <absolute path to acpx cli.js>] (isswf dispatch) instead.`,

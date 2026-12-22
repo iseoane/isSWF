@@ -2054,6 +2054,34 @@ try {
     { allow: true },
     'a Pi non-role agent is not routed',
   );
+  // The guard acts only in a session whose repository uses isSWF; a host that cannot tell keeps the refusal.
+  const routed = (usesIsswf) =>
+    guardDispatch({ host: 'claude', input: claudeCall({ subagent_type: 'isswf:isswf-worker' }), usesIsswf });
+  assert.deepEqual(await routed(async () => false), { allow: true }, 'a repository without isSWF');
+  assert.equal((await routed(async () => true)).condition, 'delegation-route');
+  assert.equal(
+    (
+      await routed(async () => {
+        throw new Error('cannot tell');
+      })
+    ).condition,
+    'delegation-route',
+    'a host that cannot tell',
+  );
+  // The Pi extension reads it from the repository of the session.
+  const plain = await mkdtemp(join(tmpdir(), 'isswf-no-isswf-'));
+  try {
+    await initRepository(plain);
+    const handlers = new Map();
+    registerGuard({ on: (name, handler) => handlers.set(name, handler) });
+    const call = { toolName: 'subagent', input: { agent: 'isswf-worker', task: 'x' } };
+    assert.equal(await handlers.get('tool_call')(call, { cwd: plain }), undefined, 'a repository without isSWF');
+    await mkdir(join(plain, '.isswf'));
+    assert.equal((await handlers.get('tool_call')(call, { cwd: plain }))?.block, true, 'a repository with isSWF');
+    assert.equal((await handlers.get('tool_call')(call, undefined))?.block, true, 'no session directory');
+  } finally {
+    await rm(plain, { recursive: true, force: true });
+  }
   assert.deepEqual(
     await guardDispatch({ host: 'claude', input: undefined, io: undefined }),
     { allow: true },

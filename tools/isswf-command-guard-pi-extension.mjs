@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { assignmentOf } from './isswf-branch-guard-core.mjs';
-import { refreshShellBranches, shellCallDecision } from './isswf-shell-guard.mjs';
+import { refreshShellBranches, shellCallDecision, usesIsswf } from './isswf-shell-guard.mjs';
 import { checkReferences } from './isswf-dispatch-guard-core.mjs';
 import { checkCodegraphCall } from './isswf-codegraph-guard-core.mjs';
 
@@ -51,6 +51,7 @@ export default function (pi) {
       input: event?.input,
       cwd: ctx?.cwd,
       read: (path) => readFile(path, 'utf8'),
+      usesIsswf,
     });
     if (codegraph.deny !== undefined) return { block: true, reason: codegraph.deny };
     if (!SHELL_TOOLS.has(event?.toolName)) return undefined;
