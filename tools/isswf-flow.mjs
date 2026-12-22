@@ -7,11 +7,11 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BASE_BRANCH_CONFIG, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
-import { budgetOf, decideFlow, flowBlockOf, nextStep, parseRawDiff, sensitiveGlobs } from './isswf-flow-core.mjs';
+import { decideFlow, flowBlockOf, nextStep, parseRawDiff, sensitiveGlobs } from './isswf-flow-core.mjs';
 import { coverage } from './isswf-handoff.mjs';
 import { unstampedCommit } from './isswf-integration-gate-core.mjs';
 import { aggregateVerdictOf } from './isswf-record-check-core.mjs';
-import { parsePlan, planIntegration } from './isswf-plan-core.mjs';
+import { budgetOf, parsePlan, planIntegration } from './isswf-plan-core.mjs';
 import { stateDirectory } from './project-state.mjs';
 import { locateGit } from './trusted-git.mjs';
 

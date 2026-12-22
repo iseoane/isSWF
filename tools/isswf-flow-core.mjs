@@ -7,7 +7,6 @@ import { aggregateVerdictOf } from './isswf-record-check-core.mjs';
 const LIGHT_SIZES = ['XS', 'S'];
 const FLOW_KEYS = ['review', 'paths', 'coverage'];
 const TEST_COMMAND = /^node (tests\/[A-Za-z0-9_][\w.-]*\.mjs) \.$/u;
-const WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5 };
 
 /** The `##` sections of a Markdown text, each with its prose lines and its fenced blocks (`info` and `body`); a fenced line never starts a section. */
 function sectionsOf(markdown) {
@@ -194,18 +193,6 @@ export function sensitiveGlobs(sources, stateDir) {
 
 /** `path (glob)` for each exact path a glob matches; a trailing `/` in a glob stands for everything below it. */
 const sensitiveHits = (paths, globs) => matchPersonPaths(paths, globs).map(({ path, glob }) => `${path} (${glob})`);
-
-/** The review rounds and the correction cycles of a brief's budget line; undefined for the one it does not state. */
-export function budgetOf(brief) {
-  const count = (pattern) => {
-    const word = pattern.exec(brief)?.[1]?.toLowerCase();
-    return word === undefined ? undefined : Number(WORDS[word] ?? word);
-  };
-  return {
-    rounds: count(/\b(\d+|one|two|three|four|five)[ \t]+review[ \t]+rounds?\b/iu),
-    corrections: count(/\b(\d+|one|two|three|four|five)[ \t]+correction[ \t]+(?:cycles?|rounds?)\b/iu),
-  };
-}
 
 /**
  * Whether a job takes the `light` flow (no independent review; evidence and the job-tier stamp instead) or the `full` one, with every fact that decided it.

@@ -2572,6 +2572,58 @@ try {
       git('reset', '--hard', candidate);
     }
 
+    // Both hosts' launches refuse a job review beyond the rounds of the brief's budget line before acpx starts; the record being prepared is not counted.
+    {
+      const briefPath = '.factory/initiatives/I0001/jobs/J001/brief-r12.md';
+      await put(
+        join(project, briefPath),
+        '# brief\n\n- Finite cumulative actor/correction-call and cost limits: 1 review round.\n',
+      );
+      git('add', '--', briefPath);
+      git(
+        '-c',
+        'user.name=Fixture',
+        '-c',
+        'user.email=fixture@example.invalid',
+        '-c',
+        'commit.gpgsign=false',
+        'commit',
+        '-qm',
+        'brief with a review budget',
+      );
+      const budgetCheckpoint = git('rev-parse', 'HEAD');
+      const jobDir = join(project, '.factory/initiatives/I0001/jobs/J001');
+      const [spentRecord, preparedRecord] = ['V001.md', 'V002.md'].map((name) => join(jobDir, name));
+      await put(preparedRecord, '# review\n');
+      for (const agent of ['claude', 'pi']) {
+        const made = await reviewHandoff({
+          project,
+          initiative: 'I0001',
+          job: 'J001',
+          brief: briefPath,
+          checkpoint: budgetCheckpoint,
+          base: checkpoint,
+          candidate,
+          out: join(root, `handoff-budget-${agent}`),
+          host: agent,
+        });
+        const task = `Review the candidate.\nbrief: ${briefPath}\ncheckpoint ${budgetCheckpoint}\nbase ${checkpoint}\n${made.promptLines.join('\n')}\nreview-record: ${preparedRecord}\n`;
+        const options = { agent, role: 'isswf-reviewer', task };
+        assert.equal((await run(`review-within-${agent}`, 'ok', options)).status, 'finished', agent);
+        await put(spentRecord, '# review\n');
+        const name = `review-budget-${agent}`;
+        await assert.rejects(run(name, 'ok', options), (error) => {
+          assert.equal(error.code, 'refused-review-budget', `${name}: ${error.message}`);
+          return true;
+        });
+        assert.equal(await exists(recordDirFor(name)), false, `${name}: record dir`);
+        assert.equal(await exists(envFor(name, 'ok').STANDIN_RECORD), false, `${name}: stand-in started`);
+        await rm(spentRecord);
+      }
+      await rm(preparedRecord);
+      git('reset', '--hard', candidate);
+    }
+
     // A bound Codex reviewer gets the evidence server in the child's CODEX_CONFIG with the bindings, auto-approval and the three tools only; its hook allows exactly those tools.
     {
       const name = 'reviewer-codex';

@@ -2,8 +2,8 @@
 // only an injected fs. The Pi extension and hooks/register.tsx pass their own `io`.
 import { matchPersonPaths, personGlobs } from './isswf-person-paths-core.mjs';
 import { verifyHandoff } from './isswf-handoff-core.mjs';
-import { decisionEntries, jobSize, parsePlan, planErrorDetail, SIZE_LINE } from './isswf-plan-core.mjs';
-import { joiner } from './isswf-snapshot-core.mjs';
+import { budgetOf, decisionEntries, jobSize, parsePlan, planErrorDetail, SIZE_LINE } from './isswf-plan-core.mjs';
+import { joiner, RECORD_NAME } from './isswf-snapshot-core.mjs';
 
 // The same ceiling as tools/isswf-record-guard-core.mjs.
 const MAX_CHARS = 1024 * 1024;
@@ -28,7 +28,15 @@ export const fullShaAfter = (body, word) => {
   return sha?.length === 40 ? sha : undefined;
 };
 const OVERRIDE_LINE = /^Override:[ \t]+model=(\S+)[ \t]+effort=(\S+)[ \t]*$/u;
-const CONDITION_NAMES = { 2: 'selection', 3: 'references', 4: 'plan', 5: 'brief', 6: 'handoff', 7: 'keep-whole' };
+const CONDITION_NAMES = {
+  2: 'selection',
+  3: 'references',
+  4: 'plan',
+  5: 'brief',
+  6: 'handoff',
+  7: 'keep-whole',
+  8: 'review-budget',
+};
 
 class Refusal extends Error {
   constructor(condition, detail) {
@@ -392,17 +400,44 @@ async function briefNotes(project, state, references, join, io) {
   }
 }
 
+const namesJob = (text, job) => new RegExp(`(?<![\\w-])${job}(?![\\w-])`, 'u').test(text);
+
 // A job sized L runs whole only on an operator decision the plan's `## Decisions` records for it; an unreadable or unsized brief is not checked.
 async function checkKeepWhole(briefFile, planText, job, io) {
   const brief = await io.read(briefFile).catch(() => undefined);
   if (typeof brief !== 'string' || brief.length > MAX_CHARS || jobSize(SIZE_LINE.exec(brief)?.[1]) !== 'L') return;
-  const named = new RegExp(`(?<![\\w-])${job}(?![\\w-])`, 'u');
-  if (!decisionEntries(planText).some(({ text }) => named.test(text) && /\bkeep whole\b|\bkept whole\b/iu.test(text))) {
+  const kept = /\bkeep whole\b|\bkept whole\b/iu;
+  if (!decisionEntries(planText).some(({ text }) => namesJob(text, job) && kept.test(text))) {
     refuse(
       7,
       `job ${job} is sized L and the plan's \`## Decisions\` records no keep-whole decision for it; split it, or record the operator's decision as \`- YYYY-MM-DD: ${job} kept whole: <reason>\``,
     );
   }
+}
+
+// The brief's budget bullet with its indented continuation lines; a round count anywhere else is not the budget.
+const BUDGET_BULLET = /^[-*][ \t]+Finite cumulative actor\/correction-call and cost limits:.*(?:\r?\n[ \t]+.*)*/mu;
+// The record the review preparation writes before the dispatch and names in the task, so it is not a spent round.
+const PREPARED_RECORD = /^review-record:[ \t]*(.*?)[ \t]*$/mu;
+const EXTRA_ROUND = /\bone\s+extra\s+review\s+round\b/iu;
+
+// A job review starts only while its review records are fewer than the rounds of the budget line plus the extra rounds the plan records.
+async function checkReviewBudget(directory, briefFile, planText, job, prompt, io) {
+  const brief = await io.read(briefFile).catch(() => undefined);
+  if (typeof brief !== 'string' || brief.length > MAX_CHARS) return;
+  const { rounds } = budgetOf(BUDGET_BULLET.exec(brief)?.[0] ?? '');
+  if (rounds === undefined) return;
+  const prepared = PREPARED_RECORD.exec(prompt)?.[1].replaceAll('\\', '/');
+  const jobDirectory = directory.replaceAll('\\', '/').split('/').slice(-4).join('/');
+  const spent = (await io.list(directory)).filter(
+    ({ name }) => name.startsWith('V') && RECORD_NAME.test(name) && !prepared?.endsWith(`/${jobDirectory}/${name}`),
+  ).length;
+  const extra = decisionEntries(planText).filter(({ text }) => namesJob(text, job) && EXTRA_ROUND.test(text)).length;
+  if (spent < rounds + extra) return;
+  refuse(
+    8,
+    `job ${job} has ${spent} review records and its brief allows ${rounds} review rounds${extra ? ` plus ${extra} extra` : ''}; to allow one more, record the operator's decision in the plan's \`## Decisions\` as \`- YYYY-MM-DD: ${job} one extra review round: <reason>\``,
+  );
 }
 
 async function checkCall(host, call, io) {
@@ -434,24 +469,16 @@ async function checkCall(host, call, io) {
   const { initiative, job, revision, checkpoint, base } = references;
   await checkCommits(project, { checkpoint, base }, io);
   const planText = await checkPlan(join(project, state, 'initiatives', initiative, 'plan.md'), initiative, job, io);
-  await checkBrief(
-    project,
-    `${state}/initiatives/${initiative}/jobs/${job}/brief-r${revision}.md`,
-    checkpoint,
-    join,
-    io,
-  );
+  const jobDirectory = `${state}/initiatives/${initiative}/jobs/${job}`;
+  const briefPath = `${jobDirectory}/brief-r${revision}.md`;
+  const briefFile = join(project, ...briefPath.split('/'));
+  await checkBrief(project, briefPath, checkpoint, join, io);
   if (REVIEWER_AGENT.test(call.agent)) {
     const reason = await verifyHandoff({ prompt: call.prompt, host, agent: call.agent, references, io });
     if (reason) refuse(6, reason);
+    await checkReviewBudget(join(project, ...jobDirectory.split('/')), briefFile, planText, job, call.prompt, io);
   }
-  if (WORKER_AGENT.test(call.agent))
-    await checkKeepWhole(
-      join(project, ...`${state}/initiatives/${initiative}/jobs/${job}/brief-r${revision}.md`.split('/')),
-      planText,
-      job,
-      io,
-    );
+  if (WORKER_AGENT.test(call.agent)) await checkKeepWhole(briefFile, planText, job, io);
   if (WORKER_AGENT.test(call.agent)) notes.push(...(await briefNotes(project, state, references, join, io)));
   return notes;
 }
