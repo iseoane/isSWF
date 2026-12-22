@@ -15,13 +15,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: S, wording corrections in a few files, with focused text checks
 - Objective: The texts that still describe the retired delegation route, or leave out what a reviewer can read, match the code
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker, then prepare the independent review.
+- Next step: None.
 
 ### Acceptance
 
@@ -35,6 +35,8 @@ Integration: initiative-branch
 ### Evidence
 
 - Pending.
+- Review V001 and V002 pass, job tier passed, merged into initiative/I0125
+- merge risk: high (V002)
 
 ## J002
 
