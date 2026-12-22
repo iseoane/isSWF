@@ -311,6 +311,7 @@ const testTable = [
   ['ciStateResult', 'tests/isswf-ci-state.mjs'],
   ['waitResult', 'tests/isswf-wait.mjs'],
   ['memoryCheckResult', 'tests/isswf-memory-check.mjs'],
+  ['codegraphRefreshResult', 'tests/isswf-codegraph-refresh.mjs'],
   ['memoryUseResult', 'tests/isswf-memory-use.mjs'],
   ['checkBudgetsResult', 'tests/check-budgets.mjs'],
   ['coverageModeResult', 'tests/check-coverage-mode.mjs'],

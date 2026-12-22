@@ -807,6 +807,21 @@
       "phrase": "a second run after the record exists is `handoff-exists`",
       "reason": "an unfilled record refuses a second run with `invalid-record`",
       "since": "I0122/J002"
+    },
+    {
+      "phrase": "rebuild or reindex them as a side effect.",
+      "reason": "the coordinator refreshes an outdated Codegraph index on activation, the one exception",
+      "since": "I0122/J003"
+    },
+    {
+      "phrase": "isSWF never installs, upgrades or reindexes them",
+      "reason": "the coordinator's activation refresh rebuilds an outdated Codegraph index",
+      "since": "I0122/J003"
+    },
+    {
+      "phrase": "never re-run init or reindex as a side effect",
+      "reason": "setup never reindexes, and the coordinator refreshes an outdated index",
+      "since": "I0122/J003"
     }
   ]
 }
