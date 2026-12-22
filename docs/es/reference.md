@@ -42,7 +42,7 @@ Las comprobaciones se eligen según el riesgo del cambio; no se ejecuta todo en 
 
 | Cuándo | Qué se ejecuta |
 | --- | --- |
-| En cada trabajo | Las pruebas específicas del comportamiento modificado y la comprobación de documentación, más la verificación de nivel de trabajo. |
+| En cada trabajo | Las pruebas específicas mientras cambia el código, después la verificación de nivel de trabajo una vez sobre el commit final y, por último, solo las comprobaciones requeridas que esta no haya ejecutado, como una prueba específica o la comprobación de documentación. |
 | Al cerrar una iniciativa | La comprobación de calidad completa, una vez, en el commit de cierre. Antes, solo si el cambio afecta al empaquetado. |
 | En cada PR | Cuando el proyecto entrega con GitHub, la comprobación completa en integración continua (CI), que debe superarse en la cabeza exacta antes de una fusión autorizada. |
 

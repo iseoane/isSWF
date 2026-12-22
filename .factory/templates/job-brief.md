@@ -18,6 +18,7 @@
 - Observable outcome:
 - Why this work is needed:
 - Size (XS/S/M/L) and one-line reason, copied from the plan (the plan is the source):
+- Indicative time: `<how long finished jobs of this size took in this project, from its recorded runs, with the source named; unknown when there are none>`. It is a guide and not a limit: a worker that needs longer finishes the work and says so.
 
 ## Scope and acceptance
 
