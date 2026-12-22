@@ -176,17 +176,10 @@ if (process.argv[3] === '--pi-loader') {
       .sort(),
     expected,
   );
-  const agentLine = inventory.match(/^\s*Agents \((\d+)\)\s+(.+)$/mu);
-  const expectedAgents = ['isswf-planner', 'isswf-researcher', 'isswf-reviewer', 'isswf-worker'];
-  assert.ok(agentLine, 'Claude must discover native role profiles from the actual artifact');
-  assert.equal(Number(agentLine[1]), expectedAgents.length);
-  assert.deepEqual(
-    agentLine[2]
-      .split(',')
-      .map((name) => name.trim())
-      .sort(),
-    expectedAgents,
-  );
+  // `isswf dispatch` is the only delegation route, so the plugin must offer Claude no isSWF subagent.
+  const agentLine = inventory.match(/^\s*Agents \((\d+)\)/mu);
+  assert.ok(agentLine, 'Claude must report its actual agent component inventory');
+  assert.equal(Number(agentLine[1]), 0);
   await writeFile(join(root, 'claude-inventory.txt'), inventory + '\n');
   const result = {
     status: 'PASS',
