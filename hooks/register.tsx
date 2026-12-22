@@ -840,7 +840,7 @@ function branchHost($: EngineInterface, e: { agentId?: string }) {
         },
         read: (file: string) => $.fs.read(file),
       }),
-    // The command guard applies where the use cannot be told.
+    // The command and branch guards apply where the use cannot be told.
     usesIsswf: (top: string) => knowsIsswf(top).catch(() => true),
     store: {
       read: async () => (await $.state.get(BRANCHES)).value ?? {},
@@ -895,8 +895,7 @@ export const register: Register = (on, options) => {
       } catch {}
       try {
         const assignment = e.agentId === undefined ? undefined : (await $.state.get(ASSIGNED)).value?.[e.agentId];
-        const assigned = { ...branches, usesIsswf: branches.knowsIsswf };
-        const branch = await checkBranch({ command, cwd: await $.session.cwd(), assignment, ...assigned });
+        const branch = await checkBranch({ command, cwd: await $.session.cwd(), assignment, ...branches });
         if (branch.deny !== undefined) return { deny: branch.deny };
         reobserve = branch.reobserve;
         const plans = await checkPlanCommit({
