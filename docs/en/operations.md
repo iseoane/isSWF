@@ -216,9 +216,9 @@ It prints one JSON object with `outcome`, a one-line `message` and `primary`. Th
 | `refreshed` | The index was outdated and is now current. |
 | `current` | Codegraph does not recommend reindexing. |
 | `absent` | The primary checkout has no initialized index; none is created. |
-| `rebuilding` | A rebuild is already in progress. |
-| `unavailable` | Codegraph is not installed or cannot be started. |
-| `failed` | A command failed or timed out, or the status was unreadable. `command`, `exitCode` and `stderr` (the last 300 characters) say which. |
+| `rebuilding` | A rebuild was already in progress; none was started. |
+| `unavailable` | Codegraph is not installed or cannot be started, so the index was not checked. |
+| `failed` | A command failed or timed out, the status was unreadable, or after the rebuild the status shows no index or another rebuild in progress. `command`, `exitCode` and `stderr` (the last 300 characters) say which. |
 | `outdated` | Codegraph still recommends reindexing after the rebuild. |
 
 Every outcome exits 0, so a refresh never blocks work; only wrong usage exits 2. The status call is limited to 60 seconds and the rebuild to 10 minutes. A rebuild that is killed can leave a partial index: run `codegraph index` in the primary checkout. The check for a rebuild in progress and the rebuild are two separate steps, so two sessions that activate at the same moment can both start one.
