@@ -7,7 +7,7 @@
     },
     {
       "path": ".github/workflows/quality.yml",
-      "sha256": "8b89384ecc438a62002a67c8c0f45c002e9a51eca51d86488a3ba2ef137d40b7"
+      "sha256": "0d40b89ded35725089a58651f318d2ab62964558666d8b0d36a2dc82b5034233"
     }
   ],
   "checks": [
