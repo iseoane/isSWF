@@ -33,13 +33,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: XS, one rule in the instructions
 - Objective: Every review round, a delta round included, grades merge risk for the whole job, because the merge risk gate reads only the last review
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Coordinator attempt A001, inline.
+- Next step: None.
 
 ### Acceptance
 
@@ -48,20 +48,22 @@ Integration: initiative-branch
 ### Evidence
 
 - Pending.
+- V001 pass at 1cbcdf23; job tier stamped at 5fea91cf; F1 corrected in J003
+- merge risk: medium (V001)
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: S, one more brief field in the reviewer's content allowlist
 - Objective: A bound reviewer can read the files that the brief's "Impact map" names in backticks
 - Depends on: J002
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when J002 is completed.
+- Next step: Dispatch the worker attempt A001.
 
 ### Acceptance
 
-- `reviewBindings` in `tools/git-evidence-bindings.mjs` adds the backticked paths of the brief's `Impact map` field, read at the checkpoint, with the parser that `Referenced input paths` already uses. They pass the same path validation, must exist at the base or the candidate, and come after the referenced inputs within the 64-path limit; a long map never makes a bound review unbound. Any other path stays refused. Tests cover both, and the guides that describe the allowlist say it in both languages.
+- `reviewBindings` in `tools/git-evidence-bindings.mjs` adds the backticked paths of the brief's `Impact map` field, read at the checkpoint, with the parser that `Referenced input paths` already uses. They pass the same path validation, must exist at the base or the candidate, and come after the referenced inputs within the 64-path limit; a long map never makes a bound review unbound. Any other path stays refused. Tests cover both, and the guides that describe the allowlist say it in both languages. The merge risk line of `.factory/templates/review.md` allows evidence from an earlier round for unchanged parts, as the rubric does (J002 V001 F1).
 
 ### Evidence
 
