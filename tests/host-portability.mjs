@@ -122,6 +122,7 @@ for (const pattern of [
   /affected checks/u,
   /explicit requirement mandates independence/u,
   /fresh model review merely because the candidate identity changed/u,
+  /reuse prior evidence only for scope shown unchanged/u,
   /candidate identity, provenance/u,
   /prior adverse or inconclusive verdicts/u,
 ])
@@ -144,8 +145,8 @@ assert.match(reviewRole, /Before assessing the candidate/u);
 assert.ok(reviewRole.includes('references/review.md#required-methodology'));
 assert.match(reviewRole, /required resources.*consumed/u);
 assert.match(reviewRole, /delta-based verification rule/u);
-assert.match(reviewRole, /A new identity alone does not require a fresh model call/u);
-assert.match(reviewRole, /Preserve prior adverse or inconclusive verdicts/u);
+assert.ok(reviewRole.includes('references/review.md#choose-sufficient-verification'));
+assert.match(reviewRole, /reusing evidence and preserving earlier verdicts/u);
 const durableWork = await read('docs/durable-work.md');
 assert.match(durableWork, /Source checkout: from the repository root, `node tools\/isswf-status\.mjs/u);
 assert.match(
