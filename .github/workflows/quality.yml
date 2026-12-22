@@ -79,6 +79,10 @@ jobs:
             node tools/check-identities.mjs "$BASE_SHA..$HEAD_SHA"
             # The opener's login too: GitHub restricts by default, on public repositories, the base-token event that could close such a pull request, and this repository does not enable it, so this required check keeps it from merging.
             node tools/check-identities.mjs --login "$OPENER_LOGIN"
+          elif [ "$EVENT_NAME" = workflow_dispatch ]; then
+            # A manual run has no before and after commits. It checks the commit it builds and, on another branch, every commit that is not on the default branch: nothing else may have checked them yet.
+            node tools/check-identities.mjs "$GITHUB_SHA^!"
+            node tools/check-identities.mjs "$GITHUB_SHA" --not "origin/${{ github.event.repository.default_branch }}"
           elif [ "$BEFORE_SHA" = 0000000000000000000000000000000000000000 ]; then
             # A new branch: its commits that are not on the default branch.
             node tools/check-identities.mjs "$AFTER_SHA" --not "origin/${{ github.event.repository.default_branch }}"
