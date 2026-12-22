@@ -309,7 +309,10 @@ try {
     'a failed check keeps exit 1; the stamp section still says none was written',
   );
   assert.match(failedStampRun.out.stamp.reason, /check that failed or did not run/u);
-  const dirty2 = makeRepo('stamp-dirty', [check('ok', node('-e', ''))]);
+  const ran = join(temp, 'stamp-dirty-ran.txt');
+  const dirty2 = makeRepo('stamp-dirty', [
+    check('ok', node('-e', `require("node:fs").writeFileSync(${JSON.stringify(ran)}, "")`)),
+  ]);
   write(dirty2.repo, 'untracked.txt', 'x');
   const dirtyStampRun = await unstamped('dirty tree', dirty2.repo, dirty2.head, '--tier', 'job');
   assert.deepEqual(
@@ -355,6 +358,29 @@ try {
     '--allow-stale keeps the checks running but the withheld stamp is not a pass',
   );
   assert.match(staleAllowed.stderr, /no verification stamp written: verification\.json is stale/u);
+
+  // A stamp that a condition known before the checks withholds is announced before the first check starts, so nobody waits for checks that cannot stamp.
+  assert.match(unknownStampRun.stderr, /will write no verification stamp: the working tree state could not be read/u);
+  assert.match(staleAllowed.stderr, /will write no verification stamp: verification\.json is stale/u);
+  assert.equal(configuredRun.stderr, '', 'a clean tree gives no warning');
+  const { cliResult } = await import(pathToFileURL(runner));
+  const announced = async (...args) => {
+    rmSync(ran);
+    const lines = [];
+    await cliResult(['--project', dirty2.repo, '--base', dirty2.head, ...args], {
+      warn: (line) => {
+        if (!existsSync(ran)) lines.push(line);
+      },
+    });
+    assert.equal(existsSync(ran), true, 'the check still runs');
+    return lines.join('\n');
+  };
+  assert.match(
+    await announced('--tier', 'job'),
+    /will write no verification stamp: the working tree has changes \(tracked or untracked\)/u,
+  );
+  assert.equal(await announced('--tier', 'job', '--no-stamp'), '', '--no-stamp wants no stamp');
+  assert.equal(await announced('--only', 'ok'), '', '--only wants no stamp');
 
   // A linked worktree writes to the store of the main repository, so either checkout finds it.
   const linkedDir = join(temp, 'stamp-linked');

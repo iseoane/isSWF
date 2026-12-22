@@ -545,6 +545,11 @@ async function verify(options, warn) {
   const narrowed = options.tier === 'job' && options.only === undefined;
   const paths = narrowed ? changedPaths(project, base) : undefined;
   if (narrowed && paths === undefined) warn('could not list the changed paths; running every job check');
+  const refused = stale.length > 0 && !options['allow-stale'];
+  const wantsStamp = !refused && options.tier !== undefined && options.only === undefined && !options['no-stamp'];
+  // Known before the checks, so it is said before they spend minutes on a run that cannot stamp, and again as the outcome.
+  const withheld = withheldStamp(dirty, stale);
+  if (wantsStamp && withheld !== undefined) warn(`this run will write no verification stamp: ${withheld}`);
   const notRun = new Map(
     paths === undefined
       ? []
@@ -617,7 +622,6 @@ async function verify(options, warn) {
     },
     (check) => check.exclusive === true && willRun(check),
   );
-  const refused = stale.length > 0 && !options['allow-stale'];
   if (recordPath !== undefined && !refused) {
     const record = {
       schema: RECORD_SCHEMA,
@@ -631,9 +635,8 @@ async function verify(options, warn) {
     writeFileSync(resolve(project, recordPath), `${JSON.stringify(record, null, 2)}\n`);
   }
   // The withhold is reported, never silent: the integration gate refuses a push over a head without a stamp, and the run that failed to write one has to say why.
-  const withheld = withheldStamp(dirty, stale);
   let stamp;
-  if (!refused && options.tier !== undefined && options.only === undefined && !options['no-stamp']) {
+  if (wantsStamp) {
     stamp =
       withheld === undefined
         ? writeStamp({
@@ -680,7 +683,7 @@ const FAILURES = new Set(['failed', 'timeout', 'refused', 'unavailable']);
 /**
  * The command's outcome: what it prints on stdout and stderr and its exit code. An error without a code is a defect and is thrown.
  * Warnings are held into `stderr` unless the caller passes `warn`; the entry passes one that writes at once, so the platform notice
- * reaches stderr before the checks run. Held warnings are flushed to stderr before a defect is thrown.
+ * and the notice that no stamp will be written reach stderr before the checks run. Held warnings are flushed to stderr before a defect is thrown.
  */
 export async function cliResult(argv, { warn: emit } = {}) {
   const lines = [];
