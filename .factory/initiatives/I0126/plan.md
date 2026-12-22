@@ -58,7 +58,7 @@ Integration: initiative-branch
 - Depends on: J002
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Implement inline as A001.
+- Next step: Integrate the reviewed candidate, then open the initiative's pull request.
 
 ### Acceptance
 
