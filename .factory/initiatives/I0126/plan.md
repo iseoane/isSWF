@@ -7,16 +7,17 @@ Integration: initiative-branch
 ## Decisions
 
 - 2026-12-22: Created from proposals P1 and P2 of the I0125 retrospective (`.factory/retrospectives/2026-12-22-i0125.md`). The coordinator asked "¿Aceptas las dos?", saying that a yes plans them in a small initiative without starting it and that they would not be part of v1.13.0. The operator answered "Ok acepto ambas y entrarían en la release?". This accepts both proposals; it starts no job. The coordinator answered that they are not in the release unless the operator asks for it.
+- 2026-12-22: Start of I0126. The operator wrote "Puedes atacar lo de la retro?" after the coordinator reported it as planned and not started. This starts both jobs, their integration and the merge of the initiative's pull request on green CI. It does not say that I0126 goes into v1.13.0, so the coordinator merges it after that release is tagged.
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Size: S, one tool that builds the review task, with its test
 - Objective: The review task lists each `gate-tamper` flag of the job's diff and asks the reviewer to assess each one by its token
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when the operator starts the job.
+- Next step: Dispatch the worker for A001.
 
 ### Acceptance
 
