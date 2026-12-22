@@ -28,7 +28,7 @@ assert.match(reviewTemplate, /Exact diff source and consumed[\s\S]*Candidate pat
 assert.match(reviewerRole, /selected-method evidence[\s\S]*separately from Spec/u);
 assert.match(
   reviewerRole,
-  /unbound Agent-tool review of a commit or snapshot candidate without the exact diff[\s\S]*exact diff not supplied[\s\S]*Bound Pi\/Claude/u,
+  /unbound review \(one dispatched without the bound evidence tools\) of a commit or snapshot candidate without the exact diff[\s\S]*exact diff not supplied[\s\S]*Bound Pi\/Claude/u,
 );
 assert.match(reviewerRole, /record its source, base, candidate, and reviewed path scope as consumed evidence/u);
 const reviewConvergence = await readFile(join(source, '.agents/roles/references/review-convergence.md'), 'utf8');

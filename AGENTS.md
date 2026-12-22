@@ -13,7 +13,7 @@
 | `.agents/skills/` | Shared factory procedures and skill entry points. |
 | `.agents/roles/`, `.agents/hosts/` | Role profiles, methodology references and host-specific boundaries. |
 | `tools/` | Executable planning, observation, dispatch, release and recovery code. |
-| `skills/`, `agents/`, `.claude-plugin/` | Thin Claude integration; shared methodology stays under `.agents/`. |
+| `skills/`, `.claude-plugin/` | Thin Claude integration; shared methodology stays under `.agents/`. |
 | `.factory/templates/` | Record templates included through explicit package allowlists. `.factory/models.json` is only this checkout's historical legacy state and is not packaged. |
 | `.factory/initiatives/` | This repository's legacy work records, not installed package contents. New target projects use `.isswf/`. |
 | `tests/` | Portable runtime tests and historical test fixtures. |

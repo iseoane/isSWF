@@ -10,7 +10,7 @@ Las instrucciones compartidas están en `.agents/skills/` y `.agents/roles/`. La
 
 El flujo normal de desarrollo delega todos los roles compartidos de isSWF mediante `isswf dispatch` (`tools/isswf-dispatch.mjs`) sobre la instalación fijada de acpx en Windows y Linux, para Pi y Claude Code. Los hooks y extensiones de guarda del host refuerzan esa única vía al rechazar un despacho directo de rol con la herramienta `Agent` o `subagent`, `acpx` directo y los lanzadores retirados. isSWF aporta la metodología, no un supervisor de procesos ni un aislamiento equivalente entre hosts. Los perfiles de Pi están en `.agents/hosts/pi/agents/`; los de Claude están en `.agents/hosts/claude/agents/`. Consulta la configuración y los límites de verificación observados en [compatibilidad de los hosts](../host-portability.md).
 
-Pi descubre las skills declaradas en `package.json`. Las carpetas `skills/`, `agents/` y `.claude-plugin/` adaptan las instrucciones compartidas a Claude Code. No deben mantener otra copia de la metodología. Un archivo de rol describe responsabilidades; no es un agente en ejecución ni un permiso para ejecutar.
+Pi descubre las skills declaradas en `package.json`. Las carpetas `skills/` y `.claude-plugin/` adaptan las instrucciones compartidas a Claude Code. No deben mantener otra copia de la metodología. Un archivo de rol describe responsabilidades; no es un agente en ejecución ni un permiso para ejecutar.
 
 ## Herramientas ejecutables
 

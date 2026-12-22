@@ -867,6 +867,31 @@
       "phrase": "y la comprobación de documentación, más la verificación de nivel de trabajo",
       "reason": "the Spanish reference says the same",
       "since": "I0124/J002"
+    },
+    {
+      "phrase": "Pi uses its approved subagent extension",
+      "reason": "every isSWF role is delegated through isswf dispatch on both hosts",
+      "since": "I0124/J003"
+    },
+    {
+      "phrase": "Claude Code uses native agents",
+      "reason": "every isSWF role is delegated through isswf dispatch on both hosts",
+      "since": "I0124/J003"
+    },
+    {
+      "phrase": "complements the `pi-subagents` output",
+      "reason": "the attempt record complements the final message in result.json on both hosts",
+      "since": "I0124/J003"
+    },
+    {
+      "phrase": "unbound Agent-tool review",
+      "reason": "an unbound review is one dispatched without the bound evidence tools",
+      "since": "I0124/J003"
+    },
+    {
+      "phrase": "Use the host's native delegation",
+      "reason": "every isSWF role is delegated through isswf dispatch",
+      "since": "I0124/J003"
     }
   ]
 }
