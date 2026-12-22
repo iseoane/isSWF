@@ -8,20 +8,21 @@ Integration: initiative-branch
 
 - 2026-12-22: Created from two articles the operator supplied: "Getting the most out of Opus 5.6" (`https://claude.dev/blog/getting-the-most-out-of-opus-5-6/`) and "Rethinking Claude Code best practices" (`https://claude.dev/blog/rethinking-claude-code-best-practices/`). The coordinator proposed J001 and J002, with J002 first, and asked "¿Creo la I0124 con estos dos trabajos, planificada y sin arrancar?". The operator answered "Ok creala". This creates the plan; it starts no job.
 - Coordinator 2026-12-22: there is no size target. An earlier proposal of at least 30 % less text was the coordinator's own number, neither article gives one, and it was withdrawn. Cloud sessions, the sandbox and Claude Ship were left out of the proposal.
+- 2026-12-22: Shown the audit report, the operator answered "de la auditoría conviertelos en jobs menos lo que toque la config global de claude". The coordinator grouped the findings about this repository: J003 corrects the outdated statements, and J001 receives the two that need judgment. This adds J003; it starts no job. Findings about personal configuration, memory and third-party plugins are not part of this initiative.
 
 ## J001
 
 - Status: pending
 - Size: M, a judgment on each rule of four instruction files, with an independent review of what is removed
 - Objective: The standing instructions keep only the rules that still earn their place, each with its reason, and name the ones a guard could enforce
-- Depends on: J002
+- Depends on: J002, J003
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
 - Blocker: None.
-- Next step: When the operator starts it and J002 is completed, prepare the brief. Decide there how to obtain the `/doctor prompt-audit` report: `claude --help` shows no command-line form of it, so the operator may have to run it in a session.
+- Next step: When the operator starts it and J002 and J003 are completed, prepare the brief. The audit report is ready: [prompt-audit.md](prompt-audit.md).
 
 ### Acceptance
 
-- `/doctor prompt-audit` ran on this checkout and its report is an input of the job, or the record says why it could not run. Its proposals are judged, not applied as they come.
+- The [audit report](prompt-audit.md) of 2026-12-22 is an input of the job. Its open findings F2 and P3 are judged, not applied as they come.
 - The scope is `AGENTS.md`, `.agents/skills/isswf-coordinator/SKILL.md`, `.agents/roles/worker.md` and `.agents/roles/reviewer.md`. Another file changes only to receive text moved from these or to keep a link valid.
 - Each rule removed, merged or moved is listed with its reason: an existing guard or check enforces it, another place already says it, or it no longer applies. No permission, limit, safety or recovery rule is lost.
 - Each mandatory rule that stays says why it exists where the text does not already make that clear.
@@ -53,6 +54,28 @@ Integration: initiative-branch
 
 - Pending.
 
+## J003
+
+- Status: pending
+- Size: S, wording corrections in about ten instruction and guide files, two of them role profiles
+- Objective: The instructions and guides name only directories, tests and delegation routes that exist
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: When the operator starts it, prepare the brief.
+
+### Acceptance
+
+- Findings E1, E2, E3, P1 and P2 of [the audit](prompt-audit.md) are corrected, each checked against the current code first. The Spanish mirrors change with the English guides.
+- For E3, the procedure names the delegation tests to run. The brief states which tests I0103 J002 to J004 added; the audit only inferred `tests/isswf-dispatch-guard.mjs` and `tests/isswf-dispatch-read-rules.mjs`.
+- Role profiles and the skill entry describe delegation through `isswf dispatch` on both hosts. The exact-diff rule of `reviewer.md` keeps its meaning.
+- Each retired statement in packaged text is added to `tooling/quality/stale-statements.json`.
+- No permission, limit, gate or release step changes.
+
+### Evidence
+
+- Pending.
+
 ## Proposals
 
-- None.
+- P1: `tests/stale-statements.mjs` searches only packaged text, so it did not see that `.claude/skills/project-release/SKILL.md` still names `tests/host-prerequisites.mjs`, a phrase the list already holds. Extend the search to the tracked project-only skills.
