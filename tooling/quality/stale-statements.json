@@ -892,6 +892,56 @@
       "phrase": "Use the host's native delegation",
       "reason": "every isSWF role is delegated through isswf dispatch",
       "since": "I0124/J003"
+    },
+    {
+      "phrase": "its native delegation capability",
+      "reason": "every isSWF role is delegated through isswf dispatch",
+      "since": "I0125/J001"
+    },
+    {
+      "phrase": "native delegation or publication",
+      "reason": "the skill wrappers name delegation through isswf dispatch",
+      "since": "I0125/J001"
+    },
+    {
+      "phrase": "an Agent-tool reviewer is never bound",
+      "reason": "a direct Agent dispatch to a role is refused; the message names a launch without bound evidence",
+      "since": "I0125/J001"
+    },
+    {
+      "phrase": "changed paths plus `REVIEW.md` and the brief",
+      "reason": "a bound reviewer also reads the brief's listed files and the handoff consumers",
+      "since": "I0125/J001"
+    },
+    {
+      "phrase": "so the reviewer reads files at the exact candidate",
+      "reason": "a bound reviewer reads candidate files through its evidence tools",
+      "since": "I0125/J001"
+    },
+    {
+      "phrase": "gives the reviewer a checkout at the candidate",
+      "reason": "the guide does not promise that every reviewer reads the worktree",
+      "since": "I0125/J001"
+    },
+    {
+      "phrase": "da al revisor un checkout en el candidato",
+      "reason": "the Spanish guide says the same",
+      "since": "I0125/J001"
+    },
+    {
+      "phrase": "any native delegation in step 2",
+      "reason": "the release skill delegates through isswf dispatch",
+      "since": "I0125/J001"
+    },
+    {
+      "phrase": "before native delegation",
+      "reason": "the release procedure delegates through isswf dispatch",
+      "since": "I0125/J001"
+    },
+    {
+      "phrase": "synthetic native delegation",
+      "reason": "the workflow tests cover the isswf dispatch launcher",
+      "since": "I0125/J001"
     }
   ]
 }
