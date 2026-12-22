@@ -11,16 +11,19 @@ Integration: initiative-branch
 - 2026-12-22: Shown the audit report, the operator answered "de la auditoría conviertelos en jobs menos lo que toque la config global de claude". The coordinator grouped the findings about this repository: J003 corrects the outdated statements, and J001 receives the two that need judgment. This adds J003; it starts no job. Findings about personal configuration, memory and third-party plugins are not part of this initiative.
 - 2026-12-22: Asked "¿Arranco la I0124 completa, incluida la fusión si las revisiones y CI pasan?", with the note that J003 touches the reserved release procedure and that a yes covers only those two text corrections, the operator answered "Ok a ambas". This starts every job of I0124, their integration and the merge of the initiative pull request included, and approves the E2 and E3 corrections of the release skill and procedure, nothing else in them.
 - 2026-12-22: Asked "¿Añado al J003 que el test de frases obsoletas revise también las skills propias del proyecto?", with a recommendation to add it, the operator answered "Ok a ambas". P1 is accepted into J003.
+- 2026-12-22: Shown the seven rules a guard could check (J001) and the outdated texts found outside the scope, the operator answered "Ok, primerq y segúnda idea ok!". A new initiative receives the texts and two guards: a worker does not push, merge or open a pull request, and a review beyond the brief's budget is not dispatched. The other five rules stay listed in `jobs/J001/rules.md` and start no work.
+- 2026-12-22: The operator authorized removing the worktrees and branches of I0124 ("borrar si").
+- Operator 2026-12-22: retrospective skipped at close. The operator's words: "Retro no".
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: M, a judgment on each rule of four instruction files, with an independent review of what is removed
 - Objective: The standing instructions keep only the rules that still earn their place, each with its reason, and name the ones a guard could enforce
 - Depends on: J002, J003
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker, then prepare the independent review.
+- Next step: None.
 
 ### Acceptance
 
@@ -33,7 +36,10 @@ Integration: initiative-branch
 
 ### Evidence
 
-- Pending.
+- V001 passed with three suggestions, corrected in 9dfbbb30 and recorded in [A002](jobs/J001/A002.md); V002 passed the correction. Job tier stamped at 9dfbbb30 in 25 s. The rule decisions, the seven rules a guard could check and the sizes are in [rules.md](jobs/J001/rules.md).
+- Pull request 99, head 4ba2bb616c3a979b4d1d94bdfb4287352c15dffc, green CI in run 51017305914, merged as d1283c42a1b6ad369f686f37b4e5f8be9e8bac67. Initiative tier on that head: 92 checks passed in 313 s.
+- The J001 worker took 6.4 min and repeated only the whitespace check.
+- merge risk: high (V002)
 
 ## J002
 
@@ -79,10 +85,9 @@ Integration: initiative-branch
 
 ### Evidence
 
-- Pending.
 - V001 passed with no findings. RED 151a55f3 and GREEN c5a32f8b replayed in the review handoff. Job tier stamped at 750eadc0 in 25 s; no check ran twice on the same commit.
 - merge risk: high (V001)
 
 ## Proposals
 
-- P1: `tests/stale-statements.mjs` searches only packaged text, so it did not see that `.claude/skills/project-release/SKILL.md` still names `tests/host-prerequisites.mjs`, a phrase the list already holds. Extend the search to the tracked project-only skills. Accepted into J003 (operator, 2026-12-22: "Ok a ambas").
+- P1: `tests/stale-statements.mjs` searches only packaged text, so it did not see that `.claude/skills/project-release/SKILL.md` still names `tests/host-prerequisites.mjs`, a phrase the list already holds. Extend the search to the tracked project-only skills. Accepted 2026-12-22 by the operator; I0124 J003 ("Ok a ambas").
