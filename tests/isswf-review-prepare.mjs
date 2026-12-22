@@ -343,6 +343,7 @@ try {
   assert.equal(made.exitCode, 0);
   assert.equal(made.id, 'V003');
   assert.equal(made.record, join(root, JOB, 'V003.md'));
+  assert.doesNotMatch(await readFile(made.taskFile, 'utf8'), /gate-tamper/u, 'a job without flags');
   const record = await readFile(made.record, 'utf8');
   assert.ok(record.includes('- Run: claude agent=a9\n'), 'the known run identity is recorded');
   assert.ok(
@@ -1200,8 +1201,6 @@ try {
   };
   const tokenLines = (task) => task.split('\n').filter((line) => line.startsWith('- gate-tamper:'));
 
-  assert.doesNotMatch(await taskOf({}), /gate-tamper/u, 'a job without flags');
-
   // The integration target holds a check tool and a test the job does not change; the job merges it, then changes its own files.
   git(flagged.root, 'switch', '-q', '-c', 'target', flagged.base);
   const targetTip = await commitFiles('target work', {
@@ -1230,7 +1229,7 @@ try {
     '- gate-tamper:check-tool: tools/check-job.mjs',
   ];
   const first = await taskOf({ '--candidate': flaggedCandidate });
-  assert.deepEqual(tokenLines(first), jobTokens, 'a change already in the integration target is not the job\'s');
+  assert.deepEqual(tokenLines(first), jobTokens, "a change already in the integration target is not the job's");
   assert.match(first, /Assess each one and write its exact token in your report/u);
 
   // A later round reviews only its own range, which raises nothing here; the flags stay those of the whole job.
