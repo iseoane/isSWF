@@ -820,6 +820,61 @@ assert.match(
     );
   }
 }
+// The coordinator publishes: a session with an assignment is refused a push and a pull request command whose target repository uses isSWF, and
+// nothing else changes. A disposable repository has no state directory, so it is not an isSWF one.
+{
+  const { shellCallDecision } = await load('tools/isswf-shell-guard.mjs');
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-publish-')));
+  try {
+    const checkout = join(root, 'assigned');
+    const plain = join(root, 'plain');
+    for (const dir of [checkout, plain]) {
+      await mkdir(dir);
+      await initRepository(dir);
+    }
+    await mkdir(join(checkout, '.factory'));
+    execFileSync('git', ['checkout', '-q', '-b', 'assigned'], { cwd: checkout });
+    const assignment = { checkout, branch: 'assigned' };
+    const store = { read: async () => ({}), set: async () => {} };
+    const decide = (command, cwd = checkout, session = { assignment }) =>
+      shellCallDecision({ command, cwd, store, ...session });
+    for (const [command, cwd] of [
+      ['git push'],
+      ['git push -u origin assigned'],
+      [`cd ${checkout} && git push`, plain],
+      [`git -C ${checkout} push`, plain],
+      ['git status && git push origin assigned'],
+      [`Set-Location ${checkout}; git.exe push`, plain],
+      ['git -C "$REPO" push', plain],
+      ['cd $REPO; gh pr create --fill', plain],
+      ['gh pr create --title x --body y'],
+      ['gh pr merge 1 --squash'],
+      ['ls; gh -R owner/name pr merge 1'],
+      [`cd ${checkout} && gh pr create --fill`, plain],
+    ]) {
+      const { deny } = await decide(command, cwd);
+      assert.match(deny ?? '', /coordinator publishes/u, `refused: ${command}`);
+      assert.match(deny, /leave the commits on your branch and return your report/iu, command);
+      assert.match(deny, /process rule, not a retry signal/u, command);
+    }
+    for (const [command, cwd] of [
+      ['git commit -m "then run git push; gh pr create"'],
+      ['echo "gh pr merge 1" # git push'],
+      ["cat <<'EOF'\ngit push\ngh pr create\nEOF"],
+      ['git status && gh pr view 1'],
+      ['git push', plain],
+      [`git -C ${plain} push`],
+      [`cd ${plain} && git push && gh pr create --fill && gh pr merge 1`],
+    ])
+      assert.equal((await decide(command, cwd)).deny, undefined, `allowed: ${command}`);
+    // A session without an assignment keeps its behavior.
+    for (const command of ['git push', 'gh pr create --fill', 'gh pr merge 1'])
+      assert.equal((await decide(command, checkout, {})).deny, undefined, `no assignment: ${command}`);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
 // The Codex PreToolUse hook applies the Pi worker's command and record guards to a Codex worker: it reads the hook's stdin and prints
 // the deny output with the same reason text, or nothing for an allowed call; an unknown tool or unreadable input is denied.
 {
