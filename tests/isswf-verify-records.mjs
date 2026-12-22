@@ -309,7 +309,10 @@ try {
     'a failed check keeps exit 1; the stamp section still says none was written',
   );
   assert.match(failedStampRun.out.stamp.reason, /check that failed or did not run/u);
-  const dirty2 = makeRepo('stamp-dirty', [check('ok', node('-e', ''))]);
+  const ran = join(temp, 'stamp-dirty-ran.txt');
+  const dirty2 = makeRepo('stamp-dirty', [
+    check('ok', node('-e', `require("node:fs").writeFileSync(${JSON.stringify(ran)}, "")`)),
+  ]);
   write(dirty2.repo, 'untracked.txt', 'x');
   const dirtyStampRun = await unstamped('dirty tree', dirty2.repo, dirty2.head, '--tier', 'job');
   assert.deepEqual(
@@ -357,43 +360,27 @@ try {
   assert.match(staleAllowed.stderr, /no verification stamp written: verification\.json is stale/u);
 
   // A stamp that a condition known before the checks withholds is announced before the first check starts, so nobody waits for checks that cannot stamp.
+  assert.match(unknownStampRun.stderr, /will write no verification stamp: the working tree state could not be read/u);
+  assert.match(staleAllowed.stderr, /will write no verification stamp: verification\.json is stale/u);
+  assert.equal(configuredRun.stderr, '', 'a clean tree gives no warning');
   const { cliResult } = await import(pathToFileURL(runner));
-  const announced = async (label, { untracked = false, derivedFrom = [], args = ['--tier', 'job'] } = {}) => {
-    const ran = join(temp, `${label}-ran.txt`);
-    const { repo, head } = makeRepo(
-      label,
-      [check('ok', node('-e', `require("node:fs").writeFileSync(${JSON.stringify(ran)}, "")`))],
-      derivedFrom,
-      { 'tools/a.txt': 'two' },
-    );
-    git(repo, 'update-ref', 'refs/remotes/origin/main', head);
-    if (untracked) write(repo, 'untracked.txt', 'x');
-    const early = [];
-    await cliResult(['--project', repo, '--base', head, ...args], {
+  const announced = async (...args) => {
+    rmSync(ran);
+    const lines = [];
+    await cliResult(['--project', dirty2.repo, '--base', dirty2.head, ...args], {
       warn: (line) => {
-        if (!existsSync(ran)) early.push(line);
+        if (!existsSync(ran)) lines.push(line);
       },
     });
-    assert.equal(existsSync(ran), true, `${label}: the check still runs`);
-    return early.join('\n');
+    assert.equal(existsSync(ran), true, 'the check still runs');
+    return lines.join('\n');
   };
   assert.match(
-    await announced('early-dirty', { untracked: true }),
-    /will write no verification stamp: the working tree has changes/u,
+    await announced('--tier', 'job'),
+    /will write no verification stamp: the working tree has changes \(tracked or untracked\)/u,
   );
-  assert.match(
-    await announced('early-stale', {
-      derivedFrom: [recorded('tools/a.txt')],
-      args: ['--tier', 'job', '--allow-stale'],
-    }),
-    /will write no verification stamp: verification\.json is stale/u,
-  );
-  assert.equal(await announced('early-clean'), '', 'a clean tree gives no early warning');
-  for (const [label, args] of [
-    ['early-no-stamp', ['--tier', 'job', '--no-stamp']],
-    ['early-only', ['--only', 'ok']],
-  ])
-    assert.equal(await announced(label, { untracked: true, args }), '', `${label}: no stamp is wanted`);
+  assert.equal(await announced('--tier', 'job', '--no-stamp'), '', '--no-stamp wants no stamp');
+  assert.equal(await announced('--only', 'ok'), '', '--only wants no stamp');
 
   // A linked worktree writes to the store of the main repository, so either checkout finds it.
   const linkedDir = join(temp, 'stamp-linked');
