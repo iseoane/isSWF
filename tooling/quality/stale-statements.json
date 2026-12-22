@@ -822,6 +822,26 @@
       "phrase": "never re-run init or reindex as a side effect",
       "reason": "setup never reindexes, and the coordinator refreshes an outdated index",
       "since": "I0122/J003"
+    },
+    {
+      "phrase": "also reads the files the job brief lists in its `Referenced input paths` field",
+      "reason": "the bound content tool also reads the files the brief's impact map names",
+      "since": "I0123/J003"
+    },
+    {
+      "phrase": "lee también los archivos que el brief del trabajo lista en su campo `Referenced input paths`",
+      "reason": "the Spanish guide describes the same two fields",
+      "since": "I0123/J003"
+    },
+    {
+      "phrase": "after the changed paths and the brief's referenced input paths, in the room",
+      "reason": "the consumers also come after the impact map paths",
+      "since": "I0123/J003"
+    },
+    {
+      "phrase": "tras las rutas cambiadas y las rutas de entrada referenciadas del brief, en el hueco",
+      "reason": "the Spanish guide describes the same order",
+      "since": "I0123/J003"
     }
   ]
 }
