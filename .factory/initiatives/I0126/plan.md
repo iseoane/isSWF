@@ -32,13 +32,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: XS, one earlier message in one tool, with its test
 - Objective: `isswf-verify` says before the first check that a dirty tree will withhold the stamp
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Prepare the brief when the operator starts the job.
+- Next step: Implement inline as A001.
 
 ### Acceptance
 
