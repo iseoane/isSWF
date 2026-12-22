@@ -140,6 +140,18 @@ export const jobSize = (value) => {
   const token = sizeToken(value);
   return token && JOB_SIZES.includes(token) ? token : null;
 };
+const COUNT_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5 };
+/** The review rounds and the correction cycles a brief's text states; undefined for the one it does not state. */
+export function budgetOf(brief) {
+  const count = (pattern) => {
+    const word = pattern.exec(brief)?.[1]?.toLowerCase();
+    return word === undefined ? undefined : Number(COUNT_WORDS[word] ?? word);
+  };
+  return {
+    rounds: count(/\b(\d+|one|two|three|four|five)[ \t]+review[ \t]+rounds?\b/iu),
+    corrections: count(/\b(\d+|one|two|three|four|five)[ \t]+correction[ \t]+(?:cycles?|rounds?)\b/iu),
+  };
+}
 /** The dated entries (`- YYYY-MM-DD: ...`, with their continuation lines) of the plan's `## Decisions` section, as `{ date, text }`. Dated bullets elsewhere do not count. */
 export function decisionEntries(planText) {
   const section = /^## Decisions\s*$([^]*?)(?=^## |(?![^]))/mu.exec(planText)?.[1] ?? '';
