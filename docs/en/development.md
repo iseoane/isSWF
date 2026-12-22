@@ -11,7 +11,7 @@ This page is for changing the factory itself. To use it in another project, star
 | `.agents/skills/` | The shared setup, coordinator, and source-only triage instructions. |
 | `.agents/roles/` | Agent responsibilities and supporting references. |
 | `tools/` | The factory's executable tools. |
-| `skills/`, `agents/`, `.claude-plugin/` | Claude Code integration files. |
+| `skills/`, `.claude-plugin/` | Claude Code integration files. |
 | `tests/`, `tooling/` | Development checks and maintenance tools. |
 | `docs/en/`, `docs/es/` | Matching current user and development guides. |
 | `docs/` root | Stable English technical resources. |
@@ -66,7 +66,7 @@ The review coverage check (`tools/isswf-handoff.mjs coverage`) fails `check-qual
 
 For local verification of a change, run the focused tests for the changed behavior (`node tests/<name>.mjs .`) and `node tooling/quality/check-docs.mjs`. Run the full `node tools/check-quality.mjs`, which includes `tests/release-package.mjs`, once per initiative at its closing head, and earlier only when the change touches packaging: `tools/build-release.mjs`, `tools/factory-package.mjs`, `tools/bun-release.mjs`, `tools/release-source.mjs`, `package.json`, plugin manifests, or new, renamed or removed shipped files. CI runs the full check on every pull request that changes anything beyond documentation and initiative records (see "Documentation-only pull requests"), so packaging breakage from any other change still blocks delivery. A local run that skips the full check must say so in its report.
 
-A change to a documented contract adds its old statement to `tooling/quality/stale-statements.json` in the same change (`phrase`, optional `regex` and `scope` glob, `reason`, `since`). `node tests/stale-statements.mjs .` then searches every text the package can ship, as `packagedFileSet` in `tools/factory-package.mjs` selects them, for each listed phrase after normalizing CRLF, and `check-docs` applies the same list to `docs/*.md`. `regex` is a boolean flag (the phrase is then a regular expression), `scope` is a path glob, and matching ignores case. It finds a statement only when it is written the way the entry says: a paraphrase of the old behavior is not found.
+A change to a documented contract adds its old statement to `tooling/quality/stale-statements.json` in the same change (`phrase`, optional `regex` and `scope` glob, `reason`, `since`). `node tests/stale-statements.mjs .` then searches every text the package can ship, as `packagedFileSet` in `tools/factory-package.mjs` selects them, and the project-only skills under `.claude/skills/` and `.pi/skills/`, for each listed phrase after normalizing CRLF, and `check-docs` applies the same list to `docs/*.md`. `regex` is a boolean flag (the phrase is then a regular expression), `scope` is a path glob, and matching ignores case. It finds a statement only when it is written the way the entry says: a paraphrase of the old behavior is not found.
 
 When a brief selects TDD, each behavioral RED commit is test-only and intentionally fails; the following GREEN commit contains the passing change. If `git bisect` lands on a RED commit, use `git bisect skip` because that commit is expected to fail. A syntax or setup failure is not a valid RED result.
 
