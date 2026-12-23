@@ -20,6 +20,7 @@ Integration: initiative-branch
 - 2026-12-23: Files that J016 removes. The coordinator listed the candidates in two groups and the operator answered "Ok y ok, los diagramas solo uso los actuales los antiguos ya no". Approved: the Python prototype (`isswf/`, `tests/test_u1.py` and `examples/` except `examples/u1/proposal.json`, which other tests use) with its line in `REVIEW.md`; `tools/pi-jsonl-projection.mjs`; `tooling/maintenance/archive-audit.mjs`; the tests and fixtures of the two skill splits; `tests/git-evidence.md`; each with its test. Also `.factory/models.json`, the reading of the traces of the old Pi launcher, and the copy of the old methodology in each release if nothing needs it. Kept: the warning about open work of the old executor in `tools/isswf.mjs`, the state migration, the Windows measurement workflow and the records. The coordinator had listed the diagram workflow as old, but it publishes the current diagrams that the README links, so it stays and only the sentence of `docs/workflow-index.html` that calls them legacy is corrected.
 - 2026-12-23: Performance proposals. The coordinator reported the three proposals of J012 ([A001](jobs/J012/A001.md)). The operator first wrote "No primero quitaría el trabajo de más" about a rewrite in Go or Rust, so no rewrite and no prototype is planned, and then "Quiero todas las propuestas". This adds and starts J017 (proposals 1 and 2, which change the same code) and J018 (proposal 3). They run one after the other, because a second worker would disturb the timings. In proposal 2 each check keeps running as itself and also counts its processes, instead of taking its result from the budget run, so no evidence is weakened.
 - 2026-12-23: Stale statements in the language guides. The coordinator explained the open proposal of J017 V002 (F5): the check that stops a retired sentence from returning does not look at the guides in `docs/en/` and `docs/es/`. It asked whether to note it as a future action, its recommendation, or to do it now inside I0127. The operator answered "Ahora". This adds and starts J019, before the pull request of the initiative.
+- Coordinator 2026-12-23: J020 added. CI of pull request #104 failed at 6f90f169 in three tests, one on Linux and two on Windows. The integration rules ask for a correction forward on a new job, inside the start of I0127, which covers its jobs, guard and authority code and the merge on green CI. It adds no scope beyond those failures.
 - Operator 2026-12-23: retrospective skipped at close. The operator wrote "No hacemos retro de la actual iniciativa".
 
 ## J001
@@ -409,6 +410,26 @@ Integration: initiative-branch
 
 - `check-docs` refuses a listed statement in any guide that it reads, in both languages, the root guides included.
 - The entries that were limited to `docs/*.md` also reach `docs/en/` and `docs/es/`, and the current guides pass.
+
+### Evidence
+
+- None.
+
+## J020
+
+- Status: in-progress
+- Size: S, one expression in the dispatch launch and three test corrections, with a review
+- Objective: The pull request of the initiative passes CI on Linux and Windows, and a dispatch on Windows writes no home path in the `Run:` line
+- Depends on: J019
+- Brief: [brief-r1.md](jobs/J020/brief-r1.md)
+- Blocker: None.
+- Next step: Write the failing test and the corrections on the job branch.
+
+### Acceptance
+
+- On Windows the `Run:` line that a dispatch gives its worker holds `~/...` for a record directory inside the home directory of the user, as on Linux.
+- `tests/isswf-foreign-projects.mjs` passes with `core.autocrlf=true`, and `tests/run-usage.mjs` expects the drive letter as `gitCommonDir` writes it on Windows.
+- `ci-misses.md` of the initiative records the three failures of CI run 51455185463.
 
 ### Evidence
 
