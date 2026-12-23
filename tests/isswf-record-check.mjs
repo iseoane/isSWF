@@ -2909,6 +2909,11 @@ assert.deepEqual(
     ['C:\\Users\\John Smith\\Work', '~/Work'],
     ['/mnt/c/Users/alice/Work', '~/Work'],
     ['file:///home/alice/Work', '~/Work'],
+    ['/var/home/alice/Work', '~/Work'],
+    ['/c/Users/alice/Work', '~/Work'],
+    ['-I/home/alice/include', '~/include'],
+    ['-LC:\\Users\\alice\\lib', '~/lib'],
+    ['one\\n/home/alice/Work', '~/Work'],
     ['/home/alice', '~'],
   ];
   for (const name of ['A001.md', 'V001.md', 'brief-r1.md'])
@@ -2919,6 +2924,10 @@ assert.deepEqual(
       assert.equal(others.length, 0, `${form} is refused once`);
       assert.equal(violation.line, `${recordFor(name)}${line}`.split('\n').length, 'the refusal gives the line');
       assert.ok(violation.message.includes(`"${portable}"`), violation.message);
+      assert.ok(
+        violation.message.includes('/home/<name>/'),
+        'the refusal says what to write for a path that is not yours',
+      );
       assert.ok(!violation.message.includes('alice'), 'the refusal does not repeat the name');
       assert.deepEqual(homeViolations(name, line, false), [], `${name} present at the base keeps ${form}`);
       assert.deepEqual(homeViolations(name, line, null), [], `${name} without a base keeps ${form}`);
@@ -2938,6 +2947,13 @@ assert.deepEqual(
     'C:\\Users\\runneradmin\\x',
     'D:\\a\\_temp',
     '/Users/Shared/x',
+    '/home/app/src',
+    '/home/node/app',
+    '/home/vscode/.cache',
+    '/home/linuxbrew/.linuxbrew/bin',
+    '/api/users/alice',
+    '/v/users/alice',
+    'my-n/home/alice',
     '~/Work/x',
     '/tmp/x',
     '/users/alice',
@@ -2945,19 +2961,45 @@ assert.deepEqual(
     assert.deepEqual(homeViolations('A001.md', `- Note: ${near}`), [], `${near} is not refused`);
 }
 
+const homeViolationsOf = (line) =>
+  checkRecord({
+    path: recordPaths('A001.md')[0],
+    text: `${attemptWithPaths([])}- Note: ${line}\n`,
+    newRecord: true,
+  }).violations.filter(({ code }) => code === 'home-path');
+
 // The writers and readers convert with the same module; the injected paths show the Windows and macOS forms on any host.
 {
-  const { portablePath, resolveRecordedPath } = await import(
+  const { portablePath, portableRun, portableText, resolveRecordedPath } = await import(
     pathToFileURL(join(source, 'tools/isswf-home-path-core.mjs'))
   );
   for (const [home, project, path, written, resolved] of [
     ['C:\\Users\\Jane Doe', 'D:\\p', 'C:\\Users\\Jane Doe\\runs\\r1', '~/runs/r1', 'C:\\Users\\Jane Doe\\runs\\r1'],
     ['C:\\Users\\Jane', 'D:\\p', 'c:/users/jane/runs/r1', '~/runs/r1', 'C:\\Users\\Jane\\runs\\r1'],
-    ['C:\\Users\\Jane', 'C:\\Users\\Jane\\p', 'C:\\Users\\Jane\\p\\run', 'run', 'C:\\Users\\Jane\\p\\run'],
+    // Below `~` also inside the project: a path relative to a job worktree names nothing once the worktree is gone.
+    ['C:\\Users\\Jane', 'C:\\Users\\Jane\\p', 'C:\\Users\\Jane\\p\\run', '~/p/run', 'C:\\Users\\Jane\\p\\run'],
+    ['/home/alice', '/srv/p', '/srv/p/run', '/srv/p/run', '/srv/p/run'],
     ['/Users/alice', '/Users/alice/p', '/Users/alice/runs/r1', '~/runs/r1', '/Users/alice/runs/r1'],
   ]) {
-    assert.equal(portablePath(path, { home, project }), written, path);
+    assert.equal(portablePath(path, { home }), written, path);
     assert.equal(resolveRecordedPath(written, { home, project }), resolved, written);
+  }
+  const id = '0b6a3e1c-1111-4222-8333-444455556666';
+  assert.equal(
+    portableRun(`dispatch id=${id} dir=/home/alice/my runs/r1`, { home: '/home/alice' }),
+    `dispatch id=${id} dir=~/my runs/r1`,
+  );
+  assert.equal(portableRun('claude agent=a1b2c3', { home: '/home/alice' }), 'claude agent=a1b2c3');
+  // Only the home directory of the person who runs the tool is `~`; another path keeps its form, so a web route stays a route.
+  for (const [home, project, read, wrote] of [
+    ['/home/alice', '/home/alice/p', 'read /home/alice/p/src/a.mjs and /home/alice/x', 'read src/a.mjs and ~/x'],
+    ['/home/alice', '/home/alice/p', 'GET /home/dashboard and /home/bob/x', 'GET /home/<name> and /home/<name>/x'],
+    ['/home/alice', '/home/alice/p', '`C:\\Users\\Jane Doe\\y`', '`C:\\Users\\<name>\\y`'],
+    ['C:\\Users\\Jane', 'D:\\p', '/c/Users/Jane/x and /mnt/c/Users/Jane/y', '~/x and ~/y'],
+    ['/home/alice', undefined, 'a container has /home/app/src', 'a container has /home/app/src'],
+  ]) {
+    assert.equal(portableText(read, { home, project }), wrote, read);
+    assert.deepEqual(homeViolationsOf(wrote), [], wrote);
   }
 }
 
