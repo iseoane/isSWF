@@ -2243,6 +2243,7 @@
       "covers": [
         "tests/support/git-fixture.mjs",
         "tools/git-evidence.mjs",
+        "tools/isswf-gate-tamper-core.mjs",
         "tools/isswf-handoff-core.mjs",
         "tests/git-evidence.mjs"
       ],
@@ -2263,6 +2264,7 @@
       "covers": [
         "tests/support/git-fixture.mjs",
         "tools/git-evidence.mjs",
+        "tools/isswf-gate-tamper-core.mjs",
         "tools/isswf-handoff-core.mjs",
         "tests/git-content.mjs"
       ],
@@ -2315,6 +2317,7 @@
       "covers": [
         "tests/support/git-fixture.mjs",
         "tools/git-evidence.mjs",
+        "tools/isswf-gate-tamper-core.mjs",
         "tools/isswf-handoff-core.mjs",
         "tools/git-evidence-invoke.mjs",
         "tools/git-evidence-pi-extension.mjs",
@@ -2339,6 +2342,7 @@
       "covers": [
         "tests/support/git-fixture.mjs",
         "tools/git-evidence.mjs",
+        "tools/isswf-gate-tamper-core.mjs",
         "tools/isswf-handoff-core.mjs",
         "tools/git-evidence-invoke.mjs",
         "tools/git-evidence-mcp.mjs",
