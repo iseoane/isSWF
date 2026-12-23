@@ -510,6 +510,7 @@ const WIN_BASE = 'a'.repeat(40);
   const ran = prepare('declared-one');
   assert.equal(ran.status, 0, JSON.stringify(ran.out));
   assert.deepEqual(ran.out.installs.slice(2), [{ command: 'node install.mjs', status: 'installed' }]);
+  assert.equal(ran.out.declaredInstallsSkipped, undefined);
   assert.equal(await readFile(join(worktreeRoot, 'declared-one', 'installed.txt'), 'utf8'), 'yes');
 
   await commitDeclaration(declaration(['node fail.mjs', 'node install.mjs']));
@@ -518,6 +519,12 @@ const WIN_BASE = 'a'.repeat(40);
   assert.equal(failed.out.code, 'install-failed');
   assert.equal(failed.out.step, 'node fail.mjs');
   assert.match(failed.out.message, /lock is stale/u);
+
+  inDeclaring('config', 'isswf.baseBranch', 'missing');
+  const unread = prepare('declared-no-base');
+  assert.equal(unread.status, 0, JSON.stringify(unread.out));
+  assert.match(unread.out.declaredInstallsSkipped, /refs\/heads\/missing/u, 'a missing base branch is reported');
+  inDeclaring('config', '--unset', 'isswf.baseBranch');
 
   await commitDeclaration('{');
   const broken = prepare('declared-broken');

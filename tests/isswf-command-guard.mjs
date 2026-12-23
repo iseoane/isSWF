@@ -293,6 +293,9 @@ for (const command of [
     await allowedAt(`${poetry} > install.log 2>&1`);
     await allowedAt(`${poetry} && git status; ${pip} 2>/dev/null | tail -5`);
     await allowedAt(`(cd ${linked} && ${pip})`);
+    await allowedAt(`Push-Location ${linked}; ${pip}`);
+    // A heredoc only gives the command its standard input.
+    await allowedAt(`${pip} <<EOF\nleft-pad\nEOF`);
 
     // A rewriting of the declared command runs something else, so none is allowed.
     for (const command of [
@@ -310,6 +313,10 @@ for (const command of [
       `${pip} >(tee out) left-pad`,
       `${pip} > out left-pad`,
       `${pip} < more.txt`,
+      `${pip} >out<more.txt`,
+      `${pip} *>out`,
+      `${pip} *> out`,
+      `${pip} *>>out`,
       `FOO=$(echo 1) ${pip}`,
       `$(echo sudo) ${pip}`,
       `${pip} && pip install left-pad`,
@@ -319,6 +326,13 @@ for (const command of [
       `cd ${linked}/sub && ${poetry}`,
       `cd "$SOMEWHERE" && ${poetry}`,
       `pushd sub && popd && ${poetry}`,
+      `Push-Location sub; ${poetry}`,
+      `Push-Location ${other}; ${poetry}`,
+      `builtin cd sub && ${poetry}`,
+      `eval "cd sub" && ${poetry}`,
+      `. ./enter-sub.sh && ${poetry}`,
+      `source enter-sub.sh; ${poetry}`,
+      `Invoke-Expression 'cd sub'; ${poetry}`,
     ])
       await refusedAt(command);
     await refusedAt(poetry, join(project, 'sub'));
@@ -373,6 +387,7 @@ for (const command of [
     await commit(project, 'no declaration');
     const none = await denyOf('npm install left-pad');
     assert.match(none, /"lockedInstalls"[\s\S]*project-guards\.json[\s\S]*`main`/u);
+    assert.match(none, /<factory-root>\/docs\/en\/operations\.md, Declared locked installs/u);
     assert.doesNotMatch(none, /tooling\/|oxlint|knip/iu);
     for (const name of ['quality', 'host-tests']) {
       await mkdir(join(project, 'tooling', name), { recursive: true });
@@ -602,6 +617,14 @@ for (const command of [
   'gem install rails',
   'composer install',
   'composer.bat install',
+  'composer --working-dir app install',
+  'composer -d app install',
+  'uv --python 3.12 sync',
+  'bundle --gemfile other/Gemfile install',
+  'cargo --config net.offline=false install x',
+  'python -m poetry install',
+  'python3 -m uv sync',
+  'py -m pipx install black',
   'dotnet add package Newtonsoft.Json',
   'dotnet add src/App.csproj package Newtonsoft.Json',
 ])
@@ -618,6 +641,9 @@ for (const command of [
   'bundle --version',
   'gem list',
   'composer dump-autoload',
+  'composer -d app dump-autoload',
+  'python -m poetry run pytest',
+  'python -m uv run pytest',
   'dotnet build',
   'dotnet add reference ../Lib/Lib.csproj',
 ])

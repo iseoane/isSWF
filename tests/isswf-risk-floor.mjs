@@ -70,6 +70,7 @@ for (const [guards, path, flag] of [
 // A declared authority, persisted-key or state-directory path floors Rollback cost at medium; initiative records alone do not.
 for (const [path, kind] of [
   [repo('tools', 'isswf-dispatch-core.mjs'), 'authority'],
+  [repo('tools', 'isswf-locked-installs-core.mjs'), 'authority'],
   [repo('tools', 'isswf-plan-core.mjs'), 'persisted-key'],
   ['.factory/dispatch-selection.json', 'persisted-key'],
   [repo('tools', 'project-state.mjs'), 'state-directory'],

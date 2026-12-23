@@ -76,6 +76,7 @@ assert.deepEqual(cdOf('git commit'), [[]]);
 assert.deepEqual(cdOf('cd sub && git commit'), [['sub']]);
 assert.deepEqual(cdOf('cd a && cd b && git commit'), [['a', 'b']]);
 assert.deepEqual(cdOf('pushd x; git commit'), [['x']]);
+assert.deepEqual(cdOf('Push-Location -Path x; git commit'), [['x']]);
 assert.deepEqual(cdOf('cd /d C:/r && git commit'), [['C:/r']]);
 assert.deepEqual(cdOf('Set-Location -Path r; git commit'), [['r']]);
 assert.deepEqual(cdOf('(cd sub; git commit); git status'), [['sub'], []]);
