@@ -1263,6 +1263,7 @@
         "tools/isswf-plan-core.mjs",
         "tools/isswf-snapshot-core.mjs",
         "tools/isswf-undispatched-core.mjs",
+        "tools/token-native-transcript-core.mjs",
         "hooks/hooks.json",
         "tests/isswf-memory-use.mjs"
       ],

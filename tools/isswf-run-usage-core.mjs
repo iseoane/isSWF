@@ -7,10 +7,11 @@ import {
   LIMITS,
   USAGE_KEYS,
   integer,
-  parseTranscript,
+  lineSplitter,
   piUsage,
   safe,
   single,
+  transcriptParser,
 } from './token-native-transcript-core.mjs';
 
 const UNKNOWN = 'unknown';
@@ -413,62 +414,64 @@ function finish(collected, counters, model, finished, invalid) {
 }
 
 // `claude -p` writes cost-state when it exits, and a resumed session appends after it, so only a trailing
-// cost-state marks a session finished; a native agent's transcript ends on an end_turn reply. Scanning the
-// full text keeps this right when an oversized transcript sums only its prefix.
-function tailFinished(text, kind) {
-  const lines = text.split('\n');
-  for (let i = lines.length - 1; i >= 0; i--) {
-    let entry;
-    try {
-      entry = JSON.parse(lines[i]);
-    } catch {
-      continue;
-    }
-    if (entry?.type === 'user') return false;
-    if (kind === 'session' && entry?.type === 'cost-state') return true;
-    if (entry?.type === 'assistant') return kind === 'session' ? false : entry.message?.stop_reason === 'end_turn';
-  }
-  return false;
+// cost-state marks a session finished; a native agent's transcript ends on an end_turn reply. Returns whether
+// `entry` leaves the run finished, or `finished` when it says nothing.
+function finishedAfter(finished, entry, kind) {
+  if (entry?.type === 'user') return false;
+  if (kind === 'session' && entry?.type === 'cost-state') return true;
+  if (entry?.type === 'assistant') return kind === 'session' ? false : entry.message?.stop_reason === 'end_turn';
+  return finished;
 }
 
-// `full` is the untruncated text of an oversized transcript; only `text` is summed.
-function claudeUsage(text, kind, invalid, full, project) {
+async function claudeUsage(fs, path, kind, project) {
   const collected = collector(project);
   // A request's top-level usage sums only its `message` iterations; server-side sub-inferences such as
   // `advisor_message` are billed as extra iterations, repeated on every entry of that request.
   const extra = new Map();
-  const parsed = parseTranscript(
-    text,
-    { entries: 0 },
-    (entry) => {
-      collected.time(entry.timestamp);
-      if (entry.type === 'user') {
-        const content = entry.message?.content;
-        if (typeof content === 'string') collected.assign(content);
-        for (const block of Array.isArray(content) ? content : []) {
-          if (block?.type === 'text') collected.assign(block.text);
-          if (block?.type === 'tool_result') collected.result(block.tool_use_id, block.content);
-        }
-        return;
+  let finished = false;
+  let seen = false;
+  const parser = transcriptParser((entry) => {
+    seen = true;
+    finished = finishedAfter(finished, entry, kind);
+    collected.time(entry.timestamp);
+    if (entry.type === 'user') {
+      const content = entry.message?.content;
+      if (typeof content === 'string') collected.assign(content);
+      for (const block of Array.isArray(content) ? content : []) {
+        if (block?.type === 'text') collected.assign(block.text);
+        if (block?.type === 'tool_result') collected.result(block.tool_use_id, block.content);
       }
-      if (entry.type !== 'assistant') return;
-      const iterations = entry.message?.usage?.iterations;
-      if (Array.isArray(iterations))
-        extra.set(
-          entry.requestId,
-          iterations.filter((i) => i?.type !== 'message'),
-        );
-      for (const block of Array.isArray(entry.message?.content) ? entry.message.content : []) {
-        if (block?.type !== 'tool_use') continue;
-        if (block.name === 'Skill') collected.invoke(block.input?.skill);
-        if (block.name === 'Read') collected.read(block.input?.file_path, block.id);
-        if (block.name === 'Bash' || block.name === 'PowerShell') collected.command(block.input?.command);
-        if (block.name === 'Edit' || block.name === 'Write') collected.edit(block.input?.file_path);
-      }
-    },
-    true,
-  );
-  invalid ??= parsed.invalid;
+      return;
+    }
+    if (entry.type !== 'assistant') return;
+    const iterations = entry.message?.usage?.iterations;
+    if (Array.isArray(iterations))
+      extra.set(
+        entry.requestId,
+        iterations.filter((i) => i?.type !== 'message'),
+      );
+    for (const block of Array.isArray(entry.message?.content) ? entry.message.content : []) {
+      if (block?.type !== 'tool_use') continue;
+      if (block.name === 'Skill') collected.invoke(block.input?.skill);
+      if (block.name === 'Read') collected.read(block.input?.file_path, block.id);
+      if (block.name === 'Bash' || block.name === 'PowerShell') collected.command(block.input?.command);
+      if (block.name === 'Edit' || block.name === 'Write') collected.edit(block.input?.file_path);
+    }
+  });
+  let stopped = false;
+  const read = await readTranscript(fs, path, (line, last, summed) => {
+    seen = false;
+    if (summed && !stopped) stopped = parser.line(line, last);
+    // `finished` is decided over the whole file, so a line the parser did not take is read for that alone.
+    if (seen || !line) return;
+    try {
+      finished = finishedAfter(finished, JSON.parse(line), kind);
+    } catch {
+      /* a torn or malformed line says nothing */
+    }
+  });
+  const parsed = parser.result();
+  let invalid = read.invalid ?? parsed.invalid;
   const counters = Object.fromEntries(COUNTERS.map((key) => [key, 0]));
   for (const usage of parsed.requests.values()) for (const key of COUNTERS) counters[key] += usage[key];
   for (const [requestId, iterations] of extra) {
@@ -482,34 +485,42 @@ function claudeUsage(text, kind, invalid, full, project) {
       parsed.models.add(safe(iteration.model) ?? UNKNOWN);
     }
   }
-  return finish(collected, counters, single(parsed.models), tailFinished(full ?? text, kind), invalid);
+  return { size: read.size, usage: finish(collected, counters, single(parsed.models), finished, invalid) };
 }
 
-function piTranscriptUsage(text, finished, invalid, project) {
-  const collected = collector(project);
-  const counters = Object.fromEntries(COUNTERS.map((key) => [key, 0]));
-  const lines = text.split('\n');
-  const trailing = lines.pop();
-  if (lines.length + 1 > LIMITS.entries) {
-    invalid ??= 'entry-limit';
-    lines.length = LIMITS.entries;
-  }
-  for (const [index, line] of [...lines, trailing].entries()) {
-    if (!line) continue;
+// Pi records, one JSON value per line. The entry limit is judged on every line of the file and outranks a line's own fault,
+// so it is known only at the end; the lines past it are skipped, except the unterminated final one.
+async function piRecords(fs, path, onRecord) {
+  let ended = 0;
+  let fault;
+  const read = await readTranscript(fs, path, (line, last, summed) => {
+    if (!summed) return;
+    if (!last && ++ended > LIMITS.entries) return;
+    if (!line) return;
     let record;
     try {
       record = JSON.parse(line);
     } catch {
-      if (index !== lines.length) invalid ??= 'malformed-line';
-      continue;
+      if (!last) fault ??= 'malformed-line';
+      return;
     }
     if (!record || typeof record !== 'object' || Array.isArray(record)) {
-      invalid ??= 'entry-not-object';
-      continue;
+      fault ??= 'entry-not-object';
+      return;
     }
+    fault = onRecord(record, fault);
+  });
+  const limit = read.invalid ?? (ended + 1 > LIMITS.entries ? 'entry-limit' : undefined);
+  return { size: read.size, invalid: limit ?? fault };
+}
+
+async function piTranscriptUsage(fs, path, finished, project) {
+  const collected = collector(project);
+  const counters = Object.fromEntries(COUNTERS.map((key) => [key, 0]));
+  const read = await piRecords(fs, path, (record, invalid) => {
     collected.time(record.ts);
-    if (record.recordType !== 'message') continue;
-    invalid = piMessage(
+    if (record.recordType !== 'message') return invalid;
+    return piMessage(
       collected,
       counters,
       {
@@ -523,8 +534,9 @@ function piTranscriptUsage(text, finished, invalid, project) {
       record.ts,
       invalid,
     );
-  }
-  return finish(collected, counters, single(collected.state.models), finished, invalid);
+  });
+  const usage = finish(collected, counters, single(collected.state.models), finished, read.invalid);
+  return { size: read.size, usage };
 }
 
 // One Pi message as both the child's transcript record and the session file's `message` record carry it: a
@@ -559,51 +571,51 @@ function piMessage(collected, counters, { role, content, usage, model, sections,
 }
 
 // Pi's own session file, written by pi-acp: a session header and `message` records.
-function piEventUsage(text, invalid, project) {
+async function piEventUsage(fs, path, project) {
   const collected = collector(project);
   const counters = Object.fromEntries(COUNTERS.map((key) => [key, 0]));
-  const lines = text.split('\n');
-  const trailing = lines.pop();
-  if (lines.length + 1 > LIMITS.entries) {
-    invalid ??= 'entry-limit';
-    lines.length = LIMITS.entries;
-  }
   let finished = false;
-  for (const [index, line] of [...lines, trailing].entries()) {
-    if (!line) continue;
-    let event;
-    try {
-      event = JSON.parse(line);
-    } catch {
-      if (index !== lines.length) invalid ??= 'malformed-line';
-      continue;
-    }
-    if (!event || typeof event !== 'object' || Array.isArray(event)) {
-      invalid ??= 'entry-not-object';
-      continue;
-    }
+  const read = await piRecords(fs, path, (event, invalid) => {
     // Pi writes the session header before prompting, so its timestamp is the start of the run.
     if (event.type === 'session') {
       collected.time(event.timestamp);
-      continue;
+      return invalid;
     }
-    if (event.type !== 'message') continue;
+    if (event.type !== 'message') return invalid;
     const message = event.message;
-    if (!message || typeof message !== 'object' || Array.isArray(message)) continue;
-    invalid = piMessage(collected, counters, message, message.timestamp ?? event.timestamp, invalid);
+    if (!message || typeof message !== 'object' || Array.isArray(message)) return invalid;
+    const next = piMessage(collected, counters, message, message.timestamp ?? event.timestamp, invalid);
     if (message.role === 'assistant') finished = message.stopReason === 'stop' || message.stopReason === 'end_turn';
     else if (message.role === 'user') finished = false;
-  }
-  return finish(collected, counters, single(collected.state.models), finished, invalid);
+    return next;
+  });
+  return finish(collected, counters, single(collected.state.models), finished, read.invalid);
 }
 
 async function readFile(fs, path) {
   const { size } = await fs.stat(path);
   const text = (await fs.read(path)).replace(/\r\n/g, '\n');
   if (size <= LIMITS.file) return { size, text };
-  // Oversized transcripts sum only their complete lines within the first LIMITS.file UTF-16 code units.
+  // An oversized file keeps only its complete lines within the first LIMITS.file UTF-16 code units.
   const kept = text.slice(0, LIMITS.file);
-  return { size, text: kept.slice(0, kept.lastIndexOf('\n') + 1), full: text, invalid: 'file-size-limit' };
+  return { size, text: kept.slice(0, kept.lastIndexOf('\n') + 1), invalid: 'file-size-limit' };
+}
+
+// Gives `onLine(line, last, summed)` every line of a transcript, without holding the file when the adapter has the optional
+// `readChunks(path)`: its decoded text, in order, as an iterable of strings or a promise of one. `summed` is false past the size limit, where only
+// the complete lines within the first LIMITS.file UTF-16 code units, counted after CRLF becomes LF, are summed.
+async function readTranscript(fs, path, onLine) {
+  const { size } = await fs.stat(path);
+  const oversized = size > LIMITS.file;
+  let units = 0;
+  const lines = lineSplitter((line, last) => {
+    units += line.length + 1;
+    onLine(line, last, !oversized || (!last && units <= LIMITS.file));
+  });
+  const chunks = fs.readChunks ? await fs.readChunks(path) : [await fs.read(path)];
+  for await (const chunk of chunks) lines.push(chunk);
+  lines.end();
+  return { size, invalid: oversized ? 'file-size-limit' : undefined };
 }
 
 async function piFinished(fs, meta) {
@@ -663,8 +675,8 @@ async function resolveDispatchUsage({ id, recordDir }, { fs, claudeDir, piDir, p
         : null;
     if (located) {
       try {
-        const read = await readFile(fs, located.path);
-        const observed = { ...claudeUsage(read.text, 'session', read.invalid, read.full, project), host: 'claude' };
+        const { usage: summed } = await claudeUsage(fs, located.path, 'session', project);
+        const observed = { ...summed, host: 'claude' };
         if (!tokens) return observed;
         delete observed.tokensPartial;
         delete observed.costPartial;
@@ -698,13 +710,11 @@ async function resolveDispatchUsage({ id, recordDir }, { fs, claudeDir, piDir, p
     const located = await locatePiAcpSession(fs, piDir, result.sessionId, piAcpMap);
     if (!located) return unknownUsage('no-transcript');
     if (located.ambiguous) return unknownUsage('ambiguous-transcript');
-    let trace;
     try {
-      trace = await readFile(fs, located.path);
+      return { ...(await piEventUsage(fs, located.path, project)), host: 'pi' };
     } catch {
       return { ...unknownUsage('unreadable-transcript'), found: true };
     }
-    return { ...piEventUsage(trace.text, trace.invalid, project), host: 'pi' };
   }
   return unknownUsage('result-invalid');
 }
@@ -734,18 +744,17 @@ export async function resolveRunUsage(run, options) {
     host === 'claude' ? await locateClaude(fs, claudeDir, kind, id) : await locatePi(fs, piDir, project, id);
   if (!located) return unknownUsage('transcript-not-found');
   if (located.ambiguous) return unknownUsage('ambiguous-transcript');
-  let read, usage;
+  let size, usage;
   try {
-    read = await readFile(fs, located.path);
-    usage =
+    ({ size, usage } =
       host === 'claude'
-        ? claudeUsage(read.text, kind, read.invalid, read.full, project)
-        : piTranscriptUsage(read.text, await piFinished(fs, located.meta), read.invalid, project);
+        ? await claudeUsage(fs, located.path, kind, project)
+        : await piTranscriptUsage(fs, located.path, await piFinished(fs, located.meta), project));
   } catch {
     return { ...unknownUsage('unreadable-transcript'), found: true };
   }
   if (located.agent) usage = { ...usage, agent: located.agent };
-  if (usage.finished && cache) cache.set(`${key} ${id}`, { path: located.path, size: read.size, usage });
+  if (usage.finished && cache) cache.set(`${key} ${id}`, { path: located.path, size, usage });
   return usage;
 }
 

@@ -5,14 +5,16 @@
 // clone's `isswf.memoryUseMode` set to `enforce` it blocks that stop once instead, with the same note as the reason; any fault
 // leaves the stop alone. The coordinator's turn is reported once per session (a marker beside the compaction note); a child ends once.
 import { execFile } from 'node:child_process';
+import { createReadStream } from 'node:fs';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { noteFileName, NOTE_DIR } from './isswf-compaction-core.mjs';
+import { lineSplitter } from './token-native-transcript-core.mjs';
 import { checkMemoryTools } from './isswf-memory-check-core.mjs';
 import {
-  callsFromTranscript,
+  callCollector,
   hookScope,
   memoryAvailability,
   memoryUseGaps,
@@ -39,6 +41,15 @@ const readMode = (cwd) =>
     ({ stdout }) => memoryUseMode(stdout),
     () => 'observe',
   );
+
+// A long session's transcript passes 100 MB, so it is never held whole.
+async function transcriptCalls(file) {
+  const { calls, add } = callCollector();
+  const lines = lineSplitter(add);
+  for await (const chunk of createReadStream(file, 'utf8')) lines.push(chunk);
+  lines.end();
+  return calls;
+}
 
 async function readStdin() {
   const chunks = [];
@@ -76,7 +87,7 @@ try {
     // A child's session is not about plans or briefs, so only the coordinator's calls are ordered against its plan and brief edits.
     const { unused, late } = memoryUseGaps({
       available: memoryAvailability(report),
-      calls: callsFromTranscript(await readFile(transcript, 'utf8')),
+      calls: await transcriptCalls(transcript),
       ordered: scope === 'coordinator',
     });
     const mode = unused.length || late.length ? await readMode(input.cwd) : 'observe';

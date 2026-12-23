@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync } from 'node:fs';
+import { createReadStream, existsSync } from 'node:fs';
 import { lstat, readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
@@ -33,6 +33,10 @@ export const nodeFs = {
     };
   },
   read: (path) => readFile(path, 'utf8'),
+  // Opens the file only when iterated, so its errors reach the reader however late it starts.
+  async *readChunks(path) {
+    yield* createReadStream(path, 'utf8');
+  },
 };
 
 // Node path: adds project-state.mjs's regular-directory (non-symlink) guard, which the core cannot
