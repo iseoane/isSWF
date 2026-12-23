@@ -246,13 +246,13 @@ Integration: initiative-branch
 
 ## J012
 
-- Status: pending
+- Status: in-progress
 - Size: S, one measurement session and one report
 - Objective: The operator can choose, from measured proposals, how isSWF uses less time, memory and CPU
 - Depends on: J011, J013, J014, J015, J016
 - Brief: [brief-r1.md](jobs/J012/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief.
+- Next step: Worker attempt A001 on `i0127-j012-a001`.
 
 ### Acceptance
 
@@ -329,13 +329,13 @@ Integration: initiative-branch
 
 ## J016
 
-- Status: in-progress
+- Status: completed
 - Size: M, the removal of the files that the operator approved in `## Decisions`
 - Objective: The repository holds only files that something uses or that the operator decided to keep
 - Depends on: J015
 - Brief: [brief-r1.md](jobs/J016/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 on `i0127-j016-a001`.
+- Next step: None.
 
 ### Acceptance
 
@@ -345,7 +345,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V002 pass on e9faa277; job tier exit 0 at 009abf3e (73 passed); check-quality exit 0
+- merge risk: high (V002)
 
 ## Proposals
 
