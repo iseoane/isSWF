@@ -7,6 +7,10 @@ What changes for a user of isSWF, newest first. The [releases page](https://gith
 - The check for weakened tests and changed CI covers both state directories, the usual test frameworks of JavaScript, Python, Go, Java, Kotlin, Ruby and C#, and the usual CI systems.
 - The merge-risk floor reads the content of a change to tests. A project can declare more CI and quality paths in `<state>/project-guards.json`.
 - The delegation packages are updated for published security fixes. `isswf dispatch` notes a prefix installed from another release, so repeat the install steps of the [installation guide](docs/en/installation.md#install-the-delegation-packages).
+- A project can declare its own locked installs as exact commands in `<state>/project-guards.json`. The refusal of a package install names what the project where it runs allows, and more package managers are covered.
+- New briefs, attempts and reviews that hold a home directory path are refused. The tools write `~/` instead.
+- Refusals name the commands and paths of the project where they run, and no longer point to files that exist only in the isSWF repository.
+- The operations guide is a short page for daily use, with one reference page per subject. The release now includes the guide pages that its own files name.
 - `build-release` in a shallow clone names the missing commit and `git fetch --unshallow`.
 - The README and the installation guides explain how to download, check and install a release.
 - New security policy, contribution guide and issue templates.
