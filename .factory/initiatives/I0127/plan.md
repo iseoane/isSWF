@@ -283,13 +283,13 @@ Integration: initiative-branch
 
 ## J014
 
-- Status: in-progress
+- Status: completed
 - Size: M, eight corrections in the guard cores, the largest in the shared tokenizer
 - Objective: The guards judge each command as the shell reads it, in a project of any default branch and package manager
 - Depends on: J011
 - Brief: [brief-r1.md](jobs/J014/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker.
+- Next step: None.
 
 ### Acceptance
 
@@ -300,7 +300,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- Reviews V001 and V002 fail and corrected, V003 pass at 4b454ca2c3dfa10ac1484e995de98630f8375463; job tier stamped at cb38fdbb7fa01377a4cc643415e20b68f4eb2e6c on Linux; Windows pending in the initiative CI
+- merge risk: medium (V003)
 
 ## J015
 
