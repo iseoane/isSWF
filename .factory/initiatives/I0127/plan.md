@@ -17,6 +17,7 @@ Integration: initiative-branch
 - 2026-12-23: Temporary folders and private reports. The coordinator asked whether to turn on private vulnerability reporting on GitHub, and whether to delete about 2,900 `isswf-*` folders of `/tmp` and correct the tests that leave them. The operator answered "1 ok 2 ok, esto son carpetas que generas tu?? Quizás deberíamos hacer algo para no dejar basura...". Private reporting is on. The coordinator deleted 2,989 folders older than one hour, all of them fixtures of this repository's tests, and added J010, which corrects the tests and makes the full check fail when a test leaves something behind.
 - 2026-12-23: Corrections of the full audit. The coordinator reported the findings of J011 ([A001](jobs/J011/A001.md)) and recommended three correction jobs: integration and verification with the blocking finding, guards, and guides in both languages. It asked "¿Apruebas los tres trabajos, incluidos los cambios en guardas y en el código de integración?". The operator answered "Apruebo!!". This adds and starts J013, J014 and J015. It covers the refusal of a job whose last review says `fail` (B-F5). The minor code findings A-F5, A-F6, B-F9, B-F10 and B-F11 are not corrected. The operator also agreed to run the performance audit after the corrections ("Mejor dejamos la auditoría de performance para cuando esté ok"), so J012 now depends on them. J013 and J014 change different files and run at the same time, each in its own worktree; J015 follows, because its guides describe the result.
 - 2026-12-23: Unused historical files. The operator wrote "Si antes de la auditoría de performance, quizás deberíamos auditar y quitar lo histórico que ya no se usa..". This adds J016 between J015 and J012, so the performance audit measures what stays. J016 first reports the list of candidates with who uses each one, and removes nothing until the operator approves the list. A change to `REVIEW.md`, which names the Python prototype, needs its own approval.
+- 2026-12-23: Files that J016 removes. The coordinator listed the candidates in two groups and the operator answered "Ok y ok, los diagramas solo uso los actuales los antiguos ya no". Approved: the Python prototype (`isswf/`, `tests/test_u1.py` and `examples/` except `examples/u1/proposal.json`, which other tests use) with its line in `REVIEW.md`; `tools/pi-jsonl-projection.mjs`; `tooling/maintenance/archive-audit.mjs`; the tests and fixtures of the two skill splits; `tests/git-evidence.md`; each with its test. Also `.factory/models.json`, the reading of the traces of the old Pi launcher, and the copy of the old methodology in each release if nothing needs it. Kept: the warning about open work of the old executor in `tools/isswf.mjs`, the state migration, the Windows measurement workflow and the records. The coordinator had listed the diagram workflow as old, but it publishes the current diagrams that the README links, so it stays and only the sentence of `docs/workflow-index.html` that calls them legacy is corrected.
 
 ## J001
 
@@ -333,7 +334,7 @@ Integration: initiative-branch
 - Depends on: J015
 - Brief: [brief-r1.md](jobs/J016/brief-r1.md)
 - Blocker: None.
-- Next step: Audit the repository and write the brief.
+- Next step: Write the brief after J015.
 
 ### Acceptance
 
